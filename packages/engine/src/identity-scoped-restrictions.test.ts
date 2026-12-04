@@ -236,7 +236,7 @@ describe("§3.77 identity-scoped 'cannot thwart / attack / defend'", () => {
       expect(defenders).toContain(buddy);
       expect(defenders).not.toContain(identityOf(state));
       // The same rule `declareLabeledDefense` asks for a "(defense)" ability.
-      expect(cannotDefend(state, deps, identityOf(state), villain)).toBe(true);
+      expect(cannotDefend(state, deps, identityOf(state), villain, false)).toBe(true);
       expect(legalDefenders(base, P1, deps, villain)).toContain(identityOf(base));
     });
   });
@@ -247,12 +247,12 @@ describe("§3.77 identity-scoped 'cannot thwart / attack / defend'", () => {
     const villain = activeVillain(state).instanceId;
     expect(cannotThwart(state, deps, P1, undefined, identityOf(state, P1))).toBe(true);
     expect(cannotThwart(state, deps, P2, undefined, identityOf(state, P2))).toBe(false);
-    expect(cannotDefend(state, deps, identityOf(state, P1), villain)).toBe(true);
-    expect(cannotDefend(state, deps, identityOf(state, P2), villain)).toBe(false);
+    expect(cannotDefend(state, deps, identityOf(state, P1), villain, true)).toBe(true);
+    expect(cannotDefend(state, deps, identityOf(state, P2), villain, true)).toBe(false);
     expect(legalDefenders(state, P2, deps, villain)).toContain(identityOf(state, P2));
 
     const p2Obliged = oblige(base, P2);
     expect(applyCommand(p2Obliged, basicAttack(p2Obliged, identityOf(p2Obliged, P1)), deps).ok).toBe(true);
-    expect(cannotDefend(p2Obliged, deps, identityOf(p2Obliged, P1), villain)).toBe(false);
+    expect(cannotDefend(p2Obliged, deps, identityOf(p2Obliged, P1), villain, true)).toBe(false);
   });
 });

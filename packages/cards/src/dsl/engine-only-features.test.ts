@@ -427,6 +427,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.basic-power-boost",
       "engine-only.boost-cancels-activation",
       "engine-only.boost-icons-multiplied",
+      "engine-only.cannot-basic-defend",
       "engine-only.cannot-basic-thwart",
       "engine-only.cannot-have-status-from",
       "engine-only.cannot-leave-host",

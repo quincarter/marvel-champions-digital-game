@@ -1002,7 +1002,8 @@ export function declareLabeledDefense(ctx: Ctx, playerId: PlayerId): void {
   const attack = ctx.state.stack.find((f): f is Frame<"enemyAttack"> => f.kind === "enemyAttack" && !f.versusEnemy);
   // A character that cannot defend is not made the defender by a "(defense)" ability either (§3.31 of wave 4).
   const attackerOf = attack?.enemyInstanceId ?? null;
-  if (cannotDefend(ctx.state, ctx.deps, identity, attackerOf)) return;
+  // Not a basic defense (RRG 1.8 "Defend, Defense", p. 16), so "cannot use basic powers" (`basicOnly`) leaves it be.
+  if (cannotDefend(ctx.state, ctx.deps, identity, attackerOf, false)) return;
   if (attack) {
     if (attack.defenderInstanceId === null) setDefender(ctx, attack, identity, playerId, false);
     return;
@@ -1049,13 +1050,35 @@ export function declareDefenderByLabeledEffect(
   const hero = labeledFor ? mustPlayer(ctx.state, labeledFor).identity.instanceId : null;
   if (labeledFor && (defenderId === null || defenderId === hero)) declareLabeledDefense(ctx, labeledFor);
   if (defenderId === null) return;
-  if (!declareDefenderByEffect(ctx, defenderId, exhaust)) return;
+  // A character that cannot defend is not declared (Taunt + Mutant Protectors, FFG ruling Aug 10, 2023 #60: "the ally
+  // could not become the defender, and the defender would still be you"): the label still makes the hero the defender.
+  const forbidden = labeledFor !== null && defenderId !== hero && declarationForbidden(ctx.state, ctx.deps, defenderId);
+  if (!declareDefenderByEffect(ctx, defenderId, exhaust)) {
+    if (forbidden && labeledFor) declareLabeledDefense(ctx, labeledFor);
+    return;
+  }
   if (hero === null || defenderId === hero) return;
   const attack = ctx.state.stack.find((f): f is Frame<"enemyAttack"> => f.kind === "enemyAttack" && !f.versusEnemy);
   addFrameSlots(ctx, attack?.eventFrameId ?? defendedActivationFrameId(ctx.state.stack), {
     [LABELED_DEFENSE_HERO_SLOT]: [hero],
   });
 }
+
+/**
+ * The enemy whose attack a declaration answers: the innermost enemy attack's procedure, or its event while it is being
+ * initiated. Null outside an enemy attack.
+ */
+function declaredAgainst(state: GameState): InstanceId | null {
+  const procedure = state.stack.find((f): f is Frame<"enemyAttack"> => f.kind === "enemyAttack" && !f.versusEnemy);
+  if (procedure) return procedure.enemyInstanceId;
+  const id = defendedActivationFrameId(state.stack);
+  const outer = id ? state.stack.find((f) => f.frameId === id) : undefined;
+  return outer?.kind === "event" && outer.event.kind === "enemyAttack" ? outer.event.enemyInstanceId : null;
+}
+
+/** Whether a declaration of `defenderId` by a card ability is refused by a "cannot defend" rule (see below). */
+const declarationForbidden = (state: GameState, deps: EngineDeps, defenderId: InstanceId): boolean =>
+  cannotDefend(state, deps, defenderId, declaredAgainst(state), cardOf(state, defenderId)?.type === "hero_identity");
 
 /**
  * "Declare Valkyrie the defender without exhausting her" (Shieldmaiden, 25011) / "declare him the defender without
@@ -1090,6 +1113,12 @@ export function declareDefenderByEffect(ctx: Ctx, defenderId: InstanceId, exhaus
   if (defending !== null && defending !== defenderId) return false;
   const basic = cardOf(ctx.state, defenderId)?.type === "hero_identity";
   const procedure = ctx.state.stack.find((f): f is Frame<"enemyAttack"> => f.kind === "enemyAttack" && !f.versusEnemy);
+  // A character that cannot defend is not declared the defender either ("Cannot" is absolute, RRG 1.8 p. 11). A hero
+  // declared this way is making a basic defense (p. 15; FFG ruling Oct 12, 2026 #4), so "cannot use basic powers"
+  // (`basicOnly`, Bound) stops it. FFG ruling Aug 10, 2023 #60 (Taunt + Mutant Protectors): the ally is not the defender.
+  // The character already defending (a "(defense)" ability's hero) stays the defender; only the basic defense is not
+  // made.
+  if (cannotDefend(ctx.state, ctx.deps, defenderId, declaredAgainst(ctx.state), basic)) return defending === defenderId;
   // The log's `defenderDeclared`, as the Declare Defender step logs its own (RRG 1.8 "Defend, Defense", p. 15: an
   // ability's declaration makes the character the defender just as the step's does), marked `byEffect`.
   const logDeclared = (enemyInstanceId: InstanceId): void =>
@@ -1162,6 +1191,8 @@ export function settleDeclaredDefenderCost(
   if (!currentEnemyAttackFrame(ctx.state)) return "notOwed";
   // Already this character's defense, or another character's that the declaration cannot replace (p. 15).
   if (defendingCharacterOf(ctx.state) !== null) return "notOwed";
+  // A character that cannot defend (or a hero that cannot make a basic defense) is not declared at all.
+  if (declarationForbidden(ctx.state, ctx.deps, defenderId)) return "notOwed";
   const notPaid = (): "unpaid" => {
     emit(ctx, {
       type: "additionalPowerCostNotPaid",
@@ -1378,7 +1409,11 @@ export function legalDefenders(
   const ownFirst = (id: InstanceId): number =>
     id === attacked.identity.instanceId || attacked.playArea.includes(id) ? 0 : 1;
   // "Vision cannot attack or defend." (`RuleSpec cannotDefend`, docs/phase7-wave4.md §3.31).
-  return defenders.filter((id) => !cannotDefend(state, deps, id, attackerId)).sort((a, b) => ownFirst(a) - ownFirst(b));
+  // A hero's defense at this step is a basic defense; an ally's never is (FFG ruling Mar 16, 2025).
+  const basicDefense = (id: InstanceId): boolean => cardOf(state, id)?.type === "hero_identity";
+  return defenders
+    .filter((id) => !cannotDefend(state, deps, id, attackerId, basicDefense(id)))
+    .sort((a, b) => ownFirst(a) - ownFirst(b));
 }
 
 /**
@@ -1629,7 +1664,7 @@ function defenderLeftPlay(ctx: Ctx, frame: Frame<"enemyAttack">): Frame<"enemyAt
   const heroDefends =
     labeledHero === identity &&
     target.identity.form === "hero" &&
-    !cannotDefend(ctx.state, ctx.deps, identity, frame.enemyInstanceId);
+    !cannotDefend(ctx.state, ctx.deps, identity, frame.enemyInstanceId, false);
   emit(ctx, {
     type: "defenderLeftPlay",
     enemyInstanceId: frame.enemyInstanceId,

@@ -1912,6 +1912,16 @@ export type RuleSpec =
       readonly target: TargetQuery;
       readonly attacker?: TargetQuery;
       readonly while?: Predicate;
+      /**
+       * Only a **basic** defense is stopped ("Attached character cannot use basic powers", Bound, community pack
+       * `alicia-masters-est`), as `cannotThwart.basicOnly` / `cannotAttack.basicOnly` stop only the basic powers. A hero
+       * defending at the Declare Defender step, or declared the defender by a card ability ("that hero is considered to
+       * be making a basic defense", RRG 1.8 "Defend, Defense", p. 15), is stopped. A "(defense)"-labeled ability is not
+       * ("Resolving a defense-labeled ability is not a basic defense", p. 16), so its hero still becomes the defender.
+       * An ally's defense is never a basic one (FFG ruling Mar 16, 2025: allies have no DEF, so they do not "use a basic
+       * power" when they defend), so an ally is not stopped.
+       */
+      readonly basicOnly?: true;
     }
   /**
    * "Falcon does not exhaust to defend until the end of the phase." (Draw Their Fire, `falcon` 53011;

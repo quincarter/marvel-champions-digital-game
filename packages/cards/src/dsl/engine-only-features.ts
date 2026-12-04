@@ -10,6 +10,7 @@ import {
   boostIconsCount,
   cannotBeAttachedUnlessInPlay,
   cannotHaveStatus,
+  cannotMakeBasicDefenses,
   cannotMakeBasicThwarts,
   cannotSpendCards,
   constant,
@@ -534,6 +535,8 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   // "Attached character cannot use basic powers" (community pack `alicia-masters-est`, Bound; #1174): its thwart half,
   // `cannotThwart` with `basicOnly`; "(thwart)" abilities stay usable.
   "engine-only.cannot-basic-thwart": constant(cannotMakeBasicThwarts()),
+  // Its defense half: `cannotDefend` with `basicOnly`; "(defense)" abilities stay usable.
+  "engine-only.cannot-basic-defend": constant(cannotMakeBasicDefenses()),
   // "You cannot spend cards with a printed [wild] resource." (community pack `powerhouse-dh`, Restrained Wild Side;
   // #1174): the `cannotSpendCards` rule.
   "engine-only.cannot-spend-cards": constant(cannotSpendCards(you, { printedResource: "wild" })),

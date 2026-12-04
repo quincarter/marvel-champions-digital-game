@@ -221,7 +221,7 @@ function defenderExclusions(
       const owner = playerOrder(state).find((player) => player.identity.instanceId === id);
       if (owner && owner.identity.form !== "hero") exclusions.push({ instanceId: id, reason: "alterEgoForm" });
       else if (state.instances[id]?.exhausted) exclusions.push({ instanceId: id, reason: "exhausted" });
-      else if (cannotDefend(state, deps, id, frame.enemyInstanceId))
+      else if (cannotDefend(state, deps, id, frame.enemyInstanceId, isIdentity))
         exclusions.push({ instanceId: id, reason: "cannotDefend" });
       else exclusions.push({ instanceId: id, reason: "notHeroOrAlly" });
       continue;

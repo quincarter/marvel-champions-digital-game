@@ -1082,6 +1082,19 @@ export const cannotMakeBasicThwarts = (
 ): ConstantPart =>
   rule({ kind: "cannotThwart", thwarter, basicOnly: true, ...(opts.while ? { while: opts.while } : {}) });
 /**
+ * "Attached character cannot use basic powers" (Bound, community pack `alicia-masters-est`): its defense half →
+ * `constant(cannotMakeBasicDefenses())`. `character` (default: the card this one is attached to) makes no basic
+ * defense: a hero is not offered at the Declare Defender step and is not declared the defender by a card ability (that
+ * is a basic defense, RRG 1.8 "Defend, Defense", p. 15). A "(defense)"-labeled ability still makes the hero the defender
+ * (p. 16), and an ally still defends (it uses no basic power to, FFG ruling Mar 16, 2025). The engine's `RuleSpec
+ * cannotDefend` with `basicOnly`.
+ */
+export const cannotMakeBasicDefenses = (
+  character: TargetQuery = { hostOfSelf: true },
+  opts: { readonly while?: Predicate } = {},
+): ConstantPart =>
+  rule({ kind: "cannotDefend", target: character, basicOnly: true, ...(opts.while ? { while: opts.while } : {}) });
+/**
  * "You cannot spend cards with a printed [wild] resource." (Restrained Wild Side, community pack `powerhouse-dh`;
  * issue #1174) → `constant(cannotSpendCards(you, { printedResource: "wild" }))`. `player` cannot spend a card `cards`
  * matches as a resource: it is not offered in a payment, suggested or auto-paid, and a payment naming it is refused.

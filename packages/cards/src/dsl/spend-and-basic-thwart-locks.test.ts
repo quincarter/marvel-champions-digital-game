@@ -1,11 +1,18 @@
 /**
  * Issue #1174's builders: `cannotSpendCards` ("You cannot spend cards with a printed [wild] resource", Restrained
  * Wild Side) and `cannotMakeBasicThwarts` / `cannotThwart(..., { basicOnly })` ("Attached character cannot use basic
- * powers", Bound). The engine's `cannot-spend-cards.test.ts` and `cannot-thwart-basic-only.test.ts` drive the data.
+ * powers", Bound), and its defense half `cannotMakeBasicDefenses`. The engine's `cannot-spend-cards.test.ts`,
+ * `cannot-thwart-basic-only.test.ts` and `cannot-defend-basic-only.test.ts` drive the data.
  */
 
 import { describe, expect, it } from "vitest";
-import { cannotMakeBasicThwarts, cannotSpendCards, cannotThwart, constant } from "./abilities.js";
+import {
+  cannotMakeBasicDefenses,
+  cannotMakeBasicThwarts,
+  cannotSpendCards,
+  cannotThwart,
+  constant,
+} from "./abilities.js";
 import { validateDefinition } from "./validate.js";
 import { you } from "./values.js";
 
@@ -33,5 +40,14 @@ describe("`cannotMakeBasicThwarts`", () => {
       basicOnly: true,
     });
     expect(cannotThwart(you).rules?.[0]).not.toHaveProperty("basicOnly");
+  });
+});
+
+describe("`cannotMakeBasicDefenses`", () => {
+  it("defaults to the card this one is attached to, basic defenses only, and validates", () => {
+    expect(cannotMakeBasicDefenses()).toEqual({
+      rules: [{ kind: "cannotDefend", target: { hostOfSelf: true }, basicOnly: true }],
+    });
+    expect(validateDefinition(constant(cannotMakeBasicDefenses()))).toEqual([]);
   });
 });

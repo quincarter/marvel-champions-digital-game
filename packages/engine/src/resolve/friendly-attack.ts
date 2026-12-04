@@ -202,6 +202,6 @@ export function declareLabeledFriendlyDefense(ctx: Ctx, playerId: PlayerId): voi
   if ((frame.slots[FRIENDLY_DEFENDER_SLOT] ?? []).length > 0) return;
   const identity = getPlayer(ctx.state, playerId)?.identity.instanceId;
   const attacker = frame.event.attackerInstanceId;
-  if (!identity || cannotDefend(ctx.state, ctx.deps, identity, attacker)) return;
+  if (!identity || cannotDefend(ctx.state, ctx.deps, identity, attacker, false)) return;
   announceFriendlyDefense(ctx, frame.frameId, identity, attacker, playerId, false);
 }

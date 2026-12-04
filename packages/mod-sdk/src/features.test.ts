@@ -272,6 +272,7 @@ describe("dslFeatures", () => {
     expect(SUPPORTED_DSL_FEATURES).toContain("rule:cannotSpendCards");
     expect(SUPPORTED_DSL_FEATURES).toContain("rule:cannotSpendCards.cards");
     expect(SUPPORTED_DSL_FEATURES).toContain("rule:cannotThwart.basicOnly");
+    expect(SUPPORTED_DSL_FEATURES).toContain("rule:cannotDefend.basicOnly");
     // The Focus keyword (`brainstorm-dh` Brainstorming and Strained Relationships, #1169): "cards in your hand ... gain
     // Focus", "if you paid using only Focus resources", "Spend 3 Focus resources →".
     for (const feature of [

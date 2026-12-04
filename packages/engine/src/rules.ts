@@ -2283,17 +2283,21 @@ export function boostIgnoreScope(
 
 /**
  * "X cannot defend [against Y's attacks]" (`RuleSpec cannotDefend`, docs/phase7-wave4.md §3.31). A rule whose card the
- * would-be defender's controller treats as blank does not bind them (a per-player blank, `ruleBindsPlayer`).
+ * would-be defender's controller treats as blank does not bind them (a per-player blank, `ruleBindsPlayer`). `basic`:
+ * the defense asked about is a basic defense (a hero at the Declare Defender step or declared by a card ability, not a
+ * "(defense)" ability's own defense, not an ally's), so a `basicOnly` rule binds it too (Bound).
  */
 export const cannotDefend = (
   state: GameState,
   deps: EngineDeps,
   characterId: InstanceId,
   attackerId: InstanceId | null,
+  basic: boolean,
 ): boolean => {
   const defendingPlayer = controllerOf(state, characterId);
   return activeRules(state, deps, "cannotDefend").some(
     (active) =>
+      (active.rule.basicOnly !== true || basic) &&
       ruleBindsPlayer(active, defendingPlayer) &&
       matchesQuery(state, characterId, active.rule.target, active.context) &&
       (active.rule.attacker === undefined ||
