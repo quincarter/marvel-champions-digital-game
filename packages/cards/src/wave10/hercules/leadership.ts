@@ -61,7 +61,9 @@ import { THOR_PACK_CARDS } from "../../wave1/thor/pack-cards.js";
  * it is gone (RRG 1.8 "Lasting Effects", p. 26).
  *
  * **59024.avenge-me-interrupt**: "Interrupt: When attached ally is defeated, draw 2 cards." The identity-trait and one
- * per ally restrictions are card data. The controller of the upgrade draws.
+ * per ally restrictions are card data. "Attach to an ally" allows another player's ally (FFG ruling #59, August 10,
+ * 2023). The upgrade's controller triggers it and draws, and that is the attached ally's controller, not necessarily the
+ * player who played it (RRG v1.8 "Ownership and Control", p. 31; "Upgrade", p. 46; "Ability", p. 4; issue #1163).
  *
  * No ruling in docs/rulings/marvel-champions-rulings-post-rrg-1-7.md (December 17, 2025 to August 13, 2026) names these cards.
  *

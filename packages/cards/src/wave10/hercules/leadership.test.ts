@@ -2,6 +2,7 @@ import { HERCULES_CARDS } from "@mc/content";
 import {
   activeEncounterDeck,
   applyCommand,
+  createGame,
   characterProfile,
   locateCard,
   playCostOf,
@@ -18,6 +19,7 @@ import { drive } from "../../dsl/wave10-labor.testing.js";
 import { validateDefinition } from "../../dsl/validate.js";
 import {
   P1,
+  P2,
   endTurn,
   firstLegal,
   inst,
@@ -31,7 +33,19 @@ import {
   type Picker,
 } from "../../testing/harness.js";
 import { codeOf } from "../../wave9/testing.js";
-import { WAVE10_DEPS, engageMinion, herculesGame, herculesHeroGame, stagedInPlay } from "../testing.js";
+import { coreScenario } from "../../core/setup.js";
+import { withForm } from "../../testing/staging.js";
+import {
+  CORE_SPIDER_MAN,
+  HERCULES_DECK,
+  WAVE10_DEPS,
+  engageMinion,
+  heroPackConfig,
+  heroPackSeat,
+  herculesGame,
+  herculesHeroGame,
+  stagedInPlay,
+} from "../testing.js";
 import { HERCULES_LEADERSHIP as REGISTRY, HERCULES_LEADERSHIP_SKIPPED as SKIPPED } from "./leadership.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -365,5 +379,74 @@ describe('59024 "Avenge Me!"', () => {
 
   it("its play restrictions are data: one per ally", () => {
     expect(dataOf(AVENGE)).toMatchObject({ playRestrictions: { maxPerHost: 1 } });
+  });
+});
+
+/**
+ * Issue #1163: one player attaches "Avenge Me!" to another player's ally. "Attach to an ally" lets it go on any
+ * player's ally (FFG ruling #59, August 10, 2023), and once attached the ally's controller controls it (RRG v1.8
+ * "Ownership and Control", p. 31; "Upgrade", p. 46). That player decides whether to use its optional Interrupt
+ * (RRG v1.8 "Ability", p. 4) and draws the 2 cards; the player who played it draws nothing. It still goes to its
+ * owner's discard pile.
+ */
+describe(`59024 "Avenge Me!" on another player's ally (#1163)`, () => {
+  const JESSICA = "01059"; // Core Justice ally, consequential damage 1 on a thwart, no draw of her own
+
+  /** Hercules (hero form) and Core Spider-Man; Jessica Jones in play under Spider-Man's player, the upgrade in P1's hand. */
+  function twoSeats() {
+    const config = heroPackConfig(HERCULES_DECK);
+    const spiderMan = coreScenario("rhino", { players: [{ starterDeckId: CORE_SPIDER_MAN }], seed: 1 } as never)
+      .players[0]!;
+    const created = createGame({ ...config, players: [heroPackSeat(HERCULES_DECK), spiderMan] }, WAVE10_DEPS);
+    if (!created.ok) throw new Error(`${created.error.code}: ${created.error.message}`);
+    const opened = withForm(
+      settle(created.state, firstLegal, (s) => s.step.phase === "player", WAVE10_DEPS),
+      { heroForm: 0 },
+    );
+    const jessica = moveToHand(opened, P2, JESSICA);
+    const jess = jessica.ids[0]!;
+    const staged = patchInstance(
+      {
+        ...jessica.state,
+        players: jessica.state.players.map((p) =>
+          p.playerId === P2 ? { ...p, hand: p.hand.filter((i) => i !== jess), playArea: [...p.playArea, jess] } : p,
+        ),
+      },
+      jess,
+      { faceup: true, controllerId: P2 },
+    );
+    const given = moveToHand(staged, P1, AVENGE);
+    return { state: given.state, jess, up: given.ids[0]! };
+  }
+
+  it("P1 attaches it to P2's ally; P2 controls it, is offered the Interrupt and draws 2, P1 draws nothing", () => {
+    const { state, jess, up } = twoSeats();
+    const { state: played } = run(state, play(P1, up, [], { attachToInstanceId: jess }));
+    expect(inst(played, up).attachedTo).toBe(jess);
+    expect(inst(played, up).controllerId).toBe(P2);
+
+    const p2Turn = run(patchInstance(played, jess, { damage: hpOf(played, jess) - 1 }), endTurn(P1)).state;
+    expect(p2Turn.step).toMatchObject({ phase: "player", activePlayerId: P2 });
+    const p1Hand = playerOf(p2Turn, P1).hand.length;
+    const p2Hand = playerOf(p2Turn, P2).hand.length;
+    const scheme = p2Turn.mainScheme.instanceId;
+    const askedOf: string[] = [];
+    const picker: Picker = (s) => {
+      if (s.pendingChoice?.prompt.kind === "chooseTriggers" && offeredIn(s).includes(AVENGE_REF)) {
+        askedOf.push(s.pendingChoice.playerId as string);
+      }
+      return taking([AVENGE_REF])(s);
+    };
+    const { state: after } = run(
+      patchInstance(p2Turn, scheme, { threat: 6 }),
+      { type: "basicThwart", playerId: P2, thwarterInstanceId: jess, schemeInstanceId: scheme },
+      picker,
+    );
+
+    expect(locateCard(after, jess)?.kind).not.toBe("playArea");
+    expect(askedOf).toEqual([P2]);
+    expect(playerOf(after, P2).hand.length).toBe(p2Hand + 2);
+    expect(playerOf(after, P1).hand.length).toBe(p1Hand);
+    expect(playerOf(after, P1).discard).toContain(up);
   });
 });
