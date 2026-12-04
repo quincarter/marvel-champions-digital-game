@@ -153,6 +153,9 @@ Two things to know when staging:
   cost that takes several cards ("discard 2 cards", "exhaust X allies"), name the picks yourself:
   `t.play(card, { costChoices })` (or `useAbility(card, ability, pay, { costChoices })`). A card with an X cost takes
   `x`, and a payment's wilds take `wildAs`.
+- A "choose one" with only one legal option resolves it without a prompt, so there is nothing to `answer`.
+- Titles match exactly, case included: a subtitle typed in capitals as the card prints it ("SUE STORM") never
+  matches `titled("Sue Storm")`, and `validatePack` refuses one.
 - The DSL predicate `inPlay(name)` (and any `{ name }` query) matches a card's printed name only, never its
   subtitle: an identity is found by its hero or alter-ego name, and a subtitle in the string matches nothing.
 - `endTurn` readies the player's cards at the end of the turn before the villain phase. State set before it

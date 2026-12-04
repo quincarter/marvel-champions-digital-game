@@ -66,6 +66,14 @@ describe("validatePack", () => {
     );
   });
 
+  it("rejects a name or subtitle typed in capitals, which a title match would never find", async () => {
+    expect(messages(await broken((p) => (p.cards[1].subtitle = "SUE STORM")))).toMatch(
+      /subtitle "SUE STORM" is written in capitals/,
+    );
+    expect(messages(await broken((p) => (p.cards[1].name = "MACH-IV")))).not.toMatch(/written in capitals/);
+    expect(messages(await broken((p) => (p.cards[1].name = "Assault on NORAD")))).not.toMatch(/written in capitals/);
+  });
+
   it("rejects duplicate card codes", async () => {
     expect(messages(await broken((p) => (p.cards[1].id = p.cards[0].id)))).toMatch(/used by two cards/);
   });

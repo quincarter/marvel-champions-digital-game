@@ -152,6 +152,14 @@ export function validatePack(input: PackInput, options: ValidateOptions = {}): r
   return issues;
 }
 
+/**
+ * A name typed as the card face prints it, all capitals ("SUE STORM"): two or more words of letters and no lowercase
+ * letter. Titles match exactly (`characterTitledAs`), so such a subtitle never matches `titled("Sue Storm")`. A single
+ * capitalized word ("IPAC", "MACH-IV") or initials ("S.H.I.E.L.D.") is left alone.
+ */
+const writtenInCapitals = (value: string): boolean =>
+  !/\p{Ll}/u.test(value) && value.split(/\s+/).filter((word) => /\p{Lu}{2,}/u.test(word)).length >= 2;
+
 function validateInto(input: PackInput, options: ValidateOptions, add: Add): void {
   if (!isObj(input) || !isObj(input.manifest)) {
     add("pack.json", "must be a JSON object");
@@ -186,6 +194,14 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
     if (packCodes.has(code)) add(at, "card code is used by two cards");
     packCodes.add(code);
     runContentCheck(at, () => validateCard(card as unknown as AnyCard), add);
+    for (const field of ["name", "subtitle"] as const) {
+      const value = card[field];
+      if (typeof value === "string" && writtenInCapitals(value))
+        add(
+          at,
+          `${field} "${value}" is written in capitals: write it as the title reads in sentence text ("Sue Storm"), since a card that names a character by title matches it exactly`,
+        );
+    }
   }
   const knownCard = (code: string): boolean =>
     packCodes.has(code) || baseCardCodes.has(code) || (options.requiredPackCards?.has(code) ?? false);
