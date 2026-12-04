@@ -178,6 +178,28 @@ const FOR_EACH_MIXED = sources("for-each-mixed", [
     effects: [{ kind: "discardFromPlay", target: { kind: "slot", slot: "t" } }],
   },
 ]);
+// A choice of an upgrade you control, its slot also bound by an effect this reading does not follow (`bind`).
+const ALSO_BOUND = sources("also-bound", [
+  { kind: "countBoostIcons", cards: { kind: "each", query: { name: "board" } }, bind: "t" },
+  { kind: "chooseTarget", slot: "t", query: { name: "board", controller: "you" }, chooser: { kind: "controller" } },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "t" } },
+]);
+// The same, the slot also bound by a binder this reading does not recognise (a `choosePlayer`'s `slot`).
+const ALSO_CHOSEN = sources("also-chosen", [
+  { kind: "choosePlayer", slot: "t", chooser: { kind: "controller" } },
+  { kind: "chooseTarget", slot: "t", query: { name: "board", controller: "you" }, chooser: { kind: "controller" } },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "t" } },
+]);
+// "Discard an upgrade you control", the group named by `controlledBy` the controller.
+const CONTROLLED_BY_YOU = sources("controlled-by-you", [
+  {
+    kind: "chooseTarget",
+    slot: "u",
+    query: { name: "board", controlledBy: { kind: "controller" } },
+    chooser: { kind: "controller" },
+  },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "u" } },
+]);
 const ALL = [
   DISCARD,
   TO_DISCARD,
@@ -195,6 +217,9 @@ const ALL = [
   IN_SLOT_EACH,
   FOR_EACH_YOURS,
   FOR_EACH_MIXED,
+  ALSO_BOUND,
+  ALSO_CHOSEN,
+  CONTROLLED_BY_YOU,
 ];
 
 const deps: EngineDeps = depsOf(BOARD_INTERRUPT, BOARD_ACTION, ...ALL.flatMap((set) => set.abilities));
@@ -328,7 +353,7 @@ describe("cardLeavesPlay.discardedBy: 'when you discard [this card]'", () => {
   it("an encounter card's effect that discards a card you control is you discarding it, however it is picked", () => {
     // RRG v1.8 "You, Your", p. 49: the player resolving the effect performs the discard, whether the card is chosen
     // (`chooseCards`), ranked (a superlative over cards you control) or bound (`bindTargets`).
-    for (const source of [CHOOSE_YOURS, LOWEST_YOURS, BOUND_YOURS, FOR_EACH_YOURS]) {
+    for (const source of [CHOOSE_YOURS, LOWEST_YOURS, BOUND_YOURS, FOR_EACH_YOURS, CONTROLLED_BY_YOU]) {
       const t = table();
       const { state, events } = resolve(t.state, source, "encounter");
       expect(discarders(events, t.board), source.event.id).toEqual([P1]);
@@ -346,8 +371,8 @@ describe("cardLeavesPlay.discardedBy: 'when you discard [this card]'", () => {
     expect(mustPlayer(state, P1).discard).toContain(t.board);
   });
 
-  it("a slot that is not only cards you control is not you discarding: mixed branches, an inSlot chain, a rebind", () => {
-    for (const source of [BRANCHES, IN_SLOT_EACH, FOR_EACH_MIXED]) {
+  it("a slot not only of cards you control is not you discarding: mixed branches, inSlot, a rebind, another binder", () => {
+    for (const source of [BRANCHES, IN_SLOT_EACH, FOR_EACH_MIXED, ALSO_BOUND, ALSO_CHOSEN]) {
       const t = table();
       const { state, events } = resolve(t.state, source, "encounter");
       expect(discarders(events, t.board), source.event.id).toEqual([]);

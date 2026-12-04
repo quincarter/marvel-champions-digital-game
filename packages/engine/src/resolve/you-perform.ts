@@ -11,6 +11,10 @@
  * such a group: a `chooseTarget` over one, a `chooseCards` / `selectCards` from one, a `bindTargets` of one, a
  * `forEachCard` over one, a `superlative` among one, or a choice `inSlot` of a slot bound that way. A slot any other
  * effect also binds (a `bind`, an unrecognised binder) is not "yours", so one "yours" binding never vouches for it.
+ *
+ * Known false "no"s, left as no one's until a card needs them (RRG 1.8 p. 49 arguably makes that player the
+ * performer): a query whose `anyOf` branches each say `controller: "you"` without the query itself saying it, and a
+ * `forEachPlayer` over a `controlledBy` the scoped player ("each player discards an upgrade they control").
  */
 import type { Ctx } from "../ctx.js";
 import type { CardSelector, TargetQuery, TargetRef } from "../spec.js";
@@ -48,7 +52,7 @@ function slotBinding(record: Readonly<Record<string, unknown>>): Binding | null 
 
 /**
  * What each effect anywhere in `effects` (nested branches included) that binds `slot` picks from. A ref that only reads
- * a slot (`{ kind: "slot" }`, a `superlative`'s measure slot) binds nothing.
+ * a slot (`{ kind: "slot" }`, a `superlative`'s candidate `slot`, which its `measure` reads) binds nothing.
  */
 function bindingsOf(effects: unknown, slot: string): readonly Binding[] {
   if (Array.isArray(effects)) return effects.flatMap((effect) => bindingsOf(effect, slot));
