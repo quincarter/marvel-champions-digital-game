@@ -103,6 +103,48 @@ export interface ReportTarget {
    * marked unresolved and a later `then` in it is skipped (RRG 1.8 "'Then'", p. 44; `resolve/then.ts`).
    */
   readonly gatesThen?: boolean;
+  /**
+   * More places the same results are written, each once (never a "then" gate): a redirect's damage that both binds its
+   * own result and stands in for replaced damage reports to its own bind (`frameId`/`prefix`) and to where the
+   * replaced damage would have (`Frame<"effects">.replacesReport`, ruling November 14, 2024, #34). Each destination is
+   * distinct from the others and from the primary one (`joinReports`), so no damage is counted twice in one place.
+   */
+  readonly alsoReportTo?: readonly ResultsDestination[];
+}
+
+/** One place an event's results are written: `<prefix>.<key>` in that frame's vars and bindings. */
+export interface ResultsDestination {
+  readonly frameId: FrameId;
+  readonly prefix: string;
+}
+
+/** Every distinct place `report` writes results to (its own prefix first, when it has one), each once. */
+export function resultsDestinations(report: ReportTarget | null | undefined): readonly ResultsDestination[] {
+  if (!report) return [];
+  const all: ResultsDestination[] = [];
+  const add = (destination: ResultsDestination) => {
+    if (!all.some((d) => d.frameId === destination.frameId && d.prefix === destination.prefix)) all.push(destination);
+  };
+  if (report.prefix !== null) add({ frameId: report.frameId, prefix: report.prefix });
+  for (const destination of report.alsoReportTo ?? []) add(destination);
+  return all;
+}
+
+/**
+ * `own`, also writing its results wherever `inherited` writes them (`ReportTarget.alsoReportTo`), without repeating a
+ * destination: a redirect's own `bind` plus the replaced damage's report. `inherited`'s "then" gate is not carried.
+ */
+export function joinReports(own: ReportTarget | null, inherited: ReportTarget | null): ReportTarget | null {
+  if (!inherited) return own;
+  if (!own) return inherited;
+  const all = resultsDestinations({
+    ...own,
+    alsoReportTo: [...(own.alsoReportTo ?? []), ...resultsDestinations(inherited)],
+  });
+  // `resultsDestinations` lists `own`'s own prefix first when it has one; the rest are the extra destinations.
+  const extra = own.prefix === null ? all : all.slice(1);
+  const { alsoReportTo: _own, ...rest } = own;
+  return extra.length > 0 ? { ...rest, alsoReportTo: extra } : rest;
 }
 
 /**
@@ -842,11 +884,12 @@ export type StackFrame =
        */
       readonly defeatedLeavingSource?: CardId;
       /**
-       * These effects replace this event ("… instead", `EffectSpec replaceTriggeringEvent`), carried into their `if`
-       * branches. A `placeThreat` or `removeThreat` replacing an event of the same kind is still that threat ("that
-       * threat is added here instead", Traffic Jam `fne` 60189; RRG 1.8 "Replacement Effect", p. 37): it keeps the
-       * replaced event's source and parent frame, so the scheme activation or thwart it belonged to reports it
-       * (`threatPlaced`, `threatRemoved`) and a scheme it defeats is defeated by that thwart's player.
+       * These effects replace this event ("… instead", `EffectSpec replaceTriggeringEvent`), carried into every frame
+       * of the same replacement (`pushEffects`). A `placeThreat` or `removeThreat` replacing an event of the same kind
+       * is still that threat ("that threat is added here instead", Traffic Jam `fne` 60189; RRG 1.8 "Replacement
+       * Effect", p. 37): it keeps the replaced event's source and parent frame, so the scheme activation or thwart it
+       * belonged to reports it (`threatPlaced`, `threatRemoved`) and a scheme it defeats is defeated by that thwart's
+       * player.
        */
       readonly replacesEvent?: TriggerEvent;
       /**
@@ -855,8 +898,10 @@ export type StackFrame =
        * instead") reports there as that damage would have. Redirected damage is still the original effect's damage
        * (ruling November 14, 2024, #34, Heroic Strike redirected to Bell Tower; RRG 1.8 "Replacement Effect", p. 37),
        * so the character it reaches was "damaged this way" (`<bind>.damaged`, Bombshell 31031; `DamageCostPick
-       * .bindDamaged`). Never gates a "then" (`gatesThen` dropped): the replaced event did not happen, and its own
-       * report already said so. Carried into `if` branches with `replacesEvent`.
+       * .bindDamaged`). A replacing `dealDamage` with its own `bind` reports there too (`joinReports`). Never gates a
+       * "then" (`gatesThen` dropped): the replaced event did not happen, and its own report already said so. Carried
+       * with `replacesEvent` into every frame of the same replacement (`pushEffects`: `if`, "then", sentence, chosen
+       * option and loop frames), never into an independently triggered ability's frame.
        */
       readonly replacesReport?: ReportTarget;
       /** The one thwart this "(thwart)" ability is making, on the root frame of its resolution (`ThwartSession`). */

@@ -375,12 +375,56 @@ export function pushEffects(
       ...(spec.defeatedLeavingSource !== undefined ? { defeatedLeavingSource: spec.defeatedLeavingSource } : {}),
       ...(spec.sentence ? { sentence: true as const } : {}),
       ...(spec.eachTimePass ? { eachTimePass: true as const } : {}),
-      ...(spec.replacesEvent !== undefined ? { replacesEvent: spec.replacesEvent } : {}),
-      ...(spec.replacesReport !== undefined ? { replacesReport: spec.replacesReport } : {}),
+      ...replacementOf(ctx, spec),
       ...guardsAtInitiationOf(ctx, spec),
       ...publicDiscardsOf(ctx, spec),
     },
   ]);
+}
+
+/**
+ * `Frame<"effects">.replacesEvent` / `.replacesReport` for a frame being pushed: the spec's own
+ * (`replaceTriggeringEvent` pushing its replacement), or else, for a branch of a replacing frame, that frame's. Every
+ * frame that belongs to the same "… instead" instruction (an `if` or "then" branch, a sentence, a chosen option, a
+ * loop's pass) is part of the replacement, so damage it deals is the replaced damage, redirected, and reports where it
+ * would have (ruling November 14, 2024, #34; RRG 1.8 "Replacement Effect", p. 37). A branch is the frame on top (the
+ * one resolving, as `guardsAtInitiationOf` reads it) pushing effects of its own ability and card with its event and no
+ * event frame of its own; an independently triggered ability (a response to the redirected damage) is pushed from its
+ * own trigger, with its own event frame, and never inherits.
+ */
+function replacementOf(
+  ctx: Ctx,
+  spec: {
+    readonly abilityId?: AbilityId | undefined;
+    readonly selfInstanceId: InstanceId | null;
+    readonly event?: TriggerEvent | null;
+    readonly eventFrameId?: FrameId | null;
+    readonly replacesEvent?: TriggerEvent;
+    readonly replacesReport?: ReportTarget;
+  },
+): { readonly replacesEvent?: TriggerEvent; readonly replacesReport?: ReportTarget } {
+  if (spec.replacesEvent !== undefined)
+    return {
+      replacesEvent: spec.replacesEvent,
+      ...(spec.replacesReport !== undefined ? { replacesReport: spec.replacesReport } : {}),
+    };
+  const parent = ctx.state.stack[0];
+  if (
+    parent?.kind !== "effects" ||
+    parent.replacesEvent === undefined ||
+    parent.abilityId !== spec.abilityId ||
+    parent.selfInstanceId !== spec.selfInstanceId ||
+    (parent.eventFrameId ?? null) !== null ||
+    (spec.eventFrameId ?? null) !== null ||
+    // By object identity on purpose: a branch push passes the resolving frame's own event object; a rebuilt event (one
+    // `withResults` made, say) is a new event, and a frame pushed with it does not inherit.
+    (spec.event ?? null) !== parent.event
+  )
+    return {};
+  return {
+    replacesEvent: parent.replacesEvent,
+    ...(parent.replacesReport !== undefined ? { replacesReport: parent.replacesReport } : {}),
+  };
 }
 
 /**

@@ -117,7 +117,7 @@ import {
   openLeavingInterrupts,
   runCarriedHostStep,
 } from "./cards.js";
-import { defendedActivationFrameId, playFrameOf, type StackFrame, type Vars } from "../stack.js";
+import { defendedActivationFrameId, playFrameOf, resultsDestinations, type StackFrame, type Vars } from "../stack.js";
 import { releaseWaitingAbilities, resumeSuspended } from "./suspend.js";
 import { forgetEnteredWhileApplying } from "../entered-since.js";
 import { type AttackThisPhase, STATUS_NAMES, type GameState } from "../state.js";
@@ -1021,12 +1021,18 @@ function openJoinedResponses(ctx: Ctx, frame: Frame<"event">): boolean {
 /** An event frame is finishing: hand its results (and whether it happened) to whoever asked for them. */
 function reportResults(ctx: Ctx, frame: Frame<"event">, happened: boolean): void {
   if (!frame.reportTo) return;
-  const { frameId, prefix, gatesThen } = frame.reportTo;
+  const { frameId, gatesThen } = frame.reportTo;
   if (!happened && gatesThen) {
     const about = "enemyInstanceId" in frame.event ? (frame.event.enemyInstanceId ?? undefined) : undefined;
     markPreThenUnresolved(ctx, frameId, "activationDidNotHappen", about);
   }
-  if (prefix === null) return;
+  // Each place it writes results, once (`ReportTarget.alsoReportTo`: a redirect binding its own damage result also
+  // reports where the damage it replaced would have).
+  for (const { frameId, prefix } of resultsDestinations(frame.reportTo))
+    writeResults(ctx, frame, happened, frameId, prefix);
+}
+
+function writeResults(ctx: Ctx, frame: Frame<"event">, happened: boolean, frameId: FrameId, prefix: string): void {
   const delta: Record<string, number> = { [`${prefix}.made`]: happened ? 1 : 0 };
   if (happened) for (const [key, amount] of Object.entries(frame.vars)) delta[`${prefix}.${key}`] = amount;
   // Tough cards piercing discarded before an interrupt cancelled or redirected this damage stay discarded
@@ -1206,7 +1212,7 @@ function applyEvent(ctx: Ctx, frame: Frame<"event">): boolean | void {
       addFrameVars(ctx, frame.frameId, {
         amount: removed,
         // `EffectSpec removeCounters.bind`: the per-card count, reported as `<bind>.amount.<instanceId>`.
-        ...(frame.reportTo?.prefix ? { [`amount.${event.instanceId}`]: removed } : {}),
+        ...(resultsDestinations(frame.reportTo).length > 0 ? { [`amount.${event.instanceId}`]: removed } : {}),
       });
       return removed > 0;
     }
@@ -1237,7 +1243,7 @@ function applyEvent(ctx: Ctx, frame: Frame<"event">): boolean | void {
       // Its interrupts resolved with the old face showing; the identity turns now, and `formChanged` is announced.
       const changed = setForm(ctx, event.playerId, event.to, event.voluntary, event.heroFormIndex);
       // A `changeForm` effect's `bind` reads the change once made (`<bind>.changed`, `<bind>.heroForm` from 1).
-      if (changed && frame.reportTo?.prefix)
+      if (changed && resultsDestinations(frame.reportTo).length > 0)
         addFrameVars(ctx, frame.frameId, {
           changed: 1,
           ...(event.to === "hero" ? { heroForm: event.heroFormIndex + 1 } : {}),

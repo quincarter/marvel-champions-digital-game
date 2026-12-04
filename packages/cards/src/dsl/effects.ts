@@ -1352,10 +1352,11 @@ export const preventThreat = (n?: Amount): EffectSpec =>
 /**
  * "… instead": the interrupted event doesn't happen; these resolve in its place (RRG "Replacement Effect").
  *
- * Replacing damage, every `dealDamage` among these (in an `ifThen` branch too) is "that damage", redirected: it reports
- * where the replaced damage would have, so "each character damaged this way" and `damageCardsCost`'s `bindDamaged` name
- * the character it reaches (ruling November 14, 2024, #34). A `dealDamage` with its own `bind` reports to that bind
- * instead.
+ * Replacing damage, every `dealDamage` among these is "that damage", redirected, wherever it is written (an `ifThen`
+ * branch, a "then", a sentence, a `chooseOne` option, a `forEachCard` or `repeatTimes` pass): it reports where the
+ * replaced damage would have, so "each character damaged this way" and `damageCardsCost`'s `bindDamaged` name the
+ * character it reaches (ruling November 14, 2024, #34), and a further redirect of it keeps reporting there. A
+ * `dealDamage` with its own `bind` reports to that bind as well, each once. A separate response's damage is its own.
  */
 export const instead = (...effects: readonly EffectArg[]): EffectSpec => ({
   kind: "replaceTriggeringEvent",

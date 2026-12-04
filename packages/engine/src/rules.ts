@@ -77,7 +77,7 @@ import {
   type ResourcePool,
 } from "./resources.js";
 import type { AttackKeyword, CardDestination, PairLimit, TargetQuery, ValueSpec } from "./spec.js";
-import type { Bindings, LingeringDamageRule, StackFrame, Vars } from "./stack.js";
+import { type Bindings, type LingeringDamageRule, resultsDestinations, type StackFrame, type Vars } from "./stack.js";
 import type { FrameId } from "./ids.js";
 import { mainSchemeInPlayAreaOf } from "./per-player-main-schemes.js";
 import { STATUS_NAMES, type Form, type GameAreaState, type GameState } from "./state.js";
@@ -448,11 +448,12 @@ export function lingeringConsequentialRules(
     const vars: Record<string, number> = { ...frame.vars };
     const slots: Record<string, readonly InstanceId[]> = { ...frame.slots };
     for (const reporter of state.stack) {
-      if (reporter.kind !== "event" || reporter.reportTo?.frameId !== frame.frameId) continue;
-      const prefix = reporter.reportTo.prefix;
-      if (prefix === null) continue;
-      for (const [key, amount] of Object.entries(reporter.vars)) vars[`${prefix}.${key}`] = amount;
-      for (const [key, ids] of Object.entries(reporter.slots)) slots[`${prefix}.${key}`] = ids;
+      if (reporter.kind !== "event") continue;
+      for (const { frameId, prefix } of resultsDestinations(reporter.reportTo)) {
+        if (frameId !== frame.frameId) continue;
+        for (const [key, amount] of Object.entries(reporter.vars)) vars[`${prefix}.${key}`] = amount;
+        for (const [key, ids] of Object.entries(reporter.slots)) slots[`${prefix}.${key}`] = ids;
+      }
     }
     const damage: ConsequentialDamage = { from: event.consequentialFrom, event, vars, slots };
     const applies = (

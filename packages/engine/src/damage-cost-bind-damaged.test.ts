@@ -234,16 +234,94 @@ const DOOM = stubAbility(
   }),
 );
 
+const geniusAllies: TargetQuery = { categories: ["ally"], trait: GENIUS_TRAIT };
+/** "Deal that damage to each Genius ally" as the redirected damage: `dealDamage(eventAmount(), each Genius ally)`. */
+const toEachGenius = (bind?: string): EffectSpec => ({
+  kind: "dealDamage",
+  target: { kind: "each", query: geniusAllies },
+  amount: { kind: "eventAmount" },
+  sourceFromEvent: true,
+  ...(bind !== undefined ? { bind } : {}),
+});
+/** A Decoy redirect onto each Genius ally, with the redirected damage written inside `wrap`. */
+const decoyRedirect = (id: string, wrap: (deal: EffectSpec) => EffectSpec[]) =>
+  stubAbility(
+    id,
+    def({
+      trigger: { kind: "interrupt", forced: true, on: { on: "dealDamage", targetIs: { trait: DECOY } } },
+      effects: [{ kind: "replaceTriggeringEvent", with: wrap(toEachGenius()) }],
+    }),
+  );
+/** "Instead, choose one: deal that damage to each Genius ally, or to your identity." (the first option is taken) */
+const TO_GENIUS_CHOICE = decoyRedirect("to-genius-choice.interrupt", (deal) => [
+  {
+    kind: "chooseOne",
+    chooser: { kind: "controller" },
+    options: [
+      { label: "Each Genius ally", effects: [deal] },
+      {
+        label: "Your identity",
+        effects: [{ ...deal, target: { kind: "identityOf", player: { kind: "controller" } } } as EffectSpec],
+      },
+    ],
+  },
+]);
+/** The redirected damage as one printed sentence. */
+const TO_GENIUS_SENTENCE = decoyRedirect("to-genius-sentence.interrupt", (deal) => [
+  { kind: "sentence", effects: [deal] },
+]);
+/** The redirected damage after a "then". */
+const TO_GENIUS_THEN = decoyRedirect("to-genius-then.interrupt", (deal) => [{ kind: "then", effects: [deal] }]);
+/** "For each Genius ally, deal that damage to that ally instead." (a loop's pass) */
+const TO_GENIUS_EACH = decoyRedirect("to-genius-each.interrupt", (deal) => [
+  {
+    kind: "forEachCard",
+    cards: { kind: "each", query: geniusAllies },
+    slot: "genius",
+    effects: [{ ...deal, target: { kind: "slot", slot: "genius" } } as EffectSpec],
+  },
+]);
+/** "Repeat this once": a `repeatTimes` pass. */
+const TO_GENIUS_REPEAT = decoyRedirect("to-genius-repeat.interrupt", (deal) => [
+  { kind: "repeatTimes", times: { kind: "const", value: 1 }, effects: [deal] },
+]);
+/**
+ * The redirect binding its own result too ("deal that damage to each Genius ally instead; put a 'seen' counter on each
+ * character damaged this way"): it reports to its own bind and to where the replaced damage would have.
+ */
+const TO_GENIUS_BIND = decoyRedirect("to-genius-bind.interrupt", () => [
+  toEachGenius("r"),
+  {
+    kind: "addCounters",
+    target: { kind: "slot", slot: "r.damaged" },
+    counterType: "seen",
+    amount: { kind: "const", value: 1 },
+  },
+  {
+    kind: "addCounters",
+    target: { kind: "slot", slot: "r.damaged" },
+    counterType: "took",
+    amount: { kind: "var", name: "r.amount" },
+  },
+]);
+
 const TWICE_CARD = stubSupport({ id: "twice", cost: 0, abilities: [TWICE.ref] });
 const PAIR_CARD = stubSupport({ id: "pair", cost: 0, abilities: [PAIR.ref] });
 const EVENT_CARD = stubEvent({ id: "event-twice", cost: 0, abilities: [EVENT_TWICE.ref] });
 const REDIRECT_CARD = stubSupport({ id: "redirect", cost: 0, abilities: [REDIRECT.ref] });
 const TO_GENIUS_CARD = stubSupport({ id: "to-genius", cost: 0, abilities: [TO_GENIUS.ref] });
 const TO_GENIUS_IF_CARD = stubSupport({ id: "to-genius-if", cost: 0, abilities: [TO_GENIUS_IF.ref] });
+const TO_GENIUS_CHOICE_CARD = stubSupport({ id: "to-genius-choice", cost: 0, abilities: [TO_GENIUS_CHOICE.ref] });
+const TO_GENIUS_SENTENCE_CARD = stubSupport({ id: "to-genius-sentence", cost: 0, abilities: [TO_GENIUS_SENTENCE.ref] });
+const TO_GENIUS_THEN_CARD = stubSupport({ id: "to-genius-then", cost: 0, abilities: [TO_GENIUS_THEN.ref] });
+const TO_GENIUS_EACH_CARD = stubSupport({ id: "to-genius-each", cost: 0, abilities: [TO_GENIUS_EACH.ref] });
+const TO_GENIUS_REPEAT_CARD = stubSupport({ id: "to-genius-repeat", cost: 0, abilities: [TO_GENIUS_REPEAT.ref] });
+const TO_GENIUS_BIND_CARD = stubSupport({ id: "to-genius-bind", cost: 0, abilities: [TO_GENIUS_BIND.ref] });
 const BOMB_CARD = stubSupport({ id: "bomb", cost: 0, abilities: [BOMB.ref] });
 const DECOY_ALLY = stubAlly({ id: "decoy", traits: [DECOY], cost: 0, atk: 1, thw: 1, hp: 5 });
 const BRAINSTORM = stubAlly({ id: "brainstorm", traits: [GENIUS_TRAIT], cost: 0, atk: 1, thw: 1, hp: 5 });
 const FRAIL_GENIUS = stubAlly({ id: "frail-genius", traits: [GENIUS_TRAIT], cost: 0, atk: 1, thw: 1, hp: 2 });
+const SECOND_GENIUS = stubAlly({ id: "second-genius", traits: [GENIUS_TRAIT], cost: 0, atk: 1, thw: 1, hp: 6 });
 const PAL = stubAlly({ id: "pal", cost: 0, atk: 1, thw: 1, hp: 5 });
 const SHIELD_CARD = stubSupport({ id: "shield", cost: 0, abilities: [SHIELD.ref] });
 const ACHE_CARD = stubSupport({ id: "ache", cost: 0, abilities: [ACHE.ref] });
@@ -265,6 +343,12 @@ const CARDS = [
   REDIRECT_CARD,
   TO_GENIUS_CARD,
   TO_GENIUS_IF_CARD,
+  TO_GENIUS_CHOICE_CARD,
+  TO_GENIUS_SENTENCE_CARD,
+  TO_GENIUS_THEN_CARD,
+  TO_GENIUS_EACH_CARD,
+  TO_GENIUS_REPEAT_CARD,
+  TO_GENIUS_BIND_CARD,
   BOMB_CARD,
   DECOY_ALLY,
   SHIELD_CARD,
@@ -275,9 +359,27 @@ const CARDS = [
   SHIELDED_GENIUS,
   SORE_GENIUS,
   DOOMED_GENIUS,
+  SECOND_GENIUS,
   PAL,
 ];
-const deps: EngineDeps = depsOf(TWICE, PAIR, EVENT_TWICE, REDIRECT, TO_GENIUS, TO_GENIUS_IF, BOMB, SHIELD, ACHE, DOOM);
+const deps: EngineDeps = depsOf(
+  TWICE,
+  PAIR,
+  EVENT_TWICE,
+  REDIRECT,
+  TO_GENIUS,
+  TO_GENIUS_IF,
+  TO_GENIUS_CHOICE,
+  TO_GENIUS_SENTENCE,
+  TO_GENIUS_THEN,
+  TO_GENIUS_EACH,
+  TO_GENIUS_REPEAT,
+  TO_GENIUS_BIND,
+  BOMB,
+  SHIELD,
+  ACHE,
+  DOOM,
+);
 
 const tough = { stunned: 0, confused: 0, tough: 1 } as const;
 const withTough = (state: GameState, id: InstanceId): GameState => ({
@@ -563,5 +665,116 @@ describe("an effect's own bound damage (`<bind>.damaged`, Bombshell's shape), re
     expect(count(state, brainstorm, "seen")).toBe(0);
     expect(count(state, t.hero, "seen")).toBe(1);
     expect(count(state, bomb, "mark")).toBe(2);
+  });
+});
+
+describe("redirected cost damage written anywhere in the replacement still reports as the cost's", () => {
+  // Every frame of the "… instead" instruction is part of the replacement (`replacementOf`, `resolve/frames.ts`), so
+  // the damage it deals is the cost's, redirected (ruling November 14, 2024, #34; RRG 1.8 "Replacement Effect", p. 37).
+  const wrapped = [
+    ["a chosen option", TO_GENIUS_CHOICE_CARD],
+    ["a sentence", TO_GENIUS_SENTENCE_CARD],
+    ['a "then"', TO_GENIUS_THEN_CARD],
+    ["a for-each loop's pass", TO_GENIUS_EACH_CARD],
+    ["a repeat's pass", TO_GENIUS_REPEAT_CARD],
+  ] as const;
+  for (const [where, card] of wrapped) {
+    it(`inside ${where}: the Genius it reaches is bound, with what she took`, () => {
+      const t = table(TWICE_CARD, DECOY_ALLY, BRAINSTORM, card);
+      const [twice, decoy, brainstorm] = t.ids as [InstanceId, InstanceId, InstanceId];
+      const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [decoy] }, 2)]);
+      expect(mustInstance(state, decoy).damage).toBe(0);
+      expect(mustInstance(state, brainstorm).damage).toBe(2);
+      expect(count(state, twice, "mark")).toBe(2);
+      expect(count(state, twice, "genius")).toBe(1);
+      expect(count(state, brainstorm, "hit")).toBe(1);
+      expect(count(state, decoy, "hit")).toBe(0);
+    });
+  }
+
+  it("redirected twice (onto a Genius, then off her onto the identity): only the identity is bound", () => {
+    const t = table(TWICE_CARD, DECOY_ALLY, BRAINSTORM, TO_GENIUS_CARD, REDIRECT_CARD);
+    const [twice, decoy, brainstorm] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [decoy] }, 2)]);
+    expect(mustInstance(state, decoy).damage).toBe(0);
+    expect(mustInstance(state, brainstorm).damage).toBe(0);
+    expect(mustInstance(state, t.hero).damage).toBe(2);
+    expect(count(state, twice, "mark")).toBe(2);
+    expect(count(state, twice, "genius")).toBe(0);
+    expect(count(state, t.hero, "hit")).toBe(1);
+    expect(count(state, brainstorm, "hit")).toBe(0);
+  });
+
+  it("a redirect that binds its own result: both its bind and the cost's report it, each once", () => {
+    const t = table(TWICE_CARD, DECOY_ALLY, BRAINSTORM, TO_GENIUS_BIND_CARD);
+    const [twice, decoy, brainstorm] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [decoy] }, 3)]);
+    expect(mustInstance(state, brainstorm).damage).toBe(3);
+    // The redirect's own bind.
+    expect(count(state, brainstorm, "seen")).toBe(1);
+    expect(count(state, brainstorm, "took")).toBe(3);
+    // The cost's report, not counted twice.
+    expect(count(state, twice, "mark")).toBe(3);
+    expect(count(state, twice, "genius")).toBe(1);
+    expect(count(state, brainstorm, "hit")).toBe(1);
+  });
+
+  it("a self-binding redirect redirected again: both reports follow it to the identity", () => {
+    const t = table(TWICE_CARD, DECOY_ALLY, BRAINSTORM, TO_GENIUS_BIND_CARD, REDIRECT_CARD);
+    const [twice, decoy, brainstorm] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [decoy] }, 2)]);
+    expect(mustInstance(state, brainstorm).damage).toBe(0);
+    expect(mustInstance(state, t.hero).damage).toBe(2);
+    expect(count(state, t.hero, "seen")).toBe(1);
+    expect(count(state, t.hero, "took")).toBe(2);
+    expect(count(state, brainstorm, "seen")).toBe(0);
+    expect(count(state, twice, "mark")).toBe(2);
+    expect(count(state, twice, "genius")).toBe(0);
+    expect(count(state, t.hero, "hit")).toBe(1);
+  });
+
+  it("a self-binding redirect onto two Geniuses (one damage group): both are bound by both reports", () => {
+    const t = table(TWICE_CARD, DECOY_ALLY, BRAINSTORM, SECOND_GENIUS, TO_GENIUS_BIND_CARD);
+    const [twice, decoy, brainstorm, second] = t.ids as [InstanceId, InstanceId, InstanceId, InstanceId];
+    const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [decoy] }, 2)]);
+    expect(mustInstance(state, decoy).damage).toBe(0);
+    expect(mustInstance(state, brainstorm).damage).toBe(2);
+    expect(mustInstance(state, second).damage).toBe(2);
+    // The redirect's own bind: both damaged, `r.amount` the group's total.
+    expect(count(state, brainstorm, "seen")).toBe(1);
+    expect(count(state, second, "seen")).toBe(1);
+    expect(count(state, brainstorm, "took")).toBe(4);
+    // The cost's report (through the group's `alsoReportTo`): both bound once, the total summed once.
+    expect(count(state, brainstorm, "hit")).toBe(1);
+    expect(count(state, second, "hit")).toBe(1);
+    expect(count(state, twice, "mark")).toBe(4);
+    expect(count(state, twice, "genius")).toBe(1); // READ_HIT adds one "genius" counter when a Genius was bound
+  });
+
+  it("each member of that group redirected again: both reports follow both shares to the identity", () => {
+    const t = table(TWICE_CARD, DECOY_ALLY, BRAINSTORM, SECOND_GENIUS, TO_GENIUS_BIND_CARD, REDIRECT_CARD);
+    const [twice, decoy, brainstorm, second] = t.ids as [InstanceId, InstanceId, InstanceId, InstanceId];
+    const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [decoy] }, 2)]);
+    expect(mustInstance(state, brainstorm).damage).toBe(0);
+    expect(mustInstance(state, second).damage).toBe(0);
+    expect(mustInstance(state, t.hero).damage).toBe(4);
+    // Each member's redirect read the group's report (`group.reportTo`), its own bind and the cost's.
+    expect(count(state, t.hero, "seen")).toBe(1);
+    expect(count(state, t.hero, "took")).toBe(4);
+    expect(count(state, t.hero, "hit")).toBe(1);
+    expect(count(state, brainstorm, "hit")).toBe(0);
+    expect(count(state, second, "hit")).toBe(0);
+    expect(count(state, twice, "mark")).toBe(4);
+    expect(count(state, twice, "genius")).toBe(0);
+  });
+
+  it("a response to the self-binding redirect's damage stays its own: neither report counts it", () => {
+    const t = table(TWICE_CARD, DECOY_ALLY, SORE_GENIUS, TO_GENIUS_BIND_CARD, ACHE_CARD);
+    const [twice, decoy, sore] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [decoy] }, 2)]);
+    expect(mustInstance(state, sore).damage).toBe(3);
+    expect(count(state, sore, "took")).toBe(2);
+    expect(count(state, twice, "mark")).toBe(2);
+    expect(count(state, twice, "genius")).toBe(1);
   });
 });

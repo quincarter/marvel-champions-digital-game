@@ -140,11 +140,13 @@ import {
   currentActivationFrameId,
   currentThwartFrameId,
   type DeferredEffects,
+  joinReports,
   paidForFrameId,
   PLAY_NOTE_PREFIX,
   playFrameOf,
   type ReportTarget,
   resolvingEnemyActivation,
+  resultsDestinations,
   type StackFrame,
 } from "../stack.js";
 import {
@@ -858,10 +860,13 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // Damage dealt in place of a replaced damage event ("deal that damage to X instead") is that damage, redirected
       // (ruling November 14, 2024, #34; RRG 1.8 "Replacement Effect", p. 37), so it reports where the replaced damage
       // would have (`Frame<"effects">.replacesReport`): the character it reaches was "damaged this way". An instruction
-      // with its own `bind` reports there instead; no script writes both. A response's damage to the same character is
-      // its own effect's, never in a replacing frame, so it never reaches the original's report.
-      const report =
-        reportTo(effect.bind) ?? (frame.replacesEvent?.kind === "dealDamage" ? (frame.replacesReport ?? null) : null);
+      // with its own `bind` reports to both, each once (`joinReports`): its own result, and the replaced damage's. A
+      // response's damage to the same character is its own effect's, never in a replacing frame, so it never reaches
+      // the original's report.
+      const report = joinReports(
+        reportTo(effect.bind),
+        frame.replacesEvent?.kind === "dealDamage" ? (frame.replacesReport ?? null) : null,
+      );
       if (events.length > 1) {
         pushFrames(ctx, [damageGroupFrame(ctx, events, report)]);
         return;
@@ -3574,8 +3579,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         // A defeated card's leaving step checks its face with an `if` (`leaveAfterWhenDefeated`; §4.1 Q46).
         ...(frame.defeatedLeaving !== undefined ? { defeatedLeaving: frame.defeatedLeaving } : {}),
         ...(frame.defeatedLeavingSource !== undefined ? { defeatedLeavingSource: frame.defeatedLeavingSource } : {}),
-        ...(frame.replacesEvent !== undefined ? { replacesEvent: frame.replacesEvent } : {}),
-        ...(frame.replacesReport !== undefined ? { replacesReport: frame.replacesReport } : {}),
+        // A replacing frame's `replacesEvent` / `replacesReport` are carried by `pushEffects` (`replacementOf`).
       });
       return;
     }
@@ -5292,6 +5296,9 @@ function replacedDamageReport(ctx: Ctx, eventFrameId: FrameId): ReportTarget | n
   if (replaced?.kind !== "event") return null;
   const group = replaced.group ? findFrame(ctx.state, replaced.group.frameId) : undefined;
   const report = replaced.reportTo ?? (group?.kind === "damageGroup" ? group.reportTo : null);
-  if (!report || report.prefix === null) return null;
-  return { frameId: report.frameId, prefix: report.prefix };
+  // Every place it writes results: damage that is itself a redirect binding its own result reports to that bind and
+  // to the damage it replaced (`ReportTarget.alsoReportTo`), so redirecting it again keeps both.
+  const [first, ...more] = resultsDestinations(report);
+  if (!first) return null;
+  return { frameId: first.frameId, prefix: first.prefix, ...(more.length > 0 ? { alsoReportTo: more } : {}) };
 }
