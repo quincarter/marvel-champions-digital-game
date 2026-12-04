@@ -1,0 +1,604 @@
+{
+  "config": {
+    "scenarioId": "unus",
+    "difficulty": "standard",
+    "modes": { "campaign": { "campaignId": "aoa" } },
+    "players": [
+      {
+        "identityCardId": "49001a",
+        "deck": [
+          "49002",
+          "49003",
+          "49004",
+          "49005",
+          "49006",
+          "49007",
+          "49007",
+          "49008",
+          "49008",
+          "49009",
+          "49009",
+          "49010",
+          "49010",
+          "49011",
+          "49011",
+          "32048",
+          "48021",
+          "35013",
+          "42020",
+          "43014",
+          "45021",
+          "40204",
+          "43015",
+          "42029",
+          "17028",
+          "28012",
+          "28012",
+          "28017",
+          "46014",
+          "38019",
+          "45045",
+          "28013",
+          "33020",
+          "32020",
+          "38018",
+          "01089",
+          "01090",
+          "01088",
+          "33022",
+          "33022",
+          "32043",
+          "32043"
+        ],
+        "aspects": ["aggression"]
+      }
+    ],
+    "seed": 748089141,
+    "campaign": {
+      "campaignId": "aoa",
+      "nodeId": "unus",
+      "definitionVersion": "1",
+      "modes": { "campaign": { "campaignId": "aoa" } },
+      "log": {
+        "shared": {
+          "currentMission": { "kind": "choice", "option": "Evacuate Survivors" },
+          "currentOverseer": { "kind": "choice", "option": "The Shadow King" }
+        },
+        "perSeat": [{ "seatNumber": 1, "fields": {} }]
+      },
+      "instructions": [
+        {
+          "instructionId": "mc45.setup.evacuate",
+          "text": "Each player shuffles a copy of Panicked Refugees into their deck.",
+          "citation": "MC45 p. 24",
+          "window": "afterScenarioSetup",
+          "effects": [
+            {
+              "kind": "forEachPlayer",
+              "players": { "kind": "each" },
+              "effects": [
+                {
+                  "kind": "moveCards",
+                  "cards": {
+                    "kind": "encounterSetAside",
+                    "filter": { "printedId": "45178" },
+                    "random": { "kind": "const", "value": 1 }
+                  },
+                  "to": "deckShuffle",
+                  "into": { "kind": "scoped" }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instructionId": "mc45.setup.mission-area",
+          "text": "Put the selected [MISSION] side scheme and the selected [OVERSEER] minion into play in the mission area, and Mission Team into play under the first player's control.",
+          "citation": "MC45 p. 5",
+          "window": "afterScenarioSetup",
+          "effects": [
+            {
+              "kind": "selectCards",
+              "slot": "mission",
+              "cards": { "kind": "encounterSetAside", "filter": { "categories": ["sideScheme"], "trait": "MISSION" } }
+            },
+            {
+              "kind": "selectCards",
+              "slot": "overseer",
+              "cards": { "kind": "encounterSetAside", "filter": { "categories": ["minion"], "trait": "OVERSEER" } }
+            },
+            {
+              "kind": "selectCards",
+              "slot": "missionTeam",
+              "cards": { "kind": "encounterSetAside", "filter": { "printedId": "45171a" } }
+            },
+            { "kind": "createScenarioPlayArea", "name": "mission", "closed": true },
+            {
+              "kind": "putIntoPlay",
+              "card": { "kind": "slot", "slot": "mission" },
+              "controller": { "kind": "controller" },
+              "into": { "scenarioPlayArea": "mission" }
+            },
+            {
+              "kind": "putIntoPlay",
+              "card": { "kind": "slot", "slot": "overseer" },
+              "controller": { "kind": "controller" },
+              "into": { "scenarioPlayArea": "mission" }
+            },
+            {
+              "kind": "putIntoPlay",
+              "card": { "kind": "slot", "slot": "missionTeam" },
+              "controller": { "kind": "firstPlayer" }
+            }
+          ]
+        },
+        {
+          "instructionId": "mc45.setup.ally-search",
+          "text": "Each player searches their deck for an ally and adds it to their hand. (This card counts towards your hand size.)",
+          "citation": "MC45 p. 8",
+          "window": "afterScenarioSetup",
+          "effects": [
+            {
+              "kind": "forEachPlayer",
+              "players": { "kind": "each" },
+              "effects": [
+                {
+                  "kind": "chooseCards",
+                  "slot": "foundAlly",
+                  "from": {
+                    "kind": "zone",
+                    "zone": "deck",
+                    "player": { "kind": "scoped" },
+                    "filter": { "categories": ["ally"] }
+                  },
+                  "chooser": { "kind": "scoped" },
+                  "min": 1,
+                  "max": 1
+                },
+                {
+                  "kind": "moveCards",
+                  "cards": { "kind": "ref", "ref": { "kind": "slot", "slot": "foundAlly" } },
+                  "to": "hand"
+                },
+                { "kind": "shuffleDeck", "player": { "kind": "scoped" } },
+                {
+                  "kind": "countTowardStartingHand",
+                  "player": { "kind": "scoped" },
+                  "amount": { "kind": "refCount", "of": { "kind": "slot", "slot": "foundAlly" } }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "removedFromCampaign": [],
+      "seats": [
+        {
+          "seatNumber": 1,
+          "identityCardId": "49001a",
+          "deck": [
+            "49002",
+            "49003",
+            "49004",
+            "49005",
+            "49006",
+            "49007",
+            "49007",
+            "49008",
+            "49008",
+            "49009",
+            "49009",
+            "49010",
+            "49010",
+            "49011",
+            "49011",
+            "32048",
+            "48021",
+            "35013",
+            "42020",
+            "43014",
+            "45021",
+            "40204",
+            "43015",
+            "42029",
+            "17028",
+            "28012",
+            "28012",
+            "28017",
+            "46014",
+            "38019",
+            "45045",
+            "28013",
+            "33020",
+            "32020",
+            "38018",
+            "01089",
+            "01090",
+            "01088",
+            "33022",
+            "33022",
+            "32043",
+            "32043"
+          ],
+          "aspects": ["aggression"],
+          "grantedCardIds": []
+        }
+      ],
+      "seed": 748089141,
+      "setAsideCards": ["45167a", "45178", "45180a", "45171a"],
+      "scenarioRuleSpecs": [
+        {
+          "kind": "playDestination",
+          "cards": { "categories": ["ally"] },
+          "area": "mission",
+          "attachments": { "categories": ["upgrade"] },
+          "while": {
+            "kind": "exists",
+            "query": { "categories": ["sideScheme"], "trait": "MISSION", "inScenarioPlayArea": "mission" }
+          }
+        },
+        { "kind": "blankTextBox", "target": { "categories": ["ally"], "inScenarioPlayArea": "mission" } },
+        {
+          "kind": "notDefeatedWithoutThreat",
+          "target": { "categories": ["sideScheme"], "trait": "MISSION", "inScenarioPlayArea": "mission" },
+          "while": { "kind": "exists", "query": { "categories": ["minion"], "inScenarioPlayArea": "mission" } }
+        }
+      ]
+    },
+    "campaignEncounterSets": { "deck": ["age_of_apocalypse"], "setAside": [] },
+    "tableRules": { "sameNameHeroAllyConflict": true },
+    "outsideFacts": [{ "wonPreviousGame": false }]
+  },
+  "commands": [
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c1", "selectedOptionIds": ["i26"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c2",
+        "selectedOptionIds": ["i24", "i27", "i5"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i4",
+        "payment": [{ "fromHand": "i45" }, { "fromHand": "i15" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i4",
+        "abilityId": "49002.asteroid-m-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i88",
+        "abilityId": "45178.panicked-refugees-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i6",
+        "payment": [{ "fromHand": "i17" }],
+        "attachToInstanceId": null
+      }
+    },
+    { "playerId": "p1", "command": { "type": "changeForm", "playerId": "p1" } },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i3",
+        "abilityId": "49001a.magnetic-pull",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c3",
+        "selectedOptionIds": ["i6:49004.magnetos-armor-response"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i90",
+        "abilityId": "45171a.mission-team-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c4", "selectedOptionIds": ["0"] }
+    },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c5", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c6", "selectedOptionIds": ["decline"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i90",
+        "abilityId": "45171a.mission-team-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c7", "selectedOptionIds": ["0"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i26",
+        "payment": [{ "fromHand": "i41" }],
+        "attachToInstanceId": null,
+        "into": { "scenarioPlayArea": "mission" }
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "basicThwart", "playerId": "p1", "thwarterInstanceId": "i3", "schemeInstanceId": "i69" }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i3",
+        "abilityId": "49001a.magnetic-pull",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c8",
+        "selectedOptionIds": ["i6:49004.magnetos-armor-response"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i11",
+        "payment": [{ "fromHand": "i9" }, { "fromHand": "i10" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c9", "selectedOptionIds": ["i69"] }
+    },
+    { "playerId": "p1", "command": { "type": "changeForm", "playerId": "p1" } },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c10",
+        "selectedOptionIds": ["i3:49001b.survivor"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i4",
+        "abilityId": "49002.asteroid-m-action",
+        "payment": []
+      }
+    },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c11", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i38",
+        "payment": [{ "fromHand": "i32" }, { "fromHand": "i31" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i4",
+        "abilityId": "49002.asteroid-m-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i90",
+        "abilityId": "45171a.mission-team-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c12", "selectedOptionIds": ["0"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i22",
+        "payment": [{ "fromHand": "i14" }],
+        "attachToInstanceId": null,
+        "into": { "scenarioPlayArea": "mission" }
+      }
+    },
+    { "playerId": "p1", "command": { "type": "changeForm", "playerId": "p1" } },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c13",
+        "selectedOptionIds": ["i38:38018.moira-mactaggert-response"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i3",
+        "abilityId": "49001a.magnetic-pull",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c14",
+        "selectedOptionIds": ["i6:49004.magnetos-armor-response"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i19",
+        "payment": [{ "fromHand": "i17" }, { "fromHand": "i30" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "basicThwart", "playerId": "p1", "thwarterInstanceId": "i3", "schemeInstanceId": "i2" }
+    },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c15", "selectedOptionIds": ["i19"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i12",
+        "payment": [{ "fromHand": "i39" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c16", "selectedOptionIds": ["i48"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i90",
+        "abilityId": "45171a.mission-team-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c17", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c18", "selectedOptionIds": ["i28>i22"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c19", "selectedOptionIds": ["i89"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c20", "selectedOptionIds": ["2"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i3",
+        "abilityId": "49001a.magnetic-pull",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c21",
+        "selectedOptionIds": ["i6:49004.magnetos-armor-response"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i8",
+        "payment": [{ "fromHand": "i7" }, { "fromHand": "i34" }, { "fromHand": "i15" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "basicThwart", "playerId": "p1", "thwarterInstanceId": "i3", "schemeInstanceId": "i2" }
+    },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } }
+  ]
+}
