@@ -315,6 +315,28 @@ describe("pack card art", () => {
     off();
   });
 
+  it("reads a card scan or a pack file again on the next ask after a failed read (#1215)", async () => {
+    let fail = true;
+    const flaky: PackArtStore = {
+      objectUrl: async (_id, path) => {
+        if (fail) throw new Error("read failed");
+        return `blob:test/${path}`;
+      },
+      revoke: () => undefined,
+    };
+    const withCover = manifest({ files: [...manifest().files, { path: "cover.webp", bytes: 1, sha256: "" }] });
+    setPackArt([withCover], flaky);
+    expect(packArtFor("x.demo.02", "en")).toBeNull();
+    expect(packFileArt("demo", "cover.webp")).toBeNull();
+    await flush();
+    fail = false;
+    expect(packArtFor("x.demo.02", "en")).toBeNull();
+    expect(packFileArt("demo", "cover.webp")).toBeNull();
+    await flush();
+    expect(packArtFor("x.demo.02", "en")?.url).toBe("blob:test/cards/en/x.demo.02.webp");
+    expect(packFileArt("demo", "cover.webp")?.url).toBe("blob:test/cover.webp");
+  });
+
   it("is what artFor answers for a custom card, and leaves base cards on their scans", async () => {
     const store = fakeStore();
     setPackArt([manifest()], store);

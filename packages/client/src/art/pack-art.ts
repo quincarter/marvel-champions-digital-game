@@ -251,13 +251,16 @@ function sourceOf(pack: PackArtPack, path: string): ArtSource | null {
 }
 
 /**
- * Starts reading one file's blob URL from the store, once; an art change is announced when it lands, or when the
- * file first turns out unreadable. A file whose last read failed is read again only by `setPackArt`'s read-ahead
- * (`retry`), not on every ask, so a screen redrawing on the announcement does not loop on a file that stays unreadable.
+ * Starts reading one file's blob URL from the store, once; an art change is announced when it lands. A role picture
+ * (`pictures`) whose read fails is marked unreadable, announced once, and read again only by `setPackArt`'s read-ahead
+ * (`retry`, which reads every role picture), so a screen redrawing on that announcement does not loop on it. Any other
+ * file's failure is forgotten and read again on the next ask, as before.
  */
 function ensure(pack: PackArtPack, path: string, retry = false): void {
   const key = packArtKey(pack.id, pack.version, path);
   if (store && !urls.has(key) && !resolving.has(key) && (retry || !unreadable.has(key))) {
+    // Only a role picture (`pack.json` `pictures`) has a fallback to steer, so only its failure is remembered.
+    const rolePicture = Object.values(pack.pictures ?? {}).some((byCode) => Object.values(byCode).includes(path));
     resolving.add(key);
     fileOfKey.set(key, { id: pack.id, path });
     store
@@ -269,10 +272,10 @@ function ensure(pack: PackArtPack, path: string, retry = false): void {
           urls.set(key, resolved);
           unreadable.delete(key);
           announceSoon();
-        } else markUnreadable(key);
+        } else if (rolePicture) markUnreadable(key);
       })
       .catch(() => {
-        if (resolving.has(key)) markUnreadable(key);
+        if (rolePicture && resolving.has(key)) markUnreadable(key);
       })
       .finally(() => resolving.delete(key));
   }
