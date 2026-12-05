@@ -301,6 +301,12 @@ describe("pack card art", () => {
     setPackArt([declared("art/broken.webp")], failing);
     await flush();
     expect(packHasPicture("villain", "x.demo.01a")).toBe(false);
+    // A later read is not barred: once the store answers, the picture is vouched for and shown again.
+    failing.objectUrl = async (_id, path) => `blob:test/${path}`;
+    setPackArt([declared("art/broken.webp")], failing);
+    await flush();
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(true);
+    expect(packPictureFor("villain", "x.demo.01a")?.url).toBe("blob:test/art/broken.webp");
     off();
   });
 

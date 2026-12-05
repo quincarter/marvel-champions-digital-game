@@ -55,7 +55,11 @@ const urls = new Map<string, string>();
 const fileOfKey = new Map<string, { readonly id: string; readonly path: string }>();
 /** Keys whose URL is being read from the store. */
 const resolving = new Set<string>();
-/** Keys whose read from the store found no file or failed: `packHasPicture` stops vouching for them (#1215). */
+/**
+ * Keys whose last read from the store found no file or failed: `packHasPicture` stops vouching for them (#1215). It
+ * only steers that fallback: a later read (the next `setPackArt` reads every picture ahead, and any ask reads again)
+ * still runs, and one that succeeds takes the key off.
+ */
 const unreadable = new Set<string>();
 let announcedSignature = "";
 let announceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -249,7 +253,7 @@ function sourceOf(pack: PackArtPack, path: string): ArtSource | null {
 /** Starts reading one file's blob URL from the store, once; an art change is announced when it lands. */
 function ensure(pack: PackArtPack, path: string): void {
   const key = packArtKey(pack.id, pack.version, path);
-  if (store && !urls.has(key) && !resolving.has(key) && !unreadable.has(key)) {
+  if (store && !urls.has(key) && !resolving.has(key)) {
     resolving.add(key);
     fileOfKey.set(key, { id: pack.id, path });
     store
@@ -257,8 +261,10 @@ function ensure(pack: PackArtPack, path: string): void {
       .then((resolved) => {
         // A pack replaced or removed while the read was out: this URL is stale.
         if (!resolving.has(key)) return;
-        if (resolved !== undefined) urls.set(key, resolved);
-        else unreadable.add(key);
+        if (resolved !== undefined) {
+          urls.set(key, resolved);
+          unreadable.delete(key);
+        } else unreadable.add(key);
         announceSoon();
       })
       .catch(() => {
