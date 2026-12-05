@@ -252,6 +252,7 @@ import {
   skipRetargetedAwayFrom,
   skipUnattackable,
   withMovedAttackTarget,
+  exemptAllyAbilityConsequential,
 } from "./attack-ability.js";
 import { keywordFramesFor } from "./initiated-activation.js";
 import { abilityRootFrameId, addSessionExtraThreat } from "./thwart-session.js";
@@ -1036,6 +1037,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         reportTo(effect.bind),
       );
       if (attackOf !== undefined) {
+        if (effect.noConsequentialDamage) exemptAllyAbilityConsequential(ctx, attackOf, attacker);
         for (const id of pushed) updateFrame(ctx, id, (f) => (f.kind === "event" ? { ...f, attackOf } : f));
         if (begun !== undefined) {
           const made = {

@@ -187,6 +187,33 @@ const EXEMPT_ACTION = stubAbility(
   }),
 );
 const EXEMPT = stubAlly({ id: "exempt", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [EXEMPT_ACTION.ref] });
+/** "Choose one: Torch attacks and takes no consequential damage, or Torch attacks": only the chosen option counts. */
+const PICK_EXEMPT_ACTION = stubAbility(
+  "pick-exempt.action",
+  def({
+    trigger: { kind: "action" },
+    label: ["attack"],
+    cost: { exhaustSelf: true },
+    effects: [
+      {
+        kind: "chooseOne",
+        chooser: { kind: "controller" },
+        options: [
+          { label: "Exempt", effects: [{ ...attackBy({ kind: "self" }), noConsequentialDamage: true }] },
+          { label: "Ordinary", effects: [attackBy({ kind: "self" })] },
+        ],
+      },
+    ],
+  }),
+);
+const PICK_EXEMPT = stubAlly({
+  id: "pick-exempt",
+  cost: 0,
+  atk: 1,
+  thw: 1,
+  hp: 3,
+  abilities: [PICK_EXEMPT_ACTION.ref],
+});
 /** An ally whose own attack ability is its, with no consequential damage under its ATK. */
 const NO_ICON_ACTION = stubAbility(
   "no-icon.action",
@@ -227,6 +254,7 @@ const HERO_ATTACK = stubAlly({
 const PLAIN = stubAlly({ id: "plain", cost: 0, atk: 1, thw: 1, hp: 3 });
 const deps = depsOf(
   EXEMPT_ACTION,
+  PICK_EXEMPT_ACTION,
   NO_ICON_ACTION,
   HERO_ATTACK_ACTION,
   DAMAGE_FIRST_ACTION,
@@ -412,12 +440,19 @@ function allyInPlay(card: ReturnType<typeof stubAlly>) {
 }
 
 /** Uses `card`'s own ability; the ally's damage afterwards, the events, and whether the log replays to the same state. */
-function useOwnAbility(card: ReturnType<typeof stubAlly>, ability: ReturnType<typeof stubAbility>) {
+function useOwnAbility(card: ReturnType<typeof stubAlly>, ability: ReturnType<typeof stubAbility>, label?: string) {
   const ally = allyInPlay(card);
   const hero = mustPlayer(ally.state, P1).identity.instanceId;
-  const driven = driveSession(startSession(ally.state), deps, [
-    { type: "useAbility", playerId: P1, cardInstanceId: ally.id, abilityId: ability.ref.id, payment: [] },
-  ]);
+  const driven = driveSession(
+    startSession(ally.state),
+    deps,
+    [{ type: "useAbility", playerId: P1, cardInstanceId: ally.id, abilityId: ability.ref.id, payment: [] }],
+    (s) => {
+      const choice = s.pendingChoice!;
+      const row = choice.options.find((o) => o.label === label) ?? choice.options[0]!;
+      return [row.optionId as string];
+    },
+  );
   const replayed = replay(driven.session.log, deps);
   if (!replayed.ok) throw new Error(replayed.error.message);
   expect(replayed.state).toEqual(driven.session.state);
@@ -455,6 +490,11 @@ describe("consequential damage after an ally's own (attack) ability", () => {
 
   it("text that exempts the ally (noConsequentialDamage) deals it none", () => {
     expect(useOwnAbility(EXEMPT, EXEMPT_ACTION).damage).toBe(0);
+  });
+
+  it("an exempt option of a choice exempts the ally only when it is the option chosen", () => {
+    expect(useOwnAbility(PICK_EXEMPT, PICK_EXEMPT_ACTION, "Exempt").damage).toBe(0);
+    expect(useOwnAbility(PICK_EXEMPT, PICK_EXEMPT_ACTION, "Ordinary").damage).toBe(1);
   });
 
   it("an (attack) ability on an ally card whose attack is the hero's deals the ally no consequential damage", () => {

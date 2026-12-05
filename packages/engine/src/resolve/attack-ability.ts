@@ -1429,27 +1429,38 @@ function allyAbilityConsequential(ctx: Ctx, attack: AttackFrame, at: number): vo
   const root = findFrame(ctx.state, attack.attackOf!);
   if (root?.kind !== "effects" || root.consequentialPlaced) return;
   if (attack.event.attackerInstanceId !== root.selfInstanceId) return;
-  const definition = root.abilityId !== undefined ? ctx.deps.abilities[root.abilityId] : undefined;
-  if (definition === undefined || holdsExemptAttack(definition.effects)) return;
   updateFrame(ctx, root.frameId, (other) =>
     other.kind === "effects" ? { ...other, consequentialPlaced: true as const } : other,
   );
   const amount = consequentialAmount(ctx, attack.event.attackerInstanceId, "attack");
   if (amount === null || amount <= 0) return;
   const damage = eventFrame(ctx, consequentialDamageEvent(attack.event.attackerInstanceId, amount, "attack"));
+  updateFrame(ctx, root.frameId, (other) =>
+    other.kind === "effects" ? { ...other, consequentialFrameId: damage.frameId } : other,
+  );
   const stack = ctx.state.stack;
   ctx.state = { ...ctx.state, stack: [...stack.slice(0, at), damage, ...stack.slice(at)] };
   emit(ctx, { type: "framePushed", frameId: damage.frameId, frame: damage.kind, description: describeFrame(damage) });
 }
 
-/** Whether `value` holds an `attack` effect marked `noConsequentialDamage` anywhere inside it. */
-function holdsExemptAttack(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(holdsExemptAttack);
-  if (value === null || typeof value !== "object") return false;
-  const record = value as Readonly<Record<string, unknown>>;
-  return (
-    (record.kind === "attack" && record.noConsequentialDamage === true) || Object.values(record).some(holdsExemptAttack)
-  );
+/**
+ * An `attack` instruction that exempts the ally (`attack.noConsequentialDamage`) resolves for the ally's own
+ * "(attack)" ability (`rootId`): no consequential damage is placed for it, and one already placed beneath the attack
+ * the ability began (`allyAbilityConsequential`) is taken off the stack before it resolves. Only the instruction that
+ * resolves decides: an exempt option of a choice that was not chosen exempts nothing.
+ */
+export function exemptAllyAbilityConsequential(ctx: Ctx, rootId: FrameId, attackerId: InstanceId): void {
+  const root = findFrame(ctx.state, rootId);
+  if (root?.kind !== "effects" || attackerId !== root.selfInstanceId) return;
+  const placed = root.consequentialFrameId;
+  updateFrame(ctx, rootId, (other) => {
+    if (other.kind !== "effects") return other;
+    const { consequentialFrameId: _dropped, ...rest } = other;
+    return { ...rest, consequentialPlaced: true as const };
+  });
+  if (placed === undefined || !ctx.state.stack.some((frame) => frame.frameId === placed)) return;
+  ctx.state = { ...ctx.state, stack: ctx.state.stack.filter((frame) => frame.frameId !== placed) };
+  emit(ctx, { type: "framePopped", frameId: placed, frame: "event" });
 }
 
 /**
