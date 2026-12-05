@@ -612,6 +612,65 @@ describe("Valhalla (25004) after Valkyrie defeats the Death-Glow enemy (issue #1
     expect(inst(after, identity).damage).toBe(2);
   });
 
+  it("an overkill spill makes the Death-Glow villain's stage fall: Valhalla answers it (FFG ruling January 11, 2026)", () => {
+    // Her precon with Relentless Assault (01053) and a Strength (01090) in place of two cards outside her own set.
+    const precon = wave4StarterDeckSetup("valkyrie-aggression");
+    const deck = [...precon.deck];
+    const own = (code: string) => code >= "25001" && code <= "25012";
+    deck.splice(
+      deck.findLastIndex((code) => !own(code as string)),
+      1,
+      "01053" as never,
+    );
+    deck.splice(
+      deck.findLastIndex((code) => !own(code as string) && code !== "01053"),
+      1,
+      "01090" as never,
+    );
+    const start = startWave4Game(
+      wave4Scenario("rhino", {
+        seed: 36,
+        players: [
+          { identityCardId: precon.identityCardId, deck, ...(precon.aspects ? { aspects: precon.aspects } : {}) },
+        ],
+      }),
+    );
+    const hero = runWith(WAVE4_DEPS, start, toHero());
+    const rhino = hero.villains[0]!.instanceId as InstanceId;
+    const perceived = settle(
+      runWith(WAVE4_DEPS, hero, {
+        type: "useAbility",
+        playerId: P1,
+        cardInstanceId: identityOf(hero, P1),
+        abilityId: "25001a.death-perception" as never,
+        payment: [],
+      }),
+      accepting(rhino),
+      undefined,
+      WAVE4_DEPS,
+    );
+    expect(inst(perceived, rhino).attachments.length).toBeGreaterThan(0);
+    const { state: withEnemy, id: enemy } = engagedMercenary(perceived);
+    const { state: withValhalla, id: valhalla } = playFromHand(withEnemy, "25004", 2);
+    const identity = identityOf(withValhalla, P1);
+    const maxHp = characterProfile(withValhalla, rhino, WAVE4_DEPS)!.maxHp;
+    const staged = patchInstance(patchInstance(withValhalla, identity, { damage: 3 }), rhino, { damage: maxHp - 1 });
+    const given = moveToHand(staged, P1, "01053", "01090");
+    const [assault, strength] = given.ids as [InstanceId, InstanceId];
+    const stageBefore = given.state.villains[0]!.stageIndex;
+    const handBefore = playerOf(given.state, P1).hand.length - 2;
+    const after = settle(
+      applyOrThrow(given.state, play(P1, assault, [strength])),
+      usingValhalla(enemy),
+      undefined,
+      WAVE4_DEPS,
+    );
+    expect(after.villains[0]!.stageIndex).toBe(stageBefore + 1);
+    expect(inst(after, valhalla).exhausted).toBe(true);
+    expect(playerOf(after, P1).hand.length).toBe(handBefore + 1);
+    expect(inst(after, identity).damage).toBe(2);
+  });
+
   it("Melee's first damage defeats it: Valhalla waits until Melee has fully resolved (FFG ruling, Melee and Chase Them Down)", () => {
     // Her precon with one Melee (05030) in place of its last card outside her own set (25001-25012).
     const precon = wave4StarterDeckSetup("valkyrie-aggression");
