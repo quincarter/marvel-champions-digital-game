@@ -653,6 +653,13 @@ export interface PackManifest {
   readonly contents: PackContents;
   /** Full-bleed pictures by role, then by card code: `{ hero: { "x.fan-x.01a": "pictures/hero.webp" } }`. */
   readonly pictures?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * A credit line per full-bleed picture, in the same shape as `pictures` (role, then card code): the series, issue and
+   * creators of comic art, shown on the Game Over screen under the villain-wins / villain-loses scene. Optional, and
+   * an entry needs no picture of the same key to be harmless (it is simply never shown).
+   * Only the `villain-wins` and `villain-loses` credits are shown today.
+   */
+  readonly pictureCredits?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** The languages of the pack's `cards/<lang>/<code>.webp` pictures. Absent = the pack has no per-card pictures. */
   readonly languages?: PackLanguages;
   /** Alternate art for base-game cards, or the pack's own (see `PackAltArt`). Any pack kind may carry it. */

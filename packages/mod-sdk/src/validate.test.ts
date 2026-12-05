@@ -298,6 +298,8 @@ describe("validatePack", () => {
       },
       { ...good, manifest: { ...good.manifest, pictures: { hero: null, other: { a: 1 } } } },
       { ...good, manifest: { ...good.manifest, pictures: 5, contents: null, requires: null, authors: null } },
+      { ...good, manifest: { ...good.manifest, pictureCredits: { "villain-wins": { a: "" }, other: 3 } } },
+      { ...good, manifest: { ...good.manifest, pictureCredits: 5 } },
     ];
     for (const input of garbage) {
       expect(() => validatePack(input as PackInput)).not.toThrow();
@@ -330,6 +332,23 @@ describe("validatePack: unscripted abilities", () => {
     const issues = validatePack(await broken((p) => (p.manifest.version = "one")));
     expect(splitIssues(issues).unscripted).toEqual([]);
     expect(splitIssues(issues).defects).toHaveLength(1);
+  });
+});
+
+describe("validatePack: pictureCredits", () => {
+  const withCredits = async (pictureCredits: unknown): Promise<string> =>
+    messages(await broken((p) => void ((p.manifest as any).pictureCredits = pictureCredits)));
+
+  it("accepts credit lines by role and card code, and their absence", async () => {
+    expect(await withCredits({ "villain-wins": { "x.tiny-pack.01": "Sub-Mariner #1 (Marvel, 1968)" } })).toBe("");
+    expect(await withCredits(undefined)).toBe("");
+  });
+  it("names the field that is malformed", async () => {
+    expect(await withCredits(5)).toMatch(/pack\.json pictureCredits: must map roles/);
+    expect(await withCredits({ other: 3 })).toMatch(/pack\.json pictureCredits\.other: must map card codes/);
+    expect(await withCredits({ "villain-wins": { a: "" } })).toMatch(
+      /pack\.json pictureCredits\.villain-wins\.a: must be a non-empty credit line/,
+    );
   });
 });
 

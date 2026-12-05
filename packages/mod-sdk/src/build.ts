@@ -36,6 +36,7 @@ export type PackAuthorManifest = Pick<
   | "description"
   | "license"
   | "pictures"
+  | "pictureCredits"
   | "languages"
   | "altArt"
   | "houseRule"
@@ -209,6 +210,7 @@ export function assemblePack(source: PackSource): PackInput {
       ...(files.has("data/printings.json") ? { printings: "data/printings.json" } : {}),
     },
     ...(author.pictures ? { pictures: author.pictures } : {}),
+    ...(author.pictureCredits ? { pictureCredits: author.pictureCredits } : {}),
     ...(author.languages ? { languages: author.languages } : {}),
     ...(author.altArt ? { altArt: author.altArt } : {}),
     ...(author.houseRule ? { houseRule: author.houseRule } : {}),

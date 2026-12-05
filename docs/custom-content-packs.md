@@ -236,6 +236,10 @@ needs a paid Workers plan to survive another Reddit day.
     "printings": "data/printings.json", // PackIdentityPrinting records: alternate printings of identities the pack does not own (§11.14)
   },
   "pictures": { "hero": { "x.fan-moon-knight.01a": "pictures/hero.webp" } },
+  // optional: a scenario pack's own Game Over scenes, keyed by the villain's card code (shown ahead of the generic
+  // victory / defeat picture), with an optional credit line per picture (series, issue, creators), shown on that screen:
+  // "pictures": { "villain-wins": { "x.fan-namor.01": "art/villain-wins.webp" }, "villain-loses": { ... } },
+  // "pictureCredits": { "villain-wins": { "x.fan-namor.01": "Sub-Mariner #1 (Marvel, 1968), art by John Buscema" } },
   // optional, added 2026-11-10 so community packs in several languages convert:
   "languages": { "base": "en", "available": ["en", "es"], "text": "en" }, // card pictures are cards/<lang>/<code>.webp; a missing language falls back to base
   // `text` is the language of the card records. Packs ship one language of card text today; per-language text (names,
@@ -326,6 +330,13 @@ field:
 - Anything else has one picture. The client tries the stage's own picture, then the card's own code, then draws the
   generated face. `validatePack` requires that a pack which ships any picture of a villain or main scheme with more
   than one picture ships all of them; a pack with none is fine.
+
+**Which face carries `encounterSetIds`.** A double-sided encounter card whose faces are two records (`otherFaceId`,
+for example an environment `50a` that flips to an attachment `50b`) is one card in the deck per copy: its front face.
+Put the set in the front's `encounterSetIds` and `quantityInSet`. A back face that lists the set too is not dealt as a
+card of its own: `encounterCardsOf` leaves out a record whose `otherFaceId` names a record of the same set and whose
+id sorts after it (the `a`/`b` code suffix), so keep the front's code first. List only the front's sets on the back, or
+none. Set `otherFaceId` on both records: a back with no `otherFaceId` is dealt as a card of its own. (A villain or main scheme's other face is never dealt either way.)
 
 ### 5.2 `index.json` (the catalog)
 

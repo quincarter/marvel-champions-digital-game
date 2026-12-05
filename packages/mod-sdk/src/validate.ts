@@ -685,6 +685,21 @@ function checkManifestFields(manifest: PackManifest, add: Add): void {
   if (typeof manifest.totalBytes !== "number" || !Number.isInteger(manifest.totalBytes) || manifest.totalBytes < 0)
     add(at("totalBytes"), "must be a whole number");
   if (manifest.pictures !== undefined && !isObj(manifest.pictures)) add(at("pictures"), "must be an object");
+  const credits: unknown = manifest.pictureCredits;
+  if (credits !== undefined) {
+    if (!isObj(credits)) add(at("pictureCredits"), "must map roles to card codes to credit lines");
+    else
+      for (const [role, byCard] of Object.entries(credits)) {
+        if (!isObj(byCard)) {
+          add(at(`pictureCredits.${role}`), "must map card codes to credit lines");
+          continue;
+        }
+        for (const [code, line] of Object.entries(byCard)) {
+          if (typeof line !== "string" || line.trim() === "")
+            add(at(`pictureCredits.${role}.${code}`), "must be a non-empty credit line");
+        }
+      }
+  }
   checkCredits(manifest, add);
 }
 

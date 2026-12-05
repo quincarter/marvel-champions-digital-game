@@ -41,6 +41,8 @@ interface PackArtPack {
   readonly files: ReadonlySet<string>;
   /** The manifest's full-bleed pictures, by role then card code. */
   readonly pictures: PackManifest["pictures"];
+  /** The manifest's credit line per picture, by role then card code. */
+  readonly pictureCredits?: PackManifest["pictureCredits"];
   /** A `house-rule` pack's rule: its pictures are rebuilt official faces (docs/custom-content-packs.md §11.11). */
   readonly houseRule: PackManifest["houseRule"];
   /** The catalog zip checksum the install was verified against, when the store recorded it (issue #840). */
@@ -114,6 +116,7 @@ export function setPackArt(
         languages: manifest.languages,
         files: new Set(manifest.files.map((file) => file.path)),
         pictures: manifest.pictures,
+        pictureCredits: manifest.pictureCredits,
         houseRule: manifest.houseRule,
         zipSha256: sources.get(manifest.id),
       },
@@ -206,6 +209,12 @@ export function packPictureFor(role: string, code: string): ArtSource | null {
   const pack = id === undefined ? undefined : packs.get(id);
   const path = pack?.pictures?.[role]?.[code];
   return pack && path !== undefined && pack.files.has(path) ? sourceOf(pack, path) : null;
+}
+
+/** The credit line the pack gives the picture `packPictureFor(role, code)` shows (`pictureCredits`), or undefined. */
+export function packPictureCreditFor(role: string, code: string): string | undefined {
+  const id = packIdOfCardCode(code);
+  return id === undefined ? undefined : packs.get(id)?.pictureCredits?.[role]?.[code];
 }
 
 /**
