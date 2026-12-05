@@ -25,7 +25,7 @@ Downloads: https://champions-digital-game.com/#download
 
 ## Thank you
 
-@bluefireF5ran for curating all of batch 3: every designer's permission, every card in English and Spanish, and packs that are easy to bring in. @tonatiu91-max and @FirePenguin17 for your reports, and the batch 3 designers, DesignHacker, Odysseus, Estwald and AquaTama.
+@bluefireF5ran for curating all of batch 3: every designer's permission, every card in English and Spanish, and packs that are easy to bring in. @tonatiu91-max, @FirePenguin17 and @zackburnley for your reports, and the batch 3 designers, DesignHacker, Odysseus, Estwald and AquaTama.
 
 ---
 
@@ -56,4 +56,4 @@ Descargas: https://champions-digital-game.com/#download
 
 ## Gracias
 
-A @bluefireF5ran por seleccionar todo el lote 3: el permiso de cada diseñador, cada carta en inglés y en español, y packs fáciles de traer al juego. A @tonatiu91-max y @FirePenguin17 por sus reportes, y a los diseñadores del lote 3, DesignHacker, Odysseus, Estwald y AquaTama.
+A @bluefireF5ran por seleccionar todo el lote 3: el permiso de cada diseñador, cada carta en inglés y en español, y packs fáciles de traer al juego. A @tonatiu91-max, @FirePenguin17 y @zackburnley por sus reportes, y a los diseñadores del lote 3, DesignHacker, Odysseus, Estwald y AquaTama.

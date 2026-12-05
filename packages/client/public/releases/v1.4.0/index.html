@@ -661,7 +661,7 @@
         <div class="meta">
           <span class="v">v1.4.0</span> · release PR
           <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/1188">#1188</a><br />after v1.3.0
-          (Dec 3)<br />Android · iOS · Web · Windows · macOS · Linux<br />Dec 4, 2026<span data-history-link
+          (Dec 3)<br />Android · iOS · Web · Windows · macOS · Linux<br />Dec 5, 2026<span data-history-link
             ><br /><a href="../index.html#v1.4.0">All releases</a> · <a href="index.es.html" lang="es">Español</a></span
           >
         </div>
@@ -847,19 +847,31 @@
       <!-- ============ YOU ASKED ============ -->
       <div class="band gold">
         <h2>You asked, we fixed</h2>
-        <div class="lab">Issues #1163, #1205 · PRs #1190, #1206, #1209</div>
+        <div class="lab">Issues #1163, #1205, #1215 · PRs #1190, #1206, #1209, #1233</div>
       </div>
       <div class="shots s2">
-        <figure class="a">
-          <img
-            src="img/defend-choice.webp"
-            alt="Unus attacks Magneto, with the Declare a defender panel offering No defense, You defend and Colossus defends"
-            width="1280"
-            height="720"
-            loading="lazy"
-          />
-          <figcaption>The defend choice, steady while the window resizes</figcaption>
-        </figure>
+        <div class="shots">
+          <figure class="a">
+            <img
+              src="img/defend-choice.webp"
+              alt="Unus attacks Magneto, with the Declare a defender panel offering No defense, You defend and Colossus defends"
+              width="1280"
+              height="720"
+              loading="lazy"
+            />
+            <figcaption>The defend choice, steady while the window resizes</figcaption>
+          </figure>
+          <figure class="a">
+            <img
+              src="img/scenario-tiles.webp"
+              alt="Choose a scenario with the Custom packs shelf: Mephisto's own picture, and The Punisher and The Rose shown by their villain cards"
+              width="1280"
+              height="871"
+              loading="lazy"
+            />
+            <figcaption>Custom scenarios with no picture show their villain card</figcaption>
+          </figure>
+        </div>
         <div class="cards">
           <div class="paper">
             <div class="eb">#1205 · reported by @tonatiu91-max</div>
@@ -875,6 +887,14 @@
             <p>
               Played on another player's ally, <b>that ally's controller draws the 2 cards</b>, as the rules say. The
               game already did this; two new tests make sure it stays that way.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1215 · reported by @zackburnley</div>
+            <h3>Faces for every villain</h3>
+            <p>
+              Choose a scenario <b>shows the villain's card art</b> for a custom scenario that ships no villain picture
+              of its own, such as The Punisher and The Rose, instead of an empty tile.
             </p>
           </div>
         </div>
@@ -928,6 +948,10 @@
             <p>Reported Avenge Me! on another player's ally, <b>#1163</b>.</p>
           </div>
           <div class="person wide">
+            <h3>@zackburnley</h3>
+            <p>Reported the empty custom scenario tiles, <b>#1215</b>.</p>
+          </div>
+          <div class="person wide">
             <h3>The batch 3 designers</h3>
             <p>
               <b>DesignHacker, Odysseus (Juri Krasko), Estwald and AquaTama</b>, whose custom cards are the reason this
@@ -945,22 +969,22 @@
       <section class="stats" aria-label="Code shipped since v1.3.0">
         <div class="tile">
           <h4>Pull requests</h4>
-          <div class="n">8</div>
+          <div class="n">9</div>
           <p>merged into main.</p>
         </div>
         <div class="tile">
           <h4>Files changed</h4>
-          <div class="n">526</div>
+          <div class="n">541</div>
           <p>across the engine, the mod SDK, the client and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">36,487</div>
+          <div class="n c-green">36,866</div>
           <p>the SDK's new rules, their tests and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines removed</h4>
-          <div class="n c-red">1,010</div>
+          <div class="n c-red">1,020</div>
           <p>across the same pull requests.</p>
         </div>
       </section>
