@@ -336,7 +336,9 @@ for example an environment `50a` that flips to an attachment `50b`) is one card 
 Put the set in the front's `encounterSetIds` and `quantityInSet`. A back face that lists the set too is not dealt as a
 card of its own: `encounterCardsOf` leaves out a record whose `otherFaceId` names a record of the same set and whose
 id sorts after it (the `a`/`b` code suffix), so keep the front's code first. List only the front's sets on the back, or
-none. Set `otherFaceId` on both records: a back with no `otherFaceId` is dealt as a card of its own. (A villain or main scheme's other face is never dealt either way.)
+none. Set `otherFaceId` on both records: a back with no `otherFaceId` is dealt as a card of its own. (A villain or
+main scheme's other face is never dealt either way.) `mc-pack validate` refuses two faces whose `otherFaceId`s don't
+name each other, and two faces that list the same set unless their codes are `<code>a` (front) and `<code>b` (back).
 
 ### 5.2 `index.json` (the catalog)
 

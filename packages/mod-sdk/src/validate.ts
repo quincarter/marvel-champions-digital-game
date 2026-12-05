@@ -213,6 +213,29 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
     if (card.otherFaceId !== undefined && !knownCard(String(card.otherFaceId)))
       add(at, `otherFaceId "${String(card.otherFaceId)}" is in neither the pack nor the base game`);
   }
+  // Two records of one double-sided card: each names the other, and when both list an encounter set the deal keeps the
+  // record whose code sorts first as the card's front (`encounterCardsOf`), so the codes must say which face is which.
+  const packCardByCode = new Map(cards.map((card) => [String(card.id), card] as const));
+  const setsOf = (card: Obj): readonly unknown[] => (Array.isArray(card.encounterSetIds) ? card.encounterSetIds : []);
+  for (const card of cards) {
+    if (card.otherFaceId === undefined) continue;
+    const other = packCardByCode.get(String(card.otherFaceId));
+    if (other === undefined) continue;
+    const at = `cards/${String(card.id)}`;
+    if (String(other.otherFaceId) !== String(card.id))
+      add(at, `otherFaceId names "${String(other.id)}", whose otherFaceId does not name this card back`);
+    const code = String(card.id);
+    const otherCode = String(other.id);
+    // A villain or main scheme's other face is never dealt, whatever its code.
+    const setupFace = [card.type, other.type].some((type) => type === "villain" || type === "main_scheme");
+    if (code >= otherCode || setupFace || !setsOf(card).some((set) => setsOf(other).includes(set))) continue;
+    const stem = code.slice(0, -1);
+    if (!(code.endsWith("a") && otherCode === `${stem}b`))
+      add(
+        at,
+        `this card and its other face "${otherCode}" both list an encounter set: give them the codes <code>a (front) and <code>b (back), since the deal keeps the face whose code sorts first`,
+      );
+  }
 
   // An identity's alternate printings (issue #1186) have codes of their own under the pack's prefix, which name their
   // abilities and pictures but no card.
