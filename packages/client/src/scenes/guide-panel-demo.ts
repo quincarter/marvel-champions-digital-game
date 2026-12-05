@@ -11,6 +11,7 @@ import { textStyle } from "../ui/theme.js";
 import { McGuidePanel, type McGuidePanelContent } from "../ui/guide-panel.js";
 import { guideRailWidthFor } from "../view/guide-panel-model.js";
 import { boardLayout, formFactorFor, type Rect } from "../view/layout.js";
+import { resourceFill } from "../view/resource-glyphs.js";
 import { SCENES } from "./keys.js";
 import type { RulesSceneData } from "./rules.js";
 
@@ -40,10 +41,10 @@ const T02_CONTENT: McGuidePanelContent = {
   body: "Venom Blast costs 2. Discard cards from your hand to pay — each one gives the [[resource|resources]] printed at its bottom. Tap Energy — it's worth 2 by itself.",
   extraHeading: "Resource icons",
   extra: [
-    { label: "Energy", swatch: 0x1f5fa8 },
-    { label: "Mental", swatch: 0x1f7a4c },
-    { label: "Physical", swatch: 0xc4302b },
-    { label: "Wild — counts as any", swatch: 0xf4efe3 },
+    { label: "Energy", swatch: resourceFill("energy") },
+    { label: "Mental", swatch: resourceFill("mental") },
+    { label: "Physical", swatch: resourceFill("physical") },
+    { label: "Wild — counts as any", swatch: resourceFill("wild") },
   ],
   progressTicks: 4,
   progressCurrent: 1,

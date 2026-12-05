@@ -43,7 +43,11 @@ export function cardFaceOf(model: InspectModel, options: CardFaceOptions): Inspe
     flavor: model.flavor,
     pips:
       model.resourceIcons.length > 0
-        ? { icons: model.resourceIcons.map((icon) => resourceGlyph(icon)), label: resourcePipLabel(model) }
+        ? {
+            icons: model.resourceIcons.map((icon) => resourceGlyph(icon)),
+            types: model.resourceIcons,
+            label: resourcePipLabel(model),
+          }
         : null,
     footerLeft: model.footerLeft,
     footerRight: model.footerRight,
