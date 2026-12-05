@@ -1064,8 +1064,12 @@ export function beginLabelAttack(
   if (!labelOnly && !frame.effects.slice(began, frame.cursor).every((earlier) => earlier.kind === "chooseTarget"))
     return false;
   const playerId = frame.controllerId;
-  const identity = ctx.state.players.find((player) => player.playerId === playerId)?.identity.instanceId;
-  if (identity === undefined) return false;
+  const heroIdentity = ctx.state.players.find((player) => player.playerId === playerId)?.identity.instanceId;
+  if (heroIdentity === undefined) return false;
+  // An ally's own "(attack)" ability whose attack is the ally's (`attack.attacker` its own card: "Hero Action (attack):
+  // Exhaust Human Torch → deal 1 damage to the villain", #1211): the attack it begins is the ally's, not the hero's, so
+  // nothing that listens for the hero's attacks hears it. Engine reading, as the rest of this begin step is.
+  const identity = ownAttacker(ctx.state, frame, context) ?? heroIdentity;
   const ahead: AttackAhead = { makers: [], preceded: false, firstPreceded: false, done: false };
   attackAhead(ctx.state, frame.effects.slice(frame.cursor), context, identity, ahead);
   const [first] = ahead.makers;
@@ -1097,6 +1101,20 @@ export function beginLabelAttack(
     labelOnly ? undefined : { overkill: instruction?.overkill === true, keywords: instruction?.keywords ?? [] },
   );
   return true;
+}
+
+/**
+ * The ability's own card when one of its top-level `attack` instructions names that card as the attacker (an ally's
+ * own attack ability); null otherwise.
+ */
+function ownAttacker(state: GameState, frame: Frame<"effects">, context: EffectContext): InstanceId | null {
+  const self = frame.selfInstanceId;
+  if (!self) return null;
+  for (const effect of frame.effects) {
+    if (effect.kind !== "attack" || !effect.attacker) continue;
+    if (resolveRef(state, effect.attacker, context).includes(self)) return self;
+  }
+  return null;
 }
 
 /** The cards `frame`'s `chooseTarget` instructions before `cursor` chose, in order. */
