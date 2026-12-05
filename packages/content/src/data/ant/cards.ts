@@ -22,7 +22,7 @@ export const ANT_CARDS: readonly AnyCard[] = [
     hero: {
       faceName: "Ant-Man",
       traits: [trait("AVENGER"), trait("TINY")],
-      atk: 2,
+      atk: 1,
       thw: 2,
       def: 2,
       handSize: 5,

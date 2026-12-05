@@ -2608,6 +2608,30 @@ export const damageTakenKey = (instanceId: InstanceId): string => `damageTaken.$
  */
 export const spillDefeatedKey = (instanceId: InstanceId): string => `spillDefeated.${instanceId}`;
 
+/**
+ * What was attached to a character an overkill spill defeated, told to the attack under that character
+ * (`spillDefeatedAttached.<character>.<attachment>`), so the spill's own condition reports it as
+ * `defeatedAttachmentKey` (`overkillSpillConditions`): Valhalla after the spill defeats the Death-Glow villain.
+ */
+export const spillDefeatedAttachmentKey = (instanceId: InstanceId, attached: InstanceId): string =>
+  `spillDefeatedAttached.${instanceId}.${attached}`;
+
+/** The spill-defeat flag and attachment keys for one character (`spillDefeatedKey`, `spillDefeatedAttachmentKey`). */
+export function spillDefeatVars(instanceId: InstanceId, attached: readonly InstanceId[] = []): Record<string, number> {
+  const vars: Record<string, number> = { [spillDefeatedKey(instanceId)]: 1 };
+  for (const id of attached) vars[spillDefeatedAttachmentKey(instanceId, id)] = 1;
+  return vars;
+}
+
+/**
+ * A card that was attached to a character this event defeated, as the defeat was initiated (`characterDefeated
+ * .attachedInstanceIds`), reported on the attack or activation the defeat belongs to: "after Valkyrie attacks and
+ * defeats the enemy that has Death-Glow attached" (Valhalla, 25004) is heard once the whole attack has resolved (FFG
+ * ruling on Melee and Chase Them Down), by which time Death-Glow has set itself aside (issue #1234).
+ */
+export const DEFEATED_ATTACHMENT_PREFIX = "defeatedAttached.";
+export const defeatedAttachmentKey = (instanceId: InstanceId): string => `${DEFEATED_ATTACHMENT_PREFIX}${instanceId}`;
+
 export type TriggerEventKind = TriggerEvent["kind"];
 
 /**

@@ -24,7 +24,18 @@ import { defenseCostPayable, legalDefenders } from "./resolve/enemy-activation.j
 import { defenseBarredCandidates } from "./resolve/triggers.js";
 import { attackTargetAllowed, slotTargetValid } from "./resolve/target-validity.js";
 import { cannotDefend, mustDefendWithAlly } from "./rules.js";
-import { cardsInPlay, controllerOf, explainQuery, isAlly, type QueryExclusion } from "./select.js";
+import {
+  attackBarOf,
+  cardsInPlay,
+  controllerOf,
+  explainQuery,
+  isAlly,
+  resolveRef,
+  type AttackBar,
+  type EffectContext,
+  type QueryExclusion,
+} from "./select.js";
+import type { TargetQuery } from "./spec.js";
 import type { GameState } from "./state.js";
 
 /**
@@ -80,6 +91,27 @@ export type ExclusionCode =
 export interface ChoiceExclusion {
   readonly instanceId: InstanceId;
   readonly reason: ExclusionCode;
+  /**
+   * For `cannotBeAttacked` from the query's `attackableBy`: the attacker the choice names (an ally for Two-Gun Kid's
+   * second target, the identity for an event) and what bars it (`attackBarOf`), so a sheet never guesses the cause.
+   */
+  readonly attack?: { readonly attackerInstanceId: InstanceId; readonly bar: AttackBar | null };
+}
+
+/** The attacker and its bar for a target the query's `attackableBy` rejected (`ChoiceExclusion.attack`). */
+function attackCauseOf(
+  state: GameState,
+  deps: EngineDeps,
+  query: TargetQuery,
+  context: EffectContext,
+  id: InstanceId,
+  reason: ExclusionCode,
+): Pick<ChoiceExclusion, "attack"> {
+  if (reason !== "cannotBeAttacked" || !query.attackableBy) return {};
+  const [attacker] = resolveRef(state, query.attackableBy, context);
+  if (!attacker) return {};
+  const bar = attackBarOf(state, attacker, id, deps, context.attackIgnoresGuard === true, context.attackGuardFrom);
+  return { attack: { attackerInstanceId: attacker, bar } };
 }
 
 /** The cards the open choice is offering, as a set, so the universe can be narrowed to what it left out. */
@@ -138,7 +170,8 @@ export function choiceExclusions(state: GameState, deps: EngineDeps = DEFAULT_DE
   for (const id of cardsInPlay(state)) {
     if (offered.has(id)) continue;
     const reason = explainQuery(state, id, effect.query, context);
-    if (reason !== null) exclusions.push({ instanceId: id, reason });
+    if (reason !== null)
+      exclusions.push({ instanceId: id, reason, ...attackCauseOf(state, deps, effect.query, context, id, reason) });
     // A scheme with no threat is no source for a move (RRG 1.8 "Move", p. 30) and no target for a removal ("Target",
     // p. 42) either; that is not a removal bar, so it is left unreported rather than given this code.
     else if (

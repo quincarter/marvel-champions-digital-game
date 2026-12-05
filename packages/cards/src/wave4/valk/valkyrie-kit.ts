@@ -97,9 +97,13 @@ export const VALKYRIE_KIT = defineAbilities({
   ),
 
   // Valhalla (support, 25004) — Response: After Valkyrie attacks and defeats the enemy that has Death-Glow attached,
-  // exhaust Valhalla → draw 1 card and heal 1 damage from Valkyrie.
+  // exhaust Valhalla → draw 1 card and heal 1 damage from Valkyrie. Heard once the whole attack has resolved (FFG ruling
+  // on Melee and Chase Them Down, docs/rulings/rrg-1-0-to-1-4/10-expansion-card-questions-part-4.md), by which time
+  // Death-Glow's own forced interrupt has set it aside: the attack keeps what each enemy it defeated had attached as its
+  // defeat was initiated (`targetHadAttachment`, issue #1234). Her attack events (Have at Thee!) are attacks by her
+  // identity; an ally's attack is not hers (RRG 1.8 "You, Your", p. 49).
   "25004.valhalla-response": response(
-    on.attacks(YOUR_IDENTITY, { target: WITH_GLOW, defeats: true }),
+    on.attacks(YOUR_IDENTITY, { defeats: true, targetHadAttachment: { name: "Death-Glow" } }),
     { cost: exhaustThis },
     draw(1),
     heal(1, yourIdentity),

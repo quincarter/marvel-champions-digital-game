@@ -2907,6 +2907,38 @@ export function attackForbiddenBy(
   return attackForbidden(state, attackerId, controllerOf(state, attackerId), targetId, deps, basic);
 }
 
+/** What keeps an attacker from attacking a target, in `canAttack`'s order (`attackBarOf`). */
+export type AttackBar =
+  | { readonly kind: "rule"; readonly byInstanceId: InstanceId | null }
+  | { readonly kind: "cost" }
+  | { readonly kind: "guard"; readonly byInstanceId: InstanceId };
+
+/**
+ * Why `canAttack` says no, or null when it says yes: the `cannotAttack` rule's card, an additional attack cost that
+ * cannot be paid, or the engaged guard minion. Read for the attacker the choice really names, so a sheet explaining a
+ * left-out enemy names the true cause (issue #1236).
+ */
+export function attackBarOf(
+  state: GameState,
+  attackerId: InstanceId,
+  targetId: InstanceId,
+  deps: EngineDeps = DEFAULT_DEPS,
+  ignoreGuard = false,
+  guardFrom?: readonly InstanceId[],
+): AttackBar | null {
+  const controller = controllerOf(state, attackerId);
+  const forbidden = attackForbidden(state, attackerId, controller, targetId, deps, false);
+  if (forbidden !== null) return { kind: "rule", byInstanceId: forbidden.byInstanceId };
+  if (controller === null) return null;
+  if (attackCostBars(state, deps, attackerId, targetId)) return { kind: "cost" };
+  if (!isVillain(state, targetId) || ignoreGuard || hasKeyword(state, targetId, "guard", deps)) return null;
+  if (characterIgnores(state, deps, attackerId, "guard")) return null;
+  const guard = guardMinionsEngagedWith(state, controller, deps).find(
+    (id) => guardFrom === undefined || guardFrom.includes(id),
+  );
+  return guard === undefined ? null : { kind: "guard", byInstanceId: guard };
+}
+
 /**
  * A `cannotAttack` target that is every enemy and nothing narrower is the printed "cannot attack" ("Attached character
  * cannot attack."): players attack nothing but enemies, so the words "cannot attack enemies" never appear alone.

@@ -137,7 +137,10 @@ import {
   eventSubjects,
   EXCESS_AS_DEALT_RESULT,
   EXACTLY_DEFEATED_RESULT,
+  defeatedAttachmentKey,
+  spillDefeatedAttachmentKey,
   spillDefeatedKey,
+  spillDefeatVars,
 } from "../trigger-events.js";
 import type { AttackKeyword, DefeatFollowUp, DefeatPlacement, EffectSpec, Predicate } from "../spec.js";
 import {
@@ -926,12 +929,17 @@ function overkillSpillConditions(frame: Frame<"event">, event: TriggerEvent): re
   return spilled.flatMap((id): TriggerEvent[] => {
     const taken = frame.vars[damageTakenKey(id)] ?? 0;
     if (attacked.has(id) || taken <= 0) return [];
-    const results: Vars = {
+    const results: Record<string, number> = {
       damage: taken,
       damaged: 1,
       [damageTakenKey(id)]: taken,
       ...(frame.vars[spillDefeatedKey(id)] ? { defeated: 1 } : {}),
     };
+    // What the spill-defeated character had attached, as its own defeat reported it (`spillDefeatedAttachmentKey`).
+    const attachedPrefix = spillDefeatedAttachmentKey(id, "" as InstanceId);
+    for (const key of Object.keys(frame.vars))
+      if (key.startsWith(attachedPrefix))
+        results[defeatedAttachmentKey(key.slice(attachedPrefix.length) as InstanceId)] = 1;
     if (event.kind === "enemyAttack") return [{ ...event, targetInstanceId: id, overkillSpill: true, results }];
     // The attacked character's snapshot (`targetAsDamaged`) is not this one's: its target is read as it is now.
     const { attacked: _attacked, targetAsDamaged: _snapshot, ...single } = event;
@@ -1392,6 +1400,15 @@ function beginOneDefeat(
   const villain = villainOf(ctx.state, id);
   if (villain) {
     if (villain.defeated) return false;
+    // Told to the attack as the sweep's inline fall is (`reportVillainStageFall`): that it defeated, and what was
+    // attached as the defeat was initiated, for "the enemy that has Death-Glow attached" (issue #1234). Without this a
+    // stage that fell through its defeat event (an interrupt was heard) never answered "attacks and defeats".
+    const defeatedVars = { defeated: 1, ...attachedKeysOf(event.attachedInstanceIds) };
+    addFrameVars(ctx, event.parentFrameId, defeatedVars);
+    if (event.reportFrameId && event.reportFrameId !== event.parentFrameId) {
+      addFrameVars(ctx, event.reportFrameId, defeatedVars);
+    }
+    addFrameVars(ctx, event.spilledFromFrameId, spillDefeatVars(id, event.attachedInstanceIds));
     const choice = defeatVillainStage(ctx, id, event.ignoreWhenDefeated === true);
     if (choice && !ctx.state.outcome) pushFrames(ctx, [choice]);
     return true;
@@ -1430,11 +1447,14 @@ function beginOneDefeat(
   // interrupt's `setDefeatDestination` ("return it to its owner's hand instead of discarding it", Regroup), else a
   // constant `defeatDestination` rule, replaces the discard (docs/phase7-wave3.md §3.45). Read now, at the defeat.
   const destination = event.destination ?? defeatDestinationRule(ctx.state, ctx.deps, id);
-  addFrameVars(ctx, event.parentFrameId, { defeated: 1 });
+  // What was attached as the defeat was initiated goes with it (`defeatedAttachmentKey`), so the attack's own response
+  // can still tell "the enemy that has Death-Glow attached" once Death-Glow has set itself aside (issue #1234).
+  const defeatedVars: Record<string, number> = { defeated: 1, ...attachedKeysOf(event.attachedInstanceIds) };
+  addFrameVars(ctx, event.parentFrameId, defeatedVars);
   if (event.reportFrameId && event.reportFrameId !== event.parentFrameId) {
-    addFrameVars(ctx, event.reportFrameId, { defeated: 1 });
+    addFrameVars(ctx, event.reportFrameId, defeatedVars);
   }
-  addFrameVars(ctx, event.spilledFromFrameId, { [spillDefeatedKey(id)]: 1 });
+  addFrameVars(ctx, event.spilledFromFrameId, spillDefeatVars(id, event.attachedInstanceIds));
   let spill: DefeatFollowUp["spill"];
   // A remote attack's excess (owner question pending, option A: the attacker's own Avatar of Loki), measured after its
   // damage resolved, is sent to the attacker's group instead of spilling here.
@@ -2315,8 +2335,9 @@ export function applyDamage(
   }
   if (!sweep) return;
   const villainBefore = villainOf(ctx.state, event.targetInstanceId);
+  const attachedBefore = attachmentsOf(ctx, event.targetInstanceId);
   checkDefeats(ctx, damageDefeatHint(ctx, event, frameId, excessDealt));
-  reportVillainStageFall(ctx, event, frameId, villainBefore);
+  reportVillainStageFall(ctx, event, frameId, villainBefore, attachedBefore);
 }
 
 /**
@@ -2388,12 +2409,28 @@ export function damageDefeatHint(
   };
 }
 
-/** A villain stage `event`'s damage made fall (`villainBefore`: the villain as it was before the sweep) is reported. */
+/** The frame vars that tell an attack what its defeated target had attached (`defeatedAttachmentKey`, #1234). */
+function attachedKeysOf(attached: readonly InstanceId[] | undefined): Record<string, number> {
+  const vars: Record<string, number> = {};
+  for (const id of attached ?? []) vars[defeatedAttachmentKey(id)] = 1;
+  return vars;
+}
+
+/** What is attached to `id` now: taken before a defeat sweep, since an attachment may leave as the villain falls. */
+export function attachmentsOf(ctx: Ctx, id: InstanceId): readonly InstanceId[] {
+  return [...(ctx.state.instances[id]?.attachments ?? [])];
+}
+
+/**
+ * A villain stage `event`'s damage made fall is reported (`villainBefore`: the villain as it was before the sweep;
+ * `attachedBefore`: its attachments then, as Death-Glow sets itself aside as the stage falls).
+ */
 export function reportVillainStageFall(
   ctx: Ctx,
   event: Extract<TriggerEvent, { kind: "dealDamage" }>,
   frameId: FrameId | undefined,
   villainBefore: ReturnType<typeof villainOf>,
+  attachedBefore: readonly InstanceId[] = [],
 ): void {
   // Allies and minions report their defeat when the defeat event applies; a villain stage falls now.
   const villainAfter = villainOf(ctx.state, event.targetInstanceId);
@@ -2402,10 +2439,11 @@ export function reportVillainStageFall(
     villainAfter &&
     (villainAfter.stageIndex !== villainBefore.stageIndex || villainAfter.defeated)
   ) {
-    addFrameVars(ctx, event.parentFrameId, { defeated: 1 });
-    addFrameVars(ctx, frameId, { defeated: 1 });
+    const vars = { defeated: 1, ...attachedKeysOf(attachedBefore) };
+    addFrameVars(ctx, event.parentFrameId, vars);
+    addFrameVars(ctx, frameId, vars);
     if (!event.parentFrameId)
-      addFrameVars(ctx, event.spilledFromFrameId, { [spillDefeatedKey(event.targetInstanceId)]: 1 });
+      addFrameVars(ctx, event.spilledFromFrameId, spillDefeatVars(event.targetInstanceId, attachedBefore));
   }
 }
 
