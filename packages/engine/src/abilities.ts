@@ -167,6 +167,17 @@ export interface EventPattern {
    */
   readonly removalWillApply?: true;
   /**
+   * On a `statusBeingGiven` event: "When a tough status card would be given to Doctor Doom **while he already has a
+   * tough status card**" (Reflection Spell, community pack `ff-doctor-doom-dh`, issue #1224). Matches only while the
+   * character already holds at least one status card of the event's type, read as the window opens. It is also the
+   * only pattern that hears a give the character has no room for (it already holds as many of that type as it can):
+   * RRG 1.8 "Status Cards" (p. 41) places no second card, so every other pattern stays deaf to that give, but the give
+   * is still attempted (RRG 1.8 "Alteration Effect", p. 7, "Already": I'm Tough's "Give Rhino a tough status card. If
+   * Rhino already has a tough status card, …"), and the card's own text names that attempt. An `instead(...)` replaces
+   * the give; uncancelled, a card with no room is still not placed. Any other event kind never matches.
+   */
+  readonly alreadyHasStatus?: true;
+  /**
    * String fields the event itself carries must equal these, in both windows — the string counterpart of
    * `eventAtLeast`. `{ to: "hero" }` is "After a player changes to **hero form**" (Taskmaster 04093–04095), which
    * `formChanged`'s own `to` field already records but no pattern field could read. An event without the field, or
@@ -250,6 +261,18 @@ export interface EventPattern {
    */
   readonly paidUsing?: TypedResource;
   /**
+   * On `cardPaidFor` only: "After you spend **X [mental] resources** on an upgrade, place X item counters here" (Find
+   * Invisible Components, community pack `ff-campaign-cards-dh`; issue #1230). Matches when at least 1 of the
+   * resources paid toward the cost was that type (`TriggerEvent cardPaidFor.paidAmounts`), with no further condition on
+   * the amount: the listener reads how many (`ValueSpec eventPaidAmount`). The reader probe (`paidAmountTypesHeard`)
+   * tests a payment of 1 of the type, so a pattern that also demands more (an `eventAtLeast`) is not supported. A wild counts only as the type its player declared it (RRG 1.8 "Wild Resource",
+   * p. 48; the `paid.as.<type>` reading, as Moon Girl's "for each [mental] resource used to pay for her"): the listener
+   * is a payment reader (`paidTypeReads`, `{ amountOf }`), so a wild that could change the count is declared, and
+   * which resources were the paid ones is chosen when overpaid ones could differ (RRG 1.8 "Cost", p. 13). A cost of 0
+   * took nothing. Any other event kind does not match.
+   */
+  readonly paidAmountOf?: TypedResource;
+  /**
    * On `dealDamage`, `removeThreat` and `healDamage` only: the damage, removal or healing is done by a card **while that
    * card is being played**, and the card matches this query ("When an aspect or basic card would remove threat, deal
    * damage or heal", community pack `powerhouse-dh`, Empowerment; issue #1171). The card is the one the event names as
@@ -269,6 +292,15 @@ export interface EventPattern {
    * does not match.
    */
   readonly discardedByYou?: true;
+  /**
+   * On `cardLeavesPlay` only: the card was attached to a card this query matches as it left play ("After you discard
+   * an attachment **from Doctor Doom**", Limitless Arsenal, community pack `ff-doctor-doom-dh`; issue #1228), read
+   * from the host recorded before the move (`TriggerEvent cardLeavesPlay.attachedTo`) against that host as it now is,
+   * even when the host has left play too (an attachment leaving with its host): the query then reads the host's
+   * out-of-play copy, not the card it was in play. A card that was attached to nothing never matches; nor does any
+   * other event kind.
+   */
+  readonly hostIs?: TargetQuery;
 }
 
 /**
@@ -3522,6 +3554,20 @@ export interface AbilityCost {
    */
   readonly giveStatus?: { readonly status: StatusName; readonly to: TargetRef };
   /**
+   * "Give your hero a tough status card. Then, stun and confuse your hero →" (Stolen Unstable Molecules, community pack
+   * `ff-annihilus-dh`; #1217): several status cards given as one cost, each entry read as `giveStatus` is and given in
+   * the order listed, after `giveStatus` when both are set (`given-statuses-cost.ts`).
+   *
+   * - **Paid in full or not at all** (RRG 1.8 "Cost", p. 14: "A player cannot pay the original cost or any of the
+   *   additional costs individually"): every entry names at least one card in play, and each recipient has room for
+   *   every card the whole cost gives it, counted together (two stunned need a steady character; RRG 1.8 "Status
+   *   Cards", p. 41), so one already stunned, stalwart or under a "cannot be stunned" rule cannot pay it.
+   * - **Not discarded halfway** (an engine reading; no official source covers it). A recipient that an earlier stunned
+   *   or confused card here would discard as vulnerable (RRG 1.8 "Vulnerable", p. 48) could not take the rest, so the
+   *   cost cannot be paid on it.
+   */
+  readonly giveStatuses?: readonly { readonly status: StatusName; readonly to: TargetRef }[];
+  /**
    * "Discard a tough status card from your hero →" (Made of Rage, `mut_gen` 32007; Bulletproof Protector, 32009): one
    * status card of that type is discarded from each card `from` names (read with the payer as `you` and the ability's
    * card as `self`). Payable only if `from` names at least one card in play and every one of them holds one (RRG 1.8
@@ -3616,10 +3662,23 @@ export interface AbilityCost {
    *   holding a tough status card, one that cannot take damage and one a constant would reduce it for cannot pay, as
    *   for the payer's own `damageSelf`; damage an interrupt prevents as it is paid leaves the effects unresolved.
    * - The payer's identity is paid with here, so `exhaustIdentity` beside it (the same card twice) cannot be paid.
-   *
-   * Only these two components: both are things every player has (an identity), with nothing to pick.
+   * - **`discardFromHand`: each player discards that many cards of their own choosing from their own hand** ("Each
+   *   hero discards 2 cards from hand →", Atlantis, community pack `ff-namor-dh`; #1218). Payable only while every
+   *   player holds that many cards they may choose to discard, leaving out the ability's own card, the cards the
+   *   payment spends and the cards the cost's own `discardFromHand` picks. The picks are named up front in
+   *   `costChoices["cost.eachPlayer.discard"]` (`EACH_PLAYER_DISCARD_SLOT`), exactly that many from each player's hand;
+   *   with no more candidates than that in any hand they are forced and may be omitted. Discarded as a cost, in player
+   *   order, each heard as discarded by an ability (`cardDiscardedFromHand`, how `cost`).
+   * - **`heroesOnly`: "each hero"** rather than "each player" (Atlantis). Only players whose identity is in hero form
+   *   pay, and only they are checked: an alter-ego player neither pays nor blocks the cost (RRG v1.8 "Form, Change
+   *   Form", p. 20; "Identity", p. 22). It narrows every component of the cost.
    */
-  readonly eachPlayer?: { readonly exhaustIdentity?: boolean; readonly damageSelf?: number };
+  readonly eachPlayer?: {
+    readonly exhaustIdentity?: boolean;
+    readonly damageSelf?: number;
+    readonly discardFromHand?: number;
+    readonly heroesOnly?: true;
+  };
   /**
    * "Choose and discard 1 card from your hand →" (min 1, max 1) / "Choose and
    * discard up to 5 cards" (min 0, max 5) / "Discard X cards from your hand →" with no printed cap (Shield Toss:

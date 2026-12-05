@@ -439,6 +439,17 @@ What this means in practice:
   attack's additional damage ("deals 2 additional damage") is not ATK and is added after the cap, as is a change to
   the threat a scheme places. A hit point cap on a villain printed with ∞ hit points gives it that many, so it can be
   defeated. The cap is a whole number of 0 or more; it takes an optional `while`.
+- **Counting the resources of one type spent on another card** (#1230): "Alter-Ego Response: After you spend X
+  [mental] resources on an upgrade, place X item counters here." (Find Invisible Components) is
+  `alterEgoResponse(on.youPaidFor(query("upgrade"), { amountOf: "mental" }), addCounters("item",
+  eventPaidAmount("mental")))` (`pattern:paidAmountOf`, `expr:eventPaidAmount`). It answers a card's play once its
+  costs are paid, before the card resolves (RRG 1.8 "Initiating Abilities", p. 24), when at least 1 of the resources
+  paid toward the cost was that type, with no further condition on the amount; `eventPaidAmount` reads how many. It counts resources, not cards: a card printing
+  two [mental] icons paid two. A wild counts only as the type its player declares it (RRG 1.8 "Wild Resource", p. 48),
+  and the player is asked whenever the declaration changes X; when more is generated than the cost takes, only the
+  resources that paid count, and the player says which they were (RRG 1.8 "Cost", p. 13). A cost of 0 takes nothing.
+  Only a card's play is read, not a resource cost of a card's ability. `eventPaidAmount` needs the trigger's
+  `amountOf` of the same type (the validator refuses it otherwise).
 - **Entering play only by a reveal** (#1214): "This card cannot enter play unless it is revealed." (Giganto) is
   `constant(rule(cannotEnterPlay({ self: true }, { exceptRevealed: true })))` on the card
   (`rule:cannotEnterPlay.exceptRevealed`). The card's own rule is read while it is out of play: in the encounter deck,
@@ -461,6 +472,61 @@ What this means in practice:
   enemy (facedown or faceup) plus, in an interrupt to its attack or scheme, the cards the activation is about to give it:
   its own, if it gets one, and each additional one the activation was started with or an interrupt before it added (RRG
   1.8 "Attack (Enemy Activation)" step 1, p. 8). An activation told to give no boost card adds none.
+- **A cost that gives several status cards** (#1217): "Give your hero a tough status card. Then, stun and confuse your
+  hero →" (Stolen Unstable Molecules) is `giveStatusesCost(yourIdentity, ["tough", "stunned", "confused"])`
+  (`cost:giveStatuses`), given in the order listed, after a `giveStatusCost` in the same cost. A cost is paid in full or
+  not at all (RRG 1.8 "Cost", p. 14), so the ability is offered only while every card the cost names can hold all the
+  status cards it gives it at once: a hero already tough, stunned or confused, a stalwart one, or one under a "cannot be
+  stunned" rule cannot pay it (RRG 1.8 "Status Cards", p. 41), and two stunned cards to one character need steady.
+- **A cost each player pays by discarding from hand** (#1218): "Each hero discards 2 cards from hand →" (Atlantis) is
+  `eachPlayerCost({ discardFromHand: 2, heroesOnly: true })` (`cost:eachPlayer.discardFromHand`,
+  `cost:eachPlayer.heroesOnly`). "Each hero" means only players whose identity is in hero form (RRG 1.8 "Form, Change
+  Form", p. 20; "Identity", p. 22): an alter-ego player neither discards nor stops the cost being paid. Without
+  `heroesOnly` every player still in the game pays, whatever their form. Each paying player picks that many cards from
+  their own hand, discarded as a cost before the effects, and the ability is offered only while every one of them can
+  discard that many (not counting the ability's own card, cards spent to pay, or a card the cost's
+  own `discardFromHandCost` takes). The picks travel in the command as `costChoices["cost.eachPlayer.discard"]`, so
+  one player's command names every player's cards; with no more cards than that in any hand they are forced and may be
+  left out, but once any picks are named every paying player's are listed.
+- **A status card given to a character that already has one** (#1224): "Forced Interrupt: When a tough status card
+  would be given to Doctor Doom while he already has a tough status card, deal 1 damage to each friendly character in
+  play instead." (Reflection Spell) is `forcedInterrupt(on.wouldGainStatus(query("villain"), "tough", { alreadyHas:
+  true }), instead(dealDamage(1, each(query("character", { not: { controller: "encounter" } })))))`
+  (`pattern:alreadyHasStatus`). It is heard only while the character already holds a status card of that type, and it
+  is the one pattern that hears a give the character has no room for (RRG 1.8 "Status Cards", p. 41: one of each type,
+  two stunned or confused with steady); every other `wouldGainStatus` stays deaf to that give. Not replaced, such a
+  card is still not placed. A steady character holding one stunned card hears the second (which lands) and a third
+  (which does not).
+- **Replacing the defeat a card's own damage would cause** (#1221): "Deal 3 damage to your identity. If you would be
+  defeated this way, you may discard your hand and exhaust your identity instead." (Invisible Suckerpunch) is
+  `dealDamage(3, yourIdentity, { ifWouldDefeat: { instead: [discardFromHand(handCountOf(you), you),
+  exhaust(yourIdentity)], optional: true } })` (`effect:dealDamage.ifWouldDefeat`). The damage is dealt and placed as
+  usual ("after … takes damage" abilities answer it; RRG 1.8 "Damage", p. 14, step 5). If it brings the character to
+  zero remaining hit points, the replacement is one of the defeat's "would be defeated" interrupts (step 6), beside any
+  other (Captain America's Helmet): taken, the defeat is replaced (RRG 1.8 "Replacement Effect", p. 37), **the
+  character is left at 1 hit point** (an engine reading pending the owner's decision, as every official survival
+  replacement does), then the `instead` effects resolve as the damage effect's own (its card, its "you"). Once one
+  replacement has replaced the defeat, no other can trigger. `optional` is the printed "may", offered to the defeated
+  character's controller after the optional "would be defeated" interrupts of other cards (passing on those, the player
+  can still take it); declined, the defeat goes ahead. Without `optional` it acts as a forced interrupt, and the first
+  player orders it among other forced ones (RRG 1.8 "Simultaneous Resolution", p. 39). Damage that does not defeat
+  (prevented, reduced, a tough status card, a character that cannot be defeated) offers nothing. The target must be one
+  character: `validateDefinition` refuses a target that can name several ("each …", each player's identity).
+- **A card a player discards from a host** (#1228): "Forced Response: After you discard an attachment from Doctor
+  Doom, place 2[per_hero] threat here." (Limitless Arsenal) is `forcedResponse(on.cardDiscardedFromPlay({ who:
+  query("attachment"), by: "you", from: query("villain") }), placeThreat(perHero(2), self))`
+  (`pattern:discardedByYou`, `pattern:hostIs`). It hears a card leaving play for any discard pile, a player's or the
+  encounter discard pile; `who` names which cards (`query("attachment")` is the encounter card type, RRG 1.8
+  "Attachment", p. 8; leave `who` out for any card). A player discards the card when they use an action ability on it
+  ("Hero Action: Spend [mental] [wild] resources → discard this card": the player resolving the ability performs it,
+  RRG 1.8 "You, Your", p. 49), resolve a player card's effect that discards it (its own included), or pay a cost that
+  does. An encounter card's own effect discarding it (a When Revealed, a Boost, a forced ability) is no player's
+  discard and is not heard. On a card no player controls (a side scheme, the villain's attachment) "you" is whichever
+  player discarded it; on an attachment on a player's card or an obligation it is that player only. `from` is the card
+  it was attached to as it left (`hostIs`, recorded before the move as `cardLeavesPlay.attachedTo`), read as that card
+  is now, even when the host has left play too (then its out-of-play copy is read): an attachment discarded from a
+  minion does not match `query("villain")`, and a card attached to nothing never matches.
+  `on.encounterCardDiscardedFromPlay(who, { by: "you" })` is the same `by` for encounter cards only.
 - **Scenarios** are `Scenario` records from `@mc/content` plus the encounter cards' scripts. A scenario whose setup
   fits the generic builder is pure data; one that needs a bespoke builder (like the Civil War leaders) needs app code
   first, the same rule as a new primitive. The generic builder takes the plain `Scenario` fields only (the ids and

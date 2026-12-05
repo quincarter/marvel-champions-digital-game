@@ -507,8 +507,11 @@ export const EVENT_PATTERN_FIELDS: readonly string[] = [
   "notPlayedVia",
   "playedFromHand",
   "paidUsing",
+  "paidAmountOf",
   "fromPlayOf",
   "discardedByYou",
+  "alreadyHasStatus",
+  "hostIs",
 ];
 const PATTERN_FIELD_SET = new Set(EVENT_PATTERN_FIELDS);
 
@@ -560,10 +563,11 @@ export const RELEASED_EVENT_PATTERN_FIELDS: ReadonlySet<string> = new Set([
  * name (an event's `results[key]`, the event's own field `key`), so a released app reads every key its engine
  * records; there is no closed baseline to freeze. These are the keys recorded since: result keys of a played event
  * (#1202, #1203) and event fields added to events released apps already announce (`dealDamage.prevented`,
- * `cardLeavesPlay.discardedBy`). A new event kind's own fields need no entry: `event:<kind>` already gates them.
+ * `cardLeavesPlay.discardedBy`, `cardLeavesPlay.attachedTo`). A new event kind's own fields need no entry:
+ * `event:<kind>` already gates them.
  */
 const ADDED_RESULT_KEYS = new Set(["damagedEnemies", "threatRemovedFromSchemes"]);
-const ADDED_EVENT_KEYS = new Set(["prevented", "discardedBy"]);
+const ADDED_EVENT_KEYS = new Set(["prevented", "discardedBy", "attachedTo"]);
 
 /**
  * The `eventIs` keys whose values are a closed set of engine-defined strings, with the values released apps know

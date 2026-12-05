@@ -971,6 +971,13 @@ export const distinctAspectsOf = (cardsRef: TargetRef): ValueSpec => ({ kind: "d
 export const distinctTraitsOf = (cardsRef: TargetRef): ValueSpec => ({ kind: "distinctTraits", of: cardsRef });
 /** "That damage" / "it" in an interrupt: the triggering event's amount. */
 export const eventAmount: ValueSpec = { kind: "eventAmount" };
+/**
+ * "Place X item counters here", X the [mental] resources "you spend … on an upgrade" (Find Invisible Components,
+ * community pack `ff-campaign-cards-dh`; issue #1230): how many resources of `type` were paid toward the cost of the
+ * card the answered `cardPaidFor` names, a wild only as its player declared it. Listen with
+ * `on.youPaidFor(what, { amountOf: type })` so the payment is read for that type; 0 on any other event.
+ */
+export const eventPaidAmount = (type: TypedResource): ValueSpec => ({ kind: "eventPaidAmount", type });
 export const eventResult = (key: string, of?: TargetRef): ValueSpec =>
   of === undefined ? { kind: "eventResult", key } : { kind: "eventResult", key, of };
 /**

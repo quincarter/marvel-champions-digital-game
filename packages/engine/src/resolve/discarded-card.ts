@@ -298,6 +298,7 @@ const AMOUNT_KINDS: ReadonlySet<string> = new Set([
   "distinctCardTypes",
   "distinctTraits",
   "eventAmount",
+  "eventPaidAmount",
   "eventResult",
   "groupPlayerCount",
   "handCount",

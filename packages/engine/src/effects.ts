@@ -2112,12 +2112,15 @@ function leavingSnapshot(state: GameState, deps: EngineDeps, id: InstanceId) {
   // that player is who it leaves play for (`speakerId`), read now because nothing says so once it has moved.
   const speakerId = controllerId === null ? uncontrolledYouOf(state, id) : null;
   const stranded = strandedAttachmentsOf(state, deps, id);
+  const attachedTo = mustInstance(state, id).attachedTo;
   return {
     instanceId: id,
     cardId: mustInstance(state, id).cardId,
     controllerId,
     ...(speakerId !== null ? { speakerId } : {}),
     traits: traitsOf(state, id, deps),
+    // Its host, read now: the move clears `attachedTo` (`EventPattern.hostIs`, issue #1228).
+    ...(attachedTo ? { attachedTo } : {}),
     ...(stranded.length > 0 ? { strandedAttachments: stranded } : {}),
     // The side of a split table it left play on, read while it is still there (`TriggerEvent.sides`; MC56 pp. 16, 20):
     // a minion defeated on the other team's side goes to its own area's discard pile, but left play over there.

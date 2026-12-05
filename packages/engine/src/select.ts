@@ -3484,6 +3484,8 @@ export function resolveValue(
     }
     case "eventAmount":
       return eventAmount(state, deps, context.event);
+    case "eventPaidAmount":
+      return context.event?.kind === "cardPaidFor" ? (context.event.paidAmounts?.[value.type] ?? 0) : 0;
     case "var":
       // `of`: the number recorded for a card (`<name>.<instanceId>`), summed over the cards named.
       if (value.of) {

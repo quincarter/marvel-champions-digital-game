@@ -7,6 +7,7 @@
 import { gameDeps } from "../../content/game-deps.js";
 import type {
   Command,
+  CostChoices,
   CostSelection,
   DelegableCostPart,
   GameState,
@@ -18,6 +19,7 @@ import { ink } from "../../tokens.js";
 import type { CostChoicePrompt } from "../../view/cost-choice-model.js";
 import type { ConsentHelper, CostHelpPrompt } from "../../view/cost-help-model.js";
 import type { DiscardChoiceState } from "../../view/discard-choice-model.js";
+import type { EachPlayerDiscardChoiceState } from "../../view/each-player-discard-choice.js";
 import type { DividePowerState } from "../../view/divide-power.js";
 import type { PowerKind, PowerSource } from "../../view/attacker-choice.js";
 import type { FormSource } from "../../view/change-form-choice.js";
@@ -78,6 +80,19 @@ export type Selection =
       readonly target: InstanceId | null;
       readonly controllerId: PlayerId | null;
       readonly costSelection?: CostSelection;
+    }
+  /**
+   * "Each hero discards 2 cards from hand →" (`view/each-player-discard-choice.ts`): each paying player's own picks,
+   * one player at a time on the choice sheet. Asked after the in-play picks and before payment; `costChoices` are the
+   * earlier picks the answer joins.
+   */
+  | {
+      readonly kind: "choosingEachPlayerDiscard";
+      readonly choice: EachPlayerDiscardChoiceState;
+      readonly target: InstanceId | null;
+      readonly controllerId: PlayerId | null;
+      readonly costSelection?: CostSelection;
+      readonly costChoices: CostChoices;
     }
   /**
    * A card that costs nothing was tapped; now say whether to play it. Every other play already passes through a

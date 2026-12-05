@@ -327,6 +327,11 @@ describe("dslFeatures", () => {
     for (const feature of ["effect:discardFacedownBoostCards.pick", "expr:boostCardCount", "expr:boostCardCount.of"]) {
       expect(SUPPORTED_DSL_FEATURES).toContain(feature);
     }
+    // "Give your hero a tough status card. Then, stun and confuse your hero →" (Stolen Unstable Molecules, #1217) and
+    // "Each hero discards 2 cards from hand →" (Atlantis, #1218).
+    for (const feature of ["cost:giveStatuses", "cost:eachPlayer.discardFromHand", "cost:eachPlayer.heroesOnly"]) {
+      expect(SUPPORTED_DSL_FEATURES).toContain(feature);
+    }
     // "Heal 2 damage for each card remaining in the Stabilized Powers deck" (Super-Skrull, #1191).
     expect(SUPPORTED_DSL_FEATURES).toContain("expr:scenarioDeckCount");
     // Costs with a chosen or variable size (#1172): "deal X damage to a character you control →" (`powerhouse-dh` Twice
@@ -387,7 +392,14 @@ describe("dslFeatures", () => {
 
   it("RELEASED_EVENT_PATTERN_FIELDS is the released EventPattern less this branch's fields", () => {
     const added = EVENT_PATTERN_FIELDS.filter((field) => !RELEASED_EVENT_PATTERN_FIELDS.has(field));
-    expect(added.sort()).toEqual(["discardedByYou", "fromPlayOf", "paidUsing"]);
+    expect(added.sort()).toEqual([
+      "alreadyHasStatus",
+      "discardedByYou",
+      "fromPlayOf",
+      "hostIs",
+      "paidAmountOf",
+      "paidUsing",
+    ]);
   });
 
   it("records nothing for a pattern released apps already read", () => {
@@ -506,6 +518,50 @@ describe("dslFeatures", () => {
     expect(ranked({ order: "lowest", stat: "sch" })).toEqual([]);
     expect(SUPPORTED_DSL_FEATURES).toContain("query:rankedBy.per");
     expect(SUPPORTED_DSL_FEATURES).toContain("query:rankedBy.stat.remainingHp");
+  });
+
+  it("records a damage effect's replacement of the defeat it would cause, and walks its effects (#1221)", () => {
+    const features = dslFeatures(
+      raw({
+        trigger: { kind: "whenRevealed" },
+        effects: [
+          {
+            kind: "dealDamage",
+            target: { kind: "self" },
+            amount: { kind: "const", value: 3 },
+            ifWouldDefeat: { effects: [{ kind: "exhaust", target: { kind: "self" } }], optional: true },
+          },
+        ],
+      }),
+    );
+    expect(features).toEqual(expect.arrayContaining(["effect:dealDamage.ifWouldDefeat", "effect:exhaust"]));
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:dealDamage.ifWouldDefeat");
+  });
+});
+
+describe("X resources of one type spent on another card (#1230)", () => {
+  it("records `paidAmountOf` and `eventPaidAmount`, and SUPPORTED_DSL_FEATURES lists them", () => {
+    const features = dslFeatures({
+      "x.p.01.a": {
+        trigger: {
+          kind: "response",
+          on: { on: "cardPaidFor", targetIs: { categories: ["upgrade"] }, paidAmountOf: "mental" },
+        },
+        effects: [
+          {
+            kind: "addCounters",
+            target: { kind: "self" },
+            counterType: "item",
+            amount: { kind: "eventPaidAmount", type: "mental" },
+          },
+        ],
+      },
+    } as unknown as AbilityRegistry);
+    expect(features).toEqual(
+      expect.arrayContaining(["pattern:paidAmountOf", "expr:eventPaidAmount", "expr:eventPaidAmount.type"]),
+    );
+    for (const key of ["pattern:paidAmountOf", "expr:eventPaidAmount", "expr:eventPaidAmount.type"])
+      expect(SUPPORTED_DSL_FEATURES, key).toContain(key);
   });
 });
 

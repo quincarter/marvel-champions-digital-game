@@ -165,10 +165,14 @@ import { encounterSearchCostEffects, planEncounterSearchCost } from "./encounter
 import { dealToCostPlayer, planDealToCost } from "./deal-to-cost.js";
 import {
   EACH_PLAYER_COST_SLOT,
+  EACH_PLAYER_DISCARD_SLOT,
   eachPlayerCostDamageEffects,
   eachPlayerCostFault,
   eachPlayerCostIdentities,
+  defaultEachPlayerDiscards,
+  planEachPlayerDiscard,
 } from "./each-player-cost.js";
+import { givenStatusesFault, payGivenStatuses } from "./given-statuses-cost.js";
 import {
   REMOVE_THREAT_FROM_SLOT,
   REMOVE_THREAT_MAX_VAR,
@@ -225,7 +229,7 @@ import {
 } from "./resolve/index.js";
 import { limitReached } from "./resolve/ability.js";
 import { recoveryHealEvent, recoveryHealHeard, thwartBlockedOn } from "./resolve/event.js";
-import { paidUsingTypesHeard } from "./resolve/play-card.js";
+import { paidAmountTypesHeard, paidUsingTypesHeard } from "./resolve/play-card.js";
 import {
   abilityLacksValidTarget,
   abilityTargetFault,
@@ -4164,9 +4168,26 @@ export function planCost(
     bindings.discard = picks;
     if (bind) vars[bind] = picks.length;
   }
+  // "Each hero discards 2 cards from hand →" (`AbilityCost.eachPlayer.discardFromHand`, #1218): each player's own picks,
+  // none of them a card this cost already spends or discards; one player short makes it unpayable (RRG 1.8 "Cost", p. 14).
+  if (cost.eachPlayer?.discardFromHand) {
+    const excluded = new Set([...reserved, ...(bindings.discard ?? [])]);
+    const discards = planEachPlayerDiscard(
+      state,
+      deps,
+      sourceId,
+      cost.eachPlayer.discardFromHand,
+      choices[EACH_PLAYER_DISCARD_SLOT],
+      excluded,
+      cost.eachPlayer.heroesOnly,
+    );
+    if (isFault(discards)) return discards;
+    bindings[EACH_PLAYER_DISCARD_SLOT] = discards;
+  }
   if (cost.discardRandomFromHand !== undefined) {
     // Picked when paid (`payCost`); here only whether enough cards are left once the payment and chosen discards are out.
-    const chosen = new Set(bindings.discard ?? []);
+    // The each-player hand discard's picks (#1218) are out of the hand by then too.
+    const chosen = new Set([...(bindings.discard ?? []), ...(bindings[EACH_PLAYER_DISCARD_SLOT] ?? [])]);
     // "Discard 1 identity-specific card at random" (`discardRandomFromHandFilter`): only matching cards can pay it.
     const randomFilter = cost.discardRandomFromHandFilter;
     const randomPayer = payerOf("discardRandomFromHand");
@@ -4444,7 +4465,7 @@ export function planCost(
   const spentInPlay = [
     ...(cost.exhaustSelf ? [sourceId] : []),
     ...(cost.exhaustIdentity ? [identity.instanceId] : []),
-    ...(cost.eachPlayer?.exhaustIdentity ? eachPlayerCostIdentities(state) : []),
+    ...(cost.eachPlayer?.exhaustIdentity ? eachPlayerCostIdentities(state, cost.eachPlayer.heroesOnly) : []),
     ...inPlayIds,
     // An attach cost's card, when it is in play (moved from one host to another), pays only that part (§3.49).
     ...(cost.attach
@@ -4581,6 +4602,11 @@ function planGivenCards(
     const bare = holders.find((id) => mustInstance(state, id).statuses[status] <= 0);
     if (bare) return { code: "no_valid_target", message: `${bare} has no ${status} status card to discard` };
   }
+  // "Give your hero a tough status card. Then, stun and confuse your hero →" (`giveStatuses`, #1217): every card at once.
+  if (cost.giveStatuses) {
+    const fault = givenStatusesFault(state, deps, sourceId, playerId, cost);
+    if (fault) return fault;
+  }
   if (cost.giveBoostCards) {
     const recipients = givenCostRecipients(state, deps, sourceId, playerId, cost.giveBoostCards.to);
     if (recipients.length === 0) return { code: "no_valid_target", message: "nothing in play to give a boost card" };
@@ -4701,6 +4727,15 @@ export function defaultInPlayPicks(
     if (!chosen) continue;
     picks[pick.slot] = chosen;
     for (const id of chosen) taken.add(id);
+  }
+  // "Each hero discards 2 cards from hand →" (`eachPlayer.discardFromHand`, #1218): each hand's first cards, none the
+  // cost's own hand discard picked.
+  const everyone = cost?.eachPlayer?.discardFromHand;
+  if (everyone) {
+    const excluded = new Set(context.choices?.discard ?? []);
+    const heroesOnly = cost?.eachPlayer?.heroesOnly;
+    const discards = defaultEachPlayerDiscards(state, deps, sourceId, everyone, excluded, heroesOnly);
+    if (discards) picks[EACH_PLAYER_DISCARD_SLOT] = discards;
   }
   return picks;
 }
@@ -5223,7 +5258,7 @@ export function payCost(
   // "Each player exhausts their identity and takes 1 damage →" (`each-player-cost.ts`): every identity exhausts now, and
   // the damage is one deal to all of them above the frame being paid for, settled as any damage taken as a cost.
   if (cost.eachPlayer) {
-    const identities = eachPlayerCostIdentities(ctx.state);
+    const identities = eachPlayerCostIdentities(ctx.state, cost.eachPlayer.heroesOnly);
     // Each player exhausts their own identity (RRG 1.8 "You, Your", p. 49).
     if (cost.eachPlayer.exhaustIdentity) for (const id of identities) exhaustForCost(id, controllerOf(ctx.state, id));
     const each = cost.eachPlayer.damageSelf ?? 0;
@@ -5264,6 +5299,12 @@ export function payCost(
       sourceInstanceId: sourceId,
       how: "cost",
     });
+  }
+  // "Each hero discards 2 cards from hand →" (`eachPlayer.discardFromHand`, #1218): each from its owner's hand, in
+  // player order, picked and checked by `planCost`.
+  for (const id of plan.bindings[EACH_PLAYER_DISCARD_SLOT] ?? []) {
+    const zone = locateCard(ctx.state, id);
+    if (zone?.kind === "hand") discardFromHand(ctx, zone.playerId, id, { sourceInstanceId: sourceId, how: "cost" });
   }
   if (isDeckDiscardChoice(cost.discardFromDeck)) {
     // "Discard up to 3 cards from the top of your deck →" (`deck-discard-choice-cost.ts`, docs/phase7-wave8.md §3.55):
@@ -5407,6 +5448,8 @@ export function payCost(
     for (const id of givenCostRecipients(ctx.state, ctx.deps, sourceId, playerId, cost.giveStatus.to))
       giveStatus(ctx, id, cost.giveStatus.status, { sourceInstanceId: sourceId, playerId });
   }
+  // "… Then, stun and confuse your hero →" (`giveStatuses`, `given-statuses-cost.ts`): in the order listed.
+  if (cost.giveStatuses) payGivenStatuses(ctx, sourceId, playerId, cost.giveStatuses);
   // "Discard a tough status card from your hero →" (`discardStatus`, checked payable by `planCost`): one card from each,
   // announced (§3.5) above the ability's own frame, so those responses resolve before its effects (RRG 1.8 "Cost Arrow
   // Icon", p. 14).
@@ -6030,6 +6073,9 @@ export function paidTypeReads(
     reads.push(active.rule.reads ?? { count: true });
   }
   for (const type of paidUsingTypesHeard(state, deps, playerId, cardInstanceId, origin)) reads.push({ types: [type] });
+  // "After you spend X [mental] resources on an upgrade" (`EventPattern.paidAmountOf`, issue #1230) counts them.
+  for (const type of paidAmountTypesHeard(state, deps, playerId, cardInstanceId, origin))
+    reads.push({ amountOf: type });
   return reads;
 }
 

@@ -92,10 +92,30 @@ export interface DefeatedSnapshot {
  */
 export type PlayedFrom = "hand" | "deckTop" | "tucked" | "separateDeck" | "deck" | "setAside" | "discard";
 
+/**
+ * A damage effect's replacement for the defeat its damage would cause (`EffectSpec dealDamage.ifWouldDefeat`, #1221),
+ * with the effect frame it came from, so its effects resolve as that effect's card and controller.
+ */
+export interface DamageDefeatOffer {
+  readonly effects: readonly EffectSpec[];
+  readonly optional?: true;
+  readonly selfInstanceId: InstanceId | null;
+  readonly controllerId: PlayerId | null;
+  readonly abilityId?: AbilityId;
+  readonly bindings: Bindings;
+  readonly vars: Vars;
+}
+
 export type TriggerEventBody =
   | {
       readonly kind: "dealDamage";
       readonly targetInstanceId: InstanceId;
+      /**
+       * The replacement of the defeat this damage would cause (`EffectSpec dealDamage.ifWouldDefeat`, #1221), handed
+       * to the defeat it causes (`characterDefeated.ifWouldDefeat`). Carried by this damage only: an overkill spill or
+       * a redirect is a new damage event and has none.
+       */
+      readonly ifWouldDefeat?: DamageDefeatOffer;
       /**
        * The damage this event is still to deal: what it was created with, less what "prevent N of that damage"
        * interrupts have prevented and plus what "increase that damage" interrupts have added. 0 as the event is
@@ -836,6 +856,12 @@ export type TriggerEventBody =
        * `EventPattern.paidUsing`.
        */
       readonly paidTypes: readonly ResourceType[];
+      /**
+       * How many of the resources paid toward the cost were each type, read as `paidTypes` is (`paidResourceAmounts`):
+       * only types with at least 1; absent when the cost took nothing. A card printing two [mental] icons paid two.
+       * Read by `EventPattern.paidAmountOf` and `ValueSpec eventPaidAmount` (issue #1230).
+       */
+      readonly paidAmounts?: { readonly [type in ResourceType]?: number };
       /** The cards that paid for the play, as `cardPlayed.paidCards` has them; absent when no card paid. */
       readonly paidCards?: readonly InstanceId[];
       /** As `cardPlayed.paidInPlayCards`. */
@@ -970,6 +996,12 @@ export type TriggerEventBody =
   | {
       readonly kind: "characterDefeated";
       readonly instanceId: InstanceId;
+      /**
+       * "If you would be defeated this way, … instead" (#1221): the defeating damage's replacement for this defeat
+       * (`TriggerEvent dealDamage.ifWouldDefeat`), offered in its "would be defeated" interrupts
+       * (`resolve/damage-defeat-replacement.ts`).
+       */
+      readonly ifWouldDefeat?: DamageDefeatOffer;
       /**
        * Defeated by an effect that says "defeat" (`EffectSpec defeat`; Nova Prime), not by reaching zero remaining hit
        * points, so applying it does not re-check the dial (docs/phase7-wave3.md §3.9).
@@ -1301,7 +1333,9 @@ export type TriggerEventBody =
    * and its replay. The card is not on the character yet. A give the character has no room for is not imminent and
    * opens no window (RRG 1.8 "Status Cards", p. 41; stalwart, p. 40): the room is read when the give is announced and
    * again as its window would open, so the second of two stuns given to one character is not asked about once the
-   * first has landed.
+   * first has landed. The one exception is a character that already holds a card of the type, heard by a pattern that
+   * asks for it (`EventPattern.alreadyHasStatus`: "would be given … while he already has a tough status card",
+   * issue #1224): that give is announced marked `noRoom` and can be replaced, and uncancelled it still places nothing.
    *
    * Uncancelled, the card is given as the event applies, through `giveStatus` like any other: `statusPlaced` is
    * announced, and a vulnerable character is discarded (RRG 1.8 "Vulnerable", p. 48). Cancelled or replaced
@@ -1331,6 +1365,12 @@ export type TriggerEventBody =
        * replaced by an "instead" interrupt) marks that frame's pre-"then" text unresolved (`statusNotGiven`).
        */
       readonly givingFrameId?: FrameId;
+      /**
+       * The character had no room for the card as it was announced or as its window opened, but already holds one of
+       * the type (issue #1224): only an `EventPattern.alreadyHasStatus` pattern hears it, and uncancelled it places
+       * nothing. Absent on every give with room, so those read and log as before.
+       */
+      readonly noRoom?: true;
     }
   /**
    * A character's hit points were reset (docs/phase7-wave6.md §3.67): "Forced Response: After MaGog's hit points are
@@ -1852,6 +1892,11 @@ export type TriggerEventBody =
        * reading of RRG 1.8 "You, Your" (p. 49) and "Cost" (p. 13): a cost is paid by the player who triggers the ability.
        */
       readonly discardedBy?: PlayerId;
+      /**
+       * The card it was attached to, read while it was still in play (issue #1228): "After you discard an attachment
+       * from Doctor Doom" (`EventPattern.hostIs`). Absent for a card attached to nothing.
+       */
+      readonly attachedTo?: InstanceId;
       readonly leaving?: LeaveRequest;
       readonly interruptsResolved?: true;
     }

@@ -176,6 +176,16 @@ import { discardFromHand } from "./effects.js";
 // Stolen Proto Spectrolyzer (#1216) and Neptune's Trident (#1219).
 import { discardFacedownBoostCards, giveBoostCard } from "./effects.js";
 import { boostCardsOf, eventSource } from "./values.js";
+// Stolen Unstable Molecules (#1217) and Atlantis (#1218).
+import { eachPlayerCost, giveStatusesCost } from "./abilities.js";
+// Invisible Suckerpunch (#1221).
+import { exhaust } from "./effects.js";
+import { handCountOf } from "./values.js";
+// Limitless Arsenal (#1228).
+import { placeThreat } from "./effects.js";
+// Find Invisible Components (#1230).
+import { alterEgoResponse } from "./abilities.js";
+import { eventPaidAmount } from "./values.js";
 
 /**
  * DSL shapes the engine supports that no base card uses yet, so the mod SDK's feature walk over the base registry
@@ -799,6 +809,52 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
     on.villainAttacks(),
     { cost: discardThis, while: valueAtLeast(boostCardsOf(theVillain), 3) },
     modifyAttack({ keywords: ["ranged"] }),
+  ),
+  // "Hero Action: Give your hero a tough status card. Then, stun and confuse your hero → discard this card." (Stolen
+  // Unstable Molecules, community pack `ff-annihilus-dh`; #1217): several status cards as one cost, given in order,
+  // offered only while the hero can take all three.
+  "engine-only.give-statuses-cost": heroAction(
+    { cost: [giveStatusesCost(yourIdentity, ["tough", "stunned", "confused"])] },
+    discard(self),
+  ),
+  // "Hero Action: Each hero discards 2 cards from hand → discard this card." (Atlantis, community pack `ff-namor-dh`;
+  // #1218): each player in hero form picks 2 cards from their own hand; offered only while every one of them can.
+  // "Each hero" = players whose identity is in hero form only; alter-ego players neither pay nor block the cost (RRG
+  // v1.8 "Form, Change Form" p. 20; "Identity" p. 22).
+  "engine-only.each-player-discard-cost": heroAction(
+    { cost: [eachPlayerCost({ discardFromHand: 2, heroesOnly: true })] },
+    discard(self),
+  ),
+  // "Forced Interrupt: When a tough status card would be given to Doctor Doom while he already has a tough status
+  // card, deal 1 damage to each friendly character in play instead." (Reflection Spell, community pack
+  // `ff-doctor-doom-dh`; #1224): `on.wouldGainStatus` with `alreadyHas`, heard though no second card would be placed.
+  "engine-only.would-gain-status-already-has": forcedInterrupt(
+    on.wouldGainStatus(query("villain"), "tough", { alreadyHas: true }),
+    instead(dealDamage(1, each(query("character", { not: { controller: "encounter" } })))),
+  ),
+  // "When Revealed: Deal 3 damage to your identity. If you would be defeated this way, you may discard your hand and
+  // exhaust your identity instead." (Invisible Suckerpunch, community pack `ff-super-skrull-dh`; #1221):
+  // `dealDamage`'s `ifWouldDefeat`. The damage is placed; the defeat is replaced, leaving the identity at 1 hit point.
+  "engine-only.if-would-defeat-instead": whenRevealed(
+    dealDamage(3, yourIdentity, {
+      ifWouldDefeat: { instead: [discardFromHand(handCountOf(you), you), exhaust(yourIdentity)], optional: true },
+    }),
+  ),
+  // "Forced Response: After you discard an attachment from Doctor Doom, place 2[per_hero] threat here." (Limitless
+  // Arsenal B, community pack `ff-doctor-doom-dh`; #1228): `cardDiscardedFromPlay` `by: "you"`, `from` the villain
+  // (`hostIs`, the host recorded as it left). Any attachment, a player's or an encounter card. A player using the
+  // attachment's own "Hero Action: … → discard this card" discards it (RRG v1.8 "You, Your", p. 49), and on a side
+  // scheme no player controls "you" is whoever discarded it; an encounter card's own effect discarding it is not heard.
+  "engine-only.encounter-card-discarded-by-you": forcedResponse(
+    on.cardDiscardedFromPlay({ who: query("attachment"), by: "you", from: query("villain") }),
+    placeThreat(perHero(2), self),
+  ),
+  // "Alter-Ego Response: After you spend X [mental] resources on an upgrade, place X item counters here." (Find
+  // Invisible Components, community pack `ff-campaign-cards-dh`; #1230): `on.youPaidFor`'s `amountOf` and
+  // `eventPaidAmount`. A wild counts as [mental] only when its player declares it so (RRG 1.8 "Wild Resource", p. 48).
+  "engine-only.paid-amount-of": alterEgoResponse(
+    on.youPaidFor(query("upgrade"), { amountOf: "mental" }),
+    addCounters("item", eventPaidAmount("mental")),
   ),
 };
 

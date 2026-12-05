@@ -145,11 +145,27 @@ export const dealDamage = (
      * `bind`, "if a tough status card was discarded this way" is `varAtLeast("<bind>.toughDiscarded")`.
      */
     readonly piercing?: boolean;
+    /**
+     * "If you would be defeated this way, you may discard your hand and exhaust your identity instead." (Invisible
+     * Suckerpunch, community pack `ff-super-skrull-dh`; #1221): `{ instead: [...], optional: true }`. The damage is
+     * placed; when it would defeat its target, the defeat is replaced: the target is left at 1 hit point and `instead`
+     * resolves. `optional` is the printed "may" (the defeated character's controller chooses). For damage to one
+     * character only (`EffectSpec dealDamage.ifWouldDefeat`, `DamageDefeatReplacement`).
+     */
+    readonly ifWouldDefeat?: { readonly instead: readonly EffectArg[]; readonly optional?: boolean };
   } = {},
 ): EffectSpec => ({
   kind: "dealDamage",
   target,
   amount: amount(n),
+  ...(opts.ifWouldDefeat
+    ? {
+        ifWouldDefeat: {
+          effects: flatten(opts.ifWouldDefeat.instead),
+          ...(opts.ifWouldDefeat.optional ? { optional: true as const } : {}),
+        },
+      }
+    : {}),
   ...(opts.unpreventable ? { unpreventable: true } : {}),
   ...(opts.piercing ? { piercing: true as const } : {}),
   ...(opts.additional ? { additional: true as const } : {}),

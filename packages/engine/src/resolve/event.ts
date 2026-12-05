@@ -9,7 +9,7 @@ import {
 } from "./divided-basic-attack.js";
 import { applyMainSchemeTurnsToB } from "./main-scheme-side.js";
 import type { AbilityId, CardId } from "@mc/content";
-import { applyStatusBeingGiven, statusGiveNotMade, statusStillToGive } from "./status-being-given.js";
+import { applyStatusBeingGiven, statusGiveAtWindow, statusGiveNotMade } from "./status-being-given.js";
 import { resolveTuck } from "./tuck.js";
 import {
   endEliminatedAttack,
@@ -182,6 +182,7 @@ import { applyEncounterCardBeingDealt, resolveSurge } from "./reveal.js";
 import { answeredByNoResponse, candidatesFor, eachTimeEffectsFor, hasCandidates, heard } from "./triggers.js";
 import { openHeldSentenceResponses, sentenceHoldsResponses, sentenceWindowConditions } from "./sentence-hold.js";
 import { noteUnoffered, pushWindow } from "./window.js";
+import { offerDefeatReplacementFirst } from "./damage-defeat-replacement.js";
 import { holdingReveal } from "./reveal-hold.js";
 import { markPreThenUnresolved } from "./then.js";
 import { mainSchemePlayAreaOf } from "../per-player-main-schemes.js";
@@ -225,10 +226,18 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       // A status card its character no longer has room for (an earlier give of the same effect landed first, or the
       // character left play) is not about to be given: no "would gain" window and no give logged, as for a give that
       // places nothing (docs/phase7-wave9.md §3.33; RRG 1.8 "Status Cards", p. 41); its pre-"then" text is unresolved.
-      if (frame.event.kind === "statusBeingGiven" && !statusStillToGive(ctx, frame.event)) {
-        statusGiveNotMade(ctx, frame.event);
-        popFrame(ctx);
-        return;
+      // Unless an "already has" interrupt hears it (`statusGiveAtWindow`, issue #1224): then it goes on marked `noRoom`.
+      if (frame.event.kind === "statusBeingGiven") {
+        const atWindow = statusGiveAtWindow(ctx, frame.event);
+        if (atWindow === null) {
+          statusGiveNotMade(ctx, frame.event);
+          popFrame(ctx);
+          return;
+        }
+        if (atWindow !== frame.event) {
+          setFrame(ctx, { ...frame, event: atWindow });
+          return;
+        }
       }
       // "As an additional cost to thwart this scheme, …" (docs/phase7-wave5.md §3.21): paid before the thwart is
       // initiated (RRG 1.8 "Cost", p. 13). A declined resource payment cancels the thwart. A basic thwart paid it with
@@ -272,6 +281,9 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         popFrame(ctx);
         return;
       }
+      // "If you would be defeated this way, … instead" (#1221): with no other "would be defeated" interrupt to share a
+      // window with, the defeat's replacement is offered here, before the window for its other interrupts.
+      if (offerDefeatReplacementFirst(ctx, frame)) return;
       // Cards leaving play from one step share one interrupt window (docs/phase7-wave5.md §4.1 Q32–Q33), and so do
       // characters defeated by one effect (§4.1 Q49).
       if (openLeavingInterrupts(ctx, frame) || openDefeatedTogetherInterrupts(ctx, frame)) return;
@@ -2375,6 +2387,8 @@ export function damageDefeatHint(
     ...(!event.parentFrameId && event.spilledFromFrameId ? { spilledFromFrameId: event.spilledFromFrameId } : {}),
     ...(excessDealt > 0 ? { excessDamage: excessDealt } : {}),
     ...(event.consequential === true ? { consequential: true } : {}),
+    // "If you would be defeated this way, … instead" (#1221): handed to the defeat this damage causes.
+    ...(event.ifWouldDefeat ? { ifWouldDefeat: event.ifWouldDefeat } : {}),
   };
 }
 

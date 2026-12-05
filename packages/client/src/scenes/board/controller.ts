@@ -19,7 +19,7 @@ import type {
   PendingChoice,
   PlayerId,
 } from "@mc/engine";
-import { paymentFor, tryPayment } from "@mc/engine";
+import { choiceId, EACH_PLAYER_DISCARD_SLOT, paymentFor, tryPayment } from "@mc/engine";
 import { appSession } from "../../session.js";
 import { abilityLabelOf, abilityShortLabelOf } from "../../view/ability-label.js";
 import { pagedOffset } from "../../view/pick-assign.js";
@@ -68,6 +68,16 @@ import { exhaustBeforeDefenseOf } from "../../view/exhaust-before-defense.js";
 import { guardAttackWarningOf } from "../../view/guard-attack-warning.js";
 import { smallHandSizeConfirmOf } from "../../view/hand-size-note.js";
 import {
+  advanceEachPlayerDiscard,
+  beginEachPlayerDiscardChoice,
+  eachPlayerCostChoices,
+  eachPlayerDiscardView,
+  isLastSeat,
+  seatAnswered,
+  withEachPlayerPicks,
+} from "../../view/each-player-discard-choice.js";
+import {
+  abilityIdOf,
   advanceInPlayCostChoice,
   beginInPlayCostChoice,
   costChoicesOf,
@@ -764,6 +774,8 @@ export class BoardController {
       this.toggleDiscardPick(id);
       return true;
     }
+    // Asked on the choice sheet: a board tap is not an answer, and must not start a play mid-question.
+    if (this.#selection.kind === "choosingEachPlayerDiscard") return true;
     if (this.#selection.kind === "targeting") {
       void this.#commitTarget(id);
       return true;
@@ -1595,6 +1607,9 @@ export class BoardController {
    * cards that `legalActions`'s own default is the only legal answer — so
    * the caller falls through to its usual targeting/payment/dispatch path.
    */
+  // A cost with its own `discardFromHand` beside `eachPlayer.discardFromHand` is asked here first (the payer's own
+  // discard), and the each-player question follows only if a later step reaches `#tryOpenInPlayCost`: today that path
+  // sends the engine's default for the each-player picks. Rare; not a shipped card shape.
   #tryOpenDiscardChoice(entry: LegalAction): boolean {
     const { game, perspectiveId } = appSession().store.state;
     if (!game || perspectiveId === null) return false;
@@ -1757,7 +1772,8 @@ export class BoardController {
     // The one payable branch when nobody asked which: Confirm's payment step reads its cost, not the first branch's.
     const selection = mergedCostSelection(entry, costSelection);
     const choice = beginInPlayCostChoice(game, gameDeps(), entry, selection);
-    if (!choice) return false;
+    // No in-play pick to ask: a cost that has each player discard from their own hand asks that next.
+    if (!choice) return this.#tryOpenEachPlayerDiscard(entry, target, controllerId, selection, {});
     this.#selection = {
       kind: "choosingInPlayCost",
       choice,
@@ -1766,6 +1782,117 @@ export class BoardController {
       ...(selection ? { costSelection: selection } : {}),
     };
     this.#host.redraw();
+    return true;
+  }
+
+  /**
+   * Opens the each-player hand discard question (`view/each-player-discard-choice.ts`) when the cost has a real choice
+   * for some paying player. The other players' hands are not in the hand row, so it is asked on the choice sheet.
+   */
+  #tryOpenEachPlayerDiscard(
+    entry: LegalAction,
+    target: InstanceId | null,
+    controllerId: PlayerId | null,
+    costSelection: CostSelection | undefined,
+    costChoices: CostChoices,
+  ): boolean {
+    const { game } = appSession().store.state;
+    if (!game) return false;
+    const choice = beginEachPlayerDiscardChoice(game, gameDeps(), entry);
+    if (!choice) return false;
+    // The sheet needs the ability the cost belongs to; without one it could not open and the play would hang.
+    if (abilityIdOf(game, gameDeps(), entry) === null) {
+      this.cancel();
+      return true;
+    }
+    this.#selection = {
+      kind: "choosingEachPlayerDiscard",
+      choice,
+      target,
+      controllerId,
+      ...(costSelection ? { costSelection } : {}),
+      costChoices,
+    };
+    this.#host.redraw();
+    return true;
+  }
+
+  /** The each-player discard question for the choice sheet, or null outside that mode or while the engine asks. */
+  eachPlayerDiscardDecision(): PendingChoice | null {
+    if (this.#selection.kind !== "choosingEachPlayerDiscard") return null;
+    const { game } = appSession().store.state;
+    if (!game || game.pendingChoice) return null;
+    const { choice } = this.#selection;
+    const view = eachPlayerDiscardView(game, choice);
+    const abilityId = abilityIdOf(game, gameDeps(), choice.action);
+    if (abilityId === null) return null;
+    return {
+      choiceId: choiceId(`local-each-player-discard:${choice.source}:${choice.index}`),
+      playerId: view.playerId,
+      prompt: {
+        kind: "chooseCostCards",
+        instanceId: choice.source,
+        abilityId,
+        slot: EACH_PLAYER_DISCARD_SLOT,
+        mode: "discardFromHand",
+      },
+      minSelections: choice.count,
+      maxSelections: choice.count,
+      options: view.candidates.map((id) => ({
+        optionId: id,
+        label: cardName(game, id),
+        ref: { kind: "card", instanceId: id },
+      })),
+      frameId: null,
+      ordered: false,
+      soleDecider: false,
+      authority: "player",
+    };
+  }
+
+  /** The sheet's title for the seat being asked: "Atlantis discards 2 cards from hand (1/2)". */
+  eachPlayerDiscardTitle(): string | null {
+    if (this.#selection.kind !== "choosingEachPlayerDiscard") return null;
+    const { game } = appSession().store.state;
+    if (!game) return null;
+    const view = eachPlayerDiscardView(game, this.#selection.choice);
+    const base = t("eachPlayerDiscard.title", { hero: view.heroName, count: view.count });
+    return view.step.total > 1 ? `${base} (${view.step.index + 1}/${view.step.total})` : base;
+  }
+
+  /** The sheet's answer: these cards for the seat asked, then the next seat, or on the last the play carries on. */
+  async answerEachPlayerDiscard(ids: readonly string[]): Promise<boolean> {
+    if (this.#readOnly || this.#selection.kind !== "choosingEachPlayerDiscard") return false;
+    const choice = withEachPlayerPicks(this.#selection.choice, ids);
+    if (!seatAnswered(choice)) return false;
+    const { target, controllerId, costSelection, costChoices } = this.#selection;
+    if (!isLastSeat(choice)) {
+      this.#selection = { ...this.#selection, choice: advanceEachPlayerDiscard(choice) };
+      this.#host.redraw();
+      return true;
+    }
+    const merged: CostChoices = { ...costChoices, ...eachPlayerCostChoices(choice) };
+    const { action } = choice;
+    this.#selection = { kind: "idle" };
+    if (this.#openPayment(action, target, controllerId, costSelection, merged)) return true;
+    const { game, perspectiveId } = appSession().store.state;
+    if (!game || perspectiveId === null) return true;
+    const attempt = tryPayment(
+      game,
+      perspectiveId,
+      action.action,
+      [],
+      {
+        target,
+        ...(controllerId ? { controllerId } : {}),
+        ...optionalSelection(withEntryPayers(action, costSelection)),
+        costChoices: merged,
+        ...paymentIntoOf({ into: intoOf(action) ?? null }),
+      },
+      gameDeps(),
+    );
+    if (attempt.ok) await this.#send(attempt.command);
+    else this.#host.redraw();
     return true;
   }
 
@@ -1864,6 +1991,7 @@ export class BoardController {
     const costChoices = costChoicesOf(choice);
     const { action } = choice;
     this.#selection = { kind: "idle" };
+    if (this.#tryOpenEachPlayerDiscard(action, target, controllerId, costSelection, costChoices)) return;
     if (this.#openPayment(action, target, controllerId, costSelection, costChoices)) return;
     const { game, perspectiveId } = appSession().store.state;
     if (!game || perspectiveId === null) return;

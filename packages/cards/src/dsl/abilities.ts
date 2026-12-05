@@ -3097,6 +3097,15 @@ export const takeIndirectDamageCost = (n: number): AbilityCost => ({ indirectDam
  */
 export const giveStatusCost = (to: TargetRef, status: StatusName): AbilityCost => ({ giveStatus: { status, to } });
 /**
+ * "Give your hero a tough status card. Then, stun and confuse your hero →" (Stolen Unstable Molecules, community pack
+ * `ff-annihilus-dh`; #1217): `giveStatusesCost(yourHero, ["tough", "stunned", "confused"])`, the cards given to every
+ * card `to` names in play, in the order listed. Payable only if each can hold all of them at once (RRG 1.8 "Cost",
+ * p. 14: no cost is paid in part; `AbilityCost.giveStatuses`).
+ */
+export const giveStatusesCost = (to: TargetRef, statuses: readonly StatusName[]): AbilityCost => ({
+  giveStatuses: statuses.map((status) => ({ status, to })),
+});
+/**
  * "Discard a tough status card from your hero →" (Made of Rage, `mut_gen` 32007; Bulletproof Protector, 32009): one
  * from each card `from` names in play, offered only while every one of them holds one; announced as `statusDiscarded`
  * with cause `cost`, answered before the effects (`AbilityCost.discardStatus`, docs/phase7-wave6.md §3.6).
@@ -3117,14 +3126,23 @@ export const exhaustYourHero: AbilityCost = { exhaustIdentity: true };
  * pays it, the one using the ability included, and one player who cannot (an exhausted identity; one holding a tough
  * status card or unable to take the damage: RRG 1.8 "Cost", p. 14) makes the whole cost unpayable
  * (`AbilityCost.eachPlayer`).
+ *
+ * `discardFromHand: n`: each paying player picks `n` cards from their own hand, and the cost is payable only while every
+ * one of them can discard `n`. `heroesOnly`: "each hero" rather than "each player", so only players in hero form pay
+ * and are checked: "Each hero discards 2 cards from hand →" (Atlantis, community pack `ff-namor-dh`; #1218) is
+ * `eachPlayerCost({ discardFromHand: 2, heroesOnly: true })`.
  */
 export const eachPlayerCost = (each: {
   readonly exhaustIdentity?: boolean;
   readonly damage?: number;
+  readonly discardFromHand?: number;
+  readonly heroesOnly?: boolean;
 }): AbilityCost => ({
   eachPlayer: {
+    ...(each.heroesOnly ? { heroesOnly: true } : {}),
     ...(each.exhaustIdentity ? { exhaustIdentity: true } : {}),
     ...(each.damage !== undefined ? { damageSelf: each.damage } : {}),
+    ...(each.discardFromHand !== undefined ? { discardFromHand: each.discardFromHand } : {}),
   },
 });
 /**
@@ -3892,12 +3910,19 @@ export const on = {
    * Abilities", p. 24: step 5, ahead of `youPlay`'s interrupt window at step 6 and the card's effects at step 7), so a
    * response's effect is in place when "that event" resolves. `using`: a resource of that type or a wild was paid
    * toward the cost (`EventPattern.paidUsing`); a cost of 0 takes nothing. `eventTarget` is the card paid for.
+   * `amountOf`: "After you spend X [mental] resources on an upgrade" (Find Invisible Components, issue #1230): at least
+   * 1 resource of that type was paid toward the cost, a wild only as declared (`EventPattern.paidAmountOf`); read X
+   * with `eventPaidAmount(type)`.
    */
-  youPaidFor: (what: TargetQuery, opts: { readonly using?: TypedResource } = {}): EventPattern =>
+  youPaidFor: (
+    what: TargetQuery,
+    opts: { readonly using?: TypedResource; readonly amountOf?: TypedResource } = {},
+  ): EventPattern =>
     pattern("cardPaidFor", {
       targetIs: what,
       playerIs: "controller",
       ...(opts.using !== undefined ? { paidUsing: opts.using } : {}),
+      ...(opts.amountOf !== undefined ? { paidAmountOf: opts.amountOf } : {}),
     }),
   /**
    * "After **a player** plays [X]" (Knowhere, `stld` 17022: "after a player plays a guardian ally") — no `playerIs`
@@ -4321,18 +4346,22 @@ export const on = {
    * otherwise it lands after the interrupt. Not heard for a card the character has no room for (it already holds
    * one, stalwart: RRG 1.8 "Status Cards", p. 41), nor for one given as a cost, by the toughness keyword or by a
    * constant. The character is `eventTarget`, the giving card `eventSource`. `by: "you"`: only cards this card's
-   * controller's ability gives.
+   * controller's ability gives. `alreadyHas: true`: "When a tough status card would be given to Doctor Doom while he
+   * already has a tough status card, … instead" (Reflection Spell, community pack `ff-doctor-doom-dh`; #1224): only
+   * while the character already holds a card of that type, and then it is heard even with no room for another
+   * (`EventPattern.alreadyHasStatus`); uncancelled, such a card is still not placed.
    */
   wouldGainStatus: (
     who?: Who,
     statuses?: StatusName | readonly StatusName[],
-    opts: { readonly by?: "you" } = {},
+    opts: { readonly by?: "you"; readonly alreadyHas?: true } = {},
   ): EventPattern =>
     pattern(
       "statusBeingGiven",
       statuses === undefined ? {} : { eventIs: { status: statuses } },
       who === undefined ? {} : asTarget(who),
       opts.by === "you" ? { playerIs: "controller" } : {},
+      opts.alreadyHas ? { alreadyHasStatus: true } : {},
     ),
   /**
    * "After MaGog's hit points are reset" (Jolt of Adrenaline, Surge of Aggression, `mojo` 39005, 39006): `who` (absent:
@@ -4476,9 +4505,43 @@ export const on = {
    * `instead(moveCards(cards(eventTarget), toScenarioDeck("show", "bottom")))` it is the replacement. An encounter
    * card discarded from out of play (a cancelled reveal) is not heard here; a card of a scenario deck with no discard
    * pile then goes to the bottom of its deck by the deck's own rule.
+   *
+   * `by: "you"` is "After **you** discard an attachment from Doctor Doom" (Limitless Arsenal, community pack
+   * `ff-doctor-doom-dh`; issue #1228): a player discarded it (`EventPattern.discardedByYou`), by using an action ability
+   * on the encounter card itself ("Hero Action: … → discard this card": RRG 1.8 "You, Your", p. 49), by a player card's
+   * effect or as a cost; never an encounter card's own effect acting on it. On a card no player controls (a side
+   * scheme) "you" is whichever player discarded it.
    */
-  encounterCardDiscardedFromPlay: (who: Who): EventPattern =>
-    pattern("cardLeavesPlay", asTarget(who), { eventIs: { to: ["encounterDiscard", "scenarioDiscard"] } }),
+  encounterCardDiscardedFromPlay: (who: Who, opts: { readonly by?: "you" } = {}): EventPattern =>
+    pattern(
+      "cardLeavesPlay",
+      asTarget(who),
+      { eventIs: { to: ["encounterDiscard", "scenarioDiscard"] } },
+      opts.by === "you" ? { discardedByYou: true } : {},
+    ),
+  /**
+   * "After you discard **an attachment from Doctor Doom**" (Limitless Arsenal B, community pack `ff-doctor-doom-dh`;
+   * issue #1228): any card `who` names leaving play for any discard pile (a player's, the encounter discard pile, a
+   * separate or scenario deck's own; RRG 1.8 "Discard", p. 16), a player card or an encounter card alike.
+   *
+   * `by: "you"`: a player discarded it (`EventPattern.discardedByYou`): as a cost, by a player card's effect, or by using
+   * an action ability on an encounter card ("Hero Action: … → discard this card": RRG 1.8 "You, Your", p. 49); never an
+   * encounter card's own effect nor the game's own discards. A player card discarded by its own effect counts (Iceman's
+   * Frostbite on the villain, discarded by its own ability). On a card no player controls "you" is whoever discarded it.
+   *
+   * `from`: the card it was attached to as it left (`EventPattern.hostIs`, `cardLeavesPlay.attachedTo`), read as that
+   * card is now ("from Doctor Doom": `{ from: query("villain") }`). A card attached to nothing never matches.
+   */
+  cardDiscardedFromPlay: (
+    opts: { readonly who?: Who; readonly by?: "you"; readonly from?: TargetQuery } = {},
+  ): EventPattern =>
+    pattern(
+      "cardLeavesPlay",
+      opts.who === undefined ? {} : asTarget(opts.who),
+      { eventIs: { to: ["discard", "encounterDiscard", "separateDiscard", "scenarioDiscard"] } },
+      opts.by === "you" ? { discardedByYou: true } : {},
+      opts.from ? { hostIs: opts.from } : {},
+    ),
   /**
    * "When the attached card is defeated" on a card that attaches to a minion or a side scheme (Wrist Navigator, `sm`
    * 27189a; docs/phase7-wave5.md §3.30): a character's defeat or a scheme's, the host still attached as it opens. A

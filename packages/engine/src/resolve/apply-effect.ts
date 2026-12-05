@@ -882,7 +882,27 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         pushFrames(ctx, [damageGroupFrame(ctx, events, report)]);
         return;
       }
-      pushEvents(ctx, events, report);
+      // "If you would be defeated this way, … instead" (#1221): carried by this damage to its apply step, with what
+      // its effects resolve as (`DamageDefeatReplacement`, offered by `offerDefeatReplacement`).
+      const replacement = effect.ifWouldDefeat;
+      pushEvents(
+        ctx,
+        replacement
+          ? events.map((event) => ({
+              ...event,
+              ifWouldDefeat: {
+                effects: replacement.effects,
+                ...(replacement.optional ? { optional: true as const } : {}),
+                selfInstanceId: frame.selfInstanceId,
+                controllerId: frame.controllerId,
+                ...(frame.abilityId !== undefined ? { abilityId: frame.abilityId } : {}),
+                bindings: frame.bindings,
+                vars: frame.vars,
+              },
+            }))
+          : events,
+        report,
+      );
       return;
     }
     case "heal": {

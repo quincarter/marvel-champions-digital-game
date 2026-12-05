@@ -128,8 +128,34 @@ export function paidResourceTypes(vars: Vars): readonly ResourceType[] {
   return RESOURCE_TYPES.filter((type) => (vars[declared ? `${PAID_AS_PREFIX}${type}` : `paid.${type}`] ?? 0) > 0);
 }
 
-/** Whether an ability definition or a lasting effect names `paidUsing` anywhere: a cheap gate before probing. */
-const mentionsPaidUsing = (value: unknown): boolean => JSON.stringify(value ?? null).includes('"paidUsing"');
+/**
+ * How many of the resources paid toward a play's cost were each type (`TriggerEvent cardPaidFor.paidAmounts`, issue
+ * #1230), read as `paidResourceTypes` reads the types: the declared `paid.as.*` where recorded, otherwise as generated.
+ * Only types with at least 1; empty when the cost took nothing. A `paidAmountOf` listener is a reader of the payment
+ * (`paidAmountTypesHeard`), so when one is in force the declared paid set is what is counted.
+ */
+export function paidResourceAmounts(vars: Vars): { readonly [type in ResourceType]?: number } {
+  if ((vars["paid.count"] ?? vars["paid.total"] ?? 0) <= 0) return {};
+  const declared = RESOURCE_TYPES.some((type) => vars[`${PAID_AS_PREFIX}${type}`] !== undefined);
+  const amounts: { [type in ResourceType]?: number } = {};
+  for (const type of RESOURCE_TYPES) {
+    const amount = vars[declared ? `${PAID_AS_PREFIX}${type}` : `paid.${type}`] ?? 0;
+    if (amount > 0) amounts[type] = amount;
+  }
+  return amounts;
+}
+
+/** `cardPaidFor.paidAmounts`, left out when the cost took nothing. */
+const paidAmountsOf = (vars: Vars): { readonly paidAmounts?: { readonly [type in ResourceType]?: number } } => {
+  const paidAmounts = paidResourceAmounts(vars);
+  return Object.keys(paidAmounts).length > 0 ? { paidAmounts } : {};
+};
+
+/** The `EventPattern` fields that read a `cardPaidFor` payment: `paidUsing`, and `paidAmountOf` (issue #1230). */
+const PAID_READER_FIELD = /"paid(?:Using|AmountOf)"/;
+
+/** Whether an ability definition or a lasting effect names either of those anywhere: a cheap gate before probing. */
+const mentionsPaidUsing = (value: unknown): boolean => PAID_READER_FIELD.test(JSON.stringify(value ?? null));
 
 /**
  * The abilities of a registry that may listen with `paidUsing`: those whose definition names it (its own trigger, or an
@@ -140,7 +166,7 @@ function paidUsingAbilities(deps: EngineDeps): ReadonlySet<string> {
   const known = PAID_USING_ABILITIES.get(deps.abilities);
   if (known) return known;
   const entries = Object.entries(deps.abilities).map(([id, definition]) => [id, JSON.stringify(definition ?? null)]);
-  const listeners = new Set(entries.filter(([, text]) => text!.includes('"paidUsing"')).map(([id]) => id!));
+  const listeners = new Set(entries.filter(([, text]) => PAID_READER_FIELD.test(text!)).map(([id]) => id!));
   const granting = entries.filter(([, text]) => [...listeners].some((id) => text!.includes(`"${id}"`)));
   const found: ReadonlySet<string> = new Set([...listeners, ...granting.map(([id]) => id!)]);
   PAID_USING_ABILITIES.set(deps.abilities, found);
@@ -159,7 +185,7 @@ export function gameHearsPaidUsing(state: GameState, deps: EngineDeps): boolean 
   if (
     state.lastingEffects.some((effect) => {
       const text = JSON.stringify(effect);
-      return text.includes('"paidUsing"') || [...abilities].some((id) => text.includes(`"${id}"`));
+      return PAID_READER_FIELD.test(text) || [...abilities].some((id) => text.includes(`"${id}"`));
     })
   )
     return true;
@@ -200,7 +226,47 @@ export function paidUsingTypesHeard(
     !state.lastingEffects.some((effect) => effect.kind === "eachTime" && mentionsPaidUsing(effect.on))
   )
     return [];
-  const probe = (paidTypes: readonly ResourceType[]): ReadonlySet<unknown> => {
+  const probe = paidForProbe(state, deps, playerId, instanceId, origin);
+  const untyped = probe([]);
+  return TYPED_RESOURCES.filter((type) => [...probe([type])].some((listener) => !untyped.has(listener)));
+}
+
+/**
+ * The resource types some ability in force counts in `playerId`'s payment for `instanceId` through
+ * `EventPattern.paidAmountOf` ("after you spend X [mental] resources on an upgrade", Find Invisible Components; issue
+ * #1230): each type whose `cardPaidFor` with 1 paid resource of it would be answered by a listener that does not
+ * answer the same play paid with nothing. These read the amount (`PaidTypesRead amountOf`), so a wild that could change
+ * the count is the player's to declare, and the paid set the player's to choose when overpaid resources could differ.
+ */
+export function paidAmountTypesHeard(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  instanceId: InstanceId,
+  origin: Pick<PlayOrigin, "from" | "countsAsFrom"> = { from: "hand" },
+): readonly TypedResource[] {
+  if (
+    !gameHearsPaidUsing(state, deps) &&
+    !state.lastingEffects.some((effect) => effect.kind === "eachTime" && mentionsPaidUsing(effect.on))
+  )
+    return [];
+  const probe = paidForProbe(state, deps, playerId, instanceId, origin);
+  const unpaid = probe([]);
+  return TYPED_RESOURCES.filter((type) => [...probe([], { [type]: 1 })].some((listener) => !unpaid.has(listener)));
+}
+
+/** The listeners (each-time effects and triggered abilities) a `cardPaidFor` for this play paid as given would reach. */
+function paidForProbe(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  instanceId: InstanceId,
+  origin: Pick<PlayOrigin, "from" | "countsAsFrom">,
+) {
+  return (
+    paidTypes: readonly ResourceType[],
+    paidAmounts?: { readonly [type in ResourceType]?: number },
+  ): ReadonlySet<unknown> => {
     const event: TriggerEvent = {
       kind: "cardPaidFor",
       instanceId,
@@ -208,6 +274,7 @@ export function paidUsingTypesHeard(
       from: origin.from,
       ...(origin.countsAsFrom ? { countsAsFrom: origin.countsAsFrom } : {}),
       paidTypes,
+      ...(paidAmounts ? { paidAmounts } : {}),
     };
     const found = new Set<unknown>(eachTimeEffectsFor(state, deps, event));
     for (const timing of ["interrupt", "response"] as const) {
@@ -217,8 +284,6 @@ export function paidUsingTypesHeard(
     }
     return found;
   };
-  const untyped = probe([]);
-  return TYPED_RESOURCES.filter((type) => [...probe([type])].some((listener) => !untyped.has(listener)));
 }
 
 /**
@@ -238,6 +303,7 @@ function raisePaidFor(ctx: Ctx, frame: Frame<"playCard">): boolean {
     playerId: frame.playerId,
     ...playedFromOf(frame),
     paidTypes: paidResourceTypes(frame.vars),
+    ...paidAmountsOf(frame.vars),
     ...(paidCards && paidCards.length > 0 ? { paidCards } : {}),
     ...(paidInPlayCards && paidInPlayCards.length > 0 ? { paidInPlayCards } : {}),
   };

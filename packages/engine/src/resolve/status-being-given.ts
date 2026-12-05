@@ -10,6 +10,8 @@ import type { Ctx } from "../ctx.js";
 import { giveStatus, type StatusGiver } from "../effects.js";
 import type { FrameId, InstanceId } from "../ids.js";
 import { canTakeStatus } from "../keywords.js";
+import { getInstance } from "../query.js";
+import { cardsInPlay } from "../select.js";
 import type { StatusName } from "../spec.js";
 import type { TriggerEvent } from "../trigger-events.js";
 import { addFrameVars, pushEvents } from "./frames.js";
@@ -47,8 +49,10 @@ export interface StatusGive {
  * Gives the status cards of one effect, in order, each through a `statusBeingGiven` event when an ability hears it,
  * else at once as before (`giveStatus`). Like every other optional announcement the event goes on the stack only when
  * an ability could react (`heard`), and only for a card the character has room for (`canTakeStatus`): a give that
- * would place nothing is not about to happen. Once one card of the effect waits for its window, the cards after it
- * wait behind it, so they land in the order the effect named them (as `tuckOrAnnounce`).
+ * would place nothing is not about to happen. The exception is a character that already holds all it can of the type
+ * (`holdsAllItCan`): its give is announced marked `noRoom`, which only an "already has" interrupt hears. Once one card
+ * of the effect waits for its window, the cards after it wait behind it, so they land in the order the effect named
+ * them (as `tuckOrAnnounce`).
  *
  * Returns how many cards were given at once. `countOn` is the giving frame's "given this way" variable
  * (`<bind>.amount`): the caller adds the returned number to it, and each waiting card raises it by one if it lands
@@ -72,6 +76,7 @@ export function giveStatusOrAnnounce(
   let given = 0;
   for (const { instanceId, count } of gives) {
     for (let i = 0; i < count; i++) {
+      const room = canTakeStatus(ctx.state, instanceId, status, ctx.deps, by.sourceInstanceId);
       const event: BeingGiven = {
         kind: "statusBeingGiven",
         instanceId,
@@ -81,12 +86,11 @@ export function giveStatusOrAnnounce(
         ...(by.replacing ? { replacing: true as const } : {}),
         ...(countOn ? { countOn } : {}),
         ...(givingFrameId ? { givingFrameId } : {}),
+        ...(room ? {} : { noRoom: true as const }),
       };
       const waits =
         waiting.length > 0 ||
-        (listens &&
-          canTakeStatus(ctx.state, instanceId, status, ctx.deps, by.sourceInstanceId) &&
-          heard(ctx.state, ctx.deps, event));
+        (listens && (room || holdsAllItCan(ctx, instanceId, status)) && heard(ctx.state, ctx.deps, event));
       if (waits) waiting.push(event);
       else if (giveStatus(ctx, instanceId, status, by)) given += 1;
       else markPreThenUnresolved(ctx, givingFrameId, "statusNotGiven", instanceId);
@@ -96,9 +100,40 @@ export function giveStatusOrAnnounce(
   return given;
 }
 
-/** Whether a waiting give still has a card to place: its character is in play with room for it (RRG 1.8 p. 41). */
-export const statusStillToGive = (ctx: Ctx, event: BeingGiven): boolean =>
-  canTakeStatus(ctx.state, event.instanceId, event.status, ctx.deps, event.sourceInstanceId);
+/**
+ * The character is in play and already holds a status card of this type, where the caller has found no room for
+ * another (RRG 1.8 "Status Cards", p. 41). Such a give places nothing, but it is still attempted, and "When a tough
+ * status card would be given to Doctor Doom while he already has a tough status card, … instead" (Reflection Spell,
+ * issue #1224) answers it: it is announced only when a pattern that asks for it (`EventPattern.alreadyHasStatus`)
+ * hears it, so a game without one keeps its log, its state and its replay. Uncancelled, it still places nothing
+ * (`applyStatusBeingGiven`).
+ *
+ * On purpose it does not ask why `canTakeStatus` refused the card: at capacity, or a "cannot be stunned" rule on a
+ * character that already holds one. Either way the character "already has" one, which is all the card's text reads.
+ */
+function holdsAllItCan(ctx: Ctx, instanceId: InstanceId, status: StatusName): boolean {
+  const held = getInstance(ctx.state, instanceId)?.statuses[status] ?? 0;
+  return held > 0 && cardsInPlay(ctx.state).includes(instanceId);
+}
+
+/**
+ * A waiting give as its window would open, or null when it is no longer about to happen. With room for the card (RRG
+ * 1.8 p. 41) it is the plain give, as before. With none, it goes on only if the character holds all it can and an
+ * "already has" interrupt hears it, marked `noRoom` so no other pattern does (`resolve/triggers.ts`). The same event
+ * object comes back when nothing changed, so the caller can tell whether to re-stamp its frame. Dropping the mark when
+ * room has come back is defensive: no card in the pool yet takes a status card away between a marked give's
+ * announcement and its window, so no test reaches that branch.
+ */
+export function statusGiveAtWindow(ctx: Ctx, event: BeingGiven): BeingGiven | null {
+  if (canTakeStatus(ctx.state, event.instanceId, event.status, ctx.deps, event.sourceInstanceId)) {
+    if (!event.noRoom) return event;
+    const { noRoom: _noRoom, ...plain } = event;
+    return plain;
+  }
+  if (!holdsAllItCan(ctx, event.instanceId, event.status)) return null;
+  const marked: BeingGiven = event.noRoom ? event : { ...event, noRoom: true };
+  return heard(ctx.state, ctx.deps, marked) ? marked : null;
+}
 
 /**
  * A `statusBeingGiven` whose interrupts have resolved: the card is given now. Returns whether one was placed; an

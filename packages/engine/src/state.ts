@@ -653,6 +653,8 @@ export interface LeftPlay {
   readonly by?: LeaveCauseSide;
   /** The player who discarded it (`TriggerEvent cardLeavesPlay.discardedBy`). */
   readonly discardedBy?: PlayerId;
+  /** The card it was attached to as it left (`TriggerEvent cardLeavesPlay.attachedTo`). */
+  readonly attachedTo?: InstanceId;
   /** It left during its own leaving's interrupt window (a replacement's move): only responses (§4.1 Q17). */
   readonly interruptsResolved?: true;
 }

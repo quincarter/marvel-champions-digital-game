@@ -831,3 +831,6 @@ export {
 } from "./outside-facts.js";
 export { generatedResources, handCardResources, paymentOptionsPool, resourcesNotFor } from "./actions.js";
 export { searchFindableIfSpent, type SearchFindableIfSpent } from "./search-findable.js";
+// "Each hero discards 2 cards from hand →" (#1218): the slot a client prompt fills and the cards each player may pick.
+// `eachPlayerCostPayers`: who is asked (with `heroesOnly`, only players in hero form).
+export { EACH_PLAYER_DISCARD_SLOT, eachPlayerCostPayers, eachPlayerDiscardCandidates } from "./each-player-cost.js";

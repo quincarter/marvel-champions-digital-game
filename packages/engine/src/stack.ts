@@ -302,6 +302,12 @@ export type StackFrame =
        * phase played instead, `EffectSpec replaceNextVillainPhaseWithPlayerPhase`). Absent when none ended.
        */
       readonly restoreIfCancelled?: readonly LastingEffect[];
+      /**
+       * On a defeat carrying its damage's replacement (`TriggerEvent characterDefeated.ifWouldDefeat`, #1221): `offered`
+       * once it has been offered or resolved, `deferred` when the first player put a forced one after the other forced
+       * "would be defeated" interrupts (`resolve/damage-defeat-replacement.ts`).
+       */
+      readonly defeatReplacement?: "offered" | "deferred";
       /** Results accumulated while the event resolves (see `TriggerEvent.results`). */
       readonly vars: Vars;
       /** Cards the event's results name (`damaged`, `target`), reported as slots like `vars`. */

@@ -83,6 +83,7 @@ import {
 } from "./triggers.js";
 import { damageConstantsBeforeWouldTake, toughEndsDamageWindow } from "./event.js";
 import { holdResponsesForReveal } from "./reveal-hold.js";
+import { windowDefeatReplacement } from "./damage-defeat-replacement.js";
 import { holdResponsesForSentence } from "./sentence-hold.js";
 import { firstPlayerOfCard } from "../team-phases.js";
 import { keywordCostFault } from "../keyword-resources.js";
@@ -393,7 +394,7 @@ const wouldKindHears = (ctx: Ctx, event: TriggerEvent): boolean => {
 };
 
 /** Whether a `would` interrupt answers this event now, so its window has the earlier tier to run. */
-const hasWouldCandidates = (ctx: Ctx, event: TriggerEvent): boolean =>
+export const hasWouldCandidates = (ctx: Ctx, event: TriggerEvent): boolean =>
   wouldKindHears(ctx, event) &&
   [true, false].some((forced) =>
     candidatesFor(ctx.state, ctx.deps, event, "interrupt", forced).some((candidate) => isWould(ctx.deps, candidate)),
@@ -655,6 +656,8 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
       });
       return;
     }
+    // "If you would be defeated this way, you may … instead" (#1221): offered once the optional "would" interrupts have.
+    if (would && windowDefeatReplacement(ctx, frame, "end", () => [])) return;
     if (would) {
       // RRG v1.8 "Damage" (p. 14): tough status cards (step 2) come between the "would deal / be dealt" interrupts
       // that were this tier and the "would take" ones still to gather (step 3).
@@ -695,6 +698,14 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
   // A basic attack, thwart or recovery past its "would" tier, still standing: "when … uses a basic power" (Villainous's
   // give, Stick 60029, Moondragon 63038) is announced now, and resolves before this window's other tiers
   // (`Frame<"event">.usingAfterWould`; RRG 1.8 "'Would'", p. 48, "Villainous", p. 47).
+  // A damage's own replacement of the defeat it causes (#1221): a forced one in the forced "would" tier.
+  if (
+    would &&
+    windowDefeatReplacement(ctx, frame, tierIndex === 0 ? "forcedTier" : "optionalTier", () =>
+      windowCandidates(ctx, frame, true, true),
+    )
+  )
+    return;
   if (
     !would &&
     tierIndex === 0 &&

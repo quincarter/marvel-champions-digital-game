@@ -62,6 +62,7 @@ import {
   playCostReductionFault,
   playRequirement,
 } from "./actions.js";
+import { EACH_PLAYER_DISCARD_SLOT } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
 import type { PendingChoice } from "./choices.js";
 import {
@@ -1159,6 +1160,20 @@ function resolveChoiceSets(
   );
 }
 
+/** The cards `defaultInPlayPicks` names for a cost's each-player hand discard (`eachPlayer.discardFromHand`, #1218). */
+function eachPlayerDiscardDefaults(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  source: InstanceId,
+  cost: AbilityCost | undefined,
+): readonly InstanceId[] {
+  if (!cost?.eachPlayer?.discardFromHand) return [];
+  const discard = discardPicks(state, deps, playerId, source, cost);
+  const defaults = defaultInPlayPicks(state, deps, source, playerId, cost, { choices: { discard } });
+  return defaults[EACH_PLAYER_DISCARD_SLOT] ?? [];
+}
+
 /** The `costChoices` to try, one per candidate for a "pay the printed cost of …" pick. */
 function pickChoiceSets(
   state: GameState,
@@ -1363,7 +1378,9 @@ function evaluatePlayOf(
     leastX,
   );
   const picks = discardPicks(state, deps, playerId, id, cost);
-  const reserved = new Set([id, ...picks]);
+  // Latent: the defaults are fixed, so with a resource cost beside the discard they can hold back the very cards a
+  // payable wallet needs, hiding an ability another pick would pay (no card combines the two yet; #1218 review).
+  const reserved = new Set([id, ...picks, ...eachPlayerDiscardDefaults(state, deps, playerId, id, cost)]);
   const spend = spendOrder(state, deps, playerId, reserved, id);
   const context: EffectContext = {
     selfInstanceId: id,
@@ -1642,7 +1659,13 @@ function evaluateAbility(
   const picks = discardPicks(state, deps, playerId, instanceId, cost);
   // The ability's own card never pays its cost: Slingshot (50013) spent from the hand is no longer there to put into
   // play (issue #634). Only a card in a hand is ever a hand payment, so this reserves nothing for a card in play.
-  const reserved = new Set([instanceId, ...picks]);
+  // Nor do the cards an each-player hand discard defaults to (`eachPlayer.discardFromHand`, #1218). Latent: fixed
+  // defaults beside a resource cost can hold back cards a payable wallet needs and hide the ability (#1218 review).
+  const reserved = new Set([
+    instanceId,
+    ...picks,
+    ...eachPlayerDiscardDefaults(state, deps, playerId, instanceId, cost),
+  ]);
   // `useAbility` pays for the ability's own card, so the wallets are priced for it too: a resource ability that only
   // generates for that card (Ruby Quartz Visor 33003, "for your 'Optic Blast' ability") is a source, and a cost any
   // player may help pay (`RuleSpec costsPayableByAnyPlayer`, hero-packs H3.19) has the other players' hand cards and

@@ -56,7 +56,7 @@ import {
   type VillainState,
   type ZoneId,
 } from "../state.js";
-import { spillDefeatedKey, type TriggerEvent } from "../trigger-events.js";
+import { type DamageDefeatOffer, spillDefeatedKey, type TriggerEvent } from "../trigger-events.js";
 import { defeatedTogetherDefeated, defeatedTogetherPending, defeatFrames } from "./defeated-together.js";
 import { markEnemyAttacksUnderway } from "./eliminated-attack.js";
 import { addFrameVars, base, eventFrame, gameAbilityFrames } from "./frames.js";
@@ -566,6 +566,8 @@ export interface DefeatHint {
   readonly excessDamage?: number;
   /** The damage was an ally's consequential damage (`dealDamage.consequential`), carried onto the defeat. */
   readonly consequential?: boolean;
+  /** The damage's replacement for the defeat it causes (`TriggerEvent dealDamage.ifWouldDefeat`, #1221). */
+  readonly ifWouldDefeat?: DamageDefeatOffer;
 }
 
 /**
@@ -691,6 +693,7 @@ export function checkDefeats(ctx: Ctx, hints?: DefeatHint | readonly DefeatHint[
             ...(hint.spilledFromFrameId ? { spilledFromFrameId: hint.spilledFromFrameId } : {}),
             ...(hint.excessDamage ? { excessDamage: hint.excessDamage } : {}),
             ...(hint.consequential ? { consequential: true as const } : {}),
+            ...(hint.ifWouldDefeat ? { ifWouldDefeat: hint.ifWouldDefeat } : {}),
           }
         : {}),
       ...(together ? { protectionChecked: true as const } : {}),
@@ -700,6 +703,8 @@ export function checkDefeats(ctx: Ctx, hints?: DefeatHint | readonly DefeatHint[
     if (
       identityFalls ||
       together ||
+      // "If you would be defeated this way, … instead" (#1221) is offered in the defeat's interrupts.
+      hint?.ifWouldDefeat !== undefined ||
       heard(ctx.state, ctx.deps, defeat) ||
       (villainDefeatRemoves(ctx.state, instanceId) && attachmentsWaitForHost(ctx, instanceId))
     ) {
@@ -750,6 +755,7 @@ export function checkDefeats(ctx: Ctx, hints?: DefeatHint | readonly DefeatHint[
             ...(hint.spilledFromFrameId ? { spilledFromFrameId: hint.spilledFromFrameId } : {}),
             ...(hint.excessDamage ? { excessDamage: hint.excessDamage } : {}),
             ...(hint.consequential ? { consequential: true as const } : {}),
+            ...(hint.ifWouldDefeat ? { ifWouldDefeat: hint.ifWouldDefeat } : {}),
           }
         : {};
       defeats.push({ kind: "characterDefeated", instanceId: id, ...context });
@@ -791,10 +797,14 @@ export function checkDefeats(ctx: Ctx, hints?: DefeatHint | readonly DefeatHint[
             ...(hint.spilledFromFrameId ? { spilledFromFrameId: hint.spilledFromFrameId } : {}),
             ...(hint.excessDamage ? { excessDamage: hint.excessDamage } : {}),
             ...(hint.consequential ? { consequential: true as const } : {}),
+            ...(hint.ifWouldDefeat ? { ifWouldDefeat: hint.ifWouldDefeat } : {}),
           }
         : {}),
     };
-    if (!defeatPending(ctx.state, identityId) && heard(ctx.state, ctx.deps, defeat)) {
+    if (
+      !defeatPending(ctx.state, identityId) &&
+      (hint?.ifWouldDefeat !== undefined || heard(ctx.state, ctx.deps, defeat))
+    ) {
       pushFrames(ctx, [eventFrame(ctx, defeat)]);
       continue;
     }

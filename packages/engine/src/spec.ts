@@ -1180,6 +1180,13 @@ export type ValueSpec =
   | { readonly kind: "counters"; readonly of: TargetRef; readonly counterType: string }
   | { readonly kind: "eventAmount" }
   /**
+   * "Place X item counters here", X the [mental] resources "you spend … on an upgrade" (Find Invisible Components,
+   * issue #1230): how many of the resources paid toward the cost of the card a `cardPaidFor` event names were `type`
+   * (`TriggerEvent cardPaidFor.paidAmounts`), a wild only as declared. 0 on any other event, or outside a window. The
+   * listener's pattern names the type (`EventPattern.paidAmountOf`) so the payment is read for it.
+   */
+  | { readonly kind: "eventPaidAmount"; readonly type: TypedResource }
+  /**
    * A number bound earlier in this ability: "X" from "Spend X [energy]", the
    * count of cards discarded as a cost, `paid.<type>` / `paid.total` for the
    * resources spent on the card, `self.counters.<type>` snapshotted by a
@@ -2240,6 +2247,34 @@ export type Predicate =
 
 export type StatusName = "stunned" | "confused" | "tough";
 
+/**
+ * "If you would be defeated this way, you may discard your hand and exhaust your identity instead." (Invisible
+ * Suckerpunch, community pack `ff-super-skrull-dh`; #1221), on a `dealDamage` effect: a replacement effect (RRG 1.8
+ * "Replacement Effect", p. 37; "'Would'", p. 48) for the defeat that effect's own damage causes.
+ *
+ * RRG 1.8 "Damage" p.14 steps 5-6: damage is placed, then "would be defeated" replacements; "Replacement Effect" p.37 /
+ * "Interrupt" p.25: once replaced, no further interrupts to that defeat. Left at 1 hit point: engine reading pending
+ * owner decision (no official source).
+ *
+ * The damage is dealt and placed as any other ("after … takes damage" answers it, `<bind>.made` / `.amount` report
+ * it). If it brings the character to zero remaining hit points, the defeat carries the replacement into its "would be
+ * defeated" interrupts, beside every other one (Captain America's Helmet …; `resolve/damage-defeat-replacement.ts`).
+ * Taken, the defeat is replaced: the character's remaining hit points are set to 1, then `effects` resolve as the
+ * damage effect's own (its card, its controller: "your hand" is that player's), and no further interrupt to the defeat
+ * can trigger. One that replaced the defeat first leaves this one untaken. Damage that does not defeat offers nothing.
+ *
+ * `optional`: the printed "may", offered to the defeated character's controller as an optional "would" interrupt.
+ * Without it the replacement acts as a forced one: it resolves before the optional ones, and the first player orders
+ * it among other forced ones (RRG 1.8 "Simultaneous Resolution", p. 39).
+ *
+ * For damage dealt to one character: the DSL's validator refuses a target that can name several. Damage the effect
+ * deals to several characters at once (a simultaneous damage group, ruling June 2, 2026 (2)) never carries it.
+ */
+export interface DamageDefeatReplacement {
+  readonly effects: readonly EffectSpec[];
+  readonly optional?: true;
+}
+
 /** An area `EffectSpec buildScenarioDeck` gathers a scenario deck's cards from: the encounter deck(s) or the set-aside area. */
 export type ScenarioDeckSource = "encounterDeck" | "setAside";
 
@@ -2347,6 +2382,12 @@ export type EffectSpec =
        * When it names a player the damage is dealt as it is without `by`: its player stays the card's controller.
        */
       readonly by?: PlayerRef;
+      /**
+       * "Deal 3 damage to your identity. If you would be defeated this way, you may discard your hand and exhaust your
+       * identity instead." (Invisible Suckerpunch, community pack `ff-super-skrull-dh`; #1221): a replacement for the
+       * defeat this damage would cause (`DamageDefeatReplacement`).
+       */
+      readonly ifWouldDefeat?: DamageDefeatReplacement;
     }
   /** "Heal N damage"; with `bind`, "if no damage was healed this way" reads `<bind>.amount`. */
   | { readonly kind: "heal"; readonly target: TargetRef; readonly amount: ValueSpec; readonly bind?: string }
