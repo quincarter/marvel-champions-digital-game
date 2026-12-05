@@ -62,6 +62,7 @@ import type { LastingEffect } from "../lasting.js";
 import { STATUS_NAMES, type Form, type GameState } from "../state.js";
 import {
   carriedByEvent,
+  DEFEATED_ATTACHMENT_PREFIX,
   eventSubjects,
   hearsEncounterDeckDiscard,
   hearsHandSizeDiscard,
@@ -828,9 +829,17 @@ function matchesRest(
     if (matchesQuery(state, event.via, pattern.notPlayedVia, context)) return false;
   }
   if (pattern.targetHadAttachment) {
-    if (event.kind !== "characterDefeated") return false;
     const query: TargetQuery = pattern.targetHadAttachment;
-    if (!(event.attachedInstanceIds ?? []).some((id) => matchesQuery(state, id, query, context))) return false;
+    // A defeat carries its own attachments; an attack carries those of each character it defeated, in its results.
+    const attached =
+      event.kind === "characterDefeated"
+        ? (event.attachedInstanceIds ?? [])
+        : event.kind === "attack"
+          ? Object.keys(event.results ?? {})
+              .filter((key) => key.startsWith(DEFEATED_ATTACHMENT_PREFIX))
+              .map((key) => key.slice(DEFEATED_ATTACHMENT_PREFIX.length) as InstanceId)
+          : [];
+    if (!attached.some((id) => matchesQuery(state, id, query, context))) return false;
   }
   // "A card is revealed that gives 1 or more heroes the [trait] trait" (docs/phase7-wave10.md §3.16).
   if (pattern.grantsTrait !== undefined) {

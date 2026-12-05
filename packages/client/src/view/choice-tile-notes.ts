@@ -13,6 +13,7 @@
  */
 import {
   cardsInPlay,
+  choiceExclusions,
   isMinion,
   paymentOptionsPool,
   type ChoiceRef,
@@ -24,6 +25,7 @@ import {
 import { t } from "../i18n/translate.js";
 import { counterNote, countersOf, engagedNameOf } from "./board-model.js";
 import { engagedChipWords } from "./engaged-chips.js";
+import { cardName } from "./ability-refusal.js";
 import { playedCardOf } from "./payment-sheet.js";
 import { exhaustTileOptionsOf, isSpendChoice, spendOptionNote } from "./spend-choice.js";
 
@@ -206,4 +208,32 @@ export function choiceNoteOf(choice: PendingChoice): string | null {
   if (choice.prompt.kind !== "chooseCards") return null;
   const note = choice.prompt.note?.trim();
   return note ? note : null;
+}
+
+/**
+ * Why an enemy in play is missing from an "(attack)" target choice (issue #1236): "You cannot attack the villain this
+ * phase" (Face the Past) or a guard minion leaves only the minions to pick, and a sheet with one tile picked for you
+ * reads as the game choosing. The note names the card that stops the attack, one line per enemy left out. Whether the
+ * enemy may be attacked, and what stops it for the attacker the choice names, is the engine's answer
+ * (`choiceExclusions`, its `attack.bar`); this only words it.
+ */
+export function attackTargetNoteOf(state: GameState, choice: PendingChoice, deps: EngineDeps): string | null {
+  if (choice.prompt.kind !== "chooseTarget" || state.pendingChoice?.choiceId !== choice.choiceId) return null;
+  // Only an enemy the query's own `attackableBy` left out: `cannotBeAttacked` also names a character that cannot take
+  // an attack in progress (a redirect), which is not "can't be attacked", and the engine gives that one no `attack`.
+  const barred = choiceExclusions(state, deps).filter(
+    (entry) => entry.reason === "cannotBeAttacked" && entry.attack !== undefined,
+  );
+  if (barred.length === 0) return null;
+  // The engine names the attacker the choice is for and what bars it (`ChoiceExclusion.attack`): an ally's attack is
+  // not the identity's, so nothing here is worked out from the choosing player.
+  const lines = barred.map(({ instanceId, attack }) => {
+    const target = cardName(state, instanceId);
+    const bar = attack?.bar;
+    if (bar?.kind === "rule" && bar.byInstanceId)
+      return t("choice.attackForbiddenBy", { target, card: cardName(state, bar.byInstanceId) });
+    if (bar?.kind === "guard") return t("choice.attackGuardedBy", { target, card: cardName(state, bar.byInstanceId) });
+    return t("choice.cannotBeAttacked", { target });
+  });
+  return [...new Set(lines)].join("\n");
 }

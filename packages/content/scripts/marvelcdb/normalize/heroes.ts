@@ -27,6 +27,13 @@ import type { RawCard } from "../raw-types.ts";
 import type { SeparatedIdentitySource, SeparatedIdentitySourceFace } from "../curation/types.ts";
 
 /**
+ * A hero face's printed ATK where MarvelCDB's `attack` disagrees with the scan (`Correction.attack`; Ant-Man's Tiny
+ * face 12001a, issue #1239), else undefined and the raw value stands.
+ */
+const curatedAttack = (p: { readonly attack: number | null | undefined; readonly attackIsCurated: boolean }) =>
+  p.attackIsCurated && typeof p.attack === "number" ? p.attack : undefined;
+
+/**
  * A three-sided identity's extra hero face (wave 2, docs/phase7-wave2.md §1.1/§5.1 — Ant-Man's Giant form,
  * Wasp's the same): MarvelCDB publishes it as its own `hero`-type record in the same `card_set_code`, with no
  * `linked_card`, so it never pairs with an alter-ego the way the outside face does.
@@ -45,7 +52,7 @@ function buildExtraFace(
     face: {
       faceName: p.name,
       traits: p.traits,
-      atk: r.attack ?? 0,
+      atk: curatedAttack(p) ?? r.attack ?? 0,
       thw: p.thwart ?? r.thwart ?? 0,
       def: r.defense ?? 0,
       handSize: r.hand_size ?? 0,
@@ -197,7 +204,7 @@ function buildSeparatedIdentity(
     hero: {
       faceName: h.name,
       traits: h.traits,
-      atk: r.attack ?? 0,
+      atk: curatedAttack(h) ?? r.attack ?? 0,
       thw: h.thwart ?? r.thwart ?? 0,
       def: r.defense ?? 0,
       handSize: r.hand_size ?? 0,
@@ -310,7 +317,7 @@ export function normalizeHeroes(
       hero: {
         faceName: h.name,
         traits: h.traits,
-        atk: r.attack ?? 0,
+        atk: curatedAttack(h) ?? r.attack ?? 0,
         thw: h.thwart ?? r.thwart ?? 0,
         def: r.defense ?? 0,
         handSize: r.hand_size ?? 0,
