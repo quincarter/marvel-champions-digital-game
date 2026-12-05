@@ -1125,8 +1125,9 @@ function ownAttacker(
 }
 
 /**
- * The attacker of the first `attack` instruction reached in `effects` (`hero` for one that names none, or whose
- * attacker names nobody now); undefined when none is reached, and `"mixed"` when a choice's options disagree.
+ * The attacker of the first instruction reached in `effects` that makes the attack: an `attack` instruction's attacker
+ * (`hero` for one that names none, or whose attacker names nobody now), or `hero` for a damage instruction `attackAhead`
+ * reads as the attack's; undefined when none is reached, and `"mixed"` when a choice's options disagree.
  */
 function firstAttacker(
   state: GameState,
@@ -1161,8 +1162,18 @@ function firstAttacker(
         if (first === undefined) break;
         return options.every((by) => by === first) ? first : "mixed";
       }
-      default:
+      default: {
+        // A damage instruction `attackAhead` counts as making the attack (it names an enemy, or a target chosen later)
+        // is the ability's own damage, made in the hero's name: a later attack another character makes does not take it.
+        const named = namedByAttackInstruction(state, instruction, context);
+        const inPlay = cardsInPlay(state);
+        if (
+          named !== null &&
+          (named.length === 0 || named.some((id) => inPlay.includes(id) && isAttackTarget(state, id, context.deps)))
+        )
+          return hero;
         break;
+      }
     }
   }
   return undefined;

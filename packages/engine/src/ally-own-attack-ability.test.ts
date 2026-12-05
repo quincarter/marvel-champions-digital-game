@@ -155,7 +155,29 @@ const SEND_ACTION = stubAbility(
 );
 const SEND = stubAlly({ id: "send", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [SEND_ACTION.ref] });
 const BUDDY = stubAlly({ id: "buddy", cost: 0, atk: 1, thw: 1, hp: 3 });
+/** "Deal 1 damage to the villain, then this ally attacks it": the first damage is the hero's attack. */
+const DAMAGE_FIRST_ACTION = stubAbility(
+  "damage-first.action",
+  def({
+    trigger: { kind: "action" },
+    label: ["attack"],
+    cost: { exhaustSelf: true },
+    effects: [
+      { kind: "dealDamage", target: { kind: "villain" }, amount: { kind: "const", value: 1 } },
+      attackBy({ kind: "self" }),
+    ],
+  }),
+);
+const DAMAGE_FIRST = stubAlly({
+  id: "damage-first",
+  cost: 0,
+  atk: 1,
+  thw: 1,
+  hp: 3,
+  abilities: [DAMAGE_FIRST_ACTION.ref],
+});
 const deps = depsOf(
+  DAMAGE_FIRST_ACTION,
   TORCH_ACTION,
   HERO_WATCH,
   MIXED_ACTION,
@@ -311,5 +333,11 @@ describe("an ally's own (attack) ability", () => {
     expect(attacks.length).toBeGreaterThan(0);
     expect(attacks.every((by) => by === buddy.id)).toBe(true);
     expect(attacks).not.toContain(hero);
+  });
+
+  it("damage ahead of the ally's attack is the hero's attack; the ally's attack after it is the ally's", () => {
+    const { attackers, hero, ally } = attackersAfter(DAMAGE_FIRST, DAMAGE_FIRST_ACTION, "");
+    expect(attackers[0]).toBe(hero);
+    expect(attackers).toContain(ally);
   });
 });
