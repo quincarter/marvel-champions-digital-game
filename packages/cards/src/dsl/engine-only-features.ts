@@ -724,6 +724,13 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
     { cost: exhaustThis, label: ["attack"] },
     attack(1, theVillain, { attacker: self }),
   ),
+  // "… Human Torch does not take consequential damage" on an ally's own attack (`attack`'s `noConsequentialDamage`):
+  // without it the ally takes its consequential damage once the attack has finished (owner decision 2026-12-05,
+  // PR #1210).
+  "engine-only.ally-attack-no-consequential": heroAction(
+    { cost: exhaustThis, label: ["attack"] },
+    attack(1, theVillain, { attacker: self, noConsequentialDamage: true }),
+  ),
 };
 
 /** Every example is a valid definition (checked by the DSL's own validator, as `defineAbilities` would). */

@@ -2389,6 +2389,13 @@ export type EffectSpec =
        * guard and still applies (RRG 1.8 "'Cannot'", p. 11).
        */
       readonly ignores?: readonly "guard"[];
+      /**
+       * "[This ally] does not take consequential damage" for an ally's own "(attack)" ability: the ally made the attack
+       * (`attacker: self`), and its printed consequential damage, which it otherwise takes once the ability's attack
+       * has finished (owner decision 2026-12-05, PR #1210; `allyAbilityConsequential`, `resolve/attack-ability.ts`), is
+       * skipped, never dealt. Read from anywhere in the ability: one such `attack` exempts the whole attack.
+       */
+      readonly noConsequentialDamage?: true;
       readonly moveDamageFrom?: TargetRef;
       readonly bind?: string;
     }

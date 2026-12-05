@@ -349,6 +349,7 @@
  * minion only a later instruction named.
  */
 
+import { consequentialAmount, consequentialDamageEvent } from "../actions.js";
 import { type Ctx, emit, findFrame, updateFrame } from "../ctx.js";
 import type { AbilityDefinition, EngineDeps } from "../abilities.js";
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
@@ -366,10 +367,10 @@ import {
   selectTargets,
 } from "../select.js";
 import type { EffectSpec } from "../spec.js";
-import { attackPreventedVars, type ReportTarget } from "../stack.js";
+import { attackPreventedVars, describeFrame, type ReportTarget } from "../stack.js";
 import type { GameState } from "../state.js";
 import type { TriggerEvent } from "../trigger-events.js";
-import { addFrameVars, type Frame, pushEvents } from "./frames.js";
+import { addFrameVars, eventFrame, type Frame, pushEvents } from "./frames.js";
 import { guardsIgnored, recordKeywordsIgnored } from "./keyword-ignored.js";
 import { markPreThenUnresolved } from "./then.js";
 import { abilityRootFrameId } from "./thwart-session.js";
@@ -1405,6 +1406,50 @@ export function waitBeneathAbility(ctx: Ctx, frame: AttackFrame): void {
     // Begun with its ability and not taken over yet: it has dealt nothing and waits for its `attack` instruction.
     ...(frame.attackBegun ? { begun: true as const } : {}),
   });
+  allyAbilityConsequential(ctx, frame, at + 1);
+}
+
+/**
+ * An ally's own "(attack)" ability is the ally's attack, and after it the ally takes its printed consequential damage
+ * (the value under its ATK, with its standing modifiers), unless the ability's text exempts it (`attack
+ * .noConsequentialDamage`). Owner decision (Quin, 2026-12-05, PR #1210), reading RRG 1.8 "Consequential Damage"
+ * (p. 13: "after an ally attacks, it takes consequential damage") as covering any attack the ally makes. Not FFG's
+ * ruling: our resolution, scoped to an attack by the ability's own card (`attacker: self`). An "(attack)" ability on an
+ * ally card whose attack is the hero's or another character's, and every other non-basic ally attack, still take none
+ * (docs/phase7-wave3.md: consequential damage follows basic powers).
+ *
+ * Placed once per ability, as its first attack starts to wait (`attack`, now at stack index `at - 1`): the damage event
+ * goes directly beneath it, so it resolves once that attack, and any later attack of the ability waiting above it,
+ * has finished (its retaliate and its "after … attacks" responses), as a basic attack's does (RRG 1.8 "Ability",
+ * p. 5: responses, tier 4, before consequential damage, tier 5; `pushConsequentialDamage`). An attack cancelled in its
+ * "when … attacks" window never waits, so it adds none (the ally did not attack). The attack does not report its
+ * results into the damage (a basic attack's `attack.` prefix): they went to the ability's instructions.
+ */
+function allyAbilityConsequential(ctx: Ctx, attack: AttackFrame, at: number): void {
+  const root = findFrame(ctx.state, attack.attackOf!);
+  if (root?.kind !== "effects" || root.consequentialPlaced) return;
+  if (attack.event.attackerInstanceId !== root.selfInstanceId) return;
+  const definition = root.abilityId !== undefined ? ctx.deps.abilities[root.abilityId] : undefined;
+  if (definition === undefined || holdsExemptAttack(definition.effects)) return;
+  updateFrame(ctx, root.frameId, (other) =>
+    other.kind === "effects" ? { ...other, consequentialPlaced: true as const } : other,
+  );
+  const amount = consequentialAmount(ctx, attack.event.attackerInstanceId, "attack");
+  if (amount === null || amount <= 0) return;
+  const damage = eventFrame(ctx, consequentialDamageEvent(attack.event.attackerInstanceId, amount, "attack"));
+  const stack = ctx.state.stack;
+  ctx.state = { ...ctx.state, stack: [...stack.slice(0, at), damage, ...stack.slice(at)] };
+  emit(ctx, { type: "framePushed", frameId: damage.frameId, frame: damage.kind, description: describeFrame(damage) });
+}
+
+/** Whether `value` holds an `attack` effect marked `noConsequentialDamage` anywhere inside it. */
+function holdsExemptAttack(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(holdsExemptAttack);
+  if (value === null || typeof value !== "object") return false;
+  const record = value as Readonly<Record<string, unknown>>;
+  return (
+    (record.kind === "attack" && record.noConsequentialDamage === true) || Object.values(record).some(holdsExemptAttack)
+  );
 }
 
 /**

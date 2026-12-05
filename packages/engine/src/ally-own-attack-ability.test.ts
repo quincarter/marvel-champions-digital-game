@@ -176,7 +176,59 @@ const DAMAGE_FIRST = stubAlly({
   hp: 3,
   abilities: [DAMAGE_FIRST_ACTION.ref],
 });
+/** Torch's action with the text "Torch does not take consequential damage". */
+const EXEMPT_ACTION = stubAbility(
+  "exempt.action",
+  def({
+    trigger: { kind: "action" },
+    label: ["attack"],
+    cost: { exhaustSelf: true },
+    effects: [{ ...attackBy({ kind: "self" }), noConsequentialDamage: true }],
+  }),
+);
+const EXEMPT = stubAlly({ id: "exempt", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [EXEMPT_ACTION.ref] });
+/** An ally whose own attack ability is its, with no consequential damage under its ATK. */
+const NO_ICON_ACTION = stubAbility(
+  "no-icon.action",
+  def({
+    trigger: { kind: "action" },
+    label: ["attack"],
+    cost: { exhaustSelf: true },
+    effects: [attackBy({ kind: "self" })],
+  }),
+);
+const NO_ICON = stubAlly({
+  id: "no-icon",
+  cost: 0,
+  atk: 1,
+  thw: 1,
+  hp: 3,
+  consequentialAttack: 0,
+  abilities: [NO_ICON_ACTION.ref],
+});
+/** An "(attack)" ability on an ally card whose attack is the hero's ("Hero Action (attack): … deal 1 damage"). */
+const HERO_ATTACK_ACTION = stubAbility(
+  "hero-attack.action",
+  def({
+    trigger: { kind: "action" },
+    label: ["attack"],
+    cost: { exhaustSelf: true },
+    effects: [attackBy()],
+  }),
+);
+const HERO_ATTACK = stubAlly({
+  id: "hero-attack",
+  cost: 0,
+  atk: 1,
+  thw: 1,
+  hp: 3,
+  abilities: [HERO_ATTACK_ACTION.ref],
+});
+const PLAIN = stubAlly({ id: "plain", cost: 0, atk: 1, thw: 1, hp: 3 });
 const deps = depsOf(
+  EXEMPT_ACTION,
+  NO_ICON_ACTION,
+  HERO_ATTACK_ACTION,
   DAMAGE_FIRST_ACTION,
   TORCH_ACTION,
   HERO_WATCH,
@@ -346,5 +398,86 @@ describe("an ally's own (attack) ability", () => {
     const { attackers, hero, ally } = attackersAfter(DAMAGE_FIRST, DAMAGE_FIRST_ACTION, "");
     expect(attackers[0]).toBe(hero);
     expect(attackers).toContain(ally);
+  });
+});
+
+/** `card` in play for P1 in hero form, with WATCHER too. */
+function allyInPlay(card: ReturnType<typeof stubAlly>) {
+  let state = gameAtFirstTurn({ cards: [card, WATCHER], deps, deck: [card.id, WATCHER.id, card.id, card.id] });
+  state = {
+    ...state,
+    players: state.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" as const, heroFormIndex: 0 } })),
+  };
+  return playerCardIntoPlay(state, card.id);
+}
+
+/** Uses `card`'s own ability; the ally's damage afterwards, the events, and whether the log replays to the same state. */
+function useOwnAbility(card: ReturnType<typeof stubAlly>, ability: ReturnType<typeof stubAbility>) {
+  const ally = allyInPlay(card);
+  const hero = mustPlayer(ally.state, P1).identity.instanceId;
+  const driven = driveSession(startSession(ally.state), deps, [
+    { type: "useAbility", playerId: P1, cardInstanceId: ally.id, abilityId: ability.ref.id, payment: [] },
+  ]);
+  const replayed = replay(driven.session.log, deps);
+  if (!replayed.ok) throw new Error(replayed.error.message);
+  expect(replayed.state).toEqual(driven.session.state);
+  return {
+    damage: mustInstance(driven.session.state, ally.id).damage,
+    heroDamage: mustInstance(driven.session.state, hero).damage,
+    events: driven.events,
+    allyId: ally.id,
+  };
+}
+
+/** Owner decision (Quin, 2026-12-05, PR #1210): an ally's own "(attack)" ability takes its consequential damage. */
+describe("consequential damage after an ally's own (attack) ability", () => {
+  it("an ally with 1 consequential attack damage takes 1 once its ability's attack has finished", () => {
+    const { damage, events, allyId } = useOwnAbility(TORCH, TORCH_ACTION);
+    expect(damage).toBe(1);
+    const consequential = events.findIndex(
+      (event) =>
+        event.type === "triggerEvent" &&
+        event.event.kind === "dealDamage" &&
+        event.event.consequential === true &&
+        event.event.targetInstanceId === allyId,
+    );
+    const attackResolved = events.findIndex(
+      (event) => event.type === "triggerEvent" && event.event.kind === "attack" && event.phase === "resolved",
+    );
+    expect(attackResolved).toBeGreaterThanOrEqual(0);
+    // After the attack (its "after … attacks" window included), as a basic attack's (RRG 1.8 "Ability", p. 5).
+    expect(consequential).toBeGreaterThan(attackResolved);
+  });
+
+  it("an ally with no consequential damage under its ATK takes none", () => {
+    expect(useOwnAbility(NO_ICON, NO_ICON_ACTION).damage).toBe(0);
+  });
+
+  it("text that exempts the ally (noConsequentialDamage) deals it none", () => {
+    expect(useOwnAbility(EXEMPT, EXEMPT_ACTION).damage).toBe(0);
+  });
+
+  it("an (attack) ability on an ally card whose attack is the hero's deals the ally no consequential damage", () => {
+    const { damage, heroDamage, events, allyId } = useOwnAbility(HERO_ATTACK, HERO_ATTACK_ACTION);
+    expect(damage).toBe(0);
+    expect(heroDamage).toBe(0);
+    expect(
+      events.some(
+        (event) =>
+          event.type === "triggerEvent" && event.event.kind === "attack" && event.event.attackerInstanceId === allyId,
+      ),
+    ).toBe(false);
+  });
+
+  it("a basic attack is unchanged: the ally takes its consequential damage once", () => {
+    const ally = allyInPlay(PLAIN);
+    const villain = ally.state.activeVillainId!;
+    const driven = driveSession(startSession(ally.state), deps, [
+      { type: "basicAttack", playerId: P1, attackerInstanceId: ally.id, targetInstanceId: villain },
+    ]);
+    expect(mustInstance(driven.session.state, ally.id).damage).toBe(1);
+    const replayed = replay(driven.session.log, deps);
+    if (!replayed.ok) throw new Error(replayed.error.message);
+    expect(replayed.state).toEqual(driven.session.state);
   });
 });

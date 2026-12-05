@@ -354,6 +354,8 @@ describe("dslFeatures", () => {
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:discardFromHand.bind");
     // "Hero Action (attack): Exhaust Human Torch → deal 1 damage to the villain" (ff-player-cards-dh, #1211).
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:attack.attacker");
+    // "… does not take consequential damage" on an ally's own attack (owner decision 2026-12-05, PR #1210).
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:attack.noConsequentialDamage");
     // A tie for Red Room Programming's discard, read before it discards: the tied cards the player may choose.
     expect(SUPPORTED_DSL_FEATURES).toContain("query:choosableToDiscard");
   });

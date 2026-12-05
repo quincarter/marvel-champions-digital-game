@@ -7860,7 +7860,7 @@ export function pushConsequentialDamage(
  * ally, it takes the consequential damage listed under its ATK instead of its THW after the thwart." It is still
  * damage from thwarting, so the standing modifiers read are the thwart's ("after it thwarts"), not the attack's.
  */
-function consequentialAmount(
+export function consequentialAmount(
   ctx: Ctx,
   characterId: InstanceId,
   kind: "attack" | "thwart",

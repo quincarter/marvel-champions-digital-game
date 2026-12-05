@@ -290,6 +290,10 @@ export const useAtkInsteadOfThw = (): EffectSpec => ({ kind: "modifyBasicPower",
  * waiver, as `thwart`'s `ignorePatrol` is the thwart's. It covers the whole attack, so pair it with `anAttackableEnemy`
  * as usual: the choice offers the villain past a guard minion too (RRG 1.8 "Ignore", p. 23; "Guard", p. 21). A
  * standing "[character] ignores the guard keyword" is `ignores(...)` (`characterIgnores`) instead.
+ *
+ * `noConsequentialDamage: true`: "[this ally] does not take consequential damage" on an ally's own "(attack)" ability
+ * (`attacker: self`), which otherwise deals the ally its consequential damage once the attack has finished (owner
+ * decision 2026-12-05, PR #1210).
  */
 export const attack = (
   n: Amount,
@@ -302,6 +306,7 @@ export const attack = (
     readonly keywords?: readonly AttackKeyword[];
     readonly usesAtk?: boolean;
     readonly ignores?: readonly "guard"[];
+    readonly noConsequentialDamage?: boolean;
   } = {},
 ): EffectSpec => ({
   kind: "attack",
@@ -313,6 +318,7 @@ export const attack = (
   ...(opts.moveDamageFrom ? { moveDamageFrom: opts.moveDamageFrom } : {}),
   ...(opts.keywords && opts.keywords.length > 0 ? { keywords: opts.keywords } : {}),
   ...(opts.ignores && opts.ignores.length > 0 ? { ignores: opts.ignores } : {}),
+  ...(opts.noConsequentialDamage ? { noConsequentialDamage: true as const } : {}),
   ...withBind(opts.bind),
 });
 /**

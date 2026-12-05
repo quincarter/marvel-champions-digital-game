@@ -931,6 +931,12 @@ export type StackFrame =
        */
       readonly attackDamagePrevented?: FrameId;
       /**
+       * On the root frame of an ally's own "(attack)" ability: the ally's consequential damage for the attack has been
+       * placed beneath its first waiting `attack` event (`allyAbilityConsequential`, `resolve/attack-ability.ts`), so a
+       * later `attack` event of the same ability (the ability is one attack) adds none.
+       */
+      readonly consequentialPlaced?: true;
+      /**
        * On the root frame of an "(attack)"-labeled ability: the attack it makes with its controller's identity was
        * moved in the window of one of its `attack` events (`frameId`) off the enemy `from` onto `to` (`EffectSpec
        * retargetAttack` with `attack: "player"`; `retargetAbilityAttack`, `resolve/attack-ability.ts`). The ability

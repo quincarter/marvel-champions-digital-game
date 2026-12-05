@@ -419,6 +419,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.after-that-card-played",
       "engine-only.agile",
       "engine-only.ally-attack",
+      "engine-only.ally-attack-no-consequential",
       "engine-only.ally-basic-power-no-consequential",
       "engine-only.any-counter-cost",
       "engine-only.attached-only-in-play",
