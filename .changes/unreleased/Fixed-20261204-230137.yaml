@@ -1,0 +1,3 @@
+kind: Fixed
+body: Choose a scenario shows the villain's card art for a custom scenario that ships no villain picture of its own (The Punisher, The Rose), instead of an empty tile (#1215, reported by @zackburnley).
+time: 2026-12-04T23:01:37.518301-05:00
