@@ -62,7 +62,7 @@ import {
   playCostReductionFault,
   playRequirement,
 } from "./actions.js";
-import { defaultEachPlayerDiscards } from "./each-player-cost.js";
+import { eachPlayerDiscardWitnesses } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
 import type { PendingChoice } from "./choices.js";
 import {
@@ -1162,20 +1162,47 @@ function resolveChoiceSets(
 
 /**
  * The cards a cost's each-player hand discard (`eachPlayer.discardFromHand`, #1218) is judged with, held back from the
- * payment so it is priced with enough cards left: each paying hand's first ones. Not named in the example command,
- * since each player picks their own as the cost is paid (`payEachPlayerDiscard`; #1218 review).
+ * payment so it is priced with enough cards left: one trial set at a time (`eachPlayerDiscardWitnesses`), each paying
+ * hand's first ones first, then the acting player's other picks. Not named in the example command, since each player
+ * picks their own as the cost is paid (`payEachPlayerDiscard`; #1218 review). `picks` are the cost's own hand discard
+ * picks (`discardPicks`), never an each-player discard too. A cost with no such discard has one empty trial.
  */
-function eachPlayerDiscardDefaults(
+function eachPlayerDiscardTrials(
   state: GameState,
   deps: EngineDeps,
   playerId: PlayerId,
   source: InstanceId,
   cost: AbilityCost | undefined,
-): readonly InstanceId[] {
+  picks: readonly InstanceId[],
+): Iterable<readonly InstanceId[]> {
   const count = cost?.eachPlayer?.discardFromHand;
-  if (!count) return [];
-  const discard = new Set(discardPicks(state, deps, playerId, source, cost));
-  return defaultEachPlayerDiscards(state, deps, source, count, discard, cost.eachPlayer?.heroesOnly) ?? [];
+  if (!count) return [[]];
+  return eachPlayerDiscardWitnesses(state, deps, source, count, new Set(picks), playerId, cost.eachPlayer?.heroesOnly);
+}
+
+/**
+ * `judge` over each each-player discard trial (`eachPlayerDiscardTrials`) in turn, until one is legal; otherwise the
+ * first trial's verdict, so the reason given is the defaults'. A cost with no each-player discard is judged once, and
+ * so is one whose defaults fail for anything but a short wallet (`insufficient_resources`, the code a payment that does
+ * not cover the cost is refused with): a limit reached, the wrong form or no target fails under every trial alike, and
+ * `legalActions` is hot.
+ *
+ * Known engine limit (no card combines these yet): the legal verdict is the first legal trial's alone, so its
+ * `targets`, `blockedTargets`, `costBranches`, `costHelp` and `costX` are what that trial's wallets pay. A target or an
+ * either/or branch payable only under a later trial is not merged in.
+ */
+function firstLegalTrial(
+  trials: Iterable<readonly InstanceId[]>,
+  judge: (held: readonly InstanceId[]) => Evaluated,
+): Evaluated {
+  let first: Evaluated | undefined;
+  for (const held of trials) {
+    const evaluated = judge(held);
+    if ("legal" in evaluated) return evaluated;
+    if (!first && evaluated.illegal.reason !== "insufficient_resources") return evaluated;
+    first ??= evaluated;
+  }
+  return first ?? judge([]);
 }
 
 /** The `costChoices` to try, one per candidate for a "pay the printed cost of …" pick. */
@@ -1382,10 +1409,6 @@ function evaluatePlayOf(
     leastX,
   );
   const picks = discardPicks(state, deps, playerId, id, cost);
-  // Latent: the defaults are fixed, so with a resource cost beside the discard they can hold back the very cards a
-  // payable wallet needs, hiding an ability another pick would pay (no card combines the two yet; #1218 review).
-  const reserved = new Set([id, ...picks, ...eachPlayerDiscardDefaults(state, deps, playerId, id, cost)]);
-  const spend = spendOrder(state, deps, playerId, reserved, id);
   const context: EffectContext = {
     selfInstanceId: id,
     controllerId: playerId,
@@ -1463,6 +1486,38 @@ function evaluatePlayOf(
     instanceId: id,
     ...(asIfInHand ? { from: asIfInHand.from } : {}),
   };
+  const ranged = (evaluated: Evaluated): Evaluated =>
+    withEncounterDiscard(
+      withCounterRange(evaluated, counterRange(state, deps, playerId, id, cost, evaluated)),
+      encounterDiscardRange(state, cost),
+    );
+  // Priced with each each-player discard trial held back in turn (`eachPlayerDiscardTrials`), until one pays.
+  return firstLegalTrial(eachPlayerDiscardTrials(state, deps, playerId, id, cost, picks), (held) =>
+    judgePlay(held, { state, deps, playerId, id, cost, ability, action, variants, variantsOver, ranged, picks }),
+  );
+}
+
+/** `evaluatePlayOf`'s verdict with `held` (one each-player discard trial's picks) kept out of the payment. */
+function judgePlay(
+  held: readonly InstanceId[],
+  play: {
+    readonly state: GameState;
+    readonly deps: EngineDeps;
+    readonly playerId: PlayerId;
+    readonly id: InstanceId;
+    readonly cost: AbilityCost | undefined;
+    readonly ability: AbilityDefinition | undefined;
+    readonly action: ActionRef;
+    readonly variants: readonly Variant[];
+    readonly variantsOver: (over: readonly (InstanceId | null)[]) => Variant[];
+    readonly ranged: (evaluated: Evaluated) => Evaluated;
+    /** The cost's own hand discard picks (`discardPicks`), never a payment either. */
+    readonly picks: readonly InstanceId[];
+  },
+): Evaluated {
+  const { state, deps, playerId, id, cost, ability, action, variants, variantsOver, ranged, picks } = play;
+  const reserved = new Set([id, ...picks, ...held]);
+  const spend = spendOrder(state, deps, playerId, reserved, id);
   const tryWallets = withThwartCostWallets(
     state,
     deps,
@@ -1470,11 +1525,6 @@ function evaluatePlayOf(
     leavingCardsToDiscard(walletsWithWhenSpent(state, deps, playerId, reserved, id, spend), cost),
   );
   const own = evaluate(state, deps, action, variants, tryWallets);
-  const ranged = (evaluated: Evaluated): Evaluated =>
-    withEncounterDiscard(
-      withCounterRange(evaluated, counterRange(state, deps, playerId, id, cost, evaluated)),
-      encounterDiscardRange(state, cost),
-    );
   if ("legal" in own) return withDestinations(state, deps, id, ranged(own));
   // Not playable to the player's own area. A reduction that reads the destination may still pay for it there
   // (docs/phase7-wave8.md §3.35): the same variants, each naming the area. An upgrade with "attach to" text has other
@@ -1663,13 +1713,28 @@ function evaluateAbility(
   const picks = discardPicks(state, deps, playerId, instanceId, cost);
   // The ability's own card never pays its cost: Slingshot (50013) spent from the hand is no longer there to put into
   // play (issue #634). Only a card in a hand is ever a hand payment, so this reserves nothing for a card in play.
-  // Nor do the cards an each-player hand discard defaults to (`eachPlayer.discardFromHand`, #1218). Latent: fixed
-  // defaults beside a resource cost can hold back cards a payable wallet needs and hide the ability (#1218 review).
-  const reserved = new Set([
-    instanceId,
-    ...picks,
-    ...eachPlayerDiscardDefaults(state, deps, playerId, instanceId, cost),
-  ]);
+  // Nor do the cards an each-player hand discard holds back (`eachPlayer.discardFromHand`, #1218): each trial of them
+  // in turn (`eachPlayerDiscardTrials`), until one leaves a wallet that pays (#1218 review).
+  return firstLegalTrial(eachPlayerDiscardTrials(state, deps, playerId, instanceId, cost, picks), (held) =>
+    judgeAbility(state, deps, playerId, instanceId, abilityId, cost, picks, held),
+  );
+}
+
+/**
+ * `evaluateAbility`'s verdict with its own card, the cost's hand discard picks (`picks`) and one each-player discard
+ * trial's picks (`held`) kept out of the payment.
+ */
+function judgeAbility(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  instanceId: InstanceId,
+  abilityId: AbilityId,
+  cost: AbilityCost | undefined,
+  picks: readonly InstanceId[],
+  held: readonly InstanceId[],
+): Evaluated {
+  const reserved = new Set([instanceId, ...picks, ...held]);
   // `useAbility` pays for the ability's own card, so the wallets are priced for it too: a resource ability that only
   // generates for that card (Ruby Quartz Visor 33003, "for your 'Optic Blast' ability") is a source, and a cost any
   // player may help pay (`RuleSpec costsPayableByAnyPlayer`, hero-packs H3.19) has the other players' hand cards and

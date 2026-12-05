@@ -9,6 +9,7 @@
  * pay any of the costs".
  */
 
+import type { CardId } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { AbilityCost, AbilityDefinition, EngineDeps } from "./abilities.js";
 import type { Command, CostChoices } from "./commands.js";
@@ -16,14 +17,14 @@ import { EACH_PLAYER_DISCARD_SLOT } from "./each-player-cost.js";
 import { applyCommand, replay, sessionApply, startSession, type GameSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
-import { legalActions } from "./legal.js";
+import { legalActions, type LegalAction } from "./legal.js";
 import { mustInstance, mustPlayer } from "./query.js";
 import { cardsInPlay } from "./select.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
-import { stubEvent, stubSupport } from "./testing/fixtures.js";
-import { giveCard } from "./testing/scenario.js";
+import { stubEvent, stubResource, stubSupport } from "./testing/fixtures.js";
+import { giveCard, giveCards } from "./testing/scenario.js";
 import type { EffectSpec, TargetRef } from "./spec.js";
 import { gameAtFirstTurn, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
 
@@ -639,5 +640,129 @@ describe("the asked each-player discard in other windows and plays (#1218 review
     expect(mustInstance(session.state, t.card).counters.charge ?? 0).toBe(0);
     const replayed = replay(session.log, deps);
     expect(replayed.ok && replayed.state).toEqual(session.state);
+  });
+});
+
+describe("legalActions finds a discard pick that leaves the resources the cost needs (#1218 review)", () => {
+  /** "Action: Spend a [mental] and an [energy] resource and each player discards 1 card from hand → [nothing]." */
+  const TYPED_ACTION = stubAbility("typed.action", {
+    trigger: { kind: "action" },
+    cost: { resources: { mental: 1, energy: 1 }, eachPlayer: { discardFromHand: 1 } } satisfies AbilityCost,
+    effects: [],
+  });
+  const TYPED = stubSupport({ id: "typed", cost: 0, abilities: [TYPED_ACTION.ref] });
+  /** An event costing 2: "Hero Action: Each player discards 1 card from hand → draw 1 card." */
+  const PRICED = stubEvent({ id: "priced", cost: 2, abilities: [BLAST_ACTION.ref] });
+  const MENTAL = stubResource({ id: "mental", icons: 0, produces: { mental: 1 } });
+  const ENERGY = stubResource({ id: "energy", icons: 0, produces: { energy: 1 } });
+  /** The default deck's resource card: 1 wild resource. */
+  const WILD = "res";
+  /** A card with no resource on it (`ATLANTIS` prints none), to be the discard. */
+  const BLANK = ATLANTIS.id;
+  /** "Action: Spend a [physical], a [mental] and an [energy] resource and each player discards 3 cards → [nothing]." */
+  const TRIPLE_ACTION = stubAbility("triple.action", {
+    trigger: { kind: "action" },
+    cost: {
+      resources: { physical: 1, mental: 1, energy: 1 },
+      eachPlayer: { discardFromHand: 3 },
+    } satisfies AbilityCost,
+    effects: [],
+  });
+  const TRIPLE = stubSupport({ id: "triple", cost: 0, abilities: [TRIPLE_ACTION.ref] });
+  const PHYSICAL = stubResource({ id: "physical", icons: 0, produces: { physical: 1 } });
+  /** A card with no resource and no ability, dealt 7 times. */
+  const PLAIN = stubSupport({ id: "plain", cost: 0 });
+  const own = [TYPED, PRICED, MENTAL, ENERGY, TRIPLE, PHYSICAL, PLAIN];
+  const allDeps: EngineDeps = {
+    ...deps,
+    abilities: { ...deps.abilities, ...depsOf(TYPED_ACTION, TRIPLE_ACTION).abilities },
+  };
+
+  /**
+   * Solo, with `inPlay` in P1's play area and P1 holding exactly `cards` in that order (the first are the engine's
+   * default discard picks).
+   */
+  function holdingWith(inPlay: CardId, ...cards: readonly string[]) {
+    const start = gameAtFirstTurn({
+      players: 1,
+      cards: [...CARDS, ...own],
+      deps: allDeps,
+      deck: [...CARDS, ...own, ...Array.from({ length: 6 }, () => PLAIN)].map((c) => c.id),
+    });
+    const put = playerCardIntoPlay(start, inPlay);
+    const given = giveCards(put.state, P1, ...cards);
+    const player = mustPlayer(given.state, P1);
+    const rest = player.hand.filter((id) => !given.ids.includes(id));
+    const state: GameState = {
+      ...given.state,
+      players: given.state.players.map((p) =>
+        p.playerId === P1 ? { ...p, hand: [...given.ids], discard: [...p.discard, ...rest] } : p,
+      ),
+    };
+    return { state, card: put.id, ids: given.ids };
+  }
+  const holding = (...cards: readonly string[]) => holdingWith(TYPED.id, ...cards);
+  function judged(state: GameState, id: InstanceId, kind: "useAbility" | "playCard") {
+    const actions = legalActions(state, P1, allDeps);
+    if (actions.kind !== "turn") throw new Error(`not P1's turn: ${actions.kind}`);
+    const matches = (entry: { readonly action: LegalAction["action"] }) =>
+      entry.action.kind === kind && "instanceId" in entry.action && entry.action.instanceId === id;
+    return { legal: actions.legal.find(matches), illegal: actions.illegal.find(matches) };
+  }
+  type Kind = "useAbility" | "playCard";
+  const legalFor = (state: GameState, id: InstanceId, kind: Kind) => judged(state, id, kind).legal;
+  /** Not offered, and listed as illegal for a short wallet. */
+  function expectShort(state: GameState, id: InstanceId, kind: "useAbility" | "playCard") {
+    const { legal, illegal } = judged(state, id, kind);
+    expect(legal).toBeUndefined();
+    expect(illegal?.reason).toBe("insufficient_resources");
+  }
+
+  it("the default pick holds back the only [mental]: another card is discarded instead, so it is offered and pays", () => {
+    const t = holding(MENTAL.id, ENERGY.id, BLANK);
+    const [mental, energy, blank] = t.ids;
+    const legal = legalFor(t.state, t.card, "useAbility");
+    if (!legal || !("example" in legal) || !legal.example) throw new Error("not offered");
+    // The example spends both resources, which leaves only the blank card to discard: a forced pick, so nobody is asked.
+    const result = applyCommand(t.state, legal.example, allDeps);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.state.pendingChoice).toBeNull();
+    expect(handOf(result.state, P1)).toEqual([]);
+    expect(mustPlayer(result.state, P1).discard).toEqual(expect.arrayContaining([mental!, energy!, blank!]));
+  });
+
+  it("no pick leaves both resources: not offered", () => {
+    const t = holding(MENTAL.id, ENERGY.id);
+    expectShort(t.state, t.card, "useAbility");
+  });
+
+  it("a big hand whose needed cards lead it: the cards with no resource are tried as the discard first", () => {
+    // 10 cards, discard 3, the three typed resources at positions 0-2: in plain hand order the first pick that leaves
+    // them comes after 85 others, past the trial cap; tried fewest resources first, it is the first after the defaults.
+    const t = holdingWith(TRIPLE.id, PHYSICAL.id, MENTAL.id, ENERGY.id, ...Array.from({ length: 7 }, () => PLAIN.id));
+    expect(handOf(t.state, P1)).toHaveLength(10);
+    const legal = legalFor(t.state, t.card, "useAbility");
+    if (!legal || !("example" in legal) || !legal.example) throw new Error("not offered");
+    const result = applyCommand(t.state, legal.example, allDeps);
+    if (!result.ok) throw new Error(result.error.message);
+    // The example spends the three resources; P1 then picks 3 of the 7 plain cards as the cost is paid.
+    expect(result.state.pendingChoice?.playerId).toBe(P1);
+    // Two plain cards only: every pick of 3 holds back a resource.
+    const short = holdingWith(TRIPLE.id, PHYSICAL.id, MENTAL.id, ENERGY.id, PLAIN.id, PLAIN.id);
+    expectShort(short.state, short.card, "useAbility");
+  });
+
+  it("a card play: the default pick holds back a resource the printed cost needs; another card is discarded instead", () => {
+    const t = holding(PRICED.id, WILD, WILD, BLANK);
+    const [event, first, second, blank] = t.ids;
+    const legal = legalFor(t.state, event!, "playCard");
+    if (!legal || !("example" in legal) || !legal.example) throw new Error("not offered");
+    const result = applyCommand(t.state, legal.example, allDeps);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.state.pendingChoice).toBeNull();
+    expect(mustPlayer(result.state, P1).discard).toEqual(expect.arrayContaining([event!, first!, second!, blank!]));
+    // Without the blank card, every pick holds back one of the two resources.
+    const short = holding(PRICED.id, WILD, WILD);
+    expectShort(short.state, short.ids[0]!, "playCard");
   });
 });

@@ -32,7 +32,9 @@ import type { AbilityId } from "@mc/content";
 import { instanceId as asInstanceId, type InstanceId, type PlayerId } from "./ids.js";
 import { cardOf, getInstance, getPlayer, locateCard, playerOrder } from "./query.js";
 import { addFrameSlots, addFrameVars, type Frame } from "./resolve/frames.js";
+import type { ResourcePool } from "./resources.js";
 import { cannotChooseToDiscard } from "./rules.js";
+import { printedResourcesOf } from "./select.js";
 import type { EffectSpec } from "./spec.js";
 import type { GameState, PlayerState } from "./state.js";
 import { displayNameOf } from "./visibility.js";
@@ -217,26 +219,104 @@ export function planEachPlayerDiscard(
   return asked ? { asked: true, named: ordered } : ordered;
 }
 
+/** How many of the acting player's discard picks `eachPlayerDiscardWitnesses` offers at most, its defaults included. */
+export const EACH_PLAYER_DISCARD_WITNESS_CAP = 32;
+
 /**
- * The default picks for an each-player hand discard, so `legalActions` can judge it payable when a player's choice is
- * not forced: the first `count` candidates of each hand, in player order. Null when a player holds too few, so
- * `planCost` says why the cost cannot be paid. The players' own picks replace these.
+ * Trial picks for an each-player hand discard, so `legalActions` can judge it payable when a player's choice is not
+ * forced: each is the cards held back from the payment while the rest is priced. The first is the defaults (the first
+ * `count` candidates of each hand, in player order); after it, the same with the acting player's (`picker`'s) picks
+ * varied over the other combinations of `count` of their candidates, fewest printed resources first and each wallet
+ * once, up to `cap` in all. So a resource cost beside the discard is not judged short when the default pick holds back
+ * the only card with the resource it needs and another card could be discarded instead (#1218 review). The other
+ * players' picks stay their defaults (engine
+ * reading: a helper's hand, under a cost any player may help pay, is not varied). Callers stop at the first that pays;
+ * the players still choose their own as the cost is paid (`payEachPlayerDiscard`), so a payable trial is only a
+ * witness. One empty trial when a player holds too few, so `planCost` says why the cost cannot be paid.
  */
-export function defaultEachPlayerDiscards(
+export function* eachPlayerDiscardWitnesses(
   state: GameState,
   deps: EngineDeps,
   sourceId: InstanceId,
   count: number,
   excluded: ReadonlySet<InstanceId>,
+  picker: PlayerId,
   heroesOnly?: boolean,
-): readonly InstanceId[] | null {
-  const picks: InstanceId[] = [];
-  for (const player of eachPlayerCostPayers(state, heroesOnly)) {
-    const cards = eachPlayerDiscardCandidates(state, deps, sourceId, player.playerId, excluded);
-    if (cards.length < count) return null;
-    picks.push(...cards.slice(0, count));
+  cap: number = EACH_PLAYER_DISCARD_WITNESS_CAP,
+): Generator<readonly InstanceId[], void, undefined> {
+  const hands = eachPlayerCostPayers(state, heroesOnly).map((player) => ({
+    playerId: player.playerId,
+    cards: eachPlayerDiscardCandidates(state, deps, sourceId, player.playerId, excluded),
+  }));
+  if (hands.some(({ cards }) => cards.length < count)) {
+    yield [];
+    return;
   }
-  return picks;
+  const withPick = (own: readonly InstanceId[]): readonly InstanceId[] =>
+    hands.flatMap(({ playerId, cards }) => (playerId === picker ? own : cards.slice(0, count)));
+  const mine = hands.find(({ playerId }) => playerId === picker)?.cards;
+  if (!mine) {
+    yield withPick([]);
+    return;
+  }
+  const defaults = mine.slice(0, count);
+  yield withPick(defaults);
+  // After the defaults, the cards printing the fewest resources are tried as the discard first, so a pick that leaves the
+  // resources a cost needs comes early even when those cards lead a big hand. Two cards with no ability and the same
+  // printed resources leave the same wallet, so a trial that only swaps one for the other is skipped; a card with an
+  // ability (a "When you spend this card" one, say) is never taken for another.
+  const keyOf = new Map(mine.map((id) => [id, walletKey(state, deps, id)]));
+  const worth = new Map(mine.map((id) => [id, poolTotal(printedResourcesOf(state, id, deps))]));
+  const pickKey = (own: readonly InstanceId[]) =>
+    own
+      .map((id) => keyOf.get(id) ?? id)
+      .sort()
+      .join("|");
+  const ordered = [...mine].sort((a, b) => (worth.get(a) ?? 0) - (worth.get(b) ?? 0));
+  const seen = new Set([pickKey(defaults)]);
+  let offered = 1;
+  let scanned = 0;
+  for (const own of combinations(ordered, count)) {
+    if (offered >= cap || scanned++ >= EACH_PLAYER_DISCARD_SCAN_CAP) return;
+    const key = pickKey(own);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    offered++;
+    yield withPick(own);
+  }
+}
+
+/** How many combinations `eachPlayerDiscardWitnesses` looks through at most, skipped ones included. */
+const EACH_PLAYER_DISCARD_SCAN_CAP = 2000;
+
+const poolTotal = (pool: ResourcePool): number => pool.physical + pool.mental + pool.energy + pool.wild;
+
+/**
+ * What a hand card adds to a wallet, as a key: its printed resources for a card with no ability, so two such cards with
+ * the same resources share a key; the card itself for any other.
+ */
+function walletKey(state: GameState, deps: EngineDeps, id: InstanceId): string {
+  const card = cardOf(state, id);
+  if (!card || ("abilities" in card && (card.abilities ?? []).length > 0)) return `card:${id}`;
+  const pool = printedResourcesOf(state, id, deps);
+  return `pool:${pool.physical},${pool.mental},${pool.energy},${pool.wild}`;
+}
+
+/** The `size`-card combinations of `cards`, in lexicographic order of position: the first is the first `size` cards. */
+function* combinations<T>(cards: readonly T[], size: number): Generator<readonly T[], void, undefined> {
+  if (size > cards.length) return;
+  const at = Array.from({ length: size }, (_, i) => i);
+  let more = true;
+  while (more) {
+    yield at.map((i) => cards[i] as T);
+    // The rightmost position that can still move right moves one, and those after it follow on.
+    let i = size - 1;
+    while (i >= 0 && at[i] === cards.length - size + i) i--;
+    more = i >= 0;
+    if (!more) break;
+    at[i] = (at[i] as number) + 1;
+    for (let j = i + 1; j < size; j++) at[j] = (at[j - 1] as number) + 1;
+  }
 }
 
 /** The ability an each-player hand discard is paid for, named by the players' `chooseCostCards` prompts. */
