@@ -1085,14 +1085,16 @@ describe("a set's set-aside cards: where and how often (#1238 review)", () => {
     expect(config.encounterDeck?.length).toBeGreaterThan(0);
   });
 
-  it("a set that is only set aside until called sets nothing aside", () => {
+  it("a set set aside until called sets its own cards aside, out of the set it shuffles in", () => {
     const input = edited((c) => {
       gears(c).setAsideCardIds = [GEAR_CARD];
       Object.assign(c.scenarios[0], { recommendedModularSetIds: [], modularSetCount: 0, setAsideModularSetCount: 1 });
     });
     const config = scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [], setAsideModularSetIds: [GEARS] }, [input]);
     expect(config.setAsideModularSets?.map((set) => set.encounterSetId)).toEqual([GEARS]);
-    expect(config.setAside).toBeUndefined();
+    // The listed card is set aside on its own, and calling the set in later shuffles in everything but it.
+    expect(count(config.setAside, GEAR_CARD)).toBe(1);
+    expect(count(config.setAsideModularSets?.[0]?.cardIds, GEAR_CARD)).toBe(0);
   });
 
   it("a card the scenario and its set both list is set aside once", () => {
@@ -1111,6 +1113,65 @@ describe("a set's set-aside cards: where and how often (#1238 review)", () => {
     expect(() => scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [GEARS] }, [input])).toThrow(
       /belongs to another encounter set/,
     );
+  });
+
+  it("a set bound to a main scheme sets its own cards aside, and shuffling the set in leaves them out", () => {
+    const scheme = `${PACK}02a`;
+    const input = declaring(
+      edited((c) => {
+        gears(c).setAsideCardIds = [GEAR_CARD];
+        c.scenarios[0].mainSchemeModularSets = [{ mainSchemeCardId: scheme, always: [GEARS] }];
+        Object.assign(c.scenarios[0], { recommendedModularSetIds: [], modularSetCount: 0 });
+      }),
+      "set:setAsideCardIds",
+      "scenario:mainSchemeModularSets",
+    );
+    expect(validatePack(input)).toEqual([]);
+    const config = scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [] }, [input]);
+    expect(count(config.setAside, GEAR_CARD)).toBe(1);
+    const boundSet = config.setAsideModularSets?.find((set) => set.encounterSetId === GEARS);
+    expect(boundSet?.boundTo).toBe(scheme);
+    expect(boundSet?.cardIds.length).toBeGreaterThan(0);
+    expect(count(boundSet?.cardIds, GEAR_CARD)).toBe(0);
+    expect(count(config.encounterDeck, GEAR_CARD)).toBe(0);
+    expect(createGame(config, gameDepsWithPacks(PLAYABLE_DEPS, [input])).ok).toBe(true);
+  });
+
+  it("a pack set picked or added by a house rule at a base scenario sets its own cards aside", () => {
+    const input = edited((c) => (gears(c).setAsideCardIds = [GEAR_CARD]));
+    const picked = scenarioWithPacks("rhino", { ...seat, modularSetIds: [GEARS] }, [input]);
+    expect(count(picked.setAside, GEAR_CARD)).toBe(1);
+    expect(count(picked.encounterDeck, GEAR_CARD)).toBe(0);
+    expect(picked.encounterDeck?.some((id) => String(id).startsWith(PACK))).toBe(true);
+    expect(createGame(picked, gameDepsWithPacks(PLAYABLE_DEPS, [input])).ok).toBe(true);
+    const house = scenarioWithPacks("rhino", { ...seat, houseModularSetIds: [GEARS] }, [input]);
+    expect(count(house.setAside, GEAR_CARD)).toBe(1);
+    expect(count(house.encounterDeck, GEAR_CARD)).toBe(0);
+  });
+
+  it("a set or scenario sets aside a double-sided card by its front, never its back", () => {
+    // Two records of one card in the Gears set: 30a is dealt, 30b is its other face.
+    const gearCard = pack.cards.find((card) => String(card.id) === GEAR_CARD)!;
+    const face = (id: string, otherFaceId: string) =>
+      ({ ...structuredClone(gearCard), id, otherFaceId }) as unknown as PackInput["cards"][number];
+    const withFaces = (change: (copy: { encounterSets: any[]; scenarios: any[] }) => void): PackInput => {
+      const input = edited(change);
+      return { ...input, cards: [...input.cards, face(`${PACK}30a`, `${PACK}30b`), face(`${PACK}30b`, `${PACK}30a`)] };
+    };
+    const text = (input: PackInput) => validatePack(input).map((issue) => `${issue.path}: ${issue.message}`);
+    const backAside = /setAsideCardIds "x\.sample-scenario\.30b" is the back face of "x\.sample-scenario\.30a"/;
+    expect(text(withFaces((c) => (gears(c).setAsideCardIds = [`${PACK}30b`]))).join("\n")).toMatch(backAside);
+    expect(text(withFaces((c) => (c.scenarios[0].setAsideCardIds = [`${PACK}30b`]))).join("\n")).toMatch(backAside);
+    expect(text(withFaces((c) => (gears(c).setAsideCardIds = [`${PACK}30a`]))).join("\n")).not.toMatch(/back face/);
+    // A back listing no set is a back too; faces in two different sets are two dealt cards.
+    const retyped = (sets: string[]) => (input: PackInput) => ({
+      ...input,
+      cards: input.cards.map((card) => (String(card.id) === `${PACK}30b` ? { ...card, encounterSetIds: sets } : card)),
+    });
+    const bare = retyped([])(withFaces((c) => (c.scenarios[0].setAsideCardIds = [`${PACK}30b`])) as PackInput);
+    expect(text(bare as PackInput).join("\n")).toMatch(backAside);
+    const apart = retyped([SCENARIO])(withFaces((c) => (c.scenarios[0].setAsideCardIds = [`${PACK}30b`])) as PackInput);
+    expect(text(apart as PackInput).join("\n")).not.toMatch(/back face/);
   });
 
   it("the set-aside ally is tucked under a scheme and then given to a player's hand, owned by them", () => {
