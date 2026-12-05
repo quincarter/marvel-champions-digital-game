@@ -26,6 +26,8 @@ import {
   type Picker,
 } from "../../../testing/harness.js";
 import { driveEventsPicking } from "../../../testing/staging.js";
+import { mergeRegistries } from "../../../dsl/index.js";
+import { AOS_ASPECT_BASIC } from "../../aos/aspect-basic.js";
 import { WS_DEPS, wsGame, wsHeroGame } from "../testing.js";
 import {
   WINTER_SOLDIER_OBLIGATION_NEMESIS as REGISTRY,
@@ -311,6 +313,100 @@ describe("54027.obligation (Red Room Programming)", () => {
     expect(playerOf(state, P1).discard).toHaveLength(1);
     expect(damageOf(state, identityOf(state))).toBe(0);
     expect(encounterCodes(state, "discard")).toContain(RED_ROOM);
+  });
+  it("System Shock as the only card: discarded though it cannot be chosen, since nothing here is a choice", () => {
+    // System Shock (21185): "You cannot choose to discard this card from your hand." The obligation names its card by
+    // printed cost; with one card in hand nobody chooses it, so the discard happens.
+    const filled = handOfCards(wsGame(), "21185");
+    const shock = handOf(filled)[0]!;
+    const base: GameState = {
+      ...filled,
+      // Nothing to draw before the reveal (as the empty-hand case below): System Shock stays the only card in hand.
+      players: filled.players.map((p) => (p.playerId === P1 ? { ...p, hand: [shock], deck: [], discard: [] } : p)),
+    };
+    const { state, events } = reveal(base, RED_ROOM, pickLabel(OPTION));
+    expect(handOf(state)).not.toContain(shock);
+    // Discarded into the pile of an empty deck, it is shuffled straight into the new deck (RRG 1.8 "Player Deck", p. 33).
+    expect(playerOf(state, P1).deck).toContain(shock);
+    expect(ofType(events, "cardMoved").some((e) => e.instanceId === shock && e.to.kind === "discard")).toBe(true);
+  });
+  it("System Shock tied for the highest: the player must choose another tied card (they cannot choose it)", () => {
+    // Printed cost 0 (an obligation), tied with the resources the hand is filled with.
+    const base = handOfCards(wsGame(), "21185");
+    const shock = handOf(base)[0]!;
+    const offered: string[][] = [];
+    const { state } = reveal(
+      base,
+      RED_ROOM,
+      picker((s) => {
+        const choice = s.pendingChoice!;
+        if (choice.prompt.kind === "chooseCards") {
+          offered.push(choice.options.map((o) => o.optionId as string));
+          return [choice.options[0]!.optionId as string];
+        }
+        return pickLabel(OPTION)(s);
+      }),
+    );
+    expect(offered).toHaveLength(1);
+    expect(offered[0]).not.toContain(shock);
+    expect(handOf(state)).toContain(shock);
+    expect(playerOf(state, P1).discard).toHaveLength(1);
+    expect(damageOf(state, identityOf(state))).toBe(0);
+  });
+  it("a tie whose chosen discard Front Organization replaces: no second card is discarded, and the damage is still taken", () => {
+    // Front Organization (50028): "Interrupt: When an encounter card effect would discard a card you control, discard
+    // this card instead of discarding that card." The obligation's one discard is replaced; it is not retried at random.
+    // The damage is its own effect (RRG 1.8 "And", p. 7), equal to the picked card's cost (Black Widow, 3).
+    const deps = { abilities: mergeRegistries(WS_DEPS.abilities, AOS_ASPECT_BASIC) };
+    const filled = handOfCards(wsGame(), WIDOW, WIDOW);
+    const [first, second] = handOf(filled) as [InstanceId, InstanceId];
+    const org = playerOf(filled, P1).deck[1]!;
+    const base = patchInstance(relabel(filled, org, "50028"), org, { faceup: true, controllerId: P1 });
+    const withOrg: GameState = {
+      ...base,
+      players: base.players.map((p) =>
+        p.playerId === P1 ? { ...p, deck: p.deck.filter((i) => i !== org), playArea: [...p.playArea, org] } : p,
+      ),
+    };
+    const id = findCard(withOrg, RED_ROOM);
+    const staged = stagedForReveal(withOrg, id, 1, 0);
+    const offers: string[] = [];
+    const { state } = driveEventsPicking(
+      deps,
+      staged,
+      picker((s) => {
+        const choice = s.pendingChoice!;
+        if (choice.prompt.kind === "chooseCards") return [first];
+        const row = choice.options.find((o) => (o.optionId as string).includes("50028.front-organization-interrupt"));
+        if (row) {
+          offers.push(row.optionId as string);
+          return [row.optionId as string];
+        }
+        return pickLabel(OPTION)(s);
+      }),
+      ...endPhase(staged),
+    );
+    expect(offers).toHaveLength(1);
+    expect(handOf(state)).toEqual(expect.arrayContaining([first, second]));
+    expect(playerOf(state, P1).discard).toContain(org);
+    expect(playerOf(state, P1).discard).not.toContain(first);
+    expect(playerOf(state, P1).discard).not.toContain(second);
+    expect(damageOf(state, identityOf(state))).toBe(3);
+  });
+  it("two System Shocks as the only cards: one is discarded with no choice", () => {
+    const filled = handOfCards(wsGame(), "21185", "21185");
+    const [one, two] = handOf(filled) as [InstanceId, InstanceId];
+    const base: GameState = {
+      ...filled,
+      players: filled.players.map((p) => (p.playerId === P1 ? { ...p, hand: [one, two], deck: [], discard: [] } : p)),
+    };
+    const { state, events } = reveal(base, RED_ROOM, pickLabel(OPTION));
+    expect(handOf(state).filter((id) => id === one || id === two)).toHaveLength(1);
+    expect(
+      ofType(events, "cardMoved").some(
+        (e) => (e.instanceId === one || e.instanceId === two) && e.to.kind === "discard",
+      ),
+    ).toBe(true);
   });
   it("a tie for the highest printed cost is the player's pick, and only the tied cards are offered", () => {
     const base = handOfCards(wsGame(), WIDOW, HAYMAKER, WIDOW);

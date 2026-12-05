@@ -89,7 +89,8 @@ import { moveCardsTo } from "./resolve/cards.js";
 import { boostCardGivenTo } from "./resolve/enemy-activation.js";
 import { staysInGameForScenarioDeck } from "./resolve/scenario-deck-top.js";
 import { flipSeparatedCard, separatedFlipWaits } from "./separated-identity.js";
-import { describeFrame, type StackFrame } from "./stack.js";
+import { describeFrame, joinReports, type ResultsDestination, type StackFrame } from "./stack.js";
+import { moveMark, recordIfDiscarded } from "./resolve/discarded-this-way.js";
 import { releaseTreatedBy } from "./treat-as.js";
 import {
   activeAbilityRefs,
@@ -1721,8 +1722,40 @@ export function discardFromPlay(
   asCost = false,
   /** The player paying that cost or resolving that ability (`leavePlay`'s `player`). */
   player?: PlayerId | null,
+  /**
+   * Where the effect's `bind` records the card if it really is discarded (`resolve/discarded-this-way.ts`): read now
+   * when it moved at once, or by its leaving's apply step when it waits for interrupts (`Frame<"event">.reportTo`).
+   */
+  report?: ResultsDestination,
 ): void {
-  leavePlay(ctx, id, discardZoneFor(ctx.state, id), "top", true, undefined, sourceCardId, asCost, player);
+  // A leaving of this card already pending (another effect's, waiting for its interrupts) is not this discard's:
+  // `leavePlay` then reports "waiting" for it, and this effect records nothing for that card: it leaves by the other
+  // effect's discard, not this one. Engine reading; no rule or ruling covers two discards of one card at once.
+  const startedHere = leavingFrameFor(ctx.state, id) === undefined;
+  const since = moveMark(ctx);
+  const outcome = leavePlay(
+    ctx,
+    id,
+    discardZoneFor(ctx.state, id),
+    "top",
+    true,
+    undefined,
+    sourceCardId,
+    asCost,
+    player,
+  );
+  if (!report) return;
+  if (outcome === "left") recordIfDiscarded(ctx, report, id, since);
+  else if (outcome === "waiting" && startedHere) reportLeavingTo(ctx, id, report);
+}
+
+/** The leaving of `id` this discard just started reports where it lands to `report` (`applyLeavingPlay`). */
+function reportLeavingTo(ctx: Ctx, id: InstanceId, report: ResultsDestination): void {
+  const leaving = leavingFrameFor(ctx.state, id);
+  if (!leaving) return;
+  updateFrame(ctx, leaving.frameId, (f) =>
+    f.kind === "event" ? { ...f, reportTo: joinReports(f.reportTo, { ...report }) } : f,
+  );
 }
 
 /**

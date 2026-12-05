@@ -1,0 +1,3 @@
+kind: Engine
+body: A card discarded into the discard pile of an empty deck counts as discarded (for "discarded this way" and "after … is discarded") even though the deck resets with it at once.
+time: 2026-12-04T19:29:26.7876116-05:00

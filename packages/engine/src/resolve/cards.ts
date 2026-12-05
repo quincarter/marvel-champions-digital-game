@@ -1,6 +1,7 @@
 /** Card selectors and bulk card moves used by effects. */
 
 import { announceDeckTops } from "../deck-top.js";
+import { firstLandingSince, moveMark, recordIfDiscarded } from "./discarded-this-way.js";
 import type { CardId } from "@mc/content";
 import {
   type Ctx,
@@ -1190,6 +1191,7 @@ export function applyLeavingPlay(ctx: Ctx, frame: Frame<"event">): boolean {
   const request = event.leaving;
   if (request.kind === "withHost") return applyLeavingWithHost(ctx, frame.frameId, request.step);
   const inPlay = cardsInPlay(ctx.state).includes(id);
+  const since = moveMark(ctx);
   let replaced = false;
   if (inPlay) {
     // Sent under a card by an interrupt (docs/phase7-wave9.md §3.20); with that card gone, the move it replaced. Sent
@@ -1238,7 +1240,13 @@ export function applyLeavingPlay(ctx: Ctx, frame: Frame<"event">): boolean {
     }
   }
   const left = inPlay && !cardsInPlay(ctx.state).includes(id);
-  const where = locateCard(ctx.state, id);
+  // Where the leaving's own move sent the card, not where it is now: a discard into the pile of an empty deck resets
+  // that deck with the card in it at once (RRG 1.8 "Player Deck", p. 33), and the card was still discarded, as
+  // `leaveNow` reports it on the path with no interrupt window.
+  const where = firstLandingSince(ctx, id, since) ?? locateCard(ctx.state, id);
+  // A bound discard's card (`discardFromPlay.bind`): "discarded this way" only if it landed in a discard pile, not where
+  // an interrupt's "instead" sent it (`resolve/discarded-this-way.ts`).
+  if (left) recordIfDiscarded(ctx, frame.reportTo, id, since);
   updateFrame(ctx, frame.frameId, (f) => {
     if (f.kind !== "event" || f.event.kind !== "cardLeavesPlay") return f;
     const { leaving: _, ...rest } = f.event;

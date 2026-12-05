@@ -56,6 +56,7 @@ import {
 } from "../select.js";
 import type { TargetQuery } from "../spec.js";
 import { snapshotTitledAs } from "../titles.js";
+import { withLabeledPowerCost } from "../labeled-power-cost.js";
 import { candidateOf, type TriggerCandidate, type WindowTiming } from "../stack.js";
 import type { LastingEffect } from "../lasting.js";
 import { STATUS_NAMES, type Form, type GameState } from "../state.js";
@@ -71,7 +72,13 @@ import { limitReached } from "./ability.js";
 import { removalBlockedOf } from "./event.js";
 import { resourcesChoiceOf, type AbilityCost, type AbilityDefinition } from "../abilities.js";
 import { chosenSizePayments } from "../payable.js";
-import { cannotEnterPlay, cannotPlayCard, revealCannotBeCanceled, triggeredAbilityForbidden } from "../rules.js";
+import {
+  cannotEnterPlay,
+  cannotPlayCard,
+  labeledAbilityPowerCost,
+  revealCannotBeCanceled,
+  triggeredAbilityForbidden,
+} from "../rules.js";
 import { abilityLacksValidTarget, lastingPeriodClosed } from "./target-validity.js";
 import { lostWithDiscardedCard } from "./discarded-card.js";
 import { playedCardDoing } from "./from-play-of.js";
@@ -234,7 +241,10 @@ function costPayableAs(
   selection: CostSelection,
 ): boolean {
   const cost = definition.cost;
-  if (!cost && !fromHand) return true;
+  // An ally's own "(attack)" / "(thwart)" ability is offered only when what a rule adds to it can be paid with its own
+  // cost (Divided Loyalties; docs/phase7-wave9.md §4.1 Q53 = A; `labeled-power-cost.ts`).
+  const taxed = fromHand ? null : labeledAbilityPowerCost(state, deps, id, definition);
+  if (!cost && !fromHand && !taxed) return true;
   // "Discard 1 card from your hand →" (`AbilityCost.discardFromHand`): default picks from the hand, as `legalActions`
   // supplies them for an action, so the cost is judged on whether the hand holds enough cards it accepts.
   // The picks are made on the branch being judged ("either discard a card or exhaust an ally →"), of the cost as the
@@ -272,7 +282,7 @@ function costPayableAs(
         0,
         asIfInHandCostReduction(state, deps, playerId, id),
       )
-    : withLeastX(plan.requirement, (plan.cost ?? cost)?.resourcesX);
+    : withLeastX(withLabeledPowerCost(plan, taxed).requirement, (plan.cost ?? cost)?.resourcesX);
   const chosenSize = fromHand ? null : resourcesChoiceOf(plan.cost ?? cost);
   if (requirementTotal(requirement) === 0 && !chosenSize) return true;
   const ctx = createCtx(state, deps);

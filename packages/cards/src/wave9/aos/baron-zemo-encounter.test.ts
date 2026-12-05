@@ -495,13 +495,13 @@ describe("Divided Loyalties (50173): an ally's attack, thwart and defense cost 1
     expect(attackBy(state, cat).ok).toBe(true);
   });
 
-  // Owner answer 53 = B (revising 48 = B for labeled abilities): an ally's own "(attack)" / "(thwart)" ability is an
-  // attack or thwart her controller's identity makes (RRG 1.8 "Labeled Ability", p. 26), so it costs nothing extra.
-  // Answer 48 = B still holds for an ally a card effect declares the defender. Black Cat carries test-local text for
-  // both (no ally of these decks prints such an ability): "Action (attack): Exhaust Black Cat → deal 2 damage to the
+  // Owner answer 53 = A (Quin, 2026-12-05, PR #1210, revising the 2026-10-10 B): an ally's own "(attack)" / "(thwart)"
+  // ability is an attack or thwart made with the ally (RRG 1.8 "Ally", p. 7, over "Labeled Ability", p. 26), so it
+  // costs the 1 resource too, paid with the ability's own cost (RRG 1.8 "Cost", p. 13). Answer 48 = B still holds for an
+  // ally a card effect declares the defender. Black Cat carries test-local text for both (no ally of these decks prints such an ability): "Action (attack): Exhaust Black Cat → deal 2 damage to the
   // villain.", "Action (thwart): Remove 1 threat from each side scheme." and "Forced Interrupt: When an enemy attacks
   // you, exhaust Black Cat and declare her the defender."
-  describe("an ally's own labeled ability (Q53 = B), and an ally an effect declares the defender (Q48 = B)", () => {
+  describe("an ally's own labeled ability (Q53 = A), and an ally an effect declares the defender (Q48 = B)", () => {
     const two = { kind: "const", value: 2 } as const;
     const one = { kind: "const", value: 1 } as const;
     const CLAW = "01002.claw";
@@ -553,31 +553,36 @@ describe("Divided Loyalties (50173): an ally's attack, thwart and defense cost 1
     const paidFor = (events: readonly GameEvent[], power: string, cat: InstanceId): boolean =>
       events.some((e) => e.type === "additionalPowerCostPaid" && e.power === power && e.characterInstanceId === cat);
 
-    it('her "(attack)" action costs its exhaust alone, while her basic attack still costs the resource', () => {
+    it('her "(attack)" action costs the resource with its exhaust, as her basic attack does', () => {
       const { state, cat } = clawed([CLAW]);
-      const used = useBy(state, cat, CLAW);
+      const unpaid = useBy(state, cat, CLAW);
+      expect(unpaid.ok).toBe(false);
+      const [card] = handOf(state);
+      const used = useBy(state, cat, CLAW, [{ fromHand: card! }]);
       expect(used.ok).toBe(true);
       if (!used.ok) return;
       const end = settle(used.state, firstLegal, (s) => s.pendingChoice === null, CLAWED);
-      expect(handOf(end)).toEqual(handOf(state));
+      expect(handOf(end)).toEqual(handOf(state).slice(1));
       expect(inst(end, cat).exhausted).toBe(true);
       expect(inst(end, villainOf(state)).damage).toBe(inst(state, villainOf(state)).damage + 2);
-      expect(used.events.some((e) => e.type === "additionalPowerCostPaid")).toBe(false);
+      expect(paidFor(used.events, "attack", cat)).toBe(true);
       expect(attackBy(state, cat).ok).toBe(false);
     });
 
-    it('her "(thwart)" action, with no cost of its own, stays free', () => {
+    it('her "(thwart)" action, with no cost of its own, costs the resource', () => {
       const { state, cat, scheme } = clawed([PRY]);
-      const used = useBy(state, cat, PRY);
+      expect(useBy(state, cat, PRY).ok).toBe(false);
+      const [card] = handOf(state);
+      const used = useBy(state, cat, PRY, [{ fromHand: card! }]);
       expect(used.ok).toBe(true);
       if (!used.ok) return;
       const end = settle(used.state, firstLegal, (s) => s.pendingChoice === null, CLAWED);
-      expect(handOf(end)).toEqual(handOf(state));
+      expect(handOf(end)).toEqual(handOf(state).slice(1));
       expect(inst(end, scheme).threat).toBe(2);
-      expect(used.events.some((e) => e.type === "additionalPowerCostPaid")).toBe(false);
+      expect(paidFor(used.events, "thwart", cat)).toBe(true);
     });
 
-    it("with an empty hand both labeled actions are still offered", () => {
+    it("with an empty hand neither labeled action is offered", () => {
       const { state, cat } = clawed([CLAW, PRY]);
       const player = playerOf(state, P1);
       const broke = {
@@ -589,7 +594,8 @@ describe("Divided Loyalties (50173): an ally's attack, thwart and defense cost 1
       const offered = actions.legal.flatMap((entry) =>
         entry.action.kind === "useAbility" && entry.action.instanceId === cat ? [entry.action.abilityId] : [],
       );
-      expect(offered).toEqual(expect.arrayContaining([CLAW, PRY]));
+      expect(offered).not.toContain(CLAW);
+      expect(offered).not.toContain(PRY);
     });
 
     it("declared the defender by an effect: her controller pays 1 resource, or she does not defend", () => {

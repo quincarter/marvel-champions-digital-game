@@ -21,6 +21,7 @@ import {
   PLAYED_THREAT_REMOVED_FROM_SLOT,
   READIED_CARDS_SLOT,
   type Bindings,
+  type ResultsDestination,
   type Vars,
 } from "./stack.js";
 import type { DeckDiscard, MainSchemeAdvancedBy, StatusCounts, ZoneId } from "./state.js";
@@ -2588,7 +2589,12 @@ export type LeaveCauseSide = "encounterCard" | "playerCard";
  * (`DeckDiscard.boundOn`); a card whose discard is replaced leaves it.
  */
 export type OutOfPlayDiscard = (
-  | { readonly kind: "hand"; readonly random?: true }
+  | {
+      readonly kind: "hand";
+      readonly random?: true;
+      /** Where the discarding effect's `bind` records the card once it is discarded (`discardFromHand.bind`). */
+      readonly reportTo?: ResultsDestination;
+    }
   | { readonly kind: "moveCards"; readonly boundOn?: DeckDiscard["boundOn"] }
 ) & {
   /**

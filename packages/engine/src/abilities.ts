@@ -2216,10 +2216,15 @@ export type RuleSpec =
    *
    * The payer is the player the power is made by: the character's controller.
    *
-   * **Not reached: an "(attack)" or "(thwart)" ability of the character's own** (§4.1 Q53 = B, which revises Q48 for
-   * labeled abilities). RRG 1.8 "Labeled Ability" (p. 26): "A triggered ability with a label counts as its player's
-   * identity performing that action", so a labeled ability printed on or gained by an ally is an attack or thwart the
-   * identity makes, not one made "with" the ally, and costs nothing extra.
+   * - **An ally's own "(attack)" or "(thwart)" ability** (§4.1 Q53 = A: owner decision, Quin, 2026-12-05, PR #1210,
+   *   revising the 2026-10-10 B). An action or triggered ability labeled "(attack)" or "(thwart)" on an ally its
+   *   controller controls, printed or gained, whose card `character` matches, is an attack or thwart made with that
+   *   ally: RRG 1.8 "Ally" (p. 7) and "You, Your" (p. 49) win over "Labeled Ability" (p. 26) for an ability that
+   *   resolves from an ally. Our resolution, not FFG's. The resources join the ability's own cost and are paid with it
+   *   or not at all (`labeledAbilityPowerCost`, `labeled-power-cost.ts`): `useAbility` is refused unpaid and
+   *   `legalActions` does not offer it; a trigger window offers the ability only when both can be paid and asks for
+   *   them in one payment. A labeled ability on a hero, a support or an upgrade is not reached. A "(defense)" label is
+   *   not read here: an ally declared the defender by an effect is Q48's case above.
    */
   | {
       readonly kind: "additionalPowerCost";

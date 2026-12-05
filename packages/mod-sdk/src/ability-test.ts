@@ -46,7 +46,7 @@ import {
   type PlayerId,
   type ZoneId,
 } from "@mc/engine";
-import { cardPoolWithPack, gameDepsWithPack, scenarioWithPacks } from "./game.js";
+import { cardPoolWithPacks, gameDepsWithPacks, scenarioWithPacks } from "./game.js";
 import { SMOKE_BASE_DECK } from "./smoke.js";
 import type { PackInput } from "./validate.js";
 
@@ -101,6 +101,13 @@ export interface AbilityTestOptions {
   readonly keepOpeningHand?: boolean;
   /** The base game's deps the pack's abilities are added to. Default: the full playable registry. */
   readonly baseDeps?: EngineDeps;
+  /**
+   * Other packs installed alongside the one under test: their cards, decks, abilities and printings join the game's
+   * pool and registry, so a seat may play a hero or deck from any of them (name its hero by the full id,
+   * `x.<pack>.<code>`; a deck by its id). This is also how the pack's `requires.packs` are provided: list them here.
+   * They are not checked against `requires.packs`; a card none of the packs holds is refused as unknown. Default: none.
+   */
+  readonly extraPacks?: readonly PackInput[];
 }
 
 /** How to find an option in a prompt: its option id, its exact label, or a pattern for its label. */
@@ -688,17 +695,17 @@ export class AbilityTest {
 const printingIdOf = (printing: string, prefix: string): string =>
   printing.includes(".") ? printing : `${prefix}${printing}`;
 
-const starterDeckOf = (pack: PackInput, id: string): StarterDeck => {
-  const deck = [...(pack.decks ?? []), ...CORE_STARTER_DECKS].find((d) => String(d.id) === id);
-  if (!deck) throw new Error(`no deck "${id}" in the pack or the base game`);
+const starterDeckOf = (packs: readonly Pick<PackInput, "decks">[], id: string): StarterDeck => {
+  const deck = [...packs.flatMap((pack) => pack.decks ?? []), ...CORE_STARTER_DECKS].find((d) => String(d.id) === id);
+  if (!deck) throw new Error(`no deck "${id}" in the packs or the base game`);
   return deck;
 };
 
 /** The seat's cards, padded with the base precon's cards to 40, so setup draws a full opening hand. */
 function paddedDeck(seat: StarterDeck): CardId[] {
   const cards = seat.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => cardId));
-  const filler = starterDeckOf({ decks: [] } as unknown as PackInput, SMOKE_BASE_DECK).cards.flatMap(
-    ({ cardId, quantity }) => Array.from({ length: quantity }, () => cardId),
+  const filler = starterDeckOf([], SMOKE_BASE_DECK).cards.flatMap(({ cardId, quantity }) =>
+    Array.from({ length: quantity }, () => cardId),
   );
   for (let i = 0; cards.length < 40; i++) cards.push(filler[i % filler.length]!);
   return cards;
@@ -709,7 +716,7 @@ const MAX_SEATS = 4;
 
 /** A seat's starter deck: its `hero` played with `deck` (or the base precon), else `deck`, else `fallback`. */
 function seatDeckOf(
-  pack: PackInput,
+  packs: readonly PackInput[],
   seat: AbilityTestSeatOptions,
   prefix: string,
   known: ReadonlySet<string>,
@@ -718,21 +725,36 @@ function seatDeckOf(
   if (seat.hero !== undefined) {
     const hero = known.has(seat.hero) ? seat.hero : `${prefix}${seat.hero}`;
     if (!known.has(hero)) throw new Error(`unknown hero "${seat.hero}"`);
-    return { ...starterDeckOf(pack, seat.deck ?? SMOKE_BASE_DECK), identityCardId: toCardId(hero) };
+    return { ...starterDeckOf(packs, seat.deck ?? SMOKE_BASE_DECK), identityCardId: toCardId(hero) };
   }
-  return starterDeckOf(pack, seat.deck ?? fallback());
+  return starterDeckOf(packs, seat.deck ?? fallback());
 }
 
 /**
- * Sets up a game with the pack installed (one seat, or more with `players`), past setup and the opening hands, at the
- * start of p1's turn in the player phase, and returns the test handle (acting as p1; `as` for another seat).
- * Deterministic for a seed.
+ * Sets up a game with the pack (and any `extraPacks`) installed (one seat, or more with `players`), past setup and the
+ * opening hands, at the start of p1's turn in the player phase, and returns the test handle (acting as p1; `as` for
+ * another seat). Deterministic for a seed.
  */
 export function abilityTest(pack: PackInput, options: AbilityTestOptions = {}): AbilityTest {
   const base = options.baseDeps ?? PLAYABLE_DEPS;
-  const deps = gameDepsWithPack(base, pack);
+  // The pack under test first: its decks win a shared id, and a default deck is its own.
+  const packs = [pack, ...(options.extraPacks ?? [])];
+  const packIds = new Set<string>();
+  const deckIds = new Set<string>();
+  for (const each of packs) {
+    if (packIds.has(each.manifest.id)) throw new Error(`pack "${each.manifest.id}" is listed twice`);
+    packIds.add(each.manifest.id);
+    // As the client's loader does, two installed packs may not name one precon id.
+    for (const deck of each.decks ?? []) {
+      if (deckIds.has(String(deck.id)))
+        throw new Error(`deck "${String(deck.id)}" is in two packs (pack "${each.manifest.id}" repeats it)`);
+      deckIds.add(String(deck.id));
+    }
+  }
+  const deps = gameDepsWithPacks(base, packs);
   const prefix = `x.${pack.manifest.id}.`;
-  const cardPool = cardPoolWithPack(PLAYABLE_CARDS, pack);
+  // Every pack's cards join before any printing, so a printing may name another pack's identity.
+  const cardPool = cardPoolWithPacks(PLAYABLE_CARDS, packs);
   const known = new Set(cardPool.map((card) => String(card.id)));
 
   const seatOptions: readonly AbilityTestSeatOptions[] = [options, ...(options.players ?? [])];
@@ -748,7 +770,7 @@ export function abilityTest(pack: PackInput, options: AbilityTestOptions = {}): 
       if (!free) throw new Error(`no free Core starter deck for seat p${index + 1}: name its deck`);
       return String(free.id);
     };
-    seats.push(seatDeckOf(pack, seat, prefix, known, index === 0 ? firstDefault : freeCoreDeck));
+    seats.push(seatDeckOf(packs, seat, prefix, known, index === 0 ? firstDefault : freeCoreDeck));
   }
 
   const config = scenarioWithPacks(
@@ -758,7 +780,7 @@ export function abilityTest(pack: PackInput, options: AbilityTestOptions = {}): 
       seed: options.seed ?? 1,
       difficulty: "standard",
     },
-    [pack],
+    packs,
   );
   const created = createGame(
     {

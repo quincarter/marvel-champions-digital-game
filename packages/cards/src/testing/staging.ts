@@ -336,3 +336,29 @@ export function driveStepwise(
   }
   return { state: current, events };
 }
+
+/**
+ * `id` taken out of every out-of-play pile (players' hands, decks, discards and set-aside areas; the encounter decks,
+ * their discards and the encounter set-aside area), for a test that attaches it by surgery: the engine finds a card by
+ * the zone listing it (`locateCard`), so one left listed in a deck is not in play and a discard from play skips it.
+ */
+export function offEveryPile(state: GameState, id: InstanceId): GameState {
+  const strip = (ids: readonly InstanceId[]) => ids.filter((i) => i !== id);
+  return {
+    ...state,
+    players: state.players.map((p) => ({
+      ...p,
+      hand: strip(p.hand),
+      deck: strip(p.deck),
+      discard: strip(p.discard),
+      setAside: strip(p.setAside),
+    })),
+    encounterDecks: Object.fromEntries(
+      Object.entries(state.encounterDecks).map(([deckId, pile]) => [
+        deckId,
+        { ...pile, deck: strip(pile.deck), discard: strip(pile.discard) },
+      ]),
+    ),
+    encounterSetAside: strip(state.encounterSetAside),
+  };
+}
