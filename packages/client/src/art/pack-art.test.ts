@@ -271,6 +271,39 @@ describe("pack card art", () => {
     expect(packHasPicture("villain", "x.demo.01a")).toBe(false);
   });
 
+  it("packHasPicture stops vouching for a declared picture whose read finds no file or fails, and announces it (#1215)", async () => {
+    const declared = (path: string): PackManifest =>
+      manifest({
+        kind: "scenario",
+        pictures: { villain: { "x.demo.01a": path } },
+        files: [...manifest().files, { path, bytes: 1, sha256: "" }],
+      } as Partial<PackManifest>);
+    const seen = vi.fn();
+    const off = onArtChange(seen);
+    const missing: PackArtStore = {
+      objectUrl: async (_id, path) => (path === "art/villain.webp" ? undefined : `blob:test/${path}`),
+      revoke: () => undefined,
+    };
+    setPackArt([declared("art/villain.webp")], missing);
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(true);
+    await flush();
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(false);
+    expect(seen).toHaveBeenCalled();
+
+    resetPackArt();
+    const failing: PackArtStore = {
+      objectUrl: async (_id, path) => {
+        if (path === "art/broken.webp") throw new Error("read failed");
+        return `blob:test/${path}`;
+      },
+      revoke: () => undefined,
+    };
+    setPackArt([declared("art/broken.webp")], failing);
+    await flush();
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(false);
+    off();
+  });
+
   it("is what artFor answers for a custom card, and leaves base cards on their scans", async () => {
     const store = fakeStore();
     setPackArt([manifest()], store);

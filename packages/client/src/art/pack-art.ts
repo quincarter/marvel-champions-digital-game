@@ -55,6 +55,8 @@ const urls = new Map<string, string>();
 const fileOfKey = new Map<string, { readonly id: string; readonly path: string }>();
 /** Keys whose URL is being read from the store. */
 const resolving = new Set<string>();
+/** Keys whose read from the store found no file or failed: `packHasPicture` stops vouching for them (#1215). */
+const unreadable = new Set<string>();
 let announcedSignature = "";
 let announceTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -126,6 +128,7 @@ export function setPackArt(
     urls.delete(key);
     fileOfKey.delete(key);
     resolving.delete(key);
+    unreadable.delete(key);
   }
   // Every picture's URL is read ahead (a blob URL is a reference, not a decode), so a screen that builds its view model
   // once, such as the table, finds it on its first ask. Only a change in what is loaded is announced.
@@ -211,13 +214,19 @@ export function packPictureFor(role: string, code: string): ArtSource | null {
 /**
  * Whether a loaded pack gives `code` a full-bleed picture in `role` that it ships, read or not. A caller with a
  * fallback (a scenario tile's villain stage scan, #1215) shows the fallback only when this is false, so a picture that
- * is still being read is not replaced by the fallback for a moment.
+ * is still being read is not replaced by the fallback for a moment. A picture whose read found no file or failed is
+ * not vouched for (the change is announced), so the caller falls back to the scan.
  */
 export function packHasPicture(role: string, code: string): boolean {
   const id = packIdOfCardCode(code);
   const pack = id === undefined ? undefined : packs.get(id);
   const path = pack?.pictures?.[role]?.[code];
-  return pack !== undefined && path !== undefined && pack.files.has(path);
+  return (
+    pack !== undefined &&
+    path !== undefined &&
+    pack.files.has(path) &&
+    !unreadable.has(packArtKey(pack.id, pack.version, path))
+  );
 }
 
 /**
@@ -240,7 +249,7 @@ function sourceOf(pack: PackArtPack, path: string): ArtSource | null {
 /** Starts reading one file's blob URL from the store, once; an art change is announced when it lands. */
 function ensure(pack: PackArtPack, path: string): void {
   const key = packArtKey(pack.id, pack.version, path);
-  if (store && !urls.has(key) && !resolving.has(key)) {
+  if (store && !urls.has(key) && !resolving.has(key) && !unreadable.has(key)) {
     resolving.add(key);
     fileOfKey.set(key, { id: pack.id, path });
     store
@@ -248,12 +257,15 @@ function ensure(pack: PackArtPack, path: string): void {
       .then((resolved) => {
         // A pack replaced or removed while the read was out: this URL is stale.
         if (!resolving.has(key)) return;
-        if (resolved !== undefined) {
-          urls.set(key, resolved);
-          announceSoon();
-        }
+        if (resolved !== undefined) urls.set(key, resolved);
+        else unreadable.add(key);
+        announceSoon();
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (!resolving.has(key)) return;
+        unreadable.add(key);
+        announceSoon();
+      })
       .finally(() => resolving.delete(key));
   }
 }
@@ -444,6 +456,7 @@ export function resetPackArt(): void {
   revokeOnRelease.clear();
   fileOfKey.clear();
   resolving.clear();
+  unreadable.clear();
   if (announceTimer !== undefined) clearTimeout(announceTimer);
   announceTimer = undefined;
   announcedSignature = "";
