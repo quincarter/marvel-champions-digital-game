@@ -10,6 +10,8 @@ import {
   refreshPackArt,
   packArtKey,
   packFileArt,
+  packHasPicture,
+  packPictureFor,
   releasePackArt,
   resetPackArt,
   setPackArt,
@@ -244,6 +246,154 @@ describe("pack card art", () => {
     expect(packArtFor("x.demo.01a", "en")).toBeNull();
     await flush();
     expect(packArtFor("x.demo.01a", "en")?.key).toBe("art:pack:demo@1.3.0/cards/en/x.demo.01a.webp");
+  });
+
+  it("packHasPicture says whether a pack ships a role's picture, read yet or not, so a scenario tile can fall back (#1215)", async () => {
+    const withVillain = manifest({
+      kind: "scenario",
+      pictures: { villain: { "x.demo.01a": "art/villain.webp" } },
+      files: [...manifest().files, { path: "art/villain.webp", bytes: 1, sha256: "" }],
+    } as Partial<PackManifest>);
+    setPackArt([withVillain], fakeStore());
+    // Declared and shipped: true before its URL is read, so the tile waits for it instead of flashing the fallback.
+    expect(packPictureFor("villain", "x.demo.01a")).toBeNull();
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(true);
+    // No villain picture for this card, a role it never declares, or a pack that is not loaded.
+    expect(packHasPicture("villain", "x.demo.02")).toBe(false);
+    expect(packHasPicture("hero", "x.demo.01a")).toBe(false);
+    expect(packHasPicture("villain", "x.other.01a")).toBe(false);
+    // Declared but not shipped (a path missing from files) counts as none.
+    resetPackArt();
+    setPackArt(
+      [manifest({ pictures: { villain: { "x.demo.01a": "art/villain.webp" } } } as Partial<PackManifest>)],
+      fakeStore(),
+    );
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(false);
+  });
+
+  it("packHasPicture stops vouching for a declared picture whose read finds no file or fails, and announces it (#1215)", async () => {
+    const declared = (path: string): PackManifest =>
+      manifest({
+        kind: "scenario",
+        pictures: { villain: { "x.demo.01a": path } },
+        files: [...manifest().files, { path, bytes: 1, sha256: "" }],
+      } as Partial<PackManifest>);
+    const seen = vi.fn();
+    const off = onArtChange(seen);
+    const missing: PackArtStore = {
+      objectUrl: async (_id, path) => (path === "art/villain.webp" ? undefined : `blob:test/${path}`),
+      revoke: () => undefined,
+    };
+    setPackArt([declared("art/villain.webp")], missing);
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(true);
+    await flush();
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(false);
+    expect(seen).toHaveBeenCalled();
+
+    resetPackArt();
+    const failing: PackArtStore = {
+      objectUrl: async (_id, path) => {
+        if (path === "art/broken.webp") throw new Error("read failed");
+        return `blob:test/${path}`;
+      },
+      revoke: () => undefined,
+    };
+    setPackArt([declared("art/broken.webp")], failing);
+    await flush();
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(false);
+    // Asking again does not re-read a known-failed file and announces nothing, so a redraw cannot loop on it.
+    seen.mockClear();
+    expect(packPictureFor("villain", "x.demo.01a")).toBeNull();
+    await flush();
+    expect(seen).not.toHaveBeenCalled();
+    // The next setPackArt reads it again: once the store answers, the picture is vouched for and shown again.
+    failing.objectUrl = async (_id, path) => `blob:test/${path}`;
+    setPackArt([declared("art/broken.webp")], failing);
+    await flush();
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(true);
+    expect(packPictureFor("villain", "x.demo.01a")?.url).toBe("blob:test/art/broken.webp");
+    off();
+  });
+
+  it("reads a failed role picture again on its own after a delay, so a recovered store shows it (#1215)", async () => {
+    let fail = true;
+    const flaky: PackArtStore = {
+      objectUrl: async (_id, path) => {
+        if (fail && path === "art/hero.webp") throw new Error("read failed");
+        return `blob:test/${path}`;
+      },
+      revoke: () => undefined,
+    };
+    setPackArt(
+      [
+        manifest({
+          pictures: { hero: { "x.demo.01a": "art/hero.webp" } },
+          files: [...manifest().files, { path: "art/hero.webp", bytes: 1, sha256: "" }],
+        } as Partial<PackManifest>),
+      ],
+      flaky,
+    );
+    await flush();
+    expect(packHasPicture("hero", "x.demo.01a")).toBe(false);
+    fail = false;
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(packHasPicture("hero", "x.demo.01a")).toBe(true);
+    expect(packPictureFor("hero", "x.demo.01a")?.url).toBe("blob:test/art/hero.webp");
+  });
+
+  it("keeps re-reading a failed role picture after the first retries, across a pack refresh mid-read (#1215)", async () => {
+    let fail = true;
+    let release: (() => void) | undefined;
+    const flaky: PackArtStore = {
+      objectUrl: (_id, path) =>
+        path !== "art/hero.webp"
+          ? Promise.resolve(`blob:test/${path}`)
+          : new Promise<string>((resolve, reject) => {
+              const settle = (): void => (fail ? reject(new Error("read failed")) : resolve(`blob:test/${path}`));
+              if (release === undefined) release = settle;
+              else settle();
+            }),
+      revoke: () => undefined,
+    };
+    const heroPack = (): PackManifest =>
+      manifest({
+        pictures: { hero: { "x.demo.01a": "art/hero.webp" } },
+        files: [...manifest().files, { path: "art/hero.webp", bytes: 1, sha256: "" }],
+      } as Partial<PackManifest>);
+    setPackArt([heroPack()], flaky);
+    // The pack list is refreshed while the first read is out; that read then fails.
+    setPackArt([heroPack()], flaky);
+    release!();
+    await flush();
+    expect(packHasPicture("hero", "x.demo.01a")).toBe(false);
+    // Past the 2 s, 10 s and 60 s retries, still failing; then the store recovers and the next minute's read shows it.
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect(packHasPicture("hero", "x.demo.01a")).toBe(false);
+    fail = false;
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(packPictureFor("hero", "x.demo.01a")?.url).toBe("blob:test/art/hero.webp");
+  });
+
+  it("reads a card scan or a pack file again on the next ask after a failed read (#1215)", async () => {
+    let fail = true;
+    const flaky: PackArtStore = {
+      objectUrl: async (_id, path) => {
+        if (fail) throw new Error("read failed");
+        return `blob:test/${path}`;
+      },
+      revoke: () => undefined,
+    };
+    const withCover = manifest({ files: [...manifest().files, { path: "cover.webp", bytes: 1, sha256: "" }] });
+    setPackArt([withCover], flaky);
+    expect(packArtFor("x.demo.02", "en")).toBeNull();
+    expect(packFileArt("demo", "cover.webp")).toBeNull();
+    await flush();
+    fail = false;
+    expect(packArtFor("x.demo.02", "en")).toBeNull();
+    expect(packFileArt("demo", "cover.webp")).toBeNull();
+    await flush();
+    expect(packArtFor("x.demo.02", "en")?.url).toBe("blob:test/cards/en/x.demo.02.webp");
+    expect(packFileArt("demo", "cover.webp")?.url).toBe("blob:test/cover.webp");
   });
 
   it("is what artFor answers for a custom card, and leaves base cards on their scans", async () => {
