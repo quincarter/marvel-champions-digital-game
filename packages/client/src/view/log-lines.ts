@@ -588,6 +588,14 @@ function describe(
         text: cap(`${card(event.instanceId)} has nothing to attach to, so it is discarded. What was paid stays paid.`),
         voice: "player",
       };
+    // Issue #1235: the card left the table without entering play, so say why.
+    case "playCostNotPaid":
+      return {
+        text: cap(
+          `${card(event.instanceId)}'s cost was not paid in full, so it is not played and is discarded. What was paid stays paid.`,
+        ),
+        voice: "player",
+      };
     // docs/phase7-wave10-hero-packs.md H3.12: "Max 3 cards tucked here."
     case "cardNotTucked": {
       const limit = tuckLimitOf(state, deps, event.hostInstanceId);

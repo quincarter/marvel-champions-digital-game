@@ -6,15 +6,12 @@
  * as a cost (Gilgamesh, Neocarbon Scales, Hercules, Osborn Tech) are not held to this: it is a limit on the published
  * pack contract, not on the DSL, so it lives here and not in `@mc/cards`' validator.
  *
- * The same paths refuse `eachPlayer.discardFromHand` / `heroesOnly` (#1218), including the additional cost to play of a
- * card that is not an event (another part of the cost can leave a hand unable to pay, and a played non-event enters
- * play even when its cost is unpaid). A cost that combines `eachPlayer.discardFromHand` with `discardRandomFromHand` is
+ * The same paths refuse `eachPlayer.discardFromHand` / `heroesOnly` (#1218). A cost that combines `eachPlayer.discardFromHand` with `discardRandomFromHand` is
  * refused anywhere: the engine's planner holds the asked share back from the random discard's filtered count and can
  * overlap it with named picks, so it can refuse a cost that is payable.
  *
- * Supported: the cost of an action, interrupt or response ability, and an event's additional cost to play.
- * Refused: an additional cost to play of any other card (an ally, support or upgrade would enter play whether or not
- * the cost is paid), and the frameless payment paths: a resource ability's cost, a play cost reduction's cost, a
+ * Supported: the cost of an action, interrupt or response ability, and any card's additional cost to play (a card
+ * whose cost is left unpaid is not played and is discarded, #1235). Refused: the frameless payment paths: a resource ability's cost, a play cost reduction's cost, a
  * form-change cost, an additional attack cost and a basic power's additional cost.
  */
 
@@ -71,13 +68,12 @@ function holdsBoth(cost: unknown, each: boolean, random: boolean, eithers: reado
 
 const refusal = (what: string, where: string): string =>
   `${what} is not supported ${where} yet (#1235): it is supported only as the cost of an action, interrupt or ` +
-  `response ability and an event's additional cost to play`;
+  `response ability and a card's additional cost to play`;
 
 /**
- * Where an ability of a pack gives a status card as a cost on a path the engine does not settle yet (#1235). `cardTypes`
- * are the types of the pack cards naming the ability; an additional cost to play is refused when any is not an event.
+ * Where an ability of a pack gives a status card as a cost on a path the engine does not settle yet (#1235).
  */
-export function statusCostLimitProblems(definition: unknown, cardTypes: ReadonlySet<string>): readonly string[] {
+export function statusCostLimitProblems(definition: unknown): readonly string[] {
   if (!isObj(definition)) return [];
   const problems: string[] = [];
   const trigger = isObj(definition.trigger) ? definition.trigger : {};
@@ -87,9 +83,6 @@ export function statusCostLimitProblems(definition: unknown, cardTypes: Readonly
     // A resource ability's each-player cost is already refused by `@mc/cards`' validator.
     if (trigger.kind === "resource" && part === PARTS[0])
       problems.push(refusal(part.what, "on a resource ability's cost"));
-    // An additional cost to play of a card that is not an event: it would enter play with the cost unpaid.
-    if (trigger.additionalCostToPlay !== undefined && [...cardTypes].some((t) => t !== "event"))
-      problems.push(refusal(part.what, "as the additional cost to play of a card that is not an event"));
     if (reduction) problems.push(refusal(part.what, "on a play cost reduction's cost"));
   }
   let combined = false;

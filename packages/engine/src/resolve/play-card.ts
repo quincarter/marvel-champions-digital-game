@@ -30,6 +30,7 @@ import {
   lapseCardPlayEffects,
   placeExhausted,
 } from "../effects.js";
+import { COST_NOT_PAID_VAR } from "../cost-damage.js";
 import { recordAbilityUse } from "./ability.js";
 import { settleUpgradeControl } from "./attach.js";
 import { checkDefeats } from "./defeat.js";
@@ -329,6 +330,27 @@ function raisePaidFor(ctx: Ctx, frame: Frame<"playCard">): boolean {
   return true;
 }
 
+/**
+ * A play whose cost an interrupt left unpaid as it was paid (`COST_NOT_PAID_VAR`: a status card replaced, damage
+ * prevented, an attack not made; issue #1235): the card never reaches step 7 of "Initiating Abilities" (RRG 1.8, p. 24),
+ * so it is not played and does not enter play. It goes from the table to its owner's discard pile, and what was paid
+ * stays paid. FFG ruling October 12, 2026 - Ruling 5 (the Defender of the Nine Realms exception: a cost that fails
+ * while it is paid "fizzles and it's discarded"; older rulings #42, #52, #111 agree); owner's decision #1217 (what was
+ * done stays done). "Not played" is a reading: RRG 1.8's "still considered played" (Cancel p. 11, Limits p. 27, Max
+ * p. 28) covers a canceled card, not an unpaid one. So no `cardPaidFor`, no play window, no `cardPlayed`, and the
+ * effects waiting on "the next card you play" keep waiting; those tied to this play lapse.
+ */
+function abandonUnpaidPlay(ctx: Ctx, frame: Frame<"playCard">): void {
+  setFrame(ctx, { ...frame, stage: "done", delayedFired: true });
+  emit(ctx, { type: "playCostNotPaid", instanceId: frame.instanceId, playerId: frame.playerId });
+  if (locateCard(ctx.state, frame.instanceId)?.kind !== "resolving") return;
+  moveCard(ctx, frame.instanceId, discardZoneFor(ctx.state, frame.instanceId), "top");
+  const ownerId = mustInstance(ctx.state, frame.instanceId).ownerId;
+  if (ownerId && mustInstance(ctx.state, frame.instanceId).controllerId !== ownerId) {
+    updateInstance(ctx, frame.instanceId, (i) => ({ ...i, controllerId: ownerId }));
+  }
+}
+
 export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
   const card = mustCardOf(ctx.state, frame.instanceId);
   if (frame.undeclaredWilds) return declareWildTypes(ctx, frame, frame.playerId, frame.undeclaredWilds);
@@ -339,6 +361,7 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
       // So a non-event's play interrupt window ("When you play a card, cancel its effects and discard it",
       // Spellcasting 57063) opens here, before it enters play; an event's opens in `effects`, before its abilities.
       updateInstance(ctx, frame.instanceId, (i) => ({ ...i, controllerId: frame.controllerId, faceup: true }));
+      if ((frame.vars[COST_NOT_PAID_VAR] ?? 0) > 0) return abandonUnpaidPlay(ctx, frame);
       if (raisePaidFor(ctx, frame)) return;
       if (card.type === "event") {
         setFrame(ctx, { ...frame, stage: "effects" });

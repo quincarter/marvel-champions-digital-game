@@ -29,11 +29,11 @@ describe("a status card given as a cost (#1235)", () => {
     }
   });
 
-  it("is refused as the additional cost to play of a card that is not an event", async () => {
+  it("is allowed as the additional cost to play of an ally, support or upgrade: unpaid, the card is discarded", async () => {
     for (const type of ["ally", "support", "upgrade"]) {
       for (const cost of [give, giveMany, { either: [{ exhaustSelf: true }, give] }, { conditional: { else: give } }]) {
         const additional = { trigger: { kind: "constant", additionalCostToPlay: {} }, cost, effects: [] };
-        expect(await issuesWith(additional, type)).toMatch(refused);
+        expect(await issuesWith(additional, type)).not.toMatch(/#1235/);
       }
     }
   });
@@ -96,14 +96,14 @@ describe("a status card given as a cost (#1235)", () => {
     expect(await issuesWith(additional, "event")).not.toMatch(/#1235/);
   });
 
-  it("refuses each player's discard from hand as the additional cost to play of a card that is not an event", async () => {
+  it("allows each player's discard from hand as the additional cost to play of an ally, support or upgrade", async () => {
     const each: unknown = { eachPlayer: { discardFromHand: 1 } };
     const heroes: unknown = { eachPlayer: { heroesOnly: true, discardFromHand: 1 } };
     const refusedEach = /each player's discard from hand as a cost is not supported .* \(#1235\)/;
     for (const type of ["ally", "support", "upgrade"]) {
       for (const cost of [each, heroes, { either: [{ exhaustSelf: true }, each] }, { conditional: { else: each } }]) {
         const additional = { trigger: { kind: "constant", additionalCostToPlay: {} }, cost, effects: [] };
-        expect(await issuesWith(additional, type)).toMatch(refusedEach);
+        expect(await issuesWith(additional, type)).not.toMatch(refusedEach);
       }
     }
   });
