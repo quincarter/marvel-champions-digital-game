@@ -51,7 +51,6 @@
   "Stricter checks: a name typed in capitals, or a response that could never fire.": "Comprobaciones más estrictas: un nombre escrito en mayúsculas, o una respuesta que nunca podría dispararse.",
   "Flame on, at your table": "¡Llamas a mí!, en tu mesa",
   "PRs #1186, #1204": "PR #1186, #1204",
-  "A long \"Choose X\" is a stepper with Confirm": "Un \"Choose X\" largo es un selector con Confirmar",
   "Unstable molecules: alternate printings": "Moléculas inestables: impresiones alternativas",
   "<b>A pack can print an alternate version of a hero,</b> its own or a base-game hero, with its own stats and its own alter-ego face. The deck builder picks the printing for a deck, and the Decks screen, the briefing, seating, the live lobby, the table, the card hover and Inspect all show it. A campaign seat keeps the printing it started with.": "<b>Un pack puede imprimir una versión alternativa de un héroe,</b> propio o del juego base, con sus propias estadísticas y su propia cara de álter ego. El constructor de mazos elige la impresión de un mazo, y la pantalla Mazos, el briefing, la elección de asientos, la sala en vivo, la mesa, la vista al pasar el ratón e Inspect la muestran. Un asiento de campaña conserva la impresión con la que empezó.",
   "A cost with many values for X shows a stepper and Confirm, not a button for every value.": "Un coste con muchos valores para X muestra un selector y Confirmar, no un botón por cada valor.",
@@ -102,7 +101,7 @@
   "This release in numbers": "Esta versión en números",
   "The batch 3 custom content poster: ten hero packs (Mister Fantastic, Invisible Woman, Human Torch, The Thing, Brainstorm, Powerhouse, Silver Surfer, Namor, Alicia Masters and Infamous Iron Man), the Fantastic Four campaign's box and five scenario packs, and two player card packs": "El póster de contenido personalizado del lote 3: diez packs de héroe (Mister Fantastic, Invisible Woman, Human Torch, The Thing, Brainstorm, Powerhouse, Silver Surfer, Namor, Alicia Masters e Infamous Iron Man), la caja de la campaña de Fantastic Four y cinco packs de escenario, y dos packs de cartas de jugador",
   "The fan-made Fantastic Four expansion box, with Mister Fantastic, The Thing, Invisible Woman and Human Torch on the front and Doctor Doom on the side": "La caja de la expansión Fantastic Four hecha por fans, con Mister Fantastic, The Thing, Invisible Woman y Human Torch en el frente y Doctor Doom en el lateral",
-  "Spider-Man's turn against Rhino with a Choose X bar above the hand: minus, 7, plus and Confirm": "El turno de Spider-Man contra Rhino con una barra Choose X sobre la mano: menos, 7, más y Confirmar",
   "Unus attacks Magneto, with the Declare a defender panel offering No defense, You defend and Colossus defends": "Unus ataca a Magneto, con el panel Declare a defender que ofrece No defense, You defend y Colossus defends",
-  "Code shipped since v1.3.0": "Código publicado desde v1.3.0"
+  "Code shipped since v1.3.0": "Código publicado desde v1.3.0",
+  "Clearer costs, cleaner rules": "Costes más claros, reglas más limpias"
 }
