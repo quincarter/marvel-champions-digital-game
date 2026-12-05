@@ -1,0 +1,3 @@
+kind: Fixed
+body: An attack event in hand that has no target because a card stops every attack (Face the Past, a guard minion) now names that card instead of saying No target (#1241).
+time: 2026-12-05T17:20:50.3878935-05:00
