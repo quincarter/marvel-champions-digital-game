@@ -29,15 +29,15 @@ import { playFromHand, startWave4Game } from "../testing.js";
 import { wave4Scenario, wave4StarterDeckSetup } from "../setup.js";
 import { valkyrieScenario } from "./support.js";
 
-/** Valkyrie's own real precon (`valkyrie-aggression`) against Rhino (a Core scenario, seated with the wave 4 pool).
- * She starts in alter-ego, and her Setup already sets Death-Glow aside (25001b.setup) — every test below relies on
- * this being true from the start of the game. */
 function applyOrThrow(state: GameState, command: Command): GameState {
   const r = applyCommand(state, command, WAVE4_DEPS);
   if (!r.ok) throw new Error(r.error.message);
   return r.state;
 }
 
+/** Valkyrie's own real precon (`valkyrie-aggression`) against Rhino (a Core scenario, seated with the wave 4 pool).
+ * She starts in alter-ego, and her Setup already sets Death-Glow aside (25001b.setup) — every test below relies on
+ * this being true from the start of the game. */
 const valkyrieVsRhino = (seed = 1) => startWave4Game(valkyrieScenario("rhino", { seed }));
 
 /** Hydra Mercenary (01101), engaged with P1, ready to defeat — Rhino's own encounter set. An engaged minion lives
@@ -541,6 +541,72 @@ describe("Valhalla (25004) after Valkyrie defeats the Death-Glow enemy (issue #1
       undefined,
       WAVE4_DEPS,
     );
+    expect(inst(after, valhalla).exhausted).toBe(true);
+    expect(playerOf(after, P1).hand.length).toBe(handBefore + 1);
+    expect(inst(after, identity).damage).toBe(2);
+  });
+
+  it("Flight of the Valkyrior (25008.flight-of-the-valkyrior-response) answers the same defeat: discarded, 5 threat removed", () => {
+    const { state: staged, enemy, identity } = stage(32);
+    const { state: withFlight, id: flight } = playFromHand(staged, "25008", 2);
+    const scheme = withFlight.mainScheme!.instanceId;
+    const threatened = patchInstance(patchInstance(withFlight, enemy, { damage: 999 }), scheme, { threat: 6 });
+    const after = settle(
+      runWith(WAVE4_DEPS, threatened, {
+        type: "basicAttack",
+        playerId: P1,
+        attackerInstanceId: identity,
+        targetInstanceId: enemy,
+      }),
+      (state) => {
+        const choice = state.pendingChoice;
+        if (!choice) return [];
+        const take = choice.options.find((o) => o.optionId.includes("25008.flight-of-the-valkyrior-response"));
+        if (take) return [take.optionId];
+        const main = choice.options.find((o) => o.optionId === scheme);
+        return main ? [main.optionId] : accepting(enemy)(state);
+      },
+      undefined,
+      WAVE4_DEPS,
+    );
+    expect(playerOf(after, P1).discard).toContain(flight);
+    expect(inst(after, scheme).threat).toBe(1);
+  });
+
+  it("her basic attack makes the Death-Glow villain's stage fall: Valhalla exhausts, draws 1 and heals 1", () => {
+    const hero = runWith(WAVE4_DEPS, valkyrieVsRhino(32), toHero());
+    const rhino = hero.villains[0]!.instanceId as InstanceId;
+    const perceived = settle(
+      runWith(WAVE4_DEPS, hero, {
+        type: "useAbility",
+        playerId: P1,
+        cardInstanceId: identityOf(hero, P1),
+        abilityId: "25001a.death-perception" as never,
+        payment: [],
+      }),
+      accepting(rhino),
+      undefined,
+      WAVE4_DEPS,
+    );
+    expect(inst(perceived, rhino).attachments.length).toBeGreaterThan(0);
+    const { state: withValhalla, id: valhalla } = playFromHand(perceived, "25004", 2);
+    const identity = identityOf(withValhalla, P1);
+    const maxHp = characterProfile(withValhalla, rhino, WAVE4_DEPS)!.maxHp;
+    const near = patchInstance(patchInstance(withValhalla, identity, { damage: 3 }), rhino, { damage: maxHp - 1 });
+    const stageBefore = near.villains[0]!.stageIndex;
+    const handBefore = playerOf(near, P1).hand.length;
+    const after = settle(
+      runWith(WAVE4_DEPS, near, {
+        type: "basicAttack",
+        playerId: P1,
+        attackerInstanceId: identity,
+        targetInstanceId: rhino,
+      }),
+      usingValhalla(rhino),
+      undefined,
+      WAVE4_DEPS,
+    );
+    expect(after.villains[0]!.stageIndex).toBe(stageBefore + 1);
     expect(inst(after, valhalla).exhausted).toBe(true);
     expect(playerOf(after, P1).hand.length).toBe(handBefore + 1);
     expect(inst(after, identity).damage).toBe(2);
