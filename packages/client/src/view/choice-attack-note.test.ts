@@ -77,15 +77,16 @@ describe("why an enemy is missing from an attack's targets (issue #1236)", () =>
     );
   });
 
-  test("no named cause (an attack cost, or an ally attacker nothing bars by name): the plain line", () => {
-    engine.excluded = [{ instanceId: "minion", reason: "cannotBeAttacked" }];
-    expect(attackTargetNoteOf(state, choice, POOL_DEPS)).toBe("Hydra Mercenary can't be attacked right now.");
+  test("no named cause (an attack cost): the plain line", () => {
     engine.excluded = [barredVillain({ kind: "cost" }, "ally")];
     expect(attackTargetNoteOf(state, choice, POOL_DEPS)).toBe("Rhino can't be attacked right now.");
   });
 
   test("other exclusion reasons and other prompts say nothing", () => {
     engine.excluded = [{ instanceId: "minion", reason: "wrongCategory" }];
+    expect(attackTargetNoteOf(state, choice, POOL_DEPS)).toBeNull();
+    // Can't take an attack in progress (a redirect): the engine names no attacker, so no "can't be attacked" line.
+    engine.excluded = [{ instanceId: "minion", reason: "cannotBeAttacked" }];
     expect(attackTargetNoteOf(state, choice, POOL_DEPS)).toBeNull();
     engine.excluded = [barredVillain(null)];
     const cards = { ...choice, prompt: { kind: "chooseCards", slot: "x" } } as PendingChoice;

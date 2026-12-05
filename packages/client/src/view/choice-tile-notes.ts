@@ -219,7 +219,11 @@ export function choiceNoteOf(choice: PendingChoice): string | null {
  */
 export function attackTargetNoteOf(state: GameState, choice: PendingChoice, deps: EngineDeps): string | null {
   if (choice.prompt.kind !== "chooseTarget" || state.pendingChoice?.choiceId !== choice.choiceId) return null;
-  const barred = choiceExclusions(state, deps).filter((entry) => entry.reason === "cannotBeAttacked");
+  // Only an enemy the query's own `attackableBy` left out: `cannotBeAttacked` also names a character that cannot take
+  // an attack in progress (a redirect), which is not "can't be attacked", and the engine gives that one no `attack`.
+  const barred = choiceExclusions(state, deps).filter(
+    (entry) => entry.reason === "cannotBeAttacked" && entry.attack !== undefined,
+  );
   if (barred.length === 0) return null;
   // The engine names the attacker the choice is for and what bars it (`ChoiceExclusion.attack`): an ally's attack is
   // not the identity's, so nothing here is worked out from the choosing player.
