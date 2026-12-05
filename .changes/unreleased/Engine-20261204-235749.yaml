@@ -1,0 +1,3 @@
+kind: Engine
+body: Packs can discard a villain's facedown boost card with the fewest boost icons, the chooser seeing tied cards face up (#1216), and count an enemy's boost cards with boostCardsOf (#1219).
+time: 2026-12-04T23:57:49.5048374-05:00

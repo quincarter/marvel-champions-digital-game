@@ -297,6 +297,9 @@ describe("a swap", () => {
     expect(lines([{ type: "swapRefused", reason: "unique", instanceIds: [] }])[0]).toContain(
       "unique and already in play",
     );
+    // #1214: the incoming card's own "cannot enter play unless it is revealed".
+    const own = { type: "swapRefused", reason: "cannotEnterPlay", instanceIds: [], exceptRevealed: true } as const;
+    expect(lines([own])[0]).toContain("cannot enter play unless it is revealed");
   });
 });
 

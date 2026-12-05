@@ -25,7 +25,7 @@ import { MemoryGameStorage } from "../engine/game-storage.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { EngineSessionCore } from "../engine/session-core.js";
 import { SessionStore } from "../store/session-store.js";
-import { cardName } from "./names.js";
+import { cardName, seatFormName } from "./names.js";
 import {
   choiceHeaderInstanceId,
   choiceHeaderOf,
@@ -442,6 +442,38 @@ describe("promptTitleOf, a tie for a ranked constant (#1183)", () => {
       ranked: { order: "lowest", stat: "sch" },
     } as ChoicePrompt;
     expect(promptTitleOf(prompt, POOL_DEPS)).toBe("Tied for the lowest SCH: choose one");
+  });
+
+  test("names remaining hit points as the card does (#1223)", () => {
+    const prompt = {
+      kind: "chooseRankedTie",
+      key: "k",
+      sourceInstanceId: "i1",
+      ranked: { order: "highest", stat: "remainingHp", per: "engagedPlayer" },
+    } as ChoicePrompt;
+    expect(promptTitleOf(prompt, POOL_DEPS)).toBe("Tied for the most remaining hit points: choose one");
+  });
+
+  test("a per-player ranking names the player whose engaged cards are tied (#1223)", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 2026,
+    });
+    const state = store.state.game!;
+    const player = state.players[0]!.playerId;
+    const prompt = {
+      kind: "chooseRankedTie",
+      key: "k",
+      sourceInstanceId: "i1",
+      ranked: { order: "highest", stat: "remainingHp", per: "engagedPlayer" },
+      group: player,
+    } as ChoicePrompt;
+    expect(promptTitleOf(prompt, POOL_DEPS, undefined, state)).toBe(
+      `Tied for the most remaining hit points engaged with ${seatFormName(state, player)}: choose one`,
+    );
   });
 });
 

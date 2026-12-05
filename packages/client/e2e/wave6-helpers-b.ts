@@ -397,13 +397,17 @@ export async function scrollRectIntoView(
   for (let i = 0; i < 30; i++) {
     const rect = await rectOf();
     if (!rect) throw new Error(`no rect for ${label}`);
-    const inside = rect.y >= viewport.y + 4 && rect.y + rect.height <= viewport.y + viewport.height - 4;
+    // A row flush with the viewport's edge is wholly visible: a short docked sheet's first card row starts exactly at
+    // the top of its option region, with nothing to scroll.
+    const inside = rect.y >= viewport.y - 0.5 && rect.y + rect.height <= viewport.y + viewport.height + 0.5;
     if (inside) return rect;
     await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
     await page.mouse.wheel(0, rect.y < viewport.y ? -300 : 300);
     await settle(page, { quietMs: 200 });
   }
-  throw new Error(`could not scroll ${label} into view`);
+  throw new Error(
+    `could not scroll ${label} into view (rect ${JSON.stringify(await rectOf())}, viewport ${JSON.stringify(viewport)})`,
+  );
 }
 
 export interface HubRow extends Rect {

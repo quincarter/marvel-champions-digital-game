@@ -1763,6 +1763,8 @@ export type GameEvent =
       readonly type: "swapRefused";
       readonly reason: "missingCard" | "bothInPlay" | "cannotLeavePlay" | "unsupported" | "unique" | "cannotEnterPlay";
       readonly instanceIds: readonly InstanceId[];
+      /** With `cannotEnterPlay`: the incoming card's own "cannot enter play unless it is revealed" (#1214). */
+      readonly exceptRevealed?: true;
     }
   /** An empty separate deck took its discard pile back and was shuffled, with no penalty (`resetSeparateDeckIfEmpty`). */
   | { readonly type: "separateDeckReset"; readonly playerId: PlayerId; readonly name: string }
@@ -2405,6 +2407,8 @@ export type GameEvent =
        * Play", p. 32).
        */
       readonly reason: "noLegalHost" | "noSuchArea" | "cardType" | "cannotEnterPlay" | "maxPerPlayer" | "wrongForm";
+      /** With `cannotEnterPlay`: the card's own "cannot enter play unless it is revealed" (#1214). */
+      readonly exceptRevealed?: true;
     }
   /**
    * A played upgrade whose host is the card its additional cost to play put into play (`additionalCostToPlay

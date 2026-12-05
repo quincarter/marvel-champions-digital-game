@@ -23,7 +23,15 @@ import type { CampaignSummary, PackCampaignRef } from "../engine/campaign-storag
 import type { CustomSagaVolume } from "../view/campaign-saga-model.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import { packsOwningContent, withRequiredPacks, type PackRuntime } from "../packs/pack-runtime.js";
-import type { CampaignStory, IssueStory, SagaVolume, StoryLine, StorySpeaker } from "./story.js";
+import type {
+  CampaignStory,
+  ComicBeatRef,
+  ComicPage,
+  IssueStory,
+  SagaVolume,
+  StoryLine,
+  StorySpeaker,
+} from "./story.js";
 
 /** The first number a Custom campaigns volume gets on the shelf: past every base volume, so the two never collide. */
 export const CUSTOM_VOLUME_BASE = 101;
@@ -125,21 +133,78 @@ export function campaignRecordIn(packs: readonly PackRuntime[], campaignId: stri
 
 const speakerOf = (speaker: unknown): StorySpeaker => speaker as StorySpeaker;
 
+/** What a pack campaign's `story.comic` becomes: the page table and the beat lists for each point it shows at. */
+export interface PackComic {
+  readonly pages: readonly ComicPage[];
+  /** By node id: the pages read before that issue's scenario (the opener), then after its win (the Aftermath). */
+  readonly before: ReadonlyMap<string, readonly ComicBeatRef[]>;
+  readonly after: ReadonlyMap<string, readonly ComicBeatRef[]>;
+  /** The pages read at the end of the campaign (the Finale). */
+  readonly end: readonly ComicBeatRef[];
+}
+
+/**
+ * A pack campaign's comic pages as the client's own `ComicPage`s (`story.ts`): each is a lettered page (the picture's
+ * own printed lettering, no captions of ours) read whole as one beat, named by its pack-relative path. Groups at one
+ * point read in the order listed. Undefined when the story has no `comic`. `campaignPagePicture` resolves a page's
+ * picture from the loaded pack by that same path.
+ */
+export function packComicOf(campaign: PackCampaign): PackComic | undefined {
+  const groups = campaign.story?.comic;
+  if (!groups) return undefined;
+  const nodes = campaign.definition.graph.nodes;
+  const pages: ComicPage[] = [];
+  const before = new Map<string, ComicBeatRef[]>();
+  const after = new Map<string, ComicBeatRef[]>();
+  const end: ComicBeatRef[] = [];
+  for (const group of groups) {
+    const refs: ComicBeatRef[] = [];
+    for (const page of group.pages) {
+      if (!pages.some((known) => known.file === page.file)) {
+        const whole = { x: 0, y: 0, w: page.width, h: page.height };
+        pages.push({
+          file: page.file,
+          width: page.width,
+          height: page.height,
+          lettered: true,
+          // `show` makes the reader fit the whole page into its frame rather than pan across it: a look choice.
+          beats: [{ panel: whole, show: whole, lines: [] }],
+          ...(page.credit ? { credit: page.credit } : {}),
+        });
+      }
+      refs.push({ page: page.file, beatIndex: 0 });
+    }
+    const at = group.at;
+    if ("end" in at) end.push(...refs);
+    else {
+      const side = "before" in at ? before : after;
+      const nodeId = nodes[("before" in at ? at.before : at.after) - 1]?.id as string | undefined;
+      if (nodeId !== undefined) side.set(nodeId, [...(side.get(nodeId) ?? []), ...refs]);
+    }
+  }
+  return { pages, before, after, end };
+}
+
 /**
  * The client's `CampaignStory` from a pack's story fields. Every field a screen needs and the pack left out gets the
- * client's plain wording, so a pack with no story at all still reads; the pack's own story is only ever words (no
- * art, no comic pages, no `comicFor`, no `handledWords`).
+ * client's plain wording, so a pack with no story at all still reads; the pack's own story is words plus, when it
+ * lists `comic` pages, those pages (`packComicOf`); never a `comicFor` or `handledWords`.
  */
 export function storyOfPackCampaign(campaign: PackCampaign): CampaignStory {
   const story = campaign.story;
   const nodes = campaign.definition.graph.nodes;
   const line = (value: { readonly speaker: unknown; readonly text: string } | undefined, fallback: string): StoryLine =>
     value ? { speaker: speakerOf(value.speaker), text: value.text } : { speaker: { kind: "narrator" }, text: fallback };
+  const comic = packComicOf(campaign);
   const issues: IssueStory[] = nodes.map((node) => {
     const own = story?.issues?.find((issue) => issue.nodeId === (node.id as string));
     const title = own?.title ?? node.label;
     const briefing = line(own?.briefing, own?.blurb ?? `${title}. The next issue of ${campaign.name}.`);
+    const opens = comic?.before.get(node.id as string);
+    const closes = comic?.after.get(node.id as string);
     return {
+      ...(opens ? { comicBeats: opens } : {}),
+      ...(closes ? { aftermathBeats: closes } : {}),
       nodeId: node.id as string,
       title,
       villain: own?.villain ?? node.label,
@@ -161,6 +226,7 @@ export function storyOfPackCampaign(campaign: PackCampaign): CampaignStory {
     rosterBanner: story?.rosterBanner ?? "Sign the roster.",
     castIdentityIds: [],
     issues,
+    ...(comic ? { pages: comic.pages } : {}),
     campaignLost: { headline: "Campaign\nLost.", line: "The campaign ends here." },
     finale: {
       caption: story?.finale?.caption ?? `${campaign.name} is complete.`,
@@ -168,6 +234,8 @@ export function storyOfPackCampaign(campaign: PackCampaign): CampaignStory {
       sfx: "",
       villainLine: story?.finale?.villainLine ?? "",
       heroLines: story?.finale?.heroLines ?? ["Well done."],
+      // The Finale's own page: the first page read at the end, with every one of them in the reader behind it.
+      ...(comic && comic.end.length > 0 ? { page: comic.end[0]!.page, comicBeats: comic.end } : {}),
     },
   };
 }

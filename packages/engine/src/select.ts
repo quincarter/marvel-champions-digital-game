@@ -119,6 +119,7 @@ import { changeFormTarget } from "./form-change-target.js";
 import { uniqueEntryBlocker } from "./unique.js";
 import { threatRemovalBlocked } from "./resolve/event.js";
 import { playFromHandCandidates } from "./resolve/effects-frame.js";
+import { BOOST_SOURCE_ZONES, getsBoostCard } from "./resolve/enemy-activation.js";
 import { accusationWrongGuesses, accusedWrong, isAccusationBoardMember } from "./accusation.js";
 import { hiddenPileSize } from "./hidden-pile-state.js";
 import {
@@ -462,6 +463,45 @@ export const AFFECTED_SLOT = "affected";
 export const DEFENDER_SLOT = "defender";
 
 type StackFrameOf<K> = Extract<GameState["stack"][number], { kind: K }>;
+
+/**
+ * `ValueSpec boostCardCount` for one enemy: the boost cards on it (facedown or faceup), plus, while its attack or scheme
+ * is initiated and the give-boost step has not begun (no procedure frame for the activation yet), the cards that step
+ * will give: the activation's own (`getsBoostCard`), `appliedBoostCards`, and the `extraBoost` the interrupts so far
+ * added. `appliedBoostCards` are dealt before the withholding is checked, so they count even under `noBoost`
+ * (`giveBoostStep`); an activation that withholds its boost card (`noBoost`, event flag or var) adds neither its own
+ * nor any additional one, and an enemy that gets no boost card (a non-villainous minion) is dealt no additional one
+ * either (RRG 1.8 "Attack (Enemy Activation)" step 1, p. 8; "Boost, Boost Icon", p. 11).
+ *
+ * No official source says when "attacks with N boost cards" is read; the owner's decision (#1219, 2026-12-05, A): the
+ * pending cards count, since "attacks with" describes the whole attack. Known limit: extras a later interrupt adds are
+ * not counted by a condition read before it. An activation `dashedStatSkipsActivation` will skip still counts its pending card here.
+ */
+function boostCardCountOf(state: GameState, deps: EngineDeps, enemyId: InstanceId): number {
+  const held = getInstance(state, enemyId)?.boostCards.length ?? 0;
+  const activation = [...state.stack]
+    .reverse()
+    .find(
+      (f): f is StackFrameOf<"event"> =>
+        f.kind === "event" &&
+        !f.cancelled &&
+        (f.event.kind === "enemyAttack" || f.event.kind === "enemyScheme") &&
+        f.event.enemyInstanceId === enemyId,
+    );
+  if (!activation || (activation.event.kind !== "enemyAttack" && activation.event.kind !== "enemyScheme")) return held;
+  const begun = state.stack.some(
+    (f) => (f.kind === "enemyAttack" || f.kind === "enemyScheme") && f.eventFrameId === activation.frameId,
+  );
+  if (begun) return held;
+  // Only those still where a boost card can be given from, as `giveBoostStep` deals them.
+  const applied = (activation.event.appliedBoostCards ?? []).filter((id) => {
+    const at = locateCard(state, id);
+    return at !== null && BOOST_SOURCE_ZONES.has(at.kind);
+  }).length;
+  if (activation.event.noBoost === true || (activation.vars.noBoost ?? 0) > 0) return held + applied;
+  const own = getsBoostCard(state, deps, enemyId);
+  return held + applied + (own ? 1 + (activation.vars.extraBoost ?? 0) : 0);
+}
 
 /**
  * The enemy attack an effect can still move onto another character (`EffectSpec retargetAttack`): the innermost
@@ -2036,7 +2076,7 @@ export function explainQuery(
     if (!campaignLogContains(value, instance.cardId)) return "notInCampaignLog";
   }
   // Last: it ranks the whole pool, which the clauses above have narrowed this card into.
-  if (query.rankedBy !== undefined && rankedFirst(state, query, query.rankedBy, context) !== id)
+  if (query.rankedBy !== undefined && rankedFirst(state, query, query.rankedBy, context, id) !== id)
     return "statComparisonFailed";
   return null;
 }
@@ -2080,18 +2120,31 @@ function rankedFirst(
   query: TargetQuery,
   ranked: RankedBy,
   context: EffectContext,
+  id: InstanceId,
 ): InstanceId | null {
-  const tied = rankedTiedBest(state, query, ranked, context);
+  // `per: "engagedPlayer"`: the card is ranked among the matches engaged with its own engaged player.
+  const group = ranked.per === "engagedPlayer" ? (getInstance(state, id)?.engagedWith ?? null) : undefined;
+  if (group === null) return null;
+  const tied = rankedTiedBest(state, query, ranked, context, group);
   if (tied.length > 1 && context.selfInstanceId) {
-    const held = state.rankedPicks?.[rankedPickKey(context.selfInstanceId, query)]?.instanceId;
+    const held = state.rankedPicks?.[rankedPickKey(context.selfInstanceId, query, group)]?.instanceId;
     if (held !== undefined && tied.includes(held)) return held;
   }
   return tied[0] ?? null;
 }
 
-/** The key of a `rankedBy` query's stored pick (`GameState.rankedPicks`): the asking card and the query, whole. */
-export function rankedPickKey(selfInstanceId: InstanceId, query: TargetQuery): string {
-  return `${selfInstanceId}|${JSON.stringify(query)}`;
+/**
+ * The key of a `rankedBy` query's stored pick (`GameState.rankedPicks`): the asking card and the query, whole, and for
+ * a `per: "engagedPlayer"` ranking the player whose group it is.
+ */
+export function rankedPickKey(selfInstanceId: InstanceId, query: TargetQuery, group?: PlayerId): string {
+  return `${selfInstanceId}|${JSON.stringify(query)}${group === undefined ? "" : `|${group}`}`;
+}
+
+/** A card's value for a `RankedBy`: its current stat, or its remaining hit points; undefined when it has none. */
+function rankedValueOf(state: GameState, id: InstanceId, ranked: RankedBy, deps: EngineDeps): number | undefined {
+  if (ranked.stat === "remainingHp") return consideredRemainingHitPoints(state, id, deps);
+  return hasStat(state, id, ranked.stat) ? (characterStat(state, id, ranked.stat, deps) ?? 0) : undefined;
 }
 
 /**
@@ -2104,19 +2157,22 @@ export function rankedTiedBest(
   query: TargetQuery,
   ranked: RankedBy,
   context: EffectContext,
+  group?: PlayerId,
 ): InstanceId[] {
   const { rankedBy: _, ...rest } = query;
   const self = context.selfInstanceId;
+  const deps = context.deps ?? DEFAULT_DEPS;
   // Pushed before the pool is read: a filter of the rest of the query may read stats too.
   if (self) rankingWithout.push(self);
   try {
-    const pool = cardsInPlay(state).filter(
-      (id) => hasStat(state, id, ranked.stat) && matchesQuery(state, id, rest, context),
-    );
     let best: InstanceId[] = [];
     let bestValue = 0;
-    for (const id of pool) {
-      const value = characterStat(state, id, ranked.stat, context.deps ?? DEFAULT_DEPS) ?? 0;
+    for (const id of cardsInPlay(state)) {
+      if (group !== undefined && getInstance(state, id)?.engagedWith !== group) continue;
+      if (ranked.stat !== "remainingHp" && !hasStat(state, id, ranked.stat)) continue;
+      if (!matchesQuery(state, id, rest, context)) continue;
+      const value = rankedValueOf(state, id, ranked, deps);
+      if (value === undefined) continue;
       const better = ranked.order === "lowest" ? value < bestValue : value > bestValue;
       if (best.length === 0 || better) {
         best = [id];
@@ -3428,6 +3484,8 @@ export function resolveValue(
     }
     case "eventAmount":
       return eventAmount(state, deps, context.event);
+    case "eventPaidAmount":
+      return context.event?.kind === "cardPaidFor" ? (context.event.paidAmounts?.[value.type] ?? 0) : 0;
     case "var":
       // `of`: the number recorded for a card (`<name>.<instanceId>`), summed over the cards named.
       if (value.of) {
@@ -3534,6 +3592,11 @@ export function resolveValue(
         return sum + (card && "boostIcons" in card ? card.boostIcons : 0);
       }, 0);
     }
+    case "boostCardCount":
+      return [...new Set(resolveRef(state, value.of, context))].reduce(
+        (sum, id) => sum + boostCardCountOf(state, deps, id),
+        0,
+      );
     case "starIcons":
       // "For each star icon in the boost area discarded this way" (Slipping Sanity, `scw`). Independent of
       // `boostIcons`: RRG 1.8 "Boost, Boost Icon" (p. 11), "A star icon is not itself considered a boost icon". A

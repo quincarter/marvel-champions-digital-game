@@ -1040,29 +1040,12 @@ export class HoverPreview {
     };
   }
 
-  /** What stands in for a scan that has not arrived or does not exist: name, type line and rules text on paper. */
+  /** What stands in for a scan that has not arrived or does not exist: the generated face (cost, stats, rules text, pips). */
   #plainFrame(card: Rect, model: InspectModel): Phaser.GameObjects.Container {
-    const frame = this.scene.add.container(0, 0);
-    const g = this.scene.add.graphics();
-    g.fillStyle(surface.paper.hex, 1).fillRect(0, 0, card.width, card.height);
-    g.lineStyle(4, surface.ink.hex, 1).strokeRect(2, 2, card.width - 4, card.height - 4);
-    frame.add(g);
-    const pad = 14;
-    const wrap = { width: Math.max(1, card.width - pad * 2) };
-    const name = this.scene.add.text(pad, pad, model.name, {
-      ...textStyle({ ...typeRole.body, size: 20, weight: 800 }, surface.ink.hex),
-      wordWrap: wrap,
-    });
-    const type = this.scene.add.text(pad, name.y + name.height + 4, model.typeLine, {
-      ...textStyle({ ...typeRole.body, size: 13, weight: 700 }, surface.ink.hex, 0.75),
-      wordWrap: wrap,
-    });
-    const rules = this.scene.add.text(pad, type.y + type.height + 10, model.rulesText.slice(0, 700), {
-      ...textStyle({ ...typeRole.body, size: 14, weight: 400 }, surface.ink.hex),
-      wordWrap: wrap,
-    });
-    rules.setCrop(0, 0, card.width, Math.max(0, card.height - rules.y - pad));
-    frame.add([name, type, rules]);
+    const frame = this.scene.add.container(0, 0, drawGeneratedFace(this.scene, card, model));
+    const border = this.scene.add.graphics();
+    border.lineStyle(4, surface.ink.hex, 1).strokeRect(2, 2, card.width - 4, card.height - 4);
+    frame.add(border);
     return frame;
   }
 }

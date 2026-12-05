@@ -184,7 +184,7 @@ Node-only (`@mc/mod-sdk/build`, `src/build.ts`):
 
 Node-only, for tests (`src/smoke.ts`; `<sdk>/testing` in the published package):
 
-- `smokeTestPack(pack, { games, scenario, maxCommands })`: what `mc-pack test` runs (below).
+- `smokeTestPack(pack, { games, scenario, maxCommands, requiredPacks })`: what `mc-pack test` runs (below).
 - `abilityTest(pack, options)` (`src/ability-test.ts`): a targeted test of one ability on a real engine game: stage a state
   (cards in hand, play, deck, encounter deck, damage, threat, statuses, form), play a card or use an ability, answer
   its prompts, read the result and `legalActions` (so a test can assert an ability is not offered). Built on the cards
@@ -199,9 +199,9 @@ Node-only, for tests (`src/smoke.ts`; `<sdk>/testing` in the published package):
 package's `npx mc-pack` starts in under a second.
 
 ```
-mc-pack validate <dir> [--allow-unscripted] [--publish] [--skip-typecheck]
-mc-pack build <dir> --out <dir>
-mc-pack test <dir> [--games <n>] [--scenario rhino|klaw|ultron] [--max-commands <n>]
+mc-pack validate <dir> [--allow-unscripted] [--publish] [--skip-typecheck] [--with <pack>]...
+mc-pack build <dir> --out <dir> [--with <pack>]...
+mc-pack test <dir> [--games <n>] [--scenario rhino|klaw|ultron] [--max-commands <n>] [--with <pack>]...
 mc-pack import-marvelcdb <src> [--out <dir>] [--id <pack-id>] [--app <range>]
 ```
 
@@ -230,6 +230,21 @@ mc-pack import-marvelcdb <src> [--out <dir>] [--id <pack-id>] [--app <range>]
   engine error, an illegal driver command, no outcome inside `--max-commands` (default 4000: stuck), a prompt left
   open, or a log that does not replay to the same state. A pack with no deck, scenario or modular set plays a base
   precon with its cards in the pool, and says so.
+- **Required packs** (issue #1222): `validate`, `build` and `test` load the packs `pack.json`'s `requires.packs` lists
+  (`src/required-load.ts`). Each id is found among the `--with` packs (repeatable, matched by the id in their
+  `pack.json`: a pack source folder, a built pack folder, a built `.zip`, or a `.tgz` of either folder, also with
+  `npm pack`'s `package/` top folder), else in the sibling folder `../<id>/` next to the pack that requires it, which is
+  the mods registry's `packs/<id>/` layout. A required pack's own `requires.packs` are found the same way, next to it.
+  A pack that is not found fails the command (exit 1) with `<pack> requires pack "<id>", which was not found`, the
+  `--with` ids and the sibling path it looked in; a `--with` pack nothing requires is a note. Validation gets the
+  required packs' content as the game's pack loader passes it (`requiredPackCards`, `requiredPackContent`, built by
+  `requiredPackValidateOptions(requiredPackContentOf(packs))` in `src/required-packs.ts`), so the pack may name their
+  cards, encounter sets and scenarios; the `test` games install them beside the pack (`smokeTestPack`'s
+  `requiredPacks`, through `gameDepsWithPacks` and `scenarioWithPacks`), so a deck may hold their cards and a scenario
+  may recommend their modular set. Required packs are loaded as given, not validated: validate each on its own. Like
+  the game's loader (`active-packs.ts`), the commands refuse a deck, scenario or encounter set id that the pack shares
+  with a required pack, or that two required packs share (a deck with a base game deck's id is dropped by the loader,
+  so it is no conflict: `requiredPackConflicts`), and a pack that requires itself anywhere in the chain (a loop).
 - The pack's `abilities/index.ts` is loaded with jiti, whose `virtualModules` give its `import ... from "@mc/mod-sdk"`
   (or the published package name) the SDK that is already running. jiti over tsx: an in-process API with no loader
   hooks and no native binary, and the virtual module keeps one SDK in memory whatever name the pack imports.

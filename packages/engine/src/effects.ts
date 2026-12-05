@@ -54,6 +54,7 @@ import {
   areaOfPlayer,
   encounterDeckArea,
   mainSchemeFor,
+  titleShowing,
 } from "./query.js";
 import { hasPerPlayerMainSchemes } from "./per-player-main-schemes.js";
 import type { GameEvent, HandDiscardWhy, StatusDiscardCause } from "./events.js";
@@ -119,8 +120,9 @@ import type {
   ZoneId,
 } from "./state.js";
 import type { AttachmentBound, LastingDuration, LastingEffect, LastingEffectBody } from "./lasting.js";
-import { noteLeftPlayInLastingEffects } from "./lasting.js";
+import { lastsWhileInPlay, noteLeftPlayInLastingEffects, whileInPlayOver } from "./lasting.js";
 import { noteLastingSinceVillainPhaseBegan } from "./villain-phase-begun.js";
+import { sameTitle } from "./titles.js";
 
 /**
  * Low-level state mutators. Nothing in this file opens a timing window or
@@ -450,13 +452,19 @@ export function giveStatus(
  * `leavePlay`). Logged before the move so the log reads cause first.
  */
 function discardAsVulnerable(ctx: Ctx, id: InstanceId, status: "stunned" | "confused"): void {
-  const stays =
-    permanentStopsLeaving(ctx.state, ctx.deps, id, undefined) ||
-    cannotLeavePlay(ctx.state, ctx.deps, id, undefined, true);
-  if (!stays) {
+  if (!staysThroughVulnerable(ctx.state, ctx.deps, id)) {
     emit(ctx, { type: "vulnerableDiscarded", instanceId: id, cardId: mustInstance(ctx.state, id).cardId, status });
   }
   discardFromPlay(ctx, id);
+}
+
+/**
+ * Whether vulnerable's discard (`discardAsVulnerable`) would leave `id` in play: the discard has no source card, so a
+ * permanent character stays, as does one under a "cannot leave play" or "cannot be discarded" rule (RRG 1.8
+ * "'Cannot'", p. 11). Also read by a cost's planner (`givenStatusesFault`), so both agree.
+ */
+export function staysThroughVulnerable(state: GameState, deps: EngineDeps, id: InstanceId): boolean {
+  return permanentStopsLeaving(state, deps, id, undefined) || cannotLeavePlay(state, deps, id, undefined, true);
 }
 
 /**
@@ -2110,12 +2118,15 @@ function leavingSnapshot(state: GameState, deps: EngineDeps, id: InstanceId) {
   // that player is who it leaves play for (`speakerId`), read now because nothing says so once it has moved.
   const speakerId = controllerId === null ? uncontrolledYouOf(state, id) : null;
   const stranded = strandedAttachmentsOf(state, deps, id);
+  const attachedTo = mustInstance(state, id).attachedTo;
   return {
     instanceId: id,
     cardId: mustInstance(state, id).cardId,
     controllerId,
     ...(speakerId !== null ? { speakerId } : {}),
     traits: traitsOf(state, id, deps),
+    // Its host, read now: the move clears `attachedTo` (`EventPattern.hostIs`, issue #1228).
+    ...(attachedTo ? { attachedTo } : {}),
     ...(stranded.length > 0 ? { strandedAttachments: stranded } : {}),
     // The side of a split table it left play on, read while it is still there (`TriggerEvent.sides`; MC56 pp. 16, 20):
     // a minion defeated on the other team's side goes to its own area's discard pile, but left play over there.
@@ -2662,6 +2673,8 @@ function leaveNow(
   // A lasting effect naming this copy (a delayed effect, a fixed target) will not name a copy that comes back (RRG 1.8
   // "Leaves Play", p. 27).
   ctx.state = noteLeftPlayInLastingEffects(ctx.state, id);
+  // …and one that lasts only while its card is in play ends now (`LastingDuration whileInPlay`).
+  endWhileInPlayEffects(ctx);
   // "While Karma is in play": a minion it took goes back when it leaves (docs/phase7-wave4.md §3.29).
   releaseTreatedBy(ctx, id);
   if (movedWithHost && leaving) recordMovedWithHost(ctx, leaving.frameId, to.kind);
@@ -2750,6 +2763,49 @@ export function endLastingEffect(
   if (!ctx.state.lastingEffects.some((effect) => effect.id === id)) return;
   ctx.state = { ...ctx.state, lastingEffects: ctx.state.lastingEffects.filter((effect) => effect.id !== id) };
   emit(ctx, { type: "lastingEffectEnded", id, reason });
+}
+
+/**
+ * Ends every lasting effect that lasts while its card is in play (`LastingDuration whileInPlay`) once none of its targets
+ * is in play as the copy it was made on (RRG 1.8 "Leaves Play", p. 27). Called as a card leaves play (`leaveNow`) and
+ * between frames (`resolve/state-checks.ts`), for a card taken out of play some other way.
+ */
+export function endWhileInPlayEffects(ctx: Ctx): void {
+  if (!ctx.state.lastingEffects.some((effect) => effect.duration.kind === "whileInPlay")) return;
+  const inPlay = new Set(cardsInPlay(ctx.state));
+  for (const effect of [...ctx.state.lastingEffects]) {
+    if (whileInPlayOver(effect, inPlay)) endLastingEffect(ctx, effect.id, "targetLeftPlay");
+  }
+}
+
+/**
+ * A villain's next stage has been revealed in place (`defeatVillainStage`, `revealNextVillainStage`,
+ * `advanceToSetAsideVillain`): RRG 1.8 "Villain Defeat" (p. 47) removes the defeated stage from the game, and only a new
+ * stage "with the same title as the previous stage" is "considered the same character as the defeated stage for
+ * purposes of card abilities". So a grant lasting while the villain is in play (`LastingDuration whileInPlay`) carries
+ * over to a stage of the same title and ends with a stage of a different title. `titleBefore` is the title the villain
+ * showed before the stage changed. Today every stage of one villain card shares its title (`defeatVillainStage`), so
+ * only the same-title case occurs with the base game's data.
+ */
+export function endWhileInPlayOnNewTitle(ctx: Ctx, villainId: InstanceId, titleBefore: string | undefined): void {
+  const titleNow = titleShowing(ctx.state, villainId);
+  if (titleBefore !== undefined && titleNow !== undefined && sameTitle(titleBefore, titleNow)) return;
+  // The new stage drops out of each such grant's targets; a grant on other cards too keeps applying to them, as a
+  // grant does when one of several targets leaves play, and only a grant left with no target ends.
+  for (const effect of [...ctx.state.lastingEffects]) {
+    if (!lastsWhileInPlay(effect, villainId) || !("targets" in effect) || effect.targets === null) continue;
+    const targets = effect.targets.filter((id) => id !== villainId);
+    if (targets.length === 0) {
+      endLastingEffect(ctx, effect.id, "targetLeftPlay");
+      continue;
+    }
+    ctx.state = {
+      ...ctx.state,
+      lastingEffects: ctx.state.lastingEffects.map((other) =>
+        other.id === effect.id ? { ...effect, targets } : other,
+      ),
+    };
+  }
 }
 
 /** Removes every lasting effect whose duration ends at this boundary (delayed effects are fired by the caller). */

@@ -26,7 +26,13 @@ import { specsForShortcuts } from "../../ui/glyph-hints.js";
 import { glyphsFitLayout } from "../../view/glyph-placement.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { focusKey } from "./selection.js";
-import { iconFontReady, resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
+import {
+  iconFontReady,
+  resourceFill,
+  resourceGlyph,
+  resourceGlyphSpec,
+  resourceInk,
+} from "../../view/resource-glyphs.js";
 import { addTapTarget } from "./tap-target.js";
 
 /** Draws both piles. */
@@ -132,13 +138,28 @@ function drawDeckTop(
   };
   if (icons.length > 0) {
     bottom -= band;
-    strip(
-      icons.join(" "),
-      surface.ink.hex,
-      surface.paper.hex,
-      bottom,
-      iconsUsable ? resourceGlyphSpec(typeRole.label, true) : typeRole.label,
-    );
+    // One chip per resource in its printed color (the glyph or the word still names the type).
+    const chipW = (box.width - 6) / icons.length;
+    icons.forEach((text, index) => {
+      const type = card.resourceIcons[index]!;
+      const x = box.x + 3 + index * chipW;
+      const chipG = scene.add.graphics();
+      chipG.fillStyle(resourceFill(type), 0.95).fillRect(x, bottom, chipW, band);
+      chipG.lineStyle(1, surface.ink.hex, 1).strokeRect(x + 0.5, bottom + 0.5, chipW - 1, band - 1);
+      fitText(
+        label(
+          scene,
+          x + chipW / 2,
+          bottom + band / 2,
+          iconsUsable ? text : text.toUpperCase(),
+          iconsUsable ? resourceGlyphSpec(typeRole.label, true) : typeRole.label,
+          resourceInk(type),
+          1,
+        ).setOrigin(0.5),
+        chipW - 2,
+        typeRole.label.size,
+      );
+    });
   }
   // What the engine charges from the top, in numbers: "1→0" in the heal green, or the reason in two words.
   if (shown.playable) {

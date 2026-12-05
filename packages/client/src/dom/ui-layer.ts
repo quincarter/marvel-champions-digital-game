@@ -12,7 +12,7 @@
  * Nothing here draws a screen: a scene mounts its panel with `DomRegion` (`dom/dom-region.ts`).
  */
 import type Phaser from "phaser";
-import { accent, font, signal, status, surface, type Token } from "../tokens.js";
+import { accent, font, resourceHue, signal, status, surface, type Token } from "../tokens.js";
 import { colorScheme, onColorSchemeChange, schemeColor, type ColorChannel } from "../view/color-scheme.js";
 import { aspectStampOf } from "../view/aspect-stamp.js";
 import { desktopTypeSize } from "../view/desktop-type.js";
@@ -35,6 +35,10 @@ const COLORS: Readonly<Record<string, Token>> = {
   stunned: status.stunned,
   confused: status.confused,
   tough: status.tough,
+  "resource-mental": resourceHue.mental,
+  "resource-physical": resourceHue.physical,
+  "resource-energy": resourceHue.energy,
+  "resource-wild": resourceHue.wild,
 };
 
 const ASPECTS = ["aggression", "justice", "protection", "leadership", "pool", "basic"] as const;

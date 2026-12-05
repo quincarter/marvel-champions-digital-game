@@ -5,6 +5,14 @@ import { fileURLToPath } from "node:url";
 import {
   PLAYABLE_DEPS,
   customScenarioProblems,
+  encounterSetAside,
+  firstPlayer,
+  grantOwnedCards,
+  query,
+  self,
+  tuckCards,
+  tuckedUnder,
+  whenRevealed,
   packScenarioOffer,
   playableScenario,
   setupVariantsFor,
@@ -13,6 +21,7 @@ import { firstLegal, playToOutcome, settle } from "@mc/cards/testing";
 import { CORE_SCENARIOS, PLAYABLE_CARDS, type CardId, type PackManifest, type Scenario } from "@mc/content";
 import { createGame, replay, type GameState } from "@mc/engine";
 import { buildPack } from "./build.js";
+import { SUPPORTED_DSL_FEATURES, dslFeatures } from "./features.js";
 import { gameDepsWithPacks, packModularSetChoices, packScenarioRecords, scenarioWithPacks } from "./game.js";
 import { smokeTestPack } from "./smoke.js";
 import { readPackInput, validatePack, type PackInput } from "./validate.js";
@@ -883,5 +892,311 @@ describe("validatePack: base ids, base sets and required packs", () => {
     const input = changed((c) => (c.scenarios[0].recommendedModularSetIds = ["other-pack-set"]));
     expect(text(input)).toMatch(/"other-pack-set" is in neither the pack nor the base game/);
     expect(text(input, { requiredPackContent: { cards: [other], encounterSets: [set] } })).toBe("");
+  });
+});
+
+describe("a pack set marked scenarioBound (#1220)", () => {
+  const seat = { players: [{ starterDeckId: PRECON }], seed: 1 } as const;
+  // The pack's Gears set becomes its scenario's own second set instead of its recommended modular.
+  const bound = (): PackInput => {
+    const copy = {
+      encounterSets: structuredClone(pack.encounterSets ?? []).map((set) =>
+        set.id === GEARS ? { ...set, scenarioBound: true } : set,
+      ),
+      scenarios: (structuredClone(pack.scenarios ?? []) as any[]).map((s) => ({
+        ...s,
+        encounterSetIds: [...s.encounterSetIds, GEARS],
+        recommendedModularSetIds: [],
+        modularSetCount: 0,
+      })),
+    };
+    return declaring({ ...pack, ...copy }, "set:scenarioBound");
+  };
+  const rhino = CORE_SCENARIOS.find((s) => s.id === "rhino")!;
+
+  it("is not a modular choice at Rhino, and its own scenario still deals it", () => {
+    const input = bound();
+    expect(packModularSetChoices(rhino, [input]).map((set) => String(set.id))).not.toContain(GEARS);
+    expect(() => scenarioWithPacks("rhino", { ...seat, modularSetIds: [GEARS] }, [input])).toThrow(
+      /encounterSetIds instead/,
+    );
+    const deck = scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [] }, [input]).encounterDeck!.map(String);
+    expect(deck).toContain(`${PACK}08`);
+  });
+
+  it("without the field, the pack modular is still offered at Rhino", () => {
+    expect(packModularSetChoices(rhino, [pack]).map((set) => String(set.id))).toContain(GEARS);
+  });
+
+  it("is reported when no scenario of the pack lists it", () => {
+    const unlisted = declaring(
+      {
+        ...pack,
+        encounterSets: (pack.encounterSets ?? []).map((set) =>
+          set.id === GEARS ? { ...set, scenarioBound: true } : set,
+        ),
+      },
+      "set:scenarioBound",
+    );
+    const messages = validatePack(unlisted).map((issue) => issue.message);
+    expect(messages).toContain(
+      "is scenarioBound but no scenario of this pack or its required packs lists it in encounterSetIds",
+    );
+    expect(validatePack(bound()).map((issue) => issue.message)).not.toContain(messages.at(-1));
+  });
+
+  it("validates, and records its feature key", () => {
+    const messages = validatePack(bound())
+      .filter((issue) => !/sha256|size is|listed in pack.json|not listed|totalBytes/.test(issue.message))
+      .map((issue) => `${issue.path}: ${issue.message}`);
+    expect(messages).toEqual([]);
+    const sets = [{ id: "x", scenarioBound: true }];
+    expect(dslFeatures({}, [], { encounterSets: sets })).toEqual(["set:scenarioBound"]);
+    expect(dslFeatures({}, [], { encounterSets: [{ id: "x" }] })).toEqual([]);
+    expect(SUPPORTED_DSL_FEATURES).toContain("set:scenarioBound");
+  });
+});
+
+describe("a set or scenario sets aside a required pack's card (#1238)", () => {
+  const seat = { players: [{ starterDeckId: PRECON }], seed: 1 } as const;
+  const FRANKLIN = "x.other-pack.40";
+  // A player card (no encounter set) of another pack, as the Franklin Richards ally is.
+  const plainAlly = PLAYABLE_CARDS.find((card) => card.type === "ally" && card.aspect === "basic")!;
+  const ally = { ...(structuredClone(plainAlly) as object), id: FRANKLIN } as unknown as PackInput["cards"][number];
+  const other = { cards: [ally], abilities: {} } as unknown as PackInput;
+  const withSetAside = (): PackInput => {
+    const copy = {
+      encounterSets: structuredClone(pack.encounterSets ?? []).map((set) =>
+        set.id === GEARS ? { ...set, setAsideCardIds: [FRANKLIN] } : set,
+      ),
+    };
+    return declaring({ ...pack, ...copy }, "set:setAsideCardIds");
+  };
+  const asideOf = (modularSetIds: string[], packs: PackInput[]) =>
+    scenarioWithPacks(SCENARIO, { ...seat, modularSetIds }, packs).setAside?.map(String);
+
+  it("is set aside when the set is chosen as a modular, and not when it is not", () => {
+    const input = withSetAside();
+    expect(asideOf([GEARS], [input, other])).toEqual([FRANKLIN]);
+    expect(asideOf(["masters_of_evil"], [input, other])).toBeUndefined();
+  });
+
+  it("is set aside when the set is the scenario's own, and the game holds it set aside", () => {
+    const input = withSetAside();
+    const own = {
+      ...input,
+      scenarios: (structuredClone(input.scenarios ?? []) as any[]).map((s) => ({
+        ...s,
+        encounterSetIds: [...s.encounterSetIds, GEARS],
+        recommendedModularSetIds: [],
+        modularSetCount: 0,
+      })),
+    } as unknown as PackInput;
+    const config = scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [] }, [own, other]);
+    expect(config.setAside?.map(String)).toEqual([FRANKLIN]);
+    const created = createGame(config, gameDepsWithPacks(PLAYABLE_DEPS, [own, other]));
+    expect(created.ok ? "" : JSON.stringify(created)).toBe("");
+    if (created.ok) {
+      const aside = created.state.encounterSetAside.map((id) => created.state.instances[id]?.cardId);
+      expect(aside.map(String)).toContain(FRANKLIN);
+    }
+  });
+
+  it("validates with the required pack, and names an unknown or wrong-kind card", () => {
+    const required = { requiredPackContent: { cards: [ally], encounterSets: [] } };
+    const text = (input: PackInput, options = {}): string =>
+      validatePack(input, options)
+        .filter((issue) => !/sha256|size is|listed in pack.json|not listed|totalBytes/.test(issue.message))
+        .map((issue) => `${issue.path}: ${issue.message}`)
+        .join("\n");
+    expect(text(withSetAside(), required)).toBe("");
+    expect(text(withSetAside())).toMatch(/is a card of neither this pack nor the packs it requires/);
+    const retarget = (id: string): PackInput => {
+      const input = withSetAside();
+      return {
+        ...input,
+        encounterSets: input.encounterSets!.map((set) => (set.id === GEARS ? { ...set, setAsideCardIds: [id] } : set)),
+      } as PackInput;
+    };
+    expect(text(retarget(`${PACK}01`), required)).toMatch(/is a villain, which a scenario places/);
+    expect(text(retarget(`${PACK}07`), required)).toMatch(/belongs to another encounter set/);
+  });
+
+  it("lets a scenario's own setAsideCardIds name a required pack's card, and refuses a base-game one", () => {
+    const record = pack.scenarios![0] as never as Record<string, unknown>;
+    const content = { cards: [...pack.cards, ally], encounterSets: pack.encounterSets!, scenarios: [] };
+    const withAside = (ids: string[]) => ({ ...record, setAsideCardIds: ids }) as never;
+    expect(customScenarioProblems(withAside([FRANKLIN]), content)).toEqual([]);
+    const baseAlly = PLAYABLE_CARDS.find((card) => card.type === "ally" && !("encounterSetIds" in card))!;
+    expect(customScenarioProblems(withAside([baseAlly.id as string]), content).join(" ")).toMatch(/not one of a pack/);
+    const changed = { ...pack, scenarios: [{ ...record, setAsideCardIds: [FRANKLIN] }] } as unknown as PackInput;
+    expect(scenarioWithPacks(SCENARIO, seat, [changed, other]).setAside?.map(String)).toEqual([FRANKLIN]);
+  });
+
+  it("records its feature key", () => {
+    expect(dslFeatures({}, [], { encounterSets: [{ id: "x", setAsideCardIds: ["a"] }] })).toEqual([
+      "set:setAsideCardIds",
+    ]);
+    expect(SUPPORTED_DSL_FEATURES).toContain("set:setAsideCardIds");
+  });
+});
+
+describe("a set's set-aside cards: where and how often (#1238 review)", () => {
+  const seat = { players: [{ starterDeckId: PRECON }], seed: 1 } as const;
+  const FRANKLIN = "x.other-pack.40";
+  const GEAR_CARD = `${PACK}08`; // the Gears set's side scheme, one copy
+  const plainAlly = PLAYABLE_CARDS.find((card) => card.type === "ally" && card.aspect === "basic")!;
+  const ally = { ...(structuredClone(plainAlly) as object), id: FRANKLIN } as unknown as PackInput["cards"][number];
+  const other = { cards: [ally], abilities: {} } as unknown as PackInput;
+  const edited = (change: (copy: { encounterSets: any[]; scenarios: any[] }) => void): PackInput => {
+    const copy = {
+      encounterSets: structuredClone(pack.encounterSets ?? []) as any[],
+      scenarios: structuredClone(pack.scenarios ?? []) as any[],
+    };
+    change(copy);
+    return declaring({ ...pack, ...copy }, "set:setAsideCardIds");
+  };
+  const gears = (copy: { encounterSets: any[] }) => copy.encounterSets.find((set) => set.id === GEARS);
+  const count = (list: readonly unknown[] | undefined, id: string) =>
+    (list ?? []).filter((x) => String(x) === id).length;
+
+  it("a Standard set that lists a card sets it aside", () => {
+    const input = edited((c) => {
+      Object.assign(gears(c), { classification: "standard", setAsideCardIds: [GEAR_CARD] });
+      Object.assign(c.scenarios[0], {
+        standardEncounterSetIds: [GEARS],
+        recommendedModularSetIds: [],
+        modularSetCount: 0,
+      });
+    });
+    const config = scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [] }, [input]);
+    expect(count(config.setAside, GEAR_CARD)).toBe(1);
+    expect(count(config.encounterDeck, GEAR_CARD)).toBe(0);
+  });
+
+  it("an extra modular set that lists its own card sets it aside and never shuffles it in too", () => {
+    const input = edited((c) => {
+      Object.assign(gears(c), { extraModular: true, setAsideCardIds: [GEAR_CARD] });
+      Object.assign(c.scenarios[0], { recommendedModularSetIds: [], modularSetCount: 0 });
+    });
+    const config = scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [], extraModularSetIds: [GEARS] }, [input]);
+    expect(count(config.setAside, GEAR_CARD)).toBe(1);
+    expect(count(config.encounterDeck, GEAR_CARD)).toBe(0);
+    expect(config.encounterDeck?.length).toBeGreaterThan(0);
+  });
+
+  it("a set set aside until called sets its own cards aside, out of the set it shuffles in", () => {
+    const input = edited((c) => {
+      gears(c).setAsideCardIds = [GEAR_CARD];
+      Object.assign(c.scenarios[0], { recommendedModularSetIds: [], modularSetCount: 0, setAsideModularSetCount: 1 });
+    });
+    const config = scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [], setAsideModularSetIds: [GEARS] }, [input]);
+    expect(config.setAsideModularSets?.map((set) => set.encounterSetId)).toEqual([GEARS]);
+    // The listed card is set aside on its own, and calling the set in later shuffles in everything but it.
+    expect(count(config.setAside, GEAR_CARD)).toBe(1);
+    expect(count(config.setAsideModularSets?.[0]?.cardIds, GEAR_CARD)).toBe(0);
+  });
+
+  it("a card the scenario and its set both list is set aside once", () => {
+    const input = edited((c) => {
+      gears(c).setAsideCardIds = [FRANKLIN];
+      c.scenarios[0].setAsideCardIds = [FRANKLIN];
+    });
+    const config = scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [GEARS] }, [input, other]);
+    expect(count(config.setAside, FRANKLIN)).toBe(1);
+  });
+
+  it("a set may list only a card with no encounter set or one of its own", () => {
+    const input = edited((c) => (gears(c).setAsideCardIds = [`${PACK}07`]));
+    const messages = validatePack(input).map((issue) => issue.message);
+    expect(messages.join("\n")).toMatch(/belongs to another encounter set/);
+    expect(() => scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [GEARS] }, [input])).toThrow(
+      /belongs to another encounter set/,
+    );
+  });
+
+  it("a set bound to a main scheme sets its own cards aside, and shuffling the set in leaves them out", () => {
+    const scheme = `${PACK}02a`;
+    const input = declaring(
+      edited((c) => {
+        gears(c).setAsideCardIds = [GEAR_CARD];
+        c.scenarios[0].mainSchemeModularSets = [{ mainSchemeCardId: scheme, always: [GEARS] }];
+        Object.assign(c.scenarios[0], { recommendedModularSetIds: [], modularSetCount: 0 });
+      }),
+      "set:setAsideCardIds",
+      "scenario:mainSchemeModularSets",
+    );
+    expect(validatePack(input)).toEqual([]);
+    const config = scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [] }, [input]);
+    expect(count(config.setAside, GEAR_CARD)).toBe(1);
+    const boundSet = config.setAsideModularSets?.find((set) => set.encounterSetId === GEARS);
+    expect(boundSet?.boundTo).toBe(scheme);
+    expect(boundSet?.cardIds.length).toBeGreaterThan(0);
+    expect(count(boundSet?.cardIds, GEAR_CARD)).toBe(0);
+    expect(count(config.encounterDeck, GEAR_CARD)).toBe(0);
+    expect(createGame(config, gameDepsWithPacks(PLAYABLE_DEPS, [input])).ok).toBe(true);
+  });
+
+  it("a pack set picked or added by a house rule at a base scenario sets its own cards aside", () => {
+    const input = edited((c) => (gears(c).setAsideCardIds = [GEAR_CARD]));
+    const picked = scenarioWithPacks("rhino", { ...seat, modularSetIds: [GEARS] }, [input]);
+    expect(count(picked.setAside, GEAR_CARD)).toBe(1);
+    expect(count(picked.encounterDeck, GEAR_CARD)).toBe(0);
+    expect(picked.encounterDeck?.some((id) => String(id).startsWith(PACK))).toBe(true);
+    expect(createGame(picked, gameDepsWithPacks(PLAYABLE_DEPS, [input])).ok).toBe(true);
+    const house = scenarioWithPacks("rhino", { ...seat, houseModularSetIds: [GEARS] }, [input]);
+    expect(count(house.setAside, GEAR_CARD)).toBe(1);
+    expect(count(house.encounterDeck, GEAR_CARD)).toBe(0);
+  });
+
+  it("a set or scenario sets aside a double-sided card by its front, never its back", () => {
+    // Two records of one card in the Gears set: 30a is dealt, 30b is its other face.
+    const gearCard = pack.cards.find((card) => String(card.id) === GEAR_CARD)!;
+    const face = (id: string, otherFaceId: string) =>
+      ({ ...structuredClone(gearCard), id, otherFaceId }) as unknown as PackInput["cards"][number];
+    const withFaces = (change: (copy: { encounterSets: any[]; scenarios: any[] }) => void): PackInput => {
+      const input = edited(change);
+      return { ...input, cards: [...input.cards, face(`${PACK}30a`, `${PACK}30b`), face(`${PACK}30b`, `${PACK}30a`)] };
+    };
+    const text = (input: PackInput) => validatePack(input).map((issue) => `${issue.path}: ${issue.message}`);
+    const backAside = /setAsideCardIds "x\.sample-scenario\.30b" is the back face of "x\.sample-scenario\.30a"/;
+    expect(text(withFaces((c) => (gears(c).setAsideCardIds = [`${PACK}30b`]))).join("\n")).toMatch(backAside);
+    expect(text(withFaces((c) => (c.scenarios[0].setAsideCardIds = [`${PACK}30b`]))).join("\n")).toMatch(backAside);
+    expect(text(withFaces((c) => (gears(c).setAsideCardIds = [`${PACK}30a`]))).join("\n")).not.toMatch(/back face/);
+    // A back listing no set is a back too; faces in two different sets are two dealt cards.
+    const retyped = (sets: string[]) => (input: PackInput) => ({
+      ...input,
+      cards: input.cards.map((card) => (String(card.id) === `${PACK}30b` ? { ...card, encounterSetIds: sets } : card)),
+    });
+    const bare = retyped([])(withFaces((c) => (c.scenarios[0].setAsideCardIds = [`${PACK}30b`])) as PackInput);
+    expect(text(bare as PackInput).join("\n")).toMatch(backAside);
+    const apart = retyped([SCENARIO])(withFaces((c) => (c.scenarios[0].setAsideCardIds = [`${PACK}30b`])) as PackInput);
+    expect(text(apart as PackInput).join("\n")).not.toMatch(/back face/);
+  });
+
+  it("the set-aside ally is tucked under a scheme and then given to a player's hand, owned by them", () => {
+    const input = edited((c) => (gears(c).setAsideCardIds = [FRANKLIN]));
+    // Rescue Franklin!'s shape: When Revealed tucks the set-aside ally, and the ally is then handed to the first player.
+    const abilities = {
+      ...input.abilities,
+      [`${PACK}08.when-revealed`]: whenRevealed(
+        tuckCards(encounterSetAside(query("ally", { name: String((plainAlly as { name: string }).name) })), self),
+        grantOwnedCards(tuckedUnder(self), "hand", firstPlayer),
+      ),
+    };
+    const game = { ...input, abilities } as unknown as PackInput;
+    const config = scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [GEARS] }, [game, other]);
+    const deps = gameDepsWithPacks(PLAYABLE_DEPS, [game, other]);
+    const created = createGame({ ...config, encounterDeck: [GEAR_CARD as CardId] }, deps);
+    if (!created.ok) throw new Error(created.error.message);
+    const franklin = (state: GameState) =>
+      Object.values(state.instances).find((instance) => String(instance.cardId) === FRANKLIN)!;
+    expect(franklin(created.state).ownerId).toBeNull();
+    const result = playToOutcome(created.state, deps, { maxCommands: 60 });
+    const after = result.session.state;
+    const held = franklin(after);
+    // Owned by the first player and out of the set-aside area; the driver may already have played it from the hand.
+    expect(String(held.ownerId)).toBe(String(after.players[0]!.playerId));
+    expect(after.encounterSetAside).not.toContain(held.instanceId);
   });
 });

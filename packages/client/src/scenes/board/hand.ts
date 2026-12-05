@@ -45,7 +45,14 @@ import { drawHandTagLayer, fitHandTag } from "./hand-tags.js";
 import { drawPaymentBar } from "./payment-bar.js";
 import { drawMyPiles } from "./piles.js";
 import { focusKey } from "./selection.js";
-import { RESOURCE_LETTER, iconFontReady, resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
+import {
+  RESOURCE_LETTER,
+  iconFontReady,
+  resourceFill,
+  resourceGlyph,
+  resourceGlyphSpec,
+  resourceInk,
+} from "../../view/resource-glyphs.js";
 import { setMask } from "../../ui/rex.js";
 import { bindDragSurface } from "../../ui/hold-target.js";
 import { addTapTarget } from "./tap-target.js";
@@ -849,13 +856,14 @@ function drawHandCardFallback(scene: Phaser.Scene, slot: Rect, card: HandCardVie
     const box: Rect = { x: slot.x + 3 + iconIndex * 15, y: slot.y + slot.height - 15, width: 12, height: 12 };
     if (box.x + box.width > slot.x + slot.width - 2) return;
     const pip = scene.add.graphics();
-    pip.fillStyle(signal.cost.hex, alpha).fillRect(box.x, box.y, box.width, box.height);
+    pip.fillStyle(resourceFill(icon), alpha).fillRect(box.x, box.y, box.width, box.height);
+    pip.lineStyle(1, surface.ink.hex, alpha).strokeRect(box.x + 0.5, box.y + 0.5, box.width - 1, box.height - 1);
     scene.add
       .text(
         box.x + box.width / 2,
         box.y + box.height / 2,
         resourceGlyph(icon, useIcons),
-        textStyle(resourceGlyphSpec(typeRole.label, useIcons), surface.paper.hex, alpha),
+        textStyle(resourceGlyphSpec(typeRole.label, useIcons), resourceInk(icon), alpha),
       )
       .setFontSize(useIcons ? box.height : typeRole.label.size)
       .setOrigin(0.5);

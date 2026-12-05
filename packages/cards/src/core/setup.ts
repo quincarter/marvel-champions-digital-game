@@ -143,6 +143,8 @@ export function starterDeckSetup(starterDeckId: string): PlayerSetup {
  * Every encounter card in these sets (`quantityInSet` copies each). The villain and main scheme cards aren't dealt,
  * nor is a card that is only the other face of one (`otherFaceId`; Venom Goblin's Manhattan environments,
  * docs/phase7-wave5.md §1.1), which enters play by that card flipping.
+ * A two-record card of any other type (an environment that flips to an attachment) deals only its front face even when
+ * both records list the set; the front is the record whose id sorts first ("50a" before "50b").
  */
 export function encounterCardsOf(setIds: readonly string[], pool: readonly AnyCard[] = CORE_CARDS): CardId[] {
   const deck: CardId[] = [];
@@ -151,12 +153,22 @@ export function encounterCardsOf(setIds: readonly string[], pool: readonly AnyCa
     card.otherFaceId !== undefined &&
     pool.some((other) => other.id === card.otherFaceId && setupTypes.includes(other.type));
   for (const setId of setIds) {
-    const members = pool.filter(
+    const listed = pool.filter(
       (card) =>
         "encounterSetIds" in card &&
         (card.encounterSetIds as readonly string[]).includes(setId) &&
         !setupTypes.includes(card.type) &&
         !faceOfSetupCard(card),
+    );
+    // A two-record card (an environment flipping to an attachment, Vibranium Stores 50a / Vibranium-Infused Armor
+    // 50b) is one card in the deck, its front. The back is the record whose `otherFaceId` names a record of the same
+    // set listed here and whose id sorts after it (the "a"/"b" code suffix, as wave 6-9's `withoutBackFaces` reads it).
+    const listedIds = new Set<string>(listed.map((card) => card.id));
+    const members = listed.filter(
+      (card) =>
+        card.otherFaceId === undefined ||
+        !listedIds.has(card.otherFaceId) ||
+        String(card.id) < String(card.otherFaceId),
     );
     if (members.length === 0) throw new Error(`encounter set ${setId} has no cards in the card pool`);
     for (const card of members) for (let copy = 0; copy < card.quantityInSet; copy++) deck.push(card.id);

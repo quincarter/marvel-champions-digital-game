@@ -56,6 +56,7 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
   // A page-based box (`finale.page` set — GMW) reads its finale as one full-bleed comic spread instead of the plain villain/hero grid; a box
   // with no `pages` or no `finale.page` (MC10) keeps that grid untouched.
   const pageCrop = finaleSpreadCropFor(fullStory);
+  const credit = fullStory?.pages?.find((page) => page.file === pageCrop?.file)?.credit;
   const pageSrc = pageCrop
     ? (sourcePicture(input.leases, campaignPagePicture(campaignId, pageCrop.file))?.src ?? "")
     : "";
@@ -64,7 +65,14 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
   let grid: FinalePageModel["grid"] = null;
   if (pageCrop) {
     if (story?.comicBeats) {
-      spread = { kind: "lettered", src: pageSrc, crop: pageCrop, hint: t("finale.tap"), label: t("finale.pageName") };
+      spread = {
+        kind: "lettered",
+        src: pageSrc,
+        crop: pageCrop,
+        hint: t("finale.tap"),
+        label: t("finale.pageName"),
+        ...(credit ? { credit } : {}),
+      };
     } else {
       const seat = record.seats[0];
       const rosterIds = record.seats.map((s) => s.identityCardId as string);
@@ -84,6 +92,7 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
         src: pageSrc,
         crop: pageCrop,
         bubble: seat && line ? { key: "lead", picture: null, line, speaker, focusY: 0.2 } : null,
+        ...(credit ? { credit } : {}),
       };
     }
   } else {

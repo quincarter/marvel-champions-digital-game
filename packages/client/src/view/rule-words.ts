@@ -35,6 +35,8 @@ export function lastingDurationWords(duration: LastingDuration): string {
       return "until that card is played";
     case "endOfPlayerTurn":
       return "until their next turn ends";
+    case "whileInPlay":
+      return "while it stays in play";
     case "nextBasicPower": {
       const powers = duration.powers.includes("attack") && duration.powers.includes("thwart");
       return powers ? "for the next basic attack or thwart" : `for the next basic ${duration.powers[0] ?? "power"}`;
@@ -52,6 +54,7 @@ const RULE_KIND_WORDS: Readonly<Record<string, string>> = {
   cannotEnterPlay: "can't enter play",
   playDestination: "can be played to another area",
   formChangeCost: "changing form costs extra",
+  statCannotExceed: "a stat can't go above a cap",
 };
 
 /** A rule kind in a few words, or null for a kind with no wording yet. */
@@ -81,6 +84,8 @@ export function ruleWords(rule: RuleSpec): string | null {
       return rule.to === undefined
         ? "Changing form costs extra"
         : `Changing to ${rule.to === "hero" ? "hero" : "alter-ego"} form costs extra`;
+    case "statCannotExceed":
+      return `${rule.stat === "hp" ? "Hit points" : rule.stat.toUpperCase()} can't exceed ${rule.max}`;
     default:
       return null;
   }

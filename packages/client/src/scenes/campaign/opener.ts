@@ -53,6 +53,7 @@ import { onTap } from "../../ui/tap.js";
 import { McButton, dashedRect, fitText, label, paintDotGrid } from "../../ui/widgets.js";
 import { issueTitleIn } from "../../campaign/campaign-text.js";
 import { t } from "../../i18n/translate.js";
+import { onArtChange } from "../../language-change.js";
 import { destroyChildren } from "../../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
 import type { Rect } from "../../view/layout.js";
@@ -170,6 +171,9 @@ export class CampaignOpenerScene extends Phaser.Scene {
     this.#spotPan = new SpotlightAutoPan(this, () => this.#draw());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#spotPan?.destroy());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#cinematic.destroy());
+    // A pack campaign's comic page arrives from the pack store after the first ask (#1227): redraw when it lands.
+    const offArt = onArtChange(() => this.#redrawArt());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, offArt);
     void this.#load();
     fadeScreenIn(this);
   }
@@ -606,7 +610,12 @@ export class CampaignOpenerScene extends Phaser.Scene {
 ${view.step.credit}`
             : ""
         }`,
-        textStyle(typeRole.label, surface.paper.hex, ink.secondary),
+        // A long credit ("Fantastic Four (Marvel, 1961) #1 · Stan Lee, Jack Kirby") wraps under the counter, not off the
+        // edge and not under Skip and its key hint: the lines stop short of the Skip column, as the title does.
+        {
+          ...textStyle(typeRole.label, surface.paper.hex, ink.secondary),
+          wordWrap: { width: Math.max(1, skipRect.x - headerPad - 12), useAdvancedWrap: true },
+        },
       )
       .setOrigin(0, 0)
       .setLetterSpacing(1);
