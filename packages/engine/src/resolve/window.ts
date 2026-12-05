@@ -83,7 +83,12 @@ import {
 } from "./triggers.js";
 import { damageConstantsBeforeWouldTake, toughEndsDamageWindow } from "./event.js";
 import { holdResponsesForReveal } from "./reveal-hold.js";
-import { windowDefeatReplacement } from "./damage-defeat-replacement.js";
+import {
+  carriesDefeatReplacement,
+  DEFEAT_REPLACEMENT_ABILITY_ID,
+  defeatReplacementDefinitionOf,
+  defeatReplacementStillOffered,
+} from "./damage-defeat-replacement.js";
 import { holdResponsesForSentence } from "./sentence-hold.js";
 import { firstPlayerOfCard } from "../team-phases.js";
 import { keywordCostFault } from "../keyword-resources.js";
@@ -361,7 +366,7 @@ function turnedFaceupCandidates(ctx: Ctx, frame: Frame<"window">, would: boolean
 const earlierTier = (trigger: AbilityTriggerSpec | undefined): boolean =>
   trigger?.kind === "interrupt" && (trigger.would === true || trigger.wouldBeDealt === true);
 const isWould = (deps: EngineDeps, candidate: TriggerCandidate): boolean =>
-  earlierTier(deps.abilities[candidate.abilityId]?.trigger);
+  earlierTier((defeatReplacementDefinitionOf(candidate.abilityId) ?? deps.abilities[candidate.abilityId])?.trigger);
 
 /** The event kinds some `would` interrupt in the registry answers, read once per registry. */
 const WOULD_KINDS = new WeakMap<EngineDeps, ReadonlySet<string>>();
@@ -394,8 +399,9 @@ const wouldKindHears = (ctx: Ctx, event: TriggerEvent): boolean => {
 };
 
 /** Whether a `would` interrupt answers this event now, so its window has the earlier tier to run. */
-export const hasWouldCandidates = (ctx: Ctx, event: TriggerEvent): boolean =>
-  wouldKindHears(ctx, event) &&
+const hasWouldCandidates = (ctx: Ctx, event: TriggerEvent): boolean =>
+  // A defeat carrying its damage's replacement (#1221) is answered by the engine's own "would" interrupt.
+  (wouldKindHears(ctx, event) || carriesDefeatReplacement(event)) &&
   [true, false].some((forced) =>
     candidatesFor(ctx.state, ctx.deps, event, "interrupt", forced).some((candidate) => isWould(ctx.deps, candidate)),
   );
@@ -586,6 +592,21 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // (`EventPattern.together`) still has the others to act on.
     if (lostWithDiscardedCard(ctx.state, ctx.deps, next, answered(ctx, frame, next).event))
       return setFrame(ctx, { ...picking, queue: rest });
+    // The engine's defeat replacement (#1221), ordered or picked after an interrupt that healed the character or held
+    // its defeat off: the character would no longer be defeated, so there is nothing to replace and it is not
+    // initiated (RRG 1.8 "Interrupt", p. 25: an interrupt resolves "before the triggering condition resolves").
+    if (
+      next.abilityId === DEFEAT_REPLACEMENT_ABILITY_ID &&
+      !defeatReplacementStillOffered(ctx.state, ctx.deps, answered(ctx, frame, next).event)
+    ) {
+      emit(ctx, {
+        type: "interruptConditionLapsed",
+        instanceId: next.instanceId,
+        abilityId: next.abilityId,
+        event: answered(ctx, frame, next).event,
+      });
+      return setFrame(ctx, { ...picking, queue: rest });
+    }
     // Another player defended this attack, or resolved a "(defense)" ability for it, since this one was picked or
     // ordered: it is not initiated and its cost is not paid (RRG 1.8 "Defend, Defense", pp. 14-15).
     if (candidateDefenseBar(ctx.state, ctx.deps, next) !== null) return setFrame(ctx, { ...picking, queue: rest });
@@ -656,8 +677,6 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
       });
       return;
     }
-    // "If you would be defeated this way, you may … instead" (#1221): offered once the optional "would" interrupts have.
-    if (would && windowDefeatReplacement(ctx, frame, "end", () => [])) return;
     if (would) {
       // RRG v1.8 "Damage" (p. 14): tough status cards (step 2) come between the "would deal / be dealt" interrupts
       // that were this tier and the "would take" ones still to gather (step 3).
@@ -698,14 +717,6 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
   // A basic attack, thwart or recovery past its "would" tier, still standing: "when … uses a basic power" (Villainous's
   // give, Stick 60029, Moondragon 63038) is announced now, and resolves before this window's other tiers
   // (`Frame<"event">.usingAfterWould`; RRG 1.8 "'Would'", p. 48, "Villainous", p. 47).
-  // A damage's own replacement of the defeat it causes (#1221): a forced one in the forced "would" tier.
-  if (
-    would &&
-    windowDefeatReplacement(ctx, frame, tierIndex === 0 ? "forcedTier" : "optionalTier", () =>
-      windowCandidates(ctx, frame, true, true),
-    )
-  )
-    return;
   if (
     !would &&
     tierIndex === 0 &&

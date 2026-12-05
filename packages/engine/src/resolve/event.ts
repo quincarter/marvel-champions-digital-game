@@ -182,7 +182,6 @@ import { applyEncounterCardBeingDealt, resolveSurge } from "./reveal.js";
 import { answeredByNoResponse, candidatesFor, eachTimeEffectsFor, hasCandidates, heard } from "./triggers.js";
 import { openHeldSentenceResponses, sentenceHoldsResponses, sentenceWindowConditions } from "./sentence-hold.js";
 import { noteUnoffered, pushWindow } from "./window.js";
-import { offerDefeatReplacementFirst } from "./damage-defeat-replacement.js";
 import { holdingReveal } from "./reveal-hold.js";
 import { markPreThenUnresolved } from "./then.js";
 import { mainSchemePlayAreaOf } from "../per-player-main-schemes.js";
@@ -281,9 +280,6 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         popFrame(ctx);
         return;
       }
-      // "If you would be defeated this way, … instead" (#1221): with no other "would be defeated" interrupt to share a
-      // window with, the defeat's replacement is offered here, before the window for its other interrupts.
-      if (offerDefeatReplacementFirst(ctx, frame)) return;
       // Cards leaving play from one step share one interrupt window (docs/phase7-wave5.md §4.1 Q32–Q33), and so do
       // characters defeated by one effect (§4.1 Q49).
       if (openLeavingInterrupts(ctx, frame) || openDefeatedTogetherInterrupts(ctx, frame)) return;

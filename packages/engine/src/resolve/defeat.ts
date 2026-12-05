@@ -703,8 +703,6 @@ export function checkDefeats(ctx: Ctx, hints?: DefeatHint | readonly DefeatHint[
     if (
       identityFalls ||
       together ||
-      // "If you would be defeated this way, … instead" (#1221) is offered in the defeat's interrupts.
-      hint?.ifWouldDefeat !== undefined ||
       heard(ctx.state, ctx.deps, defeat) ||
       (villainDefeatRemoves(ctx.state, instanceId) && attachmentsWaitForHost(ctx, instanceId))
     ) {
@@ -801,10 +799,7 @@ export function checkDefeats(ctx: Ctx, hints?: DefeatHint | readonly DefeatHint[
           }
         : {}),
     };
-    if (
-      !defeatPending(ctx.state, identityId) &&
-      (hint?.ifWouldDefeat !== undefined || heard(ctx.state, ctx.deps, defeat))
-    ) {
+    if (!defeatPending(ctx.state, identityId) && heard(ctx.state, ctx.deps, defeat)) {
       pushFrames(ctx, [eventFrame(ctx, defeat)]);
       continue;
     }

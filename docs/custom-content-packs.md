@@ -506,10 +506,11 @@ What this means in practice:
   other (Captain America's Helmet): taken, the defeat is replaced (RRG 1.8 "Replacement Effect", p. 37), **the
   character is left at 1 hit point** (an engine reading pending the owner's decision, as every official survival
   replacement does), then the `instead` effects resolve as the damage effect's own (its card, its "you"). Once one
-  replacement has replaced the defeat, no other can trigger. `optional` is the printed "may", offered to the defeated
-  character's controller after the optional "would be defeated" interrupts of other cards (passing on those, the player
-  can still take it); declined, the defeat goes ahead. Without `optional` it acts as a forced interrupt, and the first
-  player orders it among other forced ones (RRG 1.8 "Simultaneous Resolution", p. 39). Damage that does not defeat
+  replacement has replaced the defeat, no other can trigger. `optional` is the printed "may": an optional interrupt
+  offered to the defeated character's controller on the same prompt as the other optional "would be defeated"
+  interrupts; declined, the defeat goes ahead. Without `optional` it is a forced interrupt, and the first player orders
+  it among the other forced ones (RRG 1.8 "Simultaneous Resolution", p. 39). Allies and minions defeated together share
+  one window, and the replacement sits in it with the rest. Damage that does not defeat
   (prevented, reduced, a tough status card, a character that cannot be defeated) offers nothing. The target must be one
   character: `validateDefinition` refuses a target that can name several ("each …", each player's identity).
 - **A card a player discards from a host** (#1228): "Forced Response: After you discard an attachment from Doctor

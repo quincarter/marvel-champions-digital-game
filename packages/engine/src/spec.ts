@@ -2257,15 +2257,16 @@ export type StatusName = "stunned" | "confused" | "tough";
  * owner decision (no official source).
  *
  * The damage is dealt and placed as any other ("after … takes damage" answers it, `<bind>.made` / `.amount` report
- * it). If it brings the character to zero remaining hit points, the defeat carries the replacement into its "would be
- * defeated" interrupts, beside every other one (Captain America's Helmet …; `resolve/damage-defeat-replacement.ts`).
+ * it). If it brings the character to zero remaining hit points, the defeat carries the replacement, and the engine
+ * offers it as one of the defeat's "would be defeated" interrupt candidates, beside every other one (Captain America's
+ * Helmet …), in a shared window of characters defeated together too (`resolve/damage-defeat-replacement.ts`).
  * Taken, the defeat is replaced: the character's remaining hit points are set to 1, then `effects` resolve as the
  * damage effect's own (its card, its controller: "your hand" is that player's), and no further interrupt to the defeat
  * can trigger. One that replaced the defeat first leaves this one untaken. Damage that does not defeat offers nothing.
  *
- * `optional`: the printed "may", offered to the defeated character's controller as an optional "would" interrupt.
- * Without it the replacement acts as a forced one: it resolves before the optional ones, and the first player orders
- * it among other forced ones (RRG 1.8 "Simultaneous Resolution", p. 39).
+ * `optional`: the printed "may", offered to the defeated character's controller as an optional "would" interrupt, on
+ * the same prompt as the other optional ones. Without it the replacement is a forced one: it resolves before the
+ * optional ones, and the first player orders it among the other forced ones (RRG 1.8 "Simultaneous Resolution", p. 39).
  *
  * For damage dealt to one character: the DSL's validator refuses a target that can name several. Damage the effect
  * deals to several characters at once (a simultaneous damage group, ruling June 2, 2026 (2)) never carries it.
@@ -3187,6 +3188,12 @@ export type EffectSpec =
    * from it instead".
    */
   | { readonly kind: "replaceTriggeringEvent"; readonly with: readonly EffectSpec[] }
+  /**
+   * Engine-owned, never written by a card: the one effect of the engine's own "would be defeated" interrupt that offers
+   * a damage's defeat replacement (`DamageDefeatReplacement`, #1221; `resolve/damage-defeat-replacement.ts`). It replaces
+   * the defeat it answers, leaves the character at 1 hit point and resolves the replacement's effects.
+   */
+  | { readonly kind: "resolveDefeatReplacement" }
   /** Interrupt to an encounter card being revealed: cancel only its "When Revealed" effects (incite and surge included). */
   | { readonly kind: "cancelWhenRevealed" }
   /** Interrupt to an encounter card being revealed: "cancel the effects of that card and discard it" (Black Widow). */

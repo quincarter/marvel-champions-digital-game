@@ -84,6 +84,11 @@ import { lostWithDiscardedCard } from "./discarded-card.js";
 import { playedCardDoing } from "./from-play-of.js";
 import { interruptBarredByUnpreventable } from "./unpreventable.js";
 import { KEYWORD_ABILITIES } from "../keyword-abilities.js";
+import {
+  DEFEAT_REPLACEMENT_ABILITY_ID,
+  defeatReplacementCandidates,
+  defeatReplacementStillOffered,
+} from "./damage-defeat-replacement.js";
 import { attackKeywordsOf, hasKeyword } from "../keywords.js";
 import { enteredPlaySince } from "../entered-since.js";
 import { keywordCostSources } from "../keyword-resources.js";
@@ -1214,7 +1219,11 @@ function gatherCandidates(
       found.push(candidateOf({ instanceId: id, abilityId: ref.id, controllerId: acting, definition }, forced));
     }
   }
-  const keywords = keywordCandidates(state, deps, event, timing, forced);
+  const keywords = [
+    ...keywordCandidates(state, deps, event, timing, forced),
+    // The engine's own interrupt offering a damage's defeat replacement (#1221, `damage-defeat-replacement.ts`).
+    ...defeatReplacementCandidates(state, deps, event, timing, forced),
+  ];
   const inPlayCount = found.length;
   found.push(...spentCardCandidates(state, deps, event, timing, forced));
   found.push(...leftCardCandidates(state, deps, event, timing, forced));
@@ -1763,6 +1772,8 @@ export function stillOffered(
   candidate: TriggerCandidate,
   event: TriggerEvent,
 ): boolean {
+  // The engine's defeat replacement (#1221): offered while its defeat still stands.
+  if (candidate.abilityId === DEFEAT_REPLACEMENT_ABILITY_ID) return defeatReplacementStillOffered(state, deps, event);
   const definition = deps.abilities[candidate.abilityId];
   if (!definition) return false;
   // Another player defended the attack, or used a "(defense)" ability for it, while the forced tier resolved.

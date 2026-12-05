@@ -5,12 +5,14 @@
  *
  * Sources: RRG 1.8 "Damage" (p. 14: damage is placed at step 5, then "would be defeated" at step 6), "Defeat" (p. 15),
  * "Interrupt" (p. 25), "Replacement Effect" (p. 37), "Simultaneous Resolution" (p. 39), "'Would'" (p. 48). The
- * replacement is one of the defeat's "would be defeated" interrupts; taken, the identity is left at 1 hit point (engine
- * reading pending the owner's decision) and the replacement's effects resolve.
+ * replacement is one of the defeat's "would be defeated" interrupts (the engine's own candidate,
+ * `DEFEAT_REPLACEMENT_ABILITY_ID`): forced without the "may", optional with it, in the defeat's window beside every
+ * other one, a shared window of characters defeated together included. Taken, the character is left at 1 hit point
+ * (engine reading pending the owner's decision) and the replacement's effects resolve.
  *
  * Synthetic cards, one seat. The stub hero has 10 hit points; the villain's ATK and SCH are dashed, so it neither
- * attacks nor takes a boost card, only the treachery's damage lands in the villain phase, and the encounter deck's other
- * cards are blank.
+ * attacks nor takes a boost card, only the treachery's damage lands in the villain phase, and the encounter deck's
+ * other cards are blank.
  */
 
 import { flat } from "@mc/content";
@@ -21,7 +23,7 @@ import { replay, startSession, type GameSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId } from "./ids.js";
 import { mustInstance, mustPlayer } from "./query.js";
-import { DEFEAT_REPLACEMENT_LABELS } from "./resolve/damage-defeat-replacement.js";
+import { DEFEAT_REPLACEMENT_ABILITY_ID } from "./resolve/damage-defeat-replacement.js";
 import type { EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
@@ -34,6 +36,7 @@ const def = (definition: AbilityDefinition) => definition;
 const you = { kind: "controller" } as const;
 const yourIdentity = { kind: "identityOf", player: you } as const;
 const YOUR_IDENTITY = { categories: ["identity"], controller: "you" } as const;
+const AN_ALLY = { categories: ["ally"] } as const;
 const discardYourHand: EffectSpec = {
   kind: "discardFromHand",
   player: you,
@@ -72,7 +75,10 @@ const supportWith = (id: string, definition: AbilityDefinition) => {
 };
 const ruleSupport = (id: string, rule: RuleSpec) =>
   supportWith(id, { trigger: { kind: "constant", rules: [rule] }, effects: [] });
-/** Captain America's Helmet: "When [your hero] would be defeated, set his hit point dial to 1 instead. Then, discard this card." */
+/**
+ * Captain America's Helmet: "When [your hero] would be defeated, set his hit point dial to 1 instead. Then, discard
+ * this card."
+ */
 const HELMET = supportWith("helmet", {
   trigger: { kind: "interrupt", forced: false, would: true, on: { on: "characterDefeated", targetIs: YOUR_IDENTITY } },
   effects: [
@@ -119,15 +125,35 @@ const AT_LEAST_ONE = ruleSupport("at-least-one", {
   target: { categories: ["identity"] },
   atLeast: 1,
 });
-/** "Forced Interrupt: When you would be defeated, heal 5 damage from your identity." No "instead": not a replacement. */
-const HEAL_FIVE = supportWith("heal-five", {
-  trigger: { kind: "interrupt", forced: true, would: true, on: { on: "characterDefeated", targetIs: YOUR_IDENTITY } },
-  effects: [{ kind: "heal", target: yourIdentity, amount: { kind: "const", value: 5 } }],
-});
-/** "Forced Interrupt: When you would be defeated, draw 1 card." Neither a replacement nor a heal. */
-const DRAW_ON_DEFEAT = supportWith("draw-on-defeat", {
-  trigger: { kind: "interrupt", forced: true, would: true, on: { on: "characterDefeated", targetIs: YOUR_IDENTITY } },
-  effects: [{ kind: "draw", player: you, amount: { kind: "const", value: 1 } }],
+/** "Forced Interrupt: When you would be defeated, heal 5 damage from your identity." Not a replacement. */
+const healFive = (id: string, forced: boolean) =>
+  supportWith(id, {
+    trigger: { kind: "interrupt", forced, would: true, on: { on: "characterDefeated", targetIs: YOUR_IDENTITY } },
+    effects: [{ kind: "heal", target: yourIdentity, amount: { kind: "const", value: 5 } }],
+  });
+const HEAL_FIVE = healFive("heal-five", true);
+/** The same as an optional "Interrupt". */
+const HEAL_FIVE_MAY = healFive("heal-five-may", false);
+/** "Forced Interrupt: When [a character] would be defeated, draw 1 card." Neither a replacement nor a heal. */
+const drawOnDefeat = (id: string, targetIs: typeof YOUR_IDENTITY | typeof AN_ALLY) =>
+  supportWith(id, {
+    trigger: { kind: "interrupt", forced: true, would: true, on: { on: "characterDefeated", targetIs } },
+    effects: [{ kind: "draw", player: you, amount: { kind: "const", value: 1 } }],
+  });
+const DRAW_ON_DEFEAT = drawOnDefeat("draw-on-defeat", YOUR_IDENTITY);
+/** The same, on another card. */
+const DRAW_ON_DEFEAT_2 = drawOnDefeat("draw-on-defeat-2", YOUR_IDENTITY);
+/** "Forced Interrupt: When an ally would be defeated, draw 1 card." */
+const ALLY_DRAW = drawOnDefeat("ally-draw", AN_ALLY);
+/** The Helmet's shape for allies: "When an ally would be defeated, set its hit points to 1 instead." */
+const ALLY_SAVE = supportWith("ally-save", {
+  trigger: { kind: "interrupt", forced: false, would: true, on: { on: "characterDefeated", targetIs: AN_ALLY } },
+  effects: [
+    {
+      kind: "replaceTriggeringEvent",
+      with: [{ kind: "setRemainingHitPoints", target: { kind: "eventTarget" }, amount: { kind: "const", value: 1 } }],
+    },
+  ],
 });
 const SUPPORTS = [
   HELMET,
@@ -138,11 +164,17 @@ const SUPPORTS = [
   CANNOT_BE_DEFEATED,
   AT_LEAST_ONE,
   HEAL_FIVE,
+  HEAL_FIVE_MAY,
   DRAW_ON_DEFEAT,
+  DRAW_ON_DEFEAT_2,
+  ALLY_DRAW,
+  ALLY_SAVE,
 ];
 
 /** An ally with 3 hit points, and a treachery that deals 3 damage to an ally you choose, with the "may". */
 const PAL = stubAlly({ id: "pal", cost: 0, atk: 1, thw: 1, hp: 3 });
+/** Another ally, put in play already at zero hit points so the same sweep defeats it with the first (`atZero`). */
+const BUDDY = stubAlly({ id: "buddy", cost: 0, atk: 1, thw: 1, hp: 2 });
 const ALLY_HIT_REVEAL = stubAbility(
   "ally-hit.reveal",
   def({
@@ -170,7 +202,24 @@ const deps: EngineDeps = depsOf(
   ALLY_HIT_REVEAL,
   ...SUPPORTS.map((s) => s.ability),
 );
-const CARDS = [SUCKER, ALWAYS, PLAIN, ALLY_HIT, PAL, BLANK, QUIET, ...SUPPORTS.map((s) => s.card)];
+const CARDS = [SUCKER, ALWAYS, PLAIN, ALLY_HIT, PAL, BUDDY, BLANK, QUIET, ...SUPPORTS.map((s) => s.card)];
+
+/** Short names for the abilities a window offers, for the answers and the record of what was asked. */
+const NAMES = new Map<string, string>([
+  [DEFEAT_REPLACEMENT_ABILITY_ID, "ours"],
+  [HELMET.ability.ref.id, "helmet"],
+  [RESET.ability.ref.id, "reset"],
+  [HEAL_FIVE.ability.ref.id, "heal-five"],
+  [HEAL_FIVE_MAY.ability.ref.id, "heal-five-may"],
+  [DRAW_ON_DEFEAT.ability.ref.id, "draw"],
+  [DRAW_ON_DEFEAT_2.ability.ref.id, "draw2"],
+  [ALLY_DRAW.ability.ref.id, "ally-draw"],
+  [ALLY_SAVE.ability.ref.id, "ally-save"],
+]);
+const nameOf = (option: ChoiceOption): string =>
+  option.ref.kind === "ability" ? (NAMES.get(option.ref.abilityId) ?? option.ref.abilityId) : option.label;
+
+type Card = typeof PAL | typeof HELMET.card;
 
 interface Setup {
   readonly revealed: typeof SUCKER;
@@ -178,7 +227,9 @@ interface Setup {
   readonly damage: number;
   readonly tough?: boolean;
   readonly form?: "hero" | "alterEgo";
-  readonly supports?: readonly { readonly card: typeof PAL | typeof HELMET.card }[];
+  readonly supports?: readonly { readonly card: Card }[];
+  /** Allies put in play with damage equal to their hit points, after `supports`. */
+  readonly atZero?: readonly (typeof PAL)[];
 }
 
 function start(setup: Setup): { state: GameState; hero: InstanceId; supports: readonly InstanceId[] } {
@@ -186,7 +237,7 @@ function start(setup: Setup): { state: GameState; hero: InstanceId; supports: re
     cards: CARDS,
     deps,
     villain: QUIET,
-    deck: (setup.supports ?? []).map((s) => s.card.id),
+    deck: [...(setup.supports ?? []).map((s) => s.card.id), ...(setup.atZero ?? []).map((card) => card.id)],
     encounter: [...copiesOf(BLANK.id, 20), setup.revealed.id],
   });
   const hero = mustPlayer(base, P1).identity.instanceId;
@@ -205,29 +256,42 @@ function start(setup: Setup): { state: GameState; hero: InstanceId; supports: re
     state = put.state;
     supports.push(put.id);
   }
+  for (const ally of setup.atZero ?? []) {
+    const put = playerCardIntoPlay(state, ally.id);
+    state = {
+      ...put.state,
+      instances: { ...put.state.instances, [put.id]: { ...mustInstance(put.state, put.id), damage: ally.hp } },
+    };
+    supports.push(put.id);
+  }
   state = onTopOfEncounterDeck(state, setup.revealed.id);
   return { state, hero, supports };
 }
 
-/** How each choice is answered: by option label, or by taking the Helmet's interrupt; otherwise by default. */
+/**
+ * How each window prompt is answered: `take` names the optional interrupts to trigger (none by default, which passes);
+ * `order` names the forced ones in the order to resolve them (the order offered by default). Other choices by default.
+ */
 interface Answers {
-  readonly labels?: readonly string[];
-  readonly helmet?: boolean;
+  readonly take?: readonly string[];
+  readonly order?: readonly string[];
 }
 
 function picker(answers: Answers, asked: string[]) {
   return (state: GameState): readonly string[] => {
-    const options: readonly ChoiceOption[] = state.pendingChoice?.options ?? [];
-    const labelled = options.find((o) => (answers.labels ?? []).includes(o.label));
-    const ours = options.find((o) => (Object.values(DEFEAT_REPLACEMENT_LABELS) as string[]).includes(o.label));
-    if (ours) asked.push(...options.map((o) => o.label));
-    if (labelled) return [labelled.optionId];
-    const helmet = options.find((o) => o.ref.kind === "ability" && o.ref.abilityId === HELMET.ability.ref.id);
-    if (helmet) {
-      asked.push("helmet offered");
-      if (answers.helmet) return [helmet.optionId];
+    const choice = state.pendingChoice;
+    if (!choice) return [];
+    const kind = choice.prompt.kind;
+    if (kind !== "chooseTriggers" && kind !== "orderTriggers") return defaultPick(state);
+    asked.push(`${kind === "chooseTriggers" ? "choose" : "order"}:${choice.options.map(nameOf).join(",")}`);
+    if (kind === "chooseTriggers") {
+      const take = answers.take ?? [];
+      // In the order named: the window resolves picks in the order given.
+      return take.flatMap((name) => choice.options.filter((o) => nameOf(o) === name).map((o) => o.optionId));
     }
-    return defaultPick(state);
+    const order = answers.order ?? [];
+    const rank = (o: ChoiceOption) => (order.includes(nameOf(o)) ? order.indexOf(nameOf(o)) : order.length);
+    return [...choice.options].sort((a, b) => rank(a) - rank(b)).map((o) => o.optionId);
   };
 }
 
@@ -238,24 +302,30 @@ function villainPhase(setup: Setup, answers: Answers = {}) {
   const driven = driveSession(startSession(s.state), deps, [{ type: "endTurn", playerId: P1 }], picker(answers, asked));
   const session: GameSession = driven.session;
   const state = session.state;
+  const events = driven.events as readonly GameEvent[];
   return {
     session,
     state,
     asked,
-    events: driven.events as readonly GameEvent[],
+    events,
+    /** The short names of the window abilities that resolved, in order. */
+    resolved: events.flatMap((e) =>
+      e.type === "abilityResolved" && NAMES.has(e.abilityId) ? [NAMES.get(e.abilityId)!] : [],
+    ),
     hero: mustInstance(state, s.hero),
     supportsInPlay: s.supports.filter((id) => mustPlayer(state, P1).playArea.includes(id)),
     hand: mustPlayer(state, P1).hand.length,
     eliminated: mustPlayer(state, P1).eliminated,
   };
 }
-const REPLACE = { labels: [DEFEAT_REPLACEMENT_LABELS.replace] };
-const DECLINE = { labels: [DEFEAT_REPLACEMENT_LABELS.decline] };
+const REPLACE: Answers = { take: ["ours"] };
+const DECLINE: Answers = { take: [] };
 
 describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
   it("lethal damage is placed; the replacement chosen leaves the hero at 1 hit point, hand discarded, exhausted", () => {
     const run = villainPhase({ revealed: SUCKER, damage: 8 }, REPLACE);
-    expect(run.asked).toEqual([DEFEAT_REPLACEMENT_LABELS.replace, DEFEAT_REPLACEMENT_LABELS.decline]);
+    expect(run.asked).toEqual(["choose:ours"]);
+    expect(run.resolved).toEqual(["ours"]);
     expect(run.events).toContainEqual(expect.objectContaining({ type: "damageDealt", amount: 3 }));
     expect(run.eliminated).toBe(false);
     expect(run.state.outcome).toBeNull();
@@ -266,7 +336,7 @@ describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
 
   it("exactly lethal (3 damage, 3 hit points left) is offered too", () => {
     const run = villainPhase({ revealed: SUCKER, damage: 7 }, REPLACE);
-    expect(run.asked).toContain(DEFEAT_REPLACEMENT_LABELS.replace);
+    expect(run.asked).toEqual(["choose:ours"]);
     expect(run.hero.damage).toBe(9);
     expect(run.eliminated).toBe(false);
   });
@@ -280,14 +350,15 @@ describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
 
   it("declined: the hero is defeated", () => {
     const run = villainPhase({ revealed: SUCKER, damage: 8 }, DECLINE);
-    expect(run.asked).toContain(DEFEAT_REPLACEMENT_LABELS.decline);
+    expect(run.asked).toEqual(["choose:ours"]);
+    expect(run.resolved).toEqual([]);
     expect(run.eliminated).toBe(true);
     expect(run.state.outcome).not.toBeNull();
   });
 
   it("an alter-ego is offered it too", () => {
     const run = villainPhase({ revealed: SUCKER, damage: 8, form: "alterEgo" }, REPLACE);
-    expect(run.asked).toContain(DEFEAT_REPLACEMENT_LABELS.replace);
+    expect(run.asked).toEqual(["choose:ours"]);
     expect(run.hero.damage).toBe(9);
     expect(run.hero.exhausted).toBe(true);
     expect(run.eliminated).toBe(false);
@@ -323,9 +394,10 @@ describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
     }
   });
 
-  it("with Captain America's Helmet in the same window: the Helmet taken, this one is never offered", () => {
-    const run = villainPhase({ revealed: SUCKER, damage: 8, supports: [HELMET] }, { ...REPLACE, helmet: true });
-    expect(run.asked).toEqual(["helmet offered"]);
+  it("one prompt offers both Captain America's Helmet and the 'may'; the Helmet taken, this one does not resolve", () => {
+    const run = villainPhase({ revealed: SUCKER, damage: 8, supports: [HELMET] }, { take: ["helmet"] });
+    expect(run.asked).toEqual(["choose:helmet,ours"]);
+    expect(run.resolved).toEqual(["helmet"]);
     expect(run.supportsInPlay).toEqual([]);
     expect(run.hero.damage).toBe(9);
     expect(run.hero.exhausted).toBe(false);
@@ -333,18 +405,26 @@ describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
     expect(run.eliminated).toBe(false);
   });
 
-  it("with the Helmet passed, this one is offered, and taking it leaves the Helmet in play", () => {
+  it("the same prompt, this one taken: the defeat is replaced and the Helmet stays in play", () => {
     const run = villainPhase({ revealed: SUCKER, damage: 8, supports: [HELMET] }, REPLACE);
-    expect(run.asked[0]).toBe("helmet offered");
-    expect(run.asked).toContain(DEFEAT_REPLACEMENT_LABELS.replace);
+    expect(run.asked).toEqual(["choose:helmet,ours"]);
+    expect(run.resolved).toEqual(["ours"]);
     expect(run.supportsInPlay).toHaveLength(1);
     expect(run.hero.damage).toBe(9);
     expect(run.hand).toBe(0);
   });
 
+  it("both taken on the one prompt: the first picked replaces the defeat, and the other no longer resolves", () => {
+    const run = villainPhase({ revealed: SUCKER, damage: 8, supports: [HELMET] }, { take: ["ours", "helmet"] });
+    expect(run.resolved).toHaveLength(1);
+    expect(run.eliminated).toBe(false);
+    expect(run.hero.damage).toBe(9);
+  });
+
   it("without the 'may' it resolves as a forced interrupt, without asking", () => {
     const run = villainPhase({ revealed: ALWAYS, damage: 8 }, DECLINE);
     expect(run.asked).toEqual([]);
+    expect(run.resolved).toEqual(["ours"]);
     expect(run.hero.damage).toBe(9);
     expect(run.hero.exhausted).toBe(true);
     expect(run.hand).toBe(0);
@@ -352,20 +432,30 @@ describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
   });
 
   it("forced, beside another forced replacement: the first player orders them, and the first one replaces the defeat", () => {
-    const first = villainPhase(
-      { revealed: ALWAYS, damage: 8, supports: [RESET] },
-      { labels: [DEFEAT_REPLACEMENT_LABELS.first] },
-    );
-    expect(first.asked).toEqual([DEFEAT_REPLACEMENT_LABELS.first, DEFEAT_REPLACEMENT_LABELS.later]);
+    const first = villainPhase({ revealed: ALWAYS, damage: 8, supports: [RESET] }, { order: ["ours", "reset"] });
+    expect(first.asked).toEqual(["order:reset,ours"]);
+    expect(first.resolved).toEqual(["ours"]);
     expect(first.hero.damage).toBe(9);
     expect(first.hand).toBe(0);
-    const later = villainPhase(
-      { revealed: ALWAYS, damage: 8, supports: [RESET] },
-      { labels: [DEFEAT_REPLACEMENT_LABELS.later] },
-    );
+    const later = villainPhase({ revealed: ALWAYS, damage: 8, supports: [RESET] }, { order: ["reset", "ours"] });
+    expect(later.resolved).toEqual(["reset"]);
     expect(later.hero.damage).toBe(5);
     expect(later.hand).toBeGreaterThan(0);
     expect(later.hero.exhausted).toBe(false);
+  });
+
+  it("forced, ordered between two other forced interrupts: the one before resolves, the one after does not", () => {
+    const setup = { revealed: ALWAYS, damage: 8, supports: [DRAW_ON_DEFEAT, DRAW_ON_DEFEAT_2] };
+    const middle = villainPhase(setup, { order: ["draw2", "ours", "draw"] });
+    expect(middle.asked).toEqual(["order:draw,draw2,ours"]);
+    expect(middle.resolved).toEqual(["draw2", "ours"]);
+    // The one before drew; then the hand, the drawn card with it, was discarded.
+    expect(middle.hand).toBe(0);
+    expect(middle.hero.damage).toBe(9);
+    expect(middle.eliminated).toBe(false);
+    const last = villainPhase(setup, { order: ["draw", "draw2", "ours"] });
+    expect(last.resolved).toEqual(["draw", "draw2", "ours"]);
+    expect(last.hand).toBe(0);
   });
 
   it("an earlier 'would be defeated' interrupt that heals without replacing leaves nothing to replace", () => {
@@ -376,29 +466,40 @@ describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
     expect(run.eliminated).toBe(false);
   });
 
+  it("forced, ordered after a forced heal that keeps the hero alive: it is not initiated, and nothing is replaced", () => {
+    const run = villainPhase({ revealed: ALWAYS, damage: 8, supports: [HEAL_FIVE] }, { order: ["heal-five", "ours"] });
+    expect(run.asked).toEqual(["order:heal-five,ours"]);
+    expect(run.resolved).toEqual(["heal-five"]);
+    expect(run.hero.damage).toBe(6);
+    expect(run.hero.exhausted).toBe(false);
+    expect(run.hand).toBeGreaterThan(0);
+    expect(run.eliminated).toBe(false);
+  });
+
+  it("the 'may' picked after an optional heal on the same prompt: the heal resolves, this one is not initiated", () => {
+    const run = villainPhase(
+      { revealed: SUCKER, damage: 8, supports: [HEAL_FIVE_MAY] },
+      { take: ["heal-five-may", "ours"] },
+    );
+    expect(run.asked).toEqual(["choose:heal-five-may,ours"]);
+    expect(run.resolved).toEqual(["heal-five-may"]);
+    expect(run.hero.damage).toBe(6);
+    expect(run.hero.exhausted).toBe(false);
+    expect(run.hand).toBeGreaterThan(0);
+  });
+
   it("forced, beside an optional Helmet: the forced replacement resolves first and the Helmet is never offered", () => {
-    const run = villainPhase({ revealed: ALWAYS, damage: 8, supports: [HELMET] }, { helmet: true });
+    const run = villainPhase({ revealed: ALWAYS, damage: 8, supports: [HELMET] }, { take: ["helmet"] });
     expect(run.asked).toEqual([]);
+    expect(run.resolved).toEqual(["ours"]);
     expect(run.supportsInPlay).toHaveLength(1);
     expect(run.hero.damage).toBe(9);
     expect(run.hand).toBe(0);
   });
 
-  it("forced, put after a forced interrupt that does not replace: it still resolves after it", () => {
-    const run = villainPhase(
-      { revealed: ALWAYS, damage: 8, supports: [DRAW_ON_DEFEAT] },
-      { labels: [DEFEAT_REPLACEMENT_LABELS.later] },
-    );
-    expect(run.asked).toEqual([DEFEAT_REPLACEMENT_LABELS.first, DEFEAT_REPLACEMENT_LABELS.later]);
-    expect(run.hero.damage).toBe(9);
-    // The other interrupt drew first; then the hand, the drawn card with it, was discarded.
-    expect(run.hand).toBe(0);
-    expect(run.eliminated).toBe(false);
-  });
-
   it("an ally target: its controller takes the replacement, and the ally stays in play at 1 hit point", () => {
     const run = villainPhase({ revealed: ALLY_HIT, damage: 0, supports: [{ card: PAL }] }, REPLACE);
-    expect(run.asked).toContain(DEFEAT_REPLACEMENT_LABELS.replace);
+    expect(run.asked).toEqual(["choose:ours"]);
     expect(run.supportsInPlay).toHaveLength(1);
     const pal = mustInstance(run.state, run.supportsInPlay[0]!);
     expect(pal.damage).toBe(2);
@@ -407,9 +508,34 @@ describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
     expect(declined.supportsInPlay).toEqual([]);
   });
 
+  it("allies defeated together: one shared window, forced interrupts first, then one prompt with the Helmet-style and the 'may'", () => {
+    const setup = { revealed: ALLY_HIT, damage: 0, supports: [{ card: PAL }, ALLY_DRAW, ALLY_SAVE], atZero: [BUDDY] };
+    const run = villainPhase(setup, REPLACE);
+    // The forced draw answers each defeat; the optional tier is one prompt for both defeats (then, as in any window
+    // after a pick, what is still open is offered again: Buddy's save, passed).
+    expect(run.resolved.slice(0, 2)).toEqual(["ally-draw", "ally-draw"]);
+    expect(run.asked.filter((a) => a.startsWith("choose:"))).toEqual([
+      "choose:ally-save,ally-save,ours",
+      "choose:ally-save",
+    ]);
+    expect(run.resolved.at(-1)).toBe("ours");
+    // Pal (the damage's target) stays at 1 hit point; Buddy, not replaced, is defeated; the hand, the draws with it, is
+    // discarded. In play: Pal and the two supports.
+    const [pal, , , buddy] = start(setup).supports;
+    expect(run.supportsInPlay).toEqual(start(setup).supports.filter((id) => id !== buddy));
+    expect(mustInstance(run.state, pal!).damage).toBe(2);
+    expect(run.hand).toBe(0);
+    // The Helmet-style card taken for both, ours passed: both allies stay, the hand is kept.
+    const saved = villainPhase(setup, { take: ["ally-save"] });
+    expect(saved.resolved).toEqual(["ally-draw", "ally-draw", "ally-save", "ally-save"]);
+    expect(saved.supportsInPlay).toHaveLength(4);
+    expect(saved.hand).toBeGreaterThan(0);
+  });
+
   it("control: other lethal damage, with no replacement, still defeats the hero", () => {
     const run = villainPhase({ revealed: PLAIN, damage: 8 }, REPLACE);
     expect(run.asked).toEqual([]);
+    expect(run.resolved).toEqual([]);
     expect(run.eliminated).toBe(true);
     expect(run.state.outcome).not.toBeNull();
   });
@@ -419,7 +545,11 @@ describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
       [{ revealed: SUCKER, damage: 8 }, REPLACE],
       [{ revealed: SUCKER, damage: 8 }, DECLINE],
       [{ revealed: SUCKER, damage: 8, supports: [HELMET] }, REPLACE],
-      [{ revealed: ALWAYS, damage: 8, supports: [RESET] }, { labels: [DEFEAT_REPLACEMENT_LABELS.later] }],
+      [{ revealed: ALWAYS, damage: 8, supports: [RESET] }, { order: ["reset", "ours"] }],
+      [{ revealed: ALWAYS, damage: 8, supports: [HEAL_FIVE] }, { order: ["heal-five", "ours"] }],
+      [{ revealed: SUCKER, damage: 8, supports: [HEAL_FIVE_MAY] }, { take: ["heal-five-may", "ours"] }],
+      [{ revealed: ALWAYS, damage: 8, supports: [DRAW_ON_DEFEAT, DRAW_ON_DEFEAT_2] }, { order: ["draw2", "ours"] }],
+      [{ revealed: ALLY_HIT, damage: 0, supports: [{ card: PAL }, ALLY_DRAW, ALLY_SAVE], atZero: [BUDDY] }, REPLACE],
     ] as const) {
       const run = villainPhase(setup, answers);
       const replayed = replay(run.session.log, deps);

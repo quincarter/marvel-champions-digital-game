@@ -1,5 +1,6 @@
 /** Applying one non-interactive effect from an effects frame. */
 
+import { resolveDefeatReplacement } from "./damage-defeat-replacement.js";
 import {
   creatingTeamOf,
   firstPlayerOfAreaHolding,
@@ -4012,6 +4013,9 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       if (!replaced) markPreThenUnresolved(ctx, frame.frameId, "leaveNotReplaced");
       return;
     }
+    case "resolveDefeatReplacement":
+      resolveDefeatReplacement(ctx, frame);
+      return;
     case "replaceTriggeringEvent": {
       if (!frame.eventFrameId) return;
       // Read before it is cancelled: where the replaced damage would have reported (`Frame<"effects">.replacesReport`).
