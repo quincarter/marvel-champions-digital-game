@@ -18,7 +18,7 @@ import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
 import type { ArtSource } from "../../art/art-source.js";
-import { accent, font, ink, signal, status as statusTokens, surface, typeRole } from "../../tokens.js";
+import { accent, font, ink, signal, status as statusTokens, statusInk, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import {
   McHpPlate,
@@ -1274,13 +1274,8 @@ function drawExhaustedBadge(scene: Phaser.Scene, x: number, y: number, maxWidth:
   return y + height + 5;
 }
 
-/** Lettering on each status hue, as the design's token cards set it: ink on the light two, paper on violet. */
-const STATUS_TEXT: Record<CharacterPanel["statuses"][number]["status"], number> = {
-  stunned: surface.inkOnHue.hex,
-  confused: surface.paper.hex,
-  tough: surface.inkOnHue.hex,
-  exposed: surface.ink.hex,
-};
+/** Lettering on each status hue (`statusInk`): the choice sheet's tiles letter them the same way. */
+const STATUS_TEXT: Record<CharacterPanel["statuses"][number]["status"], number> = statusInk;
 
 /** A real status pip/tag, plus the ghosts of any just-removed ones not already among the real ones — the shared list both `drawStatusPips` and `drawStatusTags` lay out. */
 function statusEntries(

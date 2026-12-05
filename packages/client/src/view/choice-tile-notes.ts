@@ -10,6 +10,9 @@
  *
  * Engaged seats (issue #1001): two facedown Drones are both a card back, so in a game of more than one seat each
  * minion option says who it is engaged with, "vs Iron Man", the way its tile on the board does.
+ *
+ * Statuses (issue #1243): a minion's Tough, Stunned or Confused status is on its board tile, never on the card's face,
+ * so a pick of an enemy (Giant Nuisance's 1 damage) says which ones it carries.
  */
 import {
   cardsInPlay,
@@ -23,7 +26,7 @@ import {
   type PendingChoice,
 } from "@mc/engine";
 import { t } from "../i18n/translate.js";
-import { counterNote, countersOf, engagedNameOf } from "./board-model.js";
+import { counterNote, countersOf, engagedNameOf, statusPips, type StatusPip } from "./board-model.js";
 import { engagedChipWords } from "./engaged-chips.js";
 import { cardName } from "./ability-refusal.js";
 import { playedCardOf } from "./payment-sheet.js";
@@ -85,6 +88,48 @@ export function optionCounterNotesOf(
   }
   return notes;
 }
+
+/**
+ * The statuses on each option's character, by option id, as the board's pips show them: a card option in play, or a
+ * player option's identity. An option with none has no entry, and so does every keyword-order tile (words, no card).
+ * Divide and indirect-damage tiles keep theirs on purpose: a tough character there takes no damage.
+ */
+export function optionStatusesOf(state: GameState, choice: PendingChoice): ReadonlyMap<string, readonly StatusPip[]> {
+  const statuses = new Map<string, readonly StatusPip[]>();
+  if (choice.prompt.kind === "orderKeywords") return statuses;
+  const inPlay = new Set(cardsInPlay(state));
+  for (const option of choice.options) {
+    const id =
+      option.ref.kind === "player"
+        ? (state.players.find((player) => player.playerId === (option.ref as { playerId: string }).playerId)?.identity
+            .instanceId ?? null)
+        : refInstanceId(option.ref);
+    const instance = id && inPlay.has(id) ? state.instances[id] : undefined;
+    if (!instance?.statuses) continue;
+    const pips = statusPips(instance);
+    if (pips.length > 0) statuses.set(option.optionId, pips);
+  }
+  return statuses;
+}
+
+/** "Tough", "Stunned ×2": one status in the player's language, for a tile's tag or a row's note. */
+export function statusWord(pip: StatusPip): string {
+  const word = t(`choice.status.${pip.status}`);
+  return pip.count > 1 ? `${word} ×${pip.count}` : word;
+}
+
+/**
+ * A status's lettered pip for a tile too narrow for its word: the word's initial in the player's language, so a
+ * Spanish tile reads "D" for Duro and "A" for Aturdido (Codex, PR #1244), and the count as the board's pip gives it
+ * (`pipLabel`: Exposed always, the others when they stack).
+ */
+export function statusInitial(pip: StatusPip): string {
+  const initial = t(`choice.status.${pip.status}`).charAt(0).toUpperCase();
+  return pip.status === "exposed" || pip.count > 1 ? `${initial}${pip.count}` : initial;
+}
+
+/** "Stunned · Tough": a choice row's line for an option's statuses. */
+export const statusLine = (pips: readonly StatusPip[]): string => pips.map(statusWord).join(" · ");
 
 /**
  * Who each minion option is engaged with, by option id: the seat's name as the board's chip gives it ("Iron Man", or
