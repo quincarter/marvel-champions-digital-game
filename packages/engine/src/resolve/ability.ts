@@ -8,7 +8,7 @@ import { type Ctx, emit, popFrame, setFrame } from "../ctx.js";
 import type { InstanceId, PlayerId } from "../ids.js";
 import { statusActive } from "../keywords.js";
 import { cardOf, mustPlayer, playerCardOwnerOf } from "../query.js";
-import { abilityIgnored } from "../select.js";
+import { abilityIgnored, categoriesOf } from "../select.js";
 import type { GameState } from "../state.js";
 import { eventSubjects, slotsCarriedByResolved, type TriggerEvent } from "../trigger-events.js";
 import { declareWildTypes } from "./declare-wilds.js";
@@ -195,7 +195,7 @@ function resolveAbility(ctx: Ctx, frame: Frame<"ability">): void {
     !labelAfterCost &&
     definition.label &&
     frame.controllerId &&
-    labelCancels(ctx, frame.controllerId, definition.label)
+    labelCancels(ctx, frame.controllerId, definition.label, frame.instanceId)
   )
     return;
   // RRG 1.8 "Defend, Defense" (p. 15): from here no other player resolves a defense-labeled ability for this attack.
@@ -285,14 +285,27 @@ export function announceAbilityResolved(ctx: Ctx, frame: Frame<"effects">, chang
 /**
  * RRG "Labeled Ability": a stunned identity using an (attack) ability, or a
  * confused one using a (thwart) ability, cancels the whole ability except its
- * costs, and every status that cancelled it is removed. Only the identity is
- * checked: a labeled ability is that identity's thwart (RRG 1.8 p. 26). A
- * confused *thwarter* named by a thwart effect (an ally's own ability, an
- * unlabeled "your identity thwarts") is caught as that effect applies
- * (`thwart` in `apply-effect.ts`); a cancelled ability never gets that far.
+ * costs, and every status that cancelled it is removed. The identity is
+ * checked (a labeled ability is that identity's, RRG 1.8 p. 26), except for a
+ * labeled ability on an ally's own card (`sourceId` an ally): that is the
+ * ally's attack or thwart (owner decision 2026-12-05, PR #1210: RRG 1.8 "Ally"
+ * p. 7 and "You, Your" p. 49 over "Labeled Ability" p. 26), so the ally's own
+ * stunned or confused card cancels it (RRG 1.8 "Stun", p. 41: "If a stunned
+ * identity or ally attempts to … use an attack ability"). A confused
+ * *thwarter* named by a thwart effect (an unlabeled "your identity thwarts")
+ * is caught as that effect applies (`thwart` in `apply-effect.ts`); a
+ * cancelled ability never gets that far.
  */
-export function labelCancels(ctx: Ctx, playerId: PlayerId, labels: readonly string[]): boolean {
-  const identity = mustPlayer(ctx.state, playerId).identity.instanceId;
+export function labelCancels(
+  ctx: Ctx,
+  playerId: PlayerId,
+  labels: readonly string[],
+  sourceId: InstanceId | null = null,
+): boolean {
+  const identity =
+    sourceId !== null && categoriesOf(ctx.state, sourceId).includes("ally")
+      ? sourceId
+      : mustPlayer(ctx.state, playerId).identity.instanceId;
   const cancelling = statusesCancelling(ctx, identity, labels);
   announceStatusDiscarded(
     ctx,

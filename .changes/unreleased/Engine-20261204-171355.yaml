@@ -1,0 +1,3 @@
+kind: Engine
+body: Discard effects (discardFromPlay, discardFromHand) can bind the cards they really discarded and how many, so "if no ally was discarded this way" reads what happened; a card an "instead" sent elsewhere is not counted.
+time: 2026-12-04T17:13:55.7356831-05:00

@@ -559,6 +559,13 @@ export interface TargetQuery {
    * play or in any other zone never matches.
    */
   readonly inHandOf?: PlayerRef;
+  /**
+   * A card its player may choose to discard: not one whose own text says "You cannot choose to discard this card from
+   * your hand" (System Shock, `cannotChooseToDiscard`). Red Room Programming (`winter` 54027) asks whether any card tied
+   * for the highest cost can be chosen before it discards, rather than reading the discard's result afterwards, which an
+   * interrupt that replaces the discard would also empty.
+   */
+  readonly choosableToDiscard?: true;
   /** A villain's signature side scheme (true) or any other card (false): The Wrecking Crew insert, "Signature Side Schemes". */
   readonly signatureSideScheme?: boolean;
   /**
@@ -2382,6 +2389,13 @@ export type EffectSpec =
        * guard and still applies (RRG 1.8 "'Cannot'", p. 11).
        */
       readonly ignores?: readonly "guard"[];
+      /**
+       * "[This ally] does not take consequential damage" for an ally's own "(attack)" ability: the ally made the attack
+       * (`attacker: self`), and its printed consequential damage, which it otherwise takes once the ability's attack
+       * has finished (owner decision 2026-12-05, PR #1210; `allyAbilityConsequential`, `resolve/attack-ability.ts`), is
+       * skipped, never dealt. Read from anywhere in the ability: one such `attack` exempts the whole attack.
+       */
+      readonly noConsequentialDamage?: true;
       readonly moveDamageFrom?: TargetRef;
       readonly bind?: string;
     }
@@ -4763,6 +4777,9 @@ export type EffectSpec =
    * card they hold and no more (the same "do what you can" the random form already uses; ruling, Feb 28, 2026 (4)).
    *
    * `random` discards at random instead of asking, and honors `filter` the same way.
+   *
+   * `bind`: the cards this effect really discarded are bound to that slot and their number is `<bind>.count`, as
+   * `discardFromPlay.bind` (`resolve/discarded-this-way.ts`): a card whose discard an "instead" replaced is not one.
    */
   | {
       readonly kind: "discardFromHand";
@@ -4770,6 +4787,7 @@ export type EffectSpec =
       readonly amount: ValueSpec;
       readonly random?: boolean;
       readonly filter?: TargetQuery;
+      readonly bind?: string;
     }
   /** Turns the top N encounter cards faceup without revealing them (RRG "Search"). */
   | {
@@ -4918,12 +4936,24 @@ export type EffectSpec =
    * owner's hand instead of discarding it", Regroup; a constant `defeatDestination`). Victory X still wins, since the
    * victory display replaces the defeat's placement, not a discard (docs/phase7-wave3.md §3.45). Set by the engine's
    * ally and minion defeat, which leaves play only after its When Defeated abilities (RRG 1.8 p. 48).
+   *
+   * `bind` (not with `defeated`): the cards this discard really put in a discard pile are bound to that slot, in the
+   * order they landed, and their number is `<bind>.count` (0 when none was). "Discard an ally … If no ally was
+   * discarded this way" (Incited Conflict, community pack Namor) reads the count of a discard aimed at allies only:
+   * `not(varAtLeast("<bind>.count"))`. A bound card is read as it is now, not as it was: a minion treated as an ally
+   * in play (Mind Control, Alicia's Figurine) is a minion again in the discard pile (`leaveNow` clears `treatedAs`), so
+   * `refMatches(chosen(bind), query("ally"), { anywhere: true })` misses it. Aim the discard at the type to count.
+   * RRG 1.8 "Discard" (p. 16) and "Replacement Effect" (p. 37): a card an "instead" sent elsewhere (a hand, a deck,
+   * under a card, out of the game), a cancelled leaving, a card that could not leave play ("cannot leave play",
+   * Permanent) and a discard players cannot make are not "discarded this way"; a card a response moves on after it
+   * reached the discard pile still is. `resolve/discarded-this-way.ts`.
    */
   | {
       readonly kind: "discardFromPlay";
       readonly target: TargetRef;
       readonly defeated?: boolean;
       readonly insteadTo?: DefeatPlacement;
+      readonly bind?: string;
     }
   /**
    * "Create 'The Collection' game area" (The Grand Collection 1A, `gmw` 16073a): an empty scenario out-of-play area named

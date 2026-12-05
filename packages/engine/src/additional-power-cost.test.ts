@@ -23,7 +23,7 @@ import type { GameEvent } from "./events.js";
 import type { InstanceId } from "./ids.js";
 import { legalActions, paymentFor, tryPayment } from "./legal.js";
 import { mustInstance, mustPlayer } from "./query.js";
-import { additionalPowerCostFor } from "./rules.js";
+import { additionalPowerCostFor, labeledAbilityPowerCost } from "./rules.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { stubAlly, stubMinion, stubSideScheme, stubSupport, stubTreachery, stubVillain } from "./testing/fixtures.js";
@@ -79,7 +79,7 @@ const THUG = stubMinion({ id: "thug", atk: 1, sch: 0, hp: 9, boostIcons: 0 });
 const BLANK = stubTreachery({ id: "blank", boostIcons: 0 });
 const BOSS = stubVillain({ id: "boss", stages: [{ hp: flat(50), atk: 2, sch: 0 }] });
 
-// --- §4.1 Q53 = B and Q48 = B: an ally's own "(attack)" / "(thwart)" ability; an ally an effect declares the defender
+// --- §4.1 Q53 = A and Q48 = B: an ally's own "(attack)" / "(thwart)" ability; an ally an effect declares the defender
 const three = { kind: "const", value: 3 } as const;
 const one = { kind: "const", value: 1 } as const;
 const allies = { kind: "each", query: { categories: ["ally"] } } as const;
@@ -528,12 +528,12 @@ describe("§3.31 `additionalPowerCost`: an additional cost to defend with an all
 });
 
 /**
- * §4.1 Q53 = B (revising Q48 for labeled abilities). RRG 1.8 "Labeled Ability" (p. 26): "When a player resolves an
- * ability labeled '(attack),' that ability is considered to be an attack made by that player's identity", and the same
- * for "(thwart)". So an ally's own labeled ability is not an attack or thwart "with an ally", and the rule adds nothing
- * to it.
+ * §4.1 Q53 = A (owner, 2026-12-05, PR #1210; revises the 2026-10-10 B). An ally's own "(attack)" or "(thwart)" ability
+ * is an attack or thwart made with the ally: RRG 1.8 "Ally" (p. 7) and "You, Your" (p. 49) win over "Labeled Ability"
+ * (p. 26) for an ability that resolves from an ally. So the rule's resources are an additional cost of the ability,
+ * paid with its own cost or not at all (RRG 1.8 "Cost", p. 13). A hero's or a support's labeled ability is not taxed.
  */
-describe('§4.1 Q53 = B `additionalPowerCost`: an ally\'s own "(attack)" or "(thwart)" ability costs nothing extra', () => {
+describe('§4.1 Q53 = A `additionalPowerCost`: an ally\'s own "(attack)" or "(thwart)" ability is taxed', () => {
   /** `table`, with `card` in play too. */
   function withCard(hand: number, card: { readonly id: string }, scheme: { readonly id: string } | null = TAX_SCHEME) {
     const t = table(hand + 10, scheme);
@@ -557,57 +557,102 @@ describe('§4.1 Q53 = B `additionalPowerCost`: an ally\'s own "(attack)" or "(th
     abilityId: abilityId as never,
     payment: payment.map((fromHand) => ({ fromHand })),
   });
+  const paidFor = (events: readonly GameEvent[], power: string, id: InstanceId): boolean =>
+    events.some((e) => e.type === "additionalPowerCostPaid" && e.power === power && e.characterInstanceId === id);
 
-  it('the "(attack)" action costs its exhaust alone, while the ally\'s basic attack is still taxed', () => {
+  it('the "(attack)" action asks for the resource with its exhaust, and resolves once both are paid', () => {
     const t = withCard(1, STRIKER);
-    expect(additionalPowerCostFor(t.state, deps, t.card, "attack")).not.toBeNull();
+    const [card] = mustPlayer(t.state, P1).hand;
     const { legal } = abilityFor(t.state, t.card, STRIKE.ref.id);
-    expect(legal?.needsPayment).toBe(false);
-    expect(legal?.example).toMatchObject({ type: "useAbility", payment: [] });
-    const out = play(t.state, use(t.card, STRIKE.ref.id));
-    expect(handSize(out.state)).toBe(1);
+    expect(legal?.needsPayment).toBe(true);
+    expect(legal?.example).toMatchObject({ type: "useAbility", payment: [{ fromHand: card }] });
+    const out = play(t.state, use(t.card, STRIKE.ref.id, [card!]));
+    expect(handSize(out.state)).toBe(0);
     expect(exhausted(out.state, t.card)).toBe(true);
     expect(mustInstance(out.state, t.villain).damage).toBe(3);
-    expect(types(out.events)).not.toContain("additionalPowerCostPaid");
-    // The same ally's basic attack, the rule's own case.
-    const basic = applyCommand(
-      t.state,
-      { type: "basicAttack", playerId: P1, attackerInstanceId: t.card, targetInstanceId: t.villain },
-      deps,
-    );
-    expect(basic.ok).toBe(false);
+    expect(paidFor(out.events, "attack", t.card)).toBe(true);
+    expect(out.events.find((e) => e.type === "additionalPowerCostPaid")).toMatchObject({
+      playerId: P1,
+      sourceInstanceIds: [t.scheme],
+    });
   });
 
-  it("with nothing to spend, the labeled actions are offered and resolve", () => {
+  it("unpaid, the action is refused with nothing spent and the ally still ready", () => {
+    const t = withCard(1, STRIKER);
+    const refused = applyCommand(t.state, use(t.card, STRIKE.ref.id), deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("insufficient_resources");
+    expect(exhausted(t.state, t.card)).toBe(false);
+  });
+
+  it("with nothing to spend, the labeled actions are not offered; the unlabeled one still is", () => {
     const broke = withCard(0, STRIKER);
-    for (const id of [STRIKE.ref.id, SNEAK.ref.id, POKE.ref.id]) {
-      expect(abilityFor(broke.state, broke.card, id).legal?.needsPayment).toBe(false);
-    }
-    const struck = play(broke.state, use(broke.card, STRIKE.ref.id));
-    expect(mustInstance(struck.state, broke.villain).damage).toBe(3);
-    expect(types(struck.events)).not.toContain("additionalPowerCostPaid");
+    expect(abilityFor(broke.state, broke.card, STRIKE.ref.id).legal).toBeUndefined();
+    expect(abilityFor(broke.state, broke.card, SNEAK.ref.id).legal).toBeUndefined();
+    expect(abilityFor(broke.state, broke.card, POKE.ref.id).legal?.needsPayment).toBe(false);
   });
 
-  it('a "(thwart)" action with no cost of its own stays free', () => {
+  it('a "(thwart)" action with no cost of its own costs the resource', () => {
     const t = withCard(2, STRIKER);
     const { legal } = abilityFor(t.state, t.card, SNEAK.ref.id);
-    expect(legal?.needsPayment).toBe(false);
-    const out = play(t.state, use(t.card, SNEAK.ref.id));
-    expect(handSize(out.state)).toBe(2);
+    expect(legal?.needsPayment).toBe(true);
+    const out = play(t.state, legal!.example);
+    expect(handSize(out.state)).toBe(1);
     expect(mustInstance(out.state, t.scheme).threat).toBe(4);
-    expect(types(out.events)).not.toContain("additionalPowerCostPaid");
+    expect(paidFor(out.events, "thwart", t.card)).toBe(true);
   });
 
-  it('the same "(attack)" action on a support, and the ally\'s without the rule, cost the same', () => {
+  it('a rule over attacks alone leaves the "(thwart)" action free', () => {
+    const t = withCard(0, STRIKER, ATTACK_TAX_SCHEME);
+    expect(abilityFor(t.state, t.card, SNEAK.ref.id).legal?.needsPayment).toBe(false);
+    expect(abilityFor(t.state, t.card, STRIKE.ref.id).legal).toBeUndefined();
+  });
+
+  it('the same "(attack)" action on a support, and the ally\'s without the rule, cost nothing extra', () => {
     const turret = withCard(0, TURRET);
     const shot = abilityFor(turret.state, turret.card, STRIKE.ref.id).legal;
     expect(shot?.needsPayment).toBe(false);
-    expect(mustInstance(play(turret.state, shot!.example).state, turret.villain).damage).toBe(3);
+    const fired = play(turret.state, shot!.example);
+    expect(mustInstance(fired.state, turret.villain).damage).toBe(3);
+    expect(types(fired.events)).not.toContain("additionalPowerCostPaid");
 
     const free = withCard(0, STRIKER, null);
     const strike = abilityFor(free.state, free.card, STRIKE.ref.id).legal;
     expect(strike?.needsPayment).toBe(false);
     expect(mustInstance(play(free.state, strike!.example).state, free.villain).damage).toBe(3);
+  });
+
+  it("a hero's own labeled ability is not taxed, even by a rule whose character query matches the hero", () => {
+    const broad: EngineDeps = {
+      ...deps,
+      abilities: {
+        ...deps.abilities,
+        [TAX.ref.id]: def({
+          trigger: {
+            kind: "constant",
+            rules: [
+              {
+                kind: "additionalPowerCost",
+                character: { categories: ["identity", "ally"] },
+                powers: ["attack", "thwart"],
+                resources: 1,
+              },
+            ],
+          },
+          effects: [],
+        }),
+      },
+    };
+    const t = withCard(1, STRIKER);
+    const strike = deps.abilities[STRIKE.ref.id];
+    // The hero's basic attack is taxed by this rule; an "(attack)" ability resolving from the hero is not.
+    expect(additionalPowerCostFor(t.state, broad, t.hero, "attack")).not.toBeNull();
+    expect(labeledAbilityPowerCost(t.state, broad, t.hero, strike)).toBeNull();
+    expect(labeledAbilityPowerCost(t.state, broad, t.card, strike)).toMatchObject({
+      characterInstanceId: t.card,
+      power: "attack",
+    });
+    expect(labeledAbilityPowerCost(t.state, broad, t.card, deps.abilities[POKE.ref.id])).toBeNull();
   });
 
   /** The hero's basic thwart of the taxing scheme, then every prompt answered by `pick` until the turn is quiet. */
@@ -627,6 +672,9 @@ describe('§4.1 Q53 = B `additionalPowerCost`: an ally\'s own "(attack)" or "(th
       session = result.session;
       events = [...events, ...result.events];
     }
+    const replayed = replay(session.log, deps);
+    if (!replayed.ok) throw new Error(replayed.error.message);
+    expect(replayed.state).toEqual(session.state);
     return { state: session.state, events, prompts };
   }
   const paying =
@@ -637,22 +685,39 @@ describe('§4.1 Q53 = B `additionalPowerCost`: an ally\'s own "(attack)" or "(th
       return defaultPick(state).length > 0 ? defaultPick(state) : [choice.options[0]!.optionId];
     };
 
-  it('a triggered "(attack)" Response resolves without a payment, whatever its controller holds', () => {
-    for (const hand of [1, 0]) {
-      const t = withCard(hand, FOLLOWER);
-      const out = afterThwart(t, paying(true));
-      expect(out.prompts).not.toContain("payForAbility");
-      expect(handSize(out.state)).toBe(hand);
-      expect(mustInstance(out.state, t.villain).damage).toBe(3);
-      expect(types(out.events)).not.toContain("additionalPowerCostPaid");
-    }
+  it('a triggered "(attack)" Response asks for the resource; paid, it resolves', () => {
+    const t = withCard(1, FOLLOWER);
+    const out = afterThwart(t, paying(true));
+    expect(out.prompts).toContain("payForAbility");
+    expect(handSize(out.state)).toBe(0);
+    expect(mustInstance(out.state, t.villain).damage).toBe(3);
+    expect(paidFor(out.events, "attack", t.card)).toBe(true);
   });
 
-  it('a Forced "(attack)" ability resolves as written', () => {
-    const t = withCard(0, ZEALOT);
-    const out = afterThwart(t, paying(true));
-    expect(mustInstance(out.state, t.villain).damage).toBe(3);
+  it("declined, or with nothing to spend, the Response does not resolve", () => {
+    const declined = afterThwart(withCard(1, FOLLOWER), paying(false));
+    expect(handSize(declined.state)).toBe(1);
+    expect(mustInstance(declined.state, declined.state.villains[0]!.instanceId).damage).toBe(0);
+    expect(types(declined.events)).not.toContain("additionalPowerCostPaid");
+
+    const broke = withCard(0, FOLLOWER);
+    const out = afterThwart(broke, paying(true));
+    expect(out.prompts).not.toContain("payForAbility");
+    expect(mustInstance(out.state, broke.villain).damage).toBe(0);
     expect(types(out.events)).not.toContain("additionalPowerCostPaid");
+  });
+
+  it('a Forced "(attack)" ability pays the resource too, and does not resolve when it cannot be paid', () => {
+    const t = withCard(1, ZEALOT);
+    const out = afterThwart(t, paying(true));
+    expect(handSize(out.state)).toBe(0);
+    expect(mustInstance(out.state, t.villain).damage).toBe(3);
+    expect(paidFor(out.events, "attack", t.card)).toBe(true);
+
+    const broke = withCard(0, ZEALOT);
+    const unpaid = afterThwart(broke, paying(true));
+    expect(mustInstance(unpaid.state, broke.villain).damage).toBe(0);
+    expect(types(unpaid.events)).not.toContain("additionalPowerCostPaid");
   });
 });
 

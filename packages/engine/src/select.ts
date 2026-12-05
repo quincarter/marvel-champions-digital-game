@@ -130,6 +130,7 @@ import {
 import {
   attackUsesAtk,
   canHaveAttached,
+  cannotChooseToDiscard,
   cannotEnterPlay,
   damageUsedStat,
   formOnlyFault,
@@ -1516,6 +1517,8 @@ export type QueryExclusion =
   | "notInPlayArea"
   /** Not in the hand of a player the query's `inHandOf` names (issue #1169). */
   | "notInHand"
+  /** A card its player cannot choose to discard, under the query's `choosableToDiscard`. */
+  | "cannotChooseToDiscard"
   | "wrongIdentitySet"
   | "notNemesisMinion"
   /** Not a copy of the obligation of a player the query's `obligationOf` names. */
@@ -1890,6 +1893,8 @@ export function explainQuery(
     !resolvePlayers(state, query.inHandOf, context).some((p) => getPlayer(state, p)?.hand.includes(id) === true)
   )
     return "notInHand";
+  if (query.choosableToDiscard && cannotChooseToDiscard(state, context.deps ?? DEFAULT_DEPS, id))
+    return "cannotChooseToDiscard";
   if (query.engagedWithPlayer) {
     if (engagedWith === null || !resolvePlayers(state, query.engagedWithPlayer, context).includes(engagedWith))
       return "notEngagedWithPlayer";

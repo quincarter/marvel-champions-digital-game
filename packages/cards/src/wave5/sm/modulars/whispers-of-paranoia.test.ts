@@ -34,7 +34,7 @@ import {
   type Picker,
 } from "../../../testing/harness.js";
 import { action, defineAbilities, discard, each, query } from "../../../dsl/index.js";
-import { driveEventsPicking } from "../../../testing/staging.js";
+import { driveEventsPicking, offEveryPile } from "../../../testing/staging.js";
 import { runWave5, startWave5Game, WAVE5_DEPS } from "../../testing.js";
 import { ghostSpiderScenario } from "../ghost-spider/support.js";
 
@@ -81,7 +81,8 @@ function putCardIntoPlay(
 }
 
 /** Attaches `attachmentId` to `hostId` by surgery — `../../wave4/mts/frost-giants.test.ts`'s own `21158` shape. */
-function attachTo(state: GameState, attachmentId: InstanceId, hostId: InstanceId): GameState {
+function attachTo(before: GameState, attachmentId: InstanceId, hostId: InstanceId): GameState {
+  const state = offEveryPile(before, attachmentId);
   return {
     ...state,
     instances: {

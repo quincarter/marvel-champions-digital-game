@@ -143,6 +143,7 @@ import { anyThwartCost } from "./thwart-cost.js";
 import { onInactiveTeam } from "./team.js";
 import { firstPlayerOfCard } from "./team-phases.js";
 import { keywordCostSources } from "./keyword-resources.js";
+import { labeledPowerCostOf, withLabeledPowerCost } from "./labeled-power-cost.js";
 
 /** One thing a player could do on their turn, independent of target and payment. */
 export type ActionRef =
@@ -2311,7 +2312,9 @@ function payableFor(
     const selection = options.costSelection;
     const chosenResources = resourcesChoiceOf(cost);
     const plan = planCost(state, deps, instanceId, playerId, cost, costChoices ?? {}, NO_RESERVED, selection);
-    const planned = "requirement" in plan ? plan : null;
+    // What a rule adds to an ally's own labeled ability is paid with it (`labeled-power-cost.ts`, §4.1 Q53 = A).
+    const planned =
+      "requirement" in plan ? withLabeledPowerCost(plan, labeledPowerCostOf(state, deps, instanceId, abilityId)) : null;
     return {
       build: (payment) => ({
         type: "useAbility",

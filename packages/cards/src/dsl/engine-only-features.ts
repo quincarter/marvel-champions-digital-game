@@ -160,6 +160,8 @@ import { find } from "./values.js";
 import { afterThatCardPlayed } from "./effects.js";
 // Who a "deal X damage to a character you control →" cost actually damaged (Twice the Genius, `powerhouse-dh`).
 import { refMatches } from "./values.js";
+// Incited Conflict (community pack Namor).
+import { discardFromHand } from "./effects.js";
 
 /**
  * DSL shapes the engine supports that no base card uses yet, so the mod SDK's feature walk over the base registry
@@ -705,6 +707,29 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
       eventTarget,
       addCounters("allPurpose", 1, each(query("upgrade", { trait: trait("Tech"), controller: "you" }))),
     ),
+  ),
+  // "If no ally was discarded this way" (Incited Conflict, community pack Namor), not its printed text: discard every
+  // ally (`discard`'s `bind`) and 1 random card from each player's hand (`discardFromHand`'s `bind`), then, if no ally
+  // was really discarded (an "instead" elsewhere is not one), draw as many cards as were discarded from hands. Read
+  // from the count of the ally-only discard, not the bound cards' type: a minion treated as an ally is a minion again
+  // once discarded.
+  "engine-only.discard-bind": whenRevealed(
+    discard(each(query("ally")), { bind: "gone" }),
+    discardFromHand(1, eachPlayer, { random: true, bind: "goneFromHand" }),
+    ifThen(not(varAtLeast("gone.count")), draw(varOf("goneFromHand.count"))),
+  ),
+  // An ally's own attack (`attack`'s `attacker`): "Hero Action (attack): Exhaust Human Torch → deal 1 damage to the
+  // villain" (Human Torch, community pack `ff-player-cards-dh`; #1211). The ally is the attacker, not your hero.
+  "engine-only.ally-attack": heroAction(
+    { cost: exhaustThis, label: ["attack"] },
+    attack(1, theVillain, { attacker: self }),
+  ),
+  // "… Human Torch does not take consequential damage" on an ally's own attack (`attack`'s `noConsequentialDamage`):
+  // without it the ally takes its consequential damage once the attack has finished (owner decision 2026-12-05,
+  // PR #1210).
+  "engine-only.ally-attack-no-consequential": heroAction(
+    { cost: exhaustThis, label: ["attack"] },
+    attack(1, theVillain, { attacker: self, noConsequentialDamage: true }),
   ),
 };
 

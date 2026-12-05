@@ -81,6 +81,7 @@ export function validateDefinition(definition: AbilityDefinition): readonly stri
   checkHiddenPiles(definition, problems);
   checkCampaignLogReads(definition, "definition", problems);
   checkPlays(definition, problems);
+  checkDiscardBinds(definition, problems);
   checkNextCardCost(definition, problems);
   checkOwnerZones(definition, "definition", problems);
   checkCollectionSearches(definition, "definition", problems);
@@ -1327,6 +1328,19 @@ function checkLeaveReplacement(definition: AbilityDefinition, problems: string[]
 }
 
 /**
+ * `discardFromPlay.bind` records the cards really discarded (`resolve/discarded-this-way.ts`); a `defeated` discard is
+ * a defeat, which the engine never binds, so the two together would leave the bind unset.
+ */
+function checkDiscardBinds(definition: AbilityDefinition, problems: string[]): void {
+  for (const effect of allEffects(definition.effects)) {
+    if (effect.kind === "discardFromPlay" && effect.defeated === true && effect.bind !== undefined)
+      problems.push(
+        `discardFromPlay: a defeat binds nothing, so bind "${effect.bind}" cannot be read (drop bind or defeated)`,
+      );
+  }
+}
+
+/**
  * `playFromHand`'s cost modes (docs/phase7-wave9.md §3.37): the cost is ignored or reduced, never both, and a constant
  * reduction is a whole number of at least 0. A play from a searched deck picks its card from what the search finds, so
  * it does not name one already picked.
@@ -1852,6 +1866,14 @@ function bindsOf(effect: EffectSpec, scope: Scope): void {
       // The card at each looked-at position once the look is over (docs/phase7-wave9.md §3.44).
       if (effect.kind === "lookAt") for (const name of effect.bindAt ?? []) scope.slots.add(name);
       return;
+    // The cards a discard really discarded and `<bind>.count` (`resolve/discarded-this-way.ts`); a defeat binds none
+    // (`checkDiscardBinds`).
+    case "discardFromPlay":
+      if (effect.bind && effect.defeated !== true) {
+        scope.slots.add(effect.bind);
+        scope.vars.add(`${effect.bind}.count`);
+      }
+      return;
     // The cards that entered play and `<bind>.count` (docs/phase7-wave4.md §3.59).
     // `addVillain` binds the same shape (the villains now in play, and how many): "If no villain was put into play
     // this way" (docs/phase7-wave5.md §3.1) — the Sinister Six's "Ambush!" reads its own bind right back with
@@ -1859,6 +1881,8 @@ function bindsOf(effect: EffectSpec, scope: Scope): void {
     case "putIntoPlay":
     case "putIntoPlayAsHost":
     case "addVillain":
+    // The cards a hand discard really discarded and `<bind>.count`.
+    case "discardFromHand":
     // An effect's play: the card played and `<bind>.count`, 0 when none was ("If you do"; #1173).
     case "playFromHand":
       if (effect.bind) {
