@@ -10,17 +10,23 @@
  *   holding a tough status card cannot pay "give your hero a tough status card".
  * - **No recipient discarded halfway** (an engine reading: no RRG entry or ruling covers it). A stunned or confused
  *   card here that would discard its recipient as vulnerable (RRG 1.8 "Vulnerable", p. 48) leaves it out of play for
- *   the cards listed after it, so the cost could not be paid in full on it and is refused up front.
- * - Each card is given through `giveStatus`, so it is logged (`statusGiven`) and announced (`statusPlaced`) as any
- *   other, with the ability's card as the source and the payer as the giving player.
+ *   the cards listed after it, so the cost could not be paid in full on it and is refused up front. A recipient that
+ *   vulnerable's discard would leave in play (permanent, "cannot leave play"; `staysThroughVulnerable`, the check the
+ *   discard itself makes) stays to take the rest.
+ * - **Each card goes through its "would be given" window** (`giveStatusesAsCost`): RRG 1.8 "Initiating Abilities"
+ *   (p. 24, step 5) lets interrupts to a cost resolve before it is paid, replacements included. A card replaced there
+ *   leaves the cost unpaid and the ability's effects unresolved (`statusGiveNotMade`; an engine reading pending the
+ *   owner, cited there). Each card that lands is logged (`statusGiven`) and announced (`statusPlaced`) as any other,
+ *   with the ability's card as the source and the payer as the giving player.
  */
 
 import type { AbilityCost, EngineDeps } from "./abilities.js";
 import type { Ctx } from "./ctx.js";
-import { giveStatus } from "./effects.js";
-import type { InstanceId, PlayerId } from "./ids.js";
+import { giveStatus, staysThroughVulnerable } from "./effects.js";
+import type { FrameId, InstanceId, PlayerId } from "./ids.js";
 import { hasKeyword, statusCapacity } from "./keywords.js";
 import { getInstance } from "./query.js";
+import { giveStatusesAsCost } from "./resolve/status-being-given.js";
 import { cardsInPlay, categoriesOf, resolveRef, type EffectContext } from "./select.js";
 import type { StatusName, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
@@ -75,26 +81,40 @@ export function givenStatusesFault(
       }
       counts[status] += 1;
       held.set(id, counts);
-      // RRG 1.8 "Vulnerable" (p. 48), with steady's second card (`statusActive`).
+      // RRG 1.8 "Vulnerable" (p. 48), with steady's second card (`statusActive`); the discard is only attempted, and
+      // fails on a character that cannot leave play (RRG 1.8 "Discard", p. 16; "'Cannot'", p. 11).
       const needed = hasKeyword(state, id, "steady", deps) ? 2 : 1;
-      if (status !== "tough" && hasKeyword(state, id, "vulnerable", deps) && counts[status] >= needed) {
-        discarded.add(id);
-      }
+      const vulnerable = status !== "tough" && hasKeyword(state, id, "vulnerable", deps) && counts[status] >= needed;
+      if (vulnerable && !staysThroughVulnerable(state, deps, id)) discarded.add(id);
     }
   }
   return null;
 }
 
-/** Gives the `giveStatuses` entries' cards, in order, each to every card in play its `to` names when it is given. */
+/**
+ * Gives the cost's status cards (`giveStatus`, then `giveStatuses`), in order, each to every card in play its `to`
+ * names, each through its "would be given" window. `costFor`: the frame the cost pays for, marked unpaid if a card is
+ * not given after all.
+ */
 export function payGivenStatuses(
   ctx: Ctx,
   sourceId: InstanceId,
   playerId: PlayerId,
-  entries: readonly GivenStatus[],
+  cost: AbilityCost,
+  costFor: FrameId | null,
 ): void {
-  for (const { status, to } of entries) {
-    for (const id of recipientsOf(ctx.state, ctx.deps, sourceId, playerId, to)) {
-      giveStatus(ctx, id, status, { sourceInstanceId: sourceId, playerId });
+  const by = { sourceInstanceId: sourceId, playerId };
+  // No frame paid for on top (a cost paid inside a payment, a play-cost reduction, a form change's or an attack's
+  // cost): a waiting card would sit above whatever frame comes next and land after the effects it pays for, with
+  // nothing to mark unpaid. Those keep the old immediate give, each recipient read as its card is given.
+  if (costFor === null) {
+    for (const { status, to } of givenStatusEntries(cost)) {
+      for (const id of recipientsOf(ctx.state, ctx.deps, sourceId, playerId, to)) giveStatus(ctx, id, status, by);
     }
+    return;
   }
+  const cards = givenStatusEntries(cost).flatMap(({ status, to }) =>
+    recipientsOf(ctx.state, ctx.deps, sourceId, playerId, to).map((instanceId) => ({ instanceId, status })),
+  );
+  if (cards.length > 0) giveStatusesAsCost(ctx, cards, by, costFor);
 }

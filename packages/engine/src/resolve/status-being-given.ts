@@ -6,6 +6,7 @@
  */
 
 import type { EngineDeps } from "../abilities.js";
+import { COST_NOT_PAID_VAR } from "../cost-damage.js";
 import type { Ctx } from "../ctx.js";
 import { giveStatus, type StatusGiver } from "../effects.js";
 import type { FrameId, InstanceId } from "../ids.js";
@@ -71,30 +72,57 @@ export function giveStatusOrAnnounce(
   countOn?: { readonly frameId: FrameId; readonly name: string },
   givingFrameId?: FrameId,
 ): number {
+  const cards = gives.flatMap(({ instanceId, count }) => Array.from({ length: count }, () => ({ instanceId, status })));
+  return giveInOrder(ctx, cards, by, { ...(countOn ? { countOn } : {}), ...(givingFrameId ? { givingFrameId } : {}) });
+}
+
+/**
+ * The status cards a cost gives (`AbilityCost.giveStatus`, `giveStatuses`; #1217), in order, each through the same
+ * `statusBeingGiven` window as an effect's give (RRG 1.8 "Initiating Abilities", p. 24, step 5: interrupts to a cost
+ * resolve before it is paid; vulnerable's Forced Interrupt, p. 48, included). `costFor`: the ability's or card's frame
+ * the cost pays for; a card not given after all (replaced in its window, or no room left for it) marks it unpaid
+ * (`statusGiveNotMade`). The mark skips an ability's effects and an event's effects; a played non-event card (an
+ * ally) still enters play, the same known limit the other cost kinds' unpaid mark has. A cost with no frame paid for
+ * on top does not come here (`payGivenStatuses` gives its cards at once).
+ */
+export function giveStatusesAsCost(
+  ctx: Ctx,
+  cards: readonly { readonly instanceId: InstanceId; readonly status: StatusName }[],
+  by: StatusGiver,
+  costFor: FrameId,
+): void {
+  giveInOrder(ctx, cards, by, { costFor });
+}
+
+type GiveMarks = Pick<BeingGiven, "countOn" | "givingFrameId" | "costFor">;
+
+function giveInOrder(
+  ctx: Ctx,
+  cards: readonly { readonly instanceId: InstanceId; readonly status: StatusName }[],
+  by: StatusGiver,
+  marks: GiveMarks,
+): number {
   const listens = listensForStatusBeingGiven(ctx.deps);
   const waiting: TriggerEvent[] = [];
   let given = 0;
-  for (const { instanceId, count } of gives) {
-    for (let i = 0; i < count; i++) {
-      const room = canTakeStatus(ctx.state, instanceId, status, ctx.deps, by.sourceInstanceId);
-      const event: BeingGiven = {
-        kind: "statusBeingGiven",
-        instanceId,
-        status,
-        sourceInstanceId: by.sourceInstanceId,
-        playerId: by.playerId,
-        ...(by.replacing ? { replacing: true as const } : {}),
-        ...(countOn ? { countOn } : {}),
-        ...(givingFrameId ? { givingFrameId } : {}),
-        ...(room ? {} : { noRoom: true as const }),
-      };
-      const waits =
-        waiting.length > 0 ||
-        (listens && (room || holdsAllItCan(ctx, instanceId, status)) && heard(ctx.state, ctx.deps, event));
-      if (waits) waiting.push(event);
-      else if (giveStatus(ctx, instanceId, status, by)) given += 1;
-      else markPreThenUnresolved(ctx, givingFrameId, "statusNotGiven", instanceId);
-    }
+  for (const { instanceId, status } of cards) {
+    const room = canTakeStatus(ctx.state, instanceId, status, ctx.deps, by.sourceInstanceId);
+    const event: BeingGiven = {
+      kind: "statusBeingGiven",
+      instanceId,
+      status,
+      sourceInstanceId: by.sourceInstanceId,
+      playerId: by.playerId,
+      ...(by.replacing ? { replacing: true as const } : {}),
+      ...marks,
+      ...(room ? {} : { noRoom: true as const }),
+    };
+    const waits =
+      waiting.length > 0 ||
+      (listens && (room || holdsAllItCan(ctx, instanceId, status)) && heard(ctx.state, ctx.deps, event));
+    if (waits) waiting.push(event);
+    else if (giveStatus(ctx, instanceId, status, by)) given += 1;
+    else statusGiveNotMade(ctx, event);
   }
   if (waiting.length > 0) pushEvents(ctx, waiting);
   return given;
@@ -158,7 +186,13 @@ export function applyStatusBeingGiven(ctx: Ctx, event: BeingGiven): boolean {
  * card instead", Solid Sound Constructs, `aos` 50144). Either way the giving effect did not fully resolve. That a
  * replaced give did not resolve is an engine reading of RRG 1.8 "'Then'" (p. 44) with "Replacement Effect" (p. 37):
  * the specified effect was replaced, not applied, as a cancelled attack or reveal is reported (`resolve/then.ts`).
+ *
+ * A card given as a cost (`costFor`) that is not given leaves the cost unpaid: the ability's effects do not resolve,
+ * and whatever else was done while paying stays done (an event card stays discarded). Engine reading pending the
+ * owner (#1217, reading A): FFG ruling, April 2025 (Target Spotter, docs/rulings/post-rrg-1-6/09-april-2025.md), and
+ * RRG 1.8 "Cost" (p. 13), a cost of damage that is not all taken is not paid.
  */
 export function statusGiveNotMade(ctx: Ctx, event: BeingGiven): void {
   markPreThenUnresolved(ctx, event.givingFrameId, "statusNotGiven", event.instanceId);
+  if (event.costFor) addFrameVars(ctx, event.costFor, { [COST_NOT_PAID_VAR]: 1 });
 }

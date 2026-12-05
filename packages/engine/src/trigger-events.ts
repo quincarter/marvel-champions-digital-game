@@ -1347,9 +1347,11 @@ export type TriggerEventBody =
    * ability it is ("you"), null for an encounter card's forced ability. `countOn` names the frame variable the giving
    * effect reads as "status cards given this way" (`EffectSpec giveStatus.bind`), raised by one if the card lands.
    *
-   * Not announced: a status card given as a cost (`CostSpec giveStatus`; every cost is paid at once, RRG 1.8 "Cost",
-   * p. 13), by the toughness keyword as a character enters play (p. 45), or by a constant's refill (`RuleSpec
-   * keepsGivingStatus`): those keep placing their card at once.
+   * A status card given as a cost (`AbilityCost.giveStatus`, `giveStatuses`; #1217) is announced the same way, marked
+   * `costFor`: RRG 1.8 "Initiating Abilities" (p. 24, step 5) lets interrupts to a cost resolve before it is paid.
+   * Only when the ability's or card's frame is on top as it pays; a cost paid with none (inside a payment, a form
+   * change's or an attack's cost) places its cards at once. Not announced: a status card given by the toughness keyword as a character enters play (p. 45), or by a constant's
+   * refill (`RuleSpec keepsGivingStatus`): those keep placing their card at once.
    */
   | {
       readonly kind: "statusBeingGiven";
@@ -1365,6 +1367,12 @@ export type TriggerEventBody =
        * replaced by an "instead" interrupt) marks that frame's pre-"then" text unresolved (`statusNotGiven`).
        */
       readonly givingFrameId?: FrameId;
+      /**
+       * Given as a cost of the ability or card on this frame (`payGivenStatuses`): a card that is not given after all
+       * leaves that cost unpaid (`COST_NOT_PAID_VAR`), which skips an ability's or an event's effects. A played
+       * non-event card (an ally) still enters play, the same known limit the other cost kinds' unpaid mark has.
+       */
+      readonly costFor?: FrameId;
       /**
        * The character had no room for the card as it was announced or as its window opened, but already holds one of
        * the type (issue #1224): only an `EventPattern.alreadyHasStatus` pattern hears it, and uncancelled it places

@@ -7,6 +7,7 @@
  * pay any of the costs"; "Status Cards" (p. 41): a character cannot have more than one status card of each type.
  */
 
+import type { KeywordInstance } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { AbilityCost, EngineDeps } from "./abilities.js";
 import type { Command } from "./commands.js";
@@ -15,14 +16,16 @@ import type { InstanceId } from "./ids.js";
 import { legalActions } from "./legal.js";
 import { cardsInPlay } from "./select.js";
 import { mustInstance, mustPlayer } from "./query.js";
-import type { StatusName } from "./spec.js";
+import type { EffectSpec, StatusName } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
-import { stubAlly, stubSupport } from "./testing/fixtures.js";
+import { stubAlly, stubEvent, stubSupport } from "./testing/fixtures.js";
+import { giveCard } from "./testing/scenario.js";
 import { gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
 
 const YOUR_IDENTITY = { kind: "identityOf", player: { kind: "controller" } } as const;
+const n = (value: number) => ({ kind: "const", value }) as const;
 
 /** "Hero Action: Give your hero a tough status card. Then, stun and confuse your hero → discard this card." */
 const MOLECULES_ACTION = stubAbility("molecules.action", {
@@ -113,16 +116,29 @@ describe("`AbilityCost.giveStatuses`: several status cards given as one cost (#1
   });
 });
 
+/** The ability's effect in the window tests: "place 1 resolved counter on this card", read to see it resolved. */
+const RESOLVED: EffectSpec = { kind: "addCounters", target: { kind: "self" }, counterType: "resolved", amount: n(1) };
+
 /**
  * An ally with `keyword` whose "Action: give this card these status cards → [nothing]" pays the cost on itself, so the
- * recipient's keywords are the ally's own.
+ * recipient's keywords are the ally's own. `extra`: more keywords, abilities and effects (an id `suffix` keeps the
+ * card's id apart).
  */
-function allyGiving(keyword: "steady" | "stalwart" | "vulnerable", statuses: readonly StatusName[]) {
-  const id = `${keyword}-${statuses.join("-")}`;
+function allyGiving(
+  keyword: "steady" | "stalwart" | "vulnerable",
+  statuses: readonly StatusName[],
+  extra: {
+    readonly suffix?: string;
+    readonly keywords?: readonly KeywordInstance[];
+    readonly abilities?: readonly ReturnType<typeof stubAbility>[];
+    readonly effects?: readonly EffectSpec[];
+  } = {},
+) {
+  const id = `${keyword}-${statuses.join("-")}${extra.suffix ?? ""}`;
   const ability = stubAbility(`${id}.action`, {
     trigger: { kind: "action" },
     cost: { giveStatuses: statuses.map((status) => ({ status, to: { kind: "self" } as const })) },
-    effects: [],
+    effects: extra.effects ?? [],
   });
   const card = stubAlly({
     id,
@@ -130,10 +146,10 @@ function allyGiving(keyword: "steady" | "stalwart" | "vulnerable", statuses: rea
     atk: 1,
     thw: 1,
     hp: 3,
-    keywords: [{ name: keyword }],
-    abilities: [ability.ref],
+    keywords: [{ name: keyword }, ...(extra.keywords ?? [])],
+    abilities: [ability.ref, ...(extra.abilities ?? []).map((a) => a.ref)],
   });
-  const allyDeps = depsOf(ability);
+  const allyDeps = depsOf(ability, ...(extra.abilities ?? []));
   const start = gameAtFirstTurn({ cards: [card], deps: allyDeps, deck: [card.id] });
   const put = playerCardIntoPlay(start, card.id);
   const command = use(put.id, ability.ref.id);
@@ -185,5 +201,164 @@ describe("`AbilityCost.giveStatuses` and the recipient's keywords (#1217 review)
     expect(alone.isOffered(alone.state)).toBe(true);
     const after = alone.pay(alone.state);
     expect(cardsInPlay(after)).not.toContain(alone.id);
+  });
+});
+
+describe("`AbilityCost.giveStatuses` and vulnerable's discard that fails (#1217 review)", () => {
+  // RRG 1.8 "Vulnerable" (p. 48) is a Forced Interrupt whose discard is attempted (RRG 1.8 "Discard", p. 16) and fails
+  // on a card that cannot leave play ("'Cannot'", p. 11): the card stays and can take the cost's next status card.
+  it("a vulnerable recipient under 'cannot leave play' takes stunned then confused and stays", () => {
+    const stays = stubAbility("stays.constant", {
+      trigger: { kind: "constant", rules: [{ kind: "cannotLeavePlay", target: { self: true } }] },
+      effects: [],
+    });
+    const t = allyGiving("vulnerable", ["stunned", "confused"], { suffix: "-stays", abilities: [stays] });
+    expect(t.isOffered(t.state)).toBe(true);
+    const after = t.pay(t.state);
+    expect(cardsInPlay(after)).toContain(t.id);
+    expect(mustInstance(after, t.id).statuses).toMatchObject({ stunned: 1, confused: 1 });
+  });
+
+  it("a permanent vulnerable recipient takes both and stays, as vulnerable's own discard leaves it", () => {
+    const permanent: KeywordInstance = { name: "permanent" };
+    const t = allyGiving("vulnerable", ["stunned", "confused"], { suffix: "-permanent", keywords: [permanent] });
+    expect(t.isOffered(t.state)).toBe(true);
+    const after = t.pay(t.state);
+    expect(cardsInPlay(after)).toContain(t.id);
+    expect(mustInstance(after, t.id).statuses).toMatchObject({ stunned: 1, confused: 1 });
+  });
+});
+
+describe("`AbilityCost.giveStatuses` through the 'would be given' window (#1217 review)", () => {
+  // RRG 1.8 "Initiating Abilities" (p. 24, step 5): interrupts to a cost resolve before it is paid. Engine reading
+  // pending the owner (#1217, reading A; FFG ruling April 2025, Target Spotter): a replaced card leaves it unpaid.
+  const counters = (state: GameState, id: InstanceId, type: string): number =>
+    mustInstance(state, id).counters[type] ?? 0;
+  const bump = (counterType: string): EffectSpec => ({
+    kind: "addCounters",
+    target: { kind: "self" },
+    counterType,
+    amount: n(1),
+  });
+
+  it("an interrupt that replaces the stunned card: tough lands, stunned does not, the effect does not resolve", () => {
+    const shield = stubAbility("shield.forced-interrupt", {
+      trigger: {
+        kind: "interrupt",
+        forced: true,
+        would: true,
+        on: { on: "statusBeingGiven", selfIs: "target", eventIs: { status: "stunned" } },
+      },
+      effects: [{ kind: "replaceTriggeringEvent", with: [bump("shield")] }],
+    });
+    const t = allyGiving("steady", ["tough", "stunned"], {
+      suffix: "-shield",
+      abilities: [shield],
+      effects: [RESOLVED],
+    });
+    expect(t.isOffered(t.state)).toBe(true);
+    const after = t.pay(t.state);
+    expect(mustInstance(after, t.id).statuses).toMatchObject({ tough: 1, stunned: 0 });
+    expect(counters(after, t.id, "shield")).toBe(1);
+    expect(counters(after, t.id, "resolved")).toBe(0);
+  });
+
+  it("an interrupt that only watches: every card lands and the effect resolves after it", () => {
+    const watch = stubAbility("watch.forced-interrupt", {
+      trigger: {
+        kind: "interrupt",
+        forced: true,
+        on: { on: "statusBeingGiven", selfIs: "target", eventIs: { status: "stunned" } },
+      },
+      effects: [bump("seen")],
+    });
+    const t = allyGiving("steady", ["tough", "stunned"], { suffix: "-watch", abilities: [watch], effects: [RESOLVED] });
+    const after = t.pay(t.state);
+    expect(mustInstance(after, t.id).statuses).toMatchObject({ tough: 1, stunned: 1 });
+    expect(counters(after, t.id, "seen")).toBe(1);
+    expect(counters(after, t.id, "resolved")).toBe(1);
+  });
+});
+
+describe("a lone `AbilityCost.giveStatus` through the 'would be given' window (#1217 review)", () => {
+  const STUN_YOUR_HERO = { giveStatus: { status: "stunned", to: YOUR_IDENTITY } } satisfies AbilityCost;
+  const CONFUSE_YOUR_HERO: EffectSpec = { kind: "giveStatus", target: YOUR_IDENTITY, status: "confused" };
+  // "Forced Interrupt: When a character would gain a stunned status card, place 1 shield counter here instead."
+  const SHIELD_INTERRUPT = stubAbility("lone-shield.forced-interrupt", {
+    trigger: {
+      kind: "interrupt",
+      forced: true,
+      would: true,
+      on: { on: "statusBeingGiven", eventIs: { status: "stunned" } },
+    },
+    effects: [
+      {
+        kind: "replaceTriggeringEvent",
+        with: [{ kind: "addCounters", target: { kind: "self" }, counterType: "shield", amount: n(1) }],
+      },
+    ],
+  });
+  const SHIELD = stubSupport({ id: "lone-shield", cost: 0, abilities: [SHIELD_INTERRUPT.ref] });
+  // "Action: Stun your hero → place 1 resolved counter on this card."
+  const LONE_ACTION = stubAbility("lone.action", {
+    trigger: { kind: "action" },
+    cost: STUN_YOUR_HERO,
+    effects: [RESOLVED],
+  });
+  const LONE = stubSupport({ id: "lone", cost: 0, abilities: [LONE_ACTION.ref] });
+  // An event: "Stun your hero → confuse your hero."
+  const LONE_EVENT_ACTION = stubAbility("lone-event.action", {
+    trigger: { kind: "action" },
+    cost: STUN_YOUR_HERO,
+    effects: [CONFUSE_YOUR_HERO],
+  });
+  const LONE_EVENT = stubEvent({ id: "lone-event", cost: 0, abilities: [LONE_EVENT_ACTION.ref] });
+  const loneDeps = depsOf(SHIELD_INTERRUPT, LONE_ACTION, LONE_EVENT_ACTION);
+  const LONE_CARDS = [SHIELD, LONE, LONE_EVENT];
+
+  function loneTable(shielded: boolean) {
+    const start = gameAtFirstTurn({ cards: LONE_CARDS, deps: loneDeps, deck: LONE_CARDS.map((c) => c.id) });
+    const lone = playerCardIntoPlay(start, LONE.id);
+    if (!shielded) return { state: lone.state, lone: lone.id, shield: null };
+    const shield = playerCardIntoPlay(lone.state, SHIELD.id);
+    return { state: shield.state, lone: lone.id, shield: shield.id };
+  }
+  const run = (state: GameState, command: Command): GameState => {
+    const { session } = driveSession(startSession(state), loneDeps, [command]);
+    const replayed = replay(session.log, loneDeps);
+    expect(replayed.ok && replayed.state).toEqual(session.state);
+    return session.state;
+  };
+  const counter = (state: GameState, id: InstanceId, type: string): number =>
+    mustInstance(state, id).counters[type] ?? 0;
+
+  it("an ability: the stunned card replaced leaves the cost unpaid and the effect unresolved; unreplaced, it resolves", () => {
+    const shielded = loneTable(true);
+    const after = run(shielded.state, use(shielded.lone, LONE_ACTION.ref.id));
+    expect(mustInstance(after, heroOf(after)).statuses.stunned).toBe(0);
+    expect(counter(after, shielded.shield!, "shield")).toBe(1);
+    expect(counter(after, shielded.lone, "resolved")).toBe(0);
+
+    const plain = loneTable(false);
+    const paid = run(plain.state, use(plain.lone, LONE_ACTION.ref.id));
+    expect(mustInstance(paid, heroOf(paid)).statuses.stunned).toBe(1);
+    expect(counter(paid, plain.lone, "resolved")).toBe(1);
+  });
+
+  it("an event: the stunned card replaced, the event is still discarded and its effect does not resolve", () => {
+    for (const isShielded of [true, false]) {
+      const t = loneTable(isShielded);
+      const given = giveCard(t.state, P1, LONE_EVENT.id);
+      const after = run(given.state, {
+        type: "playCard",
+        playerId: P1,
+        cardInstanceId: given.id,
+        payment: [],
+        attachToInstanceId: null,
+      });
+      expect(mustPlayer(after, P1).discard).toContain(given.id);
+      const hero = mustInstance(after, heroOf(after));
+      expect(hero.statuses).toMatchObject(isShielded ? { stunned: 0, confused: 0 } : { stunned: 1, confused: 1 });
+    }
   });
 });

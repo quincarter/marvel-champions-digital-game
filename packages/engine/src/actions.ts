@@ -44,7 +44,6 @@ import {
   discardStatusCards,
   endLastingEffect,
   exhaustCard,
-  giveStatus,
   healDamage,
   permanentStopsLeaving,
   removeCounters,
@@ -5443,13 +5442,9 @@ export function payCost(
     });
   }
   // "Give the villain a tough status card and 1 facedown boost card →" (`giveStatus`, `giveBoostCards`), checked
-  // payable by `planCost`.
-  if (cost.giveStatus) {
-    for (const id of givenCostRecipients(ctx.state, ctx.deps, sourceId, playerId, cost.giveStatus.to))
-      giveStatus(ctx, id, cost.giveStatus.status, { sourceInstanceId: sourceId, playerId });
-  }
-  // "… Then, stun and confuse your hero →" (`giveStatuses`, `given-statuses-cost.ts`): in the order listed.
-  if (cost.giveStatuses) payGivenStatuses(ctx, sourceId, playerId, cost.giveStatuses);
+  // payable by `planCost`; "… Then, stun and confuse your hero →" (`giveStatuses`): in the order listed, each through
+  // its "would be given" window above the frame being paid for (`given-statuses-cost.ts`, #1217).
+  if (cost.giveStatus || cost.giveStatuses) payGivenStatuses(ctx, sourceId, playerId, cost, paidFor?.frameId ?? null);
   // "Discard a tough status card from your hero →" (`discardStatus`, checked payable by `planCost`): one card from each,
   // announced (§3.5) above the ability's own frame, so those responses resolve before its effects (RRG 1.8 "Cost Arrow
   // Icon", p. 14).

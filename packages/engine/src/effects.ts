@@ -452,13 +452,19 @@ export function giveStatus(
  * `leavePlay`). Logged before the move so the log reads cause first.
  */
 function discardAsVulnerable(ctx: Ctx, id: InstanceId, status: "stunned" | "confused"): void {
-  const stays =
-    permanentStopsLeaving(ctx.state, ctx.deps, id, undefined) ||
-    cannotLeavePlay(ctx.state, ctx.deps, id, undefined, true);
-  if (!stays) {
+  if (!staysThroughVulnerable(ctx.state, ctx.deps, id)) {
     emit(ctx, { type: "vulnerableDiscarded", instanceId: id, cardId: mustInstance(ctx.state, id).cardId, status });
   }
   discardFromPlay(ctx, id);
+}
+
+/**
+ * Whether vulnerable's discard (`discardAsVulnerable`) would leave `id` in play: the discard has no source card, so a
+ * permanent character stays, as does one under a "cannot leave play" or "cannot be discarded" rule (RRG 1.8
+ * "'Cannot'", p. 11). Also read by a cost's planner (`givenStatusesFault`), so both agree.
+ */
+export function staysThroughVulnerable(state: GameState, deps: EngineDeps, id: InstanceId): boolean {
+  return permanentStopsLeaving(state, deps, id, undefined) || cannotLeavePlay(state, deps, id, undefined, true);
 }
 
 /**
