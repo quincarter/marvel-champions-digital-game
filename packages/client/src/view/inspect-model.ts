@@ -69,6 +69,8 @@ import { howThisWorksFor } from "./how-this-works.js";
 import { resourceLimitOf } from "./resource-limit.js";
 import { citeLabelOf, everyGlossaryEntry, glossaryWordsOf } from "./rules-reference.js";
 import { faceVisible } from "./visibility.js";
+import { t } from "../i18n/translate.js";
+import { attackBarTagOf } from "./attack-bar-tag.js";
 import { poolTeamUpPairs, teamUpNoticeFor, teamUpWhyNot, type TeamUpNotice } from "./team-up-model.js";
 import {
   attachedLinks,
@@ -1217,6 +1219,12 @@ function statusOf(
       illegal.action.kind === "useAbility" && /no valid target/i.test(illegal.message)
         ? targetRefusalReason(state, instanceId, perspectiveId, illegal.action.abilityId, deps)
         : null;
+    // An attack event every enemy is barred from by one card (#1241): the card, as the hand tag names it.
+    const barredBy =
+      illegal.action.kind === "playCard"
+        ? attackBarTagOf(state, deps, perspectiveId, instanceId, { code: illegal.reason, message: illegal.message })
+        : null;
+    if (barredBy) return { playable: false, message: t("inspect.attackBarredBy", { card: barredBy }), targets: [] };
     const message = missing ? `${illegal.message}: ${missing}` : teamUpWhyNot(state, instanceId, illegal.message);
     return { playable: false, message, targets: [] };
   }

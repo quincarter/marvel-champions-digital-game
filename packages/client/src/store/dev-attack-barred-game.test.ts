@@ -6,6 +6,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { attackBarTagsOf } from "../view/attack-bar-tag.js";
 import { attackTargetNoteOf } from "../view/choice-tile-notes.js";
 import { highlights } from "../view/highlights.js";
+import { inspectModel } from "../view/inspect-model.js";
 import { startAttackBarredGame, startAttackBarredHandGame } from "./dev-attack-barred-game.js";
 import { SessionStore } from "./session-store.js";
 
@@ -35,6 +36,10 @@ describe("the attack-barred dev game (issue #1236)", () => {
     const tags = attackBarTagsOf(game, gameDeps(), game.players[0]!.playerId, game.players[0]!.hand, unplayable);
     expect(tags.get(arrow!)).toBe("Face the Past");
     expect([...tags.keys()]).toEqual([arrow]);
+    // Inspect says why in a sentence of its own.
+    expect(
+      inspectModel(game, arrow!, store.state.legal!.actions, game.players[0]!.playerId, gameDeps()).status.message,
+    ).toBe("Face the Past prevents this attack: it bars every enemy this event could target.");
     // The bars are read for the event's own choice: a minion-only attack (Relentless Assault) has no minion to ask
     // about, so its refusal is not blamed on Face the Past.
     const deps = gameDeps();
