@@ -1,6 +1,7 @@
 import {
   activeVillain,
   applyCommand,
+  attackTargetBars,
   canAttack,
   cardsInPlay,
   type GameEvent,
@@ -95,6 +96,13 @@ describe("Cyclops's obligation and nemesis set (33027-33031)", () => {
       expect(canAttack(base, hero(base), villain, WAVE6_DEPS)).toBe(true);
       const { state } = lostVisorInPlay(base, true);
       expect(canAttack(state, hero(state), villain, WAVE6_DEPS)).toBe(false);
+    });
+
+    it("33027.lost-visor-constant: every enemy an attack event could target is barred by Lost Visor, so the hand names it (#1241)", () => {
+      const { state, id } = lostVisorInPlay(heroGame(), true);
+      // Uppercut (01054, "Deal 5 damage to an enemy"): the villain, the only enemy here, is barred by Lost Visor.
+      const bars = attackTargetBars(state, WAVE6_DEPS, WAVE6_DEPS.abilities["01054.uppercut-action" as never], id, P1);
+      expect(bars).toEqual([{ kind: "rule", byInstanceId: id }]);
     });
 
     it("33027.lost-visor-action: exhaust Scott Summers, add the tucked Ruby Quartz Visor to your hand and remove Lost Visor from the game", () => {

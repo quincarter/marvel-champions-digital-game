@@ -207,6 +207,8 @@ export interface BoardDrawContext {
   readonly teamUpRings?: TeamUpRings | undefined;
   /** What each hand card has to do with a Team-Up (`view/team-up-model.ts#teamUpRoleOf`): the tag on it. */
   readonly teamUpRoles?: ReadonlyMap<InstanceId, TeamUpRole> | undefined;
+  /** The card a hand card's "no target" tag names instead: what bars every enemy from its attack (`view/attack-bar-tag.ts`). */
+  readonly attackBarTags?: ReadonlyMap<InstanceId, string> | undefined;
   /** A villain phase is replaying: the action bar has no End turn or Undo to offer until it closes. */
   readonly actionsHeld?: boolean;
   /** A replay is being watched (#693): no action bar, the transport sits over its zone. */
