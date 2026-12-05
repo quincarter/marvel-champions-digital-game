@@ -227,8 +227,11 @@ export function paidUsingTypesHeard(
   )
     return [];
   const probe = paidForProbe(state, deps, playerId, instanceId, origin);
-  const untyped = probe([]);
-  return TYPED_RESOURCES.filter((type) => [...probe([type])].some((listener) => !untyped.has(listener)));
+  // The amounts are held at one of every type, so a listener that also counts one (`paidAmountOf`) is found here too.
+  const untyped = probe([], EVERY_TYPE_PAID_ONCE);
+  return TYPED_RESOURCES.filter((type) =>
+    [...probe([type], EVERY_TYPE_PAID_ONCE)].some((listener) => !untyped.has(listener)),
+  );
 }
 
 /**
@@ -251,9 +254,22 @@ export function paidAmountTypesHeard(
   )
     return [];
   const probe = paidForProbe(state, deps, playerId, instanceId, origin);
-  const unpaid = probe([]);
-  return TYPED_RESOURCES.filter((type) => [...probe([], { [type]: 1 })].some((listener) => !unpaid.has(listener)));
+  // The types are held at every type, so a listener that also names one (`paidUsing`) is found here too.
+  const unpaid = probe(TYPED_RESOURCES, {});
+  return TYPED_RESOURCES.filter((type) =>
+    [...probe(TYPED_RESOURCES, { [type]: 1 })].some((listener) => !unpaid.has(listener)),
+  );
 }
+
+/**
+ * The amounts the payment-reader probe holds still while it varies the types (`paidUsingTypesHeard`): one of every
+ * typed resource. A listener may require both a type paid (`paidUsing`) and an amount of a type (`paidAmountOf`); each
+ * probe varies its own field with the other satisfied for any type, so such a listener is found as a reader of both
+ * (issue #1230). A wild is left out, as `paidUsing` accepts a paid `"wild"` for any type.
+ */
+const EVERY_TYPE_PAID_ONCE: { readonly [type in ResourceType]?: number } = Object.fromEntries(
+  TYPED_RESOURCES.map((type) => [type, 1]),
+);
 
 /** The listeners (each-time effects and triggered abilities) a `cardPaidFor` for this play paid as given would reach. */
 function paidForProbe(
