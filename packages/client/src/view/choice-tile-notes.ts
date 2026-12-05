@@ -118,6 +118,16 @@ export function statusWord(pip: StatusPip): string {
   return pip.count > 1 ? `${word} ×${pip.count}` : word;
 }
 
+/**
+ * A status's lettered pip for a tile too narrow for its word: the word's initial in the player's language, so a
+ * Spanish tile reads "D" for Duro and "A" for Aturdido (Codex, PR #1244), and the count as the board's pip gives it
+ * (`pipLabel`: Exposed always, the others when they stack).
+ */
+export function statusInitial(pip: StatusPip): string {
+  const initial = t(`choice.status.${pip.status}`).charAt(0).toUpperCase();
+  return pip.status === "exposed" || pip.count > 1 ? `${initial}${pip.count}` : initial;
+}
+
 /** "Stunned · Tough": a choice row's line for an option's statuses. */
 export const statusLine = (pips: readonly StatusPip[]): string => pips.map(statusWord).join(" · ");
 

@@ -88,7 +88,7 @@ import {
 } from "../ui/widgets.js";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { CARD_BACKS, artFor } from "../art/art-source.js";
-import { abilityFaceOf, characterPanel, faceOf, pipLabel, type StatusPip } from "../view/board-model.js";
+import { abilityFaceOf, characterPanel, faceOf, type StatusPip } from "../view/board-model.js";
 import type { Rect } from "../view/layout.js";
 import { CHOICE_MIN_CARD_HEIGHT, choiceCardLayout, choiceRowLayout } from "../view/choice-options-layout.js";
 import { cardChoiceSlots, formFactorFor, isTabbed, type FormFactor } from "../view/layout.js";
@@ -107,6 +107,7 @@ import {
   optionEngagedNamesOf,
   optionStatusesOf,
   spendCaptionsOf,
+  statusInitial,
   statusLine,
   statusWord,
   tileCounterNote,
@@ -3507,8 +3508,8 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /**
-   * A tile's statuses as the board stamps them, centred in `row`: the named tag ("TOUGH") when every tag fits, the
-   * board's lettered pip ("T", "S2") when they don't, so a 60 px phone tile still shows all three (issue #1243).
+   * A tile's statuses as the board stamps them, centred in `row`: the named tag ("TOUGH") when every tag fits, a
+   * lettered pip in the player's language ("T", "S2"; "D", "A2" in Spanish) when they don't, so a 60 px phone tile still shows all three (issue #1243).
    */
   #drawTileStatuses(statuses: readonly StatusPip[], row: Rect): void {
     const gap = 3;
@@ -3528,13 +3529,13 @@ export class ChoiceOverlay extends Phaser.Scene {
     let captions = draw((pip) => statusWord(pip).toUpperCase());
     if (widthOf(captions) > row.width) {
       for (const caption of captions) caption.destroy();
-      captions = draw(pipLabel);
+      captions = draw(statusInitial);
     }
     if (widthOf(captions) > row.width) {
       // Four stacked statuses on a 60 px tile ("S2 C T E1"): the pips tighten rather than run into the next tile.
       for (const caption of captions) caption.destroy();
       pad = 2;
-      captions = draw(pipLabel, 9);
+      captions = draw(statusInitial, 9);
     }
     const g = this.add.graphics();
     let cursor = row.x + Math.max(0, (row.width - widthOf(captions)) / 2);
@@ -3722,17 +3723,6 @@ export class ChoiceOverlay extends Phaser.Scene {
       fitText(held, inner.width - 4, 11);
     }
 
-    if (statuses) {
-      // Inside a prevention frame's stroke, not on it.
-      const inset = prevents ? 5 : 2;
-      this.#drawTileStatuses(statuses, {
-        x: inner.x + inset,
-        y: statusBelow ? inner.y + inner.height + 3 : inner.y + inner.height - 21,
-        width: inner.width - inset * 2,
-        height: 18,
-      });
-    }
-
     if (bar)
       this.#drawTileBar(bar, {
         x: inner.x + 4,
@@ -3750,6 +3740,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // guess from `option.label`, which is only ever the card's name here
     // (`resolve/window.ts`).
     // A payment's tile says what that way of spending takes instead (`view/choice-tile-notes.ts`).
+    // The top of the lowest band drawn over the scan's foot, for a status row that has to sit on the scan.
+    let scanFoot = inner.y + inner.height;
     const spendCaption = this.#tileCaptions.get(option.optionId);
     if (state && instanceId && (spendCaption || option.ref.kind === "ability")) {
       const captionText =
@@ -3776,6 +3768,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       };
       const bandG = this.add.graphics();
       bandG.fillStyle(surface.ink.hex, 0.85).fillRect(band.x, band.y, band.width, band.height);
+      scanFoot = Math.min(scanFoot, band.y);
       caption.setPosition(band.x + band.width / 2, band.y + band.height / 2);
       this.children.bringToTop(caption);
     }
@@ -3819,6 +3812,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         height: bandHeight,
       };
       this.add.graphics().fillStyle(surface.ink.hex, 0.88).fillRect(band.x, band.y, band.width, band.height);
+      scanFoot = Math.min(scanFoot, band.y);
       let y = band.y + 4;
       for (const line of lines) {
         line.setPosition(band.x + band.width / 2, y);
@@ -3845,8 +3839,21 @@ export class ChoiceOverlay extends Phaser.Scene {
         height: bandHeight,
       };
       this.add.graphics().fillStyle(surface.ink.hex, 0.88).fillRect(band.x, band.y, band.width, band.height);
+      scanFoot = Math.min(scanFoot, band.y);
       caption.setPosition(band.x + band.width / 2, band.y + band.height / 2);
       this.children.bringToTop(caption);
+    }
+
+    if (statuses) {
+      // Inside a prevention frame's stroke, not on it. On a tile too short for its own row it sits on the scan just
+      // above any band drawn over the scan's foot (a point of a division, a caption), never under it (Codex, PR #1244).
+      const inset = prevents ? 5 : 2;
+      this.#drawTileStatuses(statuses, {
+        x: inner.x + inset,
+        y: statusBelow ? inner.y + inner.height + 3 : Math.max(inner.y, scanFoot - 21),
+        width: inner.width - inset * 2,
+        height: 18,
+      });
     }
 
     if (picked && ordered) {

@@ -8,10 +8,12 @@ import {
   optionCounterNotesOf,
   optionEngagedNamesOf,
   optionStatusesOf,
+  statusInitial,
   statusLine,
   tileCounterNote,
 } from "./choice-tile-notes.js";
 import { POOL_DEPS } from "../content/pool.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { playerName } from "./names.js";
 
 const game = {
@@ -287,6 +289,22 @@ describe("an option's statuses (issue #1243)", () => {
     );
     expect(statuses.get("p")).toEqual([{ status: "stunned", count: 1 }]);
     expect(statuses.has("hand")).toBe(false);
+  });
+
+  test("a narrow tile's pips take the initial of the word in the player's language (Codex, PR #1244)", () => {
+    const pips = [
+      { status: "tough", count: 1 },
+      { status: "stunned", count: 2 },
+      { status: "confused", count: 1 },
+      { status: "exposed", count: 1 },
+    ] as const;
+    expect(pips.map(statusInitial)).toEqual(["T", "S2", "C", "E1"]);
+    useSpanish();
+    try {
+      expect(pips.map(statusInitial)).toEqual(["D", "A2", "C", "E1"]);
+    } finally {
+      useEnglish();
+    }
   });
 
   test("a keyword-order tile is words, not a card, so it has none", () => {
