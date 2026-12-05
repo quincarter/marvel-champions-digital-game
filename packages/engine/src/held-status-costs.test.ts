@@ -1,0 +1,154 @@
+/**
+ * A status card given as a cost on a path where the cost is paid before (or apart from) the frame it pays for (issue
+ * #1235, gap 2): a resource ability's cost, a play cost reduction's cost and a basic power's additional cost. Each card
+ * now goes through its "would be given" window above what the cost pays for, so an interrupt can replace it (RRG 1.8
+ * "Initiating Abilities", p. 24, step 5: interrupts to a cost resolve before it is paid), and a card not given leaves
+ * the card or ability paid for unpaid: a played card is not played and is discarded (FFG ruling October 12, 2026 -
+ * Ruling 5; the owner's decision on #1217).
+ */
+
+import { describe, expect, it } from "vitest";
+import type { AbilityCost, EngineDeps } from "./abilities.js";
+import type { Command, Payment } from "./commands.js";
+import { replay, startSession } from "./engine.js";
+import type { CardId } from "@mc/content";
+import type { InstanceId } from "./ids.js";
+import { activeVillain, mustInstance, mustPlayer } from "./query.js";
+import { cardsInPlay } from "./select.js";
+import type { EffectSpec, StatusName, TargetRef } from "./spec.js";
+import type { GameState } from "./state.js";
+import { depsOf, stubAbility } from "./testing/abilities.js";
+import { driveSession } from "./testing/drive.js";
+import { stubAlly, stubSupport } from "./testing/fixtures.js";
+import { giveCard } from "./testing/scenario.js";
+import { gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
+
+const yourIdentity: TargetRef = { kind: "identityOf", player: { kind: "controller" } };
+const give = (status: StatusName): AbilityCost => ({ giveStatus: { status, to: yourIdentity } });
+const counted = (counterType: string): EffectSpec => ({
+  kind: "addCounters",
+  target: { kind: "self" },
+  counterType,
+  amount: { kind: "const", value: 1 },
+});
+
+/** "Forced Interrupt: When a character would be given a confused or stunned status card, place 1 shield counter here instead." */
+const SHIELD_INTERRUPT = stubAbility("held-shield.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, would: true, on: { on: "statusBeingGiven" } },
+  effects: [{ kind: "replaceTriggeringEvent", with: [counted("shield")] }],
+});
+const SHIELD = stubSupport({ id: "held-shield", cost: 0, abilities: [SHIELD_INTERRUPT.ref] });
+
+/** "Resource: Confuse your hero → generate a [wild] resource." */
+const SPARK_RESOURCE = stubAbility("held-spark.resource", {
+  trigger: { kind: "resource" },
+  cost: give("confused"),
+  generates: { wild: 1 },
+  effects: [],
+});
+const SPARK = stubSupport({ id: "held-spark", cost: 0, abilities: [SPARK_RESOURCE.ref] });
+
+/** "Interrupt: When you play a card from your hand, confuse your hero → reduce the cost to play that card by 3." */
+const CUT_REDUCTION = stubAbility("held-cut.reduction", {
+  trigger: { kind: "interrupt", forced: false, on: { on: "cardBeingPlayed", playerIs: "controller" } },
+  playCostReduction: { amount: 3, fromHand: true },
+  cost: give("confused"),
+  effects: [],
+});
+const CUT = stubSupport({ id: "held-cut", cost: 0, abilities: [CUT_REDUCTION.ref] });
+
+/** "As an additional cost for this ally to make a basic attack, stun your hero." */
+const BRUTE_COST = stubAbility("held-brute.constant", {
+  trigger: { kind: "constant", basicPowerCosts: [{ power: "attack", cost: give("stunned") }] },
+  effects: [],
+});
+const BRUTE = stubAlly({ id: "held-brute", cost: 0, atk: 2, thw: 1, hp: 3, abilities: [BRUTE_COST.ref] });
+/** A cost-1 ally and a cost-3 ally, to pay for. */
+const SQUIRE = stubAlly({ id: "held-squire", cost: 1, atk: 1, thw: 1, hp: 2 });
+const KNIGHT = stubAlly({ id: "held-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
+
+const deps: EngineDeps = depsOf(SHIELD_INTERRUPT, SPARK_RESOURCE, CUT_REDUCTION, BRUTE_COST);
+const CARDS = [SHIELD, SPARK, CUT, BRUTE, SQUIRE, KNIGHT];
+
+/** P1's first turn with `cards` in play (and the shield when asked) and only `inHand` in hand. */
+function table(shielded: boolean, cards: readonly { readonly id: CardId }[], inHand: { readonly id: CardId }) {
+  let state = gameAtFirstTurn({ cards: CARDS, deps, deck: CARDS.map((c) => c.id) });
+  const placed: InstanceId[] = [];
+  for (const card of [...cards, ...(shielded ? [SHIELD] : [])]) {
+    const put = playerCardIntoPlay(state, card.id);
+    state = put.state;
+    placed.push(put.id);
+  }
+  const given = giveCard(state, P1, inHand.id);
+  state = {
+    ...given.state,
+    players: given.state.players.map((p) => (p.playerId === P1 ? { ...p, hand: [given.id] } : p)),
+  };
+  return { state, placed, card: given.id, shield: shielded ? placed[placed.length - 1]! : null };
+}
+function run(state: GameState, command: Command): GameState {
+  const { session } = driveSession(startSession(state), deps, [command]);
+  const replayed = replay(session.log, deps);
+  if (!replayed.ok) throw new Error(replayed.error.message);
+  expect(replayed.state).toEqual(session.state);
+  return session.state;
+}
+const hero = (state: GameState) => mustInstance(state, mustPlayer(state, P1).identity.instanceId);
+const playWith = (card: InstanceId, payment: readonly Payment[], extra: Partial<Command> = {}): Command =>
+  ({ type: "playCard", playerId: P1, cardInstanceId: card, payment, attachToInstanceId: null, ...extra }) as Command;
+
+describe("a resource ability whose cost gives a status card (#1235)", () => {
+  for (const shielded of [true, false]) {
+    it(
+      shielded
+        ? "replaced in its window: the ally paid for is not played and is discarded"
+        : "given: the ally enters play",
+      () => {
+        const t = table(shielded, [SPARK], SQUIRE);
+        const use: Payment = { ability: { instanceId: t.placed[0]!, abilityId: SPARK_RESOURCE.ref.id } };
+        const after = run(t.state, playWith(t.card, [use]));
+        expect(hero(after).statuses.confused).toBe(shielded ? 0 : 1);
+        expect(cardsInPlay(after).includes(t.card)).toBe(!shielded);
+        expect(mustPlayer(after, P1).discard.includes(t.card)).toBe(shielded);
+        if (t.shield) expect(mustInstance(after, t.shield).counters["shield"]).toBe(1);
+      },
+    );
+  }
+});
+
+describe("a play cost reduction whose cost gives a status card (#1235)", () => {
+  for (const shielded of [true, false]) {
+    it(
+      shielded ? "replaced in its window: the ally is not played and is discarded" : "given: the ally enters play",
+      () => {
+        const t = table(shielded, [CUT], KNIGHT);
+        const command = playWith(t.card, [], {
+          costReductionAbilities: [{ instanceId: t.placed[0]!, abilityId: CUT_REDUCTION.ref.id }],
+        } as Partial<Command>);
+        const after = run(t.state, command);
+        expect(hero(after).statuses.confused).toBe(shielded ? 0 : 1);
+        expect(cardsInPlay(after).includes(t.card)).toBe(!shielded);
+        expect(mustPlayer(after, P1).discard.includes(t.card)).toBe(shielded);
+      },
+    );
+  }
+});
+
+describe("a basic power's additional cost that gives a status card (#1235)", () => {
+  it("the stunned card goes through its window before the attack: replaced, the hero is not stunned", () => {
+    for (const shielded of [true, false]) {
+      const t = table(shielded, [BRUTE], SQUIRE);
+      const villain = activeVillain(t.state).instanceId;
+      const after = run(t.state, {
+        type: "basicAttack",
+        playerId: P1,
+        attackerInstanceId: t.placed[0]!,
+        targetInstanceId: villain,
+      });
+      expect(hero(after).statuses.stunned).toBe(shielded ? 0 : 1);
+      if (t.shield) expect(mustInstance(after, t.shield).counters["shield"]).toBe(1);
+      // A basic power has no frame of its own to leave unpaid: the attack is made either way (a known limit, #1235).
+      expect(mustInstance(after, villain).damage).toBe(2);
+    }
+  });
+});

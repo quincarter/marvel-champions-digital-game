@@ -343,6 +343,8 @@ export function pushEffects(
     readonly replacesEvent?: TriggerEvent;
     /** `Frame<"effects">.replacesReport`. */
     readonly replacesReport?: ReportTarget;
+    /** `Frame<"effects">.costFor`. */
+    readonly costFor?: FrameId;
   },
 ): void {
   if (spec.effects.length === 0) return;
@@ -375,6 +377,7 @@ export function pushEffects(
       ...(spec.defeatedLeavingSource !== undefined ? { defeatedLeavingSource: spec.defeatedLeavingSource } : {}),
       ...(spec.sentence ? { sentence: true as const } : {}),
       ...(spec.eachTimePass ? { eachTimePass: true as const } : {}),
+      ...(spec.costFor !== undefined ? { costFor: spec.costFor } : {}),
       ...replacementOf(ctx, spec),
       ...guardsAtInitiationOf(ctx, spec),
       ...publicDiscardsOf(ctx, spec),

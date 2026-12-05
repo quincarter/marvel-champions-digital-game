@@ -82,16 +82,16 @@ export function giveStatusOrAnnounce(
  * resolve before it is paid; vulnerable's Forced Interrupt, p. 48, included). `costFor`: the ability's or card's frame
  * the cost pays for; a card not given after all (replaced in its window, or no room left for it) marks it unpaid
  * (`statusGiveNotMade`). The mark skips an ability's effects and abandons a card's play: an event or a non-event
- * card alike is not played and is discarded (`resolve/play-card.ts abandonUnpaidPlay`, #1235). A cost with no frame paid for
- * on top does not come here (`payGivenStatuses` gives its cards at once).
+ * card alike is not played and is discarded (`resolve/play-card.ts abandonUnpaidPlay`, #1235). Null: no frame to mark
+ * (an additional attack cost, a form-change cost), and the windows open all the same (#1235).
  */
 export function giveStatusesAsCost(
   ctx: Ctx,
   cards: readonly { readonly instanceId: InstanceId; readonly status: StatusName }[],
   by: StatusGiver,
-  costFor: FrameId,
+  costFor: FrameId | null,
 ): void {
-  giveInOrder(ctx, cards, by, { costFor });
+  giveInOrder(ctx, cards, by, costFor ? { costFor } : {});
 }
 
 type GiveMarks = Pick<BeingGiven, "countOn" | "givingFrameId" | "costFor">;

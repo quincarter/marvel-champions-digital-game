@@ -48,7 +48,7 @@ const SHIELD_INTERRUPT = stubAbility("unpaid-shield.forced-interrupt", {
 const SHIELD = stubSupport({ id: "unpaid-shield", cost: 0, abilities: [SHIELD_INTERRUPT.ref] });
 /** "Response: After you play a card, place 1 played counter here." */
 const WATCH_RESPONSE = stubAbility("unpaid-watch.response", {
-  trigger: { kind: "response", forced: true, on: { on: "cardPlayed", playerIs: "you" } },
+  trigger: { kind: "response", forced: true, on: { on: "cardPlayed", playerIs: "controller" } },
   effects: [counted("played")],
 });
 const WATCH = stubSupport({ id: "unpaid-watch", cost: 0, abilities: [WATCH_RESPONSE.ref] });

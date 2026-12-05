@@ -18,7 +18,7 @@
 
 import type { AbilityCost, DamageSelfChoice, EngineDeps } from "./abilities.js";
 import { type Ctx, emit, setFrame } from "./ctx.js";
-import type { InstanceId, PlayerId } from "./ids.js";
+import type { FrameId, InstanceId, PlayerId } from "./ids.js";
 import { characterProfile, getInstance, getPlayer } from "./query.js";
 import { addFrameSlots, addFrameVars, type Frame } from "./resolve/frames.js";
 import { cannotTakeDamage, damagePreventerOf, damageTakenAfterConstants, damageTakenAllowance } from "./rules.js";
@@ -28,6 +28,19 @@ import type { GameState } from "./state.js";
 
 /** The ability-frame var marking a cost that was not paid in full, so its effects do not resolve (`resolve/ability.ts`). */
 export const COST_NOT_PAID_VAR = "cost.notPaid";
+
+/**
+ * Marks the frame a cost paid for unpaid (`COST_NOT_PAID_VAR`): `paidFor`, the frame the step was built for, or else
+ * the held step frame's own `costFor` (a resource ability's held cost, built before the frame it pays for existed;
+ * issue #1235). Neither: nothing to mark.
+ */
+export function markCostNotPaid(
+  ctx: Ctx,
+  paidFor: FrameId | null | undefined,
+  frame?: { readonly costFor?: FrameId },
+): void {
+  addFrameVars(ctx, paidFor ?? frame?.costFor ?? null, { [COST_NOT_PAID_VAR]: 1 });
+}
 
 /**
  * How much indirect damage from `sourceId` `playerId`'s characters could take: each one's remaining hit points, their
@@ -306,5 +319,5 @@ export function executeSettleCostDamage(
     taken,
     paid,
   });
-  if (!paid) addFrameVars(ctx, effect.paidFor, { [COST_NOT_PAID_VAR]: 1 });
+  if (!paid) markCostNotPaid(ctx, effect.paidFor, frame);
 }

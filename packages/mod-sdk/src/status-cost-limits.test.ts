@@ -38,15 +38,14 @@ describe("a status card given as a cost (#1235)", () => {
     }
   });
 
-  it("is refused on a resource ability, a play cost reduction, a form-change cost, an additional attack cost and a basic power cost", async () => {
+  it("is allowed on a resource ability and a play cost reduction", async () => {
+    expect(await issuesWith({ trigger: { kind: "resource" }, cost: give, effects: [] })).not.toMatch(/#1235/);
+    const reduction = { trigger: { kind: "interrupt" }, cost: giveMany, playCostReduction: { amount: 1 }, effects: [] };
+    expect(await issuesWith(reduction)).not.toMatch(/#1235/);
+  });
+
+  it("is refused on a form-change cost, an additional attack cost and a basic power cost", async () => {
     const shapes: Record<string, unknown> = {
-      "resource ability": { trigger: { kind: "resource" }, cost: give, effects: [] },
-      "play cost reduction": {
-        trigger: { kind: "interrupt" },
-        cost: giveMany,
-        playCostReduction: { amount: 1 },
-        effects: [],
-      },
       "form-change cost": {
         trigger: { kind: "constant", rules: [{ kind: "formChangeCost", player: "you", cost: give }] },
         effects: [],

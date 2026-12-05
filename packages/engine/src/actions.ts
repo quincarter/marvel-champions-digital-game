@@ -175,7 +175,7 @@ import {
   eachPlayerDiscardEffects,
   planEachPlayerDiscard,
 } from "./each-player-cost.js";
-import { givenStatusesFault, payGivenStatuses } from "./given-statuses-cost.js";
+import { givenStatusesFault, givenStatusesStep, payGivenStatuses } from "./given-statuses-cost.js";
 import {
   REMOVE_THREAT_FROM_SLOT,
   REMOVE_THREAT_MAX_VAR,
@@ -3134,6 +3134,12 @@ export function announceResourcesSpent(
   paid: SpentPayment,
   payingForInstanceId: InstanceId | null,
   purpose: "playCard" | "ability" | "effect",
+  /**
+   * The frame of the card or ability the payment is for, pushed just before: a resource ability's held cost step that
+   * is not paid marks it unpaid (`Frame<"effects">.costFor`, issue #1235). Null where nothing it pays for honours that
+   * (a defense, an effect's payment, a form change).
+   */
+  paidForFrame: FrameId | null = null,
 ): void {
   const spentEvents = cardsSpentEvents(ctx, playerId, paid.cards, payingForInstanceId, purpose, paid.cardSpenders);
   const events = [
@@ -3178,7 +3184,8 @@ export function announceResourcesSpent(
   // step 6; issue #813). Pushed in reverse, the first paid resolves first: one payment's held costs keep its order
   // (Clarity of Purpose's damage after a threat cost paid before it). Counter and other state-change costs were applied
   // when paid, ahead of all of these (`payPayment`).
-  for (const step of [...(paid.costSteps ?? [])].reverse()) pushEffects(ctx, step);
+  for (const step of [...(paid.costSteps ?? [])].reverse())
+    pushEffects(ctx, paidForFrame ? { ...step, costFor: paidForFrame } : step);
 }
 
 /**
@@ -5176,6 +5183,11 @@ export function payCost(
    * reason (`SpentPayment.costSteps`; issue #813).
    */
   collectCostSteps?: ResourceCostStep[],
+  /**
+   * The frame this cost pays for when it is not the one on top for `sourceId`: a play cost reduction's cost pays for
+   * the card being played (issue #1235), so an unpaid part of it marks that play.
+   */
+  paidForFrameId?: FrameId,
 ): void {
   const cost = plan.cost ?? written;
   if (!cost) return;
@@ -5185,7 +5197,13 @@ export function payCost(
   };
   // The frame this cost pays for, which callers push just before paying (read before any payment pushes its own).
   const top = ctx.state.stack[0];
-  const paidFor = (top?.kind === "ability" || top?.kind === "playCard") && top.instanceId === sourceId ? top : null;
+  const named = paidForFrameId ? ctx.state.stack.find((frame) => frame.frameId === paidForFrameId) : undefined;
+  const paidFor =
+    named?.kind === "ability" || named?.kind === "playCard"
+      ? named
+      : (top?.kind === "ability" || top?.kind === "playCard") && top.instanceId === sourceId
+        ? top
+        : null;
   const identityId = mustPlayer(ctx.state, playerId).identity.instanceId;
   // A part another player pays in the user's place (`CostSelection.paidBy`, checked by `planCost`): logged, then paid
   // below from that player's identity, deck or hand.
@@ -5476,7 +5494,14 @@ export function payCost(
   // "Give the villain a tough status card and 1 facedown boost card →" (`giveStatus`, `giveBoostCards`), checked
   // payable by `planCost`; "… Then, stun and confuse your hero →" (`giveStatuses`): in the order listed, each through
   // its "would be given" window above the frame being paid for (`given-statuses-cost.ts`, #1217).
-  if (cost.giveStatus || cost.giveStatuses) payGivenStatuses(ctx, sourceId, playerId, cost, paidFor?.frameId ?? null);
+  // A held cost (a resource ability's, a basic power's: `collectCostSteps`) gives them as a step pushed later, above
+  // what it pays for (#1235).
+  if ((cost.giveStatus || cost.giveStatuses) && collectCostSteps) {
+    const step = givenStatusesStep(ctx, sourceId, playerId, cost, paidFor?.frameId ?? null);
+    if (step) collectCostSteps.push({ effects: [step], selfInstanceId: sourceId, controllerId: playerId });
+  } else if (cost.giveStatus || cost.giveStatuses) {
+    payGivenStatuses(ctx, sourceId, playerId, cost, paidFor?.frameId ?? null);
+  }
   // "Discard a tough status card from your hero →" (`discardStatus`, checked payable by `planCost`): one card from each,
   // announced (§3.5) above the ability's own frame, so those responses resolve before its effects (RRG 1.8 "Cost Arrow
   // Icon", p. 14).
@@ -6924,11 +6949,13 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   const spent = commitPlay(ctx, command.playerId, command.cardInstanceId, command.payment, priced, asIfInHand);
   const via = asIfInHandViaBindings(asIfInHand);
   if (intoArea !== null) consumeAreaCostReductions(ctx, command.playerId, command.cardInstanceId, intoArea);
-  for (const { instanceId, abilityId } of reductions) {
+  // A play cost reduction's own cost is part of paying for this play: planned now, paid once the play's frame is on
+  // the stack, so what it pushes (a status card's "would be given" window, damage) resolves above the play and an
+  // unpaid part marks it (issue #1235).
+  const reductionCosts = reductions.flatMap(({ instanceId, abilityId }) => {
     const definition = ctx.deps.abilities[abilityId];
-    if (!definition) continue;
+    if (!definition) return [];
     const plan = planCost(ctx.state, ctx.deps, instanceId, command.playerId, definition.cost, {}, new Set());
-    if (!isFault(plan)) payCost(ctx, instanceId, command.playerId, definition.cost, plan);
     recordAbilityUse(ctx, instanceId, abilityId, definition, null, command.playerId);
     emit(ctx, {
       type: "playCostReduced",
@@ -6937,7 +6964,8 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
       abilityId,
       amount: definition.playCostReduction?.amount ?? 0,
     });
-  }
+    return isFault(plan) ? [] : [{ instanceId, cost: definition.cost, plan }];
+  });
   pushPlayCardFrame(
     ctx,
     command.cardInstanceId,
@@ -6949,10 +6977,24 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     command.into?.scenarioPlayArea,
     playOriginOf(asIfInHand),
   );
+  const playFrameId = ctx.state.stack[0]?.frameId ?? null;
+  for (const reduction of reductionCosts)
+    payCost(
+      ctx,
+      reduction.instanceId,
+      command.playerId,
+      reduction.cost,
+      reduction.plan,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      playFrameId ?? undefined,
+    );
   payCost(ctx, command.cardInstanceId, command.playerId, playCost, priced.plan);
   const unpayable = thwartCostUnpayableAfterPaying(ctx, card.type === "event" ? ability : undefined, command);
   if (unpayable) return unpayable;
-  announceResourcesSpent(ctx, command.playerId, spent, command.cardInstanceId, "playCard");
+  announceResourcesSpent(ctx, command.playerId, spent, command.cardInstanceId, "playCard", playFrameId);
   return null;
 }
 
@@ -7508,7 +7550,7 @@ export function playWithPayment(
   );
   const frameId = ctx.state.stack[0]?.frameId ?? null;
   payCost(ctx, id, playerId, playCost, priced.plan);
-  announceResourcesSpent(ctx, playerId, spent, id, "playCard");
+  announceResourcesSpent(ctx, playerId, spent, id, "playCard", frameId);
   return frameId;
 }
 
@@ -7819,12 +7861,13 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
     settled.vars,
     settled.types?.undeclared,
   );
+  const abilityFrameId = ctx.state.stack[0]?.frameId ?? null;
   logAbilityWildTypes(ctx, command.playerId, command.cardInstanceId, command.abilityId, settled.types);
   payCost(ctx, command.cardInstanceId, command.playerId, definition.cost, plan);
   announceLabeledPowerCost(ctx, command.playerId, taxed);
   const unpayable = thwartCostUnpayableAfterPaying(ctx, definition, command);
   if (unpayable) return unpayable;
-  announceResourcesSpent(ctx, command.playerId, spent, command.cardInstanceId, "ability");
+  announceResourcesSpent(ctx, command.playerId, spent, command.cardInstanceId, "ability", abilityFrameId);
   return null;
 }
 
@@ -7892,7 +7935,11 @@ function payBasicPowerCost(
     );
   }
   spentOut.push(payPayment(ctx, command.playerId, payment));
-  if (cost) payCost(ctx, characterId, command.playerId, cost, plan);
+  // The steps of the power's own cost that push frames (a status card's "would be given" window, a ready) are held and
+  // pushed with the payment's announcement, above the power, so they resolve before it (issue #1235).
+  const steps: ResourceCostStep[] = [];
+  if (cost) payCost(ctx, characterId, command.playerId, cost, plan, undefined, undefined, undefined, steps);
+  if (steps.length > 0) spentOut.push({ ...NOTHING_SPENT, costSteps: steps });
   if (ruled) {
     emit(ctx, {
       type: "additionalPowerCostPaid",

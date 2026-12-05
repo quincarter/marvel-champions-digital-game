@@ -484,10 +484,12 @@ What this means in practice:
   takes) is not played: an ally, support or upgrade does not enter play, and the card is discarded with what was paid
   staying paid (FFG ruling October 12, 2026 - Ruling 5; #1235).
   **Limit (#1235):** this and `giveStatusCost` (one status card) are settled properly as the cost of an action,
-  interrupt or response ability and as any card's additional cost to play. `mc-pack validate` refuses a pack that uses
-  either on a resource ability, a play cost reduction (`playCostReduction`), a form-change cost (`formChangeCost`), an
-  additional attack cost (`additionalAttackCost`) or a basic power's additional cost (`basicPowerCosts`), naming
-  #1235. The base game's own cards that give a status card as a cost are not held to this.
+  interrupt or response ability, as any card's additional cost to play, and on a resource ability or a play cost
+  reduction (`playCostReduction`), where a card an interrupt replaces leaves the card or ability paid for unpaid.
+  `mc-pack validate` refuses a pack that uses either in a form-change cost (`formChangeCost`), an additional attack cost
+  (`additionalAttackCost`) or a basic power's additional cost (`basicPowerCosts`), naming #1235: the cards go through
+  their windows there, but a replaced one does not stop the change, the attack or the power. The base game's own cards
+  that give a status card as a cost are not held to this.
   **Limit (#1235), each player's discard (#1218):** `eachPlayer.discardFromHand` (and `heroesOnly`) is refused the same
   way in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost (and
   on a resource ability, by the DSL validator). It is allowed on an action, interrupt or response ability and on any
