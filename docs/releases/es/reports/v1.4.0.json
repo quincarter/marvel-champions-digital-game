@@ -67,7 +67,7 @@
   "Avenge Me!, pinned": "Avenge Me!, asegurada",
   "Played on another player's ally, <b>that ally's controller draws the 2 cards</b>, as the rules say. The game already did this; two new tests make sure it stays that way.": "Jugada sobre el aliado de otro jugador, <b>el controlador de ese aliado roba las 2 cartas</b>, como dicen las reglas. El juego ya lo hacía; dos pruebas nuevas se aseguran de que siga así.",
   "Also in v1.4.0": "También en v1.4.0",
-  "PRs #1162, #1187": "PR #1162, #1187",
+  "PRs #1162, #1187, #1210": "PR #1162, #1187, #1210",
   "Set the table: on a narrow screen, a row with a wide stepper puts its name above the stepper.": "Prepara la mesa: en una pantalla estrecha, una fila con un selector ancho pone su nombre encima del selector.",
   "The card hover opens for cards from installed custom content packs, not only built-in cards.": "La vista de carta al pasar el ratón se abre para las cartas de los packs de contenido personalizado instalados, no solo para las cartas incluidas.",
   "A scenario whose main schemes offer overlapping modular sets no longer fails setup on some seeds.": "Un escenario cuyos planes principales ofrecen sets modulares que se solapan ya no falla la preparación con algunas semillas.",
@@ -105,5 +105,7 @@
   "Code shipped since v1.3.0": "Código publicado desde v1.3.0",
   "Clearer costs, cleaner rules": "Costes más claros, reglas más limpias",
   "Curated <b>all of batch 3</b>: got every designer's permission, translated every card into English and Spanish, and made it all easy to pull into the game.": "Seleccionó <b>todo el lote 3</b>: consiguió el permiso de cada diseñador, tradujo cada carta al inglés y al español, y lo dejó todo fácil de traer al juego.",
-  "@bluefireF5ran": "@bluefireF5ran"
+  "@bluefireF5ran": "@bluefireF5ran",
+  "Red Room Programming handles a tie for the highest cost, and Front Organization replacing its discard, as the cards are written.": "Red Room Programming resuelve un empate por el coste más alto, y que Front Organization reemplace su descarte, tal como están escritas las cartas.",
+  "An ally's own (attack) ability attacks in the ally's name, deals the ally its consequential damage, and is canceled by the ally's own stun or confusion.": "La propia habilidad (attack) de un aliado ataca en nombre del aliado, le inflige su daño consecuente, y la cancela el propio aturdimiento o confusión del aliado."
 }

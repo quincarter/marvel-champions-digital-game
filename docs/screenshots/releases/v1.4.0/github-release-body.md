@@ -20,7 +20,7 @@ The lab is built, and the First Family moves in next: this release is the ground
 
 ![Thank you to @bluefireF5ran, @tonatiu91-max, @FirePenguin17 and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/66cda6124501503c9bf5303b25ffdeb118b13996/docs/screenshots/releases/v1.4.0/v1-4-0-release-07-thank-you.jpg)
 
-![Code shipped since v1.3.0: 7 pull requests, 487 files, 33,958 lines added and 804 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/66cda6124501503c9bf5303b25ffdeb118b13996/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
+![Code shipped since v1.3.0: 8 pull requests, 526 files, 36,487 lines added and 1,010 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/66cda6124501503c9bf5303b25ffdeb118b13996/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
 
 ---
 
@@ -42,7 +42,10 @@ The lab is built, and the First Family moves in next: this release is the ground
 - The mod SDK's abilityTest play options take an X, a wild-resource declaration and the cost's picks, and its README notes that an inPlay(name) check matches the printed name only, never the subtitle.
 - validatePack refuses a card name or subtitle typed in capitals ("SUE STORM"), which a title match never finds, and the mod SDK README notes that a choose-one with one legal option resolves without a prompt.
 - Mod SDK abilityTest: seat up to four players (players option) and act as any seat with t.as(seat); identityOf, players and activePlayer readers.
+- Mod SDK: abilityTest takes extraPacks, other packs installed alongside the tested one, so a seat may play a hero or deck from any of them (and a pack's required packs can be provided).
 - The v1.4.0 release report has its own page on the site, at /releases/v1.4.0/
+- Mod SDK: packs can give an attack effect an attacker (an ally's own "Hero Action (attack)"), effect:attack.attacker (#1211).
+- Mod SDK: the choosableToDiscard query field, for the cards a player may choose to discard (not one that says "You cannot choose to discard this card")
 
 ### Changed
 
@@ -76,6 +79,9 @@ The lab is built, and the First Family moves in next: this release is the ground
 - A cost that writes X inside an either/or option asks X after the option, and a single payable X is used without asking
 - A cost that chooses X and then X cards is offered even when X can't be the card pick's written minimum, and its X list includes every X some pick of that size can pay
 - A campaign hero switch is written against the run as it was read, so a switch from a stale screen never overwrites newer progress or brings back a deleted run.
+- Red Room Programming: a System Shock tied for the highest cost can no longer be chosen for the discard; a single highest System Shock is still discarded.
+- Red Room Programming: a tied discard that an interrupt replaces (Front Organization) is the obligation's one discard; no other card is discarded at random after it
+- Red Room Programming deals indirect damage equal to the picked card's cost even when Front Organization replaces its discard (RRG "And")
 
 ### Engine
 
@@ -127,6 +133,15 @@ The lab is built, and the First Family moves in next: this release is the ground
 - Redirected damage reports as the original damage wherever the replacement deals it (a choice, a sentence, a then, a loop) and when the redirect binds its own result.
 - A chosen X no longer drops out of a cost because of the 256-pick trial limit or the legal example's own picks: picks are narrowed first, and an X the limit stops on is still offered.
 - An encounter effect that picks from cards you control through an either-of query ("an upgrade or a support you control") is you performing it, for "after you discard" and the like.
+- Discard effects (discardFromPlay, discardFromHand) can bind the cards they really discarded and how many, so "if no ally was discarded this way" reads what happened; a card an "instead" sent elsewhere is not counted.
+- A card in a hand, a deck or another out-of-play area is no longer discarded by an effect that discards from play (a chosen ally returned to hand before "discard it" resolves stays in hand).
+- A card discarded into the discard pile of an empty deck counts as discarded (for "discarded this way" and "after … is discarded") even though the deck resets with it at once.
+- An ally's own "(attack)" ability that attacks as the ally (attack.attacker its own card) begins its attack in the ally's name, so "after your hero attacks" no longer hears it
+- A discard from play skips a card that became a facedown attachment; an ally's attack chosen in a choice is made in the ally's name, not begun as the hero's
+- An ally's own (attack) ability deals the ally its consequential damage once the attack finishes; an attack's noConsequentialDamage exempts it
+- Divided Loyalties now taxes an ally's own (attack) and (thwart) abilities as well as its basic attack, thwart and defense
+- An attack an "(attack)" ability began for an ally is taken over by that ally's attack instruction, so no second attack event is made
+- A stunned or confused ally cancels its own (attack) or (thwart) ability and discards its status card; the hero's status no longer cancels the ally's ability
 
 ### Content
 

@@ -20,4 +20,4 @@ The lab is built, and the First Family moves in next: this release is the ground
 
 ![Thank you to @bluefireF5ran, @tonatiu91-max, @FirePenguin17 and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/66cda6124501503c9bf5303b25ffdeb118b13996/docs/screenshots/releases/v1.4.0/v1-4-0-release-07-thank-you.jpg)
 
-![Code shipped since v1.3.0: 7 pull requests, 487 files, 33,958 lines added and 804 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/66cda6124501503c9bf5303b25ffdeb118b13996/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
+![Code shipped since v1.3.0: 8 pull requests, 526 files, 36,487 lines added and 1,010 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/66cda6124501503c9bf5303b25ffdeb118b13996/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
