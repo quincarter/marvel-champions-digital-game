@@ -236,6 +236,10 @@ needs a paid Workers plan to survive another Reddit day.
     "printings": "data/printings.json", // PackIdentityPrinting records: alternate printings of identities the pack does not own (§11.14)
   },
   "pictures": { "hero": { "x.fan-moon-knight.01a": "pictures/hero.webp" } },
+  // optional: a scenario pack's own Game Over scenes, keyed by the villain's card code (shown ahead of the generic
+  // victory / defeat picture), with an optional credit line per picture (series, issue, creators), shown on that screen:
+  // "pictures": { "villain-wins": { "x.fan-namor.01": "art/villain-wins.webp" }, "villain-loses": { ... } },
+  // "pictureCredits": { "villain-wins": { "x.fan-namor.01": "Sub-Mariner #1 (Marvel, 1968), art by John Buscema" } },
   // optional, added 2026-11-10 so community packs in several languages convert:
   "languages": { "base": "en", "available": ["en", "es"], "text": "en" }, // card pictures are cards/<lang>/<code>.webp; a missing language falls back to base
   // `text` is the language of the card records. Packs ship one language of card text today; per-language text (names,
@@ -327,6 +331,15 @@ field:
   generated face. `validatePack` requires that a pack which ships any picture of a villain or main scheme with more
   than one picture ships all of them; a pack with none is fine.
 
+**Which face carries `encounterSetIds`.** A double-sided encounter card whose faces are two records (`otherFaceId`,
+for example an environment `50a` that flips to an attachment `50b`) is one card in the deck per copy: its front face.
+Put the set in the front's `encounterSetIds` and `quantityInSet`. A back face that lists the set too is not dealt as a
+card of its own: `encounterCardsOf` leaves out a record whose `otherFaceId` names a record of the same set and whose
+id sorts after it (the `a`/`b` code suffix), so keep the front's code first. List only the front's sets on the back, or
+none. Set `otherFaceId` on both records: a back with no `otherFaceId` is dealt as a card of its own. (A villain or
+main scheme's other face is never dealt either way.) `mc-pack validate` refuses two faces whose `otherFaceId`s don't
+name each other, and two faces that list the same set unless their codes are `<code>a` (front) and `<code>b` (back).
+
 ### 5.2 `index.json` (the catalog)
 
 Served from `https://packs.<domain>/index.json` with a short cache. Only this file's address is built into the client;
@@ -387,14 +400,170 @@ What this means in practice:
   `identity:copyLimits`, `identity:alliesShareTrait`, `identity:offAspectAllowance.maxCardsPerAspect` (deckbuilding,
   #1164), `identity:alternatePrintings`, `identity:alternatePrintings.alterEgo` (a paired alter-ego face) and
   `pack:printings` (#1186), `scenario:setupVariants` (#1194) and `scenario:mainSchemeModularSets` (#1193) on a
-  scenario, and `keyword:<name>` for a keyword released apps do not know (`keyword:focus`, #1169). `mc-pack build` writes them and `mc-pack validate` checks them like the ability keys.
+  scenario, `set:scenarioBound` (#1220) on an encounter set, `campaign-story:comic` (#1227) on a campaign's story, and `keyword:<name>` for a keyword released apps do not
+  know (`keyword:focus`, #1169). `mc-pack build` writes them and `mc-pack validate` checks them like the ability keys.
+- **A value added to a known field** is recorded the same way where an older app would misread it: a lasting stat,
+  keyword or trait grant with `until: "whileInPlay"` (#1213) records `effect:modifyStatUntil.until.whileInPlay` (and
+  `grantKeywordUntil` / `grantTraitUntil` likewise). "If no minions were put into play this way, Subterranean Packbeast
+  gets +1 ATK and +1 SCH" is `modifyStat("atk", 1, self, "whileInPlay")` plus the same for `"sch"`: no phase or round
+  ends it; it ends as the card leaves play (defeated, discarded, returned to hand or deck) and does not come back if
+  that card re-enters play (RRG 1.8 "Leaves Play", p. 27). `gainKeywordUntil` and `gainTraitUntil` take
+  `"whileInPlay"` too. Flipping is not leaving play, whatever the new face's type. A villain keeps it through a new
+  stage of the same title and loses it with a stage of another title (RRG 1.8 "Villain Defeat", p. 47). It needs a
+  fixed target in play: the DSL validator refuses it without a `target`, and the engine creates nothing on a card out
+  of play.
+- **Ranking by remaining hit points, one per player** (#1223): `highestBy` / `lowestBy` take `"remainingHp"` beside
+  ATK, THW, DEF, REC and SCH (`query:rankedBy.stat.remainingHp`), and `{ per: "engagedPlayer" }` ranks each player's
+  engaged matches on their own (`query:rankedBy.per`). "The minion with the most remaining hit points engaged with each
+  player gains villainous" (New York Villainy B) is `constant(gainsKeyword({ name: "villainous" },
+  highestBy(query("minion"), "remainingHp", { per: "engagedPlayer" })))`. Remaining hit points are the maximum less
+  damage (RRG 1.8 "Hit Points", p. 22), re-read every check, so damage moves the keyword; a player with no engaged
+  match gets nothing, and an unengaged minion is in no group. The card is silent on ties: a tie in a player's group
+  is settled as every ranking's is (#1183), by the first player for an encounter card or the controller for a player
+  card (RRG 1.8 "First Player", p. 19; FFG ruling March 16, 2025), who may keep the current holder while it stays
+  tied. A ranked keyword grant asks about a tie as a ranked stat modifier does.
+- **Reducing the damage a source deals** (#1231): `reduceDamageTaken.fromSource` reduces any damage whose source
+  matches, an attack's or an ability's alike, read as `cannotTakeDamage.fromSource` reads it (the attacking character
+  for an attack, the card whose ability dealt it otherwise, or the card it came through). "Reduce the damage dealt by
+  each minion engaged with that player by 1 until the end of the round" (Enhanced Equipment) is
+  `choosePlayer("player")` then `applyRuleUntil(reduceDamageTakenFrom({}, 1, query("minion", { engagedWithPlayer:
+  chosenPlayer("player") })), "endOfRound")`
+  (`expr:reduceDamageTaken.fromSource`); as a constant it is `constant(reducesDamageTakenFrom(target, 1, source))`
+  (`rule:reduceDamageTaken.fromSource`). It reaches a minion's "When Revealed", "Forced Response" or Retaliate damage as
+  well as its attacks, while the minion is in play and engaged with that player (a "When Defeated" is not reduced). Every filter given must hold:
+  `fromAttack: true` keeps only the source's attacks, and with `onlyAttacker` the attacking character must match too.
+- **A cap on a stat** (#1229): "Namor's ATK cannot exceed 4" is `constant(statCannotExceed({ self: true }, "atk", 4))`
+  (`rule:statCannotExceed`). It caps the computed ATK, THW, DEF, REC, SCH or hit points (`"hp"`) of each matching
+  character after everything else: the base, every bonus and penalty, a doubling or halving and the rounding ("cannot"
+  is absolute, RRG 1.8 "Cannot", p. 11). The bonuses still count: remove the cap and the stat reads its full sum again.
+  Of two caps the lower one holds, and a printed dash stays 0. A "+3 ATK until the end of the phase", a "+2 ATK for
+  this attack" and an enemy's boost icons (RRG 1.8 "Boost", p. 11) count toward the stat and are capped with it. An
+  attack's additional damage ("deals 2 additional damage") is not ATK and is added after the cap, as is a change to
+  the threat a scheme places. A hit point cap on a villain printed with ∞ hit points gives it that many, so it can be
+  defeated. The cap is a whole number of 0 or more; it takes an optional `while`.
+- **Counting the resources of one type spent on another card** (#1230): "Alter-Ego Response: After you spend X
+  [mental] resources on an upgrade, place X item counters here." (Find Invisible Components) is
+  `alterEgoResponse(on.youPaidFor(query("upgrade"), { amountOf: "mental" }), addCounters("item",
+  eventPaidAmount("mental")))` (`pattern:paidAmountOf`, `expr:eventPaidAmount`). It answers a card's play once its
+  costs are paid, before the card resolves (RRG 1.8 "Initiating Abilities", p. 24), when at least 1 of the resources
+  paid toward the cost was that type, with no further condition on the amount; `eventPaidAmount` reads how many. It counts resources, not cards: a card printing
+  two [mental] icons paid two. A wild counts only as the type its player declares it (RRG 1.8 "Wild Resource", p. 48),
+  and the player is asked whenever the declaration changes X; when more is generated than the cost takes, only the
+  resources that paid count, and the player says which they were (RRG 1.8 "Cost", p. 13). A cost of 0 takes nothing.
+  Only a card's play is read, not a resource cost of a card's ability. `eventPaidAmount` needs the trigger's
+  `amountOf` of the same type (the validator refuses it otherwise).
+- **Entering play only by a reveal** (#1214): "This card cannot enter play unless it is revealed." (Giganto) is
+  `constant(rule(cannotEnterPlay({ self: true }, { exceptRevealed: true })))` on the card
+  (`rule:cannotEnterPlay.exceptRevealed`). The card's own rule is read while it is out of play: in the encounter deck,
+  a discard pile or the set-aside area. Only this rule is read there: any other `cannotEnterPlay` printed on a card
+  ("Minions cannot enter play") works only while that card is in play. Revealing it, from the encounter deck or from wherever card text reveals it,
+  puts it into play as usual (RRG 1.8 "Reveal", p. 38). Any other way does not: an effect that puts it into play (a
+  Dig, "put into play from the set-aside area") or a swap leaves it where it was, and the game log says why; a choice
+  of a card to put into play does not offer it. A boost card is turned face up, not revealed, and never enters play.
+- **Discarding a facedown boost card by its icons** (#1216): "Look at each of the villain's facedown boost cards and
+  discard the card with the fewest boost icons." (Stolen Proto Spectrolyzer) is
+  `discardFacedownBoostCards(theVillain, 1, { pick: "fewestBoostIcons" })` (`effect:discardFacedownBoostCards.pick`),
+  after `giveBoostCard` for "give it 1 additional boost card". The count of cards (the second argument) with the fewest
+  icons go, unturned; no log line names a card's face or icons. Icons are read as the game reads them
+  (printed plus modifiers; a star icon is not one, RRG 1.8 "Boost, Boost Icon", p. 11). When the cut falls inside a tie,
+  the player looking at the cards chooses among the tied ones, who see them face up in the prompt (RRG 1.8 "Look,
+  Looked-At", p. 27): the first player for an encounter card (RRG 1.8 "First Player", p. 19); it replaces `choose`.
+- **Counting an enemy's boost cards** (#1219): "When Namor attacks with 3 or more boost cards" (Neptune's Trident) is
+  `forcedInterrupt(on.villainAttacks(), { cost: discardThis, while: valueAtLeast(boostCardsOf(theVillain), 3) },
+  modifyAttack({ keywords: ["ranged"] }))` (`expr:boostCardCount`). `boostCardsOf(of)` counts the boost cards on the
+  enemy (facedown or faceup) plus, in an interrupt to its attack or scheme, the cards the activation is about to give it:
+  its own, if it gets one, and each additional one the activation was started with or an interrupt before it added (RRG
+  1.8 "Attack (Enemy Activation)" step 1, p. 8). An activation told to give no boost card adds none.
+- **A cost that gives several status cards** (#1217): "Give your hero a tough status card. Then, stun and confuse your
+  hero →" (Stolen Unstable Molecules) is `giveStatusesCost(yourIdentity, ["tough", "stunned", "confused"])`
+  (`cost:giveStatuses`), given in the order listed, after a `giveStatusCost` in the same cost. A cost is paid in full or
+  not at all (RRG 1.8 "Cost", p. 14), so the ability is offered only while every card the cost names can hold all the
+  status cards it gives it at once: a hero already tough, stunned or confused, a stalwart one, or one under a "cannot be
+  stunned" rule cannot pay it (RRG 1.8 "Status Cards", p. 41), and two stunned cards to one character need steady.
+  **Limit (#1235):** this and `giveStatusCost` (one status card) are settled properly only as the cost of an action,
+  interrupt or response ability and as an event's additional cost to play, where an ability's or the event's frame
+  holds the given cards' responses. `mc-pack validate` refuses a pack that uses either anywhere else, naming #1235: as
+  the additional cost to play of an ally, support, upgrade or any other card that is not an event (the card would enter
+  play with the cost unpaid), and on a resource ability, a play cost reduction (`playCostReduction`), a form-change
+  cost (`formChangeCost`), an additional attack cost (`additionalAttackCost`) or a basic power's additional cost
+  (`basicPowerCosts`). The base game's own cards that give a status card as a cost are not held to this.
+  **Limit (#1235), each player's discard (#1218):** `eachPlayer.discardFromHand` (and `heroesOnly`) is refused the same
+  way in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost (and
+  on a resource ability, by the DSL validator), and as the additional cost to play of a card that is not an event (an
+  ally, support or upgrade: another part of the cost can leave a hand unable to pay, and a played non-event enters play
+  with its cost unpaid). It stays allowed on an action, interrupt or response ability and on an event's additional cost
+  to play. A cost that combines `eachPlayer.discardFromHand` with `discardRandomFromHand` (with or without
+  `discardRandomFromHandFilter`) is refused anywhere, naming #1235: the engine's planner holds each player's share back
+  from the random discard's filtered count and can overlap it with named picks, so it can refuse a payable cost.
+- **A cost each player pays by discarding from hand** (#1218): "Each hero discards 2 cards from hand →" (Atlantis) is
+  `eachPlayerCost({ discardFromHand: 2, heroesOnly: true })` (`cost:eachPlayer.discardFromHand`,
+  `cost:eachPlayer.heroesOnly`). "Each hero" means only players whose identity is in hero form (RRG 1.8 "Form, Change
+  Form", p. 20; "Identity", p. 22): an alter-ego player neither discards nor stops the cost being paid. Without
+  `heroesOnly` every player still in the game pays, whatever their form. Each paying player picks that many cards from
+  their own hand, discarded as a cost before the effects, and the ability is offered only while every one of them can
+  discard that many (not counting the ability's own card, cards spent to pay, or a card the cost's
+  own `discardFromHandCost` takes). The picks travel in the command as `costChoices["cost.eachPlayer.discard"]`, so
+  one player's command names every player's cards; with no more cards than that in any hand they are forced and may be
+  left out, but once any picks are named every paying player's are listed.
+- **A status card given to a character that already has one** (#1224): "Forced Interrupt: When a tough status card
+  would be given to Doctor Doom while he already has a tough status card, deal 1 damage to each friendly character in
+  play instead." (Reflection Spell) is `forcedInterrupt(on.wouldGainStatus(query("villain"), "tough", { alreadyHas:
+  true }), instead(dealDamage(1, each(query("character", { not: { controller: "encounter" } })))))`
+  (`pattern:alreadyHasStatus`). It is heard only while the character already holds a status card of that type, and it
+  is the one pattern that hears a give the character has no room for (RRG 1.8 "Status Cards", p. 41: one of each type,
+  two stunned or confused with steady); every other `wouldGainStatus` stays deaf to that give. Not replaced, such a
+  card is still not placed. A steady character holding one stunned card hears the second (which lands) and a third
+  (which does not).
+- **Replacing the defeat a card's own damage would cause** (#1221): "Deal 3 damage to your identity. If you would be
+  defeated this way, you may discard your hand and exhaust your identity instead." (Invisible Suckerpunch) is
+  `dealDamage(3, yourIdentity, { ifWouldDefeat: { instead: [discardFromHand(handCountOf(you), you),
+  exhaust(yourIdentity)], optional: true } })` (`effect:dealDamage.ifWouldDefeat`). The damage is dealt and placed as
+  usual ("after … takes damage" abilities answer it; RRG 1.8 "Damage", p. 14, step 5). If it brings the character to
+  zero remaining hit points, the replacement is one of the defeat's "would be defeated" interrupts (step 6), beside any
+  other (Captain America's Helmet): taken, the defeat is replaced (RRG 1.8 "Replacement Effect", p. 37), **the
+  character is left at 1 hit point** (the owner's decision of 2026-12-05, as every official survival
+  replacement does), then the `instead` effects resolve as the damage effect's own (its card, its "you"). Once one
+  replacement has replaced the defeat, no other can trigger. `optional` is the printed "may": an optional interrupt
+  offered to the defeated character's controller on the same prompt as the other optional "would be defeated"
+  interrupts; declined, the defeat goes ahead. Without `optional` it is a forced interrupt, and the first player orders
+  it among the other forced ones (RRG 1.8 "Simultaneous Resolution", p. 39). Allies and minions defeated together share
+  one window, and the replacement sits in it with the rest. Damage that does not defeat
+  (prevented, reduced, a tough status card, a character that cannot be defeated) offers nothing. The target must be one
+  character: `validateDefinition` refuses a target that can name several ("each …", each player's identity).
+- **A card a player discards from a host** (#1228): "Forced Response: After you discard an attachment from Doctor
+  Doom, place 2[per_hero] threat here." (Limitless Arsenal) is `forcedResponse(on.cardDiscardedFromPlay({ who:
+  query("attachment"), by: "you", from: query("villain") }), placeThreat(perHero(2), self))`
+  (`pattern:discardedByYou`, `pattern:hostIs`). It hears a card leaving play for any discard pile, a player's or the
+  encounter discard pile; `who` names which cards (`query("attachment")` is the encounter card type, RRG 1.8
+  "Attachment", p. 8; leave `who` out for any card). A player discards the card when they use an action ability on it
+  ("Hero Action: Spend [mental] [wild] resources → discard this card": the player resolving the ability performs it,
+  RRG 1.8 "You, Your", p. 49), resolve a player card's effect that discards it (its own included), or pay a cost that
+  does. An encounter card's own effect discarding it (a When Revealed, a Boost, a forced ability) is no player's
+  discard and is not heard. On a card no player controls (a side scheme, the villain's attachment) "you" is whichever
+  player discarded it; on an attachment on a player's card or an obligation it is that player only. `from` is the card
+  it was attached to as it left (`hostIs`, recorded before the move as `cardLeavesPlay.attachedTo`), read as that card
+  is now, even when the host has left play too (then its out-of-play copy is read): an attachment discarded from a
+  minion does not match `query("villain")`, and a card attached to nothing never matches.
+  `on.encounterCardDiscardedFromPlay(who, { by: "you" })` is the same `by` for encounter cards only.
 - **Scenarios** are `Scenario` records from `@mc/content` plus the encounter cards' scripts. A scenario whose setup
   fits the generic builder is pure data; one that needs a bespoke builder (like the Civil War leaders) needs app code
   first, the same rule as a new primitive. The generic builder takes the plain `Scenario` fields only (the ids and
   names, the villain and main scheme, the set lists, `villainStages`, the modular set count); `validatePack` lists any
   other field. A pack's **encounter sets** (its scenario's own set, a modular set, a nemesis set) are `EncounterSet`
   records with ids `<pack-id>-<name>`; every encounter set id on a pack card that starts with the pack id, and every
-  hero's nemesis set (which also carries `nemesisOfIdentityId`), must have one. A pack modular set may be picked at a
+  hero's nemesis set (which also carries `nemesisOfIdentityId`), must have one. A pack set may set
+  `scenarioBound: true` (#1220) to belong to the scenarios that list it in `encounterSetIds`:
+  it is never offered or accepted as a modular pick at any other scenario (Atlantean Wilds beside Namor), while its own
+  scenario still deals it. A bound set must be listed in some scenario's `encounterSetIds` (in the pack or a required
+  pack), not only set aside by it. `campaignSpecific` stays unavailable to a pack (it means a base campaign's set).
+  A pack set may list `setAsideCardIds` (#1238; DSL feature `set:setAsideCardIds`): cards set aside, out of play, whenever
+  the set is in the game, as the scenario's own set, a Standard or Expert set or a chosen modular set (Doctor Doom's
+  Possession set sets aside the Franklin Richards ally for "Tuck the set-aside Franklin Richards ally under this
+  scheme"). Each id is a card of the pack or of a pack it requires (`requires.packs`), a player card with no encounter
+  set included, never a villain, main scheme or evidence card; `encounterSetAside(query(...))` finds it, and it has no
+  owner until `grantOwnedCards` puts it in a hand. A scenario's own `setAsideCardIds` likewise takes such a card of a
+  required pack, beside the cards of its own, Standard or Expert sets.
+  Without the field, a pack modular set may be picked at a
   base scenario, and a pack scenario may name base or pack sets. `scenarioWithPacks` in `@mc/mod-sdk` builds the game.
   **Scenario decks** (#1191): a pack scenario may declare `separateDecks` (`ScenarioSeparateDeck`: a `name`, `contents`
   by `cardIds`, `encounterSetIds` + `cardType` / `trait`, or `wholeEncounterSetIds`, a `discardPile`, `whenEmpty`). The
@@ -622,6 +791,11 @@ The mod SDK is one package, built from this repo and versioned with the app. Eve
   - that every custom card code is `x.<pack-id>.<nn>`;
   - that every ability a card names is defined, and passes `dsl/validate.ts`;
   - that the scripts use only DSL features this SDK's engine has (it writes the list to `requires.dslFeatures`);
+  - that no ability gives a status card as a cost where the engine does not settle it yet (#1235, see the #1217 entry
+    in §11.2: only an action, interrupt or response ability's cost and an event's additional cost to play), and that
+    no each-player discard is a play cost reduction's, form change's, additional attack's or basic power's cost, or the
+    additional cost to play of a card that is not an event, or is combined with a discard at random in one cost
+    (#1235, see the #1218 entry);
   - that every file in `files` exists with the listed size and sha256;
   - that `CREDITS.md` and `PERMISSION.md` are present.
 - **`mc-pack build`:** writes the abilities out as `data/abilities.json`, fills in `pack.json`'s `files`, `totalBytes`
@@ -950,6 +1124,37 @@ unique, that every field a step reads or writes is declared, that conditional in
 ids, that every in-game effect and node rule passes the DSL validator (including the `campaignLog` read checks), that
 literal card ids and campaign sets resolve, that the definition is plain JSON, and that the story's node ids exist.
 `requires.dslFeatures` covers the campaign's instructions too (`campaign:<op>`, `effect:*`, `expr:campaignLog`).
+
+**Story comic pages (#1227).** A `story` may carry `comic`, the campaign told as comic pages in the comic reader, the way
+the base boxes show `art/campaigns/<id>/pages/`. It is a list of groups, each a point in the campaign and its pages in
+reading order:
+
+```jsonc
+"story": {
+  "blurb": "…",
+  "comic": [
+    { "at": { "before": 1 }, "pages": [ // before issue 1's scenario: the opener
+      { "file": "art/pages/01-c1-1.webp", // width and height are filled in by `mc-pack build`
+        "credit": "Fantastic Four (Marvel, 1961) #1 · Stan Lee, Jack Kirby" }, // credit is optional
+      { "file": "art/pages/01-c1-2.webp" } ] },
+    { "at": { "after": 2 }, "pages": [ … ] }, // after issue 2 is won: its Aftermath
+    { "at": { "end": true }, "pages": [ … ] } // after the campaign: the Finale
+  ]
+}
+```
+
+`before` and `after` are issue numbers: a node's 1-based position in the definition's graph, 1 to the node count. They
+will need node ids instead once choice graphs exist. Groups at one point read in the order listed; the Finale's "read
+the page" opens the end pages. Each `file` is a `.webp` picture of the pack, listed in `pack.json` and used once in the
+whole story, at most 3200 pixels tall. It is shown whole, fitted into the reader's frame rather than panned across, with
+the page's own lettering (the reader draws no captions of its own over it). `mc-pack build` writes each page's `width`
+and `height` from the file's header (a size you write is kept, and `validatePack` requires the built pack to have both
+and checks them against the file). A `credit` is printed on screen under the page counter in the comic reader (the
+opener and the Aftermath read) and over the Finale's page; the Run and Rewind screens show a page's picture as a crop
+without it. The pictures are served from the installed pack like its cover, read ahead when the pack loads; a page
+whose picture is missing draws nothing and never blocks play. A pack that uses `comic` declares the feature
+`campaign-story:comic` in `requires.dslFeatures` (an older app refuses it rather than playing the campaign without its
+pages). A story without `comic` is unchanged.
 
 Between-games carry-over works as in the base campaigns. `setAsideCards` (in a Setup or Victory instruction, not a log
 upgrade) brings cards from outside the game, set aside and ownerless, for a paired in-game instruction to pick up by

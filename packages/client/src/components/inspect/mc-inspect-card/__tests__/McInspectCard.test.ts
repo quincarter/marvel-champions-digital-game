@@ -45,6 +45,14 @@ describe("mc-inspect-card", () => {
     expect(root.querySelector(".foot")!.textContent).toContain("Core Set");
   });
 
+  it("colors each pip as its resource type is printed on the card", async () => {
+    const el = await mounted(
+      card({ pips: { icons: ["m", "p", "e", "w"], types: ["mental", "physical", "energy", "wild"], label: "x" } }),
+    );
+    const pips = [...el.shadowRoot!.querySelectorAll(".pip")];
+    expect(pips.map((pip) => pip.getAttribute("data-resource"))).toEqual(["mental", "physical", "energy", "wild"]);
+  });
+
   it("draws the scan in the picture box as a whole image, and says why when there is none", async () => {
     // The picture is the page's own image, not a hole onto the canvas, which a routed page hides (#1148).
     const el = await mounted(card({ picture: { src: "/art/photon.webp", missing: "no scan" } }));

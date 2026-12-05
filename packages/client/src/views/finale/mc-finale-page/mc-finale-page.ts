@@ -69,6 +69,7 @@ export class McFinalePage extends LitElement {
           <img alt=${spread.label} src=${spread.src} />
         </span>
         <span class="hint">${spread.hint.toLocaleUpperCase()}</span>
+        ${spread.credit ? html`<span class="credit">${spread.credit}</span>` : nothing}
       </button>`;
     }
     return html`<div class="spread">
@@ -82,6 +83,7 @@ export class McFinalePage extends LitElement {
             ></mc-briefing-speech-bubble>`
           : nothing
       }
+      ${spread.credit ? html`<span class="credit on-page">${spread.credit}</span>` : nothing}
     </div>`;
   }
 

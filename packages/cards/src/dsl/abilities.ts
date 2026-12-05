@@ -1710,6 +1710,35 @@ export const reducesAttackDamageTaken = (
     ...(opts.onlyUndefended ? { onlyUndefended: true } : {}),
     ...(opts.while ? { while: opts.while } : {}),
   });
+/**
+ * "Reduce the damage dealt by each minion engaged with that player by 1" (community pack `ff-campaign-cards-dh`,
+ * Enhanced Equipment; #1231): a `reduceDamageTaken` rule on the damage `target` takes from a card matching `fromSource`,
+ * an attack's or an ability's alike (a minion's "When Revealed: deal 2 damage", a "Forced Response"), read as
+ * `cannotTakeDamage.fromSource` reads it. `fromAttack` narrows it to that source's attacks, and `onlyAttacker` to attacks
+ * whose attacking character also matches; every filter given must hold. A `RuleSpec`, for `applyRuleUntil` ("until the
+ * end of the round") or a constant (`reducesDamageTakenFrom`).
+ */
+export const reduceDamageTakenFrom = (
+  target: TargetQuery,
+  amount: number | ValueSpec,
+  fromSource: TargetQuery,
+  opts: { readonly fromAttack?: boolean; readonly onlyAttacker?: TargetQuery; readonly while?: Predicate } = {},
+): Extract<RuleSpec, { kind: "reduceDamageTaken" }> => ({
+  kind: "reduceDamageTaken",
+  target,
+  amount,
+  fromSource,
+  ...(opts.fromAttack ? { fromAttack: true } : {}),
+  ...(opts.onlyAttacker ? { onlyAttacker: opts.onlyAttacker } : {}),
+  ...(opts.while ? { while: opts.while } : {}),
+});
+/** `reduceDamageTakenFrom` as a constant's part: "Reduce all damage [X] takes from minions by 1". */
+export const reducesDamageTakenFrom = (
+  target: TargetQuery,
+  amount: number | ValueSpec,
+  fromSource: TargetQuery,
+  opts: { readonly fromAttack?: boolean; readonly onlyAttacker?: TargetQuery; readonly while?: Predicate } = {},
+): ConstantPart => rule(reduceDamageTakenFrom(target, amount, fromSource, opts));
 /** "Villain and villainous attacks": the attacker is a villain or has the villainous keyword (printed or granted). */
 export const VILLAIN_OR_VILLAINOUS: TargetQuery = {
   anyOf: [{ categories: ["villain"] }, { withKeyword: "villainous" }],
@@ -1799,6 +1828,18 @@ export const doubleStat = (
   target: TargetQuery,
   opts: { readonly while?: Predicate } = {},
 ): ConstantPart => multiplyStat(stat, 2, target, opts);
+/**
+ * "Namor's ATK cannot exceed 4." (Namor ally, community pack `ff-campaign-cards-dh` 34; #1229):
+ * `constant(statCannotExceed({ self: true }, "atk", 4))`. A ceiling on the computed stat, applied after every other modifier,
+ * doubling and rounding ("cannot" is absolute, RRG 1.8 "Cannot", p. 11); the lowest of several caps wins. An attack's
+ * extra damage is not ATK and is not capped (engine `RuleSpec statCannotExceed`).
+ */
+export const statCannotExceed = (
+  target: TargetQuery,
+  stat: StatName | "hp",
+  max: number,
+  opts: { readonly while?: Predicate } = {},
+): ConstantPart => rule({ kind: "statCannotExceed", stat, max, target, ...(opts.while ? { while: opts.while } : {}) });
 /**
  * "Each resource you generate is considered a wild ([wild]) resource instead of its current resource." (Unquenchable
  * Envy, community pack `mephisto-nep` 11): `constant(resourcesGeneratedAsWild(you))`. Every resource the player
@@ -2240,15 +2281,21 @@ export const cannotChooseToDiscard: ConstantPart = { rules: [{ kind: "cannotChoo
  * })))`. With `player` the rule stops a matching card from being played or put into play under that player's control
  * only; with one such upgrade in play a second cannot be played, and nothing is discarded (ruling January 11, 2026 -
  * Ruling 1). On a face it works only while that face is up. The refused play's message names the card the rule is on.
+ *
+ * `exceptRevealed`: "This card cannot enter play unless it is revealed." (Giganto, community pack `ff-mole-man-dh`;
+ * #1214) → on the card, `constant(rule(cannotEnterPlay({ self: true }, { exceptRevealed: true })))`. Read from the card
+ * wherever it is out of play; a reveal (RRG 1.8 "Reveal", p. 38) puts it into play, and an effect that puts it into
+ * play does nothing to it.
  */
 export const cannotEnterPlay = (
   cards: TargetQuery,
-  opts: { readonly while?: Predicate; readonly player?: PlayerRef } = {},
+  opts: { readonly while?: Predicate; readonly player?: PlayerRef; readonly exceptRevealed?: boolean } = {},
 ): RuleSpec => ({
   kind: "cannotEnterPlay",
   cards,
   ...(opts.while ? { while: opts.while } : {}),
   ...(opts.player ? { player: opts.player } : {}),
+  ...(opts.exceptRevealed ? { exceptRevealed: true as const } : {}),
 });
 export const focusedMainScheme = (): ConstantPart => rule({ kind: "focusedMainScheme", scheme: { kind: "host" } });
 /**
@@ -3050,6 +3097,15 @@ export const takeIndirectDamageCost = (n: number): AbilityCost => ({ indirectDam
  */
 export const giveStatusCost = (to: TargetRef, status: StatusName): AbilityCost => ({ giveStatus: { status, to } });
 /**
+ * "Give your hero a tough status card. Then, stun and confuse your hero →" (Stolen Unstable Molecules, community pack
+ * `ff-annihilus-dh`; #1217): `giveStatusesCost(yourHero, ["tough", "stunned", "confused"])`, the cards given to every
+ * card `to` names in play, in the order listed. Payable only if each can hold all of them at once (RRG 1.8 "Cost",
+ * p. 14: no cost is paid in part; `AbilityCost.giveStatuses`).
+ */
+export const giveStatusesCost = (to: TargetRef, statuses: readonly StatusName[]): AbilityCost => ({
+  giveStatuses: statuses.map((status) => ({ status, to })),
+});
+/**
  * "Discard a tough status card from your hero →" (Made of Rage, `mut_gen` 32007; Bulletproof Protector, 32009): one
  * from each card `from` names in play, offered only while every one of them holds one; announced as `statusDiscarded`
  * with cause `cost`, answered before the effects (`AbilityCost.discardStatus`, docs/phase7-wave6.md §3.6).
@@ -3070,14 +3126,23 @@ export const exhaustYourHero: AbilityCost = { exhaustIdentity: true };
  * pays it, the one using the ability included, and one player who cannot (an exhausted identity; one holding a tough
  * status card or unable to take the damage: RRG 1.8 "Cost", p. 14) makes the whole cost unpayable
  * (`AbilityCost.eachPlayer`).
+ *
+ * `discardFromHand: n`: each paying player picks `n` cards from their own hand, and the cost is payable only while every
+ * one of them can discard `n`. `heroesOnly`: "each hero" rather than "each player", so only players in hero form pay
+ * and are checked: "Each hero discards 2 cards from hand →" (Atlantis, community pack `ff-namor-dh`; #1218) is
+ * `eachPlayerCost({ discardFromHand: 2, heroesOnly: true })`.
  */
 export const eachPlayerCost = (each: {
   readonly exhaustIdentity?: boolean;
   readonly damage?: number;
+  readonly discardFromHand?: number;
+  readonly heroesOnly?: boolean;
 }): AbilityCost => ({
   eachPlayer: {
+    ...(each.heroesOnly ? { heroesOnly: true } : {}),
     ...(each.exhaustIdentity ? { exhaustIdentity: true } : {}),
     ...(each.damage !== undefined ? { damageSelf: each.damage } : {}),
+    ...(each.discardFromHand !== undefined ? { discardFromHand: each.discardFromHand } : {}),
   },
 });
 /**
@@ -3852,12 +3917,19 @@ export const on = {
    * Abilities", p. 24: step 5, ahead of `youPlay`'s interrupt window at step 6 and the card's effects at step 7), so a
    * response's effect is in place when "that event" resolves. `using`: a resource of that type or a wild was paid
    * toward the cost (`EventPattern.paidUsing`); a cost of 0 takes nothing. `eventTarget` is the card paid for.
+   * `amountOf`: "After you spend X [mental] resources on an upgrade" (Find Invisible Components, issue #1230): at least
+   * 1 resource of that type was paid toward the cost, a wild only as declared (`EventPattern.paidAmountOf`); read X
+   * with `eventPaidAmount(type)`.
    */
-  youPaidFor: (what: TargetQuery, opts: { readonly using?: TypedResource } = {}): EventPattern =>
+  youPaidFor: (
+    what: TargetQuery,
+    opts: { readonly using?: TypedResource; readonly amountOf?: TypedResource } = {},
+  ): EventPattern =>
     pattern("cardPaidFor", {
       targetIs: what,
       playerIs: "controller",
       ...(opts.using !== undefined ? { paidUsing: opts.using } : {}),
+      ...(opts.amountOf !== undefined ? { paidAmountOf: opts.amountOf } : {}),
     }),
   /**
    * "After **a player** plays [X]" (Knowhere, `stld` 17022: "after a player plays a guardian ally") — no `playerIs`
@@ -4281,18 +4353,22 @@ export const on = {
    * otherwise it lands after the interrupt. Not heard for a card the character has no room for (it already holds
    * one, stalwart: RRG 1.8 "Status Cards", p. 41), nor for one given as a cost, by the toughness keyword or by a
    * constant. The character is `eventTarget`, the giving card `eventSource`. `by: "you"`: only cards this card's
-   * controller's ability gives.
+   * controller's ability gives. `alreadyHas: true`: "When a tough status card would be given to Doctor Doom while he
+   * already has a tough status card, … instead" (Reflection Spell, community pack `ff-doctor-doom-dh`; #1224): only
+   * while the character already holds a card of that type, and then it is heard even with no room for another
+   * (`EventPattern.alreadyHasStatus`); uncancelled, such a card is still not placed.
    */
   wouldGainStatus: (
     who?: Who,
     statuses?: StatusName | readonly StatusName[],
-    opts: { readonly by?: "you" } = {},
+    opts: { readonly by?: "you"; readonly alreadyHas?: true } = {},
   ): EventPattern =>
     pattern(
       "statusBeingGiven",
       statuses === undefined ? {} : { eventIs: { status: statuses } },
       who === undefined ? {} : asTarget(who),
       opts.by === "you" ? { playerIs: "controller" } : {},
+      opts.alreadyHas ? { alreadyHasStatus: true } : {},
     ),
   /**
    * "After MaGog's hit points are reset" (Jolt of Adrenaline, Surge of Aggression, `mojo` 39005, 39006): `who` (absent:
@@ -4436,9 +4512,43 @@ export const on = {
    * `instead(moveCards(cards(eventTarget), toScenarioDeck("show", "bottom")))` it is the replacement. An encounter
    * card discarded from out of play (a cancelled reveal) is not heard here; a card of a scenario deck with no discard
    * pile then goes to the bottom of its deck by the deck's own rule.
+   *
+   * `by: "you"` is "After **you** discard an attachment from Doctor Doom" (Limitless Arsenal, community pack
+   * `ff-doctor-doom-dh`; issue #1228): a player discarded it (`EventPattern.discardedByYou`), by using an action ability
+   * on the encounter card itself ("Hero Action: … → discard this card": RRG 1.8 "You, Your", p. 49), by a player card's
+   * effect or as a cost; never an encounter card's own effect acting on it. On a card no player controls (a side
+   * scheme) "you" is whichever player discarded it.
    */
-  encounterCardDiscardedFromPlay: (who: Who): EventPattern =>
-    pattern("cardLeavesPlay", asTarget(who), { eventIs: { to: ["encounterDiscard", "scenarioDiscard"] } }),
+  encounterCardDiscardedFromPlay: (who: Who, opts: { readonly by?: "you" } = {}): EventPattern =>
+    pattern(
+      "cardLeavesPlay",
+      asTarget(who),
+      { eventIs: { to: ["encounterDiscard", "scenarioDiscard"] } },
+      opts.by === "you" ? { discardedByYou: true } : {},
+    ),
+  /**
+   * "After you discard **an attachment from Doctor Doom**" (Limitless Arsenal B, community pack `ff-doctor-doom-dh`;
+   * issue #1228): any card `who` names leaving play for any discard pile (a player's, the encounter discard pile, a
+   * separate or scenario deck's own; RRG 1.8 "Discard", p. 16), a player card or an encounter card alike.
+   *
+   * `by: "you"`: a player discarded it (`EventPattern.discardedByYou`): as a cost, by a player card's effect, or by using
+   * an action ability on an encounter card ("Hero Action: … → discard this card": RRG 1.8 "You, Your", p. 49); never an
+   * encounter card's own effect nor the game's own discards. A player card discarded by its own effect counts (Iceman's
+   * Frostbite on the villain, discarded by its own ability). On a card no player controls "you" is whoever discarded it.
+   *
+   * `from`: the card it was attached to as it left (`EventPattern.hostIs`, `cardLeavesPlay.attachedTo`), read as that
+   * card is now ("from Doctor Doom": `{ from: query("villain") }`). A card attached to nothing never matches.
+   */
+  cardDiscardedFromPlay: (
+    opts: { readonly who?: Who; readonly by?: "you"; readonly from?: TargetQuery } = {},
+  ): EventPattern =>
+    pattern(
+      "cardLeavesPlay",
+      opts.who === undefined ? {} : asTarget(opts.who),
+      { eventIs: { to: ["discard", "encounterDiscard", "separateDiscard", "scenarioDiscard"] } },
+      opts.by === "you" ? { discardedByYou: true } : {},
+      opts.from ? { hostIs: opts.from } : {},
+    ),
   /**
    * "When the attached card is defeated" on a card that attaches to a minion or a side scheme (Wrist Navigator, `sm`
    * 27189a; docs/phase7-wave5.md §3.30): a character's defeat or a scheme's, the host still attached as it opens. A

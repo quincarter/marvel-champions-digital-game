@@ -29,8 +29,9 @@ export function noTargetTag(message: string): string {
   if (controlled) return `needs ${controlled[1]} in play`;
   if (/^nothing in play to /i.test(message)) return "no target";
   // A rule that keeps the card out of play: "Teddy Altman: Winged Shape cannot enter play" (Hulkling's one Shapeshift
-  // upgrade), or a campaign's "<card> cannot enter play during this game". The full sentence is in Inspect.
-  if (/ cannot enter play( during this game)?$/i.test(message)) return ENTER_PLAY_BARRED_TAG;
+  // upgrade), a campaign's "<card> cannot enter play during this game", or a pack card that "cannot enter play unless
+  // it is revealed". The full sentence is in Inspect.
+  if (/ cannot enter play( during this game| unless it is revealed)?$/i.test(message)) return ENTER_PLAY_BARRED_TAG;
   return NEUTRAL_PLAY_TAG;
 }
 

@@ -35,8 +35,8 @@ import type { CardLanguage } from "../art/card-language.js";
 /**
  * The colored cost badge a card pool/list row draws (the board's own hand and
  * play-area cards, and D04/P04's card rows): a card's printed cost on a
- * hue that reads its broad type at a glance. `resource` is blue (the same
- * hue `signal.cost` already gives every resource pip elsewhere), `event` is
+ * hue that reads its broad type at a glance. `resource` is blue (`signal.cost`;
+ * the badge keys on the card type, not on a resource type, so it is not a resource pip's printed hue), `event` is
  * Hero Red (most player events on the table are attack actions; the schema
  * has no attack/defense subtype to key a second hue off, so this is a
  * deliberate one-color simplification of the canvases' own richer coding —

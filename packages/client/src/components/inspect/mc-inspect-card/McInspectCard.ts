@@ -1,5 +1,6 @@
 import { tapped } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
 import { sayInspect } from "../shared/inspect-events.types.js";
 import type { InspectCardInput } from "../shared/inspect.types.js";
 import { McInspectCardStyles } from "./mc-inspect-card.styles.js";
@@ -86,7 +87,12 @@ export class McInspectCard extends LitElement {
         ${
           card.pips
             ? html`<div class="pips">
-                ${card.pips.icons.map((icon) => html`<span class="pip" aria-hidden="true">${icon}</span>`)}
+                ${card.pips.icons.map(
+                  (icon, index) =>
+                    html`<span class="pip" data-resource=${ifDefined(card.pips?.types?.[index])} aria-hidden="true"
+                      >${icon}</span
+                    >`,
+                )}
                 <span class="pips-label">${card.pips.label}</span>
               </div>`
             : nothing

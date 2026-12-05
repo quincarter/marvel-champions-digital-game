@@ -23,7 +23,7 @@ describe("`eachPlayerCost`", () => {
 
   it("is refused empty, with damage below 1, beside the payer's own exhaust, and on a resource ability", () => {
     expect(validateDefinition(heroAction({ cost: eachPlayerCost({}) }, draw(1)))).toContain(
-      "cost eachPlayer: needs exhaustIdentity or damageSelf",
+      "cost eachPlayer: needs exhaustIdentity, damageSelf or discardFromHand",
     );
     expect(validateDefinition(heroAction({ cost: eachPlayerCost({ damage: 0 }) }, draw(1)))).toContain(
       "cost eachPlayer: damageSelf must be a whole number of at least 1",

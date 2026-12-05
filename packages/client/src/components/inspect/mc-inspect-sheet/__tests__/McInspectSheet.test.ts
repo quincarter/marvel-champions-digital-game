@@ -93,6 +93,30 @@ describe("mc-inspect-sheet", () => {
     expect(none.artArea!.textContent).toContain("no scan");
   });
 
+  it("draws the printed resource pips after the flavor, each colored as its resource type", async () => {
+    const base = input();
+    const el = await sheet({
+      ...base,
+      card: {
+        ...base.card,
+        flavor: "Boom.",
+        pips: { icons: ["m", "p", "e", "w"], types: ["mental", "physical", "energy", "wild"], label: "generates 4" },
+      },
+    });
+    const root = el.shadowRoot!;
+    expect([...root.querySelectorAll(".pip")].map((pip) => pip.getAttribute("data-resource"))).toEqual([
+      "mental",
+      "physical",
+      "energy",
+      "wild",
+    ]);
+    expect(root.querySelector(".pips-label")!.textContent).toBe("generates 4");
+    expect(root.querySelector(".flavor")!.nextElementSibling).toBe(root.querySelector(".pips"));
+    document.body.replaceChildren();
+    const none = await sheet(input());
+    expect(none.shadowRoot!.querySelector(".pips")).toBeNull();
+  });
+
   it("adds the side toggle as a third quiet button, and only Close for a facedown card", async () => {
     const side = await sheet(input({ side: { label: "Show other side", glyph: null } }));
     expect(side.shadowRoot!.querySelectorAll(".quiet [data-stop]").length).toBe(3);

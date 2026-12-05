@@ -85,6 +85,11 @@ import { lostWithDiscardedCard } from "./discarded-card.js";
 import { playedCardDoing } from "./from-play-of.js";
 import { interruptBarredByUnpreventable } from "./unpreventable.js";
 import { KEYWORD_ABILITIES } from "../keyword-abilities.js";
+import {
+  DEFEAT_REPLACEMENT_ABILITY_ID,
+  defeatReplacementCandidates,
+  defeatReplacementStillOffered,
+} from "./damage-defeat-replacement.js";
 import { attackKeywordsOf, hasKeyword } from "../keywords.js";
 import { enteredPlaySince } from "../entered-since.js";
 import { keywordCostSources } from "../keyword-resources.js";
@@ -504,6 +509,13 @@ function matchesOwnFields(
   // Likewise the discard down to hand size (issue #1176), so "after a card is discarded by an ability" stays abilities'.
   if (event.kind === "cardDiscardedFromHand" && event.how === "handSize" && !hearsHandSizeDiscard(pattern))
     return false;
+  // "While he already has a tough status card" (`EventPattern.alreadyHasStatus`, issue #1224): the character holds one
+  // of the type, read live. A give announced with no room for it (`noRoom`, RRG 1.8 "Status Cards", p. 41) is heard by
+  // that pattern alone; every other give is heard exactly as before.
+  if (pattern.alreadyHasStatus) {
+    if (event.kind !== "statusBeingGiven") return false;
+    if ((getInstance(state, event.instanceId)?.statuses[event.status] ?? 0) <= 0) return false;
+  } else if (event.kind === "statusBeingGiven" && event.noRoom) return false;
   // The same attack resolved against another player doesn't re-trigger the attacker's own "when it attacks".
   if (event.kind === "enemyAttack" && event.additionalResolution && event.enemyInstanceId === selfId) return false;
   if (event.kind === "attack" && event.additionalResolution && event.attackerInstanceId === selfId) return false;
@@ -782,10 +794,20 @@ function matchesRest(
     if (event.kind !== "cardPlayed" || event.via === undefined) return false;
     if (!matchesQuery(state, event.via, query, context)) return false;
   }
-  // "After you play [this card] from your hand" (`playedFromHand`; RRG 1.8 FAQ "Magik (#30A)", p. 64).
+  // "When you discard [it]" (`discardedByYou`, issues #1176, #1228): discarded by "you". An uncontrolled card whose
+  // "you" no rule names (a side scheme: Limitless Arsenal's "After you discard an attachment from Doctor Doom") reads
+  // its "you" as the player who discarded it, as it reads the player the event is about for `playerIs`; one whose "you"
+  // the rules name (an attachment on a player's card, an obligation: `uncontrolledYouOf`) needs that player.
   if (pattern.discardedByYou) {
-    if (event.kind !== "cardLeavesPlay" || controller === null || event.discardedBy !== controller) return false;
+    if (event.kind !== "cardLeavesPlay" || event.discardedBy === undefined) return false;
+    if (you !== null && event.discardedBy !== you) return false;
   }
+  // "… an attachment from Doctor Doom" (`hostIs`, issue #1228): the host recorded as it left, read as it now is.
+  if (pattern.hostIs) {
+    if (event.kind !== "cardLeavesPlay" || event.attachedTo === undefined) return false;
+    if (!matchesQuery(state, event.attachedTo, pattern.hostIs, context)) return false;
+  }
+  // "After you play [this card] from your hand" (`playedFromHand`; RRG 1.8 FAQ "Magik (#30A)", p. 64).
   if (pattern.playedFromHand) {
     if (event.kind !== "cardPlayed" && event.kind !== "cardBeingPlayed") return false;
     if ((event.from ?? "hand") !== "hand" && event.countsAsFrom !== "hand") return false;
@@ -793,6 +815,10 @@ function matchesRest(
   if (pattern.paidUsing !== undefined) {
     if (event.kind !== "cardPaidFor") return false;
     if (!event.paidTypes.includes(pattern.paidUsing) && !event.paidTypes.includes("wild")) return false;
+  }
+  // "After you spend X [mental] resources on an upgrade" (`paidAmountOf`, issue #1230): a wild only as declared.
+  if (pattern.paidAmountOf !== undefined) {
+    if (event.kind !== "cardPaidFor" || (event.paidAmounts?.[pattern.paidAmountOf] ?? 0) < 1) return false;
   }
   // "When an aspect or basic card would remove threat, deal damage or heal" (`EventPattern.fromPlayOf`, issue #1171).
   if (pattern.fromPlayOf) {
@@ -1202,7 +1228,11 @@ function gatherCandidates(
       found.push(candidateOf({ instanceId: id, abilityId: ref.id, controllerId: acting, definition }, forced));
     }
   }
-  const keywords = keywordCandidates(state, deps, event, timing, forced);
+  const keywords = [
+    ...keywordCandidates(state, deps, event, timing, forced),
+    // The engine's own interrupt offering a damage's defeat replacement (#1221, `damage-defeat-replacement.ts`).
+    ...defeatReplacementCandidates(state, deps, event, timing, forced),
+  ];
   const inPlayCount = found.length;
   found.push(...spentCardCandidates(state, deps, event, timing, forced));
   found.push(...leftCardCandidates(state, deps, event, timing, forced));
@@ -1751,6 +1781,8 @@ export function stillOffered(
   candidate: TriggerCandidate,
   event: TriggerEvent,
 ): boolean {
+  // The engine's defeat replacement (#1221): offered while its defeat still stands.
+  if (candidate.abilityId === DEFEAT_REPLACEMENT_ABILITY_ID) return defeatReplacementStillOffered(state, deps, event);
   const definition = deps.abilities[candidate.abilityId];
   if (!definition) return false;
   // Another player defended the attack, or used a "(defense)" ability for it, while the forced tier resolved.

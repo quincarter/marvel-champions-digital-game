@@ -62,6 +62,7 @@ import {
   playCostReductionFault,
   playRequirement,
 } from "./actions.js";
+import { addsToNoWallet, eachPlayerDiscardWitnesses } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
 import type { PendingChoice } from "./choices.js";
 import {
@@ -1159,6 +1160,166 @@ function resolveChoiceSets(
   );
 }
 
+/**
+ * The cards a cost's each-player hand discard (`eachPlayer.discardFromHand`, #1218) is judged with, held back from the
+ * payment so it is priced with enough cards left: one trial set at a time (`eachPlayerDiscardWitnesses`), each paying
+ * hand's first ones first, then other picks of the hands that fund the payment. Not named in the example command,
+ * since each player picks their own as the cost is paid (`payEachPlayerDiscard`; #1218 review). `picks` are the cost's
+ * own hand discard picks (`discardPicks`), never an each-player discard too. A cost with no such discard has one empty
+ * trial.
+ *
+ * The hands that fund the payment are the acting player's and those of any other player whose hand cards are payment
+ * sources for it (`spendOrder` over `paymentOptions`: a cost any player may help pay, `RuleSpec
+ * costsPayableByAnyPlayer`), worked out only once the defaults have failed.
+ */
+function eachPlayerDiscardTrials(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  source: InstanceId,
+  cost: AbilityCost | undefined,
+  picks: readonly InstanceId[],
+): Iterable<readonly InstanceId[]> {
+  const count = cost?.eachPlayer?.discardFromHand;
+  if (!count) return [[]];
+  let helpers: ReadonlySet<PlayerId> | undefined;
+  const funds = (player: PlayerId): boolean => {
+    if (player === playerId) return true;
+    helpers ??= handsFunding(state, deps, playerId, source, picks);
+    return helpers.has(player);
+  };
+  return eachPlayerDiscardWitnesses(state, deps, source, count, new Set(picks), funds, cost.eachPlayer?.heroesOnly);
+}
+
+/** The players other than `playerId` whose hand cards are payment sources for `source`'s cost. */
+function handsFunding(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  source: InstanceId,
+  picks: readonly InstanceId[],
+): ReadonlySet<PlayerId> {
+  const spent = new Set(
+    spendOrder(state, deps, playerId, new Set([source, ...picks]), source).flatMap((p) =>
+      "fromHand" in p ? [p.fromHand] : [],
+    ),
+  );
+  return new Set(
+    state.players.flatMap((p) => (p.playerId !== playerId && p.hand.some((id) => spent.has(id)) ? [p.playerId] : [])),
+  );
+}
+
+/**
+ * `judge` over the each-player discard trials (`eachPlayerDiscardTrials`) in turn. A cost with no each-player discard
+ * is judged once, and so is one whose defaults fail for anything but a short wallet (`insufficient_resources`, the code
+ * a payment that does not cover the cost is refused with): a limit reached, the wrong form or no target fails under
+ * every trial alike, and `legalActions` is hot. Judging stops at the first legal trial that leaves nothing unpaid
+ * (`mayGrow`), so a cost the defaults pay in full is judged once, and otherwise goes on to the cap, merging every legal
+ * trial's verdict (`mergeTrialVerdicts`): an either/or branch or a target that pays only under one pick and another
+ * that pays only under another are both offered. With no legal trial, the defaults' verdict, so the reason given is
+ * theirs.
+ *
+ * Nor is anything searched past the defaults when the cards they hold back add nothing to any wallet (`inert`: no
+ * printed resource and no ability, `addsToNoWallet`): every other trial holds back cards that might pay instead, so its
+ * wallet is no larger, and what the defaults leave unpaid (an "exhaust your hero" branch with the hero exhausted, a
+ * target dearer than the whole wallet) no trial pays.
+ *
+ * Known engine limits (no card combines these yet): with held cards that do pay, a branch or target no trial can pay
+ * keeps the search going to the cap (32 judgements); the merged verdict's limits are on `mergeTrialVerdicts`.
+ */
+export function firstLegalTrial(
+  trials: Iterable<readonly InstanceId[]>,
+  judge: (held: readonly InstanceId[]) => Evaluated,
+  /** How many either/or branches the cost has (`AbilityCost.either`), 0 for none. */
+  branches: number,
+  /** True when the cards a trial holds back add nothing to any wallet. */
+  inert: (held: readonly InstanceId[]) => boolean,
+): Evaluated {
+  let first: Evaluated | undefined;
+  let merged: LegalAction | undefined;
+  let judged = 0;
+  for (const held of trials) {
+    const evaluated = judge(held);
+    const defaults = judged++ === 0;
+    if ("legal" in evaluated) {
+      merged = merged ? mergeTrialVerdicts(merged, evaluated.legal) : evaluated.legal;
+      if (!mayGrow(merged, branches) || (defaults && inert(held))) break;
+      continue;
+    }
+    if (defaults && (evaluated.illegal.reason !== "insufficient_resources" || inert(held))) return evaluated;
+    first ??= evaluated;
+  }
+  if (merged) return { legal: merged };
+  return first ?? judge([]);
+}
+
+/** `firstLegalTrial`'s `inert`: every card `held` back adds nothing to a wallet (`addsToNoWallet`). */
+const inertHeld =
+  (state: GameState, deps: EngineDeps) =>
+  (held: readonly InstanceId[]): boolean =>
+    held.every((id) => addsToNoWallet(state, deps, id));
+
+/** A legal verdict that another trial might add to: a branch left unpaid, or a target blocked by a short wallet. */
+const mayGrow = (legal: LegalAction, branches: number): boolean =>
+  (branches > 0 && (legal.costBranches?.length ?? 0) < branches) ||
+  legal.blockedTargets.some((blocked) => blocked.reason === "insufficient_resources");
+
+/** The sorted union of two optional number lists, absent when both are. */
+function unionSorted(
+  a: readonly number[] | undefined,
+  b: readonly number[] | undefined,
+): readonly number[] | undefined {
+  if (!a && !b) return undefined;
+  return [...new Set([...(a ?? []), ...(b ?? [])])].sort((x, y) => x - y);
+}
+
+/**
+ * Two legal trial verdicts for one action as one: `example` and the fields that describe it (destinations, the event's
+ * abilities, …) from `a`, the earlier; the targets, controllers, payable branches, X values and helpers of either; and
+ * the blocked targets of either that neither pays. Each value listed is paid under some trial, the one the player's own
+ * picks then have to match; the players still pick as the cost is paid.
+ *
+ * Known engine limits (no card combines these yet):
+ * - Branches, targets, X values and helpers are merged one list at a time, so a pairing no single trial pays (branch 0
+ *   with a target only branch 1's trial pays) can be offered; the engine refuses that command when it is sent.
+ * - X values are those each trial's `withChosenX` finds for its own picks; X is not searched under other picks.
+ * - `abilities`, `destinations`, `destinationHosts`, `destinationOnly`, `costCounters`, `encounterDeckDiscard` and
+ *   `chosenResources` are the first legal trial's alone.
+ */
+function mergeTrialVerdicts(a: LegalAction, b: LegalAction): LegalAction {
+  const targets = [...new Set([...a.targets, ...b.targets])];
+  const blockedTargets = [...a.blockedTargets, ...b.blockedTargets].filter(
+    (blocked, i, all) =>
+      !targets.includes(blocked.instanceId) && all.findIndex((x) => x.instanceId === blocked.instanceId) === i,
+  );
+  const controllers =
+    a.controllers || b.controllers ? [...new Set([...(a.controllers ?? []), ...(b.controllers ?? [])])] : undefined;
+  const costBranches = unionSorted(a.costBranches, b.costBranches);
+  const costX = unionSorted(a.costX, b.costX);
+  const byBranch = a.costXByBranch ?? b.costXByBranch;
+  const costXByBranch = byBranch?.map((_, i) => unionSorted(a.costXByBranch?.[i], b.costXByBranch?.[i]));
+  const parts = [...(a.costHelp ?? []), ...(b.costHelp ?? [])].map((help) => help.part);
+  const costHelp = [...new Set(parts)].map((part) => ({
+    part,
+    payers: [
+      ...new Set(
+        [...(a.costHelp ?? []), ...(b.costHelp ?? [])].filter((h) => h.part === part).flatMap((h) => h.payers),
+      ),
+    ],
+  }));
+  return {
+    ...a,
+    targets,
+    blockedTargets,
+    needsPayment: a.needsPayment || b.needsPayment,
+    ...(controllers ? { controllers } : {}),
+    ...(costBranches ? { costBranches } : {}),
+    ...(costX ? { costX } : {}),
+    ...(costXByBranch ? { costXByBranch } : {}),
+    ...(costHelp.length > 0 ? { costHelp } : {}),
+  };
+}
+
 /** The `costChoices` to try, one per candidate for a "pay the printed cost of …" pick. */
 function pickChoiceSets(
   state: GameState,
@@ -1363,8 +1524,6 @@ function evaluatePlayOf(
     leastX,
   );
   const picks = discardPicks(state, deps, playerId, id, cost);
-  const reserved = new Set([id, ...picks]);
-  const spend = spendOrder(state, deps, playerId, reserved, id);
   const context: EffectContext = {
     selfInstanceId: id,
     controllerId: playerId,
@@ -1442,6 +1601,42 @@ function evaluatePlayOf(
     instanceId: id,
     ...(asIfInHand ? { from: asIfInHand.from } : {}),
   };
+  const ranged = (evaluated: Evaluated): Evaluated =>
+    withEncounterDiscard(
+      withCounterRange(evaluated, counterRange(state, deps, playerId, id, cost, evaluated)),
+      encounterDiscardRange(state, cost),
+    );
+  // Priced with each each-player discard trial held back in turn (`eachPlayerDiscardTrials`), until one pays.
+  return firstLegalTrial(
+    eachPlayerDiscardTrials(state, deps, playerId, id, cost, picks),
+    (held) =>
+      judgePlay(held, { state, deps, playerId, id, cost, ability, action, variants, variantsOver, ranged, picks }),
+    cost?.either?.length ?? 0,
+    inertHeld(state, deps),
+  );
+}
+
+/** `evaluatePlayOf`'s verdict with `held` (one each-player discard trial's picks) kept out of the payment. */
+function judgePlay(
+  held: readonly InstanceId[],
+  play: {
+    readonly state: GameState;
+    readonly deps: EngineDeps;
+    readonly playerId: PlayerId;
+    readonly id: InstanceId;
+    readonly cost: AbilityCost | undefined;
+    readonly ability: AbilityDefinition | undefined;
+    readonly action: ActionRef;
+    readonly variants: readonly Variant[];
+    readonly variantsOver: (over: readonly (InstanceId | null)[]) => Variant[];
+    readonly ranged: (evaluated: Evaluated) => Evaluated;
+    /** The cost's own hand discard picks (`discardPicks`), never a payment either. */
+    readonly picks: readonly InstanceId[];
+  },
+): Evaluated {
+  const { state, deps, playerId, id, cost, ability, action, variants, variantsOver, ranged, picks } = play;
+  const reserved = new Set([id, ...picks, ...held]);
+  const spend = spendOrder(state, deps, playerId, reserved, id);
   const tryWallets = withThwartCostWallets(
     state,
     deps,
@@ -1449,11 +1644,6 @@ function evaluatePlayOf(
     leavingCardsToDiscard(walletsWithWhenSpent(state, deps, playerId, reserved, id, spend), cost),
   );
   const own = evaluate(state, deps, action, variants, tryWallets);
-  const ranged = (evaluated: Evaluated): Evaluated =>
-    withEncounterDiscard(
-      withCounterRange(evaluated, counterRange(state, deps, playerId, id, cost, evaluated)),
-      encounterDiscardRange(state, cost),
-    );
   if ("legal" in own) return withDestinations(state, deps, id, ranged(own));
   // Not playable to the player's own area. A reduction that reads the destination may still pay for it there
   // (docs/phase7-wave8.md §3.35): the same variants, each naming the area. An upgrade with "attach to" text has other
@@ -1642,7 +1832,31 @@ function evaluateAbility(
   const picks = discardPicks(state, deps, playerId, instanceId, cost);
   // The ability's own card never pays its cost: Slingshot (50013) spent from the hand is no longer there to put into
   // play (issue #634). Only a card in a hand is ever a hand payment, so this reserves nothing for a card in play.
-  const reserved = new Set([instanceId, ...picks]);
+  // Nor do the cards an each-player hand discard holds back (`eachPlayer.discardFromHand`, #1218): each trial of them
+  // in turn (`eachPlayerDiscardTrials`), until one leaves a wallet that pays (#1218 review).
+  return firstLegalTrial(
+    eachPlayerDiscardTrials(state, deps, playerId, instanceId, cost, picks),
+    (held) => judgeAbility(state, deps, playerId, instanceId, abilityId, cost, picks, held),
+    cost?.either?.length ?? 0,
+    inertHeld(state, deps),
+  );
+}
+
+/**
+ * `evaluateAbility`'s verdict with its own card, the cost's hand discard picks (`picks`) and one each-player discard
+ * trial's picks (`held`) kept out of the payment.
+ */
+function judgeAbility(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  instanceId: InstanceId,
+  abilityId: AbilityId,
+  cost: AbilityCost | undefined,
+  picks: readonly InstanceId[],
+  held: readonly InstanceId[],
+): Evaluated {
+  const reserved = new Set([instanceId, ...picks, ...held]);
   // `useAbility` pays for the ability's own card, so the wallets are priced for it too: a resource ability that only
   // generates for that card (Ruby Quartz Visor 33003, "for your 'Optic Blast' ability") is a source, and a cost any
   // player may help pay (`RuleSpec costsPayableByAnyPlayer`, hero-packs H3.19) has the other players' hand cards and

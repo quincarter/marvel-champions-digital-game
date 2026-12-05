@@ -2,7 +2,8 @@
  * F5/F6 of docs/phase7-wave6-qa-modular-matrix.md: modular picks are checked before a game is built (RRG 1.8 "Modular
  * Encounter Set", p. 29; "Standard Set" p. 40; MC21 p. 16), and the owner's Q-M3 (Experimental Weapons).
  */
-import { PLAYABLE_ENCOUNTER_SETS } from "./modular-pool.js";
+import { CORE_SCENARIOS } from "@mc/content";
+import { PLAYABLE_ENCOUNTER_SETS, isModularChoice } from "./modular-pool.js";
 import { describe, expect, it } from "vitest";
 import { playableScenario } from "./playable/index.js";
 
@@ -38,5 +39,14 @@ describe("modular picks", () => {
 
   it("Tower Defense refuses the Infinity Gauntlet set (MC21 p. 16)", () => {
     expect(() => build("tower-defense", ["infinity_gauntlet"])).toThrow(/more than one villain/);
+  });
+});
+
+describe("a scenarioBound set (#1220)", () => {
+  it("is not a modular choice at any scenario", () => {
+    const rhino = CORE_SCENARIOS.find((s) => s.id === "rhino")!;
+    const bomb = PLAYABLE_ENCOUNTER_SETS.find((set) => set.id === "bomb_scare")!;
+    expect(isModularChoice(bomb, rhino)).toBe(true);
+    expect(isModularChoice({ ...bomb, scenarioBound: true }, rhino)).toBe(false);
   });
 });

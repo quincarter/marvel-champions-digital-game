@@ -3918,4 +3918,7 @@ export const en = {
   "costChoice.counterTypes.title": "Remove which counters?",
   "costChoice.counterTypes.allPurpose": "all-purpose",
   "costChoice.counterTypes.option": "{count} {type}",
+  // Each hero discards N cards from hand → (#1218): the sheet asking one player at a time.
+  "eachPlayerDiscard.title_one": "{hero} discards {count} card from hand",
+  "eachPlayerDiscard.title_other": "{hero} discards {count} cards from hand",
 } as const;

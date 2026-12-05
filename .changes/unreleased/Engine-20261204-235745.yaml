@@ -1,0 +1,3 @@
+kind: Engine
+body: 'Packs can print a card that cannot enter play unless it is revealed (cannotEnterPlay self with exceptRevealed, #1214); the log and hand tag give that reason.'
+time: 2026-12-04T23:57:45.9567456-05:00

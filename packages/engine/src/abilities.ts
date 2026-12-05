@@ -167,6 +167,17 @@ export interface EventPattern {
    */
   readonly removalWillApply?: true;
   /**
+   * On a `statusBeingGiven` event: "When a tough status card would be given to Doctor Doom **while he already has a
+   * tough status card**" (Reflection Spell, community pack `ff-doctor-doom-dh`, issue #1224). Matches only while the
+   * character already holds at least one status card of the event's type, read as the window opens. It is also the
+   * only pattern that hears a give the character has no room for (it already holds as many of that type as it can):
+   * RRG 1.8 "Status Cards" (p. 41) places no second card, so every other pattern stays deaf to that give, but the give
+   * is still attempted (RRG 1.8 "Alteration Effect", p. 7, "Already": I'm Tough's "Give Rhino a tough status card. If
+   * Rhino already has a tough status card, …"), and the card's own text names that attempt. An `instead(...)` replaces
+   * the give; uncancelled, a card with no room is still not placed. Any other event kind never matches.
+   */
+  readonly alreadyHasStatus?: true;
+  /**
    * String fields the event itself carries must equal these, in both windows — the string counterpart of
    * `eventAtLeast`. `{ to: "hero" }` is "After a player changes to **hero form**" (Taskmaster 04093–04095), which
    * `formChanged`'s own `to` field already records but no pattern field could read. An event without the field, or
@@ -251,6 +262,18 @@ export interface EventPattern {
    */
   readonly paidUsing?: TypedResource;
   /**
+   * On `cardPaidFor` only: "After you spend **X [mental] resources** on an upgrade, place X item counters here" (Find
+   * Invisible Components, community pack `ff-campaign-cards-dh`; issue #1230). Matches when at least 1 of the
+   * resources paid toward the cost was that type (`TriggerEvent cardPaidFor.paidAmounts`), with no further condition on
+   * the amount: the listener reads how many (`ValueSpec eventPaidAmount`). The reader probe (`paidAmountTypesHeard`)
+   * tests a payment of 1 of the type, so a pattern that also demands more (an `eventAtLeast`) is not supported. A wild counts only as the type its player declared it (RRG 1.8 "Wild Resource",
+   * p. 48; the `paid.as.<type>` reading, as Moon Girl's "for each [mental] resource used to pay for her"): the listener
+   * is a payment reader (`paidTypeReads`, `{ amountOf }`), so a wild that could change the count is declared, and
+   * which resources were the paid ones is chosen when overpaid ones could differ (RRG 1.8 "Cost", p. 13). A cost of 0
+   * took nothing. Any other event kind does not match.
+   */
+  readonly paidAmountOf?: TypedResource;
+  /**
    * On `dealDamage`, `removeThreat` and `healDamage` only: the damage, removal or healing is done by a card **while that
    * card is being played**, and the card matches this query ("When an aspect or basic card would remove threat, deal
    * damage or heal", community pack `powerhouse-dh`, Empowerment; issue #1171). The card is the one the event names as
@@ -270,6 +293,15 @@ export interface EventPattern {
    * does not match.
    */
   readonly discardedByYou?: true;
+  /**
+   * On `cardLeavesPlay` only: the card was attached to a card this query matches as it left play ("After you discard
+   * an attachment **from Doctor Doom**", Limitless Arsenal, community pack `ff-doctor-doom-dh`; issue #1228), read
+   * from the host recorded before the move (`TriggerEvent cardLeavesPlay.attachedTo`) against that host as it now is,
+   * even when the host has left play too (an attachment leaving with its host): the query then reads the host's
+   * out-of-play copy, not the card it was in play. A card that was attached to nothing never matches; nor does any
+   * other event kind.
+   */
+  readonly hostIs?: TargetQuery;
 }
 
 /**
@@ -1793,9 +1825,9 @@ export type RuleSpec =
    * always. A card already in play is not removed, and a flip is not an entry. Match by title (`{ name }`) to cover
    * every printing. A scenario-level rule (`GameSetupConfig.scenarioRuleSpecs`), though a card may carry it.
    *
-   * Not covered: an encounter card that is *revealed* and would enter play by its own reveal. No printed rule of this
-   * kind names an encounter card, and the RRG gives no disposition for one (the unique rule's "it is discarded" is that
-   * rule's own). Decide it when a card needs it.
+   * Not covered: an encounter card that is *revealed* and would enter play by its own reveal. No rule of this kind
+   * without `exceptRevealed` names an encounter card, and the RRG gives no disposition for one (the unique rule's "it
+   * is discarded" is that rule's own). Decide it when a card needs it; the reveal never reads this rule today.
    *
    * `player`: "You cannot have more than 1 Shapeshift upgrade in play." (Teddy Altman, `cw` 56029b;
    * docs/phase7-wave10-box-heroes.md B3.4), a constant on an identity face with `while` "you control one". The rule
@@ -1804,12 +1836,27 @@ export type RuleSpec =
    * "prevents playing another Shapeshift upgrade while already having one in play (cannot play a second and discard
    * down)". An entry that names no controlling player is not stopped by a rule with `player`. The refusal names the
    * rule's card (`enterPlayBarMessage`).
+   *
+   * `exceptRevealed`: "This card cannot enter play unless it is revealed." (Giganto, community pack `ff-mole-man-dh`;
+   * #1214), printed on the card as `constant(rule(cannotEnterPlay({ self: true }, { exceptRevealed: true })))`. The
+   * card enters play by being revealed (RRG 1.8 "Reveal", p. 38: from the encounter deck, or from "any other game area"
+   * when card text says to reveal it, steps 1-2) and by no other means: an effect that puts it into play, a swap, or a
+   * choice of a card to put into play is refused as above, and it stays where it was. A boost card is "turned face up"
+   * for its activation, not revealed (RRG 1.8 "Boost, Boost Icon", p. 11), and does not enter play.
+   *
+   * Only that rule (`cards: { self: true }` with `exceptRevealed`) is read from the card while it is out of play, the
+   * deck, a discard pile or the set-aside area included (`ownEnterPlayRules`): its text speaks of its own out-of-play
+   * state, and out-of-play text works only when it specifically refers to being out of play (RRG 1.8 "In Play and Out
+   * of Play", p. 4). Any other `cannotEnterPlay` rule printed on a card works only while that card is in play, so a
+   * "Minions cannot enter play" constant on a minion in the encounter deck does not stop that minion. The refusal
+   * events carry `exceptRevealed` so the log gives the card's own reason.
    */
   | {
       readonly kind: "cannotEnterPlay";
       readonly cards: TargetQuery;
       readonly while?: Predicate;
       readonly player?: PlayerRef;
+      readonly exceptRevealed?: true;
     }
   /**
    * A change to one threat value of a named main scheme stage, for a scenario or campaign rule with no card to carry a
@@ -2157,6 +2204,19 @@ export type RuleSpec =
        */
       readonly onlyAttacker?: TargetQuery;
       readonly onlyUndefended?: boolean;
+      /**
+       * Only damage from a matching card, whether or not it is an attack's: "Reduce the damage dealt by each minion
+       * engaged with that player by 1" (community pack `ff-campaign-cards-dh`, Enhanced Equipment; #1231; the owner
+       * ruled it reaches all of those minions' damage, not only their attacks'). Read exactly as
+       * `cannotTakeDamage.fromSource` (`damageSourcesMatch`): the damage's source (the attacking character for an
+       * attack, the card whose ability dealt it otherwise, such as a minion's "When Revealed" or "Forced Response",
+       * while it still matches: Enhanced Equipment's minion must be in play and engaged with that player)
+       * or the card it came through matches. Every filter given must hold: with `onlyAttacker`, only that attacker's
+       * attacks whose source also matches; with `fromAttack`, only the source's attacks. A boost card's damage during
+       * a minion's activation is the boost card's, not the minion's: RRG 1.8 "Boost, Boost Icon" (p. 11), "Damage
+       * dealt by a boost ability is not considered to be damage dealt by the activation".
+       */
+      readonly fromSource?: TargetQuery;
       /** Only an ally's consequential damage: "Cannonball takes -1 consequential damage after …" (§3.31). */
       readonly consequential?: ConsequentialDamageScope;
       readonly while?: Predicate;
@@ -2310,6 +2370,7 @@ export type RuleSpec =
       /**
        * Only damage whose source card matches (§4 Q39, `damageSourceCard`): "Troll takes 1 additional damage from each
        * card with a printed [mental] resource" (39044; docs/phase7-wave6.md §3.68), once per damage event (§4 Q7).
+       * It reads the one card `via ?? source` on purpose (§4 Q39), unlike `reduceDamageTaken.fromSource`'s either.
        */
       readonly fromSource?: TargetQuery;
       /** Only an ally's consequential damage: "Dust takes +1 consequential damage after this attack" (§3.31). */
@@ -2535,6 +2596,38 @@ export type RuleSpec =
       readonly kind: "multiplyStat";
       readonly stat: StatName | "hp";
       readonly factor: number;
+      readonly target: TargetQuery;
+      readonly while?: Predicate;
+    }
+  /**
+   * "Namor's ATK cannot exceed 4." (Namor ally, community pack `ff-campaign-cards-dh` 34; #1229): a ceiling on each
+   * matching character's `stat`. "Cannot" is absolute (RRG 1.8 "Cannot", p. 11), so the cap is applied last:
+   *
+   * - On every read (`characterProfile`, `withMultipliers`): after the base (or "has a base … of" value), every additive
+   *   modifier, every doubling or halving, the rounding and the floor at 0 (RRG 1.8 "Modifiers", p. 29). Modifiers are
+   *   not removed, so the stat reads its full sum again once the rule stops applying. A dash stays an unmodifiable 0
+   *   (p. 15), at or below any cap.
+   * - On one attack or scheme (`activationStatTotal`): "+X ATK for this attack" (`modifyAttack.atkBonus`,
+   *   `enemyAttack.atkBonus`) and "schemes with +X SCH" (`enemyScheme.schBonus`) are ATK and SCH modifiers, and an
+   *   enemy's boost icons are added "to the enemy's ATK value … or SCH value … for that activation" (RRG 1.8 "Boost",
+   *   p. 11; "Attack (Enemy Activation)", p. 9: the base damage is the ATK "including … boost icons"). The cap holds
+   *   over the stat with all of them added.
+   * - Not on what changes the attack or the threat instead of the stat: "deals 2 additional damage"
+   *   (`modifyAttack.extraDamage`, `RuleSpec attacksDealExtraDamage`) is added after the capped ATK (RRG 1.8 "Attack
+   *   (Player Ability Type)", p. 10: a basic attack deals damage equal to ATK; "Alteration Effect", p. 7:
+   *   "additional" modifies the ability), and so is `threatBonus` after the capped SCH.
+   *
+   * Several caps on one stat: the lowest wins. A character using one stat in place of another (`statInPlaceOf`, DEF
+   * for ATK) is held by the cap on the stat actually read (DEF), not the one it replaces. A hit point cap lowers a
+   * printed ∞ to the cap, so that villain can be defeated (engine interpretation: no card pairs them).
+   *
+   * `max` is a whole number of 0 or more. `target` is read with the character whose stat is being read bound to
+   * `affected`, as for `multiplyStat`; `while` is read in the rule's own context.
+   */
+  | {
+      readonly kind: "statCannotExceed";
+      readonly stat: StatName | "hp";
+      readonly max: number;
       readonly target: TargetQuery;
       readonly while?: Predicate;
     }
@@ -3462,6 +3555,20 @@ export interface AbilityCost {
    */
   readonly giveStatus?: { readonly status: StatusName; readonly to: TargetRef };
   /**
+   * "Give your hero a tough status card. Then, stun and confuse your hero →" (Stolen Unstable Molecules, community pack
+   * `ff-annihilus-dh`; #1217): several status cards given as one cost, each entry read as `giveStatus` is and given in
+   * the order listed, after `giveStatus` when both are set (`given-statuses-cost.ts`).
+   *
+   * - **Paid in full or not at all** (RRG 1.8 "Cost", p. 14: "A player cannot pay the original cost or any of the
+   *   additional costs individually"): every entry names at least one card in play, and each recipient has room for
+   *   every card the whole cost gives it, counted together (two stunned need a steady character; RRG 1.8 "Status
+   *   Cards", p. 41), so one already stunned, stalwart or under a "cannot be stunned" rule cannot pay it.
+   * - **Not discarded halfway** (an engine reading; no official source covers it). A recipient that an earlier stunned
+   *   or confused card here would discard as vulnerable (RRG 1.8 "Vulnerable", p. 48) could not take the rest, so the
+   *   cost cannot be paid on it.
+   */
+  readonly giveStatuses?: readonly { readonly status: StatusName; readonly to: TargetRef }[];
+  /**
    * "Discard a tough status card from your hero →" (Made of Rage, `mut_gen` 32007; Bulletproof Protector, 32009): one
    * status card of that type is discarded from each card `from` names (read with the payer as `you` and the ability's
    * card as `self`). Payable only if `from` names at least one card in play and every one of them holds one (RRG 1.8
@@ -3556,10 +3663,25 @@ export interface AbilityCost {
    *   holding a tough status card, one that cannot take damage and one a constant would reduce it for cannot pay, as
    *   for the payer's own `damageSelf`; damage an interrupt prevents as it is paid leaves the effects unresolved.
    * - The payer's identity is paid with here, so `exhaustIdentity` beside it (the same card twice) cannot be paid.
-   *
-   * Only these two components: both are things every player has (an identity), with nothing to pick.
+   * - **`discardFromHand`: each player discards that many cards of their own choosing from their own hand** ("Each
+   *   hero discards 2 cards from hand →", Atlantis, community pack `ff-namor-dh`; #1218). Payable only while every
+   *   player holds that many cards they may choose to discard, leaving out the ability's own card, the cards the
+   *   payment spends and the cards the cost's own `discardFromHand` picks. A command may name the picks up front in
+   *   `costChoices["cost.eachPlayer.discard"]` (`EACH_PLAYER_DISCARD_SLOT`), exactly that many from each player's hand.
+   *   Omitted, the engine asks each player with more candidates than that for their own as the cost is paid, one at a
+   *   time in player order (a `chooseCostCards` choice that player makes, `payEachPlayerDiscard`; #1218 review), and a
+   *   hand with no more candidates than that is discarded whole. Discarded together as a cost, in player order, each
+   *   heard as discarded by an ability (`cardDiscardedFromHand`, how `cost`).
+   * - **`heroesOnly`: "each hero"** rather than "each player" (Atlantis). Only players whose identity is in hero form
+   *   pay, and only they are checked: an alter-ego player neither pays nor blocks the cost (RRG v1.8 "Form, Change
+   *   Form", p. 20; "Identity", p. 22). It narrows every component of the cost.
    */
-  readonly eachPlayer?: { readonly exhaustIdentity?: boolean; readonly damageSelf?: number };
+  readonly eachPlayer?: {
+    readonly exhaustIdentity?: boolean;
+    readonly damageSelf?: number;
+    readonly discardFromHand?: number;
+    readonly heroesOnly?: true;
+  };
   /**
    * "Choose and discard 1 card from your hand →" (min 1, max 1) / "Choose and
    * discard up to 5 cards" (min 0, max 5) / "Discard X cards from your hand →" with no printed cap (Shield Toss:

@@ -157,6 +157,8 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
             fromAttack: member.event.fromAttack,
             ...(excessDamage > 0 ? { excessDamage } : {}),
             ...(member.event.consequential === true ? { consequential: true } : {}),
+            // "If you would be defeated this way, … instead" (#1221): each member's own, offered in the shared window.
+            ...(member.event.ifWouldDefeat ? { ifWouldDefeat: member.event.ifWouldDefeat } : {}),
           };
         }),
       );

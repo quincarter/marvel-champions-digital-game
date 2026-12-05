@@ -135,7 +135,23 @@ export type LastingDuration =
       readonly kind: "nextBasicPower";
       readonly characterIds: readonly InstanceId[];
       readonly powers: readonly ("attack" | "thwart")[];
-    };
+    }
+  /**
+   * **While the card stays in play**: "If no minions were put into play this way, Subterranean Packbeast gets +1 ATK and
+   * +1 SCH" (community pack `ff-mole-man-dh`, issue #1213). No timing point ends it; it ends (`targetLeftPlay`) once
+   * none of its fixed targets is in play as the copy it was made on (`whileInPlayOver`). RRG 1.8 "Leaves Play" (p. 27):
+   * "When a card leaves play, there is no memory of its previous state and it is considered to be a new copy of the
+   * card", so a target that left play and came back is not affected again. RRG 1.8 "Lasting Effects" (p. 26) names no
+   * such duration itself; it says an effect lasts "for the duration specified by the effect", and here the card names
+   * none but its own time in play.
+   *
+   * Only on a fixed-target stat, keyword or trait grant (`LastingGrantUntil "whileInPlay"`). Ended where a card leaves
+   * through `leaveNow` (`endWhileInPlayEffects`, so nothing after the leaving reads it) and swept between frames for
+   * any other way out of play (`resolve/state-checks.ts`). Flipping is not leaving play (RRG 1.8 "Flip", p. 20; "Form,
+   * Change Form", p. 21: a character that changes form "retains … lasting effects"), so a flipped card keeps it while it
+   * stays in play.
+   */
+  | { readonly kind: "whileInPlay" };
 
 /** A lasting effect that has not started to apply: `nextBasicPower` waiting on its power. */
 export const lastingEffectWaiting = (duration: LastingDuration): boolean => duration.kind === "nextBasicPower";
@@ -348,6 +364,20 @@ const fixedTargetsOf = (effect: LastingEffect): readonly InstanceId[] | null =>
   effect.kind === "keywordGrant"
     ? effect.targets
     : null;
+
+/**
+ * A `whileInPlay` effect (`LastingDuration whileInPlay`) whose time is up: none of its fixed targets is still in play as
+ * the copy it was made on (in `inPlay` and not recorded as having left play since). False for every other duration.
+ */
+export function whileInPlayOver(effect: LastingEffect, inPlay: ReadonlySet<InstanceId>): boolean {
+  if (effect.duration.kind !== "whileInPlay") return false;
+  const left = leftPlayOf(effect) ?? [];
+  return !(fixedTargetsOf(effect) ?? []).some((id) => inPlay.has(id) && !left.includes(id));
+}
+
+/** Whether `effect` lasts while `id` stays in play: a `whileInPlay` effect with `id` among its fixed targets. */
+export const lastsWhileInPlay = (effect: LastingEffect, id: InstanceId): boolean =>
+  effect.duration.kind === "whileInPlay" && (fixedTargetsOf(effect)?.includes(id) ?? false);
 
 /**
  * `id` has just left play: each lasting effect naming it records that (`leftPlay`) — a delayed effect whose scope names

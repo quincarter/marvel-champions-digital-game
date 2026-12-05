@@ -1,5 +1,6 @@
 import { glyphLabelShift } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
 import "../mc-inspect-sections/mc-inspect-sections.js";
 import "../mc-inspect-actions/mc-inspect-actions.js";
 import { sayInspect } from "../shared/inspect-events.types.js";
@@ -141,6 +142,19 @@ export class McInspectSheet extends LitElement {
                 : nothing
             }
             ${card.flavor ? html`<p class="flavor">${card.flavor}</p>` : nothing}
+            ${
+              card.pips
+                ? html`<div class="pips">
+                    ${card.pips.icons.map(
+                      (icon, index) =>
+                        html`<span class="pip" data-resource=${ifDefined(card.pips?.types?.[index])} aria-hidden="true"
+                          >${icon}</span
+                        >`,
+                    )}
+                    <span class="pips-label">${card.pips.label}</span>
+                  </div>`
+                : nothing
+            }
           </div>
         </div>
         <mc-inspect-sections .input=${input.sections} style="--inspect-gap: 11px"></mc-inspect-sections>

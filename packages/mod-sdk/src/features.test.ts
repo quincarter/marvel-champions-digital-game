@@ -288,6 +288,12 @@ describe("dslFeatures", () => {
     // "When Defeated: Flip this card" on an obligation whose last threat is removed.
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:putIntoPlay.villainArea");
     expect(SUPPORTED_DSL_FEATURES).toContain("rule:defeatedWithoutThreat");
+    // "This card cannot enter play unless it is revealed." (`ff-mole-man-dh` Giganto, #1214).
+    expect(SUPPORTED_DSL_FEATURES).toContain("rule:cannotEnterPlay.exceptRevealed");
+    // "Reduce the damage dealt by each minion engaged with that player by 1" (Enhanced Equipment, #1231): every damage
+    // from a matching source, attack or ability.
+    expect(SUPPORTED_DSL_FEATURES).toContain("rule:reduceDamageTaken.fromSource");
+    expect(SUPPORTED_DSL_FEATURES).toContain("expr:reduceDamageTaken.fromSource");
     // "Generate a [wild] resource for an upgrade ability" (With Great Firepower, #890 item 3).
     expect(SUPPORTED_DSL_FEATURES).toContain("ability:generatesForAbility");
     // "Resolve an 'Action' ability on a card you control", out of turn and paying its cost (War Machine Armor, item 6).
@@ -314,6 +320,16 @@ describe("dslFeatures", () => {
       "effect:modifyBasicPower.useStat",
       "event:thwart",
     ]) {
+      expect(SUPPORTED_DSL_FEATURES).toContain(feature);
+    }
+    // "Discard the card with the fewest boost icons" (Stolen Proto Spectrolyzer, #1216) and "attacks with 3 or more boost
+    // cards" (Neptune's Trident, #1219).
+    for (const feature of ["effect:discardFacedownBoostCards.pick", "expr:boostCardCount", "expr:boostCardCount.of"]) {
+      expect(SUPPORTED_DSL_FEATURES).toContain(feature);
+    }
+    // "Give your hero a tough status card. Then, stun and confuse your hero →" (Stolen Unstable Molecules, #1217) and
+    // "Each hero discards 2 cards from hand →" (Atlantis, #1218).
+    for (const feature of ["cost:giveStatuses", "cost:eachPlayer.discardFromHand", "cost:eachPlayer.heroesOnly"]) {
       expect(SUPPORTED_DSL_FEATURES).toContain(feature);
     }
     // "Heal 2 damage for each card remaining in the Stabilized Powers deck" (Super-Skrull, #1191).
@@ -376,7 +392,14 @@ describe("dslFeatures", () => {
 
   it("RELEASED_EVENT_PATTERN_FIELDS is the released EventPattern less this branch's fields", () => {
     const added = EVENT_PATTERN_FIELDS.filter((field) => !RELEASED_EVENT_PATTERN_FIELDS.has(field));
-    expect(added.sort()).toEqual(["discardedByYou", "fromPlayOf", "paidUsing"]);
+    expect(added.sort()).toEqual([
+      "alreadyHasStatus",
+      "discardedByYou",
+      "fromPlayOf",
+      "hostIs",
+      "paidAmountOf",
+      "paidUsing",
+    ]);
   });
 
   it("records nothing for a pattern released apps already read", () => {
@@ -448,6 +471,97 @@ describe("dslFeatures", () => {
 
   it("SUPPORTED_DSL_FEATURES lists the bound modular set shuffle (#1193)", () => {
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:shuffleInSetAsideModularSet.boundToSelf");
+  });
+
+  it("records a stat cap, and SUPPORTED_DSL_FEATURES lists it (#1229)", () => {
+    const features = dslFeatures(
+      raw({
+        trigger: {
+          kind: "constant",
+          rules: [{ kind: "statCannotExceed", stat: "atk", max: 4, target: { self: true } }],
+        },
+      }),
+    );
+    expect(features).toContain("rule:statCannotExceed");
+    for (const key of ["rule:statCannotExceed", "rule:statCannotExceed.max", "rule:statCannotExceed.stat"])
+      expect(SUPPORTED_DSL_FEATURES).toContain(key);
+  });
+
+  it("records a lasting grant made while its card stays in play, and nothing for a released clock (#1213)", () => {
+    const grant = (until: string) =>
+      dslFeatures(
+        raw({
+          trigger: { kind: "whenRevealed" },
+          effects: [{ kind: "modifyStatUntil", stat: "atk", amount: 1, target: { kind: "self" }, until }],
+        }),
+      );
+    expect(grant("whileInPlay")).toContain("effect:modifyStatUntil.until.whileInPlay");
+    expect(grant("endOfRound").filter((key) => key.includes(".until."))).toEqual([]);
+    for (const kind of ["modifyStatUntil", "grantKeywordUntil", "grantTraitUntil"])
+      expect(SUPPORTED_DSL_FEATURES).toContain(`effect:${kind}.until.whileInPlay`);
+  });
+
+  it("records a ranking by remaining hit points and one per engaged player, and nothing for a released one (#1223)", () => {
+    const ranked = (rankedBy: object) =>
+      dslFeatures(
+        raw({
+          trigger: {
+            kind: "constant",
+            keywordGrants: [{ keyword: { name: "villainous" }, target: { categories: ["minion"], rankedBy } }],
+          },
+        }),
+      ).filter((key) => key.startsWith("query:rankedBy."));
+    expect(ranked({ order: "highest", stat: "remainingHp", per: "engagedPlayer" })).toEqual([
+      "query:rankedBy.per",
+      "query:rankedBy.stat.remainingHp",
+    ]);
+    expect(ranked({ order: "lowest", stat: "sch" })).toEqual([]);
+    expect(SUPPORTED_DSL_FEATURES).toContain("query:rankedBy.per");
+    expect(SUPPORTED_DSL_FEATURES).toContain("query:rankedBy.stat.remainingHp");
+  });
+
+  it("records a damage effect's replacement of the defeat it would cause, and walks its effects (#1221)", () => {
+    const features = dslFeatures(
+      raw({
+        trigger: { kind: "whenRevealed" },
+        effects: [
+          {
+            kind: "dealDamage",
+            target: { kind: "self" },
+            amount: { kind: "const", value: 3 },
+            ifWouldDefeat: { effects: [{ kind: "exhaust", target: { kind: "self" } }], optional: true },
+          },
+        ],
+      }),
+    );
+    expect(features).toEqual(expect.arrayContaining(["effect:dealDamage.ifWouldDefeat", "effect:exhaust"]));
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:dealDamage.ifWouldDefeat");
+  });
+});
+
+describe("X resources of one type spent on another card (#1230)", () => {
+  it("records `paidAmountOf` and `eventPaidAmount`, and SUPPORTED_DSL_FEATURES lists them", () => {
+    const features = dslFeatures({
+      "x.p.01.a": {
+        trigger: {
+          kind: "response",
+          on: { on: "cardPaidFor", targetIs: { categories: ["upgrade"] }, paidAmountOf: "mental" },
+        },
+        effects: [
+          {
+            kind: "addCounters",
+            target: { kind: "self" },
+            counterType: "item",
+            amount: { kind: "eventPaidAmount", type: "mental" },
+          },
+        ],
+      },
+    } as unknown as AbilityRegistry);
+    expect(features).toEqual(
+      expect.arrayContaining(["pattern:paidAmountOf", "expr:eventPaidAmount", "expr:eventPaidAmount.type"]),
+    );
+    for (const key of ["pattern:paidAmountOf", "expr:eventPaidAmount", "expr:eventPaidAmount.type"])
+      expect(SUPPORTED_DSL_FEATURES, key).toContain(key);
   });
 });
 

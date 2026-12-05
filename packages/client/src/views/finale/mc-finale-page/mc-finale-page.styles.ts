@@ -104,4 +104,19 @@ export const McFinalePageStyles = css`
     font-size: var(--mc-small-11);
     letter-spacing: 1px;
   }
+  .credit {
+    flex: none;
+    font-size: var(--mc-small-11);
+    opacity: 0.7;
+  }
+  .credit.on-page {
+    position: absolute;
+    left: 8px;
+    bottom: 6px;
+    max-width: calc(100% - 16px);
+    padding: 2px 6px;
+    background: var(--mc-fill-ink);
+    color: var(--mc-text-paper);
+    opacity: 0.85;
+  }
 `;

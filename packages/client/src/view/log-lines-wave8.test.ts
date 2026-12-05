@@ -440,5 +440,8 @@ describe("unique entry blocked and refused entries", () => {
     expect(refused("noSuchArea")).toBe(`${n} stays where it was: there is no such area.`);
     expect(refused("cardType")).toBe(`${n} stays where it was: that kind of card can't go there.`);
     expect(refused("noLegalHost")).toBe(`${n} has nothing to attach to and stays where it was.`);
+    // #1214: the card's own "This card cannot enter play unless it is revealed".
+    const own = { type: "putIntoPlayRefused", instanceId: hand[0]!, playerId: me, reason: "cannotEnterPlay" } as const;
+    expect(textOf({ ...own, exceptRevealed: true })).toBe(`${n} cannot enter play unless it is revealed.`);
   });
 });

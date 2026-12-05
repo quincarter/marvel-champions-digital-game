@@ -10,7 +10,10 @@
 import Phaser from "phaser";
 import { CAMPAIGN_ART, campaignArtboardFor, campaignCoverFor, campaignPageFor } from "../art/campaign-art.js";
 import { HERO_ART, heroArtFor } from "../art/hero-art.js";
-import { artFor } from "../art/art-source.js";
+import { artFor, type ArtSource } from "../art/art-source.js";
+import { packFileArt } from "../art/pack-art.js";
+import { packCampaignEntryOf } from "../campaign/pack-campaigns.js";
+import { loadedPacks } from "../packs/pack-registry.js";
 import { isCustomCardCode } from "@mc/content";
 import { campaignCardsById } from "../content/campaign-pool.js";
 import { bakedKeyOf, coverFit, ensureBakedPictureLoaded, ensurePictureLoaded, type Picture } from "../art/pictures.js";
@@ -476,9 +479,16 @@ export function campaignCoverPicture(campaignId: string): Picture | null {
   return campaignCoverFor(CAMPAIGN_ART, campaignId);
 }
 
-/** A comic page's full art (`art/campaigns/<campaignId>/pages/<file>.*`), by `ComicPage.file`. */
-export function campaignPagePicture(campaignId: string, file: string): Picture | null {
-  return campaignPageFor(CAMPAIGN_ART, campaignId, file);
+/**
+ * A comic page's full art (`art/campaigns/<campaignId>/pages/<file>.*`), by `ComicPage.file`. A pack campaign's page
+ * (`story.comic`, #1227) is a file of its pack named by that path, served as the pack's blob URL like its cover; null
+ * until the URL is read (an art change is announced when it lands).
+ */
+export function campaignPagePicture(campaignId: string, file: string): Picture | ArtSource | null {
+  const own = campaignPageFor(CAMPAIGN_ART, campaignId, file);
+  if (own) return own;
+  const packId = packCampaignEntryOf(loadedPacks(), campaignId)?.pack.id;
+  return packId === undefined ? null : packFileArt(packId, file);
 }
 
 /**

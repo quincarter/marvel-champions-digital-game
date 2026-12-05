@@ -1839,6 +1839,15 @@ export function validateEncounterSet(set: EncounterSet): ValidationResult {
     errors.push(`encounter set ${set.id} singleVillainOnly must be true when present`);
   if (set.extraModular !== undefined && set.extraModular !== true)
     errors.push(`encounter set ${set.id} extraModular must be true when present`);
+  if (set.scenarioBound !== undefined && set.scenarioBound !== true)
+    errors.push(`encounter set ${set.id} scenarioBound must be true when present`);
+  if (
+    set.scenarioBound &&
+    (set.extraModular || set.classification !== undefined || set.nemesisOfIdentityId !== undefined)
+  )
+    errors.push(
+      `encounter set ${set.id} is scenarioBound, so it cannot also be an extra, Standard/Expert or nemesis set`,
+    );
   // docs/phase7-wave7.md §3.74: a set included by a setup condition, with the cards it shuffles in.
   if (set.autoIncluded !== undefined) {
     const { when, shuffledIn } = set.autoIncluded;
@@ -1851,6 +1860,12 @@ export function validateEncounterSet(set: EncounterSet): ValidationResult {
       errors.push(
         `encounter set ${set.id} is autoIncluded, so it cannot also be an extra, Standard/Expert or nemesis set`,
       );
+  }
+  if (set.setAsideCardIds !== undefined) {
+    if (!isCardIdList(set.setAsideCardIds))
+      errors.push(`encounter set ${set.id} setAsideCardIds must be a list of card ids`);
+    else if (new Set(set.setAsideCardIds).size !== set.setAsideCardIds.length)
+      errors.push(`encounter set ${set.id} setAsideCardIds lists a card twice`);
   }
   errors.push(...separateDeckListErrors(set.separateDecks, `encounter set ${set.id}`));
   return result(errors);

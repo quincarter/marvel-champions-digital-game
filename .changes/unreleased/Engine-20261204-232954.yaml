@@ -1,0 +1,3 @@
+kind: Engine
+body: Packs can rank minions by remaining hit points, one per engaged player, and a ranked keyword grant asks about a tie like a ranked stat modifier (#1223)
+time: 2026-12-04T23:29:54.2979524-05:00

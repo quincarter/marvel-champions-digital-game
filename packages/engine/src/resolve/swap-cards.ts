@@ -51,7 +51,7 @@ import { leaveDestinationKind, leavePlay, permanentStopsLeaving, waitsForLeaveIn
 import type { GameEvent } from "../events.js";
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
 import { cardOf, getInstance, locateCard, mustInstance, zoneContents } from "../query.js";
-import { cannotEnterPlay, cannotLeavePlay } from "../rules.js";
+import { cannotLeavePlay, enterPlayRefusal } from "../rules.js";
 import { cardsInPlay, controllerOf } from "../select.js";
 import type { ZoneId } from "../state.js";
 import { matchingCardInPlay } from "../unique.js";
@@ -110,11 +110,12 @@ function swapCardsNow(
   frameId?: FrameId,
   schemeOptions?: MainSchemeSwapOptions,
 ): SwapOutcome {
-  const refuse = (reason: Refusal, ids: readonly (InstanceId | undefined)[]): SwapOutcome => {
+  const refuse = (reason: Refusal, ids: readonly (InstanceId | undefined)[], exceptRevealed = false): SwapOutcome => {
     emit(ctx, {
       type: "swapRefused",
       reason,
       instanceIds: ids.filter((id): id is InstanceId => id !== undefined),
+      ...(exceptRevealed ? { exceptRevealed: true as const } : {}),
     });
     markPreThenUnresolved(ctx, frameId, "swapNotCompleted");
     return "refused";
@@ -157,7 +158,8 @@ function swapCardsNow(
   if (matchingCardInPlay(ctx.state, inCard, new Set([outgoing, incoming]), controller, ctx.deps))
     return refuse("unique", [incoming]);
   // "[A title] cannot enter play during this game" (`RuleSpec cannotEnterPlay`, docs/phase7-wave8.md §3.43).
-  if (cannotEnterPlay(ctx.state, ctx.deps, incoming, controller)) return refuse("cannotEnterPlay", [incoming]);
+  const refusal = enterPlayRefusal(ctx.state, ctx.deps, incoming, controller);
+  if (refusal) return refuse("cannotEnterPlay", [incoming], refusal.exceptRevealed);
 
   // "When X leaves play" interrupts resolve before the swap (docs/phase7-wave5.md §4.1 Q17): the outgoing card waits in
   // play, and the leaving's apply step calls this again (`applyLeavingPlay`, request `swap`), which then goes ahead.

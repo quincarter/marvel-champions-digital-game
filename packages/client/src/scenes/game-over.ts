@@ -21,13 +21,16 @@
 
 import Phaser from "phaser";
 import { activeSeat } from "../platform/seat-play.js";
-import type { GameOutcome, GameState, InstanceId } from "@mc/engine";
+import { activeVillain, type GameOutcome, type GameState, type InstanceId } from "@mc/engine";
 import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps } from "../content/game-deps.js";
+import { POOL_SCENARIOS } from "../content/pool.js";
 import { artFor } from "../art/art-source.js";
 import { cardArt, drawArt } from "../art/card-art.js";
-import { coverFit, ensurePictureLoaded, type Picture } from "../art/pictures.js";
+import { coverFit, ensurePictureLoaded, onPictureLoadFailed, type Picture } from "../art/pictures.js";
 import { ART_CATALOG, outcomeArtFor } from "../art/scenario-art.js";
+import { packPictureCreditFor, packPictureFor } from "../art/pack-art.js";
+import { packOutcomeAsk, packOutcomeScene, type PackOutcomeScene } from "../art/pack-outcome.js";
 import { accent, dotGrid, hit, ink, signal, surface, typeRole } from "../tokens.js";
 import { caseOf, cssOf, textStyle } from "../ui/theme.js";
 import { cardsRandomizer } from "../view/civil-war-random.js";
@@ -108,8 +111,16 @@ export class GameOverScene extends Phaser.Scene {
    * pick each time would flicker between variants. Null when `art/` has none.
    */
   #outcomeArt: Picture | null = null;
+  /** A pack scenario's own scene for this result is looked up on every draw (its picture may still be arriving): the result and the villain codes to ask for. */
+  #packOutcome: ReturnType<typeof packOutcomeAsk> = null;
+  /** The credit line of the scene being shown, drawn over the art by `#drawCredit`. */
+  #credit: string | undefined;
   /** The picture key whose load is in flight, so a redraw while waiting doesn't queue it twice. */
   #loadingArt = new Set<string>();
+  /** Pack scene pictures that failed to decode: `#sceneNow` skips them and the generic scene shows. */
+  #failedArt = new Set<string>();
+  /** The scene this draw shows (`#sceneNow`). */
+  #shownArt: Picture | null = null;
   /** The desktop hover popover over every card scan this screen shows (a leader, a hero, the card that ended the game). */
   #hover: HoverPreview | null = null;
   /** What this win earned toward progression (`progression/unlocks.ts`), shown as a ribbon. Null on a loss. */
@@ -128,9 +139,15 @@ export class GameOverScene extends Phaser.Scene {
     // shutdown, or every visit to this screen would leak a copy of it.
     this.scale.on("resize", onResize, this);
     const artOff = cardArt(this).onArrived(() => this.#draw());
+    const failedOff = onPictureLoadFailed((key) => {
+      if (this.#failedArt.has(key) || !this.#loadingArt.has(key)) return;
+      this.#failedArt.add(key);
+      if (this.sys.isActive()) this.#draw();
+    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off("resize", onResize, this);
       artOff();
+      failedOff();
       for (const button of this.#buttons) button.destroy();
       this.#buttons = [];
     });
@@ -168,6 +185,18 @@ export class GameOverScene extends Phaser.Scene {
             Math.random,
             config.villainSetId,
             seated,
+          )
+        : null;
+    // A pack scenario's villain-wins / villain-loses pictures come ahead of the generic scene (issue #1226).
+    this.#packOutcome =
+      game?.outcome && config
+        ? packOutcomeAsk(
+            tableResult(game.outcome),
+            gameScenarios().find((s) => s.id === config.scenarioId)?.villainCardId,
+            game.instances[activeVillain(game).instanceId]?.cardId,
+            competitive !== null,
+            gameScenarios().find((s) => s.id === config.scenarioId)?.packCode,
+            !POOL_SCENARIOS.some((s) => s.id === config.scenarioId),
           )
         : null;
     this.#news = null;
@@ -241,8 +270,43 @@ export class GameOverScene extends Phaser.Scene {
     fadeScreenIn(this);
   }
 
+  /** The scene to draw under this result: a pack's own, else the generic one (`#outcomeArt`). */
+  #sceneNow(): { picture: Picture | null; credit: string | undefined } {
+    const pack: PackOutcomeScene | null = this.#packOutcome
+      ? packOutcomeScene(
+          this.#packOutcome.result,
+          this.#packOutcome.codes,
+          this.#packOutcome.scenarioPackId,
+          {
+            picture: packPictureFor,
+            credit: packPictureCreditFor,
+          },
+          this.#failedArt,
+        )
+      : null;
+    return pack ? { picture: pack.picture, credit: pack.credit } : { picture: this.#outcomeArt, credit: undefined };
+  }
+
+  /** The art credit, small, on a dark strip over the art's lower left corner so it reads on any picture. */
+  #drawCredit(x: number, bottom: number, maxWidth: number): void {
+    if (!this.#credit) return;
+    const text = this.add
+      .text(x + 6, bottom - 3, this.#credit, textStyle(typeRole.label, surface.paper.hex, 1))
+      .setFontSize(10)
+      .setOrigin(0, 1);
+    fitText(text, maxWidth - 12, 10);
+    const strip = this.add
+      .rectangle(x, bottom, text.width + 12, text.height + 6, surface.void.hex, 0.72)
+      .setOrigin(0, 1);
+    this.children.bringToTop(strip);
+    this.children.bringToTop(text);
+  }
+
   #draw(bandShrink = 0): void {
     this.#bandShrink = bandShrink;
+    const scene = this.#sceneNow();
+    this.#shownArt = scene.picture;
+    this.#credit = scene.credit;
     for (const button of this.#buttons) button.destroy();
     this.#buttons = [];
     destroyChildren(this);
@@ -287,6 +351,11 @@ export class GameOverScene extends Phaser.Scene {
       if (!tall && model.tone === "loss") ringColor = surface.ink.hex;
     }
     if (ribbon) this.#drawNews(ribbon);
+    // Last, over the wide layout's dot grid and panels: the art under it is the whole screen.
+    if (game && this.#shownArt && this.textures.exists(this.#shownArt.key)) {
+      const formFactor = formFactorFor(width, height);
+      if (formFactor !== "phone" && formFactor !== "tabletPortrait") this.#drawCredit(0, height, width * 0.5);
+    }
     // Last, so the ring sits over the button it frames.
     this.#route?.set(this.#order, this.#stops, ringColor);
     this.#hover?.onDraw();
@@ -343,7 +412,7 @@ export class GameOverScene extends Phaser.Scene {
     // D12 draws no art window: its ground color *is* the result (red for a loss, green for a win). So the
     // result's scene goes behind everything, under a wash of that same ground — the tint keeps its meaning and
     // the paper text its contrast, and the composition is otherwise exactly D12's.
-    if (this.#outcomeArt && this.#drawOutcomeArt(this.#outcomeArt, { x: 0, y: 0, width, height })) {
+    if (this.#shownArt && this.#drawOutcomeArt(this.#shownArt, { x: 0, y: 0, width, height })) {
       this.add.rectangle(0, 0, width, height, ground, BACKDROP_WASH).setOrigin(0, 0);
     }
     paintDotGrid(this, { x: 0, y: 0, width, height }, "paper", GROUND_DOTS);
@@ -547,8 +616,9 @@ export class GameOverScene extends Phaser.Scene {
     const bandHeight = Math.max(BAND_FLOOR, Math.round(Math.min(250, height * 0.3)) - this.#bandShrink);
     const band = this.add.graphics();
     band.fillStyle(surface.void.hex, 1).fillRect(0, 0, width, bandHeight);
-    if (this.#outcomeArt) {
-      this.#drawOutcomeArt(this.#outcomeArt, { x: 0, y: 0, width, height: bandHeight });
+    if (this.#shownArt) {
+      if (this.#drawOutcomeArt(this.#shownArt, { x: 0, y: 0, width, height: bandHeight }))
+        this.#drawCredit(0, bandHeight, width);
     } else {
       const { store } = appSession();
       const game = store.state.game!;

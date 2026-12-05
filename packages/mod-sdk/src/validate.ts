@@ -44,6 +44,7 @@ import { checkPackCampaigns } from "./campaigns.js";
 import { SUPPORTED_DSL_FEATURES, campaignDefinitionsOf, dslFeatures } from "./features.js";
 import { PACK_ABILITY_ID } from "./define.js";
 import { sha256Hex } from "./sha256.js";
+import { statusCostLimitProblems } from "./status-cost-limits.js";
 
 /**
  * What kind of problem an issue is. Absent means a plain defect. `"unscripted-ability"` means the pack is otherwise
@@ -212,6 +213,40 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
     if (card.otherFaceId !== undefined && !knownCard(String(card.otherFaceId)))
       add(at, `otherFaceId "${String(card.otherFaceId)}" is in neither the pack nor the base game`);
   }
+  // Two records of one double-sided card: each names the other, and when both list an encounter set the deal keeps the
+  // record whose code sorts first as the card's front (`encounterCardsOf`), so the codes must say which face is which.
+  const packCardByCode = new Map(cards.map((card) => [String(card.id), card] as const));
+  const setsOf = (card: Obj): readonly unknown[] => (Array.isArray(card.encounterSetIds) ? card.encounterSetIds : []);
+  for (const card of cards) {
+    if (card.otherFaceId === undefined) continue;
+    const other = packCardByCode.get(String(card.otherFaceId));
+    if (other === undefined) continue;
+    const at = `cards/${String(card.id)}`;
+    if (String(other.otherFaceId) !== String(card.id))
+      add(at, `otherFaceId names "${String(other.id)}", whose otherFaceId does not name this card back`);
+    const code = String(card.id);
+    const otherCode = String(other.id);
+    // A villain or main scheme's other face is never dealt, whatever its code.
+    const setupFace = [card.type, other.type].some((type) => type === "villain" || type === "main_scheme");
+    if (code >= otherCode || setupFace || !setsOf(card).some((set) => setsOf(other).includes(set))) continue;
+    const stem = code.slice(0, -1);
+    if (!(code.endsWith("a") && otherCode === `${stem}b`))
+      add(
+        at,
+        `this card and its other face "${otherCode}" both list an encounter set: give them the codes <code>a (front) and <code>b (back), since the deal keeps the face whose code sorts first`,
+      );
+  }
+  // A set-aside list names a two-record card by its front: the deal and the set-aside filter both go by the front's code,
+  // so a back named here would leave the front in the encounter deck too, two copies of one card.
+  const faceRecords = faceRecordsOf(cards, options);
+  for (const scenario of Array.isArray(input.scenarios) ? (input.scenarios as readonly Obj[]) : []) {
+    if (!isObj(scenario)) continue;
+    for (const cardId of Array.isArray(scenario.setAsideCardIds) ? (scenario.setAsideCardIds as unknown[]) : []) {
+      const card = faceRecords.get(String(cardId));
+      const front = card === undefined ? undefined : frontOfBackFace(card, faceRecords);
+      if (front !== undefined) add(`scenarios/${String(scenario.id)}`, backFaceSetAside(cardId, front));
+    }
+  }
 
   // An identity's alternate printings (issue #1186) have codes of their own under the pack's prefix, which name their
   // abilities and pictures but no card.
@@ -237,6 +272,15 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   // the base game's.
   const abilities: AbilityRegistry = isObj(input.abilities) ? (input.abilities as AbilityRegistry) : {};
   if (input.abilities !== undefined && !isObj(input.abilities)) add("data/abilities.json", "must be a JSON object");
+  // The types of the pack cards naming each ability, for the status-cost limit (#1235).
+  const typesOfAbility = new Map<string, Set<string>>();
+  for (const card of cards) {
+    for (const ref of abilityRefsOf(card)) {
+      const types = typesOfAbility.get(ref) ?? new Set<string>();
+      types.add(String(card.type));
+      typesOfAbility.set(ref, types);
+    }
+  }
   for (const [id, definition] of Object.entries(abilities)) {
     const at = `abilities/${id}`;
     if (!PACK_ABILITY_ID.test(id) || !id.startsWith(prefix))
@@ -248,6 +292,7 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       add(at, "must be an ability definition object");
       continue;
     }
+    for (const problem of statusCostLimitProblems(definition, typesOfAbility.get(id) ?? new Set())) add(at, problem);
     try {
       for (const problem of validateDefinition(definition as unknown as AbilityDefinition)) add(at, problem);
       for (const path of bareKeywordsIn(definition)) {
@@ -291,6 +336,8 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       cards,
       printings: Array.isArray(input.printings) ? input.printings : [],
       scenarios: Array.isArray(input.scenarios) ? input.scenarios : [],
+      encounterSets: Array.isArray(input.encounterSets) ? input.encounterSets : [],
+      campaigns: Array.isArray(input.campaigns) ? input.campaigns : [],
     },
   );
   for (const feature of features) {
@@ -377,6 +424,7 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       ),
       isCardId: (code) => knownCard(code) || requiredCards.has(code),
       required: { scenarios: required?.scenarios ?? [], encounterSets: required?.encounterSets ?? [] },
+      fileBytes: (path) => (input.files instanceof Map ? input.files.get(path) : undefined),
       listedFiles: new Set(
         Array.isArray(manifest.files)
           ? (manifest.files as unknown[]).flatMap((f) => (isObj(f) && typeof f.path === "string" ? [f.path] : []))
@@ -390,6 +438,44 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   // Store listing fields: the creator's tags, the wave the pack sits beside, how it unlocks.
   for (const message of packCatalogFieldProblems(input.manifest)) add("pack.json", message);
 }
+
+type FaceRecord = {
+  readonly id?: unknown;
+  readonly type?: unknown;
+  readonly otherFaceId?: unknown;
+  readonly encounterSetIds?: unknown;
+};
+
+/** This pack's cards and its required packs' cards, by code, for reading two-record cards. */
+function faceRecordsOf(cards: readonly Obj[], options: ValidateOptions): ReadonlyMap<string, FaceRecord> {
+  return new Map<string, FaceRecord>(
+    [...(options.requiredPackContent?.cards ?? []), ...cards].map((card) => [String(card.id), card] as const),
+  );
+}
+
+const setsOfRecord = (card: FaceRecord): readonly unknown[] =>
+  Array.isArray(card.encounterSetIds) ? card.encounterSetIds : [];
+
+/**
+ * The front's code when `card` is the back face of a two-record card, as `encounterCardsOf` reads one: the other face
+ * lists a set and names this card back, and either this card lists none of the other face's sets (only the front is
+ * dealt) or both list one and the other face's code sorts first. A villain or main scheme's other face is never dealt.
+ */
+function frontOfBackFace(card: FaceRecord, records: ReadonlyMap<string, FaceRecord>): string | undefined {
+  if (card.otherFaceId === undefined) return undefined;
+  const front = records.get(String(card.otherFaceId));
+  if (front === undefined || String(front.otherFaceId) !== String(card.id)) return undefined;
+  if (front.type === "villain" || front.type === "main_scheme") return undefined;
+  const frontSets = setsOfRecord(front);
+  if (frontSets.length === 0) return undefined;
+  const ownSets = setsOfRecord(card);
+  if (ownSets.length === 0) return String(front.id);
+  const shared = ownSets.some((set) => frontSets.includes(set));
+  return shared && String(front.id) < String(card.id) ? String(front.id) : undefined;
+}
+
+const backFaceSetAside = (cardId: unknown, front: string): string =>
+  `setAsideCardIds "${String(cardId)}" is the back face of "${front}": set aside the front, the card the deal and set-aside go by`;
 
 /**
  * The pack's achievements (docs/custom-content-packs.md §11.12): shape, limits, unique ids, and conditions that name only
@@ -433,6 +519,7 @@ function checkEncounterSets(
   const sets = input.encounterSets;
   if (sets !== undefined && !Array.isArray(sets)) add("data/encounter-sets.json", "must be a list of encounter sets");
   const ids = new Set<string>();
+  const faceRecords = faceRecordsOf(cards, options);
   for (const [index, set] of (Array.isArray(sets) ? sets : []).entries()) {
     if (!isObj(set)) {
       add(`encounterSets[${index}]`, "must be an encounter set object");
@@ -448,6 +535,28 @@ function checkEncounterSets(
     if (!Array.isArray(set.packCodes)) add(at, "packCodes must be a list");
     for (const field of UNSUPPORTED_SET_FIELDS) {
       if (set[field] !== undefined) add(at, `"${field}" is not available to a pack's encounter set yet`);
+    }
+    // #1238: a set-aside card is one of this pack's or of a pack it requires, and one no scenario field places.
+    for (const cardId of Array.isArray(set.setAsideCardIds) ? (set.setAsideCardIds as unknown[]) : []) {
+      const card =
+        cards.find((own) => own.id === cardId) ??
+        (options.requiredPackContent?.cards ?? []).find((other) => other.id === cardId);
+      const front = card === undefined ? undefined : frontOfBackFace(card, faceRecords);
+      if (!card)
+        add(at, `setAsideCardIds "${String(cardId)}" is a card of neither this pack nor the packs it requires`);
+      else if (front !== undefined) add(at, backFaceSetAside(cardId, front));
+      else if (card.type === "villain" || card.type === "main_scheme" || card.type === "evidence")
+        add(at, `setAsideCardIds "${String(cardId)}" is a ${String(card.type)}, which a scenario places, not a set`);
+      else if ("encounterSetIds" in card && !(card.encounterSetIds as readonly unknown[]).includes(id))
+        add(at, `setAsideCardIds "${String(cardId)}" belongs to another encounter set, not this one`);
+    }
+    if (set.scenarioBound === true) {
+      const listed = [
+        ...(Array.isArray(input.scenarios) ? (input.scenarios as readonly Obj[]) : []),
+        ...(options.requiredPackContent?.scenarios ?? []),
+      ].some((scenario) => Array.isArray(scenario.encounterSetIds) && scenario.encounterSetIds.includes(id));
+      if (!listed)
+        add(at, "is scenarioBound but no scenario of this pack or its required packs lists it in encounterSetIds");
     }
     const nemesisOf = cards.find((card) => card.type === "hero_identity" && card.nemesisEncounterSetId === id);
     if (set.nemesisOfIdentityId !== undefined) {
@@ -685,6 +794,21 @@ function checkManifestFields(manifest: PackManifest, add: Add): void {
   if (typeof manifest.totalBytes !== "number" || !Number.isInteger(manifest.totalBytes) || manifest.totalBytes < 0)
     add(at("totalBytes"), "must be a whole number");
   if (manifest.pictures !== undefined && !isObj(manifest.pictures)) add(at("pictures"), "must be an object");
+  const credits: unknown = manifest.pictureCredits;
+  if (credits !== undefined) {
+    if (!isObj(credits)) add(at("pictureCredits"), "must map roles to card codes to credit lines");
+    else
+      for (const [role, byCard] of Object.entries(credits)) {
+        if (!isObj(byCard)) {
+          add(at(`pictureCredits.${role}`), "must map card codes to credit lines");
+          continue;
+        }
+        for (const [code, line] of Object.entries(byCard)) {
+          if (typeof line !== "string" || line.trim() === "")
+            add(at(`pictureCredits.${role}.${code}`), "must be a non-empty credit line");
+        }
+      }
+  }
   checkCredits(manifest, add);
 }
 

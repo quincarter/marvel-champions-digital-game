@@ -558,6 +558,19 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     (globalThis as { __mcDispatch?: unknown }).__mcDispatch = (command: Command) =>
       appSession().store.dispatch(command);
     const name = params.get("name") ?? (screen === "room-play-host" ? "Mara" : "Ava");
+    // `&each=1` (`e2e/room-each-hero-discard.spec.ts`, #1218): both seats play a deck of one test support whose Action has
+    // an "each player discards 1 card from hand" cost (`dev-room-each-discard.ts`). It is a pack, and a guest plays a
+    // room's game from the packs it has installed, so both devices load it, as two players who installed the mod would.
+    const each = params.get("each") === "1" ? await import("./dev-room-each-discard.js") : null;
+    if (each) {
+      // The installed packs reload on their own schedule and replace the list, so the pack is put back whenever it goes.
+      const { loadedPacks, onLoadedPacksChange, setLoadedPacks } = await import("../packs/pack-registry.js");
+      const keep = (): void => {
+        if (!loadedPacks().includes(each.eachDiscardPack)) setLoadedPacks([...loadedPacks(), each.eachDiscardPack]);
+      };
+      onLoadedPacksChange(keep);
+      keep();
+    }
     if (screen === "room-play-guest") {
       await room.joinRoom(params.get("code") ?? "", name);
       await until(() => room.roomState().connection === "connected" && room.roomState().seats.length > 0, "the lobby");
@@ -595,7 +608,20 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await room.startGame({
       scenarioId: "rhino",
       difficulty: "standard",
-      players: [{ starterDeckId: "core-spider-man-justice" }, { starterDeckId: "core-captain-marvel-leadership" }],
+      players: each
+        ? [
+            {
+              identityCardId: "01001a",
+              deck: each.eachDiscardDeck("core-spider-man-justice"),
+              aspects: ["justice"],
+            },
+            {
+              identityCardId: "01010a",
+              deck: each.eachDiscardDeck("core-captain-marvel-leadership"),
+              aspects: ["leadership"],
+            },
+          ]
+        : [{ starterDeckId: "core-spider-man-justice" }, { starterDeckId: "core-captain-marvel-leadership" }],
       seed: intParam(params.get("seed"), 7),
     });
     // `&setup=1`: through the setup deal and mulligan screen, as the lobby's Start does, instead of straight to the board.
