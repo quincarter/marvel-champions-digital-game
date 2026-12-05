@@ -252,7 +252,8 @@ export function packHasPicture(role: string, code: string): boolean {
 
 /**
  * A file of pack `id` as a picture (a pack campaign's cover, `PackCampaign.art.cover`, or a story comic page), or null
- * when the pack is not loaded, does not list the file, or its URL is still being read (an art change is announced when it lands).
+ * when the pack is not loaded, does not list the file, or its URL is still being read (an art change is announced when
+ * it lands).
  */
 export function packFileArt(id: string, path: string): ArtSource | null {
   const pack = packs.get(id);
