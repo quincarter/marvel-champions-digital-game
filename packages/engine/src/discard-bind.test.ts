@@ -77,6 +77,12 @@ const RETURN_THEN_DISCARD = event("return-then-discard", [
   { kind: "takeIntoHand", cards: { kind: "ref", ref: { kind: "slot", slot: "picked" } }, player: you },
   { kind: "discardFromPlay", target: { kind: "slot", slot: "picked" }, bind: "gone" },
 ]);
+/** "Choose an ally. Attach it facedown to Pal, then discard it": the discard finds a facedown attachment, out of play. */
+const ATTACH_THEN_DISCARD = event("attach-then-discard", [
+  { kind: "chooseTarget", slot: "picked", query: { name: "buddy" }, chooser: you },
+  { kind: "attach", card: { kind: "slot", slot: "picked" }, to: named("pal"), facedown: true },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "picked" }, bind: "gone" },
+]);
 /** "Discard each ally named Thug" with a bind, then "if no ally was discarded this way" read from the count. */
 const CONVERT_THEN_DISCARD = event("discard-thug-ally", [
   {
@@ -106,6 +112,7 @@ const EVENTS = [
   EACH_DISCARDS,
   RETURN_THEN_DISCARD,
   CONVERT_THEN_DISCARD,
+  ATTACH_THEN_DISCARD,
 ];
 
 const def = (definition: AbilityDefinition) => definition;
@@ -472,6 +479,17 @@ describe("a chosen card that left play before its discard (RRG 1.8 'In Play and 
     expect(mustPlayer(state, P1).discard).not.toContain(t.buddy);
     expect(counters(state, t.board).count ?? 0).toBe(0);
     expect(counters(state, t.board)).toMatchObject({ noAlly: 1 });
+    expectReplays(session, t.deps);
+  });
+
+  it("is not discarded once it is a facedown attachment (out of play), and binds nothing", () => {
+    const t = table();
+    const { state, session } = playFree(t.state, t.deps, ATTACH_THEN_DISCARD.card.id);
+    const buddy = mustInstance(state, t.buddy);
+    expect(buddy.attachedTo).not.toBeNull();
+    expect(buddy.facedownAs?.kind).toBe("blank");
+    expect(mustPlayer(state, P1).discard).not.toContain(t.buddy);
+    expect(counters(state, t.board).count ?? 0).toBe(0);
     expectReplays(session, t.deps);
   });
 });

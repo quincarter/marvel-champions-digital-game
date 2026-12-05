@@ -262,7 +262,6 @@ import { markPreThenUnresolved, UNRESOLVED_VAR } from "./then.js";
 import { heldRefKind } from "./targeted.js";
 import { heard } from "./triggers.js";
 import { moveMark, openDiscardBind, recordIfDiscarded } from "./discarded-this-way.js";
-import { IN_PLAY_ZONES } from "../entered-since.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 import {
   beingRevealed,
@@ -2489,9 +2488,10 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       for (const id of targets(effect.target)) {
         // Only a card in play is discarded from play (RRG 1.8 "In Play and Out of Play", p. 23): not one already
         // discarded or out of the game ("Discard this card" of an ability that resumed after its card left, "Krahllak's
-        // Blessing"), nor one back in a hand or a deck (a chosen ally returned to hand before "discard it" resolves).
-        const where = locateCard(ctx.state, id)?.kind;
-        if (where === undefined || !IN_PLAY_ZONES.has(where)) continue;
+        // Blessing"), nor one back in a hand or a deck (a chosen ally returned to hand before "discard it" resolves), nor
+        // a facedown attachment or a card attached to a host out of play (`cardsInPlay`). Read for each card, since
+        // discarding one can take others with it.
+        if (!cardsInPlay(ctx.state).includes(id)) continue;
         if (effect.defeated === true) defeatFromPlay(ctx, id, effect.insteadTo, source);
         // "Players cannot discard attachments that are attached to friendly characters." (§3.44 of wave 4.)
         else if (frame.byPlayer && playersCannotDiscard(ctx.state, ctx.deps, id, context.controllerId)) {

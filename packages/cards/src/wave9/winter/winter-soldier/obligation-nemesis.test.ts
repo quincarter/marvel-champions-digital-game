@@ -340,7 +340,7 @@ describe("54027.obligation (Red Room Programming)", () => {
       RED_ROOM,
       picker((s) => {
         const choice = s.pendingChoice!;
-        if (choice.prompt.kind === "chooseTarget") {
+        if (choice.prompt.kind === "chooseCards") {
           offered.push(choice.options.map((o) => o.optionId as string));
           return [choice.options[0]!.optionId as string];
         }
@@ -353,9 +353,10 @@ describe("54027.obligation (Red Room Programming)", () => {
     expect(playerOf(state, P1).discard).toHaveLength(1);
     expect(damageOf(state, identityOf(state))).toBe(0);
   });
-  it("a tie whose chosen discard Front Organization replaces: no second card is discarded and no damage is taken", () => {
+  it("a tie whose chosen discard Front Organization replaces: no second card is discarded, and the damage is still taken", () => {
     // Front Organization (50028): "Interrupt: When an encounter card effect would discard a card you control, discard
     // this card instead of discarding that card." The obligation's one discard is replaced; it is not retried at random.
+    // The damage is its own effect (RRG 1.8 "And", p. 7), equal to the picked card's cost (Black Widow, 3).
     const deps = { abilities: mergeRegistries(WS_DEPS.abilities, AOS_ASPECT_BASIC) };
     const filled = handOfCards(wsGame(), WIDOW, WIDOW);
     const [first, second] = handOf(filled) as [InstanceId, InstanceId];
@@ -375,7 +376,7 @@ describe("54027.obligation (Red Room Programming)", () => {
       staged,
       picker((s) => {
         const choice = s.pendingChoice!;
-        if (choice.prompt.kind === "chooseTarget") return [first];
+        if (choice.prompt.kind === "chooseCards") return [first];
         const row = choice.options.find((o) => (o.optionId as string).includes("50028.front-organization-interrupt"));
         if (row) {
           offers.push(row.optionId as string);
@@ -390,7 +391,7 @@ describe("54027.obligation (Red Room Programming)", () => {
     expect(playerOf(state, P1).discard).toContain(org);
     expect(playerOf(state, P1).discard).not.toContain(first);
     expect(playerOf(state, P1).discard).not.toContain(second);
-    expect(damageOf(state, identityOf(state))).toBe(0);
+    expect(damageOf(state, identityOf(state))).toBe(3);
   });
   it("two System Shocks as the only cards: one is discarded with no choice", () => {
     const filled = handOfCards(wsGame(), "21185", "21185");
@@ -416,7 +417,7 @@ describe("54027.obligation (Red Room Programming)", () => {
       RED_ROOM,
       picker((s) => {
         const choice = s.pendingChoice!;
-        if (choice.prompt.kind === "chooseTarget") {
+        if (choice.prompt.kind === "chooseCards") {
           offered.push(choice.options.map((o) => o.optionId as string));
           return [second!];
         }

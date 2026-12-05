@@ -85,7 +85,91 @@ const CHOICE_ACTION = stubAbility(
   }),
 );
 const CHOICE = stubAlly({ id: "choice", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [CHOICE_ACTION.ref] });
-const deps = depsOf(TORCH_ACTION, HERO_WATCH, MIXED_ACTION, CHOICE_ACTION);
+const attackBy = (attacker?: { kind: "self" }) => ({
+  kind: "attack" as const,
+  target: { kind: "villain" as const },
+  amount: { kind: "const" as const, value: 1 },
+  ...(attacker ? { attacker } : {}),
+});
+/** "Choose one: the hero attacks, or this ally attacks", and "this ally attacks, or draw": the choice decides. */
+const EITHER_ACTION = stubAbility(
+  "either.action",
+  def({
+    trigger: { kind: "action" },
+    label: ["attack"],
+    cost: { exhaustSelf: true },
+    effects: [
+      {
+        kind: "chooseOne",
+        chooser: { kind: "controller" },
+        options: [
+          { label: "Hero", effects: [attackBy()] },
+          { label: "Ally", effects: [attackBy({ kind: "self" })] },
+        ],
+      },
+    ],
+  }),
+);
+const EITHER = stubAlly({ id: "either", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [EITHER_ACTION.ref] });
+const ALLY_OR_DRAW_ACTION = stubAbility(
+  "ally-or-draw.action",
+  def({
+    trigger: { kind: "action" },
+    label: ["attack"],
+    cost: { exhaustSelf: true },
+    effects: [
+      {
+        kind: "chooseOne",
+        chooser: { kind: "controller" },
+        options: [
+          {
+            label: "Draw",
+            effects: [{ kind: "draw", player: { kind: "controller" }, amount: { kind: "const", value: 1 } }],
+          },
+          { label: "Ally", effects: [attackBy({ kind: "self" })] },
+        ],
+      },
+    ],
+  }),
+);
+const ALLY_OR_DRAW = stubAlly({
+  id: "ally-or-draw",
+  cost: 0,
+  atk: 1,
+  thw: 1,
+  hp: 3,
+  abilities: [ALLY_OR_DRAW_ACTION.ref],
+});
+const deps = depsOf(TORCH_ACTION, HERO_WATCH, MIXED_ACTION, CHOICE_ACTION, EITHER_ACTION, ALLY_OR_DRAW_ACTION);
+
+/** The `attackerInstanceId` of every `attack` trigger event, in order, after `card`'s `ability` is used, the choice answered `label`. */
+function attackersAfter(
+  card: ReturnType<typeof stubAlly>,
+  ability: ReturnType<typeof stubAbility>,
+  label: string,
+): { readonly attackers: readonly string[]; readonly hero: string; readonly ally: string } {
+  let state = gameAtFirstTurn({ cards: [card, WATCHER], deps, deck: [card.id, WATCHER.id, card.id, card.id] });
+  state = {
+    ...state,
+    players: state.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" as const, heroFormIndex: 0 } })),
+  };
+  const ally = playerCardIntoPlay(state, card.id);
+  const hero = mustPlayer(ally.state, P1).identity.instanceId;
+  const driven = driveSession(
+    startSession(ally.state),
+    deps,
+    [{ type: "useAbility", playerId: P1, cardInstanceId: ally.id, abilityId: ability.ref.id, payment: [] }],
+    (s) => {
+      const choice = s.pendingChoice!;
+      const row = choice.options.find((o) => o.label === label) ?? choice.options[0]!;
+      return [row.optionId as string];
+    },
+  );
+  const attackers = driven.events.flatMap((event) =>
+    event.type === "triggerEvent" && event.event.kind === "attack" ? [event.event.attackerInstanceId as string] : [],
+  );
+  return { attackers, hero, ally: ally.id };
+}
 
 describe("an ally's own (attack) ability", () => {
   it("is the ally's attack from the start: every attack event names the ally, and 'after your hero attacks' is silent", () => {
@@ -162,5 +246,20 @@ describe("an ally's own (attack) ability", () => {
     );
     expect(attacks.length).toBeGreaterThan(0);
     expect(attacks).not.toContain(hero);
+  });
+
+  it("a choice between the hero's attack and the ally's: the chosen option's attacker makes the attack", () => {
+    const allyPicked = attackersAfter(EITHER, EITHER_ACTION, "Ally");
+    expect(allyPicked.attackers.length).toBeGreaterThan(0);
+    expect(allyPicked.attackers.every((by) => by === allyPicked.ally)).toBe(true);
+    const heroPicked = attackersAfter(EITHER, EITHER_ACTION, "Hero");
+    expect(heroPicked.attackers.length).toBeGreaterThan(0);
+    expect(heroPicked.attackers.every((by) => by === heroPicked.hero)).toBe(true);
+  });
+
+  it("a choice whose only attacking option is the ally's: the attack is the ally's", () => {
+    const { attackers, hero } = attackersAfter(ALLY_OR_DRAW, ALLY_OR_DRAW_ACTION, "Ally");
+    expect(attackers.length).toBeGreaterThan(0);
+    expect(attackers).not.toContain(hero);
   });
 });

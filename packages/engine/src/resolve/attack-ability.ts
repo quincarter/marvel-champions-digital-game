@@ -1069,7 +1069,9 @@ export function beginLabelAttack(
   // An ally's own "(attack)" ability whose attack is the ally's (`attack.attacker` its own card: "Hero Action (attack):
   // Exhaust Human Torch → deal 1 damage to the villain", #1211): the attack it begins is the ally's, not the hero's, so
   // nothing that listens for the hero's attacks hears it. Engine reading, as the rest of this begin step is.
-  const identity = ownAttacker(ctx.state, frame, context) ?? heroIdentity;
+  const own = ownAttacker(ctx.state, frame, context);
+  if (own === "undecided") return false;
+  const identity = own ?? heroIdentity;
   const ahead: AttackAhead = { makers: [], preceded: false, firstPreceded: false, done: false };
   attackAhead(ctx.state, frame.effects.slice(frame.cursor), context, identity, ahead);
   const [first] = ahead.makers;
@@ -1104,24 +1106,34 @@ export function beginLabelAttack(
 }
 
 /**
- * The ability's own card when the first `attack` instruction its resolution will reach from the cursor (read in order,
- * along the branches already decided, as `attackAhead` reads them) names that card as the attacker: an ally's own
- * attack ability. Null when that first attack is the hero's or another character's, or when it is not known yet (a
- * choice whose options disagree): the attack then begins in the hero's name, as before.
+ * Whose name an "(attack)" ability's attack begins in, read from the first `attack` instruction its resolution will
+ * reach from the cursor (in order, along the branches already decided, as `attackAhead` reads them): the ability's own
+ * card when that attack names it as the attacker (an ally's own attack ability), null when it is the hero's or another
+ * character's, and `"undecided"` when a choice not made yet decides between the card's own attack and another's. An
+ * undecided attack does not begin with the ability: each `attack` instruction then begins its own, in its attacker's
+ * name, once the choice is made.
  */
-function ownAttacker(state: GameState, frame: Frame<"effects">, context: EffectContext): InstanceId | null {
+function ownAttacker(
+  state: GameState,
+  frame: Frame<"effects">,
+  context: EffectContext,
+): InstanceId | null | "undecided" {
   const self = frame.selfInstanceId;
   if (!self) return null;
-  return firstAttackIsBy(state, frame.effects.slice(frame.cursor), context, self) === true ? self : null;
+  const by = firstAttackIsBy(state, frame.effects.slice(frame.cursor), context, self);
+  return by === "mixed" ? "undecided" : by === true ? self : null;
 }
 
-/** Whether the first `attack` instruction reached in `effects` is made by `self`; undefined when none is reached. */
+/**
+ * Whether the first `attack` instruction reached in `effects` is made by `self`; undefined when none is reached, and
+ * `"mixed"` when a choice's options disagree.
+ */
 function firstAttackIsBy(
   state: GameState,
   effects: readonly EffectSpec[],
   context: EffectContext,
   self: InstanceId,
-): boolean | undefined {
+): boolean | "mixed" | undefined {
   for (const instruction of effects) {
     switch (instruction.kind) {
       case "attack":
@@ -1139,13 +1151,16 @@ function firstAttackIsBy(
         break;
       }
       case "chooseOne": {
-        // Not chosen yet: the ally's only when every option that would be offered begins with the ally's attack. A choice
-        // none of whose options attacks is passed over, as `attackAhead` passes over it.
+        // Not chosen yet. A choice none of whose options attacks is passed over, as `attackAhead` passes over it; one
+        // whose attacking options all agree is that attacker's; one whose options attack in different names is mixed.
         const options = instruction.options
           .filter((option) => option.condition === undefined || evaluate(state, option.condition, context))
-          .map((option) => firstAttackIsBy(state, option.effects, context, self));
-        if (options.every((by) => by === undefined)) break;
-        return options.every((by) => by === true);
+          .map((option) => firstAttackIsBy(state, option.effects, context, self))
+          .filter((by) => by !== undefined);
+        if (options.length === 0) break;
+        if (options.every((by) => by === true)) return true;
+        if (options.every((by) => by === false)) return false;
+        return "mixed";
       }
       default:
         break;
