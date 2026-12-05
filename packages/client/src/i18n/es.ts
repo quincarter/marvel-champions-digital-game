@@ -3983,4 +3983,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "costChoice.counterTypes.title": "¿Qué contadores quitas?",
   "costChoice.counterTypes.allPurpose": "genérico",
   "costChoice.counterTypes.option": "{count} {type}",
+  // Each hero discards N cards from hand → (#1218): the sheet asking one player at a time.
+  "eachPlayerDiscard.title_one": "{hero} descarta {count} carta de la mano",
+  "eachPlayerDiscard.title_other": "{hero} descarta {count} cartas de la mano",
 };

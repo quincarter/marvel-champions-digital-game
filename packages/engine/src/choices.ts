@@ -466,13 +466,15 @@ export type ChoicePrompt =
    * A constant's `TargetQuery.rankedBy` ("the minion in play with the lowest SCH gets +1 ATK and +1 SCH") finds cards
    * tied for first: pick the one its modifier goes to (`GameState.rankedPicks`, `ranked-picks.ts`). Asked of the first
    * player for an encounter card, of the card's controller for a player card. One option per tied card, the card that
-   * held the modifier first. `sourceInstanceId`: the card whose constant it is; `key`: its pick's key.
+   * held the modifier first. `sourceInstanceId`: the card whose constant it is; `key`: its pick's key. `group`: for a
+   * `per: "engagedPlayer"` ranking, the player whose engaged cards are tied (#1223).
    */
   | {
       readonly kind: "chooseRankedTie";
       readonly key: string;
       readonly sourceInstanceId: InstanceId;
       readonly ranked: RankedBy;
+      readonly group?: PlayerId;
     }
   /**
    * RRG 1.8 "Indirect Damage" (p. 24): divide `amount` among these characters, at most `caps[instanceId]` each (its

@@ -9,7 +9,7 @@ import {
 } from "./divided-basic-attack.js";
 import { applyMainSchemeTurnsToB } from "./main-scheme-side.js";
 import type { AbilityId, CardId } from "@mc/content";
-import { applyStatusBeingGiven, statusGiveNotMade, statusStillToGive } from "./status-being-given.js";
+import { applyStatusBeingGiven, statusGiveAtWindow, statusGiveNotMade } from "./status-being-given.js";
 import { resolveTuck } from "./tuck.js";
 import {
   endEliminatedAttack,
@@ -40,6 +40,7 @@ import { ATTACK_KEYWORDS, attackKeywordsOf, hasKeyword, keywordTotal, statusActi
 import { titlesNaming } from "../titles.js";
 import { boostIconsFor } from "../modifiers.js";
 import {
+  activationStatTotal,
   cardBackOf,
   cardOf,
   characterProfile,
@@ -224,10 +225,18 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       // A status card its character no longer has room for (an earlier give of the same effect landed first, or the
       // character left play) is not about to be given: no "would gain" window and no give logged, as for a give that
       // places nothing (docs/phase7-wave9.md §3.33; RRG 1.8 "Status Cards", p. 41); its pre-"then" text is unresolved.
-      if (frame.event.kind === "statusBeingGiven" && !statusStillToGive(ctx, frame.event)) {
-        statusGiveNotMade(ctx, frame.event);
-        popFrame(ctx);
-        return;
+      // Unless an "already has" interrupt hears it (`statusGiveAtWindow`, issue #1224): then it goes on marked `noRoom`.
+      if (frame.event.kind === "statusBeingGiven") {
+        const atWindow = statusGiveAtWindow(ctx, frame.event);
+        if (atWindow === null) {
+          statusGiveNotMade(ctx, frame.event);
+          popFrame(ctx);
+          return;
+        }
+        if (atWindow !== frame.event) {
+          setFrame(ctx, { ...frame, event: atWindow });
+          return;
+        }
       }
       // "As an additional cost to thwart this scheme, …" (docs/phase7-wave5.md §3.21): paid before the thwart is
       // initiated (RRG 1.8 "Cost", p. 13). A declined resource payment cancels the thwart. A basic thwart paid it with
@@ -1814,9 +1823,12 @@ export function damageConstantsBeforeWouldTake(
  */
 function damageSourceInfo(ctx: Ctx, event: Extract<TriggerEvent, { kind: "dealDamage" }>): DamageSourceInfo {
   const card = damageSourceCard(event);
+  const sources = [event.sourceInstanceId, event.viaInstanceId];
   const attack = damageAttackInfo(ctx, event);
-  if (!attack) return { card };
-  return event.notAttacked === true ? { card, attack } : { card, attackKeywords: attack.keywords, attack };
+  if (!attack) return { card, sources };
+  return event.notAttacked === true
+    ? { card, sources, attack }
+    : { card, sources, attackKeywords: attack.keywords, attack };
 }
 
 /**
@@ -2371,6 +2383,8 @@ export function damageDefeatHint(
     ...(!event.parentFrameId && event.spilledFromFrameId ? { spilledFromFrameId: event.spilledFromFrameId } : {}),
     ...(excessDealt > 0 ? { excessDamage: excessDealt } : {}),
     ...(event.consequential === true ? { consequential: true } : {}),
+    // "If you would be defeated this way, … instead" (#1221): handed to the defeat this damage causes.
+    ...(event.ifWouldDefeat ? { ifWouldDefeat: event.ifWouldDefeat } : {}),
   };
 }
 
@@ -3155,7 +3169,11 @@ function applyPlayerAttack(
       : 0;
   const computed = useThw
     ? profile?.thw
-    : (event.amount ?? (profile === undefined ? undefined : Math.max(0, profile.atk + atkBonus)));
+    : (event.amount ??
+      // Uncapped ATK plus the bonus, then capped once (`activationStatTotal`, RRG 1.8 "Cannot", p. 11).
+      (profile === undefined
+        ? undefined
+        : activationStatTotal(ctx.state, ctx.deps, event.attackerInstanceId, "atk", atkBonus)));
   if (computed === undefined) return;
   // "This attack deals 3 additional damage" (`modifyAttack.extraDamage`, docs/phase7-wave6.md §3.29): added after the
   // amount is computed (ATK, or the effect's amount with its `cardEffectBonus`), to this attack only. "Attacks against

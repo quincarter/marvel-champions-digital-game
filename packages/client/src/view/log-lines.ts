@@ -887,7 +887,12 @@ function describe(
     // An upgrade put into play with no legal host stays where it was (RRG 1.8 "Attach To", p. 8).
     case "putIntoPlayRefused":
       if (event.reason === "cannotEnterPlay")
-        return { text: `${card(event.instanceId)} cannot enter play during this game.`, voice: "player" };
+        return {
+          text: event.exceptRevealed
+            ? `${card(event.instanceId)} cannot enter play unless it is revealed.`
+            : `${card(event.instanceId)} cannot enter play during this game.`,
+          voice: "player",
+        };
       if (event.reason === "noSuchArea")
         return { text: `${card(event.instanceId)} stays where it was: there is no such area.`, voice: "player" };
       if (event.reason === "cardType")
@@ -1528,7 +1533,10 @@ function describe(
         voice: "player",
       };
     case "swapRefused":
-      return { text: `The swap can't happen: ${swapRefusedReason(event.reason)}.`, voice: "player" };
+      return {
+        text: `The swap can't happen: ${swapRefusedReason(event.reason, event.exceptRevealed === true)}.`,
+        voice: "player",
+      };
     // docs/phase7-wave11-scenarios.md §S3.2 (Change of Venue): a main scheme swapped with a set-aside one.
     case "mainSchemeSwapped": {
       const owner = event.playArea === viewer ? "your" : event.playArea === null ? "" : `${who(event.playArea)}'s`;
@@ -2070,10 +2078,13 @@ function blankedBy(
 
 const swapRefusedReason = (
   reason: "missingCard" | "bothInPlay" | "cannotLeavePlay" | "unsupported" | "unique" | "cannotEnterPlay",
+  exceptRevealed: boolean,
 ): string => {
   switch (reason) {
     case "cannotEnterPlay":
-      return "the card coming in cannot enter play during this game";
+      return exceptRevealed
+        ? "the card coming in cannot enter play unless it is revealed"
+        : "the card coming in cannot enter play during this game";
     case "cannotLeavePlay":
       return "the card in play cannot leave it";
     case "unique":

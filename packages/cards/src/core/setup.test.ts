@@ -1,8 +1,16 @@
-import { CORE_STARTER_DECKS, campaignId, cardId, type HeroIdentityCard, type PlayModes } from "@mc/content";
+import {
+  CORE_CARDS,
+  CORE_STARTER_DECKS,
+  campaignId,
+  cardId,
+  type AnyCard,
+  type HeroIdentityCard,
+  type PlayModes,
+} from "@mc/content";
 import { createGame } from "@mc/engine";
 import { WAVE5_CARDS } from "../wave5/cards.js";
 import { CORE_DEPS } from "./index.js";
-import { coreScenario, resolveModes, type CoreScenarioOptions } from "./setup.js";
+import { coreScenario, encounterCardsOf, resolveModes, type CoreScenarioOptions } from "./setup.js";
 
 /**
  * RRG "Unique": "The players as a group are permitted to have only one copy of each unique
@@ -200,4 +208,32 @@ test("a non-Core modular set builds against a Core scenario when cardPool suppli
   expect(armadilloCards.length).toBeGreaterThan(0);
   const result = createGame(config, CORE_DEPS);
   expect(result.ok).toBe(true);
+});
+
+describe("encounterCardsOf: two-record encounter cards", () => {
+  const front = CORE_CARDS.find((card) => card.type === "environment" || card.type === "attachment");
+  if (!front || !("encounterSetIds" in front)) throw new Error("no encounter template card in the Core pool");
+  const record = (id: string, otherFaceId: string, sets: readonly string[], quantityInSet: number): AnyCard =>
+    ({
+      ...front,
+      id: cardId(id),
+      otherFaceId: cardId(otherFaceId),
+      encounterSetIds: sets,
+      quantityInSet,
+    }) as AnyCard;
+
+  test("a set's environment/attachment pair deals one card per copy, the front", () => {
+    const pool = [record("zz50a", "zz50b", ["zz"], 2), record("zz50b", "zz50a", ["zz"], 2)];
+    expect(encounterCardsOf(["zz"], pool)).toEqual([cardId("zz50a"), cardId("zz50a")]);
+  });
+
+  test("a pack-style card whose back face lists only the front's set still deals only the front", () => {
+    const pool = [record("zz50a", "zz50b", ["zz"], 1), record("zz50b", "zz50a", ["zz", "other"], 1)];
+    expect(encounterCardsOf(["zz"], pool)).toEqual([cardId("zz50a")]);
+  });
+
+  test("a back face that does not list the set is not dealt (nor does the set error)", () => {
+    const pool = [record("zz50a", "zz50b", ["zz"], 1), record("zz50b", "zz50a", [], 1)];
+    expect(encounterCardsOf(["zz"], pool)).toEqual([cardId("zz50a")]);
+  });
 });

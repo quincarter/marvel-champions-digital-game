@@ -5,7 +5,7 @@
  * read it, so a resource looks the same everywhere. The type is never carried by color alone: the glyph says which.
  */
 import type { ResourceIconType } from "@mc/content";
-import { font, type TypeSpec } from "../tokens.js";
+import { font, resourceHue, resourceHueInk, type TypeSpec } from "../tokens.js";
 
 /** The font's letters (either case draws the same glyph; `fonts/champions-icons.css`). */
 export const ICON_GLYPH = {
@@ -57,4 +57,17 @@ export function resourceGlyph(type: ResourceIconType, useIcons: boolean = iconFo
 /** `base` set in the icon font when `useIcons` (never upper-cased, bold or letter-spaced: one weight, one glyph centred), else unchanged. */
 export function resourceGlyphSpec(base: TypeSpec, useIcons: boolean = iconFontReady()): TypeSpec {
   return useIcons ? { ...base, family: font.icons, weight: 400, uppercase: false, letterSpacing: 0 } : base;
+}
+
+/**
+ * The pip ground for a resource type, as the card prints it: mental blue, physical red, energy yellow, wild green
+ * (`tokens.ts#resourceHue`). One map for the canvas pips, the DOM faces and the Lit pips (`--mc-fill-resource-*`).
+ */
+export function resourceFill(type: ResourceIconType): number {
+  return resourceHue[type].hex;
+}
+
+/** The glyph color on `resourceFill(type)`: paper, except ink on the yellow. */
+export function resourceInk(type: ResourceIconType): number {
+  return resourceHueInk[type].hex;
 }

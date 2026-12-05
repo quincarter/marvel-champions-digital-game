@@ -1,0 +1,3 @@
+kind: Changed
+body: mc-pack validate refuses each player's discard from hand as a non-event card's additional cost to play, and combined with a discard at random in one paid cost (#1235).
+time: 2026-12-05T08:27:52.1195357-05:00

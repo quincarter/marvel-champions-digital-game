@@ -1,0 +1,3 @@
+kind: Changed
+body: mc-pack validate refuses two faces of a double-sided card that don't name each other, and two faces listing the same encounter set unless their codes are <code>a (front) and <code>b (back).
+time: 2026-12-05T09:04:47.0568139-05:00

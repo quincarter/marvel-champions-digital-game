@@ -10,7 +10,7 @@ import Phaser from "phaser";
 import { signal, surface, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
 import { faceScaleOf, statLineOf, type GeneratedFaceModel } from "../view/generated-face-model.js";
-import { iconFontReady, resourceGlyph, resourceGlyphSpec } from "../view/resource-glyphs.js";
+import { iconFontReady, resourceFill, resourceGlyph, resourceGlyphSpec, resourceInk } from "../view/resource-glyphs.js";
 import { textStyle } from "./theme.js";
 import { fitText, fitWrapped } from "./widgets.js";
 
@@ -76,14 +76,15 @@ export function drawGeneratedFace(
   model.resourceIcons.slice(0, 6).forEach((icon, index) => {
     const x = rect.x + pad + index * (pip + 3);
     const y0 = rect.y + rect.height - pad - pip;
-    g.fillStyle(signal.cost.hex, 1).fillRect(x, y0, pip, pip);
+    g.fillStyle(resourceFill(icon), 1).fillRect(x, y0, pip, pip);
+    g.lineStyle(1, surface.ink.hex, 1).strokeRect(x + 0.5, y0 + 0.5, pip - 1, pip - 1);
     objects.push(
       scene.add
         .text(
           x + pip / 2,
           y0 + pip / 2,
           resourceGlyph(icon, useIcons),
-          textStyle(resourceGlyphSpec(typeRole.label, useIcons), surface.paper.hex),
+          textStyle(resourceGlyphSpec(typeRole.label, useIcons), resourceInk(icon)),
         )
         .setOrigin(0.5)
         .setFontSize(useIcons ? pip : Math.round(8 * s)),

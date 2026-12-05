@@ -1,0 +1,3 @@
+kind: Fixed
+body: Each hero's "discards N cards from hand" cost is answered by the paying seat itself, so in a room the initiating device can no longer choose another player's discard (#1218).
+time: 2026-12-05T07:25:00.0746012-05:00

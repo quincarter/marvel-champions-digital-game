@@ -1,5 +1,6 @@
 /** Applying one non-interactive effect from an effects frame. */
 
+import { resolveDefeatReplacement } from "./damage-defeat-replacement.js";
 import {
   creatingTeamOf,
   firstPlayerOfAreaHolding,
@@ -78,6 +79,7 @@ import { listensForWouldDiscard, pickRandomFromHand, splitWouldDiscard } from ".
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
 import { printedFormTypes, statusActive, usesKeyword } from "../keywords.js";
 import { activationVarsOf } from "../defend-preview.js";
+import { fewestBoostIcons } from "../boost-pick.js";
 import { boostIconsFor, cardEffectBonus } from "../modifiers.js";
 import type { AttachmentBound, LastingDuration, LastingEffectBody, LastingScope } from "../lasting.js";
 import {
@@ -131,7 +133,15 @@ import {
   effectEncounterDeckId,
   enemyAttackToRetarget,
 } from "../select.js";
-import type { CardSelector, DefeatPlacement, EffectSpec, PlayerRef, StatName, TargetRef } from "../spec.js";
+import type {
+  CardSelector,
+  DefeatPlacement,
+  EffectSpec,
+  PlayerRef,
+  StatName,
+  TargetQuery,
+  TargetRef,
+} from "../spec.js";
 import { type GameState, NO_STATUSES } from "../state.js";
 
 import {
@@ -190,7 +200,7 @@ import {
   boostIgnored,
   cannotActivate,
   cannotChangeForm,
-  cannotEnterPlay,
+  enterPlayRefusal,
   formOnlyFault,
   maxPerPlayerReached,
   cannotFlip,
@@ -423,8 +433,17 @@ function admitUniqueEntry(
     const card = cardOf(ctx.state, id);
     // "[A title] cannot enter play during this game" (`RuleSpec cannotEnterPlay`, docs/phase7-wave8.md §3.43): the
     // effect does nothing to the card, whatever its type, and it stays where it was. A card in play is not entering.
-    if (card && !cardsInPlay(ctx.state).includes(id) && cannotEnterPlay(ctx.state, ctx.deps, id, forPlayer)) {
-      emit(ctx, { type: "putIntoPlayRefused", instanceId: id, playerId: forPlayer, reason: "cannotEnterPlay" });
+    const refusal =
+      card && !cardsInPlay(ctx.state).includes(id) ? enterPlayRefusal(ctx.state, ctx.deps, id, forPlayer) : null;
+    if (refusal) {
+      const exceptRevealed = refusal.exceptRevealed ? { exceptRevealed: true as const } : {};
+      emit(ctx, {
+        type: "putIntoPlayRefused",
+        instanceId: id,
+        playerId: forPlayer,
+        reason: "cannotEnterPlay",
+        ...exceptRevealed,
+      });
       continue;
     }
     // A villain entering play is exempt; so is a card with no data to match on (`uniqueEntryBlocker`).
@@ -860,11 +879,30 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         reportTo(effect.bind),
         frame.replacesEvent?.kind === "dealDamage" ? (frame.replacesReport ?? null) : null,
       );
-      if (events.length > 1) {
-        pushFrames(ctx, [damageGroupFrame(ctx, events, report)]);
+      // "If you would be defeated this way, … instead" (#1221): carried by each instance of this damage to its apply
+      // step, with what its effects resolve as (`DamageDefeatReplacement`, offered by `defeatReplacementCandidates`).
+      // Damage to several characters carries it on every member, so each character it defeats gets its own offer in
+      // the group's one shared defeat window (`damage-group.ts`).
+      const replacement = effect.ifWouldDefeat;
+      const dealt = replacement
+        ? events.map((event) => ({
+            ...event,
+            ifWouldDefeat: {
+              effects: replacement.effects,
+              ...(replacement.optional ? { optional: true as const } : {}),
+              selfInstanceId: frame.selfInstanceId,
+              controllerId: frame.controllerId,
+              ...(frame.abilityId !== undefined ? { abilityId: frame.abilityId } : {}),
+              bindings: frame.bindings,
+              vars: frame.vars,
+            },
+          }))
+        : events;
+      if (dealt.length > 1) {
+        pushFrames(ctx, [damageGroupFrame(ctx, dealt, report)]);
         return;
       }
-      pushEvents(ctx, events, report);
+      pushEvents(ctx, dealt, report);
       return;
     }
     case "heal": {
@@ -2958,11 +2996,19 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const count = effect.count ? Math.max(0, value(effect.count)) : 1;
       const inPlay = cardsInPlay(ctx.state);
       let discarded = 0;
-      for (const from of targets(effect.from).filter((id) => inPlay.includes(id))) {
+      const hosts = targets(effect.from).filter((id) => inPlay.includes(id));
+      // `pick` without `cards` (never from the effects frame, which asks any tie first): ranked across every host
+      // together, as the frame does; ties go by the order dealt.
+      const pool = hosts.flatMap((from) =>
+        mustInstance(ctx.state, from).boostCards.filter((id) => !mustInstance(ctx.state, id).faceup),
+      );
+      const fewest = effect.pick && !effect.cards ? fewestBoostIcons(ctx.state, ctx.deps, pool, count) : null;
+      const fewestPicked = fewest ? [...fewest.sure, ...fewest.tied.slice(0, fewest.need)] : null;
+      for (const from of hosts) {
         const facedown = mustInstance(ctx.state, from).boostCards.filter((id) => !mustInstance(ctx.state, id).faceup);
-        const picked = effect.cards ? targets(effect.cards) : null;
+        const picked = effect.cards ? targets(effect.cards) : fewestPicked;
         const taken = picked ? facedown.filter((id) => picked.includes(id)) : facedown;
-        for (const id of taken.slice(0, count)) {
+        for (const id of fewestPicked ? taken : taken.slice(0, count)) {
           moveCard(ctx, id, discardZoneFor(ctx.state, id), "top");
           emit(ctx, { type: "boostCancelled", instanceId: id, scope: "discarded" });
           discarded++;
@@ -3966,6 +4012,9 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       if (!replaced) markPreThenUnresolved(ctx, frame.frameId, "leaveNotReplaced");
       return;
     }
+    case "resolveDefeatReplacement":
+      resolveDefeatReplacement(ctx, frame);
+      return;
     case "replaceTriggeringEvent": {
       if (!frame.eventFrameId) return;
       // Read before it is cancelled: where the replaced damage would have reported (`Frame<"effects">.replacesReport`).
@@ -4045,7 +4094,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     case "modifyStatUntil":
     case "grantTraitUntil":
     case "grantKeywordUntil": {
-      const reach = {
+      const reach: { targets: readonly InstanceId[] | null; affects: TargetQuery | null } = {
         targets: effect.target ? targets(effect.target) : null,
         affects: effect.affects ?? null,
       };
@@ -4058,6 +4107,14 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         const activation = currentActivationFrameId(ctx.state.stack);
         if (!activation) return;
         duration = { kind: "endOfEvent", frameId: activation };
+      } else if (effect.until === "whileInPlay") {
+        // "Subterranean Packbeast gets +1 ATK and +1 SCH" for as long as it is in play (issue #1213): only on fixed
+        // targets in play now; one out of play is not "while in play" at all (`LastingDuration whileInPlay`).
+        if (reach.targets === null) return;
+        const inPlay = new Set(cardsInPlay(ctx.state));
+        reach.targets = reach.targets.filter((id) => inPlay.has(id));
+        if (reach.targets.length === 0) return;
+        duration = { kind: "whileInPlay" };
       } else {
         // "Until the end of this turn" outside a turn cannot be initiated (RRG 1.8 "Lasting Effects", p. 26; §13).
         if (effect.until === "endOfTurn" && !turnInProgress(ctx.state)) return;

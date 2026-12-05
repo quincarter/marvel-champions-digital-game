@@ -187,6 +187,14 @@ export async function loadActivePacks(
     store,
     installed.filter((pack) => !loaded.has(pack.id)).map((pack) => pack.manifest),
     new Map(installed.map((pack) => [pack.id, pack.source?.zipSha256])),
+    new Map(
+      [...loaded].map(([id, runtime]) => [
+        id,
+        (runtime.campaigns ?? []).flatMap((campaign) =>
+          (campaign.story?.comic ?? []).flatMap((group) => group.pages.map((page) => page.file)),
+        ),
+      ]),
+    ),
   );
   for (const listener of [...listeners]) listener(result);
   return result;

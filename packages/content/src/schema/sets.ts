@@ -108,6 +108,23 @@ export interface EncounterSet {
    * `Scenario.modularSetCount`, and no scenario may list it (`validateScenarioEncounterSets`). Absent: an ordinary set.
    */
   readonly autoIncluded?: AutoIncludedSetRule;
+  /**
+   * True for a set that belongs to the scenario (or scenarios) that list it in `encounterSetIds`, a pack's own set that
+   * is not meant as a modular for other scenarios (Atlantean Wilds beside Namor; #1220). It is never a modular choice,
+   * a random pick or a set-aside pick anywhere else (`isModularChoice`, `modularPickProblem`), while its own scenario
+   * still deals it. Unlike `campaignSpecific` (RRG 1.8 p. 11: a campaign's set, never listed by a standalone scenario)
+   * a scenario may list it. Absent: an ordinary set, modular when it holds no villain or main scheme card.
+   */
+  readonly scenarioBound?: boolean;
+  /**
+   * Cards this set sets aside, out of play, whenever the set is in the game (as a scenario's own set, a Standard or
+   * Expert set or a chosen modular set; #1238). RRG 1.8 "Set Aside" (p. 39). Franklin Richards, the ally Doctor Doom's
+   * Possession set calls for ("Tuck the set-aside Franklin Richards ally under this scheme"), belongs to the set, not
+   * to every scenario that might use it. A pack set's cards may be its own pack's or those of a pack its pack requires
+   * (`requires.packs`, #1222), a player card with no encounter set included: it needs no owner while set aside. Never a
+   * villain, main scheme or evidence card; every copy is set aside, as `Scenario.setAsideCardIds` does.
+   */
+  readonly setAsideCardIds?: readonly CardId[];
 }
 
 /** `EncounterSet.autoIncluded`: when the set joins a game, and which of its cards start in the encounter deck. */

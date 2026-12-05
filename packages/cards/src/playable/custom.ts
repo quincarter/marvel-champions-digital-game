@@ -155,6 +155,21 @@ export function customContentProblems(custom: CustomContent): readonly string[] 
     custom.encounterSets.map((set) => set.id as string),
     isBaseEncounterSetId,
   );
+  // `EncounterSet.setAsideCardIds` (#1238): cards of the packs (a required pack's included), never a card a scenario's
+  // own fields place. Which pack each belongs to is the pack validator's check (it knows `requires.packs`).
+  for (const set of custom.encounterSets) {
+    const seen = new Set<string>();
+    for (const id of set.setAsideCardIds ?? []) {
+      const card = custom.cards.find((candidate) => candidate.id === id);
+      if (seen.has(id)) problems.push(`encounter set ${set.id}: setAsideCardIds lists "${id}" twice`);
+      seen.add(id);
+      if (!card) problems.push(`encounter set ${set.id}: setAsideCardIds "${id}" is not a card of a pack`);
+      else if (card.type === "villain" || card.type === "main_scheme" || card.type === "evidence")
+        problems.push(`encounter set ${set.id}: setAsideCardIds "${id}" is a ${card.type}, which a scenario places`);
+      else if ("encounterSetIds" in card && !(card.encounterSetIds as readonly string[]).includes(set.id as string))
+        problems.push(`encounter set ${set.id}: setAsideCardIds "${id}" belongs to another encounter set`);
+    }
+  }
   return problems;
 }
 
@@ -298,11 +313,16 @@ export function customScenarioProblems(scenario: Scenario, custom: CustomContent
       if (!card) problems.push(`setAsideCardIds: "${id}" is in neither the pack nor the base game`);
       else if (card.type === "villain" || card.type === "main_scheme" || card.type === "evidence")
         problems.push(`setAsideCardIds: "${id}" is a ${card.type}, which a scenario's own fields place`);
+      // A card with no encounter set (a required pack's player card, the Franklin Richards ally; #1238) is set aside as
+      // it is. This run-time check is looser on purpose (any pack's card): `mc-pack validate` limits it to the pack's
+      // own cards and those of the packs it requires.
       else if (
-        !("encounterSetIds" in card) ||
+        "encounterSetIds" in card &&
         !(card.encounterSetIds as readonly string[]).some((setId) => own.has(setId))
       )
         problems.push(`setAsideCardIds: "${id}" is not a card of the scenario's own, Standard or Expert sets`);
+      else if (!("encounterSetIds" in card) && !custom.cards.some((candidate) => candidate.id === id))
+        problems.push(`setAsideCardIds: "${id}" is a base-game card with no encounter set, not one of a pack`);
     }
   }
   // `separateDecks`: the shape is `validateScenario`'s; here, the names of cards and sets that must exist, and a name a
@@ -699,10 +719,33 @@ function customScenario(
   const setAside = (scenario.setAsideCardIds ?? []).flatMap((id) => {
     const card = pool.find((candidate) => candidate.id === id);
     if (!card) throw new Error(`${scenario.name}: unknown set-aside card ${id}`);
-    if (!("encounterSetIds" in card) || !(card.encounterSetIds as readonly string[]).some((set) => inGame.has(set)))
-      return [];
+    if (!("encounterSetIds" in card)) return [id]; // a pack's player card: set aside, ownerless (#1238)
+    if (!(card.encounterSetIds as readonly string[]).some((set) => inGame.has(set))) return [];
     return Array.from({ length: "quantityInSet" in card ? card.quantityInSet : 1 }, () => id);
   });
+  // A set's own set-aside cards (#1238), when the set is in the game: an own or chosen modular set, a Standard or
+  // Expert set, an extra modular set, or a set set aside to be shuffled in later (a house set is added after the build,
+  // by `withPackSetAsideCards`) (a main scheme's bound set, a set the
+  // scenario calls in). For a set set aside whole, its listed cards are set aside from the start and left out of the
+  // set's own cards, so shuffling the set in brings everything but them, as its setup would have set them aside.
+  const setAsideListed = new Set<string>(setAside);
+  const setsInGame = new Set<string>([
+    ...inGame,
+    ...(options.extraModularSetIds ?? []),
+    ...setAsideModular,
+    ...boundIds,
+  ]);
+  for (const set of sets) {
+    if (!setsInGame.has(set.id as string)) continue;
+    for (const id of set.setAsideCardIds ?? []) {
+      if (setAsideListed.has(id)) continue;
+      setAsideListed.add(id);
+      const card = pool.find((candidate) => candidate.id === id);
+      if (!card) throw new Error(`${scenario.name}: unknown set-aside card ${id} (set ${set.id})`);
+      const copies = "quantityInSet" in card ? card.quantityInSet : 1;
+      for (let copy = 0; copy < copies; copy++) setAside.push(id);
+    }
+  }
   const setAsideIds = new Set<string>([...setAside, ...variantCardId]);
   const dealt = (ids: CardId[]): CardId[] => (setAsideIds.size > 0 ? ids.filter((id) => !setAsideIds.has(id)) : ids);
   const revealed = variant?.revealCardId;
@@ -722,8 +765,9 @@ function customScenario(
       ...dealt(encounterCardsOf(ownAndModular, pool)),
       // A set-aside card may come from the Standard or Expert set too (`customScenarioProblems` allows it).
       ...dealt(encounterCardsOf(difficultySets, pool)),
-      ...modularSetupCardIds(modular, pool),
-      ...extraModularCardIds(extraModular, pool),
+      // Also dealt through `dealt`: a set-aside card of a modular's setup list or an extra set is not shuffled in too.
+      ...dealt(modularSetupCardIds(modular, pool)),
+      ...dealt(extraModularCardIds(extraModular, pool)),
     ],
     ...(setAside.length > 0 ? { setAside } : {}),
     ...(variant && revealed !== undefined
@@ -753,12 +797,12 @@ function customScenario(
           setAsideModularSets: [
             ...setAsideModular.map((encounterSetId) => ({
               encounterSetId,
-              cardIds: encounterCardsOf([encounterSetId], pool),
+              cardIds: dealt(encounterCardsOf([encounterSetId], pool)),
             })),
             // Set aside with a main scheme, which alone shuffles them in (`shuffleInBoundModularSet`).
             ...boundSets.map(({ encounterSetId, boundTo }) => ({
               encounterSetId,
-              cardIds: encounterCardsOf([encounterSetId], pool),
+              cardIds: dealt(encounterCardsOf([encounterSetId], pool)),
               boundTo,
             })),
           ],
@@ -821,7 +865,8 @@ export function playableScenarioWithCustom(
       ]),
       custom,
     );
-    return withModularSetContents(built, modularSetContents(ownHouse, built.cards ?? PLAYABLE_CARDS));
+    const withHouse = withModularSetContents(built, modularSetContents(ownHouse, built.cards ?? PLAYABLE_CARDS));
+    return withPackSetAsideCards(withHouse, ownHouse, custom);
   }
   if (rawOptions.setupVariantId !== undefined)
     throw new Error(`${scenarioId}: setupVariantId is not offered at this scenario`);
@@ -857,7 +902,11 @@ export function playableScenarioWithCustom(
   const basePicks = (picks ?? []).filter((id) => !customIds.has(id));
   if (customPicks.length === 0) {
     const built = playableScenario(scenarioId, options);
-    return withCustomHouse({ ...built, cards: widenedPool(built.cards, custom) });
+    return withPackSetAsideCards(
+      withCustomHouse({ ...built, cards: widenedPool(built.cards, custom) }),
+      customHouse,
+      custom,
+    );
   }
   const record = PLAYABLE_SCENARIO_RECORDS.find((s) => s.id === scenarioId);
   if (!record) throw new Error(`${scenarioId}: pack modular sets are not offered at this scenario`);
@@ -872,7 +921,7 @@ export function playableScenarioWithCustom(
   }
   const built = playableScenario(scenarioId, { ...options, modularSetIds: basePicks }, customPicks.length);
   const pool = widenedPool(built.cards, custom);
-  return withCustomHouse({
+  const withPicks = withCustomHouse({
     ...built,
     cards: pool,
     encounterDeck: [
@@ -881,4 +930,42 @@ export function playableScenarioWithCustom(
       ...modularSetupCardIds(customPicks, pool),
     ],
   });
+  return withPackSetAsideCards(withPicks, [...customPicks, ...customHouse], custom);
+}
+
+/**
+ * `config` with the set-aside cards (`EncounterSet.setAsideCardIds`, #1238) of these pack sets, shuffled in by a pick or
+ * a house rule after the scenario was built: `quantityInSet` copies of each go to `setAside` and every copy leaves the
+ * encounter decks, as a pack scenario's own sets do in `customScenario`. A card already set aside is not added again.
+ */
+function withPackSetAsideCards(
+  config: GameSetupConfig,
+  setIds: readonly string[],
+  custom: CustomContent,
+): GameSetupConfig {
+  const pool = config.cards ?? PLAYABLE_CARDS;
+  const already = new Set<string>((config.setAside ?? []).map(String));
+  const added: CardId[] = [];
+  for (const setId of setIds) {
+    const set = custom.encounterSets.find((candidate) => candidate.id === setId);
+    for (const id of set?.setAsideCardIds ?? []) {
+      if (already.has(id)) continue;
+      already.add(id);
+      const card = pool.find((candidate) => candidate.id === id);
+      if (!card) throw new Error(`unknown set-aside card ${id} (set ${setId})`);
+      const copies = "quantityInSet" in card ? card.quantityInSet : 1;
+      for (let copy = 0; copy < copies; copy++) added.push(id as CardId);
+    }
+  }
+  if (added.length === 0) return config;
+  const aside = new Set<string>(added.map(String));
+  const kept = (deck: readonly CardId[]): CardId[] => deck.filter((id) => !aside.has(String(id)));
+  return {
+    ...config,
+    encounterDeck: kept(config.encounterDeck ?? []),
+    ...(config.villains
+      ? { villains: config.villains.map((v) => ({ ...v, encounterDeck: kept(v.encounterDeck) })) }
+      : {}),
+    setAside: [...(config.setAside ?? []), ...added],
+  };
 }

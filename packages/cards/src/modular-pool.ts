@@ -104,6 +104,7 @@ export function isModularChoice(set: EncounterSet, scenario: Scenario): boolean 
     set.nemesisOfIdentityId === undefined &&
     !set.competitiveOnly &&
     !set.campaignSpecific &&
+    !set.scenarioBound &&
     !set.extraModular &&
     !set.autoIncluded &&
     !SCENARIO_BOUND_SET_IDS.has(set.id) &&
@@ -215,6 +216,8 @@ export function modularPickProblem(
     return `${id} is a Standard or Expert set, never a modular choice (RRG pp. 40, 19)`;
   if (set.nemesisOfIdentityId !== undefined) return `${id} is a hero's nemesis set`;
   if (set.campaignSpecific) return `${id} is a campaign set`;
+  if (set.scenarioBound)
+    return `${id} belongs to the scenarios that list it; list it in a scenario's encounterSetIds instead of choosing it as a modular set`;
   if (set.competitiveOnly) return `${id} is a competitive-mode set`;
   if (isScenarioSpecificSet(id)) return `${id} belongs to another scenario`;
   if (set.side !== undefined && scenario.side !== undefined && set.side !== scenario.side)

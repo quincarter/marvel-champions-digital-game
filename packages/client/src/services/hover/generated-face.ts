@@ -7,7 +7,13 @@
  */
 import { signal, surface } from "../../tokens.js";
 import { faceScaleOf, statLineOf, type GeneratedFaceModel } from "../../view/generated-face-model.js";
-import { RESOURCE_GLYPH_FAMILY, iconFontReady, resourceGlyph } from "../../view/resource-glyphs.js";
+import {
+  RESOURCE_GLYPH_FAMILY,
+  iconFontReady,
+  resourceFill,
+  resourceGlyph,
+  resourceInk,
+} from "../../view/resource-glyphs.js";
 
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, "0")}`;
 const INK = `var(--mc-text-ink, ${css(surface.ink.hex)})`;
@@ -136,8 +142,10 @@ export function renderGeneratedFace(model: GeneratedFaceModel, width: number, he
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: COST,
-        color: PAPER,
+        background: `var(--mc-fill-resource-${icon}, ${css(resourceFill(icon))})`,
+        color: css(resourceInk(icon)),
+        outline: `1px solid ${css(surface.ink.hex)}`,
+        outlineOffset: "-1px",
         fontWeight: "700",
         fontSize: `${useIcons ? pip : Math.round(8 * s)}px`,
         ...(useIcons ? { fontFamily: RESOURCE_GLYPH_FAMILY, fontWeight: "400" } : {}),

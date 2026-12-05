@@ -145,11 +145,29 @@ export const dealDamage = (
      * `bind`, "if a tough status card was discarded this way" is `varAtLeast("<bind>.toughDiscarded")`.
      */
     readonly piercing?: boolean;
+    /**
+     * "If you would be defeated this way, you may discard your hand and exhaust your identity instead." (Invisible
+     * Suckerpunch, community pack `ff-super-skrull-dh`; #1221): `{ instead: [...], optional: true }`. The damage is
+     * placed; when it would defeat its target, the defeat is replaced: the target is left at 1 hit point and `instead`
+     * resolves. `optional` is the printed "may" (the defeated character's controller chooses). Damage to several
+     * characters offers it for each one the damage defeats (`EffectSpec dealDamage.ifWouldDefeat`,
+     * `DamageDefeatReplacement`). `instead` resolves as this effect's controller, so with several targets name the
+     * defeated character's player through the event target (`ownerOf(eventTarget)`), not `you`.
+     */
+    readonly ifWouldDefeat?: { readonly instead: readonly EffectArg[]; readonly optional?: boolean };
   } = {},
 ): EffectSpec => ({
   kind: "dealDamage",
   target,
   amount: amount(n),
+  ...(opts.ifWouldDefeat
+    ? {
+        ifWouldDefeat: {
+          effects: flatten(opts.ifWouldDefeat.instead),
+          ...(opts.ifWouldDefeat.optional ? { optional: true as const } : {}),
+        },
+      }
+    : {}),
   ...(opts.unpreventable ? { unpreventable: true } : {}),
   ...(opts.piercing ? { piercing: true as const } : {}),
   ...(opts.additional ? { additional: true as const } : {}),
@@ -1407,12 +1425,17 @@ export const cancelRevealedCard = (): EffectSpec => ({ kind: "cancelRevealedCard
  * +2 ATK for its next basic thwart or attack action this phase" (Psychic Kicker, 34034; docs/phase7-wave6.md §3.39,
  * §4.1 Q23): the bonus waits for the target's next basic power of those kinds, applies to that use and ends with it
  * (or at the end of the phase). Two `modifyStat`s with the same `nextBasic` end together on the first such power.
+ *
+ * `"whileInPlay"`: "If no minions were put into play this way, Subterranean Packbeast gets +1 ATK and +1 SCH"
+ * (community pack `ff-mole-man-dh`; #1213) is `modifyStat("atk", 1, self, "whileInPlay")` and the same for `"sch"`:
+ * no clock ends it, and it ends once the target leaves play (defeated, discarded, returned to hand or deck), not
+ * coming back if that card re-enters play (RRG 1.8 "Leaves Play", p. 27). Flipping is not leaving play.
  */
 export const modifyStat = (
   stat: StatName | "hp" | "handSize",
   n: Amount,
   target: TargetRef,
-  until: LastingUntil | { readonly nextBasic: NextBasicPowerUntil["powers"] },
+  until: LastingUntil | "whileInPlay" | { readonly nextBasic: NextBasicPowerUntil["powers"] },
 ): EffectSpec => ({
   kind: "modifyStatUntil",
   stat,
@@ -1436,14 +1459,20 @@ export const modifyStatOf = (
 /**
  * "She gains retaliate 1 until the end of the phase." (Pulsar Shield, `mts` 21009; Cuts Both Ways, `cw` 56050):
  * `gainKeywordUntil({ name: "retaliate", value: 1 }, yourIdentity, "endOfPhase")`. docs/phase7-wave4.md §3.39.
+ * `"whileInPlay"`: until the target leaves play, as for `modifyStat` (#1213).
  */
-export const gainKeywordUntil = (keyword: KeywordInstance, target: TargetRef, until: LastingUntil): EffectSpec => ({
+export const gainKeywordUntil = (
+  keyword: KeywordInstance,
+  target: TargetRef,
+  until: LastingUntil | "whileInPlay",
+): EffectSpec => ({
   kind: "grantKeywordUntil",
   keyword,
   target,
   until,
 });
-export const gainTraitUntil = (t: Trait, target: TargetRef, until: LastingUntil): EffectSpec => ({
+/** "Gains the [trait] trait until …"; `"whileInPlay"` as for `modifyStat` (#1213). */
+export const gainTraitUntil = (t: Trait, target: TargetRef, until: LastingUntil | "whileInPlay"): EffectSpec => ({
   kind: "grantTraitUntil",
   trait: t,
   target,
@@ -2922,17 +2951,23 @@ export const moveBoostCards = (from: TargetRef, to: TargetRef): EffectSpec => ({
  * "Discard 1 boost card from the attacker" (Moon Knight, `elektra` 63039): up to `n` of the facedown boost cards on each
  * card `from` names, discarded unturned, so an activation before its flip step turns up only the rest. Pair it with
  * `attackingEnemy` in an interrupt to the attack or its defense. `choose`: with more facedown cards than `n`, the
- * controller picks which, offered facedown by the order dealt (owner decision 7). `bind`: `<bind>.discarded`.
+ * controller picks which, offered facedown by the order dealt (owner decision 7). `pick: "fewestBoostIcons"`: the `n`
+ * facedown cards with the fewest boost icons go, unturned ("look at each of the villain's facedown boost cards and
+ * discard the card with the fewest boost icons", Stolen Proto Spectrolyzer, `ff-annihilus-dh`; #1216):
+ * `discardFacedownBoostCards(theVillain, 1, { pick: "fewestBoostIcons" })`. A tie is settled by the chooser, the first
+ * player for an encounter card, who sees the tied cards face up (RRG 1.8 "Look, Looked-At", p. 27; "First Player",
+ * p. 19). `bind`: `<bind>.discarded`.
  */
 export const discardFacedownBoostCards = (
   from: TargetRef,
   n: Amount = 1,
-  opts: { readonly bind?: string; readonly choose?: boolean } = {},
+  opts: { readonly bind?: string; readonly choose?: boolean; readonly pick?: "fewestBoostIcons" } = {},
 ): EffectSpec => ({
   kind: "discardFacedownBoostCards",
   from,
   ...(n === 1 ? {} : { count: amount(n) }),
-  ...(opts.choose ? { choose: true as const } : {}),
+  ...(opts.choose && !opts.pick ? { choose: true as const } : {}),
+  ...(opts.pick ? { pick: opts.pick } : {}),
   ...(opts.bind ? { bind: opts.bind } : {}),
 });
 /**

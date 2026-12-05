@@ -1,8 +1,10 @@
 import { css } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import { InspectPipsStyles } from "../shared/inspect-pips.styles.js";
 
 export const McInspectCardStyles = [
   ThemeStyles,
+  InspectPipsStyles,
   css`
     :host {
       display: block;
@@ -144,29 +146,6 @@ export const McInspectCardStyles = [
       line-height: 1.4;
       opacity: 0.65;
       white-space: pre-line;
-    }
-    .pips {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-height: 26px;
-    }
-    .pip {
-      display: grid;
-      place-items: center;
-      width: 18px;
-      height: 18px;
-      background: var(--mc-fill-red);
-      color: var(--mc-text-paper);
-      font-family: var(--mc-font-icons, var(--mc-font-display));
-      font-size: 12px;
-    }
-    .pips-label {
-      font-size: var(--mc-small-10, 10px);
-      font-weight: 800;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      opacity: 0.7;
     }
     .foot {
       display: flex;

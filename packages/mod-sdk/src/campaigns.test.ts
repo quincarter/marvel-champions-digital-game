@@ -10,7 +10,8 @@ import {
   startGameFromLog,
   type CampaignGameResult,
 } from "@mc/engine";
-import { buildPack } from "./build.js";
+import { assemblePack, buildPack, loadPackSource } from "./build.js";
+import { fakeWebp } from "./fixtures/load.js";
 import { PLAYABLE_DEPS } from "@mc/cards";
 import type { PackCampaign } from "./campaigns.js";
 import { SUPPORTED_DSL_FEATURES, campaignDefinitionsOf, dslFeatures } from "./features.js";
@@ -282,6 +283,129 @@ describe("validatePack: campaigns", () => {
     expect(issuesWith((c) => (c.story.blurb = ""))).toMatch(/story.blurb/);
     expect(issuesWith((c) => (c.art = { cover: "art/cover.webp" }))).toMatch(/not a listed file/);
     expect(issuesWith((c) => (c.art = { cover: "../x.webp" }))).toMatch(/art must be/);
+  });
+
+  describe("story.comic (#1227)", () => {
+    const PAGES = ["art/pages/01-a.webp", "art/pages/02-b.webp", "art/pages/03-c.webp"];
+    const SIZE = { width: 1200, height: 1800 };
+    /** The pack with `paths` added as real WebP headers of `SIZE`, listed in its manifest. */
+    const withPages = (paths: readonly string[], size = SIZE): Partial<PackInput> => {
+      const files = new Map(pack.files);
+      for (const path of paths) files.set(path, fakeWebp(size.width, size.height));
+      return {
+        files,
+        manifest: {
+          ...pack.manifest,
+          files: [...pack.manifest.files, ...paths.map((path) => ({ path, bytes: 64, sha256: "0".repeat(64) }))],
+        },
+      };
+    };
+    const comicIssues = (comic: unknown, extra: Partial<PackInput> = withPages(PAGES)): string =>
+      issuesWith((c) => (c.story.comic = comic), extra)
+        .split("\n")
+        .filter((line) => /story\.comic/.test(line))
+        .join("\n");
+    const page = (file: string, extra: object = {}) => ({ file, ...SIZE, ...extra });
+
+    it("accepts pages grouped before an issue, after one and at the end, with credits", () => {
+      expect(
+        comicIssues([
+          { at: { before: 1 }, pages: [page(PAGES[0]!, { credit: "Fantastic Four (Marvel, 1961) #1" })] },
+          { at: { after: 2 }, pages: [page(PAGES[1]!)] },
+          { at: { end: true }, pages: [page(PAGES[2]!)] },
+        ]),
+      ).toBe("");
+    });
+
+    it("rejects an issue number outside the graph, an unknown point and an empty group", () => {
+      const one = [page(PAGES[0]!)];
+      expect(comicIssues([{ at: { before: 0 }, pages: one }])).toMatch(/at\.before must be an issue number/);
+      expect(comicIssues([{ at: { after: 3 }, pages: one }])).toMatch(/at\.after must be an issue number/);
+      expect(comicIssues([{ at: { before: 1.5 }, pages: one }])).toMatch(/at\.before must be/);
+      expect(comicIssues([{ at: { during: 1 }, pages: one }])).toMatch(/at must be/);
+      expect(comicIssues([{ at: { end: false }, pages: one }])).toMatch(/at\.end must be true/);
+      expect(comicIssues([{ at: { end: true }, pages: [] }])).toMatch(/pages must be a non-empty list/);
+      expect(comicIssues([])).toMatch(/story\.comic must be a non-empty list/);
+    });
+
+    it("rejects a page that is not a listed WebP, is listed twice or has a blank credit", () => {
+      const end = (file: object) => [{ at: { end: true }, pages: [file] }];
+      expect(comicIssues(end(page("art/pages/missing.webp")))).toMatch(/is not a listed file/);
+      expect(comicIssues(end(page("../x.webp")))).toMatch(/must be \{ file: a pack file path/);
+      expect(comicIssues(end(page(PAGES[0]!, { credit: " " })))).toMatch(/credit must be text/);
+      expect(
+        comicIssues([
+          { at: { before: 1 }, pages: [page(PAGES[0]!)] },
+          { at: { end: true }, pages: [page(PAGES[0]!)] },
+        ]),
+      ).toMatch(/is listed twice/);
+      expect(comicIssues(end(page("art/pages/notes.png")), withPages(["art/pages/notes.png"]))).toMatch(
+        /must be a \.webp picture/,
+      );
+      expect(
+        comicIssues(end(page(PAGES[0]!)), {
+          ...withPages([PAGES[0]!]),
+          files: new Map([...withPages([PAGES[0]!]).files!, [PAGES[0]!, new Uint8Array(40)]]),
+        }),
+      ).toMatch(/is not a WebP picture/);
+    });
+
+    it("needs the built size, holds it to the file's own bytes and caps the height", () => {
+      expect(comicIssues([{ at: { end: true }, pages: [{ file: PAGES[0] }] }])).toMatch(
+        /width must be a positive whole number/,
+      );
+      expect(comicIssues([{ at: { end: true }, pages: [page(PAGES[0]!, { width: 600 })] }])).toMatch(
+        /says 600x1800 but "art\/pages\/01-a.webp" is 1200x1800/,
+      );
+      const tall = { width: 1000, height: 3300 };
+      expect(comicIssues([{ at: { end: true }, pages: [page(PAGES[0]!, tall)] }], withPages(PAGES, tall))).toMatch(
+        /at most 3200/,
+      );
+    });
+
+    it("is built with each page's size read from its file, and the built pack validates", async () => {
+      const source = await loadPackSource(SAMPLE_DIR);
+      const assets = new Map(source.assets);
+      assets.set(PAGES[0]!, fakeWebp(1200, 1800));
+      assets.set(PAGES[1]!, fakeWebp(900, 1400));
+      const campaigns = (source.campaigns as any[]).map((c) => ({
+        ...c,
+        story: {
+          ...c.story,
+          comic: [
+            {
+              at: { before: 1 },
+              pages: [{ file: PAGES[0] }, { file: PAGES[1], width: 900, height: 1400, credit: "x" }],
+            },
+          ],
+        },
+      }));
+      const built = assemblePack({ ...source, assets, campaigns });
+      const pages = (built.campaigns as any[])[0].story.comic[0].pages;
+      expect(pages).toEqual([
+        { width: 1200, height: 1800, file: PAGES[0] },
+        { file: PAGES[1], width: 900, height: 1400, credit: "x" },
+      ]);
+      expect(built.manifest.requires.dslFeatures).toContain("campaign-story:comic");
+      expect(validatePack(built).filter((issue) => /story\.comic/.test(issue.message))).toEqual([]);
+    });
+
+    it("is a feature of its own that this game version has", () => {
+      const features = dslFeatures({}, [], { campaigns: [{ story: { blurb: "x", comic: [] } }] });
+      expect(features).toEqual(["campaign-story:comic"]);
+      expect(SUPPORTED_DSL_FEATURES).toContain("campaign-story:comic");
+      expect(dslFeatures({}, [], { campaigns: [{ story: { blurb: "x" } }] })).toEqual([]);
+      // A pack that uses it but does not declare it is refused.
+      const raw = validatePack({
+        ...pack,
+        ...withPages(PAGES),
+        campaigns: pack.campaigns!.map((c: any) => ({
+          ...c,
+          story: { ...c.story, comic: [{ at: { end: true }, pages: [page(PAGES[0]!)] }] },
+        })),
+      } as unknown as PackInput).map((issue) => issue.message);
+      expect(raw).toContainEqual(expect.stringMatching(/must list exactly the features/));
+    });
   });
 
   describe("the first version's limits", () => {

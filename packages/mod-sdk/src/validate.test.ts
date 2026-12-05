@@ -78,6 +78,43 @@ describe("validatePack", () => {
     expect(messages(await broken((p) => (p.cards[1].id = p.cards[0].id)))).toMatch(/used by two cards/);
   });
 
+  it("rejects two faces of one card that do not name each other, or that share a set without a/b codes", async () => {
+    const face = (id: string, otherFaceId: string, sets = ["x.tiny-pack.set"]) => ({
+      id,
+      type: "environment",
+      name: "Face",
+      otherFaceId,
+      encounterSetIds: sets,
+    });
+    const withFaces = (...faces: object[]) => broken((p) => p.cards.push(...faces));
+    // The dealt front sorts first: "05b" before "06" would deal the back.
+    const reversed = messages(
+      await withFaces(face("x.tiny-pack.05b", "x.tiny-pack.06"), face("x.tiny-pack.06", "x.tiny-pack.05b")),
+    );
+    expect(reversed).toMatch(/both list an encounter set: give them the codes <code>a \(front\) and <code>b \(back\)/);
+    expect(reversed.match(/both list an encounter set/g)).toHaveLength(1);
+    // A main scheme's other face is never dealt, and a face naming a base-game card is not checked here.
+    const scheme = { ...face("x.tiny-pack.06", "x.tiny-pack.05b"), type: "main_scheme" };
+    expect(messages(await withFaces(face("x.tiny-pack.05b", "x.tiny-pack.06"), scheme))).not.toMatch(
+      /both list an encounter set/,
+    );
+    expect(messages(await withFaces(face("x.tiny-pack.05b", "01001")))).not.toMatch(
+      /both list an encounter set|does not name this card back/,
+    );
+    expect(
+      messages(await withFaces(face("x.tiny-pack.05a", "x.tiny-pack.05b"), face("x.tiny-pack.05b", "x.tiny-pack.05a"))),
+    ).not.toMatch(/both list an encounter set|does not name this card back/);
+    // Only the front lists the set: nothing to order.
+    expect(
+      messages(
+        await withFaces(face("x.tiny-pack.05b", "x.tiny-pack.06"), face("x.tiny-pack.06", "x.tiny-pack.05b", [])),
+      ),
+    ).not.toMatch(/both list an encounter set/);
+    expect(
+      messages(await withFaces(face("x.tiny-pack.05a", "x.tiny-pack.05b"), face("x.tiny-pack.05b", "x.tiny-pack.02"))),
+    ).toMatch(/cards\/x\.tiny-pack\.05a: otherFaceId names "x\.tiny-pack\.05b", whose otherFaceId does not name/);
+  });
+
   it("rejects an ability a card names that nobody defines", async () => {
     const issues = messages(await broken((p) => (p.cards[1].abilities = [{ id: "x.tiny-pack.02.missing" }])));
     expect(issues).toMatch(/defined by neither the pack nor the base game/);
@@ -298,6 +335,8 @@ describe("validatePack", () => {
       },
       { ...good, manifest: { ...good.manifest, pictures: { hero: null, other: { a: 1 } } } },
       { ...good, manifest: { ...good.manifest, pictures: 5, contents: null, requires: null, authors: null } },
+      { ...good, manifest: { ...good.manifest, pictureCredits: { "villain-wins": { a: "" }, other: 3 } } },
+      { ...good, manifest: { ...good.manifest, pictureCredits: 5 } },
     ];
     for (const input of garbage) {
       expect(() => validatePack(input as PackInput)).not.toThrow();
@@ -330,6 +369,23 @@ describe("validatePack: unscripted abilities", () => {
     const issues = validatePack(await broken((p) => (p.manifest.version = "one")));
     expect(splitIssues(issues).unscripted).toEqual([]);
     expect(splitIssues(issues).defects).toHaveLength(1);
+  });
+});
+
+describe("validatePack: pictureCredits", () => {
+  const withCredits = async (pictureCredits: unknown): Promise<string> =>
+    messages(await broken((p) => void ((p.manifest as any).pictureCredits = pictureCredits)));
+
+  it("accepts credit lines by role and card code, and their absence", async () => {
+    expect(await withCredits({ "villain-wins": { "x.tiny-pack.01": "Sub-Mariner #1 (Marvel, 1968)" } })).toBe("");
+    expect(await withCredits(undefined)).toBe("");
+  });
+  it("names the field that is malformed", async () => {
+    expect(await withCredits(5)).toMatch(/pack\.json pictureCredits: must map roles/);
+    expect(await withCredits({ other: 3 })).toMatch(/pack\.json pictureCredits\.other: must map card codes/);
+    expect(await withCredits({ "villain-wins": { a: "" } })).toMatch(
+      /pack\.json pictureCredits\.villain-wins\.a: must be a non-empty credit line/,
+    );
   });
 });
 

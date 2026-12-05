@@ -53,8 +53,14 @@ export interface NextBasicPowerUntil {
   readonly kind: "nextBasicPower";
   readonly powers: readonly ("attack" | "thwart")[];
 }
-/** The durations a lasting stat / trait / keyword grant takes: the clock ones, or the next basic power. */
-export type LastingGrantUntil = LastingUntil | NextBasicPowerUntil;
+/**
+ * The durations a lasting stat / trait / keyword grant takes: the clock ones, the next basic power, or `"whileInPlay"`:
+ * "If no minions were put into play this way, Subterranean Packbeast gets +1 ATK and +1 SCH" (community pack
+ * `ff-mole-man-dh`, issue #1213), a grant on fixed targets that lasts until none of them is in play any more, and does
+ * not come back with a card that re-enters play (`LastingDuration whileInPlay`; RRG 1.8 "Leaves Play", p. 27). It needs
+ * a fixed `target`: with only `affects`, or no target in play, nothing is created.
+ */
+export type LastingGrantUntil = LastingUntil | "whileInPlay" | NextBasicPowerUntil;
 // Type-only, and the only reference spec.ts makes to `abilities.ts` (which imports types back from here):
 // `EffectSpec applyRuleUntil` carries the same `RuleSpec` union a constant ability's own `rules` do, so a
 // restriction is written once whether a card in play or a lasting effect imposes it (docs/phase7-wave2.md §22).
@@ -451,7 +457,8 @@ export interface TargetQuery {
    * Strings): the one card in play, among those matching the rest of this query, that ranks first by its current
    * `stat` (`RankedBy`). A query a constant's modifier can target, where `TargetRef superlative` names cards only for
    * an effect that resolves. Checked after every other field: the pool is `cardsInPlay` filtered by this query without
-   * `rankedBy`, read in the same context. A card without the stat (an alter-ego for ATK) is not ranked.
+   * `rankedBy`, read in the same context. A card without the stat (an alter-ego for ATK) is not ranked. `stat:
+   * "remainingHp"` ranks by remaining hit points, and `per: "engagedPlayer"` gives one card per player (#1223).
    *
    * No feedback: each candidate's stat is read without the constant modifiers of this query's own card (`self`; the
    * guard in `select.ts` `rankedFirst`), so the card's own "+1 SCH" never lifts its minion off "lowest", and the read
@@ -1173,6 +1180,13 @@ export type ValueSpec =
   | { readonly kind: "counters"; readonly of: TargetRef; readonly counterType: string }
   | { readonly kind: "eventAmount" }
   /**
+   * "Place X item counters here", X the [mental] resources "you spend … on an upgrade" (Find Invisible Components,
+   * issue #1230): how many of the resources paid toward the cost of the card a `cardPaidFor` event names were `type`
+   * (`TriggerEvent cardPaidFor.paidAmounts`), a wild only as declared. 0 on any other event, or outside a window. The
+   * listener's pattern names the type (`EventPattern.paidAmountOf`) so the payment is read for it.
+   */
+  | { readonly kind: "eventPaidAmount"; readonly type: TypedResource }
+  /**
    * A number bound earlier in this ability: "X" from "Spend X [energy]", the
    * count of cards discarded as a cost, `paid.<type>` / `paid.total` for the
    * resources spent on the card, `self.counters.<type>` snapshotted by a
@@ -1375,6 +1389,18 @@ export type ValueSpec =
   | { readonly kind: "mainSchemeStageNumber" }
   /** Boost icons printed on a card: "1 more than the number of boost icons on the discarded card" (with `scaled`). */
   | { readonly kind: "boostIcons"; readonly of: TargetRef; readonly printed?: true }
+  /**
+   * How many boost cards the enemies `of` names have for their attack or scheme: "When Namor attacks with 3 or more
+   * boost cards" (Neptune's Trident, `ff-namor-dh`; #1219) is `valueAtLeast` of this and 3. The cards on the enemy now,
+   * facedown (dealt outside its activation, or already given) or faceup (being resolved), plus, in an interrupt to its
+   * `enemyAttack` / `enemyScheme` before step 1 has dealt them, the cards that step will give it: its own (only a villain
+   * or a villainous minion gets one) and each `modifyAttack.extraBoostCards` already added, so a condition read after an
+   * interrupt that adds more counts them (RRG 1.8 "Attack (Enemy Activation)" step 1, p. 8; "Boost, Boost Icon", p. 11).
+   * Nothing is added for an activation that withholds its boost card (`noBoost`), except `appliedBoostCards`. Engine-specific
+   * interpretation: counting the pending cards is no official ruling, and extras a later interrupt adds are not counted
+   * by a condition read before it. Summed over every enemy named.
+   */
+  | { readonly kind: "boostCardCount"; readonly of: TargetRef }
   /**
    * How many of the cards a ref names print a star icon (★) in the boost area, wherever they are: "For each star icon
    * in the boost area discarded this way, place 1 threat on the main scheme" (Slipping Sanity 15023, `scw`).
@@ -1635,10 +1661,25 @@ export interface StatComparison {
   readonly printed?: true;
 }
 
+/**
+ * What a `RankedBy` ranks by: a current stat, or `"remainingHp"`, the card's remaining hit points as every reader sees
+ * them (`consideredRemainingHitPoints`: maximum minus damage, a "considered to have" floor included; RRG 1.8 "Hit
+ * Points", p. 22). "The minion with the most remaining hit points" (New York Villainy B, community pack
+ * `ff-doctor-doom-dh`; #1223). A card with no hit points is not ranked.
+ */
+export type RankedValue = StatName | "remainingHp";
+
 /** `TargetQuery.rankedBy`: the card with the lowest or highest current `stat` among the query's matches in play. */
 export interface RankedBy {
   readonly order: "lowest" | "highest";
-  readonly stat: StatName;
+  readonly stat: RankedValue;
+  /**
+   * `"engagedPlayer"`: rank separately among the matches engaged with each player, so one card per player ranks first.
+   * "The minion with the most remaining hit points engaged with each player gains villainous" (New York Villainy B,
+   * #1223). A match engaged with no player is not ranked. Each player's group has its own tie pick
+   * (`GameState.rankedPicks`, keyed per player), asked of the same chooser as an unsplit ranking.
+   */
+  readonly per?: "engagedPlayer";
 }
 
 /**
@@ -2206,6 +2247,39 @@ export type Predicate =
 
 export type StatusName = "stunned" | "confused" | "tough";
 
+/**
+ * "If you would be defeated this way, you may discard your hand and exhaust your identity instead." (Invisible
+ * Suckerpunch, community pack `ff-super-skrull-dh`; #1221), on a `dealDamage` effect: a replacement effect (RRG 1.8
+ * "Replacement Effect", p. 37; "'Would'", p. 48) for the defeat that effect's own damage causes.
+ *
+ * RRG 1.8 "Damage" p.14 steps 5-6: damage is placed, then "would be defeated" replacements; "Replacement Effect" p.37 /
+ * "Interrupt" p.25: once replaced, no further interrupts to that defeat. Left at 1 hit point: engine reading pending
+ * owner decision (no official source).
+ *
+ * The damage is dealt and placed as any other ("after … takes damage" answers it, `<bind>.made` / `.amount` report
+ * it). If it brings the character to zero remaining hit points, the defeat carries the replacement, and the engine
+ * offers it as one of the defeat's "would be defeated" interrupt candidates, beside every other one (Captain America's
+ * Helmet …), in a shared window of characters defeated together too (`resolve/damage-defeat-replacement.ts`).
+ * Taken, the defeat is replaced: the character's remaining hit points are set to 1, then `effects` resolve as the
+ * damage effect's own (its card, its controller: "your hand" is that player's), and no further interrupt to the defeat
+ * can trigger. One that replaced the defeat first leaves this one untaken. Damage that does not defeat offers nothing.
+ *
+ * `optional`: the printed "may", offered to the defeated character's controller as an optional "would" interrupt, on
+ * the same prompt as the other optional ones. Without it the replacement is a forced one: it resolves before the
+ * optional ones, and the first player orders it among the other forced ones (RRG 1.8 "Simultaneous Resolution", p. 39).
+ *
+ * Damage the effect deals to several characters at once (a simultaneous damage group, ruling June 2, 2026 (2)) carries
+ * it on every instance: each character the damage defeats is offered its own replacement, all in the group's one shared
+ * defeat window. The "may" goes to each defeated character's controller, but `effects` still resolve as the damage
+ * effect's controller, so `you` there is that player for every defeat. A replacement for "each hero" or "each ally"
+ * that acts on the defeated character's player names them through the event target (`ownerOf` `eventTarget`), not
+ * `you`.
+ */
+export interface DamageDefeatReplacement {
+  readonly effects: readonly EffectSpec[];
+  readonly optional?: true;
+}
+
 /** An area `EffectSpec buildScenarioDeck` gathers a scenario deck's cards from: the encounter deck(s) or the set-aside area. */
 export type ScenarioDeckSource = "encounterDeck" | "setAside";
 
@@ -2313,6 +2387,12 @@ export type EffectSpec =
        * When it names a player the damage is dealt as it is without `by`: its player stays the card's controller.
        */
       readonly by?: PlayerRef;
+      /**
+       * "Deal 3 damage to your identity. If you would be defeated this way, you may discard your hand and exhaust your
+       * identity instead." (Invisible Suckerpunch, community pack `ff-super-skrull-dh`; #1221): a replacement for the
+       * defeat this damage would cause (`DamageDefeatReplacement`).
+       */
+      readonly ifWouldDefeat?: DamageDefeatReplacement;
     }
   /** "Heal N damage"; with `bind`, "if no damage was healed this way" reads `<bind>.amount`. */
   | { readonly kind: "heal"; readonly target: TargetRef; readonly amount: ValueSpec; readonly bind?: string }
@@ -3112,6 +3192,12 @@ export type EffectSpec =
    * from it instead".
    */
   | { readonly kind: "replaceTriggeringEvent"; readonly with: readonly EffectSpec[] }
+  /**
+   * Engine-owned, never written by a card: the one effect of the engine's own "would be defeated" interrupt that offers
+   * a damage's defeat replacement (`DamageDefeatReplacement`, #1221; `resolve/damage-defeat-replacement.ts`). It replaces
+   * the defeat it answers, leaves the character at 1 hit point and resolves the replacement's effects.
+   */
+  | { readonly kind: "resolveDefeatReplacement" }
   /** Interrupt to an encounter card being revealed: cancel only its "When Revealed" effects (incite and surge included). */
   | { readonly kind: "cancelWhenRevealed" }
   /** Interrupt to an encounter card being revealed: "cancel the effects of that card and discard it" (Black Widow). */
@@ -5478,6 +5564,16 @@ export type EffectSpec =
       readonly count?: ValueSpec;
       readonly choose?: true;
       readonly cards?: TargetRef;
+      /**
+       * `fewestBoostIcons`: "look at each of the villain's facedown boost cards and discard the card with the fewest
+       * boost icons" (Stolen Proto Spectrolyzer, `ff-annihilus-dh`; #1216). The `count` facedown cards with the fewest
+       * boost icons (`boostIconsFor`, modifiers included; a star icon is not one, RRG 1.8 "Boost, Boost Icon", p. 11)
+       * are discarded unturned. No log line names a card's face or icons. Where the cut falls inside a tie, the player
+       * looking at the cards chooses among the tied ones, shown face up in the prompt only (RRG 1.8 "Look, Looked-At",
+       * p. 27): the first player for an encounter card, which names no player (RRG 1.8 "First Player", p. 19). Replaces
+       * `choose`.
+       */
+      readonly pick?: "fewestBoostIcons";
       readonly bind?: string;
     }
   /**
@@ -6247,6 +6343,22 @@ export type EffectSpec =
       readonly attackerInstanceId: InstanceId;
       readonly targetInstanceId: InstanceId;
       readonly cost: AbilityCost;
+    }
+  /**
+   * **Engine-internal; no DSL builder.** Paying an "each hero discards 2 cards from hand →" cost
+   * (`AbilityCost.eachPlayer.discardFromHand`, `each-player-cost.ts`, #1218 review) named without picks while some
+   * player has a real choice, pushed by `payCost` above the frame `paidFor` it pays for: each of `players` with more
+   * candidates than `count` is asked for their own (a `chooseCostCards` choice that player makes), then every pick is
+   * discarded together as a cost and bound to `cost.eachPlayer.discard` on `paidFor`.
+   */
+  | {
+      readonly kind: "payEachPlayerDiscard";
+      readonly count: number;
+      readonly players: readonly PlayerId[];
+      /** Cards named up front (the command's player's own picks, a forced hand's): their players are not asked. */
+      readonly named: readonly InstanceId[];
+      readonly abilityId: AbilityId;
+      readonly paidFor: FrameId | null;
     }
   /**
    * **Engine-internal; no DSL builder.** Paying a "discard up to N cards from the top of your deck →" cost

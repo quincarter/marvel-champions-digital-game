@@ -54,6 +54,19 @@ describe("mc-finale-page", () => {
     expect(seen).toEqual([{ type: "page" }]);
   });
 
+  it("prints the finale page's credit on a lettered and on a cropped spread, and none when it has none", async () => {
+    const crop = { file: "06", width: 100, height: 200, rect: { x: 0, y: 0, w: 100, h: 200 }, beats: [] };
+    const credit = "Fantastic Four (Marvel, 1961) #100 · Stan Lee";
+    const lettered = { kind: "lettered", src: "p.jpg", crop, hint: "Tap", label: "Page" } as const;
+    const cropped = { kind: "crop", src: "p.jpg", crop, bubble: null } as const;
+    for (const spread of [lettered, cropped]) {
+      const shown = await mount("mc-finale-page", { model: { ...model, grid: null, spread: { ...spread, credit } } });
+      expect(wordsOf(shown)).toContain(credit);
+      const bare = await mount("mc-finale-page", { model: { ...model, grid: null, spread } });
+      expect(findAll(bare, ".credit")).toHaveLength(0);
+    }
+  });
+
   it("shows a failure with Try again and Back to the saga in place of everything", async () => {
     const el = await mount("mc-finale-page", {
       model: {

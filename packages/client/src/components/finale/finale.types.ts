@@ -41,6 +41,8 @@ export type FinaleSpreadModel =
       readonly src: string;
       readonly crop: RunPageCrop;
       readonly bubble: FinalePanelModel | null;
+      /** The page's credit line (`ComicPage.credit`), printed over its corner; absent for a page with none. */
+      readonly credit?: string;
     }
   | {
       readonly kind: "lettered";
@@ -49,6 +51,8 @@ export type FinaleSpreadModel =
       /** "TAP THE PAGE TO READ IT ▸" */
       readonly hint: string;
       readonly label: string;
+      /** The page's credit line (`ComicPage.credit`), printed under the hint; absent for a page with none. */
+      readonly credit?: string;
     };
 
 export interface FinaleCopyModel {

@@ -5,8 +5,10 @@ import {
   RESOURCE_LETTER,
   iconFontReady,
   resetIconFontReady,
+  resourceFill,
   resourceGlyph,
   resourceGlyphSpec,
+  resourceInk,
 } from "./resource-glyphs.js";
 
 describe("resource glyphs (#1135)", () => {
@@ -50,5 +52,31 @@ describe("iconFontReady (#1135)", () => {
     expect(iconFontReady()).toBe(false);
     expect(resourceGlyph("mental")).toBe("M");
     expect(check).toHaveBeenCalledTimes(2);
+  });
+});
+
+const types = ["physical", "mental", "energy", "wild"] as const;
+
+describe("resource colors (printed on the cards: mental blue, physical red, energy yellow, wild green)", () => {
+  const rgb = (hex: number): [number, number, number] => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+
+  it("pins each type to its printed hue", () => {
+    const [mr, mg, mb] = rgb(resourceFill("mental"));
+    expect(mb).toBeGreaterThan(mr);
+    expect(mb).toBeGreaterThan(mg);
+    const [pr, pg, pb] = rgb(resourceFill("physical"));
+    expect(pr).toBeGreaterThan(pg * 2);
+    expect(pr).toBeGreaterThan(pb * 2);
+    const [er, eg, eb] = rgb(resourceFill("energy"));
+    expect(er).toBeGreaterThan(eb * 2);
+    expect(eg).toBeGreaterThan(eb * 2);
+    const [wr, wg, wb] = rgb(resourceFill("wild"));
+    expect(wg).toBeGreaterThan(wr);
+    expect(wg).toBeGreaterThan(wb);
+  });
+
+  it("gives every type its own ground, and ink on the yellow only", () => {
+    expect(new Set(types.map((t) => resourceFill(t))).size).toBe(4);
+    expect(types.map((t) => resourceInk(t) === 0x14110f)).toEqual([false, false, true, false]);
   });
 });

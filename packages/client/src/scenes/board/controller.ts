@@ -1595,6 +1595,8 @@ export class BoardController {
    * cards that `legalActions`'s own default is the only legal answer — so
    * the caller falls through to its usual targeting/payment/dispatch path.
    */
+  // A cost with its own `discardFromHand` beside `eachPlayer.discardFromHand` is asked here (the payer's own discard);
+  // the engine then asks each paying player for theirs as a PendingChoice.
   #tryOpenDiscardChoice(entry: LegalAction): boolean {
     const { game, perspectiveId } = appSession().store.state;
     if (!game || perspectiveId === null) return false;

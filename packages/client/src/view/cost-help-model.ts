@@ -11,6 +11,7 @@
  * the command itself, and `costHelpFor` gives a helper the reason they cannot.
  */
 import {
+  EACH_PLAYER_DISCARD_SLOT,
   controllerOf,
   costHelpFor,
   type Command,
@@ -147,7 +148,10 @@ export function consentHelpersOf(
   };
   for (const helper of fromPayment) add(helper.playerId, helper.instanceIds);
   const choices = command.type === "useAbility" || command.type === "playCard" ? command.costChoices : undefined;
-  for (const ids of Object.values(choices ?? {})) {
+  for (const [slot, ids] of Object.entries(choices ?? {})) {
+    // "Each hero discards 2 cards from hand →" (#1218): the card's text imposes it on every paying player and each
+    // seat picked its own cards on the sheet, so those picks are not help another player lends.
+    if (slot === EACH_PLAYER_DISCARD_SLOT) continue;
     for (const id of ids) {
       // A card in another player's hand is a discard from their hand. A card in their play area counts only for an
       // ability's cost: a play's `host` pick is where a card goes, not something it takes from that player.

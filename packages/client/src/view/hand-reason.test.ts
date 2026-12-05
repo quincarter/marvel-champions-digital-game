@@ -16,6 +16,7 @@ const MAPPED: readonly (readonly [string, string])[] = [
   // `enterPlayBarMessage` (packages/engine/src/rules.ts): a rule on a card, then a campaign's own words.
   ["Teddy Altman: Winged Shape cannot enter play", "can't enter play"],
   ["Professor X cannot enter play during this game", "can't enter play"],
+  ["Giganto cannot enter play unless it is revealed", "can't enter play"],
 ];
 
 describe("noTargetTag", () => {

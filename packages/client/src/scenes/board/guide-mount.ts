@@ -65,6 +65,7 @@ import { McGuideSpotlight } from "../../ui/guide-spotlight.js";
 import { McGuideTag } from "../../ui/guide-tag.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitWrapped, hatchRect } from "../../ui/widgets.js";
+import { resourceFill } from "../../view/resource-glyphs.js";
 import { GUIDE_PANEL_COLLAPSED_WIDTH, guideRailWidthFor } from "../../view/guide-panel-model.js";
 import {
   anchorOffScreenX,
@@ -130,17 +131,16 @@ function villainPhaseExtraRowsOf(
 const PAYMENT_STEP_IDS: ReadonlySet<string> = new Set(["play-aunt-may", "play-black-cat", "play-interrogation-room"]);
 
 /** Lesson 2's own rail extra rows (owner's tutorial reorder, `docs/guided-mode.md` §4): the T02 tile's resource
- * legend, one row per resource type. Every row shares the same swatch — types are told apart by the letter
- * already in each row's label (`scenes/inspect.ts#resourcePipGlyph`'s own "never color-only" rule), not by a
- * distinct swatch color per type, so this stays consistent with how a resource pip reads everywhere else in the
- * client. Only the payment steps show it (`PAYMENT_STEP_IDS`); the callout surfaces (phone, tablet
- * portrait) get the step's own one-line `tip` instead — `McGuideCallout` has no `extra` rows at all. */
+ * legend, one row per resource type. Each swatch is the type's printed card color (`view/resource-glyphs.ts#resourceFill`),
+ * and the letter in each row's label still names the type (never color alone). Only the payment steps show it
+ * (`PAYMENT_STEP_IDS`); the callout surfaces (phone, tablet portrait) get the step's own one-line `tip` instead —
+ * `McGuideCallout` has no `extra` rows at all. */
 const RESOURCE_LEGEND_ROWS: readonly GuidePanelExtraRow[] = [
   // One line each: a status row has no room for a second line, and the step's own tip already says any type pays.
-  { label: "E — Energy", swatch: signal.cost.hex },
-  { label: "M — Mental", swatch: signal.cost.hex },
-  { label: "P — Physical", swatch: signal.cost.hex },
-  { label: "W — Wild: counts as any type", swatch: signal.cost.hex },
+  { label: "E — Energy", swatch: resourceFill("energy") },
+  { label: "M — Mental", swatch: resourceFill("mental") },
+  { label: "P — Physical", swatch: resourceFill("physical") },
+  { label: "W — Wild: counts as any type", swatch: resourceFill("wild") },
 ];
 
 function resourceLegendExtraRowsOf(

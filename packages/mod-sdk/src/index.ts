@@ -34,6 +34,8 @@ export {
   scenarioWithPacks,
 } from "./game.js";
 export type { PackGameContent } from "./game.js";
+export { requiredPackContentOf, requiredPackValidateOptions } from "./required-packs.js";
+export type { RequiredPackContent } from "./required-packs.js";
 export { packObligation } from "./obligation.js";
 export { builtinGameDeps, validateBuiltinPack } from "./builtin.js";
 export type { BuiltinValidateOptions } from "./builtin.js";
