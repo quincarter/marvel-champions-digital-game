@@ -486,30 +486,15 @@ describe("engine-only DSL primitives", () => {
         effects: [dealDamage(3, { kind: "self" }, { ifWouldDefeat: { instead: [thwartAScheme(1)] } })],
       }),
     ).toContain("a thwart effect belongs to a (thwart)-labeled ability");
-    // Only damage to one character carries it: a target that can name several is refused.
+    // Damage to several characters carries it too, each defeat it causes offered its own replacement (engine
+    // `damage-defeat-replacement.test.ts`), so a target that can name several is accepted.
     const several = (target: Parameters<typeof dealDamage>[1]) =>
       validateDefinition({
         trigger: { kind: "whenRevealed" },
         effects: [dealDamage(3, target, { ifWouldDefeat: { instead: [draw(1)] } })],
       });
-    const refused = "dealDamage ifWouldDefeat: needs a single-character target";
-    expect(several(each(query("character")))).toContain(refused);
-    expect(several({ kind: "identityOf", player: { kind: "each" } })).toContain(refused);
-    expect(several({ kind: "identityOf", player: { kind: "others", of: { kind: "controller" } } })).toContain(refused);
-    expect(
-      several({
-        kind: "identityOf",
-        player: { kind: "orElse", first: { kind: "eventPlayer" }, otherwise: { kind: "each" } },
-      }),
-    ).toContain(refused);
-    expect(
-      several({
-        kind: "identityOf",
-        player: { kind: "orElse", first: { kind: "eventPlayer" }, otherwise: { kind: "firstPlayer" } },
-      }),
-    ).not.toContain(refused);
-    expect(several({ kind: "identityOf", player: { kind: "controller" } })).not.toContain(refused);
-    expect(several({ kind: "slot", slot: "chosen" })).not.toContain(refused);
+    expect(several(each(query("character")))).toEqual([]);
+    expect(several({ kind: "identityOf", player: { kind: "each" } })).toEqual([]);
   });
 
   it("encounterDeckCount and useAtkInsteadOfThw (#1199, #1200)", () => {

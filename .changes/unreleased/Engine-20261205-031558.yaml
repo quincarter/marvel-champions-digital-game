@@ -1,0 +1,3 @@
+kind: Engine
+body: One damage effect that would defeat several characters offers its "if it would be defeated, ... instead" replacement for each of them in their shared defeat window, and card scripts may give such a replacement to damage aimed at several characters (#1221).
+time: 2026-12-05T03:15:58.3062318-05:00

@@ -149,8 +149,10 @@ export const dealDamage = (
      * "If you would be defeated this way, you may discard your hand and exhaust your identity instead." (Invisible
      * Suckerpunch, community pack `ff-super-skrull-dh`; #1221): `{ instead: [...], optional: true }`. The damage is
      * placed; when it would defeat its target, the defeat is replaced: the target is left at 1 hit point and `instead`
-     * resolves. `optional` is the printed "may" (the defeated character's controller chooses). For damage to one
-     * character only (`EffectSpec dealDamage.ifWouldDefeat`, `DamageDefeatReplacement`).
+     * resolves. `optional` is the printed "may" (the defeated character's controller chooses). Damage to several
+     * characters offers it for each one the damage defeats (`EffectSpec dealDamage.ifWouldDefeat`,
+     * `DamageDefeatReplacement`). `instead` resolves as this effect's controller, so with several targets name the
+     * defeated character's player through the event target (`ownerOf(eventTarget)`), not `you`.
      */
     readonly ifWouldDefeat?: { readonly instead: readonly EffectArg[]; readonly optional?: boolean };
   } = {},

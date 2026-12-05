@@ -20,8 +20,6 @@ import {
   type DamageCostPick,
   type EffectSpec,
   type EventPattern,
-  type PlayerRef,
-  type TargetRef,
   type ValueSpec,
 } from "@mc/engine";
 
@@ -108,52 +106,7 @@ export function validateDefinition(definition: AbilityDefinition): readonly stri
   checkSharedCostRules(definition, problems);
   checkScaled(definition, "definition", problems);
   checkBindings(definition, problems);
-  checkDefeatReplacements(definition, problems);
   return problems;
-}
-
-/**
- * `EffectSpec dealDamage.ifWouldDefeat` (#1221: "if you would be defeated this way, … instead") is carried by damage to
- * one character: damage dealt to several at once resolves as a simultaneous damage group, which never carries it. So a
- * target that can name several characters is refused, rather than the replacement silently never being offered.
- */
-function checkDefeatReplacements(definition: AbilityDefinition, problems: string[]): void {
-  for (const effect of allEffects(definition.effects)) {
-    if (effect.kind === "dealDamage" && effect.ifWouldDefeat && canNameSeveral(effect.target))
-      problems.push("dealDamage ifWouldDefeat: needs a single-character target");
-  }
-}
-
-/** Whether a target ref can resolve to more than one card ("each enemy", "each player's identity", …). */
-function canNameSeveral(target: TargetRef): boolean {
-  switch (target.kind) {
-    case "each":
-    case "attachmentsOf":
-    case "grantedTo":
-    case "tuckedUnder":
-    case "find":
-    case "superlative":
-      return true;
-    case "identityOf":
-      return playersCanBeSeveral(target.player);
-    default:
-      return false;
-  }
-}
-
-/** Whether a player ref can name more than one player ("each player", "each other player", a team, …). */
-function playersCanBeSeveral(player: PlayerRef): boolean {
-  switch (player.kind) {
-    case "each":
-    case "where":
-    case "others":
-    case "team":
-      return true;
-    case "orElse":
-      return playersCanBeSeveral(player.first) || playersCanBeSeveral(player.otherwise);
-    default:
-      return false;
-  }
 }
 
 /**

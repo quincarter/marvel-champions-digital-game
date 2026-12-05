@@ -2268,8 +2268,12 @@ export type StatusName = "stunned" | "confused" | "tough";
  * the same prompt as the other optional ones. Without it the replacement is a forced one: it resolves before the
  * optional ones, and the first player orders it among the other forced ones (RRG 1.8 "Simultaneous Resolution", p. 39).
  *
- * For damage dealt to one character: the DSL's validator refuses a target that can name several. Damage the effect
- * deals to several characters at once (a simultaneous damage group, ruling June 2, 2026 (2)) never carries it.
+ * Damage the effect deals to several characters at once (a simultaneous damage group, ruling June 2, 2026 (2)) carries
+ * it on every instance: each character the damage defeats is offered its own replacement, all in the group's one shared
+ * defeat window. The "may" goes to each defeated character's controller, but `effects` still resolve as the damage
+ * effect's controller, so `you` there is that player for every defeat. A replacement for "each hero" or "each ally"
+ * that acts on the defeated character's player names them through the event target (`ownerOf` `eventTarget`), not
+ * `you`.
  */
 export interface DamageDefeatReplacement {
   readonly effects: readonly EffectSpec[];

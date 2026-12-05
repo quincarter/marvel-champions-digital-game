@@ -30,7 +30,7 @@ import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
 import { stubAlly, stubSupport, stubTreachery, stubVillain } from "./testing/fixtures.js";
 import { defaultPick } from "./testing/scenario.js";
-import { copiesOf, gameAtFirstTurn, onTopOfEncounterDeck, P1, playerCardIntoPlay } from "./testing/wave3.js";
+import { copiesOf, gameAtFirstTurn, onTopOfEncounterDeck, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
 
 const def = (definition: AbilityDefinition) => definition;
 const you = { kind: "controller" } as const;
@@ -145,6 +145,16 @@ const DRAW_ON_DEFEAT = drawOnDefeat("draw-on-defeat", YOUR_IDENTITY);
 const DRAW_ON_DEFEAT_2 = drawOnDefeat("draw-on-defeat-2", YOUR_IDENTITY);
 /** "Forced Interrupt: When an ally would be defeated, draw 1 card." */
 const ALLY_DRAW = drawOnDefeat("ally-draw", AN_ALLY);
+/** "Forced Interrupt: When Pal would be defeated, heal 5 damage from it." Not a replacement. */
+const PAL_HEAL = supportWith("pal-heal", {
+  trigger: {
+    kind: "interrupt",
+    forced: true,
+    would: true,
+    on: { on: "characterDefeated", targetIs: { categories: ["ally"], name: "pal" } },
+  },
+  effects: [{ kind: "heal", target: { kind: "eventTarget" }, amount: { kind: "const", value: 5 } }],
+});
 /** The Helmet's shape for allies: "When an ally would be defeated, set its hit points to 1 instead." */
 const ALLY_SAVE = supportWith("ally-save", {
   trigger: { kind: "interrupt", forced: false, would: true, on: { on: "characterDefeated", targetIs: AN_ALLY } },
@@ -169,6 +179,7 @@ const SUPPORTS = [
   DRAW_ON_DEFEAT_2,
   ALLY_DRAW,
   ALLY_SAVE,
+  PAL_HEAL,
 ];
 
 /** An ally with 3 hit points, and a treachery that deals 3 damage to an ally you choose, with the "may". */
@@ -191,6 +202,58 @@ const ALLY_HIT_REVEAL = stubAbility(
   }),
 );
 const ALLY_HIT = stubTreachery({ id: "ally-hit", boostIcons: 0, abilities: [ALLY_HIT_REVEAL.ref] });
+/** "Deal 3 damage to each ally you control. If an ally would be defeated this way, [you may] draw 1 card instead." */
+const eachAllyHit = (id: string, optional: boolean) => {
+  const reveal = stubAbility(
+    `${id}.reveal`,
+    def({
+      trigger: { kind: "whenRevealed" },
+      effects: [
+        {
+          kind: "dealDamage",
+          target: { kind: "each", query: { categories: ["ally"], controlledBy: you } },
+          amount: { kind: "const", value: 3 },
+          ifWouldDefeat: {
+            effects: [{ kind: "draw", player: you, amount: { kind: "const", value: 1 } }],
+            ...(optional ? { optional: true as const } : {}),
+          },
+        },
+      ],
+    }),
+  );
+  return { reveal, card: stubTreachery({ id, boostIcons: 0, abilities: [reveal.ref] }) };
+};
+const EACH_ALLY_MAY = eachAllyHit("each-ally-may", true);
+const EACH_ALLY_ALWAYS = eachAllyHit("each-ally-always", false);
+/** The defeated character's player, read off the defeat the replacement answers. */
+const itsPlayer = { kind: "ownerOf", target: { kind: "eventTarget" } } as const;
+/**
+ * "Deal 3 damage to each hero. If a hero would be defeated this way, that hero's player may discard their hand
+ * instead": the replacement names the defeated hero's player through the event target. Written with `you` it would
+ * read the treachery's controller (`DamageDefeatReplacement`), which the `you` variant pins.
+ */
+const eachHeroHit = (id: string, player: typeof itsPlayer | typeof you) => {
+  const reveal = stubAbility(
+    `${id}.reveal`,
+    def({
+      trigger: { kind: "whenRevealed" },
+      effects: [
+        {
+          kind: "dealDamage",
+          target: { kind: "identityOf", player: { kind: "each" } },
+          amount: { kind: "const", value: 3 },
+          ifWouldDefeat: {
+            effects: [{ kind: "discardFromHand", player, amount: { kind: "handCount", player } }],
+            optional: true,
+          },
+        },
+      ],
+    }),
+  );
+  return { reveal, card: stubTreachery({ id, boostIcons: 0, abilities: [reveal.ref] }) };
+};
+const EACH_HERO = eachHeroHit("each-hero", itsPlayer);
+const EACH_HERO_YOU = eachHeroHit("each-hero-you", you);
 
 const BLANK = stubTreachery({ id: "blank", boostIcons: 0 });
 const QUIET = stubVillain({ id: "quiet", stages: [{ hp: flat(30), atk: 0, sch: 0, dashedStats: ["atk", "sch"] }] });
@@ -200,9 +263,27 @@ const deps: EngineDeps = depsOf(
   ALWAYS_REVEAL,
   PLAIN_REVEAL,
   ALLY_HIT_REVEAL,
+  EACH_ALLY_MAY.reveal,
+  EACH_ALLY_ALWAYS.reveal,
+  EACH_HERO.reveal,
+  EACH_HERO_YOU.reveal,
   ...SUPPORTS.map((s) => s.ability),
 );
-const CARDS = [SUCKER, ALWAYS, PLAIN, ALLY_HIT, PAL, BUDDY, BLANK, QUIET, ...SUPPORTS.map((s) => s.card)];
+const CARDS = [
+  SUCKER,
+  ALWAYS,
+  PLAIN,
+  ALLY_HIT,
+  EACH_ALLY_MAY.card,
+  EACH_ALLY_ALWAYS.card,
+  EACH_HERO.card,
+  EACH_HERO_YOU.card,
+  PAL,
+  BUDDY,
+  BLANK,
+  QUIET,
+  ...SUPPORTS.map((s) => s.card),
+];
 
 /** Short names for the abilities a window offers, for the answers and the record of what was asked. */
 const NAMES = new Map<string, string>([
@@ -215,6 +296,7 @@ const NAMES = new Map<string, string>([
   [DRAW_ON_DEFEAT_2.ability.ref.id, "draw2"],
   [ALLY_DRAW.ability.ref.id, "ally-draw"],
   [ALLY_SAVE.ability.ref.id, "ally-save"],
+  [PAL_HEAL.ability.ref.id, "pal-heal"],
 ]);
 const nameOf = (option: ChoiceOption): string =>
   option.ref.kind === "ability" ? (NAMES.get(option.ref.abilityId) ?? option.ref.abilityId) : option.label;
@@ -230,6 +312,8 @@ interface Setup {
   readonly supports?: readonly { readonly card: Card }[];
   /** Allies put in play with damage equal to their hit points, after `supports`. */
   readonly atZero?: readonly (typeof PAL)[];
+  /** A second seat, its hero with this much damage on it (10 hit points). */
+  readonly p2Damage?: number;
 }
 
 function start(setup: Setup): { state: GameState; hero: InstanceId; supports: readonly InstanceId[] } {
@@ -239,6 +323,7 @@ function start(setup: Setup): { state: GameState; hero: InstanceId; supports: re
     villain: QUIET,
     deck: [...(setup.supports ?? []).map((s) => s.card.id), ...(setup.atZero ?? []).map((card) => card.id)],
     encounter: [...copiesOf(BLANK.id, 20), setup.revealed.id],
+    ...(setup.p2Damage !== undefined ? { players: 2 } : {}),
   });
   const hero = mustPlayer(base, P1).identity.instanceId;
   const identity = mustInstance(base, hero);
@@ -250,6 +335,13 @@ function start(setup: Setup): { state: GameState; hero: InstanceId; supports: re
       [hero]: { ...identity, damage: setup.damage, statuses: { ...identity.statuses, tough: setup.tough ? 1 : 0 } },
     },
   };
+  if (setup.p2Damage !== undefined) {
+    const p2Hero = mustPlayer(state, P2).identity.instanceId;
+    state = {
+      ...state,
+      instances: { ...state.instances, [p2Hero]: { ...mustInstance(state, p2Hero), damage: setup.p2Damage } },
+    };
+  }
   const supports: InstanceId[] = [];
   for (const support of setup.supports ?? []) {
     const put = playerCardIntoPlay(state, support.card.id);
@@ -275,19 +367,26 @@ function start(setup: Setup): { state: GameState; hero: InstanceId; supports: re
 interface Answers {
   readonly take?: readonly string[];
   readonly order?: readonly string[];
+  /** At most this many optional picks over the whole run (`take` otherwise takes every match on every prompt). */
+  readonly takeAtMost?: number;
 }
 
-function picker(answers: Answers, asked: string[]) {
+function picker(answers: Answers, asked: string[], askedOf: string[]) {
+  let taken = 0;
   return (state: GameState): readonly string[] => {
     const choice = state.pendingChoice;
     if (!choice) return [];
     const kind = choice.prompt.kind;
     if (kind !== "chooseTriggers" && kind !== "orderTriggers") return defaultPick(state);
     asked.push(`${kind === "chooseTriggers" ? "choose" : "order"}:${choice.options.map(nameOf).join(",")}`);
+    askedOf.push(choice.playerId);
     if (kind === "chooseTriggers") {
       const take = answers.take ?? [];
       // In the order named: the window resolves picks in the order given.
-      return take.flatMap((name) => choice.options.filter((o) => nameOf(o) === name).map((o) => o.optionId));
+      const picks = take.flatMap((name) => choice.options.filter((o) => nameOf(o) === name).map((o) => o.optionId));
+      const room = answers.takeAtMost === undefined ? picks.length : Math.max(0, answers.takeAtMost - taken);
+      taken += Math.min(room, picks.length);
+      return picks.slice(0, room);
     }
     const order = answers.order ?? [];
     const rank = (o: ChoiceOption) => (order.includes(nameOf(o)) ? order.indexOf(nameOf(o)) : order.length);
@@ -299,7 +398,12 @@ function picker(answers: Answers, asked: string[]) {
 function villainPhase(setup: Setup, answers: Answers = {}) {
   const s = start(setup);
   const asked: string[] = [];
-  const driven = driveSession(startSession(s.state), deps, [{ type: "endTurn", playerId: P1 }], picker(answers, asked));
+  const askedOf: string[] = [];
+  const ends = [P1, ...(setup.p2Damage !== undefined ? [P2] : [])].map((playerId) => ({
+    type: "endTurn" as const,
+    playerId,
+  }));
+  const driven = driveSession(startSession(s.state), deps, ends, picker(answers, asked, askedOf));
   const session: GameSession = driven.session;
   const state = session.state;
   const events = driven.events as readonly GameEvent[];
@@ -307,6 +411,8 @@ function villainPhase(setup: Setup, answers: Answers = {}) {
     session,
     state,
     asked,
+    /** Who each window prompt in `asked` went to. */
+    askedOf,
     events,
     /** The short names of the window abilities that resolved, in order. */
     resolved: events.flatMap((e) =>
@@ -532,6 +638,77 @@ describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
     expect(saved.hand).toBeGreaterThan(0);
   });
 
+  it("one damage effect defeating two allies: each defeat has its own offer in the one shared window (optional)", () => {
+    const setup = { revealed: EACH_ALLY_MAY.card, damage: 0, supports: [{ card: PAL }, { card: BUDDY }] };
+    const allies = start(setup).supports;
+    const declined = villainPhase(setup, DECLINE);
+    // Both defeats answered on one prompt; declined, both allies are defeated.
+    expect(declined.asked).toEqual(["choose:ours,ours"]);
+    expect(declined.resolved).toEqual([]);
+    expect(declined.supportsInPlay).toEqual([]);
+    const both = villainPhase(setup, REPLACE);
+    expect(both.asked).toEqual(["choose:ours,ours"]);
+    expect(both.resolved).toEqual(["ours", "ours"]);
+    expect(both.supportsInPlay).toEqual(allies);
+    // Each left at 1 hit point, and each replacement drew a card.
+    expect(allies.map((id) => mustInstance(both.state, id).damage)).toEqual([PAL.hp - 1, BUDDY.hp - 1]);
+    expect(both.hand).toBe(declined.hand + 2);
+  });
+
+  it("one damage effect defeating two allies, forced: both defeats are replaced without asking", () => {
+    const setup = { revealed: EACH_ALLY_ALWAYS.card, damage: 0, supports: [{ card: PAL }, { card: BUDDY }] };
+    const allies = start(setup).supports;
+    const run = villainPhase(setup, DECLINE);
+    expect(run.asked.filter((a) => a.startsWith("choose:"))).toEqual([]);
+    expect(run.resolved).toEqual(["ours", "ours"]);
+    expect(run.supportsInPlay).toEqual(allies);
+    expect(allies.map((id) => mustInstance(run.state, id).damage)).toEqual([PAL.hp - 1, BUDDY.hp - 1]);
+    const control = villainPhase({ ...setup, revealed: EACH_ALLY_MAY.card }, DECLINE);
+    expect(run.hand).toBe(control.hand + 2);
+  });
+
+  it("one damage effect defeating two allies: one offer taken, the other declined", () => {
+    const setup = { revealed: EACH_ALLY_MAY.card, damage: 0, supports: [{ card: PAL }, { card: BUDDY }] };
+    const declined = villainPhase(setup, DECLINE);
+    const one = villainPhase(setup, { take: ["ours"], takeAtMost: 1 });
+    expect(one.asked[0]).toBe("choose:ours,ours");
+    expect(one.resolved).toEqual(["ours"]);
+    // The declined ally is defeated; the other stays at 1 hit point; one card drawn.
+    expect(one.supportsInPlay).toHaveLength(1);
+    const kept = mustInstance(one.state, one.supportsInPlay[0]!);
+    const hp = kept.cardId === PAL.id ? PAL.hp : BUDDY.hp;
+    expect(kept.damage).toBe(hp - 1);
+    expect(one.hand).toBe(declined.hand + 1);
+  });
+
+  it("one damage effect defeating two allies: an earlier interrupt heals one, and only that one's offer lapses", () => {
+    const setup = { revealed: EACH_ALLY_MAY.card, damage: 0, supports: [{ card: PAL }, { card: BUDDY }, PAL_HEAL] };
+    const [pal, buddy] = start(setup).supports;
+    const run = villainPhase(setup, REPLACE);
+    expect(run.resolved).toEqual(["pal-heal", "ours"]);
+    expect(run.asked.filter((a) => a.startsWith("choose:"))).toEqual(["choose:ours"]);
+    expect(mustInstance(run.state, pal!).damage).toBe(0);
+    expect(mustInstance(run.state, buddy!).damage).toBe(BUDDY.hp - 1);
+    expect(run.supportsInPlay).toHaveLength(3);
+  });
+
+  it("'each hero', two seats: the defeated hero's player is offered it, and their hand is the one discarded", () => {
+    const run = villainPhase({ revealed: EACH_HERO.card, damage: 0, p2Damage: 8 }, REPLACE);
+    expect(run.asked).toEqual(["choose:ours"]);
+    expect(run.askedOf).toEqual([P2]);
+    const p2 = mustPlayer(run.state, P2);
+    expect(mustInstance(run.state, p2.identity.instanceId).damage).toBe(9);
+    expect(p2.eliminated).toBe(false);
+    expect(p2.hand).toHaveLength(0);
+    expect(run.hand).toBeGreaterThan(0);
+    // Written with `you`, the replacement's effects read the damage effect's controller (P1), not the defeated hero's
+    // player.
+    const yours = villainPhase({ revealed: EACH_HERO_YOU.card, damage: 0, p2Damage: 8 }, REPLACE);
+    expect(yours.askedOf).toEqual([P2]);
+    expect(yours.hand).toBe(0);
+    expect(mustPlayer(yours.state, P2).hand.length).toBeGreaterThan(0);
+  });
+
   it("control: other lethal damage, with no replacement, still defeats the hero", () => {
     const run = villainPhase({ revealed: PLAIN, damage: 8 }, REPLACE);
     expect(run.asked).toEqual([]);
@@ -550,6 +727,13 @@ describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
       [{ revealed: SUCKER, damage: 8, supports: [HEAL_FIVE_MAY] }, { take: ["heal-five-may", "ours"] }],
       [{ revealed: ALWAYS, damage: 8, supports: [DRAW_ON_DEFEAT, DRAW_ON_DEFEAT_2] }, { order: ["draw2", "ours"] }],
       [{ revealed: ALLY_HIT, damage: 0, supports: [{ card: PAL }, ALLY_DRAW, ALLY_SAVE], atZero: [BUDDY] }, REPLACE],
+      [{ revealed: EACH_ALLY_MAY.card, damage: 0, supports: [{ card: PAL }, { card: BUDDY }] }, REPLACE],
+      [{ revealed: EACH_ALLY_ALWAYS.card, damage: 0, supports: [{ card: PAL }, { card: BUDDY }] }, DECLINE],
+      [
+        { revealed: EACH_ALLY_MAY.card, damage: 0, supports: [{ card: PAL }, { card: BUDDY }] },
+        { take: ["ours"], takeAtMost: 1 },
+      ],
+      [{ revealed: EACH_HERO.card, damage: 0, p2Damage: 8 }, REPLACE],
     ] as const) {
       const run = villainPhase(setup, answers);
       const replayed = replay(run.session.log, deps);
