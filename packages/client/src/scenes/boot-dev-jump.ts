@@ -1082,6 +1082,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=status-target`: Iron Man and Spider-Man against Rhino, on Repulsor Blast's choose-an-enemy with a tough
+  // Sandman and a stunned Shocker, so each tile shows its statuses (`store/dev-status-target-game.ts`, issue #1243).
+  if (screen === "board" && params.get("fixture") === "status-target") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startStatusTargetGame } = await import("../store/dev-status-target-game.js");
+      await startStatusTargetGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=attack-barred`: Hawkeye against Rhino on Vibranium Arrow's choose-an-enemy after Face the Past, so the
   // sheet says why Rhino is not offered (`store/dev-attack-barred-game.ts`, issue #1236).
   if (screen === "board" && params.get("fixture") === "attack-barred") {

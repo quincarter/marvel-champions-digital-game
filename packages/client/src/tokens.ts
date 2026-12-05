@@ -113,6 +113,14 @@ export const status = {
   exposed: token(0xe8343a),
 } as const;
 
+/** Lettering on each status hue, as the design's token cards set it: ink on the light ones, paper on violet. */
+export const statusInk = {
+  stunned: surface.inkOnHue.hex,
+  confused: surface.paper.hex,
+  tough: surface.inkOnHue.hex,
+  exposed: surface.ink.hex,
+} as const satisfies Record<keyof typeof status, number>;
+
 /** The control each status disables (section 06, "status owns a button"). */
 export const STATUS_DISABLES = {
   stunned: "attack",

@@ -71,7 +71,7 @@ import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { unavailableOptionReasons } from "../view/ability-refusal.js";
 import { choiceRowsOf } from "../view/choice-option-rows.js";
 import { optionArtInstance, optionArtOf } from "../view/choice-option-art.js";
-import { accent, guideTag, hit, ink, signal, surface, typeRole } from "../tokens.js";
+import { accent, guideTag, hit, ink, signal, status as statusColors, statusInk, surface, typeRole } from "../tokens.js";
 import { caseOf, cssOf, textStyle } from "../ui/theme.js";
 import { McScrollRegion } from "../ui/scroll-region.js";
 import { onTap } from "../ui/tap.js";
@@ -88,7 +88,7 @@ import {
 } from "../ui/widgets.js";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { CARD_BACKS, artFor } from "../art/art-source.js";
-import { abilityFaceOf, characterPanel, faceOf } from "../view/board-model.js";
+import { abilityFaceOf, characterPanel, faceOf, type StatusPip } from "../view/board-model.js";
 import type { Rect } from "../view/layout.js";
 import { CHOICE_MIN_CARD_HEIGHT, choiceCardLayout, choiceRowLayout } from "../view/choice-options-layout.js";
 import { cardChoiceSlots, formFactorFor, isTabbed, type FormFactor } from "../view/layout.js";
@@ -105,7 +105,11 @@ import {
   engagedNoteForms,
   optionCounterNotesOf,
   optionEngagedNamesOf,
+  optionStatusesOf,
   spendCaptionsOf,
+  statusInitial,
+  statusLine,
+  statusWord,
   tileCounterNote,
 } from "../view/choice-tile-notes.js";
 import { groupIdenticalOptions } from "../view/choice-option-groups.js";
@@ -250,6 +254,8 @@ export class ChoiceOverlay extends Phaser.Scene {
   #tileCounters: ReadonlyMap<string, string> = new Map();
   /** Who each minion tile is engaged with, in a game of more than one seat (issue #1001). */
   #tileEngaged: ReadonlyMap<string, string> = new Map();
+  /** Each option's character's statuses, by option id (`optionStatusesOf`): a tag row under the scan (issue #1243). */
+  #tileStatuses: ReadonlyMap<string, readonly StatusPip[]> = new Map();
   /** How many identical options each shown tile stands for, where it is more than one (#1135). */
   #tileCopies: ReadonlyMap<string, number> = new Map();
   /** What each option of a damage window prevents: its frame colour and its words (#1135). */
@@ -1500,6 +1506,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     const rowCounters = state.game ? optionCounterNotesOf(state.game, choice, gameDeps()) : new Map<string, string>();
     // Two facedown Drones read the same: each minion row says who it is engaged with (issue #1001).
     const rowEngaged = state.game ? optionEngagedNamesOf(state.game, choice) : new Map<string, string>();
+    // And its statuses, in words (issue #1243).
+    const rowStatuses = state.game ? optionStatusesOf(state.game, choice) : new Map<string, readonly StatusPip[]>();
     // What a damage window's option prevents, in words (the tile adds a frame colour, #1135).
     const rowPrevents = state.game
       ? optionPreventionsOf(state.game, choice, gameDeps())
@@ -1518,6 +1526,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       const notes = [
         engagedNoteForms(rowEngaged.get(option.optionId), [...rowEngaged.values()])[0],
         rowCounters.get(option.optionId),
+        rowStatuses.has(option.optionId) ? statusLine(rowStatuses.get(option.optionId)!) : undefined,
       ].filter((note) => note !== undefined);
       const copies = this.#tileCopies.get(option.optionId);
       return [copies ? `${text} ×${copies}` : text, ...notes, rowPrevents.get(option.optionId)?.note]
@@ -2802,6 +2811,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#tileBars = barState ? choiceTileBarsOf(barState, choice, this.#selected, gameDeps()) : new Map();
     this.#tileCounters = barState ? optionCounterNotesOf(barState, choice, gameDeps()) : new Map();
     this.#tileEngaged = barState ? optionEngagedNamesOf(barState, choice) : new Map();
+    this.#tileStatuses = barState ? optionStatusesOf(barState, choice) : new Map();
     this.#tilePrevents = barState ? optionPreventionsOf(barState, choice, gameDeps()) : new Map();
     this.#tileCaptions = barState?.pendingChoice
       ? spendCaptionsOf(barState, barState.pendingChoice, choice, gameDeps())
@@ -3497,6 +3507,49 @@ export class ChoiceOverlay extends Phaser.Scene {
     );
   }
 
+  /**
+   * A tile's statuses as the board stamps them, centred in `row`: the named tag ("TOUGH") when every tag fits, a
+   * lettered pip in the player's language ("T", "S2"; "D", "A2" in Spanish) when they don't, so a 60 px phone tile still shows all three (issue #1243).
+   */
+  #drawTileStatuses(statuses: readonly StatusPip[], row: Rect): void {
+    const gap = 3;
+    let pad = 4;
+    const draw = (words: (pip: StatusPip) => string, size = 12): Phaser.GameObjects.Text[] =>
+      statuses.map((pip) =>
+        this.add
+          .text(0, 0, words(pip), {
+            ...textStyle(typeRole.barTitle, statusInk[pip.status]),
+            fontSize: `${size}px`,
+          })
+          .setOrigin(0.5)
+          .setLetterSpacing(0.3),
+      );
+    const widthOf = (captions: readonly Phaser.GameObjects.Text[]): number =>
+      captions.reduce((sum, caption) => sum + Math.ceil(caption.width) + pad * 2, 0) + gap * (captions.length - 1);
+    let captions = draw((pip) => statusWord(pip).toUpperCase());
+    if (widthOf(captions) > row.width) {
+      for (const caption of captions) caption.destroy();
+      captions = draw(statusInitial);
+    }
+    if (widthOf(captions) > row.width) {
+      // Four stacked statuses on a 60 px tile ("S2 C T E1"): the pips tighten rather than run into the next tile.
+      for (const caption of captions) caption.destroy();
+      pad = 2;
+      captions = draw(statusInitial, 9);
+    }
+    const g = this.add.graphics();
+    let cursor = row.x + Math.max(0, (row.width - widthOf(captions)) / 2);
+    captions.forEach((caption, index) => {
+      const status = statuses[index]!.status;
+      const width = Math.ceil(caption.width) + pad * 2;
+      g.fillStyle(statusColors[status].hex, 1).fillRect(cursor, row.y, width, row.height);
+      g.lineStyle(1.5, surface.ink.hex, 1).strokeRect(cursor, row.y, width, row.height);
+      caption.setPosition(cursor + width / 2, row.y + row.height / 2 + 1);
+      this.children.bringToTop(caption);
+      cursor += width + gap;
+    });
+  }
+
   #drawCardOption(slot: Rect, option: PendingChoice["options"][number], ordered: boolean): void {
     const state = this.#sessionState().game;
     const instanceId = refInstanceId(option.ref);
@@ -3517,11 +3570,19 @@ export class ChoiceOverlay extends Phaser.Scene {
     const counters = this.#tileCounters.get(option.optionId);
     const engagedForms = engagedNoteForms(this.#tileEngaged.get(option.optionId), [...this.#tileEngaged.values()]);
     const engagedHeight = engagedForms.length > 0 ? 16 : 0;
+    // Its Tough, Stunned or Confused status, which the card's face never shows, as a tag row right under the scan
+    // (issue #1243): a pick of an enemy is often a pick of the one that is not tough.
+    const statuses = this.#tileStatuses.get(option.optionId);
+    // On the shortest tiles (a phone held sideways, a long scrolling grid) the row would squeeze the scan to nothing:
+    // there it sits on the scan's bottom edge instead of under it.
+    const belowRoom = slot.height - 6 - (bar ? barHeight + 6 : 0) - (counters ? 18 : 0) - engagedHeight;
+    const statusBelow = statuses !== undefined && belowRoom - 22 >= 48;
+    const statusHeight = statusBelow ? 22 : 0;
     // What a damage window's option prevents, in words under the scan and as the frame's colour (#1135).
     const prevents = this.#tilePrevents.get(option.optionId);
     // 18 for the note, 8 more so it sits inside the frame's stroke rather than on the tile's edge.
     const preventHeight = prevents ? 26 : 0;
-    const countersHeight = (counters ? 18 : 0) + engagedHeight + preventHeight;
+    const countersHeight = statusHeight + (counters ? 18 : 0) + engagedHeight + preventHeight;
     const inner: Rect = {
       x: slot.x + 3,
       y: slot.y + 3,
@@ -3603,7 +3664,7 @@ export class ChoiceOverlay extends Phaser.Scene {
 
     if (engagedForms.length > 0) {
       const engaged = this.add
-        .text(inner.x + inner.width / 2, inner.y + inner.height + engagedHeight / 2, engagedForms[0]!, {
+        .text(inner.x + inner.width / 2, inner.y + inner.height + statusHeight + engagedHeight / 2, engagedForms[0]!, {
           ...textStyle(typeRole.label, surface.ink.hex),
           fontSize: "11px",
         })
@@ -3622,7 +3683,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       const hue =
         prevents.level === "all" ? signal.heal.hex : prevents.level === "some" ? signal.caution.hex : surface.ink.hex;
       const hueAlpha = prevents.level === "none" ? ink.meta : 1;
-      const row = inner.y + inner.height + engagedHeight + (counters ? 18 : 0);
+      const row = inner.y + inner.height + statusHeight + engagedHeight + (counters ? 18 : 0);
       const frame = this.add.graphics();
       frame.lineStyle(3, hue, hueAlpha).strokeRect(slot.x + 5, slot.y + 5, slot.width - 10, slot.height - 10);
       frame.fillStyle(hue, hueAlpha).fillRect(inner.x + 4, row + 2, 5, 14);
@@ -3652,10 +3713,12 @@ export class ChoiceOverlay extends Phaser.Scene {
 
     if (counters) {
       const held = this.add
-        .text(inner.x + inner.width / 2, inner.y + inner.height + engagedHeight + 9, tileCounterNote(counters), {
-          ...textStyle(typeRole.label, surface.ink.hex),
-          fontSize: "11px",
-        })
+        .text(
+          inner.x + inner.width / 2,
+          inner.y + inner.height + statusHeight + engagedHeight + 9,
+          tileCounterNote(counters),
+          { ...textStyle(typeRole.label, surface.ink.hex), fontSize: "11px" },
+        )
         .setOrigin(0.5);
       fitText(held, inner.width - 4, 11);
     }
@@ -3677,6 +3740,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // guess from `option.label`, which is only ever the card's name here
     // (`resolve/window.ts`).
     // A payment's tile says what that way of spending takes instead (`view/choice-tile-notes.ts`).
+    // The top of the lowest band drawn over the scan's foot, for a status row that has to sit on the scan.
+    let scanFoot = inner.y + inner.height;
     const spendCaption = this.#tileCaptions.get(option.optionId);
     if (state && instanceId && (spendCaption || option.ref.kind === "ability")) {
       const captionText =
@@ -3703,6 +3768,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       };
       const bandG = this.add.graphics();
       bandG.fillStyle(surface.ink.hex, 0.85).fillRect(band.x, band.y, band.width, band.height);
+      scanFoot = Math.min(scanFoot, band.y);
       caption.setPosition(band.x + band.width / 2, band.y + band.height / 2);
       this.children.bringToTop(caption);
     }
@@ -3746,6 +3812,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         height: bandHeight,
       };
       this.add.graphics().fillStyle(surface.ink.hex, 0.88).fillRect(band.x, band.y, band.width, band.height);
+      scanFoot = Math.min(scanFoot, band.y);
       let y = band.y + 4;
       for (const line of lines) {
         line.setPosition(band.x + band.width / 2, y);
@@ -3772,8 +3839,21 @@ export class ChoiceOverlay extends Phaser.Scene {
         height: bandHeight,
       };
       this.add.graphics().fillStyle(surface.ink.hex, 0.88).fillRect(band.x, band.y, band.width, band.height);
+      scanFoot = Math.min(scanFoot, band.y);
       caption.setPosition(band.x + band.width / 2, band.y + band.height / 2);
       this.children.bringToTop(caption);
+    }
+
+    if (statuses) {
+      // Inside a prevention frame's stroke, not on it. On a tile too short for its own row it sits on the scan just
+      // above any band drawn over the scan's foot (a point of a division, a caption), never under it (Codex, PR #1244).
+      const inset = prevents ? 5 : 2;
+      this.#drawTileStatuses(statuses, {
+        x: inner.x + inset,
+        y: statusBelow ? inner.y + inner.height + 3 : Math.max(inner.y, scanFoot - 21),
+        width: inner.width - inset * 2,
+        height: 18,
+      });
     }
 
     if (picked && ordered) {
