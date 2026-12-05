@@ -6,21 +6,21 @@ The lab is built, and the First Family moves in next: this release is the ground
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.4.0/index.es.html)**
 
-![The numbers: 58 mod SDK issues closed, 10 hero packs and 5 campaign scenarios on the way](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-01-the-numbers.jpg)
+![The numbers: 58 mod SDK issues closed, 10 hero packs and 5 campaign scenarios on the way](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/bd509525cb6672059f84846d5da642b138a08443/docs/screenshots/releases/v1.4.0/v1-4-0-release-01-the-numbers.jpg)
 
-![The First Family is on the way: the batch 3 poster, the ten heroes, the Fantastic Four campaign and its box, and why to update before the Fantasticar lands](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-02-the-first-family-is-on-the-way.jpg)
+![The First Family is on the way: the batch 3 poster, the ten heroes, the Fantastic Four campaign and its box, and why to update before the Fantasticar lands](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/bd509525cb6672059f84846d5da642b138a08443/docs/screenshots/releases/v1.4.0/v1-4-0-release-02-the-first-family-is-on-the-way.jpg)
 
-![Inside Reed's lab, what the mod SDK learned: new rules for hero packs, scenarios and campaigns, and tools for pack authors](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-03-inside-reed-s-lab.jpg)
+![Inside Reed's lab, what the mod SDK learned: new rules for hero packs, scenarios and campaigns, and tools for pack authors](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/bd509525cb6672059f84846d5da642b138a08443/docs/screenshots/releases/v1.4.0/v1-4-0-release-03-inside-reed-s-lab.jpg)
 
-![Flame on, at your table: alternate printings in the deck builder, and clearer costs and rules](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-04-flame-on-at-your-table.jpg)
+![Flame on, at your table: alternate printings in the deck builder, and clearer costs and rules](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/bd509525cb6672059f84846d5da642b138a08443/docs/screenshots/releases/v1.4.0/v1-4-0-release-04-flame-on-at-your-table.jpg)
 
-![You asked, we fixed: no freeze on the defend choice, Avenge Me! on another player's ally, villain art on custom scenario tiles, Valhalla triggering again, the target sheet saying why an enemy is left out, and Tiny attacking for 1](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-05-you-asked-we-fixed.jpg)
+![You asked, we fixed: no freeze on the defend choice, Avenge Me! on another player's ally, villain art on custom scenario tiles, Valhalla triggering again, the target sheet saying why an enemy is left out, and Tiny attacking for 1](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/bd509525cb6672059f84846d5da642b138a08443/docs/screenshots/releases/v1.4.0/v1-4-0-release-05-you-asked-we-fixed.jpg)
 
-![Also in v1.4.0: smaller fixes and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-06-also-in-v1-4-0.jpg)
+![Also in v1.4.0: smaller fixes and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/bd509525cb6672059f84846d5da642b138a08443/docs/screenshots/releases/v1.4.0/v1-4-0-release-06-also-in-v1-4-0.jpg)
 
-![Thank you to @bluefireF5ran, @tonatiu91-max, @FirePenguin17, @pariah4022, @zackburnley and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-07-thank-you.jpg)
+![Thank you to @bluefireF5ran, @tonatiu91-max, @FirePenguin17, @pariah4022, @zackburnley and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/bd509525cb6672059f84846d5da642b138a08443/docs/screenshots/releases/v1.4.0/v1-4-0-release-07-thank-you.jpg)
 
-![Code shipped since v1.3.0: 10 pull requests, 669 files, 49,640 lines added and 1,332 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
+![Code shipped since v1.3.0: 10 pull requests, 669 files, 49,640 lines added and 1,332 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/bd509525cb6672059f84846d5da642b138a08443/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
 
 ---
 
