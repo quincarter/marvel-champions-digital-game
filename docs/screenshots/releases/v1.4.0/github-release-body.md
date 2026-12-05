@@ -1,0 +1,124 @@
+## The Foundation
+
+This release is the groundwork for batch 3. The fan-made batch 3 packs, ten heroes (Mister Fantastic, Invisible Woman, Human Torch, The Thing, Brainstorm, Powerhouse, Silver Surfer, Namor, Alicia Masters and Infamous Iron Man) and a five scenario Fantastic Four campaign, needed rules the mod SDK couldn't describe yet, and mod SDK 1.4.0 adds them: 39 issues closed in #1204, from the Focus keyword and chosen-X costs to setup variants such as Doom Mode, hero switches in a campaign, alternate identity printings in the deck builder and `abilityTest` for pack authors. The packs themselves come to the Mod Store after this release, and they need v1.4.0 or newer. Thanks to @tonatiu91-max (#1205) and @FirePenguin17 (#1163) for their reports, and to the batch 3 designers, DesignHacker, Odysseus, Estwald and AquaTama.
+
+**[Read the full v1.4.0 report on the site ↗](https://champions-digital-game.com/releases/v1.4.0/)**: what's coming in batch 3, what the mod SDK learned, what changes on your table, and who helped.
+
+**[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.4.0/index.es.html)**
+
+@@IMAGES@@
+
+---
+
+## [v1.4.0] - 2026-12-04
+
+### Added
+
+- Mod SDK: `abilityTest` in `<sdk>/testing`, a targeted test of one pack ability on a real engine game (stage a state, play a card or use an ability, answer prompts, read the result and the legal actions) (#1185).
+- Deck builder: pick an identity's alternate printing for a deck; the Decks screen, briefing, seating, live lobby, table, card hover and Inspect show the chosen printing, and a campaign seat keeps it (#1186).
+- Mod SDK: a player-cards pack kind for loose player cards, which mc-pack validates, tests and builds and the store labels "Player cards" (#1189).
+- Mod SDK: a pack scenario can offer setup variants such as Doom Mode, switched on from Table setup or the campaign Briefing (#1194).
+- Mod SDK: a pack campaign can set cards aside between games and use expert campaign rules, and mc-pack validate checks them (#1195, #1196).
+- Mod SDK: a pack scenario can set modular sets aside with a main scheme or one of its stages, fixed or chosen on Table setup, and shuffle them in when that scheme is revealed (#1193).
+- Mod SDK: a pack campaign can offer a seat a switch to another hero, with a new deck, a recorded value and a choice of which campaign cards follow the seat (#1197).
+- Mod SDK: packs that use new rules, card fields or keywords declare them as required features, so an older version of the game refuses the pack instead of playing it wrongly.
+- Mod SDK: a pack's alternate identity printing can print its own alter-ego face (a paired printing such as The Thing's Guardian), so the alter-ego picture and data follow the deck's chosen printing.
+- Mod SDK: abilityTest.useAbility takes cost picks, validatePackDeck runs the deck builder's check on a pack deck, and canPlayFromHand with a cost reduction is a supported feature
+- Mod SDK: abilityTest seats an alternate identity printing (identityPrinting option)
+- The mod SDK's abilityTest play options take an X, a wild-resource declaration and the cost's picks, and its README notes that an inPlay(name) check matches the printed name only, never the subtitle.
+- validatePack refuses a card name or subtitle typed in capitals ("SUE STORM"), which a title match never finds, and the mod SDK README notes that a choose-one with one legal option resolves without a prompt.
+- Mod SDK abilityTest: seat up to four players (players option) and act as any seat with t.as(seat); identityOf, players and activePlayer readers.
+- The v1.4.0 release report has its own page on the site, at /releases/v1.4.0/
+
+### Changed
+
+- The Codex PR review reports every finding it can defend in one pass, instead of one per round.
+
+### Fixed
+
+- Table setup: on a narrow screen, a row with a wide stepper puts its name above the stepper so neither is cut off.
+- Deck builder and other pages: the card hover popover opens for cards from installed custom content packs, not only built-in cards.
+- A pack scenario's setup variant whose card the scenario also sets aside reveals one of its copies instead of adding another.
+- Two campaign seats can no longer take the same offered hero switch: taking it withdraws the offer from the other seats, and saving a switch another player already took says so.
+- Campaign Briefing setup option and easier start toggles never overwrite a newer save of the run
+- Mod SDK abilityTest: encounterInPlay engages a minion with the player, as a reveal does, so it attacks, schemes and is defeated at its hit points
+- Mod SDK: a triggered ability's while condition no longer asks for trigger-option features the game already has
+- Mod SDK validate refuses a response to an encounter card being revealed, which never fires, and points to on.youRevealEncounterCard
+- Mod SDK abilityTest.useAbility takes a base card's ability id as written
+- The game no longer freezes on the defend choice when the hero's card strip is squeezed while the villain panel resizes (#1205).
+- A scenario whose main schemes offer overlapping modular sets no longer fails setup on some seeds: one shared search picks distinct sets, validation refuses a scenario that cannot be satisfied, and the setup steppers offer only options that still allow a legal game, moving as few other picks as possible.
+- An attack whose named enemy can't be attacked (a guard minion engaged with you) now makes no attack and logs the skipped target, so the text after 'then' no longer resolves (Big Reach under guard).
+- Damage aimed at a card that has left play is no longer treated as dealt: it opens no response window, so an "after it is dealt damage, deal damage to it" response can no longer loop forever on a discarded card
+- Table setup: the help line of a pack main scheme's modular set row is shown in Spanish too
+- Simultaneous damage (indirect damage, damage to several characters at once) aimed at a card that left play before it was dealt is no longer dealt: it opens no response window and starts no defeat, and the other characters still take theirs
+- A "Choose X" cost with many payable values shows a compact stepper with Confirm instead of a button for every value, and keeps its value across redraws, so every choice stays reachable
+- A cost that owes several answers (a branch, a counter count, X) now asks each in turn instead of paying X at its smallest
+- A ranked modifier that only applies under a condition no longer asks the first player to break a tie while the condition is off, and forgets an earlier choice once it turns off
+- Game setup refuses two seats playing the same hero in two different printings, and each seat's printing reads the hero from the base card pool rather than another seat's printing
+- An ability whose cost chooses X and then picks X cards in play ("choose X, exhaust X allies") asks for exactly X cards and sends X with the picks
+- A "deal X damage to a character you control" cost that is redirected ("deal that damage to … instead") counts the character the damage moved to as damaged this way, with the damage it took, and not the one it moved off; an effect's own "each character damaged this way" reads a redirect the same way
+- A cost that lets you choose X inside one of its either/or options lists that option's X values and pays the X you pick, instead of defaulting to the smallest or not being offered at all
+- A response whose cost chooses X and then X cards asks for X first, then for exactly X cards
+- A cost that writes X inside an either/or option asks X after the option, and a single payable X is used without asking
+- A cost that chooses X and then X cards is offered even when X can't be the card pick's written minimum, and its X list includes every X some pick of that size can pay
+- A campaign hero switch is written against the run as it was read, so a switch from a stale screen never overwrites newer progress or brings back a deleted run.
+
+### Engine
+
+- Mod SDK: attacksDealAdditionalDamageUntil, a lasting "your attacks deal N additional damage" for packs (#1182)
+- Mod SDK: on.healed, and a basic recovery's healing is now a healing event that responses hear (#1165)
+- Mod SDK: lowestBy / highestBy targets for constants ("the minion with the lowest SCH") (#1181)
+- Mod SDK: identities can declare allies that share a trait, filtered copy limits and a per-aspect cap on off-aspect cards, and deck validation and the deck builder enforce them (#1164).
+- A "card exhausted" trigger whenever a ready card is exhausted by a cost, basic power or effect, with "after you exhaust" responses for custom content (#1166).
+- Packs can stop a player spending matching cards as resources, and can stop only basic thwarts while "(thwart)" abilities stay usable (#1174).
+- Packs can declare alternate printings of an identity, their own or a base-game hero's, with their own hero face; a deck's chosen printing carries through setup, saved games, campaigns, live rooms and decklist text (#1186).
+- An effect can have a player make a basic power with a character matching a query, such as an ally they control, and skip that ally's consequential damage (#1178).
+- A scheme's threat can be made removable only by one named ability (Brainstorm's String Theory, #1168).
+- An enemy attack can be moved onto the villain or a minion and stays an enemy attack the attacked player may defend (FFG ruling July 25, 2025); left undefended it no longer counts as attacking that player (#1179).
+- Triggers can hear a card discarded by you, each card spent from a hand and the discard down to hand size, and cards can be moved to the bottom of a pile (#1176).
+- Playing a card from hand and changing form can bind their result, so packs can test "if you do" and "if you changed to [trait]" (#1173).
+- "When [character] is targeted" interrupts for custom content, announced once per ability resolution; an ability naming "your hero" targets it, and an encounter card that has you exhaust, heal or discard your own cards counts as you doing it (RRG p.42, p.49; #1177).
+- The Focus keyword for custom content: cards can gain Focus in hand, a card paid for with only Focus resources costs 1 less, and costs can ask for Focus resources (#1169).
+- Healing paid as a cost now triggers "after ... heals damage" responses, which resolve before the rest of the ability (#1184).
+- A response window after a card's costs are paid and before it resolves, for "after you pay for an event using an energy resource" (#1175).
+- Packs can count the cards left in the encounter deck (#1199) and make a basic thwart that removes threat equal to ATK (#1200).
+- Packs can prevent all of an attack's damage of N or less before tough is used (#1170), and hear any damage being prevented with the total prevented, whatever prevented it (#1180).
+- Costs with a chosen or variable size for custom content: a chosen X, damage sized by a value, "reduce your REC by X", discarding any number of status cards, choosing several cards, and counter costs read off chosen cards or of any type (#1172).
+- A played event remembers the enemies it damaged and the schemes it removed threat from, so packs can respond to "after you play an event that damaged an enemy" (#1202, #1203).
+- An enemy attack can target a card that is not a character, such as an environment; players may defend it, and if nobody does the card takes the damage (#1201).
+- A pack scenario can build separate decks from set-aside cards or the encounter deck and count the cards left in one (#1191).
+- Packs can increase the threat removed, damage dealt or damage healed by a card as it is played, for Powerhouse's Empowerment (#1171).
+- A tie for a constant's lowest- or highest-stat target asks the first player (or the card's controller) which tied card gets it, and keeps that pick while it is still tied (#1183).
+- A main scheme stage can leave its next stage to card text: its completion neither loses nor advances, and still counts as a main scheme completed (#1192).
+- Campaign obligations can stay in the villain's area for any player to resolve, be defeated when their last threat is removed and flip into a player's support or upgrade (#1198).
+- An event printed with cost X can size a cost's choice of cards by the X paid, so Radiate's "remove all flame counters from X enemies" takes exactly X enemies; pack validation refuses such a cost without a minimum X of 1.
+- A "remove a counter of any type" cost on a card holding several types lets the payer choose which counters go, so Energy Surge need not discard a Uses upgrade that also holds an all-purpose counter.
+- "After you pay for an event using an [energy] resource" counts only the resources that paid the cost: when a payment overpays with mixed types or a wild, the player names the paid resources first.
+- Focus: a payment counts as only Focus resources when its Focus sources alone pay the cost and the rest are overpaid (RRG v1.8 p. 13, FFG ruling May 16, 2024)
+- A spend-resources effect is not asked when nothing the player holds could pay it in full
+- canPlayFromHand leaves out the card asking it while that card is in hand, and can judge an event's Action outside the player's turn (ignoreActionTiming)
+- An enemy or player attack moved onto another character in its interrupt window no longer offers or resolves 'when … attacks [that card]' interrupts on the character it left, and the window's prompts name the new target; a defender declared in the window does not count as a move.
+- An interrupt or response with an either/or cost asks its payer which branch to pay when more than one can be paid (and is offered when only a later branch can be paid), and a conditional cost's branch drives the picks, hand discard, count and X the window asks for.
+- Chosen-X costs: X range bounds must be finite safe integers (validator and runtime), and the payable-X scan stops at the limit a cost part sets (the stat for 'reduce your REC by X') or else at what the table holds, never more than 10,000 values, so a huge or open range no longer stalls legal-action generation.
+- Focus: a mixed payment either has its Focus resources pay the reduced cost (the rest overpaid) or has every resource pay the full cost, which the player can name on the play (keywordAllocation; by default the reduced one, unless it would count fewer resources toward an X); every reader of the payment (paid types, paid cards, X, chosen sizes, paid.ability.*) uses the allocation taken.
+- 'After you pay for an event using a [type] resource' triggers that only answer plays from the discard pile or deck top are now found when the card is priced, so an overpaid resource no longer sets them off.
+- Targeting interrupts no longer change who an effect hits: a group named by an ability (including the enemies it makes attack, scheme or activate) resolves on the characters announced as targeted, keeping any still in play and adding none, and a for-each loop announces a character only when an effect directed at it actually resolves.
+- afterThatCardPlayed: a delayed effect tied to the card a payment is for, resolved at that card's own 'after you play' timing point (a canceled card included), not on a card played inside it (Magic and Technology, #1208).
+- 'After you play' delayed effects (afterNextCardPlayed: Special Funding, Physical Toll) now resolve before responses to that play, not after them (RRG 1.8 p. 16).
+- "When you discard" interrupts and "after you exhaust" responses also hear an encounter effect on a card you control however it was picked (chosen, lowest or highest cost, a bound target, or "for each … you control"); a slot that could also hold another player's cards still counts as no one's (Laser Strike, I'll Take That; RRG p.49)
+- damageCardsCost bindDamaged: a deal-damage cost binds the characters that took its damage after prevention and the total taken, for "if a Genius was damaged this way" (Twice the Genius)
+- Target validity: a card at its counter limit, or barred from that counter, is no longer a valid target for a placement of that counter (all-purpose counters read as the type the card defines; RRG 1.8 'Target', p. 42). An ability whose only effect on it is that placement cannot be started without a valid target, while another effect such as damage keeps it valid. The Mangog and Door Between Worlds no longer offer a full Synergy environment
+- Target validity: an ability's own "(to a maximum of X)" placement of counters no longer offers a card already holding X or more of that counter, counted across every counter on the card (ruling March 30, 2026 - Ruling 1; RRG 1.8 'Target', p. 42); another effect such as damage keeps the target valid
+- "Cannot use basic powers" (cannotDefend basicOnly, Bound) stops only a basic defense: a "(defense)" ability still makes the hero the defender, and an ally still defends. A card ability no longer declares a character that cannot defend the defender.
+- Redirected damage reports as the original damage wherever the replacement deals it (a choice, a sentence, a then, a loop) and when the redirect binds its own result.
+- A chosen X no longer drops out of a cost because of the 256-pick trial limit or the legal example's own picks: picks are narrowed first, and an X the limit stops on is still offered.
+- An encounter effect that picks from cards you control through an either-of query ("an upgrade or a support you control") is you performing it, for "after you discard" and the like.
+
+### Content
+
+- "Avenge Me!" played on another player's ally: a test now pins that the ally's controller decides on it and draws the 2 cards, as the rules say and the game already did (#1163).
+
+### Special thanks
+
+- @FirePenguin17 reported #1163.
+- @tonatiu91-max reported #1205.
