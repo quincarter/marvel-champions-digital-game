@@ -12,11 +12,11 @@ Batch 3 packs need v1.4.0 or newer. From now on, an older version of the game re
 
 ## Inside Reed's lab
 
-Like Mister Fantastic, mod SDK 1.4.0 stretched to close all 58 gaps the batch 3 packs ran into, among them the Focus keyword, chosen-X costs, setup variants such as Doom Mode, hero switches in a campaign, a Player cards pack kind, comic pages for a campaign's story and `abilityTest` for pack authors.
+Like Mister Fantastic, mod SDK 1.4.0 stretched to close all 58 gaps the batch 3 packs ran into, among them the Focus keyword, chosen-X costs, setup variants such as Doom Mode, a Player cards pack kind, comic pages for a campaign's story and `abilityTest` for pack authors.
 
 ## Flame on, at your table
 
-The deck builder can pick an alternate printing of a hero that a pack provides, the defend choice stays rock steady while the window resizes, Valhalla triggers again, and an attack that leaves an enemy out tells you why.
+The deck builder can pick an alternate printing of a hero that a pack provides, the defend choice stays rock steady while the window resizes, Valhalla triggers again, an attack tells you why an enemy is left out, and choice sheets show Tough, Stunned and Confused.
 
 ## Links
 
@@ -43,11 +43,11 @@ Los packs del lote 3 necesitan v1.4.0 o posterior. Desde ahora, una versión ant
 
 ## En el laboratorio de Reed
 
-Como Mister Fantastic, el SDK de mods 1.4.0 se estiró para cerrar los 58 huecos con los que se toparon los packs del lote 3, entre ellos la palabra clave Focus, costes con una X elegida, variantes de preparación como Doom Mode, cambios de héroe en una campaña, un tipo de pack Player cards, páginas de cómic para la historia de una campaña y `abilityTest` para los autores de packs.
+Como Mister Fantastic, el SDK de mods 1.4.0 se estiró para cerrar los 58 huecos con los que se toparon los packs del lote 3, entre ellos la palabra clave Focus, costes con una X elegida, variantes de preparación como Doom Mode, un tipo de pack Player cards, páginas de cómic para la historia de una campaña y `abilityTest` para los autores de packs.
 
 ## ¡Llamas a mí!, en tu mesa
 
-El constructor de mazos puede elegir una impresión alternativa de un héroe que traiga un pack, la elección de defensa se mantiene firme como una roca mientras la ventana cambia de tamaño, Valhalla vuelve a activarse, y un ataque que deja fuera a un enemigo te dice por qué.
+El constructor de mazos puede elegir una impresión alternativa de un héroe que traiga un pack, la elección de defensa se mantiene firme como una roca mientras la ventana cambia de tamaño, Valhalla vuelve a activarse, un ataque te dice por qué deja fuera a un enemigo, y las hojas de elección muestran Duro, Aturdido y Confundido.
 
 ## Enlaces
 
