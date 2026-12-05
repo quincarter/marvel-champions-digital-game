@@ -312,6 +312,22 @@ describe("54027.obligation (Red Room Programming)", () => {
     expect(damageOf(state, identityOf(state))).toBe(0);
     expect(encounterCodes(state, "discard")).toContain(RED_ROOM);
   });
+  it("System Shock as the only card: discarded though it cannot be chosen, since nothing here is a choice", () => {
+    // System Shock (21185): "You cannot choose to discard this card from your hand." The obligation names its card by
+    // printed cost; with one card in hand nobody chooses it, so the discard happens.
+    const filled = handOfCards(wsGame(), "21185");
+    const shock = handOf(filled)[0]!;
+    const base: GameState = {
+      ...filled,
+      // Nothing to draw before the reveal (as the empty-hand case below): System Shock stays the only card in hand.
+      players: filled.players.map((p) => (p.playerId === P1 ? { ...p, hand: [shock], deck: [], discard: [] } : p)),
+    };
+    const { state, events } = reveal(base, RED_ROOM, pickLabel(OPTION));
+    expect(handOf(state)).not.toContain(shock);
+    // Discarded into the pile of an empty deck, it is shuffled straight into the new deck (RRG 1.8 "Player Deck", p. 33).
+    expect(playerOf(state, P1).deck).toContain(shock);
+    expect(ofType(events, "cardMoved").some((e) => e.instanceId === shock && e.to.kind === "discard")).toBe(true);
+  });
   it("a tie for the highest printed cost is the player's pick, and only the tied cards are offered", () => {
     const base = handOfCards(wsGame(), WIDOW, HAYMAKER, WIDOW);
     const [first, , second] = handOf(base);

@@ -79,8 +79,9 @@ export const WINTER_SOLDIER_OBLIGATION_NEMESIS: AbilityRegistry = defineAbilitie
       bindTargets("highest", superlative("highest", chosen("hand"), printedCostOf(chosen("candidate")))),
       chooseCards("pick", cards(chosen("highest")), { min: 1, max: 1 }),
       // From the hand, not from play: a play discard does not reach a card in hand (RRG 1.8 "In Play and Out of Play",
-      // p. 23). The one card the filter matches is discarded without a further choice.
-      discardFromHand(1, you, { filter: { inSlot: "pick" } }),
+      // p. 23). The card is already named, so the discard is no choice: as a random pick from the one card the filter
+      // leaves, which System Shock's "you cannot choose to discard this card" does not stop.
+      discardFromHand(1, you, { filter: { inSlot: "pick" }, random: true }),
       dealIndirectDamage(you, printedCostOf(chosen("pick"))),
     ],
   }),
