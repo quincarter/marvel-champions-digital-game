@@ -497,8 +497,8 @@ describe("Divided Loyalties (50173): an ally's attack, thwart and defense cost 1
 
   // Owner answer 53 = A (Quin, 2026-12-05, PR #1210, revising the 2026-10-10 B): an ally's own "(attack)" / "(thwart)"
   // ability is an attack or thwart made with the ally (RRG 1.8 "Ally", p. 7, over "Labeled Ability", p. 26), so it
-  // costs the 1 resource too, paid with the ability's own cost (RRG 1.8 "Cost", p. 13). Answer 48 = B still holds for an ally a card effect declares the defender. Black Cat carries test-local text for
-  // both (no ally of these decks prints such an ability): "Action (attack): Exhaust Black Cat → deal 2 damage to the
+  // costs the 1 resource too, paid with the ability's own cost (RRG 1.8 "Cost", p. 13). Answer 48 = B still holds for an
+  // ally a card effect declares the defender. Black Cat carries test-local text for both (no ally of these decks prints such an ability): "Action (attack): Exhaust Black Cat → deal 2 damage to the
   // villain.", "Action (thwart): Remove 1 threat from each side scheme." and "Forced Interrupt: When an enemy attacks
   // you, exhaust Black Cat and declare her the defender."
   describe("an ally's own labeled ability (Q53 = A), and an ally an effect declares the defender (Q48 = B)", () => {

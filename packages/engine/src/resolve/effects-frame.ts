@@ -629,7 +629,11 @@ function beginEffectAfterCost(ctx: Ctx, frame: Frame<"effects">): boolean {
     ...guardsAsInitiated(ctx, frame.abilityId, frame.controllerId),
   };
   setFrame(ctx, begun);
-  if (frame.controllerId !== null && label && labelCancels(ctx, frame.controllerId, label)) {
+  if (
+    frame.controllerId !== null &&
+    label &&
+    labelCancels(ctx, frame.controllerId, label, frame.selfInstanceId ?? null)
+  ) {
     // Nothing of the effect resolves, and the ability is not announced as resolved, as for a labeled ability its
     // status cards cancel before it pushes its effects.
     const { announceResolved: _cancelled, ...withoutAnnounce } = begun;

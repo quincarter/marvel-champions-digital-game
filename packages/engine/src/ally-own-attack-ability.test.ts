@@ -481,3 +481,47 @@ describe("consequential damage after an ally's own (attack) ability", () => {
     expect(replayed.state).toEqual(driven.session.state);
   });
 });
+
+/** RRG 1.8 "Stun" (p. 41): the stunned card that cancels an ally's own (attack) ability is the ally's, not the hero's. */
+describe("a stun and an ally's own (attack) ability", () => {
+  function stunnedRun(who: "ally" | "hero") {
+    const ally = allyInPlay(TORCH);
+    const hero = mustPlayer(ally.state, P1).identity.instanceId;
+    const stunnedId = who === "ally" ? ally.id : hero;
+    const stunned = mustInstance(ally.state, stunnedId);
+    const state = {
+      ...ally.state,
+      instances: {
+        ...ally.state.instances,
+        [stunnedId]: { ...stunned, statuses: { ...stunned.statuses, stunned: 1 } },
+      },
+    };
+    const villain = state.activeVillainId!;
+    const driven = driveSession(startSession(state), deps, [
+      { type: "useAbility", playerId: P1, cardInstanceId: ally.id, abilityId: TORCH_ACTION.ref.id, payment: [] },
+    ]);
+    const replayed = replay(driven.session.log, deps);
+    if (!replayed.ok) throw new Error(replayed.error.message);
+    expect(replayed.state).toEqual(driven.session.state);
+    const after = driven.session.state;
+    return {
+      villainDamage: mustInstance(after, villain).damage - mustInstance(state, villain).damage,
+      allyStun: mustInstance(after, ally.id).statuses.stunned ?? 0,
+      heroStun: mustInstance(after, hero).statuses.stunned ?? 0,
+      allyDamage: mustInstance(after, ally.id).damage,
+    };
+  }
+
+  it("a stunned ally's ability is cancelled and the ally's stun card is discarded", () => {
+    const run = stunnedRun("ally");
+    expect(run.villainDamage).toBe(0);
+    expect(run.allyStun).toBe(0);
+    expect(run.allyDamage).toBe(0);
+  });
+
+  it("a stunned hero does not cancel the ally's attack, and keeps its stun card", () => {
+    const run = stunnedRun("hero");
+    expect(run.villainDamage).toBe(1);
+    expect(run.heroStun).toBe(1);
+  });
+});

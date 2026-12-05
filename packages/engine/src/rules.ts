@@ -1181,6 +1181,11 @@ export interface LabeledPowerCost {
  * matches; an "(attack)" ability on a hero, a support or an upgrade is not taxed. The resources are an additional cost
  * of the ability, paid with its own cost or not at all (RRG 1.8 "Cost", p. 13): `useAbility` and a trigger window's
  * payment add them to the ability's requirement.
+ *
+ * The label decides, not the effects: an "(attack)" ability is taxed as an attack even where its effects deal no damage,
+ * as RRG 1.8 "Labeled Ability" (p. 26) has the label make the ability an attack. The added resources go into the same
+ * requirement as the ability's own cost, so a rule on which resources may pay it (Focus-style restrictions) applies to
+ * them as to the rest of that cost.
  */
 export function labeledAbilityPowerCost(
   state: GameState,
