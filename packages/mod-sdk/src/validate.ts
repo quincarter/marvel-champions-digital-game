@@ -44,6 +44,7 @@ import { checkPackCampaigns } from "./campaigns.js";
 import { SUPPORTED_DSL_FEATURES, campaignDefinitionsOf, dslFeatures } from "./features.js";
 import { PACK_ABILITY_ID } from "./define.js";
 import { sha256Hex } from "./sha256.js";
+import { statusCostLimitProblems } from "./status-cost-limits.js";
 
 /**
  * What kind of problem an issue is. Absent means a plain defect. `"unscripted-ability"` means the pack is otherwise
@@ -237,6 +238,15 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   // the base game's.
   const abilities: AbilityRegistry = isObj(input.abilities) ? (input.abilities as AbilityRegistry) : {};
   if (input.abilities !== undefined && !isObj(input.abilities)) add("data/abilities.json", "must be a JSON object");
+  // The types of the pack cards naming each ability, for the status-cost limit (#1235).
+  const typesOfAbility = new Map<string, Set<string>>();
+  for (const card of cards) {
+    for (const ref of abilityRefsOf(card)) {
+      const types = typesOfAbility.get(ref) ?? new Set<string>();
+      types.add(String(card.type));
+      typesOfAbility.set(ref, types);
+    }
+  }
   for (const [id, definition] of Object.entries(abilities)) {
     const at = `abilities/${id}`;
     if (!PACK_ABILITY_ID.test(id) || !id.startsWith(prefix))
@@ -248,6 +258,7 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       add(at, "must be an ability definition object");
       continue;
     }
+    for (const problem of statusCostLimitProblems(definition, typesOfAbility.get(id) ?? new Set())) add(at, problem);
     try {
       for (const problem of validateDefinition(definition as unknown as AbilityDefinition)) add(at, problem);
       for (const path of bareKeywordsIn(definition)) {

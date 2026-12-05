@@ -478,6 +478,16 @@ What this means in practice:
   not at all (RRG 1.8 "Cost", p. 14), so the ability is offered only while every card the cost names can hold all the
   status cards it gives it at once: a hero already tough, stunned or confused, a stalwart one, or one under a "cannot be
   stunned" rule cannot pay it (RRG 1.8 "Status Cards", p. 41), and two stunned cards to one character need steady.
+  **Limit (#1235):** this and `giveStatusCost` (one status card) are settled properly only as the cost of an action,
+  interrupt or response ability and as an event's additional cost to play, where an ability's or the event's frame
+  holds the given cards' responses. `mc-pack validate` refuses a pack that uses either anywhere else, naming #1235: as
+  the additional cost to play of an ally, support, upgrade or any other card that is not an event (the card would enter
+  play with the cost unpaid), and on a resource ability, a play cost reduction (`playCostReduction`), a form-change
+  cost (`formChangeCost`), an additional attack cost (`additionalAttackCost`) or a basic power's additional cost
+  (`basicPowerCosts`). The base game's own cards that give a status card as a cost are not held to this.
+  **Limit (#1235), each player's discard (#1218):** `eachPlayer.discardFromHand` (and `heroesOnly`) is refused the same
+  way in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost (and
+  on a resource ability, by the DSL validator). An additional cost to play is not refused for it.
 - **A cost each player pays by discarding from hand** (#1218): "Each hero discards 2 cards from hand →" (Atlantis) is
   `eachPlayerCost({ discardFromHand: 2, heroesOnly: true })` (`cost:eachPlayer.discardFromHand`,
   `cost:eachPlayer.heroesOnly`). "Each hero" means only players whose identity is in hero form (RRG 1.8 "Form, Change
@@ -767,6 +777,10 @@ The mod SDK is one package, built from this repo and versioned with the app. Eve
   - that every custom card code is `x.<pack-id>.<nn>`;
   - that every ability a card names is defined, and passes `dsl/validate.ts`;
   - that the scripts use only DSL features this SDK's engine has (it writes the list to `requires.dslFeatures`);
+  - that no ability gives a status card as a cost where the engine does not settle it yet (#1235, see the #1217 entry
+    in §11.2: only an action, interrupt or response ability's cost and an event's additional cost to play), and that
+    no each-player discard is a play cost reduction's, form change's, additional attack's or basic power's cost
+    (#1235, see the #1218 entry);
   - that every file in `files` exists with the listed size and sha256;
   - that `CREDITS.md` and `PERMISSION.md` are present.
 - **`mc-pack build`:** writes the abilities out as `data/abilities.json`, fills in `pack.json`'s `files`, `totalBytes`
