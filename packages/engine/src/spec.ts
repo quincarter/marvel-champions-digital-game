@@ -559,6 +559,13 @@ export interface TargetQuery {
    * play or in any other zone never matches.
    */
   readonly inHandOf?: PlayerRef;
+  /**
+   * A card its player may choose to discard: not one whose own text says "You cannot choose to discard this card from
+   * your hand" (System Shock, `cannotChooseToDiscard`). Red Room Programming (`winter` 54027) asks whether any card tied
+   * for the highest cost can be chosen before it discards, rather than reading the discard's result afterwards, which an
+   * interrupt that replaces the discard would also empty.
+   */
+  readonly choosableToDiscard?: true;
   /** A villain's signature side scheme (true) or any other card (false): The Wrecking Crew insert, "Signature Side Schemes". */
   readonly signatureSideScheme?: boolean;
   /**

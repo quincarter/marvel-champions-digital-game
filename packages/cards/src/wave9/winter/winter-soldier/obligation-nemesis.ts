@@ -6,11 +6,8 @@ import {
   chooseCards,
   allOf,
   ifThen,
-  not,
   refCount,
   valueAtLeast,
-  valueAtMost,
-  varAtLeast,
   chosen,
   bindTargets,
   constant,
@@ -83,19 +80,17 @@ export const WINTER_SOLDIER_OBLIGATION_NEMESIS: AbilityRegistry = defineAbilitie
     effects: [
       selectCards("hand", zone("hand", you)),
       bindTargets("highest", superlative("highest", chosen("hand"), printedCostOf(chosen("candidate")))),
+      // The tied cards the player may choose (System Shock's "you cannot choose to discard this card" left out), read
+      // before anything is discarded, so a discard an interrupt replaces is still the one discard.
+      selectCards("choosable", { kind: "ref", ref: chosen("highest"), filter: { choosableToDiscard: true } }),
       // From the hand, not from play: a play discard does not reach a card in hand (RRG 1.8 "In Play and Out of Play",
       // p. 23). One highest card is discarded with no choice (a random pick from that one card), so System Shock's "you
-      // cannot choose to discard this card" does not stop it. A tie is the player's choice among the tied cards, and
-      // that choice leaves System Shock out (the hand discard's own candidates).
-      ifThen(
-        valueAtMost(refCount(chosen("highest")), 1),
-        discardFromHand(1, you, { filter: { inSlot: "highest" }, random: true, bind: "gone" }),
-        discardFromHand(1, you, { filter: { inSlot: "highest" }, bind: "gone" }),
-      ),
-      // Engine reading: tied cards that all refuse a choice (two System Shocks) are still the highest, and one is
+      // cannot choose to discard this card" does not stop it. A tie is the player's choice among the tied cards they may
+      // choose. Engine reading: tied cards that all refuse a choice (two System Shocks) are still the highest, and one is
       // discarded with no choice, as a single highest card is.
       ifThen(
-        allOf(not(varAtLeast("gone.count")), valueAtLeast(refCount(chosen("highest")), 2)),
+        allOf(valueAtLeast(refCount(chosen("highest")), 2), valueAtLeast(refCount(chosen("choosable")), 1)),
+        discardFromHand(1, you, { filter: { inSlot: "highest" }, bind: "gone" }),
         discardFromHand(1, you, { filter: { inSlot: "highest" }, random: true, bind: "gone" }),
       ),
       dealIndirectDamage(you, printedCostOf(chosen("gone"))),

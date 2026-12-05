@@ -1104,17 +1104,54 @@ export function beginLabelAttack(
 }
 
 /**
- * The ability's own card when one of its top-level `attack` instructions names that card as the attacker (an ally's
- * own attack ability); null otherwise.
+ * The ability's own card when the first `attack` instruction its resolution will reach from the cursor (read in order,
+ * along the branches already decided, as `attackAhead` reads them) names that card as the attacker: an ally's own
+ * attack ability. Null when that first attack is the hero's or another character's, or when it is not known yet (a
+ * choice whose options disagree): the attack then begins in the hero's name, as before.
  */
 function ownAttacker(state: GameState, frame: Frame<"effects">, context: EffectContext): InstanceId | null {
   const self = frame.selfInstanceId;
   if (!self) return null;
-  for (const effect of frame.effects) {
-    if (effect.kind !== "attack" || !effect.attacker) continue;
-    if (resolveRef(state, effect.attacker, context).includes(self)) return self;
+  return firstAttackIsBy(state, frame.effects.slice(frame.cursor), context, self) === true ? self : null;
+}
+
+/** Whether the first `attack` instruction reached in `effects` is made by `self`; undefined when none is reached. */
+function firstAttackIsBy(
+  state: GameState,
+  effects: readonly EffectSpec[],
+  context: EffectContext,
+  self: InstanceId,
+): boolean | undefined {
+  for (const instruction of effects) {
+    switch (instruction.kind) {
+      case "attack":
+        return instruction.attacker !== undefined && resolveRef(state, instruction.attacker, context)[0] === self;
+      case "if": {
+        const taken = evaluate(state, instruction.condition, context);
+        const within = firstAttackIsBy(state, taken ? instruction.then : (instruction.otherwise ?? []), context, self);
+        if (within !== undefined) return within;
+        break;
+      }
+      case "then":
+      case "sentence": {
+        const within = firstAttackIsBy(state, instruction.effects, context, self);
+        if (within !== undefined) return within;
+        break;
+      }
+      case "chooseOne": {
+        // Not chosen yet: the ally's only when every option that would be offered begins with the ally's attack. A choice
+        // none of whose options attacks is passed over, as `attackAhead` passes over it.
+        const options = instruction.options
+          .filter((option) => option.condition === undefined || evaluate(state, option.condition, context))
+          .map((option) => firstAttackIsBy(state, option.effects, context, self));
+        if (options.every((by) => by === undefined)) break;
+        return options.every((by) => by === true);
+      }
+      default:
+        break;
+    }
   }
-  return null;
+  return undefined;
 }
 
 /** The cards `frame`'s `chooseTarget` instructions before `cursor` chose, in order. */

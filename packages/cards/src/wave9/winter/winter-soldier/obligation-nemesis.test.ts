@@ -26,6 +26,8 @@ import {
   type Picker,
 } from "../../../testing/harness.js";
 import { driveEventsPicking } from "../../../testing/staging.js";
+import { mergeRegistries } from "../../../dsl/index.js";
+import { AOS_ASPECT_BASIC } from "../../aos/aspect-basic.js";
 import { WS_DEPS, wsGame, wsHeroGame } from "../testing.js";
 import {
   WINTER_SOLDIER_OBLIGATION_NEMESIS as REGISTRY,
@@ -349,6 +351,45 @@ describe("54027.obligation (Red Room Programming)", () => {
     expect(offered[0]).not.toContain(shock);
     expect(handOf(state)).toContain(shock);
     expect(playerOf(state, P1).discard).toHaveLength(1);
+    expect(damageOf(state, identityOf(state))).toBe(0);
+  });
+  it("a tie whose chosen discard Front Organization replaces: no second card is discarded and no damage is taken", () => {
+    // Front Organization (50028): "Interrupt: When an encounter card effect would discard a card you control, discard
+    // this card instead of discarding that card." The obligation's one discard is replaced; it is not retried at random.
+    const deps = { abilities: mergeRegistries(WS_DEPS.abilities, AOS_ASPECT_BASIC) };
+    const filled = handOfCards(wsGame(), WIDOW, WIDOW);
+    const [first, second] = handOf(filled) as [InstanceId, InstanceId];
+    const org = playerOf(filled, P1).deck[1]!;
+    const base = patchInstance(relabel(filled, org, "50028"), org, { faceup: true, controllerId: P1 });
+    const withOrg: GameState = {
+      ...base,
+      players: base.players.map((p) =>
+        p.playerId === P1 ? { ...p, deck: p.deck.filter((i) => i !== org), playArea: [...p.playArea, org] } : p,
+      ),
+    };
+    const id = findCard(withOrg, RED_ROOM);
+    const staged = stagedForReveal(withOrg, id, 1, 0);
+    const offers: string[] = [];
+    const { state } = driveEventsPicking(
+      deps,
+      staged,
+      picker((s) => {
+        const choice = s.pendingChoice!;
+        if (choice.prompt.kind === "chooseTarget") return [first];
+        const row = choice.options.find((o) => (o.optionId as string).includes("50028.front-organization-interrupt"));
+        if (row) {
+          offers.push(row.optionId as string);
+          return [row.optionId as string];
+        }
+        return pickLabel(OPTION)(s);
+      }),
+      ...endPhase(staged),
+    );
+    expect(offers).toHaveLength(1);
+    expect(handOf(state)).toEqual(expect.arrayContaining([first, second]));
+    expect(playerOf(state, P1).discard).toContain(org);
+    expect(playerOf(state, P1).discard).not.toContain(first);
+    expect(playerOf(state, P1).discard).not.toContain(second);
     expect(damageOf(state, identityOf(state))).toBe(0);
   });
   it("two System Shocks as the only cards: one is discarded with no choice", () => {

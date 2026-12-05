@@ -43,7 +43,49 @@ const HERO_WATCH = stubAbility(
   }),
 );
 const WATCHER = stubSupport({ id: "hero-watch", cost: 0, abilities: [HERO_WATCH.ref] });
-const deps = depsOf(TORCH_ACTION, HERO_WATCH);
+/** A preceding instruction, then the hero's attack, then the ally's own: the attack that begins is the hero's. */
+const MIXED_ACTION = stubAbility(
+  "mixed.action",
+  def({
+    trigger: { kind: "action" },
+    label: ["attack"],
+    cost: { exhaustSelf: true },
+    effects: [
+      { kind: "draw", player: { kind: "controller" }, amount: { kind: "const", value: 1 } },
+      { kind: "attack", target: { kind: "villain" }, amount: { kind: "const", value: 1 } },
+      { kind: "attack", target: { kind: "villain" }, amount: { kind: "const", value: 1 }, attacker: { kind: "self" } },
+    ],
+  }),
+);
+const MIXED = stubAlly({ id: "mixed", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [MIXED_ACTION.ref] });
+/** A choice that attacks in neither option, then the ally's own attack: the attack that begins is the ally's. */
+const CHOICE_ACTION = stubAbility(
+  "choice.action",
+  def({
+    trigger: { kind: "action" },
+    label: ["attack"],
+    cost: { exhaustSelf: true },
+    effects: [
+      {
+        kind: "chooseOne",
+        chooser: { kind: "controller" },
+        options: [
+          {
+            label: "Draw",
+            effects: [{ kind: "draw", player: { kind: "controller" }, amount: { kind: "const", value: 1 } }],
+          },
+          {
+            label: "Draw too",
+            effects: [{ kind: "draw", player: { kind: "controller" }, amount: { kind: "const", value: 1 } }],
+          },
+        ],
+      },
+      { kind: "attack", target: { kind: "villain" }, amount: { kind: "const", value: 1 }, attacker: { kind: "self" } },
+    ],
+  }),
+);
+const CHOICE = stubAlly({ id: "choice", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [CHOICE_ACTION.ref] });
+const deps = depsOf(TORCH_ACTION, HERO_WATCH, MIXED_ACTION, CHOICE_ACTION);
 
 describe("an ally's own (attack) ability", () => {
   it("is the ally's attack from the start: every attack event names the ally, and 'after your hero attacks' is silent", () => {
@@ -74,5 +116,51 @@ describe("an ally's own (attack) ability", () => {
     const replayed = replay(driven.session.log, deps);
     if (!replayed.ok) throw new Error(replayed.error.message);
     expect(replayed.state).toEqual(driven.session.state);
+  });
+
+  it("begins the first attack it reaches in that attack's name: a hero attack ahead of the ally's is the hero's", () => {
+    let state = gameAtFirstTurn({ cards: [MIXED, WATCHER], deps, deck: [MIXED.id, WATCHER.id, MIXED.id, MIXED.id] });
+    state = {
+      ...state,
+      players: state.players.map((p) => ({
+        ...p,
+        identity: { ...p.identity, form: "hero" as const, heroFormIndex: 0 },
+      })),
+    };
+    const mixed = playerCardIntoPlay(state, MIXED.id);
+    const hero = mustPlayer(mixed.state, P1).identity.instanceId;
+    const driven = driveSession(startSession(mixed.state), deps, [
+      { type: "useAbility", playerId: P1, cardInstanceId: mixed.id, abilityId: MIXED_ACTION.ref.id, payment: [] },
+    ]);
+    const attacks = driven.events.flatMap((event) =>
+      event.type === "triggerEvent" && event.event.kind === "attack" ? [event.event.attackerInstanceId] : [],
+    );
+    expect(attacks[0]).toBe(hero);
+    expect(attacks).toContain(mixed.id);
+  });
+
+  it("passes over a choice whose options make no attack: the ally's attack after it begins in the ally's name", () => {
+    let state = gameAtFirstTurn({
+      cards: [CHOICE, WATCHER],
+      deps,
+      deck: [CHOICE.id, WATCHER.id, CHOICE.id, CHOICE.id],
+    });
+    state = {
+      ...state,
+      players: state.players.map((p) => ({
+        ...p,
+        identity: { ...p.identity, form: "hero" as const, heroFormIndex: 0 },
+      })),
+    };
+    const choice = playerCardIntoPlay(state, CHOICE.id);
+    const hero = mustPlayer(choice.state, P1).identity.instanceId;
+    const driven = driveSession(startSession(choice.state), deps, [
+      { type: "useAbility", playerId: P1, cardInstanceId: choice.id, abilityId: CHOICE_ACTION.ref.id, payment: [] },
+    ]);
+    const attacks = driven.events.flatMap((event) =>
+      event.type === "triggerEvent" && event.event.kind === "attack" ? [event.event.attackerInstanceId] : [],
+    );
+    expect(attacks.length).toBeGreaterThan(0);
+    expect(attacks).not.toContain(hero);
   });
 });

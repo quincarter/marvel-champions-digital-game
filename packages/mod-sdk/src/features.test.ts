@@ -354,6 +354,8 @@ describe("dslFeatures", () => {
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:discardFromHand.bind");
     // "Hero Action (attack): Exhaust Human Torch → deal 1 damage to the villain" (ff-player-cards-dh, #1211).
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:attack.attacker");
+    // A tie for Red Room Programming's discard, read before it discards: the tied cards the player may choose.
+    expect(SUPPORTED_DSL_FEATURES).toContain("query:choosableToDiscard");
   });
 
   it("TARGET_QUERY_FIELDS is every field of the engine's TargetQuery interface", () => {

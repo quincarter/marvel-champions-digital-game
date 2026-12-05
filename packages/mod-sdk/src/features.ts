@@ -409,6 +409,7 @@ export const TARGET_QUERY_FIELDS: readonly string[] = [
   "engagedWithPlayer",
   "inPlayAreaOf",
   "inHandOf",
+  "choosableToDiscard",
   "signatureSideScheme",
   "identitySetOf",
   "nemesisMinionOf",
