@@ -121,6 +121,19 @@ const BUDDY_WATCH = stubAbility(
   }),
 );
 const WATCHER = stubSupport({ id: "watcher", cost: 0, abilities: [BUDDY_WATCH.ref] });
+/** "Forced Response: After Buddy is discarded, place 1 counter here." Reads the leaving's destination. */
+const BUDDY_DISCARDED = stubAbility(
+  "after-discarded.response",
+  def({
+    trigger: {
+      kind: "response",
+      forced: true,
+      on: { on: "cardLeavesPlay", targetIs: { name: "buddy" }, eventIs: { to: "discard" } },
+    },
+    effects: [{ kind: "addCounters", target: BOARD, counterType: "afterDiscarded", amount: n(1) }],
+  }),
+);
+const AFTER_DISCARDED = stubSupport({ id: "after-discarded", cost: 0, abilities: [BUDDY_DISCARDED.ref] });
 /** "Forced Interrupt: When a card you control would be discarded from your hand, cancel that discard." */
 const HAND_KEEPER = stubAbility(
   "hand-keeper.interrupt",
@@ -167,6 +180,7 @@ interface TableOptions {
   readonly saver?: boolean;
   readonly handKeeper?: boolean;
   readonly watcher?: boolean;
+  readonly afterDiscarded?: boolean;
   readonly handWatcher?: boolean;
   readonly gizmoWatcher?: boolean;
   /** Gizmo attached to Buddy. */
@@ -182,16 +196,35 @@ interface TableOptions {
 }
 
 function table(opts: TableOptions = {}): Table {
-  const listeners = [PAL_SAVER, BUDDY_WATCH, GIZMO_WATCH, ...(opts.noHandListener ? [] : [HAND_KEEPER, HAND_WATCH])];
+  const listeners = [
+    PAL_SAVER,
+    BUDDY_WATCH,
+    BUDDY_DISCARDED,
+    GIZMO_WATCH,
+    ...(opts.noHandListener ? [] : [HAND_KEEPER, HAND_WATCH]),
+  ];
   const deps = depsOf(...listeners, ...EVENTS.map((e) => e.ability));
   const extra = [
     ...(opts.saver ? [SAVER] : []),
     ...(opts.handKeeper ? [HAND_KEEPER_CARD] : []),
     ...(opts.watcher ? [WATCHER] : []),
+    ...(opts.afterDiscarded ? [AFTER_DISCARDED] : []),
     ...(opts.handWatcher ? [HAND_WATCHER] : []),
     ...(opts.gizmoWatcher ? [GIZMO_WATCHER] : []),
   ];
-  const all = [SAVER, HAND_KEEPER_CARD, WATCHER, HAND_WATCHER, GIZMO_WATCHER, BOARD_CARD, BUDDY, PAL, JUNK, GIZMO];
+  const all = [
+    SAVER,
+    HAND_KEEPER_CARD,
+    WATCHER,
+    AFTER_DISCARDED,
+    HAND_WATCHER,
+    GIZMO_WATCHER,
+    BOARD_CARD,
+    BUDDY,
+    PAL,
+    JUNK,
+    GIZMO,
+  ];
   let state = gameAtFirstTurn({
     cards: [...all, ...EVENTS.map((e) => e.card)],
     deps,
@@ -407,5 +440,43 @@ describe("a chosen card that left play before its discard (RRG 1.8 'In Play and 
     expect(counters(state, t.board).count ?? 0).toBe(0);
     expect(counters(state, t.board)).toMatchObject({ noAlly: 1 });
     expectReplays(session, t.deps);
+  });
+});
+
+/** P1's deck and discard pile emptied (the deck set aside): the next card into the discard pile resets the deck. */
+const emptyDeck = (state: GameState): GameState => ({
+  ...state,
+  players: state.players.map((p) =>
+    p.playerId === P1 ? { ...p, setAside: [...p.setAside, ...p.deck, ...p.discard], deck: [], discard: [] } : p,
+  ),
+});
+
+describe("a card discarded into the pile of an empty deck is still discarded this way (RRG 1.8 'Player Deck', p. 33)", () => {
+  it("from play: the deck resets with the card in it at once, and the bind still has it", () => {
+    for (const opts of [{ afterDiscarded: true }, { watcher: true, afterDiscarded: true }] as const) {
+      const t = table(opts);
+      const { state, session } = playFree(emptyDeck(t.state), t.deps, DISCARD_BUDDY.card.id);
+      // The reset shuffled the discard pile into the new deck.
+      expect(mustPlayer(state, P1).deck).toContain(t.buddy);
+      expect(counters(state, t.board)).toMatchObject({ count: 1, buddy: 1 });
+      expect(counters(state, t.board).noAlly ?? 0).toBe(0);
+      expect(counters(state, t.board).watched ?? 0).toBe("watcher" in opts ? 1 : 0);
+      // "After Buddy is discarded" hears it on both paths: the leaving reports the discard pile it was sent to.
+      expect(counters(state, t.board)).toMatchObject({ afterDiscarded: 1 });
+      expectReplays(session, t.deps);
+    }
+  });
+
+  it("from hand: random and chosen, with and without a 'would be discarded' interrupt", () => {
+    for (const opts of [{ noHandListener: true }, {}, { handWatcher: true }] as const) {
+      for (const played of [DISCARD_HAND, DISCARD_HAND_CHOSEN]) {
+        const t = table(opts);
+        const { state, session } = playFree(emptyDeck(t.state), t.deps, played.card.id);
+        expect(mustPlayer(state, P1).hand).toEqual([]);
+        expect(mustPlayer(state, P1).deck).toContain(mustPlayer(t.state, P1).hand[0]);
+        expect(counters(state, t.board)).toMatchObject({ count: 1, junk: 1 });
+        expectReplays(session, t.deps);
+      }
+    }
   });
 });

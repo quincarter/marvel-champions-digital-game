@@ -89,7 +89,7 @@ import { boostCardGivenTo } from "./resolve/enemy-activation.js";
 import { staysInGameForScenarioDeck } from "./resolve/scenario-deck-top.js";
 import { flipSeparatedCard, separatedFlipWaits } from "./separated-identity.js";
 import { describeFrame, joinReports, type ResultsDestination, type StackFrame } from "./stack.js";
-import { recordIfDiscarded } from "./resolve/discarded-this-way.js";
+import { moveMark, recordIfDiscarded } from "./resolve/discarded-this-way.js";
 import { releaseTreatedBy } from "./treat-as.js";
 import {
   activeAbilityRefs,
@@ -1730,6 +1730,7 @@ export function discardFromPlay(
   // `leavePlay` then reports "waiting" for it, and this effect records nothing for that card: it leaves by the other
   // effect's discard, not this one. Engine reading; no rule or ruling covers two discards of one card at once.
   const startedHere = leavingFrameFor(ctx.state, id) === undefined;
+  const since = moveMark(ctx);
   const outcome = leavePlay(
     ctx,
     id,
@@ -1742,7 +1743,7 @@ export function discardFromPlay(
     player,
   );
   if (!report) return;
-  if (outcome === "left") recordIfDiscarded(ctx, report, id);
+  if (outcome === "left") recordIfDiscarded(ctx, report, id, since);
   else if (outcome === "waiting" && startedHere) reportLeavingTo(ctx, id, report);
 }
 

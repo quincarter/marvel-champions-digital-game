@@ -82,7 +82,7 @@ import {
   updateFrame,
   updatePlayer,
 } from "../ctx.js";
-import { openDiscardBind, recordIfDiscarded } from "./discarded-this-way.js";
+import { moveMark, openDiscardBind, recordIfDiscarded } from "./discarded-this-way.js";
 import {
   addLastingEffect,
   areaCostReductionFor,
@@ -2405,8 +2405,9 @@ function executeDiscardFromHand(
         },
       );
       for (const id of now) {
+        const since = moveMark(ctx);
         discardFromHand(ctx, answering, id, by);
-        recordIfDiscarded(ctx, bound, id);
+        recordIfDiscarded(ctx, bound, id, since);
       }
       if (bound) {
         reread();

@@ -31,4 +31,12 @@ describe("discard bind", () => {
   it("without a bind, reading the slot is refused", () => {
     expect(validateDefinition(action(discard(each(query("ally"))), ifThen(noAlly, draw(1))))).not.toEqual([]);
   });
+
+  it("a defeat with a bind is refused: a defeat binds nothing", () => {
+    const defeat = { kind: "discardFromPlay", target: each(query("ally")), defeated: true, bind: "gone" } as const;
+    const problems = validateDefinition(action(defeat));
+    expect(problems.some((problem) => problem.includes("a defeat binds nothing"))).toBe(true);
+    // And the effects after it cannot read the slot.
+    expect(validateDefinition(action(defeat, ifThen(noAlly, draw(1)))).length).toBeGreaterThan(problems.length);
+  });
 });

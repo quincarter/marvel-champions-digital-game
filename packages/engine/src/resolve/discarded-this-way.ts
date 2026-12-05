@@ -6,7 +6,8 @@
  * RRG 1.8 "Discard" (p. 16) puts a discarded card in a discard pile, and "Replacement Effect" (p. 37) says a replaced
  * effect "is no longer considered imminent": a discard an "instead" sent elsewhere (a hand, a deck, under a card, out of
  * the game) or cancelled did not happen, so that card was not "discarded this way". So the result is read where the
- * card landed as it moved, not from what the effect aimed at: a card discarded at once is read right after its move;
+ * card landed as it moved (its own `cardMoved`, not where it is afterwards), not from what the effect aimed at: a card
+ * discarded at once is read right after its move;
  * one whose discard waits for interrupts (`waitsForLeaveInterrupts`, `cardBeingDiscarded`) carries the destination on
  * its event and is read as that event applies (`applyLeavingPlay`, `applyWouldDiscard`). A cancelled or replaced event
  * never applies, so it records nothing, and the replacing effects inherit no report (unlike damage's
@@ -19,7 +20,7 @@
 
 import { type Ctx, findFrame, updateFrame } from "../ctx.js";
 import type { InstanceId } from "../ids.js";
-import { locateCard } from "../query.js";
+import type { GameEvent } from "../events.js";
 import { resultsDestinations, type ReportTarget, type ResultsDestination } from "../stack.js";
 import type { ZoneId } from "../state.js";
 import { addFrameSlots, addFrameVars } from "./frames.js";
@@ -50,14 +51,41 @@ export function openDiscardBind(ctx: Ctx, to: ResultsDestination): void {
 }
 
 /**
- * `id` was just moved by the bound discard: recorded where `report` writes (a `ResultsDestination` is a `ReportTarget`
- * with a prefix) when it is now in a discard pile.
+ * Where `id`'s first move since `since` (`moveMark`) sent it: the move itself, not where the card is now, which a deck
+ * reset that move set off may already have changed. Null when it has not moved since.
  */
-export function recordIfDiscarded(ctx: Ctx, report: ReportTarget | null | undefined, id: InstanceId): void {
+export function firstLandingSince(ctx: Ctx, id: InstanceId, since: number): ZoneId | null {
+  const moved = ctx.events
+    .slice(since)
+    .find(
+      (event): event is Extract<GameEvent, { type: "cardMoved" }> =>
+        event.type === "cardMoved" && event.instanceId === id,
+    );
+  return moved?.to ?? null;
+}
+
+/** Where the next moves start in `ctx.events`: taken right before a bound discard moves its card (`recordIfDiscarded`). */
+export function moveMark(ctx: Ctx): number {
+  return ctx.events.length;
+}
+
+/**
+ * `id` was just moved by the bound discard: recorded where `report` writes (a `ResultsDestination` is a `ReportTarget`
+ * with a prefix) when that move put it in a discard pile. Read from the card's first `cardMoved` since `since`
+ * (`moveMark`), not from where the card is now: a card discarded into the pile of an empty deck is shuffled straight
+ * into the new deck (RRG 1.8 "Player Deck", p. 33; "Encounter Deck", p. 17; ruling Apr 30, 2026 (3) answer 7), and it
+ * was still discarded.
+ */
+export function recordIfDiscarded(
+  ctx: Ctx,
+  report: ReportTarget | null | undefined,
+  id: InstanceId,
+  since: number,
+): void {
   const destinations = resultsDestinations(report);
   if (destinations.length === 0) return;
-  const where = locateCard(ctx.state, id)?.kind;
-  if (where === undefined || !DISCARD_PILES.has(where)) return;
+  const landed = firstLandingSince(ctx, id, since);
+  if (!landed || !DISCARD_PILES.has(landed.kind)) return;
   for (const { frameId, prefix } of destinations) {
     const frame = findFrame(ctx.state, frameId);
     const bound = frame && "bindings" in frame ? frame.bindings[prefix] : undefined;

@@ -261,7 +261,7 @@ import { isUnpreventableDamage } from "./unpreventable.js";
 import { markPreThenUnresolved, UNRESOLVED_VAR } from "./then.js";
 import { heldRefKind } from "./targeted.js";
 import { heard } from "./triggers.js";
-import { openDiscardBind, recordIfDiscarded } from "./discarded-this-way.js";
+import { moveMark, openDiscardBind, recordIfDiscarded } from "./discarded-this-way.js";
 import { IN_PLAY_ZONES } from "../entered-since.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 import {
@@ -2098,8 +2098,9 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           ? mustPlayer(ctx.state, playerId).hand.filter((id) => !matchesQuery(ctx.state, id, filter, context))
           : [];
         if (!listensForWouldDiscard(ctx.deps)) {
+          const since = moveMark(ctx);
           for (const id of discardRandomFromHand(ctx, playerId, amount, excluded, by))
-            recordIfDiscarded(ctx, bound, id);
+            recordIfDiscarded(ctx, bound, id, since);
           continue;
         }
         // With an ability that hears "would discard a card you control" in the game (docs/phase7-wave9.md §4.1 Q20):
@@ -2111,8 +2112,9 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           ...(bound ? { reportTo: bound } : {}),
         });
         for (const id of split.now) {
+          const since = moveMark(ctx);
           discardFromHand(ctx, playerId, id, by);
-          recordIfDiscarded(ctx, bound, id);
+          recordIfDiscarded(ctx, bound, id, since);
         }
         waiting.push(...split.waiting);
       }
