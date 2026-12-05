@@ -350,6 +350,7 @@ import {
 } from "./form-change-cost.js";
 import { mainSchemeInPlayAreaOf } from "./per-player-main-schemes.js";
 import { characterTitledAs } from "./titles.js";
+import { announceLabeledPowerCost, labeledPowerCostOf, withLabeledPowerCost } from "./labeled-power-cost.js";
 import {
   keywordCostFault,
   keywordReductionSources,
@@ -7657,7 +7658,7 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
     const limit = definition.limit;
     return engineError("limit_reached", `limit ${limit?.count} per ${limit?.period}`, command);
   }
-  const plan = planCost(
+  const planned = planCost(
     ctx.state,
     ctx.deps,
     command.cardInstanceId,
@@ -7667,7 +7668,11 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
     handCardsIn(command.payment),
     command.costSelection,
   );
-  if (isFault(plan)) return engineError(plan.code, plan.message, command);
+  if (isFault(planned)) return engineError(planned.code, planned.message, command);
+  // An ally's own "(attack)" / "(thwart)" ability pays what a rule adds to attacking or thwarting with an ally, with
+  // its own cost (Divided Loyalties; docs/phase7-wave9.md §4.1 Q53 = A, owner 2026-12-05; `labeled-power-cost.ts`).
+  const taxed = labeledPowerCostOf(ctx.state, ctx.deps, command.cardInstanceId, command.abilityId);
+  const plan = withLabeledPowerCost(planned, taxed);
   // An ability's resources are paid for the card whose ability it is unless its cost picks a card to pay for, so a
   // resource "for your 'Optic Blast' ability" (`generatesFor`, Ruby Quartz Visor 33003) sees that card and binds
   // `paidFor` (docs/phase7-wave6.md §3.30).
@@ -7743,6 +7748,7 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
   );
   logAbilityWildTypes(ctx, command.playerId, command.cardInstanceId, command.abilityId, settled.types);
   payCost(ctx, command.cardInstanceId, command.playerId, definition.cost, plan);
+  announceLabeledPowerCost(ctx, command.playerId, taxed);
   const unpayable = thwartCostUnpayableAfterPaying(ctx, definition, command);
   if (unpayable) return unpayable;
   announceResourcesSpent(ctx, command.playerId, spent, command.cardInstanceId, "ability");

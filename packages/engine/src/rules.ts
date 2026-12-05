@@ -1132,26 +1132,69 @@ export function thwartCostFor(
  * The resources a player must spend, on top of the power's own costs, to make this basic power with this character
  * (`RuleSpec additionalPowerCost`, docs/phase7-wave9.md §3.31): every applicable rule added together, or null when
  * none applies. `sourceInstanceIds`: the cards whose rules ask, for the log.
+ *
+ * `power` may list several powers, for an ability labeled both "(attack)" and "(thwart)": a rule that names any of them
+ * asks for its resources once (`labeledAbilityPowerCost`).
  */
 export function additionalPowerCostFor(
   state: GameState,
   deps: EngineDeps,
   characterId: InstanceId,
-  power: "attack" | "thwart" | "defend",
+  power: PowerTaxed | readonly PowerTaxed[],
 ): { readonly resources: ResolvedRequirement; readonly sourceInstanceIds: readonly InstanceId[] } | null {
+  const powers: readonly PowerTaxed[] = typeof power === "string" ? [power] : power;
   let resources: ResolvedRequirement | null = null;
   const sourceInstanceIds: InstanceId[] = [];
   const payer = controllerOf(state, characterId);
   for (const active of activeRules(state, deps, "additionalPowerCost")) {
     const { rule, context } = active;
     if (!ruleBindsPlayer(active, payer)) continue;
-    if (!rule.powers.includes(power) || !matchesQuery(state, characterId, rule.character, context)) continue;
+    if (!rule.powers.some((p) => powers.includes(p))) continue;
+    if (!matchesQuery(state, characterId, rule.character, context)) continue;
     resources = combineRequirements(resources ?? 0, rule.resources);
     if (context.selfInstanceId !== null && !sourceInstanceIds.includes(context.selfInstanceId)) {
       sourceInstanceIds.push(context.selfInstanceId);
     }
   }
   return resources !== null && requirementTotal(resources) > 0 ? { resources, sourceInstanceIds } : null;
+}
+
+type PowerTaxed = "attack" | "thwart" | "defend";
+
+/** What a rule adds to an ally's own labeled ability (`labeledAbilityPowerCost`). */
+export interface LabeledPowerCost {
+  readonly resources: ResolvedRequirement;
+  readonly sourceInstanceIds: readonly InstanceId[];
+  /** The ally the ability is on: the character the attack or thwart is made with. */
+  readonly characterInstanceId: InstanceId;
+  /** The power the label makes, for the log: "attack" when the ability is labeled both. */
+  readonly power: "attack" | "thwart";
+}
+
+/**
+ * The resources a rule adds to an ally's own "(attack)" or "(thwart)" ability (`RuleSpec additionalPowerCost`; Divided
+ * Loyalties, `aos` 50173: "As an additional cost for a player to attack, thwart, or defend with an ally …"), or null.
+ *
+ * Owner decision (Quin, 2026-12-05, PR #1210; docs/phase7-wave9.md §4.1 Q53 = A, revising the 2026-10-10 B): an
+ * ally's own labeled ability is the ally's attack or thwart, by RRG 1.8 "Ally" (p. 7) and "You, Your" (p. 49), over
+ * "Labeled Ability" (p. 26). Our resolution, not FFG's. So the ability's card must be an ally the rule's `character`
+ * matches; an "(attack)" ability on a hero, a support or an upgrade is not taxed. The resources are an additional cost
+ * of the ability, paid with its own cost or not at all (RRG 1.8 "Cost", p. 13): `useAbility` and a trigger window's
+ * payment add them to the ability's requirement.
+ */
+export function labeledAbilityPowerCost(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  definition: { readonly label?: readonly string[] } | undefined,
+): LabeledPowerCost | null {
+  const powers = (["attack", "thwart"] as const).filter((power) => definition?.label?.includes(power));
+  const [power] = powers;
+  // An ally a player controls: one out of play, or a captive no player controls, makes no attack or thwart "with an ally".
+  if (power === undefined || !categoriesOf(state, sourceId).includes("ally")) return null;
+  if (controllerOf(state, sourceId) === null) return null;
+  const ruled = additionalPowerCostFor(state, deps, sourceId, powers);
+  return ruled ? { ...ruled, characterInstanceId: sourceId, power } : null;
 }
 
 /** One additional cost to attack an enemy: the cost and the card whose rule asks it (`additionalAttackCostsFor`). */

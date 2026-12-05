@@ -86,6 +86,7 @@ import { holdResponsesForReveal } from "./reveal-hold.js";
 import { holdResponsesForSentence } from "./sentence-hold.js";
 import { firstPlayerOfCard } from "../team-phases.js";
 import { keywordCostFault } from "../keyword-resources.js";
+import { announceLabeledPowerCost, labeledPowerCostOf, withLabeledPowerCost } from "../labeled-power-cost.js";
 
 export function pushWindow(
   ctx: Ctx,
@@ -1541,7 +1542,10 @@ function triggerCandidate(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCa
   ) {
     return;
   }
-  if (!definition?.cost) {
+  // An ally's own "(attack)" / "(thwart)" ability pays what a rule adds to attacking or thwarting with an ally, with
+  // its own cost (Divided Loyalties; docs/phase7-wave9.md §4.1 Q53 = A, owner 2026-12-05; `labeled-power-cost.ts`).
+  const taxed = labeledPowerCostOf(ctx.state, ctx.deps, candidate.instanceId, candidate.abilityId);
+  if (!definition || (!definition.cost && !taxed)) {
     pushFrames(ctx, [abilityFrame(ctx, candidate, on.event, on.eventFrameId)]);
     return;
   }
@@ -1550,7 +1554,7 @@ function triggerCandidate(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCa
   // The ability frame keeps the candidate's null controller: the first player acts for the encounter card, which does
   // not make the ability theirs ("you" in its effects, its limit, its log entry stay the encounter card's).
   const payer = costPayerOf(ctx, candidate);
-  const plan = planCost(
+  const planned = planCost(
     ctx.state,
     ctx.deps,
     candidate.instanceId,
@@ -1561,14 +1565,15 @@ function triggerCandidate(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCa
     selection,
     on.event,
   );
-  if (isPriceFault(plan)) return;
+  if (isPriceFault(planned)) return;
+  const plan = withLabeledPowerCost(planned, taxed);
   const needed = requirementTotal(plan.requirement);
   // An "X" cost ("spend up to 3 resources", Machine Man) totals 0 fixed resources but is still the player's decision
   // (the same guard `requestWindowPayment` has; docs/phase7-wave4.md §3.36).
   // So is a size the player chooses ("spend up to 3 resources →", `ResourcesChoice`; docs/phase7-wave8.md §3.62): the
   // prompt carries its range, and `resolveChoice` refuses a selection below it (above it, the rest is overpaid).
   const chosenSize = resourcesChoiceOf(plan.cost ?? definition.cost);
-  if (needed > 0 || definition.cost.resourcesX !== undefined || chosenSize) {
+  if (needed > 0 || definition.cost?.resourcesX !== undefined || chosenSize) {
     const payingFor = plan.payingFor ?? candidate.instanceId;
     const options = withoutHandDiscards(frame, candidate, paymentOptions(ctx, payer, null, payingFor));
     setFrame(ctx, { ...frame, awaiting: "pay", paying: candidate });
@@ -1604,7 +1609,7 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
   const controller = costPayerOf(ctx, candidate);
   const on = answered(ctx, frame, candidate);
   const payment = paymentsFromOptionIds(answer);
-  const plan = planCost(
+  const planned = planCost(
     ctx.state,
     ctx.deps,
     candidate.instanceId,
@@ -1616,7 +1621,10 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
     selection,
     on.event,
   );
-  if (isPriceFault(plan)) return;
+  if (isPriceFault(planned)) return;
+  // With what a rule adds to an ally's own labeled ability (`triggerCandidate`).
+  const taxed = labeledPowerCostOf(ctx.state, ctx.deps, candidate.instanceId, candidate.abilityId);
+  const plan = withLabeledPowerCost(planned, taxed);
   // Paid for the ability's card unless its cost picks one, as an action ability's is (`useAbility`).
   const payingFor = plan.payingFor ?? candidate.instanceId;
   const pool = priceOrNull(ctx, controller, payment, null, payingFor);
@@ -1647,6 +1655,7 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
   ]);
   logAbilityWildTypes(ctx, controller, candidate.instanceId, candidate.abilityId, settled.types);
   payCost(ctx, candidate.instanceId, controller, definition.cost, plan);
+  announceLabeledPowerCost(ctx, controller, taxed);
   announceResourcesSpent(ctx, controller, spent, candidate.instanceId, "ability");
 }
 
