@@ -99,6 +99,7 @@ import { abilityShortLabelOf } from "../view/ability-label.js";
 import { choiceTileBarsOf, type TileBar } from "../view/choice-tile-bars.js";
 import { divideSheetOf, shownDivideChoice } from "../view/divide-sheet.js";
 import {
+  attackTargetNoteOf,
   choiceNoteOf,
   engagedNoteForms,
   optionCounterNotesOf,
@@ -2763,9 +2764,11 @@ export class ChoiceOverlay extends Phaser.Scene {
   #drawCardChoice(area: Rect, choice: PendingChoice): void {
     const collection = collectionRows(choice, (cardId) => gameCardsById().get(cardId));
     if (collection) return this.#drawCollectionGrid(area, choice, collection);
-    // A warning the prompt carries (a tucked card is out of play): above the cards, before any pick, wrapped to the
-    // sheet's width, with the cards taking the rest of the area.
-    const note = choiceNoteOf(choice);
+    // A warning the prompt carries (a tucked card is out of play), or why an enemy is missing from an attack's target
+    // choice (issue #1236): above the cards, before any pick, wrapped to the sheet's width, with the cards taking the
+    // rest of the area.
+    const noteState = this.#sessionState().game;
+    const note = choiceNoteOf(choice) ?? (noteState ? attackTargetNoteOf(noteState, choice, gameDeps()) : null);
     if (note) {
       const text = this.add
         .text(area.x + 8, area.y, note, { ...textStyle(typeRole.body, surface.ink.hex), align: "left" })

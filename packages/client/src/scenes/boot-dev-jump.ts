@@ -1056,6 +1056,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=attack-barred`: Hawkeye against Rhino on Vibranium Arrow's choose-an-enemy after Face the Past, so the
+  // sheet says why Rhino is not offered (`store/dev-attack-barred-game.ts`, issue #1236).
+  if (screen === "board" && params.get("fixture") === "attack-barred") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startAttackBarredGame } = await import("../store/dev-attack-barred-game.js");
+      await startAttackBarredGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=attackers`: Captain Marvel's turn in hero form with three ready allies, so "Who attacks?" offers four characters
   // (`store/dev-attackers-game.ts`).
   if (screen === "board" && params.get("fixture") === "attackers") {

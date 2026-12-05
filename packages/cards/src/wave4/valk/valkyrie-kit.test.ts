@@ -128,7 +128,7 @@ describe("Valkyrie (identity, 25001a/b)", () => {
 });
 
 describe("Death-Glow (upgrade, 25002) and its supporting cards", () => {
-  it("her basic attack defeats the enemy it's attached to (25002.death-glow-forced-interrupt): it's set aside, she readies, and Valhalla (25004.valhalla-response)/Flight of the Valkyrior (25008.flight-of-the-valkyrior-response) fire", () => {
+  it("her basic attack defeats the enemy it's attached to (25002.death-glow-forced-interrupt): it's set aside and she readies (Valhalla's own response: the issue #1234 block below)", () => {
     const hero = runWith(WAVE4_DEPS, valkyrieVsRhino(4), toHero());
     const { state: withEnemy, id: enemy } = engagedMercenary(hero);
     const perceived = settle(
@@ -147,15 +147,10 @@ describe("Death-Glow (upgrade, 25002) and its supporting cards", () => {
     const { state: withValhalla } = playFromHand(perceived, "25004", 2);
     const { state: withFlight } = playFromHand(withValhalla, "25008", 2);
     const identity = identityOf(withFlight, P1);
-    const drawBefore = playerOf(withFlight, P1).hand.length;
-    const damageBefore = inst(withFlight, identity).damage;
     const after = defeatWithAttack(WAVE4_DEPS, withFlight, enemy);
     expect(playerOf(after, P1).setAside).toContain(glow);
     // She readies (25002's own interrupt): no residual exhaustion from the attack.
     expect(inst(after, identity).exhausted).toBe(false);
-    // Valhalla drew 1 and healed 1; Flight of the Valkyrior is discardable (its own response fired, at least once).
-    expect(playerOf(after, P1).hand.length).toBeGreaterThan(drawBefore - 1);
-    expect(inst(after, identity).damage).toBeLessThanOrEqual(damageBefore);
   });
 });
 
@@ -475,5 +470,121 @@ describe("Shieldmaiden (25011) and Have at Thee! (25012)", () => {
     }
     expect(events.some((e) => e.type === "overkillSpilled")).toBe(true);
     expect(events.some((e) => e.type === "triggerEvent" && e.event.kind === "characterDefeated")).toBe(true);
+  });
+});
+
+describe("Valhalla (25004) after Valkyrie defeats the Death-Glow enemy (issue #1234)", () => {
+  /** Valkyrie in hero form with Valhalla ready and Death-Glow on an engaged Hydra Mercenary. */
+  function stage(seed: number) {
+    const hero = runWith(WAVE4_DEPS, valkyrieVsRhino(seed), toHero());
+    const { state: withEnemy, id: enemy } = engagedMercenary(hero);
+    const perceived = settle(
+      runWith(WAVE4_DEPS, withEnemy, {
+        type: "useAbility",
+        playerId: P1,
+        cardInstanceId: identityOf(withEnemy, P1),
+        abilityId: "25001a.death-perception" as never,
+        payment: [],
+      }),
+      accepting(enemy),
+      undefined,
+      WAVE4_DEPS,
+    );
+    const { state: withValhalla, id: valhalla } = playFromHand(perceived, "25004", 2);
+    const identity = identityOf(withValhalla, P1);
+    return { state: patchInstance(withValhalla, identity, { damage: 3 }), enemy, valhalla, identity };
+  }
+
+  /** Answers every choice, using Valhalla whenever it is offered. */
+  const usingValhalla =
+    (enemy: InstanceId): Picker =>
+    (state) => {
+      const choice = state.pendingChoice;
+      if (!choice) return [];
+      const valhalla = choice.options.find((o) => o.optionId.includes("25004.valhalla-response"));
+      return valhalla ? [valhalla.optionId] : accepting(enemy)(state);
+    };
+
+  it("Have at Thee! (an event attack by Valkyrie) defeats it: Valhalla exhausts, draws 1 and heals 1", () => {
+    const { state: staged, enemy, valhalla, identity } = stage(31);
+    const given = moveToHand(staged, P1, "25012");
+    const [thee] = given.ids as [InstanceId];
+    const r = applyCommand(given.state, play(P1, thee, payWith(given.state, P1, 3, [thee])), WAVE4_DEPS);
+    if (!r.ok) throw new Error(r.error.message);
+    const handBefore = playerOf(r.state, P1).hand.length;
+    const after = settle(r.state, usingValhalla(enemy), undefined, WAVE4_DEPS);
+    expect(playerOf(after, P1).playArea).not.toContain(enemy);
+    expect(inst(after, valhalla).exhausted).toBe(true);
+    expect(playerOf(after, P1).hand.length).toBe(handBefore + 1);
+    expect(inst(after, identity).damage).toBe(2);
+  });
+
+  it("her basic attack defeats it: Valhalla exhausts, draws 1 and heals 1", () => {
+    const { state: staged, enemy, valhalla, identity } = stage(32);
+    const near = patchInstance(staged, enemy, { damage: 999 });
+    const handBefore = playerOf(near, P1).hand.length;
+    const after = settle(
+      runWith(WAVE4_DEPS, near, {
+        type: "basicAttack",
+        playerId: P1,
+        attackerInstanceId: identity,
+        targetInstanceId: enemy,
+      }),
+      usingValhalla(enemy),
+      undefined,
+      WAVE4_DEPS,
+    );
+    expect(inst(after, valhalla).exhausted).toBe(true);
+    expect(playerOf(after, P1).hand.length).toBe(handBefore + 1);
+    expect(inst(after, identity).damage).toBe(2);
+  });
+
+  /** Every response offered while the attack resolves, by ability id, answering each choice by declining it. */
+  function offeredWhile(state: GameState, command: Command): Set<string> {
+    const offered = new Set<string>();
+    settle(
+      runWith(WAVE4_DEPS, state, command),
+      (s) => {
+        for (const option of s.pendingChoice?.options ?? []) offered.add(option.optionId);
+        return firstLegal(s);
+      },
+      undefined,
+      WAVE4_DEPS,
+    );
+    return offered;
+  }
+
+  it('an ally of hers defeats the Death-Glow enemy: Valhalla is not offered (RRG 1.8 "You, Your", p. 49)', () => {
+    const { state: staged, enemy } = stage(33);
+    const { state: withAlly, id: ally } = playFromHand(staged, "25003", 2);
+    const near = patchInstance(withAlly, enemy, { damage: 999 });
+    const offered = offeredWhile(near, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: ally,
+      targetInstanceId: enemy,
+    });
+    expect([...offered].some((id) => id.includes("25004.valhalla-response"))).toBe(false);
+    // The control: the same defeat by her own attack offers it, so the harness does see an offer.
+    const hers = offeredWhile(near, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: identityOf(near, P1),
+      targetInstanceId: enemy,
+    });
+    expect([...hers].some((id) => id.includes("25004.valhalla-response"))).toBe(true);
+  });
+
+  it("she defeats an enemy without Death-Glow: Valhalla is not offered", () => {
+    const { state: staged, identity } = stage(34);
+    const { state: withOther, id: other } = engagedMercenary(staged);
+    const near = patchInstance(withOther, other, { damage: 999 });
+    const offered = offeredWhile(near, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: identity,
+      targetInstanceId: other,
+    });
+    expect([...offered].some((id) => id.includes("25004.valhalla-response"))).toBe(false);
   });
 });

@@ -30,7 +30,15 @@ import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
-import { cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId, type ZoneId } from "@mc/engine";
+import {
+  cardOf,
+  type GameEvent,
+  type GameState,
+  type InstanceId,
+  type PendingChoice,
+  type PlayerId,
+  type ZoneId,
+} from "@mc/engine";
 import type { VillainPhaseLaunchData, VillainPhaseOverlay } from "./villain-phase.js";
 import { NO_REFILL, trackRefill, type EndOfTurnDraws, type RefillTracker } from "../view/villain-end-of-turn.js";
 import { cardArt, type CardArt } from "../art/card-art.js";
@@ -178,7 +186,13 @@ import { drawDealtPile } from "./board/dealt-pile.js";
 import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
-import { SoleTargetAnswerer, soleTargetAnswerHeld, type SoleTargetOutcome } from "../view/sole-target-answer.js";
+import {
+  SoleTargetAnswerer,
+  soleMandatoryTargetOf,
+  soleTargetAnswerHeld,
+  type SoleTargetOutcome,
+} from "../view/sole-target-answer.js";
+import { attackTargetNoteOf } from "../view/choice-tile-notes.js";
 import { watchBadgeOf, watchToastOf, type WatchShareOutcome } from "../view/live-watch-ui.js";
 import { livePillKey, livePillOf } from "../view/live-pill.js";
 import { deliverReplayLink } from "../replay/replay-share.js";
@@ -361,6 +375,8 @@ export class BoardScene extends Phaser.Scene {
     { readonly log: LogState; readonly cardHistory: CardHistoryLog; readonly refill: RefillTracker }
   >();
   #choiceOpen = false;
+  /** Whether the open choice leaves out an enemy it can name a cause for (`#explainsLeftOut`), by choice and version. */
+  #leftOutNote: { readonly key: string; readonly explains: boolean } | null = null;
   /** Sole-target picks sent, answered or refused, so a redraw or a refusal's republish never sends one twice. */
   #soleTarget = new SoleTargetAnswerer(() => {
     if (!this.#leaving && this.sys.isActive()) this.#syncChoiceOverlay(appSession().store.state);
@@ -1884,6 +1900,15 @@ export class BoardScene extends Phaser.Scene {
     if (this.#guide?.hasCurrentStep() || this.guidedRunActive() || soleTargetAnswerHeld(state.gameId)) return "manual";
     const seatGame = activeSeat() !== null;
     const local = !this.#held(state) && !heldElsewhere(this.#room, choice.playerId, seatGame);
+    // An attack whose other enemies can't be attacked (Face the Past, guard) is asked on the sheet, which says why, so
+    // the player sees the villain was left out rather than the game picking a minion for them (issue #1236).
+    if (
+      local &&
+      state.game &&
+      soleMandatoryTargetOf(choice, local) !== null &&
+      this.#explainsLeftOut(state.game, choice)
+    )
+      return "manual";
     // The owner's call (2026-12-02, #1135): picked even right after the play, where Back out would show; Undo still
     // takes it back where Undo is on, and the engine's log names the pick.
     return this.#soleTarget.sync(
@@ -1897,6 +1922,15 @@ export class BoardScene extends Phaser.Scene {
       },
       appSession().store,
     );
+  }
+
+  /** `attackTargetNoteOf` has a line for this choice, worked out once per choice and table version. */
+  #explainsLeftOut(game: GameState, choice: PendingChoice): boolean {
+    const key = `${choice.choiceId}@${appSession().store.state.version}`;
+    if (this.#leftOutNote?.key !== key) {
+      this.#leftOutNote = { key, explains: attackTargetNoteOf(game, choice, gameDeps()) !== null };
+    }
+    return this.#leftOutNote.explains;
   }
 
   #setDebugPad(pad: { sideSchemes?: number; minions?: number; environments?: number; playArea?: number } | null): void {

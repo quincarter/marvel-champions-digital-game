@@ -12,8 +12,12 @@
  * minion option says who it is engaged with, "vs Iron Man", the way its tile on the board does.
  */
 import {
+  attackForbiddenBy,
   cardsInPlay,
+  choiceExclusions,
+  hasKeyword,
   isMinion,
+  isVillain,
   paymentOptionsPool,
   type ChoiceRef,
   type EngineDeps,
@@ -24,6 +28,7 @@ import {
 import { t } from "../i18n/translate.js";
 import { counterNote, countersOf, engagedNameOf } from "./board-model.js";
 import { engagedChipWords } from "./engaged-chips.js";
+import { cardName } from "./ability-refusal.js";
 import { playedCardOf } from "./payment-sheet.js";
 import { exhaustTileOptionsOf, isSpendChoice, spendOptionNote } from "./spend-choice.js";
 
@@ -206,4 +211,34 @@ export function choiceNoteOf(choice: PendingChoice): string | null {
   if (choice.prompt.kind !== "chooseCards") return null;
   const note = choice.prompt.note?.trim();
   return note ? note : null;
+}
+
+/**
+ * Why an enemy in play is missing from an "(attack)" target choice (issue #1236): "You cannot attack the villain this
+ * phase" (Face the Past) or a guard minion leaves only the minions to pick, and a sheet with one tile picked for you
+ * reads as the game choosing. The note names the card that stops the attack, one line per enemy left out. Whether the
+ * enemy may be attacked is the engine's answer (`choiceExclusions`); this only names its cause, the attacker being the
+ * choosing player's identity (`attackForbiddenBy` for a "cannot attack" rule, an engaged guard minion otherwise).
+ */
+export function attackTargetNoteOf(state: GameState, choice: PendingChoice, deps: EngineDeps): string | null {
+  if (choice.prompt.kind !== "chooseTarget" || state.pendingChoice?.choiceId !== choice.choiceId) return null;
+  const barred = choiceExclusions(state, deps).filter((entry) => entry.reason === "cannotBeAttacked");
+  if (barred.length === 0) return null;
+  const attacker = state.players.find((seat) => seat.playerId === choice.playerId)?.identity.instanceId;
+  const guard = cardsInPlay(state).find(
+    (id) =>
+      isMinion(state, id) &&
+      state.instances[id]?.engagedWith === choice.playerId &&
+      hasKeyword(state, id, "guard", deps),
+  );
+  const lines = barred.map(({ instanceId }) => {
+    const target = cardName(state, instanceId);
+    const by = attacker ? attackForbiddenBy(state, attacker, instanceId, deps)?.byInstanceId : null;
+    if (by) return t("choice.attackForbiddenBy", { target, card: cardName(state, by) });
+    // Guard only ever protects villains (RRG 1.8 "Guard", p. 21): a minion left out for another reason gets no guard line.
+    if (guard && isVillain(state, instanceId))
+      return t("choice.attackGuardedBy", { target, card: cardName(state, guard) });
+    return t("choice.cannotBeAttacked", { target });
+  });
+  return [...new Set(lines)].join("\n");
 }
