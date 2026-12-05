@@ -1022,6 +1022,7 @@ Martyr (19012): "Response: After Martyr takes consequential damage from performi
 - **Only consequential damage carries them**, so `requireResults: { "attack.made": 1 }` is itself "consequential damage from performing an attack". A thwart's carries `thwart.*` instead.
 - **"Takes"** is damage taken (`amount` ≥ 1). A tough status card already on the ally absorbs the damage, so she took none and the response is not offered.
 - Consequential damage is engine-pushed only for basic attacks and thwarts (an ally's "(attack)" ability prints its own). No change there.
+  **Revised 2026-12-05 (owner, PR #1210):** an attack an ally makes through an "(attack)" ability on its own card (`attack.attacker` its own card) is the ally's attack, and the ally takes its printed consequential damage once it finishes, unless the attack says `noConsequentialDamage` (docs/phase7-wave9.md §4.1 row 71).
 
 **DSL:** `after.consequentialDamage(who, { from: "attack" | "thwart", defeated? })` in `dsl/abilities.ts`.
 

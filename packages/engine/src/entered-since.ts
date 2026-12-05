@@ -82,7 +82,8 @@ const PROCEDURES: ReadonlySet<TriggerEvent["kind"]> = new Set<TriggerEvent["kind
   "encounterCardFromPlayerDeck",
 ]);
 
-const IN_PLAY_ZONES: ReadonlySet<ZoneId["kind"]> = new Set<ZoneId["kind"]>([
+/** The zones a card in play is in (`locateCard`); a facedown attachment is listed although it is out of play. */
+export const IN_PLAY_ZONES: ReadonlySet<ZoneId["kind"]> = new Set<ZoneId["kind"]>([
   "playArea",
   "villainArea",
   "attachment",

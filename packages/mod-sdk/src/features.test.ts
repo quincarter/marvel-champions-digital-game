@@ -349,6 +349,15 @@ describe("dslFeatures", () => {
     }
     // "The villain attacks Vibranium Vault. (This attack can be defended against.)" (Doom (Vibranium Heist), #1201).
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:enemyAttack.targetCard");
+    // "If no ally was discarded this way" (community pack Namor, Incited Conflict): a discard's bind.
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:discardFromPlay.bind");
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:discardFromHand.bind");
+    // "Hero Action (attack): Exhaust Human Torch → deal 1 damage to the villain" (ff-player-cards-dh, #1211).
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:attack.attacker");
+    // "… does not take consequential damage" on an ally's own attack (owner decision 2026-12-05, PR #1210).
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:attack.noConsequentialDamage");
+    // A tie for Red Room Programming's discard, read before it discards: the tied cards the player may choose.
+    expect(SUPPORTED_DSL_FEATURES).toContain("query:choosableToDiscard");
   });
 
   it("TARGET_QUERY_FIELDS is every field of the engine's TargetQuery interface", () => {

@@ -10,7 +10,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { validateDefinition } from "../../../dsl/validate.js";
 import { P1, endTurn, firstLegal, identityOf, inst, patchInstance, playerOf, use } from "../../../testing/harness.js";
-import { encounterCardInVillainArea } from "../../../testing/staging.js";
+import { encounterCardInVillainArea, offEveryPile } from "../../../testing/staging.js";
 import { engageMinion } from "../../../wave9/falcon/testing.js";
 import { WAVE11_DEPS as DEPS } from "../../index.js";
 import { SHE_HULK_AGGRESSION, accepting, basicAttack, drive, elektraAspectGame } from "../aspect-testing.js";
@@ -180,7 +180,11 @@ describe("63031 Hand Katana", () => {
     const placed = engageMinion(game(), "63033", ARCHER);
     const katana = activeEncounterDeck(placed).deck.find((i) => placed.instances[i]!.cardId === "01186")!;
     const attached = patchInstance(
-      patchInstance(placed, katana, { cardId: "63031" as never, faceup: true, attachedTo: ARCHER }),
+      patchInstance(offEveryPile(placed, katana), katana, {
+        cardId: "63031" as never,
+        faceup: true,
+        attachedTo: ARCHER,
+      }),
       ARCHER,
       { attachments: [katana] },
     );

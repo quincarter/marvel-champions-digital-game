@@ -22,7 +22,7 @@ import {
   stackEncounterDeck,
   toHero,
 } from "../../testing/harness.js";
-import { driveEventsPicking } from "../../testing/staging.js";
+import { driveEventsPicking, offEveryPile } from "../../testing/staging.js";
 import { wave2Scenario } from "../setup.js";
 import { runWave2, startWave2Game, WAVE2_DEPS } from "../testing.js";
 
@@ -33,11 +33,12 @@ const ADVANCE = "01186";
 /** Photographic Reflexes (04104), attached directly to Taskmaster — test-only surgery, matching wave1's precedent
  * (docs/phase7-wave1-scripting.md "The Wrecking Crew", `forceAttachToVillain`) for reaching a specific villain
  * attachment without a real reveal. */
-function withPhotographicReflexes(state: GameState): { readonly state: GameState; readonly card: InstanceId } {
-  const villain = state.villains[0]!.instanceId;
-  const id = Object.values(state.instances).find(
+function withPhotographicReflexes(before: GameState): { readonly state: GameState; readonly card: InstanceId } {
+  const villain = before.villains[0]!.instanceId;
+  const id = Object.values(before.instances).find(
     (i) => i.cardId === cardId("04104") && i.attachedTo === null,
   )!.instanceId;
+  const state = offEveryPile(before, id);
   return {
     state: {
       ...state,

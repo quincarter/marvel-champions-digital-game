@@ -60,6 +60,13 @@ redirect that binds its own result (`dealDamage(..., { bind })`) fills both.
 Damage a separate response deals is not in it. `bindDamaged` is refused on a resource ability and on an additional cost
 to play, which have no effects frame for it to be bound on.
 
+"Discard an ally … If no ally was discarded this way" is `discard(target, { bind: "gone" })` (or
+`discardFromHand(n, player, { bind })`) and `not(varAtLeast("gone.count"))`. The bind holds only the cards that really
+reached a discard pile, so a card an "instead" sent elsewhere is not in it, and one shuffled into a reset deck at once is.
+Read the count of a discard aimed at the type you mean, not the bound cards' type: a card is read as it is now, and a
+minion treated as an ally in play (Mind Control, Alicia's Figurine) is a minion again once discarded. A defeat
+(`defeated: true`) binds nothing and is refused with a `bind`.
+
 ## Alternate identity printings
 
 A printing of an identity is more than alternate art: it replaces the **hero face** (any of `faceName`, `atk`, `thw`,
@@ -151,7 +158,8 @@ expect(u.whyNot(u.hand("02"))?.reason).toBe("wrong_form");
   villain area),
   `giveResources`, `setForm`, `setDamage`, `setThreat`, `setStatus`, `setExhausted`, `setCounter`, `emptyHand`, and
   `update(fn)` for anything else. Options: `deck` / `hero` (a pack precon or hero), `identityPrinting` (an alternate
-  printing of the identity, by its code), `scenario`, `seed`, `form`, `keepOpeningHand`, `players` (more seats).
+  printing of the identity, by its code), `scenario`, `seed`, `form`, `keepOpeningHand`, `players` (more seats),
+  `extraPacks` (other packs installed alongside).
 - Acting (real commands, events collected in `t.events`): `play(card, { pay, attachTo, x, wildAs, costChoices, costSelection, keywordAllocation })`, `useAbility(card, "<code>.<slug>")`,
   `changeForm`, `basicAttack`, `basicThwart`, `basicRecover`, `endTurn` (runs the villain phase to its first prompt),
   `do(command)`. A rejected command throws with the engine's reason; `rejection(command)` returns it instead.
@@ -206,6 +214,18 @@ p2.endTurn().answerAll(); // the villain phase: the minion attacks p2
   end of the round, so round 2 starts with p2's turn.
 - Only Action abilities and Action events can be used on another player's turn (by request); anything else waits for
   that seat's own turn.
+
+### Heroes from other packs
+
+`extraPacks` installs other packs alongside the one under test: their cards, decks, abilities and printings join the
+game, so a seat may play a hero or deck from any of them, in any seat. Name another pack's hero or card by its full id
+(`x.<pack>.<code>`); a bare code is the tested pack's. It is also how a pack's `requires.packs` are provided: list
+them here (they are not checked against `requires.packs`; a card no listed pack holds is refused as unknown).
+
+```ts
+const t = abilityTest(pack, { extraPacks: [otherPack], players: [{ hero: "x.other-pack.01a", form: "alterEgo" }] });
+const theirs = t.as("p2").hand("x.other-pack.02");
+```
 
 ## Entry points
 

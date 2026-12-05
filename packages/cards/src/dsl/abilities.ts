@@ -1387,8 +1387,8 @@ export const additionalCostToReady = (
  * controller cannot pay is not offered, and one declared and then not paid for is not the defender and does not
  * exhaust. Several rules add up. It also reaches (§4.1 Q48 = B) a matching character a card effect declares the
  * defender (`declareDefender`): its controller is asked, and unpaid it is not declared and that instruction does not
- * exhaust it. It does not reach an "(attack)" or "(thwart)" ability of a matching character (§4.1 Q53 = B): RRG 1.8
- * "Labeled Ability" (p. 26) counts that as an attack or thwart made by the player's identity.
+ * exhaust it. It also reaches an "(attack)" or "(thwart)" ability of a matching ally's own (§4.1 Q53 = A, owner
+ * 2026-12-05, PR #1210; RRG 1.8 "Ally", p. 7): the resources are paid with that ability's cost, or it is not used.
  */
 export const additionalPowerCost = (
   character: TargetQuery,

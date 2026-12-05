@@ -349,6 +349,7 @@
  * minion only a later instruction named.
  */
 
+import { consequentialAmount, consequentialDamageEvent } from "../actions.js";
 import { type Ctx, emit, findFrame, updateFrame } from "../ctx.js";
 import type { AbilityDefinition, EngineDeps } from "../abilities.js";
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
@@ -366,10 +367,10 @@ import {
   selectTargets,
 } from "../select.js";
 import type { EffectSpec } from "../spec.js";
-import { attackPreventedVars, type ReportTarget } from "../stack.js";
+import { attackPreventedVars, describeFrame, type ReportTarget } from "../stack.js";
 import type { GameState } from "../state.js";
 import type { TriggerEvent } from "../trigger-events.js";
-import { addFrameVars, type Frame, pushEvents } from "./frames.js";
+import { addFrameVars, eventFrame, type Frame, pushEvents } from "./frames.js";
 import { guardsIgnored, recordKeywordsIgnored } from "./keyword-ignored.js";
 import { markPreThenUnresolved } from "./then.js";
 import { abilityRootFrameId } from "./thwart-session.js";
@@ -1064,8 +1065,14 @@ export function beginLabelAttack(
   if (!labelOnly && !frame.effects.slice(began, frame.cursor).every((earlier) => earlier.kind === "chooseTarget"))
     return false;
   const playerId = frame.controllerId;
-  const identity = ctx.state.players.find((player) => player.playerId === playerId)?.identity.instanceId;
-  if (identity === undefined) return false;
+  const heroIdentity = ctx.state.players.find((player) => player.playerId === playerId)?.identity.instanceId;
+  if (heroIdentity === undefined) return false;
+  // An "(attack)" ability whose attack is another character's (`attack.attacker`: "Hero Action (attack): Exhaust Human
+  // Torch → deal 1 damage to the villain", #1211): the attack it begins is that character's, not the hero's, so nothing
+  // that listens for the hero's attacks hears it. Engine reading, as the rest of this begin step is.
+  const own = ownAttacker(ctx.state, frame, context, heroIdentity);
+  if (own === "undecided") return false;
+  const identity = own ?? heroIdentity;
   const ahead: AttackAhead = { makers: [], preceded: false, firstPreceded: false, done: false };
   attackAhead(ctx.state, frame.effects.slice(frame.cursor), context, identity, ahead);
   const [first] = ahead.makers;
@@ -1097,6 +1104,80 @@ export function beginLabelAttack(
     labelOnly ? undefined : { overkill: instruction?.overkill === true, keywords: instruction?.keywords ?? [] },
   );
   return true;
+}
+
+/**
+ * Whose name an "(attack)" ability's attack begins in, read from the first `attack` instruction its resolution will
+ * reach from the cursor (in order, along the branches already decided, as `attackAhead` reads them): the character that
+ * instruction names as its attacker (an ally's own attack ability, or another character an instruction names), null
+ * when it names none (the hero's attack) or no attack is reached, and `"undecided"` when a choice not made yet decides
+ * between attacks made in different names. An undecided attack does not begin with the ability: each `attack`
+ * instruction then begins its own, in its attacker's name, once the choice is made (an engine reading, as the rest of
+ * this begin step is: an attack's event names its attacker, which no choice not yet made can give).
+ */
+function ownAttacker(
+  state: GameState,
+  frame: Frame<"effects">,
+  context: EffectContext,
+  hero: InstanceId,
+): InstanceId | null | "undecided" {
+  const by = firstAttacker(state, frame.effects.slice(frame.cursor), context, hero);
+  return by === "mixed" ? "undecided" : by === undefined || by === hero ? null : by;
+}
+
+/**
+ * The attacker of the first instruction reached in `effects` that makes the attack: an `attack` instruction's attacker
+ * (`hero` for one that names none, or whose attacker names nobody now), or `hero` for a damage instruction `attackAhead`
+ * reads as the attack's; undefined when none is reached, and `"mixed"` when a choice's options disagree.
+ */
+function firstAttacker(
+  state: GameState,
+  effects: readonly EffectSpec[],
+  context: EffectContext,
+  hero: InstanceId,
+): InstanceId | "mixed" | undefined {
+  for (const instruction of effects) {
+    switch (instruction.kind) {
+      case "attack":
+        return (instruction.attacker ? resolveRef(state, instruction.attacker, context)[0] : undefined) ?? hero;
+      case "if": {
+        const taken = evaluate(state, instruction.condition, context);
+        const within = firstAttacker(state, taken ? instruction.then : (instruction.otherwise ?? []), context, hero);
+        if (within !== undefined) return within;
+        break;
+      }
+      case "then":
+      case "sentence": {
+        const within = firstAttacker(state, instruction.effects, context, hero);
+        if (within !== undefined) return within;
+        break;
+      }
+      case "chooseOne": {
+        // Not chosen yet. A choice none of whose options attacks is passed over, as `attackAhead` passes over it; one
+        // whose attacking options all agree is that attacker's; one whose options attack in different names is mixed.
+        const options = instruction.options
+          .filter((option) => option.condition === undefined || evaluate(state, option.condition, context))
+          .map((option) => firstAttacker(state, option.effects, context, hero))
+          .filter((by) => by !== undefined);
+        const [first] = options;
+        if (first === undefined) break;
+        return options.every((by) => by === first) ? first : "mixed";
+      }
+      default: {
+        // A damage instruction `attackAhead` counts as making the attack (it names an enemy, or a target chosen later)
+        // is the ability's own damage, made in the hero's name: a later attack another character makes does not take it.
+        const named = namedByAttackInstruction(state, instruction, context);
+        const inPlay = cardsInPlay(state);
+        if (
+          named !== null &&
+          (named.length === 0 || named.some((id) => inPlay.includes(id) && isAttackTarget(state, id, context.deps)))
+        )
+          return hero;
+        break;
+      }
+    }
+  }
+  return undefined;
 }
 
 /** The cards `frame`'s `chooseTarget` instructions before `cursor` chose, in order. */
@@ -1271,7 +1352,8 @@ export function resumeBegunAttack(
 /**
  * The root frame an `attack` effect's event belongs to (`attackOf`): set when `frame` resolves an "(attack)"-labeled
  * ability and `attackerId` is its controller's identity (RRG 1.8 "Labeled Ability", p. 26: the labeled action is the
- * identity's). Undefined for every other attack.
+ * identity's), the ability's own card, or a character the ability began its attack for. Undefined for every other
+ * attack.
  */
 export function abilityAttackRoot(
   state: GameState,
@@ -1281,7 +1363,12 @@ export function abilityAttackRoot(
 ): FrameId | undefined {
   if (!isAttackLabeled(deps, frame) || frame.controllerId === null) return undefined;
   const identity = state.players.find((player) => player.playerId === frame.controllerId)?.identity.instanceId;
-  return identity === attackerId ? abilityRootFrameId(state, frame) : undefined;
+  const root = abilityRootFrameId(state, frame);
+  // The identity's attack, the ability's own card's (an ally's own "(attack)" ability: the ally attacks, owner decision
+  // 2026-12-05, PR #1210), or one the ability began in another character's name (`ownAttacker`): each is the ability's,
+  // so the instruction takes over the attack begun for it rather than making a second one.
+  if (attackerId === identity || attackerId === frame.selfInstanceId) return root;
+  return begunAttackWaiting(state, root, attackerId) !== undefined ? root : undefined;
 }
 
 /** Whether this attack's ability is still resolving, so the attack waits for it rather than finishing now. */
@@ -1319,6 +1406,61 @@ export function waitBeneathAbility(ctx: Ctx, frame: AttackFrame): void {
     // Begun with its ability and not taken over yet: it has dealt nothing and waits for its `attack` instruction.
     ...(frame.attackBegun ? { begun: true as const } : {}),
   });
+  allyAbilityConsequential(ctx, frame, at + 1);
+}
+
+/**
+ * An ally's own "(attack)" ability is the ally's attack, and after it the ally takes its printed consequential damage
+ * (the value under its ATK, with its standing modifiers), unless the ability's text exempts it (`attack
+ * .noConsequentialDamage`). Owner decision (Quin, 2026-12-05, PR #1210), reading RRG 1.8 "Consequential Damage"
+ * (p. 13: "after an ally attacks, it takes consequential damage") as covering any attack the ally makes. Not FFG's
+ * ruling: our resolution, scoped to an attack by the ability's own card (`attacker: self`). An "(attack)" ability on an
+ * ally card whose attack is the hero's or another character's, and every other non-basic ally attack, still take none
+ * (docs/phase7-wave3.md: consequential damage follows basic powers).
+ *
+ * Placed once per ability, as its first attack starts to wait (`attack`, now at stack index `at - 1`): the damage event
+ * goes directly beneath it, so it resolves once that attack, and any later attack of the ability waiting above it,
+ * has finished (its retaliate and its "after … attacks" responses), as a basic attack's does (RRG 1.8 "Ability",
+ * p. 5: responses, tier 4, before consequential damage, tier 5; `pushConsequentialDamage`). An attack cancelled in its
+ * "when … attacks" window never waits, so it adds none (the ally did not attack). The attack does not report its
+ * results into the damage (a basic attack's `attack.` prefix): they went to the ability's instructions.
+ */
+function allyAbilityConsequential(ctx: Ctx, attack: AttackFrame, at: number): void {
+  const root = findFrame(ctx.state, attack.attackOf!);
+  if (root?.kind !== "effects" || root.consequentialPlaced) return;
+  if (attack.event.attackerInstanceId !== root.selfInstanceId) return;
+  updateFrame(ctx, root.frameId, (other) =>
+    other.kind === "effects" ? { ...other, consequentialPlaced: true as const } : other,
+  );
+  const amount = consequentialAmount(ctx, attack.event.attackerInstanceId, "attack");
+  if (amount === null || amount <= 0) return;
+  const damage = eventFrame(ctx, consequentialDamageEvent(attack.event.attackerInstanceId, amount, "attack"));
+  updateFrame(ctx, root.frameId, (other) =>
+    other.kind === "effects" ? { ...other, consequentialFrameId: damage.frameId } : other,
+  );
+  const stack = ctx.state.stack;
+  ctx.state = { ...ctx.state, stack: [...stack.slice(0, at), damage, ...stack.slice(at)] };
+  emit(ctx, { type: "framePushed", frameId: damage.frameId, frame: damage.kind, description: describeFrame(damage) });
+}
+
+/**
+ * An `attack` instruction that exempts the ally (`attack.noConsequentialDamage`) resolves for the ally's own
+ * "(attack)" ability (`rootId`): no consequential damage is placed for it, and one already placed beneath the attack
+ * the ability began (`allyAbilityConsequential`) is taken off the stack before it resolves. Only the instruction that
+ * resolves decides: an exempt option of a choice that was not chosen exempts nothing.
+ */
+export function exemptAllyAbilityConsequential(ctx: Ctx, rootId: FrameId, attackerId: InstanceId): void {
+  const root = findFrame(ctx.state, rootId);
+  if (root?.kind !== "effects" || attackerId !== root.selfInstanceId) return;
+  const placed = root.consequentialFrameId;
+  updateFrame(ctx, rootId, (other) => {
+    if (other.kind !== "effects") return other;
+    const { consequentialFrameId: _dropped, ...rest } = other;
+    return { ...rest, consequentialPlaced: true as const };
+  });
+  if (placed === undefined || !ctx.state.stack.some((frame) => frame.frameId === placed)) return;
+  ctx.state = { ...ctx.state, stack: ctx.state.stack.filter((frame) => frame.frameId !== placed) };
+  emit(ctx, { type: "framePopped", frameId: placed, frame: "event" });
 }
 
 /**

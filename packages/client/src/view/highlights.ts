@@ -289,6 +289,7 @@ const EXCLUSION_WORDING: Record<ExclusionCode, string> = {
   notEngagedWithPlayer: "not engaged with the right player",
   notInPlayArea: "not in that player's play area",
   notInHand: "not in that player's hand",
+  cannotChooseToDiscard: "cannot be chosen for a discard",
   wrongIdentitySet: "not from this identity's set",
   notNemesisMinion: "not this player's nemesis minion",
   notObligation: "not this player's obligation",
