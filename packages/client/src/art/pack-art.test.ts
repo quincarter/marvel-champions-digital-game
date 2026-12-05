@@ -315,6 +315,32 @@ describe("pack card art", () => {
     off();
   });
 
+  it("reads a failed role picture again on its own after a delay, so a recovered store shows it (#1215)", async () => {
+    let fail = true;
+    const flaky: PackArtStore = {
+      objectUrl: async (_id, path) => {
+        if (fail && path === "art/hero.webp") throw new Error("read failed");
+        return `blob:test/${path}`;
+      },
+      revoke: () => undefined,
+    };
+    setPackArt(
+      [
+        manifest({
+          pictures: { hero: { "x.demo.01a": "art/hero.webp" } },
+          files: [...manifest().files, { path: "art/hero.webp", bytes: 1, sha256: "" }],
+        } as Partial<PackManifest>),
+      ],
+      flaky,
+    );
+    await flush();
+    expect(packHasPicture("hero", "x.demo.01a")).toBe(false);
+    fail = false;
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(packHasPicture("hero", "x.demo.01a")).toBe(true);
+    expect(packPictureFor("hero", "x.demo.01a")?.url).toBe("blob:test/art/hero.webp");
+  });
+
   it("reads a card scan or a pack file again on the next ask after a failed read (#1215)", async () => {
     let fail = true;
     const flaky: PackArtStore = {

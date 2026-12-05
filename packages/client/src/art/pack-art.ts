@@ -56,11 +56,13 @@ const fileOfKey = new Map<string, { readonly id: string; readonly path: string }
 /** Keys whose URL is being read from the store. */
 const resolving = new Set<string>();
 /**
- * Keys whose last read from the store found no file or failed: `packHasPicture` stops vouching for them (#1215). It
- * only steers that fallback and holds back re-reads on every ask: the next `setPackArt` reads it again, and a read that
- * succeeds takes the key off.
+ * Role pictures whose last read from the store found no file or failed, with their failure count: `packHasPicture`
+ * stops vouching for them (#1215) and an ask does not re-read them; a few timed re-reads and the next `setPackArt` do,
+ * and a read that succeeds takes the key off.
  */
-const unreadable = new Set<string>();
+const unreadable = new Map<string, number>();
+/** A failed role picture is read again on its own after these delays (ms), then left until the next `setPackArt`. */
+const UNREADABLE_RETRY_MS = [2_000, 10_000, 60_000] as const;
 let announcedSignature = "";
 let announceTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -252,8 +254,8 @@ function sourceOf(pack: PackArtPack, path: string): ArtSource | null {
 
 /**
  * Starts reading one file's blob URL from the store, once; an art change is announced when it lands. A role picture
- * (`pictures`) whose read fails is marked unreadable, announced once, and read again only by `setPackArt`'s read-ahead
- * (`retry`, which reads every role picture), so a screen redrawing on that announcement does not loop on it. Any other
+ * (`pictures`) whose read fails is marked unreadable and announced once; it is read again a few times on a timer and by
+ * `setPackArt`'s read-ahead (`retry`), never on every ask, so a screen redrawing on that announcement does not loop on it. Any other
  * file's failure is forgotten and read again on the next ask, as before.
  */
 function ensure(pack: PackArtPack, path: string, retry = false): void {
@@ -272,20 +274,29 @@ function ensure(pack: PackArtPack, path: string, retry = false): void {
           urls.set(key, resolved);
           unreadable.delete(key);
           announceSoon();
-        } else if (rolePicture) markUnreadable(key);
+        } else if (rolePicture) markUnreadable(key, pack, path);
       })
       .catch(() => {
-        if (rolePicture && resolving.has(key)) markUnreadable(key);
+        if (rolePicture && resolving.has(key)) markUnreadable(key, pack, path);
       })
       .finally(() => resolving.delete(key));
   }
 }
 
-/** Notes a failed read, announcing only the change into unreadable (a repeat failure redraws nothing). */
-function markUnreadable(key: string): void {
-  if (unreadable.has(key)) return;
-  unreadable.add(key);
-  announceSoon();
+/**
+ * Notes a failed read, announcing only the change into unreadable (a repeat failure redraws nothing), and schedules
+ * the next of a few spaced re-reads, so a store that recovers shows the picture without waiting for a pack load.
+ */
+function markUnreadable(key: string, pack: PackArtPack, path: string): void {
+  const failures = unreadable.get(key);
+  unreadable.set(key, (failures ?? 0) + 1);
+  if (failures === undefined) announceSoon();
+  const delay = UNREADABLE_RETRY_MS[failures ?? 0];
+  if (delay === undefined) return;
+  setTimeout(() => {
+    // Only while this pack version is still the one loaded and the picture is still unread.
+    if (unreadable.has(key) && packs.get(pack.id) === pack) ensure(pack, path, true);
+  }, delay);
 }
 
 /** Whether `key` is a pack picture's texture key. */
