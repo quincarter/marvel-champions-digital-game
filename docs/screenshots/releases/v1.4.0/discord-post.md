@@ -12,11 +12,11 @@ Batch 3 packs need v1.4.0 or newer. From now on, an older version of the game re
 
 ## Inside Reed's lab
 
-Like Mister Fantastic, mod SDK 1.4.0 stretched to close all 39 gaps the batch 3 packs ran into, among them the Focus keyword, chosen-X costs, setup variants such as Doom Mode, hero switches in a campaign, a Player cards pack kind, and `abilityTest` for pack authors.
+Like Mister Fantastic, mod SDK 1.4.0 stretched to close all 58 gaps the batch 3 packs ran into, among them the Focus keyword, chosen-X costs, setup variants such as Doom Mode, hero switches in a campaign, a Player cards pack kind, comic pages for a campaign's story and `abilityTest` for pack authors.
 
 ## Flame on, at your table
 
-The deck builder can pick an alternate printing of a hero that a pack provides, a long "Choose X" is a stepper with Confirm, and the defend choice stays rock steady while the window resizes.
+The deck builder can pick an alternate printing of a hero that a pack provides, the defend choice stays rock steady while the window resizes, Valhalla triggers again, and an attack that leaves an enemy out tells you why.
 
 ## Links
 
@@ -25,7 +25,7 @@ Downloads: https://champions-digital-game.com/#download
 
 ## Thank you
 
-@bluefireF5ran for curating all of batch 3: every designer's permission, every card in English and Spanish, and packs that are easy to bring in. @tonatiu91-max, @FirePenguin17 and @zackburnley for your reports, and the batch 3 designers, DesignHacker, Odysseus, Estwald and AquaTama.
+@bluefireF5ran for curating all of batch 3: every designer's permission, every card in English and Spanish, and packs that are easy to bring in. @tonatiu91-max, @FirePenguin17, @zackburnley and @pariah4022 for your reports, and the batch 3 designers, DesignHacker, Odysseus, Estwald and AquaTama.
 
 ---
 
@@ -43,11 +43,11 @@ Los packs del lote 3 necesitan v1.4.0 o posterior. Desde ahora, una versión ant
 
 ## En el laboratorio de Reed
 
-Como Mister Fantastic, el SDK de mods 1.4.0 se estiró para cerrar los 39 huecos con los que se toparon los packs del lote 3, entre ellos la palabra clave Focus, costes con una X elegida, variantes de preparación como Doom Mode, cambios de héroe en una campaña, un tipo de pack Player cards y `abilityTest` para los autores de packs.
+Como Mister Fantastic, el SDK de mods 1.4.0 se estiró para cerrar los 58 huecos con los que se toparon los packs del lote 3, entre ellos la palabra clave Focus, costes con una X elegida, variantes de preparación como Doom Mode, cambios de héroe en una campaña, un tipo de pack Player cards, páginas de cómic para la historia de una campaña y `abilityTest` para los autores de packs.
 
 ## ¡Llamas a mí!, en tu mesa
 
-El constructor de mazos puede elegir una impresión alternativa de un héroe que traiga un pack, un "Choose X" largo es un selector con Confirmar, y la elección de defensa se mantiene firme como una roca mientras la ventana cambia de tamaño.
+El constructor de mazos puede elegir una impresión alternativa de un héroe que traiga un pack, la elección de defensa se mantiene firme como una roca mientras la ventana cambia de tamaño, Valhalla vuelve a activarse, y un ataque que deja fuera a un enemigo te dice por qué.
 
 ## Enlaces
 
@@ -56,4 +56,4 @@ Descargas: https://champions-digital-game.com/#download
 
 ## Gracias
 
-A @bluefireF5ran por seleccionar todo el lote 3: el permiso de cada diseñador, cada carta en inglés y en español, y packs fáciles de traer al juego. A @tonatiu91-max, @FirePenguin17 y @zackburnley por sus reportes, y a los diseñadores del lote 3, DesignHacker, Odysseus, Estwald y AquaTama.
+A @bluefireF5ran por seleccionar todo el lote 3: el permiso de cada diseñador, cada carta en inglés y en español, y packs fáciles de traer al juego. A @tonatiu91-max, @FirePenguin17, @zackburnley y @pariah4022 por sus reportes, y a los diseñadores del lote 3, DesignHacker, Odysseus, Estwald y AquaTama.

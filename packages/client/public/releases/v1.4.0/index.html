@@ -683,8 +683,8 @@
       <section class="grid" aria-label="This release in numbers">
         <div class="tile big">
           <h4>Mod SDK issues closed</h4>
-          <div class="n">39</div>
-          <p>gaps the batch 3 packs ran into, closed in one pull request, #1204.</p>
+          <div class="n">58</div>
+          <p>gaps the batch 3 packs ran into, closed in two pull requests, #1204 and #1232.</p>
         </div>
         <div class="tile">
           <h4>Heroes on the way</h4>
@@ -768,14 +768,14 @@
       <!-- ============ SDK ============ -->
       <div class="band gold">
         <h2>Inside Reed's lab</h2>
-        <div class="lab">What the mod SDK learned · Issues #1164 to #1203 · PR #1204</div>
+        <div class="lab">What the mod SDK learned · Issues #1164 to #1203, #1213 to #1238 · PRs #1204, #1232</div>
       </div>
       <div class="pill feat">
         <div class="star">★</div>
         <div><small>Achievement unlocked</small><span>Stretched to Fit</span></div>
       </div>
       <p class="lead">
-        <b>Scripting batch 3 turned up 39 things a pack couldn't say yet.</b> Like Mister Fantastic, the SDK stretched
+        <b>Scripting batch 3 turned up 58 things a pack couldn't say yet.</b> Like Mister Fantastic, the SDK stretched
         to reach each one: every gap became an issue, and every issue is closed here, so pack authors write the card as
         printed instead of working around the engine.
       </p>
@@ -788,6 +788,7 @@
             <li>"The minion with the lowest SCH", with a pick when two tie.</li>
             <li>Moving an enemy attack onto another enemy, or onto a card such as an environment.</li>
             <li>Deck rules: allies that share a trait, and a cap on off-aspect cards.</li>
+            <li>Stat caps such as "Namor's ATK cannot exceed 4", and costs that make each hero discard.</li>
           </ul>
         </div>
         <div class="box">
@@ -798,6 +799,7 @@
             <li>Separate scenario decks, and a count of the cards left in a deck.</li>
             <li>A campaign seat switching to another hero, with a new deck.</li>
             <li>Campaign obligations that stay in play for any player to resolve.</li>
+            <li>The pack's own <b>Game Over pictures</b> and <b>comic pages</b>, each with its credit.</li>
           </ul>
         </div>
         <div class="box">
@@ -809,6 +811,7 @@
             <li>It seats up to four players, alternate printings included.</li>
             <li>A new <b>Player cards</b> pack kind for loose player cards.</li>
             <li>Required features, so an older game refuses a pack it can't play.</li>
+            <li>mc-pack loads the packs a pack requires, from <code>--with</code> or a sibling folder.</li>
             <li>Stricter checks: a name typed in capitals, or a response that could never fire.</li>
           </ul>
         </div>
@@ -817,7 +820,7 @@
       <!-- ============ TABLE ============ -->
       <div class="band">
         <h2>Flame on, at your table</h2>
-        <div class="lab">PRs #1186, #1204</div>
+        <div class="lab">PRs #1186, #1204, #1232</div>
       </div>
       <div class="cols">
         <div class="box">
@@ -840,6 +843,8 @@
             <li>
               Damage aimed at a card that has already left play is no longer dealt, so a response can't loop on it.
             </li>
+            <li>In an "each hero discards" cost, every player picks their own cards, in an online room too.</li>
+            <li>Resource icons wear the colors printed on the cards, and Inspect on a phone shows the resource row.</li>
           </ul>
         </div>
       </div>
@@ -847,7 +852,7 @@
       <!-- ============ YOU ASKED ============ -->
       <div class="band gold">
         <h2>You asked, we fixed</h2>
-        <div class="lab">Issues #1163, #1205, #1215 · PRs #1190, #1206, #1209, #1233</div>
+        <div class="lab">Issues #1163, #1205, #1215, #1234, #1236, #1239 · PRs #1190, #1206, #1209, #1233, #1240</div>
       </div>
       <div class="shots s2">
         <div class="shots">
@@ -870,6 +875,16 @@
               loading="lazy"
             />
             <figcaption>Custom scenarios with no picture show their villain card</figcaption>
+          </figure>
+          <figure class="a">
+            <img
+              src="img/attack-barred.webp"
+              alt="Vibranium Arrow: choose a target, with the note Rhino can't be attacked: Face the Past stops it, above the one minion it can hit"
+              width="1280"
+              height="871"
+              loading="lazy"
+            />
+            <figcaption>The target sheet says why the villain is left out</figcaption>
           </figure>
         </div>
         <div class="cards">
@@ -896,6 +911,27 @@
               Choose a scenario <b>shows the villain's card art</b> for a custom scenario that ships no villain picture
               of its own, such as The Punisher and The Rose, instead of an empty tile.
             </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1234 · reported by @pariah4022</div>
+            <h3>To Valhalla</h3>
+            <p>
+              Valkyrie's <b>Valhalla now triggers</b> after she attacks and defeats an enemy with Death-Glow attached,
+              once the whole attack has resolved.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1236 · reported by @FirePenguin17</div>
+            <h3>Why not Rhino?</h3>
+            <p>
+              When an attack can't target an enemy, <b>the target sheet says why</b>, naming the card: "Rhino can't be
+              attacked: Face the Past stops it."
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1239 · reported by @FirePenguin17</div>
+            <h3>Tiny, as printed</h3>
+            <p>Ant-Man's Tiny form <b>attacks for 1</b>, as the card prints, not 2.</p>
           </div>
         </div>
       </div>
@@ -945,9 +981,16 @@
           </div>
           <div class="person">
             <h3>@FirePenguin17</h3>
-            <p>Reported Avenge Me! on another player's ally, <b>#1163</b>.</p>
+            <p>
+              Reported Avenge Me! (<b>#1163</b>), the Vibranium Arrow target (<b>#1236</b>) and Tiny's ATK
+              (<b>#1239</b>).
+            </p>
           </div>
-          <div class="person wide">
+          <div class="person">
+            <h3>@pariah4022</h3>
+            <p>Reported Valhalla not triggering, <b>#1234</b>.</p>
+          </div>
+          <div class="person">
             <h3>@zackburnley</h3>
             <p>Reported the empty custom scenario tiles, <b>#1215</b>.</p>
           </div>
@@ -969,22 +1012,22 @@
       <section class="stats" aria-label="Code shipped since v1.3.0">
         <div class="tile">
           <h4>Pull requests</h4>
-          <div class="n">9</div>
+          <div class="n">10</div>
           <p>merged into main.</p>
         </div>
         <div class="tile">
           <h4>Files changed</h4>
-          <div class="n">541</div>
+          <div class="n">669</div>
           <p>across the engine, the mod SDK, the client and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">36,866</div>
+          <div class="n c-green">49,640</div>
           <p>the SDK's new rules, their tests and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines removed</h4>
-          <div class="n c-red">1,020</div>
+          <div class="n c-red">1,332</div>
           <p>across the same pull requests.</p>
         </div>
       </section>

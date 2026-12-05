@@ -1,12 +1,12 @@
 ## The Baxter Building Awaits
 
-The lab is built, and the First Family moves in next: this release is the groundwork for batch 3. The fan-made batch 3 packs, ten heroes (Mister Fantastic, Invisible Woman, Human Torch, The Thing, Brainstorm, Powerhouse, Silver Surfer, Namor, Alicia Masters and Infamous Iron Man) and a five scenario Fantastic Four campaign, needed rules the mod SDK couldn't describe yet, and mod SDK 1.4.0 adds them: 39 issues closed in #1204, from the Focus keyword and chosen-X costs to setup variants such as Doom Mode, hero switches in a campaign, alternate identity printings in the deck builder and `abilityTest` for pack authors. The packs themselves come to the Mod Store after this release, and they need v1.4.0 or newer. Batch 3 was curated by @bluefireF5ran, who got every designer's permission, translated it all into English and Spanish and made it easy to bring in. Thanks also to @tonatiu91-max (#1205), @FirePenguin17 (#1163) and @zackburnley (#1215) for their reports, and to the batch 3 designers, DesignHacker, Odysseus, Estwald and AquaTama.
+The lab is built, and the First Family moves in next: this release is the groundwork for batch 3. The fan-made batch 3 packs, ten heroes (Mister Fantastic, Invisible Woman, Human Torch, The Thing, Brainstorm, Powerhouse, Silver Surfer, Namor, Alicia Masters and Infamous Iron Man) and a five scenario Fantastic Four campaign, needed rules the mod SDK couldn't describe yet, and mod SDK 1.4.0 adds them: 58 issues closed in #1204 and #1232, from the Focus keyword and chosen-X costs to setup variants such as Doom Mode, hero switches in a campaign, alternate identity printings in the deck builder and a pack's own Game Over pictures and comic pages, and `abilityTest` for pack authors. The packs themselves come to the Mod Store after this release, and they need v1.4.0 or newer. Batch 3 was curated by @bluefireF5ran, who got every designer's permission, translated it all into English and Spanish and made it easy to bring in. Thanks also to @tonatiu91-max (#1205), @FirePenguin17 (#1163, #1236, #1239), @zackburnley (#1215) and @pariah4022 (#1234) for their reports, and to the batch 3 designers, DesignHacker, Odysseus, Estwald and AquaTama.
 
 **[Read the full v1.4.0 report on the site ↗](https://champions-digital-game.com/releases/v1.4.0/)**: what's coming in batch 3, what the mod SDK learned, what changes on your table, and who helped.
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.4.0/index.es.html)**
 
-![The numbers: 39 mod SDK issues closed, 10 hero packs and 5 campaign scenarios on the way](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-01-the-numbers.jpg)
+![The numbers: 58 mod SDK issues closed, 10 hero packs and 5 campaign scenarios on the way](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-01-the-numbers.jpg)
 
 ![The First Family is on the way: the batch 3 poster, the ten heroes, the Fantastic Four campaign and its box, and why to update before the Fantasticar lands](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-02-the-first-family-is-on-the-way.jpg)
 
@@ -14,13 +14,13 @@ The lab is built, and the First Family moves in next: this release is the ground
 
 ![Flame on, at your table: alternate printings in the deck builder, and clearer costs and rules](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-04-flame-on-at-your-table.jpg)
 
-![You asked, we fixed: no freeze on the defend choice, Avenge Me! on another player's ally, and villain art on custom scenario tiles](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-05-you-asked-we-fixed.jpg)
+![You asked, we fixed: no freeze on the defend choice, Avenge Me! on another player's ally, villain art on custom scenario tiles, Valhalla triggering again, the target sheet saying why an enemy is left out, and Tiny attacking for 1](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-05-you-asked-we-fixed.jpg)
 
 ![Also in v1.4.0: smaller fixes and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-06-also-in-v1-4-0.jpg)
 
-![Thank you to @bluefireF5ran, @tonatiu91-max, @FirePenguin17, @zackburnley and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-07-thank-you.jpg)
+![Thank you to @bluefireF5ran, @tonatiu91-max, @FirePenguin17, @pariah4022, @zackburnley and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-07-thank-you.jpg)
 
-![Code shipped since v1.3.0: 9 pull requests, 541 files, 36,866 lines added and 1,020 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
+![Code shipped since v1.3.0: 10 pull requests, 669 files, 49,640 lines added and 1,332 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/95a6d1588a50cc27053cd999c3e0ee3da895d5a8/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
 
 ---
 
@@ -46,10 +46,19 @@ The lab is built, and the First Family moves in next: this release is the ground
 - The v1.4.0 release report has its own page on the site, at /releases/v1.4.0/
 - Mod SDK: packs can give an attack effect an attacker (an ally's own "Hero Action (attack)"), effect:attack.attacker (#1211).
 - Mod SDK: the choosableToDiscard query field, for the cards a player may choose to discard (not one that says "You cannot choose to discard this card")
+- A pack scenario shows its own villain-wins and villain-loses pictures on the Game Over screen, with an optional pictureCredits line per picture (#1226)
+- mc-pack validate, test and build load the packs requires.packs lists, from --with <dir|zip|tgz> or a sibling ../<id>/ folder (#1222)
+- A pack encounter set can set scenarioBound: true to stay out of every other scenario's modular choices while its own scenario still deals it (#1220)
+- A pack campaign's story can list comic pages (story.comic) shown whole in the comic reader before an issue, after its win and at the Finale, each with an on-screen credit (#1227)
+- A pack's "each hero discards N cards" cost asks each paying player in turn which cards to discard, and cost labels word the new costs.
+- A pack encounter set can list setAsideCardIds, cards of its own or a required pack that are set aside whenever the set is in the game, and a scenario's setAsideCardIds can name a required pack's player card (#1238).
 
 ### Changed
 
 - The Codex PR review reports every finding it can defend in one pass, instead of one per round.
+- mc-pack validate refuses a status card given as a cost, and each player's discard from hand as a cost, on the paths the engine does not settle yet (#1235).
+- mc-pack validate refuses each player's discard from hand as a non-event card's additional cost to play, and combined with a discard at random in one paid cost (#1235).
+- mc-pack validate refuses two faces of a double-sided card that don't name each other, and two faces listing the same encounter set unless their codes are <code>a (front) and <code>b (back).
 
 ### Fixed
 
@@ -83,6 +92,15 @@ The lab is built, and the First Family moves in next: this release is the ground
 - Red Room Programming: a tied discard that an interrupt replaces (Front Organization) is the obligation's one discard; no other card is discarded at random after it
 - Red Room Programming deals indirect damage equal to the picked card's cost even when Front Organization replaces its discard (RRG "And")
 - Choose a scenario shows the villain's card art for a custom scenario that ships no villain picture of its own (The Punisher, The Rose), instead of an empty tile (#1215, reported by @zackburnley).
+- Resource icons use the colors printed on the cards (mental blue, physical red, energy yellow, wild green) in Inspect, the hand, the deck-top strip, generated card faces and the tutorial legend
+- A stat cap now applies once to an attack or scheme's full total, after its bonus and boost icons (#1229).
+- mc-pack refuses required packs that require each other in a loop or share deck, scenario or encounter set ids (#1222).
+- A pack scenario's Game Over picture and credit come from the scenario's own pack before the villain's (#1226).
+- The card hover for a card with no scan shows the whole generated face, a comic page's credit wraps on phones, and a choice sheet showing a seat puts a long title on its own row on narrow screens.
+- A cost that has you discard from your hand and also makes each hero discard asks every other hero which cards to discard, and offers only cards that your own discard and payment haven't already taken (#1218).
+- Each hero's "discards N cards from hand" cost is answered by the paying seat itself, so in a room the initiating device can no longer choose another player's discard (#1218).
+- Inspect on a phone shows a card's printed resource row (its colored resource squares and "generates 1 energy when spent") under the flavor text, as the desktop card does.
+- mc-pack validate refuses a set-aside list naming the back face of a double-sided card, which left its front in the encounter deck too.
 
 ### Engine
 
@@ -143,14 +161,34 @@ The lab is built, and the First Family moves in next: this release is the ground
 - Divided Loyalties now taxes an ally's own (attack) and (thwart) abilities as well as its basic attack, thwart and defense
 - An attack an "(attack)" ability began for an ally is taken over by that ally's attack instruction, so no second attack event is made
 - A stunned or confused ally cancels its own (attack) or (thwart) ability and discards its status card; the hero's status no longer cancels the ally's ability
+- Lasting stat, keyword and trait grants can last while their card stays in play (until: whileInPlay); they end when it leaves play, or a villain stage of another title replaces it, and do not return with it (#1213)
+- A constant can cap a stat (statCannotExceed: "Namor's ATK cannot exceed 4"), applied after every modifier, per-attack bonus and boost icon (#1229)
+- Packs can rank minions by remaining hit points, one per engaged player, and a ranked keyword grant asks about a tie like a ranked stat modifier (#1223)
+- Packs can print a card that cannot enter play unless it is revealed (cannotEnterPlay self with exceptRevealed, #1214); the log and hand tag give that reason.
+- Packs can reduce damage dealt by a matching source, such as minions engaged with a chosen player, with reduceDamageTakenFrom (#1231).
+- Packs can discard a villain's facedown boost card with the fewest boost icons, the chooser seeing tied cards face up (#1216), and count an enemy's boost cards with boostCardsOf (#1219).
+- Pack costs can give several status cards at once (giveStatusesCost, #1217) and make each player, or only each player in hero form, discard cards from their own hand (eachPlayerCost discardFromHand, heroesOnly, #1218); each is offered only when it can be paid in full.
+- A pack's damage can carry its own replacement for the defeat it causes (dealDamage ifWouldDefeat, #1221): the damage is placed, the replacement is offered among the defeat's interrupts, and taken it leaves the character at 1 hit point.
+- A pack's interrupt can hear a status card about to be given to a character that already has one (on.wouldGainStatus alreadyHas, #1224).
+- "After you discard" hears a player discarding a card from play, including through an encounter card's own Hero Action, and a leaving records the card it was attached to (on.cardDiscardedFromPlay, hostIs, #1228).
+- Packs can count how many resources of one type were spent paying for another card (on.youPaidFor amountOf, eventPaidAmount, #1230).
+- A card ability that needs both a resource type used and a count of a resource type spent on a card asks the player to declare a wild and to choose which overpaid resources paid, when that changes whether it triggers (#1230).
+- One damage effect that would defeat several characters offers its "if it would be defeated, ... instead" replacement for each of them in their shared defeat window, and card scripts may give such a replacement to damage aimed at several characters (#1221).
+- A status card given as an ability cost opens its "would be given" window, so an interrupt that replaces one leaves the cost unpaid and the effect unresolved, and a vulnerable character that cannot leave play can still take every status card in a multi-status cost (#1217).
+- An "each hero discards N cards" cost asks each paying player for their own cards as it is paid, one player at a time in turn order, on a player's turn, in a trigger window and for a played event alike; a player can no longer choose another player's cards, and a response with that cost no longer goes unresolved (#1218).
+- An ability or card whose cost has each player discard from hand beside a resource cost is offered when discarding a different card from the acting player's hand leaves the resources it needs, instead of being hidden because the first cards in hand were held back for the discard.
+- Legality also varies a helper's each-player discard pick under a cost any player may help pay, and lists every either/or branch and target some discard pick can pay.
 
 ### Content
 
 - "Avenge Me!" played on another player's ally: a test now pins that the ally's controller decides on it and draws the 2 cards, as the rules say and the game already did (#1163).
+- A double-sided encounter card made of two records (an environment that flips to an attachment) deals only its front face (#1225)
+- A pack encounter set's setAsideCardIds also apply when the set is bound to a main scheme, set aside until called, picked as a modular set at a base scenario or added by a house rule (#1238).
 
 ### Special thanks
 
 - @bluefireF5ran curated the batch 3 packs: every designer's permission, every card in English and Spanish, and packs that are easy to bring in.
-- @FirePenguin17 reported #1163.
+- @FirePenguin17 reported #1163, #1236 and #1239.
 - @tonatiu91-max reported #1205.
 - @zackburnley reported #1215.
+- @pariah4022 reported #1234.
