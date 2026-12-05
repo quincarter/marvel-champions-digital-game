@@ -53,7 +53,7 @@
 
 import type { AbilityId } from "@mc/content";
 import { en } from "../i18n/en.js";
-import { t, type MessageKey } from "../i18n/translate.js";
+import { t, tPlural, type MessageKey } from "../i18n/translate.js";
 import type {
   ChoiceList,
   ChoiceOption,
@@ -66,10 +66,10 @@ import type {
   SetupInstructionSource,
   StackFrame,
 } from "@mc/engine";
-import { activeAbilityRefs, locateCard, playDestinationOfOption } from "@mc/engine";
+import { activeAbilityRefs, EACH_PLAYER_DISCARD_SLOT, locateCard, playDestinationOfOption } from "@mc/engine";
 import { setupCallCopyFor } from "../campaign/story.js";
 import { abilityLabelOf } from "./ability-label.js";
-import { cardName, formWords, numberWord, seatFormName } from "./names.js";
+import { cardName, formWords, numberWord, seatFormName, shortFaceUpName } from "./names.js";
 
 /** The card (and, when unambiguous, the ability) a pending choice traces back to. */
 export interface ChoiceSource {
@@ -415,7 +415,7 @@ export const CHOOSE_ACTIVE_VILLAIN_TITLE = "Choose the new active villain";
 export function promptTitleOf(
   prompt: ChoicePrompt,
   deps: EngineDeps,
-  counts?: Pick<PendingChoice, "minSelections"> & Partial<Pick<PendingChoice, "frameId" | "options">>,
+  counts?: Pick<PendingChoice, "minSelections"> & Partial<Pick<PendingChoice, "frameId" | "options" | "playerId">>,
   /** With the choice's frame, lets a `chooseNumber` raised by a deck-discard cost say what the number is for. */
   state?: GameState,
 ): string {
@@ -434,6 +434,12 @@ export function promptTitleOf(
     return prompt.to === "encounterDeckBottom" ? "Put the bottom pile back in order" : "Put the top pile back in order";
   }
   if (kind === "chooseCostCards") {
+    // "Each hero discards N cards from hand →" (#1218): the engine asks each paying player in turn, so name whose it is.
+    if (prompt.slot === EACH_PLAYER_DISCARD_SLOT && state && counts?.playerId) {
+      const player = state.players.find((p) => p.playerId === counts.playerId);
+      const hero = player ? shortFaceUpName(state, player.identity.instanceId) : counts.playerId;
+      return tPlural("eachPlayerDiscard.title", counts.minSelections, { hero });
+    }
     const amount = prompt.mode === "damage" ? deps.abilities[prompt.abilityId]?.cost?.damageCards?.amount : undefined;
     // An amount given as a value ("deal X damage", #1172) is not known here: the bare verb.
     return costCardsPromptTitleOf(prompt.mode, typeof amount === "number" ? amount : undefined);

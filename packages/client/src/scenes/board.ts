@@ -2443,8 +2443,7 @@ export class BoardScene extends Phaser.Scene {
    * True while it is up.
    */
   #syncLocalChoice(): boolean {
-    const eachPlayer = this.#replay ? null : this.#controller.eachPlayerDiscardDecision();
-    const decision = this.#replay ? null : (eachPlayer ?? this.#controller.inPlayCostDecision());
+    const decision = this.#replay ? null : this.#controller.inPlayCostDecision();
     const current = localChoice();
     if (!decision) {
       if (current) {
@@ -2453,22 +2452,7 @@ export class BoardScene extends Phaser.Scene {
       }
       return false;
     }
-    if (eachPlayer && current?.choice.choiceId !== decision.choiceId) {
-      setLocalChoice({
-        choice: decision,
-        title: this.#controller.eachPlayerDiscardTitle() ?? "",
-        note: (ids) =>
-          ids.length < decision.minSelections
-            ? t("eachPlayerDiscard.pickMore", { count: decision.minSelections - ids.length })
-            : null,
-        canConfirm: (ids) => ids.length === decision.minSelections,
-        answer: (ids) => this.#controller.answerEachPlayerDiscard(ids),
-        backOut: () => this.#controller.cancel(),
-      });
-      this.#syncChoiceOverlay(appSession().store.state);
-      return true;
-    }
-    if (!eachPlayer && current?.choice.choiceId !== decision.choiceId) {
+    if (current?.choice.choiceId !== decision.choiceId) {
       const view = this.#controller.inPlayCostViewFor([]);
       const many = decision.maxSelections > 1;
       const step = view && view.step.total > 1 ? ` (${view.step.index + 1} of ${view.step.total})` : "";
