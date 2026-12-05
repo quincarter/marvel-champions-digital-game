@@ -1,3 +1,0 @@
-kind: Engine
-body: 'Focus: a mixed payment either has its Focus resources pay the reduced cost (the rest overpaid) or has every resource pay the full cost, which the player can name on the play (keywordAllocation; by default the reduced one, unless it would count fewer resources toward an X); every reader of the payment (paid types, paid cards, X, chosen sizes, paid.ability.*) uses the allocation taken.'
-time: 2026-12-04T08:15:07.8761172-05:00
