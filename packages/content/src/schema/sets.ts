@@ -116,6 +116,15 @@ export interface EncounterSet {
    * a scenario may list it. Absent: an ordinary set, modular when it holds no villain or main scheme card.
    */
   readonly scenarioBound?: boolean;
+  /**
+   * Cards this set sets aside, out of play, whenever the set is in the game (as a scenario's own set, a Standard or
+   * Expert set or a chosen modular set; #1238). RRG 1.8 "Set Aside" (p. 39). Franklin Richards, the ally Doctor Doom's
+   * Possession set calls for ("Tuck the set-aside Franklin Richards ally under this scheme"), belongs to the set, not
+   * to every scenario that might use it. A pack set's cards may be its own pack's or those of a pack its pack requires
+   * (`requires.packs`, #1222), a player card with no encounter set included: it needs no owner while set aside. Never a
+   * villain, main scheme or evidence card; every copy is set aside, as `Scenario.setAsideCardIds` does.
+   */
+  readonly setAsideCardIds?: readonly CardId[];
 }
 
 /** `EncounterSet.autoIncluded`: when the set joins a game, and which of its cards start in the encounter deck. */

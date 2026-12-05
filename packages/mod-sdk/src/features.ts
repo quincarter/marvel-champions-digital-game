@@ -90,6 +90,8 @@ export interface PackCardData {
  *   #1193). An older app sets the scenario up without them;
  * - `set:scenarioBound`: a pack encounter set kept out of every other scenario's modular picks
  *   (`EncounterSet.scenarioBound`, #1220). An older app would offer it as a modular set everywhere;
+ * - `set:setAsideCardIds`: cards a pack encounter set sets aside when it is in the game (`EncounterSet.setAsideCardIds`,
+ *   #1238). An older app would play the set without setting them aside;
  * - `campaign-story:comic`: a pack campaign's story told as comic pages (`PackCampaignStory.comic`, #1227). An older
  *   app would play the campaign without its pages;
  * - `keyword:<name>`: a keyword on a card or printing that is not in `RELEASED_KEYWORD_NAMES` (`keyword:focus`, #1169).
@@ -108,6 +110,7 @@ export const CARD_DATA_FEATURES: readonly string[] = [
   "scenario:mainSchemeModularSets",
   "scenario:setupVariants",
   "set:scenarioBound",
+  "set:setAsideCardIds",
 ];
 
 /**
@@ -200,6 +203,8 @@ function collectCardData(data: PackCardData, found: Set<string>): void {
   }
   for (const set of data.encounterSets ?? [])
     if (isRecord(set) && set.scenarioBound !== undefined) found.add("set:scenarioBound");
+  for (const set of data.encounterSets ?? [])
+    if (isRecord(set) && set.setAsideCardIds !== undefined) found.add("set:setAsideCardIds");
   for (const campaign of data.campaigns ?? [])
     if (isRecord(campaign) && isRecord(campaign.story) && campaign.story.comic !== undefined)
       found.add("campaign-story:comic");

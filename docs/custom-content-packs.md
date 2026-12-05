@@ -549,6 +549,13 @@ What this means in practice:
   it is never offered or accepted as a modular pick at any other scenario (Atlantean Wilds beside Namor), while its own
   scenario still deals it. A bound set must be listed in some scenario's `encounterSetIds` (in the pack or a required
   pack), not only set aside by it. `campaignSpecific` stays unavailable to a pack (it means a base campaign's set).
+  A pack set may list `setAsideCardIds` (#1238; DSL feature `set:setAsideCardIds`): cards set aside, out of play, whenever
+  the set is in the game, as the scenario's own set, a Standard or Expert set or a chosen modular set (Doctor Doom's
+  Possession set sets aside the Franklin Richards ally for "Tuck the set-aside Franklin Richards ally under this
+  scheme"). Each id is a card of the pack or of a pack it requires (`requires.packs`), a player card with no encounter
+  set included, never a villain, main scheme or evidence card; `encounterSetAside(query(...))` finds it, and it has no
+  owner until `grantOwnedCards` puts it in a hand. A scenario's own `setAsideCardIds` likewise takes such a card of a
+  required pack, beside the cards of its own, Standard or Expert sets.
   Without the field, a pack modular set may be picked at a
   base scenario, and a pack scenario may name base or pack sets. `scenarioWithPacks` in `@mc/mod-sdk` builds the game.
   **Scenario decks** (#1191): a pack scenario may declare `separateDecks` (`ScenarioSeparateDeck`: a `name`, `contents`

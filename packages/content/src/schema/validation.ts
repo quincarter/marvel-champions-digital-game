@@ -1861,6 +1861,12 @@ export function validateEncounterSet(set: EncounterSet): ValidationResult {
         `encounter set ${set.id} is autoIncluded, so it cannot also be an extra, Standard/Expert or nemesis set`,
       );
   }
+  if (set.setAsideCardIds !== undefined) {
+    if (!isCardIdList(set.setAsideCardIds))
+      errors.push(`encounter set ${set.id} setAsideCardIds must be a list of card ids`);
+    else if (new Set(set.setAsideCardIds).size !== set.setAsideCardIds.length)
+      errors.push(`encounter set ${set.id} setAsideCardIds lists a card twice`);
+  }
   errors.push(...separateDeckListErrors(set.separateDecks, `encounter set ${set.id}`));
   return result(errors);
 }

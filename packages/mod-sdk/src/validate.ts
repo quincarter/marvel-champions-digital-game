@@ -463,6 +463,18 @@ function checkEncounterSets(
     for (const field of UNSUPPORTED_SET_FIELDS) {
       if (set[field] !== undefined) add(at, `"${field}" is not available to a pack's encounter set yet`);
     }
+    // #1238: a set-aside card is one of this pack's or of a pack it requires, and one no scenario field places.
+    for (const cardId of Array.isArray(set.setAsideCardIds) ? (set.setAsideCardIds as unknown[]) : []) {
+      const card =
+        cards.find((own) => own.id === cardId) ??
+        (options.requiredPackContent?.cards ?? []).find((other) => other.id === cardId);
+      if (!card)
+        add(at, `setAsideCardIds "${String(cardId)}" is a card of neither this pack nor the packs it requires`);
+      else if (card.type === "villain" || card.type === "main_scheme" || card.type === "evidence")
+        add(at, `setAsideCardIds "${String(cardId)}" is a ${String(card.type)}, which a scenario places, not a set`);
+      else if ("encounterSetIds" in card && !(card.encounterSetIds as readonly unknown[]).includes(id))
+        add(at, `setAsideCardIds "${String(cardId)}" belongs to another encounter set, not this one`);
+    }
     if (set.scenarioBound === true) {
       const listed = [
         ...(Array.isArray(input.scenarios) ? (input.scenarios as readonly Obj[]) : []),
