@@ -610,7 +610,11 @@ export class CampaignOpenerScene extends Phaser.Scene {
 ${view.step.credit}`
             : ""
         }`,
-        textStyle(typeRole.label, surface.paper.hex, ink.secondary),
+        // A long credit ("Fantastic Four (Marvel, 1961) #1 · Stan Lee, Jack Kirby") wraps under the counter, not off the edge.
+        {
+          ...textStyle(typeRole.label, surface.paper.hex, ink.secondary),
+          wordWrap: { width: Math.max(1, width - headerPad * 2) },
+        },
       )
       .setOrigin(0, 0)
       .setLetterSpacing(1);
