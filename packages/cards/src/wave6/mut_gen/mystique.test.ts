@@ -2,6 +2,7 @@ import {
   activeEncounterDeckId,
   activeVillain,
   applyCommand,
+  attackTargetBars,
   cardsInPlay,
   characterProfile,
   type EngineDeps,
@@ -117,6 +118,14 @@ describe("Mystique (32080)", () => {
     expect(attack(free)).toBe(true);
     const { state } = engageMinion(free, MYSTIQUE, P1);
     expect(attack(state)).toBe(false);
+  });
+
+  it("an attack event's bars: the villain by Mystique, Mystique herself none, so the event stays playable at her (#1241)", () => {
+    const { state, id } = engageMinion(heroGame(), MYSTIQUE, P1);
+    const bars = attackTargetBars(state, deps, deps.abilities["01054.uppercut-action" as never], id, P1);
+    expect(bars).toHaveLength(2);
+    expect(bars).toContainEqual({ kind: "rule", byInstanceId: id });
+    expect(bars).toContainEqual(null);
   });
 
   it("she herself can still be attacked", () => {
