@@ -655,12 +655,13 @@ export { heldBoostCardsOf } from "./resolve/villainous.js";
 export type { ActiveModifier, ModifiedStat } from "./modifiers.js";
 export { boostIconsFor, modifiersFor, statBonus } from "./modifiers.js";
 
-export type { EffectContext, PlayerCardClassification, QueryExclusion } from "./select.js";
+export type { AttackBar, EffectContext, PlayerCardClassification, QueryExclusion } from "./select.js";
 export {
   abilityIgnored,
   activeAbilityRefs,
   gainedAbilities,
   attackableAsMinion,
+  attackBarOf,
   attackForbiddenBy,
   canAttack,
   cardsInPlay,

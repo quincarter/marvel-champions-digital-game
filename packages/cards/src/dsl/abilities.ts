@@ -3737,6 +3737,12 @@ export const on = {
        * not an ally of theirs (RRG 1.8 "You, Your", p. 49). A query's own `controller: "you"` reads as no one there.
        */
       readonly byYou?: boolean;
+      /**
+       * "…attacks and defeats **the enemy that has Death-Glow attached**" (Valhalla, 25004): a character this attack
+       * defeated had a card matching this attached as its defeat was initiated (`EventPattern.targetHadAttachment`).
+       * Heard after the whole attack, so a Death-Glow that set itself aside at the defeat still counts (issue #1234).
+       */
+      readonly targetHadAttachment?: TargetQuery;
     } = {},
   ): EventPattern => {
     const results: Record<string, number> = {};
@@ -3750,6 +3756,7 @@ export const on = {
       opts.target ? { targetIs: opts.target } : {},
       opts.basic ? { attackKind: "basic" } : {},
       opts.has && opts.has.length > 0 ? { attackHas: opts.has } : {},
+      opts.targetHadAttachment ? { targetHadAttachment: opts.targetHadAttachment } : {},
       Object.keys(results).length ? { requireResults: results } : {},
     );
   },

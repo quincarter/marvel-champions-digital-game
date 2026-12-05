@@ -20,6 +20,7 @@ import {
   applyDamage,
   asDamaged,
   damageDefeatHint,
+  attachmentsOf,
   reportVillainStageFall,
   excessAsDealtOf,
   excessDamageOf,
@@ -129,11 +130,14 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
       if (frame.attackShares) {
         const dealt = members.filter(wasDealt);
         const villainsBefore = dealt.map((member) => villainOf(ctx.state, member.event.targetInstanceId));
+        const attachedBefore = dealt.map((member) => attachmentsOf(ctx, member.event.targetInstanceId));
         checkDefeats(
           ctx,
           dealt.map((member) => damageDefeatHint(ctx, member.event, undefined, member.vars.excessDealt ?? 0)),
         );
-        dealt.forEach((member, i) => reportVillainStageFall(ctx, member.event, undefined, villainsBefore[i]));
+        dealt.forEach((member, i) =>
+          reportVillainStageFall(ctx, member.event, undefined, villainsBefore[i], attachedBefore[i]),
+        );
         return;
       }
       // What dealt each member's damage, so a defeat knows its source and whether it was an attack's (an enemy attack

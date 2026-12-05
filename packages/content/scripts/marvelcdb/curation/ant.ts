@@ -29,6 +29,14 @@ export const ANT_CURATION: PackCuration = {
 
   corrections: [
     {
+      code: "12001a",
+      reason:
+        "MarvelCDB gives Ant-Man's Tiny hero face ATK 2; the card prints ATK 1, so Tiny Ant-Man attacked for 1 too many (issue #1239).",
+      evidence:
+        'Scan 12001a.png (read 2026-12-05): "2 THW", "1 ATK", "2 DEF". The Giant face 12001c prints 1/3/3 as raw has it.',
+      attack: 1,
+    },
+    {
       code: "12028",
       reason:
         'MarvelCDB reads Size Increase\'s Uses as "Uses (3 counters)" with no type and omits its CONDITION trait. Without the type the parser emits no uses keyword, so the card entered play with no size counters and its Forced Response had nothing to remove and nothing to discard it on (issue #897).',

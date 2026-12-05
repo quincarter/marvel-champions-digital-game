@@ -170,9 +170,9 @@ describe("Thumbelina (40182)", () => {
     expect(events(run.events, "damageDealt").find((e) => e.targetInstanceId === id)?.amount).toBe(7);
   });
 
-  it("40182.thumbelina-constant: unless the attacker has the TINY trait: Ant-Man's attack (2) deals the full 2", () => {
+  it("40182.thumbelina-constant: unless the attacker has the TINY trait: Tiny Ant-Man's attack (1, issue #1239) deals the full 1", () => {
     const { state, id } = withThumbelina([ANT_MAN]);
-    expect(damageOn(attackFor(state, id).state, id)).toBe(2);
+    expect(damageOn(attackFor(state, id).state, id)).toBe(1);
   });
 
   const upgraded = (base: GameState) => {
