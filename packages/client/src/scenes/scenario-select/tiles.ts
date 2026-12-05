@@ -4,7 +4,7 @@
  */
 import type { PictureSource, ShelfRosterItem } from "@mc/ui";
 import { currentCardsById, currentEncounterSets, currentScenarios, isPackScenario } from "../../content/pool.js";
-import { PackLeases, packPictureFor } from "../../art/pack-art.js";
+import { PackLeases, packHasPicture, packPictureFor } from "../../art/pack-art.js";
 import { artFor, artLanguageNow } from "../../art/art-source.js";
 import { ART_CATALOG, packCoverFor, villainArtFor } from "../../art/scenario-art.js";
 import type { Picture } from "../../art/pictures.js";
@@ -55,11 +55,13 @@ export class ScenarioTiles {
   /** A tile's picture: a pack's own, else the villain's scene art (its roster-size copy), else its stage-I card scan. */
   #pictureOf(s: Scenario, custom: boolean): PictureSource {
     const crop = { x: 0.5, y: 0 } as const;
-    if (custom) {
+    // A pack's scenario that ships no villain picture (`pack.json` `pictures.villain`) falls through to its villain's
+    // stage-I card scan below, like a base scenario with no scene art (#1215).
+    if (custom && packHasPicture("villain", s.villainCardId as string)) {
       const held = this.leases.image(packPictureFor("villain", s.villainCardId as string));
       return { src: held.src, cover: crop, ...(held.retry !== undefined ? { retry: held.retry } : {}) };
     }
-    const art = this.villainArtFor(s);
+    const art = custom ? null : this.villainArtFor(s);
     if (art) {
       const focus = art.focus;
       return {
