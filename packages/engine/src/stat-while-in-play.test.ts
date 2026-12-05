@@ -305,4 +305,23 @@ describe('a villain\'s next stage (RRG 1.8 "Villain Defeat", p. 47)', () => {
     endWhileInPlayOnNewTitle(retitled, villainId, "Someone Else");
     expect(whileInPlayEffects(retitled.state)).toEqual([]);
   });
+
+  it("a stage of another title drops only the villain from a grant that also names another card", () => {
+    const buffed = play(game(true), BUFF_VILLAIN.card.id);
+    const villainId = buffed.activeVillainId;
+    const other = buffed.players[0]!.identity.instanceId;
+    const shared = {
+      ...buffed,
+      lastingEffects: buffed.lastingEffects.map((effect) =>
+        "targets" in effect && effect.targets !== null && effect.duration.kind === "whileInPlay"
+          ? { ...effect, targets: [...effect.targets, other] }
+          : effect,
+      ),
+    };
+    const retitled = createCtx(shared, deps);
+    endWhileInPlayOnNewTitle(retitled, villainId, "Someone Else");
+    const left = whileInPlayEffects(retitled.state);
+    expect(left).toHaveLength(4);
+    for (const effect of left) expect("targets" in effect ? effect.targets : null).toEqual([other]);
+  });
 });

@@ -2781,8 +2781,21 @@ export function endWhileInPlayEffects(ctx: Ctx): void {
 export function endWhileInPlayOnNewTitle(ctx: Ctx, villainId: InstanceId, titleBefore: string | undefined): void {
   const titleNow = titleShowing(ctx.state, villainId);
   if (titleBefore !== undefined && titleNow !== undefined && sameTitle(titleBefore, titleNow)) return;
+  // The new stage drops out of each such grant's targets; a grant on other cards too keeps applying to them, as a
+  // grant does when one of several targets leaves play, and only a grant left with no target ends.
   for (const effect of [...ctx.state.lastingEffects]) {
-    if (lastsWhileInPlay(effect, villainId)) endLastingEffect(ctx, effect.id, "targetLeftPlay");
+    if (!lastsWhileInPlay(effect, villainId) || !("targets" in effect) || effect.targets === null) continue;
+    const targets = effect.targets.filter((id) => id !== villainId);
+    if (targets.length === 0) {
+      endLastingEffect(ctx, effect.id, "targetLeftPlay");
+      continue;
+    }
+    ctx.state = {
+      ...ctx.state,
+      lastingEffects: ctx.state.lastingEffects.map((other) =>
+        other.id === effect.id ? { ...effect, targets } : other,
+      ),
+    };
   }
 }
 
