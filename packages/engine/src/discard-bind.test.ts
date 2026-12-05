@@ -9,15 +9,16 @@
 
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition, EngineDeps } from "./abilities.js";
-import { replay, type GameSession } from "./engine.js";
+import { replay, startSession, type GameSession } from "./engine.js";
 import type { InstanceId } from "./ids.js";
-import { mustInstance, mustPlayer } from "./query.js";
+import { locateCard, mustInstance, mustPlayer } from "./query.js";
 import type { EffectSpec, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
-import { stubAlly, stubEvent, stubSupport, stubUpgrade } from "./testing/fixtures.js";
+import { stubAlly, stubEvent, stubMinion, stubSupport, stubUpgrade } from "./testing/fixtures.js";
 import { giveCard } from "./testing/scenario.js";
-import { gameAtFirstTurn, P1, P2, playerCardIntoPlay, playFree } from "./testing/wave3.js";
+import { driveSession } from "./testing/drive.js";
+import { copiesOf, gameAtFirstTurn, minionEngagedWith, P1, P2, playerCardIntoPlay, playFree } from "./testing/wave3.js";
 
 const you = { kind: "controller" } as const;
 const n = (value: number) => ({ kind: "const", value }) as const;
@@ -76,6 +77,19 @@ const RETURN_THEN_DISCARD = event("return-then-discard", [
   { kind: "takeIntoHand", cards: { kind: "ref", ref: { kind: "slot", slot: "picked" } }, player: you },
   { kind: "discardFromPlay", target: { kind: "slot", slot: "picked" }, bind: "gone" },
 ]);
+/** "Discard each ally named Thug" with a bind, then "if no ally was discarded this way" read from the count. */
+const CONVERT_THEN_DISCARD = event("discard-thug-ally", [
+  {
+    kind: "discardFromPlay",
+    target: { kind: "each", query: { categories: ["ally"], name: "thug" } },
+    bind: "gone",
+  },
+  {
+    kind: "if",
+    condition: { kind: "compare", left: { kind: "var", name: "gone.count" }, op: "atMost", right: n(0) },
+    then: [{ kind: "addCounters", target: BOARD, counterType: "noAllyByCount", amount: n(1) }],
+  },
+]);
 /** "Each player discards 1 card from their hand": a chosen discard asked of each player in turn. */
 const EACH_DISCARDS = event("each-discards", [
   { kind: "discardFromHand", player: { kind: "each" }, amount: n(1), bind: "gone" },
@@ -91,6 +105,7 @@ const EVENTS = [
   DISCARD_HAND_THEN_CHOSEN,
   EACH_DISCARDS,
   RETURN_THEN_DISCARD,
+  CONVERT_THEN_DISCARD,
 ];
 
 const def = (definition: AbilityDefinition) => definition;
@@ -166,6 +181,14 @@ const BOARD_CARD = stubSupport({ id: "board", cost: 0 });
 const BUDDY = stubAlly({ id: "buddy", cost: 0, atk: 1, thw: 1, hp: 3 });
 const PAL = stubAlly({ id: "pal", cost: 0, atk: 1, thw: 1, hp: 3 });
 const JUNK = stubEvent({ id: "junk", cost: 0 });
+const THUG = stubMinion({ id: "thug", atk: 1, sch: 1, hp: 3 });
+/** Karma's shape: "take control of that minion and treat it as an ally" while this card is in play (Alicia's Figurine
+ * in the community pack does the same). */
+const CONVERT_ACTION = stubAbility("converter.action", {
+  trigger: { kind: "action" },
+  effects: [{ kind: "treatAsAlly", target: named("thug"), traits: [], consequential: 0 }],
+});
+const CONVERTER = stubSupport({ id: "converter", cost: 0, abilities: [CONVERT_ACTION.ref] });
 
 interface Table {
   readonly state: GameState;
@@ -174,6 +197,7 @@ interface Table {
   readonly buddy: InstanceId;
   readonly pal: InstanceId;
   readonly gizmo: InstanceId | null;
+  readonly thug: InstanceId | null;
 }
 
 interface TableOptions {
@@ -191,12 +215,15 @@ interface TableOptions {
    * `now`.
    */
   readonly noHandListener?: boolean;
+  /** A Thug minion engaged with P1. */
+  readonly thug?: boolean;
   /** Two players, each holding Junk and Gizmo (a chosen discard then asks each of them). */
   readonly twoPlayers?: boolean;
 }
 
 function table(opts: TableOptions = {}): Table {
   const listeners = [
+    CONVERT_ACTION,
     PAL_SAVER,
     BUDDY_WATCH,
     BUDDY_DISCARDED,
@@ -213,6 +240,8 @@ function table(opts: TableOptions = {}): Table {
     ...(opts.gizmoWatcher ? [GIZMO_WATCHER] : []),
   ];
   const all = [
+    THUG,
+    CONVERTER,
     SAVER,
     HAND_KEEPER_CARD,
     WATCHER,
@@ -229,12 +258,14 @@ function table(opts: TableOptions = {}): Table {
     cards: [...all, ...EVENTS.map((e) => e.card)],
     deps,
     ...(opts.twoPlayers ? { players: 2 } : {}),
+    ...(opts.thug ? { encounter: copiesOf(THUG.id, 6) } : {}),
     deck: [
       BOARD_CARD.id,
       BUDDY.id,
       PAL.id,
       JUNK.id,
       GIZMO.id,
+      CONVERTER.id,
       ...extra.map((c) => c.id),
       ...EVENTS.map((e) => e.card.id),
     ],
@@ -270,11 +301,13 @@ function table(opts: TableOptions = {}): Table {
     ),
   };
   state = giveCard(state, P1, JUNK.id).state;
+  let thug: InstanceId | null = null;
+  if (opts.thug) ({ state, id: thug } = minionEngagedWith(state, THUG.id, P1));
   if (opts.twoPlayers) {
     state = giveCard(state, P1, GIZMO.id).state;
     state = giveCard(giveCard(state, P2, JUNK.id).state, P2, GIZMO.id).state;
   }
-  return { state, deps, board: board.id, buddy: buddy.id, pal: pal.id, gizmo };
+  return { state, deps, board: board.id, buddy: buddy.id, pal: pal.id, gizmo, thug };
 }
 
 const counters = (state: GameState, id: InstanceId) => mustInstance(state, id).counters;
@@ -478,5 +511,25 @@ describe("a card discarded into the pile of an empty deck is still discarded thi
         expectReplays(session, t.deps);
       }
     }
+  });
+});
+
+describe("a minion treated as an ally, then discarded (Alicia's Figurine and Incited Conflict, #1210 review)", () => {
+  it("is bound and counted, so 'no ally was discarded this way' read from the count is false", () => {
+    const t = table({ thug: true });
+    const placed = playerCardIntoPlay(t.state, CONVERTER.id);
+    const converted = driveSession(startSession(placed.state), t.deps, [
+      { type: "useAbility", playerId: P1, cardInstanceId: placed.id, abilityId: CONVERT_ACTION.ref.id, payment: [] },
+    ]).session.state;
+    expect(mustInstance(converted, t.thug!).treatedAs?.kind).toBe("ally");
+    const { state, session } = playFree(converted, t.deps, CONVERT_THEN_DISCARD.card.id);
+    const thug = t.thug!;
+    expect(locateCard(state, thug)?.kind).toBe("encounterDiscard");
+    expect(counters(state, t.board).count ?? 0).toBe(1);
+    expect(counters(state, t.board).noAllyByCount ?? 0).toBe(0);
+    // The bound card is read as it is now: a minion again (`leaveNow` clears `treatedAs`). So the card's type is no
+    // test of "was an ally when discarded"; the count of an ally-only discard is.
+    expect(counters(state, t.board).noAlly ?? 0).toBe(1);
+    expectReplays(session, t.deps);
   });
 });

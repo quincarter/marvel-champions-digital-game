@@ -4,7 +4,13 @@ import { obligation } from "../../../core/obligations.js";
 import {
   after,
   chooseCards,
-  cards,
+  allOf,
+  ifThen,
+  not,
+  refCount,
+  valueAtLeast,
+  valueAtMost,
+  varAtLeast,
   chosen,
   bindTargets,
   constant,
@@ -77,12 +83,22 @@ export const WINTER_SOLDIER_OBLIGATION_NEMESIS: AbilityRegistry = defineAbilitie
     effects: [
       selectCards("hand", zone("hand", you)),
       bindTargets("highest", superlative("highest", chosen("hand"), printedCostOf(chosen("candidate")))),
-      chooseCards("pick", cards(chosen("highest")), { min: 1, max: 1 }),
       // From the hand, not from play: a play discard does not reach a card in hand (RRG 1.8 "In Play and Out of Play",
-      // p. 23). The card is already named, so the discard is no choice: as a random pick from the one card the filter
-      // leaves, which System Shock's "you cannot choose to discard this card" does not stop.
-      discardFromHand(1, you, { filter: { inSlot: "pick" }, random: true }),
-      dealIndirectDamage(you, printedCostOf(chosen("pick"))),
+      // p. 23). One highest card is discarded with no choice (a random pick from that one card), so System Shock's "you
+      // cannot choose to discard this card" does not stop it. A tie is the player's choice among the tied cards, and
+      // that choice leaves System Shock out (the hand discard's own candidates).
+      ifThen(
+        valueAtMost(refCount(chosen("highest")), 1),
+        discardFromHand(1, you, { filter: { inSlot: "highest" }, random: true, bind: "gone" }),
+        discardFromHand(1, you, { filter: { inSlot: "highest" }, bind: "gone" }),
+      ),
+      // Engine reading: tied cards that all refuse a choice (two System Shocks) are still the highest, and one is
+      // discarded with no choice, as a single highest card is.
+      ifThen(
+        allOf(not(varAtLeast("gone.count")), valueAtLeast(refCount(chosen("highest")), 2)),
+        discardFromHand(1, you, { filter: { inSlot: "highest" }, random: true, bind: "gone" }),
+      ),
+      dealIndirectDamage(you, printedCostOf(chosen("gone"))),
     ],
   }),
 

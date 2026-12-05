@@ -60,6 +60,13 @@ redirect that binds its own result (`dealDamage(..., { bind })`) fills both.
 Damage a separate response deals is not in it. `bindDamaged` is refused on a resource ability and on an additional cost
 to play, which have no effects frame for it to be bound on.
 
+"Discard an ally … If no ally was discarded this way" is `discard(target, { bind: "gone" })` (or
+`discardFromHand(n, player, { bind })`) and `not(varAtLeast("gone.count"))`. The bind holds only the cards that really
+reached a discard pile, so a card an "instead" sent elsewhere is not in it, and one shuffled into a reset deck at once is.
+Read the count of a discard aimed at the type you mean, not the bound cards' type: a card is read as it is now, and a
+minion treated as an ally in play (Mind Control, Alicia's Figurine) is a minion again once discarded. A defeat
+(`defeated: true`) binds nothing and is refused with a `bind`.
+
 ## Alternate identity printings
 
 A printing of an identity is more than alternate art: it replaces the **hero face** (any of `faceName`, `atk`, `thw`,

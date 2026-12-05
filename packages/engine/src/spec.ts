@@ -4924,8 +4924,11 @@ export type EffectSpec =
    * ally and minion defeat, which leaves play only after its When Defeated abilities (RRG 1.8 p. 48).
    *
    * `bind` (not with `defeated`): the cards this discard really put in a discard pile are bound to that slot, in the
-   * order they landed, and their number is `<bind>.count` (0 when none was): "If no ally was discarded this way"
-   * (Incited Conflict, community pack Namor) is `not(refMatches(chosen(bind), query("ally"), { anywhere: true }))`.
+   * order they landed, and their number is `<bind>.count` (0 when none was). "Discard an ally … If no ally was
+   * discarded this way" (Incited Conflict, community pack Namor) reads the count of a discard aimed at allies only:
+   * `not(varAtLeast("<bind>.count"))`. A bound card is read as it is now, not as it was: a minion treated as an ally
+   * in play (Mind Control, Alicia's Figurine) is a minion again in the discard pile (`leaveNow` clears `treatedAs`), so
+   * `refMatches(chosen(bind), query("ally"), { anywhere: true })` misses it. Aim the discard at the type to count.
    * RRG 1.8 "Discard" (p. 16) and "Replacement Effect" (p. 37): a card an "instead" sent elsewhere (a hand, a deck,
    * under a card, out of the game), a cancelled leaving, a card that could not leave play ("cannot leave play",
    * Permanent) and a discard players cannot make are not "discarded this way"; a card a response moves on after it

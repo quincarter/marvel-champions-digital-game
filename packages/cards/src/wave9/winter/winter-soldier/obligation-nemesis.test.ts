@@ -328,6 +328,44 @@ describe("54027.obligation (Red Room Programming)", () => {
     expect(playerOf(state, P1).deck).toContain(shock);
     expect(ofType(events, "cardMoved").some((e) => e.instanceId === shock && e.to.kind === "discard")).toBe(true);
   });
+  it("System Shock tied for the highest: the player must choose another tied card (they cannot choose it)", () => {
+    // Printed cost 0 (an obligation), tied with the resources the hand is filled with.
+    const base = handOfCards(wsGame(), "21185");
+    const shock = handOf(base)[0]!;
+    const offered: string[][] = [];
+    const { state } = reveal(
+      base,
+      RED_ROOM,
+      picker((s) => {
+        const choice = s.pendingChoice!;
+        if (choice.prompt.kind === "chooseTarget") {
+          offered.push(choice.options.map((o) => o.optionId as string));
+          return [choice.options[0]!.optionId as string];
+        }
+        return pickLabel(OPTION)(s);
+      }),
+    );
+    expect(offered).toHaveLength(1);
+    expect(offered[0]).not.toContain(shock);
+    expect(handOf(state)).toContain(shock);
+    expect(playerOf(state, P1).discard).toHaveLength(1);
+    expect(damageOf(state, identityOf(state))).toBe(0);
+  });
+  it("two System Shocks as the only cards: one is discarded with no choice", () => {
+    const filled = handOfCards(wsGame(), "21185", "21185");
+    const [one, two] = handOf(filled) as [InstanceId, InstanceId];
+    const base: GameState = {
+      ...filled,
+      players: filled.players.map((p) => (p.playerId === P1 ? { ...p, hand: [one, two], deck: [], discard: [] } : p)),
+    };
+    const { state, events } = reveal(base, RED_ROOM, pickLabel(OPTION));
+    expect(handOf(state).filter((id) => id === one || id === two)).toHaveLength(1);
+    expect(
+      ofType(events, "cardMoved").some(
+        (e) => (e.instanceId === one || e.instanceId === two) && e.to.kind === "discard",
+      ),
+    ).toBe(true);
+  });
   it("a tie for the highest printed cost is the player's pick, and only the tied cards are offered", () => {
     const base = handOfCards(wsGame(), WIDOW, HAYMAKER, WIDOW);
     const [first, , second] = handOf(base);
@@ -337,7 +375,7 @@ describe("54027.obligation (Red Room Programming)", () => {
       RED_ROOM,
       picker((s) => {
         const choice = s.pendingChoice!;
-        if (choice.prompt.kind === "chooseCards") {
+        if (choice.prompt.kind === "chooseTarget") {
           offered.push(choice.options.map((o) => o.optionId as string));
           return [second!];
         }

@@ -710,11 +710,13 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   ),
   // "If no ally was discarded this way" (Incited Conflict, community pack Namor), not its printed text: discard every
   // ally (`discard`'s `bind`) and 1 random card from each player's hand (`discardFromHand`'s `bind`), then, if no ally
-  // was really discarded (an "instead" elsewhere is not one), draw as many cards as were discarded from hands.
+  // was really discarded (an "instead" elsewhere is not one), draw as many cards as were discarded from hands. Read
+  // from the count of the ally-only discard, not the bound cards' type: a minion treated as an ally is a minion again
+  // once discarded.
   "engine-only.discard-bind": whenRevealed(
     discard(each(query("ally")), { bind: "gone" }),
     discardFromHand(1, eachPlayer, { random: true, bind: "goneFromHand" }),
-    ifThen(not(refMatches(chosen("gone"), query("ally"), { anywhere: true })), draw(varOf("goneFromHand.count"))),
+    ifThen(not(varAtLeast("gone.count")), draw(varOf("goneFromHand.count"))),
   ),
   // An ally's own attack (`attack`'s `attacker`): "Hero Action (attack): Exhaust Human Torch → deal 1 damage to the
   // villain" (Human Torch, community pack `ff-player-cards-dh`; #1211). The ally is the attacker, not your hero.

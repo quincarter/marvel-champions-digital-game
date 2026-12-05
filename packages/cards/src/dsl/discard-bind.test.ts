@@ -8,9 +8,11 @@ import { describe, expect, it } from "vitest";
 import { action } from "./abilities.js";
 import { discard, discardFromHand, draw, ifThen } from "./effects.js";
 import { validateDefinition } from "./validate.js";
-import { chosen, each, not, query, refMatches, varOf } from "./values.js";
+import { each, not, query, varAtLeast, varOf } from "./values.js";
 
-const noAlly = not(refMatches(chosen("gone"), query("ally"), { anywhere: true }));
+// "If no ally was discarded this way", after an ally-only discard: the count (a converted minion is a minion again once
+// discarded, so the bound card's type is no test).
+const noAlly = not(varAtLeast("gone.count"));
 
 describe("discard bind", () => {
   it("builds the bind on both effects, and only when given", () => {

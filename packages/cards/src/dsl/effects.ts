@@ -397,8 +397,9 @@ export const ready = (target: TargetRef): EffectSpec => ({ kind: "ready", target
 /**
  * "Discard X" for a card in play. `bind`: the cards really discarded go to that slot and their number to
  * `<bind>.count`; a card whose discard an "instead" replaced (sent to a hand, a deck, under a card, out of the game) is
- * not one. "Each player discards an ally they control. If no ally was discarded this way, …" reads it with
- * `not(refMatches(chosen(bind), query("ally"), { anywhere: true }))` (`EffectSpec discardFromPlay.bind`).
+ * not one. "Each player discards an ally they control. If no ally was discarded this way, …" reads the count:
+ * `not(varAtLeast("<bind>.count"))`. Not the bound cards' type: a card is read as it is now, and a minion treated as
+ * an ally in play is a minion again once discarded (`EffectSpec discardFromPlay.bind`).
  */
 export const discard = (target: TargetRef, opts: { readonly bind?: string } = {}): EffectSpec => ({
   kind: "discardFromPlay",
