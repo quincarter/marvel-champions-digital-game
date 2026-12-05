@@ -219,20 +219,24 @@ export function planEachPlayerDiscard(
   return asked ? { asked: true, named: ordered } : ordered;
 }
 
-/** How many of the acting player's discard picks `eachPlayerDiscardWitnesses` offers at most, its defaults included. */
+/** How many trials `eachPlayerDiscardWitnesses` offers at most, the defaults included. */
 export const EACH_PLAYER_DISCARD_WITNESS_CAP = 32;
 
 /**
  * Trial picks for an each-player hand discard, so `legalActions` can judge it payable when a player's choice is not
- * forced: each is the cards held back from the payment while the rest is priced. The first is the defaults (the first
- * `count` candidates of each hand, in player order); after it, the same with the acting player's (`picker`'s) picks
- * varied over the other combinations of `count` of their candidates, fewest printed resources first and each wallet
- * once, up to `cap` in all. So a resource cost beside the discard is not judged short when the default pick holds back
- * the only card with the resource it needs and another card could be discarded instead (#1218 review). The other
- * players' picks stay their defaults (engine
- * reading: a helper's hand, under a cost any player may help pay, is not varied). Callers stop at the first that pays;
- * the players still choose their own as the cost is paid (`payEachPlayerDiscard`), so a payable trial is only a
- * witness. One empty trial when a player holds too few, so `planCost` says why the cost cannot be paid.
+ * forced: each is the cards held back from the payment while the rest is priced, every paying hand's picks in player
+ * order. The first is the defaults (the first `count` candidates of each hand). After it, the picks of each payer whose
+ * hand funds the payment (`funds`: the acting player, and a helper under a cost any player may help pay) are varied,
+ * up to `cap` trials in all: each such hand's other combinations of `count` candidates, fewest printed resources first
+ * and each wallet once (`distinctPicks`), and across several such hands the product of their lists, the trials that
+ * stray least from the defaults first (`indexTuples`). A hand that does not fund the payment keeps its defaults: what it
+ * holds back changes no wallet. So a resource cost beside the discard is not judged short when a default pick holds
+ * back the only card with the resource it needs and another card could be discarded instead (#1218 review).
+ *
+ * Callers stop once a trial pays everything there is to pay; the players still choose their own as the cost is paid
+ * (`payEachPlayerDiscard`), so a payable trial is only a witness. One empty trial when a player holds too few, so
+ * `planCost` says why the cost cannot be paid. `funds` is asked only once the defaults have been judged, so a caller
+ * whose defaults pay never works it out.
  */
 export function* eachPlayerDiscardWitnesses(
   state: GameState,
@@ -240,7 +244,7 @@ export function* eachPlayerDiscardWitnesses(
   sourceId: InstanceId,
   count: number,
   excluded: ReadonlySet<InstanceId>,
-  picker: PlayerId,
+  funds: (player: PlayerId) => boolean,
   heroesOnly?: boolean,
   cap: number = EACH_PLAYER_DISCARD_WITNESS_CAP,
 ): Generator<readonly InstanceId[], void, undefined> {
@@ -252,54 +256,105 @@ export function* eachPlayerDiscardWitnesses(
     yield [];
     return;
   }
-  const withPick = (own: readonly InstanceId[]): readonly InstanceId[] =>
-    hands.flatMap(({ playerId, cards }) => (playerId === picker ? own : cards.slice(0, count)));
-  const mine = hands.find(({ playerId }) => playerId === picker)?.cards;
-  if (!mine) {
-    yield withPick([]);
-    return;
+  yield hands.flatMap(({ cards }) => cards.slice(0, count));
+  const budget = { scanned: 0 };
+  const lists = hands.map(({ playerId, cards }) =>
+    funds(playerId) ? distinctPicks(state, deps, cards, count, cap, budget) : [cards.slice(0, count)],
+  );
+  let offered = 1;
+  for (const at of indexTuples(lists.map((list) => list.length))) {
+    if (offered++ >= cap) return;
+    yield lists.flatMap((list, i) => list[at[i] ?? 0] ?? []);
   }
-  const defaults = mine.slice(0, count);
-  yield withPick(defaults);
-  // After the defaults, the cards printing the fewest resources are tried as the discard first, so a pick that leaves the
-  // resources a cost needs comes early even when those cards lead a big hand. Two cards with no ability and the same
-  // printed resources leave the same wallet, so a trial that only swaps one for the other is skipped; a card with an
-  // ability (a "When you spend this card" one, say) is never taken for another.
-  const keyOf = new Map(mine.map((id) => [id, walletKey(state, deps, id)]));
-  const worth = new Map(mine.map((id) => [id, poolTotal(printedResourcesOf(state, id, deps))]));
+}
+
+/** How many combinations `eachPlayerDiscardWitnesses` looks through at most, over every hand, skipped ones included. */
+const EACH_PLAYER_DISCARD_SCAN_CAP = 2000;
+
+/**
+ * One hand's picks of `count` of `cards` to try, at most `cap`: its defaults (the first `count`) first, then the other
+ * combinations with the cards printing the fewest resources taken as the discard first, so a pick that leaves the
+ * resources a cost needs comes early even when those cards lead a big hand. Two cards with no ability and the same
+ * printed resources leave the same wallet, so a pick that only swaps one for the other is skipped; a card with an
+ * ability (a "When you spend this card" one, say) is never taken for another (`walletKey`). Every combination looked
+ * at counts against `budget`, shared by every hand, up to `EACH_PLAYER_DISCARD_SCAN_CAP`.
+ */
+function distinctPicks(
+  state: GameState,
+  deps: EngineDeps,
+  cards: readonly InstanceId[],
+  count: number,
+  cap: number,
+  budget: { scanned: number },
+): readonly (readonly InstanceId[])[] {
+  const defaults = cards.slice(0, count);
+  const keyOf = new Map(cards.map((id) => [id, walletKey(state, deps, id)]));
+  const worth = new Map(cards.map((id) => [id, poolTotal(printedResourcesOf(state, id, deps))]));
   const pickKey = (own: readonly InstanceId[]) =>
     own
       .map((id) => keyOf.get(id) ?? id)
       .sort()
       .join("|");
-  const ordered = [...mine].sort((a, b) => (worth.get(a) ?? 0) - (worth.get(b) ?? 0));
+  const ordered = [...cards].sort((a, b) => (worth.get(a) ?? 0) - (worth.get(b) ?? 0));
   const seen = new Set([pickKey(defaults)]);
-  let offered = 1;
-  let scanned = 0;
+  const picks: (readonly InstanceId[])[] = [defaults];
   for (const own of combinations(ordered, count)) {
-    if (offered >= cap || scanned++ >= EACH_PLAYER_DISCARD_SCAN_CAP) return;
+    if (picks.length >= cap || budget.scanned++ >= EACH_PLAYER_DISCARD_SCAN_CAP) break;
     const key = pickKey(own);
     if (seen.has(key)) continue;
     seen.add(key);
-    offered++;
-    yield withPick(own);
+    picks.push(own);
   }
+  return picks;
 }
 
-/** How many combinations `eachPlayerDiscardWitnesses` looks through at most, skipped ones included. */
-const EACH_PLAYER_DISCARD_SCAN_CAP = 2000;
+/**
+ * Every tuple of indexes, one below each of `sizes`, but the all-zero one, by increasing sum of indexes: the tuples
+ * that stray least from the first entries come first. With one size above 1, simply 1, 2, … in order.
+ */
+function* indexTuples(sizes: readonly number[]): Generator<readonly number[], void, undefined> {
+  const most = sizes.reduce((sum, size) => sum + Math.max(0, size - 1), 0);
+  for (let sum = 1; sum <= most; sum++) yield* tuplesSummingTo(sizes, sum, 0);
+}
+
+function* tuplesSummingTo(
+  sizes: readonly number[],
+  sum: number,
+  from: number,
+): Generator<readonly number[], void, undefined> {
+  if (from === sizes.length) {
+    if (sum === 0) yield [];
+    return;
+  }
+  const top = Math.min(sum, (sizes[from] ?? 1) - 1);
+  for (let i = 0; i <= top; i++) for (const rest of tuplesSummingTo(sizes, sum - i, from + 1)) yield [i, ...rest];
+}
 
 const poolTotal = (pool: ResourcePool): number => pool.physical + pool.mental + pool.energy + pool.wild;
 
 /**
- * What a hand card adds to a wallet, as a key: its printed resources for a card with no ability, so two such cards with
- * the same resources share a key; the card itself for any other.
+ * What a hand card adds to a wallet, as a key: for a card with no ability, its code and its printed resources as they
+ * count now, so two copies of one card share a key. The code is in it because a cost can tell two cards with the same
+ * resources apart (`resourcesWithKeyword` reads keywords, a `chooseCard` pick reads traits and type). Any other card is
+ * its own key.
  */
 function walletKey(state: GameState, deps: EngineDeps, id: InstanceId): string {
   const card = cardOf(state, id);
-  if (!card || ("abilities" in card && (card.abilities ?? []).length > 0)) return `card:${id}`;
+  if (!card || hasAbilities(card)) return `card:${id}`;
   const pool = printedResourcesOf(state, id, deps);
-  return `pool:${pool.physical},${pool.mental},${pool.energy},${pool.wild}`;
+  return `${card.id}:${pool.physical},${pool.mental},${pool.energy},${pool.wild}`;
+}
+
+const hasAbilities = (card: NonNullable<ReturnType<typeof cardOf>>): boolean =>
+  "abilities" in card && (card.abilities ?? []).length > 0;
+
+/**
+ * A hand card that adds nothing to any wallet: no printed resource (as it counts now) and no ability, so holding it
+ * back for an each-player discard leaves every payment as it was.
+ */
+export function addsToNoWallet(state: GameState, deps: EngineDeps, id: InstanceId): boolean {
+  const card = cardOf(state, id);
+  return !!card && !hasAbilities(card) && poolTotal(printedResourcesOf(state, id, deps)) === 0;
 }
 
 /** The `size`-card combinations of `cards`, in lexicographic order of position: the first is the first `size` cards. */

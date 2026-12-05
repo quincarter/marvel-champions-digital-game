@@ -10,23 +10,23 @@
  */
 
 import type { CardId } from "@mc/content";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AbilityCost, AbilityDefinition, EngineDeps } from "./abilities.js";
 import type { Command, CostChoices } from "./commands.js";
-import { EACH_PLAYER_DISCARD_SLOT } from "./each-player-cost.js";
+import { addsToNoWallet, EACH_PLAYER_DISCARD_SLOT, eachPlayerDiscardWitnesses } from "./each-player-cost.js";
 import { applyCommand, replay, sessionApply, startSession, type GameSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
-import { legalActions, type LegalAction } from "./legal.js";
+import { firstLegalTrial, legalActions, type LegalAction } from "./legal.js";
 import { mustInstance, mustPlayer } from "./query.js";
 import { cardsInPlay } from "./select.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
-import { stubEvent, stubResource, stubSupport } from "./testing/fixtures.js";
-import { giveCard, giveCards } from "./testing/scenario.js";
+import { stubEvent, stubResource, stubSideScheme, stubSupport, stubUpgrade } from "./testing/fixtures.js";
+import { giveCard, giveCards, TREACHERY } from "./testing/scenario.js";
 import type { EffectSpec, TargetRef } from "./spec.js";
-import { gameAtFirstTurn, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
+import { copiesOf, encounterCardInVillainArea, gameAtFirstTurn, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
 
 /** "Hero Action: Each hero discards 2 cards from hand → discard this card." */
 const ATLANTIS_ACTION = stubAbility("atlantis.action", {
@@ -672,11 +672,61 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
   const PHYSICAL = stubResource({ id: "physical", icons: 0, produces: { physical: 1 } });
   /** A card with no resource and no ability, dealt 7 times. */
   const PLAIN = stubSupport({ id: "plain", cost: 0 });
-  const own = [TYPED, PRICED, MENTAL, ENERGY, TRIPLE, PHYSICAL, PLAIN];
+  /** "Action: Either spend a [mental] or spend an [energy] resource, and each player discards 1 card → [nothing]." */
+  const EITHER_ACTION = stubAbility("either.action", {
+    trigger: { kind: "action" },
+    cost: {
+      either: [{ resources: { mental: 1 } }, { resources: { energy: 1 } }],
+      eachPlayer: { discardFromHand: 1 },
+    } satisfies AbilityCost,
+    effects: [],
+  });
+  const EITHER = stubSupport({ id: "either", cost: 0, abilities: [EITHER_ACTION.ref] });
+  /** "Action: Spend 1 Focus resource and each player discards 1 card from hand → [nothing]." */
+  const FOCUSED_ACTION = stubAbility("focused.action", {
+    trigger: { kind: "action" },
+    cost: { resources: 1, resourcesWithKeyword: "focus", eachPlayer: { discardFromHand: 1 } } satisfies AbilityCost,
+    effects: [],
+  });
+  const FOCUSED = stubSupport({ id: "focused", cost: 0, abilities: [FOCUSED_ACTION.ref] });
+  /** One [energy] each, one printed with Focus: the same printed resources, but only one pays a Focus cost. */
+  const FOCUS_CARD = stubEvent({
+    id: "focus-card",
+    cost: 9,
+    resourceIcons: { energy: 1 },
+    keywords: [{ name: "focus" }],
+  });
+  const ENERGY_CARD = stubEvent({ id: "energy-card", cost: 9, resourceIcons: { energy: 1 } });
+  /** "While paying costs on attached card, any player may help pay those costs." (`costsPayableByAnyPlayer`) */
+  const HELP_RULE = stubAbility("help.constant", {
+    trigger: { kind: "constant", rules: [{ kind: "costsPayableByAnyPlayer", card: { hostOfSelf: true } }] },
+    effects: [],
+  } satisfies AbilityDefinition);
+  const HELP = stubUpgrade({ id: "help", cost: 0, abilities: [HELP_RULE.ref] });
+  /** A side scheme: "Action: Spend a [mental] resource and each player discards 1 card from hand → [nothing]." */
+  const HELPED_ACTION = stubAbility("helped.action", {
+    trigger: { kind: "action" },
+    cost: { resources: { mental: 1 }, eachPlayer: { discardFromHand: 1 } } satisfies AbilityCost,
+    effects: [],
+  });
+  const HELPED = stubSideScheme({ id: "helped", startingThreat: 3, boostIcons: 0, abilities: [HELPED_ACTION.ref] });
+  const own = [TYPED, PRICED, MENTAL, ENERGY, TRIPLE, PHYSICAL, PLAIN, EITHER, HELP, FOCUSED, FOCUS_CARD, ENERGY_CARD];
   const allDeps: EngineDeps = {
     ...deps,
-    abilities: { ...deps.abilities, ...depsOf(TYPED_ACTION, TRIPLE_ACTION).abilities },
+    abilities: {
+      ...deps.abilities,
+      ...depsOf(TYPED_ACTION, TRIPLE_ACTION, EITHER_ACTION, HELP_RULE, HELPED_ACTION, FOCUSED_ACTION).abilities,
+    },
   };
+  /** Test surgery: `player` holds exactly `ids`, in that order; the rest of their hand goes to their discard pile. */
+  const withHand = (state: GameState, player: PlayerId, ids: readonly InstanceId[]): GameState => ({
+    ...state,
+    players: state.players.map((p) =>
+      p.playerId === player
+        ? { ...p, hand: [...ids], discard: [...p.discard, ...p.hand.filter((id) => !ids.includes(id))] }
+        : p,
+    ),
+  });
 
   /**
    * Solo, with `inPlay` in P1's play area and P1 holding exactly `cards` in that order (the first are the engine's
@@ -764,5 +814,136 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
     // Without the blank card, every pick holds back one of the two resources.
     const short = holding(PRICED.id, WILD, WILD);
     expectShort(short.state, short.ids[0]!, "playCard");
+  });
+
+  it("an either/or cost: a branch that pays only under one pick and one that pays only under another are both offered", () => {
+    // Holding back the [mental] (the default pick) leaves branch 1 ([energy]); holding back the [energy], branch 0.
+    const t = holdingWith(EITHER.id, MENTAL.id, ENERGY.id);
+    const legal = legalFor(t.state, t.card, "useAbility");
+    if (!legal) throw new Error("not offered");
+    expect(legal.costBranches).toEqual([0, 1]);
+    // The example is the first payable trial's: branch 1, spending the [energy].
+    expect(applyCommand(t.state, legal.example, allDeps).ok).toBe(true);
+    // The merged branch is accepted too: branch 0, spending the [mental], the [energy] left to discard.
+    const [mental, energy] = t.ids;
+    const branch0: Command = {
+      type: "useAbility",
+      playerId: P1,
+      cardInstanceId: t.card,
+      abilityId: EITHER_ACTION.ref.id,
+      payment: [{ fromHand: mental! }],
+      costSelection: { branch: 0 },
+    };
+    const paid = applyCommand(t.state, branch0, allDeps);
+    if (!paid.ok) throw new Error(paid.error.message);
+    expect(mustPlayer(paid.state, P1).discard).toEqual(expect.arrayContaining([mental!, energy!]));
+  });
+
+  it("two cards with the same printed resources that the cost tells apart are each tried as the discard", () => {
+    // Both print one [energy]; only the Focus card pays "Spend 1 Focus resource". The default pick holds it back.
+    const t = holdingWith(FOCUSED.id, FOCUS_CARD.id, ENERGY_CARD.id);
+    const legal = legalFor(t.state, t.card, "useAbility");
+    if (!legal) throw new Error("not offered");
+    const result = applyCommand(t.state, legal.example, allDeps);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(handOf(result.state, P1)).toEqual([]);
+  });
+
+  it("a cost any player may help pay: the helper's default pick is the only [mental], another of their cards goes", () => {
+    const start = gameAtFirstTurn({
+      players: 2,
+      cards: [...CARDS, ...own, HELPED],
+      deps: allDeps,
+      deck: [...CARDS, ...own].map((c) => c.id),
+      encounter: [HELPED.id, ...copiesOf(TREACHERY.id, 10)],
+    });
+    const scheme = encounterCardInVillainArea(start, HELPED.id, 3);
+    // The rule's upgrade, P1's, attached to the scheme (surgery: no play, no attach check).
+    const help = playerCardIntoPlay(scheme.state, HELP.id, P1);
+    const attached: GameState = {
+      ...help.state,
+      instances: {
+        ...help.state.instances,
+        [help.id]: { ...mustInstance(help.state, help.id), attachedTo: scheme.id },
+        [scheme.id]: {
+          ...mustInstance(help.state, scheme.id),
+          attachments: [...mustInstance(help.state, scheme.id).attachments, help.id],
+        },
+      },
+    };
+    const mine = giveCards(attached, P1, PLAIN.id);
+    const theirs = giveCards(mine.state, P2, MENTAL.id, PLAIN.id);
+    const state = withHand(withHand(theirs.state, P1, mine.ids), P2, theirs.ids);
+    const legal = legalFor(state, scheme.id, "useAbility");
+    if (!legal) throw new Error("not offered");
+    // The example spends P2's [mental]; each hand is then left one card, discarded without a question.
+    const result = applyCommand(state, legal.example, allDeps);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.state.pendingChoice).toBeNull();
+    expect(handOf(result.state, P1)).toEqual([]);
+    expect(handOf(result.state, P2)).toEqual([]);
+    // Without the helper's second card, their [mental] is their discard: nobody can pay.
+    const short = withHand(state, P2, [theirs.ids[0]!]);
+    expectShort(short, scheme.id, "useAbility");
+  });
+
+  describe("how many trials are judged (`firstLegalTrial`)", () => {
+    const t = holding(MENTAL.id, ENERGY.id, BLANK);
+    const action: LegalAction["action"] = { kind: "useAbility", instanceId: t.card, abilityId: TYPED_ACTION.ref.id };
+    const pays = (costBranches?: readonly number[]) => ({
+      legal: {
+        action,
+        example: use(t.card, TYPED_ACTION.ref.id),
+        targets: [],
+        blockedTargets: [],
+        needsPayment: true,
+        ...(costBranches ? { costBranches } : {}),
+      } satisfies LegalAction,
+    });
+    const short = {
+      illegal: { action, reason: "insufficient_resources" as const, message: "short", blockedTargets: [] },
+    };
+    const trials = t.ids.map((id) => [id]);
+
+    it("a cost the defaults pay in full is judged once, and the hands funding it are never worked out", () => {
+      const judge = vi.fn(() => pays());
+      const funds = vi.fn(() => true);
+      const witnesses = eachPlayerDiscardWitnesses(t.state, allDeps, t.card, 1, new Set(), funds);
+      expect("legal" in firstLegalTrial(witnesses, judge, 0, () => false)).toBe(true);
+      expect(judge).toHaveBeenCalledTimes(1);
+      expect(funds).not.toHaveBeenCalled();
+    });
+
+    it("a branch left unpaid is searched for, unless the defaults hold back nothing a wallet uses", () => {
+      const judge = vi.fn(() => pays([0]));
+      firstLegalTrial(trials, judge, 2, () => true);
+      expect(judge).toHaveBeenCalledTimes(1);
+      judge.mockClear();
+      const merged = firstLegalTrial(trials, judge, 2, () => false);
+      expect(judge).toHaveBeenCalledTimes(trials.length);
+      expect("legal" in merged && merged.legal.costBranches).toEqual([0]);
+    });
+
+    it("short defaults that hold back nothing a wallet uses, or that fail for another reason, are judged once", () => {
+      const judge = vi.fn(() => short);
+      expect(firstLegalTrial(trials, judge, 0, () => true)).toBe(short);
+      expect(judge).toHaveBeenCalledTimes(1);
+      const exhausted = { illegal: { ...short.illegal, reason: "already_exhausted" as const } };
+      const other = vi.fn(() => exhausted);
+      expect(firstLegalTrial(trials, other, 0, () => false)).toBe(exhausted);
+      expect(other).toHaveBeenCalledTimes(1);
+      judge.mockClear();
+      firstLegalTrial(trials, judge, 0, () => false);
+      expect(judge).toHaveBeenCalledTimes(trials.length);
+    });
+
+    it("`addsToNoWallet`: a card with a resource or an ability may add to a wallet; one with neither does not", () => {
+      const [mental, , blank] = t.ids;
+      expect(addsToNoWallet(t.state, allDeps, mental!)).toBe(false);
+      // `ATLANTIS` prints no resource but has an ability, so it is never taken as adding nothing.
+      expect(addsToNoWallet(t.state, allDeps, blank!)).toBe(false);
+      const plain = holding(PLAIN.id);
+      expect(addsToNoWallet(plain.state, allDeps, plain.ids[0]!)).toBe(true);
+    });
   });
 });
