@@ -450,6 +450,20 @@ describe("dslFeatures", () => {
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:shuffleInSetAsideModularSet.boundToSelf");
   });
 
+  it("records a stat cap, and SUPPORTED_DSL_FEATURES lists it (#1229)", () => {
+    const features = dslFeatures(
+      raw({
+        trigger: {
+          kind: "constant",
+          rules: [{ kind: "statCannotExceed", stat: "atk", max: 4, target: { self: true } }],
+        },
+      }),
+    );
+    expect(features).toContain("rule:statCannotExceed");
+    for (const key of ["rule:statCannotExceed", "rule:statCannotExceed.max", "rule:statCannotExceed.stat"])
+      expect(SUPPORTED_DSL_FEATURES).toContain(key);
+  });
+
   it("records a lasting grant made while its card stays in play, and nothing for a released clock (#1213)", () => {
     const grant = (until: string) =>
       dslFeatures(
@@ -462,6 +476,25 @@ describe("dslFeatures", () => {
     expect(grant("endOfRound").filter((key) => key.includes(".until."))).toEqual([]);
     for (const kind of ["modifyStatUntil", "grantKeywordUntil", "grantTraitUntil"])
       expect(SUPPORTED_DSL_FEATURES).toContain(`effect:${kind}.until.whileInPlay`);
+  });
+
+  it("records a ranking by remaining hit points and one per engaged player, and nothing for a released one (#1223)", () => {
+    const ranked = (rankedBy: object) =>
+      dslFeatures(
+        raw({
+          trigger: {
+            kind: "constant",
+            keywordGrants: [{ keyword: { name: "villainous" }, target: { categories: ["minion"], rankedBy } }],
+          },
+        }),
+      ).filter((key) => key.startsWith("query:rankedBy."));
+    expect(ranked({ order: "highest", stat: "remainingHp", per: "engagedPlayer" })).toEqual([
+      "query:rankedBy.per",
+      "query:rankedBy.stat.remainingHp",
+    ]);
+    expect(ranked({ order: "lowest", stat: "sch" })).toEqual([]);
+    expect(SUPPORTED_DSL_FEATURES).toContain("query:rankedBy.per");
+    expect(SUPPORTED_DSL_FEATURES).toContain("query:rankedBy.stat.remainingHp");
   });
 });
 

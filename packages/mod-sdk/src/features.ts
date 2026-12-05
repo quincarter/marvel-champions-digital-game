@@ -69,6 +69,9 @@ export interface PackCardData {
   readonly cards?: readonly unknown[];
   readonly printings?: readonly unknown[];
   readonly scenarios?: readonly unknown[];
+  readonly encounterSets?: readonly unknown[];
+  /** The pack's `campaigns/*.json` entries, read for `campaign-story:comic`. */
+  readonly campaigns?: readonly unknown[];
 }
 
 /**
@@ -85,10 +88,15 @@ export interface PackCardData {
  * - `scenario:setupVariants`: a scenario's optional setup variants (`Scenario.setupVariants`, #1194);
  * - `scenario:mainSchemeModularSets`: modular sets set aside with a main scheme (`Scenario.mainSchemeModularSets`,
  *   #1193). An older app sets the scenario up without them;
+ * - `set:scenarioBound`: a pack encounter set kept out of every other scenario's modular picks
+ *   (`EncounterSet.scenarioBound`, #1220). An older app would offer it as a modular set everywhere;
+ * - `campaign-story:comic`: a pack campaign's story told as comic pages (`PackCampaignStory.comic`, #1227). An older
+ *   app would play the campaign without its pages;
  * - `keyword:<name>`: a keyword on a card or printing that is not in `RELEASED_KEYWORD_NAMES` (`keyword:focus`, #1169).
  *   A released app's content validation does not refuse an unknown keyword name on a card, it plays the card without it.
  */
 export const CARD_DATA_FEATURES: readonly string[] = [
+  "campaign-story:comic",
   "card:completionToCardText",
   "keyword:focus",
   "identity:alliesShareTrait",
@@ -99,6 +107,7 @@ export const CARD_DATA_FEATURES: readonly string[] = [
   "pack:printings",
   "scenario:mainSchemeModularSets",
   "scenario:setupVariants",
+  "set:scenarioBound",
 ];
 
 /**
@@ -189,6 +198,11 @@ function collectCardData(data: PackCardData, found: Set<string>): void {
     if (scenario.setupVariants !== undefined) found.add("scenario:setupVariants");
     if (scenario.mainSchemeModularSets !== undefined) found.add("scenario:mainSchemeModularSets");
   }
+  for (const set of data.encounterSets ?? [])
+    if (isRecord(set) && set.scenarioBound !== undefined) found.add("set:scenarioBound");
+  for (const campaign of data.campaigns ?? [])
+    if (isRecord(campaign) && isRecord(campaign.story) && campaign.story.comic !== undefined)
+      found.add("campaign-story:comic");
 }
 
 /** The definitions a pack's `campaigns/*.json` entries carry (`{ definition, ... }`); anything else is skipped. */
@@ -605,6 +619,18 @@ function recordQueryFields(value: Record<string, Json>, found: Set<string>): voi
   const own = Object.keys(value).filter((key) => value[key] !== undefined && QUERY_FIELD_SET.has(key));
   if (!own.some((key) => !SHARED_QUERY_FIELDS.has(key))) return;
   for (const key of own) found.add(`query:${key}`);
+  recordRankedByOptions(value.rankedBy, found);
+}
+
+/**
+ * A `rankedBy`'s later options (#1223): `query:rankedBy.per` (one ranked card per engaged player) and
+ * `query:rankedBy.stat.remainingHp` (ranked by remaining hit points). A released engine reads an unknown stat as no
+ * stat, so the query would match nothing, and ignores `per`, so it would give one card in all instead of one per player.
+ */
+function recordRankedByOptions(rankedBy: Json | undefined, found: Set<string>): void {
+  if (!isRecord(rankedBy)) return;
+  if (rankedBy.per !== undefined) found.add("query:rankedBy.per");
+  if (rankedBy.stat === "remainingHp") found.add("query:rankedBy.stat.remainingHp");
 }
 
 function visit(value: Json, slot: Slot, found: Set<string>, isPattern = false): void {

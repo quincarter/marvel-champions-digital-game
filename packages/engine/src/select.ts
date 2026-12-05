@@ -2036,7 +2036,7 @@ export function explainQuery(
     if (!campaignLogContains(value, instance.cardId)) return "notInCampaignLog";
   }
   // Last: it ranks the whole pool, which the clauses above have narrowed this card into.
-  if (query.rankedBy !== undefined && rankedFirst(state, query, query.rankedBy, context) !== id)
+  if (query.rankedBy !== undefined && rankedFirst(state, query, query.rankedBy, context, id) !== id)
     return "statComparisonFailed";
   return null;
 }
@@ -2080,18 +2080,31 @@ function rankedFirst(
   query: TargetQuery,
   ranked: RankedBy,
   context: EffectContext,
+  id: InstanceId,
 ): InstanceId | null {
-  const tied = rankedTiedBest(state, query, ranked, context);
+  // `per: "engagedPlayer"`: the card is ranked among the matches engaged with its own engaged player.
+  const group = ranked.per === "engagedPlayer" ? (getInstance(state, id)?.engagedWith ?? null) : undefined;
+  if (group === null) return null;
+  const tied = rankedTiedBest(state, query, ranked, context, group);
   if (tied.length > 1 && context.selfInstanceId) {
-    const held = state.rankedPicks?.[rankedPickKey(context.selfInstanceId, query)]?.instanceId;
+    const held = state.rankedPicks?.[rankedPickKey(context.selfInstanceId, query, group)]?.instanceId;
     if (held !== undefined && tied.includes(held)) return held;
   }
   return tied[0] ?? null;
 }
 
-/** The key of a `rankedBy` query's stored pick (`GameState.rankedPicks`): the asking card and the query, whole. */
-export function rankedPickKey(selfInstanceId: InstanceId, query: TargetQuery): string {
-  return `${selfInstanceId}|${JSON.stringify(query)}`;
+/**
+ * The key of a `rankedBy` query's stored pick (`GameState.rankedPicks`): the asking card and the query, whole, and for
+ * a `per: "engagedPlayer"` ranking the player whose group it is.
+ */
+export function rankedPickKey(selfInstanceId: InstanceId, query: TargetQuery, group?: PlayerId): string {
+  return `${selfInstanceId}|${JSON.stringify(query)}${group === undefined ? "" : `|${group}`}`;
+}
+
+/** A card's value for a `RankedBy`: its current stat, or its remaining hit points; undefined when it has none. */
+function rankedValueOf(state: GameState, id: InstanceId, ranked: RankedBy, deps: EngineDeps): number | undefined {
+  if (ranked.stat === "remainingHp") return consideredRemainingHitPoints(state, id, deps);
+  return hasStat(state, id, ranked.stat) ? (characterStat(state, id, ranked.stat, deps) ?? 0) : undefined;
 }
 
 /**
@@ -2104,19 +2117,22 @@ export function rankedTiedBest(
   query: TargetQuery,
   ranked: RankedBy,
   context: EffectContext,
+  group?: PlayerId,
 ): InstanceId[] {
   const { rankedBy: _, ...rest } = query;
   const self = context.selfInstanceId;
+  const deps = context.deps ?? DEFAULT_DEPS;
   // Pushed before the pool is read: a filter of the rest of the query may read stats too.
   if (self) rankingWithout.push(self);
   try {
-    const pool = cardsInPlay(state).filter(
-      (id) => hasStat(state, id, ranked.stat) && matchesQuery(state, id, rest, context),
-    );
     let best: InstanceId[] = [];
     let bestValue = 0;
-    for (const id of pool) {
-      const value = characterStat(state, id, ranked.stat, context.deps ?? DEFAULT_DEPS) ?? 0;
+    for (const id of cardsInPlay(state)) {
+      if (group !== undefined && getInstance(state, id)?.engagedWith !== group) continue;
+      if (ranked.stat !== "remainingHp" && !hasStat(state, id, ranked.stat)) continue;
+      if (!matchesQuery(state, id, rest, context)) continue;
+      const value = rankedValueOf(state, id, ranked, deps);
+      if (value === undefined) continue;
       const better = ranked.order === "lowest" ? value < bestValue : value > bestValue;
       if (best.length === 0 || better) {
         best = [id];

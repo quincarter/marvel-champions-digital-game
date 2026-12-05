@@ -33,7 +33,7 @@ import { currentEnemyAttackFrame, defenderBarFor, defendingCharacterOf, defenseC
 import { drawEncounterCard } from "../effects.js";
 import { type FrameId, type InstanceId, instanceId as asInstanceId, type PlayerId } from "../ids.js";
 import { attackKeywordsOf, hasKeyword } from "../keywords.js";
-import { amplifyIconsInPlay, boostIconsFor } from "../modifiers.js";
+import { amplifyIconsInPlay, boostIconsFor, cappedStatTotal } from "../modifiers.js";
 import {
   cardOf,
   characterProfile,
@@ -1330,9 +1330,13 @@ export function applyEnemyAttacksEnemy(
   });
   // "Attacks against attached minion deal 2 additional damage" (`attacksDealExtraDamage`,
   // docs/phase7-wave11-hero-packs.md §H3.15): added once the attack's ATK and boost are totalled.
+  // ATK, its bonus and the boost icons are held under a "cannot exceed" cap together (`cappedStatTotal`).
   const amount =
-    Math.max(
-      0,
+    cappedStatTotal(
+      ctx.state,
+      ctx.deps,
+      attacker,
+      "atk",
       profile.atk + (attackFrame?.kind === "event" ? (attackFrame.vars.atkBonus ?? 0) : 0) + (boostIcons ?? 0),
     ) + attackExtraDamageAgainst(ctx.state, ctx.deps, attacker, target);
   // Whom the target was engaged with as it was attacked (`characterAttacked.targetEngagedWith`).
@@ -1895,7 +1899,7 @@ export function executeEnemyAttackFrame(ctx: Ctx, frame: Frame<"enemyAttack">): 
       // "His total ATK for that attack" (docs/phase7-wave8.md §3.81): the enemy's ATK as this attack reads it, "+N ATK
       // for this attack" and the boost icons counted included, before any defense (RRG 1.8 "Attack (Enemy Activation)"
       // step 4, p. 9). The attack event's result `totalAtk`; `damage` is what the attack then dealt.
-      const totalAtk = planned.baseAtk + frame.boostIcons;
+      const totalAtk = planned.totalAtk;
       addFrameVars(ctx, frame.eventFrameId, { [TOTAL_ATK_RESULT]: totalAtk });
       // "Your DEF for that attack" and "after you exactly defend an attack" (`DEFENDER_DEF_RESULT`,
       // `EXACTLY_DEFENDED_RESULT`): a hero's basic defense only, the defense whose DEF this step subtracts.
@@ -2186,7 +2190,10 @@ export function executeEnemySchemeFrame(ctx: Ctx, frame: Frame<"enemyScheme">): 
       // RRG 1.8 "Scheme (Enemy Activation)" step 3 places it on the main scheme unless a constant ability redirects it.
       const schemeInstanceId = schemeActivationDestination(ctx.state, ctx.deps, frame.enemyInstanceId, frame.playerId);
       const threatBonus = vars.threatBonus ?? 0;
-      const amount = Math.max(0, sch + frame.boostIcons + threatBonus);
+      // SCH, its bonus and the boost icons are held under a "cannot exceed" cap (`cappedStatTotal`); `threatBonus`
+      // changes the threat, not SCH, and is added after it.
+      const capped = cappedStatTotal(ctx.state, ctx.deps, frame.enemyInstanceId, "sch", sch + frame.boostIcons);
+      const amount = Math.max(0, capped + threatBonus);
       // "This activation removes threat instead of placing it" (`modifyAttack.removesThreat`, Psychic Manipulation;
       // docs/phase7-wave6.md §3.35): the same total comes off the scheme it would have gone on. The removal is the
       // player card's (§4.1 Q17), so `threatRemovalBlocked` reads a crisis icon against it and, if one is in play,

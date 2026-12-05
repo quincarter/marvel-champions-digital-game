@@ -38,6 +38,7 @@ import {
   resourcesGeneratedAsWild,
   response,
   setAsideDestination,
+  statCannotExceed,
   tagged,
   takeDamageCost,
   upgradesCannotBeRemoved,
@@ -129,6 +130,7 @@ import {
   eventTarget,
   exists,
   hasTaggedAbility,
+  highestBy,
   lastPlayedThisRound,
   lowestBy,
   min,
@@ -306,6 +308,11 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
     gets("atk", 1, lowestBy(query("minion"), "sch")),
     gets("sch", 1, lowestBy(query("minion"), "sch")),
   ),
+  // "The minion with the most remaining hit points engaged with each player gains villainous" (New York Villainy B,
+  // community pack `ff-doctor-doom-dh`; #1223): `rankedBy` by remaining hit points, one per engaged player.
+  "engine-only.ranked-by-remaining-hp-per-player": constant(
+    gainsKeyword({ name: "villainous" }, highestBy(query("minion"), "remainingHp", { per: "engagedPlayer" })),
+  ),
   // "Discard 1 upgrade you control at random" (`CardSelector ref.random`: a seeded random pick among cards in play).
   "engine-only.random-in-play": action(
     selectCards("upgrade", cards(each(query("upgrade", { controller: "you" })), undefined, { random: 1 })),
@@ -329,6 +336,9 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   "engine-only.set-aside-destination": constant(setAsideDestination("Damnation", { facedown: true, from: ["deck"] })),
   // "Double the THW value of your identity" (`RuleSpec multiplyStat`).
   "engine-only.double-stat": constant(doubleStat("thw", YOUR_IDENTITY)),
+  // "Namor's ATK cannot exceed 4." (Namor ally, community pack `ff-campaign-cards-dh` 34; `RuleSpec statCannotExceed`,
+  // #1229).
+  "engine-only.stat-cannot-exceed": constant(statCannotExceed({ self: true }, "atk", 4)),
   // "Your identity cannot take damage less than its DEF from each attack" (`RuleSpec minDamageTakenPerAttack`).
   "engine-only.min-damage-taken": constant(
     minDamageTaken(YOUR_IDENTITY, statOf({ kind: "slot", slot: "affected" }, "def")),

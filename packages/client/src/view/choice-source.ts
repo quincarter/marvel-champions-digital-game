@@ -490,7 +490,15 @@ export function promptTitleOf(
   if (kind === "discardRestricted") return `Discard to ${numberWord(prompt.limit)} restricted cards`;
   // A constant's "the minion with the lowest SCH" with several tied: which one gets it (engine `ranked-picks.ts`).
   if (kind === "chooseRankedTie") {
-    return `Tied for the ${prompt.ranked.order} ${prompt.ranked.stat.toUpperCase()}: choose one`;
+    const { order, stat } = prompt.ranked;
+    // "The minion with the most remaining hit points" (#1223).
+    const value =
+      stat === "remainingHp"
+        ? `${order === "highest" ? "most" : "fewest"} remaining hit points`
+        : `${order} ${stat.toUpperCase()}`;
+    // A per-player ranking names the player whose engaged cards are tied.
+    const among = prompt.group !== undefined && state ? ` engaged with ${seatFormName(state, prompt.group)}` : "";
+    return `Tied for the ${value}${among}: choose one`;
   }
   // A pick the card itself words, so its role is clear ("Move a counter FROM which ...?", issue #911).
   // A card's own question: a message key the app translates, else text shown as it is (a mod pack's own wording).

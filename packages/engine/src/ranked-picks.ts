@@ -31,7 +31,8 @@ import {
   reachOf,
   type EffectContext,
 } from "./select.js";
-import type { RankedBy } from "./spec.js";
+import type { Predicate, RankedBy, TargetQuery } from "./spec.js";
+import { playerOrder } from "./query.js";
 import type { GameState, RankedPick } from "./state.js";
 import { firstPlayerOfCard } from "./team-phases.js";
 import { displayNameOf } from "./visibility.js";
@@ -45,11 +46,42 @@ function hasRankedConstant(registry: AbilityRegistry): boolean {
     known = Object.values(registry).some(
       (definition) =>
         definition.trigger.kind === "constant" &&
-        (definition.trigger.modifiers ?? []).some((modifier) => modifier.target.rankedBy !== undefined),
+        rankedTargetsOf(definition.trigger).some((part) => part.target.rankedBy !== undefined),
     );
     registriesWithRanked.set(registry, known);
   }
   return known;
+}
+
+/** One ranked part of a constant: its target, its `while`, and whether its reader binds the affected card. */
+interface RankedPart {
+  readonly target: TargetQuery;
+  readonly while?: Predicate;
+  /**
+   * `modifiersFor` reads a modifier's `while` with the card it would go to bound (`AFFECTED_SLOT`); `keywords.ts`
+   * `scanGrantedKeywords` reads a keyword grant's `while` without it. The sync reads each as its own reader does, so
+   * a tie is asked exactly when the part it is for applies.
+   */
+  readonly bindsAffected: boolean;
+}
+
+/**
+ * The parts of a constant whose target may rank: its stat modifiers, then its keyword grants ("the minion with the most
+ * remaining hit points engaged with each player gains villainous", New York Villainy B, #1223). A grant and a modifier
+ * with the same query share one pick, as two modifiers do.
+ */
+function rankedTargetsOf(trigger: {
+  readonly modifiers?: readonly { readonly target: TargetQuery; readonly while?: Predicate }[];
+  readonly keywordGrants?: readonly { readonly target: TargetQuery; readonly while?: Predicate }[];
+}): readonly RankedPart[] {
+  const part =
+    (bindsAffected: boolean) =>
+    (one: { readonly target: TargetQuery; readonly while?: Predicate }): RankedPart => ({
+      target: one.target,
+      ...(one.while ? { while: one.while } : {}),
+      bindsAffected,
+    });
+  return [...(trigger.modifiers ?? []).map(part(true)), ...(trigger.keywordGrants ?? []).map(part(false))];
 }
 
 /** Who breaks a tie for `sourceId`'s constant: a player card's controller, else the first player (of its side). */
@@ -62,6 +94,15 @@ interface TieToAsk {
   readonly sourceId: InstanceId;
   readonly ranked: RankedBy;
   readonly tied: readonly InstanceId[];
+  readonly group: PlayerId | undefined;
+}
+
+/**
+ * The groups a ranking is split into: one per player in player order for `per: "engagedPlayer"` (each player's engaged
+ * matches rank on their own), else one, the whole pool (`undefined`).
+ */
+function rankedGroups(state: GameState, ranked: RankedBy): readonly (PlayerId | undefined)[] {
+  return ranked.per === "engagedPlayer" ? playerOrder(state).map((player) => player.playerId) : [undefined];
 }
 
 /**
@@ -88,43 +129,47 @@ export function syncRankedPicks(ctx: Ctx): boolean {
         deps: ctx.deps,
         ...reachOf(definition),
       };
-      for (const modifier of definition.trigger.modifiers ?? []) {
+      for (const modifier of rankedTargetsOf(definition.trigger)) {
         const { target } = modifier;
-        if (!target.rankedBy) continue;
-        const key = rankedPickKey(sourceId, target);
-        // Modifiers of one query share its pick: the first active one keeps it for all of them.
-        if (next[key]) continue;
-        const tied = rankedTiedBest(state, target, target.rankedBy, context);
-        const [first] = tied;
-        if (first === undefined) continue;
-        // Engine reading (no official source): a "while" constant's tie pick is dropped while its condition is false
-        // and asked again when it turns on (RRG 1.8 "Ability" p. 4: active "anytime the specific condition is met";
-        // FFG ruling March 16, 2025, Thunderbolt Backup: the tied holder "can" be chosen to remain, a fresh choice).
-        // A modifier whose `while` is false grants nothing, so its tie asks nothing, and a pick stored for its query is
-        // dropped unless another active modifier shares it. Read as `modifiersFor` reads it, with the card the modifier
-        // would go to bound (`AFFECTED_SLOT`): active when it holds for any card tied for first.
-        const condition = modifier.while;
-        if (
-          condition &&
-          !tied.some((id) =>
-            evaluate(state, condition, { ...context, bindings: { ...context.bindings, [AFFECTED_SLOT]: [id] } }),
-          )
-        ) {
-          continue;
+        const ranked = target.rankedBy;
+        if (!ranked) continue;
+        for (const group of rankedGroups(state, ranked)) {
+          const key = rankedPickKey(sourceId, target, group);
+          // Modifiers of one query share its pick: the first active one keeps it for all of them.
+          if (next[key]) continue;
+          const tied = rankedTiedBest(state, target, ranked, context, group);
+          const [first] = tied;
+          if (first === undefined) continue;
+          // Engine reading (no official source): a "while" constant's tie pick is dropped while its condition is false
+          // and asked again when it turns on (RRG 1.8 "Ability" p. 4: active "anytime the specific condition is met";
+          // FFG ruling March 16, 2025, Thunderbolt Backup: the tied holder "can" be chosen to remain, a fresh choice).
+          // A modifier whose `while` is false grants nothing, so its tie asks nothing, and a pick stored for its query is
+          // dropped unless another active modifier shares it. Read as `modifiersFor` reads it, with the card the modifier
+          // would go to bound (`AFFECTED_SLOT`): active when it holds for any card tied for first. A keyword grant's is
+          // read as `scanGrantedKeywords` reads it, with nothing bound (`RankedPart.bindsAffected`).
+          const condition = modifier.while;
+          const active =
+            !condition ||
+            (modifier.bindsAffected
+              ? tied.some((id) =>
+                  evaluate(state, condition, { ...context, bindings: { ...context.bindings, [AFFECTED_SLOT]: [id] } }),
+                )
+              : evaluate(state, condition, context));
+          if (!active) continue;
+          if (tied.length === 1) {
+            next[key] = { instanceId: first, chosen: false };
+            continue;
+          }
+          const held = before[key];
+          const stillTied = held !== undefined && tied.includes(held.instanceId);
+          if (held?.chosen && stillTied) {
+            next[key] = held;
+            continue;
+          }
+          const holder = stillTied ? held.instanceId : first;
+          next[key] = { instanceId: holder, chosen: false };
+          ask ??= { key, sourceId, ranked, tied: [holder, ...tied.filter((id) => id !== holder)], group };
         }
-        if (tied.length === 1) {
-          next[key] = { instanceId: first, chosen: false };
-          continue;
-        }
-        const held = before[key];
-        const stillTied = held !== undefined && tied.includes(held.instanceId);
-        if (held?.chosen && stillTied) {
-          next[key] = held;
-          continue;
-        }
-        const holder = stillTied ? held.instanceId : first;
-        next[key] = { instanceId: holder, chosen: false };
-        ask ??= { key, sourceId, ranked: target.rankedBy, tied: [holder, ...tied.filter((id) => id !== holder)] };
       }
     }
   }
@@ -141,6 +186,7 @@ export function syncRankedPicks(ctx: Ctx): boolean {
     key: ask.key,
     sourceInstanceId: ask.sourceId,
     ranked: ask.ranked,
+    ...(ask.group !== undefined ? { group: ask.group } : {}),
   };
   requestChoice(ctx, {
     playerId: tieChooser(ctx.state, ask.sourceId),

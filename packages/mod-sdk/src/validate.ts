@@ -291,6 +291,8 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       cards,
       printings: Array.isArray(input.printings) ? input.printings : [],
       scenarios: Array.isArray(input.scenarios) ? input.scenarios : [],
+      encounterSets: Array.isArray(input.encounterSets) ? input.encounterSets : [],
+      campaigns: Array.isArray(input.campaigns) ? input.campaigns : [],
     },
   );
   for (const feature of features) {
@@ -377,6 +379,7 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       ),
       isCardId: (code) => knownCard(code) || requiredCards.has(code),
       required: { scenarios: required?.scenarios ?? [], encounterSets: required?.encounterSets ?? [] },
+      fileBytes: (path) => (input.files instanceof Map ? input.files.get(path) : undefined),
       listedFiles: new Set(
         Array.isArray(manifest.files)
           ? (manifest.files as unknown[]).flatMap((f) => (isObj(f) && typeof f.path === "string" ? [f.path] : []))
@@ -448,6 +451,14 @@ function checkEncounterSets(
     if (!Array.isArray(set.packCodes)) add(at, "packCodes must be a list");
     for (const field of UNSUPPORTED_SET_FIELDS) {
       if (set[field] !== undefined) add(at, `"${field}" is not available to a pack's encounter set yet`);
+    }
+    if (set.scenarioBound === true) {
+      const listed = [
+        ...(Array.isArray(input.scenarios) ? (input.scenarios as readonly Obj[]) : []),
+        ...(options.requiredPackContent?.scenarios ?? []),
+      ].some((scenario) => Array.isArray(scenario.encounterSetIds) && scenario.encounterSetIds.includes(id));
+      if (!listed)
+        add(at, "is scenarioBound but no scenario of this pack or its required packs lists it in encounterSetIds");
     }
     const nemesisOf = cards.find((card) => card.type === "hero_identity" && card.nemesisEncounterSetId === id);
     if (set.nemesisOfIdentityId !== undefined) {

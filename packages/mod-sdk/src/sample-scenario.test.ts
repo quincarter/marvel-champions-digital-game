@@ -13,6 +13,7 @@ import { firstLegal, playToOutcome, settle } from "@mc/cards/testing";
 import { CORE_SCENARIOS, PLAYABLE_CARDS, type CardId, type PackManifest, type Scenario } from "@mc/content";
 import { createGame, replay, type GameState } from "@mc/engine";
 import { buildPack } from "./build.js";
+import { SUPPORTED_DSL_FEATURES, dslFeatures } from "./features.js";
 import { gameDepsWithPacks, packModularSetChoices, packScenarioRecords, scenarioWithPacks } from "./game.js";
 import { smokeTestPack } from "./smoke.js";
 import { readPackInput, validatePack, type PackInput } from "./validate.js";
@@ -883,5 +884,67 @@ describe("validatePack: base ids, base sets and required packs", () => {
     const input = changed((c) => (c.scenarios[0].recommendedModularSetIds = ["other-pack-set"]));
     expect(text(input)).toMatch(/"other-pack-set" is in neither the pack nor the base game/);
     expect(text(input, { requiredPackContent: { cards: [other], encounterSets: [set] } })).toBe("");
+  });
+});
+
+describe("a pack set marked scenarioBound (#1220)", () => {
+  const seat = { players: [{ starterDeckId: PRECON }], seed: 1 } as const;
+  // The pack's Gears set becomes its scenario's own second set instead of its recommended modular.
+  const bound = (): PackInput => {
+    const copy = {
+      encounterSets: structuredClone(pack.encounterSets ?? []).map((set) =>
+        set.id === GEARS ? { ...set, scenarioBound: true } : set,
+      ),
+      scenarios: (structuredClone(pack.scenarios ?? []) as any[]).map((s) => ({
+        ...s,
+        encounterSetIds: [...s.encounterSetIds, GEARS],
+        recommendedModularSetIds: [],
+        modularSetCount: 0,
+      })),
+    };
+    return declaring({ ...pack, ...copy }, "set:scenarioBound");
+  };
+  const rhino = CORE_SCENARIOS.find((s) => s.id === "rhino")!;
+
+  it("is not a modular choice at Rhino, and its own scenario still deals it", () => {
+    const input = bound();
+    expect(packModularSetChoices(rhino, [input]).map((set) => String(set.id))).not.toContain(GEARS);
+    expect(() => scenarioWithPacks("rhino", { ...seat, modularSetIds: [GEARS] }, [input])).toThrow(
+      /encounterSetIds instead/,
+    );
+    const deck = scenarioWithPacks(SCENARIO, { ...seat, modularSetIds: [] }, [input]).encounterDeck!.map(String);
+    expect(deck).toContain(`${PACK}08`);
+  });
+
+  it("without the field, the pack modular is still offered at Rhino", () => {
+    expect(packModularSetChoices(rhino, [pack]).map((set) => String(set.id))).toContain(GEARS);
+  });
+
+  it("is reported when no scenario of the pack lists it", () => {
+    const unlisted = declaring(
+      {
+        ...pack,
+        encounterSets: (pack.encounterSets ?? []).map((set) =>
+          set.id === GEARS ? { ...set, scenarioBound: true } : set,
+        ),
+      },
+      "set:scenarioBound",
+    );
+    const messages = validatePack(unlisted).map((issue) => issue.message);
+    expect(messages).toContain(
+      "is scenarioBound but no scenario of this pack or its required packs lists it in encounterSetIds",
+    );
+    expect(validatePack(bound()).map((issue) => issue.message)).not.toContain(messages.at(-1));
+  });
+
+  it("validates, and records its feature key", () => {
+    const messages = validatePack(bound())
+      .filter((issue) => !/sha256|size is|listed in pack.json|not listed|totalBytes/.test(issue.message))
+      .map((issue) => `${issue.path}: ${issue.message}`);
+    expect(messages).toEqual([]);
+    const sets = [{ id: "x", scenarioBound: true }];
+    expect(dslFeatures({}, [], { encounterSets: sets })).toEqual(["set:scenarioBound"]);
+    expect(dslFeatures({}, [], { encounterSets: [{ id: "x" }] })).toEqual([]);
+    expect(SUPPORTED_DSL_FEATURES).toContain("set:scenarioBound");
   });
 });

@@ -457,7 +457,8 @@ export interface TargetQuery {
    * Strings): the one card in play, among those matching the rest of this query, that ranks first by its current
    * `stat` (`RankedBy`). A query a constant's modifier can target, where `TargetRef superlative` names cards only for
    * an effect that resolves. Checked after every other field: the pool is `cardsInPlay` filtered by this query without
-   * `rankedBy`, read in the same context. A card without the stat (an alter-ego for ATK) is not ranked.
+   * `rankedBy`, read in the same context. A card without the stat (an alter-ego for ATK) is not ranked. `stat:
+   * "remainingHp"` ranks by remaining hit points, and `per: "engagedPlayer"` gives one card per player (#1223).
    *
    * No feedback: each candidate's stat is read without the constant modifiers of this query's own card (`self`; the
    * guard in `select.ts` `rankedFirst`), so the card's own "+1 SCH" never lifts its minion off "lowest", and the read
@@ -1641,10 +1642,25 @@ export interface StatComparison {
   readonly printed?: true;
 }
 
+/**
+ * What a `RankedBy` ranks by: a current stat, or `"remainingHp"`, the card's remaining hit points as every reader sees
+ * them (`consideredRemainingHitPoints`: maximum minus damage, a "considered to have" floor included; RRG 1.8 "Hit
+ * Points", p. 22). "The minion with the most remaining hit points" (New York Villainy B, community pack
+ * `ff-doctor-doom-dh`; #1223). A card with no hit points is not ranked.
+ */
+export type RankedValue = StatName | "remainingHp";
+
 /** `TargetQuery.rankedBy`: the card with the lowest or highest current `stat` among the query's matches in play. */
 export interface RankedBy {
   readonly order: "lowest" | "highest";
-  readonly stat: StatName;
+  readonly stat: RankedValue;
+  /**
+   * `"engagedPlayer"`: rank separately among the matches engaged with each player, so one card per player ranks first.
+   * "The minion with the most remaining hit points engaged with each player gains villainous" (New York Villainy B,
+   * #1223). A match engaged with no player is not ranked. Each player's group has its own tie pick
+   * (`GameState.rankedPicks`, keyed per player), asked of the same chooser as an unsplit ranking.
+   */
+  readonly per?: "engagedPlayer";
 }
 
 /**

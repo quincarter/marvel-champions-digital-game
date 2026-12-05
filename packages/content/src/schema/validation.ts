@@ -1839,6 +1839,15 @@ export function validateEncounterSet(set: EncounterSet): ValidationResult {
     errors.push(`encounter set ${set.id} singleVillainOnly must be true when present`);
   if (set.extraModular !== undefined && set.extraModular !== true)
     errors.push(`encounter set ${set.id} extraModular must be true when present`);
+  if (set.scenarioBound !== undefined && set.scenarioBound !== true)
+    errors.push(`encounter set ${set.id} scenarioBound must be true when present`);
+  if (
+    set.scenarioBound &&
+    (set.extraModular || set.classification !== undefined || set.nemesisOfIdentityId !== undefined)
+  )
+    errors.push(
+      `encounter set ${set.id} is scenarioBound, so it cannot also be an extra, Standard/Expert or nemesis set`,
+    );
   // docs/phase7-wave7.md §3.74: a set included by a setup condition, with the cards it shuffles in.
   if (set.autoIncluded !== undefined) {
     const { when, shuffledIn } = set.autoIncluded;

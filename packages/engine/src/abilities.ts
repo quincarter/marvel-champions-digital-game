@@ -2538,6 +2538,38 @@ export type RuleSpec =
       readonly while?: Predicate;
     }
   /**
+   * "Namor's ATK cannot exceed 4." (Namor ally, community pack `ff-campaign-cards-dh` 34; #1229): a ceiling on each
+   * matching character's `stat`. "Cannot" is absolute (RRG 1.8 "Cannot", p. 11), so the cap is applied last:
+   *
+   * - On every read (`characterProfile`, `withMultipliers`): after the base (or "has a base … of" value), every additive
+   *   modifier, every doubling or halving, the rounding and the floor at 0 (RRG 1.8 "Modifiers", p. 29). Modifiers are
+   *   not removed, so the stat reads its full sum again once the rule stops applying. A dash stays an unmodifiable 0
+   *   (p. 15), at or below any cap.
+   * - On one attack or scheme (`cappedStatTotal`): "+X ATK for this attack" (`modifyAttack.atkBonus`,
+   *   `enemyAttack.atkBonus`) and "schemes with +X SCH" (`enemyScheme.schBonus`) are ATK and SCH modifiers, and an
+   *   enemy's boost icons are added "to the enemy's ATK value … or SCH value … for that activation" (RRG 1.8 "Boost",
+   *   p. 11; "Attack (Enemy Activation)", p. 9: the base damage is the ATK "including … boost icons"). The cap holds
+   *   over the stat with all of them added.
+   * - Not on what changes the attack or the threat instead of the stat: "deals 2 additional damage"
+   *   (`modifyAttack.extraDamage`, `RuleSpec attacksDealExtraDamage`) is added after the capped ATK (RRG 1.8 "Attack
+   *   (Player Ability Type)", p. 10: a basic attack deals damage equal to ATK; "Alteration Effect", p. 7:
+   *   "additional" modifies the ability), and so is `threatBonus` after the capped SCH.
+   *
+   * Several caps on one stat: the lowest wins. A character using one stat in place of another (`statInPlaceOf`, DEF
+   * for ATK) is held by the cap on the stat actually read (DEF), not the one it replaces. A hit point cap lowers a
+   * printed ∞ to the cap, so that villain can be defeated (engine interpretation: no card pairs them).
+   *
+   * `max` is a whole number of 0 or more. `target` is read with the character whose stat is being read bound to
+   * `affected`, as for `multiplyStat`; `while` is read in the rule's own context.
+   */
+  | {
+      readonly kind: "statCannotExceed";
+      readonly stat: StatName | "hp";
+      readonly max: number;
+      readonly target: TargetQuery;
+      readonly while?: Predicate;
+    }
+  /**
    * "Your identity cannot take damage less than its DEF from each attack." (Slothful Endurance, community pack
    * `mephisto-nep` 10): a floor on the damage a matching character takes from one attack's damage event, the mirror of
    * `maxDamageTakenPerAttack`. `amount` is read live in the rule's context with the damaged character bound to

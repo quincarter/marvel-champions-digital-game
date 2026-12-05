@@ -38,7 +38,7 @@ import {
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
 import { ATTACK_KEYWORDS, attackKeywordsOf, hasKeyword, keywordTotal, statusActive } from "../keywords.js";
 import { titlesNaming } from "../titles.js";
-import { boostIconsFor } from "../modifiers.js";
+import { boostIconsFor, cappedStatTotal } from "../modifiers.js";
 import {
   cardBackOf,
   cardOf,
@@ -3155,7 +3155,11 @@ function applyPlayerAttack(
       : 0;
   const computed = useThw
     ? profile?.thw
-    : (event.amount ?? (profile === undefined ? undefined : Math.max(0, profile.atk + atkBonus)));
+    : (event.amount ??
+      // Held under a "cannot exceed" cap with the bonus counted (`cappedStatTotal`, RRG 1.8 "Cannot", p. 11).
+      (profile === undefined
+        ? undefined
+        : cappedStatTotal(ctx.state, ctx.deps, event.attackerInstanceId, "atk", profile.atk + atkBonus)));
   if (computed === undefined) return;
   // "This attack deals 3 additional damage" (`modifyAttack.extraDamage`, docs/phase7-wave6.md §3.29): added after the
   // amount is computed (ATK, or the effect's amount with its `cardEffectBonus`), to this attack only. "Attacks against

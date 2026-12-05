@@ -33,7 +33,7 @@
 import { DEFAULT_DEPS, type EngineDeps } from "./abilities.js";
 import type { InstanceId, FrameId, PlayerId } from "./ids.js";
 import { attackKeywordsOf, keywordTotal } from "./keywords.js";
-import { amplifyIconsInPlay, boostIconsFor } from "./modifiers.js";
+import { amplifyIconsInPlay, boostIconsFor, cappedStatTotal } from "./modifiers.js";
 import {
   activeVillain,
   cardOf,
@@ -62,9 +62,15 @@ export const activationVarsOf = (state: GameState, eventFrameId: FrameId | null)
 export interface PlannedAttack {
   /** The enemy's ATK for this attack, `atkBonus` included — but an unmodifiable 0 if its ATK is printed "—". */
   readonly baseAtk: number;
+  /**
+   * `baseAtk + boostIcons`, the enemy's total ATK for this attack: "his total ATK for that attack". Both it and
+   * `baseAtk` are held under a "cannot exceed" cap on its ATK (`cappedStatTotal`), so under a cap the two need not
+   * differ by the icons.
+   */
+  readonly totalAtk: number;
   /** The defending hero's DEF, or 0. An ally's DEF never reduces. */
   readonly defenseReduction: number;
-  /** `max(0, baseAtk + boostIcons − defenseReduction)`. */
+  /** `max(0, totalAtk − defenseReduction)`. */
   readonly damage: number;
 }
 
@@ -93,7 +99,16 @@ export function plannedAttackDamage(
   // `atkBonus` covers both a `modifyAttack` on the attack in progress and an `enemyAttack.atkBonus` the effect that
   // initiated this attack seeded onto it ("attacks with +X ATK"). Boost icons are added even to a dashed ATK
   // (FAQ "Green Goblin (#1B)", p. 59: a flip mid-attack deals 0 plus the icons).
-  const baseAtk = enemy.atk + (enemy.missing.includes("atk") ? 0 : (vars.atkBonus ?? 0));
+  // A "cannot exceed" cap holds over the bonus and, in `totalAtk`, over the boost icons too (`cappedStatTotal`; RRG 1.8
+  // "Boost", p. 11, adds the icons to the enemy's ATK value; "Cannot", p. 11).
+  const baseAtk = cappedStatTotal(
+    state,
+    deps,
+    frame.enemyInstanceId,
+    "atk",
+    enemy.atk + (enemy.missing.includes("atk") ? 0 : (vars.atkBonus ?? 0)),
+  );
+  const totalAtk = cappedStatTotal(state, deps, frame.enemyInstanceId, "atk", baseAtk + override.boostIcons);
   const defenderProfile = override.defenderInstanceId
     ? characterProfile(state, override.defenderInstanceId, deps)
     : undefined;
@@ -101,7 +116,7 @@ export function plannedAttackDamage(
   const defenseStat = (vars.defenseUsesAtk ?? 0) > 0 ? "atk" : "def";
   const defenseReduction =
     override.basicDefense && defenderProfile?.kind === "identity" ? defenderProfile[defenseStat] : 0;
-  return { baseAtk, defenseReduction, damage: Math.max(0, baseAtk + override.boostIcons - defenseReduction) };
+  return { baseAtk, totalAtk, defenseReduction, damage: Math.max(0, totalAtk - defenseReduction) };
 }
 
 /**
@@ -560,7 +575,7 @@ function friendlyDefendPreview(
   };
   // An ATK modifier, so not counted for an attacker using another stat in place of its ATK (as `applyPlayerAttack`).
   const atkBonus = statUsedInPlaceOf(state, deps, attackerId, "atk") === undefined ? (frame.vars.atkBonus ?? 0) : 0;
-  const atk = Math.max(0, attacker.atk + atkBonus);
+  const atk = cappedStatTotal(state, deps, attackerId, "atk", attacker.atk + atkBonus);
   // The attacker's consequential damage, pushed beneath its attack (`pushConsequentialDamage`), if it takes any.
   const consequential = state.stack.reduce(
     (total, f) =>

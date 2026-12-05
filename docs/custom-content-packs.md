@@ -398,7 +398,8 @@ What this means in practice:
   `identity:copyLimits`, `identity:alliesShareTrait`, `identity:offAspectAllowance.maxCardsPerAspect` (deckbuilding,
   #1164), `identity:alternatePrintings`, `identity:alternatePrintings.alterEgo` (a paired alter-ego face) and
   `pack:printings` (#1186), `scenario:setupVariants` (#1194) and `scenario:mainSchemeModularSets` (#1193) on a
-  scenario, and `keyword:<name>` for a keyword released apps do not know (`keyword:focus`, #1169). `mc-pack build` writes them and `mc-pack validate` checks them like the ability keys.
+  scenario, `set:scenarioBound` (#1220) on an encounter set, `campaign-story:comic` (#1227) on a campaign's story, and `keyword:<name>` for a keyword released apps do not
+  know (`keyword:focus`, #1169). `mc-pack build` writes them and `mc-pack validate` checks them like the ability keys.
 - **A value added to a known field** is recorded the same way where an older app would misread it: a lasting stat,
   keyword or trait grant with `until: "whileInPlay"` (#1213) records `effect:modifyStatUntil.until.whileInPlay` (and
   `grantKeywordUntil` / `grantTraitUntil` likewise). "If no minions were put into play this way, Subterranean Packbeast
@@ -409,13 +410,37 @@ What this means in practice:
   stage of the same title and loses it with a stage of another title (RRG 1.8 "Villain Defeat", p. 47). It needs a
   fixed target in play: the DSL validator refuses it without a `target`, and the engine creates nothing on a card out
   of play.
+- **Ranking by remaining hit points, one per player** (#1223): `highestBy` / `lowestBy` take `"remainingHp"` beside
+  ATK, THW, DEF, REC and SCH (`query:rankedBy.stat.remainingHp`), and `{ per: "engagedPlayer" }` ranks each player's
+  engaged matches on their own (`query:rankedBy.per`). "The minion with the most remaining hit points engaged with each
+  player gains villainous" (New York Villainy B) is `constant(gainsKeyword({ name: "villainous" },
+  highestBy(query("minion"), "remainingHp", { per: "engagedPlayer" })))`. Remaining hit points are the maximum less
+  damage (RRG 1.8 "Hit Points", p. 22), re-read every check, so damage moves the keyword; a player with no engaged
+  match gets nothing, and an unengaged minion is in no group. The card is silent on ties: a tie in a player's group
+  is settled as every ranking's is (#1183), by the first player for an encounter card or the controller for a player
+  card (RRG 1.8 "First Player", p. 19; FFG ruling March 16, 2025), who may keep the current holder while it stays
+  tied. A ranked keyword grant asks about a tie as a ranked stat modifier does.
+- **A cap on a stat** (#1229): "Namor's ATK cannot exceed 4" is `constant(statCannotExceed({ self: true }, "atk", 4))`
+  (`rule:statCannotExceed`). It caps the computed ATK, THW, DEF, REC, SCH or hit points (`"hp"`) of each matching
+  character after everything else: the base, every bonus and penalty, a doubling or halving and the rounding ("cannot"
+  is absolute, RRG 1.8 "Cannot", p. 11). The bonuses still count: remove the cap and the stat reads its full sum again.
+  Of two caps the lower one holds, and a printed dash stays 0. A "+3 ATK until the end of the phase", a "+2 ATK for
+  this attack" and an enemy's boost icons (RRG 1.8 "Boost", p. 11) count toward the stat and are capped with it. An
+  attack's additional damage ("deals 2 additional damage") is not ATK and is added after the cap, as is a change to
+  the threat a scheme places. A hit point cap on a villain printed with ∞ hit points gives it that many, so it can be
+  defeated. The cap is a whole number of 0 or more; it takes an optional `while`.
 - **Scenarios** are `Scenario` records from `@mc/content` plus the encounter cards' scripts. A scenario whose setup
   fits the generic builder is pure data; one that needs a bespoke builder (like the Civil War leaders) needs app code
   first, the same rule as a new primitive. The generic builder takes the plain `Scenario` fields only (the ids and
   names, the villain and main scheme, the set lists, `villainStages`, the modular set count); `validatePack` lists any
   other field. A pack's **encounter sets** (its scenario's own set, a modular set, a nemesis set) are `EncounterSet`
   records with ids `<pack-id>-<name>`; every encounter set id on a pack card that starts with the pack id, and every
-  hero's nemesis set (which also carries `nemesisOfIdentityId`), must have one. A pack modular set may be picked at a
+  hero's nemesis set (which also carries `nemesisOfIdentityId`), must have one. A pack set may set
+  `scenarioBound: true` (#1220) to belong to the scenarios that list it in `encounterSetIds`:
+  it is never offered or accepted as a modular pick at any other scenario (Atlantean Wilds beside Namor), while its own
+  scenario still deals it. A bound set must be listed in some scenario's `encounterSetIds` (in the pack or a required
+  pack), not only set aside by it. `campaignSpecific` stays unavailable to a pack (it means a base campaign's set).
+  Without the field, a pack modular set may be picked at a
   base scenario, and a pack scenario may name base or pack sets. `scenarioWithPacks` in `@mc/mod-sdk` builds the game.
   **Scenario decks** (#1191): a pack scenario may declare `separateDecks` (`ScenarioSeparateDeck`: a `name`, `contents`
   by `cardIds`, `encounterSetIds` + `cardType` / `trait`, or `wholeEncounterSetIds`, a `discardPile`, `whenEmpty`). The
@@ -971,6 +996,37 @@ unique, that every field a step reads or writes is declared, that conditional in
 ids, that every in-game effect and node rule passes the DSL validator (including the `campaignLog` read checks), that
 literal card ids and campaign sets resolve, that the definition is plain JSON, and that the story's node ids exist.
 `requires.dslFeatures` covers the campaign's instructions too (`campaign:<op>`, `effect:*`, `expr:campaignLog`).
+
+**Story comic pages (#1227).** A `story` may carry `comic`, the campaign told as comic pages in the comic reader, the way
+the base boxes show `art/campaigns/<id>/pages/`. It is a list of groups, each a point in the campaign and its pages in
+reading order:
+
+```jsonc
+"story": {
+  "blurb": "…",
+  "comic": [
+    { "at": { "before": 1 }, "pages": [ // before issue 1's scenario: the opener
+      { "file": "art/pages/01-c1-1.webp", // width and height are filled in by `mc-pack build`
+        "credit": "Fantastic Four (Marvel, 1961) #1 · Stan Lee, Jack Kirby" }, // credit is optional
+      { "file": "art/pages/01-c1-2.webp" } ] },
+    { "at": { "after": 2 }, "pages": [ … ] }, // after issue 2 is won: its Aftermath
+    { "at": { "end": true }, "pages": [ … ] } // after the campaign: the Finale
+  ]
+}
+```
+
+`before` and `after` are issue numbers: a node's 1-based position in the definition's graph, 1 to the node count. They
+will need node ids instead once choice graphs exist. Groups at one point read in the order listed; the Finale's "read
+the page" opens the end pages. Each `file` is a `.webp` picture of the pack, listed in `pack.json` and used once in the
+whole story, at most 3200 pixels tall. It is shown whole, fitted into the reader's frame rather than panned across, with
+the page's own lettering (the reader draws no captions of its own over it). `mc-pack build` writes each page's `width`
+and `height` from the file's header (a size you write is kept, and `validatePack` requires the built pack to have both
+and checks them against the file). A `credit` is printed on screen under the page counter in the comic reader (the
+opener and the Aftermath read) and over the Finale's page; the Run and Rewind screens show a page's picture as a crop
+without it. The pictures are served from the installed pack like its cover, read ahead when the pack loads; a page
+whose picture is missing draws nothing and never blocks play. A pack that uses `comic` declares the feature
+`campaign-story:comic` in `requires.dslFeatures` (an older app refuses it rather than playing the campaign without its
+pages). A story without `comic` is unchanged.
 
 Between-games carry-over works as in the base campaigns. `setAsideCards` (in a Setup or Victory instruction, not a log
 upgrade) brings cards from outside the game, set aside and ownerless, for a paired in-game instruction to pick up by

@@ -1012,6 +1012,8 @@ function modifiedStat(
   if ((printed.missing as readonly string[]).includes(stat)) return 0;
   // "Use your DEF in place of your THW and ATK. (Ignore any modifiers to your THW and ATK.)" (docs/phase7-wave11.md
   // §3.10, ruling June 25, 2026 - Ruling 3): the other stat as it stands, this stat's own base and modifiers unread.
+  // A "cannot exceed" cap follows the stat actually read too (`RuleSpec statCannotExceed`): a DEF cap holds the DEF
+  // used in place of THW, and a THW cap does not.
   const inPlace = statUsedInPlaceOf(state, deps, id, stat);
   if (inPlace !== undefined) return modifiedStatPlain(state, deps, id, printed, inPlace);
   return modifiedStatPlain(state, deps, id, printed, stat);

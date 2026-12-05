@@ -23,6 +23,7 @@ import {
   setAsideDestination,
   special,
   spendWithKeyword,
+  statCannotExceed,
   tagged,
   upgradesCannotBeRemoved,
   VILLAIN_OR_VILLAINOUS,
@@ -205,6 +206,17 @@ describe("engine-only DSL primitives", () => {
       effects: [moveCards(scenarioArea("Damnation", undefined, { random: 0 }), "deckShuffle")],
     };
     expect(validateDefinition(zeroPick).join(" ")).toMatch(/scenarioArea selector's random count/);
+  });
+
+  it("a stat cap: 'Namor's ATK cannot exceed 4' (#1229), a whole number of 0 or more", () => {
+    expect(statCannotExceed({ self: true }, "atk", 4)).toEqual({
+      rules: [{ kind: "statCannotExceed", stat: "atk", max: 4, target: { self: true } }],
+    });
+    expect(validateDefinition(constant(statCannotExceed({ self: true }, "atk", 4)))).toEqual([]);
+    for (const max of [-1, 2.5, Number.NaN])
+      expect(validateDefinition(constant(statCannotExceed({ self: true }, "thw", max))).join(" ")).toMatch(
+        /statCannotExceed thw: the cap must be a whole number of 0 or more/,
+      );
   });
 
   it("stat doubling, a damage floor, wild generation and a facedown minion from the discard pile", () => {
@@ -493,6 +505,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.random-from-area",
       "engine-only.random-in-play",
       "engine-only.ranked-by",
+      "engine-only.ranked-by-remaining-hp-per-player",
       "engine-only.reduce-stat",
       "engine-only.resolve-all-tagged",
       "engine-only.resolve-one-tagged",
@@ -502,6 +515,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.set-aside-destination",
       "engine-only.shuffle-in-bound-modular-set",
       "engine-only.spend-with-keyword",
+      "engine-only.stat-cannot-exceed",
       "engine-only.stat-while-in-play",
       "engine-only.tagged",
       "engine-only.tagged-count",

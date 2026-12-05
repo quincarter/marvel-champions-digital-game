@@ -441,6 +441,7 @@ export type {
   BasicPowerTerms,
   StatComparison,
   RankedBy,
+  RankedValue,
   StatusName,
   CollectionSearchFilter,
   TargetCategory,

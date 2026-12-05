@@ -25,6 +25,8 @@ import type {
   PlayerRef,
   PlayerZone,
   Predicate,
+  RankedBy,
+  RankedValue,
   ResourceRequirement,
   RulesCardType,
   SetupOutsideFact,
@@ -543,15 +545,26 @@ export const statCompare = (
  * (`TargetQuery.rankedBy`). A tie is asked as it forms, of the first player for an encounter card (RRG 1.8 "First
  * Player", p. 19) or the card's controller for a player card, and the card picked keeps it while still tied (#1183).
  */
-export const lowestBy = (of: TargetQuery, stat: StatName): TargetQuery => ({
+export const lowestBy = (of: TargetQuery, stat: RankedValue, opts: RankedByOptions = {}): TargetQuery => ({
   ...of,
-  rankedBy: { order: "lowest", stat },
+  rankedBy: { order: "lowest", stat, ...(opts.per ? { per: opts.per } : {}) },
 });
-/** `lowestBy`'s mirror: "the minion with the highest ATK". */
-export const highestBy = (of: TargetQuery, stat: StatName): TargetQuery => ({
+/**
+ * `lowestBy`'s mirror: "the minion with the highest ATK". `"remainingHp"` ranks by remaining hit points, and `per:
+ * "engagedPlayer"` ranks each player's engaged matches on their own: "The minion with the most remaining hit points
+ * engaged with each player gains villainous" (New York Villainy B, community pack `ff-doctor-doom-dh`; #1223) is
+ * `constant(gainsKeyword({ name: "villainous" }, highestBy(query("minion"), "remainingHp", { per: "engagedPlayer" })))`.
+ * Re-read every check, so damage moves it; a player with no engaged match has none. A tie in a player's group is asked
+ * of the same chooser as an unsplit ranking, once per group.
+ */
+export const highestBy = (of: TargetQuery, stat: RankedValue, opts: RankedByOptions = {}): TargetQuery => ({
   ...of,
-  rankedBy: { order: "highest", stat },
+  rankedBy: { order: "highest", stat, ...(opts.per ? { per: opts.per } : {}) },
 });
+/** `lowestBy` / `highestBy` options: `per: "engagedPlayer"`, one ranked card per player (`RankedBy.per`). */
+export interface RankedByOptions {
+  readonly per?: RankedBy["per"];
+}
 /**
  * "Search the 'Sinister Assault' (158-163) modular set" (MC27 p. 17): the encounter set named by id, for a campaign
  * instruction that has no card of that set to point `encounterSetOf` at. Matches wherever the card is.

@@ -54,6 +54,7 @@ const RULE_KIND_WORDS: Readonly<Record<string, string>> = {
   cannotEnterPlay: "can't enter play",
   playDestination: "can be played to another area",
   formChangeCost: "changing form costs extra",
+  statCannotExceed: "a stat can't go above a cap",
 };
 
 /** A rule kind in a few words, or null for a kind with no wording yet. */
@@ -83,6 +84,8 @@ export function ruleWords(rule: RuleSpec): string | null {
       return rule.to === undefined
         ? "Changing form costs extra"
         : `Changing to ${rule.to === "hero" ? "hero" : "alter-ego"} form costs extra`;
+    case "statCannotExceed":
+      return `${rule.stat === "hp" ? "Hit points" : rule.stat.toUpperCase()} can't exceed ${rule.max}`;
     default:
       return null;
   }

@@ -1179,7 +1179,7 @@ function checkFacedownAreaMoves(definition: AbilityDefinition, problems: string[
 
 /**
  * `RuleSpec multiplyStat`: a factor of 0 or less (or not a finite number) is no "double" or "halve"; "has a base … of
- * 0" is `gets(..., { setBase: true })`.
+ * 0" is `gets(..., { setBase: true })`. `RuleSpec statCannotExceed`: a cap is a whole number of 0 or more.
  */
 function checkStatMultipliers(definition: AbilityDefinition, problems: string[]): void {
   // A constant's rules, and a rule granted for a while (`applyRuleUntil`, "double … until the end of the phase").
@@ -1190,6 +1190,9 @@ function checkStatMultipliers(definition: AbilityDefinition, problems: string[])
   for (const rule of rules) {
     if (rule.kind === "multiplyStat" && !(Number.isFinite(rule.factor) && rule.factor > 0))
       problems.push(`multiplyStat ${rule.stat}: the factor must be a number above 0`);
+    // "ATK cannot exceed 4" (`RuleSpec statCannotExceed`, #1229): a whole number of 0 or more.
+    if (rule.kind === "statCannotExceed" && !(Number.isInteger(rule.max) && rule.max >= 0))
+      problems.push(`statCannotExceed ${rule.stat}: the cap must be a whole number of 0 or more`);
   }
 }
 
@@ -2273,9 +2276,11 @@ function checkBindings(definition: AbilityDefinition, problems: string[]): void 
     // `AFFECTED_SLOT`): "each X-MEN character gets +1 THW while making a basic thwart against this scheme".
     const { modifiers, rules, ...rest } = definition.trigger;
     checkRefs(rest, scope, "constant", problems);
-    // So are a damage floor's amount and a stat multiplier's target (`minDamageTakenPerAttack`, `multiplyStat`).
+    // So are a damage floor's amount and a stat multiplier's or cap's target (`minDamageTakenPerAttack`,
+    // `multiplyStat`, `statCannotExceed`).
     rules?.forEach((rule) => {
-      const readsAffected = rule.kind === "minDamageTakenPerAttack" || rule.kind === "multiplyStat";
+      const readsAffected =
+        rule.kind === "minDamageTakenPerAttack" || rule.kind === "multiplyStat" || rule.kind === "statCannotExceed";
       const ruleScope = readsAffected ? { ...scope, slots: new Set([...scope.slots, "affected"]) } : scope;
       checkRefs(rule, ruleScope, "constant", problems);
     });

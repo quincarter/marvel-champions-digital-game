@@ -43,6 +43,8 @@ interface PackArtPack {
   readonly pictures: PackManifest["pictures"];
   /** The manifest's credit line per picture, by role then card code. */
   readonly pictureCredits?: PackManifest["pictureCredits"];
+  /** The pack campaigns' story comic pages (`story.comic`), read ahead like the pictures (#1227). */
+  readonly storyPages?: readonly string[];
   /** A `house-rule` pack's rule: its pictures are rebuilt official faces (docs/custom-content-packs.md §11.11). */
   readonly houseRule: PackManifest["houseRule"];
   /** The catalog zip checksum the install was verified against, when the store recorded it (issue #840). */
@@ -85,6 +87,7 @@ export function setPackArt(
   from: PackArtStore | undefined,
   unloaded: readonly PackManifest[] = [],
   sources: ReadonlyMap<string, string | undefined> = new Map(),
+  storyPages: ReadonlyMap<string, readonly string[]> = new Map(),
 ): void {
   store = from;
   const previousSize = packs.size;
@@ -119,6 +122,7 @@ export function setPackArt(
         pictureCredits: manifest.pictureCredits,
         houseRule: manifest.houseRule,
         zipSha256: sources.get(manifest.id),
+        storyPages: storyPages.get(manifest.id) ?? [],
       },
     ]),
   ]);
@@ -136,6 +140,7 @@ export function setPackArt(
     for (const path of pack.files) if (parsePackCardImagePath(path)) ensure(pack, path);
     for (const byCode of Object.values(pack.pictures ?? {}))
       for (const path of Object.values(byCode)) ensure(pack, path);
+    for (const path of pack.storyPages ?? []) if (pack.files.has(path)) ensure(pack, path);
   }
   const signature = [...packs.values()].map((pack) => `${pack.id}@${pack.version}`).join(",");
   if (signature !== announcedSignature) {
@@ -218,7 +223,7 @@ export function packPictureCreditFor(role: string, code: string): string | undef
 }
 
 /**
- * A file of pack `id` as a picture (a pack campaign's cover, `PackCampaign.art.cover`), or null when the pack is not
+ * A file of pack `id` as a picture (a pack campaign's cover, `PackCampaign.art.cover`, or a story comic page), or null when the pack is not
  * loaded, does not list the file, or its URL is still being read (an art change is announced when it lands).
  */
 export function packFileArt(id: string, path: string): ArtSource | null {

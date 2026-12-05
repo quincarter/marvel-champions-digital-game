@@ -87,6 +87,26 @@ describe("an installed pack that is not loaded", () => {
   });
 });
 
+describe("a pack campaign's story pages (#1227)", () => {
+  it("are read ahead from the store, so the reader finds each one on its first ask", async () => {
+    const pages = manifest({ files: [{ path: "art/pages/01.webp", bytes: 1, sha256: "" }] });
+    const store = fakeStore();
+    setPackArt([pages], store, [], new Map(), new Map([["demo", ["art/pages/01.webp", "art/pages/missing.webp"]]]));
+    await flush();
+    expect(packFileArt("demo", "art/pages/01.webp")).toEqual({
+      key: "art:pack:demo@1.2.0/art/pages/01.webp",
+      url: "blob:test/demo/art/pages/01.webp",
+    });
+    expect(packFileArt("demo", "art/pages/missing.webp")).toBeNull();
+  });
+
+  it("are not read ahead when the pack lists none", async () => {
+    setPackArt([manifest({ files: [{ path: "art/pages/01.webp", bytes: 1, sha256: "" }] })], fakeStore());
+    await flush();
+    expect(packFileArt("demo", "art/pages/01.webp")).toBeNull();
+  });
+});
+
 describe("pack card art", () => {
   it("answers null the first time, then the pack's blob URL under a versioned texture key, and announces the arrival", async () => {
     const store = fakeStore();

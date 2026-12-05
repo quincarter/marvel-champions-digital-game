@@ -2,7 +2,7 @@ import type { AbilityId } from "@mc/content";
 import type { EngineDeps } from "./abilities.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { cardOf, identityFace, isMinion, mainSchemeStageMatches, mainSchemeStateOf } from "./query.js";
-import { grantedIcons, iconLossTest, printedAmplifyOn } from "./rules.js";
+import { grantedIcons, iconLossTest, printedAmplifyOn, statUsedInPlaceOf } from "./rules.js";
 import {
   activeRules,
   AFFECTED_SLOT,
@@ -332,7 +332,53 @@ export function withMultipliers(
 ): number {
   const floored = Math.max(0, summed);
   const factor = statMultiplier(state, deps, targetId, stat);
-  return factor === 1 ? floored : Math.max(0, Math.ceil(floored * factor));
+  const value = factor === 1 ? floored : Math.max(0, Math.ceil(floored * factor));
+  return Math.min(value, statCeiling(state, deps, targetId, stat));
+}
+
+/**
+ * The lowest "cannot exceed" cap on this character's `stat` (`RuleSpec statCannotExceed`, #1229), Infinity when none
+ * applies. Applied by `withMultipliers` after every other step of the read: "cannot" is absolute (RRG 1.8 "Cannot", p.
+ * 11), so no modifier, doubling or "set" value lifts the stat past it, and of two caps the lower one holds.
+ */
+export function statCeiling(
+  state: GameState,
+  deps: EngineDeps,
+  targetId: InstanceId,
+  stat: "atk" | "thw" | "def" | "rec" | "sch" | "hp",
+): number {
+  if (!ruleKindMayApply(state, deps, "statCannotExceed")) return Number.POSITIVE_INFINITY;
+  let ceiling = Number.POSITIVE_INFINITY;
+  // Filtered by stat before any `while` is read, as for `statMultiplier`.
+  for (const { rule, context } of activeRules(state, deps, "statCannotExceed", (r) => r.stat === stat)) {
+    if (rule.max >= ceiling) continue;
+    const reading = { ...context, bindings: { ...context.bindings, [AFFECTED_SLOT]: [targetId] } };
+    if (matchesQuery(state, targetId, rule.target, reading)) ceiling = rule.max;
+  }
+  return ceiling;
+}
+
+/**
+ * A stat's total for one attack or scheme, floored at 0 and held under its "cannot exceed" cap (`statCeiling`): the
+ * stat as `characterProfile` reads it plus `bonus`, the modifiers that apply to this activation only ("+X ATK for this
+ * attack", `modifyAttack.atkBonus` / `enemyAttack.atkBonus`; "schemes with +X SCH", `enemyScheme.schBonus`) and an
+ * enemy's boost icons, which RRG 1.8 "Boost" (p. 11) adds "to the enemy's ATK value … or SCH value … for that
+ * activation". "Cannot" is absolute (RRG 1.8 "Cannot", p. 11), so the cap holds over all of these. What changes the
+ * attack or the threat rather than the stat ("deals 2 additional damage", `extraDamage`, `attacksDealExtraDamage`;
+ * "reduce the threat placed by 1", `threatBonus`) is added by the caller after this, outside the cap.
+ *
+ * The cap read is the one on the stat actually read: a character using its DEF in place of its ATK (`RuleSpec
+ * statInPlaceOf`) is held by a DEF cap, not an ATK cap, as `characterProfile` reads it.
+ */
+export function cappedStatTotal(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  stat: "atk" | "sch",
+  total: number,
+): number {
+  const read = statUsedInPlaceOf(state, deps, id, stat) ?? stat;
+  return Math.min(Math.max(0, total), statCeiling(state, deps, id, read));
 }
 
 /** The base value set by a "has a base X of N" ability, if any (the last one in play order wins). */

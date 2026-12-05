@@ -1800,6 +1800,18 @@ export const doubleStat = (
   opts: { readonly while?: Predicate } = {},
 ): ConstantPart => multiplyStat(stat, 2, target, opts);
 /**
+ * "Namor's ATK cannot exceed 4." (Namor ally, community pack `ff-campaign-cards-dh` 34; #1229):
+ * `constant(statCannotExceed({ self: true }, "atk", 4))`. A ceiling on the computed stat, applied after every other modifier,
+ * doubling and rounding ("cannot" is absolute, RRG 1.8 "Cannot", p. 11); the lowest of several caps wins. An attack's
+ * extra damage is not ATK and is not capped (engine `RuleSpec statCannotExceed`).
+ */
+export const statCannotExceed = (
+  target: TargetQuery,
+  stat: StatName | "hp",
+  max: number,
+  opts: { readonly while?: Predicate } = {},
+): ConstantPart => rule({ kind: "statCannotExceed", stat, max, target, ...(opts.while ? { while: opts.while } : {}) });
+/**
  * "Each resource you generate is considered a wild ([wild]) resource instead of its current resource." (Unquenchable
  * Envy, community pack `mephisto-nep` 11): `constant(resourcesGeneratedAsWild(you))`. Every resource the player
  * generates, after every multiplier, counts as that many wild resources (engine `RuleSpec resourcesGeneratedAsWild`).

@@ -52,6 +52,7 @@ describe("rule kinds", () => {
       "cannotEnterPlay",
       "playDestination",
       "formChangeCost",
+      "statCannotExceed",
     ]) {
       expect(ruleKindWords(kind), kind).not.toBeNull();
     }
@@ -78,6 +79,10 @@ describe("rule kinds", () => {
     expect(ruleWords(rule({ kind: "formChangeCost", player: {}, cost: {} }))).toBe("Changing form costs extra");
     expect(ruleWords(rule({ kind: "formChangeCost", player: {}, to: "alterEgo", cost: {} }))).toBe(
       "Changing to alter-ego form costs extra",
+    );
+    expect(ruleWords(rule({ kind: "statCannotExceed", stat: "atk", max: 4, target: {} }))).toBe("ATK can't exceed 4");
+    expect(ruleWords(rule({ kind: "statCannotExceed", stat: "hp", max: 9, target: {} }))).toBe(
+      "Hit points can't exceed 9",
     );
   });
 
