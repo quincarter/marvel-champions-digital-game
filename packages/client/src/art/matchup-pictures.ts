@@ -4,7 +4,7 @@
  * covers (`scenes/past-games.ts`) and a shared replay's versus screen (`scenes/replay-versus.ts`, #858) both use it.
  */
 import { CARDS_BY_ID, POOL_CARDS } from "../content/pool.js";
-import { packPictureFor } from "./pack-art.js";
+import { packHasPicture, packPictureFor } from "./pack-art.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import { isCustomCard } from "../view/custom-content.js";
 import { artFor, type ArtSource } from "./art-source.js";
@@ -25,7 +25,10 @@ export function heroSourceOf(identityCardId: string, packs: readonly PackRuntime
   // moment after the pack loads, and a pack removed since the game was played has none (#758).
   if (isCustomCard(identityCardId)) {
     const card = cardInPacks(packs, identityCardId);
-    return packPictureFor("hero", identityCardId) ?? artFor(card, { kind: "front" });
+    // A declared picture still being read answers null rather than flashing the scan first (#1215).
+    return packHasPicture("hero", identityCardId)
+      ? packPictureFor("hero", identityCardId)
+      : artFor(card, { kind: "front" });
   }
   if (!heroPictures.has(identityCardId)) {
     const art = heroArtForIdentity(HERO_ART, identityCardId, POOL_CARDS, () => 0);
@@ -53,7 +56,9 @@ export function villainSourceOf(
 ): ArtSource | null {
   if (villainCardId && isCustomCard(villainCardId)) {
     const card = cardInPacks(packs, villainCardId);
-    return packPictureFor("villain", villainCardId) ?? artFor(card, { kind: "front" });
+    return packHasPicture("villain", villainCardId)
+      ? packPictureFor("villain", villainCardId)
+      : artFor(card, { kind: "front" });
   }
   return (
     villainArtFor(ART_CATALOG, scenarioId, () => 0) ??
