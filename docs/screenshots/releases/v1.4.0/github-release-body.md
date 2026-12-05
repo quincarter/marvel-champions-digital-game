@@ -20,7 +20,7 @@ The lab is built, and the First Family moves in next: this release is the ground
 
 ![Thank you to @bluefireF5ran, @tonatiu91-max, @FirePenguin17, @pariah4022, @zackburnley and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/bd509525cb6672059f84846d5da642b138a08443/docs/screenshots/releases/v1.4.0/v1-4-0-release-07-thank-you.jpg)
 
-![Code shipped since v1.3.0: 10 pull requests, 669 files, 49,640 lines added and 1,332 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/bd509525cb6672059f84846d5da642b138a08443/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
+![Code shipped since v1.3.0: 11 pull requests, 687 files, 50,485 lines added and 1,369 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/bd509525cb6672059f84846d5da642b138a08443/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
 
 ---
 
@@ -99,6 +99,9 @@ The lab is built, and the First Family moves in next: this release is the ground
 - The card hover for a card with no scan shows the whole generated face, a comic page's credit wraps on phones, and a choice sheet showing a seat puts a long title on its own row on narrow screens.
 - A cost that has you discard from your hand and also makes each hero discard asks every other hero which cards to discard, and offers only cards that your own discard and payment haven't already taken (#1218).
 - Each hero's "discards N cards from hand" cost is answered by the paying seat itself, so in a room the initiating device can no longer choose another player's discard (#1218).
+- Valhalla now triggers when Valkyrie's attack (Have at Thee! or a basic attack) defeats the enemy with Death-Glow attached (#1234).
+- An attack's choose-an-enemy sheet now says which card stops an enemy being attacked, such as Face the Past keeping the villain out of Vibranium Arrow's targets (#1236).
+- Ant-Man's Tiny hero form now has its printed ATK 1, not 2 (#1239).
 - Inspect on a phone shows a card's printed resource row (its colored resource squares and "generates 1 energy when spent") under the flavor text, as the desktop card does.
 - mc-pack validate refuses a set-aside list naming the back face of a double-sided card, which left its front in the encounter deck too.
 
@@ -176,6 +179,7 @@ The lab is built, and the First Family moves in next: this release is the ground
 - One damage effect that would defeat several characters offers its "if it would be defeated, ... instead" replacement for each of them in their shared defeat window, and card scripts may give such a replacement to damage aimed at several characters (#1221).
 - A status card given as an ability cost opens its "would be given" window, so an interrupt that replaces one leaves the cost unpaid and the effect unresolved, and a vulnerable character that cannot leave play can still take every status card in a multi-status cost (#1217).
 - An "each hero discards N cards" cost asks each paying player for their own cards as it is paid, one player at a time in turn order, on a player's turn, in a trigger window and for a played event alike; a player can no longer choose another player's cards, and a response with that cost no longer goes unresolved (#1218).
+- An attack that makes a villain stage fall now counts as attacking and defeating it every time, and remembers what was attached to that villain (#1234).
 - An ability or card whose cost has each player discard from hand beside a resource cost is offered when discarding a different card from the acting player's hand leaves the resources it needs, instead of being hidden because the first cards in hand were held back for the discard.
 - Legality also varies a helper's each-player discard pick under a cost any player may help pay, and lists every either/or branch and target some discard pick can pay.
 
