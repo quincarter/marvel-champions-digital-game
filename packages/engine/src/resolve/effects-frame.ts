@@ -2916,26 +2916,31 @@ function executeDiscardBoostChoice(
 }
 
 const BOOST_PICK_SURE = `${BOOST_PICK}#sure`;
+const BOOST_PICK_LOOKED = `${BOOST_PICK}#looked`;
 
 /**
  * `EffectSpec discardFacedownBoostCards.pick: "fewestBoostIcons"` (#1216; `boost-pick.ts`): the cards with the fewest boost
- * icons go, with no prompt unless the cut falls inside a tie. A tie is broken by the ability's controller, or for an
- * encounter card with no controller by the first player (`resolveChooser`; RRG 1.8 "First Player", p. 19; "Ownership
- * and Control", p. 31), offered the tied cards face up to that player, who is looking at them (RRG 1.8 "Look,
- * Looked-At", p. 27); the faces go to the prompt only, never to a log line. The tied cards as offered and the cards
- * that go whatever the answer (`BOOST_PICK_SURE`) are kept in the frame so the answer maps back; the effect then resolves with `cards`
- * naming the discards.
+ * icons go. The ability's controller, or for an encounter card with no controller the first player (`resolveChooser`;
+ * RRG 1.8 "First Player", p. 19; "Ownership and Control", p. 31), first looks at every facedown boost card, face up in
+ * a `lookAt` prompt as `executeLookAt` shows it (RRG 1.8 "Look, Looked-At", p. 27: "look at each of the villain's
+ * facedown boost cards"), also when nothing is tied. Faces go to prompts only, never to a log line (`cardsLookedAt`
+ * names instances). Only when the cut falls inside a tie is a second prompt asked, offering just the tied cards. The
+ * look is marked in the frame (`BOOST_PICK_LOOKED`) so its acknowledgement is not taken for the tie answer; the tied
+ * cards as offered and the cards that go whatever the answer (`BOOST_PICK_SURE`) are kept there too; the effect then
+ * resolves with `cards` naming the discards.
  */
 function executeDiscardFewestBoost(
   ctx: Ctx,
-  frame: Frame<"effects">,
+  initial: Frame<"effects">,
   effect: Extract<EffectSpec, { kind: "discardFacedownBoostCards" }>,
   context: EffectContext,
 ): void {
+  let frame = initial;
   const resolveWith = (
     cards: readonly InstanceId[],
-    bindings: Readonly<Record<string, readonly InstanceId[]>>,
+    withLook: Readonly<Record<string, readonly InstanceId[]>>,
   ): void => {
+    const { [BOOST_PICK_LOOKED]: _looked, ...bindings } = withLook;
     const next: EffectSpec = { ...effect, cards: { kind: "slot", slot: BOOST_PICK } };
     setFrame(ctx, {
       ...frame,
@@ -2944,6 +2949,12 @@ function executeDiscardFewestBoost(
       effects: frame.effects.map((each, index) => (index === frame.cursor ? next : each)),
     });
   };
+  const looked = frame.bindings[BOOST_PICK_LOOKED] !== undefined;
+  // The acknowledgement of the look: nothing was chosen; go on to the discard (and its tie).
+  if (frame.answer !== null && looked && frame.bindings[BOOST_PICK_OFFERED] === undefined) {
+    frame = { ...frame, answer: null };
+    setFrame(ctx, frame);
+  }
   if (frame.answer !== null) {
     const offered = frame.bindings[BOOST_PICK_OFFERED] ?? [];
     const sure = frame.bindings[BOOST_PICK_SURE] ?? [];
@@ -2964,6 +2975,22 @@ function executeDiscardFewestBoost(
   const fewest = fewestBoostIcons(ctx.state, ctx.deps, facedown, count);
   const who: PlayerRef = { kind: "controller" };
   const [chooser] = resolveChooser(ctx.state, who, context);
+  // RRG 1.8 "Look, Looked-At" p.27: the resolving player sees the facedown boost cards; encounter-side choice made
+  // by the first player, RRG 1.8 "First Player" p.19. Looked at once, before any discard, tie or not.
+  if (chooser && facedown.length > 0 && !looked) {
+    setFrame(ctx, { ...frame, bindings: { ...frame.bindings, [BOOST_PICK_LOOKED]: facedown } });
+    emit(ctx, { type: "cardsLookedAt", playerId: chooser, instanceIds: facedown });
+    requestChoice(ctx, {
+      playerId: chooser,
+      authority: effectChoiceAuthority(ctx.state, frame.selfInstanceId, who),
+      prompt: { kind: "lookAt" },
+      options: cardOptions(ctx, facedown),
+      minSelections: 0,
+      maxSelections: 0,
+      frameId: frame.frameId,
+    });
+    return;
+  }
   if (!chooser || fewest.tied.length === 0) {
     const chosen = fewest.tied.length === 0 ? fewest.sure : [...fewest.sure, ...fewest.tied.slice(0, fewest.need)];
     return resolveWith(chosen, frame.bindings);
@@ -2976,8 +3003,6 @@ function executeDiscardFewestBoost(
     playerId: chooser,
     authority: effectChoiceAuthority(ctx.state, frame.selfInstanceId, who),
     prompt: { kind: "chooseOption" },
-    // RRG 1.8 "Look, Looked-At" p.27: the resolving player sees the facedown boost cards; encounter-side choice made
-    // by the first player, RRG 1.8 "First Player" p.19.
     options: cardOptions(ctx, fewest.tied),
     minSelections: fewest.need,
     maxSelections: fewest.need,

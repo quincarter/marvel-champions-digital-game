@@ -105,6 +105,7 @@ function activation(
   const stacked = onTopOfEncounterDeck(onTopOfEncounterDeck(gifted, own.id), third.id);
   const step = stacked.step;
   if (step.kind !== "turn") throw new Error(step.kind);
+  const looks: (readonly string[])[] = [];
   const prompts: { options: readonly { optionId: string; label: string; ref: unknown }[] }[] = [];
   const { session, events } = driveSession(
     startSession(stacked),
@@ -112,6 +113,10 @@ function activation(
     [{ type: "endTurn", playerId: step.activePlayerId }],
     (s) => {
       const choice = s.pendingChoice!;
+      if (choice.prompt.kind === "lookAt") {
+        looks.push(choice.options.map((o) => o.label));
+        return defaultPick(s);
+      }
       if (choice.prompt.kind !== "chooseOption") return defaultPick(s);
       prompts.push({ options: choice.options as never });
       return pick(choice.options.map((o) => o.optionId));
@@ -123,6 +128,7 @@ function activation(
     deps,
     session,
     prompts,
+    looks,
     heldIds,
     third: dealt[0]!,
     discarded: events.flatMap((e) => (e.type === "boostCancelled" && e.scope === "discarded" ? [e.instanceId] : [])),
@@ -151,6 +157,8 @@ describe("discardFacedownBoostCards pick fewestBoostIcons: the Spectrolyzer", ()
     // SCH 1 + 2 + 3 + the activation's own 0-icon card.
     expect(r.threat).toBe(6);
     expect(r.prompts).toEqual([]);
+    // No tie, yet the resolving player looked at every facedown boost card: face up, in the order dealt.
+    expect(r.looks).toEqual([["one-icon", "two-icons", "three-icons"]]);
     replays(r);
   });
 
@@ -169,6 +177,8 @@ describe("discardFacedownBoostCards pick fewestBoostIcons: the Spectrolyzer", ()
     // The tied cards are shown face up, in the order dealt; the untied third card is not offered.
     expect(r.prompt!.options.map((o) => o.optionId)).toEqual([...r.heldIds]);
     expect(r.prompt!.options.map((o) => o.label)).toEqual(["one-icon", "one-icon-b"]);
+    // The look covers every facedown card, the untied third included; the selection offers only the tied ones.
+    expect(r.looks).toEqual([["one-icon", "one-icon-b", "two-icons"]]);
     // The first dealt is the first option: discarded, the second held card stays and flips.
     expect(r.discarded).toEqual([r.heldIds[0]]);
     expect(r.threat).toBe(1 + 1 + 2 + 0);
