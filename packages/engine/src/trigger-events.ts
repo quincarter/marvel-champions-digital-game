@@ -2555,6 +2555,15 @@ export const damageTakenKey = (instanceId: InstanceId): string => `damageTaken.$
  */
 export const spillDefeatedKey = (instanceId: InstanceId): string => `spillDefeated.${instanceId}`;
 
+/**
+ * A card that was attached to a character this event defeated, as the defeat was initiated (`characterDefeated
+ * .attachedInstanceIds`), reported on the attack or activation the defeat belongs to: "after Valkyrie attacks and
+ * defeats the enemy that has Death-Glow attached" (Valhalla, 25004) is heard once the whole attack has resolved (FFG
+ * ruling on Melee and Chase Them Down), by which time Death-Glow has set itself aside (issue #1234).
+ */
+export const DEFEATED_ATTACHMENT_PREFIX = "defeatedAttached.";
+export const defeatedAttachmentKey = (instanceId: InstanceId): string => `${DEFEATED_ATTACHMENT_PREFIX}${instanceId}`;
+
 export type TriggerEventKind = TriggerEvent["kind"];
 
 /**

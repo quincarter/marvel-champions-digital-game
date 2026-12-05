@@ -136,6 +136,7 @@ import {
   eventSubjects,
   EXCESS_AS_DEALT_RESULT,
   EXACTLY_DEFEATED_RESULT,
+  defeatedAttachmentKey,
   spillDefeatedKey,
 } from "../trigger-events.js";
 import type { AttackKeyword, DefeatFollowUp, DefeatPlacement, EffectSpec, Predicate } from "../spec.js";
@@ -1421,9 +1422,13 @@ function beginOneDefeat(
   // interrupt's `setDefeatDestination` ("return it to its owner's hand instead of discarding it", Regroup), else a
   // constant `defeatDestination` rule, replaces the discard (docs/phase7-wave3.md §3.45). Read now, at the defeat.
   const destination = event.destination ?? defeatDestinationRule(ctx.state, ctx.deps, id);
-  addFrameVars(ctx, event.parentFrameId, { defeated: 1 });
+  // What was attached as the defeat was initiated goes with it (`defeatedAttachmentKey`), so the attack's own response
+  // can still tell "the enemy that has Death-Glow attached" once Death-Glow has set itself aside (issue #1234).
+  const defeatedVars: Record<string, number> = { defeated: 1 };
+  for (const attached of event.attachedInstanceIds ?? []) defeatedVars[defeatedAttachmentKey(attached)] = 1;
+  addFrameVars(ctx, event.parentFrameId, defeatedVars);
   if (event.reportFrameId && event.reportFrameId !== event.parentFrameId) {
-    addFrameVars(ctx, event.reportFrameId, { defeated: 1 });
+    addFrameVars(ctx, event.reportFrameId, defeatedVars);
   }
   addFrameVars(ctx, event.spilledFromFrameId, { [spillDefeatedKey(id)]: 1 });
   let spill: DefeatFollowUp["spill"];

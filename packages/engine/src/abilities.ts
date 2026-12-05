@@ -182,8 +182,9 @@ export interface EventPattern {
   /**
    * "After the enemy **with Death-Glow** is defeated" (Flight of the Valkyrior, 25008) / "after Valkyrie attacks and
    * defeats the enemy that has Death-Glow attached" (Valhalla, 25004): one of the cards attached to the defeated
-   * character when its defeat was initiated (`characterDefeated.attachedInstanceIds`) matches. A defeat only;
-   * docs/phase7-wave4.md §3.22.
+   * character when its defeat was initiated (`characterDefeated.attachedInstanceIds`) matches; on an attack, one attached
+   * to a character the attack defeated (its `defeatedAttachmentKey` results), heard once the whole attack has resolved.
+   * Any other event never matches. docs/phase7-wave4.md §3.22; issue #1234.
    */
   readonly targetHadAttachment?: TargetQuery;
   /**

@@ -97,17 +97,13 @@ export const VALKYRIE_KIT = defineAbilities({
   ),
 
   // Valhalla (support, 25004) — Response: After Valkyrie attacks and defeats the enemy that has Death-Glow attached,
-  // exhaust Valhalla → draw 1 card and heal 1 damage from Valkyrie. Heard on the defeat itself, not on the attack's
-  // end: Death-Glow's own forced interrupt sets it aside as the enemy is defeated, so by the time the attack ends the
-  // target no longer "has Death-Glow attached" (issue #1234). An "after … attacks and defeats" response is checked
-  // right after the defeat (RRG 1.8 "Attack (Player Ability Type)", p. 10, steps 7-9; the RRG's Tigra FAQ entry).
-  // `withAttachment` reads the attachment as the defeat was initiated, and `extensionOf` counts her attack events
-  // (Have at Thee!) as Valkyrie attacking (RRG 1.8 "You, Your", p. 49), not her allies.
+  // exhaust Valhalla → draw 1 card and heal 1 damage from Valkyrie. Heard once the whole attack has resolved (FFG ruling
+  // on Melee and Chase Them Down, docs/rulings/rrg-1-0-to-1-4/10-expansion-card-questions-part-4.md), by which time
+  // Death-Glow's own forced interrupt has set it aside: the attack keeps what each enemy it defeated had attached as its
+  // defeat was initiated (`targetHadAttachment`, issue #1234). Her attack events (Have at Thee!) are attacks by her
+  // identity; an ally's attack is not hers (RRG 1.8 "You, Your", p. 49).
   "25004.valhalla-response": response(
-    on.defeated(query("enemy"), {
-      byAttackFrom: query([], { extensionOf: you }),
-      withAttachment: { name: "Death-Glow" },
-    }),
+    on.attacks(YOUR_IDENTITY, { defeats: true, targetHadAttachment: { name: "Death-Glow" } }),
     { cost: exhaustThis },
     draw(1),
     heal(1, yourIdentity),

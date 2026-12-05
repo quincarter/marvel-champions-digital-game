@@ -26,11 +26,18 @@ import {
 import { defeatWithAttack, driveEventsPicking, encounterCardInVillainArea, withForm } from "../../testing/staging.js";
 import { WAVE4_DEPS } from "../index.js";
 import { playFromHand, startWave4Game } from "../testing.js";
+import { wave4Scenario, wave4StarterDeckSetup } from "../setup.js";
 import { valkyrieScenario } from "./support.js";
 
 /** Valkyrie's own real precon (`valkyrie-aggression`) against Rhino (a Core scenario, seated with the wave 4 pool).
  * She starts in alter-ego, and her Setup already sets Death-Glow aside (25001b.setup) — every test below relies on
  * this being true from the start of the game. */
+function applyOrThrow(state: GameState, command: Command): GameState {
+  const r = applyCommand(state, command, WAVE4_DEPS);
+  if (!r.ok) throw new Error(r.error.message);
+  return r.state;
+}
+
 const valkyrieVsRhino = (seed = 1) => startWave4Game(valkyrieScenario("rhino", { seed }));
 
 /** Hydra Mercenary (01101), engaged with P1, ready to defeat — Rhino's own encounter set. An engaged minion lives
@@ -537,6 +544,70 @@ describe("Valhalla (25004) after Valkyrie defeats the Death-Glow enemy (issue #1
     expect(inst(after, valhalla).exhausted).toBe(true);
     expect(playerOf(after, P1).hand.length).toBe(handBefore + 1);
     expect(inst(after, identity).damage).toBe(2);
+  });
+
+  it("Melee's first damage defeats it: Valhalla waits until Melee has fully resolved (FFG ruling, Melee and Chase Them Down)", () => {
+    // Her precon with one Melee (05030) in place of its last card outside her own set (25001-25012).
+    const precon = wave4StarterDeckSetup("valkyrie-aggression");
+    const deck = [...precon.deck];
+    const own = (code: string) => code >= "25001" && code <= "25012";
+    const swap = deck.findLastIndex((code) => !own(code as string));
+    deck.splice(swap, 1, "05030" as never);
+    const start = startWave4Game(
+      wave4Scenario("rhino", {
+        seed: 35,
+        players: [
+          { identityCardId: precon.identityCardId, deck, ...(precon.aspects ? { aspects: precon.aspects } : {}) },
+        ],
+      }),
+    );
+    const hero = runWith(WAVE4_DEPS, start, toHero());
+    const { state: withEnemy, id: enemy } = engagedMercenary(hero);
+    const perceived = settle(
+      runWith(WAVE4_DEPS, withEnemy, {
+        type: "useAbility",
+        playerId: P1,
+        cardInstanceId: identityOf(withEnemy, P1),
+        abilityId: "25001a.death-perception" as never,
+        payment: [],
+      }),
+      accepting(enemy),
+      undefined,
+      WAVE4_DEPS,
+    );
+    const { state: withValhalla, id: valhalla } = playFromHand(perceived, "25004", 2);
+    // Four more cards from her deck to pay with.
+    const drawn = {
+      ...withValhalla,
+      players: withValhalla.players.map((p) =>
+        p.playerId === P1 ? { ...p, hand: [...p.hand, ...p.deck.slice(0, 4)], deck: p.deck.slice(4) } : p,
+      ),
+    };
+    const given = moveToHand(patchInstance(drawn, enemy, { damage: 2 }), P1, "05030");
+    const [melee] = given.ids as [InstanceId];
+    const rhino = given.state.villains[0]!.instanceId;
+    let state = applyOrThrow(given.state, play(P1, melee, payWith(given.state, P1, 3, [melee])));
+    let secondHitBeforeValhalla: boolean | null = null;
+    for (let guard = 0; state.pendingChoice && guard < 30; guard++) {
+      const choice = state.pendingChoice;
+      const offered = choice.options.find((o) => o.optionId.includes("25004.valhalla-response"));
+      if (offered && secondHitBeforeValhalla === null) secondHitBeforeValhalla = inst(state, rhino).damage > 0;
+      const pick = offered
+        ? [offered.optionId]
+        : choice.prompt.kind === "chooseTarget" && choice.options.some((o) => o.optionId === enemy)
+          ? [enemy]
+          : choice.prompt.kind === "chooseTarget" && choice.options.some((o) => o.optionId === rhino)
+            ? [rhino]
+            : accepting(enemy)(state);
+      state = applyOrThrow(state, {
+        type: "resolveChoice",
+        playerId: choice.playerId,
+        choiceId: choice.choiceId,
+        selectedOptionIds: pick,
+      });
+    }
+    expect(secondHitBeforeValhalla).toBe(true);
+    expect(inst(state, valhalla).exhausted).toBe(true);
   });
 
   /** Every response offered while the attack resolves, by ability id, answering each choice by declining it. */
