@@ -57,8 +57,8 @@ const fileOfKey = new Map<string, { readonly id: string; readonly path: string }
 const resolving = new Set<string>();
 /**
  * Keys whose last read from the store found no file or failed: `packHasPicture` stops vouching for them (#1215). It
- * only steers that fallback: a later read (the next `setPackArt` reads every picture ahead, and any ask reads again)
- * still runs, and one that succeeds takes the key off.
+ * only steers that fallback and holds back re-reads on every ask: the next `setPackArt` reads it again, and a read that
+ * succeeds takes the key off.
  */
 const unreadable = new Set<string>();
 let announcedSignature = "";
@@ -137,9 +137,9 @@ export function setPackArt(
   // Every picture's URL is read ahead (a blob URL is a reference, not a decode), so a screen that builds its view model
   // once, such as the table, finds it on its first ask. Only a change in what is loaded is announced.
   for (const pack of packs.values()) {
-    for (const path of pack.files) if (parsePackCardImagePath(path)) ensure(pack, path);
+    for (const path of pack.files) if (parsePackCardImagePath(path)) ensure(pack, path, true);
     for (const byCode of Object.values(pack.pictures ?? {}))
-      for (const path of Object.values(byCode)) ensure(pack, path);
+      for (const path of Object.values(byCode)) ensure(pack, path, true);
   }
   const signature = [...packs.values()].map((pack) => `${pack.id}@${pack.version}`).join(",");
   if (signature !== announcedSignature) {
@@ -250,10 +250,14 @@ function sourceOf(pack: PackArtPack, path: string): ArtSource | null {
   return null;
 }
 
-/** Starts reading one file's blob URL from the store, once; an art change is announced when it lands. */
-function ensure(pack: PackArtPack, path: string): void {
+/**
+ * Starts reading one file's blob URL from the store, once; an art change is announced when it lands, or when the
+ * file first turns out unreadable. A file whose last read failed is read again only by `setPackArt`'s read-ahead
+ * (`retry`), not on every ask, so a screen redrawing on the announcement does not loop on a file that stays unreadable.
+ */
+function ensure(pack: PackArtPack, path: string, retry = false): void {
   const key = packArtKey(pack.id, pack.version, path);
-  if (store && !urls.has(key) && !resolving.has(key)) {
+  if (store && !urls.has(key) && !resolving.has(key) && (retry || !unreadable.has(key))) {
     resolving.add(key);
     fileOfKey.set(key, { id: pack.id, path });
     store
@@ -264,16 +268,21 @@ function ensure(pack: PackArtPack, path: string): void {
         if (resolved !== undefined) {
           urls.set(key, resolved);
           unreadable.delete(key);
-        } else unreadable.add(key);
-        announceSoon();
+          announceSoon();
+        } else markUnreadable(key);
       })
       .catch(() => {
-        if (!resolving.has(key)) return;
-        unreadable.add(key);
-        announceSoon();
+        if (resolving.has(key)) markUnreadable(key);
       })
       .finally(() => resolving.delete(key));
   }
+}
+
+/** Notes a failed read, announcing only the change into unreadable (a repeat failure redraws nothing). */
+function markUnreadable(key: string): void {
+  if (unreadable.has(key)) return;
+  unreadable.add(key);
+  announceSoon();
 }
 
 /** Whether `key` is a pack picture's texture key. */

@@ -301,7 +301,12 @@ describe("pack card art", () => {
     setPackArt([declared("art/broken.webp")], failing);
     await flush();
     expect(packHasPicture("villain", "x.demo.01a")).toBe(false);
-    // A later read is not barred: once the store answers, the picture is vouched for and shown again.
+    // Asking again does not re-read a known-failed file and announces nothing, so a redraw cannot loop on it.
+    seen.mockClear();
+    expect(packPictureFor("villain", "x.demo.01a")).toBeNull();
+    await flush();
+    expect(seen).not.toHaveBeenCalled();
+    // The next setPackArt reads it again: once the store answers, the picture is vouched for and shown again.
     failing.objectUrl = async (_id, path) => `blob:test/${path}`;
     setPackArt([declared("art/broken.webp")], failing);
     await flush();
