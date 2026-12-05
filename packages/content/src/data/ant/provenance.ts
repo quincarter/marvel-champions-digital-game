@@ -11,7 +11,9 @@ export const ANT_PROVENANCE: readonly CardProvenance[] = [
     cardId: cardId("12001a"),
     cardSetCode: "ant",
     marvelcdbCodes: ["12001a", "12001b", "12001c"],
-    corrections: [],
+    corrections: [
+      "12001a: MarvelCDB gives Ant-Man's Tiny hero face ATK 2; the card prints ATK 1, so Tiny Ant-Man attacked for 1 too many (issue #1239). [evidence: Scan 12001a.png (read 2026-12-05): \"2 THW\", \"1 ATK\", \"2 DEF\". The Giant face 12001c prints 1/3/3 as raw has it.]",
+    ],
   },
   { cardId: cardId("12002"), cardSetCode: "ant", marvelcdbCodes: ["12002"], corrections: [] },
   { cardId: cardId("12003"), cardSetCode: "ant", marvelcdbCodes: ["12003"], corrections: [] },

@@ -251,6 +251,13 @@ describe("Ant-Man and Wasp — three-sided identity, curated data", () => {
     expect(identity.alterEgo.faceName).toBe("Scott Lang");
   });
 
+  it("Ant-Man's stats are the printed ones: Tiny 2 THW / 1 ATK / 2 DEF, Giant 1 / 3 / 3 (issue #1239)", () => {
+    const identity = byId<HeroIdentityCard>(ANT_CARDS, "12001a", "hero_identity");
+    expect([identity.hero.thw, identity.hero.atk, identity.hero.def]).toEqual([2, 1, 2]);
+    const giant = identity.additionalHeroForms?.[0];
+    expect([giant?.thw, giant?.atk, giant?.def]).toEqual([1, 3, 3]);
+  });
+
   it("Wasp's Giant inside face folds into additionalHeroForms", () => {
     const identity = byId<HeroIdentityCard>(WSP_CARDS, "13001a", "hero_identity");
     expect(identity.additionalHeroForms).toHaveLength(1);
