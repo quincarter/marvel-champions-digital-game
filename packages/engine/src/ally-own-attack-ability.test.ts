@@ -333,6 +333,13 @@ describe("an ally's own (attack) ability", () => {
     expect(attacks.length).toBeGreaterThan(0);
     expect(attacks.every((by) => by === buddy.id)).toBe(true);
     expect(attacks).not.toContain(hero);
+    // One attack: the instruction takes over the attack begun for Buddy (resumed once), and makes no second one.
+    expect(driven.events.filter((event) => event.type === "attackResumed")).toHaveLength(1);
+    expect(
+      driven.events.filter(
+        (event) => event.type === "triggerEvent" && event.event.kind === "attack" && event.event.begun !== true,
+      ),
+    ).toHaveLength(0);
   });
 
   it("damage ahead of the ally's attack is the hero's attack; the ally's attack after it is the ally's", () => {

@@ -1351,7 +1351,8 @@ export function resumeBegunAttack(
 /**
  * The root frame an `attack` effect's event belongs to (`attackOf`): set when `frame` resolves an "(attack)"-labeled
  * ability and `attackerId` is its controller's identity (RRG 1.8 "Labeled Ability", p. 26: the labeled action is the
- * identity's). Undefined for every other attack.
+ * identity's), the ability's own card, or a character the ability began its attack for. Undefined for every other
+ * attack.
  */
 export function abilityAttackRoot(
   state: GameState,
@@ -1361,7 +1362,12 @@ export function abilityAttackRoot(
 ): FrameId | undefined {
   if (!isAttackLabeled(deps, frame) || frame.controllerId === null) return undefined;
   const identity = state.players.find((player) => player.playerId === frame.controllerId)?.identity.instanceId;
-  return identity === attackerId ? abilityRootFrameId(state, frame) : undefined;
+  const root = abilityRootFrameId(state, frame);
+  // The identity's attack, the ability's own card's (an ally's own "(attack)" ability: the ally attacks, owner decision
+  // 2026-12-05, PR #1210), or one the ability began in another character's name (`ownAttacker`): each is the ability's,
+  // so the instruction takes over the attack begun for it rather than making a second one.
+  if (attackerId === identity || attackerId === frame.selfInstanceId) return root;
+  return begunAttackWaiting(state, root, attackerId) !== undefined ? root : undefined;
 }
 
 /** Whether this attack's ability is still resolving, so the attack waits for it rather than finishing now. */
