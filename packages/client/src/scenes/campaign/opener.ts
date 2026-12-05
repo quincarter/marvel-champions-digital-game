@@ -610,10 +610,11 @@ export class CampaignOpenerScene extends Phaser.Scene {
 ${view.step.credit}`
             : ""
         }`,
-        // A long credit ("Fantastic Four (Marvel, 1961) #1 · Stan Lee, Jack Kirby") wraps under the counter, not off the edge.
+        // A long credit ("Fantastic Four (Marvel, 1961) #1 · Stan Lee, Jack Kirby") wraps under the counter, not off the
+        // edge and not under Skip and its key hint: the lines stop short of the Skip column, as the title does.
         {
           ...textStyle(typeRole.label, surface.paper.hex, ink.secondary),
-          wordWrap: { width: Math.max(1, width - headerPad * 2) },
+          wordWrap: { width: Math.max(1, skipRect.x - headerPad - 12), useAdvancedWrap: true },
         },
       )
       .setOrigin(0, 0)
