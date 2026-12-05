@@ -8,7 +8,7 @@
  * replacement is one of the defeat's "would be defeated" interrupts (the engine's own candidate,
  * `DEFEAT_REPLACEMENT_ABILITY_ID`): forced without the "may", optional with it, in the defeat's window beside every
  * other one, a shared window of characters defeated together included. Taken, the character is left at 1 hit point
- * (engine reading pending the owner's decision) and the replacement's effects resolve.
+ * (the owner's decision, #1221 1B, 2026-12-05) and the replacement's effects resolve.
  *
  * Synthetic cards, one seat. The stub hero has 10 hit points; the villain's ATK and SCH are dashed, so it neither
  * attacks nor takes a boost card, only the treachery's damage lands in the villain phase, and the encounter deck's
@@ -592,6 +592,18 @@ describe("dealDamage ifWouldDefeat (#1221: Invisible Suckerpunch)", () => {
     expect(run.hero.damage).toBe(6);
     expect(run.hero.exhausted).toBe(false);
     expect(run.hand).toBeGreaterThan(0);
+  });
+
+  // The owner's call on #1221 (2b), 2026-12-05: one shared window, with forced interrupt priority kept (RRG 1.8 p. 5
+  // chart). Deadpool's survival ability is a Forced Interrupt, so it resolves before the optional "may" is offered.
+  it("optional, beside another card's forced replacement (Deadpool): the forced one resolves first and the 'may' is never offered", () => {
+    const run = villainPhase({ revealed: SUCKER, damage: 8, supports: [RESET] }, REPLACE);
+    expect(run.asked).toEqual([]);
+    expect(run.resolved).toEqual(["reset"]);
+    expect(run.hero.damage).toBe(5);
+    expect(run.hero.exhausted).toBe(false);
+    expect(run.hand).toBeGreaterThan(0);
+    expect(run.eliminated).toBe(false);
   });
 
   it("forced, beside an optional Helmet: the forced replacement resolves first and the Helmet is never offered", () => {

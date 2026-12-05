@@ -504,7 +504,7 @@ What this means in practice:
   usual ("after … takes damage" abilities answer it; RRG 1.8 "Damage", p. 14, step 5). If it brings the character to
   zero remaining hit points, the replacement is one of the defeat's "would be defeated" interrupts (step 6), beside any
   other (Captain America's Helmet): taken, the defeat is replaced (RRG 1.8 "Replacement Effect", p. 37), **the
-  character is left at 1 hit point** (an engine reading pending the owner's decision, as every official survival
+  character is left at 1 hit point** (the owner's decision of 2026-12-05, as every official survival
   replacement does), then the `instead` effects resolve as the damage effect's own (its card, its "you"). Once one
   replacement has replaced the defeat, no other can trigger. `optional` is the printed "may": an optional interrupt
   offered to the defeated character's controller on the same prompt as the other optional "would be defeated"

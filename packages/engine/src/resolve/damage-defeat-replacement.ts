@@ -5,8 +5,9 @@
  * in `spec.ts`).
  *
  * RRG 1.8 "Damage" p.14 steps 5-6: damage is placed, then "would be defeated" replacements; "Replacement Effect" p.37 /
- * "Interrupt" p.25: once replaced, no further interrupts to that defeat. Left at 1 hit point: engine reading pending
- * owner decision (no official source).
+ * "Interrupt" p.25: once replaced, no further interrupts to that defeat. Left at 1 hit point: the owner's
+ * decision (#1221, 2026-12-05, 1B; no official source), as every official survival replacement ends. One shared
+ * window with the other "would be defeated" interrupts, forced ones first (#1221 2A, RRG 1.8 p. 5 chart).
  *
  * The damage hands the offer to the defeat it causes (`TriggerEvent characterDefeated.ifWouldDefeat`), and the engine
  * answers that defeat with an ability of its own, as it does for the keywords it owns (`keyword-abilities.ts`): a

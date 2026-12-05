@@ -230,8 +230,8 @@ describe("`AbilityCost.giveStatuses` and vulnerable's discard that fails (#1217 
 });
 
 describe("`AbilityCost.giveStatuses` through the 'would be given' window (#1217 review)", () => {
-  // RRG 1.8 "Initiating Abilities" (p. 24, step 5): interrupts to a cost resolve before it is paid. Engine reading
-  // pending the owner (#1217, reading A; FFG ruling April 2025, Target Spotter): a replaced card leaves it unpaid.
+  // RRG 1.8 "Initiating Abilities" (p. 24, step 5): interrupts to a cost resolve before it is paid. The owner's
+  // decision (#1217, 2026-12-05, A; FFG ruling April 2025, Target Spotter): a replaced card leaves it unpaid.
   const counters = (state: GameState, id: InstanceId, type: string): number =>
     mustInstance(state, id).counters[type] ?? 0;
   const bump = (counterType: string): EffectSpec => ({

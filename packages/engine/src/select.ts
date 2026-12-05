@@ -473,9 +473,9 @@ type StackFrameOf<K> = Extract<GameState["stack"][number], { kind: K }>;
  * nor any additional one, and an enemy that gets no boost card (a non-villainous minion) is dealt no additional one
  * either (RRG 1.8 "Attack (Enemy Activation)" step 1, p. 8; "Boost, Boost Icon", p. 11).
  *
- * Engine-specific interpretation (no official source says when "attacks with N boost cards" is read): the pending cards
- * count, since the attack is about to have them. Known limit: extras a later interrupt adds are not counted by a
- * condition read before it. An activation `dashedStatSkipsActivation` will skip still counts its pending card here.
+ * No official source says when "attacks with N boost cards" is read; the owner's decision (#1219, 2026-12-05, A): the
+ * pending cards count, since "attacks with" describes the whole attack. Known limit: extras a later interrupt adds are
+ * not counted by a condition read before it. An activation `dashedStatSkipsActivation` will skip still counts its pending card here.
  */
 function boostCardCountOf(state: GameState, deps: EngineDeps, enemyId: InstanceId): number {
   const held = getInstance(state, enemyId)?.boostCards.length ?? 0;

@@ -15,8 +15,8 @@
  *   discard itself makes) stays to take the rest.
  * - **Each card goes through its "would be given" window** (`giveStatusesAsCost`): RRG 1.8 "Initiating Abilities"
  *   (p. 24, step 5) lets interrupts to a cost resolve before it is paid, replacements included. A card replaced there
- *   leaves the cost unpaid and the ability's effects unresolved (`statusGiveNotMade`; an engine reading pending the
- *   owner, cited there). Each card that lands is logged (`statusGiven`) and announced (`statusPlaced`) as any other,
+ *   leaves the cost unpaid and the ability's effects unresolved (`statusGiveNotMade`; the owner's decision of
+ *   2026-12-05, #1217 A, cited there). Each card that lands is logged (`statusGiven`) and announced (`statusPlaced`) as any other,
  *   with the ability's card as the source and the payer as the giving player.
  */
 

@@ -188,8 +188,8 @@ export function applyStatusBeingGiven(ctx: Ctx, event: BeingGiven): boolean {
  * the specified effect was replaced, not applied, as a cancelled attack or reveal is reported (`resolve/then.ts`).
  *
  * A card given as a cost (`costFor`) that is not given leaves the cost unpaid: the ability's effects do not resolve,
- * and whatever else was done while paying stays done (an event card stays discarded). Engine reading pending the
- * owner (#1217, reading A): FFG ruling, April 2025 (Target Spotter, docs/rulings/post-rrg-1-6/09-april-2025.md), and
+ * and whatever else was done while paying stays done (an event card stays discarded). The owner's decision
+ * (#1217, 2026-12-05, A; no official source covers status cards): FFG ruling, April 2025 (Target Spotter, docs/rulings/post-rrg-1-6/09-april-2025.md), and
  * RRG 1.8 "Cost" (p. 13), a cost of damage that is not all taken is not paid.
  */
 export function statusGiveNotMade(ctx: Ctx, event: BeingGiven): void {
