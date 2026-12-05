@@ -716,6 +716,12 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
     discardFromHand(1, eachPlayer, { random: true, bind: "goneFromHand" }),
     ifThen(not(refMatches(chosen("gone"), query("ally"), { anywhere: true })), draw(varOf("goneFromHand.count"))),
   ),
+  // An ally's own attack (`attack`'s `attacker`): "Hero Action (attack): Exhaust Human Torch → deal 1 damage to the
+  // villain" (Human Torch, community pack `ff-player-cards-dh`; #1211). The ally is the attacker, not your hero.
+  "engine-only.ally-attack": heroAction(
+    { cost: exhaustThis, label: ["attack"] },
+    attack(1, theVillain, { attacker: self }),
+  ),
 };
 
 /** Every example is a valid definition (checked by the DSL's own validator, as `defineAbilities` would). */
