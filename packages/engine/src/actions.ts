@@ -164,11 +164,15 @@ import { encounterSearchCostEffects, planEncounterSearchCost } from "./encounter
 import { dealToCostPlayer, planDealToCost } from "./deal-to-cost.js";
 import {
   EACH_PLAYER_COST_SLOT,
+  EACH_PLAYER_DISCARD_ASK_VAR,
+  EACH_PLAYER_DISCARD_NAMED_SLOT,
   EACH_PLAYER_DISCARD_SLOT,
   eachPlayerCostDamageEffects,
   eachPlayerCostFault,
   eachPlayerCostIdentities,
-  defaultEachPlayerDiscards,
+  eachPlayerCostPayers,
+  eachPlayerDiscardAbilityId,
+  eachPlayerDiscardEffects,
   planEachPlayerDiscard,
 } from "./each-player-cost.js";
 import { givenStatusesFault, payGivenStatuses } from "./given-statuses-cost.js";
@@ -4169,6 +4173,9 @@ export function planCost(
   }
   // "Each hero discards 2 cards from hand →" (`AbilityCost.eachPlayer.discardFromHand`, #1218): each player's own picks,
   // none of them a card this cost already spends or discards; one player short makes it unpayable (RRG 1.8 "Cost", p. 14).
+  // Without named picks while some player has a real choice, each player is asked for theirs as it is paid
+  // (`EACH_PLAYER_DISCARD_ASK_VAR`, `payEachPlayerDiscard`; #1218 review).
+  let eachPlayerAsked = false;
   if (cost.eachPlayer?.discardFromHand) {
     const excluded = new Set([...reserved, ...(bindings.discard ?? [])]);
     const discards = planEachPlayerDiscard(
@@ -4178,10 +4185,15 @@ export function planCost(
       cost.eachPlayer.discardFromHand,
       choices[EACH_PLAYER_DISCARD_SLOT],
       excluded,
+      playerId,
       cost.eachPlayer.heroesOnly,
     );
     if (isFault(discards)) return discards;
-    bindings[EACH_PLAYER_DISCARD_SLOT] = discards;
+    if ("asked" in discards) {
+      eachPlayerAsked = true;
+      vars[EACH_PLAYER_DISCARD_ASK_VAR] = 1;
+      bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] = discards.named;
+    } else bindings[EACH_PLAYER_DISCARD_SLOT] = discards;
   }
   if (cost.discardRandomFromHand !== undefined) {
     // Picked when paid (`payCost`); here only whether enough cards are left once the payment and chosen discards are out.
@@ -4197,13 +4209,23 @@ export function planCost(
       bindings: {},
       deps,
     };
-    const left = randomPayer.hand.filter(
-      (id) =>
-        id !== sourceId &&
-        !reserved.has(id) &&
-        !chosen.has(id) &&
-        (!randomFilter || matchesQuery(state, id, randomFilter, randomContext)),
-    ).length;
+    // An asked each-player discard (above) is picked later: the random payer's share of it is held back by count, less
+    // any of it already named.
+    const namedForAsked = new Set(bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? []);
+    const heldForAsked =
+      eachPlayerAsked &&
+      eachPlayerCostPayers(state, cost.eachPlayer?.heroesOnly).some((p) => p.playerId === randomPayer.playerId) &&
+      !randomPayer.hand.some((id) => namedForAsked.has(id))
+        ? (cost.eachPlayer?.discardFromHand ?? 0)
+        : 0;
+    const left =
+      randomPayer.hand.filter(
+        (id) =>
+          id !== sourceId &&
+          !reserved.has(id) &&
+          !chosen.has(id) &&
+          (!randomFilter || matchesQuery(state, id, randomFilter, randomContext)),
+      ).length - heldForAsked;
     if (left < cost.discardRandomFromHand) {
       return {
         code: "card_not_in_zone",
@@ -4727,15 +4749,9 @@ export function defaultInPlayPicks(
     picks[pick.slot] = chosen;
     for (const id of chosen) taken.add(id);
   }
-  // "Each hero discards 2 cards from hand →" (`eachPlayer.discardFromHand`, #1218): each hand's first cards, none the
-  // cost's own hand discard picked.
-  const everyone = cost?.eachPlayer?.discardFromHand;
-  if (everyone) {
-    const excluded = new Set(context.choices?.discard ?? []);
-    const heroesOnly = cost?.eachPlayer?.heroesOnly;
-    const discards = defaultEachPlayerDiscards(state, deps, sourceId, everyone, excluded, heroesOnly);
-    if (discards) picks[EACH_PLAYER_DISCARD_SLOT] = discards;
-  }
+  // "Each hero discards 2 cards from hand →" (`eachPlayer.discardFromHand`, #1218) has no default here: each player's
+  // picks are theirs to make, so a command or window that names none has the engine ask each player as the cost is
+  // paid (`payEachPlayerDiscard`; #1218 review), and `planCost` judges it payable without them.
   return picks;
 }
 
@@ -5304,6 +5320,22 @@ export function payCost(
   for (const id of plan.bindings[EACH_PLAYER_DISCARD_SLOT] ?? []) {
     const zone = locateCard(ctx.state, id);
     if (zone?.kind === "hand") discardFromHand(ctx, zone.playerId, id, { sourceInstanceId: sourceId, how: "cost" });
+  }
+  // Some player with a real choice has no picks named: a step above the frame being paid for asks each such player for
+  // their own, then discards them all together (`payEachPlayerDiscard`, #1218 review). The payers are fixed now. Only
+  // an ability's or a played card's own cost gets here: a resource ability's cost (`collectCostSteps`, `paidFor` null)
+  // never has an each-player discard (the DSL refuses it there, and the mod SDK on a cost reduction), so the step
+  // always has the frame it pays for, as the other pushed cost steps do.
+  if (cost.eachPlayer?.discardFromHand && plan.vars[EACH_PLAYER_DISCARD_ASK_VAR]) {
+    const players = eachPlayerCostPayers(ctx.state, cost.eachPlayer.heroesOnly).map((p) => p.playerId);
+    const abilityId = eachPlayerDiscardAbilityId(ctx.state, ctx.deps, sourceId, paidFor);
+    if (abilityId === null) throw new EngineInvariantError("each-player discard cost on a card with no ability");
+    const named = plan.bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? [];
+    pushCostStep({
+      effects: eachPlayerDiscardEffects(cost.eachPlayer.discardFromHand, players, named, abilityId, paidFor),
+      selfInstanceId: sourceId,
+      controllerId: playerId,
+    });
   }
   if (isDeckDiscardChoice(cost.discardFromDeck)) {
     // "Discard up to 3 cards from the top of your deck →" (`deck-discard-choice-cost.ts`, docs/phase7-wave8.md §3.55):

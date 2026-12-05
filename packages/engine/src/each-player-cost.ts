@@ -17,18 +17,26 @@
  * - **Each player discards from their own hand** (`discardFromHand`, "Each hero discards 2 cards from hand →", Atlantis,
  *   community pack `ff-namor-dh`; #1218). The card names the players, so each pays from their own hand rather than the
  *   payer from theirs (RRG 1.8 "Cost", p. 13, has a player pay with what they control; the card's text says who). Each
- *   picks their own cards; the picks are named up front in `EACH_PLAYER_DISCARD_SLOT`, as every cost pick is, and one
- *   player who cannot discard that many makes the whole cost unpayable.
+ *   picks their own cards, and one player who cannot discard that many makes the whole cost unpayable. The engine asks
+ *   each player with a real choice for their own (`payEachPlayerDiscard`), one at a time in player order, each choice
+ *   that player's own decision (`PendingChoice.playerId`), so a networked seat answers only for itself (#1218 review).
+ *   The command's player may name only their own picks up front (`EACH_PLAYER_DISCARD_SLOT`), and another player's
+ *   only where that hand leaves no choice.
  */
 
 import type { AbilityCost, EngineDeps } from "./abilities.js";
-import { canTakeCostDamage } from "./cost-damage.js";
-import type { InstanceId, PlayerId } from "./ids.js";
-import { cardOf, getInstance, getPlayer, playerOrder } from "./query.js";
-import type { Frame } from "./resolve/frames.js";
+import { canTakeCostDamage, COST_NOT_PAID_VAR } from "./cost-damage.js";
+import { type Ctx, requestChoice, setFrame } from "./ctx.js";
+import { discardFromHand } from "./effects.js";
+import type { AbilityId } from "@mc/content";
+import { instanceId as asInstanceId, type InstanceId, type PlayerId } from "./ids.js";
+import { cardOf, getInstance, getPlayer, locateCard, playerOrder } from "./query.js";
+import { addFrameSlots, addFrameVars, type Frame } from "./resolve/frames.js";
 import { cannotChooseToDiscard } from "./rules.js";
 import type { EffectSpec } from "./spec.js";
 import type { GameState, PlayerState } from "./state.js";
+import { displayNameOf } from "./visibility.js";
+import { EngineInvariantError } from "./errors.js";
 
 export type EachPlayerCost = NonNullable<AbilityCost["eachPlayer"]>;
 
@@ -104,9 +112,11 @@ export function eachPlayerCostDamageEffects(
 }
 
 /**
- * The cost-choice slot naming the cards each player discards for an each-player hand discard (`discardFromHand`): all
- * paying players' picks in one list. A forced hand (no more candidates than the count) may be left out only while the
- * slot is omitted altogether; once any picks are named, every paying player's are listed, forced ones included.
+ * The cost-choice slot naming cards discarded up front for an each-player hand discard (`discardFromHand`): the
+ * command's player's own picks, and the cards of any hand that leaves no choice (no more candidates than the count).
+ * Another player's real choice is theirs alone (#1218 review): naming any of their cards is refused, and every paying
+ * player whose picks are not named is asked as the cost is paid (`payEachPlayerDiscard`). A forced hand may be left out.
+ * Also the slot the discarded cards are bound to on the frame paid for.
  */
 export const EACH_PLAYER_DISCARD_SLOT = "cost.eachPlayer.discard";
 
@@ -118,7 +128,7 @@ export const EACH_PLAYER_DISCARD_SLOT = "cost.eachPlayer.discard";
 export function eachPlayerDiscardCandidates(
   state: GameState,
   deps: EngineDeps,
-  sourceId: InstanceId,
+  sourceId: InstanceId | null,
   owner: PlayerId,
   excluded: ReadonlySet<InstanceId>,
 ): readonly InstanceId[] {
@@ -128,10 +138,31 @@ export function eachPlayerDiscardCandidates(
 }
 
 /**
+ * `planEachPlayerDiscard`'s answer when some player with a real choice has no picks named: each player is asked for
+ * their own as the cost is paid (`payEachPlayerDiscard`), except where `named` holds that player's cards already (the
+ * command's player's own picks, a forced hand's cards).
+ */
+export interface EachPlayerDiscardAsked {
+  readonly asked: true;
+  readonly named: readonly InstanceId[];
+}
+
+/** The plan binding carrying `EachPlayerDiscardAsked.named` to `payCost`, which hands it to `payEachPlayerDiscard`. */
+export const EACH_PLAYER_DISCARD_NAMED_SLOT = "cost.eachPlayer.discard.named";
+
+/**
+ * The plan var marking an each-player hand discard whose players are asked as it is paid (`EachPlayerDiscardAsked`):
+ * `payCost` pushes the `payEachPlayerDiscard` step instead of discarding named picks.
+ */
+export const EACH_PLAYER_DISCARD_ASK_VAR = "cost.eachPlayer.discard.ask";
+
+/**
  * The cards an each-player hand discard of `count` cards per player discards, in player order (each player's picks in
- * the order named), or why it cannot be paid. `picks` is `costChoices[EACH_PLAYER_DISCARD_SLOT]`: exactly `count`
- * candidates (`eachPlayerDiscardCandidates`) from each player's hand. Omitted, it is forced only when no player holds
- * more candidates than that, and then every candidate is discarded.
+ * the order named), or why it cannot be paid. `picks` is `costChoices[EACH_PLAYER_DISCARD_SLOT]`: for each player
+ * either none or exactly `count` candidates (`eachPlayerDiscardCandidates`) from their hand, and none from the hand of
+ * a player other than `initiator` (the command's player) who has a real choice (more candidates than `count`). A hand
+ * with no more candidates than that and none named is discarded whole. When every hand is covered so, the cards are the
+ * answer; otherwise the players left are asked as it is paid (`EachPlayerDiscardAsked`).
  */
 export function planEachPlayerDiscard(
   state: GameState,
@@ -140,8 +171,12 @@ export function planEachPlayerDiscard(
   count: number,
   picks: readonly InstanceId[] | undefined,
   excluded: ReadonlySet<InstanceId>,
+  initiator: PlayerId,
   heroesOnly?: boolean,
-): readonly InstanceId[] | { readonly code: "card_not_in_zone" | "invalid_choice"; readonly message: string } {
+):
+  | readonly InstanceId[]
+  | EachPlayerDiscardAsked
+  | { readonly code: "card_not_in_zone" | "invalid_choice"; readonly message: string } {
   const players = eachPlayerCostPayers(state, heroesOnly);
   const candidates = players.map((player) => ({
     player,
@@ -152,27 +187,34 @@ export function planEachPlayerDiscard(
     const name = cardOf(state, short.player.identity.instanceId)?.name ?? short.player.playerId;
     return { code: "card_not_in_zone", message: `${name} cannot discard ${count} card(s) from hand, and each must` };
   }
-  if (picks === undefined) {
-    if (candidates.some(({ cards }) => cards.length > count)) {
-      return { code: "invalid_choice", message: `each player chooses ${count} card(s) from their hand to discard` };
-    }
-    return candidates.flatMap(({ cards }) => cards);
-  }
-  if (new Set(picks).size !== picks.length) return { code: "invalid_choice", message: "duplicate discard choice" };
-  const stray = picks.find((id) => !candidates.some(({ cards }) => cards.includes(id)));
+  const named = picks ?? [];
+  if (new Set(named).size !== named.length) return { code: "invalid_choice", message: "duplicate discard choice" };
+  const stray = named.find((id) => !candidates.some(({ cards }) => cards.includes(id)));
   if (stray !== undefined) {
     return { code: "card_not_in_zone", message: `${stray} cannot be discarded from a hand for this cost` };
   }
   const ordered: InstanceId[] = [];
+  let asked = false;
   for (const { player, cards } of candidates) {
-    const own = picks.filter((id) => cards.includes(id));
+    const own = named.filter((id) => cards.includes(id));
+    const choosing = cards.length > count;
+    if (own.length === 0) {
+      if (choosing) asked = true;
+      else ordered.push(...cards);
+      continue;
+    }
+    const name = cardOf(state, player.identity.instanceId)?.name ?? player.playerId;
+    // Each player chooses their own cards (the card's text says each discards; RRG 1.8 "Cost", p. 13): the command's
+    // player cannot choose them for another player who has a choice to make (#1218 review).
+    if (choosing && player.playerId !== initiator) {
+      return { code: "invalid_choice", message: `${name} chooses their own card(s) to discard for this cost` };
+    }
     if (own.length !== count) {
-      const name = cardOf(state, player.identity.instanceId)?.name ?? player.playerId;
       return { code: "invalid_choice", message: `${name} must discard exactly ${count} card(s), not ${own.length}` };
     }
     ordered.push(...own);
   }
-  return ordered;
+  return asked ? { asked: true, named: ordered } : ordered;
 }
 
 /**
@@ -195,4 +237,126 @@ export function defaultEachPlayerDiscards(
     picks.push(...cards.slice(0, count));
   }
   return picks;
+}
+
+/** The ability an each-player hand discard is paid for, named by the players' `chooseCostCards` prompts. */
+export function eachPlayerDiscardAbilityId(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  paidFor: Frame<"ability"> | Frame<"playCard"> | null,
+): AbilityId | null {
+  if (paidFor?.kind === "ability") return paidFor.abilityId;
+  if (paidFor?.kind === "playCard" && paidFor.triggeredAbilityId !== null) return paidFor.triggeredAbilityId;
+  const card = cardOf(state, sourceId);
+  const refs = card && "abilities" in card ? (card.abilities ?? []) : [];
+  return refs.find((ref) => deps.abilities[ref.id]?.cost?.eachPlayer?.discardFromHand)?.id ?? refs[0]?.id ?? null;
+}
+
+/**
+ * The step `payCost` pushes above `paidFor` for an each-player hand discard whose players are asked
+ * (`EACH_PLAYER_DISCARD_ASK_VAR`): each of `players` (the payers when the cost was paid, in player order) picks their
+ * own `count` cards, then all of them are discarded together.
+ */
+export function eachPlayerDiscardEffects(
+  count: number,
+  players: readonly PlayerId[],
+  named: readonly InstanceId[],
+  abilityId: AbilityId,
+  paidFor: Frame<"ability"> | Frame<"playCard"> | null,
+): EffectSpec[] {
+  return [{ kind: "payEachPlayerDiscard", count, players, named, abilityId, paidFor: paidFor?.frameId ?? null }];
+}
+
+/** The frame var holding the index of the player `payEachPlayerDiscard` is asking. */
+const ASKING_VAR = "_eachPlayerDiscard.index";
+
+/**
+ * The `payEachPlayerDiscard` step (#1218 review): asks each paying player with more candidates
+ * (`eachPlayerDiscardCandidates`) than the count for exactly that many of their own, one player at a time in player
+ * order, as a `chooseCostCards` choice (slot `EACH_PLAYER_DISCARD_SLOT`, mode `discardFromHand`) that player makes; a
+ * player with exactly that many discards them all without a question, and one whose cards the command named
+ * (`named`: the command's player's own) is not asked either. The picks are kept on this frame until every
+ * player has made theirs, and nothing is discarded meanwhile: the cost is paid at once (RRG 1.8 "Cost", p. 13), so the
+ * cards are then discarded together, in player order, as a cost (one response window for all of them, RRG 1.8
+ * "Discard", p. 16), and bound to `EACH_PLAYER_DISCARD_SLOT` on the frame paid for. A player left with too few cards
+ * by the time they are asked (only something paid beside this cost could take them) means the cost is not paid:
+ * nobody discards, and that frame's effects do not resolve (RRG 1.8 "Cost", p. 14).
+ */
+export function executePayEachPlayerDiscard(
+  ctx: Ctx,
+  frame: Frame<"effects">,
+  effect: Extract<EffectSpec, { kind: "payEachPlayerDiscard" }>,
+): void {
+  const sourceId = frame.selfInstanceId;
+  const picked: InstanceId[] = [...(frame.bindings[EACH_PLAYER_DISCARD_SLOT] ?? [])];
+  const candidatesOf = (playerId: PlayerId): readonly InstanceId[] =>
+    eachPlayerDiscardCandidates(ctx.state, ctx.deps, sourceId, playerId, new Set());
+  const { [ASKING_VAR]: asking, ...vars } = frame.vars;
+  const { [EACH_PLAYER_DISCARD_SLOT]: _picks, ...bindings } = frame.bindings;
+  let index = asking ?? 0;
+  if (frame.answer !== null) {
+    const answering = effect.players[index];
+    const cards = answering === undefined ? [] : candidatesOf(answering);
+    // `resolveChoice` has checked the count and that each is an option; a card gone from the hand since is not taken.
+    picked.push(...frame.answer.map((id) => asInstanceId(id)).filter((id) => cards.includes(id)));
+    index += 1;
+  }
+  const finish = (paid: boolean): void => {
+    setFrame(ctx, { ...frame, answer: null, vars, bindings, cursor: frame.cursor + 1 });
+    if (!paid) {
+      addFrameVars(ctx, effect.paidFor, { [COST_NOT_PAID_VAR]: 1 });
+      return;
+    }
+    for (const id of picked) {
+      const zone = locateCard(ctx.state, id);
+      if (zone?.kind === "hand") discardFromHand(ctx, zone.playerId, id, { sourceInstanceId: sourceId, how: "cost" });
+    }
+    addFrameSlots(ctx, effect.paidFor, { [EACH_PLAYER_DISCARD_SLOT]: picked });
+  };
+  for (; index < effect.players.length; index++) {
+    const playerId = effect.players[index]!;
+    if (getPlayer(ctx.state, playerId)?.eliminated !== false) continue;
+    const cards = candidatesOf(playerId);
+    if (cards.length < effect.count) return finish(false);
+    const own = effect.named.filter((id) => cards.includes(id));
+    // Named by the command and still in the hand: taken as named; some gone since, the cost cannot be paid.
+    if (own.length > 0) {
+      if (own.length !== effect.count) return finish(false);
+      picked.push(...own);
+      continue;
+    }
+    if (cards.length === effect.count) {
+      picked.push(...cards);
+      continue;
+    }
+    // `payCost` pushes this step for an ability's cost only, which always has a card to name.
+    if (sourceId === null) throw new EngineInvariantError("each-player discard cost asked with no source card");
+    setFrame(ctx, {
+      ...frame,
+      answer: null,
+      vars: { ...vars, [ASKING_VAR]: index },
+      bindings: { ...bindings, [EACH_PLAYER_DISCARD_SLOT]: picked },
+    });
+    requestChoice(ctx, {
+      playerId,
+      prompt: {
+        kind: "chooseCostCards",
+        instanceId: sourceId,
+        abilityId: effect.abilityId,
+        slot: EACH_PLAYER_DISCARD_SLOT,
+        mode: "discardFromHand",
+      },
+      options: cards.map((id) => ({
+        optionId: id,
+        label: displayNameOf(ctx.state, id),
+        ref: { kind: "card", instanceId: id } as const,
+      })),
+      minSelections: effect.count,
+      maxSelections: effect.count,
+      frameId: frame.frameId,
+    });
+    return;
+  }
+  finish(true);
 }

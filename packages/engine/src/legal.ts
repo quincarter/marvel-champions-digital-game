@@ -62,7 +62,7 @@ import {
   playCostReductionFault,
   playRequirement,
 } from "./actions.js";
-import { EACH_PLAYER_DISCARD_SLOT } from "./each-player-cost.js";
+import { defaultEachPlayerDiscards } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
 import type { PendingChoice } from "./choices.js";
 import {
@@ -1160,7 +1160,11 @@ function resolveChoiceSets(
   );
 }
 
-/** The cards `defaultInPlayPicks` names for a cost's each-player hand discard (`eachPlayer.discardFromHand`, #1218). */
+/**
+ * The cards a cost's each-player hand discard (`eachPlayer.discardFromHand`, #1218) is judged with, held back from the
+ * payment so it is priced with enough cards left: each paying hand's first ones. Not named in the example command,
+ * since each player picks their own as the cost is paid (`payEachPlayerDiscard`; #1218 review).
+ */
 function eachPlayerDiscardDefaults(
   state: GameState,
   deps: EngineDeps,
@@ -1168,10 +1172,10 @@ function eachPlayerDiscardDefaults(
   source: InstanceId,
   cost: AbilityCost | undefined,
 ): readonly InstanceId[] {
-  if (!cost?.eachPlayer?.discardFromHand) return [];
-  const discard = discardPicks(state, deps, playerId, source, cost);
-  const defaults = defaultInPlayPicks(state, deps, source, playerId, cost, { choices: { discard } });
-  return defaults[EACH_PLAYER_DISCARD_SLOT] ?? [];
+  const count = cost?.eachPlayer?.discardFromHand;
+  if (!count) return [];
+  const discard = new Set(discardPicks(state, deps, playerId, source, cost));
+  return defaultEachPlayerDiscards(state, deps, source, count, discard, cost.eachPlayer?.heroesOnly) ?? [];
 }
 
 /** The `costChoices` to try, one per candidate for a "pay the printed cost of …" pick. */

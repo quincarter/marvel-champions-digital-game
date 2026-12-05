@@ -1,7 +1,8 @@
 /**
  * `AbilityCost.eachPlayer.discardFromHand` (#1218): "Hero Action: Each hero discards 2 cards from hand → discard this
- * card." (Atlantis, community pack `ff-namor-dh`), with synthetic cards. Each player picks their own cards, named up
- * front in `costChoices["cost.eachPlayer.discard"]`.
+ * card." (Atlantis, community pack `ff-namor-dh`), with synthetic cards. Each player picks their own cards: named up
+ * front in `costChoices["cost.eachPlayer.discard"]`, or, without them, each asked by the engine as the cost is paid (a
+ * `chooseCostCards` choice that player makes; #1218 review), on a player's turn and in a trigger window alike.
  *
  * Sources: RRG 1.8 "Cost" (p. 13): several costs are paid simultaneously; (p. 14): "A player cannot pay the original
  * cost or any of the additional costs individually; if they cannot pay for all of the costs at once, then they do not
@@ -9,10 +10,11 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { AbilityCost, EngineDeps } from "./abilities.js";
+import type { AbilityCost, AbilityDefinition, EngineDeps } from "./abilities.js";
 import type { Command, CostChoices } from "./commands.js";
 import { EACH_PLAYER_DISCARD_SLOT } from "./each-player-cost.js";
-import { applyCommand, replay, startSession } from "./engine.js";
+import { applyCommand, replay, sessionApply, startSession, type GameSession } from "./engine.js";
+import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { legalActions } from "./legal.js";
 import { mustInstance, mustPlayer } from "./query.js";
@@ -20,7 +22,9 @@ import { cardsInPlay } from "./select.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
-import { stubSupport } from "./testing/fixtures.js";
+import { stubEvent, stubSupport } from "./testing/fixtures.js";
+import { giveCard } from "./testing/scenario.js";
+import type { EffectSpec, TargetRef } from "./spec.js";
 import { gameAtFirstTurn, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
 
 /** "Hero Action: Each hero discards 2 cards from hand → discard this card." */
@@ -59,8 +63,113 @@ const HERO_DAMAGE_ACTION = stubAbility("heroDamage.action", {
 });
 const HERO_DAMAGE = stubSupport({ id: "heroDamage", cost: 0, abilities: [HERO_DAMAGE_ACTION.ref] });
 
-const deps: EngineDeps = depsOf(ATLANTIS_ACTION, BOTH_ACTION, HEROES_ACTION, HERO_EXHAUST_ACTION, HERO_DAMAGE_ACTION);
-const CARDS = [ATLANTIS, BOTH, HEROES, HERO_EXHAUST, HERO_DAMAGE];
+/**
+ * "Action: [nothing]." beside "Forced Response: After you use this card's action, each player discards 1 card from
+ * hand → place 1 charge counter here." The P2 regression of the #1218 review: a forced response's each-player discard,
+ * paid in a trigger window with no picks named.
+ */
+const PING_ACTION = stubAbility("ping.action", {
+  trigger: { kind: "action" },
+  effects: [
+    { kind: "addCounters", target: { kind: "self" }, counterType: "ping", amount: { kind: "const", value: 1 } },
+  ],
+});
+const PING_FORCED = stubAbility("ping.forced", {
+  trigger: {
+    kind: "response",
+    forced: true,
+    on: { on: "abilityResolved", eventIs: { abilityId: PING_ACTION.ref.id } },
+  },
+  cost: { eachPlayer: { discardFromHand: 1 } },
+  effects: [
+    { kind: "addCounters", target: { kind: "self" }, counterType: "charge", amount: { kind: "const", value: 1 } },
+  ],
+} satisfies AbilityDefinition);
+const PING = stubSupport({ id: "ping", cost: 0, abilities: [PING_ACTION.ref, PING_FORCED.ref] });
+
+const charge = (target: TargetRef): EffectSpec => ({
+  kind: "addCounters",
+  target,
+  counterType: "charge",
+  amount: { kind: "const", value: 1 },
+});
+/** "Response: After you use this card's action, each player discards 1 card from hand → place 1 charge counter here." */
+const PONG_ACTION = stubAbility("pong.action", {
+  trigger: { kind: "action" },
+  effects: [
+    { kind: "addCounters", target: { kind: "self" }, counterType: "pong", amount: { kind: "const", value: 1 } },
+  ],
+});
+const PONG_OPTIONAL = stubAbility("pong.optional", {
+  trigger: {
+    kind: "response",
+    forced: false,
+    on: { on: "abilityResolved", eventIs: { abilityId: PONG_ACTION.ref.id } },
+  },
+  cost: { eachPlayer: { discardFromHand: 1 } },
+  effects: [charge({ kind: "self" })],
+} satisfies AbilityDefinition);
+const PONG = stubSupport({ id: "pong", cost: 0, abilities: [PONG_ACTION.ref, PONG_OPTIONAL.ref] });
+/** An event in hand: "Response: After [Beep]'s action resolves, each player discards 1 card from hand → place 1 charge
+ * counter on [Beep]." */
+const BEEP_ACTION = stubAbility("beep.action", {
+  trigger: { kind: "action" },
+  effects: [
+    { kind: "addCounters", target: { kind: "self" }, counterType: "beep", amount: { kind: "const", value: 1 } },
+  ],
+});
+const BEEP = stubSupport({ id: "beep", cost: 0, abilities: [BEEP_ACTION.ref] });
+const ZAP_RESPONSE = stubAbility("zap.response", {
+  trigger: {
+    kind: "response",
+    forced: false,
+    on: { on: "abilityResolved", eventIs: { abilityId: BEEP_ACTION.ref.id } },
+  },
+  cost: { eachPlayer: { discardFromHand: 1 } },
+  effects: [charge({ kind: "eventSource" })],
+} satisfies AbilityDefinition);
+const ZAP = stubEvent({ id: "zap", cost: 0, abilities: [ZAP_RESPONSE.ref] });
+/** An action event: "Hero Action: Each player discards 1 card from hand → draw 1 card." */
+const BLAST_ACTION = stubAbility("blast.action", {
+  trigger: { kind: "action" },
+  cost: { eachPlayer: { discardFromHand: 1 } },
+  effects: [{ kind: "draw", player: { kind: "controller" }, amount: { kind: "const", value: 1 } }],
+} satisfies AbilityDefinition);
+const BLAST = stubEvent({ id: "blast", cost: 0, abilities: [BLAST_ACTION.ref] });
+/**
+ * "Action: Take 1 damage and each player discards 1 card from hand → place 1 charge counter here", beside P2's "Forced
+ * Response: After damage is dealt, discard your hand": the damage is a cost step above the each-player discard, so P2's
+ * hand is gone by the time the discard is paid.
+ */
+const SPEND_ACTION = stubAbility("spend.action", {
+  trigger: { kind: "action" },
+  cost: { damageSelf: 1, eachPlayer: { discardFromHand: 1 } },
+  effects: [charge({ kind: "self" })],
+} satisfies AbilityDefinition);
+const SPEND = stubSupport({ id: "spend", cost: 0, abilities: [SPEND_ACTION.ref] });
+const SHRED_FORCED = stubAbility("shred.forced", {
+  trigger: { kind: "response", forced: true, on: { on: "dealDamage" } },
+  effects: [{ kind: "discardFromHand", player: { kind: "controller" }, amount: { kind: "const", value: 99 } }],
+} satisfies AbilityDefinition);
+const SHRED = stubSupport({ id: "shred", cost: 0, abilities: [SHRED_FORCED.ref] });
+
+const deps: EngineDeps = depsOf(
+  ATLANTIS_ACTION,
+  BOTH_ACTION,
+  HEROES_ACTION,
+  HERO_EXHAUST_ACTION,
+  HERO_DAMAGE_ACTION,
+  PING_ACTION,
+  PING_FORCED,
+  PONG_ACTION,
+  PONG_OPTIONAL,
+  BEEP_ACTION,
+  ZAP_RESPONSE,
+  BLAST_ACTION,
+  SPEND_ACTION,
+  SHRED_FORCED,
+);
+const CARDS = [ATLANTIS, BOTH, HEROES, HERO_EXHAUST, HERO_DAMAGE, PING, PONG, BEEP, ZAP, BLAST, SPEND, SHRED];
 
 function table(players: 1 | 2, card = ATLANTIS) {
   const start = gameAtFirstTurn({ players, cards: CARDS, deps, deck: CARDS.map((c) => c.id) });
@@ -103,11 +212,13 @@ describe("`AbilityCost.eachPlayer.discardFromHand`: each player discards from th
     expect(handOf(t.state, P1).length).toBeGreaterThan(2);
     expect(handOf(t.state, P2).length).toBeGreaterThan(2);
     expect(offered(t.state, t.card)).toBeDefined();
-    // Not the first cards of each hand (the engine's default), to show the players' own picks are what is discarded.
+    // Not the first cards of each hand (the engine's default), to show the players' own picks are what is discarded:
+    // P1's named up front with the command, P2's answered by P2 (`answerEach` picks a hand's last cards).
     const mine = handOf(t.state, P1).slice(-2);
     const theirs = handOf(t.state, P2).slice(-2);
-    const command = use(t.card, ATLANTIS_ACTION.ref.id, { [EACH_PLAYER_DISCARD_SLOT]: [...theirs, ...mine] });
-    const { session, events } = driveSession(startSession(t.state), deps, [command]);
+    const command = use(t.card, ATLANTIS_ACTION.ref.id, { [EACH_PLAYER_DISCARD_SLOT]: mine });
+    const { session, events, asked } = answerEach(startSession(t.state), command);
+    expect(asked).toEqual([P2]);
     const replayed = replay(session.log, deps);
     expect(replayed.ok && replayed.state).toEqual(session.state);
     const state = session.state;
@@ -129,14 +240,13 @@ describe("`AbilityCost.eachPlayer.discardFromHand`: each player discards from th
     expect(discarded.every(([, i]) => i < resolvedAt)).toBe(true);
   });
 
-  it("with no picks named, legalActions' example names 2 cards from each hand and is accepted", () => {
+  it("legalActions' example names no player's picks, and is accepted: the engine asks each player", () => {
     const t = table(2);
     const legal = offered(t.state, t.card);
     if (!legal || !("example" in legal) || !legal.example) throw new Error("no example command");
-    const picks = (legal.example as { costChoices?: CostChoices }).costChoices?.[EACH_PLAYER_DISCARD_SLOT] ?? [];
-    expect(picks.filter((id) => handOf(t.state, P1).includes(id))).toHaveLength(2);
-    expect(picks.filter((id) => handOf(t.state, P2).includes(id))).toHaveLength(2);
-    expect(applyCommand(t.state, legal.example, deps).ok).toBe(true);
+    expect((legal.example as { costChoices?: CostChoices }).costChoices?.[EACH_PLAYER_DISCARD_SLOT]).toBeUndefined();
+    const result = applyCommand(t.state, legal.example, deps);
+    expect(result.ok && result.state.pendingChoice?.playerId).toBe(P1);
   });
 
   it("a player with fewer than 2 cards in hand: not offered, refused naming them, and nobody discards", () => {
@@ -167,8 +277,9 @@ describe("`AbilityCost.eachPlayer.discardFromHand`: each player discards from th
       );
       expect(refused.ok).toBe(false);
     }
-    // Several candidates and no picks: the choice is each player's, so it is not made for them.
-    expect(applyCommand(t.state, use(t.card, ATLANTIS_ACTION.ref.id), deps).ok).toBe(false);
+    // Several candidates and no picks: the choice is each player's, so the engine asks them rather than refusing.
+    const asked = applyCommand(t.state, use(t.card, ATLANTIS_ACTION.ref.id), deps);
+    expect(asked.ok && asked.state.pendingChoice?.prompt.kind).toBe("chooseCostCards");
   });
 
   it("with exactly 2 cards in every hand the picks are forced and may be omitted", () => {
@@ -194,8 +305,10 @@ describe("`AbilityCost.eachPlayer.discardFromHand`: each player discards from th
     const theirs = handOf(t.state, P2)[0]!;
     const twice = use(t.card, BOTH_ACTION.ref.id, { discard: [own!], [EACH_PLAYER_DISCARD_SLOT]: [own!, theirs] });
     expect(applyCommand(t.state, twice, deps).ok).toBe(false);
-    const apart = use(t.card, BOTH_ACTION.ref.id, { discard: [own!], [EACH_PLAYER_DISCARD_SLOT]: [other!, theirs] });
-    expect(applyCommand(t.state, apart, deps).ok).toBe(true);
+    const apart = use(t.card, BOTH_ACTION.ref.id, { discard: [own!], [EACH_PLAYER_DISCARD_SLOT]: [other!] });
+    const paid = answerEach(startSession(t.state), apart);
+    expect(paid.asked).toEqual([P2]);
+    expect(mustPlayer(paid.session.state, P1).discard).toEqual(expect.arrayContaining([own!, other!]));
     // A hand of exactly one card cannot pay both: not offered.
     expect(offered(trimHand(t.state, P1, 1), t.card)).toBeUndefined();
   });
@@ -221,9 +334,8 @@ describe('`eachPlayer.heroesOnly`: "each hero" means players in hero form (#1218
     const state = alterEgo(t.state, P2);
     const legal = offered(state, t.card);
     if (!legal || !("example" in legal) || !legal.example) throw new Error("no example command");
-    const example = (legal.example as { costChoices?: CostChoices }).costChoices?.[EACH_PLAYER_DISCARD_SLOT] ?? [];
-    expect(example.filter((id) => handOf(state, P2).includes(id))).toEqual([]);
-    const { session } = driveSession(startSession(state), deps, [legal.example]);
+    const { session, asked } = answerEach(startSession(state), legal.example);
+    expect(asked).toEqual([P1]);
     const replayed = replay(session.log, deps);
     expect(replayed.ok && replayed.state).toEqual(session.state);
     expect(handOf(session.state, P2)).toEqual(handOf(state, P2));
@@ -294,5 +406,238 @@ describe("`eachPlayer.heroesOnly` narrows the exhaust and the damage too (#1218 
     const after = payWith(state, t.card, HERO_DAMAGE_ACTION.ref.id).state;
     expect(identityOf(after, P2).statuses.tough).toBe(1);
     expect(identityOf(after, P1).damage).toBe(1);
+  });
+});
+
+/**
+ * Applies `command`, then answers every pending choice through the session, each by the player it names: an each-player
+ * discard question with that player's last cards (not the engine's first ones), anything else with `defaultPick`'s
+ * first option. Returns the session and the players asked an each-player discard question, in order.
+ */
+function answerEach(session: GameSession, command: Command) {
+  const asked: PlayerId[] = [];
+  const events: GameEvent[] = [];
+  const apply = (current: GameSession, next: Command): GameSession => {
+    const result = sessionApply(current, next, deps);
+    if (!result.ok) throw new Error(`${next.type} rejected: ${result.error.message}`);
+    events.push(...result.events);
+    return result.session;
+  };
+  let current = apply(session, command);
+  for (let guard = 0; current.state.pendingChoice; guard++) {
+    if (guard > 20) throw new Error("choices did not settle");
+    const choice = current.state.pendingChoice;
+    const own = choice.prompt.kind === "chooseCostCards" && choice.prompt.slot === EACH_PLAYER_DISCARD_SLOT;
+    if (own) {
+      asked.push(choice.playerId);
+      // Every option is a card in the asked player's own hand.
+      const hand = handOf(current.state, choice.playerId);
+      expect(choice.options.every((o) => hand.includes(o.optionId as InstanceId))).toBe(true);
+    }
+    // An optional interrupt or response (or a hand event) offered is used: every one offered is picked.
+    const selectedOptionIds = own
+      ? choice.options.slice(-choice.minSelections).map((o) => o.optionId)
+      : choice.prompt.kind === "chooseTriggers"
+        ? choice.options.map((o) => o.optionId)
+        : choice.options.slice(0, Math.max(choice.minSelections, 0)).map((o) => o.optionId);
+    current = apply(current, {
+      type: "resolveChoice",
+      playerId: choice.playerId,
+      choiceId: choice.choiceId,
+      selectedOptionIds,
+    });
+  }
+  return { session: current, asked, events };
+}
+
+describe("the engine asks each player for their own each-player discard (#1218 review)", () => {
+  it("an action with no picks named: each player chooses in player order, then all discard and the effect resolves", () => {
+    const t = table(2);
+    const before1 = handOf(t.state, P1);
+    const before2 = handOf(t.state, P2);
+    const first = applyCommand(t.state, use(t.card, ATLANTIS_ACTION.ref.id), deps);
+    if (!first.ok) throw new Error(first.error.message);
+    // P1 is asked first, for their own cards; nothing is discarded while the players choose.
+    const choice = first.state.pendingChoice;
+    expect(choice?.playerId).toBe(P1);
+    expect(choice?.prompt).toEqual({
+      kind: "chooseCostCards",
+      instanceId: t.card,
+      abilityId: ATLANTIS_ACTION.ref.id,
+      slot: EACH_PLAYER_DISCARD_SLOT,
+      mode: "discardFromHand",
+    });
+    expect(choice?.minSelections).toBe(2);
+    expect(choice?.maxSelections).toBe(2);
+    expect(handOf(first.state, P1)).toEqual(before1);
+    // Another player cannot answer it.
+    const wrong = applyCommand(
+      first.state,
+      { type: "resolveChoice", playerId: P2, choiceId: choice!.choiceId, selectedOptionIds: before1.slice(-2) },
+      deps,
+    );
+    expect(wrong.ok).toBe(false);
+
+    const { session, asked } = answerEach(startSession(t.state), use(t.card, ATLANTIS_ACTION.ref.id));
+    expect(asked).toEqual([P1, P2]);
+    const state = session.state;
+    for (const [player, hand] of [
+      [P1, before1],
+      [P2, before2],
+    ] as const) {
+      expect(handOf(state, player)).toEqual(hand.slice(0, -2));
+      for (const id of hand.slice(-2)) expect(mustPlayer(state, player).discard).toContain(id);
+    }
+    expect(cardsInPlay(state)).not.toContain(t.card);
+    const replayed = replay(session.log, deps);
+    expect(replayed.ok && replayed.state).toEqual(session.state);
+  });
+
+  it("a player with no real choice is not asked: their cards go with the others' picks", () => {
+    const t = table(2);
+    const state = trimHand(t.state, P2, 2);
+    const theirs = handOf(state, P2);
+    const { session, asked } = answerEach(startSession(state), use(t.card, ATLANTIS_ACTION.ref.id));
+    expect(asked).toEqual([P1]);
+    expect(handOf(session.state, P2)).toEqual([]);
+    for (const id of theirs) expect(mustPlayer(session.state, P2).discard).toContain(id);
+    expect(cardsInPlay(session.state)).not.toContain(t.card);
+  });
+
+  it("heroesOnly: an alter-ego player is skipped, the hero asked", () => {
+    const t = table(2, HEROES);
+    const state = alterEgo(t.state, P1);
+    const { session, asked } = answerEach(startSession(state), use(t.card, HEROES_ACTION.ref.id));
+    expect(asked).toEqual([P2]);
+    expect(handOf(session.state, P1)).toEqual(handOf(state, P1));
+    expect(handOf(session.state, P2)).toEqual(handOf(state, P2).slice(0, -2));
+  });
+
+  it("a forced response with the cost in a trigger window: each player chooses, then the effect resolves", () => {
+    const t = table(2, PING);
+    const before1 = handOf(t.state, P1);
+    const before2 = handOf(t.state, P2);
+    const { session, asked } = answerEach(startSession(t.state), use(t.card, PING_ACTION.ref.id));
+    expect(asked).toEqual([P1, P2]);
+    expect(handOf(session.state, P1)).toEqual(before1.slice(0, -1));
+    expect(handOf(session.state, P2)).toEqual(before2.slice(0, -1));
+    expect(mustInstance(session.state, t.card).counters.charge).toBe(1);
+    const replayed = replay(session.log, deps);
+    expect(replayed.ok && replayed.state).toEqual(session.state);
+  });
+
+  it("the command's player may name their own picks up front: only the others are asked, with the same result", () => {
+    const t = table(2);
+    const mine = handOf(t.state, P1).slice(-2);
+    const named = answerEach(
+      startSession(t.state),
+      use(t.card, ATLANTIS_ACTION.ref.id, { [EACH_PLAYER_DISCARD_SLOT]: mine }),
+    );
+    expect(named.asked).toEqual([P2]);
+    const all = answerEach(startSession(t.state), use(t.card, ATLANTIS_ACTION.ref.id));
+    expect(all.asked).toEqual([P1, P2]);
+    expect(handOf(named.session.state, P1)).toEqual(handOf(all.session.state, P1));
+    expect(handOf(named.session.state, P2)).toEqual(handOf(all.session.state, P2));
+  });
+
+  it("naming another player's cards up front is refused while that player has a choice, allowed for a forced hand", () => {
+    const t = table(2);
+    const mine = handOf(t.state, P1).slice(-2);
+    const theirs = handOf(t.state, P2).slice(-2);
+    for (const picks of [theirs, [...mine, ...theirs]]) {
+      const refused = applyCommand(
+        t.state,
+        use(t.card, ATLANTIS_ACTION.ref.id, { [EACH_PLAYER_DISCARD_SLOT]: picks }),
+        deps,
+      );
+      expect(refused.ok).toBe(false);
+      if (refused.ok) throw new Error("unreachable");
+      expect(refused.error.code).toBe("invalid_choice");
+    }
+    // P2 holds exactly 2: nothing to choose, so naming them changes nothing and is accepted without a question.
+    const forced = trimHand(t.state, P2, 2);
+    const both = [...mine, ...handOf(forced, P2)];
+    const accepted = applyCommand(
+      forced,
+      use(t.card, ATLANTIS_ACTION.ref.id, { [EACH_PLAYER_DISCARD_SLOT]: both }),
+      deps,
+    );
+    expect(accepted.ok && accepted.state.pendingChoice).toBeNull();
+    if (!accepted.ok) throw new Error("unreachable");
+    expect(handOf(accepted.state, P2)).toEqual([]);
+  });
+});
+
+describe("the asked each-player discard in other windows and plays (#1218 review)", () => {
+  it("an optional response with the cost: used, each player chooses, then the effect resolves", () => {
+    const t = table(2, PONG);
+    const before1 = handOf(t.state, P1);
+    const before2 = handOf(t.state, P2);
+    const { session, asked } = answerEach(startSession(t.state), use(t.card, PONG_ACTION.ref.id));
+    expect(asked).toEqual([P1, P2]);
+    expect(handOf(session.state, P1)).toEqual(before1.slice(0, -1));
+    expect(handOf(session.state, P2)).toEqual(before2.slice(0, -1));
+    expect(mustInstance(session.state, t.card).counters.charge).toBe(1);
+    const replayed = replay(session.log, deps);
+    expect(replayed.ok && replayed.state).toEqual(session.state);
+  });
+
+  it("a response event played from hand: the prompt names the event's triggered ability; each chooses; it resolves", () => {
+    const t = table(2, BEEP);
+    const given = giveCard(t.state, P1, ZAP.id);
+    const before1 = handOf(given.state, P1).filter((id) => id !== given.id);
+    const before2 = handOf(given.state, P2);
+    const { session, asked, events } = answerEach(startSession(given.state), use(t.card, BEEP_ACTION.ref.id));
+    expect(asked).toEqual([P1, P2]);
+    const prompts = events.flatMap((e) =>
+      e.type === "choiceRequested" && e.choice.prompt.kind === "chooseCostCards" ? [e.choice.prompt] : [],
+    );
+    expect(prompts.map((prompt) => prompt.kind === "chooseCostCards" && prompt.abilityId)).toEqual([
+      ZAP_RESPONSE.ref.id,
+      ZAP_RESPONSE.ref.id,
+    ]);
+    // The event itself is no candidate: it was played.
+    expect(handOf(session.state, P1)).toEqual(before1.slice(0, -1));
+    expect(handOf(session.state, P2)).toEqual(before2.slice(0, -1));
+    expect(mustInstance(session.state, t.card).counters.charge).toBe(1);
+    const replayed = replay(session.log, deps);
+    expect(replayed.ok && replayed.state).toEqual(session.state);
+  });
+
+  it("an action event played with the cost: each player chooses, then the event resolves", () => {
+    const t = table(2);
+    const given = giveCard(t.state, P1, BLAST.id);
+    const before2 = handOf(given.state, P2);
+    const play: Command = {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: given.id,
+      payment: [],
+      attachToInstanceId: null,
+    };
+    const { session, asked, events } = answerEach(startSession(given.state), play);
+    expect(asked).toEqual([P1, P2]);
+    expect(handOf(session.state, P2)).toEqual(before2.slice(0, -1));
+    expect(mustPlayer(session.state, P1).discard).toContain(given.id);
+    // Paid, so the draw resolved: P1 lost the event and 1 discard, and drew 1.
+    expect(handOf(session.state, P1).length).toBe(handOf(given.state, P1).length - 1);
+    expect(events.some((e) => e.type === "cardDrawn")).toBe(true);
+    const replayed = replay(session.log, deps);
+    expect(replayed.ok && replayed.state).toEqual(session.state);
+  });
+
+  it("not paid: a cost step above it empties a payer's hand, so nobody discards and the effect does not resolve", () => {
+    const t = table(2, SPEND);
+    const shred = playerCardIntoPlay(t.state, SHRED.id, P2);
+    const state = shred.state;
+    const before1 = handOf(state, P1);
+    const { session, asked } = answerEach(startSession(state), use(t.card, SPEND_ACTION.ref.id));
+    // P1 is asked and answers; P2's hand was discarded by the forced response to the cost damage, so P2 cannot pay.
+    expect(asked).toEqual([P1]);
+    expect(handOf(session.state, P2)).toEqual([]);
+    expect(handOf(session.state, P1)).toEqual(before1);
+    expect(mustInstance(session.state, t.card).counters.charge ?? 0).toBe(0);
+    const replayed = replay(session.log, deps);
+    expect(replayed.ok && replayed.state).toEqual(session.state);
   });
 });

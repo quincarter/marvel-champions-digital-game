@@ -3665,10 +3665,12 @@ export interface AbilityCost {
    * - **`discardFromHand`: each player discards that many cards of their own choosing from their own hand** ("Each
    *   hero discards 2 cards from hand →", Atlantis, community pack `ff-namor-dh`; #1218). Payable only while every
    *   player holds that many cards they may choose to discard, leaving out the ability's own card, the cards the
-   *   payment spends and the cards the cost's own `discardFromHand` picks. The picks are named up front in
-   *   `costChoices["cost.eachPlayer.discard"]` (`EACH_PLAYER_DISCARD_SLOT`), exactly that many from each player's hand;
-   *   with no more candidates than that in any hand they are forced and may be omitted. Discarded as a cost, in player
-   *   order, each heard as discarded by an ability (`cardDiscardedFromHand`, how `cost`).
+   *   payment spends and the cards the cost's own `discardFromHand` picks. A command may name the picks up front in
+   *   `costChoices["cost.eachPlayer.discard"]` (`EACH_PLAYER_DISCARD_SLOT`), exactly that many from each player's hand.
+   *   Omitted, the engine asks each player with more candidates than that for their own as the cost is paid, one at a
+   *   time in player order (a `chooseCostCards` choice that player makes, `payEachPlayerDiscard`; #1218 review), and a
+   *   hand with no more candidates than that is discarded whole. Discarded together as a cost, in player order, each
+   *   heard as discarded by an ability (`cardDiscardedFromHand`, how `cost`).
    * - **`heroesOnly`: "each hero"** rather than "each player" (Atlantis). Only players whose identity is in hero form
    *   pay, and only they are checked: an alter-ego player neither pays nor blocks the cost (RRG v1.8 "Form, Change
    *   Form", p. 20; "Identity", p. 22). It narrows every component of the cost.

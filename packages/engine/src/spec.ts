@@ -6345,6 +6345,22 @@ export type EffectSpec =
       readonly cost: AbilityCost;
     }
   /**
+   * **Engine-internal; no DSL builder.** Paying an "each hero discards 2 cards from hand →" cost
+   * (`AbilityCost.eachPlayer.discardFromHand`, `each-player-cost.ts`, #1218 review) named without picks while some
+   * player has a real choice, pushed by `payCost` above the frame `paidFor` it pays for: each of `players` with more
+   * candidates than `count` is asked for their own (a `chooseCostCards` choice that player makes), then every pick is
+   * discarded together as a cost and bound to `cost.eachPlayer.discard` on `paidFor`.
+   */
+  | {
+      readonly kind: "payEachPlayerDiscard";
+      readonly count: number;
+      readonly players: readonly PlayerId[];
+      /** Cards named up front (the command's player's own picks, a forced hand's): their players are not asked. */
+      readonly named: readonly InstanceId[];
+      readonly abilityId: AbilityId;
+      readonly paidFor: FrameId | null;
+    }
+  /**
    * **Engine-internal; no DSL builder.** Paying a "discard up to N cards from the top of your deck →" cost
    * (`AbilityCost.discardFromDeck` with `choose`, `deck-discard-choice-cost.ts`, docs/phase7-wave8.md §3.55), pushed
    * by `payCost` above the frame `paidFor` it pays for, after the payer's `chooseNumber` pick bound as `chosen`: that
