@@ -13,7 +13,7 @@
   "in the fan-made Fantastic Four campaign, from Namor to Doctor Doom.": "en la campaña de Fantastic Four hecha por fans, de Namor a Doctor Doom.",
   "The First Family is on the way": "La Primera Familia está en camino",
   "Coming to the Mod Store after v1.4.0": "Llega a la Tienda de mods después de v1.4.0",
-  "<b>Batch 3 is the First Family's turn,</b> along with a few friends and one very persistent monarch from Latveria. These are fan-made packs, built for this game's Mod Store from the community's own custom cards. They're scripted and tested against this release's SDK, and they go into the Mod Store once v1.4.0 is out. Until then, nothing here is playable yet.": "<b>Al lote 3 le toca la Primera Familia,</b> con algunos amigos y un monarca de Latveria muy insistente. Son packs hechos por fans, preparados para la Tienda de mods de este juego a partir de las cartas personalizadas de la propia comunidad. Están programados y probados con el SDK de esta versión, y entran en la Tienda de mods en cuanto salga v1.4.0. Hasta entonces, nada de esto se puede jugar todavía.",
+  "<b>Batch 3 is the First Family's turn,</b> along with a few friends and one very persistent monarch from Latveria. These are fan-made packs from the community's custom cards, curated by @bluefireF5ran, who got every designer's permission, translated it all into English and Spanish, and made it easy to bring into the game. They're scripted and tested against this release's SDK, and they go into the Mod Store once v1.4.0 is out. Until then, nothing here is playable yet.": "<b>Al lote 3 le toca la Primera Familia,</b> con algunos amigos y un monarca de Latveria muy insistente. Son packs hechos por fans a partir de las cartas personalizadas de la comunidad, seleccionados por @bluefireF5ran, que consiguió el permiso de cada diseñador, lo tradujo todo al inglés y al español, y lo dejó fácil de traer al juego. Están programados y probados con el SDK de esta versión, y entran en la Tienda de mods en cuanto salga v1.4.0. Hasta entonces, nada de esto se puede jugar todavía.",
   "Batch 3, the First Family: what's coming to the Mod Store": "El lote 3, la Primera Familia: lo que llega a la Tienda de mods",
   "Ten heroes": "Diez héroes",
   "<b>The Fantastic Four:</b> Mister Fantastic, Invisible Woman, Human Torch and The Thing.": "<b>Los Fantastic Four:</b> Mister Fantastic, Invisible Woman, Human Torch y The Thing.",
@@ -103,5 +103,7 @@
   "The fan-made Fantastic Four expansion box, with Mister Fantastic, The Thing, Invisible Woman and Human Torch on the front and Doctor Doom on the side": "La caja de la expansión Fantastic Four hecha por fans, con Mister Fantastic, The Thing, Invisible Woman y Human Torch en el frente y Doctor Doom en el lateral",
   "Unus attacks Magneto, with the Declare a defender panel offering No defense, You defend and Colossus defends": "Unus ataca a Magneto, con el panel Declare a defender que ofrece No defense, You defend y Colossus defends",
   "Code shipped since v1.3.0": "Código publicado desde v1.3.0",
-  "Clearer costs, cleaner rules": "Costes más claros, reglas más limpias"
+  "Clearer costs, cleaner rules": "Costes más claros, reglas más limpias",
+  "Curated <b>all of batch 3</b>: got every designer's permission, translated every card into English and Spanish, and made it all easy to pull into the game.": "Seleccionó <b>todo el lote 3</b>: consiguió el permiso de cada diseñador, tradujo cada carta al inglés y al español, y lo dejó todo fácil de traer al juego.",
+  "@bluefireF5ran": "@bluefireF5ran"
 }
