@@ -341,6 +341,39 @@ describe("pack card art", () => {
     expect(packPictureFor("hero", "x.demo.01a")?.url).toBe("blob:test/art/hero.webp");
   });
 
+  it("keeps re-reading a failed role picture after the first retries, across a pack refresh mid-read (#1215)", async () => {
+    let fail = true;
+    let release: (() => void) | undefined;
+    const flaky: PackArtStore = {
+      objectUrl: (_id, path) =>
+        path !== "art/hero.webp"
+          ? Promise.resolve(`blob:test/${path}`)
+          : new Promise<string>((resolve, reject) => {
+              const settle = (): void => (fail ? reject(new Error("read failed")) : resolve(`blob:test/${path}`));
+              if (release === undefined) release = settle;
+              else settle();
+            }),
+      revoke: () => undefined,
+    };
+    const heroPack = (): PackManifest =>
+      manifest({
+        pictures: { hero: { "x.demo.01a": "art/hero.webp" } },
+        files: [...manifest().files, { path: "art/hero.webp", bytes: 1, sha256: "" }],
+      } as Partial<PackManifest>);
+    setPackArt([heroPack()], flaky);
+    // The pack list is refreshed while the first read is out; that read then fails.
+    setPackArt([heroPack()], flaky);
+    release!();
+    await flush();
+    expect(packHasPicture("hero", "x.demo.01a")).toBe(false);
+    // Past the 2 s, 10 s and 60 s retries, still failing; then the store recovers and the next minute's read shows it.
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect(packHasPicture("hero", "x.demo.01a")).toBe(false);
+    fail = false;
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(packPictureFor("hero", "x.demo.01a")?.url).toBe("blob:test/art/hero.webp");
+  });
+
   it("reads a card scan or a pack file again on the next ask after a failed read (#1215)", async () => {
     let fail = true;
     const flaky: PackArtStore = {
