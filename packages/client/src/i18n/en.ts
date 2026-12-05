@@ -3679,6 +3679,7 @@ export const en = {
   "inspect.esc": "Esc",
   "inspect.close": "Close",
   "inspect.rightNow": "right now",
+  "inspect.attackBarredBy": "{card} prevents this attack: it bars every enemy this event could target.",
   "inspect.legalTargets": "Legal targets: {targets}.",
   "inspect.howItWorks": "how this works",
   "inspect.timing": "timing",
