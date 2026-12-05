@@ -140,7 +140,30 @@ const ALLY_OR_DRAW = stubAlly({
   hp: 3,
   abilities: [ALLY_OR_DRAW_ACTION.ref],
 });
-const deps = depsOf(TORCH_ACTION, HERO_WATCH, MIXED_ACTION, CHOICE_ACTION, EITHER_ACTION, ALLY_OR_DRAW_ACTION);
+/** A draw, then an attack another ally makes ("…, then Buddy deals 1 damage to the villain"): Buddy's attack. */
+const SEND_ACTION = stubAbility(
+  "send.action",
+  def({
+    trigger: { kind: "action" },
+    label: ["attack"],
+    cost: { exhaustSelf: true },
+    effects: [
+      { kind: "draw", player: { kind: "controller" }, amount: { kind: "const", value: 1 } },
+      { ...attackBy(), attacker: { kind: "named", name: "buddy" } },
+    ],
+  }),
+);
+const SEND = stubAlly({ id: "send", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [SEND_ACTION.ref] });
+const BUDDY = stubAlly({ id: "buddy", cost: 0, atk: 1, thw: 1, hp: 3 });
+const deps = depsOf(
+  TORCH_ACTION,
+  HERO_WATCH,
+  MIXED_ACTION,
+  CHOICE_ACTION,
+  EITHER_ACTION,
+  ALLY_OR_DRAW_ACTION,
+  SEND_ACTION,
+);
 
 /** The `attackerInstanceId` of every `attack` trigger event, in order, after `card`'s `ability` is used, the choice answered `label`. */
 function attackersAfter(
@@ -261,5 +284,32 @@ describe("an ally's own (attack) ability", () => {
     const { attackers, hero } = attackersAfter(ALLY_OR_DRAW, ALLY_OR_DRAW_ACTION, "Ally");
     expect(attackers.length).toBeGreaterThan(0);
     expect(attackers).not.toContain(hero);
+  });
+
+  it("an attack another character makes, after an instruction ahead of it, begins in that character's name", () => {
+    let state = gameAtFirstTurn({
+      cards: [SEND, BUDDY, WATCHER],
+      deps,
+      deck: [SEND.id, BUDDY.id, WATCHER.id, SEND.id, SEND.id],
+    });
+    state = {
+      ...state,
+      players: state.players.map((p) => ({
+        ...p,
+        identity: { ...p.identity, form: "hero" as const, heroFormIndex: 0 },
+      })),
+    };
+    const send = playerCardIntoPlay(state, SEND.id);
+    const buddy = playerCardIntoPlay(send.state, BUDDY.id);
+    const hero = mustPlayer(buddy.state, P1).identity.instanceId;
+    const driven = driveSession(startSession(buddy.state), deps, [
+      { type: "useAbility", playerId: P1, cardInstanceId: send.id, abilityId: SEND_ACTION.ref.id, payment: [] },
+    ]);
+    const attacks = driven.events.flatMap((event) =>
+      event.type === "triggerEvent" && event.event.kind === "attack" ? [event.event.attackerInstanceId] : [],
+    );
+    expect(attacks.length).toBeGreaterThan(0);
+    expect(attacks.every((by) => by === buddy.id)).toBe(true);
+    expect(attacks).not.toContain(hero);
   });
 });

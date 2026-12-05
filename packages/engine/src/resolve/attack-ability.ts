@@ -1066,10 +1066,10 @@ export function beginLabelAttack(
   const playerId = frame.controllerId;
   const heroIdentity = ctx.state.players.find((player) => player.playerId === playerId)?.identity.instanceId;
   if (heroIdentity === undefined) return false;
-  // An ally's own "(attack)" ability whose attack is the ally's (`attack.attacker` its own card: "Hero Action (attack):
-  // Exhaust Human Torch → deal 1 damage to the villain", #1211): the attack it begins is the ally's, not the hero's, so
-  // nothing that listens for the hero's attacks hears it. Engine reading, as the rest of this begin step is.
-  const own = ownAttacker(ctx.state, frame, context);
+  // An "(attack)" ability whose attack is another character's (`attack.attacker`: "Hero Action (attack): Exhaust Human
+  // Torch → deal 1 damage to the villain", #1211): the attack it begins is that character's, not the hero's, so nothing
+  // that listens for the hero's attacks hears it. Engine reading, as the rest of this begin step is.
+  const own = ownAttacker(ctx.state, frame, context, heroIdentity);
   if (own === "undecided") return false;
   const identity = own ?? heroIdentity;
   const ahead: AttackAhead = { makers: [], preceded: false, firstPreceded: false, done: false };
@@ -1107,46 +1107,46 @@ export function beginLabelAttack(
 
 /**
  * Whose name an "(attack)" ability's attack begins in, read from the first `attack` instruction its resolution will
- * reach from the cursor (in order, along the branches already decided, as `attackAhead` reads them): the ability's own
- * card when that attack names it as the attacker (an ally's own attack ability), null when it is the hero's or another
- * character's, and `"undecided"` when a choice not made yet decides between the card's own attack and another's. An
- * undecided attack does not begin with the ability: each `attack` instruction then begins its own, in its attacker's
- * name, once the choice is made.
+ * reach from the cursor (in order, along the branches already decided, as `attackAhead` reads them): the character that
+ * instruction names as its attacker (an ally's own attack ability, or another character an instruction names), null
+ * when it names none (the hero's attack) or no attack is reached, and `"undecided"` when a choice not made yet decides
+ * between attacks made in different names. An undecided attack does not begin with the ability: each `attack`
+ * instruction then begins its own, in its attacker's name, once the choice is made (an engine reading, as the rest of
+ * this begin step is: an attack's event names its attacker, which no choice not yet made can give).
  */
 function ownAttacker(
   state: GameState,
   frame: Frame<"effects">,
   context: EffectContext,
+  hero: InstanceId,
 ): InstanceId | null | "undecided" {
-  const self = frame.selfInstanceId;
-  if (!self) return null;
-  const by = firstAttackIsBy(state, frame.effects.slice(frame.cursor), context, self);
-  return by === "mixed" ? "undecided" : by === true ? self : null;
+  const by = firstAttacker(state, frame.effects.slice(frame.cursor), context, hero);
+  return by === "mixed" ? "undecided" : by === undefined || by === hero ? null : by;
 }
 
 /**
- * Whether the first `attack` instruction reached in `effects` is made by `self`; undefined when none is reached, and
- * `"mixed"` when a choice's options disagree.
+ * The attacker of the first `attack` instruction reached in `effects` (`hero` for one that names none, or whose
+ * attacker names nobody now); undefined when none is reached, and `"mixed"` when a choice's options disagree.
  */
-function firstAttackIsBy(
+function firstAttacker(
   state: GameState,
   effects: readonly EffectSpec[],
   context: EffectContext,
-  self: InstanceId,
-): boolean | "mixed" | undefined {
+  hero: InstanceId,
+): InstanceId | "mixed" | undefined {
   for (const instruction of effects) {
     switch (instruction.kind) {
       case "attack":
-        return instruction.attacker !== undefined && resolveRef(state, instruction.attacker, context)[0] === self;
+        return (instruction.attacker ? resolveRef(state, instruction.attacker, context)[0] : undefined) ?? hero;
       case "if": {
         const taken = evaluate(state, instruction.condition, context);
-        const within = firstAttackIsBy(state, taken ? instruction.then : (instruction.otherwise ?? []), context, self);
+        const within = firstAttacker(state, taken ? instruction.then : (instruction.otherwise ?? []), context, hero);
         if (within !== undefined) return within;
         break;
       }
       case "then":
       case "sentence": {
-        const within = firstAttackIsBy(state, instruction.effects, context, self);
+        const within = firstAttacker(state, instruction.effects, context, hero);
         if (within !== undefined) return within;
         break;
       }
@@ -1155,12 +1155,11 @@ function firstAttackIsBy(
         // whose attacking options all agree is that attacker's; one whose options attack in different names is mixed.
         const options = instruction.options
           .filter((option) => option.condition === undefined || evaluate(state, option.condition, context))
-          .map((option) => firstAttackIsBy(state, option.effects, context, self))
+          .map((option) => firstAttacker(state, option.effects, context, hero))
           .filter((by) => by !== undefined);
-        if (options.length === 0) break;
-        if (options.every((by) => by === true)) return true;
-        if (options.every((by) => by === false)) return false;
-        return "mixed";
+        const [first] = options;
+        if (first === undefined) break;
+        return options.every((by) => by === first) ? first : "mixed";
       }
       default:
         break;
