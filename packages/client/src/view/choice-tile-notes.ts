@@ -12,12 +12,9 @@
  * minion option says who it is engaged with, "vs Iron Man", the way its tile on the board does.
  */
 import {
-  attackForbiddenBy,
   cardsInPlay,
   choiceExclusions,
-  hasKeyword,
   isMinion,
-  isVillain,
   paymentOptionsPool,
   type ChoiceRef,
   type EngineDeps,
@@ -217,27 +214,21 @@ export function choiceNoteOf(choice: PendingChoice): string | null {
  * Why an enemy in play is missing from an "(attack)" target choice (issue #1236): "You cannot attack the villain this
  * phase" (Face the Past) or a guard minion leaves only the minions to pick, and a sheet with one tile picked for you
  * reads as the game choosing. The note names the card that stops the attack, one line per enemy left out. Whether the
- * enemy may be attacked is the engine's answer (`choiceExclusions`); this only names its cause, the attacker being the
- * choosing player's identity (`attackForbiddenBy` for a "cannot attack" rule, an engaged guard minion otherwise).
+ * enemy may be attacked, and what stops it for the attacker the choice names, is the engine's answer
+ * (`choiceExclusions`, its `attack.bar`); this only words it.
  */
 export function attackTargetNoteOf(state: GameState, choice: PendingChoice, deps: EngineDeps): string | null {
   if (choice.prompt.kind !== "chooseTarget" || state.pendingChoice?.choiceId !== choice.choiceId) return null;
   const barred = choiceExclusions(state, deps).filter((entry) => entry.reason === "cannotBeAttacked");
   if (barred.length === 0) return null;
-  const attacker = state.players.find((seat) => seat.playerId === choice.playerId)?.identity.instanceId;
-  const guard = cardsInPlay(state).find(
-    (id) =>
-      isMinion(state, id) &&
-      state.instances[id]?.engagedWith === choice.playerId &&
-      hasKeyword(state, id, "guard", deps),
-  );
-  const lines = barred.map(({ instanceId }) => {
+  // The engine names the attacker the choice is for and what bars it (`ChoiceExclusion.attack`): an ally's attack is
+  // not the identity's, so nothing here is worked out from the choosing player.
+  const lines = barred.map(({ instanceId, attack }) => {
     const target = cardName(state, instanceId);
-    const by = attacker ? attackForbiddenBy(state, attacker, instanceId, deps)?.byInstanceId : null;
-    if (by) return t("choice.attackForbiddenBy", { target, card: cardName(state, by) });
-    // Guard only ever protects villains (RRG 1.8 "Guard", p. 21): a minion left out for another reason gets no guard line.
-    if (guard && isVillain(state, instanceId))
-      return t("choice.attackGuardedBy", { target, card: cardName(state, guard) });
+    const bar = attack?.bar;
+    if (bar?.kind === "rule" && bar.byInstanceId)
+      return t("choice.attackForbiddenBy", { target, card: cardName(state, bar.byInstanceId) });
+    if (bar?.kind === "guard") return t("choice.attackGuardedBy", { target, card: cardName(state, bar.byInstanceId) });
     return t("choice.cannotBeAttacked", { target });
   });
   return [...new Set(lines)].join("\n");

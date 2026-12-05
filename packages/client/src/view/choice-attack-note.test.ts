@@ -3,26 +3,26 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 
 /**
- * `attackTargetNoteOf`'s wording per cause (issue #1236), with the engine's answers stood in: which enemies the choice
- * left out (`choiceExclusions`) and which rule forbids the attack (`attackForbiddenBy`). The real engine path, Face the
+ * `attackTargetNoteOf`'s wording per cause (issue #1236), with the engine's answer stood in: which enemies the choice
+ * left out and what bars the attacker the choice names (`choiceExclusions`, its `attack.bar`). The real engine path, Face the
  * Past against Rhino, is `store/dev-attack-barred-game.test.ts`.
  */
 const engine = vi.hoisted(() => ({
-  excluded: [] as { instanceId: string; reason: string }[],
-  forbiddenBy: null as string | null,
-  guardMinion: null as string | null,
+  excluded: [] as { instanceId: string; reason: string; attack?: { attackerInstanceId: string; bar: unknown } }[],
 }));
 
 vi.mock("@mc/engine", async (original) => ({
   ...(await original<typeof import("@mc/engine")>()),
   choiceExclusions: () => engine.excluded,
-  attackForbiddenBy: () => (engine.forbiddenBy ? { byInstanceId: engine.forbiddenBy, basicOnly: false } : null),
-  cardsInPlay: () => ["villain", "minion", "guard"],
-  isMinion: (_: GameState, id: string) => id !== "villain",
-  isVillain: (_: GameState, id: string) => id === "villain",
-  hasKeyword: (_: GameState, id: string) => id === engine.guardMinion,
   faceVisible: () => true,
 }));
+
+/** The villain left out, the engine naming `bar` as what keeps `attacker` from attacking it. */
+const barredVillain = (bar: unknown, attacker = "hero") => ({
+  instanceId: "villain",
+  reason: "cannotBeAttacked",
+  attack: { attackerInstanceId: attacker, bar },
+});
 
 const { attackTargetNoteOf } = await import("./choice-tile-notes.js");
 
@@ -59,8 +59,6 @@ const choice = { choiceId: "c1", playerId: "p1", prompt: { kind: "chooseTarget",
 describe("why an enemy is missing from an attack's targets (issue #1236)", () => {
   beforeEach(() => {
     engine.excluded = [];
-    engine.forbiddenBy = null;
-    engine.guardMinion = null;
   });
 
   test("nothing left out: no note", () => {
@@ -68,29 +66,28 @@ describe("why an enemy is missing from an attack's targets (issue #1236)", () =>
   });
 
   test("a rule's card is named", () => {
-    engine.excluded = [{ instanceId: "villain", reason: "cannotBeAttacked" }];
-    engine.forbiddenBy = "rule";
+    engine.excluded = [barredVillain({ kind: "rule", byInstanceId: "rule" })];
     expect(attackTargetNoteOf(state, choice, POOL_DEPS)).toBe("Rhino can't be attacked: Face the Past stops it.");
   });
 
   test("an engaged guard minion is named for the villain", () => {
-    engine.excluded = [{ instanceId: "villain", reason: "cannotBeAttacked" }];
-    engine.guardMinion = "guard";
+    engine.excluded = [barredVillain({ kind: "guard", byInstanceId: "guard" })];
     expect(attackTargetNoteOf(state, choice, POOL_DEPS)).toBe(
       "Rhino can't be attacked while Armored Guard (guard) is engaged with you.",
     );
   });
 
-  test("guard is never the reason for a minion: the plain line", () => {
+  test("no named cause (an attack cost, or an ally attacker nothing bars by name): the plain line", () => {
     engine.excluded = [{ instanceId: "minion", reason: "cannotBeAttacked" }];
-    engine.guardMinion = "guard";
     expect(attackTargetNoteOf(state, choice, POOL_DEPS)).toBe("Hydra Mercenary can't be attacked right now.");
+    engine.excluded = [barredVillain({ kind: "cost" }, "ally")];
+    expect(attackTargetNoteOf(state, choice, POOL_DEPS)).toBe("Rhino can't be attacked right now.");
   });
 
   test("other exclusion reasons and other prompts say nothing", () => {
     engine.excluded = [{ instanceId: "minion", reason: "wrongCategory" }];
     expect(attackTargetNoteOf(state, choice, POOL_DEPS)).toBeNull();
-    engine.excluded = [{ instanceId: "villain", reason: "cannotBeAttacked" }];
+    engine.excluded = [barredVillain(null)];
     const cards = { ...choice, prompt: { kind: "chooseCards", slot: "x" } } as PendingChoice;
     expect(attackTargetNoteOf(state, cards, POOL_DEPS)).toBeNull();
   });

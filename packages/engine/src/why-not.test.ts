@@ -184,6 +184,11 @@ test("a guard minion is why the villain is not a target of an attack the player 
   const villain = exclusions.find((entry) => entry.instanceId === activeVillain(state).instanceId);
   // RRG 1.8 "Guard" (p. 21): "The engaged player cannot attack any villain."
   expect(villain?.reason).toBe("cannotBeAttacked");
+  // …and names that minion as the cause, for the attacker the query names: the player's identity (issue #1236).
+  expect(villain?.attack?.attackerInstanceId).toBe(state.players[0]!.identity.instanceId);
+  expect(villain?.attack?.bar?.kind).toBe("guard");
+  const by = villain?.attack?.bar?.kind === "guard" ? villain.attack.bar.byInstanceId : null;
+  expect(by && state.instances[by]?.cardId).toBe(guard.id);
 });
 
 // ---------------------------------------------------------------------------
