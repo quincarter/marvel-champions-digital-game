@@ -1,3 +1,0 @@
-kind: Engine
-body: 'damageCardsCost bindDamaged: a deal-damage cost binds the characters that took its damage after prevention and the total taken, for "if a Genius was damaged this way" (Twice the Genius)'
-time: 2026-12-04T11:10:50.0619172-05:00

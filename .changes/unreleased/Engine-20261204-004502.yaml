@@ -1,3 +1,0 @@
-kind: Engine
-body: Packs can count the cards left in the encounter deck (#1199) and make a basic thwart that removes threat equal to ATK (#1200).
-time: 2026-12-04T00:45:02.2730221-05:00

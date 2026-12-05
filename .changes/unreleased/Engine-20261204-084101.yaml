@@ -1,3 +1,0 @@
-kind: Engine
-body: 'afterThatCardPlayed: a delayed effect tied to the card a payment is for, resolved at that card''s own ''after you play'' timing point (a canceled card included), not on a card played inside it (Magic and Technology, #1208).'
-time: 2026-12-04T08:41:01.9697725-05:00

@@ -1,3 +1,0 @@
-kind: Fixed
-body: A campaign hero switch is written against the run as it was read, so a switch from a stale screen never overwrites newer progress or brings back a deleted run.
-time: 2026-12-04T15:27:15.3386387-05:00
