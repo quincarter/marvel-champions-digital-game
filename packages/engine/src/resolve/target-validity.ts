@@ -1684,7 +1684,9 @@ function holdsAttackInstruction(value: unknown): boolean {
  *   character may attack (`canAttack`: guard, a `cannotAttack` rule); a ref that names nothing right now is not judged,
  *   and one that names only cards that are not enemies is not an attack at all;
  * - **a chosen enemy** (a `chooseTarget` slot, a division's `among`): valid if one of the candidates may be attacked,
- *   and only those are offered as it resolves (`attackTargetAllowed`).
+ *   and only those are offered as it resolves (`attackTargetAllowed`);
+ * - **any instruction whose attacker cannot attack at all** (`attackerForbiddenEveryAttack`: Lost Visor's "Cyclops
+ *   cannot attack"): invalid, whatever its target names or whether a choice has candidates yet (#1246).
  *
  * The ability cannot be initiated when it has at least one such instruction and none of them is valid: one with another
  * enemy it may attack ("Deal 2 damage to the villain. Deal 1 damage to each minion", with the guard minion engaged)
@@ -1730,6 +1732,11 @@ function attackNamesNoAttackableEnemy(
           effect.kind === "attack" ? attackerOf(state, effect, context) : labeledAttacker(state, context);
         if (!always || (effect.kind === "attack" && effect.attacker && readsBindings(effect.attacker))) {
           verdicts.push("unknown");
+        } else if (attacker !== null && attackerForbiddenEveryAttack(state, attacker, deps) !== null) {
+          // A character that cannot attack at all attacks no enemy, whatever its target (RRG 1.8 "'Cannot'", p. 11;
+          // FFG ruling Jan 18, 2023, Vision in Intangible form): Ricochet Beam under Lost Visor, whose second choice
+          // is empty and would otherwise read "unknown" (#1246).
+          verdicts.push("invalid");
         } else if (effect.target.kind === "slot") {
           const slot = effect.target.slot;
           const choice = all.find((other) => other.kind === "chooseTarget" && other.slot === slot);
