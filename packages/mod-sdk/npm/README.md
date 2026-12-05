@@ -111,6 +111,7 @@ npx mc-pack build . --out build        # write the built pack, pack.json and <id
 npx mc-pack test .                     # 3 headless games of each deck against Rhino
 npx mc-pack test . --games 10 --scenario klaw
 npx mc-pack import-marvelcdb ./community-pack --out ./my-pack --id my-pack
+npx mc-pack validate . --with ../other-pack --with ./other-pack-1.0.0.zip   # the packs requires.packs lists
 ```
 
 Exit codes: 0 success, 1 the pack has a problem, 2 a usage error. Validation lists real problems first and the
@@ -119,6 +120,13 @@ abilities that are not scripted yet as their own group.
 `validate` type-checks `abilities/` with the TypeScript this package installs (strict mode) and lists each type error
 as a problem, at `abilities/<file>:<line>:<col>`: the game runs your abilities without checking their types, so a
 type error there is a bug a player would hit. `--skip-typecheck` leaves the check out.
+
+A pack that lists other packs in `pack.json`'s `requires.packs` may use their cards, encounter sets and scenarios.
+`validate`, `build` and `test` load each one: from a `--with` pack (repeatable: a pack folder, a built pack folder, a
+built `.zip`, or a `.tgz` of a folder), else from the folder `../<id>/` beside your pack, as the mods registry lays
+packs out (`packs/<id>/`). A required pack that is in neither place fails the command and says where it looked. The
+`test` games install the required packs too, so your decks may hold their cards and your scenarios may recommend their
+modular sets. Required packs are not validated here: validate each on its own.
 
 `test` plays each deck in `decks/` with the game's greedy headless player and fails on an engine error, a game that
 does not end (stuck), a prompt left open, or a game log that does not replay to the same state.
