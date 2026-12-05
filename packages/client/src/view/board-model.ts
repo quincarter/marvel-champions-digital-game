@@ -1854,7 +1854,8 @@ export function pipLabel(pip: { readonly status: PipStatus; readonly count: numb
   return pip.status === "exposed" || pip.count > 1 ? `${initial}${pip.count}` : initial;
 }
 
-function statusPips(instance: CardInstance): readonly StatusPip[] {
+/** The statuses the board shows on a character, in the order its pips and tags lay them out. */
+export function statusPips(instance: CardInstance): readonly StatusPip[] {
   const pips: StatusPip[] = [];
   if (instance.statuses.stunned > 0) pips.push({ status: "stunned", count: instance.statuses.stunned });
   if (instance.statuses.confused > 0) pips.push({ status: "confused", count: instance.statuses.confused });

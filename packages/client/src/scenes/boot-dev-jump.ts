@@ -1082,6 +1082,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=status-target`: Iron Man and Spider-Man against Rhino, on Repulsor Blast's choose-an-enemy with a tough
+  // Sandman and a stunned Shocker, so each tile shows its statuses (`store/dev-status-target-game.ts`, issue #1243).
+  if (screen === "board" && params.get("fixture") === "status-target") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startStatusTargetGame } = await import("../store/dev-status-target-game.js");
+      await startStatusTargetGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=attackers`: Captain Marvel's turn in hero form with three ready allies, so "Who attacks?" offers four characters
   // (`store/dev-attackers-game.ts`).
   if (screen === "board" && params.get("fixture") === "attackers") {

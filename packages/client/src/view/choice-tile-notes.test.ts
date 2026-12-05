@@ -7,6 +7,8 @@ import {
   engagedNoteForms,
   optionCounterNotesOf,
   optionEngagedNamesOf,
+  optionStatusesOf,
+  statusLine,
   tileCounterNote,
 } from "./choice-tile-notes.js";
 import { POOL_DEPS } from "../content/pool.js";
@@ -205,5 +207,89 @@ describe("who a minion option is engaged with (issue #1001)", () => {
       "vs Peter Parker",
       "vs P. Parker",
     ]);
+  });
+});
+
+describe("an option's statuses (issue #1243)", () => {
+  const statusGame = {
+    villains: [],
+    mainScheme: { instanceId: "m" },
+    gameAreas: [],
+    players: [{ playerId: "p1", seatIndex: 0, identity: { instanceId: "hero" }, playArea: [] }],
+    villainArea: ["soldier", "thug", "plain"],
+    instances: {
+      soldier: {
+        instanceId: "soldier",
+        cardId: "x",
+        counters: {},
+        statuses: { tough: 1, stunned: 0, confused: 0 },
+        zone: { kind: "playArea", playerId: "p1" },
+      },
+      thug: {
+        instanceId: "thug",
+        cardId: "x",
+        counters: {},
+        statuses: { tough: 0, stunned: 2, confused: 1 },
+        zone: { kind: "playArea", playerId: "p1" },
+      },
+      plain: {
+        instanceId: "plain",
+        cardId: "x",
+        counters: {},
+        statuses: { tough: 0, stunned: 0, confused: 0 },
+        zone: { kind: "playArea", playerId: "p1" },
+      },
+      hero: {
+        instanceId: "hero",
+        cardId: "x",
+        counters: {},
+        statuses: { tough: 0, stunned: 1, confused: 0 },
+        zone: { kind: "playArea", playerId: "p1" },
+      },
+      hand: {
+        instanceId: "hand",
+        cardId: "x",
+        counters: {},
+        statuses: { tough: 1, stunned: 0, confused: 0 },
+        zone: { kind: "hand", playerId: "p1" },
+      },
+    },
+  } as unknown as GameState;
+  const cardOption = (id: string) => ({ optionId: id, label: id, ref: { kind: "card", instanceId: id } });
+  const choiceOf = (kind: string, options: readonly object[]) =>
+    ({ prompt: { kind }, options }) as unknown as PendingChoice;
+
+  test("Giant Nuisance's enemy pick: the tough minion says tough, the plain one says nothing", () => {
+    const statuses = optionStatusesOf(
+      statusGame,
+      choiceOf("chooseTarget", ["soldier", "thug", "plain"].map(cardOption)),
+    );
+    expect(statuses.get("soldier")).toEqual([{ status: "tough", count: 1 }]);
+    expect(statuses.get("thug")).toEqual([
+      { status: "stunned", count: 2 },
+      { status: "confused", count: 1 },
+    ]);
+    expect(statuses.has("plain")).toBe(false);
+  });
+
+  test("worded in a row as the log words them, with a stacked count", () => {
+    const statuses = optionStatusesOf(statusGame, choiceOf("chooseTarget", [cardOption("thug")]));
+    expect(statusLine(statuses.get("thug")!)).toBe("Stunned ×2 · Confused");
+  });
+
+  test("a player option shows its identity's statuses; a card out of play shows none", () => {
+    const statuses = optionStatusesOf(
+      statusGame,
+      choiceOf("choosePlayer", [
+        { optionId: "p", label: "p1", ref: { kind: "player", playerId: "p1" } },
+        cardOption("hand"),
+      ]),
+    );
+    expect(statuses.get("p")).toEqual([{ status: "stunned", count: 1 }]);
+    expect(statuses.has("hand")).toBe(false);
+  });
+
+  test("a keyword-order tile is words, not a card, so it has none", () => {
+    expect(optionStatusesOf(statusGame, choiceOf("orderKeywords", [cardOption("soldier")])).size).toBe(0);
   });
 });
