@@ -209,6 +209,18 @@ export function packPictureFor(role: string, code: string): ArtSource | null {
 }
 
 /**
+ * Whether a loaded pack gives `code` a full-bleed picture in `role` that it ships, read or not. A caller with a
+ * fallback (a scenario tile's villain stage scan, #1215) shows the fallback only when this is false, so a picture that
+ * is still being read is not replaced by the fallback for a moment.
+ */
+export function packHasPicture(role: string, code: string): boolean {
+  const id = packIdOfCardCode(code);
+  const pack = id === undefined ? undefined : packs.get(id);
+  const path = pack?.pictures?.[role]?.[code];
+  return pack !== undefined && path !== undefined && pack.files.has(path);
+}
+
+/**
  * A file of pack `id` as a picture (a pack campaign's cover, `PackCampaign.art.cover`), or null when the pack is not
  * loaded, does not list the file, or its URL is still being read (an art change is announced when it lands).
  */

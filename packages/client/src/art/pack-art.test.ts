@@ -10,6 +10,8 @@ import {
   refreshPackArt,
   packArtKey,
   packFileArt,
+  packHasPicture,
+  packPictureFor,
   releasePackArt,
   resetPackArt,
   setPackArt,
@@ -244,6 +246,29 @@ describe("pack card art", () => {
     expect(packArtFor("x.demo.01a", "en")).toBeNull();
     await flush();
     expect(packArtFor("x.demo.01a", "en")?.key).toBe("art:pack:demo@1.3.0/cards/en/x.demo.01a.webp");
+  });
+
+  it("packHasPicture says whether a pack ships a role's picture, read yet or not, so a scenario tile can fall back (#1215)", async () => {
+    const withVillain = manifest({
+      kind: "scenario",
+      pictures: { villain: { "x.demo.01a": "art/villain.webp" } },
+      files: [...manifest().files, { path: "art/villain.webp", bytes: 1, sha256: "" }],
+    } as Partial<PackManifest>);
+    setPackArt([withVillain], fakeStore());
+    // Declared and shipped: true before its URL is read, so the tile waits for it instead of flashing the fallback.
+    expect(packPictureFor("villain", "x.demo.01a")).toBeNull();
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(true);
+    // No villain picture for this card, a role it never declares, or a pack that is not loaded.
+    expect(packHasPicture("villain", "x.demo.02")).toBe(false);
+    expect(packHasPicture("hero", "x.demo.01a")).toBe(false);
+    expect(packHasPicture("villain", "x.other.01a")).toBe(false);
+    // Declared but not shipped (a path missing from files) counts as none.
+    resetPackArt();
+    setPackArt(
+      [manifest({ pictures: { villain: { "x.demo.01a": "art/villain.webp" } } } as Partial<PackManifest>)],
+      fakeStore(),
+    );
+    expect(packHasPicture("villain", "x.demo.01a")).toBe(false);
   });
 
   it("is what artFor answers for a custom card, and leaves base cards on their scans", async () => {
