@@ -559,6 +559,18 @@ const RELEASED_ENUM_EVENT_IS_VALUES: Readonly<Record<string, ReadonlySet<string>
   how: new Set(["effect", "cost"]),
 };
 
+/**
+ * The lasting grants whose `until` (`LastingGrantUntil`) took a value after the released baseline: `"whileInPlay"`,
+ * a grant that lasts while its card stays in play (Subterranean Packbeast, community pack `ff-mole-man-dh`; #1213). A
+ * released engine reads an unknown `until` as a clock that never strikes, so the grant would never end; the value is
+ * recorded as `<slot>:<kind>.until.<value>` (`effect:modifyStatUntil.until.whileInPlay`).
+ */
+const ADDED_GRANT_UNTIL_VALUES: Readonly<Record<string, ReadonlySet<string>>> = {
+  modifyStatUntil: new Set(["whileInPlay"]),
+  grantKeywordUntil: new Set(["whileInPlay"]),
+  grantTraitUntil: new Set(["whileInPlay"]),
+};
+
 /** The `pattern*:` keys for one event pattern: only what came after the released baseline (see `dslFeatures`). */
 function recordPatternFields(pattern: Record<string, Json>, found: Set<string>): void {
   for (const [field, value] of Object.entries(pattern)) {
@@ -606,6 +618,9 @@ function visit(value: Json, slot: Slot, found: Set<string>, isPattern = false): 
     found.add(`${slot}:${kind}`);
     recordFields(`${slot}:${kind}`, value, found);
     if (kind === "basicPowerBy" || kind === "canUseBasicPower") recordBasicPowerTerms(`${slot}:${kind}`, value, found);
+    const until = value.until;
+    if (typeof until === "string" && ADDED_GRANT_UNTIL_VALUES[kind]?.has(until))
+      found.add(`${slot}:${kind}.until.${until}`);
   }
   // An event pattern: `{ on: "dealDamage" | ["enemyScheme", ...], ... }`, nested in `anyOf`.
   const on = value.on;

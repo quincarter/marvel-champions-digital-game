@@ -53,8 +53,14 @@ export interface NextBasicPowerUntil {
   readonly kind: "nextBasicPower";
   readonly powers: readonly ("attack" | "thwart")[];
 }
-/** The durations a lasting stat / trait / keyword grant takes: the clock ones, or the next basic power. */
-export type LastingGrantUntil = LastingUntil | NextBasicPowerUntil;
+/**
+ * The durations a lasting stat / trait / keyword grant takes: the clock ones, the next basic power, or `"whileInPlay"`:
+ * "If no minions were put into play this way, Subterranean Packbeast gets +1 ATK and +1 SCH" (community pack
+ * `ff-mole-man-dh`, issue #1213), a grant on fixed targets that lasts until none of them is in play any more, and does
+ * not come back with a card that re-enters play (`LastingDuration whileInPlay`; RRG 1.8 "Leaves Play", p. 27). It needs
+ * a fixed `target`: with only `affects`, or no target in play, nothing is created.
+ */
+export type LastingGrantUntil = LastingUntil | "whileInPlay" | NextBasicPowerUntil;
 // Type-only, and the only reference spec.ts makes to `abilities.ts` (which imports types back from here):
 // `EffectSpec applyRuleUntil` carries the same `RuleSpec` union a constant ability's own `rules` do, so a
 // restriction is written once whether a card in play or a lasting effect imposes it (docs/phase7-wave2.md §22).

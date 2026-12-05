@@ -131,7 +131,15 @@ import {
   effectEncounterDeckId,
   enemyAttackToRetarget,
 } from "../select.js";
-import type { CardSelector, DefeatPlacement, EffectSpec, PlayerRef, StatName, TargetRef } from "../spec.js";
+import type {
+  CardSelector,
+  DefeatPlacement,
+  EffectSpec,
+  PlayerRef,
+  StatName,
+  TargetQuery,
+  TargetRef,
+} from "../spec.js";
 import { type GameState, NO_STATUSES } from "../state.js";
 
 import {
@@ -4031,7 +4039,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     case "modifyStatUntil":
     case "grantTraitUntil":
     case "grantKeywordUntil": {
-      const reach = {
+      const reach: { targets: readonly InstanceId[] | null; affects: TargetQuery | null } = {
         targets: effect.target ? targets(effect.target) : null,
         affects: effect.affects ?? null,
       };
@@ -4044,6 +4052,14 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         const activation = currentActivationFrameId(ctx.state.stack);
         if (!activation) return;
         duration = { kind: "endOfEvent", frameId: activation };
+      } else if (effect.until === "whileInPlay") {
+        // "Subterranean Packbeast gets +1 ATK and +1 SCH" for as long as it is in play (issue #1213): only on fixed
+        // targets in play now; one out of play is not "while in play" at all (`LastingDuration whileInPlay`).
+        if (reach.targets === null) return;
+        const inPlay = new Set(cardsInPlay(ctx.state));
+        reach.targets = reach.targets.filter((id) => inPlay.has(id));
+        if (reach.targets.length === 0) return;
+        duration = { kind: "whileInPlay" };
       } else {
         // "Until the end of this turn" outside a turn cannot be initiated (RRG 1.8 "Lasting Effects", p. 26; §13).
         if (effect.until === "endOfTurn" && !turnInProgress(ctx.state)) return;

@@ -7,7 +7,7 @@
 
 import type { CardId, Trait } from "@mc/content";
 import { type Ctx, emit, moveCard, pushFrames, updateInstance } from "../ctx.js";
-import { applyToughness } from "../effects.js";
+import { applyToughness, endWhileInPlayOnNewTitle } from "../effects.js";
 import type { InstanceId } from "../ids.js";
 import { hasKeyword } from "../keywords.js";
 import { cardOf, characterProfile, currentName, mustCard, mustInstance, mustVillain } from "../query.js";
@@ -156,9 +156,11 @@ export function advanceToSetAsideVillain(
     undefined,
     firstPlayerOfCard(ctx.state, villainId),
   );
+  const titleBefore = currentName(ctx.state, villainId);
   const { from, to } = exchangeCards(ctx, villainId, setAsideId);
   // RRG 1.8 "Villain Defeat" (p. 47): "Excess damage … does not carry over", the new card's dial is its own.
   updateInstance(ctx, villainId, (i) => ({ ...i, damage: 0 }));
+  endWhileInPlayOnNewTitle(ctx, villainId, titleBefore);
   moveCard(ctx, setAsideId, victory ? { kind: "victoryDisplay" } : { kind: "removedFromGame" });
   emit(ctx, { type: "villainReplaced", instanceId: villainId, fromCardId: from, toCardId: to, reason: "advance" });
   applyToughness(ctx, villainId);

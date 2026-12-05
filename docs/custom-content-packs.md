@@ -399,6 +399,16 @@ What this means in practice:
   #1164), `identity:alternatePrintings`, `identity:alternatePrintings.alterEgo` (a paired alter-ego face) and
   `pack:printings` (#1186), `scenario:setupVariants` (#1194) and `scenario:mainSchemeModularSets` (#1193) on a
   scenario, and `keyword:<name>` for a keyword released apps do not know (`keyword:focus`, #1169). `mc-pack build` writes them and `mc-pack validate` checks them like the ability keys.
+- **A value added to a known field** is recorded the same way where an older app would misread it: a lasting stat,
+  keyword or trait grant with `until: "whileInPlay"` (#1213) records `effect:modifyStatUntil.until.whileInPlay` (and
+  `grantKeywordUntil` / `grantTraitUntil` likewise). "If no minions were put into play this way, Subterranean Packbeast
+  gets +1 ATK and +1 SCH" is `modifyStat("atk", 1, self, "whileInPlay")` plus the same for `"sch"`: no phase or round
+  ends it; it ends as the card leaves play (defeated, discarded, returned to hand or deck) and does not come back if
+  that card re-enters play (RRG 1.8 "Leaves Play", p. 27). `gainKeywordUntil` and `gainTraitUntil` take
+  `"whileInPlay"` too. Flipping is not leaving play, whatever the new face's type. A villain keeps it through a new
+  stage of the same title and loses it with a stage of another title (RRG 1.8 "Villain Defeat", p. 47). It needs a
+  fixed target in play: the DSL validator refuses it without a `target`, and the engine creates nothing on a card out
+  of play.
 - **Scenarios** are `Scenario` records from `@mc/content` plus the encounter cards' scripts. A scenario whose setup
   fits the generic builder is pure data; one that needs a bespoke builder (like the Civil War leaders) needs app code
   first, the same rule as a new primitive. The generic builder takes the plain `Scenario` fields only (the ids and

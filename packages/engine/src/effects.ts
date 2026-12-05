@@ -54,6 +54,7 @@ import {
   areaOfPlayer,
   encounterDeckArea,
   mainSchemeFor,
+  titleShowing,
 } from "./query.js";
 import { hasPerPlayerMainSchemes } from "./per-player-main-schemes.js";
 import type { GameEvent, HandDiscardWhy, StatusDiscardCause } from "./events.js";
@@ -118,8 +119,9 @@ import type {
   ZoneId,
 } from "./state.js";
 import type { AttachmentBound, LastingDuration, LastingEffect, LastingEffectBody } from "./lasting.js";
-import { noteLeftPlayInLastingEffects } from "./lasting.js";
+import { lastsWhileInPlay, noteLeftPlayInLastingEffects, whileInPlayOver } from "./lasting.js";
 import { noteLastingSinceVillainPhaseBegan } from "./villain-phase-begun.js";
+import { sameTitle } from "./titles.js";
 
 /**
  * Low-level state mutators. Nothing in this file opens a timing window or
@@ -2629,6 +2631,8 @@ function leaveNow(
   // A lasting effect naming this copy (a delayed effect, a fixed target) will not name a copy that comes back (RRG 1.8
   // "Leaves Play", p. 27).
   ctx.state = noteLeftPlayInLastingEffects(ctx.state, id);
+  // …and one that lasts only while its card is in play ends now (`LastingDuration whileInPlay`).
+  endWhileInPlayEffects(ctx);
   // "While Karma is in play": a minion it took goes back when it leaves (docs/phase7-wave4.md §3.29).
   releaseTreatedBy(ctx, id);
   if (movedWithHost && leaving) recordMovedWithHost(ctx, leaving.frameId, to.kind);
@@ -2717,6 +2721,36 @@ export function endLastingEffect(
   if (!ctx.state.lastingEffects.some((effect) => effect.id === id)) return;
   ctx.state = { ...ctx.state, lastingEffects: ctx.state.lastingEffects.filter((effect) => effect.id !== id) };
   emit(ctx, { type: "lastingEffectEnded", id, reason });
+}
+
+/**
+ * Ends every lasting effect that lasts while its card is in play (`LastingDuration whileInPlay`) once none of its targets
+ * is in play as the copy it was made on (RRG 1.8 "Leaves Play", p. 27). Called as a card leaves play (`leaveNow`) and
+ * between frames (`resolve/state-checks.ts`), for a card taken out of play some other way.
+ */
+export function endWhileInPlayEffects(ctx: Ctx): void {
+  if (!ctx.state.lastingEffects.some((effect) => effect.duration.kind === "whileInPlay")) return;
+  const inPlay = new Set(cardsInPlay(ctx.state));
+  for (const effect of [...ctx.state.lastingEffects]) {
+    if (whileInPlayOver(effect, inPlay)) endLastingEffect(ctx, effect.id, "targetLeftPlay");
+  }
+}
+
+/**
+ * A villain's next stage has been revealed in place (`defeatVillainStage`, `revealNextVillainStage`,
+ * `advanceToSetAsideVillain`): RRG 1.8 "Villain Defeat" (p. 47) removes the defeated stage from the game, and only a new
+ * stage "with the same title as the previous stage" is "considered the same character as the defeated stage for
+ * purposes of card abilities". So a grant lasting while the villain is in play (`LastingDuration whileInPlay`) carries
+ * over to a stage of the same title and ends with a stage of a different title. `titleBefore` is the title the villain
+ * showed before the stage changed. Today every stage of one villain card shares its title (`defeatVillainStage`), so
+ * only the same-title case occurs with the base game's data.
+ */
+export function endWhileInPlayOnNewTitle(ctx: Ctx, villainId: InstanceId, titleBefore: string | undefined): void {
+  const titleNow = titleShowing(ctx.state, villainId);
+  if (titleBefore !== undefined && titleNow !== undefined && sameTitle(titleBefore, titleNow)) return;
+  for (const effect of [...ctx.state.lastingEffects]) {
+    if (lastsWhileInPlay(effect, villainId)) endLastingEffect(ctx, effect.id, "targetLeftPlay");
+  }
 }
 
 /** Removes every lasting effect whose duration ends at this boundary (delayed effects are fired by the caller). */

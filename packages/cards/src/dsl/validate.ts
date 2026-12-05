@@ -82,6 +82,7 @@ export function validateDefinition(definition: AbilityDefinition): readonly stri
   checkCampaignLogReads(definition, "definition", problems);
   checkPlays(definition, problems);
   checkNextCardCost(definition, problems);
+  checkWhileInPlayGrants(definition, problems);
   checkOwnerZones(definition, "definition", problems);
   checkCollectionSearches(definition, "definition", problems);
   checkTuckReplacement(definition, problems);
@@ -1364,6 +1365,19 @@ function checkNextCardCost(definition: AbilityDefinition, problems: string[]): v
       problems.push(
         "reduceNextCardCost cards: the ref names the cards, so cardFilter, into and anyPlayer are not read",
       );
+  }
+}
+
+/**
+ * A lasting grant `until: "whileInPlay"` (#1213) lasts while its fixed targets stay in play, so it needs a `target`:
+ * with only `affects` the engine creates nothing (`LastingGrantUntil`).
+ */
+function checkWhileInPlayGrants(definition: AbilityDefinition, problems: string[]): void {
+  for (const effect of allEffects(definition.effects)) {
+    if (effect.kind !== "modifyStatUntil" && effect.kind !== "grantKeywordUntil" && effect.kind !== "grantTraitUntil")
+      continue;
+    if (effect.until === "whileInPlay" && !effect.target)
+      problems.push(`${effect.kind} whileInPlay: needs a fixed target; with only \`affects\` nothing is created`);
   }
 }
 

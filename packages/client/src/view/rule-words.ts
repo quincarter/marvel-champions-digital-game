@@ -35,6 +35,8 @@ export function lastingDurationWords(duration: LastingDuration): string {
       return "until that card is played";
     case "endOfPlayerTurn":
       return "until their next turn ends";
+    case "whileInPlay":
+      return "while it stays in play";
     case "nextBasicPower": {
       const powers = duration.powers.includes("attack") && duration.powers.includes("thwart");
       return powers ? "for the next basic attack or thwart" : `for the next basic ${duration.powers[0] ?? "power"}`;

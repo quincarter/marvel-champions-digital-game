@@ -1391,12 +1391,17 @@ export const cancelRevealedCard = (): EffectSpec => ({ kind: "cancelRevealedCard
  * +2 ATK for its next basic thwart or attack action this phase" (Psychic Kicker, 34034; docs/phase7-wave6.md §3.39,
  * §4.1 Q23): the bonus waits for the target's next basic power of those kinds, applies to that use and ends with it
  * (or at the end of the phase). Two `modifyStat`s with the same `nextBasic` end together on the first such power.
+ *
+ * `"whileInPlay"`: "If no minions were put into play this way, Subterranean Packbeast gets +1 ATK and +1 SCH"
+ * (community pack `ff-mole-man-dh`; #1213) is `modifyStat("atk", 1, self, "whileInPlay")` and the same for `"sch"`:
+ * no clock ends it, and it ends once the target leaves play (defeated, discarded, returned to hand or deck), not
+ * coming back if that card re-enters play (RRG 1.8 "Leaves Play", p. 27). Flipping is not leaving play.
  */
 export const modifyStat = (
   stat: StatName | "hp" | "handSize",
   n: Amount,
   target: TargetRef,
-  until: LastingUntil | { readonly nextBasic: NextBasicPowerUntil["powers"] },
+  until: LastingUntil | "whileInPlay" | { readonly nextBasic: NextBasicPowerUntil["powers"] },
 ): EffectSpec => ({
   kind: "modifyStatUntil",
   stat,
@@ -1420,14 +1425,20 @@ export const modifyStatOf = (
 /**
  * "She gains retaliate 1 until the end of the phase." (Pulsar Shield, `mts` 21009; Cuts Both Ways, `cw` 56050):
  * `gainKeywordUntil({ name: "retaliate", value: 1 }, yourIdentity, "endOfPhase")`. docs/phase7-wave4.md §3.39.
+ * `"whileInPlay"`: until the target leaves play, as for `modifyStat` (#1213).
  */
-export const gainKeywordUntil = (keyword: KeywordInstance, target: TargetRef, until: LastingUntil): EffectSpec => ({
+export const gainKeywordUntil = (
+  keyword: KeywordInstance,
+  target: TargetRef,
+  until: LastingUntil | "whileInPlay",
+): EffectSpec => ({
   kind: "grantKeywordUntil",
   keyword,
   target,
   until,
 });
-export const gainTraitUntil = (t: Trait, target: TargetRef, until: LastingUntil): EffectSpec => ({
+/** "Gains the [trait] trait until …"; `"whileInPlay"` as for `modifyStat` (#1213). */
+export const gainTraitUntil = (t: Trait, target: TargetRef, until: LastingUntil | "whileInPlay"): EffectSpec => ({
   kind: "grantTraitUntil",
   trait: t,
   target,

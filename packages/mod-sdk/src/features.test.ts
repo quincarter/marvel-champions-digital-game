@@ -440,6 +440,20 @@ describe("dslFeatures", () => {
   it("SUPPORTED_DSL_FEATURES lists the bound modular set shuffle (#1193)", () => {
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:shuffleInSetAsideModularSet.boundToSelf");
   });
+
+  it("records a lasting grant made while its card stays in play, and nothing for a released clock (#1213)", () => {
+    const grant = (until: string) =>
+      dslFeatures(
+        raw({
+          trigger: { kind: "whenRevealed" },
+          effects: [{ kind: "modifyStatUntil", stat: "atk", amount: 1, target: { kind: "self" }, until }],
+        }),
+      );
+    expect(grant("whileInPlay")).toContain("effect:modifyStatUntil.until.whileInPlay");
+    expect(grant("endOfRound").filter((key) => key.includes(".until."))).toEqual([]);
+    for (const kind of ["modifyStatUntil", "grantKeywordUntil", "grantTraitUntil"])
+      expect(SUPPORTED_DSL_FEATURES).toContain(`effect:${kind}.until.whileInPlay`);
+  });
 });
 
 describe("card data features", () => {

@@ -379,3 +379,23 @@ describe("allowUnlabeledAttack: the opt-out is plain data", () => {
     expect(validateDefinition({ ...unlabeled(), unlabeledAttack: { citation: "" } }).length).toBeGreaterThan(0);
   });
 });
+
+describe("a lasting grant while its card stays in play (#1213)", () => {
+  const grant = (target: boolean): AbilityDefinition => ({
+    trigger: { kind: "whenRevealed" },
+    effects: [
+      {
+        kind: "modifyStatUntil",
+        stat: "atk",
+        amount: { kind: "const", value: 1 },
+        ...(target ? { target: { kind: "self" } } : { affects: { categories: ["minion"] } }),
+        until: "whileInPlay",
+      },
+    ],
+  });
+
+  it("needs a fixed target", () => {
+    expect(validateDefinition(grant(true))).toEqual([]);
+    expect(validateDefinition(grant(false)).join("\n")).toMatch(/whileInPlay: needs a fixed target/);
+  });
+});

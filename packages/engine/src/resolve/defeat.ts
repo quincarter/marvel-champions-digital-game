@@ -7,6 +7,7 @@ import {
   discardWithLeavingHost,
   inLeavingOrder,
   endGame,
+  endWhileInPlayOnNewTitle,
   applyToughness,
   leavePlay,
   leavePlayAtOnce,
@@ -41,6 +42,7 @@ import {
   villainStageCount,
   villainStageOf,
   areaOfCard,
+  titleShowing,
 } from "../query.js";
 import { defeatHeldOff, leavingPlayLoses } from "../rules.js";
 import { nextInt, shuffle } from "../rng.js";
@@ -948,8 +950,10 @@ export function defeatVillainStage(ctx: Ctx, villainId: InstanceId, ignoreWhenDe
   // "Villain Defeat" (p. 47) makes a new stage of the same title "the same character as the defeated stage for purposes
   // of card abilities" (retaliate, an activation it resumes). A villain whose next stage had a different title would be
   // a new card, to be marked as a main scheme stage is (`noteReplacedInPlay`).
+  const titleBefore = titleShowing(ctx.state, villainId);
   updateVillain(ctx, villainId, (v) => ({ ...v, stageIndex: nextIndex }));
   updateInstance(ctx, villainId, (i) => ({ ...i, damage: 0 }));
+  endWhileInPlayOnNewTitle(ctx, villainId, titleBefore);
   emit(ctx, { type: "villainStageAdvanced", stageIndex: nextIndex, instanceId: villainId });
   // RRG "Villain Defeat": the next stage is revealed. Same title in Core, so statuses and
   // attachments carry over; the new stage's keywords (toughness) apply, and it goes through the whole reveal (When
@@ -976,8 +980,10 @@ export function revealNextVillainStage(ctx: Ctx, villainId: InstanceId): boolean
   const nextIndex = villain.stageIndex + 1;
   if (nextIndex > villain.lastStageIndex || nextIndex >= villainStageCount(ctx.state, villainId)) return false;
   const fromStageNumber = villainStageOf(ctx.state, villainId).stageNumber;
+  const titleBefore = titleShowing(ctx.state, villainId);
   updateVillain(ctx, villainId, (v) => ({ ...v, stageIndex: nextIndex }));
   updateInstance(ctx, villainId, (i) => ({ ...i, damage: 0 }));
+  endWhileInPlayOnNewTitle(ctx, villainId, titleBefore);
   emit(ctx, {
     type: "villainStageRevealed",
     instanceId: villainId,

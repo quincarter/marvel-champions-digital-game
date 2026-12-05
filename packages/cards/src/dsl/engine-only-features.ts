@@ -62,6 +62,8 @@ import {
   enemyActivates,
   enemyAttacksEnemy,
   findCard,
+  gainKeywordUntil,
+  gainTraitUntil,
   giveBasicPowerBoostCard,
   giveTough,
   ifThen,
@@ -69,6 +71,7 @@ import {
   loseKeywordUntil,
   loseTraitUntil,
   modifyAttack,
+  modifyStat,
   moveCards,
   option,
   playFromHandReducingCost,
@@ -705,6 +708,17 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
       eventTarget,
       addCounters("allPurpose", 1, each(query("upgrade", { trait: trait("Tech"), controller: "you" }))),
     ),
+  ),
+  // "If no minions were put into play this way, Subterranean Packbeast gets +1 ATK and +1 SCH." (community pack
+  // `ff-mole-man-dh`; #1213): a stat grant that lasts while the card stays in play (`modifyStat` `"whileInPlay"`).
+  "engine-only.stat-while-in-play": whenRevealed(
+    modifyStat("atk", 1, self, "whileInPlay"),
+    modifyStat("sch", 1, self, "whileInPlay"),
+  ),
+  // The same duration on a keyword and a trait grant (`gainKeywordUntil` / `gainTraitUntil` `"whileInPlay"`).
+  "engine-only.keyword-trait-while-in-play": whenRevealed(
+    gainKeywordUntil({ name: "guard" }, self, "whileInPlay"),
+    gainTraitUntil(trait("Elite"), self, "whileInPlay"),
   ),
 };
 
