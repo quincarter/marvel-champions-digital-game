@@ -16,7 +16,7 @@ Like Mister Fantastic, mod SDK 1.4.0 stretched to close all 58 gaps the batch 3 
 
 ## Flame on, at your table
 
-The deck builder can pick an alternate printing of a hero that a pack provides, the defend choice stays rock steady while the window resizes, Valhalla triggers again, an attack tells you why an enemy is left out, and choice sheets show Tough, Stunned and Confused.
+The deck builder can pick an alternate printing of a hero that a pack provides, the defend choice stays rock steady while the window resizes, Valhalla triggers again, an attack names the card that bars it, and choice sheets show Tough, Stunned and Confused.
 
 ## Links
 
@@ -47,7 +47,7 @@ Como Mister Fantastic, el SDK de mods 1.4.0 se estiró para cerrar los 58 huecos
 
 ## ¡Llamas a mí!, en tu mesa
 
-El constructor de mazos puede elegir una impresión alternativa de un héroe que traiga un pack, la elección de defensa se mantiene firme como una roca mientras la ventana cambia de tamaño, Valhalla vuelve a activarse, un ataque te dice por qué deja fuera a un enemigo, y las hojas de elección muestran Duro, Aturdido y Confundido.
+El constructor de mazos puede elegir una impresión alternativa de un héroe que traiga un pack, la elección de defensa se mantiene firme como una roca mientras la ventana cambia de tamaño, Valhalla vuelve a activarse, un ataque nombra la carta que lo impide, y las hojas de elección muestran Duro, Aturdido y Confundido.
 
 ## Enlaces
 

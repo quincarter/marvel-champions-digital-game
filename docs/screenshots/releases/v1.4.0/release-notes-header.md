@@ -12,7 +12,7 @@ The lab is built, and the First Family moves in next: this release is the ground
 
 ![Inside Reed's lab, what the mod SDK learned: new rules for hero packs, scenarios and campaigns, and tools for pack authors](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6c41cc0787c4ca8471cc314bb98f319e19d8d171/docs/screenshots/releases/v1.4.0/v1-4-0-release-03-inside-reed-s-lab.jpg)
 
-![Flame on, at your table: alternate printings in the deck builder, and clearer costs and rules](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6c41cc0787c4ca8471cc314bb98f319e19d8d171/docs/screenshots/releases/v1.4.0/v1-4-0-release-04-flame-on-at-your-table.jpg)
+![Flame on, at your table: alternate printings in the deck builder, clearer costs and rules, and the hand and Inspect naming the card that bars an attack](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6c41cc0787c4ca8471cc314bb98f319e19d8d171/docs/screenshots/releases/v1.4.0/v1-4-0-release-04-flame-on-at-your-table.jpg)
 
 ![You asked, we fixed: no freeze on the defend choice, Avenge Me! on another player's ally, villain art on custom scenario tiles, Valhalla triggering again, the target sheet saying why an enemy is left out, Tiny attacking for 1, and statuses on the choice sheet](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6c41cc0787c4ca8471cc314bb98f319e19d8d171/docs/screenshots/releases/v1.4.0/v1-4-0-release-05-you-asked-we-fixed.jpg)
 
@@ -20,4 +20,4 @@ The lab is built, and the First Family moves in next: this release is the ground
 
 ![Thank you to @bluefireF5ran, @tonatiu91-max, @FirePenguin17, @pariah4022, @zackburnley and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6c41cc0787c4ca8471cc314bb98f319e19d8d171/docs/screenshots/releases/v1.4.0/v1-4-0-release-07-thank-you.jpg)
 
-![Code shipped since v1.3.0: 12 pull requests, 693 files, 50,952 lines added and 1,388 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6c41cc0787c4ca8471cc314bb98f319e19d8d171/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
+![Code shipped since v1.3.0: 13 pull requests, 703 files, 51,463 lines added and 1,401 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6c41cc0787c4ca8471cc314bb98f319e19d8d171/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
