@@ -38,6 +38,7 @@ import {
   type LegalAction,
   type PlayerId,
 } from "@mc/engine";
+import { withFreshEachPlayerSlot } from "./each-player-discard-choice.js";
 import { faceUpName } from "./names.js";
 
 /** A `discardFromHand` cost's shape, read straight off the ability registry. */
@@ -266,7 +267,8 @@ export function discardChoiceView(state: GameState, choice: DiscardChoiceState, 
       blockedBy: "not a discard cost",
     };
   }
-  const command: Command = { ...base, costChoices: { ...base.costChoices, discard: choice.picked } };
+  const own = { ...base.costChoices, discard: choice.picked };
+  const command: Command = { ...base, costChoices: withFreshEachPlayerSlot(state, deps, choice.action, own) };
   const result = applyCommand(state, command, deps);
   return {
     source: choice.source,

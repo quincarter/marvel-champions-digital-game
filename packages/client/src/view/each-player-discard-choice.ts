@@ -57,32 +57,35 @@ export function eachPlayerDiscardCount(
 }
 
 /**
- * The cards the example command already spends (its payment, the cost's own hand discard): not offered here.
- * Latent gap (engine `legal.ts`, `eachPlayerDiscardDefaults`): the example's payment is chosen before the each-player
- * defaults, so a card the engine later reserves for payment can still be a candidate here; `applyCommand` refuses it.
+ * The cards the player's own choices already spend: every other `costChoices` slot (the cost's own hand discard,
+ * in-play picks), never the example command's payment, which the player may not make. The payment that follows is
+ * built with these picks reserved, so it cannot take a card this question hands out.
  */
-function reservedBy(action: LegalAction): ReadonlySet<InstanceId> {
-  const example = action.example;
-  if (example.type !== "playCard" && example.type !== "useAbility") return new Set();
-  const paid = example.payment.flatMap((p) => ("fromHand" in p ? [p.fromHand] : []));
-  return new Set([...paid, ...(example.costChoices?.discard ?? [])]);
+function reservedBy(costChoices: CostChoices | undefined): ReadonlySet<InstanceId> {
+  return new Set(
+    Object.entries(costChoices ?? {})
+      .filter(([slot]) => slot !== EACH_PLAYER_DISCARD_SLOT)
+      .flatMap(([, ids]) => ids as readonly InstanceId[]),
+  );
 }
 
 /**
  * Opens the question for a play or ability use whose cost makes each player discard from their own hand. Null when
  * there is none, or no paying player has a real choice (every hand is forced, so the engine's default stands).
+ * `costChoices` are the picks already made for the same cost (its own hand discard): those cards are not candidates.
  */
 export function beginEachPlayerDiscardChoice(
   state: GameState,
   deps: EngineDeps,
   action: LegalAction,
+  costChoices?: CostChoices,
 ): EachPlayerDiscardChoiceState | null {
   const ref = action.action;
   if (ref.kind !== "playCard" && ref.kind !== "useAbility") return null;
   const cost = actionAbilityCost(state, deps, action.example.playerId, ref)?.eachPlayer;
   const count = cost?.discardFromHand;
   if (!count) return null;
-  const excluded = reservedBy(action);
+  const excluded = reservedBy(costChoices);
   const seats = eachPlayerCostPayers(state, cost.heroesOnly).map((player): EachPlayerDiscardSeat => {
     const candidates = eachPlayerDiscardCandidates(state, deps, ref.instanceId, player.playerId, excluded);
     return { playerId: player.playerId, candidates, asked: candidates.length > count };
@@ -157,4 +160,34 @@ export function eachPlayerDiscardView(state: GameState, choice: EachPlayerDiscar
     canConfirm: seatAnswered(choice),
     isLast: isLastSeat(choice),
   };
+}
+
+/**
+ * `costChoices` with the each-player slot rebuilt for these other picks (the cost's own hand discard): the first
+ * `count` candidates of every paying player, none of them a card already picked. A probe command built from the
+ * example keeps the example's slot, chosen against the example's own pick, which a different pick can collide with.
+ * Unchanged when the cost has no each-player hand discard.
+ */
+export function withFreshEachPlayerSlot(
+  state: GameState,
+  deps: EngineDeps,
+  action: LegalAction,
+  costChoices: CostChoices,
+): CostChoices {
+  const ref = action.action;
+  if (ref.kind !== "playCard" && ref.kind !== "useAbility") return costChoices;
+  const cost = actionAbilityCost(state, deps, action.example.playerId, ref)?.eachPlayer;
+  const count = cost?.discardFromHand;
+  if (!count) return costChoices;
+  // Also the example's payment: the engine reserves what the command pays with before the each-player picks.
+  const base = action.example;
+  const paid =
+    base.type === "playCard" || base.type === "useAbility"
+      ? base.payment.flatMap((p) => ("fromHand" in p ? [p.fromHand] : []))
+      : [];
+  const excluded = new Set([...reservedBy(costChoices), ...paid]);
+  const cards = eachPlayerCostPayers(state, cost.heroesOnly).flatMap((player) =>
+    eachPlayerDiscardCandidates(state, deps, ref.instanceId, player.playerId, excluded).slice(0, count),
+  );
+  return { ...costChoices, [EACH_PLAYER_DISCARD_SLOT]: cards };
 }

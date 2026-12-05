@@ -15,7 +15,9 @@ import {
   type InstanceId,
   type LegalAction,
   type PlayerId,
+  EACH_PLAYER_DISCARD_SLOT,
 } from "@mc/engine";
+import { beginDiscardChoice, discardChoiceView, toggleDiscardChoice } from "./discard-choice-model.js";
 import {
   advanceEachPlayerDiscard,
   beginEachPlayerDiscardChoice,
@@ -25,6 +27,7 @@ import {
   isLastSeat,
   seatAnswered,
   withEachPlayerPicks,
+  withFreshEachPlayerSlot,
 } from "./each-player-discard-choice.js";
 
 const TESTING = import.meta.glob("../../../engine/src/testing/{wave3,abilities,fixtures}.ts");
@@ -120,6 +123,71 @@ describe("each-player discard choice", () => {
     const choice = beginEachPlayerDiscardChoice(solo.state, solo.deps, solo.entry)!;
     expect(choice.seats).toHaveLength(1);
     expect(isLastSeat(choice)).toBe(true);
+  });
+
+  test("a cost with its own hand discard too: those picks are carried in, and every player is still asked", () => {
+    const t = table(2, { discardFromHand: { min: 1 }, eachPlayer: { discardFromHand: 1 } });
+    const own = handOf(t.state, T.wave3.P1)[0]!;
+    const open = beginEachPlayerDiscardChoice(t.state, t.deps, t.entry, { discard: [own] })!;
+    expect(open.seats.map((s) => s.playerId)).toEqual([T.wave3.P1, T.wave3.P2]);
+    expect(open.seats.every((s) => s.asked)).toBe(true);
+    // The card already discarded for the cost's own part is not offered again.
+    expect(open.seats[0]!.candidates).not.toContain(own);
+    expect(open.seats[1]!.candidates).toEqual(handOf(t.state, T.wave3.P2));
+    let choice = withEachPlayerPicks(open, [handOf(t.state, T.wave3.P1)[1]!]);
+    choice = withEachPlayerPicks(advanceEachPlayerDiscard(choice), [handOf(t.state, T.wave3.P2)[2]!]);
+    expect(isLastSeat(choice)).toBe(true);
+    const command = {
+      ...(t.entry.example as Command & { type: "useAbility" }),
+      costChoices: { discard: [own], ...eachPlayerCostChoices(choice) },
+    };
+    expect(applyCommand(t.state, command, t.deps).ok).toBe(true);
+  });
+
+  test("picking the card the example's each-player default would take still gives a valid own discard", () => {
+    const t = table(1, { discardFromHand: { min: 1 }, eachPlayer: { discardFromHand: 1 } });
+    const hand = handOf(t.state, T.wave3.P1);
+    let own = beginDiscardChoice(t.state, T.wave3.P1, t.entry, t.deps)!;
+    expect(own).not.toBeNull();
+    // The example's each-player pick for P1; choosing it as the own discard must not break the probe.
+    const example = t.entry.example as Command & { type: "useAbility" };
+    const taken = Object.values(example.costChoices ?? {}).flat() as InstanceId[];
+    const pick = taken.find((id) => id !== example.costChoices?.discard?.[0] && hand.includes(id)) ?? hand[1]!;
+    own = toggleDiscardChoice(own, pick);
+    const view = discardChoiceView(t.state, own, t.deps);
+    expect(view.blockedBy).toBeNull();
+    expect(view.command).not.toBeNull();
+    const choice = beginEachPlayerDiscardChoice(t.state, t.deps, t.entry, { discard: [...own.picked] })!;
+    expect(choice.seats[0]!.candidates).not.toContain(pick);
+  });
+
+  test("the rebuilt each-player slot leaves out the cards the example command pays with", () => {
+    const t = table(1, { discardFromHand: { min: 1, max: 2 }, eachPlayer: { discardFromHand: 1 } });
+    const hand = handOf(t.state, T.wave3.P1).filter((id) => id !== t.card);
+    const example = t.entry.example as Command & { type: "useAbility" };
+    const paying = {
+      ...t.entry,
+      example: { ...example, payment: [{ fromHand: hand[2]! }] },
+    } as unknown as LegalAction;
+    const slot = withFreshEachPlayerSlot(t.state, t.deps, paying, { discard: [hand[0]!, hand[1]!] });
+    const cards = slot[EACH_PLAYER_DISCARD_SLOT]!;
+    expect(cards).toHaveLength(1);
+    expect(cards).not.toContain(hand[2]);
+    expect(cards).not.toContain(hand[0]);
+  });
+
+  test("candidates follow the picks actually made, not the example command's payment", () => {
+    const t = table(1, { discardFromHand: { min: 1 }, eachPlayer: { discardFromHand: 1 } });
+    const hand = handOf(t.state, T.wave3.P1);
+    const bare = beginEachPlayerDiscardChoice(t.state, t.deps, t.entry)!;
+    // Nothing chosen yet: nothing but the source is held back, whatever the example command happens to spend.
+    expect(bare.seats[0]!.candidates).toEqual(hand.filter((id) => id !== t.card));
+    const last = hand[hand.length - 1]!;
+    const after = beginEachPlayerDiscardChoice(t.state, t.deps, t.entry, { discard: [last] })!;
+    expect(after.seats[0]!.candidates).toEqual(bare.seats[0]!.candidates.filter((id) => id !== last));
+    const other = beginEachPlayerDiscardChoice(t.state, t.deps, t.entry, { discard: [hand[0]!] })!;
+    expect(other.seats[0]!.candidates).toContain(last);
+    expect(other.seats[0]!.candidates).not.toContain(hand[0]);
   });
 
   test("heroesOnly leaves out a player in alter-ego form", () => {

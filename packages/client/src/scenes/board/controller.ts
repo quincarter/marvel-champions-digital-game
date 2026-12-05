@@ -71,6 +71,7 @@ import {
   advanceEachPlayerDiscard,
   beginEachPlayerDiscardChoice,
   eachPlayerCostChoices,
+  eachPlayerDiscardCount,
   eachPlayerDiscardView,
   isLastSeat,
   seatAnswered,
@@ -1608,8 +1609,7 @@ export class BoardController {
    * the caller falls through to its usual targeting/payment/dispatch path.
    */
   // A cost with its own `discardFromHand` beside `eachPlayer.discardFromHand` is asked here first (the payer's own
-  // discard), and the each-player question follows only if a later step reaches `#tryOpenInPlayCost`: today that path
-  // sends the engine's default for the each-player picks. Rare; not a shipped card shape.
+  // discard); `commitDiscardChoice` then carries those picks into the each-player question.
   #tryOpenDiscardChoice(entry: LegalAction): boolean {
     const { game, perspectiveId } = appSession().store.state;
     if (!game || perspectiveId === null) return false;
@@ -1649,6 +1649,22 @@ export class BoardController {
     if (this.#readOnly) return;
     const view = this.discardChoiceView();
     if (!view?.command) return;
+    const { game, perspectiveId } = appSession().store.state;
+    const picked = this.#selection.kind === "choosingDiscard" ? this.#selection.choice : null;
+    if (picked && game && perspectiveId !== null) {
+      const { action } = picked;
+      if (eachPlayerDiscardCount(game, gameDeps(), perspectiveId, action.action) !== null) {
+        // The other players' discards are theirs to choose: ask each, with this discard already spent.
+        this.#selection = { kind: "idle" };
+        // Everything else the example command carries stays: its host (a played upgrade's), branch and other picks.
+        const example = action.example;
+        const target = example.type === "playCard" ? example.attachToInstanceId : null;
+        const exampleChoices = "costChoices" in example ? example.costChoices : undefined;
+        const others = { ...exampleChoices, discard: [...picked.picked] };
+        if (this.#tryOpenEachPlayerDiscard(action, target, null, mergedCostSelection(action), others)) return;
+        this.#selection = { kind: "choosingDiscard", choice: picked };
+      }
+    }
     await this.#send(view.command);
   }
 
@@ -1798,7 +1814,7 @@ export class BoardController {
   ): boolean {
     const { game } = appSession().store.state;
     if (!game) return false;
-    const choice = beginEachPlayerDiscardChoice(game, gameDeps(), entry);
+    const choice = beginEachPlayerDiscardChoice(game, gameDeps(), entry, costChoices);
     if (!choice) return false;
     // The sheet needs the ability the cost belongs to; without one it could not open and the play would hang.
     if (abilityIdOf(game, gameDeps(), entry) === null) {
