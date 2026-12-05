@@ -31,7 +31,7 @@ const state = {
     s: { type: "support", name: "A Support", abilities: [{ id: "a" }] },
   },
 } as unknown as GameState;
-const deps = { abilities: { a: {} } } as unknown as EngineDeps;
+const deps = { abilities: { a: { trigger: { kind: "action" } } } } as unknown as EngineDeps;
 const P = "p0" as PlayerId;
 const NO_TARGET: IllegalReason = {
   code: "no_valid_target",

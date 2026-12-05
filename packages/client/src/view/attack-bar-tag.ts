@@ -25,14 +25,14 @@ export function attackBarTagOf(
   const instance = state.instances[instanceId];
   const card = instance ? state.cardPool[instance.cardId as string] : undefined;
   if (!card || card.type !== "event") return null;
-  for (const ref of card.abilities) {
-    const bars = attackTargetBars(state, deps, deps.abilities[ref.id], instanceId, playerId);
-    if (!bars || bars.length === 0) continue;
-    const by = new Set(bars.map((bar) => (bar && bar.kind !== "cost" ? bar.byInstanceId : null)));
-    const [only] = by;
-    return by.size === 1 && only ? cardName(state, only) : null;
-  }
-  return null;
+  // An event with more than one action is refused only when each is, perhaps each for its own reason: not named.
+  const actions = card.abilities.filter((ref) => deps.abilities[ref.id]?.trigger.kind === "action");
+  if (actions.length !== 1) return null;
+  const bars = attackTargetBars(state, deps, deps.abilities[actions[0]!.id], instanceId, playerId);
+  if (!bars || bars.length === 0) return null;
+  const by = new Set(bars.map((bar) => (bar && bar.kind !== "cost" ? bar.byInstanceId : null)));
+  const [only] = by;
+  return by.size === 1 && only ? cardName(state, only) : null;
 }
 
 /** `attackBarTagOf` for each hand card that has one. */

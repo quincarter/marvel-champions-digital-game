@@ -444,6 +444,24 @@ function attackInstructions(value: unknown, found: Extract<EffectSpec, { kind: "
   return found;
 }
 
+/** The characters an "(attack)" ability's choice through `slot` is judged for (`attackTargetAllowed`). */
+function slotAttackers(
+  state: GameState,
+  rest: readonly EffectSpec[],
+  slot: string,
+  context: EffectContext,
+): (InstanceId | null)[] {
+  const through = attacksThroughSlot(rest, slot);
+  const attackers =
+    through.length > 0
+      ? through.map((effect) =>
+          effect.kind === "attack" ? attackerOf(state, effect, context) : labeledAttacker(state, context),
+        )
+      : attackInstructions(rest).map((effect) => attackerOf(state, effect, context) ?? labeledAttacker(state, context));
+  if (attackers.length === 0) attackers.push(labeledAttacker(state, context));
+  return attackers;
+}
+
 /**
  * Whether the enemy `id` may be chosen for `slot` in an "(attack)" ability (`EffectContext.attackLabeled`): only an
  * enemy the attacking character may attack right now. RRG 1.8 "Attack (Player Ability Type)" (p. 10): "Hero and ally
@@ -467,15 +485,7 @@ export function attackTargetAllowed(
   context: EffectContext,
 ): boolean {
   if (!context.attackLabeled || !isAttackTarget(state, id, deps)) return true;
-  const through = attacksThroughSlot(rest, slot);
-  const attackers =
-    through.length > 0
-      ? through.map((effect) =>
-          effect.kind === "attack" ? attackerOf(state, effect, context) : labeledAttacker(state, context),
-        )
-      : attackInstructions(rest).map((effect) => attackerOf(state, effect, context) ?? labeledAttacker(state, context));
-  if (attackers.length === 0) attackers.push(labeledAttacker(state, context));
-  return attackers.every(
+  return slotAttackers(state, rest, slot, context).every(
     (attacker) =>
       attacker === null ||
       canAttack(state, attacker, id, deps, false, context.attackIgnoresGuard === true, context.attackGuardFrom),
@@ -1280,7 +1290,7 @@ function abilityContext(
  * #1241), or null when the ability is not one the hand can explain that way: not an attack, or not one required choice
  * of its enemy. Each entry is `attackBarOf` for one candidate the choice's own query matches with its attack clause
  * left out (so a "minion" choice asks only about minions), read for the same attacker and guard context as
- * `attackTargetAllowed`; null for a candidate that may be attacked. Face the Past ("You cannot attack the villain this
+ * `attackTargetAllowed` (each candidate's first bar among them); null for a candidate that may be attacked. Face the Past ("You cannot attack the villain this
  * phase") with no minion in play refuses Press the Advantage, and the hand names the card that does.
  */
 export function attackTargetBars(
@@ -1300,13 +1310,11 @@ export function attackTargetBars(
   if (choices.length !== 1 || choice?.kind !== "chooseTarget" || readsBindings(choice.query)) return null;
   const { attackableBy, ...open } = choice.query;
   const rest = effects.slice(effects.indexOf(choice) + 1);
-  const through = attacksThroughSlot(rest, choice.slot);
-  const attackers: (InstanceId | null)[] = attackableBy
-    ? [resolveRef(state, attackableBy, context)[0] ?? null]
-    : through.map((effect) =>
-        effect.kind === "attack" ? attackerOf(state, effect, context) : labeledAttacker(state, context),
-      );
-  if (attackers.length === 0) attackers.push(labeledAttacker(state, context));
+  // The query's own attacker and those `attackTargetAllowed` judges the choice for, as the choice itself reads them.
+  const attackers = [
+    ...(attackableBy ? [resolveRef(state, attackableBy, context)[0] ?? null] : []),
+    ...slotAttackers(state, rest, choice.slot, context),
+  ];
   if (attackers.some((attacker) => attacker === null)) return null;
   const candidates = selectTargets(state, open, { ...context, choosingAttackTarget: true }).filter((id) =>
     isAttackTarget(state, id, deps),
