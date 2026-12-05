@@ -33,8 +33,10 @@ import { currentEnemyAttackFrame, defenderBarFor, defendingCharacterOf, defenseC
 import { drawEncounterCard } from "../effects.js";
 import { type FrameId, type InstanceId, instanceId as asInstanceId, type PlayerId } from "../ids.js";
 import { attackKeywordsOf, hasKeyword } from "../keywords.js";
-import { amplifyIconsInPlay, boostIconsFor, cappedStatTotal } from "../modifiers.js";
+import { activationStatCeiling, amplifyIconsInPlay, boostIconsFor } from "../modifiers.js";
 import {
+  activationStat,
+  activationStatTotal,
   cardOf,
   characterProfile,
   discardZoneFor,
@@ -1330,15 +1332,15 @@ export function applyEnemyAttacksEnemy(
   });
   // "Attacks against attached minion deal 2 additional damage" (`attacksDealExtraDamage`,
   // docs/phase7-wave11-hero-packs.md §H3.15): added once the attack's ATK and boost are totalled.
-  // ATK, its bonus and the boost icons are held under a "cannot exceed" cap together (`cappedStatTotal`).
+  // The uncapped ATK, its bonus and the boost icons, capped once by a "cannot exceed" cap (`activationStatTotal`).
   const amount =
-    cappedStatTotal(
+    (activationStatTotal(
       ctx.state,
       ctx.deps,
       attacker,
       "atk",
-      profile.atk + (attackFrame?.kind === "event" ? (attackFrame.vars.atkBonus ?? 0) : 0) + (boostIcons ?? 0),
-    ) + attackExtraDamageAgainst(ctx.state, ctx.deps, attacker, target);
+      (attackFrame?.kind === "event" ? (attackFrame.vars.atkBonus ?? 0) : 0) + (boostIcons ?? 0),
+    ) ?? 0) + attackExtraDamageAgainst(ctx.state, ctx.deps, attacker, target);
   // Whom the target was engaged with as it was attacked (`characterAttacked.targetEngagedWith`).
   const targetEngagedWith = mustInstance(ctx.state, target).engagedWith;
   emit(ctx, {
@@ -2186,13 +2188,20 @@ export function executeEnemySchemeFrame(ctx: Ctx, frame: Frame<"enemyScheme">): 
       // "Schemes with +X SCH" (`enemyScheme.schBonus`) raises the enemy's SCH, so a dashed SCH stays "an unmodifiable
       // 0" (RRG 1.8 "Dash (Value)", p. 15); `threatBonus` ("reduce the amount of threat placed … by 1") changes the
       // threat itself and applies either way. The two are deliberately separate keys.
-      const sch = profile.sch + (profile.missing.includes("sch") ? 0 : (vars.schBonus ?? 0));
+      // Read uncapped (`activationStat`): a "cannot exceed" cap is applied once, below, to SCH with the bonus and the
+      // boost icons added (RRG 1.8 "Boost", p. 11; "Cannot", p. 11).
+      const sch =
+        (activationStat(ctx.state, frame.enemyInstanceId, "sch", ctx.deps) ?? 0) +
+        (profile.missing.includes("sch") ? 0 : (vars.schBonus ?? 0));
       // RRG 1.8 "Scheme (Enemy Activation)" step 3 places it on the main scheme unless a constant ability redirects it.
       const schemeInstanceId = schemeActivationDestination(ctx.state, ctx.deps, frame.enemyInstanceId, frame.playerId);
       const threatBonus = vars.threatBonus ?? 0;
-      // SCH, its bonus and the boost icons are held under a "cannot exceed" cap (`cappedStatTotal`); `threatBonus`
-      // changes the threat, not SCH, and is added after it.
-      const capped = cappedStatTotal(ctx.state, ctx.deps, frame.enemyInstanceId, "sch", sch + frame.boostIcons);
+      // `threatBonus` changes the threat, not SCH, and is added after the cap. Not floored before it, so with no cap
+      // the amount is max(0, SCH + bonus + icons + threatBonus) as before the cap existed.
+      const capped = Math.min(
+        sch + frame.boostIcons,
+        activationStatCeiling(ctx.state, ctx.deps, frame.enemyInstanceId, "sch"),
+      );
       const amount = Math.max(0, capped + threatBonus);
       // "This activation removes threat instead of placing it" (`modifyAttack.removesThreat`, Psychic Manipulation;
       // docs/phase7-wave6.md §3.35): the same total comes off the scheme it would have gone on. The removal is the

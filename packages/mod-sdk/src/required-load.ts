@@ -14,7 +14,8 @@ import { dirname, join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { unzipSync } from "fflate";
 import { isPackId, isSafePackPath, type PackManifest } from "@mc/content";
-import { assemblePack, loadPackSource, type ModuleImporter } from "./build.js";
+import { assemblePack, loadPackSource, readJsonFiles, type ModuleImporter } from "./build.js";
+import type { PackOwnedIds } from "./required-packs.js";
 import { readPackInput, type PackInput } from "./validate.js";
 
 /** A required pack that cannot be found or loaded; the message names the pack and where it was looked for. */
@@ -231,7 +232,9 @@ export async function resolveRequiredPacks(
           `Pass it with --with <dir|zip|tgz>.`,
       );
     }
-    for (const next of requiredPackIds(found.pack.manifest.requires?.packs, id))
+    // Its own id is let through (no `self`), so a pack that requires itself reaches the loop check: the game's loader
+    // could never load it.
+    for (const next of requiredPackIds(found.pack.manifest.requires?.packs, ""))
       await need(next, id, found.path, [...chain, id]);
     loaded.set(id, found.pack);
   };
@@ -240,5 +243,18 @@ export async function resolveRequiredPacks(
     direct: ids.map((id) => loaded.get(id)!),
     all: [...loaded.values()],
     unused: [...given.values()].map((entry) => entry.path).filter((path) => !used.has(path)),
+  };
+}
+
+/**
+ * The deck, scenario and encounter set records of the pack source in `dir`, for `requiredPackConflicts` before a build,
+ * read without importing the pack's abilities.
+ */
+export function sourcePackOwnedIds(dir: string, packId: string): PackOwnedIds {
+  return {
+    manifest: { id: packId },
+    decks: readJsonFiles(join(dir, "decks")),
+    scenarios: readJsonFiles(join(dir, "scenarios")),
+    encounterSets: readJsonFiles(join(dir, "encounter-sets")),
   };
 }

@@ -288,6 +288,12 @@ describe("dslFeatures", () => {
     // "When Defeated: Flip this card" on an obligation whose last threat is removed.
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:putIntoPlay.villainArea");
     expect(SUPPORTED_DSL_FEATURES).toContain("rule:defeatedWithoutThreat");
+    // "This card cannot enter play unless it is revealed." (`ff-mole-man-dh` Giganto, #1214).
+    expect(SUPPORTED_DSL_FEATURES).toContain("rule:cannotEnterPlay.exceptRevealed");
+    // "Reduce the damage dealt by each minion engaged with that player by 1" (Enhanced Equipment, #1231): every damage
+    // from a matching source, attack or ability.
+    expect(SUPPORTED_DSL_FEATURES).toContain("rule:reduceDamageTaken.fromSource");
+    expect(SUPPORTED_DSL_FEATURES).toContain("expr:reduceDamageTaken.fromSource");
     // "Generate a [wild] resource for an upgrade ability" (With Great Firepower, #890 item 3).
     expect(SUPPORTED_DSL_FEATURES).toContain("ability:generatesForAbility");
     // "Resolve an 'Action' ability on a card you control", out of turn and paying its cost (War Machine Armor, item 6).
@@ -314,6 +320,11 @@ describe("dslFeatures", () => {
       "effect:modifyBasicPower.useStat",
       "event:thwart",
     ]) {
+      expect(SUPPORTED_DSL_FEATURES).toContain(feature);
+    }
+    // "Discard the card with the fewest boost icons" (Stolen Proto Spectrolyzer, #1216) and "attacks with 3 or more boost
+    // cards" (Neptune's Trident, #1219).
+    for (const feature of ["effect:discardFacedownBoostCards.pick", "expr:boostCardCount", "expr:boostCardCount.of"]) {
       expect(SUPPORTED_DSL_FEATURES).toContain(feature);
     }
     // "Heal 2 damage for each card remaining in the Stabilized Powers deck" (Super-Skrull, #1191).

@@ -1383,6 +1383,18 @@ export type ValueSpec =
   /** Boost icons printed on a card: "1 more than the number of boost icons on the discarded card" (with `scaled`). */
   | { readonly kind: "boostIcons"; readonly of: TargetRef; readonly printed?: true }
   /**
+   * How many boost cards the enemies `of` names have for their attack or scheme: "When Namor attacks with 3 or more
+   * boost cards" (Neptune's Trident, `ff-namor-dh`; #1219) is `valueAtLeast` of this and 3. The cards on the enemy now,
+   * facedown (dealt outside its activation, or already given) or faceup (being resolved), plus, in an interrupt to its
+   * `enemyAttack` / `enemyScheme` before step 1 has dealt them, the cards that step will give it: its own (only a villain
+   * or a villainous minion gets one) and each `modifyAttack.extraBoostCards` already added, so a condition read after an
+   * interrupt that adds more counts them (RRG 1.8 "Attack (Enemy Activation)" step 1, p. 8; "Boost, Boost Icon", p. 11).
+   * Nothing is added for an activation that withholds its boost card (`noBoost`), except `appliedBoostCards`. Engine-specific
+   * interpretation: counting the pending cards is no official ruling, and extras a later interrupt adds are not counted
+   * by a condition read before it. Summed over every enemy named.
+   */
+  | { readonly kind: "boostCardCount"; readonly of: TargetRef }
+  /**
    * How many of the cards a ref names print a star icon (★) in the boost area, wherever they are: "For each star icon
    * in the boost area discarded this way, place 1 threat on the main scheme" (Slipping Sanity 15023, `scw`).
    *
@@ -5500,6 +5512,16 @@ export type EffectSpec =
       readonly count?: ValueSpec;
       readonly choose?: true;
       readonly cards?: TargetRef;
+      /**
+       * `fewestBoostIcons`: "look at each of the villain's facedown boost cards and discard the card with the fewest
+       * boost icons" (Stolen Proto Spectrolyzer, `ff-annihilus-dh`; #1216). The `count` facedown cards with the fewest
+       * boost icons (`boostIconsFor`, modifiers included; a star icon is not one, RRG 1.8 "Boost, Boost Icon", p. 11)
+       * are discarded unturned. No log line names a card's face or icons. Where the cut falls inside a tie, the player
+       * looking at the cards chooses among the tied ones, shown face up in the prompt only (RRG 1.8 "Look, Looked-At",
+       * p. 27): the first player for an encounter card, which names no player (RRG 1.8 "First Player", p. 19). Replaces
+       * `choose`.
+       */
+      readonly pick?: "fewestBoostIcons";
       readonly bind?: string;
     }
   /**

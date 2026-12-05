@@ -38,8 +38,9 @@ import {
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
 import { ATTACK_KEYWORDS, attackKeywordsOf, hasKeyword, keywordTotal, statusActive } from "../keywords.js";
 import { titlesNaming } from "../titles.js";
-import { boostIconsFor, cappedStatTotal } from "../modifiers.js";
+import { boostIconsFor } from "../modifiers.js";
 import {
+  activationStatTotal,
   cardBackOf,
   cardOf,
   characterProfile,
@@ -1814,9 +1815,12 @@ export function damageConstantsBeforeWouldTake(
  */
 function damageSourceInfo(ctx: Ctx, event: Extract<TriggerEvent, { kind: "dealDamage" }>): DamageSourceInfo {
   const card = damageSourceCard(event);
+  const sources = [event.sourceInstanceId, event.viaInstanceId];
   const attack = damageAttackInfo(ctx, event);
-  if (!attack) return { card };
-  return event.notAttacked === true ? { card, attack } : { card, attackKeywords: attack.keywords, attack };
+  if (!attack) return { card, sources };
+  return event.notAttacked === true
+    ? { card, sources, attack }
+    : { card, sources, attackKeywords: attack.keywords, attack };
 }
 
 /**
@@ -3156,10 +3160,10 @@ function applyPlayerAttack(
   const computed = useThw
     ? profile?.thw
     : (event.amount ??
-      // Held under a "cannot exceed" cap with the bonus counted (`cappedStatTotal`, RRG 1.8 "Cannot", p. 11).
+      // Uncapped ATK plus the bonus, then capped once (`activationStatTotal`, RRG 1.8 "Cannot", p. 11).
       (profile === undefined
         ? undefined
-        : cappedStatTotal(ctx.state, ctx.deps, event.attackerInstanceId, "atk", profile.atk + atkBonus)));
+        : activationStatTotal(ctx.state, ctx.deps, event.attackerInstanceId, "atk", atkBonus)));
   if (computed === undefined) return;
   // "This attack deals 3 additional damage" (`modifyAttack.extraDamage`, docs/phase7-wave6.md §3.29): added after the
   // amount is computed (ATK, or the effect's amount with its `cardEffectBonus`), to this attack only. "Attacks against

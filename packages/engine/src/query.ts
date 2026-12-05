@@ -19,7 +19,7 @@ import type {
 import { DEFAULT_DEPS, type CardZoneQuery, type EngineDeps, type MainSchemeStageRef } from "./abilities.js";
 import { EngineInvariantError } from "./errors.js";
 import type { EncounterDeckId, InstanceId, PlayerId } from "./ids.js";
-import { baseOverride, statBonus, withMultipliers } from "./modifiers.js";
+import { activationStatCeiling, baseOverride, statBonus, withMultipliers } from "./modifiers.js";
 import { podOf, type SharedPodState } from "./pod.js";
 import { statUsedInPlaceOf } from "./rules.js";
 import { perPlayerCount } from "./team.js";
@@ -1008,6 +1008,7 @@ function modifiedStat(
   id: InstanceId,
   printed: CharacterProfile,
   stat: "atk" | "thw" | "def" | "rec" | "sch",
+  capped = true,
 ): number {
   if ((printed.missing as readonly string[]).includes(stat)) return 0;
   // "Use your DEF in place of your THW and ATK. (Ignore any modifiers to your THW and ATK.)" (docs/phase7-wave11.md
@@ -1015,8 +1016,8 @@ function modifiedStat(
   // A "cannot exceed" cap follows the stat actually read too (`RuleSpec statCannotExceed`): a DEF cap holds the DEF
   // used in place of THW, and a THW cap does not.
   const inPlace = statUsedInPlaceOf(state, deps, id, stat);
-  if (inPlace !== undefined) return modifiedStatPlain(state, deps, id, printed, inPlace);
-  return modifiedStatPlain(state, deps, id, printed, stat);
+  if (inPlace !== undefined) return modifiedStatPlain(state, deps, id, printed, inPlace, capped);
+  return modifiedStatPlain(state, deps, id, printed, stat, capped);
 }
 
 /**
@@ -1030,6 +1031,7 @@ function modifiedStatPlain(
   id: InstanceId,
   printed: CharacterProfile,
   stat: "atk" | "thw" | "def" | "rec" | "sch",
+  capped = true,
 ): number {
   if ((printed.missing as readonly string[]).includes(stat)) return 0;
   // "Attached minion's SCH is equal to its THW" (docs/phase7-wave7.md §3.44, §4.1 Q27): the ally's THW as it stands, so
@@ -1049,6 +1051,7 @@ function modifiedStatPlain(
     id,
     stat,
     (baseOverride(state, deps, id, stat) ?? value) + statBonus(state, deps, id, stat),
+    capped,
   );
 }
 
@@ -1096,6 +1099,44 @@ export function characterStat(
 ): number | undefined {
   const printed = printedProfile(state, id);
   return printed ? modifiedStat(state, deps, id, printed, stat) : undefined;
+}
+
+/**
+ * A character's ATK or SCH as one attack or scheme reads it before its "cannot exceed" cap (`RuleSpec statCannotExceed`,
+ * #1229): `characterStat` with the same base, "set" value, modifiers, doubling and stat used in place of it, but not
+ * capped, so the activation can add its own bonus and boost icons and cap the total once (`activationStatTotal`).
+ * Undefined for a card with no stats.
+ */
+export function activationStat(
+  state: GameState,
+  id: InstanceId,
+  stat: "atk" | "sch",
+  deps: EngineDeps = DEFAULT_DEPS,
+): number | undefined {
+  const printed = printedProfile(state, id);
+  return printed ? modifiedStat(state, deps, id, printed, stat, false) : undefined;
+}
+
+/**
+ * The total of one attack or scheme's ATK or SCH: the uncapped stat (`activationStat`) plus `extra`, the modifiers that
+ * apply to this activation only ("+X ATK for this attack", `modifyAttack.atkBonus` / `enemyAttack.atkBonus`; "schemes
+ * with +X SCH", `enemyScheme.schBonus`) and an enemy's boost icons, which RRG 1.8 "Boost" (p. 11) adds "to the enemy's
+ * ATK value … or SCH value … for that activation". Floored at 0, then capped once (`activationStatCeiling`): "cannot" is
+ * absolute (RRG 1.8 "Cannot", p. 11), so ATK 6 under a cap of 4 with "-1 ATK for this attack" is min(6 - 1, 4) = 4,
+ * not min(4 - 1, 4). What changes the attack or the threat rather than the stat ("deals 2 additional damage",
+ * `extraDamage`, `attacksDealExtraDamage`; `threatBonus`) is added by the caller after this, outside the cap. Undefined
+ * for a card with no stats.
+ */
+export function activationStatTotal(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  stat: "atk" | "sch",
+  extra: number,
+): number | undefined {
+  const value = activationStat(state, id, stat, deps);
+  if (value === undefined) return undefined;
+  return Math.min(Math.max(0, value + extra), activationStatCeiling(state, deps, id, stat));
 }
 
 /**

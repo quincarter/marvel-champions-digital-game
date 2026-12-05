@@ -57,6 +57,9 @@ import { useAtkInsteadOfThw } from "./effects.js";
 // #1171.
 import { increaseAmount } from "./effects.js";
 import { encounterDeckCount, scenarioDeckCountOf } from "./values.js";
+// #1216, #1219.
+import { discardFacedownBoostCards } from "./effects.js";
+import { boostCardsOf } from "./values.js";
 // #1208.
 import { addCounters, afterThatCardPlayed } from "./effects.js";
 import { eventTarget } from "./values.js";
@@ -367,6 +370,29 @@ describe("engine-only DSL primitives", () => {
     expect(scenarioDeckCountOf("Stabilized Powers")).toEqual({ kind: "scenarioDeckCount", name: "Stabilized Powers" });
   });
 
+  it("discardFacedownBoostCards picks by fewest boost icons (#1216)", () => {
+    expect(discardFacedownBoostCards({ kind: "villain" }, 1, { pick: "fewestBoostIcons" })).toEqual({
+      kind: "discardFacedownBoostCards",
+      from: { kind: "villain" },
+      pick: "fewestBoostIcons",
+    });
+    // A pick replaces the controller's choice.
+    expect(
+      discardFacedownBoostCards({ kind: "villain" }, 1, { pick: "fewestBoostIcons", choose: true }),
+    ).not.toHaveProperty("choose");
+  });
+
+  it("boostCardsOf counts an enemy's boost cards, readable in a trigger condition (#1219)", () => {
+    expect(boostCardsOf({ kind: "villain" })).toEqual({ kind: "boostCardCount", of: { kind: "villain" } });
+    expect(ENGINE_ONLY_DSL_EXAMPLES["engine-only.boost-cards-of"]).toMatchObject({
+      trigger: {
+        kind: "interrupt",
+        forced: true,
+        while: { kind: "compare", op: "atLeast", left: { kind: "boostCardCount" }, right: { kind: "const", value: 3 } },
+      },
+    });
+  });
+
   it("encounterDeckCount and useAtkInsteadOfThw (#1199, #1200)", () => {
     expect(encounterDeckCount()).toEqual({ kind: "encounterDeckCount" });
     expect(encounterDeckCount(self)).toEqual({ kind: "encounterDeckCount", of: { kind: "self" } });
@@ -440,9 +466,11 @@ describe("engine-only DSL primitives", () => {
       "engine-only.attacks-deal-additional-damage-until",
       "engine-only.basic-power-boost",
       "engine-only.boost-cancels-activation",
+      "engine-only.boost-cards-of",
       "engine-only.boost-icons-multiplied",
       "engine-only.cannot-basic-defend",
       "engine-only.cannot-basic-thwart",
+      "engine-only.cannot-enter-play-unless-revealed",
       "engine-only.cannot-have-status-from",
       "engine-only.cannot-leave-host",
       "engine-only.cannot-spend-cards",
@@ -460,6 +488,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.deck-discard-at",
       "engine-only.defeated-without-threat",
       "engine-only.discard-bind",
+      "engine-only.discard-fewest-boost-icons",
       "engine-only.discard-statuses",
       "engine-only.discarded-by-you",
       "engine-only.double-next-card-spent",
@@ -506,7 +535,9 @@ describe("engine-only DSL primitives", () => {
       "engine-only.random-in-play",
       "engine-only.ranked-by",
       "engine-only.ranked-by-remaining-hp-per-player",
+      "engine-only.reduce-damage-from-source",
       "engine-only.reduce-stat",
+      "engine-only.reduces-damage-from-source",
       "engine-only.resolve-all-tagged",
       "engine-only.resolve-one-tagged",
       "engine-only.resources-as-wild",

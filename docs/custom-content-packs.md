@@ -420,6 +420,16 @@ What this means in practice:
   is settled as every ranking's is (#1183), by the first player for an encounter card or the controller for a player
   card (RRG 1.8 "First Player", p. 19; FFG ruling March 16, 2025), who may keep the current holder while it stays
   tied. A ranked keyword grant asks about a tie as a ranked stat modifier does.
+- **Reducing the damage a source deals** (#1231): `reduceDamageTaken.fromSource` reduces any damage whose source
+  matches, an attack's or an ability's alike, read as `cannotTakeDamage.fromSource` reads it (the attacking character
+  for an attack, the card whose ability dealt it otherwise, or the card it came through). "Reduce the damage dealt by
+  each minion engaged with that player by 1 until the end of the round" (Enhanced Equipment) is
+  `choosePlayer("player")` then `applyRuleUntil(reduceDamageTakenFrom({}, 1, query("minion", { engagedWithPlayer:
+  chosenPlayer("player") })), "endOfRound")`
+  (`expr:reduceDamageTaken.fromSource`); as a constant it is `constant(reducesDamageTakenFrom(target, 1, source))`
+  (`rule:reduceDamageTaken.fromSource`). It reaches a minion's "When Revealed", "Forced Response" or Retaliate damage as
+  well as its attacks, while the minion is in play and engaged with that player (a "When Defeated" is not reduced). Every filter given must hold:
+  `fromAttack: true` keeps only the source's attacks, and with `onlyAttacker` the attacking character must match too.
 - **A cap on a stat** (#1229): "Namor's ATK cannot exceed 4" is `constant(statCannotExceed({ self: true }, "atk", 4))`
   (`rule:statCannotExceed`). It caps the computed ATK, THW, DEF, REC, SCH or hit points (`"hp"`) of each matching
   character after everything else: the base, every bonus and penalty, a doubling or halving and the rounding ("cannot"
@@ -429,6 +439,28 @@ What this means in practice:
   attack's additional damage ("deals 2 additional damage") is not ATK and is added after the cap, as is a change to
   the threat a scheme places. A hit point cap on a villain printed with ∞ hit points gives it that many, so it can be
   defeated. The cap is a whole number of 0 or more; it takes an optional `while`.
+- **Entering play only by a reveal** (#1214): "This card cannot enter play unless it is revealed." (Giganto) is
+  `constant(rule(cannotEnterPlay({ self: true }, { exceptRevealed: true })))` on the card
+  (`rule:cannotEnterPlay.exceptRevealed`). The card's own rule is read while it is out of play: in the encounter deck,
+  a discard pile or the set-aside area. Only this rule is read there: any other `cannotEnterPlay` printed on a card
+  ("Minions cannot enter play") works only while that card is in play. Revealing it, from the encounter deck or from wherever card text reveals it,
+  puts it into play as usual (RRG 1.8 "Reveal", p. 38). Any other way does not: an effect that puts it into play (a
+  Dig, "put into play from the set-aside area") or a swap leaves it where it was, and the game log says why; a choice
+  of a card to put into play does not offer it. A boost card is turned face up, not revealed, and never enters play.
+- **Discarding a facedown boost card by its icons** (#1216): "Look at each of the villain's facedown boost cards and
+  discard the card with the fewest boost icons." (Stolen Proto Spectrolyzer) is
+  `discardFacedownBoostCards(theVillain, 1, { pick: "fewestBoostIcons" })` (`effect:discardFacedownBoostCards.pick`),
+  after `giveBoostCard` for "give it 1 additional boost card". The count of cards (the second argument) with the fewest
+  icons go, unturned; no log line names a card's face or icons. Icons are read as the game reads them
+  (printed plus modifiers; a star icon is not one, RRG 1.8 "Boost, Boost Icon", p. 11). When the cut falls inside a tie,
+  the player looking at the cards chooses among the tied ones, who see them face up in the prompt (RRG 1.8 "Look,
+  Looked-At", p. 27): the first player for an encounter card (RRG 1.8 "First Player", p. 19); it replaces `choose`.
+- **Counting an enemy's boost cards** (#1219): "When Namor attacks with 3 or more boost cards" (Neptune's Trident) is
+  `forcedInterrupt(on.villainAttacks(), { cost: discardThis, while: valueAtLeast(boostCardsOf(theVillain), 3) },
+  modifyAttack({ keywords: ["ranged"] }))` (`expr:boostCardCount`). `boostCardsOf(of)` counts the boost cards on the
+  enemy (facedown or faceup) plus, in an interrupt to its attack or scheme, the cards the activation is about to give it:
+  its own, if it gets one, and each additional one the activation was started with or an interrupt before it added (RRG
+  1.8 "Attack (Enemy Activation)" step 1, p. 8). An activation told to give no boost card adds none.
 - **Scenarios** are `Scenario` records from `@mc/content` plus the encounter cards' scripts. A scenario whose setup
   fits the generic builder is pure data; one that needs a bespoke builder (like the Civil War leaders) needs app code
   first, the same rule as a new primitive. The generic builder takes the plain `Scenario` fields only (the ids and

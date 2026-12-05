@@ -241,6 +241,7 @@ import {
 import { giveStatusOrAnnounce } from "./status-being-given.js";
 import { splitWouldDiscard } from "./would-discard.js";
 import { hasKeyword, keywordTotal, statusCapacity, wouldDiscardAsVulnerable } from "../keywords.js";
+import { fewestBoostIcons } from "../boost-pick.js";
 import { cardEffectBonus } from "../modifiers.js";
 import { candidateOption } from "./window.js";
 import { thwartBlockedOn } from "./event.js";
@@ -440,6 +441,8 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   if (beginLabelAttack(ctx, frame, effect, context)) return;
   if (effect.kind === "chooseCards") return executeChooseCards(ctx, frame, effect, context);
   // Owner decision 7 (docs/phase7-elektra-iron-fist.md §5): which facedown boost card Moon Knight 63039 discards.
+  if (effect.kind === "discardFacedownBoostCards" && effect.pick && !effect.cards)
+    return executeDiscardFewestBoost(ctx, frame, effect, context);
   if (effect.kind === "discardFacedownBoostCards" && effect.choose && !effect.cards)
     return executeDiscardBoostChoice(ctx, frame, effect, context);
   // docs/phase7-wave10-hero-packs.md H3.4: a find that chooses among every card that matches.
@@ -2908,6 +2911,76 @@ function executeDiscardBoostChoice(
     })),
     minSelections: count,
     maxSelections: count,
+    frameId: frame.frameId,
+  });
+}
+
+const BOOST_PICK_SURE = `${BOOST_PICK}#sure`;
+
+/**
+ * `EffectSpec discardFacedownBoostCards.pick: "fewestBoostIcons"` (#1216; `boost-pick.ts`): the cards with the fewest boost
+ * icons go, with no prompt unless the cut falls inside a tie. A tie is broken by the ability's controller, or for an
+ * encounter card with no controller by the first player (`resolveChooser`; RRG 1.8 "First Player", p. 19; "Ownership
+ * and Control", p. 31), offered the tied cards face up to that player, who is looking at them (RRG 1.8 "Look,
+ * Looked-At", p. 27); the faces go to the prompt only, never to a log line. The tied cards as offered and the cards
+ * that go whatever the answer (`BOOST_PICK_SURE`) are kept in the frame so the answer maps back; the effect then resolves with `cards`
+ * naming the discards.
+ */
+function executeDiscardFewestBoost(
+  ctx: Ctx,
+  frame: Frame<"effects">,
+  effect: Extract<EffectSpec, { kind: "discardFacedownBoostCards" }>,
+  context: EffectContext,
+): void {
+  const resolveWith = (
+    cards: readonly InstanceId[],
+    bindings: Readonly<Record<string, readonly InstanceId[]>>,
+  ): void => {
+    const next: EffectSpec = { ...effect, cards: { kind: "slot", slot: BOOST_PICK } };
+    setFrame(ctx, {
+      ...frame,
+      answer: null,
+      bindings: { ...bindings, [BOOST_PICK]: cards },
+      effects: frame.effects.map((each, index) => (index === frame.cursor ? next : each)),
+    });
+  };
+  if (frame.answer !== null) {
+    const offered = frame.bindings[BOOST_PICK_OFFERED] ?? [];
+    const sure = frame.bindings[BOOST_PICK_SURE] ?? [];
+    const picked = frame.answer.flatMap((optionId) => {
+      const id = offered.find((card) => card === optionId);
+      return id ? [id] : [];
+    });
+    const { [BOOST_PICK_OFFERED]: _offered, [BOOST_PICK_SURE]: _sure, ...bindings } = frame.bindings;
+    emit(ctx, { type: "targetChosen", slot: BOOST_PICK, instanceIds: picked });
+    resolveWith([...sure, ...picked], bindings);
+    return;
+  }
+  const inPlay = cardsInPlay(ctx.state);
+  const facedown = resolveRef(ctx.state, effect.from, context)
+    .filter((id) => inPlay.includes(id))
+    .flatMap((id) => mustInstance(ctx.state, id).boostCards.filter((card) => !mustInstance(ctx.state, card).faceup));
+  const count = effect.count ? Math.max(0, resolveValue(ctx.state, effect.count, context)) : 1;
+  const fewest = fewestBoostIcons(ctx.state, ctx.deps, facedown, count);
+  const who: PlayerRef = { kind: "controller" };
+  const [chooser] = resolveChooser(ctx.state, who, context);
+  if (!chooser || fewest.tied.length === 0) {
+    const chosen = fewest.tied.length === 0 ? fewest.sure : [...fewest.sure, ...fewest.tied.slice(0, fewest.need)];
+    return resolveWith(chosen, frame.bindings);
+  }
+  setFrame(ctx, {
+    ...frame,
+    bindings: { ...frame.bindings, [BOOST_PICK_OFFERED]: fewest.tied, [BOOST_PICK_SURE]: fewest.sure },
+  });
+  requestChoice(ctx, {
+    playerId: chooser,
+    authority: effectChoiceAuthority(ctx.state, frame.selfInstanceId, who),
+    prompt: { kind: "chooseOption" },
+    // RRG 1.8 "Look, Looked-At" p.27: the resolving player sees the facedown boost cards; encounter-side choice made
+    // by the first player, RRG 1.8 "First Player" p.19.
+    options: cardOptions(ctx, fewest.tied),
+    minSelections: fewest.need,
+    maxSelections: fewest.need,
     frameId: frame.frameId,
   });
 }

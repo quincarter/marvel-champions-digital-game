@@ -9,6 +9,7 @@ import { TINY_PACK_DIR } from "./fixtures/load.js";
 import { scenarioWithPacks } from "./game.js";
 import { packModuleImporter } from "./loader.js";
 import { loadPackAt, requiredPackIds, untar } from "./required-load.js";
+import { baseStarterDeckIds, requiredPackConflicts } from "./required-packs.js";
 
 // `mc-pack validate|test|build` with the packs a pack requires (issue #1222): `other-pack` is the tiny fixture pack
 // renamed, with its event made a Justice card; `tiny-pack` requires it and puts that event in its precon.
@@ -398,5 +399,74 @@ describe("mc-pack with required packs: the issue's acceptance case and the safet
     expect(() => untar(header)).toThrow(/truncated archive/);
     header.set(new TextEncoder().encode("0000000009x"), 124);
     expect(() => untar(header)).toThrow(/truncated archive/);
+  });
+});
+
+describe("mc-pack with required packs: what the game's loader would refuse", () => {
+  it("reports a required pack that requires itself (A -> B -> B) as a loop in validate, build and test", async () => {
+    const root = tmp();
+    otherPack(join(root, "other-pack"));
+    editJson(join(root, "other-pack", "pack.json"), (manifest) => (manifest.requires.packs = ["other-pack"]));
+    const dir = dependentPack(join(root, "tiny-pack"));
+    for (const argv of [
+      ["validate", dir, "--skip-typecheck"],
+      ["build", dir, "--out", tmp()],
+      ["test", dir, "--games", "1"],
+    ]) {
+      const run = await cli(...argv);
+      expect(run.code).toBe(EXIT_PACK_PROBLEM);
+      expect(run.err).toContain("packs require each other in a loop: tiny-pack -> other-pack -> other-pack");
+    }
+  });
+
+  it("refuses a precon deck id a required pack already has, when the two packs' prefixes overlap", async () => {
+    // Pack `ff` has deck `ff-doom-precon`; pack `ff-doom` requires `ff` and has `ff-doom-precon` too. Each passes its
+    // own prefix check, but the game gives the id to `ff` and skips `ff-doom`.
+    const root = tmp();
+    const ff = join(root, "ff");
+    copyRenamed(TINY_PACK_DIR, ff, "ff");
+    writeFileSync(join(ff, "abilities", "index.ts"), abilitiesOf("ff"));
+    editJson(join(ff, "decks", "ff-precon.json"), (deck) => (deck.id = "ff-doom-precon"));
+    const dir = join(root, "ff-doom");
+    copyRenamed(TINY_PACK_DIR, dir, "ff-doom");
+    writeFileSync(join(dir, "abilities", "index.ts"), abilitiesOf("ff-doom"));
+    editJson(join(dir, "pack.json"), (manifest) => (manifest.requires.packs = ["ff"]));
+
+    const message = /decks\/ff-doom-precon: deck id "ff-doom-precon" is also a deck of required pack "ff"/;
+    const validated = await cli("validate", dir, "--skip-typecheck");
+    expect(validated.code).toBe(EXIT_PACK_PROBLEM);
+    expect(validated.err).toMatch(message);
+    const built = await cli("build", dir, "--out", tmp());
+    expect(built.code).toBe(EXIT_PACK_PROBLEM);
+    expect(built.err).toMatch(message);
+    const tested = await cli("test", dir, "--games", "1");
+    expect(tested.code).toBe(EXIT_PACK_PROBLEM);
+    expect(tested.err).toMatch(message);
+
+    // Renamed, it passes.
+    editJson(join(dir, "decks", "ff-doom-precon.json"), (deck) => (deck.id = "ff-doom-justice"));
+    expect((await cli("validate", dir, "--skip-typecheck")).code).toBe(EXIT_OK);
+  });
+
+  it("checks scenario and encounter set ids across packs, between two required packs too, and lets base deck ids through", () => {
+    const pack = (id: string, decks: string[], scenarios: string[] = [], sets: string[] = []) => ({
+      manifest: { id },
+      decks: decks.map((deckId) => ({ id: deckId })),
+      scenarios: scenarios.map((scenarioId) => ({ id: scenarioId })),
+      encounterSets: sets.map((setId) => ({ id: setId })),
+    });
+    const issues = requiredPackConflicts(
+      pack("ff-doom", ["core-spider-man-justice"], ["ff-doom-lab"], ["ff-doom-bots"]),
+      [
+        pack("ff", ["core-spider-man-justice"], ["ff-doom-lab"], ["ff-doom-bots"]),
+        pack("ff-two", [], [], ["ff-doom-bots"]),
+      ],
+    ).map((issue) => `${issue.path}: ${issue.message}`);
+    expect(baseStarterDeckIds().has("core-spider-man-justice")).toBe(true);
+    expect(issues).toEqual([
+      'scenarios/ff-doom-lab: scenario id "ff-doom-lab" is also a scenario of required pack "ff": the game would refuse this pack',
+      'pack.json requires.packs: required packs "ff" and "ff-two" both have encounter set "ff-doom-bots": the game loads only the first of them',
+      'encounter-sets/ff-doom-bots: encounter set id "ff-doom-bots" is also an encounter set of required pack "ff": the game would refuse this pack',
+    ]);
   });
 });

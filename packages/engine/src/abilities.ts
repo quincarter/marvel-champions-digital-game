@@ -1792,9 +1792,9 @@ export type RuleSpec =
    * always. A card already in play is not removed, and a flip is not an entry. Match by title (`{ name }`) to cover
    * every printing. A scenario-level rule (`GameSetupConfig.scenarioRuleSpecs`), though a card may carry it.
    *
-   * Not covered: an encounter card that is *revealed* and would enter play by its own reveal. No printed rule of this
-   * kind names an encounter card, and the RRG gives no disposition for one (the unique rule's "it is discarded" is that
-   * rule's own). Decide it when a card needs it.
+   * Not covered: an encounter card that is *revealed* and would enter play by its own reveal. No rule of this kind
+   * without `exceptRevealed` names an encounter card, and the RRG gives no disposition for one (the unique rule's "it
+   * is discarded" is that rule's own). Decide it when a card needs it; the reveal never reads this rule today.
    *
    * `player`: "You cannot have more than 1 Shapeshift upgrade in play." (Teddy Altman, `cw` 56029b;
    * docs/phase7-wave10-box-heroes.md B3.4), a constant on an identity face with `while` "you control one". The rule
@@ -1803,12 +1803,27 @@ export type RuleSpec =
    * "prevents playing another Shapeshift upgrade while already having one in play (cannot play a second and discard
    * down)". An entry that names no controlling player is not stopped by a rule with `player`. The refusal names the
    * rule's card (`enterPlayBarMessage`).
+   *
+   * `exceptRevealed`: "This card cannot enter play unless it is revealed." (Giganto, community pack `ff-mole-man-dh`;
+   * #1214), printed on the card as `constant(rule(cannotEnterPlay({ self: true }, { exceptRevealed: true })))`. The
+   * card enters play by being revealed (RRG 1.8 "Reveal", p. 38: from the encounter deck, or from "any other game area"
+   * when card text says to reveal it, steps 1-2) and by no other means: an effect that puts it into play, a swap, or a
+   * choice of a card to put into play is refused as above, and it stays where it was. A boost card is "turned face up"
+   * for its activation, not revealed (RRG 1.8 "Boost, Boost Icon", p. 11), and does not enter play.
+   *
+   * Only that rule (`cards: { self: true }` with `exceptRevealed`) is read from the card while it is out of play, the
+   * deck, a discard pile or the set-aside area included (`ownEnterPlayRules`): its text speaks of its own out-of-play
+   * state, and out-of-play text works only when it specifically refers to being out of play (RRG 1.8 "In Play and Out
+   * of Play", p. 4). Any other `cannotEnterPlay` rule printed on a card works only while that card is in play, so a
+   * "Minions cannot enter play" constant on a minion in the encounter deck does not stop that minion. The refusal
+   * events carry `exceptRevealed` so the log gives the card's own reason.
    */
   | {
       readonly kind: "cannotEnterPlay";
       readonly cards: TargetQuery;
       readonly while?: Predicate;
       readonly player?: PlayerRef;
+      readonly exceptRevealed?: true;
     }
   /**
    * A change to one threat value of a named main scheme stage, for a scenario or campaign rule with no card to carry a
@@ -2156,6 +2171,19 @@ export type RuleSpec =
        */
       readonly onlyAttacker?: TargetQuery;
       readonly onlyUndefended?: boolean;
+      /**
+       * Only damage from a matching card, whether or not it is an attack's: "Reduce the damage dealt by each minion
+       * engaged with that player by 1" (community pack `ff-campaign-cards-dh`, Enhanced Equipment; #1231; the owner
+       * ruled it reaches all of those minions' damage, not only their attacks'). Read exactly as
+       * `cannotTakeDamage.fromSource` (`damageSourcesMatch`): the damage's source (the attacking character for an
+       * attack, the card whose ability dealt it otherwise, such as a minion's "When Revealed" or "Forced Response",
+       * while it still matches: Enhanced Equipment's minion must be in play and engaged with that player)
+       * or the card it came through matches. Every filter given must hold: with `onlyAttacker`, only that attacker's
+       * attacks whose source also matches; with `fromAttack`, only the source's attacks. A boost card's damage during
+       * a minion's activation is the boost card's, not the minion's: RRG 1.8 "Boost, Boost Icon" (p. 11), "Damage
+       * dealt by a boost ability is not considered to be damage dealt by the activation".
+       */
+      readonly fromSource?: TargetQuery;
       /** Only an ally's consequential damage: "Cannonball takes -1 consequential damage after …" (§3.31). */
       readonly consequential?: ConsequentialDamageScope;
       readonly while?: Predicate;
@@ -2309,6 +2337,7 @@ export type RuleSpec =
       /**
        * Only damage whose source card matches (§4 Q39, `damageSourceCard`): "Troll takes 1 additional damage from each
        * card with a printed [mental] resource" (39044; docs/phase7-wave6.md §3.68), once per damage event (§4 Q7).
+       * It reads the one card `via ?? source` on purpose (§4 Q39), unlike `reduceDamageTaken.fromSource`'s either.
        */
       readonly fromSource?: TargetQuery;
       /** Only an ally's consequential damage: "Dust takes +1 consequential damage after this attack" (§3.31). */
@@ -2545,7 +2574,7 @@ export type RuleSpec =
    *   modifier, every doubling or halving, the rounding and the floor at 0 (RRG 1.8 "Modifiers", p. 29). Modifiers are
    *   not removed, so the stat reads its full sum again once the rule stops applying. A dash stays an unmodifiable 0
    *   (p. 15), at or below any cap.
-   * - On one attack or scheme (`cappedStatTotal`): "+X ATK for this attack" (`modifyAttack.atkBonus`,
+   * - On one attack or scheme (`activationStatTotal`): "+X ATK for this attack" (`modifyAttack.atkBonus`,
    *   `enemyAttack.atkBonus`) and "schemes with +X SCH" (`enemyScheme.schBonus`) are ATK and SCH modifiers, and an
    *   enemy's boost icons are added "to the enemy's ATK value … or SCH value … for that activation" (RRG 1.8 "Boost",
    *   p. 11; "Attack (Enemy Activation)", p. 9: the base damage is the ATK "including … boost icons"). The cap holds

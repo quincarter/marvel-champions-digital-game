@@ -10,8 +10,13 @@ import { join, resolve } from "node:path";
 import { PackBuildError, assemblePack, buildPack, loadPackSource } from "./build.js";
 import { formatImportReport, importMarvelCdbPack } from "./import-marvelcdb.js";
 import { packModuleImporter } from "./loader.js";
-import { RequiredPackError, resolveRequiredPacks, type ResolvedRequiredPacks } from "./required-load.js";
-import { requiredPackContentOf, requiredPackValidateOptions } from "./required-packs.js";
+import {
+  RequiredPackError,
+  resolveRequiredPacks,
+  sourcePackOwnedIds,
+  type ResolvedRequiredPacks,
+} from "./required-load.js";
+import { requiredPackConflicts, requiredPackContentOf, requiredPackValidateOptions } from "./required-packs.js";
 import { SMOKE_BASE_DECK, SMOKE_SCENARIOS, smokeTestPack, type SmokeGame } from "./smoke.js";
 import { typecheckPack } from "./typecheck.js";
 import {
@@ -209,9 +214,9 @@ async function validateCommand(parsed: Parsed, io: CliIo): Promise<number> {
     for (const line of formatIssues(typeIssues)) io.err(line);
     return EXIT_PACK_PROBLEM;
   }
-  let required: ValidateOptions;
+  let required: Awaited<ReturnType<typeof requiredPacks>>;
   try {
-    ({ options: required } = await requiredPacks(parsed, pack.manifest.id, pack.manifest.requires?.packs, dir, io));
+    required = await requiredPacks(parsed, pack.manifest.id, pack.manifest.requires?.packs, dir, io);
   } catch (error) {
     return requiredPackProblem(error, "validate", io);
   }
@@ -220,7 +225,8 @@ async function validateCommand(parsed: Parsed, io: CliIo): Promise<number> {
   if (publish && draft) io.out(`${pack.manifest.id}: a DRAFT, never published; the publish check is skipped`);
   const issues = [
     ...typeIssues,
-    ...validatePack(pack, required),
+    ...validatePack(pack, required.options),
+    ...requiredPackConflicts(pack, required.resolved.all),
     ...(publish && !draft ? publishIssues(pack.manifest) : []),
   ];
   const { defects, unscripted } = splitIssues(issues);
@@ -253,7 +259,16 @@ async function buildCommand(parsed: Parsed, io: CliIo): Promise<number> {
   const packId = typeof author.id === "string" && author.id !== "" ? author.id : "the pack (pack.json has no id)";
   let required: ValidateOptions;
   try {
-    ({ options: required } = await requiredPacks(parsed, packId, author.requires?.packs, dir, io));
+    const found = await requiredPacks(parsed, packId, author.requires?.packs, dir, io);
+    required = found.options;
+    // The ids the game's loader keeps unique across packs, checked before anything is written.
+    const conflicts =
+      found.resolved.all.length > 0 ? requiredPackConflicts(sourcePackOwnedIds(dir, packId), found.resolved.all) : [];
+    if (conflicts.length > 0) {
+      io.err("build failed: the pack is invalid");
+      for (const line of formatIssues(conflicts)) io.err(line);
+      return EXIT_PACK_PROBLEM;
+    }
   } catch (error) {
     return requiredPackProblem(error, "build", io);
   }
@@ -304,7 +319,7 @@ async function testCommand(parsed: Parsed, io: CliIo): Promise<number> {
     return requiredPackProblem(error, "test", io);
   }
   // A pack that does not validate is not played: its failures would only restate the validation issues.
-  const issues = validatePack(pack, required.options);
+  const issues = [...validatePack(pack, required.options), ...requiredPackConflicts(pack, required.resolved.all)];
   if (issues.length > 0) {
     io.err(`${pack.manifest.id}: not tested, the pack is invalid (run mc-pack validate)`);
     for (const line of formatIssues(issues)) io.err(line);

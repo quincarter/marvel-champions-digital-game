@@ -322,6 +322,9 @@ export function statMultiplier(
  * floored at 0: RRG 1.8 "Modifiers" (p. 29), "all additive and subtractive modifiers are calculated before doubling
  * and/or halving modifiers", "fractional values are rounded up after all modifiers have been applied", and a value
  * below zero is treated as zero. The sum is floored at 0 first, so a doubled negative stays 0.
+ *
+ * Then held under any "cannot exceed" cap (`statCeiling`), unless `capped` is false: an attack or scheme reads the
+ * stat uncapped, adds its own bonus and boost icons, and caps the total once (`activationStatTotal` in query.ts).
  */
 export function withMultipliers(
   state: GameState,
@@ -329,11 +332,12 @@ export function withMultipliers(
   targetId: InstanceId,
   stat: "atk" | "thw" | "def" | "rec" | "sch" | "hp",
   summed: number,
+  capped = true,
 ): number {
   const floored = Math.max(0, summed);
   const factor = statMultiplier(state, deps, targetId, stat);
   const value = factor === 1 ? floored : Math.max(0, Math.ceil(floored * factor));
-  return Math.min(value, statCeiling(state, deps, targetId, stat));
+  return capped ? Math.min(value, statCeiling(state, deps, targetId, stat)) : value;
 }
 
 /**
@@ -359,26 +363,16 @@ export function statCeiling(
 }
 
 /**
- * A stat's total for one attack or scheme, floored at 0 and held under its "cannot exceed" cap (`statCeiling`): the
- * stat as `characterProfile` reads it plus `bonus`, the modifiers that apply to this activation only ("+X ATK for this
- * attack", `modifyAttack.atkBonus` / `enemyAttack.atkBonus`; "schemes with +X SCH", `enemyScheme.schBonus`) and an
- * enemy's boost icons, which RRG 1.8 "Boost" (p. 11) adds "to the enemy's ATK value … or SCH value … for that
- * activation". "Cannot" is absolute (RRG 1.8 "Cannot", p. 11), so the cap holds over all of these. What changes the
- * attack or the threat rather than the stat ("deals 2 additional damage", `extraDamage`, `attacksDealExtraDamage`;
- * "reduce the threat placed by 1", `threatBonus`) is added by the caller after this, outside the cap.
- *
- * The cap read is the one on the stat actually read: a character using its DEF in place of its ATK (`RuleSpec
- * statInPlaceOf`) is held by a DEF cap, not an ATK cap, as `characterProfile` reads it.
+ * The cap on `stat` for one attack or scheme: the cap on the stat actually read, so a character using its DEF in place
+ * of its ATK (`RuleSpec statInPlaceOf`) is held by a DEF cap, not an ATK cap, as `characterProfile` reads it.
  */
-export function cappedStatTotal(
+export function activationStatCeiling(
   state: GameState,
   deps: EngineDeps,
   id: InstanceId,
-  stat: "atk" | "sch",
-  total: number,
+  stat: "atk" | "thw" | "def" | "rec" | "sch",
 ): number {
-  const read = statUsedInPlaceOf(state, deps, id, stat) ?? stat;
-  return Math.min(Math.max(0, total), statCeiling(state, deps, id, read));
+  return statCeiling(state, deps, id, statUsedInPlaceOf(state, deps, id, stat) ?? stat);
 }
 
 /** The base value set by a "has a base X of N" ability, if any (the last one in play order wins). */

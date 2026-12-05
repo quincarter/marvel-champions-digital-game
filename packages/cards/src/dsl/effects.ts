@@ -2933,17 +2933,23 @@ export const moveBoostCards = (from: TargetRef, to: TargetRef): EffectSpec => ({
  * "Discard 1 boost card from the attacker" (Moon Knight, `elektra` 63039): up to `n` of the facedown boost cards on each
  * card `from` names, discarded unturned, so an activation before its flip step turns up only the rest. Pair it with
  * `attackingEnemy` in an interrupt to the attack or its defense. `choose`: with more facedown cards than `n`, the
- * controller picks which, offered facedown by the order dealt (owner decision 7). `bind`: `<bind>.discarded`.
+ * controller picks which, offered facedown by the order dealt (owner decision 7). `pick: "fewestBoostIcons"`: the `n`
+ * facedown cards with the fewest boost icons go, unturned ("look at each of the villain's facedown boost cards and
+ * discard the card with the fewest boost icons", Stolen Proto Spectrolyzer, `ff-annihilus-dh`; #1216):
+ * `discardFacedownBoostCards(theVillain, 1, { pick: "fewestBoostIcons" })`. A tie is settled by the chooser, the first
+ * player for an encounter card, who sees the tied cards face up (RRG 1.8 "Look, Looked-At", p. 27; "First Player",
+ * p. 19). `bind`: `<bind>.discarded`.
  */
 export const discardFacedownBoostCards = (
   from: TargetRef,
   n: Amount = 1,
-  opts: { readonly bind?: string; readonly choose?: boolean } = {},
+  opts: { readonly bind?: string; readonly choose?: boolean; readonly pick?: "fewestBoostIcons" } = {},
 ): EffectSpec => ({
   kind: "discardFacedownBoostCards",
   from,
   ...(n === 1 ? {} : { count: amount(n) }),
-  ...(opts.choose ? { choose: true as const } : {}),
+  ...(opts.choose && !opts.pick ? { choose: true as const } : {}),
+  ...(opts.pick ? { pick: opts.pick } : {}),
   ...(opts.bind ? { bind: opts.bind } : {}),
 });
 /**

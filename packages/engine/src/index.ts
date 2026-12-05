@@ -352,6 +352,7 @@ export {
   damageTakenBeforeSustainedCap,
   damageTakenBreakdown,
   damageSourceCard,
+  damageSourcesMatch,
   phaseDamageAllowance,
   maxSustainedDamageOf,
   sustainedDamageAllowance,

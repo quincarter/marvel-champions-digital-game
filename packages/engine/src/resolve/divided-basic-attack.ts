@@ -33,8 +33,7 @@
 import { type Ctx, findFrame, pushFrames, requestChoice, setFrame, updateFrame } from "../ctx.js";
 import type { FrameId, InstanceId } from "../ids.js";
 import type { TriggerEvent } from "../trigger-events.js";
-import { characterProfile } from "../query.js";
-import { cappedStatTotal } from "../modifiers.js";
+import { activationStatTotal, characterProfile } from "../query.js";
 import { statUsedInPlaceOf } from "../rules.js";
 import { displayNameOf } from "../visibility.js";
 import { damageGroupFrame } from "./damage-group.js";
@@ -96,9 +95,7 @@ export function settleBasicAttackDivision(ctx: Ctx, frame: Frame<"event">): bool
   const atkBonus =
     statUsedInPlaceOf(ctx.state, ctx.deps, attacker, "atk") === undefined ? (frame.vars.atkBonus ?? 0) : 0;
   const total =
-    profile === undefined
-      ? declaredTotal
-      : cappedStatTotal(ctx.state, ctx.deps, attacker, "atk", profile.atk + atkBonus);
+    profile === undefined ? declaredTotal : (activationStatTotal(ctx.state, ctx.deps, attacker, "atk", atkBonus) ?? 0);
   if (total === declaredTotal) {
     setFrame(ctx, settled(frame, event.amount ?? 0));
     return true;

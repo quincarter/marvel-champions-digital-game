@@ -872,6 +872,13 @@ export const encounterIconsInPlay = (icons?: readonly CardIcon[]): ValueSpec => 
 });
 export const boostIconsOn = (of: TargetRef): ValueSpec => ({ kind: "boostIcons", of });
 /**
+ * "When Namor attacks with 3 or more boost cards" (Neptune's Trident, `ff-namor-dh`; #1219) is
+ * `forcedInterrupt(on.villainAttacks(), valueAtLeast(boostCardsOf(theVillain), 3), ...)`: the boost cards the enemy has
+ * for its attack, the ones on it plus those its attack's first step is about to give it (its own and the extra ones
+ * interrupts added so far), read in an interrupt to the attack or scheme. Engine `ValueSpec boostCardCount`.
+ */
+export const boostCardsOf = (of: TargetRef): ValueSpec => ({ kind: "boostCardCount", of });
+/**
  * "X equals the PINK BUBBLES you control" (custom content): the abilities tagged `tag` (`tagged(...)`) on the cards in
  * play `cards` matches (absent: every card in play), each counted: `taggedAbilitiesOn("pinkBubble", { controller:
  * "you" })`. Live, so a blanked text box counts none. Engine `ValueSpec taggedAbilities`.

@@ -90,7 +90,7 @@ export class PackBuildError extends Error {
 const encoder = new TextEncoder();
 const json = (value: unknown): Uint8Array => encoder.encode(`${JSON.stringify(value, null, 2)}\n`);
 
-function readJsonFiles(dir: string): unknown[] {
+export function readJsonFiles(dir: string): unknown[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith(".json"))

@@ -24,6 +24,7 @@ import { activeSeat } from "../platform/seat-play.js";
 import { activeVillain, type GameOutcome, type GameState, type InstanceId } from "@mc/engine";
 import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps } from "../content/game-deps.js";
+import { POOL_SCENARIOS } from "../content/pool.js";
 import { artFor } from "../art/art-source.js";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { coverFit, ensurePictureLoaded, onPictureLoadFailed, type Picture } from "../art/pictures.js";
@@ -111,7 +112,7 @@ export class GameOverScene extends Phaser.Scene {
    */
   #outcomeArt: Picture | null = null;
   /** A pack scenario's own scene for this result is looked up on every draw (its picture may still be arriving): the result and the villain codes to ask for. */
-  #packOutcome: { result: "win" | "loss" | "conceded"; codes: readonly (string | undefined)[] } | null = null;
+  #packOutcome: ReturnType<typeof packOutcomeAsk> = null;
   /** The credit line of the scene being shown, drawn over the art by `#drawCredit`. */
   #credit: string | undefined;
   /** The picture key whose load is in flight, so a redraw while waiting doesn't queue it twice. */
@@ -194,6 +195,8 @@ export class GameOverScene extends Phaser.Scene {
             gameScenarios().find((s) => s.id === config.scenarioId)?.villainCardId,
             game.instances[activeVillain(game).instanceId]?.cardId,
             competitive !== null,
+            gameScenarios().find((s) => s.id === config.scenarioId)?.packCode,
+            !POOL_SCENARIOS.some((s) => s.id === config.scenarioId),
           )
         : null;
     this.#news = null;
@@ -273,6 +276,7 @@ export class GameOverScene extends Phaser.Scene {
       ? packOutcomeScene(
           this.#packOutcome.result,
           this.#packOutcome.codes,
+          this.#packOutcome.scenarioPackId,
           {
             picture: packPictureFor,
             credit: packPictureCreditFor,

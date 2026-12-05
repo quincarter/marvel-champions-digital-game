@@ -207,18 +207,19 @@ export function packEnablingMode(mode: string): string | undefined {
 
 /**
  * The full-bleed picture a pack gives `code` in `role` (`pack.json`'s `pictures`: `hero` for the hero select), or null
- * when it has none or its URL is still being read. Same lifetime and key scheme as `packArtFor`.
+ * when it has none or its URL is still being read. `packId` names the pack to ask instead of the card code's own (a
+ * scenario pack's picture for a base-game or required-pack villain). Same lifetime and key scheme as `packArtFor`.
  */
-export function packPictureFor(role: string, code: string): ArtSource | null {
-  const id = packIdOfCardCode(code);
+export function packPictureFor(role: string, code: string, packId?: string): ArtSource | null {
+  const id = packId ?? packIdOfCardCode(code);
   const pack = id === undefined ? undefined : packs.get(id);
   const path = pack?.pictures?.[role]?.[code];
   return pack && path !== undefined && pack.files.has(path) ? sourceOf(pack, path) : null;
 }
 
 /** The credit line the pack gives the picture `packPictureFor(role, code)` shows (`pictureCredits`), or undefined. */
-export function packPictureCreditFor(role: string, code: string): string | undefined {
-  const id = packIdOfCardCode(code);
+export function packPictureCreditFor(role: string, code: string, packId?: string): string | undefined {
+  const id = packId ?? packIdOfCardCode(code);
   return id === undefined ? undefined : packs.get(id)?.pictureCredits?.[role]?.[code];
 }
 

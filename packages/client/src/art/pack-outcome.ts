@@ -14,26 +14,31 @@ export interface PackOutcomeScene {
 }
 
 export interface PackOutcomeLookup {
-  picture(role: string, code: string): ArtSource | null;
-  credit(role: string, code: string): string | undefined;
+  picture(role: string, code: string, packId?: string): ArtSource | null;
+  credit(role: string, code: string, packId?: string): string | undefined;
 }
 
 /** `codes` in order of preference (the scenario's villain, then the villain that ended the game); the first with a picture wins. */
 export function packOutcomeScene(
   result: "win" | "loss" | "conceded",
   codes: readonly (string | undefined)[],
+  /** The pack that owns the active scenario: asked first, for a villain from the base game or a required pack. */
+  scenarioPackId: string | undefined,
   lookup: PackOutcomeLookup,
   /** Texture keys whose picture failed to decode: skipped, so the generic scene shows instead of an empty backdrop. */
   failed: ReadonlySet<string> = new Set(),
 ): PackOutcomeScene | null {
   if (result === "conceded") return null;
   const role = result === "win" ? "villain-loses" : "villain-wins";
-  for (const code of codes) {
-    if (!code) continue;
-    const source = lookup.picture(role, code);
-    if (!source || failed.has(source.key)) continue;
-    const credit = lookup.credit(role, code)?.trim();
-    return { picture: { key: source.key, url: source.url }, ...(credit ? { credit } : {}) };
+  // The scenario's own pack first, then the villain's own pack (the card code's), so a pack scenario's scene wins.
+  for (const packId of [scenarioPackId, undefined]) {
+    for (const code of codes) {
+      if (!code) continue;
+      const source = lookup.picture(role, code, packId);
+      if (!source || failed.has(source.key)) continue;
+      const credit = lookup.credit(role, code, packId)?.trim();
+      return { picture: { key: source.key, url: source.url }, ...(credit ? { credit } : {}) };
+    }
   }
   return null;
 }
@@ -48,7 +53,18 @@ export function packOutcomeAsk(
   scenarioVillainCardId: string | undefined,
   endedVillainCardId: string | undefined,
   competitive: boolean,
-): { readonly result: "win" | "loss" | "conceded"; readonly codes: readonly (string | undefined)[] } | null {
+  scenarioPackId?: string,
+  /** False for a base-game scenario: its `packCode` ("core", "hood") is a printed product, never an installed pack's id. */
+  isPackScenario = true,
+): {
+  readonly result: "win" | "loss" | "conceded";
+  readonly codes: readonly (string | undefined)[];
+  readonly scenarioPackId: string | undefined;
+} | null {
   if (outcome === null || competitive || outcome === "conceded") return null;
-  return { result: outcome, codes: [scenarioVillainCardId, endedVillainCardId] };
+  return {
+    result: outcome,
+    codes: [scenarioVillainCardId, endedVillainCardId],
+    scenarioPackId: isPackScenario ? scenarioPackId : undefined,
+  };
 }

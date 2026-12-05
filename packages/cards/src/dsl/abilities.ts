@@ -1710,6 +1710,35 @@ export const reducesAttackDamageTaken = (
     ...(opts.onlyUndefended ? { onlyUndefended: true } : {}),
     ...(opts.while ? { while: opts.while } : {}),
   });
+/**
+ * "Reduce the damage dealt by each minion engaged with that player by 1" (community pack `ff-campaign-cards-dh`,
+ * Enhanced Equipment; #1231): a `reduceDamageTaken` rule on the damage `target` takes from a card matching `fromSource`,
+ * an attack's or an ability's alike (a minion's "When Revealed: deal 2 damage", a "Forced Response"), read as
+ * `cannotTakeDamage.fromSource` reads it. `fromAttack` narrows it to that source's attacks, and `onlyAttacker` to attacks
+ * whose attacking character also matches; every filter given must hold. A `RuleSpec`, for `applyRuleUntil` ("until the
+ * end of the round") or a constant (`reducesDamageTakenFrom`).
+ */
+export const reduceDamageTakenFrom = (
+  target: TargetQuery,
+  amount: number | ValueSpec,
+  fromSource: TargetQuery,
+  opts: { readonly fromAttack?: boolean; readonly onlyAttacker?: TargetQuery; readonly while?: Predicate } = {},
+): Extract<RuleSpec, { kind: "reduceDamageTaken" }> => ({
+  kind: "reduceDamageTaken",
+  target,
+  amount,
+  fromSource,
+  ...(opts.fromAttack ? { fromAttack: true } : {}),
+  ...(opts.onlyAttacker ? { onlyAttacker: opts.onlyAttacker } : {}),
+  ...(opts.while ? { while: opts.while } : {}),
+});
+/** `reduceDamageTakenFrom` as a constant's part: "Reduce all damage [X] takes from minions by 1". */
+export const reducesDamageTakenFrom = (
+  target: TargetQuery,
+  amount: number | ValueSpec,
+  fromSource: TargetQuery,
+  opts: { readonly fromAttack?: boolean; readonly onlyAttacker?: TargetQuery; readonly while?: Predicate } = {},
+): ConstantPart => rule(reduceDamageTakenFrom(target, amount, fromSource, opts));
 /** "Villain and villainous attacks": the attacker is a villain or has the villainous keyword (printed or granted). */
 export const VILLAIN_OR_VILLAINOUS: TargetQuery = {
   anyOf: [{ categories: ["villain"] }, { withKeyword: "villainous" }],
@@ -2252,15 +2281,21 @@ export const cannotChooseToDiscard: ConstantPart = { rules: [{ kind: "cannotChoo
  * })))`. With `player` the rule stops a matching card from being played or put into play under that player's control
  * only; with one such upgrade in play a second cannot be played, and nothing is discarded (ruling January 11, 2026 -
  * Ruling 1). On a face it works only while that face is up. The refused play's message names the card the rule is on.
+ *
+ * `exceptRevealed`: "This card cannot enter play unless it is revealed." (Giganto, community pack `ff-mole-man-dh`;
+ * #1214) → on the card, `constant(rule(cannotEnterPlay({ self: true }, { exceptRevealed: true })))`. Read from the card
+ * wherever it is out of play; a reveal (RRG 1.8 "Reveal", p. 38) puts it into play, and an effect that puts it into
+ * play does nothing to it.
  */
 export const cannotEnterPlay = (
   cards: TargetQuery,
-  opts: { readonly while?: Predicate; readonly player?: PlayerRef } = {},
+  opts: { readonly while?: Predicate; readonly player?: PlayerRef; readonly exceptRevealed?: boolean } = {},
 ): RuleSpec => ({
   kind: "cannotEnterPlay",
   cards,
   ...(opts.while ? { while: opts.while } : {}),
   ...(opts.player ? { player: opts.player } : {}),
+  ...(opts.exceptRevealed ? { exceptRevealed: true as const } : {}),
 });
 export const focusedMainScheme = (): ConstantPart => rule({ kind: "focusedMainScheme", scheme: { kind: "host" } });
 /**

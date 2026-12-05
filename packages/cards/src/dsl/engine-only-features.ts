@@ -9,6 +9,7 @@ import {
   boost,
   boostIconsCount,
   cannotBeAttachedUnlessInPlay,
+  cannotEnterPlay,
   cannotHaveStatus,
   cannotMakeBasicDefenses,
   cannotMakeBasicThwarts,
@@ -34,9 +35,12 @@ import {
   minDamageTaken,
   on,
   onlyAbilityRemovesThreat,
+  reduceDamageTakenFrom,
+  reducesDamageTakenFrom,
   resource,
   resourcesGeneratedAsWild,
   response,
+  rule,
   setAsideDestination,
   statCannotExceed,
   tagged,
@@ -55,6 +59,7 @@ import {
   cards,
   changeForm,
   chooseOne,
+  choosePlayer,
   chooseTarget,
   dealDamage,
   discard,
@@ -123,6 +128,7 @@ import {
   attackInProgress,
   canUseBasicPower,
   chosen,
+  chosenPlayer,
   countOf,
   each,
   eachPlayer,
@@ -167,6 +173,9 @@ import { afterThatCardPlayed } from "./effects.js";
 import { refMatches } from "./values.js";
 // Incited Conflict (community pack Namor).
 import { discardFromHand } from "./effects.js";
+// Stolen Proto Spectrolyzer (#1216) and Neptune's Trident (#1219).
+import { discardFacedownBoostCards, giveBoostCard } from "./effects.js";
+import { boostCardsOf, eventSource } from "./values.js";
 
 /**
  * DSL shapes the engine supports that no base card uses yet, so the mod SDK's feature walk over the base registry
@@ -227,6 +236,20 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   // Agile X: "reduce damage taken from undefended villain and villainous attacks by X" (`reduceDamageTaken`'s
   // `onlyUndefended` and `onlyAttacker`).
   "engine-only.agile": constant(agile(1, { categories: ["hero"], controller: "you" })),
+  // "First Player Action: Exhaust Enhanced Equipment → choose a player. Reduce the damage dealt by each minion engaged
+  // with that player by 1 until the end of the round." (community pack `ff-campaign-cards-dh`; #1231): every damage
+  // those minions deal, their attacks' and their abilities' alike (`reduceDamageTaken.fromSource`). Only the chosen
+  // player is fixed; which minions are engaged with them is read live (RRG 1.8 "Lasting Effects", p. 26).
+  "engine-only.reduce-damage-from-source": action(
+    { cost: exhaustThis, firstPlayerOnly: true },
+    choosePlayer("player"),
+    applyRuleUntil(
+      reduceDamageTakenFrom({}, 1, query("minion", { engagedWithPlayer: chosenPlayer("player") })),
+      "endOfRound",
+    ),
+  ),
+  // The same as a constant: "Reduce all damage your hero takes from minions by 1."
+  "engine-only.reduces-damage-from-source": constant(reducesDamageTakenFrom(YOUR_IDENTITY, 1, query("minion"))),
   // "If the last card you played this round was a [title] event, reduce the cost to play this card by 1"
   // (`Predicate lastPlayedThisRound`).
   "engine-only.last-played": constant(
@@ -754,6 +777,28 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   "engine-only.ally-attack-no-consequential": heroAction(
     { cost: exhaustThis, label: ["attack"] },
     attack(1, theVillain, { attacker: self, noConsequentialDamage: true }),
+  ),
+  // "This card cannot enter play unless it is revealed." (Giganto, community pack `ff-mole-man-dh`; #1214): read from the
+  // card while it is out of play; a reveal puts it into play, an effect that puts it into play does not.
+  "engine-only.cannot-enter-play-unless-revealed": constant(
+    rule(cannotEnterPlay({ self: true }, { exceptRevealed: true })),
+  ),
+  // "Forced Interrupt: When the villain activates, give it 1 additional boost card. Then, look at each of the villain's
+  // facedown boost cards and discard the card with the fewest boost icons." (Stolen Proto Spectrolyzer, community pack
+  // `ff-annihilus-dh`; #1216): `discardFacedownBoostCards` with `pick: "fewestBoostIcons"`; the first player
+  // breaks a tie, seeing the tied cards face up.
+  "engine-only.discard-fewest-boost-icons": forcedInterrupt(
+    on.enemyActivating({ categories: ["villain"] }),
+    giveBoostCard(eventSource),
+    discardFacedownBoostCards(eventSource, 1, { pick: "fewestBoostIcons" }),
+  ),
+  // "Forced Interrupt: When Namor attacks with 3 or more boost cards, discard Neptune's Trident → that attack gains
+  // ranged." (community pack `ff-namor-dh`; #1219): `boostCardsOf`, the boost cards on the enemy plus those its attack is
+  // about to give it, read in the interrupt to the attack.
+  "engine-only.boost-cards-of": forcedInterrupt(
+    on.villainAttacks(),
+    { cost: discardThis, while: valueAtLeast(boostCardsOf(theVillain), 3) },
+    modifyAttack({ keywords: ["ranged"] }),
   ),
 };
 

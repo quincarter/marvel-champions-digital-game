@@ -278,6 +278,7 @@ const AMOUNT_KINDS: ReadonlySet<string> = new Set([
   "accelerationTokens",
   "accusationWrongGuesses",
   "activationOrder",
+  "boostCardCount",
   "boostIcons",
   "campaignLog",
   "chosenMainSchemeValue",

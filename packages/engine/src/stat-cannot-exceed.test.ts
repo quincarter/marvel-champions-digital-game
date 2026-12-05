@@ -19,6 +19,8 @@ import { replay, startSession } from "./engine.js";
 import type { InstanceId } from "./ids.js";
 import { characterProfile, mustInstance, mustPlayer } from "./query.js";
 import { cardsInPlay } from "./select.js";
+import { defendPreview, type DefendOptionPreview } from "./defend-preview.js";
+import { EXACTLY_DEFENDED_RESULT } from "./trigger-events.js";
 import type { EffectSpec, TargetQuery } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
@@ -295,5 +297,158 @@ describe("statCannotExceed on an enemy: boost icons count toward its ATK and SCH
     const uncapped = villainPhase(false, "alterEgo").threat;
     const capped = villainPhase(true, "alterEgo").threat;
     expect(uncapped - capped).toBe(2);
+  });
+});
+
+describe("statCannotExceed on one activation: the cap is applied once, to the stat with the activation's own bonus", () => {
+  /** "This enemy's ATK cannot exceed 4. Its SCH cannot exceed 4." */
+  const CAP_4 = constant("giant.cap", [
+    cap(SELF, "atk", 4),
+    { kind: "statCannotExceed", stat: "sch", max: 4, target: SELF },
+  ]);
+  const you = { kind: "controller" } as const;
+  const theVillain = { kind: "villain" } as const;
+  const actionOf = (id: string, effect: EffectSpec) => eventOf(id, [effect]);
+  /** "The villain attacks you with -1 ATK" / "-3 ATK"; "the villain schemes with -1 SCH". */
+  const WEAK_ATTACK = actionOf("weak-attack", {
+    kind: "enemyAttack",
+    enemies: theVillain,
+    against: you,
+    atkBonus: { kind: "const", value: -1 },
+  });
+  const FEEBLE_ATTACK = actionOf("feeble-attack", {
+    kind: "enemyAttack",
+    enemies: theVillain,
+    against: you,
+    atkBonus: { kind: "const", value: -3 },
+  });
+  const WEAK_SCHEME = actionOf("weak-scheme", {
+    kind: "enemyScheme",
+    enemies: theVillain,
+    against: you,
+    schBonus: { kind: "const", value: -1 },
+  });
+  const ACTIONS = [WEAK_ATTACK, FEEBLE_ATTACK, WEAK_SCHEME];
+  /** No boost icons, and three. */
+  const BLANK = stubTreachery({ id: "blank", boostIcons: 0 });
+  const SPIKE = stubTreachery({ id: "spike-3", boostIcons: 3 });
+  const actionDeps = depsOf(CAP_4, ...ACTIONS.map((a) => a.ability));
+
+  function activate(
+    villain: { atk: number; sch: number; capped: boolean },
+    boost: typeof BLANK,
+    action: (typeof ACTIONS)[number],
+    form: "hero" | "alterEgo",
+  ) {
+    const VILLAIN_CARD = stubVillain({
+      id: "giant",
+      stages: [{ hp: flat(30), atk: villain.atk, sch: villain.sch, abilities: villain.capped ? [CAP_4.ref] : [] }],
+    });
+    let state: GameState = gameAtFirstTurn({
+      cards: [BLANK, SPIKE, ...ACTIONS.map((a) => a.card)],
+      deps: actionDeps,
+      villain: VILLAIN_CARD,
+      deck: ACTIONS.flatMap((a) => copiesOf(a.card.id, 2)),
+      encounter: copiesOf(boost.id, 30),
+    });
+    state = { ...state, players: state.players.map((p) => ({ ...p, identity: { ...p.identity, form } })) };
+    const hero = mustPlayer(state, P1).identity.instanceId;
+    const threatBefore = mustInstance(state, state.mainScheme.instanceId).threat;
+    const given = giveCard(state, P1, action.card.id);
+    const previews: (readonly DefendOptionPreview[])[] = [];
+    const pick = (current: GameState): readonly string[] => {
+      const preview = defendPreview(current, actionDeps);
+      if (preview) previews.push(preview);
+      return defaultPick(current);
+    };
+    const driven = driveSession(
+      startSession(given.state),
+      actionDeps,
+      [{ type: "playCard", playerId: P1, cardInstanceId: given.id, payment: [], attachToInstanceId: null }],
+      pick,
+    );
+    const replayed = replay(driven.session.log, actionDeps);
+    if (!replayed.ok) throw new Error(replayed.error.message);
+    expect(replayed.state).toEqual(driven.session.state);
+    const after = driven.session.state;
+    return {
+      damage: mustInstance(after, hero).damage,
+      threat: mustInstance(after, after.mainScheme.instanceId).threat - threatBefore,
+      previews,
+    };
+  }
+  /** What the defend prompt's undefended option said the attack would deal, at `icons` boost icons. */
+  const previewedUndefended = (previews: readonly (readonly DefendOptionPreview[])[], icons: number) =>
+    previews[0]
+      ?.find((option) => option.defenderInstanceId === null)
+      ?.bands.find((band) => band.boostFrom <= icons && icons <= band.boostTo)?.damageDealt;
+
+  it("ATK 6 under a cap of 4 with -1 ATK for this attack deals min(6 - 1, 4) = 4, as previewed", () => {
+    const run = activate({ atk: 6, sch: 1, capped: true }, BLANK, WEAK_ATTACK, "hero");
+    expect(run.damage).toBe(4);
+    expect(previewedUndefended(run.previews, 0)).toBe(4);
+  });
+
+  it("SCH 6 under a cap of 4 with -1 SCH for this scheme places min(6 - 1, 4) = 4 threat", () => {
+    const run = activate({ atk: 1, sch: 6, capped: true }, BLANK, WEAK_SCHEME, "alterEgo");
+    expect(run.threat).toBe(4);
+  });
+
+  it("uncapped, ATK 2 with -3 ATK and 3 boost icons deals max(0, 2 - 3 + 3) = 2, as previewed", () => {
+    const run = activate({ atk: 2, sch: 1, capped: false }, SPIKE, FEEBLE_ATTACK, "hero");
+    expect(run.damage).toBe(2);
+    expect(previewedUndefended(run.previews, 3)).toBe(2);
+  });
+});
+
+describe("an uncapped negative total ATK is unchanged by the cap's ordering", () => {
+  /** "Forced Response: After a hero exactly defends this enemy's attack, place a counter here." */
+  const EXACT = stubAbility("zero.exact", {
+    trigger: {
+      kind: "response",
+      forced: true,
+      on: { on: "defended", selfIs: "source", requireResults: { [EXACTLY_DEFENDED_RESULT]: 1 } },
+    },
+    effects: [
+      { kind: "addCounters", target: { kind: "self" }, counterType: "exact", amount: { kind: "const", value: 1 } },
+    ],
+  });
+  /** "When this enemy attacks, it gets -3 ATK for this attack." */
+  const SAP = stubAbility("zero.sap", {
+    trigger: { kind: "interrupt", forced: true, on: { on: "enemyAttack", selfIs: "source" } },
+    effects: [{ kind: "modifyAttack", atkBonus: { kind: "const", value: -3 } }],
+  });
+  /** "Heroes get -10 DEF": the defending hero's DEF is 0. */
+  const NO_DEF = constant("zero.no-def", [], [{ stat: "def", amount: -10, target: { categories: ["hero"] } }]);
+  const BLANK = stubTreachery({ id: "zero-blank", boostIcons: 0 });
+  const zeroDeps = depsOf(EXACT, SAP, NO_DEF);
+
+  it("ATK 1 with -3 ATK totals -2, so a hero's DEF 0 basic defense is not an exact defense", () => {
+    const abilities = [EXACT, SAP, NO_DEF];
+    let state: GameState = gameAtFirstTurn({
+      cards: [BLANK],
+      deps: zeroDeps,
+      villain: stubVillain({
+        id: "zero",
+        stages: [{ hp: flat(30), atk: 1, sch: 1, abilities: abilities.map((a) => a.ref) }],
+      }),
+      encounter: copiesOf(BLANK.id, 30),
+    });
+    state = {
+      ...state,
+      players: state.players.map((p) => ({
+        ...p,
+        identity: { ...p.identity, form: "hero" as const, heroFormIndex: 0 },
+      })),
+    };
+    const villain = state.villains[0]!.instanceId;
+    const hero = mustPlayer(state, P1).identity.instanceId;
+    expect(characterProfile(state, hero, zeroDeps)!.def).toBe(0);
+    const pick = (current: GameState): readonly string[] =>
+      current.pendingChoice?.prompt.kind === "declareDefender" ? [hero] : defaultPick(current);
+    const driven = driveSession(startSession(state), zeroDeps, [{ type: "endTurn", playerId: P1 }], pick);
+    const after = driven.session.state;
+    expect(mustInstance(after, villain).counters["exact"] ?? 0).toBe(0);
+    expect(mustInstance(after, hero).damage).toBe(0);
   });
 });

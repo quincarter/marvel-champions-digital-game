@@ -241,7 +241,10 @@ mc-pack import-marvelcdb <src> [--out <dir>] [--id <pack-id>] [--app <range>]
   `requiredPackValidateOptions(requiredPackContentOf(packs))` in `src/required-packs.ts`), so the pack may name their
   cards, encounter sets and scenarios; the `test` games install them beside the pack (`smokeTestPack`'s
   `requiredPacks`, through `gameDepsWithPacks` and `scenarioWithPacks`), so a deck may hold their cards and a scenario
-  may recommend their modular set. Required packs are loaded as given, not validated: validate each on its own.
+  may recommend their modular set. Required packs are loaded as given, not validated: validate each on its own. Like
+  the game's loader (`active-packs.ts`), the commands refuse a deck, scenario or encounter set id that the pack shares
+  with a required pack, or that two required packs share (a deck with a base game deck's id is dropped by the loader,
+  so it is no conflict: `requiredPackConflicts`), and a pack that requires itself anywhere in the chain (a loop).
 - The pack's `abilities/index.ts` is loaded with jiti, whose `virtualModules` give its `import ... from "@mc/mod-sdk"`
   (or the published package name) the SDK that is already running. jiti over tsx: an in-process API with no loader
   hooks and no native binary, and the virtual module keeps one SDK in memory whatever name the pack imports.

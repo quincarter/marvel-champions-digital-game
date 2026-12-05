@@ -1,0 +1,3 @@
+kind: Fixed
+body: mc-pack refuses required packs that require each other in a loop or share deck, scenario or encounter set ids (#1222).
+time: 2026-12-04T23:57:52.9618235-05:00
