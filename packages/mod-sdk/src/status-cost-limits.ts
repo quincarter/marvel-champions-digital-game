@@ -6,8 +6,11 @@
  * as a cost (Gilgamesh, Neocarbon Scales, Hercules, Osborn Tech) are not held to this: it is a limit on the published
  * pack contract, not on the DSL, so it lives here and not in `@mc/cards`' validator.
  *
- * The same frameless paths refuse `eachPlayer.discardFromHand` / `heroesOnly` (#1218); an additional cost to play is
- * left alone for that one, since the engine is being changed to ask each seat on a card's play.
+ * The same paths refuse `eachPlayer.discardFromHand` / `heroesOnly` (#1218), including the additional cost to play of a
+ * card that is not an event (another part of the cost can leave a hand unable to pay, and a played non-event enters
+ * play even when its cost is unpaid). A cost that combines `eachPlayer.discardFromHand` with `discardRandomFromHand` is
+ * refused anywhere: the engine's planner holds the asked share back from the random discard's filtered count and can
+ * overlap it with named picks, so it can refuse a cost that is payable.
  *
  * Supported: the cost of an action, interrupt or response ability, and an event's additional cost to play.
  * Refused: an additional cost to play of any other card (an ally, support or upgrade would enter play whether or not
@@ -44,9 +47,31 @@ function costHas(part: (typeof PARTS)[number], cost: unknown): boolean {
 /** Whether a cost, or any branch of an either/or or conditional cost, gives a status card. */
 export const costGivesStatus = (cost: unknown): boolean => costHas(PARTS[0]!, cost);
 
+/**
+ * Whether one paid cost can hold both an each-player discard and a discard at random: each branch of an either/or or
+ * conditional is merged with its parent, while separate branches (only one is paid) are not merged with each other.
+ * The engine resolves a conditional first, keeping the rest of the cost (`{...common, ...branch}`), then merges one
+ * either branch, so a conditional branch is also combined with each of the parent's either branches. Deliberately
+ * over-cautious: the flags are sticky, while the engine's merge is a shallow key override (a branch's own `either`
+ * replaces the parent's), so a few payable costs may be refused too.
+ */
+function holdsBoth(cost: unknown, each: boolean, random: boolean, eithers: readonly unknown[] = []): boolean {
+  if (!isObj(cost)) return false;
+  each ||= isObj(cost.eachPlayer) && cost.eachPlayer.discardFromHand !== undefined;
+  random ||= cost.discardRandomFromHand !== undefined;
+  if (each && random) return true;
+  const options = [...eithers, ...(Array.isArray(cost.either) ? cost.either : [])];
+  if (options.some((branch) => holdsBoth(branch, each, random))) return true;
+  const conditional = cost.conditional;
+  return (
+    isObj(conditional) &&
+    (holdsBoth(conditional.then, each, random, options) || holdsBoth(conditional.else, each, random, options))
+  );
+}
+
 const refusal = (what: string, where: string): string =>
   `${what} is not supported ${where} yet (#1235): it is supported only as the cost of an action, interrupt or ` +
-  `response ability and as ${what === PARTS[0]!.what ? "an event's" : "an"} additional cost to play`;
+  `response ability and an event's additional cost to play`;
 
 /**
  * Where an ability of a pack gives a status card as a cost on a path the engine does not settle yet (#1235). `cardTypes`
@@ -62,18 +87,25 @@ export function statusCostLimitProblems(definition: unknown, cardTypes: Readonly
     // A resource ability's each-player cost is already refused by `@mc/cards`' validator.
     if (trigger.kind === "resource" && part === PARTS[0])
       problems.push(refusal(part.what, "on a resource ability's cost"));
-    // An additional cost to play of a card that is not an event: only a status card given is refused (the engine is
-    // being changed to ask each seat on a card's play for each player's discard).
-    if (part === PARTS[0] && trigger.additionalCostToPlay !== undefined && [...cardTypes].some((t) => t !== "event"))
+    // An additional cost to play of a card that is not an event: it would enter play with the cost unpaid.
+    if (trigger.additionalCostToPlay !== undefined && [...cardTypes].some((t) => t !== "event"))
       problems.push(refusal(part.what, "as the additional cost to play of a card that is not an event"));
     if (reduction) problems.push(refusal(part.what, "on a play cost reduction's cost"));
   }
+  let combined = false;
   const walk = (node: unknown): void => {
     if (Array.isArray(node)) {
       for (const item of node) walk(item);
       return;
     }
     if (!isObj(node)) return;
+    if (!combined && holdsBoth(node, false, false)) {
+      combined = true;
+      problems.push(
+        "each player's discard from hand combined with a discard at random from hand in one cost is not supported " +
+          "yet (#1235): the engine can refuse such a cost when it is payable",
+      );
+    }
     for (const part of PARTS) {
       if (node.kind === "formChangeCost" && costHas(part, node.cost))
         problems.push(refusal(part.what, "in a form-change cost"));

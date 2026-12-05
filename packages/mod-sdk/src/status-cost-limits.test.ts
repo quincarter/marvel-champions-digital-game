@@ -93,7 +93,48 @@ describe("a status card given as a cost (#1235)", () => {
     }
     expect(await issuesWith({ trigger: { kind: "action" }, cost: each, effects: [] })).not.toMatch(/#1235/);
     const additional = { trigger: { kind: "constant", additionalCostToPlay: {} }, cost: each, effects: [] };
-    expect(await issuesWith(additional, "ally")).not.toMatch(/#1235/);
+    expect(await issuesWith(additional, "event")).not.toMatch(/#1235/);
+  });
+
+  it("refuses each player's discard from hand as the additional cost to play of a card that is not an event", async () => {
+    const each: unknown = { eachPlayer: { discardFromHand: 1 } };
+    const heroes: unknown = { eachPlayer: { heroesOnly: true, discardFromHand: 1 } };
+    const refusedEach = /each player's discard from hand as a cost is not supported .* \(#1235\)/;
+    for (const type of ["ally", "support", "upgrade"]) {
+      for (const cost of [each, heroes, { either: [{ exhaustSelf: true }, each] }, { conditional: { else: each } }]) {
+        const additional = { trigger: { kind: "constant", additionalCostToPlay: {} }, cost, effects: [] };
+        expect(await issuesWith(additional, type)).toMatch(refusedEach);
+      }
+    }
+  });
+
+  it("refuses each player's discard from hand combined with a discard at random, and allows either alone", async () => {
+    const refusedBoth = /each player's discard from hand combined with a discard at random .* \(#1235\)/;
+    const each = { eachPlayer: { discardFromHand: 1 } };
+    for (const random of [
+      { discardRandomFromHand: 1 },
+      { discardRandomFromHand: 1, discardRandomFromHandFilter: {} },
+    ]) {
+      const cost = { ...each, ...random };
+      expect(await issuesWith({ trigger: { kind: "action" }, cost, effects: [] })).toMatch(refusedBoth);
+      const either = { trigger: { kind: "action" }, cost: { either: [cost] }, effects: [] };
+      expect(await issuesWith(either)).toMatch(refusedBoth);
+    }
+    // One part in the parent and the other in a branch can be paid together; separate branches cannot.
+    const random = { discardRandomFromHand: 1 };
+    for (const cost of [
+      { ...each, either: [{ exhaustSelf: true }, random] },
+      { ...random, either: [{ exhaustSelf: true }, each] },
+      { ...random, conditional: { then: each } },
+      // The engine resolves the conditional first, then merges one either branch.
+      { either: [{ exhaustSelf: true }, random], conditional: { condition: {}, then: each, else: {} } },
+    ])
+      expect(await issuesWith({ trigger: { kind: "action" }, cost, effects: [] })).toMatch(refusedBoth);
+    for (const cost of [{ either: [each, random] }, { conditional: { then: each, else: random } }])
+      expect(await issuesWith({ trigger: { kind: "action" }, cost, effects: [] })).not.toMatch(/#1235/);
+    expect(await issuesWith({ trigger: { kind: "action" }, cost: each, effects: [] })).not.toMatch(/#1235/);
+    const alone = { trigger: { kind: "action" }, cost: { discardRandomFromHand: 1 }, effects: [] };
+    expect(await issuesWith(alone)).not.toMatch(/#1235/);
   });
 
   it("leaves a cost with no status card to the other checks", async () => {

@@ -487,7 +487,12 @@ What this means in practice:
   (`basicPowerCosts`). The base game's own cards that give a status card as a cost are not held to this.
   **Limit (#1235), each player's discard (#1218):** `eachPlayer.discardFromHand` (and `heroesOnly`) is refused the same
   way in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost (and
-  on a resource ability, by the DSL validator). An additional cost to play is not refused for it.
+  on a resource ability, by the DSL validator), and as the additional cost to play of a card that is not an event (an
+  ally, support or upgrade: another part of the cost can leave a hand unable to pay, and a played non-event enters play
+  with its cost unpaid). It stays allowed on an action, interrupt or response ability and on an event's additional cost
+  to play. A cost that combines `eachPlayer.discardFromHand` with `discardRandomFromHand` (with or without
+  `discardRandomFromHandFilter`) is refused anywhere, naming #1235: the engine's planner holds each player's share back
+  from the random discard's filtered count and can overlap it with named picks, so it can refuse a payable cost.
 - **A cost each player pays by discarding from hand** (#1218): "Each hero discards 2 cards from hand →" (Atlantis) is
   `eachPlayerCost({ discardFromHand: 2, heroesOnly: true })` (`cost:eachPlayer.discardFromHand`,
   `cost:eachPlayer.heroesOnly`). "Each hero" means only players whose identity is in hero form (RRG 1.8 "Form, Change
@@ -786,7 +791,8 @@ The mod SDK is one package, built from this repo and versioned with the app. Eve
   - that the scripts use only DSL features this SDK's engine has (it writes the list to `requires.dslFeatures`);
   - that no ability gives a status card as a cost where the engine does not settle it yet (#1235, see the #1217 entry
     in §11.2: only an action, interrupt or response ability's cost and an event's additional cost to play), and that
-    no each-player discard is a play cost reduction's, form change's, additional attack's or basic power's cost
+    no each-player discard is a play cost reduction's, form change's, additional attack's or basic power's cost, or the
+    additional cost to play of a card that is not an event, or is combined with a discard at random in one cost
     (#1235, see the #1218 entry);
   - that every file in `files` exists with the listed size and sha256;
   - that `CREDITS.md` and `PERMISSION.md` are present.
