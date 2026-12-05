@@ -64,6 +64,7 @@ export function validateDefinition(definition: AbilityDefinition): readonly stri
   const problems: string[] = [];
   checkPlain(definition, "definition", problems);
   checkTrigger(definition, problems);
+  checkPaidAmountReads(definition, problems);
   checkLabels(definition, problems);
   checkBoostCards(definition, problems);
   checkMoments(definition, problems);
@@ -83,6 +84,7 @@ export function validateDefinition(definition: AbilityDefinition): readonly stri
   checkPlays(definition, problems);
   checkDiscardBinds(definition, problems);
   checkNextCardCost(definition, problems);
+  checkWhileInPlayGrants(definition, problems);
   checkOwnerZones(definition, "definition", problems);
   checkCollectionSearches(definition, "definition", problems);
   checkTuckReplacement(definition, problems);
@@ -376,8 +378,11 @@ function checkCost(definition: AbilityDefinition, problems: string[]): void {
   for (const part of looks) {
     const each = part.eachPlayer;
     if (!each) continue;
-    if (!each.exhaustIdentity && each.damageSelf === undefined)
-      problems.push("cost eachPlayer: needs exhaustIdentity or damageSelf");
+    if (!each.exhaustIdentity && each.damageSelf === undefined && each.discardFromHand === undefined)
+      problems.push("cost eachPlayer: needs exhaustIdentity, damageSelf or discardFromHand");
+    // "Each hero discards 2 cards from hand →" (Atlantis, #1218).
+    if (each.discardFromHand !== undefined && (!Number.isInteger(each.discardFromHand) || each.discardFromHand < 1))
+      problems.push("cost eachPlayer: discardFromHand must be a whole number of at least 1");
     if (each.damageSelf !== undefined && (!Number.isInteger(each.damageSelf) || each.damageSelf < 1))
       problems.push("cost eachPlayer: damageSelf must be a whole number of at least 1");
     if (each.exhaustIdentity && part.exhaustIdentity)
@@ -631,6 +636,9 @@ function checkCostShape(cost: AbilityCost, problems: string[]): void {
     problems.push("cost dealEncounterCardsTo: count must be a whole number of at least 1");
   if (dealtTo && dealtTo.slot === "")
     problems.push("cost dealEncounterCardsTo: needs a slot for the player's identity");
+  // #1217: several status cards given at once.
+  if (cost.giveStatuses && cost.giveStatuses.length === 0)
+    problems.push("cost giveStatuses: needs at least one status card to give");
   const boosts = cost.giveBoostCards?.count;
   if (boosts !== undefined && (!Number.isInteger(boosts) || boosts < 1))
     problems.push("cost giveBoostCards: count must be a whole number of at least 1");
@@ -739,6 +747,18 @@ const patternKinds = (pattern: EventPattern): readonly string[] =>
   typeof pattern.on === "string" ? [pattern.on] : pattern.on;
 
 /**
+ * "While he already has a tough status card" (`EventPattern.alreadyHasStatus`, issue #1224) reads the status card a
+ * `statusBeingGiven` event is about to give, so it belongs on a pattern whose only kind is that, never in an `anyOf`
+ * alternative.
+ */
+function misplacedAlreadyHasStatus(pattern: EventPattern): readonly string[] {
+  const kinds = patternKinds(pattern);
+  const outer = pattern.alreadyHasStatus === true && (kinds.length !== 1 || kinds[0] !== "statusBeingGiven");
+  const nested = (pattern.anyOf ?? []).some((alternative) => alternative.alreadyHasStatus === true);
+  return outer || nested ? ["alreadyHasStatus needs on statusBeingGiven, at the top level"] : [];
+}
+
+/**
  * A response to damage says which of the two amounts its card's text reads: damage **dealt** ("after X deals / is dealt
  * damage": `eventAtLeast.dealt`, `on.damage`'s `dealt`) or damage **taken** ("after X takes damage": the `amount`
  * result or `eventAtLeast.taken`, `on.damage`'s `taken`). RRG 1.8 "Prevent" (p. 35) tells them apart, so a pattern that
@@ -774,6 +794,9 @@ function checkTrigger(definition: AbilityDefinition, problems: string[]): void {
   if ((trigger.kind === "interrupt" || trigger.kind === "response") && trigger.on)
     problems.push(...unlistedAlternativeKinds(trigger.on));
   if (trigger.kind === "response" && trigger.on) problems.push(...unreadDamage(trigger.on));
+  // `EventPattern.alreadyHasStatus` (issue #1224) is read on a `statusBeingGiven` pattern's own fields only.
+  if ((trigger.kind === "interrupt" || trigger.kind === "response") && trigger.on)
+    problems.push(...misplacedAlreadyHasStatus(trigger.on));
   // "Would deal / be dealt damage" (RRG v1.8 "Damage", p. 14, step 1) is a stage of a damage interrupt only.
   if (trigger.kind === "interrupt" && trigger.wouldBeDealt && !patternKinds(trigger.on).includes("dealDamage"))
     problems.push("wouldBeDealt marks a damage interrupt: its pattern must hear dealDamage");
@@ -1178,7 +1201,7 @@ function checkFacedownAreaMoves(definition: AbilityDefinition, problems: string[
 
 /**
  * `RuleSpec multiplyStat`: a factor of 0 or less (or not a finite number) is no "double" or "halve"; "has a base … of
- * 0" is `gets(..., { setBase: true })`.
+ * 0" is `gets(..., { setBase: true })`. `RuleSpec statCannotExceed`: a cap is a whole number of 0 or more.
  */
 function checkStatMultipliers(definition: AbilityDefinition, problems: string[]): void {
   // A constant's rules, and a rule granted for a while (`applyRuleUntil`, "double … until the end of the phase").
@@ -1189,6 +1212,9 @@ function checkStatMultipliers(definition: AbilityDefinition, problems: string[])
   for (const rule of rules) {
     if (rule.kind === "multiplyStat" && !(Number.isFinite(rule.factor) && rule.factor > 0))
       problems.push(`multiplyStat ${rule.stat}: the factor must be a number above 0`);
+    // "ATK cannot exceed 4" (`RuleSpec statCannotExceed`, #1229): a whole number of 0 or more.
+    if (rule.kind === "statCannotExceed" && !(Number.isInteger(rule.max) && rule.max >= 0))
+      problems.push(`statCannotExceed ${rule.stat}: the cap must be a whole number of 0 or more`);
   }
 }
 
@@ -1378,6 +1404,19 @@ function checkNextCardCost(definition: AbilityDefinition, problems: string[]): v
       problems.push(
         "reduceNextCardCost cards: the ref names the cards, so cardFilter, into and anyPlayer are not read",
       );
+  }
+}
+
+/**
+ * A lasting grant `until: "whileInPlay"` (#1213) lasts while its fixed targets stay in play, so it needs a `target`:
+ * with only `affects` the engine creates nothing (`LastingGrantUntil`).
+ */
+function checkWhileInPlayGrants(definition: AbilityDefinition, problems: string[]): void {
+  for (const effect of allEffects(definition.effects)) {
+    if (effect.kind !== "modifyStatUntil" && effect.kind !== "grantKeywordUntil" && effect.kind !== "grantTraitUntil")
+      continue;
+    if (effect.until === "whileInPlay" && !effect.target)
+      problems.push(`${effect.kind} whileInPlay: needs a fixed target; with only \`affects\` nothing is created`);
   }
 }
 
@@ -1660,6 +1699,8 @@ function nestedLists(effect: EffectSpec): (readonly EffectSpec[])[] {
       return [effect.effects];
     case "enemyScheme":
       return effect.wouldPlaceThreat ? [effect.wouldPlaceThreat] : [];
+    case "dealDamage":
+      return effect.ifWouldDefeat ? [effect.ifWouldDefeat.effects] : [];
     default:
       return [];
   }
@@ -2259,9 +2300,11 @@ function checkBindings(definition: AbilityDefinition, problems: string[]): void 
     // `AFFECTED_SLOT`): "each X-MEN character gets +1 THW while making a basic thwart against this scheme".
     const { modifiers, rules, ...rest } = definition.trigger;
     checkRefs(rest, scope, "constant", problems);
-    // So are a damage floor's amount and a stat multiplier's target (`minDamageTakenPerAttack`, `multiplyStat`).
+    // So are a damage floor's amount and a stat multiplier's or cap's target (`minDamageTakenPerAttack`,
+    // `multiplyStat`, `statCannotExceed`).
     rules?.forEach((rule) => {
-      const readsAffected = rule.kind === "minDamageTakenPerAttack" || rule.kind === "multiplyStat";
+      const readsAffected =
+        rule.kind === "minDamageTakenPerAttack" || rule.kind === "multiplyStat" || rule.kind === "statCannotExceed";
       const ruleScope = readsAffected ? { ...scope, slots: new Set([...scope.slots, "affected"]) } : scope;
       checkRefs(rule, ruleScope, "constant", problems);
     });
@@ -2305,6 +2348,55 @@ export function defineAbilities<const T extends Readonly<Record<string, AbilityD
   }
   if (problems.length > 0) throw new Error(`invalid ability definitions:\n  ${problems.join("\n  ")}`);
   return definitions;
+}
+
+/**
+ * `ValueSpec eventPaidAmount` (#1230: "after you spend X [mental] resources on an upgrade, place X …") reads the
+ * payment for the type the listening pattern names (`EventPattern.paidAmountOf`): only then is the payment read for that
+ * type, a wild declared and the paid set chosen. Read without it, X would count a wild left a wild as none, or an
+ * overpaid resource as paid, so it is refused.
+ *
+ * Each value is checked against the nearest listener around it, walking the definition's tree: the definition's own
+ * `trigger`, a nested definition's (an ability granted inline: an object with `trigger` and `effects`), or a lasting
+ * `eachTimeUntil`'s `on`. A value outside any listener (a constant's) is refused.
+ */
+function checkPaidAmountReads(definition: AbilityDefinition, problems: string[]): void {
+  walkPaidAmountReads(definition, "definition", null, problems);
+}
+
+/** The `paidAmountOf` types a trigger or pattern listens with, in any `anyOf` alternative. */
+function paidAmountTypesIn(value: unknown, found: Set<string> = new Set()): ReadonlySet<string> {
+  if (Array.isArray(value)) {
+    for (const item of value) paidAmountTypesIn(item, found);
+  } else if (value !== null && typeof value === "object") {
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      if (key === "paidAmountOf" && typeof item === "string") found.add(item);
+      else if (key !== "effects") paidAmountTypesIn(item, found);
+    }
+  }
+  return found;
+}
+
+function walkPaidAmountReads(
+  value: unknown,
+  path: string,
+  listened: ReadonlySet<string> | null,
+  problems: string[],
+): void {
+  if (Array.isArray(value)) {
+    value.forEach((item, i) => walkPaidAmountReads(item, `${path}[${i}]`, listened, problems));
+    return;
+  }
+  if (value === null || typeof value !== "object") return;
+  const record = value as Record<string, unknown>;
+  // A listener of its own: a definition (top-level or granted inline) or a lasting "each time" effect.
+  if (Array.isArray(record.effects) && record.trigger !== undefined) listened = paidAmountTypesIn(record.trigger);
+  else if (record.kind === "eachTimeUntil") listened = paidAmountTypesIn(record.on);
+  if (record.kind === "eventPaidAmount" && !(listened?.has(String(record.type)) ?? false))
+    problems.push(
+      `${path}: eventPaidAmount ${String(record.type)} needs a cardPaidFor trigger with paidAmountOf ${String(record.type)}`,
+    );
+  for (const [key, item] of Object.entries(record)) walkPaidAmountReads(item, `${path}.${key}`, listened, problems);
 }
 
 /** Merges ability modules into one registry; an id defined twice is an error. */

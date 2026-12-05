@@ -130,8 +130,37 @@ export interface PackCampaignIssueStory {
   readonly rewindTaunt?: string;
 }
 
+/** One comic page of a pack campaign's story: a picture file of the pack, shown whole in the comic reader. */
+export interface PackCampaignStoryPage {
+  /** Pack-relative path of the picture (`art/pages/01-c1-1.webp`); each file is listed once in a story. */
+  readonly file: string;
+  /** The picture's own pixel size (the reader scales the page to any screen from it). */
+  readonly width: number;
+  readonly height: number;
+  /** A credit line the comic reader prints under the page counter ("Fantastic Four (Marvel, 1961) #1 · Stan Lee, Jack Kirby"). */
+  readonly credit?: string;
+}
+
+/**
+ * When a group of comic pages shows, by the campaign's issue number (a node's 1-based position in the definition's
+ * graph, as the screens number issues): `before` the issue's opener (before its scenario is played), `after` the issue's
+ * win (on its Aftermath), or `end` of the campaign (the Finale).
+ */
+export type PackCampaignStoryPoint = { readonly before: number } | { readonly after: number } | { readonly end: true };
+
+/** Comic pages that show together at one point of the campaign, in reading order. */
+export interface PackCampaignStoryComic {
+  readonly at: PackCampaignStoryPoint;
+  readonly pages: readonly PackCampaignStoryPage[];
+}
+
 /** A pack campaign's optional story: the data fields of the client's `CampaignStory`, without its art and functions. */
 export interface PackCampaignStory {
+  /**
+   * The story told as comic pages (the client's `CampaignStory.pages`), grouped by when they show. Groups at the same
+   * point read in the order listed. Needs the SDK feature `campaign-story:comic` (an older app would play without it).
+   */
+  readonly comic?: readonly PackCampaignStoryComic[];
   /** The cover's pitch. */
   readonly blurb: string;
   readonly rosterBanner?: string;
@@ -653,6 +682,13 @@ export interface PackManifest {
   readonly contents: PackContents;
   /** Full-bleed pictures by role, then by card code: `{ hero: { "x.fan-x.01a": "pictures/hero.webp" } }`. */
   readonly pictures?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * A credit line per full-bleed picture, in the same shape as `pictures` (role, then card code): the series, issue and
+   * creators of comic art, shown on the Game Over screen under the villain-wins / villain-loses scene. Optional, and
+   * an entry needs no picture of the same key to be harmless (it is simply never shown).
+   * Only the `villain-wins` and `villain-loses` credits are shown today.
+   */
+  readonly pictureCredits?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** The languages of the pack's `cards/<lang>/<code>.webp` pictures. Absent = the pack has no per-card pictures. */
   readonly languages?: PackLanguages;
   /** Alternate art for base-game cards, or the pack's own (see `PackAltArt`). Any pack kind may carry it. */

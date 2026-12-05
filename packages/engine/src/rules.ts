@@ -124,6 +124,11 @@ export const damageSourceCard = (
  */
 export interface DamageSourceInfo {
   readonly card: InstanceId | null;
+  /**
+   * The damage's source and then the card it came through, as `cannotTakeDamage.fromSource` reads them
+   * (`damageSourcesMatch`), for `reduceDamageTaken.fromSource`. Absent, `card` alone is read.
+   */
+  readonly sources?: readonly (InstanceId | null | undefined)[];
   readonly attackKeywords?: readonly AttackKeyword[];
   /** The attack this damage is from (docs/phase7-wave7.md §3.30); absent for damage that is not an attack's. */
   readonly attack?: DamageAttackInfo;
@@ -232,10 +237,23 @@ function damageBlocked(
       return false;
     }
     if (attackMeetsException(state, attack, rule, context)) return false;
-    if (!rule.fromSource) return true;
-    const query = rule.fromSource;
-    return sources.some((id) => id !== null && id !== undefined && matchesQuery(state, id, query, context));
+    return !rule.fromSource || damageSourcesMatch(state, rule.fromSource, sources, context);
   });
+}
+
+/**
+ * Whether damage comes "from" a matching card, as `cannotTakeDamage.fromSource` and `reduceDamageTaken.fromSource`
+ * read it: its source (the card whose ability dealt it, the attacking character for an attack) or the card it came
+ * through (`viaInstanceId`) matches. One reading for both rules, so a source a "cannot take damage from" stops is the
+ * same source a "reduce the damage dealt by" reduces.
+ */
+export function damageSourcesMatch(
+  state: GameState,
+  query: TargetQuery,
+  sources: readonly (InstanceId | null | undefined)[],
+  context: EffectContext,
+): boolean {
+  return sources.some((id) => id !== null && id !== undefined && matchesQuery(state, id, query, context));
 }
 
 /**
@@ -1453,7 +1471,7 @@ function enterPlayBar(
   id: InstanceId,
   forPlayer: PlayerId | null,
 ): ActiveRule<"cannotEnterPlay"> | undefined {
-  return activeRules(state, deps, "cannotEnterPlay").find((active) => {
+  return [...activeRules(state, deps, "cannotEnterPlay"), ...ownEnterPlayRules(state, deps, id)].find((active) => {
     const { rule, context } = active;
     if (rule.player !== undefined) {
       if (forPlayer === null || !rulePlayers(state, { player: rule.player }, active).includes(forPlayer)) return false;
@@ -1461,6 +1479,59 @@ function enterPlayBar(
     if (!ruleBindsPlayer(active, forPlayer)) return false;
     return matchesQuery(state, id, rule.cards, context);
   });
+}
+
+/**
+ * The card's own "This card cannot enter play unless it is revealed" (Giganto; `RuleSpec cannotEnterPlay.exceptRevealed`,
+ * #1214), read from it while it is out of play, facedown in a deck too, as `countsTowardHandSize` reads a card in hand.
+ * Only that rule: out-of-play text works only when it specifically refers to being out of play (RRG 1.8 "In Play and
+ * Out of Play", p. 4), so a printed "Minions cannot enter play" on a card in the encounter deck is not read, and a
+ * rule is taken only when its `cards` is `{ self: true }` and it has `exceptRevealed`. A card in play is read by
+ * `activeRules` instead. The printed refs are checked before `cardsInPlay`: this runs for every hand card in each
+ * response window (`triggers.ts`) and for each candidate of a `canEnterPlay` query (`select.ts`).
+ */
+function ownEnterPlayRules(state: GameState, deps: EngineDeps, id: InstanceId): ActiveRule<"cannotEnterPlay">[] {
+  const card = cardOf(state, id);
+  if (!card) return [];
+  let found: ActiveRule<"cannotEnterPlay">[] | undefined;
+  let speakerId: PlayerId | null | undefined;
+  for (const ref of printedAbilityRefs(card)) {
+    const definition = deps.abilities[ref.id];
+    if (definition?.trigger.kind !== "constant") continue;
+    for (const rule of definition.trigger.rules ?? []) {
+      if (rule.kind !== "cannotEnterPlay" || !rule.exceptRevealed || rule.cards.self !== true) continue;
+      if (found === undefined) {
+        if (cardsInPlay(state).includes(id)) return [];
+        found = [];
+        speakerId = constantYouOf(state, id);
+      }
+      const context: EffectContext = {
+        selfInstanceId: id,
+        controllerId: speakerId ?? null,
+        event: null,
+        bindings: {},
+        deps,
+        ...reachOf(definition),
+      };
+      if (rule.while && !evaluate(state, rule.while, context)) continue;
+      found.push({ rule, context, speakerId: speakerId ?? null });
+    }
+  }
+  return found ?? [];
+}
+
+/**
+ * Whether the rule that keeps this card out of play is its own "cannot enter play unless it is revealed"
+ * (`ownEnterPlayRules`), for the refusal events' `exceptRevealed` flag: null when no rule stops it.
+ */
+export function enterPlayRefusal(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  forPlayer: PlayerId | null = null,
+): { readonly exceptRevealed: boolean } | null {
+  const bar = enterPlayBar(state, deps, id, forPlayer);
+  return bar ? { exceptRevealed: bar.rule.exceptRevealed === true && bar.context.selfInstanceId === id } : null;
 }
 
 /**
@@ -1478,6 +1549,8 @@ export function enterPlayBarMessage(
   if (!bar) return null;
   const name = cardOf(state, id)?.name ?? id;
   const sourceId = bar.context.selfInstanceId;
+  // The card's own text (`ownEnterPlayRules`, the only rule read from the card it stops) says why in its own words.
+  if (sourceId === id && bar.rule.exceptRevealed) return `${name} cannot enter play unless it is revealed`;
   if (!sourceId || !getInstance(state, sourceId)) return `${name} cannot enter play during this game`;
   const seat = state.players.find((player) => player.identity.instanceId === sourceId);
   const source = seat ? identityFace(state, seat).face.faceName : cardOf(state, sourceId)?.name;
@@ -1805,6 +1878,13 @@ export function damageTakenBreakdown(
     if (rule.onlyAttacker !== undefined) {
       const attacker = source?.attack?.attackerInstanceId ?? null;
       if (attacker === null || !matchesQuery(state, attacker, rule.onlyAttacker, context)) continue;
+    }
+    // "Reduce the damage dealt by each minion engaged with that player by 1" (community pack `ff-campaign-cards-dh`,
+    // Enhanced Equipment; #1231): any damage from a matching source, its attacks' and its abilities' alike, read as
+    // `cannotTakeDamage.fromSource` reads it. With `onlyAttacker` too, both must hold (only that source's attacks).
+    if (rule.fromSource !== undefined) {
+      const sources = source?.sources ?? [source?.card];
+      if (!damageSourcesMatch(state, rule.fromSource, sources, context)) continue;
     }
     if (consequentialScopeMatches(state, rule.consequential, consequential, context)) {
       taken -= reductionAmount(state, deps, rule.amount, context);

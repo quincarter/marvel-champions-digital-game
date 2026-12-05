@@ -12,6 +12,7 @@ import { Zip, ZipDeflate } from "fflate";
 import {
   PACK_SCHEMA_VERSION,
   isSafePackPath,
+  webpSize,
   type AnyCard,
   type EncounterSet,
   type PackFile,
@@ -36,6 +37,7 @@ export type PackAuthorManifest = Pick<
   | "description"
   | "license"
   | "pictures"
+  | "pictureCredits"
   | "languages"
   | "altArt"
   | "houseRule"
@@ -88,7 +90,7 @@ export class PackBuildError extends Error {
 const encoder = new TextEncoder();
 const json = (value: unknown): Uint8Array => encoder.encode(`${JSON.stringify(value, null, 2)}\n`);
 
-function readJsonFiles(dir: string): unknown[] {
+export function readJsonFiles(dir: string): unknown[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith(".json"))
@@ -162,6 +164,33 @@ export async function loadPackSource(srcDir: string, options: LoadOptions = {}):
 
 const byCode = (a: AnyCard, b: AnyCard): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/**
+ * Fills each story comic page's `width` and `height` (#1227) from its WebP file's header, so an author lists only the
+ * file. A size the author wrote is kept (`validatePack` checks it against the bytes); a file that is not a WebP is left
+ * alone for validation to report.
+ */
+function withStoryPageSizes(
+  campaigns: readonly unknown[],
+  assets: ReadonlyMap<string, Uint8Array>,
+): readonly unknown[] {
+  const isObj = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+  return campaigns.map((campaign) => {
+    if (!isObj(campaign) || !isObj(campaign.story) || !Array.isArray(campaign.story.comic)) return campaign;
+    const comic = campaign.story.comic.map((group: unknown) => {
+      if (!isObj(group) || !Array.isArray(group.pages)) return group;
+      const pages = group.pages.map((page: unknown) => {
+        if (!isObj(page) || typeof page.file !== "string") return page;
+        const bytes = assets.get(page.file);
+        const size = bytes ? webpSize(bytes) : undefined;
+        return size ? { ...size, ...page } : page;
+      });
+      return { ...group, pages };
+    });
+    return { ...campaign, story: { ...campaign.story, comic } };
+  });
+}
+
 /** Assembles the built pack in memory: the data files, the filled-in manifest and the file map. Pure. */
 export function assemblePack(source: PackSource): PackInput {
   const files = new Map<string, Uint8Array>();
@@ -174,7 +203,7 @@ export function assemblePack(source: PackSource): PackInput {
   if (source.scenarios.length > 0) files.set("data/scenarios.json", json(source.scenarios));
   const encounterSets = [...(source.encounterSets ?? [])].sort((a, b) => (a.id < b.id ? -1 : 1));
   if (encounterSets.length > 0) files.set("data/encounter-sets.json", json(encounterSets));
-  const campaigns = source.campaigns ?? [];
+  const campaigns = withStoryPageSizes(source.campaigns ?? [], source.assets);
   if (campaigns.length > 0) files.set("data/campaigns.json", json(campaigns));
   const printings = [...(source.printings ?? [])].sort((a, b) => (a.id < b.id ? -1 : 1));
   if (printings.length > 0) files.set("data/printings.json", json(printings));
@@ -196,6 +225,8 @@ export function assemblePack(source: PackSource): PackInput {
         cards,
         printings,
         scenarios: source.scenarios,
+        encounterSets: source.encounterSets ?? [],
+        campaigns,
       }),
       packs: author.requires.packs ?? [],
     },
@@ -209,6 +240,7 @@ export function assemblePack(source: PackSource): PackInput {
       ...(files.has("data/printings.json") ? { printings: "data/printings.json" } : {}),
     },
     ...(author.pictures ? { pictures: author.pictures } : {}),
+    ...(author.pictureCredits ? { pictureCredits: author.pictureCredits } : {}),
     ...(author.languages ? { languages: author.languages } : {}),
     ...(author.altArt ? { altArt: author.altArt } : {}),
     ...(author.houseRule ? { houseRule: author.houseRule } : {}),

@@ -497,7 +497,7 @@ export function inPlayCostChoiceView(
 }
 
 /** `abilityOf`'s ability by id, for the sheet's prompt. */
-function abilityIdOf(state: GameState, deps: EngineDeps, entry: LegalAction): AbilityId | null {
+export function abilityIdOf(state: GameState, deps: EngineDeps, entry: LegalAction): AbilityId | null {
   const action = entry.action;
   if (action.kind === "useAbility") return action.abilityId;
   if (action.kind !== "playCard") return null;

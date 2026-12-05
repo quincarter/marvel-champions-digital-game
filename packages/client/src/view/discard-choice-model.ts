@@ -266,7 +266,8 @@ export function discardChoiceView(state: GameState, choice: DiscardChoiceState, 
       blockedBy: "not a discard cost",
     };
   }
-  const command: Command = { ...base, costChoices: { ...base.costChoices, discard: choice.picked } };
+  const own = { ...base.costChoices, discard: choice.picked };
+  const command: Command = { ...base, costChoices: own };
   const result = applyCommand(state, command, deps);
   return {
     source: choice.source,

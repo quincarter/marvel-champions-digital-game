@@ -17,6 +17,7 @@ import type { AbilityRegistry, RuleSpec } from "../abilities.js";
 import {
   discardStatusCards,
   endLastingEffect,
+  endWhileInPlayEffects,
   exhaustCard,
   giveStatus,
   setActiveVillain,
@@ -143,6 +144,8 @@ export function checkStateTriggers(ctx: Ctx): boolean {
   if (attachWaitingPermanents(ctx)) return true;
   // …and a lasting effect bound to an attachment ends once that card is off that host (§3.50 of wave 6).
   endDetachedLastingEffects(ctx);
+  // …and one that lasts while its card is in play ends once that card is out of play (issue #1213).
+  endWhileInPlayEffects(ctx);
   // …and the active villain is the villain of the main scheme Focused Defense is attached to (§3.2 of wave 4).
   applyFocusedActiveVillain(ctx);
   // …and a character at zero hit points that "cannot be defeated" no longer is defeated (wave 7 §4.1 Q21).

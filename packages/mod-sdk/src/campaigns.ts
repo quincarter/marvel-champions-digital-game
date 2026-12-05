@@ -11,7 +11,7 @@ import {
   isBaseScenarioId,
   opsOfKind,
 } from "@mc/cards";
-import { isSafePackPath, type PackCampaignOf, type EncounterSet, type Scenario } from "@mc/content";
+import { isSafePackPath, webpSize, type PackCampaignOf, type EncounterSet, type Scenario } from "@mc/content";
 import type { CampaignDefinition } from "@mc/engine";
 
 /** One entry of a pack's `campaigns/*.json`: the display record, the content record, the definition and the story. */
@@ -28,6 +28,8 @@ export interface CampaignCheckInput {
   readonly required: { readonly scenarios: readonly Scenario[]; readonly encounterSets: readonly EncounterSet[] };
   /** The paths `pack.json` lists, for a campaign's art. */
   readonly listedFiles: ReadonlySet<string>;
+  /** A pack file's bytes, for the checks that read a picture's header (a story page's size). */
+  readonly fileBytes?: (path: string) => Uint8Array | undefined;
   readonly add: (path: string, message: string) => void;
 }
 
@@ -102,7 +104,7 @@ export function checkPackCampaigns(input: CampaignCheckInput): void {
       checkElimination(at, readable, input.isCardId, add);
       checkHeroSwitch(at, readable, input.isCardId, add);
       checkRecord(at, entry, readable, input, requiredSetIds);
-      checkStory(at, entry, readable, add);
+      checkStory(at, entry, readable, add, input.listedFiles, input.fileBytes);
     } catch (error) {
       add(at, `could not be checked: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -336,12 +338,89 @@ function checkRecord(
 
 const SPEAKERS = ["narrator", "villain", "npc"];
 
+/** A story page is a WebP, like the store cover: `mc-pack build` reads its size from the file header. */
+const PAGE_PICTURE = /\.webp$/i;
+/** The tallest a story page may be, in pixels: a page is held as one texture while it is read. */
+const PAGE_MAX_HEIGHT = 3200;
+
+/**
+ * `story.comic` (#1227): groups of comic pages, each at a point of the campaign (`before` / `after` an issue number, or
+ * `end`). Every page is a listed picture file with its pixel size, listed once in the whole story; an issue number is
+ * a node's 1-based position, so it must be within the graph.
+ */
+function checkStoryComic(
+  at: string,
+  comic: unknown,
+  issueCount: number,
+  add: (path: string, message: string) => void,
+  listedFiles: ReadonlySet<string>,
+  fileBytes?: (path: string) => Uint8Array | undefined,
+): void {
+  if (!Array.isArray(comic) || comic.length === 0) {
+    add(at, "story.comic must be a non-empty list of { at, pages }");
+    return;
+  }
+  const seen = new Set<string>();
+  for (const [index, group] of (comic as unknown[]).entries()) {
+    const where = `story.comic[${index}]`;
+    if (!isObj(group)) {
+      add(at, `${where} must be { at, pages }`);
+      continue;
+    }
+    const point = group.at;
+    const number = isObj(point) ? (point.before ?? point.after) : undefined;
+    const keys = isObj(point) ? Object.keys(point) : [];
+    if (!isObj(point) || keys.length !== 1 || !["before", "after", "end"].includes(keys[0]!)) {
+      add(at, `${where}.at must be { before: N }, { after: N } or { end: true }`);
+    } else if (keys[0] === "end") {
+      if (point.end !== true) add(at, `${where}.at.end must be true`);
+    } else if (!Number.isInteger(number) || (number as number) < 1 || (number as number) > issueCount) {
+      add(at, `${where}.at.${keys[0]} must be an issue number from 1 to ${issueCount}, the campaign's last node`);
+    }
+    if (!Array.isArray(group.pages) || group.pages.length === 0) {
+      add(at, `${where}.pages must be a non-empty list of pages`);
+      continue;
+    }
+    for (const [pageIndex, page] of (group.pages as unknown[]).entries()) {
+      const label = `${where}.pages[${pageIndex}]`;
+      if (!isObj(page) || typeof page.file !== "string" || !isSafePackPath(page.file)) {
+        add(at, `${label} must be { file: a pack file path, width, height, credit? }`);
+        continue;
+      }
+      if (!listedFiles.has(page.file)) add(at, `${label} file "${page.file}" is not a listed file`);
+      else if (!PAGE_PICTURE.test(page.file)) add(at, `${label} file "${page.file}" must be a .webp picture`);
+      if (seen.has(page.file)) add(at, `${label} file "${page.file}" is listed twice in the story`);
+      seen.add(page.file);
+      for (const field of ["width", "height"] as const) {
+        const size = page[field];
+        if (!Number.isInteger(size) || (size as number) < 1)
+          add(at, `${label} ${field} must be a positive whole number (mc-pack build fills it from the file)`);
+      }
+      if (Number.isInteger(page.height) && (page.height as number) > PAGE_MAX_HEIGHT)
+        add(at, `${label} is ${String(page.height)} pixels tall: a story page may be at most ${PAGE_MAX_HEIGHT}`);
+      const bytes = listedFiles.has(page.file) ? fileBytes?.(page.file) : undefined;
+      if (bytes) {
+        const actual = webpSize(bytes);
+        if (!actual) add(at, `${label} file "${page.file}" is not a WebP picture`);
+        else if (actual.width !== page.width || actual.height !== page.height)
+          add(
+            at,
+            `${label} says ${String(page.width)}x${String(page.height)} but "${page.file}" is ${actual.width}x${actual.height}`,
+          );
+      }
+      if (page.credit !== undefined && !text(page.credit)) add(at, `${label} credit must be text`);
+    }
+  }
+}
+
 /** The optional story: node ids that exist, non-empty text, and only the speakers the client knows. */
 function checkStory(
   at: string,
   entry: Obj,
   definition: CampaignDefinition,
   add: (path: string, message: string) => void,
+  listedFiles: ReadonlySet<string> = new Set(),
+  fileBytes?: (path: string) => Uint8Array | undefined,
 ): void {
   const story = entry.story;
   if (story === undefined) return;
@@ -349,6 +428,8 @@ function checkStory(
     add(at, "story must be an object");
     return;
   }
+  if (story.comic !== undefined)
+    checkStoryComic(at, story.comic, definition.graph.nodes.length, add, listedFiles, fileBytes);
   if (!text(story.blurb)) add(at, "story.blurb must be a non-empty string");
   if (story.rosterBanner !== undefined && !text(story.rosterBanner)) add(at, "story.rosterBanner must be text");
   const nodeIds = new Set(definition.graph.nodes.map((node) => String(node.id)));

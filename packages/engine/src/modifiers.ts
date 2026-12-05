@@ -2,7 +2,7 @@ import type { AbilityId } from "@mc/content";
 import type { EngineDeps } from "./abilities.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { cardOf, identityFace, isMinion, mainSchemeStageMatches, mainSchemeStateOf } from "./query.js";
-import { grantedIcons, iconLossTest, printedAmplifyOn } from "./rules.js";
+import { grantedIcons, iconLossTest, printedAmplifyOn, statUsedInPlaceOf } from "./rules.js";
 import {
   activeRules,
   AFFECTED_SLOT,
@@ -322,6 +322,9 @@ export function statMultiplier(
  * floored at 0: RRG 1.8 "Modifiers" (p. 29), "all additive and subtractive modifiers are calculated before doubling
  * and/or halving modifiers", "fractional values are rounded up after all modifiers have been applied", and a value
  * below zero is treated as zero. The sum is floored at 0 first, so a doubled negative stays 0.
+ *
+ * Then held under any "cannot exceed" cap (`statCeiling`), unless `capped` is false: an attack or scheme reads the
+ * stat uncapped, adds its own bonus and boost icons, and caps the total once (`activationStatTotal` in query.ts).
  */
 export function withMultipliers(
   state: GameState,
@@ -329,10 +332,47 @@ export function withMultipliers(
   targetId: InstanceId,
   stat: "atk" | "thw" | "def" | "rec" | "sch" | "hp",
   summed: number,
+  capped = true,
 ): number {
   const floored = Math.max(0, summed);
   const factor = statMultiplier(state, deps, targetId, stat);
-  return factor === 1 ? floored : Math.max(0, Math.ceil(floored * factor));
+  const value = factor === 1 ? floored : Math.max(0, Math.ceil(floored * factor));
+  return capped ? Math.min(value, statCeiling(state, deps, targetId, stat)) : value;
+}
+
+/**
+ * The lowest "cannot exceed" cap on this character's `stat` (`RuleSpec statCannotExceed`, #1229), Infinity when none
+ * applies. Applied by `withMultipliers` after every other step of the read: "cannot" is absolute (RRG 1.8 "Cannot", p.
+ * 11), so no modifier, doubling or "set" value lifts the stat past it, and of two caps the lower one holds.
+ */
+export function statCeiling(
+  state: GameState,
+  deps: EngineDeps,
+  targetId: InstanceId,
+  stat: "atk" | "thw" | "def" | "rec" | "sch" | "hp",
+): number {
+  if (!ruleKindMayApply(state, deps, "statCannotExceed")) return Number.POSITIVE_INFINITY;
+  let ceiling = Number.POSITIVE_INFINITY;
+  // Filtered by stat before any `while` is read, as for `statMultiplier`.
+  for (const { rule, context } of activeRules(state, deps, "statCannotExceed", (r) => r.stat === stat)) {
+    if (rule.max >= ceiling) continue;
+    const reading = { ...context, bindings: { ...context.bindings, [AFFECTED_SLOT]: [targetId] } };
+    if (matchesQuery(state, targetId, rule.target, reading)) ceiling = rule.max;
+  }
+  return ceiling;
+}
+
+/**
+ * The cap on `stat` for one attack or scheme: the cap on the stat actually read, so a character using its DEF in place
+ * of its ATK (`RuleSpec statInPlaceOf`) is held by a DEF cap, not an ATK cap, as `characterProfile` reads it.
+ */
+export function activationStatCeiling(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  stat: "atk" | "thw" | "def" | "rec" | "sch",
+): number {
+  return statCeiling(state, deps, id, statUsedInPlaceOf(state, deps, id, stat) ?? stat);
 }
 
 /** The base value set by a "has a base X of N" ability, if any (the last one in play order wins). */

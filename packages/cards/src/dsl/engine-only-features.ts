@@ -9,6 +9,7 @@ import {
   boost,
   boostIconsCount,
   cannotBeAttachedUnlessInPlay,
+  cannotEnterPlay,
   cannotHaveStatus,
   cannotMakeBasicDefenses,
   cannotMakeBasicThwarts,
@@ -34,10 +35,14 @@ import {
   minDamageTaken,
   on,
   onlyAbilityRemovesThreat,
+  reduceDamageTakenFrom,
+  reducesDamageTakenFrom,
   resource,
   resourcesGeneratedAsWild,
   response,
+  rule,
   setAsideDestination,
+  statCannotExceed,
   tagged,
   takeDamageCost,
   upgradesCannotBeRemoved,
@@ -54,6 +59,7 @@ import {
   cards,
   changeForm,
   chooseOne,
+  choosePlayer,
   chooseTarget,
   dealDamage,
   discard,
@@ -62,6 +68,8 @@ import {
   enemyActivates,
   enemyAttacksEnemy,
   findCard,
+  gainKeywordUntil,
+  gainTraitUntil,
   giveBasicPowerBoostCard,
   giveTough,
   ifThen,
@@ -69,6 +77,7 @@ import {
   loseKeywordUntil,
   loseTraitUntil,
   modifyAttack,
+  modifyStat,
   moveCards,
   option,
   playFromHandReducingCost,
@@ -119,6 +128,7 @@ import {
   attackInProgress,
   canUseBasicPower,
   chosen,
+  chosenPlayer,
   countOf,
   each,
   eachPlayer,
@@ -126,6 +136,7 @@ import {
   eventTarget,
   exists,
   hasTaggedAbility,
+  highestBy,
   lastPlayedThisRound,
   lowestBy,
   min,
@@ -162,6 +173,19 @@ import { afterThatCardPlayed } from "./effects.js";
 import { refMatches } from "./values.js";
 // Incited Conflict (community pack Namor).
 import { discardFromHand } from "./effects.js";
+// Stolen Proto Spectrolyzer (#1216) and Neptune's Trident (#1219).
+import { discardFacedownBoostCards, giveBoostCard } from "./effects.js";
+import { boostCardsOf, eventSource } from "./values.js";
+// Stolen Unstable Molecules (#1217) and Atlantis (#1218).
+import { eachPlayerCost, giveStatusesCost } from "./abilities.js";
+// Invisible Suckerpunch (#1221).
+import { exhaust } from "./effects.js";
+import { handCountOf } from "./values.js";
+// Limitless Arsenal (#1228).
+import { placeThreat } from "./effects.js";
+// Find Invisible Components (#1230).
+import { alterEgoResponse } from "./abilities.js";
+import { eventPaidAmount } from "./values.js";
 
 /**
  * DSL shapes the engine supports that no base card uses yet, so the mod SDK's feature walk over the base registry
@@ -222,6 +246,20 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   // Agile X: "reduce damage taken from undefended villain and villainous attacks by X" (`reduceDamageTaken`'s
   // `onlyUndefended` and `onlyAttacker`).
   "engine-only.agile": constant(agile(1, { categories: ["hero"], controller: "you" })),
+  // "First Player Action: Exhaust Enhanced Equipment → choose a player. Reduce the damage dealt by each minion engaged
+  // with that player by 1 until the end of the round." (community pack `ff-campaign-cards-dh`; #1231): every damage
+  // those minions deal, their attacks' and their abilities' alike (`reduceDamageTaken.fromSource`). Only the chosen
+  // player is fixed; which minions are engaged with them is read live (RRG 1.8 "Lasting Effects", p. 26).
+  "engine-only.reduce-damage-from-source": action(
+    { cost: exhaustThis, firstPlayerOnly: true },
+    choosePlayer("player"),
+    applyRuleUntil(
+      reduceDamageTakenFrom({}, 1, query("minion", { engagedWithPlayer: chosenPlayer("player") })),
+      "endOfRound",
+    ),
+  ),
+  // The same as a constant: "Reduce all damage your hero takes from minions by 1."
+  "engine-only.reduces-damage-from-source": constant(reducesDamageTakenFrom(YOUR_IDENTITY, 1, query("minion"))),
   // "If the last card you played this round was a [title] event, reduce the cost to play this card by 1"
   // (`Predicate lastPlayedThisRound`).
   "engine-only.last-played": constant(
@@ -303,6 +341,11 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
     gets("atk", 1, lowestBy(query("minion"), "sch")),
     gets("sch", 1, lowestBy(query("minion"), "sch")),
   ),
+  // "The minion with the most remaining hit points engaged with each player gains villainous" (New York Villainy B,
+  // community pack `ff-doctor-doom-dh`; #1223): `rankedBy` by remaining hit points, one per engaged player.
+  "engine-only.ranked-by-remaining-hp-per-player": constant(
+    gainsKeyword({ name: "villainous" }, highestBy(query("minion"), "remainingHp", { per: "engagedPlayer" })),
+  ),
   // "Discard 1 upgrade you control at random" (`CardSelector ref.random`: a seeded random pick among cards in play).
   "engine-only.random-in-play": action(
     selectCards("upgrade", cards(each(query("upgrade", { controller: "you" })), undefined, { random: 1 })),
@@ -326,6 +369,9 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   "engine-only.set-aside-destination": constant(setAsideDestination("Damnation", { facedown: true, from: ["deck"] })),
   // "Double the THW value of your identity" (`RuleSpec multiplyStat`).
   "engine-only.double-stat": constant(doubleStat("thw", YOUR_IDENTITY)),
+  // "Namor's ATK cannot exceed 4." (Namor ally, community pack `ff-campaign-cards-dh` 34; `RuleSpec statCannotExceed`,
+  // #1229).
+  "engine-only.stat-cannot-exceed": constant(statCannotExceed({ self: true }, "atk", 4)),
   // "Your identity cannot take damage less than its DEF from each attack" (`RuleSpec minDamageTakenPerAttack`).
   "engine-only.min-damage-taken": constant(
     minDamageTaken(YOUR_IDENTITY, statOf({ kind: "slot", slot: "affected" }, "def")),
@@ -708,6 +754,17 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
       addCounters("allPurpose", 1, each(query("upgrade", { trait: trait("Tech"), controller: "you" }))),
     ),
   ),
+  // "If no minions were put into play this way, Subterranean Packbeast gets +1 ATK and +1 SCH." (community pack
+  // `ff-mole-man-dh`; #1213): a stat grant that lasts while the card stays in play (`modifyStat` `"whileInPlay"`).
+  "engine-only.stat-while-in-play": whenRevealed(
+    modifyStat("atk", 1, self, "whileInPlay"),
+    modifyStat("sch", 1, self, "whileInPlay"),
+  ),
+  // The same duration on a keyword and a trait grant (`gainKeywordUntil` / `gainTraitUntil` `"whileInPlay"`).
+  "engine-only.keyword-trait-while-in-play": whenRevealed(
+    gainKeywordUntil({ name: "guard" }, self, "whileInPlay"),
+    gainTraitUntil(trait("Elite"), self, "whileInPlay"),
+  ),
   // "If no ally was discarded this way" (Incited Conflict, community pack Namor), not its printed text: discard every
   // ally (`discard`'s `bind`) and 1 random card from each player's hand (`discardFromHand`'s `bind`), then, if no ally
   // was really discarded (an "instead" elsewhere is not one), draw as many cards as were discarded from hands. Read
@@ -730,6 +787,74 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   "engine-only.ally-attack-no-consequential": heroAction(
     { cost: exhaustThis, label: ["attack"] },
     attack(1, theVillain, { attacker: self, noConsequentialDamage: true }),
+  ),
+  // "This card cannot enter play unless it is revealed." (Giganto, community pack `ff-mole-man-dh`; #1214): read from the
+  // card while it is out of play; a reveal puts it into play, an effect that puts it into play does not.
+  "engine-only.cannot-enter-play-unless-revealed": constant(
+    rule(cannotEnterPlay({ self: true }, { exceptRevealed: true })),
+  ),
+  // "Forced Interrupt: When the villain activates, give it 1 additional boost card. Then, look at each of the villain's
+  // facedown boost cards and discard the card with the fewest boost icons." (Stolen Proto Spectrolyzer, community pack
+  // `ff-annihilus-dh`; #1216): `discardFacedownBoostCards` with `pick: "fewestBoostIcons"`; the first player
+  // breaks a tie, seeing the tied cards face up.
+  "engine-only.discard-fewest-boost-icons": forcedInterrupt(
+    on.enemyActivating({ categories: ["villain"] }),
+    giveBoostCard(eventSource),
+    discardFacedownBoostCards(eventSource, 1, { pick: "fewestBoostIcons" }),
+  ),
+  // "Forced Interrupt: When Namor attacks with 3 or more boost cards, discard Neptune's Trident → that attack gains
+  // ranged." (community pack `ff-namor-dh`; #1219): `boostCardsOf`, the boost cards on the enemy plus those its attack is
+  // about to give it, read in the interrupt to the attack.
+  "engine-only.boost-cards-of": forcedInterrupt(
+    on.villainAttacks(),
+    { cost: discardThis, while: valueAtLeast(boostCardsOf(theVillain), 3) },
+    modifyAttack({ keywords: ["ranged"] }),
+  ),
+  // "Hero Action: Give your hero a tough status card. Then, stun and confuse your hero → discard this card." (Stolen
+  // Unstable Molecules, community pack `ff-annihilus-dh`; #1217): several status cards as one cost, given in order,
+  // offered only while the hero can take all three.
+  "engine-only.give-statuses-cost": heroAction(
+    { cost: [giveStatusesCost(yourIdentity, ["tough", "stunned", "confused"])] },
+    discard(self),
+  ),
+  // "Hero Action: Each hero discards 2 cards from hand → discard this card." (Atlantis, community pack `ff-namor-dh`;
+  // #1218): each player in hero form picks 2 cards from their own hand; offered only while every one of them can.
+  // "Each hero" = players whose identity is in hero form only; alter-ego players neither pay nor block the cost (RRG
+  // v1.8 "Form, Change Form" p. 20; "Identity" p. 22).
+  "engine-only.each-player-discard-cost": heroAction(
+    { cost: [eachPlayerCost({ discardFromHand: 2, heroesOnly: true })] },
+    discard(self),
+  ),
+  // "Forced Interrupt: When a tough status card would be given to Doctor Doom while he already has a tough status
+  // card, deal 1 damage to each friendly character in play instead." (Reflection Spell, community pack
+  // `ff-doctor-doom-dh`; #1224): `on.wouldGainStatus` with `alreadyHas`, heard though no second card would be placed.
+  "engine-only.would-gain-status-already-has": forcedInterrupt(
+    on.wouldGainStatus(query("villain"), "tough", { alreadyHas: true }),
+    instead(dealDamage(1, each(query("character", { not: { controller: "encounter" } })))),
+  ),
+  // "When Revealed: Deal 3 damage to your identity. If you would be defeated this way, you may discard your hand and
+  // exhaust your identity instead." (Invisible Suckerpunch, community pack `ff-super-skrull-dh`; #1221):
+  // `dealDamage`'s `ifWouldDefeat`. The damage is placed; the defeat is replaced, leaving the identity at 1 hit point.
+  "engine-only.if-would-defeat-instead": whenRevealed(
+    dealDamage(3, yourIdentity, {
+      ifWouldDefeat: { instead: [discardFromHand(handCountOf(you), you), exhaust(yourIdentity)], optional: true },
+    }),
+  ),
+  // "Forced Response: After you discard an attachment from Doctor Doom, place 2[per_hero] threat here." (Limitless
+  // Arsenal B, community pack `ff-doctor-doom-dh`; #1228): `cardDiscardedFromPlay` `by: "you"`, `from` the villain
+  // (`hostIs`, the host recorded as it left). Any attachment, a player's or an encounter card. A player using the
+  // attachment's own "Hero Action: … → discard this card" discards it (RRG v1.8 "You, Your", p. 49), and on a side
+  // scheme no player controls "you" is whoever discarded it; an encounter card's own effect discarding it is not heard.
+  "engine-only.encounter-card-discarded-by-you": forcedResponse(
+    on.cardDiscardedFromPlay({ who: query("attachment"), by: "you", from: query("villain") }),
+    placeThreat(perHero(2), self),
+  ),
+  // "Alter-Ego Response: After you spend X [mental] resources on an upgrade, place X item counters here." (Find
+  // Invisible Components, community pack `ff-campaign-cards-dh`; #1230): `on.youPaidFor`'s `amountOf` and
+  // `eventPaidAmount`. A wild counts as [mental] only when its player declares it so (RRG 1.8 "Wild Resource", p. 48).
+  "engine-only.paid-amount-of": alterEgoResponse(
+    on.youPaidFor(query("upgrade"), { amountOf: "mental" }),
+    addCounters("item", eventPaidAmount("mental")),
   ),
 };
 

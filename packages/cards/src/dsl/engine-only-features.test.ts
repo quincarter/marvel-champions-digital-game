@@ -23,6 +23,7 @@ import {
   setAsideDestination,
   special,
   spendWithKeyword,
+  statCannotExceed,
   tagged,
   upgradesCannotBeRemoved,
   VILLAIN_OR_VILLAINOUS,
@@ -56,6 +57,15 @@ import { useAtkInsteadOfThw } from "./effects.js";
 // #1171.
 import { increaseAmount } from "./effects.js";
 import { encounterDeckCount, scenarioDeckCountOf } from "./values.js";
+// #1216, #1219.
+import { discardFacedownBoostCards } from "./effects.js";
+import { boostCardsOf } from "./values.js";
+// #1217, #1218.
+import { yourIdentity } from "./values.js";
+// #1221.
+import { dealDamage, thwartAScheme } from "./effects.js";
+// #1230.
+import { eventPaidAmount } from "./values.js";
 // #1208.
 import { addCounters, afterThatCardPlayed } from "./effects.js";
 import { eventTarget } from "./values.js";
@@ -207,6 +217,17 @@ describe("engine-only DSL primitives", () => {
     expect(validateDefinition(zeroPick).join(" ")).toMatch(/scenarioArea selector's random count/);
   });
 
+  it("a stat cap: 'Namor's ATK cannot exceed 4' (#1229), a whole number of 0 or more", () => {
+    expect(statCannotExceed({ self: true }, "atk", 4)).toEqual({
+      rules: [{ kind: "statCannotExceed", stat: "atk", max: 4, target: { self: true } }],
+    });
+    expect(validateDefinition(constant(statCannotExceed({ self: true }, "atk", 4)))).toEqual([]);
+    for (const max of [-1, 2.5, Number.NaN])
+      expect(validateDefinition(constant(statCannotExceed({ self: true }, "thw", max))).join(" ")).toMatch(
+        /statCannotExceed thw: the cap must be a whole number of 0 or more/,
+      );
+  });
+
   it("stat doubling, a damage floor, wild generation and a facedown minion from the discard pile", () => {
     expect(doubleStat("atk", YOUR_IDENTITY)).toEqual({
       rules: [{ kind: "multiplyStat", stat: "atk", factor: 2, target: YOUR_IDENTITY }],
@@ -355,6 +376,127 @@ describe("engine-only DSL primitives", () => {
     expect(scenarioDeckCountOf("Stabilized Powers")).toEqual({ kind: "scenarioDeckCount", name: "Stabilized Powers" });
   });
 
+  it("discardFacedownBoostCards picks by fewest boost icons (#1216)", () => {
+    expect(discardFacedownBoostCards({ kind: "villain" }, 1, { pick: "fewestBoostIcons" })).toEqual({
+      kind: "discardFacedownBoostCards",
+      from: { kind: "villain" },
+      pick: "fewestBoostIcons",
+    });
+    // A pick replaces the controller's choice.
+    expect(
+      discardFacedownBoostCards({ kind: "villain" }, 1, { pick: "fewestBoostIcons", choose: true }),
+    ).not.toHaveProperty("choose");
+  });
+
+  it("wouldGainStatus alreadyHas: a status card given to a character that already has one (#1224)", () => {
+    expect(on.wouldGainStatus("self", "tough", { alreadyHas: true })).toEqual({
+      on: "statusBeingGiven",
+      eventIs: { status: "tough" },
+      selfIs: "target",
+      alreadyHasStatus: true,
+    });
+    expect(on.wouldGainStatus("self", "tough")).not.toHaveProperty("alreadyHasStatus");
+  });
+
+  it("youPaidFor amountOf and eventPaidAmount: X [mental] resources spent on an upgrade (#1230)", () => {
+    expect(on.youPaidFor({ categories: ["upgrade"] }, { amountOf: "mental" })).toEqual({
+      on: "cardPaidFor",
+      targetIs: { categories: ["upgrade"] },
+      playerIs: "controller",
+      paidAmountOf: "mental",
+    });
+    expect(eventPaidAmount("mental")).toEqual({ kind: "eventPaidAmount", type: "mental" });
+    expect(ENGINE_ONLY_DSL_EXAMPLES["engine-only.paid-amount-of"]).toMatchObject({
+      trigger: { kind: "response", on: { on: "cardPaidFor", paidAmountOf: "mental" } },
+    });
+    // Read without the pattern naming the type, X would miss a declared wild and count overpaid resources.
+    const unread: AbilityDefinition = {
+      trigger: { kind: "response", forced: false, on: on.youPaidFor({ categories: ["upgrade"] }, { using: "mental" }) },
+      effects: [
+        { kind: "addCounters", target: { kind: "self" }, counterType: "item", amount: eventPaidAmount("mental") },
+      ],
+    };
+    expect(validateDefinition(unread)).toContain(
+      "definition.effects[0].amount: eventPaidAmount mental needs a cardPaidFor trigger with paidAmountOf mental",
+    );
+    // Found by walking the tree, whatever the key order of a hand-written value.
+    const handWritten = JSON.parse(
+      JSON.stringify(unread).replace(
+        '{"kind":"eventPaidAmount","type":"mental"}',
+        '{"type":"mental","kind":"eventPaidAmount"}',
+      ),
+    ) as AbilityDefinition;
+    expect(JSON.stringify(handWritten)).toContain('{"type":"mental","kind":"eventPaidAmount"}');
+    expect(validateDefinition(handWritten)).toContain(
+      "definition.effects[0].amount: eventPaidAmount mental needs a cardPaidFor trigger with paidAmountOf mental",
+    );
+    // Each listener is its own scope: an ability granted inline reads against its own trigger, not the outer one.
+    const read = ENGINE_ONLY_DSL_EXAMPLES["engine-only.paid-amount-of"] as AbilityDefinition;
+    const grantedInside = (inner: AbilityDefinition): AbilityDefinition => ({
+      trigger: read.trigger,
+      effects: [{ kind: "addCounters", target: { kind: "self" }, counterType: "x", amount: eventPaidAmount("mental") }],
+      cost: { granted: inner } as unknown as NonNullable<AbilityDefinition["cost"]>,
+    });
+    expect(validateDefinition(grantedInside(unread)).join("\n")).toContain(
+      "definition.cost.granted.effects[0].amount: eventPaidAmount mental",
+    );
+    expect(validateDefinition(grantedInside(read)).filter((p) => p.includes("eventPaidAmount"))).toEqual([]);
+  });
+
+  it("boostCardsOf counts an enemy's boost cards, readable in a trigger condition (#1219)", () => {
+    expect(boostCardsOf({ kind: "villain" })).toEqual({ kind: "boostCardCount", of: { kind: "villain" } });
+    expect(ENGINE_ONLY_DSL_EXAMPLES["engine-only.boost-cards-of"]).toMatchObject({
+      trigger: {
+        kind: "interrupt",
+        forced: true,
+        while: { kind: "compare", op: "atLeast", left: { kind: "boostCardCount" }, right: { kind: "const", value: 3 } },
+      },
+    });
+  });
+
+  it("a cost giving several status cards and a hand discard every player makes (#1217, #1218)", () => {
+    expect(ENGINE_ONLY_DSL_EXAMPLES["engine-only.give-statuses-cost"]?.cost).toEqual({
+      giveStatuses: ["tough", "stunned", "confused"].map((status) => ({ status, to: yourIdentity })),
+    });
+    expect(ENGINE_ONLY_DSL_EXAMPLES["engine-only.each-player-discard-cost"]?.cost).toEqual({
+      eachPlayer: { heroesOnly: true, discardFromHand: 2 },
+    });
+    expect(validateDefinition({ trigger: { kind: "action" }, cost: { giveStatuses: [] }, effects: [] })).toContain(
+      "cost giveStatuses: needs at least one status card to give",
+    );
+    expect(
+      validateDefinition({ trigger: { kind: "action" }, cost: { eachPlayer: { discardFromHand: 0 } }, effects: [] }),
+    ).toContain("cost eachPlayer: discardFromHand must be a whole number of at least 1");
+  });
+
+  it("dealDamage ifWouldDefeat: the replacement of the defeat the damage would cause (#1221)", () => {
+    const replaced = dealDamage(3, { kind: "self" }, { ifWouldDefeat: { instead: [draw(1)], optional: true } });
+    expect(replaced).toMatchObject({ ifWouldDefeat: { effects: [draw(1)], optional: true } });
+    expect(dealDamage(3, { kind: "self" }, { ifWouldDefeat: { instead: [draw(1)] } })).toEqual({
+      kind: "dealDamage",
+      target: { kind: "self" },
+      amount: { kind: "const", value: 3 },
+      ifWouldDefeat: { effects: [draw(1)] },
+    });
+    expect(dealDamage(3, { kind: "self" })).not.toHaveProperty("ifWouldDefeat");
+    // Its effects are validated as the ability's own are: a thwart there needs a (thwart) label.
+    expect(
+      validateDefinition({
+        trigger: { kind: "whenRevealed" },
+        effects: [dealDamage(3, { kind: "self" }, { ifWouldDefeat: { instead: [thwartAScheme(1)] } })],
+      }),
+    ).toContain("a thwart effect belongs to a (thwart)-labeled ability");
+    // Damage to several characters carries it too, each defeat it causes offered its own replacement (engine
+    // `damage-defeat-replacement.test.ts`), so a target that can name several is accepted.
+    const several = (target: Parameters<typeof dealDamage>[1]) =>
+      validateDefinition({
+        trigger: { kind: "whenRevealed" },
+        effects: [dealDamage(3, target, { ifWouldDefeat: { instead: [draw(1)] } })],
+      });
+    expect(several(each(query("character")))).toEqual([]);
+    expect(several({ kind: "identityOf", player: { kind: "each" } })).toEqual([]);
+  });
+
   it("encounterDeckCount and useAtkInsteadOfThw (#1199, #1200)", () => {
     expect(encounterDeckCount()).toEqual({ kind: "encounterDeckCount" });
     expect(encounterDeckCount(self)).toEqual({ kind: "encounterDeckCount", of: { kind: "self" } });
@@ -411,6 +553,24 @@ describe("engine-only DSL primitives", () => {
     expect(validateDefinition({ trigger: { kind: "action" }, effects: [afterThatCardPlayed(self)] })).toEqual([]);
   });
 
+  it("a card a player discards from the villain: cardDiscardedFromPlay by: 'you', from (#1228)", () => {
+    // Exactly the pattern `@mc/engine`'s `encounter-action-discarded-by.test.ts` runs (`FROM_THE_VILLAIN`).
+    const example = ENGINE_ONLY_DSL_EXAMPLES["engine-only.encounter-card-discarded-by-you"];
+    expect(example?.trigger).toMatchObject({ kind: "response", forced: true });
+    expect(example?.trigger.kind === "response" ? example.trigger.on : undefined).toEqual({
+      on: "cardLeavesPlay",
+      targetIs: { categories: ["attachment"] },
+      eventIs: { to: ["discard", "encounterDiscard", "separateDiscard", "scenarioDiscard"] },
+      discardedByYou: true,
+      hostIs: { categories: ["villain"] },
+    });
+    expect(on.encounterCardDiscardedFromPlay(query("attachment"))).not.toHaveProperty("discardedByYou");
+    expect(on.encounterCardDiscardedFromPlay(query("attachment"), { by: "you" })).toMatchObject({
+      discardedByYou: true,
+    });
+    expect(on.cardDiscardedFromPlay()).not.toHaveProperty("hostIs");
+  });
+
   it("every example passes the DSL's validator and there is one per primitive", () => {
     expect(engineOnlyDslProblems()).toEqual([]);
     expect(Object.keys(ENGINE_ONLY_DSL_EXAMPLES).sort()).toEqual([
@@ -428,9 +588,11 @@ describe("engine-only DSL primitives", () => {
       "engine-only.attacks-deal-additional-damage-until",
       "engine-only.basic-power-boost",
       "engine-only.boost-cancels-activation",
+      "engine-only.boost-cards-of",
       "engine-only.boost-icons-multiplied",
       "engine-only.cannot-basic-defend",
       "engine-only.cannot-basic-thwart",
+      "engine-only.cannot-enter-play-unless-revealed",
       "engine-only.cannot-have-status-from",
       "engine-only.cannot-leave-host",
       "engine-only.cannot-spend-cards",
@@ -448,10 +610,13 @@ describe("engine-only DSL primitives", () => {
       "engine-only.deck-discard-at",
       "engine-only.defeated-without-threat",
       "engine-only.discard-bind",
+      "engine-only.discard-fewest-boost-icons",
       "engine-only.discard-statuses",
       "engine-only.discarded-by-you",
       "engine-only.double-next-card-spent",
       "engine-only.double-stat",
+      "engine-only.each-player-discard-cost",
+      "engine-only.encounter-card-discarded-by-you",
       "engine-only.encounter-deck-count",
       "engine-only.enemy-attacks-card",
       "engine-only.enemy-attacks-enemy-bind",
@@ -465,12 +630,15 @@ describe("engine-only DSL primitives", () => {
       "engine-only.focus-in-hand",
       "engine-only.generates-for-ability",
       "engine-only.generates-for-aspect",
+      "engine-only.give-statuses-cost",
       "engine-only.hand-resource-for-itself",
       "engine-only.has-tagged",
       "engine-only.healed",
+      "engine-only.if-would-defeat-instead",
       "engine-only.ignore-boost-abilities",
       "engine-only.increase-amount-from-play",
       "engine-only.keyword-not-from-self",
+      "engine-only.keyword-trait-while-in-play",
       "engine-only.last-played",
       "engine-only.lasting-flip-lock",
       "engine-only.lose-keyword",
@@ -478,6 +646,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.min-damage-taken",
       "engine-only.only-ability-removes-threat",
       "engine-only.overdefeated",
+      "engine-only.paid-amount-of",
       "engine-only.paid-for",
       "engine-only.paid-only-with-keyword",
       "engine-only.per-player-blank",
@@ -492,7 +661,10 @@ describe("engine-only DSL primitives", () => {
       "engine-only.random-from-area",
       "engine-only.random-in-play",
       "engine-only.ranked-by",
+      "engine-only.ranked-by-remaining-hp-per-player",
+      "engine-only.reduce-damage-from-source",
       "engine-only.reduce-stat",
+      "engine-only.reduces-damage-from-source",
       "engine-only.resolve-all-tagged",
       "engine-only.resolve-one-tagged",
       "engine-only.resources-as-wild",
@@ -501,11 +673,14 @@ describe("engine-only DSL primitives", () => {
       "engine-only.set-aside-destination",
       "engine-only.shuffle-in-bound-modular-set",
       "engine-only.spend-with-keyword",
+      "engine-only.stat-cannot-exceed",
+      "engine-only.stat-while-in-play",
       "engine-only.tagged",
       "engine-only.tagged-count",
       "engine-only.targeted",
       "engine-only.use-action-ability",
       "engine-only.use-atk-instead-of-thw",
+      "engine-only.would-gain-status-already-has",
       "engine-only.zone-bottom",
     ]);
   });

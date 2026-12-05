@@ -41,6 +41,10 @@ interface PackArtPack {
   readonly files: ReadonlySet<string>;
   /** The manifest's full-bleed pictures, by role then card code. */
   readonly pictures: PackManifest["pictures"];
+  /** The manifest's credit line per picture, by role then card code. */
+  readonly pictureCredits?: PackManifest["pictureCredits"];
+  /** The pack campaigns' story comic pages (`story.comic`), read ahead like the pictures (#1227). */
+  readonly storyPages?: readonly string[];
   /** A `house-rule` pack's rule: its pictures are rebuilt official faces (docs/custom-content-packs.md §11.11). */
   readonly houseRule: PackManifest["houseRule"];
   /** The catalog zip checksum the install was verified against, when the store recorded it (issue #840). */
@@ -91,6 +95,7 @@ export function setPackArt(
   from: PackArtStore | undefined,
   unloaded: readonly PackManifest[] = [],
   sources: ReadonlyMap<string, string | undefined> = new Map(),
+  storyPages: ReadonlyMap<string, readonly string[]> = new Map(),
 ): void {
   store = from;
   const previousSize = packs.size;
@@ -122,8 +127,10 @@ export function setPackArt(
         languages: manifest.languages,
         files: new Set(manifest.files.map((file) => file.path)),
         pictures: manifest.pictures,
+        pictureCredits: manifest.pictureCredits,
         houseRule: manifest.houseRule,
         zipSha256: sources.get(manifest.id),
+        storyPages: storyPages.get(manifest.id) ?? [],
       },
     ]),
   ]);
@@ -142,6 +149,7 @@ export function setPackArt(
     for (const path of pack.files) if (parsePackCardImagePath(path)) ensure(pack, path, true);
     for (const byCode of Object.values(pack.pictures ?? {}))
       for (const path of Object.values(byCode)) ensure(pack, path, true);
+    for (const path of pack.storyPages ?? []) if (pack.files.has(path)) ensure(pack, path, true);
   }
   const signature = [...packs.values()].map((pack) => `${pack.id}@${pack.version}`).join(",");
   if (signature !== announcedSignature) {
@@ -208,13 +216,20 @@ export function packEnablingMode(mode: string): string | undefined {
 
 /**
  * The full-bleed picture a pack gives `code` in `role` (`pack.json`'s `pictures`: `hero` for the hero select), or null
- * when it has none or its URL is still being read. Same lifetime and key scheme as `packArtFor`.
+ * when it has none or its URL is still being read. `packId` names the pack to ask instead of the card code's own (a
+ * scenario pack's picture for a base-game or required-pack villain). Same lifetime and key scheme as `packArtFor`.
  */
-export function packPictureFor(role: string, code: string): ArtSource | null {
-  const id = packIdOfCardCode(code);
+export function packPictureFor(role: string, code: string, packId?: string): ArtSource | null {
+  const id = packId ?? packIdOfCardCode(code);
   const pack = id === undefined ? undefined : packs.get(id);
   const path = pack?.pictures?.[role]?.[code];
   return pack && path !== undefined && pack.files.has(path) ? sourceOf(pack, path) : null;
+}
+
+/** The credit line the pack gives the picture `packPictureFor(role, code)` shows (`pictureCredits`), or undefined. */
+export function packPictureCreditFor(role: string, code: string, packId?: string): string | undefined {
+  const id = packId ?? packIdOfCardCode(code);
+  return id === undefined ? undefined : packs.get(id)?.pictureCredits?.[role]?.[code];
 }
 
 /**
@@ -236,8 +251,9 @@ export function packHasPicture(role: string, code: string): boolean {
 }
 
 /**
- * A file of pack `id` as a picture (a pack campaign's cover, `PackCampaign.art.cover`), or null when the pack is not
- * loaded, does not list the file, or its URL is still being read (an art change is announced when it lands).
+ * A file of pack `id` as a picture (a pack campaign's cover, `PackCampaign.art.cover`, or a story comic page), or null
+ * when the pack is not loaded, does not list the file, or its URL is still being read (an art change is announced when
+ * it lands).
  */
 export function packFileArt(id: string, path: string): ArtSource | null {
   const pack = packs.get(id);

@@ -1,3 +1,4 @@
+import type { ResourceIconType } from "@mc/content";
 import type { ControlGlyph, PictureSource, PopupButton } from "@mc/ui";
 
 /** Which of Inspect's two shapes the page draws: the card beside Rules & state, or the phone's bottom sheet. */
@@ -112,7 +113,15 @@ export interface InspectCardInput {
   readonly rulesText: string;
   readonly printed: { readonly label: string; readonly text: string } | null;
   readonly flavor: string | null;
-  readonly pips: { readonly icons: readonly string[]; readonly label: string } | null;
+  /**
+   * The resource pips: `icons` the glyph of each, `types` its resource type in the same order (the pip takes the
+   * printed color of its type, `--mc-fill-resource-<type>`; the glyph still names it). `types` may be omitted.
+   */
+  readonly pips: {
+    readonly icons: readonly string[];
+    readonly types?: readonly ResourceIconType[];
+    readonly label: string;
+  } | null;
   readonly footerLeft: string;
   readonly footerRight: string;
   /**

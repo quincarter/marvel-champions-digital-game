@@ -44,6 +44,7 @@ import { checkPackCampaigns } from "./campaigns.js";
 import { SUPPORTED_DSL_FEATURES, campaignDefinitionsOf, dslFeatures } from "./features.js";
 import { PACK_ABILITY_ID } from "./define.js";
 import { sha256Hex } from "./sha256.js";
+import { statusCostLimitProblems } from "./status-cost-limits.js";
 
 /**
  * What kind of problem an issue is. Absent means a plain defect. `"unscripted-ability"` means the pack is otherwise
@@ -237,6 +238,15 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   // the base game's.
   const abilities: AbilityRegistry = isObj(input.abilities) ? (input.abilities as AbilityRegistry) : {};
   if (input.abilities !== undefined && !isObj(input.abilities)) add("data/abilities.json", "must be a JSON object");
+  // The types of the pack cards naming each ability, for the status-cost limit (#1235).
+  const typesOfAbility = new Map<string, Set<string>>();
+  for (const card of cards) {
+    for (const ref of abilityRefsOf(card)) {
+      const types = typesOfAbility.get(ref) ?? new Set<string>();
+      types.add(String(card.type));
+      typesOfAbility.set(ref, types);
+    }
+  }
   for (const [id, definition] of Object.entries(abilities)) {
     const at = `abilities/${id}`;
     if (!PACK_ABILITY_ID.test(id) || !id.startsWith(prefix))
@@ -248,6 +258,7 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       add(at, "must be an ability definition object");
       continue;
     }
+    for (const problem of statusCostLimitProblems(definition, typesOfAbility.get(id) ?? new Set())) add(at, problem);
     try {
       for (const problem of validateDefinition(definition as unknown as AbilityDefinition)) add(at, problem);
       for (const path of bareKeywordsIn(definition)) {
@@ -291,6 +302,8 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       cards,
       printings: Array.isArray(input.printings) ? input.printings : [],
       scenarios: Array.isArray(input.scenarios) ? input.scenarios : [],
+      encounterSets: Array.isArray(input.encounterSets) ? input.encounterSets : [],
+      campaigns: Array.isArray(input.campaigns) ? input.campaigns : [],
     },
   );
   for (const feature of features) {
@@ -377,6 +390,7 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       ),
       isCardId: (code) => knownCard(code) || requiredCards.has(code),
       required: { scenarios: required?.scenarios ?? [], encounterSets: required?.encounterSets ?? [] },
+      fileBytes: (path) => (input.files instanceof Map ? input.files.get(path) : undefined),
       listedFiles: new Set(
         Array.isArray(manifest.files)
           ? (manifest.files as unknown[]).flatMap((f) => (isObj(f) && typeof f.path === "string" ? [f.path] : []))
@@ -448,6 +462,26 @@ function checkEncounterSets(
     if (!Array.isArray(set.packCodes)) add(at, "packCodes must be a list");
     for (const field of UNSUPPORTED_SET_FIELDS) {
       if (set[field] !== undefined) add(at, `"${field}" is not available to a pack's encounter set yet`);
+    }
+    // #1238: a set-aside card is one of this pack's or of a pack it requires, and one no scenario field places.
+    for (const cardId of Array.isArray(set.setAsideCardIds) ? (set.setAsideCardIds as unknown[]) : []) {
+      const card =
+        cards.find((own) => own.id === cardId) ??
+        (options.requiredPackContent?.cards ?? []).find((other) => other.id === cardId);
+      if (!card)
+        add(at, `setAsideCardIds "${String(cardId)}" is a card of neither this pack nor the packs it requires`);
+      else if (card.type === "villain" || card.type === "main_scheme" || card.type === "evidence")
+        add(at, `setAsideCardIds "${String(cardId)}" is a ${String(card.type)}, which a scenario places, not a set`);
+      else if ("encounterSetIds" in card && !(card.encounterSetIds as readonly unknown[]).includes(id))
+        add(at, `setAsideCardIds "${String(cardId)}" belongs to another encounter set, not this one`);
+    }
+    if (set.scenarioBound === true) {
+      const listed = [
+        ...(Array.isArray(input.scenarios) ? (input.scenarios as readonly Obj[]) : []),
+        ...(options.requiredPackContent?.scenarios ?? []),
+      ].some((scenario) => Array.isArray(scenario.encounterSetIds) && scenario.encounterSetIds.includes(id));
+      if (!listed)
+        add(at, "is scenarioBound but no scenario of this pack or its required packs lists it in encounterSetIds");
     }
     const nemesisOf = cards.find((card) => card.type === "hero_identity" && card.nemesisEncounterSetId === id);
     if (set.nemesisOfIdentityId !== undefined) {
@@ -685,6 +719,21 @@ function checkManifestFields(manifest: PackManifest, add: Add): void {
   if (typeof manifest.totalBytes !== "number" || !Number.isInteger(manifest.totalBytes) || manifest.totalBytes < 0)
     add(at("totalBytes"), "must be a whole number");
   if (manifest.pictures !== undefined && !isObj(manifest.pictures)) add(at("pictures"), "must be an object");
+  const credits: unknown = manifest.pictureCredits;
+  if (credits !== undefined) {
+    if (!isObj(credits)) add(at("pictureCredits"), "must map roles to card codes to credit lines");
+    else
+      for (const [role, byCard] of Object.entries(credits)) {
+        if (!isObj(byCard)) {
+          add(at(`pictureCredits.${role}`), "must map card codes to credit lines");
+          continue;
+        }
+        for (const [code, line] of Object.entries(byCard)) {
+          if (typeof line !== "string" || line.trim() === "")
+            add(at(`pictureCredits.${role}.${code}`), "must be a non-empty credit line");
+        }
+      }
+  }
   checkCredits(manifest, add);
 }
 

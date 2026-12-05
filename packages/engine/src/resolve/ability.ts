@@ -17,6 +17,7 @@ import { announce, type Frame, pushEffects, pushEvent } from "./frames.js";
 import { declareLabeledFriendlyDefense } from "./friendly-attack.js";
 import { heard } from "./triggers.js";
 import { keywordAbilityOf } from "../keyword-abilities.js";
+import { defeatReplacementDefinitionOf } from "./damage-defeat-replacement.js";
 import { discardStatusCards, settlePaidForEffects } from "../effects.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 
@@ -154,7 +155,9 @@ function askWouldAct(ctx: Ctx, frame: Frame<"ability">): boolean {
 function resolveAbility(ctx: Ctx, frame: Frame<"ability">): void {
   // A keyword's own ability (temporary) is the engine's, not the card registry's (`keyword-abilities.ts`).
   const keyword = keywordAbilityOf(frame.abilityId);
-  const definition = keyword?.definition ?? ctx.deps.abilities[frame.abilityId];
+  // So is the one offering a damage's defeat replacement (#1221, `damage-defeat-replacement.ts`).
+  const definition =
+    keyword?.definition ?? defeatReplacementDefinitionOf(frame.abilityId) ?? ctx.deps.abilities[frame.abilityId];
   if (!definition) return;
   // "Ignore the [ability]" (`RuleSpec ignoreAbilities`, docs/phase7-wave8.md §3.21; RRG 1.8 "Ignore", p. 23): an
   // instance that triggered before the rule began does not resolve. It is not canceled, and its limit is not spent.

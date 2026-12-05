@@ -5,14 +5,29 @@
  * Exit codes: 0 success, 1 the pack has a problem (invalid, fails to load, a smoke game failed, an import the
  * normalizer rejected), 2 a usage error (unknown command, missing argument).
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PackBuildError, assemblePack, buildPack, loadPackSource } from "./build.js";
 import { formatImportReport, importMarvelCdbPack } from "./import-marvelcdb.js";
 import { packModuleImporter } from "./loader.js";
+import {
+  RequiredPackError,
+  resolveRequiredPacks,
+  sourcePackOwnedIds,
+  type ResolvedRequiredPacks,
+} from "./required-load.js";
+import { requiredPackConflicts, requiredPackContentOf, requiredPackValidateOptions } from "./required-packs.js";
 import { SMOKE_BASE_DECK, SMOKE_SCENARIOS, smokeTestPack, type SmokeGame } from "./smoke.js";
 import { typecheckPack } from "./typecheck.js";
-import { publishIssues, readPackInput, splitIssues, validatePack, type PackInput, type PackIssue } from "./validate.js";
+import {
+  publishIssues,
+  readPackInput,
+  splitIssues,
+  validatePack,
+  type PackInput,
+  type PackIssue,
+  type ValidateOptions,
+} from "./validate.js";
 
 export const EXIT_OK = 0;
 export const EXIT_PACK_PROBLEM = 1;
@@ -31,7 +46,7 @@ const consoleIo: CliIo = {
 const USAGE = `mc-pack: build, check and test Marvel Champions Digital content packs
 
 Usage:
-  mc-pack validate <dir> [--allow-unscripted] [--publish] [--skip-typecheck]
+  mc-pack validate <dir> [--allow-unscripted] [--publish] [--skip-typecheck] [--with <pack>]...
       Check the pack source in <dir>, type-checking abilities/ with TypeScript first (a type error is a problem:
       the game runs the code without checking it); --skip-typecheck leaves that out. --allow-unscripted passes a
       pack whose only problems are abilities that are not scripted yet (an imported pack being worked on); build
@@ -39,11 +54,17 @@ Usage:
       --publish also checks the pack may be published: pack.json's permission records the creator's grant
       (status "granted", by, date, evidence, scope, and languages covering every language it ships). A folder
       with a DRAFT file is never published, so --publish skips that check for it.
-  mc-pack build <dir> --out <dir>
+  mc-pack build <dir> --out <dir> [--with <pack>]...
       Validate, then write the built pack, pack.json and the deterministic <id>-<version>.zip.
-  mc-pack test <dir> [--games <n>] [--scenario <${SMOKE_SCENARIOS.join("|")}>] [--max-commands <n>]
+  mc-pack test <dir> [--games <n>] [--scenario <${SMOKE_SCENARIOS.join("|")}>] [--max-commands <n>] [--with <pack>]...
       Play <n> (default 3) headless games of each of the pack's decks against a Core scenario (default rhino).
       Fails on an engine error or a stuck game.
+
+  validate, build and test load the packs pack.json's requires.packs lists, so the pack may name their cards,
+  encounter sets and scenarios, and its games install them. Each is found among the --with packs (repeatable: a
+  pack source folder, a built pack folder, a built .zip or a .tgz of a folder), else in the sibling folder
+  ../<id>/ next to the pack (the mods registry's packs/<id>/ layout). A required pack that is not found is a
+  problem (exit 1).
   mc-pack import-marvelcdb <src> [--out <dir>] [--id <pack-id>] [--app <range>]
       Convert a MarvelCDB-shaped community pack folder into a pack source folder. Without --out, a dry run.
   mc-pack --version | --help
@@ -59,14 +80,18 @@ class UsageError extends Error {}
 interface Parsed {
   readonly positional: readonly string[];
   readonly flags: ReadonlyMap<string, string | true>;
+  readonly repeated: ReadonlyMap<string, readonly string[]>;
 }
 
 const VALUE_FLAGS = new Set(["out", "games", "scenario", "max-commands", "id", "app"]);
+/** Value options that may be given more than once; their values are kept in order. */
+const REPEATED_FLAGS = new Set(["with"]);
 const BOOLEAN_FLAGS = new Set(["allow-unscripted", "publish", "skip-typecheck", "help", "version"]);
 
 function parseArgs(argv: readonly string[]): Parsed {
   const positional: string[] = [];
   const flags = new Map<string, string | true>();
+  const repeated = new Map<string, string[]>();
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "-h") flags.set("help", true);
@@ -77,6 +102,11 @@ function parseArgs(argv: readonly string[]): Parsed {
       if (BOOLEAN_FLAGS.has(name)) {
         if (eq >= 0) throw new UsageError(`--${name} takes no value`);
         flags.set(name, true);
+      } else if (REPEATED_FLAGS.has(name)) {
+        const value = eq >= 0 ? arg.slice(eq + 1) : argv[++i];
+        if (value === undefined || value === "") throw new UsageError(`--${name} needs a value`);
+        flags.set(name, true);
+        repeated.set(name, [...(repeated.get(name) ?? []), value]);
       } else if (VALUE_FLAGS.has(name)) {
         const value = eq >= 0 ? arg.slice(eq + 1) : argv[++i];
         if (value === undefined || value === "") throw new UsageError(`--${name} needs a value`);
@@ -84,7 +114,7 @@ function parseArgs(argv: readonly string[]): Parsed {
       } else throw new UsageError(`unknown option --${name}`);
     } else positional.push(arg);
   }
-  return { positional, flags };
+  return { positional, flags, repeated };
 }
 
 const value = (parsed: Parsed, name: string): string | undefined => {
@@ -117,6 +147,34 @@ function allowOnly(parsed: Parsed, command: string, allowed: readonly string[]):
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/**
+ * The packs `requires.packs` lists for the pack in `dir` (issue #1222), found with `--with` or in sibling folders, and
+ * the `validatePack` options they give, built as the game's pack loader builds them. Throws `RequiredPackError`.
+ */
+async function requiredPacks(
+  parsed: Parsed,
+  packId: string,
+  /** `pack.json`'s `requires.packs` as written: only its well-formed ids are looked for (`requiredPackIds`). */
+  requires: unknown,
+  dir: string,
+  io: CliIo,
+): Promise<{ readonly resolved: ResolvedRequiredPacks; readonly options: ValidateOptions }> {
+  const resolved = await resolveRequiredPacks(packId, requires, dir, {
+    with: parsed.repeated.get("with") ?? [],
+    importModule: packModuleImporter(),
+  });
+  for (const pack of resolved.all) io.out(`  with ${pack.manifest.id}@${pack.manifest.version}`);
+  for (const path of resolved.unused) io.out(`note: --with ${path} is not a pack ${packId} requires; not used`);
+  return { resolved, options: requiredPackValidateOptions(requiredPackContentOf(resolved.direct)) };
+}
+
+/** Reports a required pack that is missing or broken; any other error is rethrown. */
+function requiredPackProblem(error: unknown, command: string, io: CliIo): number {
+  if (!(error instanceof RequiredPackError)) throw error;
+  io.err(`mc-pack ${command}: ${error.message}`);
+  return EXIT_PACK_PROBLEM;
+}
+
 /** Loads and assembles the pack, then reads it back as a client reads the shipped bytes. */
 async function loadBuilt(dir: string): Promise<PackInput> {
   const pack = assemblePack(await loadPackSource(dir, { importModule: packModuleImporter() }));
@@ -141,7 +199,7 @@ export function formatIssues(issues: readonly PackIssue[]): string[] {
 }
 
 async function validateCommand(parsed: Parsed, io: CliIo): Promise<number> {
-  allowOnly(parsed, "validate", ["allow-unscripted", "publish", "skip-typecheck"]);
+  allowOnly(parsed, "validate", ["allow-unscripted", "publish", "skip-typecheck", "with"]);
   const dir = packDir(parsed, "validate");
   // Type errors are defects (never "unscripted"): jiti runs the abilities without checking their types, so a wrong
   // argument (issue #943: gainsKeyword("guard", ...) for gainsKeyword({ name: "guard" }, ...)) only fails in a game.
@@ -156,10 +214,21 @@ async function validateCommand(parsed: Parsed, io: CliIo): Promise<number> {
     for (const line of formatIssues(typeIssues)) io.err(line);
     return EXIT_PACK_PROBLEM;
   }
+  let required: Awaited<ReturnType<typeof requiredPacks>>;
+  try {
+    required = await requiredPacks(parsed, pack.manifest.id, pack.manifest.requires?.packs, dir, io);
+  } catch (error) {
+    return requiredPackProblem(error, "validate", io);
+  }
   const publish = parsed.flags.has("publish");
   const draft = existsSync(join(dir, "DRAFT"));
   if (publish && draft) io.out(`${pack.manifest.id}: a DRAFT, never published; the publish check is skipped`);
-  const issues = [...typeIssues, ...validatePack(pack), ...(publish && !draft ? publishIssues(pack.manifest) : [])];
+  const issues = [
+    ...typeIssues,
+    ...validatePack(pack, required.options),
+    ...requiredPackConflicts(pack, required.resolved.all),
+    ...(publish && !draft ? publishIssues(pack.manifest) : []),
+  ];
   const { defects, unscripted } = splitIssues(issues);
   const name = `${pack.manifest.id}@${pack.manifest.version}`;
   if (issues.length === 0) {
@@ -178,12 +247,33 @@ async function validateCommand(parsed: Parsed, io: CliIo): Promise<number> {
 }
 
 async function buildCommand(parsed: Parsed, io: CliIo): Promise<number> {
-  allowOnly(parsed, "build", ["out"]);
+  allowOnly(parsed, "build", ["out", "with"]);
   const dir = packDir(parsed, "build");
   const out = value(parsed, "out");
   if (out === undefined) throw new UsageError("build needs --out <dir>");
+  // The author's pack.json names the required packs; buildPack reads it again with the rest of the source.
+  const author = JSON.parse(readFileSync(join(dir, "pack.json"), "utf8")) as {
+    readonly id?: unknown;
+    readonly requires?: { readonly packs?: unknown };
+  };
+  const packId = typeof author.id === "string" && author.id !== "" ? author.id : "the pack (pack.json has no id)";
+  let required: ValidateOptions;
   try {
-    const result = await buildPack(dir, resolve(out), { importModule: packModuleImporter() });
+    const found = await requiredPacks(parsed, packId, author.requires?.packs, dir, io);
+    required = found.options;
+    // The ids the game's loader keeps unique across packs, checked before anything is written.
+    const conflicts =
+      found.resolved.all.length > 0 ? requiredPackConflicts(sourcePackOwnedIds(dir, packId), found.resolved.all) : [];
+    if (conflicts.length > 0) {
+      io.err("build failed: the pack is invalid");
+      for (const line of formatIssues(conflicts)) io.err(line);
+      return EXIT_PACK_PROBLEM;
+    }
+  } catch (error) {
+    return requiredPackProblem(error, "build", io);
+  }
+  try {
+    const result = await buildPack(dir, resolve(out), { ...required, importModule: packModuleImporter() });
     const { manifest } = result;
     io.out(`${manifest.id}@${manifest.version}: built ${result.zipPath}`);
     io.out(`  ${result.zipBytes} bytes, sha256 ${result.zipSha256}`);
@@ -214,7 +304,7 @@ const describeGame = (game: SmokeGame): string => {
 };
 
 async function testCommand(parsed: Parsed, io: CliIo): Promise<number> {
-  allowOnly(parsed, "test", ["games", "scenario", "max-commands"]);
+  allowOnly(parsed, "test", ["games", "scenario", "max-commands", "with"]);
   const dir = packDir(parsed, "test");
   const scenario = value(parsed, "scenario") ?? "rhino";
   if (!SMOKE_SCENARIOS.includes(scenario))
@@ -222,8 +312,14 @@ async function testCommand(parsed: Parsed, io: CliIo): Promise<number> {
   const games = positiveInt(parsed, "games") ?? 3;
   const maxCommands = positiveInt(parsed, "max-commands");
   const pack = await loadBuilt(dir);
+  let required: Awaited<ReturnType<typeof requiredPacks>>;
+  try {
+    required = await requiredPacks(parsed, pack.manifest.id, pack.manifest.requires?.packs, dir, io);
+  } catch (error) {
+    return requiredPackProblem(error, "test", io);
+  }
   // A pack that does not validate is not played: its failures would only restate the validation issues.
-  const issues = validatePack(pack);
+  const issues = [...validatePack(pack, required.options), ...requiredPackConflicts(pack, required.resolved.all)];
   if (issues.length > 0) {
     io.err(`${pack.manifest.id}: not tested, the pack is invalid (run mc-pack validate)`);
     for (const line of formatIssues(issues)) io.err(line);
@@ -235,6 +331,7 @@ async function testCommand(parsed: Parsed, io: CliIo): Promise<number> {
   const result = smokeTestPack(pack, {
     games,
     scenario,
+    requiredPacks: required.resolved.all,
     ...(maxCommands !== undefined ? { maxCommands } : {}),
     onGame: (game) => (game.ok ? io.out : io.err)(describeGame(game)),
   });

@@ -75,6 +75,28 @@ export const signal = {
 } as const;
 
 /**
+ * The printed resource colors, read off the card scans' own corner icons (Core Set cards 01002, 01003, 01004 and
+ * 01011): mental blue, physical red, energy yellow, wild green. `signal.cost` is a different, deeper blue and stays the
+ * hue of a cost or a pool total; a resource pip of a given type takes its hue from here, in every layer. The glyph
+ * still names the type, so the color is never the only signal. `ink` is the glyph's color on each: paper on the dark
+ * three, ink on the yellow (paper on yellow reads at about 1.8:1).
+ */
+export const resourceHue = {
+  mental: token(0x4f62b0),
+  physical: token(0x9a2f2f),
+  energy: token(0xdcb43c),
+  wild: token(0x2f6a46),
+} as const;
+
+/** The glyph color on each `resourceHue`. */
+export const resourceHueInk = {
+  mental: surface.paper,
+  physical: surface.paper,
+  energy: surface.inkOnHue,
+  wild: surface.paper,
+} as const;
+
+/**
  * Section 05 — status tokens. Three hues that exist nowhere else in the system,
  * so a status can never be mistaken for a cost, a warning, or an action. Each
  * one owns a concrete control: stunned grays Attack, confused grays Thwart,

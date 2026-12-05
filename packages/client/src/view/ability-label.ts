@@ -158,6 +158,7 @@ const WORDED_COST_FIELDS: ReadonlySet<string> = new Set([
   "either",
   "exhaustIdentity",
   "exhaustSelf",
+  "giveStatuses",
   "healCharacter",
   "healIdentity",
   "indirectDamage",
@@ -166,6 +167,9 @@ const WORDED_COST_FIELDS: ReadonlySet<string> = new Set([
   "resourcesX",
   "spendCounters",
 ]);
+
+/** A status card given as a cost, in the player's words ("give tough", "give stun and confuse"). */
+const STATUS_GIVEN_WORD: Readonly<Record<string, string>> = { stunned: "stun", confused: "confuse", tough: "tough" };
 
 function costWords(cost: AbilityCost | undefined): { readonly phrase: string | null; readonly unsaid: boolean } {
   if (!cost) return { phrase: null, unsaid: false };
@@ -244,6 +248,10 @@ function costWords(cost: AbilityCost | undefined): { readonly phrase: string | n
   }
   if (typeof cost.indirectDamage === "number") parts.push(`take ${cost.indirectDamage} indirect damage`);
   if (cost.discardSelf) parts.push("discard this card");
+  // "Give your hero a tough status card. Then, stun and confuse your hero →" (#1217): one phrase per status card given.
+  if (cost.giveStatuses && cost.giveStatuses.length > 0) {
+    parts.push(`give ${cost.giveStatuses.map(({ status }) => STATUS_GIVEN_WORD[status] ?? status).join(" and ")}`);
+  }
   if (cost.payPrintedCostOf) parts.push("pay a card's printed cost");
   return { phrase: parts.length > 0 ? parts.join(", ") : null, unsaid };
 }
@@ -257,7 +265,10 @@ export function eachPlayerPhrase(each: AbilityCost["eachPlayer"]): string | null
   const doing: string[] = [];
   if (each.exhaustIdentity) doing.push("exhausts");
   if (each.damageSelf) doing.push(`takes ${each.damageSelf} damage`);
-  return doing.length > 0 ? `each player ${doing.join(", ")}` : null;
+  // "Each hero discards 2 cards from hand →" (Atlantis, #1218).
+  if (each.discardFromHand) doing.push(`discards ${each.discardFromHand} card${each.discardFromHand === 1 ? "" : "s"}`);
+  // `heroesOnly`: only players in hero form pay, so the card says "each hero".
+  return doing.length > 0 ? `each ${each.heroesOnly ? "hero" : "player"} ${doing.join(", ")}` : null;
 }
 
 function resourcePhrase(resources: AbilityCost["resources"]): string | null {

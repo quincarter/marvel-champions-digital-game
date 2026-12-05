@@ -48,11 +48,12 @@ import type { PackCampaign } from "./campaigns.js";
 import {
   campaignDepsWithPacks,
   campaignGameWithPacks,
-  gameDepsWithPack,
+  gameDepsWithPacks,
   packCampaignRecords,
   packModularSetChoices,
   packScenarioRecords,
   scenarioWithPacks,
+  type PackGameContent,
 } from "./game.js";
 import type { PackInput } from "./validate.js";
 
@@ -75,6 +76,11 @@ export interface SmokeOptions {
   readonly failOnAlwaysLost?: boolean;
   /** Called after each game, for progress output. */
   readonly onGame?: (game: SmokeGame) => void;
+  /**
+   * The packs the pack requires (`requires.packs`, and theirs in turn), each after the packs it needs: installed in
+   * every game beside the pack, so its scenarios, decks and campaigns may use their cards, modular sets and scenarios.
+   */
+  readonly requiredPacks?: readonly PackGameContent[];
 }
 
 export interface SmokeGame {
@@ -242,8 +248,8 @@ const packCardsIn = (events: readonly GameEvent[], prefix: string): string[] => 
 
 /**
  * Plays one smoke game of `plan` at `seed` to an outcome and replays its log. `deps` is
- * `gameDepsWithPack(PLAYABLE_DEPS, pack)`, made once by the caller for all of the pack's games. Never throws for a
- * broken pack: the game says what failed.
+ * `gameDepsWithPacks(PLAYABLE_DEPS, [...requiredPacks, pack])`, made once by the caller for all of the pack's games.
+ * Never throws for a broken pack: the game says what failed.
  */
 export function playSmokeGame(
   pack: PackInput,
@@ -251,6 +257,7 @@ export function playSmokeGame(
   plan: SmokePlan,
   seed: number,
   maxCommands = 4000,
+  requiredPacks: readonly PackGameContent[] = [],
 ): SmokeGame {
   const base = {
     deck: plan.name,
@@ -275,7 +282,7 @@ export function playSmokeGame(
         difficulty: plan.difficulty ?? "standard",
         ...(plan.modularSetIds ? { modularSetIds: plan.modularSetIds } : {}),
       },
-      [pack],
+      [...requiredPacks, pack],
     );
     const created = createGame(config, deps);
     if (!created.ok) throw new Error(`setup failed: ${created.error.message}`);
@@ -309,14 +316,14 @@ export function smokeTestCampaign(
   pack: PackInput,
   campaign: PackCampaign,
   deps: EngineDeps,
-  options: Pick<SmokeOptions, "games" | "maxCommands" | "failOnAlwaysLost" | "onGame"> = {},
+  options: Pick<SmokeOptions, "games" | "maxCommands" | "failOnAlwaysLost" | "onGame" | "requiredPacks"> = {},
 ): { readonly games: readonly SmokeGame[]; readonly notes: readonly string[] } {
   const seeds = options.games ?? 3;
   const games: SmokeGame[] = [];
   const notes: string[] = [`campaign ${campaign.id}: ${CAMPAIGN_DRIVER_LIMITS}`];
   const lostAt: (string | null)[] = [];
   for (let seed = 1; seed <= seeds; seed++) {
-    const run = playCampaign(pack, campaign, seed, deps, options.maxCommands ?? 4000);
+    const run = playCampaign(pack, campaign, seed, deps, options.maxCommands ?? 4000, options.requiredPacks);
     lostAt.push(run.lostAt);
     notes.push(...run.notes);
     for (const game of run.games) {
@@ -348,7 +355,8 @@ export function smokeTestCampaign(
 export function smokeTestPack(pack: PackInput, options: SmokeOptions = {}): SmokeResult {
   const schedule = smokeSchedule(pack, options);
   const notes = [...schedule.notes];
-  const deps = gameDepsWithPack(PLAYABLE_DEPS, pack);
+  const requiredPacks = options.requiredPacks ?? [];
+  const deps = gameDepsWithPacks(PLAYABLE_DEPS, [...requiredPacks, pack]);
   const results: SmokeGame[] = [];
   const record = (game: SmokeGame): void => {
     results.push(game);
@@ -356,7 +364,7 @@ export function smokeTestPack(pack: PackInput, options: SmokeOptions = {}): Smok
   };
   for (const plan of schedule.plans)
     for (let seed = 1; seed <= schedule.games; seed++)
-      record(playSmokeGame(pack, deps, plan, seed, schedule.maxCommands));
+      record(playSmokeGame(pack, deps, plan, seed, schedule.maxCommands, requiredPacks));
   for (const campaign of schedule.campaigns) {
     // smokeTestCampaign calls onGame itself, as each game ends.
     const run = smokeTestCampaign(pack, campaign, deps, { ...options, games: schedule.games });
@@ -406,6 +414,7 @@ export function playCampaign(
   seed: number,
   deps: EngineDeps,
   maxCommands: number,
+  requiredPacks: readonly PackGameContent[] = [],
 ): {
   readonly games: readonly SmokeGame[];
   readonly notes: readonly string[];
@@ -432,7 +441,8 @@ export function playCampaign(
   const starter = CORE_STARTER_DECKS.find((deck) => String(deck.id) === SMOKE_BASE_DECK);
   if (!starter) throw new Error(`no starter deck "${SMOKE_BASE_DECK}"`);
   const prefix = `x.${pack.manifest.id}.`;
-  const campaignDeps = campaignDepsWithPacks(PLAYABLE_CARDS, [pack]);
+  const packs = [...requiredPacks, pack];
+  const campaignDeps = campaignDepsWithPacks(PLAYABLE_CARDS, packs);
   let nodeId = "(start)";
   let scenario = "(campaign)";
   try {
@@ -457,7 +467,7 @@ export function playCampaign(
       const start = startGameFromLog(definition, composed);
       nodeId = start.nodeId;
       scenario = String(start.scenarioId);
-      const created = createGame(campaignGameWithPacks(start, [pack]), deps);
+      const created = createGame(campaignGameWithPacks(start, packs), deps);
       if (!created.ok) throw new Error(`setup failed: ${created.error.message}`);
       const run = playToOutcome(created.state, deps, { maxCommands });
       const state = run.session.state;

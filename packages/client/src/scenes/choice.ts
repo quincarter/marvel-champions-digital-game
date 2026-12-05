@@ -44,6 +44,7 @@ import {
   choicePeekLabel,
   setChoicePeeking,
 } from "../view/choice-peek.js";
+import { choiceBarLayout } from "../view/choice-bar.js";
 import { flipPeekEdge, peekMoveLabel } from "../view/peek-banner.js";
 import {
   seatIndexOfSlot,
@@ -1125,7 +1126,15 @@ export class ChoiceOverlay extends Phaser.Scene {
             ? t("epic.group.title")
             : promptTitleOf(choice.prompt, gameDeps(), choice, state.game)));
     const header = choiceHeaderOf(state.game, choice, gameDeps(), genericTitle);
-    const bar: Rect = { x: sheet.x, y: sheet.y, width: sheet.width, height: seat ? 56 : header.subtitle ? 52 : 38 };
+    const barLayout = choiceBarLayout({
+      seat: seat !== null,
+      hasSubtitle: Boolean(header.subtitle),
+      sheetWidth: sheet.width,
+      title: header.title,
+    });
+    const bar: Rect = { x: sheet.x, y: sheet.y, width: sheet.width, height: barLayout.height };
+    // The row the seat, its thumbnail and the buttons share: the whole bar, or its top row when the title stacks under it.
+    const topRow: Rect = { ...bar, height: barLayout.topHeight };
     const barG = this.add.graphics();
     barG.fillStyle(surface.ink.hex, 1).fillRect(bar.x, bar.y, bar.width, bar.height);
 
@@ -1150,8 +1159,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     let barRight = bar.x + bar.width - 10;
     if (backOutTarget !== null) {
       const w = 96;
-      const h = Math.min(28, bar.height - 10);
-      backOutRect = { x: bar.x + bar.width - w - 10, y: bar.y + (bar.height - h) / 2, width: w, height: h };
+      const h = Math.min(28, topRow.height - 10);
+      backOutRect = { x: bar.x + bar.width - w - 10, y: bar.y + (topRow.height - h) / 2, width: w, height: h };
       barRight = backOutRect.x - 8;
     }
     let peekRect: Rect | null = null;
@@ -1174,19 +1183,19 @@ export class ChoiceOverlay extends Phaser.Scene {
             height: peekRect.height,
           };
       } else {
-        peekRect = choicePeekButtonRect(bar, barRight, phone);
+        peekRect = choicePeekButtonRect(topRow, barRight, phone);
         barRight = peekRect.x - 8;
       }
     }
     if (collapse && !collapseRect) {
-      collapseRect = choiceCollapseButtonRect(bar, barRight);
+      collapseRect = choiceCollapseButtonRect(topRow, barRight);
       barRight = collapseRect.x - 8;
     }
     let titleRight = barRight;
     if (seat) {
       // The identity card itself, so the seat is recognizable at a glance
       // rather than only readable.
-      const thumb: Rect = { x: barRight - 32, y: bar.y + 5, width: 32, height: bar.height - 10 };
+      const thumb: Rect = { x: barRight - 32, y: bar.y + 5, width: 32, height: topRow.height - 10 };
       const key = cardArt(this).request(this, seat.art);
       if (drawArt(this, key, thumb, { fit: "cover" })) titleRight = thumb.x - 8;
       else titleRight = barRight;
@@ -1216,14 +1225,22 @@ export class ChoiceOverlay extends Phaser.Scene {
     // to the text that already names it would read as two answers to the same question.
     const titleLeft = bar.x + 10;
     const titleText = header.title;
-    const titleY = header.subtitle ? bar.y + 17 : bar.y + bar.height / 2;
+    const stackedRowH = barLayout.height - barLayout.topHeight - (header.subtitle ? 16 : 0);
+    const titleY = barLayout.stacked
+      ? bar.y + barLayout.topHeight + stackedRowH / 2 - 2
+      : header.subtitle
+        ? bar.y + 17
+        : bar.y + bar.height / 2;
+    // Stacked, the title has the bar's whole width: the seat and the buttons are in the row above.
+    if (barLayout.stacked) titleRight = bar.x + bar.width - 10;
     const title = this.add
       .text(titleLeft, titleY, titleText, textStyle(typeRole.barTitle, surface.paper.hex))
       .setOrigin(0, 0.5)
       .setLetterSpacing(2);
     fitBarTitle(title, Math.max(60, titleRight - titleLeft));
     if (header.subtitle) {
-      const source = label(this, titleLeft, bar.y + 36, header.subtitle, typeRole.label, surface.paper.hex, ink.meta);
+      const sourceY = barLayout.stacked ? bar.y + bar.height - 18 : bar.y + 36;
+      const source = label(this, titleLeft, sourceY, header.subtitle, typeRole.label, surface.paper.hex, ink.meta);
       fitText(source, Math.max(60, titleRight - titleLeft), typeRole.label.size);
     }
 

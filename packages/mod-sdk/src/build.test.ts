@@ -66,6 +66,14 @@ describe("buildPack", () => {
     expect(validatePack(built)).toEqual([]);
   });
 
+  it("carries pictureCredits into the built manifest", async () => {
+    const pictureCredits = { "villain-wins": { "x.tiny-pack.01": "Sub-Mariner #1 (Marvel, 1968)" } };
+    const source = await loadPackSource(TINY_PACK_DIR);
+    const built = assemblePack({ ...source, author: { ...source.author, pictureCredits } });
+    expect(built.manifest.pictureCredits).toEqual(pictureCredits);
+    expect(validatePack(built)).toEqual([]);
+  });
+
   it("refuses a pack that fails validation", async () => {
     await expect(buildPack(TINY_PACK_DIR, tmp(), { supportedFeatures: [] })).rejects.toBeInstanceOf(PackBuildError);
   });
