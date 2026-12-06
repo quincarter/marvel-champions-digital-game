@@ -2888,6 +2888,8 @@ export type BasicPowerResume =
       readonly power: "attack";
       readonly command: Extract<Command, { type: "basicAttack" }>;
       readonly shares: readonly BasicPowerShare[];
+      /** The additional costs to attack its enemies were paid before it, above this event (#1235; `attack-cost.ts`). */
+      readonly attackCostsPaid?: true;
     }
   | {
       readonly power: "thwart";

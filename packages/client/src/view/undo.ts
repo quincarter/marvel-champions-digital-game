@@ -314,6 +314,7 @@ export const UNDO_EVENT_VERDICTS: Readonly<Record<GameEvent["type"], readonly [V
   turnEnded: [STOPS, "a turn boundary"],
   turnStarted: [STOPS, "a turn boundary"],
   uniqueEntryBlocked: [ALLOWED, "the hero's own visible play"],
+  unpaidCostStopped: [ALLOWED, "the hero's own visible play"],
   villainAdded: [STOPS, "the villain changed"],
   villainFlipped: [STOPS, "the villain flipped"],
   // A round with no villain phase (docs/phase7-wave11-hero-packs.md H3.7). Client follow-up: `view/phase-wipe.ts`

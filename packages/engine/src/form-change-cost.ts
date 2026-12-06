@@ -41,7 +41,7 @@ import {
 } from "./actions.js";
 import type { CostChoices, Payment } from "./commands.js";
 import { type Ctx, createCtx, emit } from "./ctx.js";
-import type { InstanceId, PlayerId } from "./ids.js";
+import type { FrameId, InstanceId, PlayerId } from "./ids.js";
 import { chosenSizePayments } from "./payable.js";
 import { combineRequirements, poolTotal, requirementTotal, satisfies, type ResolvedRequirement } from "./resources.js";
 import type { FormChangeCost } from "./rules.js";
@@ -119,22 +119,41 @@ export function payFormChangeCosts(
 }
 
 /**
+ * Whether paying these costs leaves a step that can still go unpaid as it resolves: a status card given, whose "would
+ * be given" window an interrupt can replace it in (#1235). The change then waits behind a frame that step marks
+ * unpaid (`settleFormChangeCosts`' `holdingFrameId`).
+ */
+export const formChangeCostsHold = (plan: FormChangeCostPlan): boolean =>
+  plan.costs.some(({ cost }, index) => {
+    const planned = plan.plans[index]?.cost ?? cost;
+    return planned.giveStatus !== undefined || planned.giveStatuses !== undefined;
+  });
+
+/**
  * The rest of a paid cost: each cost's non-resource components (`payCost`), then the payment's "after you spend this
  * card" announcements. Called once whatever the cost pays for is on the stack (the `formChanged` event of the
  * command), so all of it sits above that and resolves first.
+ *
+ * `holdingFrameId`: the frame holding the change back (the command's `formChanging`, a `changeForm` effect's own
+ * frame), which a status card the cost gives marks unpaid if it is not given (`COST_NOT_PAID_VAR`; #1235).
  */
 export function settleFormChangeCosts(
   ctx: Ctx,
   playerId: PlayerId,
   plan: FormChangeCostPlan,
   spent: SpentPayment,
+  holdingFrameId?: FrameId,
 ): void {
   for (const [index, entry] of plan.costs.entries()) {
     const planned = plan.plans[index];
-    if (planned) payCost(ctx, entry.sourceInstanceId, playerId, entry.cost, planned);
+    if (!planned) continue;
+    payCost(ctx, entry.sourceInstanceId, playerId, entry.cost, planned, ...NO_COLLECTORS, holdingFrameId);
   }
   announceResourcesSpent(ctx, playerId, spent, null, "effect");
 }
+
+/** `payCost`'s four collectors, unused: the costs are paid onto the stack. */
+const NO_COLLECTORS = [undefined, undefined, undefined, undefined] as const;
 
 /** A cost in a few words, for the refusal: "2 resources of the same type". */
 function describeCost(cost: AbilityCost): string {

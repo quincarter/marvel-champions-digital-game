@@ -326,7 +326,7 @@ import {
   type Vars,
 } from "./stack.js";
 import type { GameState } from "./state.js";
-import { attackCostsPayable, pushAttackCosts, unpayableAttackCostSource } from "./attack-cost.js";
+import { attackCostsPayable, owesAttackCosts, pushAttackCosts, unpayableAttackCostSource } from "./attack-cost.js";
 import { healAsCost, payHealCost, planHealCost } from "./heal-cost.js";
 import { planChooseTargetCost } from "./choose-target-cost.js";
 import { countersOfType } from "./counter-types.js";
@@ -352,6 +352,7 @@ import {
 import { anyThwartCost, askBasicThwartCost, thwartCostsPayable, thwartCostTotal } from "./thwart-cost.js";
 import {
   formChangeCostMessage,
+  formChangeCostsHold,
   payFormChangeCosts,
   planFormChangeCosts,
   settleFormChangeCosts,
@@ -469,12 +470,18 @@ export function changeForm(ctx: Ctx, command: Command & { type: "changeForm" }):
     return engineError(planned.code, formChangeCostMessage(ctx.state, costs, to, planned.message), command);
   }
   const spent = payFormChangeCosts(ctx, command.playerId, planned, to, payment);
-  const changed = changeIdentityForm(ctx, command.playerId, to, true, heroForm);
-  if (changed) pushEvent(ctx, changed);
+  // A cost step that can still go unpaid (a status card's window) holds the change back behind `formChanging`, which
+  // it cancels if unpaid (#1235): no change, what was paid stays paid (RRG 1.8 "Cost", p. 14).
+  // Unpaid, `formChanging` is cancelled and `setForm` never runs, so `changedFormThisRound` stays unset: "the effect
+  // associated with the costs does not occur" (RRG 1.8 "Cost", p. 14; FFG rulings October 21, 2024 #29 and October 12,
+  // 2026 - Ruling 5). Whether the round's change is still used is with the owner (#1235); built as unused.
+  const hold = formChangeCostsHold(planned);
+  const changed = changeIdentityForm(ctx, command.playerId, to, true, heroForm, hold);
+  const changeFrame = changed ? pushEvent(ctx, changed) : undefined;
   // Above the change on the stack, so the rest of the cost and "after you spend this card" resolve before "when you
   // change form" (`formChanging`, when an interrupt listens) and "after you change form" (RRG 1.8 "Initiating
   // Abilities", p. 24, steps 5–6).
-  settleFormChangeCosts(ctx, command.playerId, planned, spent);
+  settleFormChangeCosts(ctx, command.playerId, planned, spent, hold ? changeFrame : undefined);
   return null;
 }
 
@@ -2863,6 +2870,11 @@ export interface ResourceCostStep {
   readonly selfInstanceId: InstanceId;
   readonly controllerId: PlayerId;
   readonly bindings?: Bindings;
+  /**
+   * The frame this step's cost pays for, pushed after the step was built (`Frame<"effects">.costFor`): a basic power's
+   * own additional cost, held until the power's `characterWouldAct` is on the stack, which it marks unpaid (#1235).
+   */
+  readonly costFor?: FrameId;
 }
 
 /**
@@ -5184,7 +5196,10 @@ export function payCost(
   collectCostSteps?: ResourceCostStep[],
   /**
    * The frame this cost pays for when it is not the one on top for `sourceId`: a play cost reduction's cost pays for
-   * the card being played (issue #1235), so an unpaid part of it marks that play.
+   * the card being played (issue #1235), so an unpaid part of it marks that play. It may also be an event frame that
+   * holds back what the cost pays for (a form change's `formChanging`, an attack's `attack`; issue #1235): only a
+   * status card given (`giveStatus`, `giveStatuses`) marks such a frame unpaid, and the event is cancelled before its
+   * window (`resolve/event.ts`, `COST_NOT_PAID_VAR`).
    */
   paidForFrameId?: FrameId,
 ): void {
@@ -5495,11 +5510,12 @@ export function payCost(
   // its "would be given" window above the frame being paid for (`given-statuses-cost.ts`, #1217).
   // A held cost (a resource ability's, a basic power's: `collectCostSteps`) gives them as a step pushed later, above
   // what it pays for (#1235).
+  const givenFor = paidFor?.frameId ?? named?.frameId ?? null;
   if ((cost.giveStatus || cost.giveStatuses) && collectCostSteps) {
-    const step = givenStatusesStep(ctx, sourceId, playerId, cost, paidFor?.frameId ?? null);
+    const step = givenStatusesStep(ctx, sourceId, playerId, cost, givenFor);
     if (step) collectCostSteps.push({ effects: [step], selfInstanceId: sourceId, controllerId: playerId });
   } else if (cost.giveStatus || cost.giveStatuses) {
-    payGivenStatuses(ctx, sourceId, playerId, cost, paidFor?.frameId ?? null);
+    payGivenStatuses(ctx, sourceId, playerId, cost, givenFor);
   }
   // "Discard a tough status card from your hero →" (`discardStatus`, checked payable by `planCost`): one card from each,
   // announced (§3.5) above the ability's own frame, so those responses resolve before its effects (RRG 1.8 "Cost Arrow
@@ -8004,6 +8020,11 @@ function payBasicPowerCost(
   power: "attack" | "thwart",
   /** Receives what the payment spent, for the caller to announce once the power is on the stack. */
   spentOut: SpentPayment[],
+  /**
+   * Receives the held steps of the power's own cost (a status card's "would be given" window), for the caller to stamp
+   * with the frame that holds the power back (`ResourceCostStep.costFor`) and add to `spentOut` (#1235).
+   */
+  heldOut: ResourceCostStep[],
   by: BasicPowerBy = OWN_BASIC_POWER,
 ): EngineError | null {
   const cost = basicPowerCost(ctx.state, ctx.deps, characterId, power);
@@ -8032,11 +8053,10 @@ function payBasicPowerCost(
   }
   spentOut.push(payPayment(ctx, command.playerId, payment));
   // The steps of the power's own cost that push frames (a status card's "would be given" window, a ready) are held and
-  // pushed with the payment's announcement, above the power, so they resolve before it (issue #1235). A `damageSelf`
-  // or `removeThreat` part is not held and is still pushed below the power; no card has one as a basic power cost.
-  const steps: ResourceCostStep[] = [];
-  if (cost) payCost(ctx, characterId, command.playerId, cost, plan, undefined, undefined, undefined, steps);
-  if (steps.length > 0) spentOut.push({ ...NOTHING_SPENT, costSteps: steps });
+  // pushed with the payment's announcement, above the power, so they resolve before it (issue #1235). The caller holds
+  // the power back behind a `characterWouldAct` they mark unpaid (`heldSteps`). A `damageSelf` or `removeThreat` part
+  // is not held and is still pushed below the power; no card has one as a basic power cost.
+  if (cost) payCost(ctx, characterId, command.playerId, cost, plan, undefined, undefined, undefined, heldOut);
   if (ruled) {
     emit(ctx, {
       type: "additionalPowerCostPaid",
@@ -8406,7 +8426,8 @@ function basicAttackPaying(
       command,
     );
   }
-  const unpaid = payBasicPowerCost(ctx, command, command.attackerInstanceId, "attack", spent, by);
+  const held: ResourceCostStep[] = [];
+  const unpaid = payBasicPowerCost(ctx, command, command.attackerInstanceId, "attack", spent, held, by);
   if (unpaid) return unpaid;
   // Exhausting is the attack's cost (RRG 1.8 "Stun, Stunned", p. 41: "Costs associated with the attack attempt,
   // including exhausting the character"). Its "after you exhaust" announcement (issue #1166) is pushed last, on top of
@@ -8417,23 +8438,36 @@ function basicAttackPaying(
     if (exhausted) pushEvent(ctx, exhausted);
     return null;
   };
-  if (statusActive(ctx.state, command.attackerInstanceId, "stunned", ctx.deps)) {
-    // RRG "Stun": the attack is cancelled but its costs (exhausting) are still paid, an additional cost to attack the
-    // enemy among them (RRG 1.8 "Stun, Stunned", p. 41; `attack-cost.ts`). No `attack` event is made to charge it.
+  // A cost still to resolve (the power's own status card, an additional cost to attack the enemy; #1235) holds the
+  // attack back behind `characterWouldAct` until it has: RRG 1.8 "Initiating Abilities" (p. 24) pays costs at step 5,
+  // and the stunned status card replaces the attack at step 6 (FFG ruling April 30, 2026 - Ruling 5), so a cost that
+  // fails never reaches it ("Stun, Stunned", p. 41; FFG ruling October 12, 2026 - Ruling 5): the attack is not made
+  // and the stunned card stays. The additional costs to attack are paid there, before the attack's events are pushed,
+  // so an unpaid one leaves no consequential damage, no `basicPowerUsed` and no "next basic attack" effect behind.
+  // What was paid stays paid, the character's exhaust included: the owner's decision on #1217 (A); FFG ruling January
+  // 25, 2024 #143 (Iron Fist, "still exhausted"); FFG ruling October 12, 2026 - Ruling 5; RRG 1.8 "Cost" (p. 14)'s
+  // all-or-nothing read as the check that the costs can be paid before any is.
+  const stunned = statusActive(ctx.state, command.attackerInstanceId, "stunned", ctx.deps);
+  const owesAttack =
+    by.assumeCostPaid !== true && owesAttackCosts(ctx.state, ctx.deps, command.attackerInstanceId, targetIds);
+  const holds = held.length > 0 || owesAttack;
+  if (stunned && !holds) {
+    // RRG "Stun": the attack is cancelled but its costs (exhausting) are still paid (RRG 1.8 "Stun, Stunned", p. 41).
     announceStatusDiscarded(ctx, discardStatusCards(ctx, command.attackerInstanceId, "stunned", "cancelledAttack"));
-    pushAttackCosts(ctx, command.attackerInstanceId, targetIds);
     return announceExhausted();
-  }
-  const attackerProfile = characterProfile(ctx.state, command.attackerInstanceId, ctx.deps);
-  if (!attackerProfile) return engineError("unknown_instance", "attacker has no stats", command);
-  if (attackerProfile.missing.includes("atk")) {
-    return engineError("no_valid_target", "a character with a printed '—' ATK cannot attack", command);
   }
   // "When [this character] would … attack" (docs/phase7-wave10.md §3.21): with the costs paid, the attack waits for
-  // that window, and is made by the event's apply step unless an interrupt replaced it.
-  if (announcedWouldAct(ctx, command.attackerInstanceId, { power: "attack", command, shares })) {
-    return announceExhausted();
-  }
+  // that window, and is made by the event's apply step unless an interrupt replaced it or a cost was left unpaid.
+  const basic: BasicPowerResume = {
+    power: "attack",
+    command,
+    shares,
+    ...(owesAttack ? { attackCostsPaid: true } : {}),
+  };
+  const wouldAct = announcedWouldAct(ctx, command.attackerInstanceId, basic, holds);
+  if (wouldAct !== null && owesAttack) pushAttackCosts(ctx, command.attackerInstanceId, targetIds, wouldAct);
+  heldSteps(spent, held, wouldAct);
+  if (wouldAct !== null) return announceExhausted();
   makeBasicAttack(ctx, command, shares);
   return announceExhausted();
 }
@@ -8454,6 +8488,8 @@ function makeBasicAttack(
   ctx: Ctx,
   command: Command & { type: "basicAttack" },
   shares: readonly BasicPowerShare[],
+  /** The additional costs to attack its enemies were paid with its other costs: not charged again (`attack-cost.ts`). */
+  attackCostsPaid = false,
 ): void {
   // See `makeBasicThwart`: consequential damage first, so it resolves after the "used a basic power" responses.
   const consequential = skipsConsequentialDamage(ctx.state, command.attackerInstanceId)
@@ -8498,6 +8534,13 @@ function makeBasicAttack(
           consequential,
         ),
       );
+  if (attackCostsPaid)
+    attackFrames.forEach((frameId, index) => {
+      const target = shares[index]?.targetInstanceId ?? command.targetInstanceId;
+      updateFrame(ctx, frameId, (f) =>
+        f.kind === "event" ? { ...f, attackCostsCharged: [...(f.attackCostsCharged ?? []), target] } : f,
+      );
+    });
   // "For its next basic thwart or attack" (§3.39): a waiting bonus starts applying with this attack.
   startNextBasicPowerEffects(ctx, command.attackerInstanceId, "attack", attackFrames);
   announceBasicPowerUsing(ctx, command.attackerInstanceId, "attack", command.playerId);
@@ -8535,10 +8578,19 @@ function markDivision(
 
 /**
  * Announces `characterWouldAct` for a basic attack or thwart whose costs are paid (docs/phase7-wave10.md §3.21), when
- * an ability could react to it. True when it was announced: the power is then made by that event's apply step
- * (`resumeBasicPower`), or not at all if an interrupt replaces the event.
+ * an ability could react to it, or when the power's own cost still has steps to resolve (`held`, a status card's
+ * "would be given" window; #1235): the event then holds the power back until they have, and one left unpaid cancels
+ * it before its window (`resolve/event.ts`, `COST_NOT_PAID_VAR`; RRG 1.8 "Cost", p. 14: "the effect associated with
+ * the costs does not occur"). Its frame when it was announced: the power is then made by that event's apply step
+ * (`resumeBasicPower`), or not at all if an interrupt replaces the event or its cost was left unpaid.
  */
-function announcedWouldAct(ctx: Ctx, characterId: InstanceId, basic: BasicPowerResume): boolean {
+function announcedWouldAct(
+  ctx: Ctx,
+  characterId: InstanceId,
+  basic: BasicPowerResume,
+  /** A cost still to resolve holds the power back (#1235): announced whether or not anything hears it. */
+  holds: boolean,
+): FrameId | null {
   const event: TriggerEvent = {
     kind: "characterWouldAct",
     act: basic.power,
@@ -8546,16 +8598,45 @@ function announcedWouldAct(ctx: Ctx, characterId: InstanceId, basic: BasicPowerR
     playerId: basic.command.playerId,
     basic,
   };
-  if (!heard(ctx.state, ctx.deps, event)) return false;
-  pushEvent(ctx, event);
-  return true;
+  if (!holds && !heard(ctx.state, ctx.deps, event)) return null;
+  return pushEvent(ctx, event);
 }
 
-/** The apply step of a basic power's `characterWouldAct` event: nothing replaced the power, so it is made now. */
+/**
+ * Adds a basic power's held cost steps (`payBasicPowerCost`) to what the caller announces, each marking `costFor` (the
+ * power's `characterWouldAct`) unpaid if it is not paid. With none (a stun or confusion cancelled the power, whose
+ * costs are still paid: RRG 1.8 "Stun, Stunned", p. 41), they mark nothing.
+ */
+function heldSteps(spent: SpentPayment[], held: readonly ResourceCostStep[], costFor: FrameId | null): void {
+  if (held.length === 0) return;
+  const costSteps = costFor === null ? held : held.map((step) => ({ ...step, costFor }));
+  spent.push({ ...NOTHING_SPENT, costSteps });
+}
+
+/**
+ * The apply step of a basic power's `characterWouldAct` event: nothing replaced the power, so it is made now. Its
+ * costs are paid, so a stunned (confused) status card the character holds now replaces the attack (thwart): one held
+ * since it was declared, or one its own cost just gave it ("so long as the hero is stunned when they reach step 6, the
+ * status card takes effect", FFG ruling April 30, 2026 - Ruling 5; RRG 1.8 "Initiating Abilities", p. 24).
+ */
 export function resumeBasicPower(ctx: Ctx, basic: BasicPowerResume): void {
-  if (basic.power === "attack") makeBasicAttack(ctx, basic.command, basic.shares);
+  const characterId = basic.power === "attack" ? basic.command.attackerInstanceId : basic.command.thwarterInstanceId;
+  if (basic.power === "attack" && statusActive(ctx.state, characterId, "stunned", ctx.deps)) {
+    announceStatusDiscarded(ctx, discardStatusCards(ctx, characterId, "stunned", "cancelledAttack"));
+    // Its costs are still paid (RRG 1.8 "Stun, Stunned", p. 41), the additional cost to attack the enemy among them.
+    if (basic.attackCostsPaid !== true) pushAttackCosts(ctx, characterId, shareTargets(basic.shares));
+    return;
+  }
+  if (basic.power === "thwart" && statusActive(ctx.state, characterId, "confused", ctx.deps)) {
+    announceStatusDiscarded(ctx, discardStatusCards(ctx, characterId, "confused", "cancelledSchemeOrThwart"));
+    return;
+  }
+  if (basic.power === "attack") makeBasicAttack(ctx, basic.command, basic.shares, basic.attackCostsPaid === true);
   else makeBasicThwart(ctx, basic.command, basic.shares, basic.useAtk, basic.thwartCostPaid, basic.ignores);
 }
+
+const shareTargets = (shares: readonly BasicPowerShare[]): readonly InstanceId[] =>
+  shares.map((share) => share.targetInstanceId);
 
 function basicThwartPaying(
   ctx: Ctx,
@@ -8716,7 +8797,7 @@ function basicThwartWith(
     const cost = thwartCostTotal(ctx.state, ctx.deps, schemeIds, command.playerId);
     if (cost) {
       const afterOwnCosts = createCtx(ctx.state, ctx.deps);
-      const ownUnpaid = payBasicPowerCost(afterOwnCosts, command, command.thwarterInstanceId, "thwart", [], by);
+      const ownUnpaid = payBasicPowerCost(afterOwnCosts, command, command.thwarterInstanceId, "thwart", [], [], by);
       if (ownUnpaid) return ownUnpaid;
       if (by.withoutExhausting !== true) exhaustCard(afterOwnCosts, command.thwarterInstanceId);
       if (!thwartCostsPayable(afterOwnCosts.state, ctx.deps, command.playerId, schemeIds)) {
@@ -8726,7 +8807,8 @@ function basicThwartWith(
       return null;
     }
   }
-  const unpaid = payBasicPowerCost(ctx, command, command.thwarterInstanceId, "thwart", spent, by);
+  const held: ResourceCostStep[] = [];
+  const unpaid = payBasicPowerCost(ctx, command, command.thwarterInstanceId, "thwart", spent, held, by);
   if (unpaid) return unpaid;
 
   // As for the basic attack: exhausting is the thwart's cost (RRG 1.8 "Confuse, Confused", p. 13), and its
@@ -8737,7 +8819,9 @@ function basicThwartWith(
     if (exhausted) pushEvent(ctx, exhausted);
     return null;
   };
-  if (confused) {
+  // As for the basic attack: a cost still to resolve holds the thwart back, and the confused status card replaces it
+  // only once its costs are paid (step 6; FFG ruling April 30, 2026 - Ruling 5; RRG 1.8 "Confuse, Confused", p. 13).
+  if (confused && held.length === 0) {
     // RRG "Confuse": the thwart is cancelled but its costs are still paid (with any additional cost, §4.1 Q40). It is
     // not considered to have thwarted, so an ally takes no consequential damage (RRG 1.8 "Ally", p. 7).
     announceStatusDiscarded(
@@ -8748,7 +8832,7 @@ function basicThwartWith(
   }
   const thwarterProfile = characterProfile(ctx.state, command.thwarterInstanceId, ctx.deps);
   if (!thwarterProfile) return engineError("unknown_instance", "thwarter has no stats", command);
-  if (thwarterProfile.missing.includes(thwartStat)) {
+  if (!confused && thwarterProfile.missing.includes(thwartStat)) {
     return engineError(
       "no_valid_target",
       `a character with a printed '—' ${thwartStat.toUpperCase()} cannot thwart this way`,
@@ -8765,7 +8849,9 @@ function basicThwartWith(
     thwartCostPaid,
     ...(ignores ? { ignores } : {}),
   };
-  if (announcedWouldAct(ctx, command.thwarterInstanceId, resume)) return announceExhausted();
+  const wouldAct = announcedWouldAct(ctx, command.thwarterInstanceId, resume, held.length > 0);
+  heldSteps(spent, held, wouldAct);
+  if (wouldAct !== null) return announceExhausted();
   makeBasicThwart(ctx, command, shares, useAtk, thwartCostPaid, ignores);
   return announceExhausted();
 }

@@ -107,8 +107,9 @@ function givenStatusCards(
 /**
  * Gives the cost's status cards (`giveStatus`, then `giveStatuses`), in order, each to every card in play its `to`
  * names, each through its "would be given" window. `costFor`: the frame the cost pays for, marked unpaid if a card is
- * not given after all. With none (an additional attack cost, a form-change cost: issue #1235), the windows still open
- * above whatever the cost was paid for, and a card not given is logged as not given and marks nothing.
+ * not given after all: an ability's or a played card's, or the event holding back a form change or an attack not yet
+ * made (issue #1235). With none (a stunned attempt's additional attack cost), the windows still open, and a card not
+ * given is logged as not given and marks nothing.
  */
 export function payGivenStatuses(
   ctx: Ctx,
@@ -125,7 +126,8 @@ export function payGivenStatuses(
  * The cost's status cards as a held step (`EffectSpec giveCostStatuses`, issue #1235), for a cost paid before the frame
  * it pays for is pushed: a resource ability's cost (`payPayment`, pushed by `announceResourcesSpent` above the card or
  * ability paid for, whose frame it marks through the step frame's `costFor`) and a basic power's additional cost
- * (pushed above the power). The recipients are read as the cost is paid. None when the cost gives no card.
+ * (pushed above the power's `characterWouldAct`, which it marks the same way). The recipients are read as the cost is
+ * paid. None when the cost gives no card.
  */
 export function givenStatusesStep(
   ctx: Ctx,

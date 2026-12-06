@@ -6343,6 +6343,11 @@ export type EffectSpec =
       readonly attackerInstanceId: InstanceId;
       readonly targetInstanceId: InstanceId;
       readonly cost: AbilityCost;
+      /**
+       * The `attack` event frame not yet initiated that this cost is paid for: left unpaid, it is cancelled before its
+       * window (#1235). Absent for a stunned attempt and an enemy an "(attack)" ability's instruction named.
+       */
+      readonly attackFrameId?: FrameId;
     }
   /**
    * **Engine-internal; no DSL builder.** Paying an "each hero discards 2 cards from hand →" cost

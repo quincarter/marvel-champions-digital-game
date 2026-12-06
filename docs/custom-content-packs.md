@@ -489,13 +489,16 @@ What this means in practice:
   A card whose cost is left unpaid as it is paid (an interrupt replaces a status card it gives, or prevents damage it
   takes) is not played: an ally, support or upgrade does not enter play, and the card is discarded with what was paid
   staying paid (FFG ruling October 12, 2026 - Ruling 5; #1235).
+  An additional cost to change form (`formChangeCost`) or a basic power's additional cost (`basicPowerCosts`) left
+  unpaid the same way stops the change or the power: the form does not change, the attack or thwart is not made, and
+  what was paid (the exhausted character included) stays paid (RRG 1.8 "Cost", p. 14; #1235).
   **Limit (#1235):** this and `giveStatusCost` (one status card) are settled properly as the cost of an action,
-  interrupt or response ability and as any card's additional cost to play. `mc-pack validate` refuses a pack that uses
-  either on a play cost reduction (`playCostReduction`), where several status costs in one payment are not yet checked
-  for room together, and on a resource ability, a form-change cost (`formChangeCost`), an additional attack cost
-  (`additionalAttackCost`) or a basic power's additional cost (`basicPowerCosts`), where a card an interrupt replaces
-  does not leave unpaid the card paid for, the change, the attack or the power, naming #1235. The base game's own cards that give a status card as
-  a cost are not held to this.
+  interrupt or response ability, as any card's additional cost to play, in a form-change cost and in a basic power's
+  additional cost. `mc-pack validate` refuses a pack that uses either on a play cost reduction (`playCostReduction`),
+  where several status costs in one payment are not yet checked for room together, and on a resource ability or an
+  additional attack cost (`additionalAttackCost`), where a card an interrupt replaces does not leave unpaid the card
+  paid for, nor stop the damage an "(attack)" ability's instruction deals the enemy, naming #1235. The base game's own
+  cards that give a status card as a cost are not held to this.
   **Limit (#1235), each player's discard (#1218):** `eachPlayer.discardFromHand` (and `heroesOnly`) is refused the same
   way in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost (and
   on a resource ability, by the DSL validator). It is allowed on an action, interrupt or response ability and on any
@@ -800,7 +803,8 @@ The mod SDK is one package, built from this repo and versioned with the app. Eve
   - that every ability a card names is defined, and passes `dsl/validate.ts`;
   - that the scripts use only DSL features this SDK's engine has (it writes the list to `requires.dslFeatures`);
   - that no ability gives a status card as a cost where the engine does not settle it yet (#1235, see the #1217 entry
-    in §11.2: only an action, interrupt or response ability's cost and an event's additional cost to play), and that
+    in §11.2: an action, interrupt or response ability's cost, a card's additional cost to play, a form-change cost and
+    a basic power's additional cost), and that
     no each-player discard is a play cost reduction's, form change's, additional attack's or basic power's cost, or the
     additional cost to play of a card that is not an event, or is combined with a discard at random in one cost
     (#1235, see the #1218 entry);

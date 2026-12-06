@@ -596,6 +596,21 @@ function describe(
         ),
         voice: "player",
       };
+    // Issue #1235: a cost left unpaid stopped what it paid for, which the board shows only by nothing happening.
+    case "unpaidCostStopped": {
+      const what = {
+        basicAttack: "basic attack is",
+        basicThwart: "basic thwart is",
+        changeForm: "change of form is",
+        attack: "attack is",
+      }[event.stopped];
+      return {
+        text: cap(
+          `${card(event.instanceId)}'s cost was not paid in full, so the ${what} not made. What was paid stays paid.`,
+        ),
+        voice: "player",
+      };
+    }
     // docs/phase7-wave10-hero-packs.md H3.12: "Max 3 cards tucked here."
     case "cardNotTucked": {
       const limit = tuckLimitOf(state, deps, event.hostInstanceId);

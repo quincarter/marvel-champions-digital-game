@@ -1,6 +1,7 @@
 /** Event frames (interrupts → apply → responses) and the state change each event kind makes. */
 
 import { declareFriendlyDefender } from "./friendly-attack.js";
+import { COST_NOT_PAID_VAR } from "../cost-damage.js";
 import {
   holdDividedShare,
   passFirstShareOn,
@@ -204,6 +205,40 @@ import { pushUsingAfterWould, startCharacterBoost } from "./villainous.js";
 import { firstPlayerOfCard } from "../team-phases.js";
 import { notePlayedEventDamage, notePlayedEventThreatRemoved } from "./played-event-results.js";
 
+/**
+ * Cancels an event its cost left unpaid (`COST_NOT_PAID_VAR`, set by `statusGiveNotMade` or a `payAttackCost` that
+ * could not be paid) before its window, logging `unpaidCostStopped`. Returns whether it did.
+ */
+function unpaidCostStops(ctx: Ctx, frame: Frame<"event">): boolean {
+  if ((frame.vars[COST_NOT_PAID_VAR] ?? 0) <= 0) return false;
+  const event = frame.event;
+  if (event.kind === "characterWouldAct") {
+    if (event.abilityFrameId || !event.basic) return false;
+    emit(ctx, {
+      type: "unpaidCostStopped",
+      playerId: event.playerId,
+      instanceId: event.characterInstanceId,
+      stopped: event.act === "attack" ? "basicAttack" : "basicThwart",
+    });
+  } else if (event.kind === "formChanging") {
+    emit(ctx, {
+      type: "unpaidCostStopped",
+      playerId: event.playerId,
+      instanceId: event.identityInstanceId,
+      stopped: "changeForm",
+    });
+  } else if (event.kind === "attack") {
+    emit(ctx, {
+      type: "unpaidCostStopped",
+      playerId: event.playerId,
+      instanceId: event.attackerInstanceId,
+      stopped: "attack",
+    });
+  } else return false;
+  setFrame(ctx, { ...frame, stage: "apply", cancelled: true });
+  return true;
+}
+
 export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
   // The attack this `characterAttacked` belongs to ended with its player's elimination (RRG 1.8 p. 34): no retaliate,
   // no "after … is attacked" (`eliminated-attack.ts`).
@@ -215,6 +250,11 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
   if (endedEnemyAttackPart(ctx, frame)) return;
   switch (frame.stage) {
     case "interrupts": {
+      // What a cost paid for and held back behind this event (a basic power's `characterWouldAct`, a `formChanging`,
+      // an `attack`) when the cost was left unpaid as it was paid: an interrupt replaced a status card it gave (#1235).
+      // RRG 1.8 "Cost" (p. 14): "the effect associated with the costs does not occur"; what was paid stays paid. Not
+      // initiated, so no interrupt window and no responses, as a thwart whose additional cost was declined.
+      if (unpaidCostStops(ctx, frame)) return;
       // A standing "If …, discard this card" took the card out of play the moment it was in play (`fromEntering`,
       // `resolve/state-checks.ts`; RRG 1.8 "Ability", p. 4): nothing is offered for its entering play.
       if (

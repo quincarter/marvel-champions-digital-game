@@ -2423,6 +2423,18 @@ export type GameEvent =
    * stays paid (FFG ruling October 12, 2026 - Ruling 5; `resolve/play-card.ts abandonUnpaidPlay`).
    */
   | { readonly type: "playCostNotPaid"; readonly instanceId: InstanceId; readonly playerId: PlayerId }
+  /**
+   * A cost left unpaid as it was paid (an interrupt replaced a status card it gave, or an additional cost to attack
+   * could no longer be paid; issue #1235) stopped what it paid for before it began: a basic attack or thwart, a change
+   * of form, or an attack. `instanceId`: the character or identity that would have acted. What was paid stays paid
+   * (RRG 1.8 "Cost", p. 14; `resolve/event.ts unpaidCostStops`).
+   */
+  | {
+      readonly type: "unpaidCostStopped";
+      readonly playerId: PlayerId;
+      readonly instanceId: InstanceId;
+      readonly stopped: "basicAttack" | "basicThwart" | "changeForm" | "attack";
+    }
   | { readonly type: "lastingEffectAdded"; readonly effect: LastingEffect }
   /**
    * A simultaneous `damageGroup` (indirect damage, a divided basic attack's shares, damage to several characters at

@@ -2,7 +2,7 @@ import { giveStatusCost, giveStatusesCost, yourIdentity } from "@mc/cards";
 import { tinyPack } from "./fixtures/load.js";
 import { validatePack, type PackInput } from "./validate.js";
 
-// A status card given as a cost is supported only with an ability's or an event's frame on top (#1235).
+// A status card given as a cost is supported only where what it pays for honours an unpaid cost (#1235).
 const give: unknown = giveStatusCost(yourIdentity, "confused");
 const giveMany: unknown = giveStatusesCost(yourIdentity, ["tough", "stunned"]);
 const ID = "x.tiny-pack.02.test-rally-action";
@@ -38,7 +38,24 @@ describe("a status card given as a cost (#1235)", () => {
     }
   });
 
-  it("is refused on a resource ability, a play cost reduction, a form-change cost, an additional attack cost and a basic power cost", async () => {
+  it("is allowed in a form-change cost and a basic power's additional cost: unpaid, the change or power is not made", async () => {
+    for (const cost of [give, giveMany]) {
+      const shapes: Record<string, unknown> = {
+        "form-change cost": {
+          trigger: { kind: "constant", rules: [{ kind: "formChangeCost", player: "you", cost }] },
+          effects: [],
+        },
+        "basic power cost": {
+          trigger: { kind: "constant", basicPowerCosts: [{ power: "attack", cost }] },
+          effects: [],
+        },
+      };
+      for (const [name, definition] of Object.entries(shapes))
+        expect(await issuesWith(definition), name).not.toMatch(/#1235/);
+    }
+  });
+
+  it("is refused on a resource ability, a play cost reduction and an additional attack cost", async () => {
     const shapes: Record<string, unknown> = {
       "resource ability": { trigger: { kind: "resource" }, cost: give, effects: [] },
       "play cost reduction": {
@@ -47,16 +64,8 @@ describe("a status card given as a cost (#1235)", () => {
         playCostReduction: { amount: 1 },
         effects: [],
       },
-      "form-change cost": {
-        trigger: { kind: "constant", rules: [{ kind: "formChangeCost", player: "you", cost: give }] },
-        effects: [],
-      },
       "additional attack cost": {
         trigger: { kind: "constant", rules: [{ kind: "additionalAttackCost", target: {}, cost: giveMany }] },
-        effects: [],
-      },
-      "basic power cost": {
-        trigger: { kind: "constant", basicPowerCosts: [{ power: "attack", cost: give }] },
         effects: [],
       },
     };

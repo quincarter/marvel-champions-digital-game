@@ -45,6 +45,7 @@ import {
 import {
   canPayFormChangeCosts,
   formChangeCostSources,
+  formChangeCostsHold,
   payFormChangeCosts,
   planFormChangeCosts,
   settleFormChangeCosts,
@@ -181,7 +182,7 @@ import type { EffectSpec, PlayerRef, StatusName, TargetQuery, TargetRef, ValueSp
 import type { Bindings, ResolvedCountVar, StackFrame, TriggerCandidate } from "../stack.js";
 import { executeSettleBasicThwartCost } from "../thwart-cost.js";
 import { executePayAttackCost } from "../attack-cost.js";
-import { executeReportCostDamage, executeSettleCostDamage } from "../cost-damage.js";
+import { COST_NOT_PAID_VAR, executeReportCostDamage, executeSettleCostDamage } from "../cost-damage.js";
 import { executeGiveCostStatuses } from "../given-statuses-cost.js";
 import { executePayEncounterLookDiscard } from "../encounter-look-cost.js";
 import { executeSettleEnemyAttackCost } from "../enemy-attack-cost.js";
@@ -2111,6 +2112,11 @@ const ALTER_EGO_ANSWER = -1;
 const FORM_COST = "_formCost.";
 const FORM_COST_PAID = 1;
 const FORM_COST_UNPAID = 0;
+/**
+ * Paid, with steps still resolving above this frame (a status card's "would be given" window, #1235): read as paid or
+ * unpaid when the frame comes back, by whether a step marked it `COST_NOT_PAID_VAR`.
+ */
+const FORM_COST_SETTLING = 2;
 
 /**
  * The faces a player choosing a form may change to, as options: every hero face from alter-ego form; from a hero face,
@@ -2207,6 +2213,23 @@ function executeChangeForm(
   const byAction = (frame.abilityId ? ctx.deps.abilities[frame.abilityId] : undefined)?.trigger.kind === "action";
   // The answer on the frame is a payment only if no form choice took it above.
   let answer = frame.answer !== null && !answeredForm ? frame.answer : null;
+  // A cost settled with steps above this frame (one player's at a time): unpaid if a step marked the frame. RRG 1.8
+  // "Cost" (p. 14): that player's change does not occur; what was paid stays paid (#1235).
+  const notPaid = (vars[COST_NOT_PAID_VAR] ?? 0) > 0;
+  delete vars[COST_NOT_PAID_VAR];
+  for (const key of Object.keys(vars)) {
+    if (!key.startsWith(FORM_COST) || vars[key] !== FORM_COST_SETTLING) continue;
+    vars[key] = notPaid ? FORM_COST_UNPAID : FORM_COST_PAID;
+    const identity = notPaid ? getPlayer(ctx.state, asPlayerId(key.slice(FORM_COST.length)))?.identity : undefined;
+    if (identity) {
+      emit(ctx, {
+        type: "unpaidCostStopped",
+        playerId: asPlayerId(key.slice(FORM_COST.length)),
+        instanceId: identity.instanceId,
+        stopped: "changeForm",
+      });
+    }
+  }
   for (const { playerId, to } of changes) {
     const key = `${FORM_COST}${playerId}`;
     if (vars[key] !== undefined || !(byPlayerCard || byAction) || context.controllerId !== playerId) continue;
@@ -2253,9 +2276,11 @@ function executeChangeForm(
       unpaid("declined");
       continue;
     }
-    vars[key] = FORM_COST_PAID;
+    const hold = formChangeCostsHold(planned);
+    vars[key] = hold ? FORM_COST_SETTLING : FORM_COST_PAID;
     setFrame(ctx, { ...frame, answer: null, vars });
-    settleFormChangeCosts(ctx, playerId, planned, payFormChangeCosts(ctx, playerId, planned, to, payment));
+    const spent = payFormChangeCosts(ctx, playerId, planned, to, payment);
+    settleFormChangeCosts(ctx, playerId, planned, spent, hold ? frame.frameId : undefined);
     return;
   }
   const cleaned = Object.fromEntries(
