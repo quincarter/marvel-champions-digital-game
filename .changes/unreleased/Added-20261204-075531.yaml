@@ -1,3 +1,0 @@
-kind: Added
-body: The mod SDK's abilityTest play options take an X, a wild-resource declaration and the cost's picks, and its README notes that an inPlay(name) check matches the printed name only, never the subtitle.
-time: 2026-12-04T07:55:31.0742244-05:00

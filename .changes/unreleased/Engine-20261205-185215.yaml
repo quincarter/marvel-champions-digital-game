@@ -1,3 +1,0 @@
-kind: Engine
-body: 'A played card whose additional cost an interrupt leaves unpaid (a status card replaced, damage prevented) is no longer played: an ally, support or upgrade stays out of play, an event does not resolve, and the card is discarded without counting as played (#1235).'
-time: 2026-12-05T18:52:15.468476-05:00

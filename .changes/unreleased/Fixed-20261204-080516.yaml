@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'A scenario whose main schemes offer overlapping modular sets no longer fails setup on some seeds: one shared search picks distinct sets, validation refuses a scenario that cannot be satisfied, and the setup steppers offer only options that still allow a legal game, moving as few other picks as possible.'
-time: 2026-12-04T08:05:16.604551-05:00

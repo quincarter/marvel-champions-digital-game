@@ -881,7 +881,8 @@
       <div class="band gold">
         <h2>You asked, we fixed</h2>
         <div class="lab">
-          Issues #1163, #1205, #1215, #1234, #1236, #1239, #1243 · PRs #1190, #1206, #1209, #1233, #1240, #1244
+          Issues #1163, #1205, #1215, #1234, #1236, #1237, #1239, #1243 · PRs #1190, #1206, #1209, #1233, #1240, #1244,
+          #1249
         </div>
       </div>
       <div class="shots s2">
@@ -925,6 +926,16 @@
               loading="lazy"
             />
             <figcaption>Statuses on the choice sheet, no peeking at the table</figcaption>
+          </figure>
+          <figure class="a">
+            <img
+              src="img/villain-phase-view.webp"
+              alt="Villain phase, round 1: looking at Spider-Man's hand and play area, read only, with Back to return and View on Iron Man's row"
+              width="1280"
+              height="800"
+              loading="lazy"
+            />
+            <figcaption>View a teammate during the villain phase</figcaption>
           </figure>
         </div>
         <div class="cards">
@@ -981,13 +992,22 @@
               target without peeking at the table.
             </p>
           </div>
+          <div class="paper">
+            <div class="eb">#1237 · suggested by @FirePenguin17</div>
+            <h3>Eyes on the team</h3>
+            <p>
+              <b>View works during the villain phase</b>, by mouse, F1 to F4 or LB plus a face button on the pad, so you
+              can read a teammate's hand before deciding who defends. A new setting hides their hands during a Peril
+              decision: off on your device, on by default in an online room.
+            </p>
+          </div>
         </div>
       </div>
 
       <!-- ============ ALSO ============ -->
       <div class="band">
         <h2>Also in v1.4.0</h2>
-        <div class="lab">PRs #1162, #1187, #1210</div>
+        <div class="lab">PRs #1162, #1187, #1210, #1248, #1250</div>
       </div>
       <div class="box">
         <ul class="ck">
@@ -1002,6 +1022,14 @@
           <li>
             An ally's own (attack) ability attacks in the ally's name, deals the ally its consequential damage, and is
             canceled by the ally's own stun or confusion.
+          </li>
+          <li>
+            A card whose additional cost an interrupt leaves unpaid is not played: it is discarded, and doesn't count as
+            played for the rules (Max, play history, after-play responses). Player stats still count it, which #1235
+            tracks.
+          </li>
+          <li>
+            Ricochet Beam can't be played while Lost Visor stops Cyclops attacking, and its hand tag names Lost Visor.
           </li>
           <li>The README's download buttons point at v1.3.0, and this report, in English and Spanish.</li>
         </ul>
@@ -1030,8 +1058,8 @@
           <div class="person">
             <h3>@FirePenguin17</h3>
             <p>
-              Reported Avenge Me! (<b>#1163</b>), the Vibranium Arrow target (<b>#1236</b>), Tiny's ATK (<b>#1239</b>)
-              and statuses in choosers (<b>#1243</b>).
+              Reported Avenge Me! (<b>#1163</b>), the Vibranium Arrow target (<b>#1236</b>), Tiny's ATK (<b>#1239</b>),
+              statuses in choosers (<b>#1243</b>) and the villain phase View (<b>#1237</b>).
             </p>
           </div>
           <div class="person">
@@ -1060,22 +1088,22 @@
       <section class="stats" aria-label="Code shipped since v1.3.0">
         <div class="tile">
           <h4>Pull requests</h4>
-          <div class="n">13</div>
+          <div class="n">18</div>
           <p>merged into main.</p>
         </div>
         <div class="tile">
           <h4>Files changed</h4>
-          <div class="n">703</div>
+          <div class="n">757</div>
           <p>across the engine, the mod SDK, the client and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">51,463</div>
+          <div class="n c-green">53,269</div>
           <p>the SDK's new rules, their tests and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines removed</h4>
-          <div class="n c-red">1,401</div>
+          <div class="n c-red">1,482</div>
           <p>across the same pull requests.</p>
         </div>
       </section>

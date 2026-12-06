@@ -1,3 +1,0 @@
-kind: Fixed
-body: mc-pack validate refuses a set-aside list naming the back face of a double-sided card, which left its front in the encounter deck too.
-time: 2026-12-05T10:46:25.3017472-05:00

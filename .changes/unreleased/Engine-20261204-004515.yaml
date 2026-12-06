@@ -1,3 +1,0 @@
-kind: Engine
-body: A tie for a constant's lowest- or highest-stat target asks the first player (or the card's controller) which tied card gets it, and keeps that pick while it is still tied (#1183).
-time: 2026-12-04T00:45:15.9306419-05:00

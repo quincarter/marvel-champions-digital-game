@@ -1,3 +1,0 @@
-kind: Added
-body: A pack encounter set can list setAsideCardIds, cards of its own or a required pack that are set aside whenever the set is in the game, and a scenario's setAsideCardIds can name a required pack's player card (#1238).
-time: 2026-12-05T07:47:19.5990568-05:00

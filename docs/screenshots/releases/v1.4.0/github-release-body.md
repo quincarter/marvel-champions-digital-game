@@ -1,26 +1,26 @@
 ## The Baxter Building Awaits
 
-The lab is built, and the First Family moves in next: this release is the groundwork for batch 3. The fan-made batch 3 packs, ten heroes (Mister Fantastic, Invisible Woman, Human Torch, The Thing, Brainstorm, Powerhouse, Silver Surfer, Namor, Alicia Masters and Infamous Iron Man) and a five scenario Fantastic Four campaign, needed rules the mod SDK couldn't describe yet, and mod SDK 1.4.0 adds them: 58 issues closed in #1204 and #1232, from the Focus keyword and chosen-X costs to setup variants such as Doom Mode, hero switches in a campaign, alternate identity printings in the deck builder and a pack's own Game Over pictures and comic pages, and `abilityTest` for pack authors. The packs themselves come to the Mod Store after this release, and they need v1.4.0 or newer. Batch 3 was curated by @bluefireF5ran, who got every designer's permission, translated it all into English and Spanish and made it easy to bring in. Thanks also to @tonatiu91-max (#1205), @FirePenguin17 (#1163, #1236, #1239, #1243), @zackburnley (#1215) and @pariah4022 (#1234) for their reports, and to the batch 3 designers, DesignHacker, Odysseus, Estwald and AquaTama.
+The lab is built, and the First Family moves in next: this release is the groundwork for batch 3. The fan-made batch 3 packs, ten heroes (Mister Fantastic, Invisible Woman, Human Torch, The Thing, Brainstorm, Powerhouse, Silver Surfer, Namor, Alicia Masters and Infamous Iron Man) and a five scenario Fantastic Four campaign, needed rules the mod SDK couldn't describe yet, and mod SDK 1.4.0 adds them: 58 issues closed in #1204 and #1232, from the Focus keyword and chosen-X costs to setup variants such as Doom Mode, hero switches in a campaign, alternate identity printings in the deck builder and a pack's own Game Over pictures and comic pages, and `abilityTest` for pack authors. The packs themselves come to the Mod Store after this release, and they need v1.4.0 or newer. Batch 3 was curated by @bluefireF5ran, who got every designer's permission, translated it all into English and Spanish and made it easy to bring in. Thanks also to @tonatiu91-max (#1205), @FirePenguin17 (#1163, #1236, #1237, #1239, #1243), @zackburnley (#1215) and @pariah4022 (#1234) for their reports, and to the batch 3 designers, DesignHacker, Odysseus, Estwald and AquaTama.
 
 **[Read the full v1.4.0 report on the site ↗](https://champions-digital-game.com/releases/v1.4.0/)**: what's coming in batch 3, what the mod SDK learned, what changes on your table, and who helped.
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.4.0/index.es.html)**
 
-![The numbers: 58 mod SDK issues closed, 10 hero packs and 5 campaign scenarios on the way](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ce735f5995a9e80b4d7ea86317bdf62634969bce/docs/screenshots/releases/v1.4.0/v1-4-0-release-01-the-numbers.jpg)
+![The numbers: 58 mod SDK issues closed, 10 hero packs and 5 campaign scenarios on the way](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5c0d3a0e00df9e404675858182b9ca1f419914f1/docs/screenshots/releases/v1.4.0/v1-4-0-release-01-the-numbers.jpg)
 
-![The First Family is on the way: the batch 3 poster, the ten heroes, the Fantastic Four campaign and its box, and why to update before the Fantasticar lands](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ce735f5995a9e80b4d7ea86317bdf62634969bce/docs/screenshots/releases/v1.4.0/v1-4-0-release-02-the-first-family-is-on-the-way.jpg)
+![The First Family is on the way: the batch 3 poster, the ten heroes, the Fantastic Four campaign and its box, and why to update before the Fantasticar lands](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5c0d3a0e00df9e404675858182b9ca1f419914f1/docs/screenshots/releases/v1.4.0/v1-4-0-release-02-the-first-family-is-on-the-way.jpg)
 
-![Inside Reed's lab, what the mod SDK learned: new rules for hero packs, scenarios and campaigns, and tools for pack authors](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ce735f5995a9e80b4d7ea86317bdf62634969bce/docs/screenshots/releases/v1.4.0/v1-4-0-release-03-inside-reed-s-lab.jpg)
+![Inside Reed's lab, what the mod SDK learned: new rules for hero packs, scenarios and campaigns, and tools for pack authors](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5c0d3a0e00df9e404675858182b9ca1f419914f1/docs/screenshots/releases/v1.4.0/v1-4-0-release-03-inside-reed-s-lab.jpg)
 
-![Flame on, at your table: alternate printings in the deck builder, clearer costs and rules, and the hand and Inspect naming the card that bars an attack](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ce735f5995a9e80b4d7ea86317bdf62634969bce/docs/screenshots/releases/v1.4.0/v1-4-0-release-04-flame-on-at-your-table.jpg)
+![Flame on, at your table: alternate printings in the deck builder, clearer costs and rules, and the hand and Inspect naming the card that bars an attack](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5c0d3a0e00df9e404675858182b9ca1f419914f1/docs/screenshots/releases/v1.4.0/v1-4-0-release-04-flame-on-at-your-table.jpg)
 
-![You asked, we fixed: no freeze on the defend choice, Avenge Me! on another player's ally, villain art on custom scenario tiles, Valhalla triggering again, the target sheet saying why an enemy is left out, Tiny attacking for 1, and statuses on the choice sheet](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ce735f5995a9e80b4d7ea86317bdf62634969bce/docs/screenshots/releases/v1.4.0/v1-4-0-release-05-you-asked-we-fixed.jpg)
+![You asked, we fixed: no freeze on the defend choice, Avenge Me! on another player's ally, villain art on custom scenario tiles, Valhalla triggering again, the target sheet saying why an enemy is left out, Tiny attacking for 1, statuses on the choice sheet, and View during the villain phase](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5c0d3a0e00df9e404675858182b9ca1f419914f1/docs/screenshots/releases/v1.4.0/v1-4-0-release-05-you-asked-we-fixed.jpg)
 
-![Also in v1.4.0: smaller fixes and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ce735f5995a9e80b4d7ea86317bdf62634969bce/docs/screenshots/releases/v1.4.0/v1-4-0-release-06-also-in-v1-4-0.jpg)
+![Also in v1.4.0: smaller fixes and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5c0d3a0e00df9e404675858182b9ca1f419914f1/docs/screenshots/releases/v1.4.0/v1-4-0-release-06-also-in-v1-4-0.jpg)
 
-![Thank you to @bluefireF5ran, @tonatiu91-max, @FirePenguin17, @pariah4022, @zackburnley and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ce735f5995a9e80b4d7ea86317bdf62634969bce/docs/screenshots/releases/v1.4.0/v1-4-0-release-07-thank-you.jpg)
+![Thank you to @bluefireF5ran, @tonatiu91-max, @FirePenguin17, @pariah4022, @zackburnley and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5c0d3a0e00df9e404675858182b9ca1f419914f1/docs/screenshots/releases/v1.4.0/v1-4-0-release-07-thank-you.jpg)
 
-![Code shipped since v1.3.0: 13 pull requests, 703 files, 51,463 lines added and 1,401 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ce735f5995a9e80b4d7ea86317bdf62634969bce/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
+![Code shipped since v1.3.0: 18 pull requests, 757 files, 53,269 lines added and 1,482 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5c0d3a0e00df9e404675858182b9ca1f419914f1/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
 
 ---
 
@@ -53,6 +53,7 @@ The lab is built, and the First Family moves in next: this release is the ground
 - A pack's "each hero discards N cards" cost asks each paying player in turn which cards to discard, and cost labels word the new costs.
 - A pack encounter set can list setAsideCardIds, cards of its own or a required pack that are set aside whenever the set is in the game, and a scenario's setAsideCardIds can name a required pack's player card (#1238).
 - Choice sheets show each enemy's Tough, Stunned and Confused statuses on its tile and row, so a target can be picked without peeking at the table (#1243, reported by @FirePenguin17).
+- The other heroes' View works during the villain phase, by mouse, keys (F1-F4) and pad (LB + a face button), so you can read a teammate's hand and play area before deciding. A new "Peril hides the other heroes' hands" setting (off by default) and a room host setting (on by default) put those hands face down while a Peril decision is open; play areas still show (#1237).
 
 ### Changed
 
@@ -106,6 +107,7 @@ The lab is built, and the First Family moves in next: this release is the ground
 - Inspect on a phone shows a card's printed resource row (its colored resource squares and "generates 1 energy when spent") under the flavor text, as the desktop card does.
 - mc-pack validate refuses a set-aside list naming the back face of a double-sided card, which left its front in the encounter deck too.
 - An attack event that cannot target any enemy because one card bars them all now names that card in hand and in Inspect instead of No target: Face the Past once its minions are gone, Lost Visor, Intangible, Valkyrie's and Black Widow's cannot-attack obligations, and encounter rules that bar every enemy left (#1241).
+- Ricochet Beam can no longer be played while Lost Visor stops Cyclops from attacking (#1246).
 
 ### Engine
 
@@ -184,6 +186,8 @@ The lab is built, and the First Family moves in next: this release is the ground
 - An attack that makes a villain stage fall now counts as attacking and defeating it every time, and remembers what was attached to that villain (#1234).
 - An ability or card whose cost has each player discard from hand beside a resource cost is offered when discarding a different card from the acting player's hand leaves the resources it needs, instead of being hidden because the first cards in hand were held back for the discard.
 - Legality also varies a helper's each-player discard pick under a cost any player may help pay, and lists every either/or branch and target some discard pick can pay.
+- A played card whose additional cost an interrupt leaves unpaid (a status card replaced, damage prevented) is no longer played: an ally, support or upgrade stays out of play, an event does not resolve, and the card is discarded without counting as played for the rules (Max, play history, after-play responses), though player stats still count it (#1235).
+- A status card given as the cost of a resource ability, a play cost reduction or a basic power now goes through its "would be given" window above what it pays for; one an interrupt replaces on a reduction leaves the play unpaid, and the card is discarded (#1235).
 
 ### Content
 
@@ -194,7 +198,7 @@ The lab is built, and the First Family moves in next: this release is the ground
 ### Special thanks
 
 - @bluefireF5ran curated the batch 3 packs: every designer's permission, every card in English and Spanish, and packs that are easy to bring in.
-- @FirePenguin17 reported #1163, #1236, #1239 and #1243.
+- @FirePenguin17 reported #1163, #1236, #1237, #1239 and #1243.
 - @tonatiu91-max reported #1205.
 - @zackburnley reported #1215.
 - @pariah4022 reported #1234.

@@ -1,3 +1,0 @@
-kind: Engine
-body: Packs can reduce damage dealt by a matching source, such as minions engaged with a chosen player, with reduceDamageTakenFrom (#1231).
-time: 2026-12-04T23:57:47.7623574-05:00

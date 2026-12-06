@@ -1,3 +1,0 @@
-kind: Engine
-body: 'Mod SDK: identities can declare allies that share a trait, filtered copy limits and a per-aspect cap on off-aspect cards, and deck validation and the deck builder enforce them (#1164).'
-time: 2026-12-04T00:44:40.3565552-05:00

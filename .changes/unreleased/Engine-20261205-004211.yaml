@@ -1,3 +1,0 @@
-kind: Engine
-body: 'Pack costs can give several status cards at once (giveStatusesCost, #1217) and make each player, or only each player in hero form, discard cards from their own hand (eachPlayerCost discardFromHand, heroesOnly, #1218); each is offered only when it can be paid in full.'
-time: 2026-12-05T00:42:11.5219345-05:00
