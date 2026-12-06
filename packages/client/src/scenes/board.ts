@@ -28,6 +28,7 @@ import { overlays } from "../services/overlays.js";
 import { POOL_CARDS } from "../content/pool.js";
 import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
+import { attackBarTagsOf } from "../view/attack-bar-tag.js";
 import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
 import {
@@ -1741,6 +1742,15 @@ export class BoardScene extends Phaser.Scene {
     return roles;
   }
 
+  /** What bars each "no target" attack event in hand, by card name (`view/attack-bar-tag.ts`, issue #1241). */
+  #attackBarTags(model: BoardModel): ReadonlyMap<InstanceId, string> {
+    const game = tableGame(appSession().store.state.game);
+    const unplayable = this.#marks?.unplayable;
+    if (!game || !unplayable || unplayable.size === 0) return new Map();
+    const hand = model.hand.map((card) => card.instanceId);
+    return attackBarTagsOf(game, gameDeps(), model.perspectiveId, hand, unplayable);
+  }
+
   /** Whether this game gathers evidence (Baron Zemo): its piles or faceup evidence are in the state. */
   #hasEvidence(): boolean {
     const game = appSession().store.state.game;
@@ -2112,6 +2122,7 @@ export class BoardScene extends Phaser.Scene {
       motion: this.#motion,
       teamUpRings: this.#teamUpRings(layout.tabbed),
       teamUpRoles: this.#teamUpRoles(model),
+      attackBarTags: this.#attackBarTags(model),
       villainHandTags: this.#villainHandTags,
       actionsHeld: this.#villainReplay !== null,
       replay: this.#replay !== null,

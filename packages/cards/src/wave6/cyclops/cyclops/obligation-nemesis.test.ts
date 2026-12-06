@@ -1,6 +1,7 @@
 import {
   activeVillain,
   applyCommand,
+  attackTargetBars,
   canAttack,
   cardsInPlay,
   type GameEvent,
@@ -116,6 +117,24 @@ describe("Cyclops's obligation and nemesis set (33027-33031)", () => {
       const refused = actions.illegal.find((a) => a.action.kind === "playCard" && a.action.instanceId === beam);
       expect(refused?.reason).toBe("no_valid_target");
       expect(refused?.message).toBe("this event has no valid target");
+      // Both of its choices are barred by Lost Visor alone, so the hand can name it (#1241).
+      const visor = instancesOf(after.state, "33027").find((id) => cardsInPlay(after.state).includes(id))!;
+      const bars = attackTargetBars(
+        after.state,
+        WAVE6_DEPS,
+        WAVE6_DEPS.abilities["33009.ricochet-beam-action" as never],
+        beam,
+        P1,
+      );
+      expect(bars).not.toHaveLength(0);
+      expect(bars?.every((bar) => bar?.kind === "rule" && bar.byInstanceId === visor)).toBe(true);
+    });
+
+    it("33027.lost-visor-constant: every enemy an attack event could target is barred by Lost Visor, so the hand names it (#1241)", () => {
+      const { state, id } = lostVisorInPlay(heroGame(), true);
+      // Uppercut (01054, "Deal 5 damage to an enemy"): the villain, the only enemy here, is barred by Lost Visor.
+      const bars = attackTargetBars(state, WAVE6_DEPS, WAVE6_DEPS.abilities["01054.uppercut-action" as never], id, P1);
+      expect(bars).toEqual([{ kind: "rule", byInstanceId: id }]);
     });
 
     it("33027.lost-visor-action: exhaust Scott Summers, add the tucked Ruby Quartz Visor to your hand and remove Lost Visor from the game", () => {

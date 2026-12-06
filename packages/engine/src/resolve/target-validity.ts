@@ -119,8 +119,10 @@ import {
 } from "../rules.js";
 import {
   activeRules,
+  attackBarOf,
   attackerForbiddenEveryAttack,
   canAttack,
+  type AttackBar,
   evaluate,
   isAttackTarget,
   cardsInPlay,
@@ -442,6 +444,24 @@ function attackInstructions(value: unknown, found: Extract<EffectSpec, { kind: "
   return found;
 }
 
+/** The characters an "(attack)" ability's choice through `slot` is judged for (`attackTargetAllowed`). */
+function slotAttackers(
+  state: GameState,
+  rest: readonly EffectSpec[],
+  slot: string,
+  context: EffectContext,
+): (InstanceId | null)[] {
+  const through = attacksThroughSlot(rest, slot);
+  const attackers =
+    through.length > 0
+      ? through.map((effect) =>
+          effect.kind === "attack" ? attackerOf(state, effect, context) : labeledAttacker(state, context),
+        )
+      : attackInstructions(rest).map((effect) => attackerOf(state, effect, context) ?? labeledAttacker(state, context));
+  if (attackers.length === 0) attackers.push(labeledAttacker(state, context));
+  return attackers;
+}
+
 /**
  * Whether the enemy `id` may be chosen for `slot` in an "(attack)" ability (`EffectContext.attackLabeled`): only an
  * enemy the attacking character may attack right now. RRG 1.8 "Attack (Player Ability Type)" (p. 10): "Hero and ally
@@ -465,15 +485,7 @@ export function attackTargetAllowed(
   context: EffectContext,
 ): boolean {
   if (!context.attackLabeled || !isAttackTarget(state, id, deps)) return true;
-  const through = attacksThroughSlot(rest, slot);
-  const attackers =
-    through.length > 0
-      ? through.map((effect) =>
-          effect.kind === "attack" ? attackerOf(state, effect, context) : labeledAttacker(state, context),
-        )
-      : attackInstructions(rest).map((effect) => attackerOf(state, effect, context) ?? labeledAttacker(state, context));
-  if (attackers.length === 0) attackers.push(labeledAttacker(state, context));
-  return attackers.every(
+  return slotAttackers(state, rest, slot, context).every(
     (attacker) =>
       attacker === null ||
       canAttack(state, attacker, id, deps, false, context.attackIgnoresGuard === true, context.attackGuardFrom),
@@ -1240,7 +1252,20 @@ export function abilityTargetFault(
       return null;
     }
   }
-  const context: EffectContext = {
+  const context = abilityContext(state, deps, definition, sourceId, playerId, event);
+  return effectsTargetFault(state, deps, definition.effects, context, playerId, definition.costEffects ?? 0);
+}
+
+/** The context an ability a player initiates is judged in before it resolves (`abilityTargetFault`). */
+function abilityContext(
+  state: GameState,
+  deps: EngineDeps,
+  definition: AbilityDefinition,
+  sourceId: InstanceId,
+  playerId: PlayerId | null,
+  event: TriggerEvent | null,
+): EffectContext {
+  return {
     selfInstanceId: sourceId,
     controllerId: playerId,
     event,
@@ -1258,7 +1283,71 @@ export function abilityTargetFault(
     ...(definition.label?.includes("attack") && playerId !== null ? { attackLabeled: true } : {}),
     ...exceptedAbilityOf(state, deps, definition),
   };
-  return effectsTargetFault(state, deps, definition.effects, context, playerId, definition.costEffects ?? 0);
+}
+
+/**
+ * Why each enemy an "(attack)" ability's required target choices would offer is barred to its attacker (issue #1241),
+ * or null when the ability is not one the hand can explain that way: not an attack, no required choice of its enemy,
+ * or more than one choice with some candidate that may be attacked (#1246). Each entry is `attackBarOf` for one
+ * candidate a choice's own query matches with its attack clause left out (so a "minion" choice asks only about
+ * minions), read for the same attacker and guard context as `attackTargetAllowed` (each candidate's first bar among
+ * them); null for a candidate that may be attacked. Face the Past ("You cannot attack the villain this phase") with no
+ * minion in play refuses Press the Advantage, and the hand names the card that does.
+ */
+export function attackTargetBars(
+  state: GameState,
+  deps: EngineDeps,
+  definition: AbilityDefinition | undefined,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+): readonly (AttackBar | null)[] | null {
+  if (!definition?.label?.includes("attack")) return null;
+  const context = abilityContext(state, deps, definition, sourceId, playerId, null);
+  const costs = definition.costEffects ?? 0;
+  const leading = costs > 0 ? inlineSentences(definition.effects.slice(0, costs)).length : 0;
+  const effects = inlineSentences(definition.effects).slice(leading);
+  const choices = effects.filter((effect) => effect.kind === "chooseTarget" && isRequiredChoice(effect));
+  if (choices.length === 0) return null;
+  const perChoice = choices.map((choice) =>
+    choice.kind === "chooseTarget" ? choiceAttackBars(state, deps, context, effects, choice) : null,
+  );
+  if (perChoice.some((bars) => bars === null)) return null;
+  if (choices.length === 1) return perChoice[0]!;
+  // More than one choice of enemy (Ricochet Beam, 33009: "Deal 3 damage to an enemy. Deal 3 damage to another enemy
+  // with an upgrade attached"): explained only when no candidate of any choice may be attacked, as when Lost Visor says
+  // Cyclops cannot attack (#1246). Otherwise the refusal has some other cause.
+  const all = perChoice.flatMap((bars) => bars!);
+  return all.length > 0 && all.every((bar) => bar !== null) ? all : null;
+}
+
+/** `attackTargetBars` for one required choice of an "(attack)" ability, or null when it cannot be read here. */
+function choiceAttackBars(
+  state: GameState,
+  deps: EngineDeps,
+  context: EffectContext,
+  effects: readonly EffectSpec[],
+  choice: Extract<EffectSpec, { kind: "chooseTarget" }>,
+): readonly (AttackBar | null)[] | null {
+  if (readsBindings(choice.query)) return null;
+  const { attackableBy, ...open } = choice.query;
+  const rest = effects.slice(effects.indexOf(choice) + 1);
+  // The query's own attacker and those `attackTargetAllowed` judges the choice for, as the choice itself reads them.
+  const attackers = [
+    ...(attackableBy ? [resolveRef(state, attackableBy, context)[0] ?? null] : []),
+    ...slotAttackers(state, rest, choice.slot, context),
+  ];
+  if (attackers.some((attacker) => attacker === null)) return null;
+  const candidates = selectTargets(state, open, { ...context, choosingAttackTarget: true }).filter((id) =>
+    isAttackTarget(state, id, deps),
+  );
+  return candidates.map(
+    (id) =>
+      attackers
+        .map((attacker) =>
+          attackBarOf(state, attacker!, id, deps, context.attackIgnoresGuard === true, context.attackGuardFrom),
+        )
+        .find((bar) => bar !== null) ?? null,
+  );
 }
 
 /** The effect kinds that make a lasting effect with an `until`, each made only while its period is in progress. */

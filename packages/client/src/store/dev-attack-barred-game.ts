@@ -30,7 +30,10 @@ export const ATTACK_BARRED_CONFIG: SessionConfig = {
   players: [{ identityCardId: "04001a", deck: HAWKEYE_DECK, aspects: ["protection"] }],
   seed: 1,
   // The bow, Face the Past, the arrow and resources to pay for them on top of the deck.
-  stack: { players: { 0: ids(HAWKEYES_BOW, FACE_THE_PAST, VIBRANIUM_ARROW, "01088", "01089", "01090") } },
+  // A second arrow for the `attack-barred-hand` jump (`startAttackBarredHandGame`).
+  stack: {
+    players: { 0: ids(HAWKEYES_BOW, FACE_THE_PAST, VIBRANIUM_ARROW, "01088", "01089", "01090", VIBRANIUM_ARROW) },
+  },
 };
 
 /** Answers every open choice with its minimum (Face the Past's search, an undefended quickstrike attack). */
@@ -50,6 +53,16 @@ async function playCode(store: SessionStore, code: string): Promise<void> {
     (candidate) => candidate.action.kind === "playCard" && codeOf(game, candidate.action.instanceId) === code,
   );
   if (entry) await store.dispatch(entry.example);
+}
+
+/**
+ * The `?screen=board&fixture=attack-barred-hand` dev jump (issue #1241): the same game with Vibranium Arrow's 6 damage
+ * dealt to Crossfire, which defeats it. With Face the Past still barring the villain, nothing is left to attack: the
+ * second Vibranium Arrow in hand is refused for want of a target, and its tag names Face the Past.
+ */
+export async function startAttackBarredHandGame(store: SessionStore): Promise<void> {
+  await startAttackBarredGame(store);
+  await answerMinimum(store);
 }
 
 /** Starts the game and plays it forward to Vibranium Arrow's choose-an-enemy question. */
