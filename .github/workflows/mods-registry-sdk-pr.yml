@@ -126,16 +126,6 @@ jobs:
               echo "::notice::The open bump (#$PR) is already at $OPEN, newer than $VERSION."
               exit 0
             fi
-            if [ "$OPEN" = "$VERSION" ]; then
-              # Already pushed, perhaps by a run that failed before retitling the pull request: finish that here.
-              if [ "$(gh pr view "$PR" --repo "$REGISTRY" --json title --jq .title)" != "$TITLE" ]; then
-                gh pr edit "$PR" --repo "$REGISTRY" --title "$TITLE" --body "$BODY"
-                echo "::notice::The open bump (#$PR) was already at $VERSION; retitled it."
-              else
-                echo "::notice::The open bump (#$PR) is already at $VERSION."
-              fi
-              exit 0
-            fi
           fi
 
           # The DSL builder index for this release, from the game repo (public) at its tag. Only the script and the
@@ -144,22 +134,49 @@ jobs:
           git clone --quiet --depth 1 --branch "v$VERSION" --filter=blob:none --sparse \
             "https://github.com/$GAME_REPO.git" "$GAME"
           git -C "$GAME" sparse-checkout set packages/mod-sdk/scripts packages/cards/src/dsl
-          mkdir -p docs
-          node "$GAME/packages/mod-sdk/scripts/dsl-reference.mjs" --version "$VERSION" \
-            --out docs/dsl-reference-generated.md
+          generate_index() {
+            mkdir -p docs
+            node "$GAME/packages/mod-sdk/scripts/dsl-reference.mjs" --version "$VERSION" \
+              --out docs/dsl-reference-generated.md
+          }
 
+          # Committed as the token's owner (the registry's maintainer), with their GitHub noreply address.
+          LOGIN=$(gh api user --jq .login)
+          USER_ID=$(gh api user --jq .id)
+          NAME=$(gh api user --jq '.name // .login')
+          commit() {
+            git -c user.name="$NAME" -c user.email="$USER_ID+$LOGIN@users.noreply.github.com" commit --quiet "$@"
+          }
+
+          if [ -n "$PR" ] && [ "$OPEN" = "$VERSION" ]; then
+            # Already pushed, perhaps by a run that failed before retitling the pull request, or by an older version
+            # of this workflow that left the DSL index stale: finish both here.
+            git checkout --quiet -B "$BRANCH" FETCH_HEAD
+            generate_index
+            if git diff --quiet HEAD -- docs/dsl-reference-generated.md \
+              && [ -z "$(git ls-files --others -- docs/dsl-reference-generated.md)" ]; then
+              echo "::notice::The open bump (#$PR) is already at $VERSION, with its DSL index."
+            else
+              git add docs/dsl-reference-generated.md
+              commit -m "Regenerate the DSL builder index for mod-sdk $VERSION" -- docs/dsl-reference-generated.md
+              git push --quiet origin "$BRANCH"
+              echo "::notice::Regenerated the DSL index on the open bump (#$PR)."
+            fi
+            if [ "$(gh pr view "$PR" --repo "$REGISTRY" --json title --jq .title)" != "$TITLE" ]; then
+              gh pr edit "$PR" --repo "$REGISTRY" --title "$TITLE" --body "$BODY"
+              echo "::notice::Retitled the open bump (#$PR)."
+            fi
+            exit 0
+          fi
+
+          generate_index
           git checkout --quiet -B "$BRANCH"
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-dev --save-exact \
             "$PACKAGE@$VERSION"
           git add docs/dsl-reference-generated.md
           git diff --stat HEAD
 
-          # Committed as the token's owner (the registry's maintainer), with their GitHub noreply address.
-          LOGIN=$(gh api user --jq .login)
-          USER_ID=$(gh api user --jq .id)
-          NAME=$(gh api user --jq '.name // .login')
-          git -c user.name="$NAME" -c user.email="$USER_ID+$LOGIN@users.noreply.github.com" \
-            commit --quiet -m "Bump mod-sdk to $VERSION" -- package.json package-lock.json docs/dsl-reference-generated.md
+          commit -m "Bump mod-sdk to $VERSION" -- package.json package-lock.json docs/dsl-reference-generated.md
           git push --quiet --force origin "$BRANCH"
 
           # A run that fails between the push above and this edit is finished by a re-run (the already-pushed case).
