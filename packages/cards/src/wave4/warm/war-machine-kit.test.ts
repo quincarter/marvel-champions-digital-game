@@ -224,6 +224,29 @@ describe("Weapon upgrades (23006, 23007)", () => {
     expect(inst(after, cannon).exhausted).toBe(false);
     expect(ammoOn(after, identity)).toBe(4);
   });
+
+  it("Shoulder Cannon with no ammo on War Machine: the ready option is not offered and the Cannon stays exhausted (#1264)", () => {
+    const hero = changeForm(warMachineVsRhino(2));
+    const identity = identityOf(hero, P1);
+    const { state: withCannon, id: cannon } = playFromHand(hero, "23007", 2);
+    const idInst = inst(withCannon, identity);
+    const empty: GameState = {
+      ...withCannon,
+      instances: { ...withCannon.instances, [identity]: { ...idInst, counters: { ...idInst.counters, ammo: 0 } } },
+    };
+    let offered = false;
+    const pickReady: Picker = (state) => {
+      const choice = state.pendingChoice;
+      if (!choice) return [];
+      const hit = choice.options.find((o) => o.label.startsWith("Remove 1 ammo"));
+      if (hit) offered = true;
+      return hit ? [hit.optionId] : firstLegal(state);
+    };
+    const after = useSettled(empty, cannon, "23007.shoulder-cannon-action", pickReady);
+    expect(offered).toBe(false);
+    expect(inst(after, cannon).exhausted).toBe(true);
+    expect(ammoOn(after, identity)).toBe(0);
+  });
 });
 
 describe("Events costed in ammo (23008–23011): resolve as soon as they're played", () => {
