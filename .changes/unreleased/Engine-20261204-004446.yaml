@@ -1,3 +1,0 @@
-kind: Engine
-body: An effect can have a player make a basic power with a character matching a query, such as an ally they control, and skip that ally's consequential damage (#1178).
-time: 2026-12-04T00:44:46.6874772-05:00

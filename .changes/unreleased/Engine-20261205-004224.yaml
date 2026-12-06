@@ -1,3 +1,0 @@
-kind: Engine
-body: 'Packs can count how many resources of one type were spent paying for another card (on.youPaidFor amountOf, eventPaidAmount, #1230).'
-time: 2026-12-05T00:42:24.4749327-05:00

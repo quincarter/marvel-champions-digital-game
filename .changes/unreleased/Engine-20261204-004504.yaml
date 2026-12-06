@@ -1,3 +1,0 @@
-kind: Engine
-body: Packs can prevent all of an attack's damage of N or less before tough is used (#1170), and hear any damage being prevented with the total prevented, whatever prevented it (#1180).
-time: 2026-12-04T00:45:04.3355036-05:00

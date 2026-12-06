@@ -1,3 +1,0 @@
-kind: Engine
-body: 'A pack''s interrupt can hear a status card about to be given to a character that already has one (on.wouldGainStatus alreadyHas, #1224).'
-time: 2026-12-05T00:42:19.0005065-05:00

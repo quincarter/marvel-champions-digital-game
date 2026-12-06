@@ -1,3 +1,0 @@
-kind: Fixed
-body: A ranked modifier that only applies under a condition no longer asks the first player to break a tie while the condition is off, and forgets an earlier choice once it turns off
-time: 2026-12-04T14:09:35.8680687-05:00

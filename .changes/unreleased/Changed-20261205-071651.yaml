@@ -1,3 +1,0 @@
-kind: Changed
-body: mc-pack validate refuses a status card given as a cost, and each player's discard from hand as a cost, on the paths the engine does not settle yet (#1235).
-time: 2026-12-05T07:16:51.5885138-05:00

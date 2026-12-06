@@ -1,3 +1,0 @@
-kind: Fixed
-body: An attack whose named enemy can't be attacked (a guard minion engaged with you) now makes no attack and logs the skipped target, so the text after 'then' no longer resolves (Big Reach under guard).
-time: 2026-12-04T11:05:07.8671312-05:00

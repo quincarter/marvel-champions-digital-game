@@ -1,3 +1,0 @@
-kind: Engine
-body: '"After you discard" hears a player discarding a card from play, including through an encounter card''s own Hero Action, and a leaving records the card it was attached to (on.cardDiscardedFromPlay, hostIs, #1228).'
-time: 2026-12-05T00:42:21.6332764-05:00

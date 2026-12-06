@@ -1,3 +1,0 @@
-kind: Engine
-body: An "each hero discards N cards" cost asks each paying player for their own cards as it is paid, one player at a time in turn order, on a player's turn, in a trigger window and for a played event alike; a player can no longer choose another player's cards, and a response with that cost no longer goes unresolved (#1218).
-time: 2026-12-05T07:24:21.9097278-05:00

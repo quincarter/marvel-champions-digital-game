@@ -1,3 +1,0 @@
-kind: Added
-body: validatePack refuses a card name or subtitle typed in capitals ("SUE STORM"), which a title match never finds, and the mod SDK README notes that a choose-one with one legal option resolves without a prompt.
-time: 2026-12-04T08:01:55.1300358-05:00
