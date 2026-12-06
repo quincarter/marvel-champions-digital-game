@@ -396,6 +396,19 @@ describe("ModStoreController: box set installs", () => {
     expect(JSON.stringify(ctl.updateResult?.failed)).toContain("Not installed with the set: gone (not in the store).");
   });
 
+  it("keeps a box whose update landed but whose included pack failed marked as failed, with why", async () => {
+    mocks.installed = [{ id: "box", version: "0.9.0" }];
+    mocks.fail.add("hero-a");
+    const ctl = controller();
+    ctl.index = { ...index, packs: [entry("box", [], ["hero-a"]), entry("hero-a")] };
+    ctl.installed = new Map(
+      mocks.installed.map((one) => [one.id, { ...one, manifest: {}, installedAt: "", withdrawn: false } as never]),
+    );
+    await ctl.updateAll();
+    expect(ctl.failedIds().has("box")).toBe(true);
+    expect(ctl.installStateFor("box")?.error).toMatch(/Pack hero-a/);
+  });
+
   it("does not install a pack whose prerequisite failed behind an installed pack in between", async () => {
     mocks.installed = [{ id: "b", version: "1.0.0" }];
     mocks.fail.add("c");

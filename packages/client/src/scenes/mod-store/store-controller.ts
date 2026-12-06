@@ -638,7 +638,7 @@ export class ModStoreController {
    */
   installStateFor(id: string): InstallState | null {
     if (this.install?.id === id) return this.install;
-    const error = failureOf(this.updateResult, updateAllQueueOf(this.tilesOf("all")), id);
+    const error = failureOf(this.updateResult, this.#stillFailing(), id);
     return error ? { id, progress: null, error } : null;
   }
 
@@ -656,7 +656,17 @@ export class ModStoreController {
   /** The packs the last Update all could not update that still can be: their tiles say so. */
   failedIds(): ReadonlySet<string> {
     if (!this.updateResult) return new Set();
-    return failedIdsOf(this.updateResult, updateAllQueueOf(this.tilesOf("all")));
+    return failedIdsOf(this.updateResult, this.#stillFailing());
+  }
+
+  /**
+   * What an Update all failure can still be about: a pack that still has an update, or a box whose own update landed
+   * but which still misses or cannot load part of its set (a partial run), until that is repaired.
+   */
+  #stillFailing(): readonly { readonly id: string }[] {
+    const tiles = this.tilesOf("all");
+    const repair = tiles.filter((tile) => tile.installed && ((tile.extraInstalls ?? 0) > 0 || tile.broken === true));
+    return [...updateAllQueueOf(tiles), ...repair.map((tile) => ({ id: tile.id }))];
   }
 
   updateAllBar(): UpdateAllBar | null {
