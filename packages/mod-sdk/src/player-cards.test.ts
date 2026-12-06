@@ -252,6 +252,34 @@ describe("player-cards packs", () => {
     );
   });
 
+  it("puts counted cards through the deck check too, so the chosen deck is legal", () => {
+    // Two Justice counted Starting cards: the Justice deck takes one (a deck holds one Starting card) and stays legal.
+    const countedStarting = (n: number): Record<string, unknown> =>
+      card(n, "justice", { name: `Loose Ally ${n}`, keywords: [{ name: "starting" }] });
+    const permanentStarting = (n: number): Record<string, unknown> =>
+      card(n, "protection", {
+        name: `Loose Ally ${n}`,
+        deckLimit: 1,
+        unique: true,
+        keywords: [{ name: "permanent" }, { name: "starting" }],
+      });
+    const pack = assemblePack(
+      source([
+        countedStarting(1),
+        countedStarting(2),
+        permanentStarting(4),
+        permanentStarting(5),
+        permanentStarting(6),
+      ]),
+    );
+    const deck = playerCardsTestDeck(pack)!;
+    const held = deck.cards.filter((line) => String(line.cardId).startsWith("x.loose."));
+    expect(held).toHaveLength(1);
+    expect(held[0]!.quantity).toBe(1);
+    expect(problemsOf(pack)).toEqual([]);
+    plays(pack);
+  });
+
   it("on a tie, picks the aspect whose precon takes more counted cards", () => {
     const tied = assemblePack(source([permanentCard(4, "justice"), card(1, "protection")]));
     expect(playerCardsTestDeck(tied)!.aspects).toEqual(["protection"]);

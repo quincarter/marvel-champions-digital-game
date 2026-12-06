@@ -239,27 +239,26 @@ export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
       const card = byId.get(cardId);
       return card !== undefined && "aspect" in card && (card.aspect === "basic" || card.aspect === deck.aspects[0]);
     };
-    const kept = deck.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => String(cardId)));
-    const slots = kept.filter(swappable).length;
-    // Permanent cards don't count toward deck size (RRG 1.8 "Permanent", p. 32), so they go in on top of the precon's counted
-    // cards rather than into a swap slot: otherwise the deck falls short of 40 (#1254).
+    const counts = new Map<string, number>();
+    for (const { cardId, quantity } of deck.cards) counts.set(String(cardId), quantity);
+    // The precon cards a pack card may take the slot of, in list order: its own aspect's and basic ones.
+    const slots = deck.cards.flatMap(({ cardId, quantity }) =>
+      swappable(String(cardId)) ? Array.from({ length: quantity }, () => String(cardId)) : [],
+    );
+    // Permanent cards don't count toward deck size (RRG 1.8 "Permanent", p. 32), so they go in on top of the precon's
+    // counted cards rather than into a swap slot: otherwise the deck falls short of 40 (#1254).
     const permanent = cards.filter(isPermanentCard);
     const counted = cards.filter((card) => !isPermanentCard(card));
-    // Round-robin by copy: every pack card once, then a second copy of those that allow it, and so on.
-    const picks: string[] = [];
-    for (let copy = 1; picks.length < slots; copy++) {
-      const round = counted.filter((card) => limitOf(card) >= copy).map((card) => String(card.id));
-      if (round.length === 0) break;
-      picks.push(...round.slice(0, slots - picks.length));
-    }
-    const rest = kept.filter((cardId) => !swappable(cardId));
-    const swappedOut = kept.filter(swappable).slice(0, Math.max(0, slots - picks.length));
-    const counts = new Map<string, number>();
-    for (const cardId of [...rest, ...swappedOut, ...picks]) counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
-    // Permanent cards go in one copy at a time, round-robin like the picks, and a copy stays only when the engine's own
-    // deck check finds no new problem with it: that holds every deckbuilding rule (copies and uniqueness by title, the
-    // identity's own name, one Starting card, ...) without restating them here.
+    // Every pack card goes in one copy at a time, round-robin by copy (each card once, then a second copy of those that
+    // allow it, ...), and a copy stays only when the engine's own deck check finds no new problem with it: that holds
+    // every deckbuilding rule (copies and uniqueness by title, the identity's own name, one Starting card, ...) without
+    // restating them here. A counted card takes the next precon slot; a Permanent one goes on top.
     const pool: readonly AnyCard[] = [...PLAYABLE_CARDS, ...own];
+    const bump = (id: string, by: number): void => {
+      const next = (counts.get(id) ?? 0) + by;
+      if (next > 0) counts.set(id, next);
+      else counts.delete(id);
+    };
     const linesOf = (): StarterDeck["cards"] =>
       [...counts].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity }));
     // The deck's problems, and whether any names `cardId`: a problem reported once per title can grow to take in a new
@@ -273,18 +272,34 @@ export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
       const names = verdict.problems.some((problem) => problem.cardIds.some((id) => String(id) === cardId));
       return { count: verdict.problems.length, names };
     };
-    let problems = permanent.length > 0 ? problemsOf().count : 0;
+    let problems = problemsOf().count;
+    /** Tries one more copy of `card`, in place of `slot` when given; keeps it only when it adds no problem. */
+    const tryCopy = (card: AnyCard, slot?: string): boolean => {
+      const id = String(card.id);
+      bump(id, 1);
+      if (slot !== undefined) bump(slot, -1);
+      const after = problemsOf(id);
+      if (after.count <= problems && !after.names) {
+        problems = after.count;
+        return true;
+      }
+      bump(id, -1);
+      if (slot !== undefined) bump(slot, 1);
+      return false;
+    };
+    let next = 0;
+    for (let copy = 1; next < slots.length; copy++) {
+      const round = counted.filter((card) => limitOf(card) >= copy);
+      if (round.length === 0) break;
+      for (const card of round) {
+        if (next >= slots.length) break;
+        if (tryCopy(card, slots[next])) next++;
+      }
+    }
     for (let copy = 1; ; copy++) {
       const round = permanent.filter((card) => limitOf(card) >= copy);
       if (round.length === 0) break;
-      for (const card of round) {
-        const id = String(card.id);
-        counts.set(id, (counts.get(id) ?? 0) + 1);
-        const after = problemsOf(id);
-        if (after.count <= problems && !after.names) problems = after.count;
-        else if ((counts.get(id) ?? 0) <= 1) counts.delete(id);
-        else counts.set(id, counts.get(id)! - 1);
-      }
+      for (const card of round) tryCopy(card);
     }
     return {
       ...deck,
