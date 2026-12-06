@@ -216,7 +216,9 @@ export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
   }
   if (!best) return null;
   const { deck, cards } = best;
-  const limitOf = (card: AnyCard): number => ("deckLimit" in card ? Math.max(1, card.deckLimit) : 1);
+  // A unique card is one copy by title whatever its printed deck limit (validateDeck refuses a second).
+  const limitOf = (card: AnyCard): number =>
+    "unique" in card && card.unique ? 1 : "deckLimit" in card ? Math.max(1, card.deckLimit) : 1;
   const swappable = (cardId: string): boolean => {
     const card = byId.get(cardId);
     return card !== undefined && "aspect" in card && (card.aspect === "basic" || card.aspect === deck.aspects[0]);
@@ -236,8 +238,21 @@ export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
   }
   const rest = kept.filter((cardId) => !swappable(cardId));
   const swappedOut = kept.filter(swappable).slice(0, Math.max(0, slots - picks.length));
+  // Each Permanent card goes in up to its limit by title, less the copies of that title the deck already holds (a
+  // precon card or another pack card of the same name).
+  const ownById = new Map<string, AnyCard>(own.map((card) => [String(card.id), card]));
+  const titleOf = (cardId: string): string | undefined => (ownById.get(cardId) ?? byId.get(cardId))?.name;
+  const byTitle = new Map<string, number>();
+  for (const cardId of [...rest, ...swappedOut, ...picks]) {
+    const title = titleOf(cardId);
+    if (title !== undefined) byTitle.set(title, (byTitle.get(title) ?? 0) + 1);
+  }
+  const extras = permanent.flatMap((card) => {
+    const copies = Math.max(0, limitOf(card) - (byTitle.get(card.name) ?? 0));
+    byTitle.set(card.name, (byTitle.get(card.name) ?? 0) + copies);
+    return Array.from({ length: copies }, () => String(card.id));
+  });
   const counts = new Map<string, number>();
-  const extras = permanent.flatMap((card) => Array.from({ length: limitOf(card) }, () => String(card.id)));
   for (const cardId of [...rest, ...swappedOut, ...picks, ...extras]) counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
   return {
     ...deck,

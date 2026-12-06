@@ -146,6 +146,47 @@ describe("player-cards packs", () => {
       expect(deck.cards.find((own) => String(own.cardId) === String(line.cardId))?.quantity).toBe(line.quantity);
   });
 
+  const plays = (pack: PackInput): void => {
+    const schedule = smokeSchedule(pack, { games: 1 });
+    const game = playSmokeGame(
+      pack,
+      gameDepsWithPack(PLAYABLE_DEPS, pack),
+      schedule.plans[0]!,
+      1,
+      schedule.maxCommands,
+    );
+    expect(game.error).toBeUndefined();
+    expect(game.ok).toBe(true);
+  };
+
+  it("adds one copy of a unique Permanent card whatever its printed deck limit", () => {
+    const pack = assemblePack(
+      source([
+        card(1, "justice"),
+        card(4, "basic", { name: "Loose Ally 4", deckLimit: 3, unique: true, keywords: [{ name: "permanent" }] }),
+      ]),
+    );
+    const deck = playerCardsTestDeck(pack)!;
+    expect(deck.cards.find((line) => String(line.cardId) === "x.loose.04")?.quantity).toBe(1);
+    plays(pack);
+  });
+
+  it("adds no copy of a unique Permanent card whose title the precon already holds", () => {
+    const precon = CORE_STARTER_DECKS.find((d) => d.aspects[0] === "justice")!;
+    const signature = precon.cards
+      .map((line) => PLAYABLE_CARDS.find((c) => String(c.id) === String(line.cardId)) as PlayerCard | undefined)
+      .find((found) => found?.aspect.startsWith("hero:") && found.unique)!;
+    const pack = assemblePack(
+      source([
+        card(1, "justice"),
+        card(4, "basic", { name: signature.name, deckLimit: 1, unique: true, keywords: [{ name: "permanent" }] }),
+      ]),
+    );
+    const deck = playerCardsTestDeck(pack)!;
+    expect(deck.cards.some((line) => String(line.cardId) === "x.loose.04")).toBe(false);
+    plays(pack);
+  });
+
   it("picks the aspect whose precon takes the most counted cards before counting Permanent ones", () => {
     const mixed = assemblePack(
       source([permanentCard(4, "protection"), permanentCard(5, "protection"), card(1, "justice")]),
