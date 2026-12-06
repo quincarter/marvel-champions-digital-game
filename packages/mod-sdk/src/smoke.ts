@@ -38,6 +38,7 @@ import {
   replay,
   resolveBetweenGames,
   startGameFromLog,
+  validateDeck,
   type CampaignChoiceAnswer,
   type CampaignLog,
   type CampaignRunnerResult,
@@ -238,27 +239,39 @@ export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
   }
   const rest = kept.filter((cardId) => !swappable(cardId));
   const swappedOut = kept.filter(swappable).slice(0, Math.max(0, slots - picks.length));
-  // Each Permanent card goes in up to its limit by title, less the copies of that title the deck already holds (a
-  // precon card or another pack card of the same name).
-  const ownById = new Map<string, AnyCard>(own.map((card) => [String(card.id), card]));
-  const titleOf = (cardId: string): string | undefined => (ownById.get(cardId) ?? byId.get(cardId))?.name;
-  const byTitle = new Map<string, number>();
-  for (const cardId of [...rest, ...swappedOut, ...picks]) {
-    const title = titleOf(cardId);
-    if (title !== undefined) byTitle.set(title, (byTitle.get(title) ?? 0) + 1);
-  }
-  const extras = permanent.flatMap((card) => {
-    const copies = Math.max(0, limitOf(card) - (byTitle.get(card.name) ?? 0));
-    byTitle.set(card.name, (byTitle.get(card.name) ?? 0) + copies);
-    return Array.from({ length: copies }, () => String(card.id));
-  });
   const counts = new Map<string, number>();
-  for (const cardId of [...rest, ...swappedOut, ...picks, ...extras]) counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
+  for (const cardId of [...rest, ...swappedOut, ...picks]) counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
+  // Permanent cards go in one copy at a time, round-robin like the picks, and a copy stays only when the engine's own
+  // deck check finds no new problem with it: that holds every deckbuilding rule (copies and uniqueness by title, the
+  // identity's own name, one Starting card, ...) without restating them here.
+  const pool: readonly AnyCard[] = [...PLAYABLE_CARDS, ...own];
+  const linesOf = (): StarterDeck["cards"] =>
+    [...counts].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity }));
+  const problemsOf = (): number => {
+    const verdict = validateDeck(
+      { identityCardId: deck.identityCardId, aspects: deck.aspects, cards: linesOf() },
+      pool,
+    );
+    return verdict.ok ? 0 : verdict.problems.length;
+  };
+  let problems = permanent.length > 0 ? problemsOf() : 0;
+  for (let copy = 1; ; copy++) {
+    const round = permanent.filter((card) => limitOf(card) >= copy);
+    if (round.length === 0) break;
+    for (const card of round) {
+      const id = String(card.id);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+      const after = problemsOf();
+      if (after <= problems) problems = after;
+      else if ((counts.get(id) ?? 0) <= 1) counts.delete(id);
+      else counts.set(id, counts.get(id)! - 1);
+    }
+  }
   return {
     ...deck,
     id: starterDeckId(`${pack.manifest.id}-test-${String(deck.id)}`),
     name: `${pack.manifest.name} test deck`,
-    cards: [...counts].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity })),
+    cards: linesOf(),
     provenance: { verified: false, sources: [], note: `${deck.name} with the pack's cards in it` },
   };
 }

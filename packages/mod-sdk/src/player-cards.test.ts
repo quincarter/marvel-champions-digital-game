@@ -3,7 +3,8 @@
  * accepts, what the build's preview leads with, and the test deck `mc-pack test` plays when the pack has none.
  */
 import { describe, expect, it } from "vitest";
-import { CORE_STARTER_DECKS, PLAYABLE_CARDS, type PlayerCard } from "@mc/content";
+import { CORE_STARTER_DECKS, PLAYABLE_CARDS, type AnyCard, type PlayerCard } from "@mc/content";
+import { validateDeck } from "@mc/engine";
 import { assemblePack, type PackSource } from "./build.js";
 import { buildPreview } from "./preview.js";
 import { playSmokeGame, playerCardsTestDeck, smokeSchedule } from "./smoke.js";
@@ -159,6 +160,16 @@ describe("player-cards packs", () => {
     expect(game.ok).toBe(true);
   };
 
+  /** What the engine's deck check finds wrong with the pack's test deck. */
+  const problemsOf = (pack: PackInput): string[] => {
+    const deck = playerCardsTestDeck(pack)!;
+    const verdict = validateDeck({ identityCardId: deck.identityCardId, aspects: deck.aspects, cards: deck.cards }, [
+      ...PLAYABLE_CARDS,
+      ...(pack.cards as unknown as AnyCard[]),
+    ]);
+    return verdict.ok ? [] : verdict.problems.map((p) => p.message);
+  };
+
   it("adds one copy of a unique Permanent card whatever its printed deck limit", () => {
     const pack = assemblePack(
       source([
@@ -171,7 +182,7 @@ describe("player-cards packs", () => {
     plays(pack);
   });
 
-  it("adds no copy of a unique Permanent card whose title the precon already holds", () => {
+  it("builds a deck the engine accepts when a unique Permanent card shares a precon card's title", () => {
     const precon = CORE_STARTER_DECKS.find((d) => d.aspects[0] === "justice")!;
     const signature = precon.cards
       .map((line) => PLAYABLE_CARDS.find((c) => String(c.id) === String(line.cardId)) as PlayerCard | undefined)
@@ -182,8 +193,33 @@ describe("player-cards packs", () => {
         card(4, "basic", { name: signature.name, deckLimit: 1, unique: true, keywords: [{ name: "permanent" }] }),
       ]),
     );
+    expect(problemsOf(pack)).toEqual([]);
+    plays(pack);
+  });
+
+  it("adds only one Permanent Starting card, since a deck may hold one Starting card", () => {
+    const starting = (n: number): Record<string, unknown> =>
+      card(n, "basic", {
+        name: `Loose Ally ${n}`,
+        deckLimit: 1,
+        unique: true,
+        keywords: [{ name: "permanent" }, { name: "starting" }],
+      });
+    const pack = assemblePack(source([card(1, "justice"), starting(4), starting(5)]));
     const deck = playerCardsTestDeck(pack)!;
-    expect(deck.cards.some((line) => String(line.cardId) === "x.loose.04")).toBe(false);
+    const held = deck.cards.filter((line) => ["x.loose.04", "x.loose.05"].includes(String(line.cardId)));
+    expect(held.map((line) => [String(line.cardId), line.quantity])).toEqual([["x.loose.04", 1]]);
+    plays(pack);
+  });
+
+  it("builds a deck the engine accepts when a Permanent card shares its title with a counted card", () => {
+    const pack = assemblePack(
+      source([
+        card(1, "justice", { name: "Shared Title", deckLimit: 1 }),
+        card(4, "basic", { name: "Shared Title", deckLimit: 3, keywords: [{ name: "permanent" }] }),
+      ]),
+    );
+    expect(problemsOf(pack)).toEqual([]);
     plays(pack);
   });
 
