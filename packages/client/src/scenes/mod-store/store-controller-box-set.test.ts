@@ -344,4 +344,20 @@ describe("ModStoreController: box set installs", () => {
     const install = actionsOf({ tile, busy: ctl.busy(), confirmingRemove: false }).find((one) => one.id === "install");
     expect(install?.label).toBe("Install again");
   });
+
+  it("starts no install while a removal is running", async () => {
+    let release = () => {};
+    const ctl = controller();
+    const store = ctl.store as unknown as { remove: (id: string) => Promise<void> };
+    store.remove = () => new Promise<void>((done) => (release = done));
+    mocks.installed = [{ id: "hero-a", version: "1.0.0" }];
+    const tile = ctl.tilesOf("all").find((one) => one.id === "hero-a")!;
+    ctl.act(tile, { id: "confirm-remove", label: "Remove for good", kind: "primary", enabled: true });
+    const hero = ctl.tilesOf("all").find((one) => one.id === "hero-b")!;
+    ctl.act(hero, { id: "install", label: "Install", kind: "primary", enabled: true });
+    await Promise.resolve();
+    expect(mocks.order).toEqual([]);
+    release();
+    await vi.waitFor(() => expect(ctl.busy()).toBe(false));
+  });
 });

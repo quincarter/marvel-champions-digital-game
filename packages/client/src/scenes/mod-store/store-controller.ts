@@ -387,7 +387,7 @@ export class ModStoreController {
    */
   async #installWithPlan(tile: Pick<ModStoreTile, "id">): Promise<boolean> {
     const index = this.index;
-    if (!index || this.#planRunning || (this.install && this.install.error === null)) return false;
+    if (!index || this.#planRunning || this.removing || (this.install && this.install.error === null)) return false;
     // The run holds the store from planning to its verdict: no other install or removal starts in between.
     this.#planRunning = true;
     try {

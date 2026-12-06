@@ -101,7 +101,8 @@ export function installPlanOf(
   if (!root) return { items: [], unavailable: [], members: [] };
   const needsOf = (id: string): readonly string[] => {
     if (id === rootId) return requiredPacksOf(root);
-    const kept = installed.get(id);
+    // A pack that stays as it is needs what its installed copy needs; one fetched again needs what the catalog's does.
+    const kept = broken.has(id) ? undefined : installed.get(id);
     if (kept) return kept;
     const entry = byId.get(id);
     return entry ? requiredPacksOf(entry) : [];

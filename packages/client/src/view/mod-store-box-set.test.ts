@@ -185,6 +185,15 @@ describe("installPlanOf", () => {
     expect(plan.items.map((item) => item.id)).toEqual(["hero-a", "box"]);
   });
 
+  it("plans a broken pack fetched again from the catalog's needs, not its installed copy's", () => {
+    const newer = indexOf(entry("hero", { requires: ["cards"] }), entry("cards"));
+    const plan = installPlanOf(newer, "hero", new Map([["cards", []]]), undefined, new Set(["hero"]));
+    expect(plan.items.map((item) => item.id)).toEqual(["hero"]);
+    const dep = indexOf(entry("box", { includes: ["a"] }), entry("a", { requires: ["new-need"] }), entry("new-need"));
+    const repaired = installPlanOf(dep, "box", new Map([["a", []]]), undefined, new Set(["a"]));
+    expect(repaired.items.map((item) => item.id)).toEqual(["new-need", "a", "box"]);
+  });
+
   it("makes a pack wait on a fetched pack behind an installed one in between", () => {
     const chain = indexOf(
       entry("box", { includes: ["a"] }),
