@@ -363,7 +363,7 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   );
   checkHouseRule(input, officialById, add);
   checkStagePictures(input, cards, add);
-  checkSchemePictureShapes(input, cards, add);
+  checkSchemePictureShapes(input, cards, officialPictures, options.requiredPackContent?.cards ?? [], add);
 
   // Decks: unique ids under the pack's id, every card in the pack or the base pool, and the content schema's checks.
   const deckIds = new Set<string>();
@@ -1020,18 +1020,30 @@ const LANDSCAPE_CARD_TYPES: ReadonlySet<string> = new Set(["main_scheme", "side_
  * A scheme's pictures (its own, every stage and side of a main scheme, and its alternate art) are landscape. The game
  * draws a card in its picture's own shape, so a scan stored on its side shows the scheme as a portrait card with its
  * text running down the page (issue #1278: four packs shipped English scheme scans at 644x900). A file that is not a
- * WebP is left to the other checks.
+ * WebP is left to the other checks. Alternate art may picture a base-game scheme (`officialPictures`: every printed
+ * picture code, each stage and side included) or a required pack's scheme, so those are checked too.
  */
-function checkSchemePictureShapes(input: PackInput, cards: readonly Obj[], add: Add): void {
+function checkSchemePictureShapes(
+  input: PackInput,
+  cards: readonly Obj[],
+  officialPictures: ReadonlyMap<string, AnyCard>,
+  requiredCards: readonly AnyCard[],
+  add: Add,
+): void {
   if (!(input.files instanceof Map)) return;
   const schemeOf = new Map<string, string>();
-  for (const card of cards) {
-    if (typeof card.type !== "string" || !LANDSCAPE_CARD_TYPES.has(card.type)) continue;
+  for (const card of [...(requiredCards as readonly unknown[] as readonly Obj[]), ...cards]) {
+    if (!isObj(card) || typeof card.type !== "string" || !LANDSCAPE_CARD_TYPES.has(card.type)) continue;
     const id = String(card.id);
     schemeOf.set(id, id);
     for (const code of packStagedPictureCodes(card as unknown as { id: string; type: string })) schemeOf.set(code, id);
   }
-  if (schemeOf.size === 0) return;
+  const schemeFor = (code: string): string | undefined => {
+    const own = schemeOf.get(code);
+    if (own) return own;
+    const official = officialPictures.get(code);
+    return official && LANDSCAPE_CARD_TYPES.has(official.type) ? (official.id as string) : undefined;
+  };
   const pictures: { readonly path: string; readonly code: string }[] = [];
   if (Array.isArray(input.manifest.files))
     for (const f of input.manifest.files as unknown[]) {
@@ -1046,7 +1058,7 @@ function checkSchemePictureShapes(input: PackInput, cards: readonly Obj[], add: 
       for (const [code, path] of Object.entries(byCode)) if (typeof path === "string") pictures.push({ path, code });
     }
   for (const { path, code } of pictures) {
-    const id = schemeOf.get(code);
+    const id = schemeFor(code);
     const bytes = id ? input.files.get(path) : undefined;
     const size = bytes instanceof Uint8Array ? webpSize(bytes) : undefined;
     if (!id || !size || size.width > size.height) continue;

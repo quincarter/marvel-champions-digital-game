@@ -458,6 +458,20 @@ describe("validatePack: languages, per-language pictures and alternate art", () 
     }
     // Any other card is drawn in its own shape, portrait or not.
     expect(messages(await scheme("minion", 644, 900))).not.toMatch(/landscape card/);
+
+    // Alternate art of a base-game scheme (an art-only pack) and of a required pack's scheme is checked too.
+    const altArtOf = (code: string, width: number, height: number) =>
+      broken((p) => {
+        p.manifest.languages = { base: "en", available: ["en"] };
+        webpFile(p, `alt-art/en/${code}.webp`, width, height);
+        p.manifest.altArt = { en: { [code]: `alt-art/en/${code}.webp` } };
+      });
+    expect(messages(await altArtOf("01097a", 644, 900))).toMatch(/cards\/01097a: picture "alt-art\/en\/01097a.webp"/);
+    expect(messages(await altArtOf("01097a", 900, 644))).not.toMatch(/landscape card/);
+    const required = { cards: [{ id: "x.other.04a", type: "main_scheme", stages: [{}] }], encounterSets: [] } as any;
+    expect(messages(await altArtOf("x.other.04b", 644, 900), { requiredPackContent: required })).toMatch(
+      /cards\/x.other.04a: picture "alt-art\/en\/x.other.04b.webp" is 644x900/,
+    );
   });
 
   it("rejects a picture of a card the pack does not have", async () => {
