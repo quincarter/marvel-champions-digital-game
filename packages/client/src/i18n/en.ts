@@ -3191,6 +3191,12 @@ export const en = {
   "saga.cta.reread": "Reread the run",
   "saga.cta.startVolume": "Start vol. {number} ▸",
   "saga.cta.startCampaign": "Start campaign ▸",
+  "saga.lock.partialBox": "Only {installed} of the box set's {total} packs are installed",
+  "saga.status.partialBox": "Incomplete",
+  "saga.right.partialBox": "{installed} of {total} packs",
+  "saga.sub.partialBox":
+    "You have part of this box set. Its campaign comes with the box: install it from the Mod Store to bring the {missing} missing packs.",
+  "saga.cta.getBoxSet": "Get the box set",
   "saga.cta.locked": "Locked",
   "saga.cta.unlock": "Unlock · {points} pts",
   "saga.alt.dossier": "Dossier",

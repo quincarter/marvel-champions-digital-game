@@ -103,7 +103,8 @@ export interface SagaModelOptions {
 /** A pack campaign on the shelf: its volume (`SagaVolume.custom` set) and the definition a new run plays by. */
 export interface CustomSagaVolume {
   readonly volume: SagaVolume;
-  readonly definition: CampaignDefinition;
+  /** Absent for a box set the player has only part of (`SagaVolume.custom.partial`): there is nothing to play yet. */
+  readonly definition?: CampaignDefinition;
   /** The version of the pack installed now; absent when the pack is gone (only a stored run still knows it). */
   readonly installedVersion?: string;
 }
@@ -122,7 +123,11 @@ export function campaignSagaRows(
 ): readonly SagaVolumeRow[] {
   const baseDefinitionOf = options.definitionOf ?? campaignDefinitionOf;
   const customVolumes = options.customVolumes ?? [];
-  const customDefinitions = new Map(customVolumes.map((custom) => [custom.volume.campaignId, custom.definition]));
+  const customDefinitions = new Map(
+    customVolumes.flatMap((custom) =>
+      custom.definition ? [[custom.volume.campaignId, custom.definition] as const] : [],
+    ),
+  );
   const definitionOf = (campaignId: string): CampaignDefinition | undefined =>
     baseDefinitionOf(campaignId) ?? customDefinitions.get(campaignId);
   const identityNameOf = options.identityNameOf ?? defaultIdentityNameOf;
@@ -174,7 +179,8 @@ export function campaignSagaRows(
       status = "fresh";
     } else {
       status = "sealed";
-      if (unlocked && !hasDefinition) lockReason = t("saga.lock.notBuilt");
+      if (volume.custom?.partial) lockReason = t("saga.lock.partialBox", volume.custom.partial);
+      else if (unlocked && !hasDefinition) lockReason = t("saga.lock.notBuilt");
       else if (waveLock !== null) lockReason = waveLock;
     }
 
