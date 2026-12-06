@@ -106,6 +106,8 @@ export interface ModStoreTile {
   /** The version a tap on the primary button would install, or the installed one for a pack the store no longer lists. */
   readonly version: string;
   readonly size: string;
+  /** The download in bytes (0 when unknown), for the bulk install's total. */
+  readonly sizeBytes?: number;
   readonly installed: boolean;
   readonly thumbnail: string | undefined;
   /** The catalog's latest version, which `thumbnail` is cut from (`tile.version` may be an older one). */
@@ -175,6 +177,7 @@ export function tileOf(entry: PackIndexEntry, context: ModStoreContext): ModStor
     stateLabel: STATE_LABELS[view.state],
     version: view.version,
     size: view.size,
+    sizeBytes: view.sizeBytes,
     installed: installed !== undefined,
     thumbnail: entry.thumbnail,
     latest: entry.latest,

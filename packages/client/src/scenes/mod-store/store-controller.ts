@@ -47,16 +47,14 @@ import {
 import {
   failedIdsOf,
   failureOf,
-  nextOf,
-  resultOf,
-  startRun,
-  stepRun,
   updateAllBarOf,
   updateAllQueueOf,
   type UpdateAllBar,
   type UpdateAllResult,
   type UpdateAllRun,
 } from "../../view/mod-store-update-all.js";
+import { bulkBarOf, installableOf, selectedQueueOf, type BulkItem } from "../../view/mod-store-bulk-install.js";
+import { ModStoreSelection, runQueue } from "./bulk-runs.js";
 import {
   blockedTextOf,
   installPlanOf,
@@ -128,6 +126,11 @@ export class ModStoreController {
   /** Update all (issue #957): the run going now, and how the last one ended. A run carries on across visits. */
   updateRun: UpdateAllRun | null = null;
   updateResult: UpdateAllResult | null = null;
+  /** Install all and Install selected (issue #1274): the run going now, and how the last one ended. */
+  installRun: UpdateAllRun | null = null;
+  installResult: UpdateAllResult | null = null;
+  /** Select mode (`selecting`, `pickedIds`): tiles that can be installed toggle in and out of the picks instead of opening their page. */
+  readonly #picks = new ModStoreSelection();
   /** Goes up whenever a new filter sends the grid back to its top. */
   scrollFrom = 0;
   // The app's one store (`packs/active-packs.ts`), shared with the pool wiring. Not handled: another tab upgrading the
@@ -169,6 +172,8 @@ export class ModStoreController {
     if (this.install?.error) this.install = null;
     // How the last Update all ended is news for the visit it ran in; a run still going carries on.
     if (!this.updateRun) this.updateResult = null;
+    if (!this.installRun) this.installResult = null;
+    this.#picks.clear();
     this.confirmingRemove = false;
     this.removing = false;
     this.error = null;
@@ -297,6 +302,14 @@ export class ModStoreController {
 
   /** Back from a pack's page returns to the list; from the list, the store is left. */
   back(): void {
+    // Select mode ends first: Back or Escape leaves the picking, not the store.
+    if (this.selecting && this.packId === null) {
+      const hadFocus = this.#hooks.hasFocus();
+      this.cancelSelecting();
+      // A pad or keyboard player is put on Select, which takes the place of the Cancel they would have pressed.
+      if (hadFocus) this.#hooks.focusKey("bulk-select");
+      return;
+    }
     if (this.packId !== null) {
       const opened = this.packId;
       const hadFocus = this.#hooks.hasFocus();
@@ -574,7 +587,8 @@ export class ModStoreController {
       (this.install !== null && this.install.error === null) ||
       this.#planRunning ||
       this.removing ||
-      this.updateRun !== null
+      this.updateRun !== null ||
+      this.installRun !== null
     );
   }
 
@@ -609,26 +623,125 @@ export class ModStoreController {
       return;
     }
     this.updateResult = null;
-    this.updateRun = startRun(queue);
+    this.updateResult = await runQueue({
+      queue,
+      get: () => this.updateRun,
+      set: (run) => (this.updateRun = run),
+      // Through the plan, so a new version that needs another pack brings it along. Why it failed is kept with the result:
+      // the next pack's install replaces `install`. A box set that updated but left part of its set out counts as failed.
+      work: (item) => this.#work(item),
+      changed: () => this.#hooks.drawSoon(),
+    });
     this.#hooks.drawSoon();
-    for (let item = nextOf(this.updateRun); item; item = nextOf(this.updateRun)) {
-      // Through the plan, so a new version that needs another pack brings it along.
-      const installed = await this.#installWithPlan(item);
-      // Why it failed, kept with the result: the next pack's install replaces `install`. A box set that updated but left
-      // part of its set out counts as failed, so the run's result names it.
-      const error = this.install?.id === item.id ? this.install.error : null;
-      const ok = installed && error === null;
-      this.updateRun = stepRun(this.updateRun, ok, error);
-      this.#hooks.drawSoon();
-    }
-    this.updateResult = resultOf(this.updateRun);
-    this.updateRun = null;
-    this.#hooks.drawSoon();
+  }
+
+  /** One pack of a run, through the plan; `error` is what its page would say. */
+  async #work(item: { readonly id: string }): Promise<{ ok: boolean; error: string | null }> {
+    const installed = await this.#installWithPlan(item);
+    const error = this.install?.id === item.id ? this.install.error : null;
+    return { ok: installed && error === null, error };
   }
 
   stopUpdateAll(): void {
     if (!this.updateRun || this.updateRun.stopping) return;
     this.updateRun = { ...this.updateRun, stopping: true };
+    this.#hooks.drawSoon();
+  }
+
+  /** Stop on the bar: ends whichever run is going (Update all, Install all or Install selected) after its current pack. */
+  stopRun(): void {
+    this.stopUpdateAll();
+    if (!this.installRun || this.installRun.stopping) return;
+    this.installRun = { ...this.installRun, stopping: true };
+    this.#hooks.drawSoon();
+  }
+
+  // ---- Install all and Install selected (issue #1274) ----------------------------------------------------------
+
+  /** The packs the grid shows now (this tab, the search, the tags) that can be installed, in the grid's order. */
+  shownInstallable(): readonly BulkItem[] {
+    return installableOf(filterTiles(this.tilesOf(this.tab), this.filter));
+  }
+
+  /** Every pack that can be installed, whatever the tab or search. */
+  #allInstallable(): readonly BulkItem[] {
+    return installableOf(this.tilesOf("all"));
+  }
+
+  /** Select mode is on. */
+  get selecting(): boolean {
+    return this.#picks.active;
+  }
+
+  /** The picks that can still be installed. */
+  pickedIds(): ReadonlySet<string> {
+    return this.#picks.picked(this.#allInstallable());
+  }
+
+  startSelecting(): void {
+    if (this.busy() || this.#picks.active) return;
+    this.#picks.start();
+    this.#hooks.draw();
+  }
+
+  cancelSelecting(): void {
+    if (!this.#picks.active) return;
+    this.#picks.clear();
+    this.#hooks.draw();
+  }
+
+  /** A tap or Enter on a tile in Select mode; a pack that cannot be installed is not pickable. */
+  toggleSelect(id: string): void {
+    this.#picks.toggle(id, this.#allInstallable());
+    this.#hooks.draw();
+  }
+
+  /** Select all picks every installable pack shown. */
+  selectAllShown(): void {
+    this.#picks.selectShown(this.shownInstallable(), this.#allInstallable());
+    this.#hooks.draw();
+  }
+
+  /** Select none drops the packs shown; picks hidden by the tab or search stay. */
+  selectNone(): void {
+    this.#picks.clearShown(this.shownInstallable(), this.#allInstallable());
+    this.#hooks.draw();
+  }
+
+  /** Every installable pack the grid shows, one after another. */
+  async installAll(): Promise<void> {
+    if (this.busy()) return;
+    await this.#installRun(this.shownInstallable(), () => void this.installAll());
+  }
+
+  /** The picked packs, one after another. */
+  async installSelected(): Promise<void> {
+    if (this.busy()) return;
+    const picked = this.pickedIds();
+    await this.#installRun(selectedQueueOf(picked, this.#allInstallable()), () => void this.installSelected());
+  }
+
+  /**
+   * The run of both: like Update all's (a failed pack is marked and the run goes on, Stop ends it after the pack going),
+   * through the plan so a pack's needed packs and a box set's contents come along. A pack that got installed earlier in the
+   * run (a box set brought it) is skipped, neither counted nor failed.
+   */
+  async #installRun(queue: readonly BulkItem[], again: () => void): Promise<void> {
+    if (queue.length === 0) return;
+    if (showNoticeBeforeInstall(modNoticeSeen())) {
+      this.#hooks.showNotice(again);
+      return;
+    }
+    this.#picks.clear();
+    this.installResult = null;
+    this.installResult = await runQueue({
+      queue,
+      get: () => this.installRun,
+      set: (run) => (this.installRun = run),
+      skip: (item) => this.tilesOf("all").find((tile) => tile.id === item.id)?.state !== "install",
+      work: (item) => this.#work(item),
+      changed: () => this.#hooks.drawSoon(),
+    });
     this.#hooks.drawSoon();
   }
 
@@ -638,7 +751,9 @@ export class ModStoreController {
    */
   installStateFor(id: string): InstallState | null {
     if (this.install?.id === id) return this.install;
-    const error = failureOf(this.updateResult, this.#stillFailing(), id);
+    const error =
+      failureOf(this.updateResult, this.#stillFailing(), id) ??
+      failureOf(this.installResult, this.#stillFailing(this.#allInstallable()), id);
     return error ? { id, progress: null, error } : null;
   }
 
@@ -649,24 +764,33 @@ export class ModStoreController {
   pageBusy(id: string): boolean {
     const running = this.installStateFor(id);
     return (
-      (running !== null && running.error === null) || this.#planRunning || this.removing || this.updateRun !== null
+      (running !== null && running.error === null) ||
+      this.#planRunning ||
+      this.removing ||
+      this.updateRun !== null ||
+      this.installRun !== null
     );
   }
 
   /** The packs the last Update all could not update that still can be: their tiles say so. */
   failedIds(): ReadonlySet<string> {
-    if (!this.updateResult) return new Set();
-    return failedIdsOf(this.updateResult, this.#stillFailing());
+    return new Set([
+      ...failedIdsOf(this.updateResult, this.#stillFailing()),
+      ...failedIdsOf(this.installResult, this.#stillFailing(this.#allInstallable())),
+    ]);
   }
 
   /**
    * What an Update all failure can still be about: a pack that still has an update, or a box whose own update landed
    * but which still misses or cannot load part of its set (a partial run), until that is repaired.
    */
-  #stillFailing(): readonly { readonly id: string }[] {
-    const tiles = this.tilesOf("all");
-    const repair = tiles.filter((tile) => tile.installed && ((tile.extraInstalls ?? 0) > 0 || tile.broken === true));
-    return [...updateAllQueueOf(tiles), ...repair.map((tile) => ({ id: tile.id }))];
+  #stillFailing(
+    pending: readonly { readonly id: string }[] = updateAllQueueOf(this.tilesOf("all")),
+  ): readonly { readonly id: string }[] {
+    const repair = this.tilesOf("all").filter(
+      (tile) => tile.installed && ((tile.extraInstalls ?? 0) > 0 || tile.broken === true),
+    );
+    return [...pending, ...repair.map((tile) => ({ id: tile.id }))];
   }
 
   updateAllBar(): UpdateAllBar | null {
@@ -680,6 +804,61 @@ export class ModStoreController {
       busy: this.busy(),
       shown: new Set(filterTiles(this.tilesOf(this.tab), this.filter).map((tile) => tile.id)),
     });
+  }
+
+  /** The bar over the grid: Update all's, with Install all and Select joined in (`view/mod-store-bulk-install.ts`). */
+  storeBar(): UpdateAllBar | null {
+    const run = this.installRun;
+    const current = run ? run.queue[run.done]?.id : undefined;
+    return bulkBarOf({
+      update: this.updateAllBar(),
+      shown: this.shownInstallable(),
+      installable: this.#allInstallable(),
+      shownIds: new Set(filterTiles(this.tilesOf(this.tab), this.filter).map((tile) => tile.id)),
+      selecting: this.selecting,
+      selection: this.pickedIds(),
+      bytesOf: (items) => this.#downloadBytes(items),
+      run,
+      progress: current !== undefined && this.install?.id === current ? this.install.progress : null,
+      result: this.installResult,
+      busy: this.busy(),
+    });
+  }
+
+  /**
+   * What installing these packs downloads: each one's plan (the packs it needs, a box set's contents), a pack in two plans
+   * once, and a pack already installed at the planned version not at all.
+   */
+  #downloadBytes(items: readonly BulkItem[]): number {
+    const index = this.index;
+    if (!index) return items.reduce((sum, item) => sum + item.bytes, 0);
+    const context = this.context();
+    const seen = new Map<string, number>();
+    for (const item of items) {
+      const plan = installPlanOf(
+        index,
+        item.id,
+        installedRequiresOf(this.installed),
+        canInstallIn(context),
+        context.broken,
+        installedIncludesOf(this.installed),
+      );
+      for (const step of plan.items) {
+        if (seen.has(step.id) || this.installed.get(step.id)?.version === step.version) continue;
+        seen.set(step.id, step.entry.versions[step.version]?.zipBytes ?? 0);
+      }
+      if (!plan.items.some((step) => step.id === item.id)) seen.set(item.id, item.bytes);
+    }
+    return [...seen.values()].reduce((sum, bytes) => sum + bytes, 0);
+  }
+
+  /** "Show failed installs" on the install side: failed packs the tab or search hid are on All, with nothing narrowing it. */
+  showFailedInstalls(): void {
+    this.filter = { ...EMPTY_FILTER, sort: this.filter.sort };
+    this.findersOpen = false;
+    this.tab = "all";
+    this.scrollFrom += 1;
+    this.#hooks.draw();
   }
 
   /**

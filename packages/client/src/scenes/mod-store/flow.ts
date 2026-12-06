@@ -12,6 +12,7 @@ import { defaultFaceFor } from "../../art/art-source.js";
 import { currentCardsById } from "../../content/pool.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ModStoreEventDetail } from "../../components/mod-store/shared/mod-store-events.types.js";
+import type { BulkActionId } from "../../view/mod-store-update-all.js";
 import { modNoticeSeen, rememberModNoticeSeen } from "../../platform/mod-notice-seen.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import type { ModStoreStore } from "../../shared/stores/mod-store.store.js";
@@ -169,10 +170,14 @@ export class ModStoreFlow {
       case "clear":
         return ctl.clearFilter();
       case "update-all":
-        if (detail.action === "stop") ctl.stopUpdateAll();
+        if (detail.action === "stop") ctl.stopRun();
         else if (detail.action === "show-failed") ctl.showFailed();
         else void ctl.updateAll();
         return;
+      case "bulk":
+        return this.#bulk(detail.action);
+      case "toggle-select":
+        return ctl.toggleSelect(detail.id);
       case "retry":
         return ctl.retry();
       case "open-pack":
@@ -197,6 +202,26 @@ export class ModStoreFlow {
       case "notice":
         return this.answer(detail.answer);
     }
+  }
+
+  /** A button of the bar's install side. A pad or keyboard player is put on the button that takes the pressed one's place. */
+  #bulk(action: BulkActionId): void {
+    const ctl = this.#st.ctl;
+    const padded = this.#deps.focus.focused() !== null;
+    // A run replaces these buttons with Stop (`update-all`): a pad or keyboard player is put on it, as Update all does.
+    if (action === "install-all" || action === "install-selected") {
+      if (action === "install-all") void ctl.installAll();
+      else void ctl.installSelected();
+      if (padded) this.#focusAfterDraw("update-all");
+    } else if (action === "select") {
+      ctl.startSelecting();
+      if (padded) this.#focusAfterDraw("bulk-install-selected");
+    } else if (action === "select-cancel") {
+      ctl.cancelSelecting();
+      if (padded) this.#focusAfterDraw("bulk-select");
+    } else if (action === "select-all") ctl.selectAllShown();
+    else if (action === "select-none") ctl.selectNone();
+    else if (action === "show-failed-installs") ctl.showFailedInstalls();
   }
 
   /** The search box's text changed: the grid narrows to it. */

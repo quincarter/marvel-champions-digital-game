@@ -24,7 +24,7 @@ vi.mock("../../platform/mod-notice-seen.js", () => ({
 const report = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("../report-button.js", () => ({ openReportIssue: report.open }));
 
-function setup(data: Record<string, string> = {}) {
+function setup(data: Record<string, string> = {}, padded = false) {
   let hooks: ModStoreHooks | null = null;
   const detach = vi.fn();
   const ctl = {
@@ -39,6 +39,15 @@ function setup(data: Record<string, string> = {}) {
     stepTab: vi.fn(),
     setFilter: vi.fn(),
     toggleFinders: vi.fn(() => true),
+    stopRun: vi.fn(),
+    installAll: vi.fn(async () => undefined),
+    installSelected: vi.fn(async () => undefined),
+    startSelecting: vi.fn(),
+    cancelSelecting: vi.fn(),
+    toggleSelect: vi.fn(),
+    selectAllShown: vi.fn(),
+    selectNone: vi.fn(),
+    showFailedInstalls: vi.fn(),
   };
   const st = { ctl, notice: null as null | { onClose?: () => void }, detail: null as unknown, leaving: false };
   const store = { st, changed: vi.fn() };
@@ -55,7 +64,7 @@ function setup(data: Record<string, string> = {}) {
     store: store as never,
     data,
     pictures: {} as never,
-    focus: { focused: () => null, focusKey },
+    focus: { focused: () => (padded ? "tile:p1" : null), focusKey },
     view: { focusSearch, scrollList: vi.fn() },
     afterDraw,
     later: (_ms, run) => void timers.push(run),
@@ -181,6 +190,57 @@ describe("ModStoreFlow", () => {
     expect(answered.flow.noticePortraits()).toBeNull();
     answered.flow.openFirstNotice();
     expect(answered.st.notice).toBeNull();
+  });
+
+  it("the bar's install side and a tile in Select mode go to the controller; Stop stops either run", () => {
+    const s = setup();
+    s.flow.start();
+    s.flow.heard({ type: "bulk", action: "install-all" });
+    s.flow.heard({ type: "bulk", action: "select" });
+    s.flow.heard({ type: "toggle-select", id: "p1" });
+    s.flow.heard({ type: "bulk", action: "select-all" });
+    s.flow.heard({ type: "bulk", action: "select-none" });
+    s.flow.heard({ type: "bulk", action: "install-selected" });
+    s.flow.heard({ type: "bulk", action: "select-cancel" });
+    s.flow.heard({ type: "bulk", action: "show-failed-installs" });
+    s.flow.heard({ type: "update-all", action: "stop" });
+    expect(s.ctl.installAll).toHaveBeenCalledTimes(1);
+    expect(s.ctl.startSelecting).toHaveBeenCalledTimes(1);
+    expect(s.ctl.toggleSelect).toHaveBeenCalledWith("p1");
+    expect(s.ctl.selectAllShown).toHaveBeenCalledTimes(1);
+    expect(s.ctl.selectNone).toHaveBeenCalledTimes(1);
+    expect(s.ctl.installSelected).toHaveBeenCalledTimes(1);
+    expect(s.ctl.cancelSelecting).toHaveBeenCalledTimes(1);
+    expect(s.ctl.showFailedInstalls).toHaveBeenCalledTimes(1);
+    expect(s.ctl.stopRun).toHaveBeenCalledTimes(1);
+  });
+
+  it("a pad player is put on the button that takes the pressed one's place, and a mouse player is not moved", async () => {
+    const pad = setup({}, true);
+    pad.flow.start();
+    pad.flow.heard({ type: "bulk", action: "select" });
+    pad.drawn();
+    await flush();
+    expect(pad.focusKey).toHaveBeenLastCalledWith("bulk-install-selected");
+    pad.flow.heard({ type: "bulk", action: "select-cancel" });
+    pad.drawn();
+    await flush();
+    expect(pad.focusKey).toHaveBeenLastCalledWith("bulk-select");
+    pad.flow.heard({ type: "bulk", action: "install-all" });
+    pad.drawn();
+    await flush();
+    expect(pad.focusKey).toHaveBeenLastCalledWith("update-all");
+    pad.flow.heard({ type: "bulk", action: "install-selected" });
+    pad.drawn();
+    await flush();
+    expect(pad.focusKey).toHaveBeenCalledTimes(4);
+    const mouse = setup();
+    mouse.flow.start();
+    for (const action of ["select", "select-cancel", "install-all", "install-selected"] as const)
+      mouse.flow.heard({ type: "bulk", action });
+    mouse.drawn();
+    await flush();
+    expect(mouse.focusKey).not.toHaveBeenCalled();
   });
 
   it("the search box narrows the grid only when its text changed", () => {
