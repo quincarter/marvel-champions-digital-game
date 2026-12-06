@@ -1,0 +1,3 @@
+kind: Engine
+body: A status card given as the cost of a resource ability, a play cost reduction or a basic power now goes through its "would be given" window above what it pays for; one an interrupt replaces on a reduction leaves the play unpaid, and the card is discarded (#1235).
+time: 2026-12-05T18:59:17.4816466-05:00

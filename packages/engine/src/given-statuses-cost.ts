@@ -21,14 +21,15 @@
  */
 
 import type { AbilityCost, EngineDeps } from "./abilities.js";
-import type { Ctx } from "./ctx.js";
-import { giveStatus, staysThroughVulnerable } from "./effects.js";
+import { type Ctx, setFrame } from "./ctx.js";
+import { staysThroughVulnerable } from "./effects.js";
 import type { FrameId, InstanceId, PlayerId } from "./ids.js";
 import { hasKeyword, statusCapacity } from "./keywords.js";
 import { getInstance } from "./query.js";
+import type { Frame } from "./resolve/frames.js";
 import { giveStatusesAsCost } from "./resolve/status-being-given.js";
 import { cardsInPlay, categoriesOf, resolveRef, type EffectContext } from "./select.js";
-import type { StatusName, TargetRef } from "./spec.js";
+import type { EffectSpec, StatusName, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 
 type GivenStatus = { readonly status: StatusName; readonly to: TargetRef };
@@ -91,10 +92,23 @@ export function givenStatusesFault(
   return null;
 }
 
+/** The status cards the cost gives, each to every card in play its `to` names, in order. */
+function givenStatusCards(
+  ctx: Ctx,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost,
+): readonly { readonly instanceId: InstanceId; readonly status: StatusName }[] {
+  return givenStatusEntries(cost).flatMap(({ status, to }) =>
+    recipientsOf(ctx.state, ctx.deps, sourceId, playerId, to).map((instanceId) => ({ instanceId, status })),
+  );
+}
+
 /**
  * Gives the cost's status cards (`giveStatus`, then `giveStatuses`), in order, each to every card in play its `to`
  * names, each through its "would be given" window. `costFor`: the frame the cost pays for, marked unpaid if a card is
- * not given after all.
+ * not given after all. With none (an additional attack cost, a form-change cost: issue #1235), the windows still open
+ * above whatever the cost was paid for, and a card not given is logged as not given and marks nothing.
  */
 export function payGivenStatuses(
   ctx: Ctx,
@@ -103,18 +117,35 @@ export function payGivenStatuses(
   cost: AbilityCost,
   costFor: FrameId | null,
 ): void {
-  const by = { sourceInstanceId: sourceId, playerId };
-  // No frame paid for on top (a cost paid inside a payment, a play-cost reduction, a form change's or an attack's
-  // cost): a waiting card would sit above whatever frame comes next and land after the effects it pays for, with
-  // nothing to mark unpaid. Those keep the old immediate give, each recipient read as its card is given.
-  if (costFor === null) {
-    for (const { status, to } of givenStatusEntries(cost)) {
-      for (const id of recipientsOf(ctx.state, ctx.deps, sourceId, playerId, to)) giveStatus(ctx, id, status, by);
-    }
-    return;
-  }
-  const cards = givenStatusEntries(cost).flatMap(({ status, to }) =>
-    recipientsOf(ctx.state, ctx.deps, sourceId, playerId, to).map((instanceId) => ({ instanceId, status })),
-  );
-  if (cards.length > 0) giveStatusesAsCost(ctx, cards, by, costFor);
+  const cards = givenStatusCards(ctx, sourceId, playerId, cost);
+  if (cards.length > 0) giveStatusesAsCost(ctx, cards, { sourceInstanceId: sourceId, playerId }, costFor);
+}
+
+/**
+ * The cost's status cards as a held step (`EffectSpec giveCostStatuses`, issue #1235), for a cost paid before the frame
+ * it pays for is pushed: a resource ability's cost (`payPayment`, pushed by `announceResourcesSpent` above the card or
+ * ability paid for, whose frame it marks through the step frame's `costFor`) and a basic power's additional cost
+ * (pushed above the power). The recipients are read as the cost is paid. None when the cost gives no card.
+ */
+export function givenStatusesStep(
+  ctx: Ctx,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost,
+  paidFor: FrameId | null,
+): EffectSpec | null {
+  const cards = givenStatusCards(ctx, sourceId, playerId, cost);
+  if (cards.length === 0) return null;
+  return { kind: "giveCostStatuses", cards, sourceInstanceId: sourceId, playerId, paidFor };
+}
+
+/** The `giveCostStatuses` step: the cards are given through their windows, unpaid marking `paidFor` or `costFor`. */
+export function executeGiveCostStatuses(
+  ctx: Ctx,
+  frame: Frame<"effects">,
+  effect: Extract<EffectSpec, { kind: "giveCostStatuses" }>,
+): void {
+  setFrame(ctx, { ...frame, cursor: frame.cursor + 1 });
+  const by = { sourceInstanceId: effect.sourceInstanceId, playerId: effect.playerId };
+  giveStatusesAsCost(ctx, effect.cards, by, effect.paidFor ?? frame.costFor ?? null);
 }
