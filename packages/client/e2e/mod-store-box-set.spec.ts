@@ -145,3 +145,57 @@ test("a box set the player has only part of shows on The Saga as incomplete, and
     rmSync(box, { recursive: true, force: true });
   }
 });
+
+async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  const steps = 10;
+  const at = (i: number) => ({ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }] });
+  for (let i = 1; i <= steps; i++)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at(i), id: 1 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+// The "no tap on finger lift" rule (#227): the featured banner sits in the scrolling grid, so a swipe of the grid that
+// lifts over the banner must not open the box's page; a real tap still does.
+test("a swipe of the store grid that lifts over the featured banner opens nothing; a tap opens the box", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "phone", "the lift of a finger is a phone's");
+  test.setTimeout(300_000);
+  const errors = trackPageErrors(page);
+  const box = boxCopy();
+  const staged = await stageCatalog(baseURL!, ["sample-scenario", "sample-hero"], {
+    "sample-scenario": box,
+    "sample-hero": join(SAMPLES, "sample-hero"),
+  });
+  try {
+    await serveCatalog(page, staged);
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.addInitScript(() => localStorage.setItem("mc-mod-notice-seen", "1"));
+    await page.goto("/?unlock=all&screen=mod-store");
+    await waitForScene(page, "ModStore");
+    await settle(page);
+    const banner = page.locator("mc-pack-feature");
+    await expect(banner).toBeVisible({ timeout: 30_000 });
+    const rect = (await banner.boundingBox())!;
+    const x = rect.x + rect.width / 2;
+
+    // Down from below the banner onto it, then up across it and back: each lift lands on the banner.
+    await swipe(page, { x, y: rect.y + rect.height + 120 }, { x, y: rect.y + rect.height / 2 });
+    await swipe(page, { x, y: rect.y + rect.height * 0.8 }, { x, y: rect.y + rect.height * 0.2 });
+    await settle(page);
+    expect(await has(page, "INSTALL BOX SET (2 PACKS)")).toBe(false);
+    await expect(banner).toBeVisible();
+
+    await banner.tap();
+    await waitFor(async () => ((await has(page, "INSTALL BOX SET (2 PACKS)")) ? true : null), "the box set's page");
+    expect(errors).toEqual([]);
+  } finally {
+    staged.dispose();
+    rmSync(box, { recursive: true, force: true });
+  }
+});
