@@ -299,6 +299,18 @@ describe("box set words", () => {
     expect(includedPacksOf(box.packs[0]!)).toEqual(["hero-a", "hero-b"]);
   });
 
+  it("says why a box set's missing pack cannot be installed now", () => {
+    const shelf = indexOf(
+      entry("box", { includes: ["gone", "pulled", "new"] }),
+      entry("pulled", { withdrawn: true }),
+      entry("new"),
+    );
+    const text = contentsParagraphOf(shelf.packs[0]!, shelf, new Set(), (one) => one.id !== "new") ?? "";
+    expect(text).toContain("- gone (not in the store right now)");
+    expect(text).toContain("- Pack pulled (not in the store right now)");
+    expect(text).toContain("- Pack new (needs a newer version of the game)");
+  });
+
   it("lists a box set's packs, marking the installed ones", () => {
     expect(contentsParagraphOf(box.packs[0]!, box, new Set(["hero-a"]))).toBe(
       [

@@ -14,7 +14,14 @@ import { currentCardsById } from "../../content/pool.js";
 import { activePackStatuses } from "../../packs/active-packs.js";
 import { previewPictureUrl } from "../../packs/pack-preview.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
-import { actionsOf, coverOf, featuredFacesOf, packPageOf, type ModStoreTile } from "../../view/mod-store-model.js";
+import {
+  actionsOf,
+  canInstallIn,
+  coverOf,
+  featuredFacesOf,
+  packPageOf,
+  type ModStoreTile,
+} from "../../view/mod-store-model.js";
 import {
   galleryCardCount,
   galleryFocusKey,
@@ -60,7 +67,9 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
   const achievements =
     installedAchievements.length > 0 ? installedAchievements : (packCards?.achievements ?? preview?.achievements ?? []);
   const contents =
-    entry && ctl.index ? contentsParagraphOf(entry, ctl.index, new Set(ctl.installed.keys())) : undefined;
+    entry && ctl.index
+      ? contentsParagraphOf(entry, ctl.index, new Set(ctl.installed.keys()), canInstallIn(ctl.context()))
+      : undefined;
   const page = packPageOf(tile, entry, installed, achievements, preview?.description, contents);
   const running = ctl.installStateFor(tile.id);
   const busy = ctl.pageBusy(tile.id);

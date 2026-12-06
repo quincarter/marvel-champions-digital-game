@@ -329,9 +329,17 @@ export function contentsParagraphOf(
   entry: PackIndexEntry,
   index: PackIndex,
   installed: ReadonlySet<string>,
+  canInstall: (entry: PackIndexEntry) => boolean = () => true,
 ): string | undefined {
   const nameOf = (id: string): string => index.packs.find((one) => one.id === id)?.name ?? id;
-  const line = (id: string): string => `- ${nameOf(id)}${installed.has(id) ? " (installed)" : ""}`;
+  // A missing pack that no install can bring says why, so a box short of it is never shown as simply complete.
+  const stateOf = (id: string): string => {
+    if (installed.has(id)) return " (installed)";
+    const listed = index.packs.find((one) => one.id === id);
+    if (!listed || listed.withdrawn) return " (not in the store right now)";
+    return canInstall(listed) ? "" : " (needs a newer version of the game)";
+  };
+  const line = (id: string): string => `- ${nameOf(id)}${stateOf(id)}`;
   const needs = requiredPacksOf(entry);
   const includes = includedPacksOf(entry);
   if (includes.length > 0) {
