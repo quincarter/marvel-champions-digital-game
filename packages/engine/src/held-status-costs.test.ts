@@ -105,8 +105,16 @@ const TIRED_CARD_A = stubSupport({ id: "held-tired-a", cost: 0, abilities: [TIRE
 const TIRED_CARD_B = stubSupport({ id: "held-tired-b", cost: 0, abilities: [TIRED_B.ref] });
 /** A cost-2 ally. */
 const PAGE = stubAlly({ id: "held-page", cost: 2, atk: 1, thw: 1, hp: 2 });
+/** A cost-1 ally: "As an additional cost to play this card, exhaust your hero." */
+const WEARY_COST = stubAbility("held-weary.constant", {
+  trigger: { kind: "constant", additionalCostToPlay: {} },
+  cost: { exhaustIdentity: true },
+  effects: [],
+});
+const WEARY = stubAlly({ id: "held-weary", cost: 1, atk: 1, thw: 1, hp: 2, abilities: [WEARY_COST.ref] });
 
 const deps: EngineDeps = depsOf(
+  WEARY_COST,
   TIRED_A,
   TIRED_B,
   SHIELD_INTERRUPT,
@@ -117,7 +125,7 @@ const deps: EngineDeps = depsOf(
   GUARD_INTERRUPT,
   HURT_COST,
 );
-const CARDS = [SHIELD, SPARK, CUT, BRUTE, SQUIRE, KNIGHT, EAR, GUARD, HURT, TIRED_CARD_A, TIRED_CARD_B, PAGE];
+const CARDS = [SHIELD, SPARK, CUT, BRUTE, SQUIRE, KNIGHT, EAR, GUARD, HURT, TIRED_CARD_A, TIRED_CARD_B, PAGE, WEARY];
 
 /** P1's first turn with `cards` in play (and the shield when asked) and only `inHand` in hand. */
 function table(shielded: boolean, cards: readonly { readonly id: CardId }[], inHand: { readonly id: CardId }) {
@@ -211,6 +219,14 @@ describe("two cost reductions that would pay with one exhaust (#1248 review)", (
     } as Partial<Command>);
     const applied = applyCommand(t.state, command, deps);
     expect(applied.ok).toBe(false);
+  });
+
+  it("a reduction and the card's own cost that both exhaust the hero are refused together", () => {
+    const t = table(false, [TIRED_CARD_A], WEARY);
+    const reduce = { costReductionAbilities: [{ instanceId: t.placed[0]!, abilityId: TIRED_A.ref.id }] };
+    const applied = applyCommand(t.state, playWith(t.card, [], reduce as Partial<Command>), deps);
+    expect(applied.ok).toBe(false);
+    if (!applied.ok) expect(applied.error.code).not.toBe("insufficient_resources");
   });
 });
 

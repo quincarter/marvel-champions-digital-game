@@ -6657,34 +6657,41 @@ export function commitPlay(
  * `fromHand` — the card must be played from hand. Its own cost must be payable.
  */
 /**
- * Why the named play cost reductions cannot all be paid together, though each can alone: two whose costs exhaust,
- * discard or flip the same card (two "exhaust your hero →" reductions, or one card's two "exhaust this card →" ones).
- * RRG 1.8 "Cost" (p. 13): costs that cannot all be paid at once are not paid, so the play is refused (#1248 review).
+ * Why the named play cost reductions and the card's own cost cannot all be paid together, though each can alone (two
+ * that exhaust your hero, a reduction that spends counters another needs, a reduction and the card's own "exhaust your
+ * identity"). Paid in turn on a scratch copy of the game, each planned on what the ones before it left, then the
+ * card's own cost planned on the result. RRG 1.8 "Cost" (p. 13): costs that cannot all be paid at once are not paid,
+ * so the play is refused before anything is spent (FFG ruling October 12, 2026 - Ruling 5; #1248 review).
  */
-function sharedReductionCostFault(
-  state: GameState,
+function reductionCostsFault(
+  ctx: Ctx,
+  command: Command & { type: "playCard" },
   reductions: readonly { readonly instanceId: InstanceId; readonly abilityId: string }[],
-  deps: EngineDeps,
-): string | null {
-  const used = new Set<string>();
+  playCost: AbilityCost | undefined,
+): PriceFault | null {
+  if (reductions.length === 0) return null;
+  const scratch = createCtx(ctx.state, ctx.deps);
   for (const { instanceId, abilityId } of reductions) {
-    const cost = deps.abilities[abilityId]?.cost;
-    if (!cost) continue;
-    const owner = controllerOf(state, instanceId);
-    const identity = owner ? getPlayer(state, owner)?.identity.instanceId : undefined;
-    const parts = [
-      cost.exhaustSelf ? `exhaust:${instanceId}` : null,
-      cost.exhaustIdentity && identity ? `exhaust:${identity}` : null,
-      cost.discardSelf ? `discard:${instanceId}` : null,
-      cost.flipSelf ? `flip:${instanceId}` : null,
-    ];
-    for (const part of parts) {
-      if (part === null) continue;
-      if (used.has(part)) return "two of the named cost reductions cannot both pay their cost with the same card";
-      used.add(part);
-    }
+    const cost = ctx.deps.abilities[abilityId]?.cost;
+    const plan = planCost(scratch.state, ctx.deps, instanceId, command.playerId, cost, {}, new Set());
+    if (isFault(plan)) return plan;
+    payCost(scratch, instanceId, command.playerId, cost, plan);
   }
-  return null;
+  if (!playCost) return null;
+  const ownOn = (state: GameState) =>
+    planCost(
+      state,
+      ctx.deps,
+      command.cardInstanceId,
+      command.playerId,
+      playCost,
+      command.costChoices ?? {},
+      handCardsIn(command.payment),
+      command.costSelection ?? {},
+    );
+  // Only a fault the reductions caused: anything else about the card's own cost is `pricePlay`'s to report.
+  const own = ownOn(scratch.state);
+  return isFault(own) && !isFault(ownOn(ctx.state)) ? own : null;
 }
 
 export function playCostReductionFault(
@@ -6947,8 +6954,6 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     if (fault) return engineError(fault.code, fault.message, command);
     extraReduction += ctx.deps.abilities[abilityId]?.playCostReduction?.amount ?? 0;
   }
-  const shared = sharedReductionCostFault(ctx.state, reductions, ctx.deps);
-  if (shared) return engineError("invalid_choice", shared, command);
   // "Reduce the cost of the next ally played to the mission this phase by 2" (docs/phase7-wave8.md §3.35): a reduction
   // that reads the destination is part of this play's price only when the play names that area.
   const intoArea = command.into?.scenarioPlayArea ?? null;
@@ -6959,6 +6964,8 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
 
   // The card's additional cost to play is planned and paid with its Action's own (RRG 1.8 "Cost", p. 14).
   const playCost = playCostWith(ctx.state, ctx.deps, command.cardInstanceId, command.playerId, ability?.cost);
+  const together = reductionCostsFault(ctx, command, reductions, playCost);
+  if (together) return engineError(together.code, together.message, command);
   const priced = pricePlay(
     ctx,
     command.playerId,
