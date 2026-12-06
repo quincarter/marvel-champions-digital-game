@@ -168,9 +168,12 @@ export class ModStoreController {
   }
 
   context(): ModStoreContext {
+    // Packs that did not load for their own sake (damaged, failed validation, a clash). One waiting on a pack it needs
+    // ("Needs ... to be installed and working", `packs/active-packs.ts`) or on a newer game is not: fetching its missing
+    // needs, or updating the game, is what helps, and its installed copy is kept.
     const broken = new Set(
       activePackStatuses()
-        .filter((one) => !one.loaded)
+        .filter((one) => !one.loaded && !(one.reason ?? "").startsWith("Needs "))
         .map((one) => one.id),
     );
     return {

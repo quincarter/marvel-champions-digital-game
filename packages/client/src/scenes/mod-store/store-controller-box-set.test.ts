@@ -360,4 +360,27 @@ describe("ModStoreController: box set installs", () => {
     release();
     await vi.waitFor(() => expect(ctl.busy()).toBe(false));
   });
+
+  it("keeps an installed pack that only waits on a pack it needs, and fetches what it needs", async () => {
+    mocks.installed = [{ id: "a", version: "1.0.0" }];
+    mocks.statuses = [
+      { id: "a", version: "1.0.0", name: "a", loaded: false, reason: "Needs b to be installed and working" },
+    ];
+    const ctl = controller();
+    ctl.index = { ...index, packs: [entry("box", [], ["a"]), entry("a", ["b"]), entry("b")] };
+    ctl.installed = new Map([
+      [
+        "a",
+        {
+          id: "a",
+          version: "1.0.0",
+          manifest: { requires: { packs: ["b"] } },
+          installedAt: "",
+          withdrawn: false,
+        } as never,
+      ],
+    ]);
+    await press(ctl, "box");
+    expect(mocks.order).toEqual(["b", "box"]);
+  });
 });
