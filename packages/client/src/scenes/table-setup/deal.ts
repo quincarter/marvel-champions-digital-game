@@ -118,6 +118,7 @@ export async function dealIt(h: DealHost): Promise<void> {
     h.screen.leave(SCENES.campaignOpener, {
       ...opener,
       returnTo: { key: SCENES.setupDeal },
+      installedStory: true,
     } satisfies CampaignOpenerData);
     return;
   }

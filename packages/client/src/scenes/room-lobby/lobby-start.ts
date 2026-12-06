@@ -144,6 +144,7 @@ export class LobbyFlows {
       this.#d.host.leave(SCENES.campaignOpener, {
         ...opener,
         returnTo: { key: SCENES.setupDeal },
+        installedStory: true,
       } satisfies CampaignOpenerData);
       return;
     }

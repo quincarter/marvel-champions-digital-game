@@ -26,7 +26,9 @@ import {
   issueVillainOf,
 } from "../../view/campaign-issue-pick.js";
 import Phaser from "phaser";
-import { issueNumberOf, issueStoryFor, storyFor, type IssueStory } from "../../campaign/story.js";
+import { issueNumberOf, issueStoryFor, storyFor, type CampaignStory, type IssueStory } from "../../campaign/story.js";
+import { packStoryIn } from "../../campaign/pack-campaigns.js";
+import { loadedPacks } from "../../packs/pack-registry.js";
 import type { Picture } from "../../art/pictures.js";
 import {
   artNote,
@@ -221,10 +223,18 @@ export class CampaignOpenerScene extends Phaser.Scene {
     );
   }
 
+  /**
+   * The story to read: the installed pack's, for a one-off game's opener (its pictures come from the installed pack
+   * too, and a run's remembered copy may be an older version), else the run's or box's (`storyFor`).
+   */
+  #storyOf(campaignId: string): CampaignStory | undefined {
+    return this.#data.installedStory ? packStoryIn(loadedPacks(), campaignId) : storyFor(campaignId);
+  }
+
   /** Extras' read: no run, so the story itself numbers the issue and its own cast is the roster. */
   #loadFromStory(): void {
     const campaignId = this.#data.campaignId;
-    const story = campaignId ? storyFor(campaignId) : undefined;
+    const story = campaignId ? this.#storyOf(campaignId) : undefined;
     if (!campaignId || !story || !this.#data.nodeId) {
       this.#leave();
       return;
@@ -239,7 +249,7 @@ export class CampaignOpenerScene extends Phaser.Scene {
   /** The box's finale page, read beat by beat: a stand-in issue carries the finale's headline and beats. */
   #startFinaleReading(): void {
     const campaignId = this.#reading!.campaignId;
-    const story = storyFor(campaignId);
+    const story = this.#storyOf(campaignId);
     const beats = story?.finale.comicBeats;
     if (!story || !story.pages || !beats || beats.length === 0) {
       this.#leave();
@@ -269,7 +279,9 @@ export class CampaignOpenerScene extends Phaser.Scene {
   /** `villain`: the one the run's log names for this issue, for a conditional comic (`IssueStory.comicFor`). */
   #startReading(nodeId: string, nodeIds: readonly string[], issueNumber?: number, villain: string | null = null): void {
     const campaignId = this.#reading!.campaignId;
-    this.#story = issueStoryFor(campaignId, nodeId);
+    this.#story = this.#data.installedStory
+      ? (this.#storyOf(campaignId)?.issues.find((issue) => issue.nodeId === nodeId) ?? null)
+      : issueStoryFor(campaignId, nodeId);
     // A box with no story for this issue (MojoMania: its insert has no art or text to tell it with) has nothing to
     // open on: go straight to where the opener would have led, never an empty reader.
     if (!this.#story) {
@@ -278,7 +290,7 @@ export class CampaignOpenerScene extends Phaser.Scene {
     }
     this.#issueNumber = issueNumber ?? issueNumberOf(nodeIds, nodeId);
     this.#issueTotal = nodeIds.length;
-    const pages = storyFor(campaignId)?.pages;
+    const pages = this.#storyOf(campaignId)?.pages;
     const beats = this.#story.comicFor?.(villain) ?? this.#story.comicBeats;
     this.#comicSteps = beats && pages ? resolveComicBeats(pages, beats) : [];
     // A campaign's node ids are its scenario ids: the issue opens on the theme of the villain it's about.
