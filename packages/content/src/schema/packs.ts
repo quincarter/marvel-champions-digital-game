@@ -171,6 +171,38 @@ export interface PackCampaignStory {
     readonly villainLine: string;
     readonly heroLines: readonly string[];
   };
+  /**
+   * The story's words in other languages (#1275), by language code (`es`). Each field is optional: one a translation
+   * leaves out reads in English. Needs the SDK feature `campaign-story:translations`.
+   */
+  readonly translations?: { readonly [language: string]: PackCampaignStoryTranslation };
+}
+
+/** The languages a pack campaign's story may be translated into: the app's languages other than English. */
+export const PACK_STORY_LANGUAGES: readonly string[] = ["es"];
+
+/** One issue's story in another language: the words of `PackCampaignIssueStory`, each optional, by its node id. */
+export interface PackCampaignIssueStoryTranslation {
+  readonly nodeId: string;
+  readonly title?: string;
+  readonly villain?: string;
+  readonly blurb?: string;
+  readonly briefing?: PackCampaignLine;
+  readonly aftermath?: PackCampaignLine;
+  readonly rewindTaunt?: string;
+}
+
+/** A pack campaign's story in one other language (`PackCampaignStory.translations`): its words, each optional. */
+export interface PackCampaignStoryTranslation {
+  readonly blurb?: string;
+  readonly rosterBanner?: string;
+  readonly issues?: readonly PackCampaignIssueStoryTranslation[];
+  readonly finale?: {
+    readonly caption?: string;
+    readonly headline?: string;
+    readonly villainLine?: string;
+    readonly heroLines?: readonly string[];
+  };
 }
 
 /**

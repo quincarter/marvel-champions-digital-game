@@ -136,6 +136,51 @@
       "headline": "Time Restored",
       "villainLine": "A broken clock is right twice a day. Not today.",
       "heroLines": ["Back on schedule."]
+    },
+    "translations": {
+      "es": {
+        "blurb": "El taller del Relojero hace tictac bajo la ciudad. Ciérralo y después protege lo que te llevaste de él de la embestida de Rhino.",
+        "rosterBanner": "Dos números. Un taller. Piezas de sobra.",
+        "issues": [
+          {
+            "nodeId": "clockmaker",
+            "title": "Cuenta atrás",
+            "villain": "El Relojero",
+            "blurb": "Todos los relojes del distrito se han parado en el mismo minuto.",
+            "briefing": {
+              "speaker": {
+                "kind": "narrator"
+              },
+              "text": "Los relojes de la ciudad se han detenido. Alguien está dando cuerda a algo mucho más grande."
+            },
+            "aftermath": {
+              "speaker": {
+                "kind": "villain"
+              },
+              "text": "Puede que me hayáis detenido, pero el tiempo no está de vuestra parte."
+            },
+            "rewindTaunt": "Tic. Tac. Inténtalo otra vez."
+          },
+          {
+            "nodeId": "street-fight",
+            "title": "Rhino en la calle",
+            "blurb": "Alguien ha contratado músculo para recuperar las piezas del taller.",
+            "briefing": {
+              "speaker": {
+                "kind": "narrator"
+              },
+              "text": "Con el taller en silencio, un arrasador conocido baja por la avenida."
+            },
+            "rewindTaunt": "¡Nada detiene a Rhino!"
+          }
+        ],
+        "finale": {
+          "caption": "Los relojes de la ciudad vuelven a andar.",
+          "headline": "Tiempo restaurado",
+          "villainLine": "Un reloj parado acierta dos veces al día. Hoy no.",
+          "heroLines": ["De nuevo en hora."]
+        }
+      }
     }
   }
 }
