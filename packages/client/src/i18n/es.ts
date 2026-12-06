@@ -1323,6 +1323,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seat.msg.lost": "Este dispositivo ya no pudo seguir la partida.",
   "room.refusal.notSeated": "No tienes asiento en esta partida.",
   "hand.hidden": "Mano: {count} boca abajo",
+  "hand.hiddenPeril": "Mano: {count} boca abajo · Peligro, sin hablar en la mesa",
   "room.handsSetting.title": "El anfitrión ve todas las manos",
   "room.handsSetting.detail":
     "Desactivado: la pantalla del anfitrión muestra las manos de los demás boca abajo, como la suya. Activado: el anfitrión ve todas las manos. Los espectadores solo ven manos con Todos ven todas las manos.",

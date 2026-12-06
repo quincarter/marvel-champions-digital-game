@@ -210,6 +210,7 @@ import {
   pickWindow,
 } from "../view/pick-assign.js";
 import {
+  perilHidesHand,
   seatActSlot,
   seatPeekSlot,
   seatShortcutAllowed,
@@ -1172,6 +1173,8 @@ export class BoardScene extends Phaser.Scene {
         firstPlayerToken: () => this.#firstPlayerToken.debugState(),
         seatIds: () =>
           this.#model ? [this.#model.perspectiveId, ...this.#model.team.map((seat) => seat.playerId)] : [],
+        // The team rail's View (or Back) buttons as drawn, by the seat each one shows.
+        seatViewRects: () => [...this.#frame.seatViewRects.entries()],
         passFirstPlayerToken: (playerId: string) => {
           this.#debugFirstPlayer = playerId as PlayerId;
           this.#draw();
@@ -1506,8 +1509,8 @@ export class BoardScene extends Phaser.Scene {
    * Whether the shown seat's hand is drawn face up (#887): a room game shows a device only the hands of the seats it
    * acts for (`view/hand-privacy.ts`), and a live watch of a room's game shows none (the host's "Host sees every hand" is the host's alone).
    */
-  #handVisible(playerId: PlayerId, state: SessionState): boolean {
-    return handVisibleTo(
+  #handVisible(playerId: PlayerId, state: SessionState): boolean | "peril" {
+    const visible = handVisibleTo(
       {
         room: this.#room,
         watching: this.#replay?.live != null,
@@ -1515,6 +1518,8 @@ export class BoardScene extends Phaser.Scene {
       },
       playerId,
     );
+    // A Peril decision open for another seat keeps this one's hand face down (#1237): no table talk.
+    return visible && !this.#replay && perilHidesHand(state.game, playerId) ? "peril" : visible;
   }
 
   /**

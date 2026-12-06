@@ -1305,6 +1305,7 @@ export const en = {
   "seat.msg.lost": "This device could not follow the game any more.",
   "room.refusal.notSeated": "You hold no seat in this game.",
   "hand.hidden": "Hand: {count} face down",
+  "hand.hiddenPeril": "Hand: {count} face down · Peril, no table talk",
   "room.handsSetting.title": "Host sees every hand",
   "room.handsSetting.detail":
     "Off: the host's screen draws other players' hands face down, like theirs. On: the host sees every hand. Watchers see hands only with Everyone sees every hand.",

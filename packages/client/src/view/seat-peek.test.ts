@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlayerId } from "@mc/engine";
 import { padPickBinding } from "./pick-assign.js";
 import {
+  perilHidesHand,
   seatActSlot,
   seatIndexOfSlot,
   seatPeekChips,
@@ -83,5 +84,20 @@ describe("seatPeekChips", () => {
   it("the banner names whose side the table is on only while it is a teammate's", () => {
     expect(seatPeekQuestionPrefix(null)).toBe("Your decision");
     expect(seatPeekQuestionPrefix("Spider-Man")).toBe("Looking at Spider-Man · your decision");
+  });
+});
+
+describe("perilHidesHand (#1237)", () => {
+  const p1 = "p1" as PlayerId;
+  const p2 = "p2" as PlayerId;
+  it("hides every other seat's hand while a Peril decision is open, never the deciding seat's", () => {
+    const game = { pendingChoice: { playerId: p1, soleDecider: true } };
+    expect(perilHidesHand(game, p2)).toBe(true);
+    expect(perilHidesHand(game, p1)).toBe(false);
+  });
+  it("hides nothing for a decision without Peril, or with no decision open", () => {
+    expect(perilHidesHand({ pendingChoice: { playerId: p1, soleDecider: false } }, p2)).toBe(false);
+    expect(perilHidesHand({ pendingChoice: null }, p2)).toBe(false);
+    expect(perilHidesHand(null, p2)).toBe(false);
   });
 });
