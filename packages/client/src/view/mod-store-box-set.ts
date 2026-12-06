@@ -36,6 +36,17 @@ export interface InstallPlan {
    * pack whose branch is skipped (`branch`).
    */
   readonly unavailable: readonly UnavailablePack[];
+  /**
+   * Every pack the set ends up as, installed ones included: the pressed pack, what it needs, and each included branch
+   * that can be installed with what that needs. Once a run ends, each must have loaded.
+   */
+  readonly members: readonly PlanMember[];
+}
+
+export interface PlanMember {
+  readonly id: string;
+  readonly name: string;
+  readonly role: InstallPlanRole;
 }
 
 export interface UnavailablePack {
@@ -82,7 +93,7 @@ export function installPlanOf(
 ): InstallPlan {
   const byId = new Map(index.packs.map((entry) => [entry.id, entry]));
   const root = byId.get(rootId);
-  if (!root) return { items: [], unavailable: [] };
+  if (!root) return { items: [], unavailable: [], members: [] };
   const needsOf = (id: string): readonly string[] => {
     if (id === rootId) return requiredPacksOf(root);
     const kept = installed.get(id);
@@ -92,8 +103,15 @@ export function installPlanOf(
   };
 
   /** The packs to fetch for `start` and what it needs, needed ones first, or the problems that stop it. */
-  const resolve = (start: string): { readonly order: readonly string[]; readonly problems: readonly Problem[] } => {
+  const resolve = (
+    start: string,
+  ): {
+    readonly order: readonly string[];
+    readonly reached: readonly string[];
+    readonly problems: readonly Problem[];
+  } => {
     const order: string[] = [];
+    const reached: string[] = [];
     const problems: Problem[] = [];
     const done = new Set<string>();
     const path: string[] = [];
@@ -121,11 +139,12 @@ export function installPlanOf(
       for (const need of needsOf(id)) visit(need);
       path.pop();
       done.add(id);
+      reached.push(id);
       if (fetch) order.push(id);
     };
     visit(start);
     const seen = new Set<string>();
-    return { order, problems: problems.filter((one) => !seen.has(one.id) && Boolean(seen.add(one.id))) };
+    return { order, reached, problems: problems.filter((one) => !seen.has(one.id) && Boolean(seen.add(one.id))) };
   };
 
   const itemOf = (id: string, role: InstallPlanRole): InstallPlanItem => {
@@ -137,6 +156,14 @@ export function installPlanOf(
   const unavailable: UnavailablePack[] = own.problems.map((one) => ({ ...one, role: "required" }));
   const planned = new Set<string>(own.order);
   const items: InstallPlanItem[] = own.order.map((id) => itemOf(id, "required"));
+  const members = new Map<string, PlanMember>();
+  const nameOf = (id: string): string => byId.get(id)?.name ?? id;
+  const join = (ids: readonly string[], role: InstallPlanRole) => {
+    for (const id of ids) {
+      if (!members.has(id)) members.set(id, { id, name: nameOf(id), role: id === rootId ? "self" : role });
+    }
+  };
+  join(own.reached, "required");
   for (const include of includedPacksOf(root)) {
     if (planned.has(include) || include === rootId) continue;
     const branch = resolve(include);
@@ -144,6 +171,7 @@ export function installPlanOf(
       unavailable.push(...branch.problems.map((one) => ({ ...one, role: "included" as const, branch: include })));
       continue;
     }
+    join(branch.reached, "included");
     for (const id of branch.order) {
       if (planned.has(id)) continue;
       planned.add(id);
@@ -151,7 +179,9 @@ export function installPlanOf(
     }
   }
   items.push(itemOf(rootId, "self"));
-  return { items, unavailable };
+  // The pressed pack last, as it installs.
+  const ordered = [...members.values()].filter((one) => one.id !== rootId);
+  return { items, unavailable, members: [...ordered, { id: rootId, name: root.name, role: "self" }] };
 }
 
 /** The extra packs a plan installs before the pressed one. */

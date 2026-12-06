@@ -69,9 +69,17 @@ describe("installPlanOf", () => {
     expect(extraCountOf(plan)).toBe(5);
   });
 
-  it("leaves out what is already installed", () => {
+  it("leaves out what is already installed, but keeps it among the set's members", () => {
     const plan = installPlanOf(box, "box", have("scen-a", "hero-b", "cards"));
     expect(plan.items.map((item) => item.id)).toEqual(["scen-b", "hero-a", "box"]);
+    expect(plan.members.map((one) => `${one.role}:${one.id}`)).toEqual([
+      "required:scen-a",
+      "required:cards",
+      "required:scen-b",
+      "included:hero-a",
+      "included:hero-b",
+      "self:box",
+    ]);
   });
 
   it("is just the pack for one that needs and includes nothing", () => {

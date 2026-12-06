@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PackIndex, PackIndexEntry } from "@mc/content";
 import { ModStoreController } from "./store-controller.js";
+import { actionsOf } from "../../view/mod-store-model.js";
 
 // A box set's install run: the packs it needs and includes go in one after another, on the box's own page.
 const mocks = vi.hoisted(() => ({
@@ -12,6 +13,10 @@ const mocks = vi.hoisted(() => ({
   unloaded: new Map<string, string>(),
   /** Runs after each install (a catalog refresh landing mid-run). */
   afterInstall: null as null | (() => void),
+  /** Packs the loader leaves out of its report. */
+  unreported: new Set<string>(),
+  /** Holds the loader's answer until released. */
+  hold: null as null | Promise<void>,
 }));
 vi.mock("../../packs/catalog.js", () => ({ loadCatalog: vi.fn() }));
 vi.mock("../../packs/pack-updates.js", () => ({ notePackUpdates: vi.fn() }));
@@ -27,15 +32,18 @@ vi.mock("../../packs/install-pack.js", () => ({
   }),
 }));
 vi.mock("../../packs/active-packs.js", () => ({
-  refreshActivePacks: vi.fn(async () =>
-    mocks.installed.map((one) => ({
-      id: one.id,
-      version: one.version,
-      name: `Pack ${one.id}`,
-      loaded: !mocks.unloaded.has(one.id),
-      ...(mocks.unloaded.has(one.id) ? { reason: mocks.unloaded.get(one.id) } : {}),
-    })),
-  ),
+  refreshActivePacks: vi.fn(async () => {
+    if (mocks.hold) await mocks.hold;
+    return mocks.installed
+      .filter((one) => !mocks.unreported.has(one.id))
+      .map((one) => ({
+        id: one.id,
+        version: one.version,
+        name: `Pack ${one.id}`,
+        loaded: !mocks.unloaded.has(one.id),
+        ...(mocks.unloaded.has(one.id) ? { reason: mocks.unloaded.get(one.id) } : {}),
+      }));
+  }),
   sharedPackStore: () => ({
     list: async () => mocks.installed.map((one) => ({ ...one, manifest: {}, installedAt: "", withdrawn: false })),
   }),
@@ -90,6 +98,8 @@ beforeEach(() => {
   mocks.versions = [];
   mocks.unloaded = new Map();
   mocks.afterInstall = null;
+  mocks.unreported = new Set();
+  mocks.hold = null;
 });
 
 describe("ModStoreController: box set installs", () => {
@@ -197,5 +207,55 @@ describe("ModStoreController: box set installs", () => {
     };
     await press(ctl, "box");
     expect(mocks.versions).toEqual(["scen@1.0.0", "hero-a@1.0.0", "hero-b@1.0.0", "box@1.0.0"]);
+  });
+
+  it("offers the missing packs of an installed box, and installs only those", async () => {
+    mocks.fail.add("hero-b");
+    const ctl = controller();
+    await press(ctl, "box");
+    mocks.fail.clear();
+    mocks.order = [];
+    const tile = ctl.tilesOf("all").find((one) => one.id === "box")!;
+    expect(tile.state).toBe("installed");
+    const actions = actionsOf({ tile, busy: ctl.busy(), confirmingRemove: false });
+    const install = actions.find((one) => one.id === "install")!;
+    expect(install.label).toBe("Install the missing pack");
+    ctl.act(tile, install);
+    await vi.waitFor(() => expect(ctl.busy()).toBe(false));
+    expect(mocks.order).toEqual(["hero-b"]);
+    expect(ctl.installStateFor("box")).toBeNull();
+  });
+
+  it("checks that an included pack installed before still loads", async () => {
+    mocks.installed = [{ id: "hero-a", version: "1.0.0" }];
+    mocks.unloaded.set("hero-a", "needs a pack that is not installed");
+    const ctl = controller();
+    ctl.installed = new Map(
+      mocks.installed.map((one) => [one.id, { ...one, manifest: {}, installedAt: "", withdrawn: false } as never]),
+    );
+    await press(ctl, "box");
+    expect(mocks.order).toEqual(["scen", "hero-b", "box"]);
+    expect(ctl.installStateFor("box")?.error).toBe(
+      "Installed, but 1 pack of the set did not install or load: Pack hero-a (needs a pack that is not installed).",
+    );
+  });
+
+  it("does not count a pack the loader did not report on as loaded", async () => {
+    mocks.unreported.add("scen");
+    const ctl = controller();
+    await press(ctl, "box");
+    expect(ctl.installStateFor("box")?.error).toBe("Installed, but Pack scen did not load: did not load.");
+  });
+
+  it("stays busy until the packs are checked, so nothing else starts in between", async () => {
+    let release = () => {};
+    mocks.hold = new Promise<void>((done) => (release = done));
+    const ctl = controller();
+    const tile = ctl.tilesOf("all").find((one) => one.id === "box")!;
+    ctl.act(tile, { id: "install", label: "Install", kind: "primary", enabled: true });
+    await vi.waitFor(() => expect(mocks.order).toEqual(["scen", "hero-a", "hero-b", "box"]));
+    expect(ctl.busy()).toBe(true);
+    release();
+    await vi.waitFor(() => expect(ctl.busy()).toBe(false));
   });
 });

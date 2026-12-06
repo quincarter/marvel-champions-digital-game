@@ -127,6 +127,8 @@ export class ModStoreController {
   // The app's one store (`packs/active-packs.ts`), shared with the pool wiring. Not handled: another tab upgrading the
   // database (`onversionchange`), which `IdbPackStore` would have to close on.
   readonly store: PackStorage = sharedPackStore();
+  /** A plan's run, from planning through checking its packs loaded (`#installWithPlan`). */
+  #planRunning = false;
   #catalogUrl: string | undefined;
   /** Bumped for every catalog load and every opening; only the newest load publishes the catalog. */
   #loadGen = 0;
@@ -375,24 +377,40 @@ export class ModStoreController {
    */
   async #installWithPlan(tile: Pick<ModStoreTile, "id">): Promise<boolean> {
     const index = this.index;
-    if (!index || (this.install && this.install.error === null)) return false;
-    const plan = installPlanOf(index, tile.id, installedRequiresOf(this.installed), canInstallIn(this.context()));
-    if (plan.items.length === 0) return false;
-    const blocked = blockedTextOf(plan, index);
-    if (blocked) {
-      this.install = { id: tile.id, progress: null, error: blocked };
-      this.#hooks.draw();
-      return false;
+    if (!index || this.#planRunning || (this.install && this.install.error === null)) return false;
+    // The run holds the store from planning to its verdict: no other install or removal starts in between.
+    this.#planRunning = true;
+    try {
+      return await this.#runPlan(tile.id, index);
+    } finally {
+      this.#planRunning = false;
+      this.#hooks.drawSoon();
     }
+  }
+
+  async #runPlan(rootId: string, index: PackIndex): Promise<boolean> {
+    const plan = installPlanOf(index, rootId, installedRequiresOf(this.installed), canInstallIn(this.context()));
+    if (plan.items.length === 0) return false;
+    const fail = (error: string): false => {
+      this.install = { id: rootId, progress: null, error };
+      this.#hooks.drawSoon();
+      return false;
+    };
+    const blocked = blockedTextOf(plan, index);
+    if (blocked) return fail(blocked);
     const skipped = skippedTextOf(plan, index);
+    // An installed pack at the planned version is not fetched again (a box whose missing packs are being installed).
+    const items = plan.items.filter(
+      (item) => item.role !== "self" || this.installed.get(item.id)?.version !== item.version,
+    );
     const failedIds = new Set<string>();
     const failures: SetFailure[] = [];
-    for (const [at, item] of plan.items.entries()) {
-      const step = plan.items.length > 1 ? { name: item.name, at: at + 1, of: plan.items.length } : undefined;
+    for (const [at, item] of items.entries()) {
+      const step = items.length > 1 ? { name: item.name, at: at + 1, of: items.length } : undefined;
       const missing = item.needs.find((id) => failedIds.has(id));
       let why: string | null = null;
       if (missing === undefined) {
-        const ok = await this.#installTile(item, tile.id, step, item);
+        const ok = await this.#installTile(item, rootId, step, item);
         if (ok) continue;
         why = this.install?.error ?? null;
       } else {
@@ -400,40 +418,36 @@ export class ModStoreController {
       }
       failedIds.add(item.id);
       if (item.role !== "included") {
-        this.install = {
-          id: tile.id,
-          progress: null,
-          error:
-            item.role === "self"
-              ? (why ?? "Could not install this pack.")
-              : `Could not install ${item.name}, which this pack needs. ${why ?? ""}`.trim(),
-        };
-        this.#hooks.drawSoon();
-        return false;
+        return fail(
+          item.role === "self"
+            ? (why ?? "Could not install this pack.")
+            : `Could not install ${item.name}, which this pack needs. ${why ?? ""}`.trim(),
+        );
       }
       // The page's full error sentence is too long for the list; the pack's own page shows it on a retry.
       failures.push({ name: item.name, why: missing === undefined ? "could not be installed" : why! });
     }
 
-    // Stored is not enough: each pack must also load (a pack whose own needs are missing, or that fails validation,
-    // is skipped by the loader).
+    // Stored is not enough: every pack of the set, installed before or now, must also load (the loader skips a pack
+    // whose own needs are missing or whose data fails validation). A pack the loader did not report on has not loaded.
     const statuses = (await refreshActivePacks(this.store)) ?? [];
+    if (statuses.length === 0) return fail("Installed, but the game could not check that the packs load. Try again.");
     const statusOf = new Map(statuses.map((one) => [one.id, one]));
-    const notLoaded = (id: string) => statusOf.size > 0 && statusOf.get(id)?.loaded === false;
-    for (const item of plan.items) {
-      if (failedIds.has(item.id) || !notLoaded(item.id)) continue;
-      const reason = statusOf.get(item.id)?.reason ?? "did not load";
-      if (item.role === "included") failures.push({ name: item.name, why: reason });
-      else {
-        const what = item.role === "self" ? "this pack" : item.name;
-        this.install = { id: tile.id, progress: null, error: `Installed, but ${what} did not load: ${reason}.` };
-        this.#hooks.drawSoon();
-        return false;
+    const failedNames = new Set(failures.map((one) => one.name));
+    for (const member of plan.members) {
+      const status = statusOf.get(member.id);
+      if (status?.loaded) continue;
+      const reason = status?.reason ?? "did not load";
+      if (member.role === "included") {
+        if (!failedNames.has(member.name)) failures.push({ name: member.name, why: reason });
+        continue;
       }
+      const what = member.role === "self" ? "this pack" : member.name;
+      return fail(`Installed, but ${what} did not load: ${reason}.`);
     }
     const partial = [partialTextOf(failures), skipped].filter((line) => line !== null).join(" ");
     if (partial) {
-      this.install = { id: tile.id, progress: null, error: partial };
+      this.install = { id: rootId, progress: null, error: partial };
       this.#hooks.drawSoon();
     }
     return true;
@@ -489,10 +503,17 @@ export class ModStoreController {
 
   /** An install or a removal is running (Update all's own included). */
   busy(): boolean {
-    return (this.install !== null && this.install.error === null) || this.removing || this.updateRun !== null;
+    return (
+      (this.install !== null && this.install.error === null) ||
+      this.#planRunning ||
+      this.removing ||
+      this.updateRun !== null
+    );
   }
 
   async #remove(tile: ModStoreTile): Promise<void> {
+    // A press drawn before an install started does not remove from under it.
+    if (this.busy()) return;
     this.confirmingRemove = false;
     this.removing = true;
     this.#hooks.draw();
@@ -558,7 +579,9 @@ export class ModStoreController {
    */
   pageBusy(id: string): boolean {
     const running = this.installStateFor(id);
-    return (running !== null && running.error === null) || this.removing || this.updateRun !== null;
+    return (
+      (running !== null && running.error === null) || this.#planRunning || this.removing || this.updateRun !== null
+    );
   }
 
   /** The packs the last Update all could not update that still can be: their tiles say so. */
