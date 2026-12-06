@@ -5,6 +5,7 @@ import { SessionStore } from "../store/session-store.js";
 import {
   choiceNoteOf,
   engagedNoteForms,
+  inPlayCounterNote,
   optionCounterNotesOf,
   optionEngagedNamesOf,
   optionStatusesOf,
@@ -38,6 +39,31 @@ describe("two copies of a Uses card (issue #571)", () => {
   test("a divided or ordered prompt has no notes", () => {
     const choice = { prompt: { kind: "divide" }, options: [option("a"), option("b")] } as unknown as PendingChoice;
     expect(optionCounterNotesOf(game, choice, POOL_DEPS).size).toBe(0);
+  });
+});
+
+describe("the villain phase's interrupt window words each copy's counters (issue #1262)", () => {
+  const withHand = {
+    villains: [],
+    mainScheme: { instanceId: "m" },
+    gameAreas: [],
+    players: [{ playerId: "p1", seatIndex: 0, identity: { instanceId: "id" }, playArea: ["a", "b", "e"] }],
+    villainArea: [],
+    instances: {
+      ...game.instances,
+      h: { instanceId: "h", cardId: "27044", counters: { backup: 2 }, zone: { kind: "hand", playerId: "p1" } },
+      e: { instanceId: "e", cardId: "27044", counters: {}, zone: { kind: "playArea", playerId: "p1" } },
+    },
+  } as unknown as GameState;
+
+  test("each copy in play says what it holds, last counter included", () => {
+    expect(inPlayCounterNote(withHand, "a" as InstanceId)).toBe("3 backup counters");
+    expect(inPlayCounterNote(withHand, "b" as InstanceId)).toBe("1 backup counter");
+  });
+
+  test("a card with no counters, or one not in play, has no note", () => {
+    expect(inPlayCounterNote(withHand, "e" as InstanceId)).toBeNull();
+    expect(inPlayCounterNote(withHand, "h" as InstanceId)).toBeNull();
   });
 });
 

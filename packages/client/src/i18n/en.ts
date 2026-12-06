@@ -1305,6 +1305,8 @@ export const en = {
   "seat.msg.lost": "This device could not follow the game any more.",
   "room.refusal.notSeated": "You hold no seat in this game.",
   "hand.hidden": "Hand: {count} face down",
+  "setup.mulliganNote":
+    "Mulligan: discard any number of cards, then draw back up. The discards stay in your discard pile.",
   "hand.hiddenPeril": "Hand: {count} face down · Peril, no table talk",
   "room.handsSetting.title": "Host sees every hand",
   "room.handsSetting.detail":

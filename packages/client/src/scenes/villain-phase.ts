@@ -145,6 +145,7 @@ import type { FormFactor, Rect } from "../view/layout.js";
 import { formFactorFor, isTabbed } from "../view/layout.js";
 import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
 import { abilityFaceOf } from "../view/board-model.js";
+import { inPlayCounterNote } from "../view/choice-tile-notes.js";
 import { cardName, playerName, seatName, shortSeatName } from "../view/names.js";
 import { abilityFirst, sourceCardPanelFor } from "../view/choice-source-panel.js";
 import { triggerLabel } from "../view/inspect-model.js";
@@ -3267,10 +3268,19 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         .setWordWrapWidth(textWidth)
         .setMaxLines(1);
       fitText(nameText, textWidth, 16);
+      // Which copy is on its last counter (issue #1262): the card's own face never shows what this copy holds.
+      const counters = inPlayCounterNote(state, option.instanceId);
+      const countersText = counters
+        ? this.add
+            .text(textX, textY + nameText.height + 2, counters, textStyle(typeRole.label, accent.heroRed.hex))
+            .setOrigin(0, 0)
+            .setMaxLines(1)
+        : null;
+      if (countersText) fitText(countersText, textWidth, typeRole.label.size);
       const typeText = this.add
         .text(
           textX,
-          textY + nameText.height + 2,
+          (countersText ? countersText.y + countersText.height : textY + nameText.height) + 2,
           model.typeLine,
           textStyle(typeRole.label, surface.ink.hex, ink.secondary),
         )

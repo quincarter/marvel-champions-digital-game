@@ -1467,6 +1467,15 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
 
   // `?screen=villain-damage-interrupt`: a real Spider-Man game paused on Backflip's window for the damage from Rhino's
   // attack, with the attack's breakdown resolved: "happening now" must still show the damage total on a phone (#394).
+  // `&fixture=energy-barrier`: Ms. Marvel's three Energy Barriers on 1, 1 and 3 reflection counters in that window, so
+  // it says which copy is on its last counter (#1262).
+  if (screen === "villain-damage-interrupt" && params.get("fixture") === "energy-barrier") {
+    const { startDevEnergyBarrierGame } = await import("../store/dev-energy-barrier-game.js");
+    const { store } = appSession();
+    const finish = gameRunning(store) ? async () => {} : await startDevEnergyBarrierGame(store);
+    window.setTimeout(() => void finish(), 1500);
+    return { key: SCENES.board, data: {} };
+  }
   if (screen === "villain-damage-interrupt") {
     const { startDamageInterruptGame } = await import("../store/dev-damage-interrupt-game.js");
     const { store } = appSession();

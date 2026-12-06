@@ -5,6 +5,7 @@ import {
   openingHandMaxScroll,
   openingHandThumb,
   READABLE_CARD_WIDTH,
+  seatHandGrid,
 } from "./opening-hand-layout.js";
 
 /** The phone hand row at 390×844 (`setup-walkthrough-layout.ts`'s focus composition: a 358px body column). */
@@ -102,5 +103,43 @@ describe("openingHandLayout at full size (an enlarged Card size)", () => {
 
   test("a hand that fits at full height stays one row", () => {
     expect(openingHandLayout({ x: 0, y: 0, width: 1200, height: 200 }, 4, true).mode).toBe("row");
+  });
+});
+
+describe("seatHandGrid (issue #1265: tablet-landscape seat columns show the card pictures)", () => {
+  const inside = (slot: Rect, rect: Rect): boolean =>
+    slot.x >= rect.x - 0.5 &&
+    slot.y >= rect.y - 0.5 &&
+    slot.x + slot.width <= rect.x + rect.width + 0.5 &&
+    slot.y + slot.height <= rect.y + rect.height + 0.5;
+
+  test("one seat on a tablet held sideways: six readable cards in one row, every slot inside the column", () => {
+    const column: Rect = { x: 24, y: 300, width: 1150, height: 290 };
+    const slots = seatHandGrid(column, 6);
+    expect(slots).toHaveLength(6);
+    expect(new Set(slots.map((slot) => slot.y)).size).toBe(1);
+    expect(slots[0]!.width).toBeGreaterThanOrEqual(READABLE_CARD_WIDTH);
+    for (const slot of slots) expect(inside(slot, column)).toBe(true);
+    for (const slot of slots) expect(slot.width / slot.height).toBeCloseTo(CARD_ASPECT, 1);
+  });
+
+  test("four seats: a narrow, tall column stacks the hand in rows rather than shrinking it to slivers", () => {
+    const column: Rect = { x: 24, y: 300, width: 270, height: 420 };
+    const slots = seatHandGrid(column, 6);
+    expect(new Set(slots.map((slot) => slot.y)).size).toBeGreaterThan(1);
+    for (const slot of slots) expect(inside(slot, column)).toBe(true);
+    // No two cards overlap.
+    for (let i = 0; i < slots.length; i++)
+      for (let j = i + 1; j < slots.length; j++) {
+        const a = slots[i]!;
+        const b = slots[j]!;
+        const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+        expect(apart).toBe(true);
+      }
+  });
+
+  test("no cards or no room: no slots", () => {
+    expect(seatHandGrid({ x: 0, y: 0, width: 300, height: 200 }, 0)).toEqual([]);
+    expect(seatHandGrid({ x: 0, y: 0, width: 0, height: 200 }, 5)).toEqual([]);
   });
 });
