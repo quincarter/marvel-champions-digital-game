@@ -11,6 +11,7 @@ import {
   type GameEvent,
   type GameState,
   type InstanceId,
+  legalActions,
   type PlayerId,
 } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
@@ -896,6 +897,19 @@ describe("Unlikely Duo (47022): Hero Action (attack), confuse an enemy, then 4 d
     );
   };
 
+  // Its only attack instruction chooses among confused enemies, and none is confused until its own confuse resolves:
+  // that choice is judged as it resolves, so the event is playable (#1246 keeps this while refusing an attacker that
+  // cannot attack at all).
+  it("is playable with no enemy confused yet: its own confuse supplies the attack's target", () => {
+    const b = board();
+    const staged = handOf(b.state, "47022", E, M);
+    const actions = legalActions(staged.state, P1, DEPS);
+    expect(actions.kind).toBe("turn");
+    const id = staged.ids[0]!;
+    expect(
+      actions.kind === "turn" && actions.legal.some((a) => a.action.kind === "playCard" && a.action.instanceId === id),
+    ).toBe(true);
+  });
   it("confuses the villain and deals it 4 damage; the confused card stays", () => {
     const b = board();
     const { state } = duo(b, b.rhino, b.rhino);

@@ -5,6 +5,7 @@ import {
   canAttack,
   cardsInPlay,
   type GameEvent,
+  legalActions,
   type GameState,
   type InstanceId,
 } from "@mc/engine";
@@ -96,6 +97,43 @@ describe("Cyclops's obligation and nemesis set (33027-33031)", () => {
       expect(canAttack(base, hero(base), villain, WAVE6_DEPS)).toBe(true);
       const { state } = lostVisorInPlay(base, true);
       expect(canAttack(state, hero(state), villain, WAVE6_DEPS)).toBe(false);
+    });
+
+    it("33027.lost-visor-constant: Ricochet Beam (33009) is refused, its second enemy choice empty too (#1246)", () => {
+      const playable = (state: GameState) => {
+        const actions = legalActions(state, P1, WAVE6_DEPS);
+        if (actions.kind !== "turn") throw new Error(`expected the player's turn, got ${actions.kind}`);
+        return actions;
+      };
+      const plays = (state: GameState, beam: InstanceId) =>
+        playable(state).legal.some((a) => a.action.kind === "playCard" && a.action.instanceId === beam);
+      // Without the obligation the beam is playable, though no other enemy has an upgrade for its second attack.
+      const before = moveToHand(heroGame(), P1, "33009");
+      expect(plays(before.state, before.ids[0]!)).toBe(true);
+      const after = moveToHand(lostVisorInPlay(heroGame(), true).state, P1, "33009");
+      const beam = after.ids[0]!;
+      const actions = playable(after.state);
+      expect(actions.legal.some((a) => a.action.kind === "playCard" && a.action.instanceId === beam)).toBe(false);
+      const refused = actions.illegal.find((a) => a.action.kind === "playCard" && a.action.instanceId === beam);
+      expect(refused?.reason).toBe("no_valid_target");
+      expect(refused?.message).toBe("this event has no valid target");
+      const played = applyCommand(
+        after.state,
+        { type: "playCard", playerId: P1, cardInstanceId: beam, payment: [], attachToInstanceId: null },
+        WAVE6_DEPS,
+      );
+      expect(played.ok).toBe(false);
+      // Both of its choices are barred by Lost Visor alone, so the hand can name it (#1241).
+      const visor = instancesOf(after.state, "33027").find((id) => cardsInPlay(after.state).includes(id))!;
+      const bars = attackTargetBars(
+        after.state,
+        WAVE6_DEPS,
+        WAVE6_DEPS.abilities["33009.ricochet-beam-action" as never],
+        beam,
+        P1,
+      );
+      expect(bars).not.toHaveLength(0);
+      expect(bars?.every((bar) => bar?.kind === "rule" && bar.byInstanceId === visor)).toBe(true);
     });
 
     it("33027.lost-visor-constant: every enemy an attack event could target is barred by Lost Visor, so the hand names it (#1241)", () => {
