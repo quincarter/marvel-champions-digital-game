@@ -545,9 +545,25 @@ function checkEncounterSets(
       const listed = [
         ...(Array.isArray(input.scenarios) ? (input.scenarios as readonly Obj[]) : []),
         ...(options.requiredPackContent?.scenarios ?? []),
-      ].some((scenario) => Array.isArray(scenario.encounterSetIds) && scenario.encounterSetIds.includes(id));
+      ].some(
+        (scenario) =>
+          (Array.isArray(scenario.encounterSetIds) && scenario.encounterSetIds.includes(id)) ||
+          // #1256: or one of its main schemes sets the set aside (`mainSchemeModularSets`), fixed or as an option.
+          (Array.isArray(scenario.mainSchemeModularSets) &&
+            (scenario.mainSchemeModularSets as readonly unknown[]).some(
+              (entry) =>
+                isObj(entry) &&
+                ((Array.isArray(entry.always) && entry.always.includes(id)) ||
+                  (Array.isArray(entry.choices) &&
+                    entry.choices.some((option) => Array.isArray(option) && option.includes(id)))),
+            )),
+      );
       if (!listed)
-        add(at, "is scenarioBound but no scenario of this pack or its required packs lists it in encounterSetIds");
+        add(
+          at,
+          "is scenarioBound but no scenario of this pack or its required packs lists it in encounterSetIds or " +
+            "mainSchemeModularSets",
+        );
     }
     const nemesisOf = cards.find((card) => card.type === "hero_identity" && card.nemesisEncounterSetId === id);
     if (set.nemesisOfIdentityId !== undefined) {

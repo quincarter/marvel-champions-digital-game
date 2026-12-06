@@ -940,9 +940,45 @@ describe("a pack set marked scenarioBound (#1220)", () => {
     );
     const messages = validatePack(unlisted).map((issue) => issue.message);
     expect(messages).toContain(
-      "is scenarioBound but no scenario of this pack or its required packs lists it in encounterSetIds",
+      "is scenarioBound but no scenario of this pack or its required packs lists it in encounterSetIds or " +
+        "mainSchemeModularSets",
     );
     expect(validatePack(bound()).map((issue) => issue.message)).not.toContain(messages.at(-1));
+  });
+
+  it("may be set aside by its scenario's main scheme instead of dealt, and is still no modular choice elsewhere (#1256)", () => {
+    const scheme = `${PACK}02a`;
+    const schemeBound = (entry: object): PackInput =>
+      declaring(
+        {
+          ...pack,
+          encounterSets: (pack.encounterSets ?? []).map((set) =>
+            set.id === GEARS ? { ...set, scenarioBound: true } : set,
+          ),
+          scenarios: (pack.scenarios ?? []).map((s) => ({
+            ...(s as object),
+            recommendedModularSetIds: [],
+            modularSetCount: 0,
+            mainSchemeModularSets: [{ mainSchemeCardId: scheme, ...entry }],
+          })) as never,
+        },
+        "set:scenarioBound",
+        "scenario:mainSchemeModularSets",
+      );
+    for (const entry of [{ always: [GEARS] }, { choices: [[GEARS], ["bomb_scare"]], recommendedChoice: 0 }]) {
+      const input = schemeBound(entry);
+      const messages = validatePack(input)
+        .filter((issue) => !/sha256|size is|listed in pack.json|not listed|totalBytes/.test(issue.message))
+        .map((issue) => `${issue.path}: ${issue.message}`);
+      expect(messages).toEqual([]);
+      expect(packModularSetChoices(rhino, [input]).map((set) => String(set.id))).not.toContain(GEARS);
+      const config = scenarioWithPacks(SCENARIO, seat, [input]);
+      expect(config.setAsideModularSets?.map((set) => [set.encounterSetId, set.boundTo])).toContainEqual([
+        GEARS,
+        scheme,
+      ]);
+      expect(config.encounterDeck!.map(String)).not.toContain(`${PACK}08`);
+    }
   });
 
   it("validates, and records its feature key", () => {

@@ -1,0 +1,3 @@
+kind: Fixed
+body: mc-pack test's own test deck for a player-cards pack adds the pack's Permanent cards on top of the Core precon instead of in its counted slots, so the deck keeps 40 counted cards and its games set up (#1254).
+time: 2026-12-05T22:05:37.3223646-05:00

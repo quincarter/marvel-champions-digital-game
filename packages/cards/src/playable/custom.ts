@@ -354,6 +354,13 @@ function mainSchemeModularSetProblems(
   custom: CustomContent,
 ): readonly string[] {
   const problems: string[] = [];
+  // A scenarioBound set belongs to the scenarios that name it, and a main scheme of this scenario setting it aside names
+  // it, which makes this scenario one of its owners as `encounterSetIds` would (#1256): it is judged here as if unbound,
+  // so every other check still applies.
+  const unbound: CustomContent = {
+    ...custom,
+    encounterSets: custom.encounterSets.map(({ scenarioBound: _bound, ...set }) => set),
+  };
   const entries = Array.isArray(scenario.mainSchemeModularSets) ? scenario.mainSchemeModularSets : [];
   const shuffled = new Set<string>(scenario.recommendedModularSetIds ?? []);
   const always = new Set<string>();
@@ -384,7 +391,7 @@ function mainSchemeModularSetProblems(
     for (const id of [...(entry.always ?? []), ...(entry.choices ?? []).flat()]) {
       if (!sets.some((set) => set.id === id)) problems.push(`${at}: "${id}" is in neither the pack nor the base game`);
       else {
-        const problem = customModularPickProblem(scenario, id, custom);
+        const problem = customModularPickProblem(scenario, id, unbound);
         if (problem) problems.push(`${at}: ${problem}`);
       }
       if (shuffled.has(id)) problems.push(`${at}: "${id}" is also shuffled in (recommendedModularSetIds)`);

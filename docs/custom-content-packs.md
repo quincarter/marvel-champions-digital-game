@@ -554,10 +554,10 @@ What this means in practice:
   other field. A pack's **encounter sets** (its scenario's own set, a modular set, a nemesis set) are `EncounterSet`
   records with ids `<pack-id>-<name>`; every encounter set id on a pack card that starts with the pack id, and every
   hero's nemesis set (which also carries `nemesisOfIdentityId`), must have one. A pack set may set
-  `scenarioBound: true` (#1220) to belong to the scenarios that list it in `encounterSetIds`:
-  it is never offered or accepted as a modular pick at any other scenario (Atlantean Wilds beside Namor), while its own
-  scenario still deals it. A bound set must be listed in some scenario's `encounterSetIds` (in the pack or a required
-  pack), not only set aside by it. `campaignSpecific` stays unavailable to a pack (it means a base campaign's set).
+  `scenarioBound: true` (#1220) to belong to the scenarios that list it in `encounterSetIds` or set it aside with a main
+  scheme in `mainSchemeModularSets` (#1256, fixed or as an option): it is never offered or accepted as a modular pick at
+  any other scenario (Atlantean Wilds beside Namor), while its own scenario still deals it or sets it aside. A bound set
+  must be named by one of those two fields in some scenario (in the pack or a required pack). `campaignSpecific` stays unavailable to a pack (it means a base campaign's set).
   A pack set may list `setAsideCardIds` (#1238; DSL feature `set:setAsideCardIds`): cards set aside, out of play, whenever
   the set is in the game, as the scenario's own set, a Standard or Expert set or a chosen modular set (Doctor Doom's
   Possession set sets aside the Franklin Richards ally for "Tuck the set-aside Franklin Richards ally under this
