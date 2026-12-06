@@ -672,7 +672,7 @@ export class BoardScene extends Phaser.Scene {
     // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
     // left taps, #575) under it; a wheel or drag asked for a scroll.
     if (this.#model && modelIsStale(this.#drawnSettings, appSession().settings)) {
-      // Play area order is baked into the model's zone order (#768): rebuild it, not just redraw.
+      // Play area order (#768) and Peril hiding hands (#1237) are baked into the model: rebuild it, not just redraw.
       this.#model = this.#modelOf(appSession().store.state) ?? this.#model;
       this.#draw();
     } else if (this.#scrollDirty || (this.#model && appSession().settings !== this.#drawnSettings)) this.#draw();

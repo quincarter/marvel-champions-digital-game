@@ -201,6 +201,26 @@ test("under a real Peril decision the teammate's hand is face down and their pla
   await settle(page, { quietMs: 600 });
   if (SHOT) await page.screenshot({ path: `${SHOT}/villain-phase-peril-${info.project.name}.png` });
 
+  // The setting switched mid-decision takes effect at once, either way (the model is rebuilt, not only redrawn).
+  const setPeril = (on: boolean): Promise<void> =>
+    page.evaluate(async (value) => {
+      const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => any };
+      const session = appSession();
+      session.settings = { ...session.settings, perilHidesHands: value };
+    }, on);
+  await setPeril(false);
+  await waitFor(
+    async () => ((await handShown(page))?.hidden === false ? true : null),
+    "the teammate's hand face up with the setting off",
+    10_000,
+  );
+  await setPeril(true);
+  await waitFor(
+    async () => ((await handShown(page))?.peril === true ? true : null),
+    "the teammate's hand face down again with the setting on",
+    10_000,
+  );
+
   // The deciding seat's own hand is never hidden.
   await page.evaluate(async () => {
     const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: any } };
