@@ -404,6 +404,10 @@ describe("ModStoreController: box set installs", () => {
     const ctl = controller();
     await press(ctl, "box");
     expect(ctl.installStateFor("box")?.error).toBeTruthy();
+    // Every pack went in, but none was checked: the box offers to install them again rather than nothing.
+    const tile = ctl.tilesOf("all").find((one) => one.id === "box")!;
+    const install = actionsOf({ tile, busy: ctl.busy(), confirmingRemove: false }).find((one) => one.id === "install");
+    expect(install?.label).toBe("Install the 3 missing packs");
   });
 
   it("does not take an old status, at another version, as this run's load check", async () => {

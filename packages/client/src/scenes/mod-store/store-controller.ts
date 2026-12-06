@@ -135,6 +135,8 @@ export class ModStoreController {
   readonly store: PackStorage = sharedPackStore();
   /** A plan's run, from planning through checking its packs loaded (`#installWithPlan`). */
   #planRunning = false;
+  /** Packs a run stored but could not check (the load check itself failed): offered again until a check passes. */
+  #unverified = new Set<string>();
   #catalogUrl: string | undefined;
   /** Bumped for every catalog load and every opening; only the newest load publishes the catalog. */
   #loadGen = 0;
@@ -182,6 +184,7 @@ export class ModStoreController {
         .filter((one) => !one.loaded && !(one.reason ?? "").startsWith("Needs "))
         .map((one) => one.id),
     );
+    for (const id of this.#unverified) broken.add(id);
     return {
       appVersion: CLIENT_VERSION,
       supportedDslFeatures: SUPPORTED_DSL_FEATURES,
@@ -469,7 +472,11 @@ export class ModStoreController {
     // whose own needs are missing or whose data fails validation). A pack the loader did not report on has not loaded.
     // A load that failed answers null, never the statuses from before this run (they would vouch for the old copies).
     const statuses = (await reloadActivePacks(this.store)) ?? [];
-    if (statuses.length === 0) return fail("Installed, but the game could not check that the packs load. Try again.");
+    if (statuses.length === 0) {
+      for (const member of plan.members) if (this.installed.has(member.id)) this.#unverified.add(member.id);
+      return fail("Installed, but the game could not check that the packs load. Try again.");
+    }
+    this.#unverified.clear();
     const statusOf = new Map(statuses.map((one) => [one.id, one]));
     const failedNames = new Set(failures.map((one) => one.name));
     // What this run stored is checked at the version it stored: a status from before it (a loader that failed and
