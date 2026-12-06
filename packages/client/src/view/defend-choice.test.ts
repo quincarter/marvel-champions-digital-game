@@ -140,6 +140,8 @@ describe("defendChoiceViewOf: a real declareDefender choice", () => {
     const preview = { defenderInstanceId: "i1", targetInstanceId: "i1", exhausts: [], defenseReduction: 2 };
     const state = { instances: {} } as unknown as GameState;
     expect(defendCostLineOf(state, preview as unknown as DefendOptionPreview)).toBe("Stays ready · DEF 2.");
+    const exhausted = { instances: { i1: { exhausted: true } } } as unknown as GameState;
+    expect(defendCostLineOf(exhausted, preview as unknown as DefendOptionPreview)).toBe("Already exhausted · DEF 2.");
   });
 
   test("marks the selected option", async () => {

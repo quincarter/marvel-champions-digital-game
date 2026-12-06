@@ -311,8 +311,10 @@ export function defendCostLineOf(state: GameState, preview: DefendOptionPreview)
   if (preview.defenderInstanceId === null)
     return getInstance(state, preview.targetInstanceId)?.exhausted ? "Already exhausted." : "Stays ready.";
   const def = preview.defenseReduction > 0 ? ` · DEF ${preview.defenseReduction}` : "";
-  // A defender that defends without exhausting (wave 9 §3.47, `defendsWithoutExhausting`) exhausts nobody.
-  if (preview.exhausts.length === 0) return `Stays ready${def}.`;
+  // A defender that defends without exhausting (wave 9 §3.47, `defendsWithoutExhausting`) exhausts nobody, and may
+  // already be exhausted when it defends.
+  if (preview.exhausts.length === 0)
+    return `${getInstance(state, preview.defenderInstanceId)?.exhausted ? "Already exhausted" : "Stays ready"}${def}.`;
   return `Exhausts ${preview.exhausts.map((id) => cardName(state, id)).join(", ")}${def}.`;
 }
 
