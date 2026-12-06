@@ -157,6 +157,23 @@ describe("installPlanOf", () => {
     );
   });
 
+  it("brings the packs an included box set includes, once each, even when boxes include each other", () => {
+    const nested = indexOf(
+      entry("big", { includes: ["small", "hero-a"] }),
+      entry("small", { includes: ["hero-b", "big"] }),
+      entry("hero-a"),
+      entry("hero-b"),
+    );
+    const plan = installPlanOf(nested, "big", none);
+    expect(plan.items.map((item) => `${item.role}:${item.id}`)).toEqual([
+      "included:small",
+      "included:hero-a",
+      "included:hero-b",
+      "self:big",
+    ]);
+    expect(plan.unavailable).toEqual([]);
+  });
+
   it("installs a prerequisite shared by the box and an included pack once, as the box's", () => {
     const shared = indexOf(
       entry("box", { requires: ["cards"], includes: ["hero-a"] }),

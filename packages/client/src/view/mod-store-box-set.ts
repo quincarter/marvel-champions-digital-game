@@ -164,8 +164,18 @@ export function installPlanOf(
     }
   };
   join(own.reached, "required");
-  for (const include of includedPacksOf(root)) {
-    if (planned.has(include) || include === rootId) continue;
+  // Each included pack, and the packs an included box set includes in turn (once each, so a loop of boxes ends).
+  const queue = [...includedPacksOf(root)];
+  const queued = new Set<string>([rootId, ...queue]);
+  for (let include = queue.shift(); include !== undefined; include = queue.shift()) {
+    const nested = byId.get(include);
+    for (const more of nested ? includedPacksOf(nested) : []) {
+      if (!queued.has(more)) {
+        queued.add(more);
+        queue.push(more);
+      }
+    }
+    if (planned.has(include)) continue;
     const branch = resolve(include);
     if (branch.problems.length > 0) {
       unavailable.push(...branch.problems.map((one) => ({ ...one, role: "included" as const, branch: include })));

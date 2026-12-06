@@ -32,6 +32,13 @@ vi.mock("../../packs/install-pack.js", () => ({
   }),
 }));
 vi.mock("../../packs/active-packs.js", () => ({
+  activePackStatuses: () =>
+    mocks.installed.map((one) => ({
+      id: one.id,
+      version: one.version,
+      name: one.id,
+      loaded: !mocks.unloaded.has(one.id),
+    })),
   refreshActivePacks: vi.fn(async () => {
     if (mocks.hold) await mocks.hold;
     return mocks.installed
@@ -257,5 +264,32 @@ describe("ModStoreController: box set installs", () => {
     expect(ctl.busy()).toBe(true);
     release();
     await vi.waitFor(() => expect(ctl.busy()).toBe(false));
+  });
+
+  it("installs the pressed pack again when its earlier run failed the load check", async () => {
+    mocks.unloaded.set("box", "a card id clashes with another pack");
+    const ctl = controller();
+    await press(ctl, "box");
+    expect(ctl.installStateFor("box")?.error).toMatch(/^Installed, but this pack did not load/);
+    // The fixed pack loads once it is fetched again.
+    mocks.afterInstall = () => mocks.unloaded.clear();
+    mocks.order = [];
+    await press(ctl, "box");
+    expect(mocks.order).toEqual(["box"]);
+    expect(ctl.installStateFor("box")).toBeNull();
+  });
+
+  it("Update all counts a box that left part of its set out as failed, with why", async () => {
+    mocks.installed = [{ id: "box", version: "0.9.0" }];
+    const ctl = controller();
+    ctl.index = { ...index, packs: [entry("box", [], ["hero-a", "gone"]), entry("hero-a")] };
+    ctl.installed = new Map(
+      mocks.installed.map((one) => [one.id, { ...one, manifest: {}, installedAt: "", withdrawn: false } as never]),
+    );
+    await ctl.updateAll();
+    expect(mocks.order).toEqual(["hero-a", "box"]);
+    expect(ctl.updateResult?.updated).toBe(0);
+    expect(ctl.updateResult?.failed).toHaveLength(1);
+    expect(JSON.stringify(ctl.updateResult?.failed)).toContain("Not installed with the set: gone (not in the store).");
   });
 });

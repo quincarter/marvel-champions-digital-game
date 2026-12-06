@@ -12,7 +12,7 @@ import { loadCatalog } from "../../packs/catalog.js";
 import { notePackUpdates } from "../../packs/pack-updates.js";
 import { refreshUnlocks } from "../../progression/progression.js";
 import { installPack, type InstallProgress } from "../../packs/install-pack.js";
-import { refreshActivePacks, sharedPackStore } from "../../packs/active-packs.js";
+import { activePackStatuses, refreshActivePacks, sharedPackStore } from "../../packs/active-packs.js";
 import type { InstalledPack, PackStorage } from "../../packs/pack-store.js";
 import { SUPPORTED_DSL_FEATURES } from "../../packs/supported-features.js";
 import { CLIENT_VERSION } from "../../version.js";
@@ -399,9 +399,15 @@ export class ModStoreController {
     const blocked = blockedTextOf(plan, index);
     if (blocked) return fail(blocked);
     const skipped = skippedTextOf(plan, index);
-    // An installed pack at the planned version is not fetched again (a box whose missing packs are being installed).
+    // An installed pack at the planned version that loads is not fetched again (a box whose missing packs are being
+    // installed); one that did not load is, so a run whose check failed can be tried again.
+    const loaded = new Set(
+      activePackStatuses()
+        .filter((one) => one.loaded)
+        .map((one) => one.id),
+    );
     const items = plan.items.filter(
-      (item) => item.role !== "self" || this.installed.get(item.id)?.version !== item.version,
+      (item) => item.role !== "self" || this.installed.get(item.id)?.version !== item.version || !loaded.has(item.id),
     );
     const failedIds = new Set<string>();
     const failures: SetFailure[] = [];
@@ -546,9 +552,11 @@ export class ModStoreController {
     this.#hooks.drawSoon();
     for (let item = nextOf(this.updateRun); item; item = nextOf(this.updateRun)) {
       // Through the plan, so a new version that needs another pack brings it along.
-      const ok = await this.#installWithPlan(item);
-      // Why it failed, kept with the result: the next pack's install replaces `install`.
-      const error = !ok && this.install?.id === item.id ? this.install.error : null;
+      const installed = await this.#installWithPlan(item);
+      // Why it failed, kept with the result: the next pack's install replaces `install`. A box set that updated but left
+      // part of its set out counts as failed, so the run's result names it.
+      const error = this.install?.id === item.id ? this.install.error : null;
+      const ok = installed && error === null;
       this.updateRun = stepRun(this.updateRun, ok, error);
       this.#hooks.drawSoon();
     }
