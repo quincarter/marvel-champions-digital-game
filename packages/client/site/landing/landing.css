@@ -544,6 +544,59 @@ body {
 .mod-plate {
   padding: 12px 14px 14px;
 }
+.batch-stats {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.batch-stats li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 2px solid var(--gold);
+  font: 700 12px var(--b);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.batch-stats b {
+  font: 400 24px/1 var(--d);
+  letter-spacing: 0;
+  color: var(--fg);
+}
+.batch-curator {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-weight: 700;
+}
+.shelf + .shelf {
+  margin-top: 26px;
+}
+.shelf-title {
+  font: 400 clamp(20px, 2.2vw, 26px)/1 var(--d);
+  color: var(--gold);
+  margin: 0 0 12px;
+}
+.mod.campaign-box img {
+  /* The campaign box is a 3D render with a clear background: show all of it. */
+  object-fit: contain;
+  object-position: center;
+  background: radial-gradient(circle at 50% 45%, rgb(240 180 42 / 0.28), transparent 70%), #15110e;
+}
+.mod.campaign-box:hover img {
+  transform: none;
+}
+.mod .note {
+  display: block;
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--panel-muted);
+}
 .mod .soon-tag {
   display: inline-block;
   margin-top: 8px;

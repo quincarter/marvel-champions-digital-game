@@ -49,7 +49,7 @@ import {
   REPO_URL,
 } from "../site-urls.js";
 import { creatorsOf } from "./creators.js";
-import { groupByBatch, type BatchMod, type ModBatch } from "./mod-batches.js";
+import { campaignPartName, groupByBatch, shelvesOf, type BatchMod, type ModBatch } from "./mod-batches.js";
 import { GAME_ROSTER } from "./game-roster.js";
 import { LANDING_TEXT } from "./landing-text.js";
 import { publishedOnly } from "./published.js";
@@ -60,6 +60,8 @@ import seatsShot from "../../../site/landing/showcase/seats.jpg";
 import setupShot from "../../../site/landing/showcase/setup-deal.jpg";
 import batchOneArt from "../../../site/landing/showcase/custom-content-batch-1.jpg";
 import batchTwoArt from "../../../site/landing/showcase/custom-content-batch-2.jpg";
+import batchThreeArt from "../../../site/landing/showcase/custom-content-batch-3.jpg";
+import fantasticFourBox from "../../../site/landing/showcase/batch-3/ff-box-art.webp";
 import dontMakeMeAngryCover from "../../../site/landing/showcase/batch-2/dont-make-me-angry.webp";
 import punisherCover from "../../../site/landing/showcase/batch-2/punisher.webp";
 import sentinelCover from "../../../site/landing/showcase/batch-2/sentinel.webp";
@@ -102,13 +104,20 @@ let latestTag: string | null = BUILT_RELEASE?.tag_name ?? null;
 let mods: readonly StoreMod[] = MODS;
 let withdrawnMods: readonly Pick<StoreMod, "id" | "kind" | "name">[] = WITHDRAWN_MODS;
 /**
- * The store's batches, each with the owner's poster. Batch 2's packs wait on the v0.51.0 Mod SDK, so until the store
- * lists them they show with the covers from the batch's announcement.
+ * The store's batches, each with the owner's poster and its headline numbers. Batch 2's announced covers stand in for
+ * its packs only while the store's catalog is out of reach.
  */
 const BATCHES: readonly ModBatch[] = [
   {
     number: 1,
     poster: batchOneArt,
+    stats: [
+      { value: "8", label: "mods.stat.packs" },
+      { value: "179", label: "mods.stat.newCards" },
+      { value: "24", label: "mods.stat.rebuilt" },
+      { value: "4", label: "mods.stat.starters" },
+      { value: "EN + ES", label: "mods.stat.languages" },
+    ],
     // Throg (throg-ptt) never listed in the store with batch 1; it ships with batch 2 as its precon, so it stays out
     // of this list and takes batch 2's Throg slot when the store lists it.
     ids: [
@@ -126,7 +135,13 @@ const BATCHES: readonly ModBatch[] = [
   {
     number: 2,
     poster: batchTwoArt,
-    ids: [],
+    stats: [
+      { value: "6", label: "mods.stat.packs" },
+      { value: "113", label: "mods.stat.newCards" },
+      { value: "2", label: "mods.stat.altArts" },
+      { value: "EN + ES", label: "mods.stat.languages" },
+    ],
+    ids: ["hulk-angry-bf", "punisher-msp", "sentinel-tw", "spider-punisher-tw", "the-rose-bf", "throg-ptt"],
     announced: [
       {
         id: "batch-2-punisher",
@@ -159,6 +174,47 @@ const BATCHES: readonly ModBatch[] = [
         thumbnail: dontMakeMeAngryCover,
       },
     ].map((mod) => ({ ...mod, soon: true })),
+  },
+  {
+    number: 3,
+    title: "mods.batchTitle.3",
+    poster: batchThreeArt,
+    stats: [
+      { value: "18", label: "mods.stat.packs" },
+      { value: "513", label: "mods.stat.cards" },
+      { value: "5", label: "mods.stat.scenarios" },
+      { value: "10", label: "mods.stat.precons" },
+      { value: "EN + ES", label: "mods.stat.languages" },
+    ],
+    curator: "mods.curator.3",
+    ids: [
+      // In the poster's order.
+      "mister-fantastic-dh",
+      "invisible-woman-dh",
+      "human-torch-dh",
+      "the-thing-dh",
+      "brainstorm-dh",
+      "powerhouse-dh",
+      "silver-surfer-dh",
+      "namor-ody",
+      "alicia-masters-est",
+      "infamous-iron-man-aqt",
+      "ff-namor-dh",
+      "ff-mole-man-dh",
+      "ff-annihilus-dh",
+      "ff-super-skrull-dh",
+      "ff-doctor-doom-dh",
+      "ff-campaign-cards-dh",
+      "ff-player-cards-dh",
+      "ody-aspect-cards",
+    ],
+    announced: [],
+    campaign: {
+      name: "mods.campaign.ff",
+      creator: "DesignHacker",
+      box: fantasticFourBox,
+      ids: ["ff-namor-dh", "ff-mole-man-dh", "ff-annihilus-dh", "ff-super-skrull-dh", "ff-doctor-doom-dh"],
+    },
   },
 ];
 /** The batch whose poster shows: the newest until a tab picks another. */
@@ -486,7 +542,8 @@ function coverOf(mod: BatchMod): HTMLElement {
   return img;
 }
 
-function modTile(mod: BatchMod, i: number): HTMLElement {
+function modTile(mod: BatchMod, i: number, inCampaign = false): HTMLElement {
+  const shown = inCampaign ? campaignPartName(mod.name) : { name: mod.name };
   return element(
     "li",
     { class: `mod reveal${mod.soon ? " soon" : ""}`, title: mod.summary ?? "", style: `--i: ${i % 4}` },
@@ -495,10 +552,63 @@ function modTile(mod: BatchMod, i: number): HTMLElement {
       "div",
       { class: "mod-plate" },
       element("span", { class: "kind" }, t(`mods.kind.${mod.kind}`)),
-      element("b", {}, mod.name),
+      element("b", {}, shown.name),
+      ...(shown.note ? [element("span", { class: "note" }, shown.note)] : []),
       element("span", { class: "by" }, t("mods.by", { creator: mod.creator })),
       ...(mod.soon ? [element("span", { class: "soon-tag" }, t("mods.soon"))] : []),
     ),
+  );
+}
+
+/** The campaign's box, leading its scenario packs. */
+function boxTile(campaign: NonNullable<ModBatch["campaign"]>): HTMLElement {
+  return element(
+    "li",
+    { class: "mod campaign-box reveal", style: "--i: 0" },
+    element("img", { src: campaign.box, alt: t("mods.boxAlt", { name: t(campaign.name) }), loading: "lazy" }),
+    element(
+      "div",
+      { class: "mod-plate" },
+      element("span", { class: "kind" }, t("mods.kind.campaign")),
+      element("b", {}, t(campaign.name)),
+      element("span", { class: "by" }, t("mods.by", { creator: campaign.creator })),
+    ),
+  );
+}
+
+/** One batch's packs: its name, its numbers and who brought it, then a shelf for each kind of pack. */
+function batchSection(batch: ModBatch, batchMods: readonly BatchMod[]): HTMLElement {
+  const heading = t("mods.batch", { n: batch.number });
+  return element(
+    "section",
+    { class: "batch" },
+    element("h3", { class: "batch-title" }, batch.title ? `${heading} · ${t(batch.title)}` : heading),
+    element(
+      "ul",
+      { class: "batch-stats" },
+      ...batch.stats.map((stat) => element("li", {}, element("b", {}, stat.value), t(stat.label))),
+    ),
+    ...(batch.curator ? [element("p", { class: "batch-curator" }, t(batch.curator))] : []),
+    ...shelvesOf(batchMods, batch.campaign).map((shelf) => {
+      const campaign = shelf.key === "campaign" ? batch.campaign : undefined;
+      return element(
+        "div",
+        { class: `shelf shelf-${shelf.key}` },
+        element(
+          "h4",
+          { class: "shelf-title" },
+          campaign
+            ? t("mods.shelf.campaign", { name: t(campaign.name), creator: campaign.creator })
+            : t(`mods.shelf.${shelf.key}`),
+        ),
+        element(
+          "ul",
+          { class: "mods" },
+          ...(campaign ? [boxTile(campaign)] : []),
+          ...shelf.mods.map((mod, i) => modTile(mod, campaign ? i + 1 : i, Boolean(campaign))),
+        ),
+      );
+    }),
   );
 }
 
@@ -533,14 +643,7 @@ function drawMods(): void {
   $("mod-batches").replaceChildren(
     ...(sections.length === 0
       ? [element("p", { class: "mods-empty" }, t("mods.empty"))]
-      : sections.map(({ batch, mods: batchMods }) =>
-          element(
-            "section",
-            { class: "batch" },
-            element("h3", { class: "batch-title" }, t("mods.batch", { n: batch.number })),
-            element("ul", { class: "mods" }, ...batchMods.map(modTile)),
-          ),
-        )),
+      : sections.map(({ batch, mods: batchMods }) => batchSection(batch, batchMods))),
   );
   const creators = creatorsOf(groups.flatMap((group) => group.mods.map((mod) => mod.creator)));
   $("credit-mods").replaceChildren(...creators.map((name) => element("li", {}, name)));

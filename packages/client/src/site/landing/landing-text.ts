@@ -64,7 +64,7 @@ const en = {
   "villains.less": "Show fewer",
 
   "mods.title": "Mod Store",
-  "mods.text": "Fan-made heroes, scenarios and house rules, one tap to install.",
+  "mods.text": "Free fan-made heroes, campaigns, scenarios and house rules, one tap to install.",
   "mods.by": "by {creator}",
   "mods.kind.hero": "Hero",
   "mods.kind.scenario": "Scenario",
@@ -79,6 +79,29 @@ const en = {
   "mods.soon": "Coming with v0.51.0",
   "mods.batchAlt.2":
     "Custom content, batch 2: six fan-made packs, 113 new cards and 2 alternate arts, in English and Spanish. Hero pack precons The Punisher, Spider-Punisher, Sentinel and Throg; the scenario The Rose; the house rule Don't Make Me Angry! for Hulk.",
+  "mods.batchTitle.3": "The First Family",
+  "mods.batchAlt.3":
+    "Custom content, batch 3, The First Family: eighteen fan-made packs, 513 cards, 5 campaign scenarios and 10 precon decks, in English and Spanish. Hero packs Mister Fantastic, Invisible Woman, Human Torch, The Thing, Brainstorm, Powerhouse and Silver Surfer by DesignHacker, Namor by Odysseus, Alicia Masters by Estwald and Infamous Iron Man by AquaTama; the Fantastic Four campaign by DesignHacker, with the scenarios Namor, Mole Man, Annihilus, Super-Skrull and Doctor Doom; player cards: the FF campaign cards and Odysseus aspects.",
+  "mods.curator.3":
+    "Gathered by bluefireF5ran, who got each designer's permission and translated every card into English and Spanish.",
+  "mods.campaign.ff": "Fantastic Four",
+  "mods.boxAlt": "The {name} campaign box",
+  "mods.stat.packs": "packs",
+  "mods.stat.cards": "cards",
+  "mods.stat.newCards": "new cards",
+  "mods.stat.rebuilt": "rebuilt official cards",
+  "mods.stat.starters": "starter decks",
+  "mods.stat.altArts": "alternate arts",
+  "mods.stat.scenarios": "campaign scenarios",
+  "mods.stat.precons": "precon decks",
+  "mods.stat.languages": "every card",
+  "mods.shelf.hero": "Hero packs",
+  "mods.shelf.campaign": "{name} campaign · by {creator}",
+  "mods.shelf.scenario": "Scenarios",
+  "mods.shelf.modular": "Modular sets",
+  "mods.shelf.house-rule": "House rules",
+  "mods.shelf.player-cards": "Player cards",
+  "mods.shelf.art": "Art",
   "mods.batchAlt.1":
     "Custom content, batch 1: eight fan-made packs, 179 new cards, 24 rebuilt official cards and 4 starter decks, in English and Spanish. Hero packs Gwenpool, Carnage, Night Thrasher and Yondu; scenarios The Punisher and Mephisto; house rules Lost Traits and GMW Fixes.",
 
@@ -189,7 +212,7 @@ const es: Catalog<LandingKey> = {
   "villains.less": "Ver menos",
 
   "mods.title": "Tienda de Mods",
-  "mods.text": "Héroes, escenarios y reglas caseras hechos por fans, a un toque de instalarse.",
+  "mods.text": "Héroes, campañas, escenarios y reglas caseras gratis hechos por fans, a un toque de instalarse.",
   "mods.by": "de {creator}",
   "mods.kind.hero": "Héroe",
   "mods.kind.scenario": "Escenario",
@@ -204,6 +227,29 @@ const es: Catalog<LandingKey> = {
   "mods.soon": "Llega con v0.51.0",
   "mods.batchAlt.2":
     "Contenido personalizado, lote 2: seis packs hechos por fans, 113 cartas nuevas y 2 ilustraciones alternativas, en inglés y español. Packs de héroe con mazo preconstruido The Punisher, Spider-Punisher, Sentinel y Throg; el escenario The Rose; la regla casera Don't Make Me Angry! para Hulk.",
+  "mods.batchTitle.3": "La Primera Familia",
+  "mods.batchAlt.3":
+    "Contenido personalizado, lote 3, La Primera Familia: dieciocho packs hechos por fans, 513 cartas, 5 escenarios de campaña y 10 mazos preconstruidos, en inglés y español. Packs de héroe Mister Fantastic, Invisible Woman, Human Torch, The Thing, Brainstorm, Powerhouse y Silver Surfer de DesignHacker, Namor de Odysseus, Alicia Masters de Estwald e Infamous Iron Man de AquaTama; la campaña de Fantastic Four de DesignHacker, con los escenarios Namor, Mole Man, Annihilus, Super-Skrull y Doctor Doom; cartas de jugador: las cartas de la campaña de FF y los aspectos de Odysseus.",
+  "mods.curator.3":
+    "Seleccionado por bluefireF5ran, que consiguió el permiso de cada diseñador y tradujo cada carta al inglés y al español.",
+  "mods.campaign.ff": "Fantastic Four",
+  "mods.boxAlt": "La caja de la campaña {name}",
+  "mods.stat.packs": "packs",
+  "mods.stat.cards": "cartas",
+  "mods.stat.newCards": "cartas nuevas",
+  "mods.stat.rebuilt": "cartas oficiales rehechas",
+  "mods.stat.starters": "mazos iniciales",
+  "mods.stat.altArts": "ilustraciones alternativas",
+  "mods.stat.scenarios": "escenarios de campaña",
+  "mods.stat.precons": "mazos preconstruidos",
+  "mods.stat.languages": "cada carta",
+  "mods.shelf.hero": "Packs de héroe",
+  "mods.shelf.campaign": "Campaña {name} · de {creator}",
+  "mods.shelf.scenario": "Escenarios",
+  "mods.shelf.modular": "Sets modulares",
+  "mods.shelf.house-rule": "Reglas caseras",
+  "mods.shelf.player-cards": "Cartas de jugador",
+  "mods.shelf.art": "Arte",
   "mods.batchAlt.1":
     "Contenido personalizado, lote 1: ocho packs hechos por fans, 179 cartas nuevas, 24 cartas oficiales rehechas y 4 mazos iniciales, en inglés y español. Packs de héroe Gwenpool, Carnage, Night Thrasher y Yondu; escenarios The Punisher y Mephisto; reglas caseras Lost Traits y GMW Fixes.",
 
