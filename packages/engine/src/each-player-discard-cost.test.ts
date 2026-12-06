@@ -1023,7 +1023,7 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
       expect(illegal?.reason).toBe("insufficient_resources");
     });
 
-    it("a hand of 121 cards of 121 codes, discarding 5: offered, after a handful of judgements, and pays", () => {
+    it("a hand of 121 cards of 121 codes, discarding 5: a handful of trials, the search exhaustive", () => {
       // [energy] first, then 60 [mental] and 60 [physical]: the defaults hold back the [energy] and 4 [mental].
       const hand = [ENERGY.id, ...minds.map((c) => c.id), ...brawns.map((c) => c.id)];
       const t = holdingAmong(BIG.id, hand);
@@ -1040,8 +1040,16 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
       // less the defaults'.
       expect(more.exhaustive).toBe(true);
       expect([...more.trials]).toHaveLength(11 - 1);
+    });
+
+    it("the same three classes in a hand of 11, discarding 5: the defaults are short, another pick is offered and pays", () => {
+      // [energy] first, then 6 [mental] and 4 [physical]: the defaults hold back the [energy] and 4 [mental], leaving no
+      // [energy] to spend. Holding back 5 of the others leaves [energy], 2 [mental] and 2 [physical] to pay.
+      const hand = [ENERGY.id, ...minds.slice(0, 6).map((c) => c.id), ...brawns.slice(0, 4).map((c) => c.id)];
+      const t = holdingAmong(BIG.id, hand);
       const { legal } = offeredHere(t.state, t.card);
       if (!legal) throw new Error("not offered");
+      expect(legal.costUnverified).toBeUndefined();
       const result = applyCommand(t.state, legal.example, bigDeps);
       if (!result.ok) throw new Error(result.error.message);
       expect(result.state.pendingChoice?.playerId).toBe(P1);
@@ -1202,6 +1210,23 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
         // The defaults hold back the [mental]; the other closed pick holds back the blank card (the [energy] is above it).
         expect(judge.mock.calls.map(([held]) => held)).toEqual([[t.ids[0]], [t.ids[2]]]);
         expect("legal" in merged && merged.legal.costBranches).toEqual([0]);
+      });
+
+      it("target A pays only under one trial's branch 0, target B only under another's branch 1: combos list those pairs", () => {
+        const [a, , b] = t.ids as [InstanceId, InstanceId, InstanceId];
+        // The defaults hold back the [mental] (A on branch 0); the other closed pick holds back the blank (B on branch 1).
+        const judge = vi.fn((held: readonly InstanceId[]) => {
+          const { legal } = pays(held[0] === t.ids[0] ? [0] : [1]);
+          return { legal: { ...legal, targets: [held[0] === t.ids[0] ? a : b] } };
+        });
+        const merged = firstLegalTrial(searchOf().search, judge, 2, unverified);
+        if (!("legal" in merged)) throw new Error("hidden");
+        expect(merged.legal.targets).toEqual([a, b]);
+        expect(merged.legal.costBranches).toEqual([0, 1]);
+        expect(merged.legal.combos).toEqual([
+          { target: a, branch: 0 },
+          { target: b, branch: 1 },
+        ]);
       });
 
       it("short defaults that fail for another reason are judged once", () => {

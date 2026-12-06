@@ -62,6 +62,7 @@ import {
   playCostReductionFault,
   playRequirement,
 } from "./actions.js";
+import { mergedCombos, overOfferedCombos, withComboX, type CostCombo } from "./cost-combos.js";
 import { eachPlayerDiscardSearch, type EachPlayerDiscardSearch, type HandCardRole } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
 import type { PendingChoice } from "./choices.js";
@@ -293,6 +294,13 @@ export interface LegalAction {
    * Absent for every action whose cost legality settled.
    */
   readonly costUnverified?: true;
+  /**
+   * Which of the lists above pay together (`CostCombo`, `cost-combos.ts`; #1242): present only when they over-offer,
+   * that is when some pairing of a target, controller, branch, helper and X they list is not paid by any variant or
+   * each-player discard trial judged (target A paying only on branch 0, target B only on branch 1). A client narrows
+   * each later choice to the combos matching its earlier picks. Absent whenever every pairing of the lists pays.
+   */
+  readonly combos?: readonly CostCombo[];
 }
 
 /** Who can pay one delegable part of a cost right now (`LegalAction.costHelp`). */
@@ -1255,7 +1263,8 @@ const SPECIAL_ROLE: HandCardRole = { kind: "special" };
  * trial alike, and `legalActions` is hot. Judging stops at the first legal trial that leaves nothing unpaid (`mayGrow`),
  * so a cost the defaults pay in full is judged once; otherwise the search's other trials are judged in turn, merging
  * every legal trial's verdict (`mergeTrialVerdicts`): an either/or branch or a target that pays only under one pick and
- * another that pays only under another are both offered.
+ * another that pays only under another are both offered, and `combos` says which go together when the lists alone
+ * would pair them wrongly.
  *
  * The search goes past the defaults when any variant of theirs was refused for a short wallet (`anyShort`), not only
  * the first. With no legal trial: the defaults' verdict, so the reason given is theirs, when the search was exhaustive
@@ -1355,6 +1364,8 @@ function unverifiedVerdict(
       needsPayment: true,
       ...(controllers.length > 0 ? { controllers } : {}),
       ...(costBranches.length > 0 ? { costBranches } : {}),
+      // Which of the kept variants' choices go together: none other can pay.
+      ...withCombos(overOfferedCombos(kept)),
       costUnverified: true,
     },
   };
@@ -1380,9 +1391,11 @@ function unionSorted(
  * the blocked targets of either that neither pays. Each value listed is paid under some trial, the one the player's own
  * picks then have to match; the players still pick as the cost is paid.
  *
+ * The lists are merged one at a time, so a pairing no single trial pays (branch 0 with a target only branch 1's trial
+ * pays) is in them; `combos` then lists the pairings each trial does pay (`mergedCombos`), so a client offers only
+ * those (#1242).
+ *
  * Known engine limits (no card combines these yet):
- * - Branches, targets, X values and helpers are merged one list at a time, so a pairing no single trial pays (branch 0
- *   with a target only branch 1's trial pays) can be offered; the engine refuses that command when it is sent.
  * - X values are those each trial's `withChosenX` finds for its own picks; X is not searched under other picks.
  * - `abilities`, `destinations`, `destinationHosts`, `destinationOnly`, `costCounters`, `encounterDeckDiscard` and
  *   `chosenResources` are the first legal trial's alone.
@@ -1408,8 +1421,9 @@ function mergeTrialVerdicts(a: LegalAction, b: LegalAction): LegalAction {
       ),
     ],
   }));
-  return {
-    ...a,
+  const { combos: _combos, ...first } = a;
+  const merged: LegalAction = {
+    ...first,
     targets,
     blockedTargets,
     needsPayment: a.needsPayment || b.needsPayment,
@@ -1419,6 +1433,7 @@ function mergeTrialVerdicts(a: LegalAction, b: LegalAction): LegalAction {
     ...(costXByBranch ? { costXByBranch } : {}),
     ...(costHelp.length > 0 ? { costHelp } : {}),
   };
+  return { ...merged, ...withCombos(mergedCombos(a, b, merged)) };
 }
 
 /** The `costChoices` to try, one per candidate for a "pay the printed cost of …" pick. */
@@ -1539,9 +1554,14 @@ function evaluate(
         ("playerId" in example && overpayMatters(state, deps, example.playerId, action)),
       ...(costBranches ? { costBranches } : {}),
       ...(costHelp.length > 0 ? { costHelp } : {}),
+      ...withCombos(overOfferedCombos(working.map((t) => t.variant))),
     },
   };
 }
+
+/** `{ combos }` when there are any, else nothing: a spread for a `LegalAction`. */
+const withCombos = (combos: readonly CostCombo[] | undefined): { readonly combos?: readonly CostCombo[] } =>
+  combos ? { combos } : {};
 
 /**
  * RRG 1.8 "Event" (p. 18): "If an event has more than one triggered ability on it, the player playing it chooses one of
@@ -1859,7 +1879,9 @@ function withChosenX(
   // `costX` as before: the cost's own X, judged on the branch a command naming none would take.
   const own = cost.chooseX ? { costX: payableCostX(state, deps, instanceId, playerId, cost, choices, helped) } : {};
   const either = cost.either;
-  if (!either || !(cost.chooseX || either.some((branch) => branch.chooseX))) return { legal: { ...legal, ...own } };
+  if (!either || !(cost.chooseX || either.some((branch) => branch.chooseX))) {
+    return { legal: withComboX({ ...legal, ...own }) };
+  }
   const payable = new Set(legal.costBranches ?? []);
   const costXByBranch = either.map((branch, index) => {
     if (!payable.has(index) || !(cost.chooseX || branch.chooseX)) return undefined;
@@ -1874,7 +1896,7 @@ function withChosenX(
     );
     return payableCostX(state, deps, instanceId, playerId, cost, onIt, { ...helped, branch: index });
   });
-  return { legal: { ...legal, ...own, costXByBranch } };
+  return { legal: withComboX({ ...legal, ...own, costXByBranch }) };
 }
 
 /**
