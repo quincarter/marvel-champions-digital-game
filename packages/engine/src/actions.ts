@@ -258,7 +258,6 @@ import {
   payableWithOneType,
   satisfiesPrinted,
   canBePaidFor,
-  paysWithout,
   declaredPool,
   paidSetsAsDeclared,
   readsAnyPaidSet,
@@ -2265,46 +2264,6 @@ function cardsInPlayThatPaid(
 }
 
 /**
- * The payment's sources (hand cards spent, cards whose resource ability was used) without whose resources `pool` would
- * not meet `requirement`. A held cost step of such a source left unpaid (an interrupt prevents its damage or replaces
- * its status card) leaves the card or ability paid for unpaid; one of a source whose resources were only overpaid does
- * not (RRG 1.8 "Cost", p. 13: the resources it would have generated are not generated, and the rest still pays; #1248
- * review). Read before paying, while the sources are where the payment found them.
- */
-export function paymentSourcesNeeded(
-  ctx: Ctx,
-  playerId: PlayerId,
-  payment: readonly Payment[],
-  payingFor: InstanceId | null,
-  pool: ResourcePool,
-  requirement: ResolvedRequirement,
-): readonly InstanceId[] {
-  const doubled = doubledSpentCard(ctx.state, ctx.deps, playerId, payment);
-  const needed: InstanceId[] = [];
-  for (const entry of payment) {
-    let id: InstanceId;
-    let generated: ResourcePool;
-    if ("fromHand" in entry) {
-      if (cardTypeOf(ctx.state, entry.fromHand) === null) continue;
-      const ownerId = spentFromHandOf(ctx.state, ctx.deps, entry.fromHand, playerId, true) ?? playerId;
-      id = entry.fromHand;
-      generated = withSpentDoubling(
-        handCardResources(ctx.state, ctx.deps, entry.fromHand, ownerId, payingFor),
-        entry.fromHand,
-        doubled,
-      );
-    } else if ("ability" in entry) {
-      const spender = resourceSpender(ctx.state, ctx.deps, entry.ability.instanceId, entry.ability.abilityId, playerId);
-      const top = mustPlayer(ctx.state, spender).discard[0] ?? null;
-      id = entry.ability.instanceId;
-      generated = resourceAbilityGenerates(ctx.state, ctx.deps, entry.ability, spender, top, payingFor);
-    } else continue;
-    if (!needed.includes(id) && !paysWithout(pool, generated, requirement)) needed.push(id);
-  }
-  return needed;
-}
-
-/**
  * Whether a `repeatable` resource ability (docs/phase7-wave5.md §3.25) can be used `uses` times in one payment: each
  * use pays its own cost, so the cost `uses` times over must be payable now. Only a fixed `spendCounters` cost repeats
  * (a card exhausts once); any other cost, or a non-repeatable ability, allows one use.
@@ -3186,11 +3145,6 @@ export function announceResourcesSpent(
    * (a defense, an effect's payment, a form change).
    */
   paidForFrame: FrameId | null = null,
-  /**
-   * The payment's sources it could not do without (`paymentSourcesNeeded`): only a held step of one of these marks
-   * `paidForFrame` unpaid. A step of a source whose resources were overpaid leaves what it paid for paid.
-   */
-  needed: readonly InstanceId[] = [],
 ): void {
   const spentEvents = cardsSpentEvents(ctx, playerId, paid.cards, payingForInstanceId, purpose, paid.cardSpenders);
   const events = [
@@ -3236,7 +3190,7 @@ export function announceResourcesSpent(
   // (Clarity of Purpose's damage after a threat cost paid before it). Counter and other state-change costs were applied
   // when paid, ahead of all of these (`payPayment`).
   for (const step of [...(paid.costSteps ?? [])].reverse())
-    pushEffects(ctx, paidForFrame && needed.includes(step.selfInstanceId) ? { ...step, costFor: paidForFrame } : step);
+    pushEffects(ctx, paidForFrame ? { ...step, costFor: paidForFrame } : step);
 }
 
 /**
@@ -6102,8 +6056,6 @@ export interface PricedPlay {
   readonly paidCards?: readonly InstanceId[];
   /** The cards in play whose resource ability paid (`cardsInPlayThatPaid`, `PAID_IN_PLAY_CARDS_SLOT`); absent if none. */
   readonly paidInPlayCards?: readonly InstanceId[];
-  /** The payment's sources it could not do without (`paymentSourcesNeeded`), for `announceResourcesSpent`. */
-  readonly neededSources?: readonly InstanceId[];
   /**
    * Present when the keyword sources of a mixed payment alone pay the reduced cost (`pricePlay`, Focus): which
    * allocation was taken, and whether the other one was legal too, so a client can offer the player the choice
@@ -6501,12 +6453,10 @@ export function pricePlay(
       resourceCost,
       vars,
     );
-    const neededSources = paymentSourcesNeeded(ctx, playerId, paying, payingFor, pool, requirement);
     return {
       pool: everything,
       plan,
       ...settled,
-      ...(neededSources.length > 0 ? { neededSources } : {}),
       ...(paidCards.length > 0 ? { paidCards } : {}),
       ...(paidInPlayCards.length > 0 ? { paidInPlayCards } : {}),
     };
@@ -7146,15 +7096,7 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   );
   const unpayable = thwartCostUnpayableAfterPaying(ctx, card.type === "event" ? ability : undefined, command);
   if (unpayable) return unpayable;
-  announceResourcesSpent(
-    ctx,
-    command.playerId,
-    spent,
-    command.cardInstanceId,
-    "playCard",
-    playFrameId,
-    priced.neededSources,
-  );
+  announceResourcesSpent(ctx, command.playerId, spent, command.cardInstanceId, "playCard", playFrameId);
   return null;
 }
 
@@ -7710,7 +7652,7 @@ export function playWithPayment(
   );
   const frameId = ctx.state.stack[0]?.frameId ?? null;
   payCost(ctx, id, playerId, playCost, priced.plan);
-  announceResourcesSpent(ctx, playerId, spent, id, "playCard", frameId, priced.neededSources);
+  announceResourcesSpent(ctx, playerId, spent, id, "playCard", frameId);
   return frameId;
 }
 
@@ -8011,7 +7953,6 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
   );
   if (isFault(settled)) return engineError(settled.code, settled.message, command);
   const bindings = withSelfHost(ctx.state, command.cardInstanceId, plan.bindings);
-  const needed = paymentSourcesNeeded(ctx, command.playerId, command.payment, payingFor, pool, plan.requirement);
   const spent = payPayment(ctx, command.playerId, command.payment, payingFor);
   pushActionAbility(
     ctx,
@@ -8028,7 +7969,7 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
   announceLabeledPowerCost(ctx, command.playerId, taxed);
   const unpayable = thwartCostUnpayableAfterPaying(ctx, definition, command);
   if (unpayable) return unpayable;
-  announceResourcesSpent(ctx, command.playerId, spent, command.cardInstanceId, "ability", abilityFrameId, needed);
+  announceResourcesSpent(ctx, command.playerId, spent, command.cardInstanceId, "ability", abilityFrameId);
   return null;
 }
 
