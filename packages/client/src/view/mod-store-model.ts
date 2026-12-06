@@ -16,6 +16,7 @@ import type { ExtrasGrid } from "./extras-model.js";
 import { ruleFaceOf } from "./pack-gallery-model.js";
 import { creatorsIn, foldText } from "./mod-store-browse.js";
 import { t, type MessageKey } from "../i18n/translate.js";
+import { extraCountOf, installPlanOf, isBoxSet } from "./mod-store-box-set.js";
 import type { CardLanguage } from "../art/card-language.js";
 
 export type ModStoreTab = "all" | "heroes" | "scenarios" | "extras" | "installed" | "credits";
@@ -120,6 +121,10 @@ export interface ModStoreTile {
   readonly tags: readonly string[];
   /** The date the pack was approved for the store (`YYYY-MM-DD`), for Newest first; unset off the catalog. */
   readonly approved: string | undefined;
+  /** The catalog lists packs this one includes (`includes.packs`): the store calls it a box set. */
+  readonly boxSet?: boolean;
+  /** How many other packs an install of this one brings along (missing needed and included packs). */
+  readonly extraInstalls?: number;
 }
 
 /** The people a `creator` line and an `authors` list name, once each ignoring case and accents. */
@@ -229,9 +234,17 @@ function inTab(tile: ModStoreTile, tab: ModStoreTab): boolean {
 export function tilesOf(index: PackIndex | null, context: ModStoreContext, tab: ModStoreTab): readonly ModStoreTile[] {
   const tiles: ModStoreTile[] = [];
   const listed = new Set<string>();
+  const installedIds = new Set(context.installed.keys());
   for (const entry of index?.packs ?? []) {
     listed.add(entry.id);
-    tiles.push(tileOf(entry, context));
+    const tile = tileOf(entry, context);
+    const extraInstalls = index ? extraCountOf(installPlanOf(index, entry.id, installedIds)) : 0;
+    const boxSet = isBoxSet(entry);
+    tiles.push({
+      ...tile,
+      ...(boxSet ? { boxSet, kindLabel: "Box set" } : {}),
+      ...(extraInstalls > 0 ? { extraInstalls } : {}),
+    });
   }
   for (const pack of context.installed.values()) if (!listed.has(pack.id)) tiles.push(orphanTileOf(pack));
   return tiles
@@ -273,7 +286,13 @@ export function actionsOf({ tile, busy, confirmingRemove }: PackActionInput): re
   };
   if (confirmingRemove && tile.installed) return remove();
   if (tile.state === "install") {
-    actions.push({ id: "install", label: `Install (${tile.size})`, kind: "primary", enabled: !busy });
+    const extra = tile.extraInstalls ?? 0;
+    const label = tile.boxSet
+      ? `Install box set (${extra + 1} packs)`
+      : extra > 0
+        ? `Install (${tile.size}) + ${extra} needed`
+        : `Install (${tile.size})`;
+    actions.push({ id: "install", label, kind: "primary", enabled: !busy });
   } else if (tile.state === "update") {
     actions.push({ id: "update", label: `Update to ${tile.version} (${tile.size})`, kind: "primary", enabled: !busy });
   } else if (tile.state === "needs-app-update" && !tile.installed) {
@@ -391,9 +410,12 @@ export function packPageOf(
    * the page shows more than the catalog's one-line summary (#890 item 18).
    */
   previewDescription?: string,
+  /** What a box set brings, or the packs this one needs (`contentsParagraphOf`), right under the description. */
+  contents?: string,
 ): PackPage {
   const paragraphs: string[] = [];
   paragraphs.push(installed?.manifest.description || previewDescription || tile.summary || "No description.");
+  if (contents) paragraphs.push(contents);
   if (achievements.length > 0) paragraphs.push(achievementsParagraphOf(achievements));
   const authors = installed?.manifest.authors.length ? installed.manifest.authors.join(", ") : tile.creator;
   const license = installed?.manifest.license;
@@ -410,7 +432,7 @@ export function packPageOf(
   return {
     title: tile.name,
     byline: `By ${tile.creator}`,
-    meta: `${tile.kindLabel} pack · v${tile.version} · ${tile.size}${installedNote}`,
+    meta: `${tile.boxSet ? tile.kindLabel : `${tile.kindLabel} pack`} · v${tile.version} · ${tile.size}${installedNote}`,
     body: paragraphs.join("\n\n"),
     requirement,
   };

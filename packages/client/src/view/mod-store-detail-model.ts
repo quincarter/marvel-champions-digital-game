@@ -3,6 +3,7 @@
  * title block, the text and the gallery's count line. The pictures, the cards and what the buttons do are the scene's and
  * the store's; this only says what the page reads, so all of it is tested without a screen.
  */
+import { stepPrefixOf, type InstallStep } from "./mod-store-box-set.js";
 import { t } from "../i18n/translate.js";
 import { progressOf, type ModStoreTile, type PackPage } from "./mod-store-model.js";
 import { galleryCountText, loadStatusText, type LoadStatusLine } from "./pack-gallery-model.js";
@@ -16,7 +17,11 @@ import type { InstallProgress } from "../packs/install-pack.js";
  * on, else the progress of the install going, else nothing. A running install with no report yet says it is starting.
  */
 export function packStatusOf(input: {
-  readonly running: { readonly error: string | null; readonly progress: InstallProgress | null } | null;
+  readonly running: {
+    readonly error: string | null;
+    readonly progress: InstallProgress | null;
+    readonly step?: InstallStep;
+  } | null;
   readonly removeError: string | null;
   readonly requirement: string | undefined;
 }): PackStatusModel {
@@ -26,7 +31,7 @@ export function packStatusOf(input: {
   const { fraction, text } = input.running.progress
     ? progressOf(input.running.progress)
     : { fraction: 0, text: t("modStore.starting") };
-  return { kind: "progress", text, fraction };
+  return { kind: "progress", text: `${stepPrefixOf(input.running.step)}${text}`, fraction };
 }
 
 export function packTitleOf(tile: ModStoreTile, page: PackPage, failed: boolean): PackTitleModel {

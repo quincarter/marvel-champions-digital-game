@@ -49,12 +49,21 @@ import {
   type UpdateAllResult,
   type UpdateAllRun,
 } from "../../view/mod-store-update-all.js";
+import {
+  blockedTextOf,
+  installPlanOf,
+  partialTextOf,
+  type InstallPlanItem,
+  type InstallStep,
+} from "../../view/mod-store-box-set.js";
 
 /** One install in flight, or the last one's failure, for the pack whose page is open. */
 export interface InstallState {
   readonly id: string;
   readonly progress: InstallProgress | null;
   readonly error: string | null;
+  /** Set while a pack the pressed one needs or includes is installing: which one, of how many. */
+  readonly step?: InstallStep;
 }
 
 /** How the controller reaches the visit's page: redrawing, the heads-up and the focus. */
@@ -347,27 +356,71 @@ export class ModStoreController {
       void this.#remove(tile);
     } else if (showNoticeBeforeInstall(modNoticeSeen())) {
       // An install the player never saw the warning for waits for it.
-      this.#hooks.showNotice(() => void this.#installTile(tile));
+      this.#hooks.showNotice(() => void this.#installWithPlan(tile));
     } else {
-      void this.#installTile(tile);
+      void this.#installWithPlan(tile);
     }
   }
 
-  /** Installs or updates one pack; true once it is in. */
-  async #installTile(tile: Pick<ModStoreTile, "id">): Promise<boolean> {
+  /**
+   * Installs a pack with every pack it needs and, for a box set, every pack it includes (`installPlanOf`), one after
+   * another on the pressed pack's page. A needed pack that fails stops the run before the pack that needs it; an
+   * included one that fails is named on the page afterwards and the rest go on.
+   */
+  async #installWithPlan(tile: Pick<ModStoreTile, "id">): Promise<boolean> {
+    if (!this.index || (this.install && this.install.error === null)) return false;
+    const plan = installPlanOf(this.index, tile.id, new Set(this.installed.keys()));
+    if (plan.items.length <= 1) return this.#installTile(tile);
+    const blocked = blockedTextOf(plan, this.index);
+    if (blocked) {
+      this.install = { id: tile.id, progress: null, error: blocked };
+      this.#hooks.draw();
+      return false;
+    }
+    const failed: InstallPlanItem[] = [];
+    for (const [at, item] of plan.items.entries()) {
+      const step = { name: item.name, at: at + 1, of: plan.items.length };
+      const ok = await this.#installTile(item, tile.id, step);
+      if (ok) continue;
+      if (item.role !== "included") {
+        const why = this.install?.error ?? null;
+        this.install = {
+          id: tile.id,
+          progress: null,
+          error:
+            item.role === "self" ? why : `Could not install ${item.name}, which this pack needs. ${why ?? ""}`.trim(),
+        };
+        this.#hooks.drawSoon();
+        return false;
+      }
+      failed.push(item);
+    }
+    const partial = partialTextOf(failed);
+    if (partial) {
+      this.install = { id: tile.id, progress: null, error: partial };
+      this.#hooks.drawSoon();
+    }
+    return true;
+  }
+
+  /**
+   * Installs or updates one pack; true once it is in. `pageId` is the page that shows the progress (the pressed pack's,
+   * while a pack it needs installs) and `step` says which pack of a plan this is.
+   */
+  async #installTile(tile: Pick<ModStoreTile, "id">, pageId: string = tile.id, step?: InstallStep): Promise<boolean> {
     const entry = this.index?.packs.find((one) => one.id === tile.id);
     // Only a RUNNING install blocks another; a failed one's error is stale the moment a new run starts.
     if (!entry || (this.install && this.install.error === null)) return false;
     const token = ++this.#installToken;
     const installedVersion = this.installed.get(tile.id)?.version;
-    this.install = { id: tile.id, progress: null, error: null };
+    this.install = { id: pageId, progress: null, error: null, ...(step ? { step } : {}) };
     this.#hooks.draw();
     try {
       await installPack(entry, {
         store: this.store,
         onProgress: (progress) => {
           if (token !== this.#installToken) return;
-          this.install = { id: tile.id, progress, error: null };
+          this.install = { id: pageId, progress, error: null, ...(step ? { step } : {}) };
           this.#hooks.drawSoon();
         },
       });
@@ -382,7 +435,7 @@ export class ModStoreController {
     } catch (error) {
       if (token !== this.#installToken) return false;
       // A failed install leaves nothing installed (§7.2.3), and a failed update leaves the old version: say so.
-      this.install = { id: tile.id, progress: null, error: errorTextOf(error, installedVersion) };
+      this.install = { id: pageId, progress: null, error: errorTextOf(error, installedVersion) };
       this.#hooks.drawSoon();
       return false;
     }

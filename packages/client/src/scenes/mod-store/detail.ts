@@ -4,6 +4,7 @@
  * it is installed and from the preview fetched from the store before that. Also what the scene needs to answer a card
  * picture's hover and Inspect (`DetailBuild`): the records by id and the pictures the popover shows.
  */
+import { contentsParagraphOf } from "../../view/mod-store-box-set.js";
 import { parsePackAchievements, type AnyCard } from "@mc/content";
 import type { CardRef } from "@mc/ui";
 import { artFor, artLanguageNow, defaultFaceFor, type ArtSource } from "../../art/art-source.js";
@@ -58,7 +59,9 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
   const installedAchievements = parsePackAchievements(installed?.manifest.achievements);
   const achievements =
     installedAchievements.length > 0 ? installedAchievements : (packCards?.achievements ?? preview?.achievements ?? []);
-  const page = packPageOf(tile, entry, installed, achievements, preview?.description);
+  const contents =
+    entry && ctl.index ? contentsParagraphOf(entry, ctl.index, new Set(ctl.installed.keys())) : undefined;
+  const page = packPageOf(tile, entry, installed, achievements, preview?.description, contents);
   const running = ctl.installStateFor(tile.id);
   const busy = ctl.pageBusy(tile.id);
   const rule = tile.kind === "house-rule";
