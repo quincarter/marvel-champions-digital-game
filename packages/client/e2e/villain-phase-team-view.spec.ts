@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, getBoardDebug, pressAt, settle, waitFor } from "./helpers.js";
+import { activeScenes, getBoardDebug, installPageHelpers, pressAt, settle, waitFor } from "./helpers.js";
 import { trackErrors } from "./wave6-helpers-a.js";
 import type { Rect } from "./wave6-helpers-b.js";
 import { SHOT } from "./x-men-helpers.js";
@@ -32,6 +32,7 @@ test("the other heroes' View shows a teammate's side while the villain phase rep
   test.skip(info.project.name === "phone", "a phone's villain phase picks seats on its peek banner (seat-peek.spec)");
   test.setTimeout(150_000);
   const errors = trackErrors(page);
+  await installPageHelpers(page);
   await page.goto("/?screen=board&fixture=drones&seats=3");
   await waitFor(
     async () => ((await store(page, (s) => s.game?.step.kind === "turn" && !s.inFlight)) ? true : null),
