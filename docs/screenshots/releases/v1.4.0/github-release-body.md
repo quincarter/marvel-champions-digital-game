@@ -185,7 +185,7 @@ The lab is built, and the First Family moves in next: this release is the ground
 - An attack that makes a villain stage fall now counts as attacking and defeating it every time, and remembers what was attached to that villain (#1234).
 - An ability or card whose cost has each player discard from hand beside a resource cost is offered when discarding a different card from the acting player's hand leaves the resources it needs, instead of being hidden because the first cards in hand were held back for the discard.
 - Legality also varies a helper's each-player discard pick under a cost any player may help pay, and lists every either/or branch and target some discard pick can pay.
-- A played card whose additional cost an interrupt leaves unpaid (a status card replaced, damage prevented) is no longer played: an ally, support or upgrade stays out of play, an event does not resolve, and the card is discarded without counting as played (#1235).
+- A played card whose additional cost an interrupt leaves unpaid (a status card replaced, damage prevented) is no longer played: an ally, support or upgrade stays out of play, an event does not resolve, and the card is discarded without counting as played for the rules (Max, play history, after-play responses), though player stats still count it (#1235).
 - A status card given as the cost of a resource ability, a play cost reduction or a basic power now goes through its "would be given" window above what it pays for; one an interrupt replaces on a reduction leaves the play unpaid, and the card is discarded (#1235).
 
 ### Content
