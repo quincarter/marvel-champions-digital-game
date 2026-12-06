@@ -9,11 +9,11 @@
  */
 
 import type { EngineDeps } from "./abilities.js";
-import { COST_NOT_PAID_VAR } from "./cost-damage.js";
+import { markCostNotPaid } from "./cost-damage.js";
 import { type Ctx, emit, setFrame } from "./ctx.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { getInstance } from "./query.js";
-import { addFrameVars, type Frame } from "./resolve/frames.js";
+import { type Frame } from "./resolve/frames.js";
 import { combineRequirements, type ResolvedRequirement } from "./resources.js";
 import { cannotReady, readyCostFor } from "./rules.js";
 import type { EffectSpec } from "./spec.js";
@@ -85,5 +85,5 @@ export function executeSettleReadyCardsCost(
     readied: readied.length,
     paid,
   });
-  if (!paid) addFrameVars(ctx, effect.paidFor, { [COST_NOT_PAID_VAR]: 1 });
+  if (!paid) markCostNotPaid(ctx, effect.paidFor, frame);
 }

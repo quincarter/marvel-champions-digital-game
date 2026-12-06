@@ -1369,8 +1369,8 @@ export type TriggerEventBody =
       readonly givingFrameId?: FrameId;
       /**
        * Given as a cost of the ability or card on this frame (`payGivenStatuses`): a card that is not given after all
-       * leaves that cost unpaid (`COST_NOT_PAID_VAR`), which skips an ability's or an event's effects. A played
-       * non-event card (an ally) still enters play, the same known limit the other cost kinds' unpaid mark has.
+       * leaves that cost unpaid (`COST_NOT_PAID_VAR`), which skips an ability's effects and abandons a card's play
+       * (`resolve/play-card.ts abandonUnpaidPlay`, #1235).
        */
       readonly costFor?: FrameId;
       /**

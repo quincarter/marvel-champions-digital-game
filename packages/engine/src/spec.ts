@@ -6412,6 +6412,20 @@ export type EffectSpec =
    */
   | { readonly kind: "settleReadyCardsCost"; readonly slot: string; readonly paidFor: FrameId | null }
   /**
+   * **Engine-internal; no DSL builder.** The status cards a cost gives (`AbilityCost.giveStatus`, `giveStatuses`) held
+   * as a step (`given-statuses-cost.ts`, issue #1235): a resource ability's cost, pushed above the card or ability the
+   * payment is for (`announceResourcesSpent`), and a basic power's additional cost, pushed above the power. Each card is
+   * given through its "would be given" window, in order; one not given after all leaves the cost unpaid, marking
+   * `paidFor` (or else the step frame's `costFor`).
+   */
+  | {
+      readonly kind: "giveCostStatuses";
+      readonly cards: readonly { readonly instanceId: InstanceId; readonly status: StatusName }[];
+      readonly sourceInstanceId: InstanceId;
+      readonly playerId: PlayerId;
+      readonly paidFor: FrameId | null;
+    }
+  /**
    * **Engine-internal; no DSL builder.** The last step of paying a picked "deal N damage to a [chosen] character →" cost
    * with `DamageCostPick.bindDamaged` (`cost-damage.ts`): once the cost's `dealDamage` (bound as `bind` on this step's
    * frame) has resolved with its interrupts and responses, the characters that took at least 1 of it (`<bind>.damaged`)

@@ -480,21 +480,23 @@ What this means in practice:
   not at all (RRG 1.8 "Cost", p. 14), so the ability is offered only while every card the cost names can hold all the
   status cards it gives it at once: a hero already tough, stunned or confused, a stalwart one, or one under a "cannot be
   stunned" rule cannot pay it (RRG 1.8 "Status Cards", p. 41), and two stunned cards to one character need steady.
-  **Limit (#1235):** this and `giveStatusCost` (one status card) are settled properly only as the cost of an action,
-  interrupt or response ability and as an event's additional cost to play, where an ability's or the event's frame
-  holds the given cards' responses. `mc-pack validate` refuses a pack that uses either anywhere else, naming #1235: as
-  the additional cost to play of an ally, support, upgrade or any other card that is not an event (the card would enter
-  play with the cost unpaid), and on a resource ability, a play cost reduction (`playCostReduction`), a form-change
-  cost (`formChangeCost`), an additional attack cost (`additionalAttackCost`) or a basic power's additional cost
-  (`basicPowerCosts`). The base game's own cards that give a status card as a cost are not held to this.
+  A card whose cost is left unpaid as it is paid (an interrupt replaces a status card it gives, or prevents damage it
+  takes) is not played: an ally, support or upgrade does not enter play, and the card is discarded with what was paid
+  staying paid (FFG ruling October 12, 2026 - Ruling 5; #1235).
+  **Limit (#1235):** this and `giveStatusCost` (one status card) are settled properly as the cost of an action,
+  interrupt or response ability and as any card's additional cost to play. `mc-pack validate` refuses a pack that uses
+  either on a play cost reduction (`playCostReduction`), where several status costs in one payment are not yet checked
+  for room together, and on a resource ability, a form-change cost (`formChangeCost`), an additional attack cost
+  (`additionalAttackCost`) or a basic power's additional cost (`basicPowerCosts`), where a card an interrupt replaces
+  does not leave unpaid the card paid for, the change, the attack or the power, naming #1235. The base game's own cards that give a status card as
+  a cost are not held to this.
   **Limit (#1235), each player's discard (#1218):** `eachPlayer.discardFromHand` (and `heroesOnly`) is refused the same
   way in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost (and
-  on a resource ability, by the DSL validator), and as the additional cost to play of a card that is not an event (an
-  ally, support or upgrade: another part of the cost can leave a hand unable to pay, and a played non-event enters play
-  with its cost unpaid). It stays allowed on an action, interrupt or response ability and on an event's additional cost
-  to play. A cost that combines `eachPlayer.discardFromHand` with `discardRandomFromHand` (with or without
-  `discardRandomFromHandFilter`) is refused anywhere, naming #1235: the engine's planner holds each player's share back
-  from the random discard's filtered count and can overlap it with named picks, so it can refuse a payable cost.
+  on a resource ability, by the DSL validator). It is allowed on an action, interrupt or response ability and on any
+  card's additional cost to play. A cost that combines `eachPlayer.discardFromHand` with `discardRandomFromHand` (with or
+  without `discardRandomFromHandFilter`) is refused anywhere, naming #1235: the engine's planner holds each player's
+  share back from the random discard's filtered count and can overlap it with named picks, so it can refuse a payable
+  cost.
 - **A cost each player pays by discarding from hand** (#1218): "Each hero discards 2 cards from hand →" (Atlantis) is
   `eachPlayerCost({ discardFromHand: 2, heroesOnly: true })` (`cost:eachPlayer.discardFromHand`,
   `cost:eachPlayer.heroesOnly`). "Each hero" means only players whose identity is in hero form (RRG 1.8 "Form, Change

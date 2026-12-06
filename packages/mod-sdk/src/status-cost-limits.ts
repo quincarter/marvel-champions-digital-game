@@ -1,21 +1,20 @@
 /**
  * What a pack may not do with a status card given as a cost yet (issue #1235). `giveStatusCost` and `giveStatusesCost`
- * (#1217) settle properly only when paid with an ability's or an event's frame on top: the cards given are announced
- * above that frame, so their responses resolve before the effects. Elsewhere the engine either has no frame to put
- * them on or would let the card enter play with the cost unpaid. The base game's own cards that give one status card
- * as a cost (Gilgamesh, Neocarbon Scales, Hercules, Osborn Tech) are not held to this: it is a limit on the published
- * pack contract, not on the DSL, so it lives here and not in `@mc/cards`' validator.
+ * (#1217) settle properly where a frame the cost pays for honours an unpaid card: the cost of an action, interrupt or
+ * response ability and any card's additional cost to play (unpaid, the card is not played and is discarded). Packs
+ * may not use them yet on a play cost reduction (several status costs in one payment, a reduction's and the card's
+ * own, are each checked for room on their own, so a payment offered as legal could fail and lose the card), nor on a
+ * resource ability, a form-change cost, an additional attack cost or a basic power's additional cost: the cards go
+ * through their "would be given" windows, but one an interrupt replaces does not leave unpaid the card paid for, the
+ * change, the attack or the power.
+ * The base game's own cards that give one status card as a cost (Gilgamesh, Neocarbon Scales, Hercules, Osborn Tech)
+ * are not held to this: it is a limit on the published pack contract, not on the DSL, so it lives here and not in
+ * `@mc/cards`' validator.
  *
- * The same paths refuse `eachPlayer.discardFromHand` / `heroesOnly` (#1218), including the additional cost to play of a
- * card that is not an event (another part of the cost can leave a hand unable to pay, and a played non-event enters
- * play even when its cost is unpaid). A cost that combines `eachPlayer.discardFromHand` with `discardRandomFromHand` is
- * refused anywhere: the engine's planner holds the asked share back from the random discard's filtered count and can
- * overlap it with named picks, so it can refuse a cost that is payable.
- *
- * Supported: the cost of an action, interrupt or response ability, and an event's additional cost to play.
- * Refused: an additional cost to play of any other card (an ally, support or upgrade would enter play whether or not
- * the cost is paid), and the frameless payment paths: a resource ability's cost, a play cost reduction's cost, a
- * form-change cost, an additional attack cost and a basic power's additional cost.
+ * The same three paths and a play cost reduction refuse `eachPlayer.discardFromHand` / `heroesOnly` (#1218). A cost
+ * that combines `eachPlayer.discardFromHand` with `discardRandomFromHand` is refused anywhere: the engine's planner
+ * holds the asked share back from the random discard's filtered count and can overlap it with named picks, so it can
+ * refuse a cost that is payable.
  */
 
 type Obj = Record<string, unknown>;
@@ -70,28 +69,26 @@ function holdsBoth(cost: unknown, each: boolean, random: boolean, eithers: reado
 }
 
 const refusal = (what: string, where: string): string =>
-  `${what} is not supported ${where} yet (#1235): it is supported only as the cost of an action, interrupt or ` +
-  `response ability and an event's additional cost to play`;
+  `${what} is not supported ${where} yet (#1235): it is supported as the cost of an action, interrupt or response ` +
+  `ability and a card's additional cost to play` +
+  "";
 
 /**
- * Where an ability of a pack gives a status card as a cost on a path the engine does not settle yet (#1235). `cardTypes`
- * are the types of the pack cards naming the ability; an additional cost to play is refused when any is not an event.
+ * Where an ability of a pack gives a status card as a cost on a path the engine does not settle yet (#1235).
  */
-export function statusCostLimitProblems(definition: unknown, cardTypes: ReadonlySet<string>): readonly string[] {
+export function statusCostLimitProblems(definition: unknown): readonly string[] {
   if (!isObj(definition)) return [];
   const problems: string[] = [];
   const trigger = isObj(definition.trigger) ? definition.trigger : {};
   const reduction = definition.playCostReduction !== undefined || trigger.playCostReduction !== undefined;
-  for (const part of PARTS) {
-    if (!costHas(part, definition.cost)) continue;
-    // A resource ability's each-player cost is already refused by `@mc/cards`' validator.
-    if (trigger.kind === "resource" && part === PARTS[0])
-      problems.push(refusal(part.what, "on a resource ability's cost"));
-    // An additional cost to play of a card that is not an event: it would enter play with the cost unpaid.
-    if (trigger.additionalCostToPlay !== undefined && [...cardTypes].some((t) => t !== "event"))
-      problems.push(refusal(part.what, "as the additional cost to play of a card that is not an event"));
-    if (reduction) problems.push(refusal(part.what, "on a play cost reduction's cost"));
-  }
+  // A status card on a resource ability's or a play cost reduction's cost: the engine settles one, but not several in
+  // one payment checked for room together (#1235). A resource ability's each-player cost is refused by `@mc/cards`'
+  // validator; a reduction's is refused here, since its players are asked against the card played.
+  if (trigger.kind === "resource" && costHas(PARTS[0]!, definition.cost))
+    problems.push(refusal(PARTS[0]!.what, "on a resource ability's cost"));
+  for (const part of PARTS)
+    if (reduction && costHas(part, definition.cost))
+      problems.push(refusal(part.what, "on a play cost reduction's cost"));
   let combined = false;
   const walk = (node: unknown): void => {
     if (Array.isArray(node)) {
