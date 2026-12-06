@@ -210,7 +210,7 @@ describe("player-cards packs", () => {
     const held = deck.cards.filter((line) => ["x.loose.04", "x.loose.05"].includes(String(line.cardId)));
     expect(held.map((line) => [String(line.cardId), line.quantity])).toEqual([["x.loose.04", 1]]);
     // The one left out is named, since the games pass without it.
-    expect(smokeSchedule(pack, { games: 1 }).notes.join("\n")).toContain("doesn't hold Loose Ally 5 (Permanent)");
+    expect(smokeSchedule(pack, { games: 1 }).notes.join("\n")).toContain("doesn't hold Loose Ally 5,");
     plays(pack);
   });
 
@@ -230,6 +230,26 @@ describe("player-cards packs", () => {
       source([permanentCard(4, "protection"), permanentCard(5, "protection"), card(1, "justice")]),
     );
     expect(playerCardsTestDeck(mixed)!.aspects).toEqual(["protection"]);
+  });
+
+  it("ranks aspects by the cards the built deck holds, not the ones offered", () => {
+    // Three Protection Permanent Starting cards are offered, but a deck holds one Starting card: the Justice deck
+    // holds both of its counted cards.
+    const starting = (n: number): Record<string, unknown> =>
+      card(n, "protection", {
+        name: `Loose Ally ${n}`,
+        deckLimit: 1,
+        unique: true,
+        keywords: [{ name: "permanent" }, { name: "starting" }],
+      });
+    const pack = assemblePack(
+      source([starting(4), starting(5), starting(6), card(1, "justice"), card(2, "justice", { name: "Loose Ally 2" })]),
+    );
+    expect(playerCardsTestDeck(pack)!.aspects).toEqual(["justice"]);
+    // The ones it leaves out are named.
+    expect(smokeSchedule(pack, { games: 1 }).notes.join("\n")).toContain(
+      "doesn't hold Loose Ally 4, Loose Ally 5, Loose Ally 6,",
+    );
   });
 
   it("on a tie, picks the aspect whose precon takes more counted cards", () => {

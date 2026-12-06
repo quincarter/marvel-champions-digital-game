@@ -164,15 +164,13 @@ export function smokeSchedule(pack: PackInput, options: SmokeOptions = {}): Smok
     const deck = playerCardsTestDeck(pack);
     if (deck) {
       plans.push({ name: String(deck.id), deck, scenario });
-      // A Permanent card the test deck doesn't hold (its hero isn't offered it, or the deck check kept it out beside the
-      // precon's cards) is not played: say so, since the games would pass without it.
+      // A pack card the test deck doesn't hold (its hero isn't offered it, there was no slot for it, or the deck check
+      // kept it out beside the precon's cards) is not played: say so, since the games would pass without it.
       const held = new Set(deck.cards.map((line) => String(line.cardId)));
-      const left = (pack.cards as unknown as readonly AnyCard[]).filter(
-        (card) => isPermanentCard(card) && !held.has(String(card.id)),
-      );
+      const left = pack.cards.filter((card) => !held.has(String(card.id)));
       if (left.length > 0)
         notes.push(
-          `the test deck doesn't hold ${left.map((card) => card.name).join(", ")} (Permanent), so its games don't play ${left.length === 1 ? "it" : "them"}: add a deck of your own in decks/ to test ` +
+          `the test deck doesn't hold ${left.map((card) => card.name).join(", ")}, so its games don't play ${left.length === 1 ? "it" : "them"}: add a deck of your own in decks/ to test ` +
             `${left.length === 1 ? "it" : "them"}`,
         );
     } else notes.push("the pack has no player card a Core precon's hero could hold, so no test deck was built");
@@ -212,84 +210,90 @@ export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
   const offered = (identity: HeroIdentityCard, aspect: (typeof TEST_DECK_ASPECTS)[number]): AnyCard[] =>
     own.filter((card) => cardOfferedToDeck(card, identity, [aspect]).offered);
   const starters = CORE_STARTER_DECKS.filter((deck) => !String(deck.id).endsWith("-tutorial"));
-  // Rank each aspect by how many of the pack's cards its Core precon's identity could hold with it, so the most cards
-  // are played; on a tie, by the cards that take a swap slot over the Permanent ones that go on top.
-  const rank = (cards: readonly AnyCard[]): [number, number] => [
-    cards.length,
-    cards.filter((card) => !isPermanentCard(card)).length,
-  ];
+  // Build each aspect's candidate and keep the one that holds the most of the pack's cards, so the most are played; on
+  // a tie, the one holding more that take a swap slot over Permanent ones that go on top.
+  const rank = (built: StarterDeck): [number, number] => {
+    const held = own.filter((card) => built.cards.some((line) => String(line.cardId) === String(card.id)));
+    return [held.length, held.filter((card) => !isPermanentCard(card)).length];
+  };
   const beats = ([a1, a2]: [number, number], [b1, b2]: [number, number]): boolean => a1 > b1 || (a1 === b1 && a2 > b2);
-  let best: { deck: StarterDeck; identity: HeroIdentityCard; cards: AnyCard[] } | null = null;
+  let best: { built: StarterDeck; rank: [number, number] } | null = null;
   for (const aspect of TEST_DECK_ASPECTS) {
     const deck = starters.find((candidate) => candidate.aspects[0] === aspect);
     const identity = deck ? byId.get(String(deck.identityCardId)) : undefined;
     if (!deck || identity?.type !== "hero_identity") continue;
     const cards = offered(identity, aspect);
-    if (cards.length > 0 && beats(rank(cards), rank(best?.cards ?? []))) best = { deck, identity, cards };
+    if (cards.length === 0) continue;
+    const built = testDeckFrom(deck, cards);
+    const score = rank(built);
+    if (score[0] > 0 && (!best || beats(score, best.rank))) best = { built, rank: score };
   }
-  if (!best) return null;
-  const { deck, cards } = best;
-  // A unique card is one copy by title whatever its printed deck limit (validateDeck refuses a second).
-  const limitOf = (card: AnyCard): number =>
-    "unique" in card && card.unique ? 1 : "deckLimit" in card ? Math.max(1, card.deckLimit) : 1;
-  const swappable = (cardId: string): boolean => {
-    const card = byId.get(cardId);
-    return card !== undefined && "aspect" in card && (card.aspect === "basic" || card.aspect === deck.aspects[0]);
-  };
-  const kept = deck.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => String(cardId)));
-  const slots = kept.filter(swappable).length;
-  // Permanent cards don't count toward deck size (RRG 1.8 "Permanent", p. 32), so they go in on top of the precon's counted
-  // cards rather than into a swap slot: otherwise the deck falls short of 40 (#1254).
-  const permanent = cards.filter(isPermanentCard);
-  const counted = cards.filter((card) => !isPermanentCard(card));
-  // Round-robin by copy: every pack card once, then a second copy of those that allow it, and so on.
-  const picks: string[] = [];
-  for (let copy = 1; picks.length < slots; copy++) {
-    const round = counted.filter((card) => limitOf(card) >= copy).map((card) => String(card.id));
-    if (round.length === 0) break;
-    picks.push(...round.slice(0, slots - picks.length));
-  }
-  const rest = kept.filter((cardId) => !swappable(cardId));
-  const swappedOut = kept.filter(swappable).slice(0, Math.max(0, slots - picks.length));
-  const counts = new Map<string, number>();
-  for (const cardId of [...rest, ...swappedOut, ...picks]) counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
-  // Permanent cards go in one copy at a time, round-robin like the picks, and a copy stays only when the engine's own
-  // deck check finds no new problem with it: that holds every deckbuilding rule (copies and uniqueness by title, the
-  // identity's own name, one Starting card, ...) without restating them here.
-  const pool: readonly AnyCard[] = [...PLAYABLE_CARDS, ...own];
-  const linesOf = (): StarterDeck["cards"] =>
-    [...counts].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity }));
-  // The deck's problems, and whether any names `cardId`: a problem reported once per title can grow to take in a new
-  // copy without adding to the count.
-  const problemsOf = (cardId?: string): { count: number; names: boolean } => {
-    const verdict = validateDeck(
-      { identityCardId: deck.identityCardId, aspects: deck.aspects, cards: linesOf() },
-      pool,
-    );
-    if (verdict.ok) return { count: 0, names: false };
-    const names = verdict.problems.some((problem) => problem.cardIds.some((id) => String(id) === cardId));
-    return { count: verdict.problems.length, names };
-  };
-  let problems = permanent.length > 0 ? problemsOf().count : 0;
-  for (let copy = 1; ; copy++) {
-    const round = permanent.filter((card) => limitOf(card) >= copy);
-    if (round.length === 0) break;
-    for (const card of round) {
-      const id = String(card.id);
-      counts.set(id, (counts.get(id) ?? 0) + 1);
-      const after = problemsOf(id);
-      if (after.count <= problems && !after.names) problems = after.count;
-      else if ((counts.get(id) ?? 0) <= 1) counts.delete(id);
-      else counts.set(id, counts.get(id)! - 1);
+  return best?.built ?? null;
+
+  /** `deck` with `cards` (the pack's cards its hero is offered) in it. */
+  function testDeckFrom(deck: StarterDeck, cards: readonly AnyCard[]): StarterDeck {
+    // A unique card is one copy by title whatever its printed deck limit (validateDeck refuses a second).
+    const limitOf = (card: AnyCard): number =>
+      "unique" in card && card.unique ? 1 : "deckLimit" in card ? Math.max(1, card.deckLimit) : 1;
+    const swappable = (cardId: string): boolean => {
+      const card = byId.get(cardId);
+      return card !== undefined && "aspect" in card && (card.aspect === "basic" || card.aspect === deck.aspects[0]);
+    };
+    const kept = deck.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => String(cardId)));
+    const slots = kept.filter(swappable).length;
+    // Permanent cards don't count toward deck size (RRG 1.8 "Permanent", p. 32), so they go in on top of the precon's counted
+    // cards rather than into a swap slot: otherwise the deck falls short of 40 (#1254).
+    const permanent = cards.filter(isPermanentCard);
+    const counted = cards.filter((card) => !isPermanentCard(card));
+    // Round-robin by copy: every pack card once, then a second copy of those that allow it, and so on.
+    const picks: string[] = [];
+    for (let copy = 1; picks.length < slots; copy++) {
+      const round = counted.filter((card) => limitOf(card) >= copy).map((card) => String(card.id));
+      if (round.length === 0) break;
+      picks.push(...round.slice(0, slots - picks.length));
     }
+    const rest = kept.filter((cardId) => !swappable(cardId));
+    const swappedOut = kept.filter(swappable).slice(0, Math.max(0, slots - picks.length));
+    const counts = new Map<string, number>();
+    for (const cardId of [...rest, ...swappedOut, ...picks]) counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
+    // Permanent cards go in one copy at a time, round-robin like the picks, and a copy stays only when the engine's own
+    // deck check finds no new problem with it: that holds every deckbuilding rule (copies and uniqueness by title, the
+    // identity's own name, one Starting card, ...) without restating them here.
+    const pool: readonly AnyCard[] = [...PLAYABLE_CARDS, ...own];
+    const linesOf = (): StarterDeck["cards"] =>
+      [...counts].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity }));
+    // The deck's problems, and whether any names `cardId`: a problem reported once per title can grow to take in a new
+    // copy without adding to the count.
+    const problemsOf = (cardId?: string): { count: number; names: boolean } => {
+      const verdict = validateDeck(
+        { identityCardId: deck.identityCardId, aspects: deck.aspects, cards: linesOf() },
+        pool,
+      );
+      if (verdict.ok) return { count: 0, names: false };
+      const names = verdict.problems.some((problem) => problem.cardIds.some((id) => String(id) === cardId));
+      return { count: verdict.problems.length, names };
+    };
+    let problems = permanent.length > 0 ? problemsOf().count : 0;
+    for (let copy = 1; ; copy++) {
+      const round = permanent.filter((card) => limitOf(card) >= copy);
+      if (round.length === 0) break;
+      for (const card of round) {
+        const id = String(card.id);
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+        const after = problemsOf(id);
+        if (after.count <= problems && !after.names) problems = after.count;
+        else if ((counts.get(id) ?? 0) <= 1) counts.delete(id);
+        else counts.set(id, counts.get(id)! - 1);
+      }
+    }
+    return {
+      ...deck,
+      id: starterDeckId(`${pack.manifest.id}-test-${String(deck.id)}`),
+      name: `${pack.manifest.name} test deck`,
+      cards: linesOf(),
+      provenance: { verified: false, sources: [], note: `${deck.name} with the pack's cards in it` },
+    };
   }
-  return {
-    ...deck,
-    id: starterDeckId(`${pack.manifest.id}-test-${String(deck.id)}`),
-    name: `${pack.manifest.name} test deck`,
-    cards: linesOf(),
-    provenance: { verified: false, sources: [], note: `${deck.name} with the pack's cards in it` },
-  };
 }
 
 /** The pack's own cards played, or revealed from its encounter sets, among a game's events. */
