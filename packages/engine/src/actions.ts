@@ -7001,8 +7001,6 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
 
   // The card's additional cost to play is planned and paid with its Action's own (RRG 1.8 "Cost", p. 14).
   const playCost = playCostWith(ctx.state, ctx.deps, command.cardInstanceId, command.playerId, ability?.cost);
-  const together = reductionCostsFault(ctx, command, reductions, playCost);
-  if (together) return engineError(together.code, together.message, command);
   const priced = pricePlay(
     ctx,
     command.playerId,
@@ -7023,6 +7021,9 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     },
   );
   if (isFault(priced)) return engineError(priced.code, priced.message, command);
+  // After `pricePlay` has checked the payment, so the dry run only ever spends a payment that exists.
+  const together = reductionCostsFault(ctx, command, reductions, playCost);
+  if (together) return engineError(together.code, together.message, command);
   if (hostedByCost) {
     attachTo = playHostFromCost(ctx.state, ctx.deps, command.cardInstanceId, priced.plan.bindings) ?? null;
     if (attachTo === null) return engineError("no_valid_target", "upgrade has no valid host", command);

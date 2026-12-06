@@ -259,6 +259,15 @@ describe("two cost reductions that would pay with one exhaust (#1248 review)", (
     if (!applied.ok) expect(applied.error.code).not.toBe("insufficient_resources");
   });
 
+  it("a payment naming a card that is not there is refused as a payment, not by the reductions' dry run", () => {
+    const t = table(false, [TIRED_CARD_A], PAGE);
+    const stale: Payment = { ability: { instanceId: "no-such-card" as InstanceId, abilityId: SPARK_RESOURCE.ref.id } };
+    const reduce = { costReductionAbilities: [{ instanceId: t.placed[0]!, abilityId: TIRED_A.ref.id }] };
+    const applied = applyCommand(t.state, playWith(t.card, [stale], reduce as Partial<Command>), deps);
+    expect(applied.ok).toBe(false);
+    if (!applied.ok) expect(applied.error.code).not.toBe("internal_error");
+  });
+
   it("a reduction and the card's own cost that both exhaust the hero are refused together", () => {
     const t = table(false, [TIRED_CARD_A], WEARY);
     const reduce = { costReductionAbilities: [{ instanceId: t.placed[0]!, abilityId: TIRED_A.ref.id }] };
