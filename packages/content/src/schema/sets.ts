@@ -109,10 +109,10 @@ export interface EncounterSet {
    */
   readonly autoIncluded?: AutoIncludedSetRule;
   /**
-   * True for a set that belongs to the scenario (or scenarios) that list it in `encounterSetIds`, a pack's own set that
-   * is not meant as a modular for other scenarios (Atlantean Wilds beside Namor; #1220). It is never a modular choice,
-   * a random pick or a set-aside pick anywhere else (`isModularChoice`, `modularPickProblem`), while its own scenario
-   * still deals it. Unlike `campaignSpecific` (RRG 1.8 p. 11: a campaign's set, never listed by a standalone scenario)
+   * True for a set that belongs to the scenario (or scenarios) that list it in `encounterSetIds` or set it aside with a
+   * main scheme in `mainSchemeModularSets` (#1256), a pack's own set that is not meant as a modular for other scenarios
+   * (Atlantean Wilds beside Namor; #1220). It is never a modular choice, a random pick or a set-aside pick anywhere else
+   * (`isModularChoice`, `modularPickProblem`), while its own scenario still deals it or sets it aside. Unlike `campaignSpecific` (RRG 1.8 p. 11: a campaign's set, never listed by a standalone scenario)
    * a scenario may list it. Absent: an ordinary set, modular when it holds no villain or main scheme card.
    */
   readonly scenarioBound?: boolean;

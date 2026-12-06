@@ -164,16 +164,15 @@ export function smokeSchedule(pack: PackInput, options: SmokeOptions = {}): Smok
     const deck = playerCardsTestDeck(pack);
     if (deck) {
       plans.push({ name: String(deck.id), deck, scenario });
-      // A Permanent card the deck check kept out (it clashes with a precon card by title, or is a second Starting
-      // card) is not played: say so, since the games would pass without it.
+      // A Permanent card the test deck doesn't hold (its hero isn't offered it, or the deck check kept it out beside the
+      // precon's cards) is not played: say so, since the games would pass without it.
       const held = new Set(deck.cards.map((line) => String(line.cardId)));
       const left = (pack.cards as unknown as readonly AnyCard[]).filter(
         (card) => isPermanentCard(card) && !held.has(String(card.id)),
       );
       if (left.length > 0)
         notes.push(
-          `the test deck could not hold ${left.map((card) => card.name).join(", ")} (Permanent) beside its precon's ` +
-            `cards, so its games don't play ${left.length === 1 ? "it" : "them"}: add a deck of your own in decks/ to test ` +
+          `the test deck doesn't hold ${left.map((card) => card.name).join(", ")} (Permanent), so its games don't play ${left.length === 1 ? "it" : "them"}: add a deck of your own in decks/ to test ` +
             `${left.length === 1 ? "it" : "them"}`,
         );
     } else notes.push("the pack has no player card a Core precon's hero could hold, so no test deck was built");
@@ -213,12 +212,12 @@ export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
   const offered = (identity: HeroIdentityCard, aspect: (typeof TEST_DECK_ASPECTS)[number]): AnyCard[] =>
     own.filter((card) => cardOfferedToDeck(card, identity, [aspect]).offered);
   const starters = CORE_STARTER_DECKS.filter((deck) => !String(deck.id).endsWith("-tutorial"));
-  // Rank each aspect by how many of the pack's cards its Core precon's identity could hold with it: the cards that
-  // take a swap slot first, then the Permanent ones that go on top.
-  const rank = (cards: readonly AnyCard[]): [number, number] => {
-    const permanent = cards.filter(isPermanentCard).length;
-    return [cards.length - permanent, permanent];
-  };
+  // Rank each aspect by how many of the pack's cards its Core precon's identity could hold with it, so the most cards
+  // are played; on a tie, by the cards that take a swap slot over the Permanent ones that go on top.
+  const rank = (cards: readonly AnyCard[]): [number, number] => [
+    cards.length,
+    cards.filter((card) => !isPermanentCard(card)).length,
+  ];
   const beats = ([a1, a2]: [number, number], [b1, b2]: [number, number]): boolean => a1 > b1 || (a1 === b1 && a2 > b2);
   let best: { deck: StarterDeck; identity: HeroIdentityCard; cards: AnyCard[] } | null = null;
   for (const aspect of TEST_DECK_ASPECTS) {
@@ -260,22 +259,26 @@ export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
   const pool: readonly AnyCard[] = [...PLAYABLE_CARDS, ...own];
   const linesOf = (): StarterDeck["cards"] =>
     [...counts].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity }));
-  const problemsOf = (): number => {
+  // The deck's problems, and whether any names `cardId`: a problem reported once per title can grow to take in a new
+  // copy without adding to the count.
+  const problemsOf = (cardId?: string): { count: number; names: boolean } => {
     const verdict = validateDeck(
       { identityCardId: deck.identityCardId, aspects: deck.aspects, cards: linesOf() },
       pool,
     );
-    return verdict.ok ? 0 : verdict.problems.length;
+    if (verdict.ok) return { count: 0, names: false };
+    const names = verdict.problems.some((problem) => problem.cardIds.some((id) => String(id) === cardId));
+    return { count: verdict.problems.length, names };
   };
-  let problems = permanent.length > 0 ? problemsOf() : 0;
+  let problems = permanent.length > 0 ? problemsOf().count : 0;
   for (let copy = 1; ; copy++) {
     const round = permanent.filter((card) => limitOf(card) >= copy);
     if (round.length === 0) break;
     for (const card of round) {
       const id = String(card.id);
       counts.set(id, (counts.get(id) ?? 0) + 1);
-      const after = problemsOf();
-      if (after <= problems) problems = after;
+      const after = problemsOf(id);
+      if (after.count <= problems && !after.names) problems = after.count;
       else if ((counts.get(id) ?? 0) <= 1) counts.delete(id);
       else counts.set(id, counts.get(id)! - 1);
     }

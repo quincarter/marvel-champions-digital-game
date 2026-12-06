@@ -210,7 +210,7 @@ describe("player-cards packs", () => {
     const held = deck.cards.filter((line) => ["x.loose.04", "x.loose.05"].includes(String(line.cardId)));
     expect(held.map((line) => [String(line.cardId), line.quantity])).toEqual([["x.loose.04", 1]]);
     // The one left out is named, since the games pass without it.
-    expect(smokeSchedule(pack, { games: 1 }).notes.join("\n")).toContain("could not hold Loose Ally 5 (Permanent)");
+    expect(smokeSchedule(pack, { games: 1 }).notes.join("\n")).toContain("doesn't hold Loose Ally 5 (Permanent)");
     plays(pack);
   });
 
@@ -225,11 +225,16 @@ describe("player-cards packs", () => {
     plays(pack);
   });
 
-  it("picks the aspect whose precon takes the most counted cards before counting Permanent ones", () => {
+  it("picks the aspect whose precon holds the most of the pack's cards, Permanent ones included", () => {
     const mixed = assemblePack(
       source([permanentCard(4, "protection"), permanentCard(5, "protection"), card(1, "justice")]),
     );
-    expect(playerCardsTestDeck(mixed)!.aspects).toEqual(["justice"]);
+    expect(playerCardsTestDeck(mixed)!.aspects).toEqual(["protection"]);
+  });
+
+  it("on a tie, picks the aspect whose precon takes more counted cards", () => {
+    const tied = assemblePack(source([permanentCard(4, "justice"), card(1, "protection")]));
+    expect(playerCardsTestDeck(tied)!.aspects).toEqual(["protection"]);
   });
 
   it("builds no test deck when no card is one a Core hero could hold", () => {
