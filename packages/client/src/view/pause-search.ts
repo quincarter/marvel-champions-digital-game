@@ -205,6 +205,7 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
     ["villain-hold", villain.hold],
     ["villain-flip", villain.flip],
     ["villain-dock", villain.dock],
+    ["villain-peril", villain.peril],
   ] as const) {
     rows.push({
       id,

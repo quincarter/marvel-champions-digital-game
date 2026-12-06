@@ -182,6 +182,12 @@ export interface Settings {
   /** Desktop and tablet dock the villain phase on the right with the table beside it; off draws it full screen. Defaults on. */
   readonly villainDockTable: boolean;
   /**
+   * While a Peril decision is open, the other heroes' hands are face down when viewed (RRG Peril, no table talk; #1237).
+   * A game on this device only: one person plays every seat, so it defaults off. A room game follows its host's
+   * `LobbySettings.perilHidesHands` instead.
+   */
+  readonly perilHidesHands: boolean;
+  /**
    * How much larger than its on-table size a card is drawn in the hover popover (`scenes/board/hover-preview.ts`), or
    * "off". Desktop with a mouse only: a phone or tablet has long-press Inspect instead, and ignores this. Defaults 2.5x.
    */
@@ -593,6 +599,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     flipEncounterSpeed: "normal",
     villainBeatSpeed: "normal",
     villainDockTable: true,
+    perilHidesHands: false,
     cardHoverScale: "2.5x",
     cardSize: "standard",
     largeSchemes: false,

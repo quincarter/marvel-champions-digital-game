@@ -80,6 +80,14 @@ describe("boardModel", () => {
     expect(hidden.handLimit).toBe(shown.handLimit);
   });
 
+  test("a hand Peril keeps face down says so, and shows no faces (#1237)", () => {
+    const peril = boardModel(state, viewer, CORE_DEPS, null, "played", null, "peril");
+    expect(peril.handHidden).toBe(true);
+    expect(peril.handHiddenByPeril).toBe(true);
+    expect(peril.hand).toEqual([]);
+    expect(boardModel(state, viewer, CORE_DEPS, null, "played", null, false).handHiddenByPeril).toBeUndefined();
+  });
+
   test("names every panel from @mc/content, never from a placeholder", () => {
     const model = boardModel(state, viewer, CORE_DEPS);
 
