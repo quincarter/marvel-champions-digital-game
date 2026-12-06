@@ -152,4 +152,17 @@ describe("#1246: an (attack) ability whose attacker cannot attack at all cannot 
     expect(offered(onAlly.state, "useAbility", onAlly.ally)).toBe(false);
     expect(applyCommand(onAlly.state, useSic(onAlly.ally), deps).ok).toBe(false);
   });
+
+  it("a stunned hero does not waive the ally's own prohibition: the stun waiver is the target's, not the attacker's", () => {
+    const { state, hero, ally } = table("ally");
+    const stunned: GameState = {
+      ...state,
+      instances: {
+        ...state.instances,
+        [hero]: { ...mustInstance(state, hero), statuses: { stunned: 1, confused: 0, tough: 0 } },
+      },
+    };
+    expect(offered(stunned, "useAbility", ally)).toBe(false);
+    expect(applyCommand(stunned, useSic(ally), deps).ok).toBe(false);
+  });
 });

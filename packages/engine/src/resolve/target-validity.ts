@@ -1238,6 +1238,10 @@ export function abilityTargetFault(
     const identity = getPlayer(state, playerId)?.identity.instanceId;
     if (identity && statusActive(state, identity, "confused", deps)) return null;
   }
+  const context = abilityContext(state, deps, definition, sourceId, playerId, event);
+  // A character that cannot attack at all makes no attack, stunned or not, and the stun read next is the hero's even
+  // when the ability attacks with an ally (#1211): judge the ability's own attacker first (#1246).
+  if (context.attackLabeled && labeledAttackBarred(state, deps, definition.effects, context)) return "target";
   // RRG 1.8 "Stun, Stunned" (p. 41): "A stunned character can attempt to attack or use an attack ability even if it has
   // no valid target for an attack." The attempt discards the stunned card (`labelCancels`, `resolve/ability.ts`). Only
   // the target is waived: a character that cannot attack at all makes no attempt (RRG 1.8 "'Cannot'", p. 11; FFG ruling
@@ -1252,7 +1256,6 @@ export function abilityTargetFault(
       return null;
     }
   }
-  const context = abilityContext(state, deps, definition, sourceId, playerId, event);
   return effectsTargetFault(state, deps, definition.effects, context, playerId, definition.costEffects ?? 0);
 }
 
