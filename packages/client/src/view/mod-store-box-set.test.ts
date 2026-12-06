@@ -229,6 +229,20 @@ describe("installPlanOf", () => {
     expect(plan.unavailable.map((one) => one.id)).toContain("gone");
   });
 
+  it("orders a pack two nested boxes bring after both, whatever their depth", () => {
+    const deep = indexOf(
+      entry("root", { includes: ["a", "c"] }),
+      entry("a", { includes: ["x"] }),
+      entry("c", { includes: ["b"] }),
+      entry("b", { includes: ["x"] }),
+      entry("x"),
+    );
+    const ids = installPlanOf(deep, "root", none).items.map((item) => item.id);
+    expect(ids.indexOf("x")).toBeGreaterThan(ids.indexOf("a"));
+    expect(ids.indexOf("x")).toBeGreaterThan(ids.indexOf("b"));
+    expect(ids.at(-1)).toBe("root");
+  });
+
   it("installs a prerequisite shared by the box and an included pack once, as the box's", () => {
     const shared = indexOf(
       entry("box", { requires: ["cards"], includes: ["hero-a"] }),

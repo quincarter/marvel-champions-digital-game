@@ -255,7 +255,34 @@ export function installPlanOf(
   });
   // The pressed pack last, as it installs.
   const ordered = [...members.values()].filter((one) => one.id !== rootId);
-  return { items: linked, unavailable, members: [...ordered, { id: rootId, name: root.name, role: "self" }] };
+  return {
+    items: settledOrderOf(linked, rootId),
+    unavailable,
+    members: [...ordered, { id: rootId, name: root.name, role: "self" }],
+  };
+}
+
+/**
+ * The plan's items in an order where each comes after the packs it needs and after every box that brings it (so a pack
+ * only failed boxes bring is known to be lost before its turn), keeping the planned order otherwise; the pressed pack
+ * stays last.
+ */
+function settledOrderOf(items: readonly InstallPlanItem[], rootId: string): InstallPlanItem[] {
+  const rest = items.filter((item) => item.id !== rootId);
+  const root = items.filter((item) => item.id === rootId);
+  const waitsOn = (item: InstallPlanItem): string[] =>
+    [...item.needs, ...(item.carriers ?? []).flat()].filter((id) => id !== item.id);
+  const inPlan = new Set(rest.map((item) => item.id));
+  const done = new Set<string>();
+  const out: InstallPlanItem[] = [];
+  while (rest.length > 0) {
+    const at = rest.findIndex((item) => waitsOn(item).every((id) => done.has(id) || !inPlan.has(id)));
+    // A loop (which a well-formed catalog does not have) falls back to the planned order.
+    const [next] = rest.splice(at === -1 ? 0 : at, 1);
+    done.add(next!.id);
+    out.push(next!);
+  }
+  return [...out, ...root];
 }
 
 /** The extra packs a plan installs before the pressed one. */
