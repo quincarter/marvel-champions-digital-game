@@ -1,0 +1,3 @@
+kind: Engine
+body: Legality for a cost where each player discards from hand now tries every distinct hand a player could keep, stops as soon as nothing more could be paid, and keeps which targets, branches, X values and helpers pay together, so the board offers only those (#1242).
+time: 2026-12-05T19:05:59.7431385-05:00

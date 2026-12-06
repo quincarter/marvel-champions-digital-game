@@ -220,18 +220,20 @@ export function planEachPlayerDiscard(
 }
 
 /** How many trials `eachPlayerDiscardWitnesses` offers at most, the defaults included. */
-export const EACH_PLAYER_DISCARD_WITNESS_CAP = 32;
+export const EACH_PLAYER_DISCARD_WITNESS_CAP = 256;
 
 /**
  * Trial picks for an each-player hand discard, so `legalActions` can judge it payable when a player's choice is not
  * forced: each is the cards held back from the payment while the rest is priced, every paying hand's picks in player
  * order. The first is the defaults (the first `count` candidates of each hand). After it, the picks of each payer whose
  * hand funds the payment (`funds`: the acting player, and a helper under a cost any player may help pay) are varied,
- * up to `cap` trials in all: each such hand's other combinations of `count` candidates, fewest printed resources first
- * and each wallet once (`distinctPicks`), and across several such hands the product of their lists, the trials that
- * stray least from the defaults first (`indexTuples`). A hand that does not fund the payment keeps its defaults: what it
- * holds back changes no wallet. So a resource cost beside the discard is not judged short when a default pick holds
- * back the only card with the resource it needs and another card could be discarded instead (#1218 review).
+ * up to `cap` trials in all: every distinct wallet such a hand can keep, one pick for each (`distinctPicks`: two cards
+ * that add the same to a wallet are one choice), those holding back the fewest printed resources first, and across
+ * several such hands the product of their lists, the trials that stray least from the defaults first (`indexTuples`).
+ * A hand that does not fund the payment keeps its defaults: what it holds back changes no wallet. So a resource cost
+ * beside the discard is not judged short when a default pick holds back the only card with the resource it needs and
+ * another card could be discarded instead (#1218 review), and with one funding hand every wallet it can keep is tried
+ * (#1242) unless it can keep more than `cap` different ones.
  *
  * Callers stop once a trial pays everything there is to pay; the players still choose their own as the cost is paid
  * (`payEachPlayerDiscard`), so a payable trial is only a witness. One empty trial when a player holds too few, so
@@ -257,9 +259,8 @@ export function* eachPlayerDiscardWitnesses(
     return;
   }
   yield hands.flatMap(({ cards }) => cards.slice(0, count));
-  const budget = { scanned: 0 };
   const lists = hands.map(({ playerId, cards }) =>
-    funds(playerId) ? distinctPicks(state, deps, cards, count, cap, budget) : [cards.slice(0, count)],
+    funds(playerId) ? distinctPicks(state, deps, cards, count, cap) : [cards.slice(0, count)],
   );
   let offered = 1;
   for (const at of indexTuples(lists.map((list) => list.length))) {
@@ -268,16 +269,16 @@ export function* eachPlayerDiscardWitnesses(
   }
 }
 
-/** How many combinations `eachPlayerDiscardWitnesses` looks through at most, over every hand, skipped ones included. */
-const EACH_PLAYER_DISCARD_SCAN_CAP = 2000;
+/** How many of one hand's distinct picks `distinctPicks` builds at most before ordering them. */
+const EACH_PLAYER_DISCARD_SCAN_CAP = 20_000;
 
 /**
- * One hand's picks of `count` of `cards` to try, at most `cap`: its defaults (the first `count`) first, then the other
- * combinations with the cards printing the fewest resources taken as the discard first, so a pick that leaves the
- * resources a cost needs comes early even when those cards lead a big hand. Two cards with no ability and the same
- * printed resources leave the same wallet, so a pick that only swaps one for the other is skipped; a card with an
- * ability (a "When you spend this card" one, say) is never taken for another (`walletKey`). Every combination looked
- * at counts against `budget`, shared by every hand, up to `EACH_PLAYER_DISCARD_SCAN_CAP`.
+ * One hand's picks of `count` of `cards` to try, at most `cap`: its defaults (the first `count`) first, then one pick
+ * for every other wallet the hand can keep, the picks holding back the fewest printed resources first. The cards are
+ * grouped by what they add to a wallet (`walletKey`: two cards with no ability, one code and the same printed resources
+ * are one; a card with an ability is its own group), and a pick is how many of each group it holds back, so swapping
+ * one card for its twin is never tried twice and a big hand of a few kinds of card is searched whole (#1242). Only a
+ * hand of many different cards with abilities can reach `EACH_PLAYER_DISCARD_SCAN_CAP` picks before ordering.
  */
 function distinctPicks(
   state: GameState,
@@ -285,27 +286,38 @@ function distinctPicks(
   cards: readonly InstanceId[],
   count: number,
   cap: number,
-  budget: { scanned: number },
 ): readonly (readonly InstanceId[])[] {
   const defaults = cards.slice(0, count);
-  const keyOf = new Map(cards.map((id) => [id, walletKey(state, deps, id)]));
-  const worth = new Map(cards.map((id) => [id, poolTotal(printedResourcesOf(state, id, deps))]));
-  const pickKey = (own: readonly InstanceId[]) =>
-    own
-      .map((id) => keyOf.get(id) ?? id)
-      .sort()
-      .join("|");
-  const ordered = [...cards].sort((a, b) => (worth.get(a) ?? 0) - (worth.get(b) ?? 0));
-  const seen = new Set([pickKey(defaults)]);
-  const picks: (readonly InstanceId[])[] = [defaults];
-  for (const own of combinations(ordered, count)) {
-    if (picks.length >= cap || budget.scanned++ >= EACH_PLAYER_DISCARD_SCAN_CAP) break;
-    const key = pickKey(own);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    picks.push(own);
+  const groups = new Map<string, InstanceId[]>();
+  for (const id of cards) {
+    const key = walletKey(state, deps, id);
+    const group = groups.get(key);
+    if (group) group.push(id);
+    else groups.set(key, [id]);
   }
-  return picks;
+  const worth = (id: InstanceId): number => poolTotal(printedResourcesOf(state, id, deps));
+  const ordered = [...groups.values()];
+  const keyOf = (own: readonly InstanceId[]): string =>
+    ordered.map((group) => own.filter((id) => group.includes(id)).length).join(",");
+  const found: { readonly own: readonly InstanceId[]; readonly worth: number }[] = [];
+  const walk = (at: number, left: number, own: readonly InstanceId[], held: number): void => {
+    if (found.length >= EACH_PLAYER_DISCARD_SCAN_CAP) return;
+    if (left === 0) {
+      found.push({ own, worth: held });
+      return;
+    }
+    const group = ordered[at];
+    if (!group) return;
+    for (let n = Math.min(left, group.length); n >= 0; n--)
+      walk(at + 1, left - n, [...own, ...group.slice(0, n)], held + n * worth(group[0]!));
+  };
+  walk(0, count, [], 0);
+  const seen = keyOf(defaults);
+  const rest = found
+    .filter((pick) => keyOf(pick.own) !== seen)
+    .sort((a, b) => a.worth - b.worth)
+    .map((pick) => pick.own);
+  return [defaults, ...rest].slice(0, cap);
 }
 
 /**
@@ -355,23 +367,6 @@ const hasAbilities = (card: NonNullable<ReturnType<typeof cardOf>>): boolean =>
 export function addsToNoWallet(state: GameState, deps: EngineDeps, id: InstanceId): boolean {
   const card = cardOf(state, id);
   return !!card && !hasAbilities(card) && poolTotal(printedResourcesOf(state, id, deps)) === 0;
-}
-
-/** The `size`-card combinations of `cards`, in lexicographic order of position: the first is the first `size` cards. */
-function* combinations<T>(cards: readonly T[], size: number): Generator<readonly T[], void, undefined> {
-  if (size > cards.length) return;
-  const at = Array.from({ length: size }, (_, i) => i);
-  let more = true;
-  while (more) {
-    yield at.map((i) => cards[i] as T);
-    // The rightmost position that can still move right moves one, and those after it follow on.
-    let i = size - 1;
-    while (i >= 0 && at[i] === cards.length - size + i) i--;
-    more = i >= 0;
-    if (!more) break;
-    at[i] = (at[i] as number) + 1;
-    for (let j = i + 1; j < size; j++) at[j] = (at[j - 1] as number) + 1;
-  }
 }
 
 /** The ability an each-player hand discard is paid for, named by the players' `chooseCostCards` prompts. */

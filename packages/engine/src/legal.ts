@@ -282,6 +282,24 @@ export interface LegalAction {
    * A helper's resources and cards need no entry here: they are payment sources and cost picks like the user's own.
    */
   readonly costHelp?: readonly CostHelp[];
+  /**
+   * A cost with each player discarding from hand that only some picks pay (#1242): which of the choices above pay
+   * together, one entry per pick that pays. `targets`, `costBranches`, `costX`, `costXByBranch`, `costHelp` and
+   * `controllers` above are their union, so each value listed pays with some others, not with every other. Narrow the
+   * later choices to those that pay with the ones already made with `narrowLegalAction`. Absent when one pick pays all
+   * there is to pay, and for every other cost.
+   */
+  readonly costCombos?: readonly LegalCostCombo[];
+}
+
+/** One set of an action's choices that pay together (`LegalAction.costCombos`). */
+export interface LegalCostCombo {
+  readonly targets: readonly InstanceId[];
+  readonly controllers?: readonly PlayerId[];
+  readonly costBranches?: readonly number[];
+  readonly costX?: readonly number[];
+  readonly costXByBranch?: readonly (readonly number[] | undefined)[];
+  readonly costHelp?: readonly CostHelp[];
 }
 
 /** Who can pay one delegable part of a cost right now (`LegalAction.costHelp`). */
@@ -1214,18 +1232,23 @@ function handsFunding(
  * is judged once, and so is one whose defaults fail for anything but a short wallet (`insufficient_resources`, the code
  * a payment that does not cover the cost is refused with): a limit reached, the wrong form or no target fails under
  * every trial alike, and `legalActions` is hot. Judging stops at the first legal trial that leaves nothing unpaid
- * (`mayGrow`), so a cost the defaults pay in full is judged once, and otherwise goes on to the cap, merging every legal
- * trial's verdict (`mergeTrialVerdicts`): an either/or branch or a target that pays only under one pick and another
- * that pays only under another are both offered. With no legal trial, the defaults' verdict, so the reason given is
- * theirs.
+ * (`mayGrow`), so a cost the defaults pay in full is judged once, and otherwise goes on, merging every legal trial's
+ * verdict (`mergeTrialVerdicts`): an either/or branch or a target that pays only under one pick and another that pays
+ * only under another are both offered, and which of them pay together is kept (`LegalAction.costCombos`, #1242). With
+ * no legal trial, the defaults' verdict, so the reason given is theirs.
  *
  * Nor is anything searched past the defaults when the cards they hold back add nothing to any wallet (`inert`: no
  * printed resource and no ability, `addsToNoWallet`): every other trial holds back cards that might pay instead, so its
  * wallet is no larger, and what the defaults leave unpaid (an "exhaust your hero" branch with the hero exhausted, a
  * target dearer than the whole wallet) no trial pays.
  *
- * Known engine limits (no card combines these yet): with held cards that do pay, a branch or target no trial can pay
- * keeps the search going to the cap (32 judgements); the merged verdict's limits are on `mergeTrialVerdicts`.
+ * Past the defaults the search is bounded by the verdict with nothing held back (`ceiling`, judged once, #1242): every
+ * trial holds back cards, so its wallet is no larger, and what that verdict cannot pay no trial pays. Short of
+ * resources there, the action is short under every trial and the defaults' verdict is returned at once; legal there,
+ * the search stops as soon as the trials found pay every branch and target it pays, so a branch or target no trial can
+ * pay no longer keeps the search going to the cap. Refused there for another reason (its payment spends cards a hand
+ * needs for the discard), it bounds nothing. The trials themselves are every distinct wallet the funding hands can keep
+ * (`eachPlayerDiscardWitnesses`), up to `EACH_PLAYER_DISCARD_WITNESS_CAP`.
  */
 export function firstLegalTrial(
   trials: Iterable<readonly InstanceId[]>,
@@ -1237,20 +1260,111 @@ export function firstLegalTrial(
 ): Evaluated {
   let first: Evaluated | undefined;
   let merged: LegalAction | undefined;
+  const legals: LegalAction[] = [];
   let judged = 0;
+  // The verdict with nothing held back: legal, it bounds what a trial can pay; short (`insufficient_resources`), no
+  // trial pays; refused for another reason (the payment it finds leaves a hand too few cards to discard), no bound.
+  let ceiling: LegalAction | "short" | "unknown" | undefined;
+  const ceilingOf = (): LegalAction | "short" | "unknown" => {
+    if (ceiling === undefined) {
+      const open = judge([]);
+      ceiling = "legal" in open ? open.legal : open.illegal.reason === "insufficient_resources" ? "short" : "unknown";
+    }
+    return ceiling;
+  };
   for (const held of trials) {
     const evaluated = judge(held);
     const defaults = judged++ === 0;
     if ("legal" in evaluated) {
+      legals.push(evaluated.legal);
       merged = merged ? mergeTrialVerdicts(merged, evaluated.legal) : evaluated.legal;
       if (!mayGrow(merged, branches) || (defaults && inert(held))) break;
+      if (held.length > 0 && !fallsShortOf(merged, ceilingOf())) break;
       continue;
     }
     if (defaults && (evaluated.illegal.reason !== "insufficient_resources" || inert(held))) return evaluated;
+    if (defaults && held.length > 0 && ceilingOf() === "short") return evaluated;
     first ??= evaluated;
   }
-  if (merged) return { legal: merged };
+  if (merged) return { legal: legals.length > 1 ? { ...merged, costCombos: legals.map(comboOf) } : merged };
   return first ?? judge([]);
+}
+
+/** Whether the ceiling pays a branch or a target the trials merged so far do not; with no bound known, true. */
+function fallsShortOf(merged: LegalAction, ceiling: LegalAction | "short" | "unknown"): boolean {
+  if (ceiling === "unknown") return true;
+  if (ceiling === "short") return false;
+  if ((ceiling.costBranches ?? []).some((branch) => !(merged.costBranches ?? []).includes(branch))) return true;
+  return ceiling.targets.some((target) => !merged.targets.includes(target));
+}
+
+/** One legal trial's choices, which pay together (`LegalAction.costCombos`). */
+const comboOf = (legal: LegalAction): LegalCostCombo => ({
+  targets: legal.targets,
+  ...(legal.controllers ? { controllers: legal.controllers } : {}),
+  ...(legal.costBranches ? { costBranches: legal.costBranches } : {}),
+  ...(legal.costX ? { costX: legal.costX } : {}),
+  ...(legal.costXByBranch ? { costXByBranch: legal.costXByBranch } : {}),
+  ...(legal.costHelp ? { costHelp: legal.costHelp } : {}),
+});
+
+/**
+ * A legal action narrowed to the choices that pay together with those already made (#1242): `target` (a host, an
+ * enemy, the card a cost picks; null or absent for none yet) and `branch` (`costSelection.branch`). Without
+ * `costCombos` the action is returned as it is. Otherwise its targets, controllers, branches, X values and helpers are
+ * the union over the combos that hold the choices made, so a branch offered after a target is one that pays with that
+ * target, and an X or a helper offered after a branch is one that pays with both. A choice no combo holds leaves the
+ * action as it is: the engine refuses a command that does not pay.
+ */
+export function narrowLegalAction(
+  entry: LegalAction,
+  picked: { readonly target?: InstanceId | null; readonly branch?: number | undefined },
+): LegalAction {
+  const combos = entry.costCombos;
+  if (!combos) return entry;
+  const fits = combos.filter(
+    (combo) =>
+      (picked.target === undefined ||
+        picked.target === null ||
+        combo.targets.length === 0 ||
+        combo.targets.includes(picked.target)) &&
+      (picked.branch === undefined || !combo.costBranches || combo.costBranches.includes(picked.branch)),
+  );
+  if (fits.length === 0) return entry;
+  const union = <T>(lists: readonly (readonly T[] | undefined)[]): readonly T[] | undefined =>
+    lists.every((list) => list === undefined) ? undefined : [...new Set(lists.flatMap((list) => list ?? []))];
+  const sorted = (list: readonly number[] | undefined) => list && [...list].sort((a, b) => a - b);
+  const targets = union(fits.map((combo) => combo.targets)) ?? [];
+  const controllers = union(fits.map((combo) => combo.controllers));
+  const costBranches = sorted(union(fits.map((combo) => combo.costBranches)));
+  const costX = sorted(union(fits.map((combo) => combo.costX)));
+  const width = Math.max(0, ...fits.map((combo) => combo.costXByBranch?.length ?? 0));
+  const costXByBranch = fits.some((combo) => combo.costXByBranch)
+    ? Array.from({ length: width }, (_, i) => sorted(union(fits.map((combo) => combo.costXByBranch?.[i]))))
+    : undefined;
+  const helps = fits.flatMap((combo) => combo.costHelp ?? []);
+  const costHelp = [...new Set(helps.map((help) => help.part))].map((part) => ({
+    part,
+    payers: [...new Set(helps.filter((help) => help.part === part).flatMap((help) => help.payers))],
+  }));
+  const {
+    controllers: _controllers,
+    costBranches: _branches,
+    costX: _x,
+    costXByBranch: _byBranch,
+    costHelp: _help,
+    ...rest
+  } = entry;
+  return {
+    ...rest,
+    targets,
+    blockedTargets: entry.blockedTargets.filter((blocked) => !targets.includes(blocked.instanceId)),
+    ...(controllers ? { controllers } : {}),
+    ...(costBranches ? { costBranches } : {}),
+    ...(costX ? { costX } : {}),
+    ...(costXByBranch ? { costXByBranch } : {}),
+    ...(costHelp.length > 0 ? { costHelp } : {}),
+  };
 }
 
 /** `firstLegalTrial`'s `inert`: every card `held` back adds nothing to a wallet (`addsToNoWallet`). */
@@ -1279,9 +1393,10 @@ function unionSorted(
  * the blocked targets of either that neither pays. Each value listed is paid under some trial, the one the player's own
  * picks then have to match; the players still pick as the cost is paid.
  *
+ * Branches, targets, X values and helpers are merged one list at a time; which of them pay together is kept beside them
+ * (`LegalAction.costCombos`, #1242), and `narrowLegalAction` narrows the later choices to those.
+ *
  * Known engine limits (no card combines these yet):
- * - Branches, targets, X values and helpers are merged one list at a time, so a pairing no single trial pays (branch 0
- *   with a target only branch 1's trial pays) can be offered; the engine refuses that command when it is sent.
  * - X values are those each trial's `withChosenX` finds for its own picks; X is not searched under other picks.
  * - `abilities`, `destinations`, `destinationHosts`, `destinationOnly`, `costCounters`, `encounterDeckDiscard` and
  *   `chosenResources` are the first legal trial's alone.

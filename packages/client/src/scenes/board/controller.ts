@@ -19,7 +19,7 @@ import type {
   PendingChoice,
   PlayerId,
 } from "@mc/engine";
-import { paymentFor, tryPayment } from "@mc/engine";
+import { narrowLegalAction, paymentFor, tryPayment } from "@mc/engine";
 import { appSession } from "../../session.js";
 import { abilityLabelOf, abilityShortLabelOf } from "../../view/ability-label.js";
 import { pagedOffset } from "../../view/pick-assign.js";
@@ -1654,6 +1654,8 @@ export class BoardController {
     const { store } = appSession();
     const { game, perspectiveId } = store.state;
     if (!game || perspectiveId === null) return false;
+    // Only the choices that pay with the target and branch already picked (#1242).
+    entry = narrowLegalAction(entry, { target, branch: costSelection?.branch });
     const payment = beginPayment(
       game,
       perspectiveId,
@@ -1689,6 +1691,8 @@ export class BoardController {
   ): boolean {
     const { game } = appSession().store.state;
     if (!game) return false;
+    // A branch, X or helper offered is one that pays with the target and branch already picked (#1242).
+    entry = narrowLegalAction(entry, { target, branch: answers.branch });
     const prompt = costChoicePromptFor(game, gameDeps(), entry, answers);
     if (!prompt) return false;
     this.#costPromptSerial += 1;
@@ -1756,6 +1760,7 @@ export class BoardController {
   ): boolean {
     const { game } = appSession().store.state;
     if (!game) return false;
+    entry = narrowLegalAction(entry, { target, branch: costSelection?.branch });
     // The one payable branch when nobody asked which: Confirm's payment step reads its cost, not the first branch's.
     const selection = mergedCostSelection(entry, costSelection);
     const choice = beginInPlayCostChoice(game, gameDeps(), entry, selection);

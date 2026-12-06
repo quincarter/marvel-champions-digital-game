@@ -17,7 +17,7 @@ import { addsToNoWallet, EACH_PLAYER_DISCARD_SLOT, eachPlayerDiscardWitnesses } 
 import { applyCommand, replay, sessionApply, startSession, type GameSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
-import { firstLegalTrial, legalActions, type LegalAction } from "./legal.js";
+import { firstLegalTrial, legalActions, narrowLegalAction, type LegalAction } from "./legal.js";
 import { mustInstance, mustPlayer } from "./query.js";
 import { cardsInPlay } from "./select.js";
 import type { GameState } from "./state.js";
@@ -837,6 +837,9 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
     const paid = applyCommand(t.state, branch0, allDeps);
     if (!paid.ok) throw new Error(paid.error.message);
     expect(mustPlayer(paid.state, P1).discard).toEqual(expect.arrayContaining([mental!, energy!]));
+    // Each branch pays under its own pick, and the action says so (#1242).
+    expect(legal.costCombos?.map((combo) => combo.costBranches)).toEqual([[1], [0]]);
+    expect(narrowLegalAction(legal, { branch: 0 }).costBranches).toEqual([0]);
   });
 
   it("two cards with the same printed resources that the cost tells apart are each tried as the discard", () => {
@@ -918,10 +921,28 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
       const judge = vi.fn(() => pays([0]));
       firstLegalTrial(trials, judge, 2, () => true);
       expect(judge).toHaveBeenCalledTimes(1);
-      judge.mockClear();
-      const merged = firstLegalTrial(trials, judge, 2, () => false);
-      expect(judge).toHaveBeenCalledTimes(trials.length);
+      // Branch 1 pays only with nothing held back: no trial can pay it, so the search stops at that bound (#1242).
+      const bounded = vi.fn((held: readonly InstanceId[]) => pays(held.length === 0 ? [0, 1] : [0]));
+      const merged = firstLegalTrial(trials, bounded, 2, () => false);
+      expect(bounded).toHaveBeenCalledTimes(trials.length + 1);
       expect("legal" in merged && merged.legal.costBranches).toEqual([0]);
+      // Nothing held back pays branch 0 alone either: the defaults pay all there is, and nothing else is judged.
+      judge.mockClear();
+      firstLegalTrial(trials, judge, 2, () => false);
+      expect(judge).toHaveBeenCalledTimes(2);
+    });
+
+    it("the branches different picks pay are merged, and which pay together is kept (#1242)", () => {
+      const [, second] = trials;
+      const judge = vi.fn((held: readonly InstanceId[]) =>
+        pays(held.length === 0 ? [0, 1] : held[0] === second![0] ? [1] : [0]),
+      );
+      const found = firstLegalTrial(trials, judge, 2, () => false);
+      if (!("legal" in found)) throw new Error("not legal");
+      expect(found.legal.costBranches).toEqual([0, 1]);
+      expect(found.legal.costCombos?.map((combo) => combo.costBranches)).toEqual([[0], [1]]);
+      // Defaults, the bound, then the second trial, which pays branch 1: the bound is reached and the search stops.
+      expect(judge).toHaveBeenCalledTimes(3);
     });
 
     it("short defaults that hold back nothing a wallet uses, or that fail for another reason, are judged once", () => {
@@ -932,9 +953,14 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
       const other = vi.fn(() => exhausted);
       expect(firstLegalTrial(trials, other, 0, () => false)).toBe(exhausted);
       expect(other).toHaveBeenCalledTimes(1);
+      // Short with nothing held back too, no trial can pay (#1242): the defaults and that bound are all that is judged.
       judge.mockClear();
       firstLegalTrial(trials, judge, 0, () => false);
-      expect(judge).toHaveBeenCalledTimes(trials.length);
+      expect(judge).toHaveBeenCalledTimes(2);
+      // Paid with nothing held back, every trial is judged.
+      const open = vi.fn((held: readonly InstanceId[]) => (held.length === 0 ? pays() : short));
+      firstLegalTrial(trials, open, 0, () => false);
+      expect(open).toHaveBeenCalledTimes(trials.length + 1);
     });
 
     it("`addsToNoWallet`: a card with a resource or an ability may add to a wallet; one with neither does not", () => {
