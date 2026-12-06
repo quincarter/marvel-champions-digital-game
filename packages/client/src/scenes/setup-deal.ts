@@ -79,7 +79,7 @@ import { directionOf, type GamepadIntent } from "../view/gamepad.js";
 import { spatialStep } from "../view/spatial-nav.js";
 import { HandScroll, type RowDrag } from "../view/hand-scroll.js";
 import type { Rect } from "../view/layout.js";
-import { openingHandLayout, openingHandThumb } from "../view/opening-hand-layout.js";
+import { openingHandLayout, openingHandThumb, seatHandGrid } from "../view/opening-hand-layout.js";
 import { setupMetrics } from "../view/setup-metrics.js";
 import { setChoiceDock } from "../view/choice-dock.js";
 import { cardHoverFactor, cardSizeFactor } from "../settings.js";
@@ -181,6 +181,8 @@ const STEP_CAPTION_TYPE: TypeSpec = {
 const MONOGRAM_PALETTE: readonly number[] = [statHue.thw.hex, statHue.def.hex, statHue.sch.hex, statHue.rec.hex];
 const OTHER_SEAT_SLOT_WIDTH = 16;
 const OTHER_SEAT_SLOT_HEIGHT = 22;
+/** Below this card width a seat column (tablet landscape) lists its hand as name-and-cost rows instead (#1265). */
+const MIN_SEAT_CARD_WIDTH = 44;
 
 /** "She-Hulk" → "SH", "Ms. Marvel" → "MM", "Captain Marvel" → "CM": first letter of each of the first two words, or the first two letters of one. */
 function initialsOf(name: string): string {
@@ -725,6 +727,40 @@ export class SetupDealScene extends Phaser.Scene {
       );
       return;
     }
+    // The hand as card pictures, in as many rows as make them largest (issue #1265: an Android tablet held sideways
+    // only ever saw name-and-cost rows here). The deciding seat's cards toggle exactly as the focus layout's do.
+    const handRect: Rect = { x: rect.x + 8, y, width: rect.width - 16, height: rect.y + rect.height - 8 - y };
+    const grid = seatHandGrid(handRect, seat.hand.length);
+    if (grid.length === seat.hand.length && (grid[0]?.width ?? 0) >= MIN_SEAT_CARD_WIDTH) {
+      seat.hand.forEach((card, index) => {
+        const slot = grid[index]!;
+        if (isDeciding) {
+          this.#drawMulliganCard(slot, card);
+          return;
+        }
+        noteHoverCard(this, card.instanceId, slot);
+        const cardG = this.add.graphics();
+        paintPanel(cardG, slot, "card", "rest");
+        const inner: Rect = { x: slot.x + 3, y: slot.y + 3, width: slot.width - 6, height: slot.height - 6 };
+        if (!drawArt(this, this.#art.request(this, card.art), inner, { fit: "contain" })) {
+          this.add
+            .text(
+              inner.x + inner.width / 2,
+              inner.y + inner.height / 2,
+              card.name,
+              textStyle(typeRole.label, surface.ink.hex),
+            )
+            .setOrigin(0.5)
+            .setWordWrapWidth(inner.width - 4)
+            .setMaxLines(3);
+        }
+        addTapTarget(this, slot, {
+          onTap: () => this.#inspectInstance(card.instanceId),
+          onInspect: () => this.#inspectInstance(card.instanceId),
+        });
+      });
+      return;
+    }
     const rowHeight = 32;
     seat.hand.forEach((card, index) => {
       const rowY = y + index * (rowHeight + 4);
@@ -1104,7 +1140,8 @@ export class SetupDealScene extends Phaser.Scene {
           .text(
             noteX,
             rect.y + rect.height / 2,
-            "One mulligan per player: discard any number, draw back up, shuffle the discards in.",
+            // RRG v1.8 Appendix II step 15: the discards are not shuffled back in at this time (issue #1270).
+            t("setup.mulliganNote"),
             textStyle(typeRole.body, surface.paper.hex, ink.secondary),
           )
           .setOrigin(0, 0.5)
