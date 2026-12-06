@@ -24,7 +24,7 @@ The lab is built, and the First Family moves in next: this release is the ground
 
 ---
 
-## [v1.4.0] - 2026-12-05
+## [v1.4.0] - 2026-12-06
 
 ### Added
 
