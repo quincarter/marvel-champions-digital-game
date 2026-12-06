@@ -431,24 +431,28 @@ export class ModStoreController {
     );
     const failedIds = new Set<string>();
     const failures: SetFailure[] = [];
+    const installedNames: string[] = [];
     for (const [at, item] of items.entries()) {
       const step = items.length > 1 ? { name: item.name, at: at + 1, of: items.length } : undefined;
       const missing = item.needs.find((id) => failedIds.has(id));
       let why: string | null = null;
       if (missing === undefined) {
         const ok = await this.#installTile(item, rootId, step, item);
-        if (ok) continue;
+        if (ok) {
+          installedNames.push(item.name);
+          continue;
+        }
         why = this.install?.error ?? null;
       } else {
         why = `needs ${plan.items.find((one) => one.id === missing)?.name ?? missing}`;
       }
       failedIds.add(item.id);
       if (item.role !== "included") {
-        return fail(
+        const text =
           item.role === "self"
             ? (why ?? "Could not install this pack.")
-            : `Could not install ${item.name}, which this pack needs. ${why ?? ""}`.trim(),
-        );
+            : `Could not install ${item.name}, which this pack needs. ${why ?? ""}`.trim();
+        return fail(withEarlierInstalls(text, installedNames));
       }
       // The page's full error sentence is too long for the list; the pack's own page shows it on a retry.
       failures.push({ name: item.name, why: missing === undefined ? "could not be installed" : why! });
@@ -648,4 +652,14 @@ export class ModStoreController {
     this.scrollFrom += 1;
     this.#hooks.draw();
   }
+}
+
+/** A run that stops after installing some packs must not say nothing was installed: it names what was. */
+export function withEarlierInstalls(text: string, installedNames: readonly string[]): string {
+  if (installedNames.length === 0) return text;
+  const cleaned = text
+    .replace(/\s*Nothing was (installed|changed)\.\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `${cleaned} Installed before it: ${installedNames.join(", ")}.`;
 }

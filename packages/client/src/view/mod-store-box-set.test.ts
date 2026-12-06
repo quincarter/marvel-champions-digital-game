@@ -214,6 +214,17 @@ describe("installPlanOf", () => {
     expect(installPlanOf(nested, "big", have("small")).items.map((item) => item.id)).toEqual(["big"]);
   });
 
+  it("skips what a nested box would bring when that box cannot be installed", () => {
+    const nested = indexOf(
+      entry("big", { includes: ["small"] }),
+      entry("small", { requires: ["gone"], includes: ["new-hero"] }),
+      entry("new-hero"),
+    );
+    const plan = installPlanOf(nested, "big", none);
+    expect(plan.items.map((item) => item.id)).toEqual(["big"]);
+    expect(plan.unavailable.map((one) => one.id)).toContain("gone");
+  });
+
   it("installs a prerequisite shared by the box and an included pack once, as the box's", () => {
     const shared = indexOf(
       entry("box", { requires: ["cards"], includes: ["hero-a"] }),

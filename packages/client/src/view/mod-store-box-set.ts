@@ -190,23 +190,25 @@ export function installPlanOf(
     // A nested box kept as installed brought its own contents with it (its own page repairs them); only one being
     // fetched adds the catalog version's.
     const nested = installed.has(include) && !broken.has(include) ? undefined : byId.get(include);
+    if (!planned.has(include)) {
+      const branch = resolve(include);
+      if (branch.problems.length > 0) {
+        // The branch is skipped, and with it what a nested box would have brought.
+        unavailable.push(...branch.problems.map((one) => ({ ...one, role: "included" as const, branch: include })));
+        continue;
+      }
+      join(branch.reached, "included");
+      for (const id of branch.order) {
+        if (planned.has(id)) continue;
+        planned.add(id);
+        items.push(itemOf(id, "included"));
+      }
+    }
     for (const more of nested ? includedPacksOf(nested) : []) {
       if (!queued.has(more)) {
         queued.add(more);
         queue.push(more);
       }
-    }
-    if (planned.has(include)) continue;
-    const branch = resolve(include);
-    if (branch.problems.length > 0) {
-      unavailable.push(...branch.problems.map((one) => ({ ...one, role: "included" as const, branch: include })));
-      continue;
-    }
-    join(branch.reached, "included");
-    for (const id of branch.order) {
-      if (planned.has(id)) continue;
-      planned.add(id);
-      items.push(itemOf(id, "included"));
     }
   }
   items.push(itemOf(rootId, "self"));

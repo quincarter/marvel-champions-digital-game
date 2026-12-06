@@ -143,6 +143,15 @@ describe("ModStoreController: box set installs", () => {
     expect(ctl.installStateFor("box")?.error).toMatch(/^Could not install Pack scen, which this pack needs\./);
   });
 
+  it("names the packs it installed when the box itself then fails, not that nothing was installed", async () => {
+    mocks.fail.add("box");
+    const ctl = controller();
+    await press(ctl, "box");
+    const error = ctl.installStateFor("box")?.error ?? "";
+    expect(error).not.toMatch(/Nothing was/);
+    expect(error).toMatch(/Installed before it: Pack scen, Pack hero-a, Pack hero-b\.$/);
+  });
+
   it("installs nothing when the only pack a pack needs is not in the store", async () => {
     const ctl = controller();
     ctl.index = { ...index, packs: [entry("doom", ["cards"])] };
