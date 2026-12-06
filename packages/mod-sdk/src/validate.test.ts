@@ -432,6 +432,34 @@ describe("validatePack: languages, per-language pictures and alternate art", () 
     expect(messages(none)).not.toMatch(/stage picture/);
   });
 
+  it("rejects a scheme picture stored on its side (#1278)", async () => {
+    const webpFile = (p: Copy, path: string, width: number, height: number): void => {
+      const bytes = fakeWebp(width, height);
+      p.files.set(path, bytes);
+      p.manifest.files.push({ path, bytes: bytes.length, sha256: sha256Hex(bytes) });
+      p.manifest.files.sort((a: any, b: any) => (a.path < b.path ? -1 : 1));
+      p.manifest.totalBytes += bytes.length;
+    };
+    const scheme = (type: string, width: number, height: number) =>
+      broken((p) => {
+        p.manifest.languages = { base: "en", available: ["en", "es"] };
+        p.cards[1] = { ...p.cards[1], type, ...(type === "main_scheme" ? { stages: [{}] } : {}) };
+        const codes = type === "main_scheme" ? ["02", "02b"] : ["02"];
+        for (const code of codes) webpFile(p, `cards/en/x.tiny-pack.${code}.webp`, width, height);
+        webpFile(p, "alt-art/es/x.tiny-pack.02-alt.webp", width, height);
+        p.manifest.altArt = { es: { "x.tiny-pack.02": "alt-art/es/x.tiny-pack.02-alt.webp" } };
+      });
+    for (const type of ["main_scheme", "side_scheme", "player_side_scheme"]) {
+      expect(messages(await scheme(type, 900, 644))).not.toMatch(/landscape card/);
+      const sideways = messages(await scheme(type, 644, 900));
+      expect(sideways).toMatch(/cards\/x.tiny-pack.02: picture "cards\/en\/x.tiny-pack.02.webp" is 644x900: a scheme/);
+      expect(sideways).toMatch(/picture "alt-art\/es\/x.tiny-pack.02-alt.webp" is 644x900/);
+      if (type === "main_scheme") expect(sideways).toMatch(/picture "cards\/en\/x.tiny-pack.02b.webp" is 644x900/);
+    }
+    // Any other card is drawn in its own shape, portrait or not.
+    expect(messages(await scheme("minion", 644, 900))).not.toMatch(/landscape card/);
+  });
+
   it("rejects a picture of a card the pack does not have", async () => {
     const pack = await broken((p) => {
       withLanguages(p);
