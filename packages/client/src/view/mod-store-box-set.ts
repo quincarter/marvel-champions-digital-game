@@ -8,21 +8,32 @@
  */
 import type { PackIndex, PackIndexEntry } from "@mc/content";
 
-/** Why a pack is in the plan: the one pressed, one a pack in the plan needs, or one the box set includes. */
+/**
+ * Why a pack is in the plan: the one pressed, one the pressed pack needs (directly or through a pack it needs), or one
+ * the box set includes along with what that one needs. Only the pressed pack's own needs can stop the install: an
+ * included pack's branch that cannot be installed is skipped and the rest goes on.
+ */
 export type InstallPlanRole = "self" | "required" | "included";
 
 export interface InstallPlanItem {
   readonly id: string;
   readonly name: string;
   readonly role: InstallPlanRole;
+  /** The catalog entry and version the plan was made from: the install fetches exactly this, whatever the store lists by then. */
+  readonly entry: PackIndexEntry;
+  readonly version: string;
+  /** The packs it needs (`requires.packs`): it is not installed when one of them failed. */
+  readonly needs: readonly string[];
 }
 
 export interface InstallPlan {
   /** What to install, in order: needed packs before the packs that need them, the pressed pack last. */
   readonly items: readonly InstallPlanItem[];
   /**
-   * Packs the plan names that are not installed and that the store cannot supply: not listed or withdrawn (`missing`),
-   * or listed but too new for this game (`incompatible`, the reason a pack page's Install is off).
+   * Packs the plan cannot use, each with why: not listed or withdrawn (`missing`), too new for this game
+   * (`incompatible`, the reason a pack page's Install is off), or part of a loop of packs that need each other
+   * (`cycle`: none of them could ever load). A `required` one stops the install; an `included` one names the included
+   * pack whose branch is skipped (`branch`).
    */
   readonly unavailable: readonly UnavailablePack[];
 }
@@ -30,7 +41,9 @@ export interface InstallPlan {
 export interface UnavailablePack {
   readonly id: string;
   readonly role: Exclude<InstallPlanRole, "self">;
-  readonly reason: "missing" | "incompatible";
+  readonly reason: "missing" | "incompatible" | "cycle";
+  /** For an `included` problem: the included pack that is skipped because of it. */
+  readonly branch?: string;
 }
 
 const latestOf = (entry: PackIndexEntry) => entry.versions[entry.latest];
@@ -48,12 +61,18 @@ export function includedPacksOf(entry: PackIndexEntry): readonly string[] {
 export const isBoxSet = (entry: PackIndexEntry | undefined): boolean =>
   entry !== undefined && includedPacksOf(entry).length > 0;
 
+type Problem = Omit<UnavailablePack, "role" | "branch">;
+
 /**
  * The installs one press on `root`'s Install (or Update) makes: each missing pack it needs or includes, then `root`
- * itself. An installed pack is left as it is (Update all keeps it current), but what it needs is still checked, from
- * its installed copy (`installed` maps each installed pack to its own `requires.packs`): a pack it needs that was
- * removed since is planned again. `canInstall` says whether this game can take a catalog pack (its app range and DSL
- * features); one it cannot is unavailable. A loop of `requires.packs` is followed once.
+ * itself, each pinned to the catalog version the plan read.
+ *
+ * The packs `root` needs, followed through what those need, must all be installable or nothing is (`blockedTextOf`).
+ * Each included pack is its own branch: it and what it needs are planned only when all of them can be, so one hero
+ * missing a prerequisite never stops the box or the other heroes. An installed pack is not fetched again, but what it
+ * needs is still followed (`installed` maps each installed pack to its own `requires.packs`), so a prerequisite removed
+ * since is planned again. `canInstall` says whether this game can take a catalog pack. A loop of packs that need each
+ * other is refused: the game's loader would never load any of them.
  */
 export function installPlanOf(
   index: PackIndex,
@@ -62,38 +81,76 @@ export function installPlanOf(
   canInstall: (entry: PackIndexEntry) => boolean = () => true,
 ): InstallPlan {
   const byId = new Map(index.packs.map((entry) => [entry.id, entry]));
-  const items: InstallPlanItem[] = [];
-  const unavailable: UnavailablePack[] = [];
-  const seen = new Set<string>([rootId]);
-
-  const visit = (id: string, role: Exclude<InstallPlanRole, "self">): void => {
-    if (seen.has(id)) return;
-    seen.add(id);
+  const root = byId.get(rootId);
+  if (!root) return { items: [], unavailable: [] };
+  const needsOf = (id: string): readonly string[] => {
+    if (id === rootId) return requiredPacksOf(root);
     const kept = installed.get(id);
-    if (kept) {
-      for (const need of kept) visit(need, "required");
-      return;
-    }
+    if (kept) return kept;
     const entry = byId.get(id);
-    if (!entry || entry.withdrawn) {
-      unavailable.push({ id, role, reason: "missing" });
-      return;
-    }
-    if (!canInstall(entry)) {
-      unavailable.push({ id, role, reason: "incompatible" });
-      return;
-    }
-    // A pack an included pack needs is needed by the box too: it loads nothing without it.
-    for (const need of requiredPacksOf(entry)) visit(need, "required");
-    items.push({ id, name: entry.name, role });
+    return entry ? requiredPacksOf(entry) : [];
   };
 
-  const root = byId.get(rootId);
-  if (root) {
-    for (const need of requiredPacksOf(root)) visit(need, "required");
-    for (const include of includedPacksOf(root)) visit(include, "included");
-    items.push({ id: rootId, name: root.name, role: "self" });
+  /** The packs to fetch for `start` and what it needs, needed ones first, or the problems that stop it. */
+  const resolve = (start: string): { readonly order: readonly string[]; readonly problems: readonly Problem[] } => {
+    const order: string[] = [];
+    const problems: Problem[] = [];
+    const done = new Set<string>();
+    const path: string[] = [];
+    const visit = (id: string): void => {
+      if (path.includes(id)) {
+        for (const member of path.slice(path.indexOf(id))) problems.push({ id: member, reason: "cycle" });
+        return;
+      }
+      if (done.has(id)) return;
+      const fetch = id !== rootId && !installed.has(id);
+      if (fetch) {
+        const entry = byId.get(id);
+        if (!entry || entry.withdrawn) {
+          problems.push({ id, reason: "missing" });
+          done.add(id);
+          return;
+        }
+        if (!canInstall(entry)) {
+          problems.push({ id, reason: "incompatible" });
+          done.add(id);
+          return;
+        }
+      }
+      path.push(id);
+      for (const need of needsOf(id)) visit(need);
+      path.pop();
+      done.add(id);
+      if (fetch) order.push(id);
+    };
+    visit(start);
+    const seen = new Set<string>();
+    return { order, problems: problems.filter((one) => !seen.has(one.id) && Boolean(seen.add(one.id))) };
+  };
+
+  const itemOf = (id: string, role: InstallPlanRole): InstallPlanItem => {
+    const entry = byId.get(id)!;
+    return { id, name: entry.name, role, entry, version: entry.latest, needs: needsOf(id) };
+  };
+
+  const own = resolve(rootId);
+  const unavailable: UnavailablePack[] = own.problems.map((one) => ({ ...one, role: "required" }));
+  const planned = new Set<string>(own.order);
+  const items: InstallPlanItem[] = own.order.map((id) => itemOf(id, "required"));
+  for (const include of includedPacksOf(root)) {
+    if (planned.has(include) || include === rootId) continue;
+    const branch = resolve(include);
+    if (branch.problems.length > 0) {
+      unavailable.push(...branch.problems.map((one) => ({ ...one, role: "included" as const, branch: include })));
+      continue;
+    }
+    for (const id of branch.order) {
+      if (planned.has(id)) continue;
+      planned.add(id);
+      items.push(itemOf(id, "included"));
+    }
   }
+  items.push(itemOf(rootId, "self"));
   return { items, unavailable };
 }
 
@@ -102,11 +159,15 @@ export const extraCountOf = (plan: InstallPlan): number => plan.items.filter((it
 
 const nameIn = (index: PackIndex, id: string): string => index.packs.find((entry) => entry.id === id)?.name ?? id;
 
-/** A list of unavailable packs by name, each with why: "Thing (needs a newer game), Brainstorm (not in the store)". */
+const REASON_WORDS: Readonly<Record<UnavailablePack["reason"], string>> = {
+  missing: "not in the store",
+  incompatible: "needs a newer game",
+  cycle: "its packs need each other, so none can load",
+};
+
+/** Unavailable packs by name, each with why: "Thing (needs a newer game), Brainstorm (not in the store)". */
 const unavailableNames = (packs: readonly UnavailablePack[], index: PackIndex): string =>
-  packs
-    .map((one) => `${nameIn(index, one.id)} (${one.reason === "missing" ? "not in the store" : "needs a newer game"})`)
-    .join(", ");
+  packs.map((one) => `${nameIn(index, one.id)} (${REASON_WORDS[one.reason]})`).join(", ");
 
 /** Why a plan cannot start: a pack the pressed pack needs cannot be installed. Null when it can. */
 export function blockedTextOf(plan: InstallPlan, index: PackIndex): string | null {
@@ -115,10 +176,17 @@ export function blockedTextOf(plan: InstallPlan, index: PackIndex): string | nul
   return `This pack needs ${unavailableNames(missing, index)}, so it cannot be installed now. Nothing was installed.`;
 }
 
-/** The box's included packs this game could not even try: named on its page once the rest is in. */
+/** The box's included packs the plan skipped before any download, by name, with what stopped each. */
 export function skippedTextOf(plan: InstallPlan, index: PackIndex): string | null {
   const skipped = plan.unavailable.filter((one) => one.role === "included");
-  return skipped.length === 0 ? null : `Not installed with the set: ${unavailableNames(skipped, index)}.`;
+  if (skipped.length === 0) return null;
+  const branches = [...new Set(skipped.map((one) => one.branch ?? one.id))];
+  const lines = branches.map((branch) => {
+    const own = skipped.filter((one) => (one.branch ?? one.id) === branch);
+    const self = own.length === 1 && own[0]!.id === branch;
+    return self ? unavailableNames(own, index) : `${nameIn(index, branch)} (needs ${unavailableNames(own, index)})`;
+  });
+  return `Not installed with the set: ${lines.join(", ")}.`;
 }
 
 /**
@@ -153,13 +221,16 @@ export interface InstallStep {
 export const stepPrefixOf = (step: InstallStep | undefined): string =>
   step ? `${step.name} (${step.at} of ${step.of}): ` : "";
 
-/** What the pressed pack's page says once a plan has run and some included packs failed. */
-export function partialTextOf(failed: readonly InstallPlanItem[]): string | null {
+/** A pack of the set that did not end up usable, and why, in a few words. */
+export interface SetFailure {
+  readonly name: string;
+  readonly why: string;
+}
+
+/** What the pressed pack's page says once a plan has run and some of the set did not install or does not load. */
+export function partialTextOf(failed: readonly SetFailure[]): string | null {
   if (failed.length === 0) return null;
   const noun = failed.length === 1 ? "pack" : "packs";
-  return `Installed, but ${failed.length} ${noun} of the set did not install: ${failed
-    .map((item) => item.name)
-    .join(
-      ", ",
-    )}. Install ${failed.length === 1 ? "it" : "them"} from ${failed.length === 1 ? "its" : "their"} own page.`;
+  const list = failed.map((one) => `${one.name} (${one.why})`).join(", ");
+  return `Installed, but ${failed.length} ${noun} of the set did not install or load: ${list}.`;
 }

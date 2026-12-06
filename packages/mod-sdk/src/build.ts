@@ -254,7 +254,7 @@ export function assemblePack(source: PackSource): PackInput {
     ...(author.settings ? { settings: author.settings } : {}),
     ...(author.wave !== undefined ? { wave: author.wave } : {}),
     ...(author.unlock !== undefined ? { unlock: author.unlock } : {}),
-    ...(author.includes ? { includes: author.includes } : {}),
+    ...(author.includes !== undefined ? { includes: author.includes } : {}),
     files: listed,
     totalBytes: listed.reduce((sum, file) => sum + file.bytes, 0),
     license: author.license,

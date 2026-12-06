@@ -58,6 +58,7 @@ import {
   skippedTextOf,
   type InstallPlanItem,
   type InstallStep,
+  type SetFailure,
 } from "../../view/mod-store-box-set.js";
 
 /** One install in flight, or the last one's failure, for the pack whose page is open. */
@@ -367,39 +368,70 @@ export class ModStoreController {
 
   /**
    * Installs a pack with every pack it needs and, for a box set, every pack it includes (`installPlanOf`), one after
-   * another on the pressed pack's page. A needed pack that fails stops the run before the pack that needs it; an
-   * included one that fails is named on the page afterwards and the rest go on.
+   * another on the pressed pack's page, each pinned to the catalog version the plan read. A pack whose needed pack
+   * failed is not tried; a needed pack (of the pressed one) that fails stops the run. Once the run ends, the packs are
+   * loaded and each one is checked: one that is stored but did not load is reported as not installed. Every install
+   * path (a pack's Install or Update, a box set, Update all) goes through here.
    */
   async #installWithPlan(tile: Pick<ModStoreTile, "id">): Promise<boolean> {
-    if (!this.index || (this.install && this.install.error === null)) return false;
-    const context = this.context();
-    const plan = installPlanOf(this.index, tile.id, installedRequiresOf(this.installed), canInstallIn(context));
-    const blocked = blockedTextOf(plan, this.index);
+    const index = this.index;
+    if (!index || (this.install && this.install.error === null)) return false;
+    const plan = installPlanOf(index, tile.id, installedRequiresOf(this.installed), canInstallIn(this.context()));
+    if (plan.items.length === 0) return false;
+    const blocked = blockedTextOf(plan, index);
     if (blocked) {
       this.install = { id: tile.id, progress: null, error: blocked };
       this.#hooks.draw();
       return false;
     }
-    const skipped = skippedTextOf(plan, this.index);
-    const failed: InstallPlanItem[] = [];
+    const skipped = skippedTextOf(plan, index);
+    const failedIds = new Set<string>();
+    const failures: SetFailure[] = [];
     for (const [at, item] of plan.items.entries()) {
       const step = plan.items.length > 1 ? { name: item.name, at: at + 1, of: plan.items.length } : undefined;
-      const ok = await this.#installTile(item, tile.id, step);
-      if (ok) continue;
+      const missing = item.needs.find((id) => failedIds.has(id));
+      let why: string | null = null;
+      if (missing === undefined) {
+        const ok = await this.#installTile(item, tile.id, step, item);
+        if (ok) continue;
+        why = this.install?.error ?? null;
+      } else {
+        why = `needs ${plan.items.find((one) => one.id === missing)?.name ?? missing}`;
+      }
+      failedIds.add(item.id);
       if (item.role !== "included") {
-        const why = this.install?.error ?? null;
         this.install = {
           id: tile.id,
           progress: null,
           error:
-            item.role === "self" ? why : `Could not install ${item.name}, which this pack needs. ${why ?? ""}`.trim(),
+            item.role === "self"
+              ? (why ?? "Could not install this pack.")
+              : `Could not install ${item.name}, which this pack needs. ${why ?? ""}`.trim(),
         };
         this.#hooks.drawSoon();
         return false;
       }
-      failed.push(item);
+      // The page's full error sentence is too long for the list; the pack's own page shows it on a retry.
+      failures.push({ name: item.name, why: missing === undefined ? "could not be installed" : why! });
     }
-    const partial = [partialTextOf(failed), skipped].filter((line) => line !== null).join(" ");
+
+    // Stored is not enough: each pack must also load (a pack whose own needs are missing, or that fails validation,
+    // is skipped by the loader).
+    const statuses = (await refreshActivePacks(this.store)) ?? [];
+    const statusOf = new Map(statuses.map((one) => [one.id, one]));
+    const notLoaded = (id: string) => statusOf.size > 0 && statusOf.get(id)?.loaded === false;
+    for (const item of plan.items) {
+      if (failedIds.has(item.id) || !notLoaded(item.id)) continue;
+      const reason = statusOf.get(item.id)?.reason ?? "did not load";
+      if (item.role === "included") failures.push({ name: item.name, why: reason });
+      else {
+        const what = item.role === "self" ? "this pack" : item.name;
+        this.install = { id: tile.id, progress: null, error: `Installed, but ${what} did not load: ${reason}.` };
+        this.#hooks.drawSoon();
+        return false;
+      }
+    }
+    const partial = [partialTextOf(failures), skipped].filter((line) => line !== null).join(" ");
     if (partial) {
       this.install = { id: tile.id, progress: null, error: partial };
       this.#hooks.drawSoon();
@@ -409,10 +441,16 @@ export class ModStoreController {
 
   /**
    * Installs or updates one pack; true once it is in. `pageId` is the page that shows the progress (the pressed pack's,
-   * while a pack it needs installs) and `step` says which pack of a plan this is.
+   * while a pack it needs installs), `step` says which pack of a plan this is, and `pinned` is the catalog entry and
+   * version a plan read, installed as it was even if the catalog has changed since.
    */
-  async #installTile(tile: Pick<ModStoreTile, "id">, pageId: string = tile.id, step?: InstallStep): Promise<boolean> {
-    const entry = this.index?.packs.find((one) => one.id === tile.id);
+  async #installTile(
+    tile: Pick<ModStoreTile, "id">,
+    pageId: string = tile.id,
+    step?: InstallStep,
+    pinned?: Pick<InstallPlanItem, "entry" | "version">,
+  ): Promise<boolean> {
+    const entry = pinned?.entry ?? this.index?.packs.find((one) => one.id === tile.id);
     // Only a RUNNING install blocks another; a failed one's error is stale the moment a new run starts.
     if (!entry || (this.install && this.install.error === null)) return false;
     const token = ++this.#installToken;
@@ -420,14 +458,18 @@ export class ModStoreController {
     this.install = { id: pageId, progress: null, error: null, ...(step ? { step } : {}) };
     this.#hooks.draw();
     try {
-      await installPack(entry, {
-        store: this.store,
-        onProgress: (progress) => {
-          if (token !== this.#installToken) return;
-          this.install = { id: pageId, progress, error: null, ...(step ? { step } : {}) };
-          this.#hooks.drawSoon();
+      await installPack(
+        entry,
+        {
+          store: this.store,
+          onProgress: (progress) => {
+            if (token !== this.#installToken) return;
+            this.install = { id: pageId, progress, error: null, ...(step ? { step } : {}) };
+            this.#hooks.drawSoon();
+          },
         },
-      });
+        pinned?.version ?? entry.latest,
+      );
       if (token !== this.#installToken) return false;
       await this.#refreshInstalled();
       // The install is noted for the "install a mod" achievements (docs/custom-content-packs.md section 11.12).

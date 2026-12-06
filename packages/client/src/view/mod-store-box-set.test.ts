@@ -78,9 +78,37 @@ describe("installPlanOf", () => {
     expect(installPlanOf(box, "hero-a", none).items.map((item) => item.id)).toEqual(["hero-a"]);
   });
 
-  it("follows a loop of requires.packs once", () => {
+  it("refuses a loop of packs that need each other: the loader could never load them", () => {
     const loop = indexOf(entry("a", { requires: ["b"] }), entry("b", { requires: ["a"] }));
-    expect(installPlanOf(loop, "a", none).items.map((item) => item.id)).toEqual(["b", "a"]);
+    const plan = installPlanOf(loop, "a", none);
+    expect(plan.unavailable).toEqual([
+      { id: "a", role: "required", reason: "cycle" },
+      { id: "b", role: "required", reason: "cycle" },
+    ]);
+    expect(blockedTextOf(plan, loop)).toBe(
+      "This pack needs Pack a (its packs need each other, so none can load), Pack b (its packs need each other, so none can load), so it cannot be installed now. Nothing was installed.",
+    );
+  });
+
+  it("skips only the included branch caught in a loop", () => {
+    const loopy = indexOf(
+      entry("box", { includes: ["hero-a", "hero-b"] }),
+      entry("hero-a", { requires: ["hero-a2"] }),
+      entry("hero-a2", { requires: ["hero-a"] }),
+      entry("hero-b"),
+    );
+    const plan = installPlanOf(loopy, "box", none);
+    expect(plan.items.map((item) => item.id)).toEqual(["hero-b", "box"]);
+    expect(blockedTextOf(plan, loopy)).toBeNull();
+    expect(plan.unavailable.every((one) => one.role === "included" && one.branch === "hero-a")).toBe(true);
+  });
+
+  it("pins each item to the catalog entry and version it was planned from, with what it needs", () => {
+    const plan = installPlanOf(box, "box", none);
+    const scenB = plan.items.find((item) => item.id === "scen-b")!;
+    expect(scenB.entry).toBe(box.packs[2]);
+    expect(scenB.version).toBe("1.0.0");
+    expect(scenB.needs).toEqual(["cards"]);
   });
 
   it("names packs the store cannot supply, and blocks only on a needed one", () => {
@@ -91,7 +119,7 @@ describe("installPlanOf", () => {
     const plan = installPlanOf(gaps, "box", none);
     expect(plan.unavailable).toEqual([
       { id: "gone", role: "required", reason: "missing" },
-      { id: "missing", role: "included", reason: "missing" },
+      { id: "missing", role: "included", reason: "missing", branch: "missing" },
     ]);
     expect(blockedTextOf(plan, gaps)).toBe(
       "This pack needs Pack gone (not in the store), so it cannot be installed now. Nothing was installed.",
@@ -99,6 +127,40 @@ describe("installPlanOf", () => {
     expect(skippedTextOf(plan, gaps)).toBe("Not installed with the set: missing (not in the store).");
     const onlyIncluded = indexOf(entry("box", { includes: ["missing"] }));
     expect(blockedTextOf(installPlanOf(onlyIncluded, "box", none), onlyIncluded)).toBeNull();
+  });
+
+  it("keeps an included pack's missing prerequisite out of the box's own needs", () => {
+    const optional = indexOf(
+      entry("box", { requires: ["scen-a"], includes: ["hero-a", "hero-b"] }),
+      entry("scen-a"),
+      entry("hero-a", { requires: ["hero-a-extras"] }),
+      entry("hero-b"),
+    );
+    const plan = installPlanOf(optional, "box", none);
+    expect(plan.items.map((item) => `${item.role}:${item.id}`)).toEqual([
+      "required:scen-a",
+      "included:hero-b",
+      "self:box",
+    ]);
+    expect(plan.unavailable).toEqual([{ id: "hero-a-extras", role: "included", reason: "missing", branch: "hero-a" }]);
+    expect(blockedTextOf(plan, optional)).toBeNull();
+    expect(skippedTextOf(plan, optional)).toBe(
+      "Not installed with the set: Pack hero-a (needs hero-a-extras (not in the store)).",
+    );
+  });
+
+  it("installs a prerequisite shared by the box and an included pack once, as the box's", () => {
+    const shared = indexOf(
+      entry("box", { requires: ["cards"], includes: ["hero-a"] }),
+      entry("cards"),
+      entry("hero-a", { requires: ["cards"] }),
+    );
+    const plan = installPlanOf(shared, "box", none);
+    expect(plan.items.map((item) => `${item.role}:${item.id}`)).toEqual([
+      "required:cards",
+      "included:hero-a",
+      "self:box",
+    ]);
   });
 });
 
@@ -116,7 +178,7 @@ describe("installPlanOf: what stops or thins a plan", () => {
     expect(plan.items.map((item) => item.id)).toEqual(["scen-a", "scen-b", "hero-a", "box"]);
     expect(plan.unavailable).toEqual([
       { id: "cards", role: "required", reason: "incompatible" },
-      { id: "hero-b", role: "included", reason: "incompatible" },
+      { id: "hero-b", role: "included", reason: "incompatible", branch: "hero-b" },
     ]);
     expect(blockedTextOf(plan, box)).toBe(
       "This pack needs Pack cards (needs a newer game), so it cannot be installed now. Nothing was installed.",
@@ -163,8 +225,8 @@ describe("box set words", () => {
     expect(stepPrefixOf({ name: "Human Torch", at: 3, of: 12 })).toBe("Human Torch (3 of 12): ");
     expect(stepPrefixOf(undefined)).toBe("");
     expect(partialTextOf([])).toBeNull();
-    expect(partialTextOf([{ id: "hero-a", name: "Thing", role: "included" }])).toBe(
-      "Installed, but 1 pack of the set did not install: Thing. Install it from its own page.",
+    expect(partialTextOf([{ name: "Thing", why: "download failed" }])).toBe(
+      "Installed, but 1 pack of the set did not install or load: Thing (download failed).",
     );
   });
 });

@@ -7,20 +7,35 @@ const mocks = vi.hoisted(() => ({
   installed: [] as { id: string; version: string }[],
   order: [] as string[],
   fail: new Set<string>(),
+  versions: [] as string[],
+  /** Packs the loader skips after the run, with why. */
+  unloaded: new Map<string, string>(),
+  /** Runs after each install (a catalog refresh landing mid-run). */
+  afterInstall: null as null | (() => void),
 }));
 vi.mock("../../packs/catalog.js", () => ({ loadCatalog: vi.fn() }));
 vi.mock("../../packs/pack-updates.js", () => ({ notePackUpdates: vi.fn() }));
 vi.mock("../../progression/progression.js", () => ({ refreshUnlocks: vi.fn(async () => false) }));
 vi.mock("../../platform/mod-notice-seen.js", () => ({ modNoticeSeen: () => true }));
 vi.mock("../../packs/install-pack.js", () => ({
-  installPack: vi.fn(async (entry: PackIndexEntry) => {
+  installPack: vi.fn(async (entry: PackIndexEntry, _deps: unknown, version: string) => {
     mocks.order.push(entry.id);
+    mocks.versions.push(`${entry.id}@${version}`);
+    mocks.afterInstall?.();
     if (mocks.fail.has(entry.id)) throw new Error("boom");
-    mocks.installed.push({ id: entry.id, version: entry.latest });
+    mocks.installed.push({ id: entry.id, version });
   }),
 }));
 vi.mock("../../packs/active-packs.js", () => ({
-  refreshActivePacks: vi.fn(async () => undefined),
+  refreshActivePacks: vi.fn(async () =>
+    mocks.installed.map((one) => ({
+      id: one.id,
+      version: one.version,
+      name: `Pack ${one.id}`,
+      loaded: !mocks.unloaded.has(one.id),
+      ...(mocks.unloaded.has(one.id) ? { reason: mocks.unloaded.get(one.id) } : {}),
+    })),
+  ),
   sharedPackStore: () => ({
     list: async () => mocks.installed.map((one) => ({ ...one, manifest: {}, installedAt: "", withdrawn: false })),
   }),
@@ -72,6 +87,9 @@ beforeEach(() => {
   mocks.installed = [];
   mocks.order = [];
   mocks.fail = new Set();
+  mocks.versions = [];
+  mocks.unloaded = new Map();
+  mocks.afterInstall = null;
 });
 
 describe("ModStoreController: box set installs", () => {
@@ -91,7 +109,7 @@ describe("ModStoreController: box set installs", () => {
     await press(ctl, "box");
     expect(mocks.order).toEqual(["scen", "hero-a", "hero-b", "box"]);
     expect(ctl.installStateFor("box")?.error).toBe(
-      "Installed, but 1 pack of the set did not install: Pack hero-a. Install it from its own page.",
+      "Installed, but 1 pack of the set did not install or load: Pack hero-a (could not be installed).",
     );
   });
 
@@ -128,5 +146,56 @@ describe("ModStoreController: box set installs", () => {
     );
     await ctl.updateAll();
     expect(mocks.order).toEqual(["scen", "box"]);
+  });
+
+  it("does not try an included pack whose own prerequisite failed, and keeps the rest", async () => {
+    mocks.fail.add("hero-a");
+    const ctl = controller();
+    ctl.index = {
+      ...index,
+      packs: [
+        entry("box", [], ["hero-a", "hero-b", "hero-c"]),
+        entry("hero-a"),
+        entry("hero-b", ["hero-a"]),
+        entry("hero-c"),
+      ],
+    };
+    await press(ctl, "box");
+    expect(mocks.order).toEqual(["hero-a", "hero-c", "box"]);
+    expect(ctl.installStateFor("box")?.error).toBe(
+      "Installed, but 2 packs of the set did not install or load: Pack hero-a (could not be installed), Pack hero-b (needs Pack hero-a).",
+    );
+  });
+
+  it("reports a pack that is stored but did not load", async () => {
+    mocks.unloaded.set("hero-b", "its card data did not validate");
+    const ctl = controller();
+    await press(ctl, "box");
+    expect(ctl.installStateFor("box")?.error).toBe(
+      "Installed, but 1 pack of the set did not install or load: Pack hero-b (its card data did not validate).",
+    );
+  });
+
+  it("fails the install when the pressed pack itself did not load", async () => {
+    mocks.unloaded.set("box", "needs a pack that is not installed");
+    const ctl = controller();
+    await press(ctl, "box");
+    expect(ctl.installStateFor("box")?.error).toBe(
+      "Installed, but this pack did not load: needs a pack that is not installed.",
+    );
+  });
+
+  it("installs the versions it planned even when the catalog changes mid-run", async () => {
+    const ctl = controller();
+    const bumped = (one: PackIndexEntry): PackIndexEntry => ({
+      ...one,
+      latest: "2.0.0",
+      versions: { "2.0.0": one.versions["1.0.0"]! },
+    });
+    mocks.afterInstall = () => {
+      ctl.index = { ...index, packs: index.packs.map(bumped) };
+    };
+    await press(ctl, "box");
+    expect(mocks.versions).toEqual(["scen@1.0.0", "hero-a@1.0.0", "hero-b@1.0.0", "box@1.0.0"]);
   });
 });
