@@ -2425,7 +2425,9 @@ export type GameEvent =
   /**
    * A card whose cost was left unpaid as it was paid (an interrupt replaced a status card the cost gave, or prevented
    * damage it took; issue #1235): it was not played and went from the table to its owner's discard pile. What was paid
-   * stays paid (FFG ruling October 12, 2026 - Ruling 5; `resolve/play-card.ts abandonUnpaidPlay`).
+   * stays paid (FFG ruling October 12, 2026 - Ruling 5; `resolve/play-card.ts abandonUnpaidPlay`). Its `cardPlayed`,
+   * logged when the play was committed (ahead of the cost events readers attribute to it), stays in the log as the
+   * attempt; a reader counting plays drops it (`withoutAbandonedPlays`) or takes its count back here.
    */
   | { readonly type: "playCostNotPaid"; readonly instanceId: InstanceId; readonly playerId: PlayerId }
   /**

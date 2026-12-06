@@ -113,6 +113,16 @@ describe("worthRemembering heuristics", () => {
     expect(paidExactlyLine(events)).toBe(`You paid exactly ${cost} for ${BLACK_CAT_CARD.name} — no resources wasted.`);
   });
 
+  test("paidExactlyLine: null for a play abandoned because its cost was left unpaid (#1235)", () => {
+    const cost = "cost" in BLACK_CAT_CARD ? (BLACK_CAT_CARD as { cost: number }).cost : 0;
+    const id = instanceId("c:1");
+    const events: readonly GameEvent[] = [
+      cardPlayed(id, "01002", cost),
+      { type: "playCostNotPaid", instanceId: id, playerId: P1 },
+    ];
+    expect(paidExactlyLine(events)).toBeNull();
+  });
+
   test("paidExactlyLine: null when the payment overshoots the cost", () => {
     const events: readonly GameEvent[] = [cardPlayed(instanceId("c:1"), "01002", 99)];
     expect(paidExactlyLine(events)).toBeNull();

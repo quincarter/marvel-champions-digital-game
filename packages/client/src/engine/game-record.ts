@@ -361,6 +361,16 @@ const bump = (
   [key]: (counts?.[key] ?? 0) + by,
 });
 
+/** `counts` with one taken off `key`, the key dropped at zero. */
+const less = (
+  counts: Readonly<Record<string, number>> | undefined,
+  key: string,
+): Readonly<Record<string, number>> | undefined => {
+  if (!counts?.[key]) return counts;
+  const { [key]: count = 0, ...rest } = counts;
+  return count > 1 ? { ...rest, [key]: count - 1 } : rest;
+};
+
 const addPool = (sum: ResourcePool | undefined, pool: ResourcePool): ResourcePool => ({
   physical: (sum?.physical ?? 0) + pool.physical,
   mental: (sum?.mental ?? 0) + pool.mental,
@@ -652,6 +662,23 @@ export function recordEvents(
           plays: bump(seat.plays, event.cardId),
         }));
         break;
+      // A play abandoned because an interrupt left its cost unpaid (#1235): the card was not played (RRG 1.8 "Initiating
+      // Abilities", p. 24), so the count its `cardPlayed` (logged as the play was committed) added comes back off.
+      case "playCostNotPaid": {
+        const cardId = cardIdAt(event.instanceId);
+        if (!cardId) break;
+        onSeat(event.playerId, ({ plays, ...seat }) => {
+          const left = less(plays, cardId);
+          return {
+            ...seat,
+            cardsPlayed: Math.max(0, seat.cardsPlayed - 1),
+            alliesPlayed: Math.max(0, (seat.alliesPlayed ?? 0) - (state.cardPool[cardId]?.type === "ally" ? 1 : 0)),
+            teamUpsPlayed: Math.max(0, (seat.teamUpsPlayed ?? 0) - (isTeamUpCard(state.cardPool[cardId]) ? 1 : 0)),
+            ...(left ? { plays: left } : {}),
+          };
+        });
+        break;
+      }
       case "abilityResolved": {
         const source = event.grantedByInstanceId ?? event.instanceId;
         // Player cards only (an owned Labor encounter card is not one): an encounter card's ability is the villain side's.

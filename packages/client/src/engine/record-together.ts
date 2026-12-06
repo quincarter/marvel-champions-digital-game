@@ -93,6 +93,13 @@ export interface TogetherFoldState {
   readonly attackOn: Readonly<Record<string, PlayerId>>;
   /** The players who have paid toward the payment in progress, in the order they paid; reset by the play. */
   readonly payers: readonly PlayerId[];
+  /**
+   * The cards counted toward `multiPayerPlays` this turn, by instance, with the seats each counted for, so a play
+   * abandoned because its cost was left unpaid (`playCostNotPaid`, #1235) takes the count back: it was not played. Its
+   * abandonment can come after other cards were played (an interrupt to its cost), so every one is kept until the turn
+   * ends or a round starts. Absent on a record written before the field existed, and while empty.
+   */
+  readonly jointPlays?: Readonly<Record<string, readonly PlayerId[]>>;
   /** The upgrade last played and its player, until it is placed or the next card is played. */
   readonly upgradePlayed: { readonly instanceId: InstanceId; readonly by: PlayerId } | null;
   /**
@@ -164,6 +171,13 @@ const bump = (state: TogetherFoldState, seat: PlayerId, key: TogetherCounter, by
   return { ...state, counts: { ...state.counts, [seat]: { ...seatCounts, [key]: (seatCounts[key] ?? 0) + by } } };
 };
 
+/** Takes one back off a seat's counter (a count that should not have been made), dropping the key at 0. */
+const unbump = (state: TogetherFoldState, seat: PlayerId, key: TogetherCounter): TogetherFoldState => {
+  const { [key]: count = 0, ...others } = state.counts[seat] ?? {};
+  if (count <= 0) return state;
+  return { ...state, counts: { ...state.counts, [seat]: count > 1 ? { ...others, [key]: count - 1 } : others } };
+};
+
 const without = <V>(map: Readonly<Record<string, V>>, key: string): Readonly<Record<string, V>> => {
   if (!(key in map)) return map;
   const { [key]: _gone, ...rest } = map;
@@ -232,8 +246,10 @@ function step(state: TogetherFoldState, event: GameEvent, ctx: RecordFoldContext
       return { ...disarm(state), oops, payers: [] };
     }
     case "turnEnded":
-    case "roundStarted":
-      return { ...disarm(state), payers: [], upgradePlayed: null };
+    case "roundStarted": {
+      const { jointPlays: _ended, ...rest } = disarm(state);
+      return { ...rest, payers: [], upgradePlayed: null };
+    }
     case "abilityResolved":
       return event.controllerId === null ? state : { ...disarm(state), payers: [] };
 
@@ -273,10 +289,25 @@ function step(state: TogetherFoldState, event: GameEvent, ctx: RecordFoldContext
     case "cardPlayed": {
       const payers = [...new Set(state.payers)];
       let next: TogetherFoldState = { ...disarm(state), payers: [], upgradePlayed: null };
-      if (payers.length >= 2) for (const payer of payers) next = bump(next, payer, "multiPayerPlays");
+      if (payers.length >= 2) {
+        for (const payer of payers) next = bump(next, payer, "multiPayerPlays");
+        next = { ...next, jointPlays: { ...next.jointPlays, [event.instanceId]: payers } };
+      }
       if (typeOf(game, event.cardId) === "upgrade") {
         next = { ...next, upgradePlayed: { instanceId: event.instanceId, by: event.playerId } };
       }
+      return next;
+    }
+    // A play abandoned because its cost was left unpaid (#1235) was not played (RRG 1.8 "Initiating Abilities", p. 24):
+    // its `cardPlayed`, logged as the play was committed, comes back off `multiPayerPlays`, and an upgrade never attaches.
+    case "playCostNotPaid": {
+      let next = state.upgradePlayed?.instanceId === event.instanceId ? { ...state, upgradePlayed: null } : state;
+      const payers = next.jointPlays?.[event.instanceId];
+      if (!payers) return next;
+      const { jointPlays = {}, ...rest } = next;
+      const left = without(jointPlays, event.instanceId);
+      next = Object.keys(left).length > 0 ? { ...rest, jointPlays: left } : rest;
+      for (const payer of payers) next = unbump(next, payer, "multiPayerPlays");
       return next;
     }
     case "controllerChanged": {

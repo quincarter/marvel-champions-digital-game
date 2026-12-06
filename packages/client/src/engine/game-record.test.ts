@@ -728,3 +728,56 @@ describe("game record: the engine's own payment log (Codex review on #530)", () 
     expect(total(seat.resources)).toBeGreaterThan(0);
   }, 60_000);
 });
+
+describe("game record: a play abandoned for an unpaid cost (#1235)", () => {
+  async function table() {
+    const game = await recordedGame(RHINO_SOLO);
+    const state = game.state();
+    const player = state.players[0]!;
+    const owned = Object.values(state.instances).filter((instance) => instance.ownerId === player.playerId);
+    // An ally, picked by card type so `alliesPlayed` is really exercised, and a card the deck has two copies of.
+    const ally = owned.find((instance) => state.cardPool[instance.cardId]?.type === "ally");
+    const twin = owned.find((a) => owned.filter((b) => b.cardId === a.cardId).length >= 2);
+    if (!ally || !twin) throw new Error("the starter deck needs an ally and a card with two copies");
+    const [first, second] = owned.filter((instance) => instance.cardId === twin.cardId).map((i) => i.instanceId);
+    const played = (instanceId: InstanceId): GameEvent => ({
+      type: "cardPlayed",
+      playerId: player.playerId,
+      instanceId,
+      cardId: state.instances[instanceId]!.cardId,
+      resourcesPaid: 0,
+      paid: { physical: 0, mental: 0, energy: 0, wild: 0 },
+    });
+    const abandoned = (instanceId: InstanceId): GameEvent => ({
+      type: "playCostNotPaid",
+      instanceId,
+      playerId: player.playerId,
+    });
+    const seatOf = (record: GameRecord) => record.seats.find((seat) => seat.playerId === player.playerId)!;
+    return { game, ally, twin: twin.cardId, first: first!, second: second!, state, played, abandoned, seatOf };
+  }
+
+  test("an abandoned ally comes back off cardsPlayed, alliesPlayed and plays in a later command", async () => {
+    const t = await table();
+    const cardId = t.ally.cardId as string;
+    const before = t.seatOf(t.game.record());
+    const attempted = recordEvents(t.game.record(), [t.played(t.ally.instanceId)], t.state);
+    expect(t.seatOf(attempted).alliesPlayed).toBe((before.alliesPlayed ?? 0) + 1);
+    const after = t.seatOf(recordEvents(attempted, [t.abandoned(t.ally.instanceId)], t.state));
+    expect(after.cardsPlayed).toBe(before.cardsPlayed);
+    expect(after.alliesPlayed ?? 0).toBe(before.alliesPlayed ?? 0);
+    expect(after.teamUpsPlayed ?? 0).toBe(before.teamUpsPlayed ?? 0);
+    expect(after.plays?.[cardId]).toBe(before.plays?.[cardId]);
+  });
+
+  test("two copies played and one abandoned: one play stays counted, its key kept", async () => {
+    const t = await table();
+    const cardId = t.twin as string;
+    const before = t.seatOf(t.game.record());
+    const both = recordEvents(t.game.record(), [t.played(t.first), t.played(t.second)], t.state);
+    expect(t.seatOf(both).plays?.[cardId]).toBe((before.plays?.[cardId] ?? 0) + 2);
+    const after = t.seatOf(recordEvents(both, [t.abandoned(t.second)], t.state));
+    expect(after.plays?.[cardId]).toBe((before.plays?.[cardId] ?? 0) + 1);
+    expect(after.cardsPlayed).toBe(before.cardsPlayed + 1);
+  });
+});

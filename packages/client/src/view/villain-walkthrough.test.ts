@@ -1128,3 +1128,45 @@ describe("inline window presses", () => {
     expect(inlinePressAnswers(null, "c4", "c4", 5000)).toBe(false);
   });
 });
+
+describe("a (defense) card whose play is abandoned for an unpaid cost (#1235)", () => {
+  test("it no longer stands as the attack's defender once playCostNotPaid arrives", async () => {
+    const host = new LocalEngineHost();
+    let state: GameState | null = null;
+    host.subscribe((update) => (state = update.state));
+    await host.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 43523,
+    });
+    const game = state! as GameState;
+    const player = game.players[0]!;
+    const card = player.hand[0]!;
+    const other = player.hand[1]!;
+    const attack = (defender: InstanceId): ActivationBeat => ({
+      kind: "attack",
+      enemyInstanceId: activeVillain(game).instanceId,
+      attackedPlayerId: player.playerId,
+      boosts: [],
+      defender: { instanceId: defender, declined: false, labeled: true },
+      resolved: null,
+    });
+    const after = (defender: InstanceId) =>
+      appendWalkthrough(
+        {
+          ...emptyWalkthrough(game.round),
+          // Inside the enemy activations step, where a "(defense)" card is played during an attack.
+          activeStep: VILLAIN_STEPS.indexOf("enemyActivations") + 1,
+          activation: attack(defender),
+        },
+        [{ type: "playCostNotPaid", instanceId: card, playerId: player.playerId }],
+        game,
+        player.playerId,
+        POOL_DEPS,
+      ).activation;
+    expect(after(card)).toMatchObject({ kind: "attack", defender: null });
+    // Another card's abandoned play leaves the defense standing.
+    expect(after(other)).toMatchObject({ defender: { instanceId: other, labeled: true } });
+  });
+});

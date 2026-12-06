@@ -12,7 +12,7 @@
  * already saw happen, the same discipline `guide-hints.ts` documents for its own heuristics.
  */
 import type { AnyCard } from "@mc/content";
-import type { GameEvent } from "@mc/engine";
+import { withoutAbandonedPlays, type GameEvent } from "@mc/engine";
 import { CARDS_BY_ID } from "../content/pool.js";
 import type { GuideLevel } from "../guide/guide-prefs.js";
 import type { Lesson, LessonListEntry } from "./lesson-model.js";
@@ -131,10 +131,13 @@ export function newOnBoardLines(lessons: readonly LessonListEntry[]): readonly s
 // "Worth remembering" — named, tested heuristics over the round's own events (§2: visible information only).
 // ---------------------------------------------------------------------------
 
-/** Ally instance ids played this round, by the ally's own printed name — from `cardPlayed`, never `GameState`. */
+/**
+ * Ally instance ids played this round, by the ally's own printed name — from `cardPlayed`, never `GameState`. A play
+ * abandoned because its cost was left unpaid (`playCostNotPaid`, #1235) was not played.
+ */
 function alliesPlayedThisRound(events: readonly GameEvent[], pool?: CardPoolLookup): ReadonlyMap<string, string> {
   const allies = new Map<string, string>();
-  for (const event of events) {
+  for (const event of withoutAbandonedPlays(events)) {
     if (event.type !== "cardPlayed") continue;
     const card = cardOf(event.cardId as string, pool);
     if (card?.type === "ally") allies.set(event.instanceId as string, card.name);
@@ -167,9 +170,9 @@ export function schemeGrewUnthwartedLine(events: readonly GameEvent[]): string |
   return "The scheme gained threat and you didn't thwart. Worth clearing once it's past halfway.";
 }
 
-/** A card was paid for with exactly its printed cost — no resources spent past what it needed. */
+/** A card was paid for with exactly its printed cost — no resources spent past what it needed. Played, not abandoned. */
 export function paidExactlyLine(events: readonly GameEvent[], pool?: CardPoolLookup): string | null {
-  for (const event of events) {
+  for (const event of withoutAbandonedPlays(events)) {
     if (event.type !== "cardPlayed") continue;
     const card = cardOf(event.cardId as string, pool);
     const cost = card && "cost" in card ? card.cost : undefined;
