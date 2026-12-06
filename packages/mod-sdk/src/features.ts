@@ -678,6 +678,62 @@ function visit(value: Json, slot: Slot, found: Set<string>, isPattern = false): 
 }
 
 /**
+ * The `trigger-option:<option>.<field>` keys that released SDKs (1.3.0 and earlier) recorded for a trigger option
+ * holding a discriminated value (a `while` / `when` / `playOnlyIf` predicate, a `handGenerates` amount, a
+ * `triggerableBy` selector), frozen: v1.3.0's `SUPPORTED_DSL_FEATURES` less the 1.4.0 one (#1259). SDK 1.4.0 (#1232)
+ * walks such a value as an expression only, so it no longer records them, but packs built with 1.3.0 list them in
+ * `requires.dslFeatures`, and an app that dropped them refused those packs. The fields are the same ones the
+ * value's `expr:<kind>.<field>` keys name, which this build reads. Add nothing here: new builds never record these.
+ */
+export const RELEASED_TRIGGER_OPTION_FIELD_KEYS: readonly string[] = [
+  "trigger-option:handGenerates.max",
+  "trigger-option:handGenerates.per",
+  "trigger-option:handGenerates.resource",
+  "trigger-option:playOnlyIf.form",
+  "trigger-option:playOnlyIf.formType",
+  "trigger-option:playOnlyIf.left",
+  "trigger-option:playOnlyIf.name",
+  "trigger-option:playOnlyIf.of",
+  "trigger-option:playOnlyIf.op",
+  "trigger-option:playOnlyIf.player",
+  "trigger-option:playOnlyIf.query",
+  "trigger-option:playOnlyIf.ref",
+  "trigger-option:playOnlyIf.right",
+  "trigger-option:playOnlyIf.trait",
+  "trigger-option:triggerableBy.predicate",
+  "trigger-option:triggerableBy.target",
+  "trigger-option:when.left",
+  "trigger-option:when.of",
+  "trigger-option:when.op",
+  "trigger-option:when.right",
+  "trigger-option:while.active",
+  "trigger-option:while.amount",
+  "trigger-option:while.anywhere",
+  "trigger-option:while.atLeast",
+  "trigger-option:while.byCategory",
+  "trigger-option:while.counterType",
+  "trigger-option:while.defender",
+  "trigger-option:while.form",
+  "trigger-option:while.formType",
+  "trigger-option:while.key",
+  "trigger-option:while.left",
+  "trigger-option:while.name",
+  "trigger-option:while.of",
+  "trigger-option:while.op",
+  "trigger-option:while.phase",
+  "trigger-option:while.player",
+  "trigger-option:while.powers",
+  "trigger-option:while.query",
+  "trigger-option:while.ref",
+  "trigger-option:while.right",
+  "trigger-option:while.scheme",
+  "trigger-option:while.status",
+  "trigger-option:while.target",
+  "trigger-option:while.terms",
+  "trigger-option:while.trait",
+];
+
+/**
  * Every feature this build of the game's own scripts use: the walk over the whole playable registry. A pack whose
  * `requires.dslFeatures` has a key outside this list is refused as "needs an app update" (§6). The engine's types
  * are erased at runtime, so this is what the base game exercises rather than every discriminant the types allow; a
@@ -691,5 +747,6 @@ export const SUPPORTED_DSL_FEATURES: readonly string[] = [
       ...ENGINE_ONLY_CAMPAIGN_EXAMPLES,
     ]),
     ...CARD_DATA_FEATURES,
+    ...RELEASED_TRIGGER_OPTION_FIELD_KEYS,
   ]),
 ].sort();
