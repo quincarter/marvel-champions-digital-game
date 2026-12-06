@@ -1,3 +1,0 @@
-kind: Added
-body: 'A pack encounter set can set scenarioBound: true to stay out of every other scenario''s modular choices while its own scenario still deals it (#1220)'
-time: 2026-12-04T23:29:50.3231292-05:00

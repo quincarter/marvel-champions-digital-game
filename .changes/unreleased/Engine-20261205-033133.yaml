@@ -1,3 +1,0 @@
-kind: Engine
-body: A status card given as an ability cost opens its "would be given" window, so an interrupt that replaces one leaves the cost unpaid and the effect unresolved, and a vulnerable character that cannot leave play can still take every status card in a multi-status cost (#1217).
-time: 2026-12-05T03:31:33.1278308-05:00

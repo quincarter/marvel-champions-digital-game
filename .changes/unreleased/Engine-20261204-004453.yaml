@@ -1,3 +1,0 @@
-kind: Engine
-body: Playing a card from hand and changing form can bind their result, so packs can test "if you do" and "if you changed to [trait]" (#1173).
-time: 2026-12-04T00:44:53.1075562-05:00

@@ -1,3 +1,0 @@
-kind: Engine
-body: A card ability that needs both a resource type used and a count of a resource type spent on a card asks the player to declare a wild and to choose which overpaid resources paid, when that changes whether it triggers (#1230).
-time: 2026-12-05T03:12:07.8491936-05:00

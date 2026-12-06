@@ -1,3 +1,0 @@
-kind: Added
-body: The other heroes' View works during the villain phase, by mouse, keys (F1-F4) and pad (LB + a face button), so you can read a teammate's hand and play area before deciding. A new "Peril hides the other heroes' hands" setting (off by default) and a room host setting (on by default) put those hands face down while a Peril decision is open; play areas still show (#1237).
-time: 2026-12-05T19:02:07.8524158-05:00

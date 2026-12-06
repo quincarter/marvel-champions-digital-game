@@ -1,3 +1,0 @@
-kind: Added
-body: 'Mod SDK: abilityTest takes extraPacks, other packs installed alongside the tested one, so a seat may play a hero or deck from any of them (and a pack''s required packs can be provided).'
-time: 2026-12-04T17:05:17.7473511-05:00
