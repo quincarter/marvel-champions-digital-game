@@ -18,7 +18,13 @@ import { faceOf } from "../view/board-model.js";
 import { boostLabelOf, type DefendChoiceView, type DefendOptionView } from "../view/defend-choice.js";
 import { defendMiddleLayout } from "../view/defend-choice-layout.js";
 import type { Rect } from "../view/layout.js";
-import { OPTION_PAD, villainDefendOptionParts, type VillainDefendLayout } from "../view/villain-defend-layout.js";
+import {
+  DEFEND_DAMAGE_FLOOR,
+  OPTION_PAD,
+  shrunkDamageSize,
+  villainDefendOptionParts,
+  type VillainDefendLayout,
+} from "../view/villain-defend-layout.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 import { McButton, fitText, label, paintPanel } from "./widgets.js";
@@ -437,9 +443,6 @@ function drawOption(
   }
 }
 
-/** The smallest the damage headline shrinks to make room on an option card. */
-const DAMAGE_FLOOR = 18;
-
 /**
  * Shrinks the damage headline by `overflow` pixels of height and moves the lines under it up by what it gave, so the
  * card's last line stays on the card; returns the height given back. #1251: a defender's cost line that wraps
@@ -454,11 +457,12 @@ function shrinkToFit(
   if (overflow <= 0) return 0;
   const before = damage.height;
   const size = Number.parseFloat(String(damage.style.fontSize));
-  // Glyph height grows in step with the font size, so one resize lands close; a second step covers rounding.
-  let next = Math.max(DAMAGE_FLOOR, Math.floor((size * (before - overflow)) / before));
+  let next = shrunkDamageSize(size, before, overflow);
+  if (next === size) return 0;
   damage.setFontSize(next);
-  if (before - damage.height < overflow && next > DAMAGE_FLOOR) {
-    next = Math.max(DAMAGE_FLOOR, next - 2);
+  // One resize lands close; a second step covers rounding.
+  if (before - damage.height < overflow && next > DEFEND_DAMAGE_FLOOR) {
+    next = Math.max(DEFEND_DAMAGE_FLOOR, next - 2);
     damage.setFontSize(next);
   }
   const given = Math.max(0, before - damage.height);

@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, test } from "vitest";
-import type { DefendBand, GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
+import type { DefendBand, DefendOptionPreview, GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { playDefendAlliesGame } from "../store/dev-defend-allies-game.js";
@@ -20,6 +20,7 @@ import {
   damageHeadline,
   defendCauseFrom,
   defendChoiceViewOf,
+  defendCostLineOf,
   forcedNotesOf,
   hpLineFrom,
   stackRowLabel,
@@ -96,10 +97,9 @@ describe("defendChoiceViewOf: a real declareDefender choice", () => {
     expect(v.options.map((o) => o.optionId)).toEqual(choice.options.map((o) => o.optionId));
     const decline = v.options.find((o) => o.kind === "decline");
     expect(decline?.title).toBe("No defense");
-    expect(decline?.exhaustsNames).toEqual([]);
     const defend = v.options.find((o) => o.kind === "defender");
     expect(defend?.title).toBe("You defend");
-    expect(defend?.exhaustsNames.length).toBeGreaterThan(0);
+    expect(defend?.costLine).toMatch(/^Exhausts .+\.$/);
 
     // Every option's damage headline is a real range or a real number, never blank.
     for (const option of v.options) {
@@ -134,6 +134,12 @@ describe("defendChoiceViewOf: a real declareDefender choice", () => {
     };
     const view = defendChoiceViewOf(exhausted, choice, POOL_DEPS, viewer, [])!;
     expect(view.options.find((o) => o.kind === "decline")!.costLine).toBe("Already exhausted.");
+  });
+
+  test("a defender that defends without exhausting stays ready", () => {
+    const preview = { defenderInstanceId: "i1", targetInstanceId: "i1", exhausts: [], defenseReduction: 2 };
+    const state = { instances: {} } as unknown as GameState;
+    expect(defendCostLineOf(state, preview as unknown as DefendOptionPreview)).toBe("Stays ready · DEF 2.");
   });
 
   test("marks the selected option", async () => {

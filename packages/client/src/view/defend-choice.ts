@@ -46,7 +46,6 @@ export interface DefendOptionView {
   /** The card this option's thumbnail shows: the defender, or for "No defense" the character left to take the hit. */
   readonly pictureInstanceId: InstanceId;
   readonly title: string;
-  readonly exhaustsNames: readonly string[];
   readonly baseAtk: number;
   readonly defenseReduction: number;
   /**
@@ -308,11 +307,13 @@ function optionTitle(
 }
 
 /** The line under an option's title: what it exhausts, or whether the attacked character is still ready. */
-function defendCostLineOf(state: GameState, preview: DefendOptionPreview): string {
+export function defendCostLineOf(state: GameState, preview: DefendOptionPreview): string {
   if (preview.defenderInstanceId === null)
     return getInstance(state, preview.targetInstanceId)?.exhausted ? "Already exhausted." : "Stays ready.";
-  const names = preview.exhausts.map((id) => cardName(state, id)).join(", ");
-  return `Exhausts ${names}${preview.defenseReduction > 0 ? ` · DEF ${preview.defenseReduction}` : ""}.`;
+  const def = preview.defenseReduction > 0 ? ` · DEF ${preview.defenseReduction}` : "";
+  // A defender that defends without exhausting (wave 9 §3.47, `defendsWithoutExhausting`) exhausts nobody.
+  if (preview.exhausts.length === 0) return `Stays ready${def}.`;
+  return `Exhausts ${preview.exhausts.map((id) => cardName(state, id)).join(", ")}${def}.`;
 }
 
 function optionViewOf(
@@ -331,7 +332,6 @@ function optionViewOf(
     defenderInstanceId: preview.defenderInstanceId,
     pictureInstanceId: preview.defenderInstanceId ?? preview.targetInstanceId,
     title,
-    exhaustsNames: preview.exhausts.map((id) => cardName(state, id)),
     baseAtk: preview.baseAtk,
     defenseReduction: preview.defenseReduction,
     costLine: defendCostLineOf(state, preview),
