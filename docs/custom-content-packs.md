@@ -485,10 +485,10 @@ What this means in practice:
   staying paid (FFG ruling October 12, 2026 - Ruling 5; #1235).
   **Limit (#1235):** this and `giveStatusCost` (one status card) are settled properly as the cost of an action,
   interrupt or response ability and as any card's additional cost to play. `mc-pack validate` refuses a pack that uses
-  either on a resource ability or a play cost reduction (`playCostReduction`), where several status costs in one payment
-  are not yet checked for room together, and in a form-change cost (`formChangeCost`), an additional attack cost
+  either on a play cost reduction (`playCostReduction`), where several status costs in one payment are not yet checked
+  for room together, and on a resource ability, a form-change cost (`formChangeCost`), an additional attack cost
   (`additionalAttackCost`) or a basic power's additional cost (`basicPowerCosts`), where a card an interrupt replaces
-  does not stop the change, the attack or the power, naming #1235. The base game's own cards that give a status card as
+  does not leave unpaid the card paid for, the change, the attack or the power, naming #1235. The base game's own cards that give a status card as
   a cost are not held to this.
   **Limit (#1235), each player's discard (#1218):** `eachPlayer.discardFromHand` (and `heroesOnly`) is refused the same
   way in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost (and

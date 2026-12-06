@@ -1,13 +1,12 @@
 /**
  * What a pack may not do with a status card given as a cost yet (issue #1235). `giveStatusCost` and `giveStatusesCost`
  * (#1217) settle properly where a frame the cost pays for honours an unpaid card: the cost of an action, interrupt or
- * response ability and any card's additional cost to play (unpaid, the card is not played and is discarded). A resource
- * ability's cost and a play cost reduction's cost are settled in the engine too (unpaid, the card or ability paid for
- * is), but packs may not use them there yet: several status costs in one payment (two resource abilities, or a
- * reduction and the card's own cost) are each checked for room on their own, so a payment offered as legal could fail
- * and lose the card. On a form-change cost, an additional attack cost and a basic power's additional cost the cards go
- * through their "would be given" windows, but one an interrupt replaces does not stop the change, the attack or the
- * power.
+ * response ability and any card's additional cost to play (unpaid, the card is not played and is discarded). Packs
+ * may not use them yet on a play cost reduction (several status costs in one payment, a reduction's and the card's
+ * own, are each checked for room on their own, so a payment offered as legal could fail and lose the card), nor on a
+ * resource ability, a form-change cost, an additional attack cost or a basic power's additional cost: the cards go
+ * through their "would be given" windows, but one an interrupt replaces does not leave unpaid the card paid for, the
+ * change, the attack or the power.
  * The base game's own cards that give one status card as a cost (Gilgamesh, Neocarbon Scales, Hercules, Osborn Tech)
  * are not held to this: it is a limit on the published pack contract, not on the DSL, so it lives here and not in
  * `@mc/cards`' validator.
