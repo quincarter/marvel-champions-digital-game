@@ -147,6 +147,19 @@ describe("ModStoreController: box set installs", () => {
     expect(ctl.installStateFor("box")?.error).toMatch(/^Could not install Pack scen, which this pack needs\./);
   });
 
+  it("does not install what a nested box brings when that box fails to install", async () => {
+    const ctl = new ModStoreController();
+    ctl.index = {
+      schema: 2,
+      generated: "now",
+      packs: [entry("big", [], ["small"]), entry("small", [], ["inner"]), entry("inner")],
+    };
+    mocks.fail.add("small");
+    await press(ctl, "big");
+    expect(mocks.order).not.toContain("inner");
+    expect(mocks.order).toContain("big");
+  });
+
   it("names the packs it installed when the box itself then fails, not that nothing was installed", async () => {
     mocks.fail.add("box");
     const ctl = controller();

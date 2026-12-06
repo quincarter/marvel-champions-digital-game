@@ -187,6 +187,15 @@ export function installPlanOf(
   // Each included pack, and the packs an included box set includes in turn (once each, so a loop of boxes ends).
   const queue = [...includedPacksOf(root)];
   const queued = new Set<string>([rootId, ...queue]);
+  // Which nested box brought a pack, so a pack waits on every box above it: a nested box that fails to install takes
+  // what it would have brought with it, as a nested box that cannot be planned does.
+  const parentOf = new Map<string, string>();
+  const carriersOf = (id: string): string[] => {
+    const chain: string[] = [];
+    for (let at = parentOf.get(id); at !== undefined && !chain.includes(at); at = parentOf.get(at)) chain.push(at);
+    return chain;
+  };
+  const carriedBy = new Map<string, readonly string[]>();
   for (let include = queue.shift(); include !== undefined; include = queue.shift()) {
     // A nested box kept as installed is expanded from its installed copy's contents (its version may not be the
     // catalog's latest); one being fetched, from the catalog version's.
@@ -209,12 +218,14 @@ export function installPlanOf(
         if (planned.has(id)) continue;
         planned.add(id);
         items.push(itemOf(id, "included"));
+        carriedBy.set(id, carriersOf(include));
       }
     }
     for (const more of nestedIncludes) {
       if (!queued.has(more)) {
         queued.add(more);
         queue.push(more);
+        parentOf.set(more, include);
       }
     }
   }
@@ -222,7 +233,10 @@ export function installPlanOf(
   // A pack waits on every planned pack under it, also through an installed pack in between (A needs installed B, which
   // needs C being fetched: C failing stops A).
   const fetched = new Set(items.map((item) => item.id));
-  const linked = items.map((item) => ({ ...item, needs: [...closureOf(item.id)].filter((id) => fetched.has(id)) }));
+  const linked = items.map((item) => ({
+    ...item,
+    needs: [...new Set([...closureOf(item.id), ...(carriedBy.get(item.id) ?? [])])].filter((id) => fetched.has(id)),
+  }));
   // The pressed pack last, as it installs.
   const ordered = [...members.values()].filter((one) => one.id !== rootId);
   return { items: linked, unavailable, members: [...ordered, { id: rootId, name: root.name, role: "self" }] };
