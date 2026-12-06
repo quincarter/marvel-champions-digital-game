@@ -13,6 +13,11 @@
 # checks; opened as the maintainer, the registry's gate checks it as a maintainer's SDK bump. Without the secret the
 # run warns and does nothing.
 #
+# The same commit regenerates the registry's `docs/dsl-reference-generated.md` (the DSL builder index, whose header names
+# the SDK and which the registry's script tests check against its pin; #1257) with
+# `packages/mod-sdk/scripts/dsl-reference.mjs` from this repo at the release's tag. That script only reads the tag's
+# own `packages/cards/src/dsl/*.ts` sources.
+#
 # Runs no pack code: it installs nothing but resolves the lockfile (`npm install --package-lock-only --ignore-scripts`,
 # which downloads and runs no package).
 name: Registry SDK bump
@@ -104,7 +109,7 @@ jobs:
           fi
 
           TITLE="Bump mod-sdk to $VERSION"
-          BODY="This bumps \`$PACKAGE\` from $CURRENT to $VERSION, the SDK the game's [v$VERSION release](https://github.com/$GAME_REPO/releases/tag/v$VERSION) published to npm. \`package-lock.json\` is regenerated against the published $VERSION, and the check rebuilds and re-checks every pack kept here with it.
+          BODY="This bumps \`$PACKAGE\` from $CURRENT to $VERSION, the SDK the game's [v$VERSION release](https://github.com/$GAME_REPO/releases/tag/v$VERSION) published to npm. \`package-lock.json\` is regenerated against the published $VERSION, \`docs/dsl-reference-generated.md\` is regenerated from the game at v$VERSION, and the check rebuilds and re-checks every pack kept here with it.
 
           Opened by the game repo's Registry SDK bump workflow. A newer SDK published before this is merged moves this pull request to it.
 
@@ -133,17 +138,28 @@ jobs:
             fi
           fi
 
+          # The DSL builder index for this release, from the game repo (public) at its tag. Only the script and the
+          # sources it reads are checked out; it runs no pack code.
+          GAME="$RUNNER_TEMP/game"
+          git clone --quiet --depth 1 --branch "v$VERSION" --filter=blob:none --sparse \
+            "https://github.com/$GAME_REPO.git" "$GAME"
+          git -C "$GAME" sparse-checkout set packages/mod-sdk/scripts packages/cards/src/dsl
+          mkdir -p docs
+          node "$GAME/packages/mod-sdk/scripts/dsl-reference.mjs" --version "$VERSION" \
+            --out docs/dsl-reference-generated.md
+
           git checkout --quiet -B "$BRANCH"
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-dev --save-exact \
             "$PACKAGE@$VERSION"
-          git diff --stat
+          git add docs/dsl-reference-generated.md
+          git diff --stat HEAD
 
           # Committed as the token's owner (the registry's maintainer), with their GitHub noreply address.
           LOGIN=$(gh api user --jq .login)
           USER_ID=$(gh api user --jq .id)
           NAME=$(gh api user --jq '.name // .login')
           git -c user.name="$NAME" -c user.email="$USER_ID+$LOGIN@users.noreply.github.com" \
-            commit --quiet -m "Bump mod-sdk to $VERSION" -- package.json package-lock.json
+            commit --quiet -m "Bump mod-sdk to $VERSION" -- package.json package-lock.json docs/dsl-reference-generated.md
           git push --quiet --force origin "$BRANCH"
 
           # A run that fails between the push above and this edit is finished by a re-run (the already-pushed case).
