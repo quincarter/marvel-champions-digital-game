@@ -1324,7 +1324,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.refusal.notSeated": "No tienes asiento en esta partida.",
   "hand.hidden": "Mano: {count} boca abajo",
   "setup.mulliganNote":
-    "Cada jugador renueva su mano una vez: descarta las cartas que quiera y roba hasta completarla. Las descartadas se quedan en tu pila de descartes.",
+    "Renovar la mano: descarta las cartas que quieras y roba hasta completarla. Las descartadas se quedan en tu pila de descartes.",
   "hand.hiddenPeril": "Mano: {count} boca abajo · Peligro, sin hablar en la mesa",
   "room.handsSetting.title": "El anfitrión ve todas las manos",
   "room.handsSetting.detail":

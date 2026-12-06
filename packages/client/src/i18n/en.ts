@@ -1306,7 +1306,7 @@ export const en = {
   "room.refusal.notSeated": "You hold no seat in this game.",
   "hand.hidden": "Hand: {count} face down",
   "setup.mulliganNote":
-    "One mulligan per player: discard any number, then draw back up. The discards stay in your discard pile.",
+    "Mulligan: discard any number of cards, then draw back up. The discards stay in your discard pile.",
   "hand.hiddenPeril": "Hand: {count} face down · Peril, no table talk",
   "room.handsSetting.title": "Host sees every hand",
   "room.handsSetting.detail":
