@@ -1,0 +1,3 @@
+kind: Fixed
+body: Packs built with mod SDK 1.3.0 or earlier that use a while or when condition (Mephisto, Yondu, Sentinel, Punisher and others) load again instead of asking for an app update (#1259).
+time: 2026-12-06T16:35:46.5342732-05:00

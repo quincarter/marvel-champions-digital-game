@@ -3,9 +3,11 @@ import { fileURLToPath } from "node:url";
 import type { AbilityRegistry } from "@mc/engine";
 import {
   canPlayFromHand,
+  ENGINE_ONLY_DSL_EXAMPLES,
   heroAction,
   heroInterrupt,
   on,
+  PLAYABLE_DEPS,
   playFromHandReducingCost,
   query,
   thwartAScheme,
@@ -18,6 +20,7 @@ import {
   RELEASED_KEYWORD_NAMES,
   EVENT_PATTERN_FIELDS,
   RELEASED_EVENT_PATTERN_FIELDS,
+  RELEASED_TRIGGER_OPTION_FIELD_KEYS,
   SUPPORTED_DSL_FEATURES,
   TARGET_QUERY_FIELDS,
 } from "./features.js";
@@ -714,5 +717,51 @@ describe("scenario data features", () => {
       };
       expect(validatePack(stale).map((issue) => issue.path)).toContain("pack.json requires.dslFeatures");
     }
+  });
+});
+
+describe("packs built with a released SDK still load (#1259)", () => {
+  it("SUPPORTED_DSL_FEATURES keeps every trigger option field key SDK 1.3.0 supported", () => {
+    expect(RELEASED_TRIGGER_OPTION_FIELD_KEYS).toHaveLength(45);
+    const supported = new Set(SUPPORTED_DSL_FEATURES);
+    expect(RELEASED_TRIGGER_OPTION_FIELD_KEYS.filter((key) => !supported.has(key))).toEqual([]);
+  });
+
+  it("a pack whose manifest also lists them validates; any other extra key still fails", async () => {
+    const built = assemblePack(await loadPackSource(TINY_PACK_DIR));
+    const withKeys = (extra: readonly string[]) => ({
+      ...built,
+      manifest: {
+        ...built.manifest,
+        requires: {
+          ...built.manifest.requires,
+          dslFeatures: [...built.manifest.requires.dslFeatures, ...extra].sort(),
+        },
+      },
+    });
+    expect(validatePack(withKeys(["trigger-option:while.left", "trigger-option:when.op"]))).toEqual([]);
+    expect(validatePack(withKeys(["trigger-option:while.unheardOf"])).map((issue) => issue.path)).toEqual([
+      "pack.json requires.dslFeatures",
+    ]);
+  });
+
+  it("new builds still record none of them, so rebuilding a kept pack changes nothing", () => {
+    const features = dslFeatures({ ...PLAYABLE_DEPS.abilities, ...ENGINE_ONLY_DSL_EXAMPLES });
+    expect(features.filter((key) => RELEASED_TRIGGER_OPTION_FIELD_KEYS.includes(key))).toEqual([]);
+  });
+
+  it("this app accepts the registry packs published before SDK 1.4.0 that use `while` or `when`", () => {
+    const fixture = JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL("./fixtures/released-packs/pre-1.4.0-requires.json", import.meta.url)),
+        "utf8",
+      ),
+    ) as { packs: Record<string, readonly string[]> };
+    const supported = new Set(SUPPORTED_DSL_FEATURES);
+    const refused = Object.fromEntries(
+      Object.entries(fixture.packs).map(([pack, keys]) => [pack, keys.filter((key) => !supported.has(key))]),
+    );
+    expect(Object.keys(refused)).toHaveLength(7);
+    for (const keys of Object.values(refused)) expect(keys).toEqual([]);
   });
 });
