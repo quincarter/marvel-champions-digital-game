@@ -113,7 +113,25 @@ const WEARY_COST = stubAbility("held-weary.constant", {
 });
 const WEARY = stubAlly({ id: "held-weary", cost: 1, atk: 1, thw: 1, hp: 2, abilities: [WEARY_COST.ref] });
 
+/** "Resource: Exhaust this card → generate a [wild] resource." and "Interrupt: When you play a card from your hand,
+ * exhaust this card → reduce its cost by 1." on one card. */
+const DUAL_RESOURCE = stubAbility("held-dual.resource", {
+  trigger: { kind: "resource" },
+  cost: { exhaustSelf: true },
+  generates: { wild: 1 },
+  effects: [],
+});
+const DUAL_REDUCTION = stubAbility("held-dual.reduction", {
+  trigger: { kind: "interrupt", forced: false, on: { on: "cardBeingPlayed", playerIs: "controller" } },
+  playCostReduction: { amount: 1, fromHand: true },
+  cost: { exhaustSelf: true },
+  effects: [],
+});
+const DUAL = stubSupport({ id: "held-dual", cost: 0, abilities: [DUAL_RESOURCE.ref, DUAL_REDUCTION.ref] });
+
 const deps: EngineDeps = depsOf(
+  DUAL_RESOURCE,
+  DUAL_REDUCTION,
   WEARY_COST,
   TIRED_A,
   TIRED_B,
@@ -125,7 +143,22 @@ const deps: EngineDeps = depsOf(
   GUARD_INTERRUPT,
   HURT_COST,
 );
-const CARDS = [SHIELD, SPARK, CUT, BRUTE, SQUIRE, KNIGHT, EAR, GUARD, HURT, TIRED_CARD_A, TIRED_CARD_B, PAGE, WEARY];
+const CARDS = [
+  SHIELD,
+  SPARK,
+  CUT,
+  BRUTE,
+  SQUIRE,
+  KNIGHT,
+  EAR,
+  GUARD,
+  HURT,
+  TIRED_CARD_A,
+  TIRED_CARD_B,
+  PAGE,
+  WEARY,
+  DUAL,
+];
 
 /** P1's first turn with `cards` in play (and the shield when asked) and only `inHand` in hand. */
 function table(shielded: boolean, cards: readonly { readonly id: CardId }[], inHand: { readonly id: CardId }) {
@@ -219,6 +252,15 @@ describe("two cost reductions that would pay with one exhaust (#1248 review)", (
     } as Partial<Command>);
     const applied = applyCommand(t.state, command, deps);
     expect(applied.ok).toBe(false);
+  });
+
+  it("a resource ability in the payment and a reduction that both exhaust one card are refused together", () => {
+    const t = table(false, [DUAL], PAGE);
+    const use: Payment = { ability: { instanceId: t.placed[0]!, abilityId: DUAL_RESOURCE.ref.id } };
+    const reduce = { costReductionAbilities: [{ instanceId: t.placed[0]!, abilityId: DUAL_REDUCTION.ref.id }] };
+    const applied = applyCommand(t.state, playWith(t.card, [use], reduce as Partial<Command>), deps);
+    expect(applied.ok).toBe(false);
+    if (!applied.ok) expect(applied.error.code).not.toBe("insufficient_resources");
   });
 
   it("a reduction and the card's own cost that both exhaust the hero are refused together", () => {

@@ -21,7 +21,7 @@ import { PLAYED_DAMAGED_ENEMIES_RESULT, PLAYED_SCHEMES_RESULT, type TriggerEvent
 import { RESOURCE_TYPES, TYPED_RESOURCES, type ResourceType, type TypedResource } from "../resources.js";
 import type { EngineDeps } from "../abilities.js";
 import type { GameState } from "../state.js";
-import { additionalPlayCostOf, type PlayOrigin } from "../actions.js";
+import { additionalPlayCostOf, type PlayOrigin, uncountPlay } from "../actions.js";
 import {
   endCardPlayEffects,
   endUntilCardPlayedEffects,
@@ -344,6 +344,7 @@ function abandonUnpaidPlay(ctx: Ctx, frame: Frame<"playCard">): void {
   // No wild of an abandoned play is ever declared, at `done` either (#1248 review).
   const { undeclaredWilds: _undeclared, ...rest } = frame;
   setFrame(ctx, { ...rest, stage: "done", delayedFired: true, answer: null });
+  uncountPlay(ctx, frame.playerId, frame.instanceId);
   emit(ctx, { type: "playCostNotPaid", instanceId: frame.instanceId, playerId: frame.playerId });
   if (locateCard(ctx.state, frame.instanceId)?.kind !== "resolving") return;
   moveCard(ctx, frame.instanceId, discardZoneFor(ctx.state, frame.instanceId), "top");

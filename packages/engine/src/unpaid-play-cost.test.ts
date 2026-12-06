@@ -148,6 +148,11 @@ describe("a played non-event card whose additional cost is left unpaid (#1235)",
       expect(mustPlayer(after, P1).discard).toContain(given.id);
       expect(mustInstance(after, given.id).controllerId).toBe(P1);
       expect(mustInstance(after, t.watch).counters["played"] ?? 0).toBe(0);
+      // Not played: it counts toward no "Max N per round" and is in no play history (#1248 review).
+      expect(after.playedThisRound[card.name] ?? 0).toBe(0);
+      expect(after.playedByPlayerThisPhase?.[P1] ?? []).not.toContain(given.id);
+      expect(after.playedInOrderThisRound?.[P1] ?? []).not.toContain(given.id);
+      expect(after.playedThisTurn?.[P1] ?? []).not.toContain(given.id);
     });
   }
 

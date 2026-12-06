@@ -6657,9 +6657,50 @@ export function commitPlay(
  * `fromHand` — the card must be played from hand. Its own cost must be payable.
  */
 /**
+ * Takes back what `commitPlay` counted for a play that turns out not to be played: a card whose cost an interrupt left
+ * unpaid (`abandonUnpaidPlay`, issue #1235) counts toward no "Max N per round" and no play history, since it was not
+ * played (FFG ruling October 12, 2026 - Ruling 5: it "fizzles and it's discarded"). A play canceled after it is played
+ * keeps its count (RRG 1.8 "Max, Maximum", p. 28); this is only for one never played.
+ */
+export function uncountPlay(ctx: Ctx, playerId: PlayerId, cardInstanceId: InstanceId): void {
+  const played = mustCardOf(ctx.state, cardInstanceId);
+  const less = (counts: Readonly<Record<string, number>> | undefined, key: string): Record<string, number> => {
+    const next = { ...counts };
+    const left = (next[key] ?? 0) - 1;
+    if (left > 0) next[key] = left;
+    else delete next[key];
+    return next;
+  };
+  const without = (
+    lists: Readonly<Record<string, readonly InstanceId[]>> | undefined,
+  ): Record<string, readonly InstanceId[]> => {
+    const own = lists?.[playerId] ?? [];
+    const at = own.lastIndexOf(cardInstanceId);
+    return { ...lists, [playerId]: at < 0 ? own : [...own.slice(0, at), ...own.slice(at + 1)] };
+  };
+  const byPlayer = `${playerId}:${played.type}`;
+  const inArea = `${areaOfPlayer(ctx.state, playerId)?.areaId ?? ""}:${played.type}`;
+  ctx.state = {
+    ...ctx.state,
+    playedThisRound: less(ctx.state.playedThisRound, played.name),
+    playedThisPhase: less(ctx.state.playedThisPhase, played.name),
+    playedByPlayerThisRound: less(ctx.state.playedByPlayerThisRound, byPlayer),
+    ...(ctx.state.playedInAreaThisRound
+      ? { playedInAreaThisRound: less(ctx.state.playedInAreaThisRound, inArea) }
+      : {}),
+    ...(ctx.state.playedByPlayerThisPhase
+      ? { playedByPlayerThisPhase: without(ctx.state.playedByPlayerThisPhase) }
+      : {}),
+    ...(ctx.state.playedInOrderThisRound ? { playedInOrderThisRound: without(ctx.state.playedInOrderThisRound) } : {}),
+    ...(ctx.state.playedThisTurn ? { playedThisTurn: without(ctx.state.playedThisTurn) } : {}),
+  };
+}
+
+/**
  * Why the named play cost reductions and the card's own cost cannot all be paid together, though each can alone (two
  * that exhaust your hero, a reduction that spends counters another needs, a reduction and the card's own "exhaust your
- * identity"). Paid in turn on a scratch copy of the game, each planned on what the ones before it left, then the
+ * identity", a resource ability in the payment that exhausts the card a reduction does). The payment and the
+ * reductions are paid in turn on a scratch copy of the game, each planned on what the ones before it left, then the
  * card's own cost planned on the result. RRG 1.8 "Cost" (p. 13): costs that cannot all be paid at once are not paid,
  * so the play is refused before anything is spent (FFG ruling October 12, 2026 - Ruling 5; #1248 review).
  */
@@ -6671,6 +6712,8 @@ function reductionCostsFault(
 ): PriceFault | null {
   if (reductions.length === 0) return null;
   const scratch = createCtx(ctx.state, ctx.deps);
+  // The payment first, as `commitPlay` spends it: a resource ability that exhausts a card a reduction also needs.
+  payPayment(scratch, command.playerId, command.payment, command.cardInstanceId);
   for (const { instanceId, abilityId } of reductions) {
     const cost = ctx.deps.abilities[abilityId]?.cost;
     const plan = planCost(scratch.state, ctx.deps, instanceId, command.playerId, cost, {}, new Set());
