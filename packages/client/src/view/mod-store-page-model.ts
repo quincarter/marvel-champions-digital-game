@@ -179,7 +179,9 @@ export function browseModelOf(input: BrowseInput): BrowseModel {
   const finders = !phone || open ? findersOf(tabTiles, filter) : null;
   const tiles = filterTiles(tabTiles, filter);
   if (tiles.length === 0) return { ...message(t("modStore.noMatch")), finders };
-  const failed = (tile: ModStoreTile) => tile.state === "update" && input.failedIds.has(tile.id);
+  // The controller keeps only failures that still apply (an update still to land, or a box set still short of part of its
+  // set after its own update landed), so a listed id is marked whatever the tile's state.
+  const failed = (tile: ModStoreTile) => input.failedIds.has(tile.id);
   // The featured box set leads the grid as its banner, and is not listed again among the tiles.
   const featured = featuredTileOf(tab, tiles, filter);
   return {

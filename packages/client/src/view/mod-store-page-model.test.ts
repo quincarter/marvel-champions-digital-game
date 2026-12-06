@@ -193,6 +193,17 @@ describe("browseModelOf", () => {
     expect(body.kind === "grid" && body.tiles.map((t) => t.badge)).toEqual(["! Retry update", "↑ Update"]);
   });
 
+  it("marks an installed box whose update landed but whose set is still short", () => {
+    const model = browseModelOf(
+      input({
+        tabTiles: [tile("box", { state: "installed", stateLabel: "Installed", extraInstalls: 1 }), tile("b")],
+        failedIds: new Set(["box"]),
+      }),
+    );
+    const body = model.body;
+    expect(body.kind === "grid" && body.tiles.find((t) => t.id === "box")?.badge.startsWith("!")).toBe(true);
+  });
+
   it("hands the grid's scroll token through, so a new filter can send it to the top", () => {
     const body = browseModelOf(input({ scrollFrom: 3 })).body;
     expect(body.kind === "grid" && body.scrollFrom).toBe(3);
