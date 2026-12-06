@@ -21,7 +21,9 @@ import { showNoticeBeforeInstall } from "../../view/mod-notice.js";
 import { LatestRead } from "../../view/latest-read.js";
 import {
   MOD_STORE_TABS,
+  canInstallIn,
   errorTextOf,
+  installedRequiresOf,
   tilesOf,
   type ModStoreContext,
   type ModStoreTab,
@@ -53,6 +55,7 @@ import {
   blockedTextOf,
   installPlanOf,
   partialTextOf,
+  skippedTextOf,
   type InstallPlanItem,
   type InstallStep,
 } from "../../view/mod-store-box-set.js";
@@ -369,17 +372,18 @@ export class ModStoreController {
    */
   async #installWithPlan(tile: Pick<ModStoreTile, "id">): Promise<boolean> {
     if (!this.index || (this.install && this.install.error === null)) return false;
-    const plan = installPlanOf(this.index, tile.id, new Set(this.installed.keys()));
-    if (plan.items.length <= 1) return this.#installTile(tile);
+    const context = this.context();
+    const plan = installPlanOf(this.index, tile.id, installedRequiresOf(this.installed), canInstallIn(context));
     const blocked = blockedTextOf(plan, this.index);
     if (blocked) {
       this.install = { id: tile.id, progress: null, error: blocked };
       this.#hooks.draw();
       return false;
     }
+    const skipped = skippedTextOf(plan, this.index);
     const failed: InstallPlanItem[] = [];
     for (const [at, item] of plan.items.entries()) {
-      const step = { name: item.name, at: at + 1, of: plan.items.length };
+      const step = plan.items.length > 1 ? { name: item.name, at: at + 1, of: plan.items.length } : undefined;
       const ok = await this.#installTile(item, tile.id, step);
       if (ok) continue;
       if (item.role !== "included") {
@@ -395,7 +399,7 @@ export class ModStoreController {
       }
       failed.push(item);
     }
-    const partial = partialTextOf(failed);
+    const partial = [partialTextOf(failed), skipped].filter((line) => line !== null).join(" ");
     if (partial) {
       this.install = { id: tile.id, progress: null, error: partial };
       this.#hooks.drawSoon();
@@ -478,7 +482,8 @@ export class ModStoreController {
     this.updateRun = startRun(queue);
     this.#hooks.drawSoon();
     for (let item = nextOf(this.updateRun); item; item = nextOf(this.updateRun)) {
-      const ok = await this.#installTile(item);
+      // Through the plan, so a new version that needs another pack brings it along.
+      const ok = await this.#installWithPlan(item);
       // Why it failed, kept with the result: the next pack's install replaces `install`.
       const error = !ok && this.install?.id === item.id ? this.install.error : null;
       this.updateRun = stepRun(this.updateRun, ok, error);

@@ -230,15 +230,39 @@ function inTab(tile: ModStoreTile, tab: ModStoreTab): boolean {
   }
 }
 
+/** Each installed pack with the packs its installed copy needs (`installPlanOf` checks they are still there). */
+export function installedRequiresOf(
+  installed: ReadonlyMap<string, InstalledPack>,
+): ReadonlyMap<string, readonly string[]> {
+  return new Map(
+    [...installed.values()].map((pack) => {
+      const packs: unknown = pack.manifest?.requires?.packs;
+      return [pack.id, Array.isArray(packs) ? packs.filter((id): id is string => typeof id === "string") : []];
+    }),
+  );
+}
+
+/** Whether this game can install a catalog pack it does not have: what makes a pack page offer Install. */
+export const canInstallIn =
+  (context: ModStoreContext) =>
+  (entry: PackIndexEntry): boolean =>
+    packStateOf({
+      entry,
+      installed: undefined,
+      appVersion: context.appVersion,
+      supportedDslFeatures: context.supportedDslFeatures,
+    }).state === "install";
+
 /** The tiles a tab shows, by name. A withdrawn pack nobody installed is not offered; an installed one always shows. */
 export function tilesOf(index: PackIndex | null, context: ModStoreContext, tab: ModStoreTab): readonly ModStoreTile[] {
   const tiles: ModStoreTile[] = [];
   const listed = new Set<string>();
-  const installedIds = new Set(context.installed.keys());
+  const installedIds = installedRequiresOf(context.installed);
+  const canInstall = canInstallIn(context);
   for (const entry of index?.packs ?? []) {
     listed.add(entry.id);
     const tile = tileOf(entry, context);
-    const extraInstalls = index ? extraCountOf(installPlanOf(index, entry.id, installedIds)) : 0;
+    const extraInstalls = index ? extraCountOf(installPlanOf(index, entry.id, installedIds, canInstall)) : 0;
     const boxSet = isBoxSet(entry);
     tiles.push({
       ...tile,

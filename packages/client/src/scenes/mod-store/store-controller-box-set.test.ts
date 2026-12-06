@@ -102,4 +102,31 @@ describe("ModStoreController: box set installs", () => {
     expect(mocks.order).toEqual(["scen"]);
     expect(ctl.installStateFor("box")?.error).toMatch(/^Could not install Pack scen, which this pack needs\./);
   });
+
+  it("installs nothing when the only pack a pack needs is not in the store", async () => {
+    const ctl = controller();
+    ctl.index = { ...index, packs: [entry("doom", ["cards"])] };
+    await press(ctl, "doom");
+    expect(mocks.order).toEqual([]);
+    expect(ctl.installStateFor("doom")?.error).toMatch(/^This pack needs cards \(not in the store\)/);
+  });
+
+  it("names an included pack the store does not list once the rest is in", async () => {
+    const ctl = controller();
+    ctl.index = { ...index, packs: [entry("box", [], ["hero-a", "gone"]), entry("hero-a")] };
+    await press(ctl, "box");
+    expect(mocks.order).toEqual(["hero-a", "box"]);
+    expect(ctl.installStateFor("box")?.error).toBe("Not installed with the set: gone (not in the store).");
+  });
+
+  it("Update all brings along a pack a new version needs", async () => {
+    mocks.installed = [{ id: "box", version: "0.9.0" }];
+    const ctl = controller();
+    ctl.index = { ...index, packs: [entry("box", ["scen"]), entry("scen")] };
+    ctl.installed = new Map(
+      mocks.installed.map((one) => [one.id, { ...one, manifest: {}, installedAt: "", withdrawn: false } as never]),
+    );
+    await ctl.updateAll();
+    expect(mocks.order).toEqual(["scen", "box"]);
+  });
 });
