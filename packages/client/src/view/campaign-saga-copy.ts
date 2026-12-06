@@ -72,6 +72,16 @@ export function featuredCopyOf(row: SagaVolumeRow): FeaturedCopy {
       };
     case "sealed":
     default:
+      if (row.volume.custom?.partial) {
+        const { installed, total } = row.volume.custom.partial;
+        return {
+          status: t("saga.status.partialBox"),
+          right: t("saga.right.partialBox", { installed, total }),
+          sub: t("saga.sub.partialBox", { missing: total - installed }),
+          hasPips: false,
+          foot: "",
+        };
+      }
       return {
         status: t("saga.status.sealed"),
         right: "",
@@ -91,7 +101,7 @@ export function featuredCopyOf(row: SagaVolumeRow): FeaturedCopy {
 }
 
 /** What the featured volume's big button does when pressed. */
-export type SagaCtaAction = "continue" | "reread" | "start" | "unlock" | "none";
+export type SagaCtaAction = "continue" | "reread" | "start" | "unlock" | "store" | "none";
 
 export interface SagaCta {
   readonly label: string;
@@ -125,6 +135,8 @@ export function ctaOf(row: SagaVolumeRow, unlockPoints: number): SagaCta {
     default:
       // A box this build can play opens here and now with champion points, out of the Saga's order; one it cannot play
       // stays honestly locked.
+      // Part of a box set: the rest is one install away in the Mod Store.
+      if (row.volume.custom?.partial) return { label: t("saga.cta.getBoxSet"), enabled: true, action: "store" };
       if (!row.hasDefinition)
         return {
           label: t("saga.cta.locked"),

@@ -35,7 +35,8 @@ vi.mock("../../../packs/pack-registry.js", () => ({
   loadedPacks: () => [],
   onLoadedPacksChange: () => () => undefined,
 }));
-vi.mock("../../../campaign/pack-campaigns.js", () => ({ customSagaVolumes: () => [] }));
+vi.mock("../../../campaign/pack-campaigns.js", () => ({ CUSTOM_VOLUME_BASE: 101, customSagaVolumes: () => [] }));
+vi.mock("../../../packs/catalog.js", () => ({ cachedCatalog: () => undefined }));
 vi.mock("../../../content/campaign-pool.js", () => ({ campaignCardsById: () => new Map() }));
 vi.mock("../../../view/hero-names.js", () => ({ cardDisplayName: () => "" }));
 vi.mock("../../../view/campaign-saga-model.js", () => ({

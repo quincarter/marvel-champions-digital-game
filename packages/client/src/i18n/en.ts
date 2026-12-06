@@ -1305,6 +1305,8 @@ export const en = {
   "seat.msg.lost": "This device could not follow the game any more.",
   "room.refusal.notSeated": "You hold no seat in this game.",
   "hand.hidden": "Hand: {count} face down",
+  "setup.mulliganNote":
+    "Mulligan: discard any number of cards, then draw back up. The discards stay in your discard pile.",
   "hand.hiddenPeril": "Hand: {count} face down · Peril, no table talk",
   "room.handsSetting.title": "Host sees every hand",
   "room.handsSetting.detail":
@@ -3191,6 +3193,12 @@ export const en = {
   "saga.cta.reread": "Reread the run",
   "saga.cta.startVolume": "Start vol. {number} ▸",
   "saga.cta.startCampaign": "Start campaign ▸",
+  "saga.lock.partialBox": "{installed} of {total} packs",
+  "saga.status.partialBox": "Incomplete",
+  "saga.right.partialBox": "{installed} of {total} packs",
+  "saga.sub.partialBox":
+    "You have part of this box set. Its campaign comes with the box: install it from the Mod Store to bring the {missing} missing packs.",
+  "saga.cta.getBoxSet": "Get the box set",
   "saga.cta.locked": "Locked",
   "saga.cta.unlock": "Unlock · {points} pts",
   "saga.alt.dossier": "Dossier",

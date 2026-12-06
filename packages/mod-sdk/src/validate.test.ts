@@ -714,3 +714,29 @@ describe("validatePack: identity deckbuilding rules (#1164)", () => {
     expect(issues).toMatch(/maxCardsPerAspect must be a positive whole number/);
   });
 });
+
+describe("validatePack: includes (a box set's packs)", () => {
+  it("accepts a list of other pack ids", async () => {
+    expect(messages(await broken((p) => (p.manifest.includes = { packs: ["hero-a", "hero-b"] })))).toBe("");
+  });
+
+  it.each([
+    [{ packs: [] }, "must be a non-empty list of pack ids"],
+    [{ packs: ["Not An Id"] }, "must be a non-empty list of pack ids"],
+    [["hero-a"], "must be a non-empty list of pack ids"],
+    [{ packs: ["tiny-pack"] }, "a pack cannot include itself"],
+    [{ packs: ["hero-a", "hero-a"] }, "lists a pack twice"],
+  ])("refuses %j", async (includes, message) => {
+    expect(messages(await broken((p) => (p.manifest.includes = includes)))).toBe(
+      `pack.json includes.packs: ${message}`,
+    );
+  });
+
+  it("refuses a pack requires.packs already names", async () => {
+    const pack = await broken((p) => {
+      p.manifest.requires.packs = ["scenario-a"];
+      p.manifest.includes = { packs: ["scenario-a"] };
+    });
+    expect(messages(pack)).toContain("includes.packs: lists a pack that requires.packs already names");
+  });
+});

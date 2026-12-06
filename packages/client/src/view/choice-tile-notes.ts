@@ -90,6 +90,15 @@ export function optionCounterNotesOf(
 }
 
 /**
+ * What one card in play holds, "2 reflection counters", or null for a card with none or one not in play: the villain
+ * phase's inline interrupt window words its cards with this, as the choice sheet's tiles do (issue #1262: three Energy
+ * Barriers on offer, and which one is on its last counter matters).
+ */
+export function inPlayCounterNote(state: GameState, instanceId: InstanceId): string | null {
+  return cardsInPlay(state).includes(instanceId) ? counterNote(countersOf(state, instanceId)) : null;
+}
+
+/**
  * The statuses on each option's character, by option id, as the board's pips show them: a card option in play, or a
  * player option's identity. An option with none has no entry, and so does every keyword-order tile (words, no card).
  * Divide and indirect-damage tiles keep theirs on purpose: a tough character there takes no damage.

@@ -6,6 +6,7 @@ import type { ModStoreHeaderModel } from "../../../components/mod-store/shared/m
 import type { ModFindersSearch } from "../../../components/mod-store/mc-mod-finders/mc-mod-finders.types.js";
 import type { PackDetailModel } from "../../../components/mod-store/mc-pack-detail/mc-pack-detail.types.js";
 import type { PackTileModel } from "../../../components/mod-store/mc-pack-tile/mc-pack-tile.types.js";
+import type { PackFeatureModel } from "../../../components/mod-store/mc-pack-feature/mc-pack-feature.types.js";
 
 export type { ModStoreSize } from "../../../components/mod-store/shared/mod-store-size.types.js";
 
@@ -27,6 +28,8 @@ export type BrowseBodyModel =
       readonly kind: "grid";
       readonly listId: string;
       readonly scrollFrom: number;
+      /** The box set shown off above the tiles, as a banner; null for none. */
+      readonly featured?: PackFeatureModel | null;
       readonly tiles: readonly PackTileModel[];
     }
   | {

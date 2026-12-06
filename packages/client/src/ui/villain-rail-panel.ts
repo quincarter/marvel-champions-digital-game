@@ -17,6 +17,7 @@ import type { FocusStop } from "../scenes/focus-route.js";
 import type { VillainAutoAdvance } from "../settings.js";
 import { accent, border, hit, ink, signal, surface, typeRole } from "../tokens.js";
 import { abilityFaceOf } from "../view/board-model.js";
+import { inPlayCounterNote, tileCounterNote } from "../view/choice-tile-notes.js";
 import { abilityFirst } from "../view/choice-source-panel.js";
 import { inspectModel, triggerLabel } from "../view/inspect-model.js";
 import type { Rect } from "../view/layout.js";
@@ -923,8 +924,24 @@ function drawInterrupt(
     tx = x;
     cursor += 24;
   }
-  tag(scene, tx, cursor, fromTag, false, surface.paper.hex);
+  tx += tag(scene, tx, cursor, fromTag, false, surface.paper.hex) + 6;
+  // Which copy is on its last counter (issue #1262): three Energy Barriers on offer read the same without it. A third
+  // tag where the row has room (the band's short text column), else a line of its own under the tags.
+  const firstCounters = inPlayCounterNote(game, first.instanceId);
+  const shortCounters = firstCounters ? tileCounterNote(firstCounters) : null;
+  const countersTagged = shortCounters !== null && tx + tagWidth(scene, shortCounters) <= x + width;
+  if (shortCounters && countersTagged) tag(scene, tx, cursor, shortCounters, false, signal.caution.hex);
   cursor += 30;
+  // The hit point line can sit inside the text column (the band): the counters line stops short of it.
+  const textBottom =
+    layout.hpLine && layout.hpLine.y > cursor && layout.hpLine.x < x + width ? layout.hpLine.y : y + height;
+  if (firstCounters && !countersTagged && cursor + 16 <= textBottom) {
+    const countersLine = scene.add
+      .text(x, cursor, firstCounters, textStyle({ ...typeRole.label, size: 12 }, signal.caution.hex))
+      .setOrigin(0, 0);
+    fitText(countersLine, width, 12);
+    cursor += countersLine.height + 6;
+  }
   const trigger = first.abilityId ? gameDeps().abilities[first.abilityId]?.trigger : undefined;
   const rulesText = trigger ? abilityFirst(model.rulesText, triggerLabel(trigger)) : model.rulesText;
   const toggleHeight = multi ? 40 : 0;
@@ -972,15 +989,24 @@ function drawInterrupt(
     options.slice(1, 1 + layout.extraRows.length).forEach((option, i) => {
       const row = layout.extraRows[i]!;
       const nameWidth = row.width * 0.45;
+      // Its counters under the name, so each Energy Barrier says how many uses it has left (issue #1262).
+      const counters = inPlayCounterNote(game, option.instanceId);
+      const nameY = counters ? row.y + row.height / 2 - 7 : row.y + row.height / 2;
       const optionName = scene.add
         .text(
           row.x,
-          row.y + row.height / 2,
+          nameY,
           cardOf(game, option.instanceId)?.name ?? "",
           textStyle({ ...typeRole.rowTitle, size: 14 }, surface.paper.hex),
         )
         .setOrigin(0, 0.5);
       fitText(optionName, nameWidth - 8, 14);
+      if (counters) {
+        const countersLine = scene.add
+          .text(row.x, nameY + 15, counters, textStyle({ ...typeRole.label, size: 11 }, signal.caution.hex))
+          .setOrigin(0, 0.5);
+        fitText(countersLine, nameWidth - 8, 11);
+      }
       pickButton(option, { x: row.x + nameWidth, y: row.y, width: row.width - nameWidth, height: row.height });
     });
   }

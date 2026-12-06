@@ -16,6 +16,9 @@ import type { ScreenHost } from "../../services/screen-host.js";
 import { SCENES } from "../keys.js";
 import type { DecksSceneData } from "../decks.js";
 import type { ScenarioIntroData } from "../scenario-intro.js";
+import type { CampaignOpenerData } from "../campaign/routes.js";
+import { packScenarioOpenerIn } from "../../campaign/pack-campaigns.js";
+import { loadedPacks } from "../../packs/pack-registry.js";
 
 /** What dealing needs of the screen. */
 export interface DealHost {
@@ -107,6 +110,16 @@ export async function dealIt(h: DealHost): Promise<void> {
   const scenarioId = h.draft.scenarioId;
   if (scenarioIntroFor(scenarioId) && introArtFor(ART_CATALOG, scenarioId)) {
     h.screen.leave(SCENES.scenarioIntro, { scenarioId } satisfies ScenarioIntroData);
+    return;
+  }
+  // A pack scenario an installed pack campaign tells as an issue reads that issue's comic pages first (#1276).
+  const opener = packScenarioOpenerIn(loadedPacks(), scenarioId);
+  if (opener) {
+    h.screen.leave(SCENES.campaignOpener, {
+      ...opener,
+      returnTo: { key: SCENES.setupDeal },
+      installedStory: true,
+    } satisfies CampaignOpenerData);
     return;
   }
   h.screen.leave(SCENES.setupDeal);

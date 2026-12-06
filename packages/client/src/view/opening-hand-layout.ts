@@ -87,3 +87,30 @@ export function openingHandThumb(layout: OpeningHandLayout, scrollX: number): Re
   const progress = Math.min(1, Math.max(0, scrollX / maxScroll));
   return { x: indicator.x + Math.round(travel * progress), y: indicator.y, width, height: indicator.height };
 }
+
+/**
+ * A seat's hand inside its own column on the tablet-landscape setup screen (one column per seat, `allSeats`): the
+ * card pictures in as many rows as make them largest, centred across the column. Before issue #1265 the column
+ * listed the hand as name-and-cost rows, so an Android tablet held sideways never showed a card picture at all.
+ */
+export function seatHandGrid(rect: Rect, count: number, gap = CARD_GAP): readonly Rect[] {
+  if (count <= 0 || rect.width <= 0 || rect.height <= 0) return [];
+  let best = { columns: 1, width: 0, height: 0 };
+  for (let columns = 1; columns <= count; columns++) {
+    const rows = Math.ceil(count / columns);
+    const byWidth = (rect.width - gap * (columns - 1)) / columns;
+    const byHeight = ((rect.height - gap * (rows - 1)) / rows) * CARD_ASPECT;
+    const width = Math.floor(Math.max(0, Math.min(byWidth, byHeight)));
+    if (width > best.width) best = { columns, width, height: Math.floor(width / CARD_ASPECT) };
+  }
+  const { columns, width, height } = best;
+  if (width <= 0) return [];
+  const rows = Math.ceil(count / columns);
+  const top = rect.y + (rect.height - (rows * height + gap * (rows - 1))) / 2;
+  return Array.from({ length: count }, (_unused, index) => {
+    const row = Math.floor(index / columns);
+    const inRow = Math.min(columns, count - row * columns);
+    const left = rect.x + (rect.width - (inRow * width + gap * (inRow - 1))) / 2;
+    return { x: left + (index % columns) * (width + gap), y: top + row * (height + gap), width, height };
+  });
+}

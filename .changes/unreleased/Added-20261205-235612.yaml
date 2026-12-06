@@ -1,0 +1,3 @@
+kind: Added
+body: 'Mod Store box sets: a pack can include other packs (includes.packs), and one Install fetches every pack it needs or includes, so a campaign box brings its heroes and scenarios along; any pack''s Install also fetches the packs it requires.'
+time: 2026-12-05T23:56:12.8321223-05:00
