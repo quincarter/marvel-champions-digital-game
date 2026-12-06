@@ -39,7 +39,10 @@
       "Borja (@javgoro) reported progress syncing slowly between devices on Discord."
     ],
     "v1.2.0": ["@kirangp reported the iOS app stopping at launch, on #1085."],
-    "v1.3.0": ["kitkat reported #1104 on Discord.", "LordSkrSkr asked for #1150 on Discord."]
+    "v1.3.0": ["kitkat reported #1104 on Discord.", "LordSkrSkr asked for #1150 on Discord."],
+    "v1.4.0": [
+      "@bluefireF5ran curated the batch 3 packs: every designer's permission, every card in English and Spanish, and packs that are easy to bring in."
+    ]
   },
   "exclude": []
 }

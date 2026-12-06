@@ -1104,6 +1104,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=attack-barred-hand`: the same game after Vibranium Arrow defeats Crossfire, so the second arrow in hand
+  // is tagged with Face the Past instead of "no target" (`store/dev-attack-barred-game.ts`, issue #1241).
+  if (screen === "board" && params.get("fixture") === "attack-barred-hand") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startAttackBarredHandGame } = await import("../store/dev-attack-barred-game.js");
+      await startAttackBarredHandGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=attackers`: Captain Marvel's turn in hero form with three ready allies, so "Who attacks?" offers four characters
   // (`store/dev-attackers-game.ts`).
   if (screen === "board" && params.get("fixture") === "attackers") {
