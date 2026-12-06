@@ -154,6 +154,15 @@ describe("bulkBarOf", () => {
     expect(ended?.bulk?.map((one) => one.id)).toEqual(["install-all", "select"]);
   });
 
+  it("still reports a box set that installed but left part of its set out, though it no longer offers Install", () => {
+    const failed = resultOf(stepRun(startRun(items("box")), false, "Part of the set did not install."));
+    const partial = bar({ result: failed, installable: [], stillFailing: [{ id: "box" }] });
+    expect(partial?.text).toBe("1 pack could not be installed. It is marked ! below: open it to try again.");
+    expect(partial?.bulk?.map((one) => one.id)).toEqual(["show-failed-installs"]);
+    // Repaired since: nothing left to say.
+    expect(bar({ result: failed, installable: [], stillFailing: [] })).toBeNull();
+  });
+
   it("offers Show them for a failed pack the tab or search hides, and says Stopped for the rest", () => {
     const failed = resultOf(stepRun(startRun(items("a", "b")), false, "boom"));
     const hidden = bar({ result: failed, shown: items("c"), installable: items("a", "b", "c") });

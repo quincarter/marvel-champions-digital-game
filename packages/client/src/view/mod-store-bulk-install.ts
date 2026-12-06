@@ -95,6 +95,11 @@ export interface BulkBarInput {
   readonly busy: boolean;
   /** What installing these packs downloads, in bytes (the plans of each, shared packs once); defaults to their own sizes. */
   readonly bytesOf?: (items: readonly BulkItem[]) => number;
+  /**
+   * What a failure of the last run can still be about: a pack that can still be installed, or an installed box set that
+   * still misses or cannot load part of its set. Defaults to `installable`.
+   */
+  readonly stillFailing?: readonly { readonly id: string }[];
   readonly lang?: CardLanguage;
 }
 
@@ -146,7 +151,7 @@ export function bulkBarOf(input: BulkBarInput): UpdateAllBar | null {
     };
   }
   const lines: string[] = update ? [update.text] : [];
-  const failedIds = failedIdsOf(result, installable);
+  const failedIds = failedIdsOf(result, input.stillFailing ?? installable);
   if (result) {
     if (result.updated > 0) lines.push(tPlural("modStore.bulk.installed", result.updated, undefined, lang));
     if (failedIds.size > 0) lines.push(tPlural("modStore.bulk.failed", failedIds.size, undefined, lang));

@@ -818,6 +818,7 @@ export class ModStoreController {
       selecting: this.selecting,
       selection: this.pickedIds(),
       bytesOf: (items) => this.#downloadBytes(items),
+      stillFailing: this.#stillFailing(this.#allInstallable()),
       run,
       progress: current !== undefined && this.install?.id === current ? this.install.progress : null,
       result: this.installResult,
