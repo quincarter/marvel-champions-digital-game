@@ -48,11 +48,12 @@ const ATTACKABLE = ability("attackable", [choose({ categories: ["enemy"], attack
 const OPEN = ability("open", [choose({ categories: ["enemy"] }), hit]);
 /** Only the villain may be chosen. */
 const VILLAIN_ONLY = ability("villain-only", [choose({ categories: ["villain"], attackableBy: yourIdentity }), hit]);
-/** Two required choices: not one the hand explains. */
+/** Two required choices: explained only when no candidate of either may be attacked (#1246). */
 const TWO = ability("two", [
   choose({ categories: ["enemy"], attackableBy: yourIdentity }),
   choose({ categories: ["enemy"] }, "other"),
   hit,
+  { kind: "attack", target: { kind: "slot", slot: "other" }, amount: n(2) },
 ]);
 /** An unlabeled ability. */
 const PLAIN = ability("plain", [choose({ categories: ["enemy"] }), hit], false);
@@ -99,7 +100,7 @@ describe("attackTargetBars (issue #1241)", () => {
     expect(bars(state, definitionOf(VILLAIN_ONLY))).toEqual([{ kind: "guard", byInstanceId: minion }]);
   });
 
-  it("two required choices or an unlabeled ability give null", () => {
+  it("two required choices with an attackable candidate, or an unlabeled ability, give null", () => {
     const { state } = table();
     expect(bars(state, definitionOf(TWO))).toBeNull();
     expect(bars(state, definitionOf(PLAIN))).toBeNull();
