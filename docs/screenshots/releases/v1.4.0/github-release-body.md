@@ -20,7 +20,7 @@ The lab is built, and the First Family moves in next: this release is the ground
 
 ![Thank you to @bluefireF5ran, @tonatiu91-max, @FirePenguin17, @pariah4022, @zackburnley and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/77ef20895c5bc4120544ffde9b52015d596414d2/docs/screenshots/releases/v1.4.0/v1-4-0-release-07-thank-you.jpg)
 
-![Code shipped since v1.3.0: 17 pull requests, 754 files, 52,957 lines added and 1,481 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/77ef20895c5bc4120544ffde9b52015d596414d2/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
+![Code shipped since v1.3.0: 18 pull requests, 757 files, 53,269 lines added and 1,482 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/77ef20895c5bc4120544ffde9b52015d596414d2/docs/screenshots/releases/v1.4.0/v1-4-0-release-08-code-shipped.jpg)
 
 ---
 
@@ -107,6 +107,7 @@ The lab is built, and the First Family moves in next: this release is the ground
 - Inspect on a phone shows a card's printed resource row (its colored resource squares and "generates 1 energy when spent") under the flavor text, as the desktop card does.
 - mc-pack validate refuses a set-aside list naming the back face of a double-sided card, which left its front in the encounter deck too.
 - An attack event that cannot target any enemy because one card bars them all now names that card in hand and in Inspect instead of No target: Face the Past once its minions are gone, Lost Visor, Intangible, Valkyrie's and Black Widow's cannot-attack obligations, and encounter rules that bar every enemy left (#1241).
+- Ricochet Beam can no longer be played while Lost Visor stops Cyclops from attacking (#1246).
 
 ### Engine
 
