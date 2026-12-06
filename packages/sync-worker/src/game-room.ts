@@ -147,6 +147,7 @@ export const DEFAULT_LOBBY_SETTINGS: LobbySettings = {
   handover: true,
   hostSeesHands: false,
   openHands: false,
+  perilHidesHands: true,
   villainPacing: "host",
   chat: true,
   contentVersion: "",
@@ -931,6 +932,8 @@ export class GameRoomLogic {
       handover: lobby.settings.handover !== false,
       hostSeesHands: lobby.settings.hostSeesHands === true,
       openHands: lobby.settings.openHands === true,
+      // A lobby stored before the setting existed has none: Peril hides the other hands, the default.
+      perilHidesHands: lobby.settings.perilHidesHands !== false,
       // A lobby stored before the setting existed has none: the host leads, the new default.
       villainPacing: (lobby.settings.villainPacing === "each" ? "each" : "host") satisfies VillainPacing,
       ...(competitive ? { tieBreaks: lobby.settings.tieBreaks !== false } : {}),
@@ -2704,6 +2707,7 @@ export class GameRoomLogic {
       ...(patch?.handover !== undefined ? { handover: patch.handover } : {}),
       ...(patch?.hostSeesHands !== undefined ? { hostSeesHands: patch.hostSeesHands } : {}),
       ...(patch?.openHands !== undefined ? { openHands: patch.openHands } : {}),
+      ...(patch?.perilHidesHands !== undefined ? { perilHidesHands: patch.perilHidesHands } : {}),
       ...(patch?.villainPacing !== undefined ? { villainPacing: patch.villainPacing } : {}),
       ...(patch?.askToSit !== undefined ? { askToSit: patch.askToSit } : {}),
       ...(patch?.listed !== undefined ? { listed: patch.listed } : {}),

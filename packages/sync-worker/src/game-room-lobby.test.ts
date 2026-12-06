@@ -268,6 +268,22 @@ describe("who may set the lobby", () => {
     expect(w.last("lobby")!.settings.openHands).toBe(true);
   });
 
+  it("holds perilHidesHands: on by default, host-only, changeable during the game (#1237)", async () => {
+    const { room, host, join, lobbySet, send } = await setup();
+    const h = await host();
+    const w = await join(room);
+    expect(h.last("lobby")!.settings.perilHidesHands).toBe(true);
+    await lobbySet(w, { settings: { perilHidesHands: false } });
+    expect(w.refusals).toEqual(["not-allowed"]);
+    await lobbySet(h, { settings: { perilHidesHands: false } });
+    expect(w.last("lobby")!.settings.perilHidesHands).toBe(false);
+    await send(room, h, { ch: "game", kind: "start", table: "t1", header: {} });
+    await lobbySet(h, { settings: { perilHidesHands: true } });
+    expect(w.last("lobby")!.settings.perilHidesHands).toBe(true);
+    await lobbySet(h, { settings: { perilHidesHands: "yes" } });
+    expect(h.refusals).toEqual(["bad-message"]);
+  });
+
   it("refuses a start built from an older lobby revision and stores nothing; a matching one is taken", async () => {
     const { room, host, join, lobbySet, send } = await setup();
     const h = await host();

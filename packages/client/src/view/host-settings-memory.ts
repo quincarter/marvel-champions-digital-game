@@ -26,6 +26,7 @@ const KEPT_KEYS = [
   "tieBreaks",
   "hostSeesHands",
   "openHands",
+  "perilHidesHands",
   "villainPacing",
   "askToSit",
   "chat",

@@ -1305,12 +1305,16 @@ export const en = {
   "seat.msg.lost": "This device could not follow the game any more.",
   "room.refusal.notSeated": "You hold no seat in this game.",
   "hand.hidden": "Hand: {count} face down",
+  "hand.hiddenPeril": "Hand: {count} face down · Peril, no table talk",
   "room.handsSetting.title": "Host sees every hand",
   "room.handsSetting.detail":
     "Off: the host's screen draws other players' hands face down, like theirs. On: the host sees every hand. Watchers see hands only with Everyone sees every hand.",
   "room.openHands.title": "Everyone sees every hand",
   "room.openHands.detail":
     "For teaching: every player's screen, and watchers', draws every hand face up. Off: hands stay face down, and a player can still show their own from Pause.",
+  "room.perilHands.title": "Peril hides other hands",
+  "room.perilHands.detail":
+    "While a Peril card's decision is open, the deciding player's screen draws the other heroes' hands face down (no table talk). Play areas still show.",
   "room.showHand.show": "Show my hand to the table",
   "room.showHand.hide": "Hide my hand",
   "room.showHand.showShort": "Show hand",
@@ -2332,6 +2336,9 @@ export const en = {
   "settings.villainDock.title": "Show the table beside it",
   "settings.villainDock.detail":
     "Desktop and tablet dock the villain phase on the right. Off draws it full screen, as now.",
+  "settings.villainPeril.title": "Peril hides the other heroes' hands",
+  "settings.villainPeril.detail":
+    "While a Peril card's decision is open, viewing another hero shows their hand face down (no table talk). Their play area still shows. Room games follow the host's setting.",
   "settings.gameVolume.title": "Game volume",
   "settings.gameVolume.detail":
     "The game's own volume in the Windows volume mixer, music and effects together. The music player's slider sets it finer.",

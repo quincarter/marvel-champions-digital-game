@@ -156,7 +156,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
       // `handLimit` is the real hand; the strip can also carry cards played "as if in your hand" (`HandCardView.from`).
       // The hand size beside it, so a hand already at a small hand size (Iron Man's 1) reads as full (#150).
       model.handHidden
-        ? t("hand.hidden", { count: model.handLimit })
+        ? t(model.handHiddenByPeril ? "hand.hiddenPeril" : "hand.hidden", { count: model.handLimit })
         : `hand ${model.handLimit} · size ${model.myHandSize}`,
       typeRole.label,
       surface.paper.hex,

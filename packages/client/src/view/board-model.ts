@@ -873,6 +873,8 @@ export interface BoardModel {
    * the table draws `handLimit` card backs, with no hover or inspect.
    */
   readonly handHidden: boolean;
+  /** The hand is face down because a Peril decision is another seat's (`view/seat-peek.ts` `perilHidesHand`, #1237). */
+  readonly handHiddenByPeril?: boolean;
   readonly handLimit: number;
   /** My hand size now (`handSize`): the caption prints it beside the count, so a full hand of 1 reads as full (#150). */
   readonly myHandSize: number;
@@ -1234,8 +1236,11 @@ export function boardModel(
    * the pause screen reads it (`seatResultOf`). Omitted: the perspective seat's own team.
    */
   viewerSeats?: readonly string[] | null,
-  /** False: draw this seat's hand face down (a room game's other seat); the default shows it. */
-  handVisible = true,
+  /**
+   * False: draw this seat's hand face down (a room game's other seat); "peril": face down while another seat resolves a
+   * Peril decision (#1237); the default shows it.
+   */
+  handVisible: boolean | "peril" = true,
 ): BoardModel {
   const me = getPlayer(state, perspectiveId);
   if (!me) throw new Error(`no seat ${perspectiveId}`);
@@ -1311,16 +1316,18 @@ export function boardModel(
         };
       },
     ).map((id) => characterPanel(state, id, deps)),
-    hand: handVisible
-      ? [
-          ...me.hand.map((id) => handCardView(state, id, perspectiveId, deps)),
-          ...playableOutsideHandOf(state, perspectiveId, deps).map(({ id, from }) => ({
-            ...handCardView(state, id, perspectiveId, deps),
-            from,
-          })),
-        ]
-      : [],
-    handHidden: !handVisible,
+    hand:
+      handVisible === true
+        ? [
+            ...me.hand.map((id) => handCardView(state, id, perspectiveId, deps)),
+            ...playableOutsideHandOf(state, perspectiveId, deps).map(({ id, from }) => ({
+              ...handCardView(state, id, perspectiveId, deps),
+              from,
+            })),
+          ]
+        : [],
+    handHidden: handVisible !== true,
+    ...(handVisible === "peril" ? { handHiddenByPeril: true } : {}),
     handLimit: me.hand.length,
     myHandSize: handSize(state, perspectiveId, deps),
     myPiles: { deck: me.deck.length, discard: me.discard.length },

@@ -1323,9 +1323,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seat.msg.lost": "Este dispositivo ya no pudo seguir la partida.",
   "room.refusal.notSeated": "No tienes asiento en esta partida.",
   "hand.hidden": "Mano: {count} boca abajo",
+  "hand.hiddenPeril": "Mano: {count} boca abajo · Peligro, sin hablar en la mesa",
   "room.handsSetting.title": "El anfitrión ve todas las manos",
   "room.handsSetting.detail":
     "Desactivado: la pantalla del anfitrión muestra las manos de los demás boca abajo, como la suya. Activado: el anfitrión ve todas las manos. Los espectadores solo ven manos con Todos ven todas las manos.",
+  "room.perilHands.title": "Peligro oculta las otras manos",
+  "room.perilHands.detail":
+    "Mientras está abierta la decisión de una carta con Peligro, la pantalla de quien decide dibuja boca abajo las manos de los otros héroes (sin hablar en la mesa). Las zonas de juego siguen a la vista.",
   "room.openHands.title": "Todos ven todas las manos",
   "room.openHands.detail":
     "Para enseñar: la pantalla de cada jugador, y la de los espectadores, muestra todas las manos boca arriba. Desactivado: las manos siguen boca abajo, y cada jugador puede mostrar la suya desde Pausa.",
@@ -2366,6 +2370,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.villainDock.title": "Mostrar la mesa al lado",
   "settings.villainDock.detail":
     "En escritorio y tableta, la fase de villano se acopla a la derecha. Desactivado la dibuja a pantalla completa, como ahora.",
+  "settings.villainPeril.title": "Peligro oculta las manos de los otros héroes",
+  "settings.villainPeril.detail":
+    "Mientras está abierta la decisión de una carta con Peligro, al ver a otro héroe su mano aparece boca abajo (sin hablar en la mesa). Su zona de juego sigue a la vista. Las partidas en sala siguen el ajuste del anfitrión.",
   "settings.gameVolume.title": "Volumen del juego",
   "settings.gameVolume.detail":
     "El volumen propio del juego en el mezclador de volumen de Windows, música y efectos juntos. El control deslizante del reproductor de música lo ajusta con más precisión.",

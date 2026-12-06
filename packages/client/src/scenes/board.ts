@@ -62,7 +62,7 @@ import { seatContext } from "../view/seat-context.js";
 import { actingOf, inRoomGame, whoseTurnOf, type TurnLine } from "../view/whose-turn.js";
 import { promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "../view/room-prompts.js";
 import { heldElsewhere } from "../view/seat-gate.js";
-import { handVisibleTo } from "../view/hand-privacy.js";
+import { handVisibleTo, perilHidesHandsOf } from "../view/hand-privacy.js";
 import { markChatRead, resetChatRead, unreadChatCount } from "../view/room-chat-unread.js";
 import { TURN_ROW_HEIGHT, promptRowHeight, PROMPT_ROW_HEIGHT } from "../view/layout.js";
 import { justFlipped, podStripOf, podStripHeight, type PodStrip } from "../view/pod-strip.js";
@@ -215,6 +215,7 @@ import {
   seatPeekSlot,
   seatShortcutAllowed,
   seatShortcutOfPad,
+  shownHandVisibility,
   type SeatShortcut,
 } from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
@@ -671,7 +672,7 @@ export class BoardScene extends Phaser.Scene {
     // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
     // left taps, #575) under it; a wheel or drag asked for a scroll.
     if (this.#model && modelIsStale(this.#drawnSettings, appSession().settings)) {
-      // Play area order is baked into the model's zone order (#768): rebuild it, not just redraw.
+      // Play area order (#768) and Peril hiding hands (#1237) are baked into the model: rebuild it, not just redraw.
       this.#model = this.#modelOf(appSession().store.state) ?? this.#model;
       this.#draw();
     } else if (this.#scrollDirty || (this.#model && appSession().settings !== this.#drawnSettings)) this.#draw();
@@ -1173,6 +1174,22 @@ export class BoardScene extends Phaser.Scene {
         firstPlayerToken: () => this.#firstPlayerToken.debugState(),
         seatIds: () =>
           this.#model ? [this.#model.perspectiveId, ...this.#model.team.map((seat) => seat.playerId)] : [],
+        // The hand as drawn: whose side, face up or down (and whether Peril put it down), and the play area's size.
+        handShown: () => {
+          const m = this.#drawnModel;
+          return m
+            ? {
+                seat: m.perspectiveId,
+                hidden: m.handHidden,
+                peril: m.handHiddenByPeril === true,
+                faces: m.hand.length,
+                count: m.handLimit,
+                playArea: m.myPlayArea.length,
+              }
+            : null;
+        },
+        // The team rail's View (or Back) buttons as drawn, by the seat each one shows.
+        seatViewRects: () => [...this.#frame.seatViewRects.entries()],
         passFirstPlayerToken: (playerId: string) => {
           this.#debugFirstPlayer = playerId as PlayerId;
           this.#draw();
@@ -1498,7 +1515,7 @@ export class BoardScene extends Phaser.Scene {
         mine,
         appSession().settings.playAreaOrder,
         appSession().store.state.config?.localSeats ?? null,
-        this.#handVisible(state.peekSeat ?? state.perspectiveId, state),
+        this.#handVisible(shown ?? state.perspectiveId, state),
       ),
     );
   }
@@ -1507,8 +1524,8 @@ export class BoardScene extends Phaser.Scene {
    * Whether the shown seat's hand is drawn face up (#887): a room game shows a device only the hands of the seats it
    * acts for (`view/hand-privacy.ts`), and a live watch of a room's game shows none (the host's "Host sees every hand" is the host's alone).
    */
-  #handVisible(playerId: PlayerId, state: SessionState): boolean {
-    return handVisibleTo(
+  #handVisible(playerId: PlayerId, state: SessionState): boolean | "peril" {
+    const visible = handVisibleTo(
       {
         room: this.#room,
         watching: this.#replay?.live != null,
@@ -1516,6 +1533,16 @@ export class BoardScene extends Phaser.Scene {
       },
       playerId,
     );
+    // A Peril decision open for another seat keeps this one's hand face down (#1237): no table talk. Only on the device
+    // deciding: another device's own hand is its player's to read, and room hand privacy already keeps it from them.
+    // Judged against the live decision: while the rail still replays the beats before it, the hands are already down.
+    const seatGame = activeSeat() !== null;
+    return shownHandVisibility(state.game, playerId, {
+      privacyVisible: visible,
+      replay: this.#replay !== null,
+      decidesHere: (decider) => !heldElsewhere(this.#room, decider, seatGame),
+      perilHides: inRoomGame(this.#room) ? perilHidesHandsOf(this.#room) : appSession().settings.perilHidesHands,
+    });
   }
 
   /**
@@ -2023,6 +2050,7 @@ export class BoardScene extends Phaser.Scene {
     if (!live) return;
     // The table's chrome says the phase the rail is on, not the one the engine has already reached.
     const model: BoardModel = hold ? { ...live, round: hold.round, phase: "villain", stepLabel: hold.stepLabel } : live;
+    this.#drawnModel = model;
 
     // The positions cards held under whatever was drawn last — the only place
     // "where a card came from" can still be read once this redraw rebuilds
@@ -4133,6 +4161,8 @@ export class BoardScene extends Phaser.Scene {
 
   /** The villain phase is replaying (not a review): its table chrome while it is behind the engine, null once it has caught up. */
   #villainReplay: { readonly hold: TableHold | null } | null = null;
+  /** The model the last draw drew (dev e2e hook: whose side, and how its hand shows). */
+  #drawnModel: BoardModel | null = null;
   /** The game ended while the villain phase was still replaying; Game Over waits for `releaseOutcome`. */
   #outcomeHeld = false;
 
@@ -4229,6 +4259,25 @@ export class BoardScene extends Phaser.Scene {
    * Start player phase (or Skip) closes the phase and gives the table back. Inspect and the hover popover still work;
    * decisions are answered on the phase or its sheet, never through the board.
    */
+  /**
+   * The team rail's View on seat `seat` (0-based, seat order), pressed from the villain phase, which owns the keys and
+   * the pad while it is up (#1237): F1-F4 and LB + a face button reach the rail through it. False when that seat has no
+   * View drawn now (a one-seat game, a seat that is out, a selection in progress).
+   */
+  pressSeatView(seat: number): boolean {
+    if (this.#replay) return false;
+    const slot = seatPeekSlot(seat);
+    const view = slot === null ? undefined : this.#frame.seatViews.get(slot);
+    if (!view) return false;
+    view();
+    return true;
+  }
+
+  /** Whether the team rail has a View drawn now: the villain phase lets LB act as its modifier then. */
+  hasSeatViews(): boolean {
+    return !this.#replay && this.#frame.seatViews.size > 0;
+  }
+
   setVillainPhaseOpen(open: boolean): void {
     this.#villainPhaseOpen = open;
     this.#applyGate(appSession().store.state);

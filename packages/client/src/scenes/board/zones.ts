@@ -1946,11 +1946,10 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
         seat.playerId,
       );
     // View: only from an idle table the board's own seat is on (a selection in progress, or acting off turn, keeps it).
+    // The villain phase replaying on the docked table offers it too (#1237): a decision there (threat or damage, who
+    // defends) is the time to read the team's hands. Peril keeps the hands face down (`view/seat-peek.ts`).
     const views =
-      !seat.eliminated &&
-      !ctx.actionsHeld &&
-      ctx.controller.selection.kind === "idle" &&
-      appSession().store.state.offTurnSeat === null;
+      !seat.eliminated && ctx.controller.selection.kind === "idle" && appSession().store.state.offTurnSeat === null;
     // The row's text keeps clear of the chips at its right end, and of each one's shortcut glyph left of it (#1079).
     // A narrow rail (a tablet's) narrows the chips and the glyphs before it gives up a glyph (`view/seat-chip-fit.ts`).
     const seatIndex = appSession().store.state.game?.players.findIndex((p) => p.playerId === seat.playerId) ?? -1;
@@ -2040,6 +2039,8 @@ function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, gly
     onClick: look,
   });
   ctx.frame.buttons.push(button);
+  ctx.frame.seatViewRects.set(playerId, chip);
+  // While the villain phase is up it owns the keys and the pad, and hands these combos on (`BoardScene.pressSeatView`).
   const seatIndex = game.players.findIndex((player) => player.playerId === playerId);
   const slot = seatPeekSlot(seatIndex);
   if (slot === null) return;
