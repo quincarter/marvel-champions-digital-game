@@ -34,6 +34,7 @@ import {
   self,
   shuffleDeck,
   thwartAScheme,
+  valueAtLeast,
   you,
   YOUR_IDENTITY,
   yourIdentity,
@@ -130,7 +131,9 @@ export const WAR_MACHINE_KIT = defineAbilities({
 
   // Shoulder Cannon (upgrade, 23007) — Hero Action (attack): Exhaust Shoulder Cannon → deal 1 damage to an enemy.
   // You may remove 1 ammo from War Machine to ready shoulder cannon. The established "you may" idiom
-  // (`chooseOne(option("do the thing", ...), option("Do not"))`, `gmw/galactic-artifacts.ts`).
+  // (`chooseOne(option("do the thing", ...), option("Do not"))`, `gmw/galactic-artifacts.ts`). Removing the ammo is
+  // what readies the Cannon, so with no ammo on War Machine the option is not offered: a cost cannot be partially paid
+  // (RRG v1.8 FAQ, Focused Rage; issue #1264).
   "23007.shoulder-cannon-action": heroAction(
     { label: "attack", cost: exhaustThis },
     anAttackableEnemy(),
@@ -138,6 +141,7 @@ export const WAR_MACHINE_KIT = defineAbilities({
     chooseOne(
       option(
         "Remove 1 ammo from War Machine to ready Shoulder Cannon",
+        { when: valueAtLeast(countersOn(yourIdentity, "ammo"), 1) },
         removeCountersFrom(yourIdentity, "ammo", 1),
         ready(self),
       ),
