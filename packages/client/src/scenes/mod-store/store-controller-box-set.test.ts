@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   hold: null as null | Promise<void>,
   /** What the loader last reported (set by each refresh). */
   staleVersion: null as string | null,
+  reloadFails: false,
   statuses: [] as { id: string; version: string; name: string; loaded: boolean; reason?: string }[],
 }));
 vi.mock("../../packs/catalog.js", () => ({ loadCatalog: vi.fn() }));
@@ -42,8 +43,10 @@ vi.mock("../../packs/active-packs.js", () => ({
       name: one.id,
       loaded: !mocks.unloaded.has(one.id),
     })),
-  refreshActivePacks: vi.fn(async () => {
+  refreshActivePacks: vi.fn(async () => []),
+  reloadActivePacks: vi.fn(async () => {
     if (mocks.hold) await mocks.hold;
+    if (mocks.reloadFails) return null;
     return mocks.installed
       .filter((one) => !mocks.unreported.has(one.id))
       .map((one) => ({
@@ -112,6 +115,7 @@ beforeEach(() => {
   mocks.hold = null;
   mocks.statuses = [];
   mocks.staleVersion = null;
+  mocks.reloadFails = false;
 });
 
 describe("ModStoreController: box set installs", () => {
@@ -393,6 +397,13 @@ describe("ModStoreController: box set installs", () => {
     ]);
     await press(ctl, "box");
     expect(mocks.order).toEqual(["b", "box"]);
+  });
+
+  it("does not count a reinstall at the same version as loaded when the load check itself failed", async () => {
+    mocks.reloadFails = true;
+    const ctl = controller();
+    await press(ctl, "box");
+    expect(ctl.installStateFor("box")?.error).toBeTruthy();
   });
 
   it("does not take an old status, at another version, as this run's load check", async () => {

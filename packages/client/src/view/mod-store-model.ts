@@ -237,6 +237,18 @@ function inTab(tile: ModStoreTile, tab: ModStoreTab): boolean {
 }
 
 /** Each installed pack with the packs its installed copy needs (`installPlanOf` checks they are still there). */
+/** What each installed box set includes, read from its installed copy (not the catalog's latest version). */
+export function installedIncludesOf(
+  installed: ReadonlyMap<string, InstalledPack>,
+): ReadonlyMap<string, readonly string[]> {
+  return new Map(
+    [...installed.values()].map((pack) => {
+      const packs: unknown = pack.manifest?.includes?.packs;
+      return [pack.id, Array.isArray(packs) ? packs.filter((id): id is string => typeof id === "string") : []];
+    }),
+  );
+}
+
 export function installedRequiresOf(
   installed: ReadonlyMap<string, InstalledPack>,
 ): ReadonlyMap<string, readonly string[]> {
@@ -264,12 +276,13 @@ export function tilesOf(index: PackIndex | null, context: ModStoreContext, tab: 
   const tiles: ModStoreTile[] = [];
   const listed = new Set<string>();
   const installedIds = installedRequiresOf(context.installed);
+  const installedIncludes = installedIncludesOf(context.installed);
   const canInstall = canInstallIn(context);
   for (const entry of index?.packs ?? []) {
     listed.add(entry.id);
     const tile = tileOf(entry, context);
     const extraInstalls = index
-      ? extraCountOf(installPlanOf(index, entry.id, installedIds, canInstall, context.broken))
+      ? extraCountOf(installPlanOf(index, entry.id, installedIds, canInstall, context.broken, installedIncludes))
       : 0;
     const broken = tile.installed && context.broken?.has(entry.id) === true;
     const boxSet = isBoxSet(entry);

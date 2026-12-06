@@ -205,13 +205,17 @@ describe("installPlanOf", () => {
     expect(plan.items.map((item) => `${item.id}<${item.needs.join(",")}`)).toEqual(["c<", "a<c", "box<"]);
   });
 
-  it("leaves a nested box kept as installed to its own contents", () => {
+  it("expands a nested box kept as installed from its installed copy's contents, not the catalog's", () => {
     const nested = indexOf(
       entry("big", { includes: ["small"] }),
       entry("small", { includes: ["new-hero"] }),
       entry("new-hero"),
+      entry("old-hero"),
     );
-    expect(installPlanOf(nested, "big", have("small")).items.map((item) => item.id)).toEqual(["big"]);
+    // The installed copy of the nested box includes old-hero, which was later removed.
+    const plan = installPlanOf(nested, "big", have("small"), undefined, undefined, new Map([["small", ["old-hero"]]]));
+    expect(plan.items.map((item) => item.id)).toEqual(["old-hero", "big"]);
+    expect(plan.members.map((one) => one.id)).toContain("old-hero");
   });
 
   it("skips what a nested box would bring when that box cannot be installed", () => {

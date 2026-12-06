@@ -95,6 +95,7 @@ export function installPlanOf(
   installed: ReadonlyMap<string, readonly string[]>,
   canInstall: (entry: PackIndexEntry) => boolean = () => true,
   broken: ReadonlySet<string> = new Set(),
+  installedIncludes: ReadonlyMap<string, readonly string[]> = new Map(),
 ): InstallPlan {
   const byId = new Map(index.packs.map((entry) => [entry.id, entry]));
   const root = byId.get(rootId);
@@ -187,9 +188,15 @@ export function installPlanOf(
   const queue = [...includedPacksOf(root)];
   const queued = new Set<string>([rootId, ...queue]);
   for (let include = queue.shift(); include !== undefined; include = queue.shift()) {
-    // A nested box kept as installed brought its own contents with it (its own page repairs them); only one being
-    // fetched adds the catalog version's.
-    const nested = installed.has(include) && !broken.has(include) ? undefined : byId.get(include);
+    // A nested box kept as installed is expanded from its installed copy's contents (its version may not be the
+    // catalog's latest); one being fetched, from the catalog version's.
+    const kept = installed.has(include) && !broken.has(include);
+    const catalogEntry = byId.get(include);
+    const nestedIncludes = kept
+      ? (installedIncludes.get(include) ?? [])
+      : catalogEntry
+        ? includedPacksOf(catalogEntry)
+        : [];
     if (!planned.has(include)) {
       const branch = resolve(include);
       if (branch.problems.length > 0) {
@@ -204,7 +211,7 @@ export function installPlanOf(
         items.push(itemOf(id, "included"));
       }
     }
-    for (const more of nested ? includedPacksOf(nested) : []) {
+    for (const more of nestedIncludes) {
       if (!queued.has(more)) {
         queued.add(more);
         queue.push(more);

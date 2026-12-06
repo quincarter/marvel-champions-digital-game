@@ -12,7 +12,12 @@ import { loadCatalog } from "../../packs/catalog.js";
 import { notePackUpdates } from "../../packs/pack-updates.js";
 import { refreshUnlocks } from "../../progression/progression.js";
 import { installPack, type InstallProgress } from "../../packs/install-pack.js";
-import { activePackStatuses, refreshActivePacks, sharedPackStore } from "../../packs/active-packs.js";
+import {
+  activePackStatuses,
+  refreshActivePacks,
+  reloadActivePacks,
+  sharedPackStore,
+} from "../../packs/active-packs.js";
 import type { InstalledPack, PackStorage } from "../../packs/pack-store.js";
 import { SUPPORTED_DSL_FEATURES } from "../../packs/supported-features.js";
 import { CLIENT_VERSION } from "../../version.js";
@@ -23,6 +28,7 @@ import {
   MOD_STORE_TABS,
   canInstallIn,
   errorTextOf,
+  installedIncludesOf,
   installedRequiresOf,
   tilesOf,
   type ModStoreContext,
@@ -409,6 +415,7 @@ export class ModStoreController {
       installedRequiresOf(this.installed),
       canInstallIn(context),
       context.broken,
+      installedIncludesOf(this.installed),
     );
     if (plan.items.length === 0) return false;
     const fail = (error: string): false => {
@@ -460,7 +467,8 @@ export class ModStoreController {
 
     // Stored is not enough: every pack of the set, installed before or now, must also load (the loader skips a pack
     // whose own needs are missing or whose data fails validation). A pack the loader did not report on has not loaded.
-    const statuses = (await refreshActivePacks(this.store)) ?? [];
+    // A load that failed answers null, never the statuses from before this run (they would vouch for the old copies).
+    const statuses = (await reloadActivePacks(this.store)) ?? [];
     if (statuses.length === 0) return fail("Installed, but the game could not check that the packs load. Try again.");
     const statusOf = new Map(statuses.map((one) => [one.id, one]));
     const failedNames = new Set(failures.map((one) => one.name));

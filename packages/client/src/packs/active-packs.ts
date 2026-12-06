@@ -205,10 +205,14 @@ export async function loadActivePacks(
  * open leaves the base game as it was.
  */
 export async function refreshActivePacks(store?: PackStorage): Promise<readonly ActivePackStatus[]> {
+  return (await reloadActivePacks(store)) ?? statuses;
+}
+
+/** Like `refreshActivePacks`, but answers null when the load failed, so a caller checking an install can tell. */
+export async function reloadActivePacks(store?: PackStorage): Promise<readonly ActivePackStatus[] | null> {
   try {
-    if (store) return await loadActivePacks(store);
-    return await loadActivePacks(sharedPackStore());
+    return await loadActivePacks(store ?? sharedPackStore());
   } catch {
-    return statuses;
+    return null;
   }
 }
