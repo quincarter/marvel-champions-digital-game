@@ -53,6 +53,9 @@ const BRANCHED_ABILITY = stubAbility("branched.action", {
   ],
 });
 const BRANCHED = stubEvent({ id: "branched", cost: 0, abilities: [BRANCHED_ABILITY.ref] });
+/** The same, labeled "(attack, thwart)" as Multitalented is: the confused hero's thwart waiver does not reach it. */
+const DUAL_ABILITY = stubAbility("dual.action", { ...BRANCHED_ABILITY.definition, label: ["attack", "thwart"] });
+const DUAL = stubEvent({ id: "dual", cost: 0, abilities: [DUAL_ABILITY.ref] });
 /** An ally's "Action (attack): This ally attacks the villain": the attack is the ally's (#1211). */
 const SIC_ABILITY = stubAbility("sic.action", {
   trigger: { kind: "action" },
@@ -70,7 +73,7 @@ const INTANGIBLE_RULE = stubAbility("intangible.constant", {
   effects: [],
 });
 const INTANGIBLE = stubUpgrade({ id: "intangible", cost: 0, abilities: [INTANGIBLE_RULE.ref] });
-const deps: EngineDeps = depsOf(BRANCHED_ABILITY, SIC_ABILITY, INTANGIBLE_RULE);
+const deps: EngineDeps = depsOf(BRANCHED_ABILITY, DUAL_ABILITY, SIC_ABILITY, INTANGIBLE_RULE);
 
 const playCommand = (card: InstanceId, attachTo: InstanceId | null = null): Command => ({
   type: "playCard",
@@ -85,9 +88,9 @@ function table(intangible: "hero" | "ally" | null) {
   const start = newGame({
     villain: VILLAIN,
     mainScheme: SCHEME,
-    extraCards: [THUG, BUDDY, BRANCHED, INTANGIBLE],
+    extraCards: [THUG, BUDDY, BRANCHED, DUAL, INTANGIBLE],
     encounterDeck: Array.from({ length: 12 }, () => THUG.id),
-    deck: [...Array.from({ length: 20 }, () => RESOURCE.id), BUDDY.id, BRANCHED.id, INTANGIBLE.id],
+    deck: [...Array.from({ length: 20 }, () => RESOURCE.id), BUDDY.id, BRANCHED.id, DUAL.id, INTANGIBLE.id],
     deps,
   });
   const second = settle(runWith(deps, start, toHero, endTurn), undefined, deps);
@@ -151,6 +154,20 @@ describe("#1246: an (attack) ability whose attacker cannot attack at all cannot 
     const onAlly = table("ally");
     expect(offered(onAlly.state, "useAbility", onAlly.ally)).toBe(false);
     expect(applyCommand(onAlly.state, useSic(onAlly.ally), deps).ok).toBe(false);
+  });
+
+  it("a confused hero who cannot attack is refused an ability labeled both attack and thwart", () => {
+    const { state, hero } = table("hero");
+    const given = giveCard(state, p1, DUAL.id);
+    const confused: GameState = {
+      ...given.state,
+      instances: {
+        ...given.state.instances,
+        [hero]: { ...mustInstance(given.state, hero), statuses: { stunned: 0, confused: 1, tough: 0 } },
+      },
+    };
+    expect(offered(confused, "playCard", given.id)).toBe(false);
+    expect(applyCommand(confused, playCommand(given.id), deps).ok).toBe(false);
   });
 
   it("a stunned hero does not waive the ally's own prohibition: the stun waiver is the target's, not the attacker's", () => {
