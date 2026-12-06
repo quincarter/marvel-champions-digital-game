@@ -205,6 +205,15 @@ describe("installPlanOf", () => {
     expect(plan.items.map((item) => `${item.id}<${item.needs.join(",")}`)).toEqual(["c<", "a<c", "box<"]);
   });
 
+  it("leaves a nested box kept as installed to its own contents", () => {
+    const nested = indexOf(
+      entry("big", { includes: ["small"] }),
+      entry("small", { includes: ["new-hero"] }),
+      entry("new-hero"),
+    );
+    expect(installPlanOf(nested, "big", have("small")).items.map((item) => item.id)).toEqual(["big"]);
+  });
+
   it("installs a prerequisite shared by the box and an included pack once, as the box's", () => {
     const shared = indexOf(
       entry("box", { requires: ["cards"], includes: ["hero-a"] }),

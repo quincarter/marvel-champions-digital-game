@@ -460,10 +460,16 @@ export class ModStoreController {
     if (statuses.length === 0) return fail("Installed, but the game could not check that the packs load. Try again.");
     const statusOf = new Map(statuses.map((one) => [one.id, one]));
     const failedNames = new Set(failures.map((one) => one.name));
+    // What this run stored is checked at the version it stored: a status from before it (a loader that failed and
+    // answered with its last statuses) does not vouch for it.
+    const storedVersion = new Map(
+      items.filter((item) => !failedIds.has(item.id)).map((item) => [item.id, item.version] as const),
+    );
     for (const member of plan.members) {
       const status = statusOf.get(member.id);
-      if (status?.loaded) continue;
-      const reason = status?.reason ?? "did not load";
+      const expected = storedVersion.get(member.id);
+      if (status?.loaded && (expected === undefined || status.version === expected)) continue;
+      const reason = status?.loaded ? "did not load" : (status?.reason ?? "did not load");
       if (member.role === "included") {
         if (!failedNames.has(member.name)) failures.push({ name: member.name, why: reason });
         continue;

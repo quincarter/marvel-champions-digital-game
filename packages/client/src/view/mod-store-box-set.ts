@@ -187,7 +187,9 @@ export function installPlanOf(
   const queue = [...includedPacksOf(root)];
   const queued = new Set<string>([rootId, ...queue]);
   for (let include = queue.shift(); include !== undefined; include = queue.shift()) {
-    const nested = byId.get(include);
+    // A nested box kept as installed brought its own contents with it (its own page repairs them); only one being
+    // fetched adds the catalog version's.
+    const nested = installed.has(include) && !broken.has(include) ? undefined : byId.get(include);
     for (const more of nested ? includedPacksOf(nested) : []) {
       if (!queued.has(more)) {
         queued.add(more);

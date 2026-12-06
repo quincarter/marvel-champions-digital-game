@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   /** Holds the loader's answer until released. */
   hold: null as null | Promise<void>,
   /** What the loader last reported (set by each refresh). */
+  staleVersion: null as string | null,
   statuses: [] as { id: string; version: string; name: string; loaded: boolean; reason?: string }[],
 }));
 vi.mock("../../packs/catalog.js", () => ({ loadCatalog: vi.fn() }));
@@ -47,7 +48,7 @@ vi.mock("../../packs/active-packs.js", () => ({
       .filter((one) => !mocks.unreported.has(one.id))
       .map((one) => ({
         id: one.id,
-        version: one.version,
+        version: mocks.staleVersion ?? one.version,
         name: `Pack ${one.id}`,
         loaded: !mocks.unloaded.has(one.id),
         ...(mocks.unloaded.has(one.id) ? { reason: mocks.unloaded.get(one.id) } : {}),
@@ -110,6 +111,7 @@ beforeEach(() => {
   mocks.unreported = new Set();
   mocks.hold = null;
   mocks.statuses = [];
+  mocks.staleVersion = null;
 });
 
 describe("ModStoreController: box set installs", () => {
@@ -382,5 +384,13 @@ describe("ModStoreController: box set installs", () => {
     ]);
     await press(ctl, "box");
     expect(mocks.order).toEqual(["b", "box"]);
+  });
+
+  it("does not take an old status, at another version, as this run's load check", async () => {
+    const ctl = controller();
+    // A loader that failed answers with what it last knew: hero-a at the version before.
+    mocks.staleVersion = "0.9.0";
+    await press(ctl, "hero-a");
+    expect(ctl.installStateFor("hero-a")?.error).toBe("Installed, but this pack did not load: did not load.");
   });
 });
