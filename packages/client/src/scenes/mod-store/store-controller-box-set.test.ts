@@ -147,6 +147,16 @@ describe("ModStoreController: box set installs", () => {
     expect(ctl.installStateFor("box")?.error).toMatch(/^Could not install Pack scen, which this pack needs\./);
   });
 
+  it("clears the failure once a retry's check passes", async () => {
+    const ctl = controller();
+    mocks.reloadFails = true;
+    await press(ctl, "hero-a");
+    expect(ctl.installStateFor("hero-a")?.error).toBeTruthy();
+    mocks.reloadFails = false;
+    await press(ctl, "hero-a");
+    expect(ctl.installStateFor("hero-a")?.error ?? null).toBeNull();
+  });
+
   it("keeps offering a pack whose check failed until a check vouches for it, past an unrelated install", async () => {
     const ctl = new ModStoreController();
     ctl.index = { ...index, packs: [...index.packs, entry("solo")] };

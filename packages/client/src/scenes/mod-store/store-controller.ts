@@ -421,6 +421,8 @@ export class ModStoreController {
       installedIncludesOf(this.installed),
     );
     if (plan.items.length === 0) return false;
+    // A new run starts clean: an earlier run's failure on this pack does not outlive it.
+    if (this.install?.id === rootId) this.install = null;
     const fail = (error: string): false => {
       this.install = { id: rootId, progress: null, error };
       this.#hooks.drawSoon();
@@ -437,7 +439,11 @@ export class ModStoreController {
         .map((one) => one.id),
     );
     const items = plan.items.filter(
-      (item) => item.role !== "self" || this.installed.get(item.id)?.version !== item.version || !loaded.has(item.id),
+      (item) =>
+        item.role !== "self" ||
+        this.installed.get(item.id)?.version !== item.version ||
+        !loaded.has(item.id) ||
+        context.broken?.has(item.id) === true,
     );
     const failedIds = new Set<string>();
     const failures: SetFailure[] = [];
