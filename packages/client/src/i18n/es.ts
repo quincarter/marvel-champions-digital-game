@@ -3746,6 +3746,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.esc": "Esc",
   "inspect.close": "Cerrar",
   "inspect.rightNow": "ahora mismo",
+  "inspect.attackBarredBy": "{card} impide este ataque: bloquea a todos los enemigos que este evento podría elegir.",
   "inspect.legalTargets": "Objetivos legales: {targets}.",
   "inspect.howItWorks": "cómo funciona",
   "inspect.timing": "momento",

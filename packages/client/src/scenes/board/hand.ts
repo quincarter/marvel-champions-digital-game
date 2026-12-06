@@ -620,7 +620,10 @@ function drawHandCard(
           const reason = ctx.marks?.unplayable.get(card.instanceId);
           // A card whose hand Action can be used now is not "can't afford": a tap uses that Action.
           if (reason && !ctx.marks?.usableAbilities.has(card.instanceId)) {
-            const text = shortReason(reason, ctx.teamUpRoles?.get(card.instanceId) ?? null);
+            // "No target" because a card bars the attack (Face the Past, a guard minion): that card is named (#1241).
+            const text =
+              ctx.attackBarTags?.get(card.instanceId) ??
+              shortReason(reason, ctx.teamUpRoles?.get(card.instanceId) ?? null);
             // One tag only: a Team-Up card held up by a hero's form carries the quiet TEAM-UP tag; the reason is in
             // Inspect and in the yellow blurb on that hero.
             if (text !== null) return { text, ground: surface.ink.hex };
