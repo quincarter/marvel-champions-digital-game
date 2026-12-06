@@ -40,6 +40,7 @@ export type SettingsItemId =
   | "villain-flip-speed"
   | "villain-speed"
   | "villain-dock"
+  | "villain-peril"
   | GuideSettingsRowId
   | "unlocks"
   | "save-data"
@@ -144,7 +145,15 @@ export function settingsSectionsOf(input: {
     {
       id: "villain",
       title: t("settings.section.villain"),
-      items: ["villain-auto", "villain-hold", "villain-flip", "villain-flip-speed", "villain-speed", "villain-dock"],
+      items: [
+        "villain-auto",
+        "villain-hold",
+        "villain-flip",
+        "villain-flip-speed",
+        "villain-speed",
+        "villain-dock",
+        "villain-peril",
+      ],
     },
     {
       id: "cards",

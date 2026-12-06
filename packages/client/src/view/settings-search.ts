@@ -111,6 +111,7 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   "villain-hold": ["pause", "wait", "encounter cards", "read"],
   "villain-flip": ["reveal", "encounter cards", "animation"],
   "villain-dock": ["villain turn", "panel", "window", "table"],
+  "villain-peril": ["peril", "hand", "hidden", "table talk", "other heroes"],
   "token-motion": ["first player", "animation"],
   "card-hover": ["mouse", "popover", "preview", "zoom"],
   "inspect-card": ["long press", "zoom", "preview", "portrait"],

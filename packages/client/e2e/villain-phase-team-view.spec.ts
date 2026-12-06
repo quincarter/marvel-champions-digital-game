@@ -151,6 +151,10 @@ test("under a real Peril decision the teammate's hand is face down and their pla
   test.skip(info.project.name === "phone", "a phone's villain phase picks seats on its peek banner (seat-peek.spec)");
   test.setTimeout(150_000);
   const errors = trackErrors(page);
+  // The single-player setting is off by default (one person plays every seat): this table turns it on.
+  await page.addInitScript(() =>
+    localStorage.setItem("mc-settings", JSON.stringify({ version: 1, perilHidesHands: true })),
+  );
   await installPageHelpers(page);
   // Brotherhood of Badoon, Groot and Rocket: round one's villain phase stops on Blind Side's Peril "Choose one".
   await page.goto("/?screen=board&fixture=peril");

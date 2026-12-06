@@ -11,7 +11,7 @@ import { SessionStore } from "./session-store.js";
  * Peril on the table, from a real game (#1237): Blind Side's "Choose one" is the revealing seat's alone, so while it is
  * open the other seat's hand is face down when viewed and its play area still shows (RRG v1.8 Peril p. 32, Table Talk
  * p. 42); a device that does not decide, the deciding seat itself and a replay keep every hand up; once the decision is
- * answered, hands show again.
+ * answered, hands show again. Only where the table hides hands under Peril (`Settings` / `LobbySettings.perilHidesHands`).
  */
 describe("the Peril dev game", () => {
   test("a real Peril decision hides only the other seat's hand, until it is answered", async () => {
@@ -23,7 +23,7 @@ describe("the Peril dev game", () => {
     expect(game.step.phase).toBe("villain");
     const decider = game.pendingChoice!.playerId;
     const teammate = game.players.find((player) => player.playerId !== decider)!.playerId as PlayerId;
-    const here = { privacyVisible: true, replay: false, decidesHere: () => true };
+    const here = { privacyVisible: true, replay: false, decidesHere: () => true, perilHides: true };
 
     const peril = shownHandVisibility(game, teammate, here);
     expect(peril).toBe("peril");
@@ -31,6 +31,8 @@ describe("the Peril dev game", () => {
     expect(shownHandVisibility(game, teammate, { ...here, decidesHere: () => false })).toBe(true);
     expect(shownHandVisibility(game, teammate, { ...here, replay: true })).toBe(true);
     expect(shownHandVisibility(game, teammate, { ...here, privacyVisible: false })).toBe(false);
+    // The setting off (a single-player default, or a host who switched it off): every hand shows under Peril too.
+    expect(shownHandVisibility(game, teammate, { ...here, perilHides: false })).toBe(true);
 
     const open = boardModel(game, teammate, gameDeps(), null, "played", null, true);
     const hidden = boardModel(game, teammate, gameDeps(), null, "played", null, peril);

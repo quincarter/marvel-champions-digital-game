@@ -140,10 +140,15 @@ export function shownHandVisibility(
     readonly privacyVisible: boolean;
     readonly replay: boolean;
     readonly decidesHere: (decider: PlayerId) => boolean;
+    /**
+     * Whether this table hides hands under Peril at all: `Settings.perilHidesHands` on this device (off by default, one
+     * person plays every seat), a room's `LobbySettings.perilHidesHands` (on by default, the host's to change).
+     */
+    readonly perilHides: boolean;
   },
 ): boolean | "peril" {
   if (!table.privacyVisible) return false;
-  return !table.replay && perilHidesHand(game, playerId, table.decidesHere) ? "peril" : true;
+  return table.perilHides && !table.replay && perilHidesHand(game, playerId, table.decidesHere) ? "peril" : true;
 }
 
 /** The button beside a choose-a-player row that peeks at that seat's side of the table. */

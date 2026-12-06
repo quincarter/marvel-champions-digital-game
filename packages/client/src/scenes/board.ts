@@ -62,7 +62,7 @@ import { seatContext } from "../view/seat-context.js";
 import { actingOf, inRoomGame, whoseTurnOf, type TurnLine } from "../view/whose-turn.js";
 import { promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "../view/room-prompts.js";
 import { heldElsewhere } from "../view/seat-gate.js";
-import { handVisibleTo } from "../view/hand-privacy.js";
+import { handVisibleTo, perilHidesHandsOf } from "../view/hand-privacy.js";
 import { markChatRead, resetChatRead, unreadChatCount } from "../view/room-chat-unread.js";
 import { TURN_ROW_HEIGHT, promptRowHeight, PROMPT_ROW_HEIGHT } from "../view/layout.js";
 import { justFlipped, podStripOf, podStripHeight, type PodStrip } from "../view/pod-strip.js";
@@ -1541,6 +1541,7 @@ export class BoardScene extends Phaser.Scene {
       privacyVisible: visible,
       replay: this.#replay !== null,
       decidesHere: (decider) => !heldElsewhere(this.#room, decider, seatGame),
+      perilHides: inRoomGame(this.#room) ? perilHidesHandsOf(this.#room) : appSession().settings.perilHidesHands,
     });
   }
 

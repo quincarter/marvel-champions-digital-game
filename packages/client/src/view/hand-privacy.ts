@@ -40,6 +40,10 @@ export function handVisibleTo(privacy: HandPrivacy, playerId: string): boolean {
 /** The lobby's "Host sees every hand" setting as the toggle shows it: off unless the host switched it on. */
 export const hostSeesHandsOf = (room: Pick<RoomState, "settings">): boolean => room.settings?.hostSeesHands === true;
 
+/** The lobby's "Peril hides other hands" setting as the toggle shows it: on unless the host switched it off (#1237). */
+export const perilHidesHandsOf = (room: Pick<RoomState, "settings">): boolean =>
+  room.settings?.perilHidesHands !== false;
+
 /** The lobby's "Everyone sees every hand" setting as the toggle shows it: off unless the host switched it on. */
 export const openHandsOf = (room: Pick<RoomState, "settings">): boolean => room.settings?.openHands === true;
 

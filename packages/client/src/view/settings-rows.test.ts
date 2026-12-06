@@ -95,6 +95,7 @@ const BASE: Settings = {
   flipEncounterSpeed: "normal",
   villainBeatSpeed: "normal",
   villainDockTable: true,
+  perilHidesHands: false,
   cardHoverScale: "2.5x",
   inspectCard: "large",
   longPressCard: "inspect",
@@ -168,6 +169,7 @@ describe("settingsRowInfoOf", () => {
       flipEncounterSpeed: "normal",
       villainBeatSpeed: "normal",
       villainDockTable: true,
+      perilHidesHands: true,
       cardHoverScale: "2.5x",
       inspectCard: "large",
       longPressCard: "peek",
@@ -481,6 +483,7 @@ describe("villain phase rows", () => {
     expect(nextSettingsAfterVillainRow(BASE, "villain-flip-speed", "off").flipEncounterSpeed).toBe("off");
     expect(nextSettingsAfterVillainRow(BASE, "villain-flip-speed", "fast")).toBe(BASE);
     expect(nextSettingsAfterVillainRow(BASE, "villain-dock").villainDockTable).toBe(false);
+    expect(nextSettingsAfterVillainRow(BASE, "villain-peril").perilHidesHands).toBe(true);
     expect(nextSettingsAfterVillainRow(BASE, "villain-auto", "on").villainAutoAdvance).toBe("on");
     expect(nextSettingsAfterVillainRow(BASE, "villain-speed", "slow").villainBeatSpeed).toBe("slow");
     expect(nextSettingsAfterVillainRow(BASE, "villain-speed", "on")).toBe(BASE);

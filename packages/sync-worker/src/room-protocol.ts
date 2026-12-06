@@ -421,6 +421,11 @@ export interface LobbySettings {
    */
   readonly openHands?: boolean;
   /**
+   * While a Peril decision is open, does the deciding device draw the other seats' hands face down when it views them
+   * (RRG Peril: no table talk; #1237)? Default true (absent reads as true). Only what is drawn.
+   */
+  readonly perilHidesHands?: boolean;
+  /**
    * Who paces the villain phase screen on a seated guest's device. `host` (default; absent reads as `host`): the guest's
    * screen follows the host's reveal (`villain-cursor`) and has no controls to move on by itself. `each`: every player
    * steps through at their own pace. Presentation only: the engine's villain phase has already resolved either way.
@@ -1433,6 +1438,7 @@ function isSettingsPatch(v: unknown): boolean {
   if (v.tieBreaks !== undefined && typeof v.tieBreaks !== "boolean") return false;
   if (v.hostSeesHands !== undefined && typeof v.hostSeesHands !== "boolean") return false;
   if (v.openHands !== undefined && typeof v.openHands !== "boolean") return false;
+  if (v.perilHidesHands !== undefined && typeof v.perilHidesHands !== "boolean") return false;
   if (v.villainPacing !== undefined && !VILLAIN_PACINGS.some((x) => x === v.villainPacing)) return false;
   if (v.askToSit !== undefined && typeof v.askToSit !== "boolean") return false;
   if (v.chat !== undefined && typeof v.chat !== "boolean") return false;
