@@ -82,10 +82,19 @@ async function readFiles(store: PackStorage, pack: InstalledPack): Promise<Reado
  * Resolves to the status of each pack. A newer call supersedes an older one still running: only the newest call's
  * result is applied.
  */
-export async function loadActivePacks(
+export function loadActivePacks(
   store: PackStorage,
   load: PackLoader = defaultLoader,
 ): Promise<readonly ActivePackStatus[]> {
+  const run = loadActivePacksNow(store, load);
+  newestLoad = run;
+  return run;
+}
+
+/** The newest load started, which is the one whose result is applied: a check that was overtaken waits on it. */
+let newestLoad: Promise<readonly ActivePackStatus[]> | null = null;
+
+async function loadActivePacksNow(store: PackStorage, load: PackLoader): Promise<readonly ActivePackStatus[]> {
   const mine = ++generation;
   let installed: InstalledPack[];
   try {
@@ -205,10 +214,25 @@ export async function loadActivePacks(
  * open leaves the base game as it was.
  */
 export async function refreshActivePacks(store?: PackStorage): Promise<readonly ActivePackStatus[]> {
+  return (await reloadActivePacks(store)) ?? statuses;
+}
+
+/**
+ * Like `refreshActivePacks`, but answers only statuses the game now runs with: null when the load failed, and a load a
+ * newer one overtook (its results were never applied) answers with that newer load's, so a caller checking an install
+ * can trust the answer.
+ */
+export async function reloadActivePacks(store?: PackStorage): Promise<readonly ActivePackStatus[] | null> {
   try {
-    if (store) return await loadActivePacks(store);
-    return await loadActivePacks(sharedPackStore());
+    let run = loadActivePacks(store ?? sharedPackStore());
+    for (;;) {
+      const result = await run;
+      if (result === statuses) return result;
+      // Overtaken: the newer load (started after this one, so it reads this install too) is the one that applies.
+      if (newestLoad === null || newestLoad === run) return null;
+      run = newestLoad;
+    }
   } catch {
-    return statuses;
+    return null;
   }
 }

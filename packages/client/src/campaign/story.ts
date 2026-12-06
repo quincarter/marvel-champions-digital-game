@@ -436,7 +436,20 @@ export interface SagaVolume {
   readonly boxCode: string;
   readonly name: string;
   /** Set for a pack campaign on the shelf's Custom campaigns section: its pack (the badge and the section name it). */
-  readonly custom?: { readonly packId: string; readonly packName: string };
+  readonly custom?: {
+    readonly packId: string;
+    readonly packName: string;
+    /**
+     * Set for a box set the player has only part of (`campaign/partial-box-volumes.ts`): how many of its packs are
+     * installed of how many. Such a volume cannot be played; its button opens the box's Mod Store page.
+     */
+    readonly partial?: {
+      readonly installed: number;
+      readonly total: number;
+      /** The box's store thumbnail (the catalog's), for the volume's cover; absent when the catalog has none. */
+      readonly cover?: string;
+    };
+  };
 }
 
 /**

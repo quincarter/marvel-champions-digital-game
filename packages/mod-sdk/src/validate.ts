@@ -796,6 +796,19 @@ function checkManifestFields(manifest: PackManifest, add: Add): void {
       add(at("requires.packs"), "must be a list of pack ids");
     else if (requires.packs.includes(manifest.id)) add(at("requires.packs"), "a pack cannot require itself");
   }
+  if (manifest.includes !== undefined) {
+    const packs = isObj(manifest.includes) ? manifest.includes.packs : undefined;
+    if (!Array.isArray(packs) || packs.length === 0 || packs.some((p) => typeof p !== "string" || !isPackId(p)))
+      add(at("includes.packs"), "must be a non-empty list of pack ids");
+    else if (packs.includes(manifest.id)) add(at("includes.packs"), "a pack cannot include itself");
+    else if (new Set(packs).size !== packs.length) add(at("includes.packs"), "lists a pack twice");
+    else if (
+      isObj(requires) &&
+      Array.isArray(requires.packs) &&
+      packs.some((p) => (requires.packs as unknown[]).includes(p))
+    )
+      add(at("includes.packs"), "lists a pack that requires.packs already names");
+  }
   const contents = manifest.contents;
   if (!isObj(contents) || typeof contents.cards !== "string") add(at("contents.cards"), "must name the cards file");
   if (!Array.isArray(manifest.files)) add(at("files"), "must be a list");

@@ -1323,6 +1323,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seat.msg.lost": "Este dispositivo ya no pudo seguir la partida.",
   "room.refusal.notSeated": "No tienes asiento en esta partida.",
   "hand.hidden": "Mano: {count} boca abajo",
+  "setup.mulliganNote":
+    "Renovar la mano: descarta las cartas que quieras y roba hasta completarla. Las descartadas se quedan en tu pila de descartes.",
   "hand.hiddenPeril": "Mano: {count} boca abajo · Peligro, sin hablar en la mesa",
   "room.handsSetting.title": "El anfitrión ve todas las manos",
   "room.handsSetting.detail":
@@ -3254,6 +3256,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saga.cta.reread": "Releer la partida",
   "saga.cta.startVolume": "Empezar el vol. {number} ▸",
   "saga.cta.startCampaign": "Empezar la campaña ▸",
+  "saga.lock.partialBox": "{installed} de {total} paquetes",
+  "saga.status.partialBox": "Incompleta",
+  "saga.right.partialBox": "{installed} de {total} paquetes",
+  "saga.sub.partialBox":
+    "Tienes parte de esta caja. Su campaña viene con la caja: instálala desde la Tienda de mods para traer los {missing} paquetes que faltan.",
+  "saga.cta.getBoxSet": "Conseguir la caja",
   "saga.cta.locked": "Bloqueada",
   "saga.cta.unlock": "Desbloquear · {points} pts",
   "saga.alt.dossier": "Expediente",

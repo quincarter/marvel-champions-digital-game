@@ -230,6 +230,9 @@ mc-pack import-marvelcdb <src> [--out <dir>] [--id <pack-id>] [--app <range>]
   engine error, an illegal driver command, no outcome inside `--max-commands` (default 4000: stuck), a prompt left
   open, or a log that does not replay to the same state. A pack with no deck, scenario or modular set plays a base
   precon with its cards in the pool, and says so.
+- **Box sets** (`pack.json` `includes.packs`): the packs the Mod Store installs with this one that it does not need in
+  order to load (a campaign box's heroes). `validate` checks it is a non-empty list of other pack ids, each once and none
+  that `requires.packs` already names; `build` copies it into the built `pack.json`. Nothing is loaded from it.
 - **Required packs** (issue #1222): `validate`, `build` and `test` load the packs `pack.json`'s `requires.packs` lists
   (`src/required-load.ts`). Each id is found among the `--with` packs (repeatable, matched by the id in their
   `pack.json`: a pack source folder, a built pack folder, a built `.zip`, or a `.tgz` of either folder, also with

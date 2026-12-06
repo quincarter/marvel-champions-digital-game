@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { PackCampaign } from "@mc/mod-sdk";
 import { resolveComicBeats, comicReaderViewOf } from "../view/comic-reader-model.js";
-import { packComicOf, storyOfPackCampaign } from "./pack-campaigns.js";
+import { packComicOf, scenarioOpenerOf, storyOfPackCampaign } from "./pack-campaigns.js";
 
 const NODES = ["one", "two", "three"];
 
@@ -20,7 +20,10 @@ const campaignWith = (story: unknown): PackCampaign =>
     definition: {
       campaignId: "demo-box",
       version: "1",
-      graph: { kind: "linear", nodes: NODES.map((id) => ({ id, label: id })) },
+      graph: {
+        kind: "linear",
+        nodes: NODES.map((id) => ({ id, label: id, scenario: { kind: "fixed", scenarioId: `scen-${id}` } })),
+      },
     },
     ...(story === undefined ? {} : { story }),
   }) as unknown as PackCampaign;
@@ -87,5 +90,19 @@ describe("a pack campaign's story comic", () => {
         expect("aftermathBeats" in issue).toBe(false);
       }
     }
+  });
+});
+
+describe("a pack scenario played one-off (#1276)", () => {
+  const campaign = campaignWith({ blurb: "x", comic: [{ at: { before: 2 }, pages: [page("art/p1.webp")] }] });
+
+  it("opens on the issue that plays it, when that issue has pages before it", () => {
+    expect(scenarioOpenerOf([campaign], "scen-two")).toEqual({ campaignId: "demo-box", nodeId: "two" });
+  });
+
+  it("has no opener for a scenario whose issue shows no pages first, or that no campaign plays", () => {
+    expect(scenarioOpenerOf([campaign], "scen-one")).toBeUndefined();
+    expect(scenarioOpenerOf([campaign], "rhino")).toBeUndefined();
+    expect(scenarioOpenerOf([campaignWith(undefined)], "scen-two")).toBeUndefined();
   });
 });

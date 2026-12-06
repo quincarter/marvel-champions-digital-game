@@ -27,6 +27,7 @@ import {
 import { MOD_NOTICE_BUTTONS, MOD_NOTICE_LINES, modNoticeControlLabelOf, modStoreBetaCaption } from "./mod-notice.js";
 import type { UpdateAllBar } from "./mod-store-update-all.js";
 import type { PackThumb, PackTileModel } from "../components/mod-store/mc-pack-tile/mc-pack-tile.types.js";
+import type { PackFeatureModel } from "../components/mod-store/mc-pack-feature/mc-pack-feature.types.js";
 import type { ModNoticeLineModel } from "../components/mod-store/mc-mod-notice/mc-mod-notice.types.js";
 import type {
   BrowseModel,
@@ -59,6 +60,31 @@ export function tileModelOf(tile: ModStoreTile, failed: boolean, thumb: PackThum
     solid: chip.solid,
     letter: tile.name.charAt(0).toUpperCase(),
     thumb,
+  };
+}
+
+/** The tabs a box set is featured on: the store's front (All) and the one campaigns live in (Scenarios). */
+const FEATURE_TABS: ReadonlySet<ModStoreTab> = new Set(["all", "scenarios"]);
+
+/**
+ * The box set featured above a tab's grid: the first one the tab lists, while nothing narrows the list. Null on the
+ * other tabs, under a search, tag or creator, or with no box set in the store.
+ */
+export function featuredTileOf(
+  tab: ModStoreTab,
+  tiles: readonly ModStoreTile[],
+  filter: ModStoreFilter,
+): ModStoreTile | null {
+  if (!FEATURE_TABS.has(tab) || isFiltering(filter)) return null;
+  return tiles.find((tile) => tile.boxSet) ?? null;
+}
+
+export function featureModelOf(tile: ModStoreTile, failed: boolean, thumb: PackThumb): PackFeatureModel {
+  const count = tile.boxContents ?? 1;
+  return {
+    ...tileModelOf(tile, failed, thumb),
+    eyebrow: "Featured box set",
+    contents: tile.installed ? `${count} packs in the set` : `${count} packs in one install`,
   };
 }
 
@@ -153,6 +179,11 @@ export function browseModelOf(input: BrowseInput): BrowseModel {
   const finders = !phone || open ? findersOf(tabTiles, filter) : null;
   const tiles = filterTiles(tabTiles, filter);
   if (tiles.length === 0) return { ...message(t("modStore.noMatch")), finders };
+  // The controller keeps only failures that still apply (an update still to land, or a box set still short of part of its
+  // set after its own update landed), so a listed id is marked whatever the tile's state.
+  const failed = (tile: ModStoreTile) => input.failedIds.has(tile.id);
+  // The featured box set leads the grid as its banner, and is not listed again among the tiles.
+  const featured = featuredTileOf(tab, tiles, filter);
   return {
     ...base,
     finders,
@@ -160,9 +191,10 @@ export function browseModelOf(input: BrowseInput): BrowseModel {
       kind: "grid",
       listId: `grid:${tab}`,
       scrollFrom: input.scrollFrom,
-      tiles: tiles.map((tile) =>
-        tileModelOf(tile, tile.state === "update" && input.failedIds.has(tile.id), input.thumbOf(tile)),
-      ),
+      featured: featured ? featureModelOf(featured, failed(featured), input.thumbOf(featured)) : null,
+      tiles: tiles
+        .filter((tile) => tile !== featured)
+        .map((tile) => tileModelOf(tile, failed(tile), input.thumbOf(tile))),
     },
   };
 }

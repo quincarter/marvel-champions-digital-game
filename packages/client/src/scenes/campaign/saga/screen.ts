@@ -6,7 +6,9 @@
  * All data (status, unlock, pips, roster names) comes from `view/campaign-saga-model.ts` and its words from
  * `view/campaign-saga-copy.ts`; nothing here computes legality or unlock itself.
  */
-import { customSagaVolumes } from "../../../campaign/pack-campaigns.js";
+import { CUSTOM_VOLUME_BASE, customSagaVolumes } from "../../../campaign/pack-campaigns.js";
+import { partialBoxVolumes } from "../../../campaign/partial-box-volumes.js";
+import { cachedCatalog } from "../../../packs/catalog.js";
 import { SAGA_EVENT, type SagaEvent } from "../../../components/saga/saga.types.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import { gatePanels } from "../../../dom/busy-gate.js";
@@ -74,8 +76,16 @@ export function startSagaScreen(
   const fetchRows = async (): Promise<readonly SagaVolumeRow[]> => {
     const [summaries] = await Promise.all([campaignService().storage.list(), refreshUnlocks().catch(() => false)]);
     const unlocked = unlocks();
+    const packs = loadedPacks();
+    const custom = customSagaVolumes(packs, summaries);
+    // Box sets the player has only part of, from the saved catalog: shown after the playable ones.
+    const partial = partialBoxVolumes(
+      cachedCatalog(),
+      new Set(packs.map((pack) => pack.id)),
+      CUSTOM_VOLUME_BASE + custom.length,
+    ).map((volume) => ({ volume }));
     return campaignSagaRows(summaries, {
-      customVolumes: customSagaVolumes(loadedPacks(), summaries),
+      customVolumes: [...custom, ...partial],
       identityNameOf,
       waveLockOf: (campaignId) => unlocked.campaignLock(campaignId),
       openedByHandOf: (campaignId) => unlocked.campaignManual(campaignId),

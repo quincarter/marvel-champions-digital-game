@@ -74,6 +74,19 @@ describe("buildPack", () => {
     expect(validatePack(built)).toEqual([]);
   });
 
+  it("carries includes into the built manifest, a malformed one too, so validation sees it", async () => {
+    const source = await loadPackSource(TINY_PACK_DIR);
+    const good = assemblePack({ ...source, author: { ...source.author, includes: { packs: ["other-pack"] } } });
+    expect(good.manifest.includes).toEqual({ packs: ["other-pack"] });
+    expect(validatePack(good)).toEqual([]);
+    for (const bad of [null, false]) {
+      const author = { ...source.author, includes: bad } as unknown as typeof source.author;
+      const built = assemblePack({ ...source, author });
+      expect(built.manifest).toHaveProperty("includes", bad);
+      expect(validatePack(built).map((one) => one.message)).toContain("must be a non-empty list of pack ids");
+    }
+  });
+
   it("refuses a pack that fails validation", async () => {
     await expect(buildPack(TINY_PACK_DIR, tmp(), { supportedFeatures: [] })).rejects.toBeInstanceOf(PackBuildError);
   });

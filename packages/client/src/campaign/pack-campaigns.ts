@@ -186,6 +186,38 @@ export function packComicOf(campaign: PackCampaign): PackComic | undefined {
 }
 
 /**
+ * The issue of a loaded pack campaign that plays `scenarioId` and opens on comic pages (`story.comic`'s `before`
+ * group), or undefined. A one-off game of that scenario reads those pages first, as a base scenario reads its intro
+ * (`scenario-intros.ts`), so a scenario played alone still opens on the campaign's comic (#1276). The first campaign
+ * that names it wins.
+ */
+export function packScenarioOpenerIn(
+  packs: readonly PackRuntime[],
+  scenarioId: string,
+): { readonly campaignId: string; readonly nodeId: string } | undefined {
+  return scenarioOpenerOf(
+    packCampaignEntries(packs).map((entry) => entry.campaign),
+    scenarioId,
+  );
+}
+
+/** `packScenarioOpenerIn` over the campaigns themselves. */
+export function scenarioOpenerOf(
+  campaigns: readonly PackCampaign[],
+  scenarioId: string,
+): { readonly campaignId: string; readonly nodeId: string } | undefined {
+  for (const campaign of campaigns) {
+    const comic = packComicOf(campaign);
+    if (!comic) continue;
+    for (const node of campaign.definition.graph.nodes) {
+      const plays = node.scenario?.kind === "fixed" && (node.scenario.scenarioId as string) === scenarioId;
+      if (plays && comic.before.has(node.id as string)) return { campaignId: campaign.id, nodeId: node.id as string };
+    }
+  }
+  return undefined;
+}
+
+/**
  * The client's `CampaignStory` from a pack's story fields. Every field a screen needs and the pack left out gets the
  * client's plain wording, so a pack with no story at all still reads; the pack's own story is words plus, when it
  * lists `comic` pages, those pages (`packComicOf`); never a `comicFor` or `handledWords`.
