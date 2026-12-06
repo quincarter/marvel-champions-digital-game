@@ -1,9 +1,9 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXIT_OK, EXIT_PACK_PROBLEM, EXIT_USAGE, runCli } from "./cli.js";
-import { TINY_PACK_DIR } from "./fixtures/load.js";
+import { TINY_PACK_DIR, fakeWebp } from "./fixtures/load.js";
 
 const SAMPLE_DIR = fileURLToPath(new URL("../../../content-packs/sample-hero", import.meta.url));
 const MARVELCDB_DIR = fileURLToPath(new URL("./fixtures/marvelcdb-pack", import.meta.url));
@@ -100,6 +100,30 @@ describe("mc-pack", () => {
     };
     writeFileSync(manifestPath, JSON.stringify({ ...manifest, permission: granted }));
     expect((await cli("validate", dir, "--publish", "--skip-typecheck")).code).toBe(EXIT_OK);
+  });
+
+  it("validate reports a scheme picture stored on its side (#1278)", async () => {
+    const dir = tinyPack();
+    const manifestPath = join(dir, "pack.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    mkdirSync(join(dir, "alt-art", "en"), { recursive: true });
+    const withAltArt = (width: number, height: number): void => {
+      writeFileSync(join(dir, "alt-art", "en", "01097a.webp"), fakeWebp(width, height));
+      writeFileSync(
+        manifestPath,
+        JSON.stringify({
+          ...manifest,
+          languages: { base: "en", available: ["en"] },
+          altArt: { en: { "01097a": "alt-art/en/01097a.webp" } },
+        }),
+      );
+    };
+    withAltArt(644, 900);
+    const sideways = await cli("validate", dir, "--skip-typecheck");
+    expect(sideways.code).toBe(EXIT_PACK_PROBLEM);
+    expect(sideways.err).toMatch(/cards\/01097a: picture "alt-art\/en\/01097a.webp" is 644x900: a scheme/);
+    withAltArt(900, 644);
+    expect((await cli("validate", dir, "--skip-typecheck")).code).toBe(EXIT_OK);
   });
 
   it("reports an abilities module that throws as a pack problem", async () => {
