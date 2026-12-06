@@ -21,6 +21,7 @@ import { SMOKE_BASE_DECK, SMOKE_SCENARIOS, smokeTestPack, type SmokeGame } from 
 import { typecheckPack } from "./typecheck.js";
 import {
   publishIssues,
+  schemePictureIssues,
   readPackInput,
   splitIssues,
   validatePack,
@@ -226,6 +227,7 @@ async function validateCommand(parsed: Parsed, io: CliIo): Promise<number> {
   const issues = [
     ...typeIssues,
     ...validatePack(pack, required.options),
+    ...schemePictureIssues(pack, required.options),
     ...requiredPackConflicts(pack, required.resolved.all),
     ...(publish && !draft ? publishIssues(pack.manifest) : []),
   ];

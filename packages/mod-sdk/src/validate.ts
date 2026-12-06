@@ -1012,6 +1012,74 @@ function checkStagePictures(input: PackInput, cards: readonly Obj[], add: Add): 
   }
 }
 
+/** The card types printed sideways: a scheme's picture is wider than it is tall. */
+const LANDSCAPE_CARD_TYPES: ReadonlySet<string> = new Set(["main_scheme", "side_scheme", "player_side_scheme"]);
+
+/**
+ * A scheme's pictures (its own, every stage and side of a main scheme, and its alternate art) are landscape. The game
+ * draws a card in its picture's own shape, so a scan stored on its side shows the scheme as a portrait card with its
+ * text running down the page (issue #1278: four packs shipped English scheme scans at 644x900). A file that is not a
+ * WebP is left to the other checks. Alternate art may picture a base-game scheme (every printed picture code, each
+ * stage and side included) or a required pack's scheme, so those are checked too.
+ *
+ * An authoring check, run by `mc-pack validate` (and so by the registry's publish gate), never by `validatePack`: the
+ * game loads installed packs through `validatePack` and drops a pack with any issue, and a sideways picture is a
+ * picture to fix, not a reason for an installed pack (and the packs that require it) to stop loading.
+ */
+export function schemePictureIssues(input: PackInput, options: ValidateOptions = {}): PackIssue[] {
+  const issues: PackIssue[] = [];
+  const add: Add = (path, message) => void issues.push({ path, message });
+  try {
+    checkSchemePictureShapes(input, options, add);
+  } catch (error) {
+    add("pack", `could not check its scheme pictures: ${errorText(error)}`);
+  }
+  return issues;
+}
+
+function checkSchemePictureShapes(input: PackInput, options: ValidateOptions, add: Add): void {
+  if (!isObj(input) || !isObj(input.manifest) || !(input.files instanceof Map)) return;
+  const cards: readonly Obj[] = Array.isArray(input.cards) ? (input.cards as readonly unknown[]).filter(isObj) : [];
+  const officialPictures = officialCardsByPictureCode(options.baseCards ?? PLAYABLE_CARDS);
+  const requiredCards = options.requiredPackContent?.cards ?? [];
+  const schemeOf = new Map<string, string>();
+  for (const card of [...(requiredCards as readonly unknown[] as readonly Obj[]), ...cards]) {
+    if (!isObj(card) || typeof card.type !== "string" || !LANDSCAPE_CARD_TYPES.has(card.type)) continue;
+    const id = String(card.id);
+    schemeOf.set(id, id);
+    for (const code of packStagedPictureCodes(card as unknown as { id: string; type: string })) schemeOf.set(code, id);
+  }
+  const schemeFor = (code: string): string | undefined => {
+    const own = schemeOf.get(code);
+    if (own) return own;
+    const official = officialPictures.get(code);
+    return official && LANDSCAPE_CARD_TYPES.has(official.type) ? (official.id as string) : undefined;
+  };
+  const pictures: { readonly path: string; readonly code: string }[] = [];
+  if (Array.isArray(input.manifest.files))
+    for (const f of input.manifest.files as unknown[]) {
+      const path = isObj(f) && typeof f.path === "string" ? f.path : undefined;
+      const picture = path ? parsePackCardImagePath(path) : undefined;
+      if (path && picture) pictures.push({ path, code: picture.code });
+    }
+  const altArt: unknown = input.manifest.altArt;
+  if (isObj(altArt))
+    for (const byCode of Object.values(altArt)) {
+      if (!isObj(byCode)) continue;
+      for (const [code, path] of Object.entries(byCode)) if (typeof path === "string") pictures.push({ path, code });
+    }
+  for (const { path, code } of pictures) {
+    const id = schemeFor(code);
+    const bytes = id ? input.files.get(path) : undefined;
+    const size = bytes instanceof Uint8Array ? webpSize(bytes) : undefined;
+    if (!id || !size || size.width > size.height) continue;
+    add(
+      `cards/${id}`,
+      `picture "${path}" is ${size.width}x${size.height}: a scheme is a landscape card, so its picture must be wider than it is tall (is it on its side?)`,
+    );
+  }
+}
+
 /** The narrowest and widest a cover may be, as width over height: portrait box art (600x984 is 0.61, a card 0.71). */
 const COVER_ASPECT = { min: 0.5, max: 0.8 } as const;
 /** The smallest and largest a cover may be on its long side, in pixels. */
