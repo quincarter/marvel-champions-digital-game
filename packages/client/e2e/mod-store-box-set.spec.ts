@@ -32,7 +32,8 @@ const has = (page: Page, text: string, scene = "ModStore"): Promise<boolean> => 
 test("a box set installs the packs it includes with one press, and its campaign joins The Saga", async ({
   page,
   baseURL,
-}) => {
+}, info) => {
+  test.skip(info.project.name !== "desktop", "the phone run is the swipe test's alone");
   test.setTimeout(300_000);
   const errors = trackPageErrors(page);
   const box = boxCopy();
@@ -106,7 +107,8 @@ test("a box set installs the packs it includes with one press, and its campaign 
 test("a box set the player has only part of shows on The Saga as incomplete, and its button opens the box", async ({
   page,
   baseURL,
-}) => {
+}, info) => {
+  test.skip(info.project.name !== "desktop", "the phone run is the swipe test's alone");
   test.setTimeout(300_000);
   const errors = trackPageErrors(page);
   const box = boxCopy();
