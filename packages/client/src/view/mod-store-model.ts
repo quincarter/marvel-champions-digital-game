@@ -16,7 +16,7 @@ import type { ExtrasGrid } from "./extras-model.js";
 import { ruleFaceOf } from "./pack-gallery-model.js";
 import { creatorsIn, foldText } from "./mod-store-browse.js";
 import { t, type MessageKey } from "../i18n/translate.js";
-import { extraCountOf, installPlanOf, isBoxSet } from "./mod-store-box-set.js";
+import { extraCountOf, includedPacksOf, installPlanOf, isBoxSet, requiredPacksOf } from "./mod-store-box-set.js";
 import type { CardLanguage } from "../art/card-language.js";
 
 export type ModStoreTab = "all" | "heroes" | "scenarios" | "extras" | "installed" | "credits";
@@ -125,6 +125,8 @@ export interface ModStoreTile {
   readonly boxSet?: boolean;
   /** How many other packs an install of this one brings along (missing needed and included packs). */
   readonly extraInstalls?: number;
+  /** For a box set: how many packs it is in all (itself, what it needs and what it includes). */
+  readonly boxContents?: number;
 }
 
 /** The people a `creator` line and an `authors` list name, once each ignoring case and accents. */
@@ -266,7 +268,13 @@ export function tilesOf(index: PackIndex | null, context: ModStoreContext, tab: 
     const boxSet = isBoxSet(entry);
     tiles.push({
       ...tile,
-      ...(boxSet ? { boxSet, kindLabel: "Box set" } : {}),
+      ...(boxSet
+        ? {
+            boxSet,
+            kindLabel: "Box set",
+            boxContents: 1 + requiredPacksOf(entry).length + includedPacksOf(entry).length,
+          }
+        : {}),
       ...(extraInstalls > 0 ? { extraInstalls } : {}),
     });
   }
@@ -319,6 +327,11 @@ export function actionsOf({ tile, busy, confirmingRemove }: PackActionInput): re
     actions.push({ id: "install", label, kind: "primary", enabled: !busy });
   } else if (tile.state === "update") {
     actions.push({ id: "update", label: `Update to ${tile.version} (${tile.size})`, kind: "primary", enabled: !busy });
+  } else if (tile.state === "installed" && (tile.extraInstalls ?? 0) > 0) {
+    // Installed, but packs it needs or includes are not (a download that failed, or a pack listed since): fetch them.
+    const extra = tile.extraInstalls!;
+    const label = `Install ${extra === 1 ? "the missing pack" : `the ${extra} missing packs`}`;
+    actions.push({ id: "install", label, kind: "primary", enabled: !busy });
   } else if (tile.state === "needs-app-update" && !tile.installed) {
     actions.push({
       id: "install",

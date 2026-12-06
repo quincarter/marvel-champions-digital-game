@@ -251,3 +251,36 @@ describe("modStoreFocusOrder", () => {
     expect(modStoreFocusOrder([...keys, "report", "close"], "notice")).toEqual(["close", "report"]);
   });
 });
+
+describe("browseModelOf: the featured box set", () => {
+  const box = tile("ff-box", { boxSet: true, kindLabel: "Box set", kind: "campaign", boxContents: 9 });
+  const grid = (over: Partial<BrowseInput>) => {
+    const body = browseModelOf(input(over)).body;
+    if (body.kind !== "grid") throw new Error("not a grid");
+    return body;
+  };
+
+  it("leads All and Scenarios with the first box set as a banner, not listed again among the tiles", () => {
+    for (const tab of ["all", "scenarios"] as const) {
+      const body = grid({ tab, tabTiles: [tile("a"), box, tile("b")] });
+      expect(body.featured).toMatchObject({
+        id: "ff-box",
+        eyebrow: "Featured box set",
+        contents: "9 packs in one install",
+        badge: "+ Install",
+      });
+      expect(body.tiles.map((one) => one.id)).toEqual(["a", "b"]);
+    }
+  });
+
+  it("counts the set once it is installed", () => {
+    const installed = { ...box, installed: true, state: "installed" as const, stateLabel: "Installed" };
+    expect(grid({ tabTiles: [installed] }).featured?.contents).toBe("9 packs in the set");
+  });
+
+  it("features nothing on other tabs, under a filter, or without a box set", () => {
+    expect(grid({ tab: "installed", tabTiles: [box, tile("a")] }).featured).toBeNull();
+    expect(grid({ tabTiles: [box], filter: { ...EMPTY_FILTER, text: "ff" } }).featured).toBeNull();
+    expect(grid({ tabTiles: [tile("a")] }).featured).toBeNull();
+  });
+});

@@ -105,6 +105,7 @@ export class McModStorePage extends ModStoreElement {
           ? html`<mc-pack-grid
               .size=${this.size}
               .tiles=${body.tiles}
+              .featured=${body.featured ?? null}
               .listId=${body.listId}
               .scrollFrom=${body.scrollFrom}
               .scrollMemory=${this.scrollMemory}

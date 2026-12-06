@@ -51,6 +51,19 @@ test("a box set installs the packs it includes with one press, and its campaign 
     await quietGuide(page);
     await page.addInitScript(() => localStorage.setItem("mc-mod-notice-seen", "1"));
 
+    // The store's front features the box set as a banner over the grid; a press opens its page.
+    await page.goto("/?unlock=all&screen=mod-store");
+    await waitForScene(page, "ModStore");
+    await settle(page);
+    const banner = page.locator("mc-pack-feature");
+    await expect(banner).toBeVisible({ timeout: 30_000 });
+    await expect(banner).toContainText(/featured box set/i);
+    await expect(banner).toContainText(staged.packName["sample-scenario"]!);
+    await expect(banner).toContainText(/2 packs in one install/i);
+    await banner.click();
+    await waitFor(async () => ((await has(page, "INSTALL BOX SET (2 PACKS)")) ? true : null), "the box set's page");
+    await page.keyboard.press("Escape");
+
     await page.goto("/?unlock=all&screen=mod-store&pack=sample-scenario");
     await waitForScene(page, "ModStore");
     await settle(page);
