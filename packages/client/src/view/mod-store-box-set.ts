@@ -27,6 +27,11 @@ export interface InstallPlanItem {
    * one of them failed.
    */
   readonly needs: readonly string[];
+  /**
+   * For a pack only nested box sets bring: each way it is brought, as the planned boxes along it (nearest first). It is
+   * not installed when every way has a box that failed. Absent when the pressed pack brings it unconditionally.
+   */
+  readonly carriers?: readonly (readonly string[])[];
 }
 
 export interface InstallPlan {
@@ -187,15 +192,19 @@ export function installPlanOf(
   // Each included pack, and the packs an included box set includes in turn (once each, so a loop of boxes ends).
   const queue = [...includedPacksOf(root)];
   const queued = new Set<string>([rootId, ...queue]);
-  // Which nested box brought a pack, so a pack waits on every box above it: a nested box that fails to install takes
-  // what it would have brought with it, as a nested box that cannot be planned does.
-  const parentOf = new Map<string, string>();
-  const carriersOf = (id: string): string[] => {
-    const chain: string[] = [];
-    for (let at = parentOf.get(id); at !== undefined && !chain.includes(at); at = parentOf.get(at)) chain.push(at);
-    return chain;
+  // Which nested boxes brought a pack, so a pack waits on the boxes above it: a nested box that fails to install takes
+  // what only it would have brought, as a nested box that cannot be planned does. A pack two boxes bring is skipped
+  // only when both failed.
+  const parentsOf = new Map<string, Set<string>>();
+  const pathsOf = (id: string, seen: ReadonlySet<string> = new Set()): string[][] => {
+    const parents = [...(parentsOf.get(id) ?? [])].filter((one) => !seen.has(one));
+    if (parents.length === 0) return [[]];
+    const next = new Set([...seen, id]);
+    return parents.flatMap((parent) => pathsOf(parent, next).map((path) => [parent, ...path]));
   };
-  const carriedBy = new Map<string, readonly string[]>();
+  /** The included pack (or nested box) whose branch planned each pack, every one of them. */
+  const branchesOf = new Map<string, Set<string>>();
+  const required = new Set(own.order);
   for (let include = queue.shift(); include !== undefined; include = queue.shift()) {
     // A nested box kept as installed is expanded from its installed copy's contents (its version may not be the
     // catalog's latest); one being fetched, from the catalog version's.
@@ -215,17 +224,17 @@ export function installPlanOf(
       }
       join(branch.reached, "included");
       for (const id of branch.order) {
+        if (!required.has(id)) branchesOf.set(id, (branchesOf.get(id) ?? new Set()).add(include));
         if (planned.has(id)) continue;
         planned.add(id);
         items.push(itemOf(id, "included"));
-        carriedBy.set(id, carriersOf(include));
       }
     }
     for (const more of nestedIncludes) {
+      if (more !== rootId) parentsOf.set(more, (parentsOf.get(more) ?? new Set()).add(include));
       if (!queued.has(more)) {
         queued.add(more);
         queue.push(more);
-        parentOf.set(more, include);
       }
     }
   }
@@ -233,10 +242,15 @@ export function installPlanOf(
   // A pack waits on every planned pack under it, also through an installed pack in between (A needs installed B, which
   // needs C being fetched: C failing stops A).
   const fetched = new Set(items.map((item) => item.id));
-  const linked = items.map((item) => ({
-    ...item,
-    needs: [...new Set([...closureOf(item.id), ...(carriedBy.get(item.id) ?? [])])].filter((id) => fetched.has(id)),
-  }));
+  const linked = items.map((item): InstallPlanItem => {
+    const needs = [...closureOf(item.id)].filter((id) => fetched.has(id));
+    const paths = [...(branchesOf.get(item.id) ?? [])]
+      .flatMap((branch) => pathsOf(branch))
+      .map((path) => path.filter((id) => fetched.has(id)));
+    // A way with no box still to install brings it whatever else fails.
+    const carried = paths.length > 0 && paths.every((path) => path.length > 0);
+    return { ...item, needs, ...(carried ? { carriers: paths } : {}) };
+  });
   // The pressed pack last, as it installs.
   const ordered = [...members.values()].filter((one) => one.id !== rootId);
   return { items: linked, unavailable, members: [...ordered, { id: rootId, name: root.name, role: "self" }] };

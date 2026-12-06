@@ -445,8 +445,14 @@ export class ModStoreController {
     for (const [at, item] of items.entries()) {
       const step = items.length > 1 ? { name: item.name, at: at + 1, of: items.length } : undefined;
       const missing = item.needs.find((id) => failedIds.has(id));
+      // A pack only nested boxes bring is skipped when every box that brings it failed.
+      const lostWith = item.carriers?.every((path) => path.some((id) => failedIds.has(id)))
+        ? item.carriers[0]?.find((id) => failedIds.has(id))
+        : undefined;
       let why: string | null = null;
-      if (missing === undefined) {
+      if (lostWith !== undefined) {
+        why = `came with ${plan.items.find((one) => one.id === lostWith)?.name ?? lostWith}`;
+      } else if (missing === undefined) {
         const ok = await this.#installTile(item, rootId, step, item);
         if (ok) {
           installedNames.push(item.name);
