@@ -217,7 +217,8 @@ export function installPlanOf(
       : catalogEntry
         ? includedPacksOf(catalogEntry)
         : [];
-    if (!planned.has(include)) {
+    // Resolved even when another branch already planned it, so every box that brings it is recorded as a way it comes.
+    {
       const branch = resolve(include);
       if (branch.problems.length > 0) {
         // The branch is skipped, and with it what a nested box would have brought.

@@ -182,6 +182,25 @@ describe("ModStoreController: box set installs", () => {
     expect(mocks.order).toContain("hero");
   });
 
+  it("installs a pack a sibling box includes when the box that first planned it as a prerequisite fails", async () => {
+    const ctl = new ModStoreController();
+    ctl.index = {
+      schema: 2,
+      generated: "now",
+      packs: [
+        entry("root", [], ["x", "y"]),
+        entry("x", [], ["a"]),
+        entry("y", [], ["b"]),
+        entry("a", ["b"]),
+        entry("b"),
+      ],
+    };
+    mocks.fail.add("x");
+    await press(ctl, "root");
+    expect(mocks.order).toContain("b");
+    expect(mocks.order).not.toContain("a");
+  });
+
   it("installs a pack two nested boxes bring when only one of them fails", async () => {
     const ctl = new ModStoreController();
     ctl.index = {
