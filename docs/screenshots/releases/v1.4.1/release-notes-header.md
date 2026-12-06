@@ -12,4 +12,4 @@ v1.4.0 built the lab. v1.4.1 opens the last door: a quick mod SDK patch for two 
 
 ![Thank you to @bluefireF5ran and the batch 3 designers](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f2ae3d528530e3cfe2993c23cd56d3473ec762e0/docs/screenshots/releases/v1.4.1/v1-4-1-release-03-thank-you.jpg)
 
-![Code shipped since v1.4.0: 3 pull requests, 37 files, 1,378 lines added and 98 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f2ae3d528530e3cfe2993c23cd56d3473ec762e0/docs/screenshots/releases/v1.4.1/v1-4-1-release-04-code-shipped.jpg)
+![Code shipped since v1.4.0: 4 pull requests, 37 files, 1,374 lines added and 98 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f2ae3d528530e3cfe2993c23cd56d3473ec762e0/docs/screenshots/releases/v1.4.1/v1-4-1-release-04-code-shipped.jpg)
