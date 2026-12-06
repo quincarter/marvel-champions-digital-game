@@ -61,6 +61,11 @@ export type PreThenFailure =
    * logged as `attackTargetSkipped` (RRG 1.8 "Guard", p. 21). `instanceId`: the first enemy it named.
    */
   | "attackNotMade"
+  /**
+   * An "(attack)" ability's attack was not made against an enemy an instruction named: an additional cost to attack it
+   * was left unpaid (`attack-cost.ts`, #1235). `instanceId`: that enemy.
+   */
+  | "attackCostNotPaid"
   | "activationDidNotHappen"
   /** A swap that could not be completed (`swapRefused`, docs/phase7-wave6.md §3.47). */
   | "swapNotCompleted"
@@ -2434,6 +2439,11 @@ export type GameEvent =
       readonly playerId: PlayerId;
       readonly instanceId: InstanceId;
       readonly stopped: "basicAttack" | "basicThwart" | "changeForm" | "attack";
+      /**
+       * With `stopped: "attack"`: the enemy an "(attack)" ability's instruction named that the attack is not made
+       * against (its additional cost to attack it was left unpaid); the rest of the attack goes on (#1235).
+       */
+      readonly targetInstanceId?: InstanceId;
     }
   | { readonly type: "lastingEffectAdded"; readonly effect: LastingEffect }
   /**

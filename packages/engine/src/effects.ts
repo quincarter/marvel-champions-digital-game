@@ -144,6 +144,9 @@ export function setForm(
   heroFormIndex = 0,
 ): TriggerEvent | null {
   const player = mustPlayer(ctx.state, playerId);
+  // An eliminated player's identity turns no more: a change held back behind its cost (a form-change cost's damage
+  // that defeated the identity, #1235) is not made, and nothing announces it (RRG 1.8 "Player Elimination", p. 34).
+  if (player.eliminated) return null;
   const nextIndex = to === "hero" ? heroFormIndex : null;
   const fromIndex = player.identity.heroFormIndex;
   if (player.identity.form === to && fromIndex === nextIndex) return null;

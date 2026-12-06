@@ -213,6 +213,11 @@ describe("hero pack and box hero events (docs/phase7-wave10-hero-packs.md, -box-
     expect(stoppedBy("attack")).toBe(
       `${named(a)}'s cost was not paid in full, so the attack is not made. What was paid stays paid.`,
     );
+    const onOne = { type: "unpaidCostStopped", playerId: me, instanceId: a, stopped: "attack", targetInstanceId: b };
+    expect(text(onOne as GameEvent)).toBe(
+      `${named(a)}'s cost to attack ${named(b)} was not paid in full, so that enemy is not attacked. What was paid ` +
+        `stays paid.`,
+    );
   });
 
   test("a card refused by a tuck limit", () => {

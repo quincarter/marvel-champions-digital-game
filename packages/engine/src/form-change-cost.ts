@@ -120,13 +120,16 @@ export function payFormChangeCosts(
 
 /**
  * Whether paying these costs leaves a step that can still go unpaid as it resolves: a status card given, whose "would
- * be given" window an interrupt can replace it in (#1235). The change then waits behind a frame that step marks
- * unpaid (`settleFormChangeCosts`' `holdingFrameId`).
+ * be given" window an interrupt can replace it in, or damage taken, which one can prevent (#1235). The change then
+ * waits behind a frame that step marks unpaid (`settleFormChangeCosts`' `holdingFrameId`).
  */
 export const formChangeCostsHold = (plan: FormChangeCostPlan): boolean =>
   plan.costs.some(({ cost }, index) => {
     const planned = plan.plans[index]?.cost ?? cost;
-    return planned.giveStatus !== undefined || planned.giveStatuses !== undefined;
+    // Damage taken as the cost, which an interrupt can prevent: not all of it taken, the cost is not paid (RRG 1.8
+    // "Cost", p. 14, "If any of the damage is prevented, then the cost has not been paid").
+    const damage = planned.damageSelf !== undefined || (planned.indirectDamage ?? 0) > 0;
+    return planned.giveStatus !== undefined || planned.giveStatuses !== undefined || damage;
   });
 
 /**

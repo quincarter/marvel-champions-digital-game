@@ -38,11 +38,16 @@ describe("a status card given as a cost (#1235)", () => {
     }
   });
 
-  it("is allowed in a form-change cost and a basic power's additional cost: unpaid, the change or power is not made", async () => {
+  it("is allowed in a form-change cost, an additional attack cost and a basic power's additional cost", async () => {
+    // Unpaid, the change, the attack on that enemy or the power is not made.
     for (const cost of [give, giveMany]) {
       const shapes: Record<string, unknown> = {
         "form-change cost": {
           trigger: { kind: "constant", rules: [{ kind: "formChangeCost", player: "you", cost }] },
+          effects: [],
+        },
+        "additional attack cost": {
+          trigger: { kind: "constant", rules: [{ kind: "additionalAttackCost", target: {}, cost }] },
           effects: [],
         },
         "basic power cost": {
@@ -55,17 +60,13 @@ describe("a status card given as a cost (#1235)", () => {
     }
   });
 
-  it("is refused on a resource ability, a play cost reduction and an additional attack cost", async () => {
+  it("is refused on a resource ability and a play cost reduction", async () => {
     const shapes: Record<string, unknown> = {
       "resource ability": { trigger: { kind: "resource" }, cost: give, effects: [] },
       "play cost reduction": {
         trigger: { kind: "interrupt" },
         cost: giveMany,
         playCostReduction: { amount: 1 },
-        effects: [],
-      },
-      "additional attack cost": {
-        trigger: { kind: "constant", rules: [{ kind: "additionalAttackCost", target: {}, cost: giveMany }] },
         effects: [],
       },
     };

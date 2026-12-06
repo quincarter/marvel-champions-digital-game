@@ -20,13 +20,14 @@ import type { Command } from "./commands.js";
 import { replay, startSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId } from "./ids.js";
-import { mustInstance, mustPlayer } from "./query.js";
+import { characterProfile, mustInstance, mustPlayer } from "./query.js";
+import { cardsInPlay } from "./select.js";
 import type { EffectSpec, StatusName, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
 import { stubAlly, stubMinion, stubSupport } from "./testing/fixtures.js";
-import { giveCard, TREACHERY } from "./testing/scenario.js";
+import { defaultPick, giveCard, TREACHERY } from "./testing/scenario.js";
 import { copiesOf, gameAtFirstTurn, minionEngagedWith, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
 
 const you = { kind: "controller" } as const;
@@ -94,6 +95,106 @@ const SCOUT = stubAlly({ id: "unpaid-scout", cost: 0, atk: 1, thw: 2, hp: 4, abi
 const RECKLESS_COST = powerCost("unpaid-reckless.constant", "attack", give("stunned", { kind: "self" }));
 const RECKLESS = stubAlly({ id: "unpaid-reckless", cost: 0, atk: 2, thw: 1, hp: 4, abilities: [RECKLESS_COST.ref] });
 const PLAIN = stubAlly({ id: "unpaid-plain", cost: 0, atk: 2, thw: 1, hp: 4 });
+const THUG = stubMinion({ id: "unpaid-thug", atk: 1, sch: 1, hp: 9, boostIcons: 0 });
+
+const two = { kind: "const", value: 2 } as const;
+const minions = { categories: ["minion"] } as const;
+const action = (id: string, label: "attack" | null, effects: readonly EffectSpec[]) =>
+  stubAbility(id, { trigger: { kind: "action" }, ...(label ? { label: [label] } : {}), effects });
+/** "Action (attack): Deal 2 damage to each minion." */
+const SWEEP_ACTION = action("unpaid-sweep.action", "attack", [
+  { kind: "dealDamage", target: { kind: "each", query: minions }, amount: two },
+]);
+const SWEEP = stubSupport({ id: "unpaid-sweep", cost: 0, abilities: [SWEEP_ACTION.ref] });
+/** "Action (attack): Deal 4 damage divided among minions." */
+const STING_ACTION = action("unpaid-sting.action", "attack", [
+  { kind: "divide", what: "damage", amount: { kind: "const", value: 4 }, among: minions, chooser: you },
+]);
+const STING = stubSupport({ id: "unpaid-sting", cost: 0, abilities: [STING_ACTION.ref] });
+/** "Action (attack): Your hero attacks unpaid-reaper for 2." (an `attack` effect) */
+const STRIKE_ACTION = action("unpaid-strike.action", "attack", [
+  { kind: "attack", target: { kind: "each", query: { name: "unpaid-reaper" } }, amount: two },
+]);
+const STRIKE = stubSupport({ id: "unpaid-strike", cost: 0, abilities: [STRIKE_ACTION.ref] });
+
+/** "As an additional cost to change form, take 1 damage." */
+const ACHE_COST = constant("unpaid-ache.constant", [{ kind: "formChangeCost", player: you, cost: { damageSelf: 1 } }]);
+const ACHE = stubSupport({ id: "unpaid-ache", cost: 0, abilities: [ACHE_COST.ref] });
+/** "As an additional cost to change form, take 1 indirect damage." */
+const STRAIN_COST = constant("unpaid-strain.constant", [
+  { kind: "formChangeCost", player: you, cost: { indirectDamage: 1 } },
+]);
+const STRAIN = stubSupport({ id: "unpaid-strain", cost: 0, abilities: [STRAIN_COST.ref] });
+/** "Forced Interrupt: When an identity would take damage, prevent 1 of it." */
+const PADDING_INTERRUPT = stubAbility("unpaid-padding.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "dealDamage", targetIs: { categories: ["identity"] } } },
+  effects: [{ kind: "preventDamage", amount: { kind: "const", value: 1 } }],
+});
+const PADDING = stubSupport({ id: "unpaid-padding", cost: 0, abilities: [PADDING_INTERRUPT.ref] });
+
+/** "Action: Each ally gets +2 ATK for its next basic attack." */
+const KICK_ACTION = action("unpaid-kick.action", null, [
+  {
+    kind: "modifyStatUntil",
+    stat: "atk",
+    amount: two,
+    target: { kind: "each", query: { categories: ["ally"] } },
+    until: { kind: "nextBasicPower", powers: ["attack"] },
+  },
+]);
+const KICK = stubSupport({ id: "unpaid-kick", cost: 0, abilities: [KICK_ACTION.ref] });
+/** "Forced Interrupt: When a character uses a basic power, …" and "Forced Response: After …": a counter each. */
+const USING_INTERRUPT = stubAbility("unpaid-watch.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "basicPowerUsing" } },
+  effects: [counted("using")],
+});
+const USED_RESPONSE = stubAbility("unpaid-watch.forced-response", {
+  trigger: { kind: "response", forced: true, on: { on: "basicPowerUsed" } },
+  effects: [counted("used")],
+});
+const WATCH = stubSupport({ id: "unpaid-watch", cost: 0, abilities: [USING_INTERRUPT.ref, USED_RESPONSE.ref] });
+/** "Forced Interrupt: When a character would attack, cancel it and place 1 web counter here." (Webbed Up's shape) */
+const WEB_INTERRUPT = stubAbility("unpaid-web.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "characterWouldAct", eventIs: { act: "attack" } } },
+  effects: [{ kind: "replaceTriggeringEvent", with: [counted("web")] }],
+});
+const WEB = stubSupport({ id: "unpaid-web", cost: 0, abilities: [WEB_INTERRUPT.ref] });
+/** "Action (attack): Deal 2 damage to each minion. Then place 1 counter here." */
+const SWEEP_THEN_ACTION = action("unpaid-sweep-then.action", "attack", [
+  { kind: "dealDamage", target: { kind: "each", query: minions }, amount: two },
+  { kind: "then", effects: [counted("after")] },
+]);
+const SWEEP_THEN = stubSupport({ id: "unpaid-sweep-then", cost: 0, abilities: [SWEEP_THEN_ACTION.ref] });
+/** "Action (attack): Defeat unpaid-reaper." */
+const SLAY_ACTION = action("unpaid-slay.action", "attack", [
+  { kind: "defeat", target: { kind: "each", query: { name: "unpaid-reaper" } } },
+]);
+const SLAY = stubSupport({ id: "unpaid-slay", cost: 0, abilities: [SLAY_ACTION.ref] });
+/** "As an additional cost to attack unpaid-reaper, take 1 damage." */
+const BRUISE_COST = constant("unpaid-bruise.constant", [
+  { kind: "additionalAttackCost", target: { name: "unpaid-reaper" }, cost: { damageSelf: 1 } },
+]);
+const BRUISE = stubSupport({ id: "unpaid-bruise", cost: 0, abilities: [BRUISE_COST.ref] });
+/** "As an additional cost to attack unpaid-thug, confuse your hero" and "…, discard 1 card from your hand." */
+const THUG_GIVE_COST = constant("unpaid-thug-give.constant", [
+  { kind: "additionalAttackCost", target: { name: "unpaid-thug" }, cost: give("confused") },
+]);
+const THUG_GIVE = stubSupport({ id: "unpaid-thug-give", cost: 0, abilities: [THUG_GIVE_COST.ref] });
+const THUG_TOLL_COST = constant("unpaid-thug-toll.constant", [
+  { kind: "additionalAttackCost", target: { name: "unpaid-thug" }, cost: { discardFromHand: { min: 1, max: 1 } } },
+]);
+const THUG_TOLL = stubSupport({ id: "unpaid-thug-toll", cost: 0, abilities: [THUG_TOLL_COST.ref] });
+/** "Forced Response: After you change form, heal 1 damage from your hero." */
+const MEND_RESPONSE = stubAbility("unpaid-mend.forced-response", {
+  trigger: { kind: "response", forced: true, on: { on: "formChanged", playerIs: "controller" } },
+  effects: [{ kind: "heal", target: yourIdentity, amount: { kind: "const", value: 1 } }],
+});
+const MEND = stubSupport({ id: "unpaid-mend", cost: 0, abilities: [MEND_RESPONSE.ref] });
+/** "Your hero may divide its basic attack's damage among enemies." (Giant Wasp's shape) */
+const GIANT_RULE = constant("unpaid-giant.constant", [
+  { kind: "divideBasicPower", power: "attack", target: { categories: ["identity"], controller: "you" } },
+]);
+const GIANT = stubSupport({ id: "unpaid-giant", cost: 0, abilities: [GIANT_RULE.ref] });
 
 const deps: EngineDeps = depsOf(
   SHIELD_INTERRUPT,
@@ -106,9 +207,56 @@ const deps: EngineDeps = depsOf(
   BRAWLER_COST,
   SCOUT_COST,
   RECKLESS_COST,
+  SWEEP_ACTION,
+  STING_ACTION,
+  STRIKE_ACTION,
+  ACHE_COST,
+  STRAIN_COST,
+  PADDING_INTERRUPT,
+  KICK_ACTION,
+  USING_INTERRUPT,
+  USED_RESPONSE,
+  WEB_INTERRUPT,
+  GIANT_RULE,
+  SWEEP_THEN_ACTION,
+  SLAY_ACTION,
+  BRUISE_COST,
+  THUG_GIVE_COST,
+  THUG_TOLL_COST,
+  MEND_RESPONSE,
 );
-const CARDS = [SHIELD, DROP, DIZZY, SWITCH, SWAP, FEUD, TOLL, REAPER, BRAWLER, SCOUT, RECKLESS, PLAIN];
-const PLAYER_CARDS = CARDS.filter((card) => card !== REAPER);
+const CARDS = [
+  SHIELD,
+  DROP,
+  DIZZY,
+  SWITCH,
+  SWAP,
+  FEUD,
+  TOLL,
+  REAPER,
+  THUG,
+  BRAWLER,
+  SCOUT,
+  RECKLESS,
+  PLAIN,
+  SWEEP,
+  STING,
+  STRIKE,
+  ACHE,
+  STRAIN,
+  PADDING,
+  KICK,
+  WATCH,
+  WEB,
+  GIANT,
+  SWEEP_THEN,
+  SLAY,
+  BRUISE,
+  THUG_GIVE,
+  THUG_TOLL,
+  MEND,
+];
+const PLAYER_CARDS = CARDS.filter((card) => card !== REAPER && card !== THUG);
 
 /** Every player's first turn in hero form, with `cards` in P1's play area (and the shield when asked). */
 function table(shielded: boolean, cards: readonly { readonly id: CardId }[], players: 1 | 2 = 1) {
@@ -117,7 +265,7 @@ function table(shielded: boolean, cards: readonly { readonly id: CardId }[], pla
     deps,
     players,
     deck: PLAYER_CARDS.map((card) => card.id),
-    encounter: [...copiesOf(REAPER.id, 1), ...copiesOf(TREACHERY.id, 20)],
+    encounter: [...copiesOf(REAPER.id, 1), ...copiesOf(THUG.id, 1), ...copiesOf(TREACHERY.id, 20)],
   });
   const placed: InstanceId[] = [];
   for (const card of [...cards, ...(shielded ? [SHIELD] : [])]) {
@@ -132,8 +280,13 @@ function table(shielded: boolean, cards: readonly { readonly id: CardId }[], pla
   };
   return { state, placed };
 }
-function run(state: GameState, command: Command): { state: GameState; events: readonly GameEvent[] } {
-  const { session, events } = driveSession(startSession(state), deps, [command]);
+function run(
+  state: GameState,
+  command: Command | readonly Command[],
+  pick?: (state: GameState) => readonly string[],
+): { state: GameState; events: readonly GameEvent[] } {
+  const commands = Array.isArray(command) ? command : [command as Command];
+  const { session, events } = driveSession(startSession(state), deps, commands, pick);
   const replayed = replay(session.log, deps);
   if (!replayed.ok) throw new Error(replayed.error.message);
   expect(replayed.state).toEqual(session.state);
@@ -297,5 +450,305 @@ describe("an additional cost to attack an enemy (#1235)", () => {
       expect(attacked).toBe(!dropped);
       expect(stopped(events)).toEqual(dropped ? [{ stopped: "basicAttack", instanceId: ally }] : []);
     }
+  });
+});
+
+const useAction = (card: InstanceId, ability: { readonly ref: { readonly id: string } }): Command => ({
+  type: "useAbility",
+  playerId: P1,
+  cardInstanceId: card,
+  abilityId: ability.ref.id as Extract<Command, { type: "useAbility" }>["abilityId"],
+  payment: [],
+});
+const counters = (state: GameState, id: InstanceId, type: string) => mustInstance(state, id).counters[type] ?? 0;
+/** Both minions engaged with P1. */
+function twoMinions(state: GameState) {
+  const reaper = minionEngagedWith(state, REAPER.id);
+  const thug = minionEngagedWith(reaper.state, THUG.id);
+  return { state: thug.state, reaper: reaper.id, thug: thug.id };
+}
+
+describe('an additional cost to attack an enemy an "(attack)" ability\'s instruction names (#1235)', () => {
+  it("each minion: replaced, the enemy with the cost is dealt nothing and not attacked; the other still is", () => {
+    for (const shielded of [true, false]) {
+      const t = table(shielded, [FEUD, SWEEP]);
+      const m = twoMinions(t.state);
+      const { state, events } = run(m.state, useAction(t.placed[1]!, SWEEP_ACTION));
+      expect(mustInstance(state, m.reaper).damage).toBe(shielded ? 0 : 2);
+      expect(mustInstance(state, m.thug).damage).toBe(2);
+      expect(heroOf(state).statuses.confused).toBe(shielded ? 0 : 1);
+      const attacked = events.flatMap((e) =>
+        e.type === "triggerEvent" && e.phase !== "cancelled" && e.event.kind === "characterAttacked"
+          ? [e.event.targetInstanceId]
+          : [],
+      );
+      expect(attacked.includes(m.reaper)).toBe(!shielded);
+      expect(attacked.includes(m.thug)).toBe(true);
+      const stops = events.flatMap((e) => (e.type === "unpaidCostStopped" ? [e] : []));
+      expect(stops.map((e) => [e.stopped, e.targetInstanceId])).toEqual(shielded ? [["attack", m.reaper]] : []);
+    }
+  });
+
+  it("a division: every share's cost is paid before any damage; only the unpaid enemy's share is not dealt", () => {
+    for (const shielded of [true, false]) {
+      const t = table(shielded, [FEUD, STING]);
+      const m = twoMinions(t.state);
+      const split = (state: GameState): readonly string[] =>
+        state.pendingChoice?.prompt.kind === "divide"
+          ? [`${m.reaper}#1`, `${m.reaper}#2`, `${m.thug}#1`, `${m.thug}#2`]
+          : defaultPick(state);
+      const { state, events } = run(m.state, useAction(t.placed[1]!, STING_ACTION), split);
+      // Provisional (`DIVISION_STOPS_WHOLE`): skipped share by share, as owner decision 46A skips one enemy.
+      expect(mustInstance(state, m.reaper).damage).toBe(shielded ? 0 : 2);
+      expect(mustInstance(state, m.thug).damage).toBe(2);
+      // The cost is settled before the first damage is dealt.
+      const paidAt = events.findIndex((e) => e.type === "additionalAttackCostPaid");
+      const dealtAt = events.findIndex((e) => e.type === "damageDealt");
+      expect(paidAt).toBeGreaterThanOrEqual(0);
+      if (dealtAt >= 0) expect(paidAt).toBeLessThan(dealtAt);
+    }
+  });
+
+  it("an `attack` effect: replaced, the attack event is stopped", () => {
+    for (const shielded of [true, false]) {
+      const t = table(shielded, [FEUD, STRIKE]);
+      const engaged = minionEngagedWith(t.state, REAPER.id);
+      const { state, events } = run(engaged.state, useAction(t.placed[1]!, STRIKE_ACTION));
+      expect(mustInstance(state, engaged.id).damage).toBe(shielded ? 0 : 2);
+      expect(stopped(events)).toEqual(shielded ? [{ stopped: "attack", instanceId: identity(state).instanceId }] : []);
+    }
+  });
+
+  it("a divided basic attack with one share on the enemy with the cost: charged once, before any share", () => {
+    for (const shielded of [true, false]) {
+      const t = table(shielded, [FEUD, GIANT]);
+      const m = twoMinions(t.state);
+      const hero = identity(m.state).instanceId;
+      const atk = characterProfile(m.state, hero, deps)?.atk ?? 0;
+      expect(atk).toBeGreaterThan(1);
+      const { state, events } = run(m.state, {
+        type: "basicAttack",
+        playerId: P1,
+        attackerInstanceId: hero,
+        targetInstanceId: m.thug,
+        divide: [
+          { targetInstanceId: m.thug, amount: atk - 1 },
+          { targetInstanceId: m.reaper, amount: 1 },
+        ],
+      });
+      expect(events.filter((e) => e.type === "additionalAttackCostPaid")).toHaveLength(1);
+      // One attack (#1012): unpaid, no share is made.
+      expect(mustInstance(state, m.reaper).damage).toBe(shielded ? 0 : 1);
+      expect(mustInstance(state, m.thug).damage).toBe(shielded ? 0 : atk - 1);
+      expect(stopped(events)).toEqual(shielded ? [{ stopped: "basicAttack", instanceId: hero }] : []);
+    }
+  });
+});
+
+describe("a basic attack left unpaid leaves nothing of the attack behind (#1235)", () => {
+  it("no 'uses a basic power' windows, and a 'next basic attack' bonus still waits", () => {
+    for (const shielded of [true, false]) {
+      const t = table(shielded, [FEUD, PLAIN, KICK, WATCH]);
+      const engaged = minionEngagedWith(t.state, REAPER.id);
+      const [, ally, kick, watch] = t.placed as [InstanceId, InstanceId, InstanceId, InstanceId];
+      const { state } = run(engaged.state, [useAction(kick, KICK_ACTION), attackWith(ally, engaged.id)]);
+      expect(counters(state, watch, "using")).toBe(shielded ? 0 : 1);
+      expect(counters(state, watch, "used")).toBe(shielded ? 0 : 1);
+      const waiting = state.lastingEffects.filter((e) => e.duration.kind === "nextBasicPower");
+      expect(waiting.length > 0).toBe(shielded);
+      expect(mustInstance(state, engaged.id).damage).toBe(shielded ? 0 : 4);
+    }
+  });
+});
+
+describe("a stunned or confused character whose basic power has a cost (#1235)", () => {
+  it("a stunned hero with a cost to attack: paid, the stunned card replaces it before 'would attack'", () => {
+    const t = table(false, [FEUD, WEB]);
+    const engaged = minionEngagedWith(t.state, REAPER.id);
+    const hero = identity(engaged.state).instanceId;
+    const { state } = run(withStatus(engaged.state, hero, "stunned"), attackWith(hero, engaged.id));
+    // Status first, as on the path with no cost (FFG ruling April 30, 2026 - Ruling 5 puts both at step 6).
+    expect(mustInstance(state, hero).statuses.stunned).toBe(0);
+    expect(counters(state, t.placed[1]!, "web")).toBe(0);
+    expect(mustInstance(state, hero).statuses.confused).toBe(1);
+    expect(mustInstance(state, engaged.id).damage).toBe(0);
+  });
+
+  it("a confused thwarter with a status-card cost: paid, the confused card replaces it; unpaid, it stays", () => {
+    for (const shielded of [true, false]) {
+      const t = table(shielded, [SCOUT]);
+      const scout = t.placed[0]!;
+      const scheme = t.state.mainScheme.instanceId;
+      const before = withStatus(
+        {
+          ...t.state,
+          instances: { ...t.state.instances, [scheme]: { ...mustInstance(t.state, scheme), threat: 5 } },
+        },
+        scout,
+        "confused",
+      );
+      const { state, events } = run(before, {
+        type: "basicThwart",
+        playerId: P1,
+        thwarterInstanceId: scout,
+        schemeInstanceId: scheme,
+      });
+      expect(mustInstance(state, scheme).threat).toBe(5);
+      expect(mustInstance(state, scout).statuses.confused).toBe(shielded ? 1 : 0);
+      expect(heroOf(state).statuses.stunned).toBe(shielded ? 0 : 1);
+      expect(mustInstance(state, scout).exhausted).toBe(true);
+      expect(stopped(events)).toEqual(shielded ? [{ stopped: "basicThwart", instanceId: scout }] : []);
+    }
+  });
+});
+
+describe("damage taken as an additional cost to change form, prevented by an interrupt (#1235)", () => {
+  it("the change form option: prevented, the identity does not change form", () => {
+    for (const [cost, padded] of [
+      [ACHE, true],
+      [ACHE, false],
+      [STRAIN, true],
+      [STRAIN, false],
+    ] as const) {
+      const t = table(false, padded ? [cost, PADDING] : [cost]);
+      const { state, events } = run(t.state, { type: "changeForm", playerId: P1 });
+      expect(identity(state).form).toBe(padded ? "hero" : "alterEgo");
+      expect(heroOf(state).damage).toBe(padded ? 0 : 1);
+      expect(stopped(events)).toEqual(
+        padded ? [{ stopped: "changeForm", instanceId: identity(state).instanceId }] : [],
+      );
+    }
+  });
+
+  it("a card's 'change form' effect: prevented, the identity does not change form", () => {
+    for (const padded of [true, false]) {
+      const t = table(false, padded ? [ACHE, SWITCH, PADDING] : [ACHE, SWITCH]);
+      const { state, events } = run(t.state, useAction(t.placed[1]!, SWITCH_ACTION));
+      expect(identity(state).form).toBe(padded ? "hero" : "alterEgo");
+      expect(stopped(events)).toEqual(
+        padded ? [{ stopped: "changeForm", instanceId: identity(state).instanceId }] : [],
+      );
+    }
+  });
+});
+
+/** P1's hand set to exactly `count` copies of the plain ally (as blank cards to discard). */
+function withHand(state: GameState, count: number): GameState {
+  let next: GameState = { ...state, players: state.players.map((p) => (p.playerId === P1 ? { ...p, hand: [] } : p)) };
+  const ids: InstanceId[] = [];
+  for (let i = 0; i < count; i++) {
+    const given = giveCard(next, P1, PLAIN.id, ids);
+    next = given.state;
+    ids.push(given.id);
+  }
+  return { ...next, players: next.players.map((p) => (p.playerId === P1 ? { ...p, hand: ids } : p)) };
+}
+const attackedIn = (events: readonly GameEvent[]) => [
+  ...new Set(
+    events.flatMap((e) =>
+      e.type === "triggerEvent" && e.phase !== "cancelled" && e.event.kind === "characterAttacked"
+        ? [e.event.targetInstanceId]
+        : [],
+    ),
+  ),
+];
+const stoppedOn = (events: readonly GameEvent[]) =>
+  events.flatMap((e) => (e.type === "unpaidCostStopped" ? [e.targetInstanceId ?? null] : []));
+
+describe('an "(attack)" ability\'s enemy left unpaid: the hand and the rest of the ability (#1235)', () => {
+  it("a cost the hand cannot pay when the enemy is named: that enemy is skipped, nothing of its cost is paid", () => {
+    const t = table(false, [TOLL, SWEEP]);
+    const m = twoMinions(t.state);
+    const { state, events } = run(withHand(m.state, 0), useAction(t.placed[1]!, SWEEP_ACTION));
+    expect(mustInstance(state, m.reaper).damage).toBe(0);
+    expect(mustInstance(state, m.thug).damage).toBe(2);
+    expect(attackedIn(events)).toEqual([m.thug]);
+    // Barred from the attack as it is named (`canAttack`): logged as skipped, never charged.
+    const skipped = events.flatMap((e) => (e.type === "attackTargetSkipped" ? [e.targetInstanceId] : []));
+    expect(skipped).toEqual([m.reaper]);
+    expect(events.some((e) => e.type === "additionalAttackCostPaid")).toBe(false);
+  });
+
+  it("the hand emptied as another cost is paid: that enemy is not attacked, what was paid stays paid", () => {
+    const t = table(false, [FEUD, TOLL, DROP, SWEEP]);
+    const m = twoMinions(t.state);
+    const { state, events } = run(withHand(m.state, 1), useAction(t.placed[3]!, SWEEP_ACTION));
+    expect(mustPlayer(state, P1).hand).toEqual([]);
+    expect(heroOf(state).statuses.confused).toBe(1);
+    expect(mustInstance(state, m.reaper).damage).toBe(0);
+    expect(mustInstance(state, m.thug).damage).toBe(2);
+    expect(attackedIn(events)).toEqual([m.thug]);
+    // One line for the enemy, not a second one for the cost.
+    expect(stoppedOn(events)).toEqual([m.reaper]);
+    expect(events.some((e) => e.type === "additionalAttackCostNotPaid")).toBe(false);
+  });
+
+  it("costs already known to be unpayable when the enemy's turn to pay comes: none of them is paid", () => {
+    // One card in hand pays one discard: the first enemy charged takes it, and the other's two costs (a status card
+    // and a discard) cannot both be paid, so neither is (RRG 1.8 "Cost", p. 14).
+    const t = table(false, [TOLL, THUG_GIVE, THUG_TOLL, SWEEP]);
+    const m = twoMinions(t.state);
+    const { state, events } = run(withHand(m.state, 1), useAction(t.placed[3]!, SWEEP_ACTION));
+    const dealt = [mustInstance(state, m.reaper).damage, mustInstance(state, m.thug).damage];
+    expect(dealt.filter((n) => n === 2)).toHaveLength(1);
+    expect(stoppedOn(events)).toHaveLength(1);
+    if (dealt[0] === 2) expect(heroOf(state).statuses.confused).toBe(0);
+  });
+
+  it("text after a 'then' does not resolve when an enemy was not attacked; the rest does", () => {
+    for (const shielded of [true, false]) {
+      const t = table(shielded, [FEUD, SWEEP_THEN]);
+      const m = twoMinions(t.state);
+      const { state } = run(m.state, useAction(t.placed[1]!, SWEEP_THEN_ACTION));
+      expect(mustInstance(state, m.thug).damage).toBe(2);
+      expect(counters(state, t.placed[1]!, "after")).toBe(shielded ? 0 : 1);
+    }
+  });
+
+  it("a defeat instruction aimed at the enemy left unpaid: it is not defeated", () => {
+    for (const shielded of [true, false]) {
+      const t = table(shielded, [FEUD, SLAY]);
+      const engaged = minionEngagedWith(t.state, REAPER.id);
+      const { state } = run(engaged.state, useAction(t.placed[1]!, SLAY_ACTION));
+      expect(cardsInPlay(state).includes(engaged.id)).toBe(shielded);
+    }
+  });
+
+  it("damage taken as an additional cost to attack, prevented by an interrupt: the attack is not made", () => {
+    for (const padded of [true, false]) {
+      const t = table(false, padded ? [BRUISE, PADDING] : [BRUISE]);
+      const engaged = minionEngagedWith(t.state, REAPER.id);
+      const hero = identity(engaged.state).instanceId;
+      const { state, events } = run(engaged.state, attackWith(hero, engaged.id));
+      expect(mustInstance(state, engaged.id).damage > 0).toBe(!padded);
+      expect(stopped(events)).toEqual(padded ? [{ stopped: "basicAttack", instanceId: hero }] : []);
+    }
+  });
+});
+
+describe("a form change whose cost is damage: the damage first, then the change (#1235)", () => {
+  it("an 'after you change form' response sees the cost damage already taken", () => {
+    const t = table(false, [ACHE, MEND]);
+    const { state } = run(t.state, { type: "changeForm", playerId: P1 });
+    expect(identity(state).form).toBe("alterEgo");
+    // Taken before the change, so the response heals it.
+    expect(heroOf(state).damage).toBe(0);
+  });
+
+  it("a lethal cost: the player is eliminated in the old form and no change is announced", () => {
+    const t = table(false, [ACHE, MEND], 2);
+    const hero = identity(t.state).instanceId;
+    const maxHp = characterProfile(t.state, hero, deps)?.maxHp ?? 0;
+    const hurt = {
+      ...t.state,
+      instances: { ...t.state.instances, [hero]: { ...mustInstance(t.state, hero), damage: maxHp - 1 } },
+    };
+    const { state, events } = run(hurt, { type: "changeForm", playerId: P1 });
+    expect(mustPlayer(state, P1).eliminated).toBe(true);
+    expect(identity(state).form).toBe("hero");
+    const changed = events.some(
+      (e) => e.type === "triggerEvent" && e.event.kind === "formChanged" && e.event.playerId === P1,
+    );
+    expect(changed).toBe(false);
   });
 });

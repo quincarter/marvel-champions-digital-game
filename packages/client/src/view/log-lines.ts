@@ -598,6 +598,16 @@ function describe(
       };
     // Issue #1235: a cost left unpaid stopped what it paid for, which the board shows only by nothing happening.
     case "unpaidCostStopped": {
+      // An "(attack)" ability's attack goes on without the one enemy whose additional cost to attack was not paid.
+      if (event.targetInstanceId !== undefined) {
+        return {
+          text: cap(
+            `${card(event.instanceId)}'s cost to attack ${card(event.targetInstanceId)} was not paid in full, so ` +
+              `that enemy is not attacked. What was paid stays paid.`,
+          ),
+          voice: "player",
+        };
+      }
       const what = {
         basicAttack: "basic attack is",
         basicThwart: "basic thwart is",

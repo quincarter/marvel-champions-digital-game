@@ -21,6 +21,11 @@
  * - **A basic attack pays them with its own costs** (#1235): above its `characterWouldAct`, before its events are
  *   pushed (`basicAttackPaying`), so one left unpaid stops the attack before anything of it (consequential damage,
  *   "after … uses a basic power") is on the stack, and its attack events are marked charged. Every other attack:
+ * - **An "(attack)" ability's instruction naming an enemy whose cost is left unpaid** (#1235): the enemy is marked on
+ *   the attack (`markAbilityAttackUnpaid`), the attack's damage and defeat aimed at it are cancelled before their
+ *   windows and it is not attacked; the rest of the attack goes on (owner decision 46A), a division's other shares
+ *   included (provisional, `DIVISION_STOPS_WHOLE`). Text after a "then" does not resolve. The costs of one
+ *   instruction's enemies are all paid before any of its damage; costs already known to be unpayable are not paid.
  * - **When it is paid: as the attack is made against that enemy, before anything of the attack resolves**
  *   (`chargeAttackCosts`, looked at before every frame the stack runs). A basic attack and an `attack` effect are an
  *   `attack` event: the cost is paid before that event's "when … attacks" window. An "(attack)" ability's damage or
@@ -37,8 +42,8 @@
  * - **A stunned character's basic attack still pays** (with its own costs, as above): RRG 1.8 "Stun, Stunned"
  *   (p. 41), "Costs associated with the attack attempt, including exhausting the character, must still be paid", as
  *   the owner ruled for a confused thwart (wave 5 §4.1 Q40). Unpaid, the attempt never reaches the step where the
- *   stunned card replaces it, and the card stays (FFG ruling April 30, 2026 - Ruling 5). A stunned identity's "(attack)" ability is cancelled as
- *   it is triggered, before it names an enemy, and pays nothing.
+ *   stunned card replaces it, and the card stays (FFG ruling April 30, 2026 - Ruling 5). A stunned identity's
+ *   "(attack)" ability is cancelled as it is triggered, before it names an enemy, and pays nothing.
  * - **Not charged:** damage that is not an attack on the enemy (an unlabeled ability's damage, an overkill spill,
  *   retaliate, an instruction marked `fromAttack: false`), and an enemy an attack was moved onto in its own window
  *   (`retargetAttack`): the player did not choose to attack it.
@@ -49,11 +54,12 @@
 
 import type { EngineDeps } from "./abilities.js";
 import { handDiscardCandidates, isPriceFault, payCost, planCost } from "./actions.js";
-import { type Ctx, emit, requestChoice, setFrame } from "./ctx.js";
+import { type Ctx, emit, requestChoice, setFrame, updateFrame } from "./ctx.js";
 import { COST_NOT_PAID_VAR } from "./cost-damage.js";
 import type { FrameId, InstanceId, PlayerId } from "./ids.js";
 import { getInstance } from "./query.js";
 import { addFrameVars, type Frame, pushEffects } from "./resolve/frames.js";
+import { markPreThenUnresolved } from "./resolve/then.js";
 import { requirementTotal } from "./resources.js";
 import { additionalAttackCostsFor, type AttackCostOwed } from "./rules.js";
 import { activeRules, cardsInPlay, controllerOf } from "./select.js";
@@ -202,6 +208,8 @@ function pushPayment(
   targetId: InstanceId,
   owed: AttackCostOwed,
   attackFrameId: FrameId | undefined,
+  abilityAttackFrameId: FrameId | undefined,
+  firstOfEnemy: boolean,
 ): void {
   const step: EffectSpec = {
     kind: "payAttackCost",
@@ -209,6 +217,8 @@ function pushPayment(
     targetInstanceId: targetId,
     cost: owed.cost,
     ...(attackFrameId !== undefined ? { attackFrameId } : {}),
+    ...(abilityAttackFrameId !== undefined ? { abilityAttackFrameId } : {}),
+    ...(firstOfEnemy ? { firstOfEnemy: true as const } : {}),
   };
   pushEffects(ctx, { effects: [step], selfInstanceId: owed.sourceInstanceId, controllerId: playerId });
 }
@@ -219,12 +229,15 @@ function pushPayment(
  * `attack` event: a stunned character's basic attack. Returns whether anything was pushed.
  *
  * `attackFrameId`: the `attack` event, not yet initiated, the costs are paid for; one left unpaid cancels it.
+ * `abilityAttackFrameId`: the waiting attack of an "(attack)" ability whose instruction named the enemies; one left
+ * unpaid marks its enemy there (`attackCostsUnpaid`), and the attack is not made against it.
  */
 export function pushAttackCosts(
   ctx: Ctx,
   attackerId: InstanceId,
   targetIds: readonly InstanceId[],
   attackFrameId?: FrameId,
+  abilityAttackFrameId?: FrameId,
 ): boolean {
   if (!anyAttackCost(ctx.state, ctx.deps)) return false;
   const playerId = controllerOf(ctx.state, attackerId);
@@ -232,8 +245,10 @@ export function pushAttackCosts(
   const due = [...new Set(targetIds)].flatMap((targetId) =>
     attackCostsOwed(ctx.state, ctx.deps, attackerId, targetId).map((owed) => ({ targetId, owed })),
   );
-  for (const { targetId, owed } of [...due].reverse())
-    pushPayment(ctx, playerId, attackerId, targetId, owed, attackFrameId);
+  for (const [index, { targetId, owed }] of [...due.entries()].reverse()) {
+    const firstOfEnemy = due.findIndex((other) => other.targetId === targetId) === index;
+    pushPayment(ctx, playerId, attackerId, targetId, owed, attackFrameId, abilityAttackFrameId, firstOfEnemy);
+  }
   return due.length > 0;
 }
 
@@ -270,7 +285,12 @@ function uncharged(state: GameState, frame: AttackFrame, top: boolean): readonly
  */
 export function chargeAttackCosts(ctx: Ctx): boolean {
   if (!ctx.state.stack.some(isAttackFrame) || !anyAttackCost(ctx.state, ctx.deps)) return false;
-  const due: { readonly attackerId: InstanceId; readonly targetId: InstanceId; readonly frameId?: FrameId }[] = [];
+  const due: {
+    readonly attackerId: InstanceId;
+    readonly targetId: InstanceId;
+    readonly frameId?: FrameId;
+    readonly abilityFrameId?: FrameId;
+  }[] = [];
   ctx.state.stack.forEach((frame, index) => {
     if (!isAttackFrame(frame)) return;
     // Read from the live stack: an earlier frame of the same attack may just have been marked.
@@ -280,14 +300,16 @@ export function chargeAttackCosts(ctx: Ctx): boolean {
     if (targets.length === 0) return;
     setFrame(ctx, { ...live, attackCostsCharged: [...(live.attackCostsCharged ?? []), ...targets] });
     // An attack not yet initiated (its own target, arriving) is held back by its costs: one left unpaid cancels it
-    // before its window (#1235). An enemy an "(attack)" ability's instruction named mid-resolution is not.
+    // before its window (#1235). An enemy an "(attack)" ability's instruction named mid-resolution (or a begun
+    // attack's own, as its instruction takes it over) is marked on the attack instead, and its damage and defeat from
+    // the attack, pushed beneath the payment, are cancelled (`attackCostUnpaidStops`).
     const made = live.event.labeled !== true && live.attackBegun !== true;
-    const holds = made && live.stage === "interrupts" ? { frameId: live.frameId } : {};
+    const holds = made && live.stage === "interrupts" ? { frameId: live.frameId } : { abilityFrameId: live.frameId };
     for (const targetId of targets) due.push({ attackerId: live.event.attackerInstanceId, targetId, ...holds });
   });
   let pushed = false;
-  for (const { attackerId, targetId, frameId } of [...due].reverse()) {
-    pushed = pushAttackCosts(ctx, attackerId, [targetId], frameId) || pushed;
+  for (const { attackerId, targetId, frameId, abilityFrameId } of [...due].reverse()) {
+    pushed = pushAttackCosts(ctx, attackerId, [targetId], frameId, abilityFrameId) || pushed;
   }
   return pushed;
 }
@@ -316,12 +338,30 @@ export function executePayAttackCost(
   const { attackerInstanceId, targetInstanceId, cost } = effect;
   const done = (): void => setFrame(ctx, { ...frame, answer: null, cursor: frame.cursor + 1 });
   if (playerId === null || sourceId === null) return done();
+  // Paid, with a status card's "would be given" window above this frame (an "(attack)" ability's named enemy): back
+  // on top once it has resolved, the enemy is marked if the card was not given (`COST_NOT_PAID_VAR` on this frame).
+  if ((frame.vars[SETTLING_VAR] ?? 0) > 0) {
+    done();
+    if ((frame.vars[COST_NOT_PAID_VAR] ?? 0) > 0) markAbilityAttackUnpaid(ctx, effect, playerId);
+    return;
+  }
   const log = { playerId, attackerInstanceId, targetInstanceId, sourceInstanceId: sourceId };
+  // An "(attack)" ability's named enemy logs one line, `unpaidCostStopped` naming it (`markAbilityAttackUnpaid`); an
+  // attack held back logs the cost's own line here and `unpaidCostStopped` once, when the attack is cancelled.
   const notPaid = (reason: string): void => {
     done();
-    emit(ctx, { type: "additionalAttackCostNotPaid", ...log, reason });
+    if (effect.abilityAttackFrameId === undefined) emit(ctx, { type: "additionalAttackCostNotPaid", ...log, reason });
     addFrameVars(ctx, effect.attackFrameId, { [COST_NOT_PAID_VAR]: 1 });
+    markAbilityAttackUnpaid(ctx, effect, playerId);
   };
+  // Another cost to attack this enemy was not paid: the enemy is not attacked, so none of the rest is paid either.
+  if (effect.abilityAttackFrameId !== undefined && abilityAttackUnpaidFor(ctx.state, effect)) return done();
+  // Known before any is paid that the costs to attack this enemy cannot all be paid (the hand changed since the enemy
+  // was named): none of them is paid (RRG 1.8 "Cost", p. 14: "they do not pay any of the costs"). A cost that fails
+  // as it is paid (a status card replaced) keeps what was paid instead (FFG ruling October 12, 2026 - Ruling 5; the
+  // owner's decision on #1217, A).
+  if (effect.firstOfEnemy && !attackCostsPayable(ctx.state, ctx.deps, attackerInstanceId, [targetInstanceId]))
+    return notPaid("its additional costs to attack cannot all be paid");
   const part = cost.discardFromHand;
   let choices: { discard?: readonly InstanceId[] } = {};
   if (part) {
@@ -348,9 +388,121 @@ export function executePayAttackCost(
   const plan = planCost(ctx.state, ctx.deps, sourceId, playerId, cost, choices, new Set());
   if (isPriceFault(plan)) return notPaid(plan.message);
   if (requirementTotal(plan.requirement) > 0) return notPaid("an additional attack cost has no resource part");
-  done();
-  payCost(ctx, sourceId, playerId, cost, plan, undefined, undefined, undefined, undefined, effect.attackFrameId);
+  if (effect.abilityAttackFrameId !== undefined) {
+    // The attack is under way, so nothing holds it back: this frame stays, marked by a status card not given, and
+    // passes the mark on to the attack's enemy when it comes back (above).
+    setFrame(ctx, { ...frame, answer: null, vars: { ...frame.vars, [SETTLING_VAR]: 1 } });
+    payCost(ctx, sourceId, playerId, cost, plan, undefined, undefined, undefined, undefined, frame.frameId);
+  } else {
+    done();
+    payCost(ctx, sourceId, playerId, cost, plan, undefined, undefined, undefined, undefined, effect.attackFrameId);
+  }
   emit(ctx, { type: "additionalAttackCostPaid", ...log });
+}
+
+/** `executePayAttackCost`'s frame var: the cost was paid, and a status card it gave may still be replaced above. */
+const SETTLING_VAR = "attackCost.settling";
+
+/** Whether the enemy `effect` pays for is already marked as not attacked by its "(attack)" ability's attack. */
+function abilityAttackUnpaidFor(state: GameState, effect: Extract<EffectSpec, { kind: "payAttackCost" }>): boolean {
+  const attack = state.stack.find((frame) => frame.frameId === effect.abilityAttackFrameId);
+  if (!attack || !isAttackFrame(attack)) return false;
+  return sameAttack(state, attack).some((other) => other.attackCostsUnpaid?.includes(effect.targetInstanceId));
+}
+
+/**
+ * The innermost effects frame of the "(attack)" ability `attack` belongs to (`attackOf`): the frame whose instruction
+ * named the enemy, above the ability's root frame, and the one a later "then" of that text reads.
+ */
+function attackInstructionFrame(state: GameState, attack: AttackFrame): FrameId | undefined {
+  const rootAt = state.stack.findIndex((frame) => frame.frameId === attack.attackOf);
+  const root = state.stack[rootAt];
+  if (root?.kind !== "effects") return undefined;
+  let innermost = root.frameId;
+  for (let index = rootAt - 1; index >= 0; index--) {
+    const above = state.stack[index];
+    if (above?.kind !== "effects" || above.abilityId !== root.abilityId) break;
+    if (above.selfInstanceId !== root.selfInstanceId) break;
+    innermost = above.frameId;
+  }
+  return innermost;
+}
+
+/**
+ * An additional cost to attack an enemy an "(attack)" ability's instruction named was left unpaid (#1235): the enemy is
+ * marked on the waiting attack (`attackCostsUnpaid`), so the damage and defeat the attack aims at it, already pushed
+ * beneath the payment, are cancelled before their windows (`attackCostUnpaidStops`) and it is not attacked (no
+ * retaliate, no "after you attack" naming it).
+ *
+ * Owner decision 46A (wave 10, Brother vs. Brother 58027): an unpaid additional cost to attack one enemy skips only
+ * that enemy; RRG 1.8 "Cost" p.14 ("the effect associated with the costs does not occur"), read per enemy. The other
+ * enemies' costs stay paid, and so does what was paid toward this one (FFG ruling October 12, 2026 - Ruling 5; the
+ * owner's decision on #1217, A). The ability's other instructions still resolve (RRG 1.8 "Ability", p. 4; owner
+ * decisions 49A and #1217 A), except text after a "then": the attack did not fully resolve, so it does not (RRG 1.8
+ * "'Then'", p. 44; `preThenUnresolved`, cause `attackCostNotPaid`).
+ */
+function markAbilityAttackUnpaid(
+  ctx: Ctx,
+  effect: Extract<EffectSpec, { kind: "payAttackCost" }>,
+  playerId: PlayerId,
+): void {
+  const frameId = effect.abilityAttackFrameId;
+  if (frameId === undefined) return;
+  const target = effect.targetInstanceId;
+  updateFrame(ctx, frameId, (f) =>
+    f.kind === "event" && !(f.attackCostsUnpaid ?? []).includes(target)
+      ? { ...f, attackCostsUnpaid: [...(f.attackCostsUnpaid ?? []), target] }
+      : f,
+  );
+  const attack = ctx.state.stack.find((frame) => frame.frameId === frameId);
+  if (attack && isAttackFrame(attack))
+    markPreThenUnresolved(ctx, attackInstructionFrame(ctx.state, attack), "attackCostNotPaid", target);
+  emit(ctx, {
+    type: "unpaidCostStopped",
+    playerId,
+    instanceId: effect.attackerInstanceId,
+    stopped: "attack",
+    targetInstanceId: target,
+  });
+}
+
+/**
+ * Provisional, pending the owner's answer on #1235: a division of an "(attack)" ability's damage is skipped share by
+ * share like any other instruction (owner decision 46A): only the share for the enemy whose cost was left unpaid is
+ * not dealt, and the rest of the division goes on. `true` stops every share instead (a divided attack as one
+ * occurrence, the owner's ruling on #1012): the stopped shares' enemies are then marked too, so none is attacked.
+ */
+const DIVISION_STOPS_WHOLE = false;
+
+/**
+ * Whether the damage or defeat `frame` holds, not yet initiated, is an "(attack)" ability's attack aimed at an enemy it
+ * is not made against after all (`markAbilityAttackUnpaid`): the event is then cancelled before its window. A share of
+ * a division of the attack's damage (`Frame<"damageGroup">.division`) follows `DIVISION_STOPS_WHOLE`.
+ */
+export function attackCostUnpaidStops(ctx: Ctx, frame: Frame<"event">): boolean {
+  const event = frame.event;
+  if (event.kind !== "dealDamage" && event.kind !== "characterDefeated") return false;
+  if (event.fromAttack !== true || event.parentFrameId == null) return false;
+  // An overkill spill and damage moved off the attacked character are not an attack on whom they reach.
+  if (event.kind === "dealDamage" && (event.spilledFromFrameId != null || event.notAttacked === true)) return false;
+  // A defeat instruction's own defeat, not one the attack's damage caused (a spill may defeat an enemy not attacked).
+  if (event.kind === "characterDefeated" && event.byEffect !== true) return false;
+  const parentId = event.parentFrameId;
+  const attack = ctx.state.stack.find((other) => other.frameId === parentId);
+  if (!attack || !isAttackFrame(attack)) return false;
+  const unpaid = new Set(sameAttack(ctx.state, attack).flatMap((other) => other.attackCostsUnpaid ?? []));
+  if (unpaid.size === 0) return false;
+  const target = event.kind === "dealDamage" ? event.targetInstanceId : event.instanceId;
+  if (unpaid.has(target)) return true;
+  if (!DIVISION_STOPS_WHOLE) return false;
+  const group = frame.group ? ctx.state.stack.find((other) => other.frameId === frame.group?.frameId) : undefined;
+  if (group?.kind !== "damageGroup" || group.division !== true) return false;
+  const shares = group.members.map((member) => member.event.targetInstanceId);
+  if (!shares.some((id) => unpaid.has(id))) return false;
+  updateFrame(ctx, attack.frameId, (f) =>
+    f.kind === "event" ? { ...f, attackCostsUnpaid: [...new Set([...(f.attackCostsUnpaid ?? []), ...shares])] } : f,
+  );
+  return true;
 }
 
 /** The card whose rule asks an additional cost to attack `targetId` that `attackerId`'s controller cannot pay. */

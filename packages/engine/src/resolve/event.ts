@@ -2,6 +2,7 @@
 
 import { declareFriendlyDefender } from "./friendly-attack.js";
 import { COST_NOT_PAID_VAR } from "../cost-damage.js";
+import { attackCostUnpaidStops } from "../attack-cost.js";
 import {
   holdDividedShare,
   passFirstShareOn,
@@ -21,7 +22,7 @@ import {
 import { resolveImminentAttach } from "./imminent-attach.js";
 import { applyCountersBeingPlaced } from "./counters-being-placed.js";
 import { applyWouldDiscard, wouldDiscardNotMade } from "./would-discard.js";
-import { resumeBasicPower } from "../actions.js";
+import { basicPowerStatusHeld, resumeBasicPower, statusReplacesBasicPower } from "../actions.js";
 import { type Ctx, emit, findFrame, popFrame, pushFrames, setFrame, updateFrame, updateInstance } from "../ctx.js";
 import { overkillRecipient } from "../defend-preview.js";
 import {
@@ -210,8 +211,14 @@ import { notePlayedEventDamage, notePlayedEventThreatRemoved } from "./played-ev
  * could not be paid) before its window, logging `unpaidCostStopped`. Returns whether it did.
  */
 function unpaidCostStops(ctx: Ctx, frame: Frame<"event">): boolean {
-  if ((frame.vars[COST_NOT_PAID_VAR] ?? 0) <= 0) return false;
   const event = frame.event;
+  // An "(attack)" ability's damage or defeat aimed at an enemy whose additional cost to attack was left unpaid
+  // (`attack-cost.ts`): logged with the payment (`unpaidCostStopped` naming the enemy).
+  if ((frame.vars[COST_NOT_PAID_VAR] ?? 0) <= 0) {
+    if (!attackCostUnpaidStops(ctx, frame)) return false;
+    setFrame(ctx, { ...frame, stage: "apply", cancelled: true });
+    return true;
+  }
   if (event.kind === "characterWouldAct") {
     if (event.abilityFrameId || !event.basic) return false;
     emit(ctx, {
@@ -255,6 +262,16 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       // RRG 1.8 "Cost" (p. 14): "the effect associated with the costs does not occur"; what was paid stays paid. Not
       // initiated, so no interrupt window and no responses, as a thwart whose additional cost was declined.
       if (unpaidCostStops(ctx, frame)) return;
+      // A paid basic power whose character is stunned (confused): the status card replaces it before this window
+      // opens, the engine's status-first order (`statusReplacesBasicPower`; FFG ruling April 30, 2026 - Ruling 5).
+      if (frame.event.kind === "characterWouldAct" && frame.event.basic && !frame.event.abilityFrameId) {
+        const basic = frame.event.basic;
+        if (basicPowerStatusHeld(ctx.state, ctx.deps, basic)) {
+          popFrame(ctx);
+          statusReplacesBasicPower(ctx, basic);
+          return;
+        }
+      }
       // A standing "If …, discard this card" took the card out of play the moment it was in play (`fromEntering`,
       // `resolve/state-checks.ts`; RRG 1.8 "Ability", p. 4): nothing is offered for its entering play.
       if (

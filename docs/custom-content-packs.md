@@ -491,14 +491,17 @@ What this means in practice:
   staying paid (FFG ruling October 12, 2026 - Ruling 5; #1235).
   An additional cost to change form (`formChangeCost`) or a basic power's additional cost (`basicPowerCosts`) left
   unpaid the same way stops the change or the power: the form does not change, the attack or thwart is not made, and
-  what was paid (the exhausted character included) stays paid (RRG 1.8 "Cost", p. 14; #1235).
+  what was paid (the exhausted character included) stays paid (RRG 1.8 "Cost", p. 14; #1235). An additional cost to
+  attack an enemy (`additionalAttackCost`) left unpaid stops the attack on that enemy: a basic attack or an `attack`
+  effect is not made, and an "(attack)" ability's damage or defeat aimed at that enemy is not dealt and the enemy is
+  not attacked, while the rest of the ability resolves (its other enemies, a division's other shares) except text after
+  a "then". Costs to attack an enemy already known to be unpayable are not paid at all.
   **Limit (#1235):** this and `giveStatusCost` (one status card) are settled properly as the cost of an action,
-  interrupt or response ability, as any card's additional cost to play, in a form-change cost and in a basic power's
-  additional cost. `mc-pack validate` refuses a pack that uses either on a play cost reduction (`playCostReduction`),
-  where several status costs in one payment are not yet checked for room together, and on a resource ability or an
-  additional attack cost (`additionalAttackCost`), where a card an interrupt replaces does not leave unpaid the card
-  paid for, nor stop the damage an "(attack)" ability's instruction deals the enemy, naming #1235. The base game's own
-  cards that give a status card as a cost are not held to this.
+  interrupt or response ability, as any card's additional cost to play, in a form-change cost, in an additional attack
+  cost and in a basic power's additional cost. `mc-pack validate` refuses a pack that uses either on a play cost
+  reduction (`playCostReduction`), where several status costs in one payment are not yet checked for room together,
+  and on a resource ability, where a card an interrupt replaces does not leave unpaid the card paid for, naming #1235.
+  The base game's own cards that give a status card as a cost are not held to this.
   **Limit (#1235), each player's discard (#1218):** `eachPlayer.discardFromHand` (and `heroesOnly`) is refused the same
   way in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost (and
   on a resource ability, by the DSL validator). It is allowed on an action, interrupt or response ability and on any

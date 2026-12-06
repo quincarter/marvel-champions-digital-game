@@ -1815,9 +1815,9 @@ function executeDivide(
       noteAttackedByAbility(ctx, attack.waiting.frameId, attacked);
     }
     if (events.length === 0) return;
-    pushFrames(ctx, [
-      damageGroupFrame(ctx, events, effect.bind ? { frameId: frame.frameId, prefix: effect.bind } : null),
-    ]);
+    const group = damageGroupFrame(ctx, events, effect.bind ? { frameId: frame.frameId, prefix: effect.bind } : null);
+    // Marked as the attack's division, read when a cost to attack one of its enemies is left unpaid (`attack-cost.ts`).
+    pushFrames(ctx, [attacked.length > 0 && group.kind === "damageGroup" ? { ...group, division: true } : group]);
     return;
   }
   // A "(thwart)" ability's division (Inconspicuous, Heroic Intervention): each scheme's share is an instance of the
@@ -2215,8 +2215,12 @@ function executeChangeForm(
   let answer = frame.answer !== null && !answeredForm ? frame.answer : null;
   // A cost settled with steps above this frame (one player's at a time): unpaid if a step marked the frame. RRG 1.8
   // "Cost" (p. 14): that player's change does not occur; what was paid stays paid (#1235).
-  const notPaid = (vars[COST_NOT_PAID_VAR] ?? 0) > 0;
-  delete vars[COST_NOT_PAID_VAR];
+  const settling = Object.keys(vars).some((key) => key.startsWith(FORM_COST) && vars[key] === FORM_COST_SETTLING);
+  // Read and cleared only while one of this frame's changes is settling: the mark is then that cost's. With none
+  // settling it is left on the frame, where it belongs to whatever else marked it (no cost of a change set it), and
+  // clearing it here could lose another reader's mark.
+  const notPaid = settling && (vars[COST_NOT_PAID_VAR] ?? 0) > 0;
+  if (settling) delete vars[COST_NOT_PAID_VAR];
   for (const key of Object.keys(vars)) {
     if (!key.startsWith(FORM_COST) || vars[key] !== FORM_COST_SETTLING) continue;
     vars[key] = notPaid ? FORM_COST_UNPAID : FORM_COST_PAID;

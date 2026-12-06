@@ -6348,6 +6348,17 @@ export type EffectSpec =
        * window (#1235). Absent for a stunned attempt and an enemy an "(attack)" ability's instruction named.
        */
       readonly attackFrameId?: FrameId;
+      /**
+       * The waiting `attack` event of an "(attack)" ability whose instruction named this enemy (#1235): left unpaid,
+       * the enemy is marked on it (`attackCostsUnpaid`), so the attack's damage and defeat aimed at it are cancelled
+       * and it is not attacked.
+       */
+      readonly abilityAttackFrameId?: FrameId;
+      /**
+       * The first of the costs owed to attack this enemy: if they cannot all be paid now, none of them is (RRG 1.8
+       * "Cost", p. 14), and the enemy is not attacked.
+       */
+      readonly firstOfEnemy?: true;
     }
   /**
    * **Engine-internal; no DSL builder.** Paying an "each hero discards 2 cards from hand →" cost

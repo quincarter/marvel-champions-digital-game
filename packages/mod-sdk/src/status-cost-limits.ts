@@ -2,12 +2,12 @@
  * What a pack may not do with a status card given as a cost yet (issue #1235). `giveStatusCost` and `giveStatusesCost`
  * (#1217) settle properly where a frame the cost pays for honours an unpaid card: the cost of an action, interrupt or
  * response ability, any card's additional cost to play (unpaid, the card is not played and is discarded), a
- * form-change cost (unpaid, the form does not change) and a basic power's additional cost (unpaid, the power is not
- * made). Packs may not use them yet on a play cost reduction (several status costs in one payment, a reduction's and
- * the card's own, are each checked for room on their own, so a payment offered as legal could fail and lose the card),
- * nor on a resource ability or an additional attack cost: the cards go through their "would be given" windows, but one
- * an interrupt replaces does not leave unpaid the card paid for, nor stop the damage an "(attack)" ability's
- * instruction deals the enemy (an `attack` event not yet made is stopped).
+ * form-change cost (unpaid, the form does not change), a basic power's additional cost (unpaid, the power is not
+ * made) and an additional attack cost (unpaid, the attack is not made against that enemy). Packs may not use them yet
+ * on a play cost reduction (several status costs in one payment, a reduction's and the card's own, are each checked
+ * for room on their own, so a payment offered as legal could fail and lose the card), nor on a resource ability: the
+ * cards go through their "would be given" windows, but one an interrupt replaces does not leave unpaid the card paid
+ * for.
  * The base game's own cards that give one status card as a cost (Gilgamesh, Neocarbon Scales, Hercules, Osborn Tech)
  * are not held to this: it is a limit on the published pack contract, not on the DSL, so it lives here and not in
  * `@mc/cards`' validator.
@@ -72,7 +72,9 @@ function holdsBoth(cost: unknown, each: boolean, random: boolean, eithers: reado
 const refusal = (what: string, where: string): string =>
   `${what} is not supported ${where} yet (#1235): it is supported as the cost of an action, interrupt or response ` +
   `ability and a card's additional cost to play` +
-  (what === PARTS[0]!.what ? ", a form-change cost and a basic power's additional cost" : "");
+  (what === PARTS[0]!.what
+    ? ", a form-change cost, an additional attack cost and a basic power's additional cost"
+    : "");
 
 /**
  * Where an ability of a pack gives a status card as a cost on a path the engine does not settle yet (#1235).
@@ -104,13 +106,13 @@ export function statusCostLimitProblems(definition: unknown): readonly string[] 
           "yet (#1235): the engine can refuse such a cost when it is payable",
       );
     }
-    // A status card in a form-change cost or a basic power's cost is settled (#1235); in an additional attack cost
-    // it is not yet, nor is an each-player discard on any of the three.
+    // A status card in a form-change cost, an additional attack cost or a basic power's cost is settled (#1235); an
+    // each-player discard on any of the three is not yet.
     for (const part of PARTS) {
       const status = part === PARTS[0];
       if (!status && node.kind === "formChangeCost" && costHas(part, node.cost))
         problems.push(refusal(part.what, "in a form-change cost"));
-      if (node.kind === "additionalAttackCost" && costHas(part, node.cost))
+      if (!status && node.kind === "additionalAttackCost" && costHas(part, node.cost))
         problems.push(refusal(part.what, "in an additional attack cost"));
       if (
         !status &&
