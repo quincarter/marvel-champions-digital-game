@@ -1492,6 +1492,7 @@ function inlinedTargetFault(
   if (gainNamesEmptyPile(state, effects)) return "target";
   if (judge && attackThreatRemovalInvalid(state, deps, effects, context)) return "target";
   if (judge && context.thwartLabeled && thwartNamesNoValidScheme(state, deps, effects, context)) return "target";
+  if (context.attackLabeled && labeledAttackBarred(state, deps, effects, context)) return "target";
   if (context.attackLabeled && attackNamesNoAttackableEnemy(state, deps, effects, context)) return "target";
   return judge && fixedTargetsAllInvalid(state, deps, effects, context) ? "target" : null;
 }
@@ -1851,6 +1852,36 @@ function attackNamesNoAttackableEnemy(
   };
   visit(effects, true);
   return verdicts.length > 0 && verdicts.every((verdict) => verdict === "invalid");
+}
+
+/**
+ * Whether the attack an "(attack)" ability begins is made by a character that cannot attack at all (#1246). Using the
+ * ability is an attack whatever its instructions do (RRG 1.8 "Labeled Ability", p. 26; FFG ruling June 17, 2025 on
+ * Multitalented: "your hero is considered to have 'attacked'" whichever resources were paid; `beginLabelAttack`), and
+ * a character that cannot attack makes no attack (RRG 1.8 "'Cannot'", p. 11; FFG ruling Jan 18, 2023, Vision in
+ * Intangible form). So Lost Visor's "Cyclops cannot attack" refuses Multitalented, whose damage sits in a branch.
+ *
+ * The attacker is the controller's identity, unless every `attack` instruction names another character ("Exhaust
+ * Human Torch → deal 1 damage to the villain", #1211): then it is theirs, and the ability is refused only when each of
+ * them cannot attack. An attacker that is chosen or bound as the ability resolves is not judged here. This is stricter
+ * than `ownAttacker` (the first instruction reached), so a mixed ability is judged for the identity; no card is mixed.
+ */
+function labeledAttackBarred(
+  state: GameState,
+  deps: EngineDeps,
+  effects: readonly EffectSpec[],
+  context: EffectContext,
+): boolean {
+  const identity = labeledAttacker(state, context);
+  if (identity === null) return false;
+  const instructions = attackInstructions(effects);
+  if (instructions.some((effect) => effect.attacker && readsBindings(effect.attacker))) return false;
+  const others = instructions.map((effect) => attackerOf(state, effect, context));
+  const attackers =
+    instructions.length > 0 && others.every((attacker) => attacker !== null && attacker !== identity)
+      ? (others as InstanceId[])
+      : [identity];
+  return attackers.every((attacker) => attackerForbiddenEveryAttack(state, attacker, deps) !== null);
 }
 
 /**

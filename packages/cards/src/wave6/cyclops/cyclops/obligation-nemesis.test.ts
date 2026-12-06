@@ -117,6 +117,12 @@ describe("Cyclops's obligation and nemesis set (33027-33031)", () => {
       const refused = actions.illegal.find((a) => a.action.kind === "playCard" && a.action.instanceId === beam);
       expect(refused?.reason).toBe("no_valid_target");
       expect(refused?.message).toBe("this event has no valid target");
+      const played = applyCommand(
+        after.state,
+        { type: "playCard", playerId: P1, cardInstanceId: beam, payment: [], attachToInstanceId: null },
+        WAVE6_DEPS,
+      );
+      expect(played.ok).toBe(false);
       // Both of its choices are barred by Lost Visor alone, so the hand can name it (#1241).
       const visor = instancesOf(after.state, "33027").find((id) => cardsInPlay(after.state).includes(id))!;
       const bars = attackTargetBars(
