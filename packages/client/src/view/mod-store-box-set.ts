@@ -196,11 +196,13 @@ export function installPlanOf(
   // what only it would have brought, as a nested box that cannot be planned does. A pack two boxes bring is skipped
   // only when both failed.
   const parentsOf = new Map<string, Set<string>>();
+  // The pressed box's own contents: a way with no box in between, whatever a nested box that also brings them does.
+  const direct = new Set(includedPacksOf(root));
   const pathsOf = (id: string, seen: ReadonlySet<string> = new Set()): string[][] => {
     const parents = [...(parentsOf.get(id) ?? [])].filter((one) => !seen.has(one));
-    if (parents.length === 0) return [[]];
     const next = new Set([...seen, id]);
-    return parents.flatMap((parent) => pathsOf(parent, next).map((path) => [parent, ...path]));
+    const viaBoxes = parents.flatMap((parent) => pathsOf(parent, next).map((path) => [parent, ...path]));
+    return direct.has(id) || viaBoxes.length === 0 ? [[], ...viaBoxes] : viaBoxes;
   };
   /** The included pack (or nested box) whose branch planned each pack, every one of them. */
   const branchesOf = new Map<string, Set<string>>();

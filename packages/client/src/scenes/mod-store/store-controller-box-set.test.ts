@@ -160,6 +160,18 @@ describe("ModStoreController: box set installs", () => {
     expect(install?.label).toBe("Install again");
   });
 
+  it("installs a pack the pressed box includes itself when a nested box that also brings it fails", async () => {
+    const ctl = new ModStoreController();
+    ctl.index = {
+      schema: 2,
+      generated: "now",
+      packs: [entry("big", [], ["small", "hero"]), entry("small", [], ["hero"]), entry("hero")],
+    };
+    mocks.fail.add("small");
+    await press(ctl, "big");
+    expect(mocks.order).toContain("hero");
+  });
+
   it("installs a pack two nested boxes bring when only one of them fails", async () => {
     const ctl = new ModStoreController();
     ctl.index = {
