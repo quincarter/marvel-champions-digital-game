@@ -59,6 +59,8 @@ export interface CampaignOpenerData {
   readonly returnTo?: CampaignReturn;
   /** Read the box's finale page (`finale.comicBeats`) instead of an issue's opener; `returnTo` is where it ends. */
   readonly finale?: boolean;
+  /** Read the installed pack's story, never a run's remembered copy: a one-off game's opener (#1276). */
+  readonly installedStory?: boolean;
 }
 
 /**

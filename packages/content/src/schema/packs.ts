@@ -728,10 +728,22 @@ export interface PackManifest {
    * every language. `mc-pack build` makes it the catalog's `thumb.webp` in place of the featured card's picture.
    */
   readonly cover?: string;
+  /**
+   * A box set's contents: packs the Mod Store installs alongside this one (the heroes of a campaign box), which this
+   * pack does not need in order to load. What it does need goes in `requires.packs`. A non-empty list makes the pack a
+   * box set in the store. Optional and data only, like `tags`.
+   */
+  readonly includes?: PackIncludes;
   /** Every file in the pack except `pack.json` itself. */
   readonly files: readonly PackFile[];
   readonly totalBytes: number;
   readonly license: string;
+}
+
+/** What a box set brings along (`PackManifest.includes`). */
+export interface PackIncludes {
+  /** Ids of the packs installed with this one, in the order the store lists them. */
+  readonly packs: readonly string[];
 }
 
 /** One published version of a pack in the store catalog (§5.2). */
@@ -744,6 +756,8 @@ export interface PackIndexVersion {
   readonly zipBytes: number;
   readonly zipSha256: string;
   readonly requires: Pick<PackRequires, "app"> & Partial<Pick<PackRequires, "dslFeatures" | "packs">>;
+  /** The version's `PackManifest.includes`, copied so the store can install a box set's packs before downloading it. */
+  readonly includes?: PackIncludes;
   /**
    * The pack's `preview.json` (`PackPreview`), a small sibling of the zip the store screen reads before anything is
    * installed. Optional: a version published without one shows the store's letter placeholder and a text-only page.

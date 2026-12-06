@@ -3254,6 +3254,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saga.cta.reread": "Releer la partida",
   "saga.cta.startVolume": "Empezar el vol. {number} ▸",
   "saga.cta.startCampaign": "Empezar la campaña ▸",
+  "saga.lock.partialBox": "{installed} de {total} paquetes",
+  "saga.status.partialBox": "Incompleta",
+  "saga.right.partialBox": "{installed} de {total} paquetes",
+  "saga.sub.partialBox":
+    "Tienes parte de esta caja. Su campaña viene con la caja: instálala desde la Tienda de mods para traer los {missing} paquetes que faltan.",
+  "saga.cta.getBoxSet": "Conseguir la caja",
   "saga.cta.locked": "Bloqueada",
   "saga.cta.unlock": "Desbloquear · {points} pts",
   "saga.alt.dossier": "Expediente",
