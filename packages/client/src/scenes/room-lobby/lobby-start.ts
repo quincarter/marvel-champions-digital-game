@@ -33,6 +33,9 @@ import type { ScreenHost } from "../../services/screen-host.js";
 import { introReplay } from "../replay-entry.js";
 import { SCENES } from "../keys.js";
 import type { ScenarioIntroData } from "../scenario-intro.js";
+import type { CampaignOpenerData } from "../campaign/routes.js";
+import { packScenarioOpenerIn } from "../../campaign/pack-campaigns.js";
+import { loadedPacks } from "../../packs/pack-registry.js";
 import { recordCall } from "./lobby-api.js";
 import type { LobbyTable } from "./lobby-table.js";
 import type { LobbyHost } from "./lobby-state.js";
@@ -133,6 +136,15 @@ export class LobbyFlows {
     const scenarioId = roomDraft()?.scenarioId;
     if (scenarioId && scenarioIntroFor(scenarioId) && introArtFor(ART_CATALOG, scenarioId)) {
       this.#d.host.leave(SCENES.scenarioIntro, { scenarioId } satisfies ScenarioIntroData);
+      return;
+    }
+    // And a pack scenario an installed pack campaign tells as an issue reads that issue's comic pages first (#1276).
+    const opener = scenarioId ? packScenarioOpenerIn(loadedPacks(), scenarioId) : undefined;
+    if (opener) {
+      this.#d.host.leave(SCENES.campaignOpener, {
+        ...opener,
+        returnTo: { key: SCENES.setupDeal },
+      } satisfies CampaignOpenerData);
       return;
     }
     this.#d.host.leave(SCENES.setupDeal);
