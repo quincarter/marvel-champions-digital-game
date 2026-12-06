@@ -1229,6 +1229,87 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
         ]);
       });
 
+      /** A judged variant: its choices, and a command no test sends. */
+      const variant = (target: InstanceId | null, branch?: number, payer?: PlayerId) => ({
+        target,
+        ...(branch === undefined ? {} : { branch }),
+        ...(payer ? { partPayers: { damageSelf: payer } } : {}),
+        build: () => use(t.card, TYPED_ACTION.ref.id),
+      });
+      type Judged = ReturnType<typeof variant>;
+      /** How a trial judged every variant (`tried`): `paid` with a wallet, the rest refused for `reason`. */
+      const triedOf = (all: readonly Judged[], paid: readonly Judged[], reason = "insufficient_resources" as const) =>
+        all.map((v) =>
+          paid.includes(v)
+            ? { variant: v, wallet: [], failure: null }
+            : { variant: v, wallet: null, failure: { reason } },
+        );
+
+      it("every target and branch listed by the defaults, a pairing missing: searched on, and a later trial adds it", () => {
+        const [a, , b] = t.ids as [InstanceId, InstanceId, InstanceId];
+        const [a0, a1, b0, b1] = [variant(a, 0), variant(a, 1), variant(b, 0), variant(b, 1)];
+        const all = [a0, a1, b0, b1];
+        // The defaults pay A on branch 0 and B on branch 1; the other pick pays A on branch 1.
+        const judge = vi.fn((held: readonly InstanceId[]) => {
+          if (held[0] === t.ids[0]) {
+            const { legal } = pays([0, 1]);
+            return {
+              legal: {
+                ...legal,
+                targets: [a, b],
+                combos: [
+                  { target: a, branch: 0 },
+                  { target: b, branch: 1 },
+                ],
+              },
+              tried: triedOf(all, [a0, b1]),
+            };
+          }
+          const { legal } = pays([1]);
+          return { legal: { ...legal, targets: [a] }, tried: triedOf(all, [a1]) };
+        });
+        const merged = firstLegalTrial(searchOf().search, judge, 2, unverified);
+        if (!("legal" in merged)) throw new Error("hidden");
+        expect(judge).toHaveBeenCalledTimes(2);
+        expect(merged.legal.combos).toEqual([
+          { target: a, branch: 0 },
+          { target: b, branch: 1 },
+          { target: a, branch: 1 },
+        ]);
+      });
+
+      it("a helper who pays only under another pick: searched on, and the helper is offered", () => {
+        const [a] = t.ids as [InstanceId];
+        const [mine, theirs] = [variant(a, undefined, P1), variant(a, undefined, P2)];
+        const judge = vi.fn((held: readonly InstanceId[]) => {
+          const paid = held[0] === t.ids[0] ? mine : theirs;
+          const { legal } = pays();
+          return {
+            legal: {
+              ...legal,
+              targets: [a],
+              costHelp: [{ part: "damageSelf" as const, payers: [paid.partPayers!.damageSelf] }],
+            },
+            tried: triedOf([mine, theirs], [paid]),
+          };
+        });
+        const merged = firstLegalTrial(searchOf().search, judge, 0, unverified);
+        if (!("legal" in merged)) throw new Error("hidden");
+        expect(judge).toHaveBeenCalledTimes(2);
+        expect(merged.legal.costHelp).toEqual([{ part: "damageSelf", payers: [P1, P2] }]);
+      });
+
+      it("a branch refused for a reason no pick changes settles it: judged once", () => {
+        const [a] = t.ids as [InstanceId];
+        const [a0, a1] = [variant(a, 0), variant(a, 1)];
+        const judge = vi.fn(() => ({
+          ...pays([0]),
+          tried: [...triedOf([a0], [a0]), ...triedOf([a1], [], "already_exhausted" as never)],
+        }));
+        expect("legal" in firstLegalTrial(searchOf().search, judge, 2, unverified)).toBe(true);
+        expect(judge).toHaveBeenCalledTimes(1);
+      });
+
       it("short defaults that fail for another reason are judged once", () => {
         const exhausted = { illegal: { ...short.illegal, reason: "already_exhausted" as const } };
         const other = vi.fn(() => exhausted);
@@ -1254,6 +1335,28 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
       /** Short under every pick; with nothing held back, refused for the discard (`card_not_in_zone`), settling nothing. */
       const shortButWidest = (held: readonly InstanceId[]) =>
         held.length > 0 ? short : { illegal: { ...short.illegal, reason: "card_not_in_zone" as const } };
+
+      it("cut short with a pairing still open: no combos, so the client narrows nothing", () => {
+        const [a, , b] = t.ids as [InstanceId, InstanceId, InstanceId];
+        const [a0, a1, b0, b1] = [variant(a, 0), variant(a, 1), variant(b, 0), variant(b, 1)];
+        const all = [a0, a1, b0, b1];
+        let calls = 0;
+        const judge = vi.fn(() => {
+          if (calls++ > 0)
+            return { ...short, failures: all.map((v) => ({ variant: v, reason: "insufficient_resources" as const })) };
+          const { legal } = pays([0, 1]);
+          const combos = [
+            { target: a, branch: 0 },
+            { target: b, branch: 1 },
+          ];
+          return { legal: { ...legal, targets: [a, b], combos }, tried: triedOf(all, [a0, b1]) };
+        });
+        const merged = firstLegalTrial(cutShort(), judge, 2, unverified);
+        if (!("legal" in merged)) throw new Error("hidden");
+        expect(merged.legal.targets).toEqual([a, b]);
+        expect(merged.legal.costBranches).toEqual([0, 1]);
+        expect(merged.legal.combos).toBeUndefined();
+      });
 
       it("a search cut short at its cap that finds nothing offers the action unverified rather than hide it", () => {
         const search = cutShort();

@@ -62,7 +62,15 @@ import {
   playCostReductionFault,
   playRequirement,
 } from "./actions.js";
-import { mergedCombos, overOfferedCombos, withComboX, type CostCombo } from "./cost-combos.js";
+import {
+  comboOf,
+  combosIfOverOffered,
+  mergedCombos,
+  overOfferedCombos,
+  unitedCombos,
+  variantKey,
+  type CostCombo,
+} from "./cost-combos.js";
 import { eachPlayerDiscardSearch, type EachPlayerDiscardSearch, type HandCardRole } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
 import type { PendingChoice } from "./choices.js";
@@ -482,12 +490,20 @@ function paidByOf(playerId: PlayerId, partPayers: CostPartPayers | undefined): C
 }
 
 /**
- * A verdict on one action. An illegal one from `evaluate` also carries why each variant failed (`failures`, in variant
- * order), for `firstLegalTrial`; it never reaches `legalActions`' output, which lists `illegal` alone.
+ * A verdict on one action. One from `evaluate` also says how each variant fared: an illegal one why each failed
+ * (`failures`, in variant order), a legal one every variant's outcome (`tried`), for `firstLegalTrial` and
+ * `withChosenX`. Neither reaches `legalActions`' output, which lists `legal` and `illegal` alone.
  */
 type Evaluated =
-  | { readonly legal: LegalAction }
+  | { readonly legal: LegalAction; readonly tried?: readonly TriedVariant[] }
   | { readonly illegal: IllegalAction; readonly failures?: readonly VariantFailure[] };
+
+/** One variant as `evaluate` judged it: the wallet it paid with, else the first wallet's refusal. */
+interface TriedVariant {
+  readonly variant: Variant;
+  readonly wallet: readonly Payment[] | null;
+  readonly failure: { readonly reason: EngineErrorCode } | null;
+}
 
 /** Why one variant of an action failed under every wallet tried: the first wallet's refusal (`evaluate`). */
 interface VariantFailure {
@@ -1260,11 +1276,14 @@ const SPECIAL_ROLE: HandCardRole = { kind: "special" };
  * `judge` over an each-player discard's trials (`eachPlayerDiscardTrials`). A cost with no each-player discard is
  * judged once, and so is one whose defaults fail for anything but a short wallet (`insufficient_resources`, the code a
  * payment that does not cover the cost is refused with): a limit reached, the wrong form or no target fails under every
- * trial alike, and `legalActions` is hot. Judging stops at the first legal trial that leaves nothing unpaid (`mayGrow`),
- * so a cost the defaults pay in full is judged once; otherwise the search's other trials are judged in turn, merging
- * every legal trial's verdict (`mergeTrialVerdicts`): an either/or branch or a target that pays only under one pick and
- * another that pays only under another are both offered, and `combos` says which go together when the lists alone
- * would pair them wrongly.
+ * trial alike, and `legalActions` is hot. Judging stops once the trials so far settle every variant (its target,
+ * controller, branch and payers; `VariantOutcome`): each paid under some trial, or refused for a reason no trial changes.
+ * So a cost the defaults pay under every variant is judged once; otherwise the search's other trials are judged in
+ * turn, merging every legal trial's verdict (`mergeTrialVerdicts`): an either/or branch, a target or a helper that pays
+ * only under one pick and another that pays only under another are both offered, and `combos` says which go together
+ * when the lists alone would pair them wrongly. A pairing the defaults leave unpaid (A on branch 1, when the defaults
+ * pay A on branch 0 and B on branch 1) keeps the search going, though every target and branch is already listed
+ * (Codex review of PR #1285). A judge that reports no variants is read from its lists instead (`mayGrow`).
  *
  * The search goes past the defaults when any variant of theirs was refused for a short wallet (`anyShort`), not only
  * the first. With no legal trial: the defaults' verdict, so the reason given is theirs, when the search was exhaustive
@@ -1278,8 +1297,10 @@ const SPECIAL_ROLE: HandCardRole = { kind: "special" };
  * - Complete over the each-player discard only: the cost's own "discard N cards from your hand" picks are fixed first
  *   (`discardPicks`, the cards worth the fewest resources) and not varied jointly with it, so a cost with both, where
  *   only other own picks leave the payment covered, can be hidden.
- * - A branch or target no trial can pay keeps the search going to its end (at most `EACH_PLAYER_DISCARD_JUDGE_CAP`
- *   judgements), and one only a trial past a cut-short search's cap pays is not offered.
+ * - A variant no trial can pay, refused for a short wallet, keeps the search going to its end (at most
+ *   `EACH_PLAYER_DISCARD_JUDGE_CAP` judgements), and one only a trial past a cut-short search's cap pays is not offered.
+ *   A search cut short with a variant still open drops `combos`, which may then be missing a pairing: the flat lists
+ *   stand, and the engine judges the command it is sent.
  * - The merged verdict's limits are on `mergeTrialVerdicts`.
  */
 export function firstLegalTrial(
@@ -1291,15 +1312,31 @@ export function firstLegalTrial(
   unverified?: (defaults: IllegalAction, keep: (variant: Variant) => boolean) => Evaluated,
 ): Evaluated {
   const first = judge(search.defaults);
+  // No each-player discard (`more` null): nothing else to try, and nothing more to work out on the hot path.
+  if (!search.more) return first;
   let merged = "legal" in first ? first.legal : undefined;
-  if (merged ? !mayGrow(merged, branches) : !anyShort(first)) return first;
-  const more = search.more?.();
+  const outcomes = new Map<string, VariantOutcome>();
+  const known = recordOutcomes(outcomes, first);
+  // Settled when no variant could still pay under another trial (`VariantOutcome`); a judge that reports no variants
+  // (`tried`, `failures`) is read from its lists: settled when no branch or target is left unpaid for a short wallet.
+  const settled = (): boolean =>
+    known ? ![...outcomes.values()].includes("open") : merged ? !mayGrow(merged, branches) : !anyShort(first);
+  if (settled()) return first;
+  const more = search.more();
   if (!more) return first;
   for (const held of more.trials) {
     const evaluated = judge(held);
+    if (known) recordOutcomes(outcomes, evaluated);
     if (!("legal" in evaluated)) continue;
     merged = merged ? mergeTrialVerdicts(merged, evaluated.legal) : evaluated.legal;
-    if (!mayGrow(merged, branches)) break;
+    if (settled()) break;
+  }
+  // A search cut short with some variant still open may have missed a pairing that pays (A on branch 1 under a trial
+  // past the cap): the combos are not known to be complete, so none are given and the client narrows nothing; the
+  // flat lists stand, and the engine judges the command it is sent.
+  if (merged?.combos && !more.exhaustive && !settled()) {
+    const { combos: _unsettled, ...flat } = merged;
+    merged = flat;
   }
   if (merged) return { legal: merged };
   if (more.exhaustive || !unverified || !("illegal" in first)) return first;
@@ -1314,6 +1351,38 @@ export function firstLegalTrial(
 }
 
 const SHORT: EngineErrorCode = "insufficient_resources";
+
+/**
+ * What the trials so far settle about one variant (`firstLegalTrial`): `paid` under some trial; `refused` for a reason
+ * every trial shares (a limit, the form, no target, a player who cannot take the damage); `open` while refused only for
+ * a reason another trial's held cards can change: a short wallet, or a hand discard left without its cards
+ * (`card_not_in_zone`, which `planCost` checks before the payment).
+ */
+type VariantOutcome = "paid" | "refused" | "open";
+
+/** Refusals another each-player discard trial can change (`VariantOutcome`). */
+const TRIAL_DEPENDENT: ReadonlySet<EngineErrorCode> = new Set<EngineErrorCode>([SHORT, "card_not_in_zone"]);
+
+/**
+ * Adds one trial's outcome for each variant to `outcomes`, by its choices (`variantKey`): paid stays paid, and a
+ * refusal another trial can change stays open until one pays. False when the verdict names no variants.
+ */
+function recordOutcomes(outcomes: Map<string, VariantOutcome>, evaluated: Evaluated): boolean {
+  const tried: readonly { readonly variant: Variant; readonly reason: EngineErrorCode | null }[] | undefined =
+    "legal" in evaluated
+      ? evaluated.tried?.map((t) => ({ variant: t.variant, reason: t.wallet ? null : (t.failure?.reason ?? SHORT) }))
+      : evaluated.failures;
+  if (!tried) return false;
+  for (const { variant, reason } of tried) {
+    const key = variantKey(variant);
+    const outcome: VariantOutcome = reason === null ? "paid" : TRIAL_DEPENDENT.has(reason) ? "open" : "refused";
+    // Paid beats open, open beats refused: a variant is closed only when no trial could still pay it.
+    const seen = outcomes.get(key);
+    if (seen === "paid" || (seen === "open" && outcome === "refused")) continue;
+    outcomes.set(key, outcome);
+  }
+  return true;
+}
 
 /** An illegal verdict with some variant refused for a short wallet (`evaluate`'s `failures`; else its own reason). */
 const anyShort = (evaluated: Evaluated): boolean =>
@@ -1396,7 +1465,8 @@ function unionSorted(
  * those (#1242).
  *
  * Known engine limits (no card combines these yet):
- * - X values are those each trial's `withChosenX` finds for its own picks; X is not searched under other picks.
+ * - X values are those each trial's `withChosenX` finds for its paying variants (`withVariantX`), judged without the
+ *   trial's held cards.
  * - `abilities`, `destinations`, `destinationHosts`, `destinationOnly`, `costCounters`, `encounterDeckDiscard` and
  *   `chosenResources` are the first legal trial's alone.
  */
@@ -1556,6 +1626,7 @@ function evaluate(
       ...(costHelp.length > 0 ? { costHelp } : {}),
       ...withCombos(overOfferedCombos(working.map((t) => t.variant))),
     },
+    tried,
   };
 }
 
@@ -1782,7 +1853,7 @@ function judgePlay(
       },
     }));
     const evaluated = withDestinations(state, deps, id, ranged(evaluate(state, deps, action, there, tryWallets)));
-    if ("legal" in evaluated) return { legal: { ...evaluated.legal, destinationOnly: true } };
+    if ("legal" in evaluated) return { ...evaluated, legal: { ...evaluated.legal, destinationOnly: true } };
   }
   return own;
 }
@@ -1842,14 +1913,15 @@ function withDestinations(state: GameState, deps: EngineDeps, id: InstanceId, ev
   }
   if (destinations.length === 0) return evaluated;
   const hosted = Object.keys(destinationHosts).length > 0 ? { destinationHosts } : {};
-  return { legal: { ...evaluated.legal, destinations, ...hosted } };
+  return { ...evaluated, legal: { ...evaluated.legal, destinations, ...hosted } };
 }
 
 /** Adds `costCounters` to a legal action whose cost removes "up to N" counters (docs/phase7-wave3.md §3.32). */
 const withCounterRange = (
   evaluated: Evaluated,
   range: { readonly min: number; readonly max: number } | undefined,
-): Evaluated => ("legal" in evaluated && range ? { legal: { ...evaluated.legal, costCounters: range } } : evaluated);
+): Evaluated =>
+  "legal" in evaluated && range ? { ...evaluated, legal: { ...evaluated.legal, costCounters: range } } : evaluated;
 
 /**
  * Adds `costX` to a legal action whose cost has the player choose X (`AbilityCost.chooseX`; #1172), and, for an
@@ -1880,7 +1952,9 @@ function withChosenX(
   const own = cost.chooseX ? { costX: payableCostX(state, deps, instanceId, playerId, cost, choices, helped) } : {};
   const either = cost.either;
   if (!either || !(cost.chooseX || either.some((branch) => branch.chooseX))) {
-    return { legal: withComboX({ ...legal, ...own }) };
+    return cost.chooseX
+      ? withVariantX(state, deps, playerId, instanceId, cost, evaluated, { ...legal, ...own })
+      : evaluated;
   }
   const payable = new Set(legal.costBranches ?? []);
   const costXByBranch = either.map((branch, index) => {
@@ -1896,7 +1970,54 @@ function withChosenX(
     );
     return payableCostX(state, deps, instanceId, playerId, cost, onIt, { ...helped, branch: index });
   });
-  return { legal: withComboX({ ...legal, ...own, costXByBranch }) };
+  return withVariantX(state, deps, playerId, instanceId, cost, evaluated, { ...legal, ...own, costXByBranch });
+}
+
+/**
+ * `legal` (`withChosenX`'s, its X lists judged on `example`'s choices) with X judged for each variant that pays, when
+ * more than one does (#1242): each with its own target, branch and payers (its command's `costChoices` and
+ * `costSelection`, less the pick X counts, as `withChosenX` judges the example's). An X another variant pays is added to
+ * the lists (`costX`, or that branch's `costXByBranch`), and the variants' choices with their X become `combos` when
+ * the lists alone would pair an X with choices that do not pay it. With one paying variant, `legal` as it is.
+ *
+ * Known engine limit: X is judged without an each-player discard trial's held cards (`payableCostX` judges the
+ * non-resource parts with no payment), as the example's X always was.
+ */
+function withVariantX(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  instanceId: InstanceId,
+  cost: AbilityCost,
+  evaluated: Extract<Evaluated, { legal: LegalAction }>,
+  legal: LegalAction,
+): Evaluated {
+  const working = evaluated.tried?.filter((t) => t.wallet !== null) ?? [];
+  if (working.length < 2) return { ...evaluated, legal };
+  const either = cost.either;
+  const combos = unitedCombos(
+    working.map(({ variant }) => {
+      const command = variant.build([]);
+      const given = ("costChoices" in command ? command.costChoices : undefined) ?? {};
+      const selection = ("costSelection" in command ? command.costSelection : undefined) ?? {};
+      const branch = variant.branch;
+      const xed = branch === undefined ? cost.chooseX : cost.chooseX || either?.[branch]?.chooseX;
+      if (!xed) return comboOf(variant);
+      const choices = withoutCountedPick(state, deps, instanceId, playerId, cost, branch, given);
+      const { x: _x, ...named } = selection;
+      return comboOf(variant, payableCostX(state, deps, instanceId, playerId, cost, choices, named));
+    }),
+  );
+  const union = (branch: number | undefined): readonly number[] =>
+    [...new Set(combos.flatMap((c) => (c.branch === branch && c.x ? c.x : [])))].sort((a, b) => a - b);
+  const widened: LegalAction = legal.costXByBranch
+    ? { ...legal, costXByBranch: legal.costXByBranch.map((xs, branch) => (xs ? union(branch) : xs)) }
+    : legal.costX
+      ? { ...legal, costX: union(undefined) }
+      : legal;
+  const { combos: _own, ...flat } = widened;
+  const kept = combosIfOverOffered(combos, flat);
+  return { ...evaluated, legal: kept ? { ...flat, combos: kept } : flat };
 }
 
 /**
@@ -1924,7 +2045,9 @@ function withoutCountedPick(
 
 /** Adds `encounterDeckDiscard` to a legal action whose cost discards from the encounter deck (wave 9 §3.43 (a)). */
 const withEncounterDiscard = (evaluated: Evaluated, range: LegalAction["encounterDeckDiscard"]): Evaluated =>
-  "legal" in evaluated && range ? { legal: { ...evaluated.legal, encounterDeckDiscard: range } } : evaluated;
+  "legal" in evaluated && range
+    ? { ...evaluated, legal: { ...evaluated.legal, encounterDeckDiscard: range } }
+    : evaluated;
 
 /** The `playCostReduction` abilities `playerId` could use on playing this card right now (docs/phase7-wave3.md §3.20). */
 function playCostReducers(
@@ -2061,7 +2184,9 @@ function judgeAbility(
       encounterDiscardRange(state, cost),
     ),
   );
-  return "legal" in ranged && chosenSize ? { legal: { ...ranged.legal, chosenResources: chosenSize } } : ranged;
+  return "legal" in ranged && chosenSize
+    ? { ...ranged, legal: { ...ranged.legal, chosenResources: chosenSize } }
+    : ranged;
 }
 
 /**

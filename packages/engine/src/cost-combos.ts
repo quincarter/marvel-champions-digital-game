@@ -32,7 +32,7 @@ export interface CostCombo {
 }
 
 /** The fields of a judged variant a combo reads (`legal.ts`'s `Variant`). */
-interface ComboSource {
+export interface ComboSource {
   readonly target: InstanceId | null;
   readonly controllerId?: PlayerId;
   readonly branch?: number;
@@ -47,6 +47,18 @@ const sortedPayers = (payers: CostPartPayers | undefined): readonly (readonly [s
 /** A combo's choices, X aside, as a string: equal for equal choices. */
 const keyOf = (combo: CostCombo): string =>
   JSON.stringify([combo.target, combo.controllerId ?? null, combo.branch ?? null, sortedPayers(combo.payers)]);
+
+/** A variant's choices as a combo, with the X values it pays when known. */
+export const comboOf = (variant: ComboSource, x?: readonly number[]): CostCombo => ({
+  target: variant.target,
+  ...(variant.controllerId === undefined ? {} : { controllerId: variant.controllerId }),
+  ...(variant.branch === undefined ? {} : { branch: variant.branch }),
+  ...(variant.partPayers ? { payers: variant.partPayers } : {}),
+  ...(x ? { x } : {}),
+});
+
+/** A variant's choices as a string, equal for variants making the same choices (`firstLegalTrial` tracks them so). */
+export const variantKey = (variant: ComboSource): string => keyOf(comboOf(variant));
 
 /** Every (choices, X) pair a combo stands for, as strings. */
 const expandedKeys = (combo: CostCombo): readonly string[] => {
@@ -83,12 +95,7 @@ export function overOfferedCombos(working: readonly ComboSource[]): readonly Cos
   if (sizes.filter((size) => size > 1).length < 2) return undefined;
   const combos = new Map<string, CostCombo>();
   for (const variant of working) {
-    const combo: CostCombo = {
-      target: variant.target,
-      ...(variant.controllerId === undefined ? {} : { controllerId: variant.controllerId }),
-      ...(variant.branch === undefined ? {} : { branch: variant.branch }),
-      ...(variant.partPayers ? { payers: variant.partPayers } : {}),
-    };
+    const combo = comboOf(variant);
     combos.set(keyOf(combo), combo);
   }
   const product = sizes.reduce((total, size) => total * Math.max(size, 1), 1);
@@ -114,17 +121,6 @@ function varyingLists(legal: LegalAction): number {
 function xOn(legal: LegalAction, branch: number | undefined): readonly number[] | undefined {
   if (legal.costXByBranch && branch !== undefined) return legal.costXByBranch[branch];
   return legal.costX;
-}
-
-/** `legal` with each combo's X filled in from its X lists (`withChosenX` adds them after the variants are judged). */
-export function withComboX(legal: LegalAction): LegalAction {
-  if (!legal.combos || (!legal.costX && !legal.costXByBranch)) return legal;
-  const combos = legal.combos.map((combo) => {
-    const { x: _x, ...rest } = combo;
-    const x = xOn(legal, combo.branch);
-    return x ? { ...rest, x } : rest;
-  });
-  return { ...legal, combos };
 }
 
 /** Each value of `values`, or `[fallback]` when there are none. */
@@ -159,16 +155,10 @@ export function combosOf(legal: LegalAction): readonly CostCombo[] {
   );
 }
 
-/**
- * The combos of two trials' verdicts for one action, merged into `merged` (`mergeTrialVerdicts`): each trial's
- * pairings (`combosOf`), one combo per set of choices with the X values of both. Undefined when `merged`'s flat lists
- * offer no pairing outside them, so the merged verdict carries no `combos`.
- */
-export function mergedCombos(a: LegalAction, b: LegalAction, merged: LegalAction): readonly CostCombo[] | undefined {
-  // One list at most offering a choice: the union of each trial's values is all they pay together.
-  if (varyingLists(merged) < 2) return undefined;
+/** `combos` with those making the same choices made one, their X values together, smallest first. */
+export function unitedCombos(combos: readonly CostCombo[]): readonly CostCombo[] {
   const byKey = new Map<string, CostCombo>();
-  for (const combo of [...combosOf(a), ...combosOf(b)]) {
+  for (const combo of combos) {
     const key = keyOf(combo);
     const seen = byKey.get(key);
     if (!seen) {
@@ -178,8 +168,30 @@ export function mergedCombos(a: LegalAction, b: LegalAction, merged: LegalAction
     const x = seen.x || combo.x ? [...new Set([...(seen.x ?? []), ...(combo.x ?? [])])].sort((p, q) => p - q) : null;
     byKey.set(key, x ? { ...seen, x } : seen);
   }
-  const combos = [...byKey.values()];
+  return [...byKey.values()];
+}
+
+/**
+ * `combos` when `legal`'s flat lists (its own `combos` aside) offer a pairing, X included, that none of them pays;
+ * undefined when they offer none, so the verdict needs no `combos`. With at most one list offering a choice the lists
+ * offer nothing more than `combos` pay, and nothing is compared.
+ */
+export function combosIfOverOffered(
+  combos: readonly CostCombo[],
+  legal: LegalAction,
+): readonly CostCombo[] | undefined {
+  if (varyingLists(legal) < 2) return undefined;
   const paid = new Set(combos.flatMap(expandedKeys));
-  const { combos: _own, ...flat } = merged;
+  const { combos: _own, ...flat } = legal;
   return combosOf(flat).some((combo) => expandedKeys(combo).some((key) => !paid.has(key))) ? combos : undefined;
+}
+
+/**
+ * The combos of two trials' verdicts for one action, merged into `merged` (`mergeTrialVerdicts`): each trial's
+ * pairings (`combosOf`), one combo per set of choices with the X values of both. Undefined when `merged`'s flat lists
+ * offer no pairing outside them, so the merged verdict carries no `combos`.
+ */
+export function mergedCombos(a: LegalAction, b: LegalAction, merged: LegalAction): readonly CostCombo[] | undefined {
+  if (varyingLists(merged) < 2) return undefined;
+  return combosIfOverOffered(unitedCombos([...combosOf(a), ...combosOf(b)]), merged);
 }
