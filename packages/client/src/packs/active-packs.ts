@@ -208,11 +208,19 @@ export async function refreshActivePacks(store?: PackStorage): Promise<readonly 
   return (await reloadActivePacks(store)) ?? statuses;
 }
 
-/** Like `refreshActivePacks`, but answers null when the load failed, so a caller checking an install can tell. */
+/**
+ * Like `refreshActivePacks`, but answers only statuses the game now runs with: null when the load failed, and a load a
+ * newer one overtook (its results were never applied) is run again, a few times at most, so a caller checking an
+ * install can trust the answer.
+ */
 export async function reloadActivePacks(store?: PackStorage): Promise<readonly ActivePackStatus[] | null> {
-  try {
-    return await loadActivePacks(store ?? sharedPackStore());
-  } catch {
-    return null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const result = await loadActivePacks(store ?? sharedPackStore());
+      if (result === statuses) return result;
+    } catch {
+      return null;
+    }
   }
+  return null;
 }

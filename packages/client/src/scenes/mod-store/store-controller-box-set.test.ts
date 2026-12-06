@@ -147,6 +147,19 @@ describe("ModStoreController: box set installs", () => {
     expect(ctl.installStateFor("box")?.error).toMatch(/^Could not install Pack scen, which this pack needs\./);
   });
 
+  it("keeps offering a pack whose check failed until a check vouches for it, past an unrelated install", async () => {
+    const ctl = new ModStoreController();
+    ctl.index = { ...index, packs: [...index.packs, entry("solo")] };
+    mocks.reloadFails = true;
+    await press(ctl, "hero-a");
+    mocks.reloadFails = false;
+    mocks.unreported.add("hero-a");
+    await press(ctl, "solo");
+    const tile = ctl.tilesOf("all").find((one) => one.id === "hero-a")!;
+    const install = actionsOf({ tile, busy: ctl.busy(), confirmingRemove: false }).find((one) => one.id === "install");
+    expect(install?.label).toBe("Install again");
+  });
+
   it("does not install what a nested box brings when that box fails to install", async () => {
     const ctl = new ModStoreController();
     ctl.index = {

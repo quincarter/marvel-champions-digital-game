@@ -476,7 +476,11 @@ export class ModStoreController {
       for (const member of plan.members) if (this.installed.has(member.id)) this.#unverified.add(member.id);
       return fail("Installed, but the game could not check that the packs load. Try again.");
     }
-    this.#unverified.clear();
+    // A pack waiting on a check is cleared only by a status that vouches for the copy it has stored.
+    for (const id of [...this.#unverified]) {
+      const status = statuses.find((one) => one.id === id);
+      if (status?.loaded && status.version === this.installed.get(id)?.version) this.#unverified.delete(id);
+    }
     const statusOf = new Map(statuses.map((one) => [one.id, one]));
     const failedNames = new Set(failures.map((one) => one.name));
     // What this run stored is checked at the version it stored: a status from before it (a loader that failed and
