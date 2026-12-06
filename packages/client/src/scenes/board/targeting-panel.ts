@@ -18,6 +18,7 @@ import type { InstanceId } from "@mc/engine";
 import { drawArt } from "../../art/card-art.js";
 import { accent, border, hit, ink, surface, typeRole } from "../../tokens.js";
 import { onTap } from "../../ui/tap.js";
+import { drawStatusTags } from "../../ui/status-tags.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped, label, McButton, paintPanel } from "../../ui/widgets.js";
 import { McScrollRegion } from "../../ui/scroll-region.js";
@@ -35,6 +36,10 @@ import {
 import type { BoardDrawContext } from "./context.js";
 import { registerPickGlyph, registerPickMore } from "./pick-hints.js";
 import { focusKey } from "./selection.js";
+
+/** A tile's status tag row (`drawStatusTags`), and the gap under it before the outcome lines. */
+const STATUS_ROW = 18;
+const STATUS_GAP = 6;
 
 /** The height of a candidate's pick glyph on a tile (the hint size setting scales it). */
 const PICK_GLYPH_HEIGHT = 22;
@@ -301,7 +306,18 @@ function drawTargetTile(
     .setWordWrapWidth(rect.width - pad * 2)
     .setMaxLines(2);
 
-  const bodyTop = name.y + name.height + 6;
+  // Its Tough, Stunned or Confused status, which the card's face never shows, as a tag row under the name (issue
+  // #1277): which minion a basic attack should go to often turns on which one is tough.
+  let bodyTop = name.y + name.height + 6;
+  if (option.statuses) {
+    drawStatusTags(
+      scene,
+      option.statuses,
+      { x: rect.x + pad, y: bodyTop, width: rect.width - pad * 2, height: STATUS_ROW },
+      "left",
+    );
+    bodyTop += STATUS_ROW + STATUS_GAP;
+  }
   // A multi-pick tile says it is picked with its badge; a hover line over its stats would only hide them.
   const showConfirmLine = active && !multi;
   const confirmReserve = showConfirmLine ? 30 : 0;
@@ -627,7 +643,7 @@ function measureTileText(
       .text(0, 0, option.name, textStyle(typeRole.rowTitle, surface.ink.hex))
       .setWordWrapWidth(tileWidth - pad * 2)
       .setMaxLines(2);
-    let height = name.height + 6;
+    let height = name.height + 6 + (option.statuses ? STATUS_ROW + STATUS_GAP : 0);
     name.destroy();
     if (option.lines.length > 0) {
       const body = scene.add
