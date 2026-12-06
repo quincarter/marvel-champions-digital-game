@@ -1115,6 +1115,19 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=peril`: a two-seat Brotherhood of Badoon game (Groot, Rocket) whose round-one villain phase stops on Blind
+  // Side's Peril decision, for the other seat's hand face down when viewed (#1237, `store/dev-peril-game.ts`).
+  if (screen === "board" && params.get("fixture") === "peril") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { PERIL_CONFIG, playToPeril } = await import("../store/dev-peril-game.js");
+      await store.start(PERIL_CONFIG);
+      // As with the villain-decision jump: the walkthrough only collects beats while Board is mounted.
+      window.setTimeout(() => void playToPeril(store), 1500);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=attackers`: Captain Marvel's turn in hero form with three ready allies, so "Who attacks?" offers four characters
   // (`store/dev-attackers-game.ts`).
   if (screen === "board" && params.get("fixture") === "attackers") {

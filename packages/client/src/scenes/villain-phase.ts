@@ -124,7 +124,7 @@ import { roomUndoOffOf } from "../view/room-strict.js";
 import { primaryGlyphShown } from "../view/primary-activation.js";
 import { pickGlyphSpecs } from "../view/input-glyph-model.js";
 import { padPickBinding, padPickSlotOf } from "../view/pick-assign.js";
-import { seatPeekChips, seatPeekLabel } from "../view/seat-peek.js";
+import { seatPeekChips, seatPeekLabel, seatShortcutOfPad } from "../view/seat-peek.js";
 import { glyphsFitFormFactor } from "../view/glyph-placement.js";
 import { isSamePress } from "../view/press-settle.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
@@ -224,6 +224,9 @@ import { activeReplay } from "../replay/replay-mode.js";
 import type { SessionState } from "../store/session-store.js";
 import { openPauseOverBoard } from "./extra-input.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
+import { currentKeyboardHand } from "./board/input.js";
+import { boardKeyActionOf, typingInTextField } from "../view/keyboard-intent.js";
+import { eventOnce } from "../view/event-once.js";
 import { VILLAIN_DOCK_CHANGED, type BoardScene } from "./board.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { destroyChildren } from "../ui/destroy-children.js";
@@ -504,20 +507,23 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // The choice sheet collects answers over this screen, and Inspect can open
     // over both; while either is up it owns input — Escape used to skip the
     // walkthrough from under an open decision.
+    const blocked = (): boolean =>
+      (this.scene.isActive(SCENES.choice) && !this.#placement().recapOnTop) ||
+      this.scene.isActive(SCENES.inspect) ||
+      this.scene.isActive(SCENES.pause) ||
+      // The only-option notice (#412) owns Escape: closing it must not also skip the walkthrough.
+      this.scene.isActive(SCENES.optionNotice) ||
+      // Opened from the table docked beside this phase: the pile owns Escape and B while it is up.
+      this.scene.isActive(SCENES.pileView) ||
+      this.scene.isActive(SCENES.deckLeft) ||
+      this.scene.isActive(SCENES.schemeFan);
     this.#route = new FocusRoute(this, {
-      blocked: () =>
-        (this.scene.isActive(SCENES.choice) && !this.#placement().recapOnTop) ||
-        this.scene.isActive(SCENES.inspect) ||
-        this.scene.isActive(SCENES.pause) ||
-        // The only-option notice (#412) owns Escape: closing it must not also skip the walkthrough.
-        this.scene.isActive(SCENES.optionNotice) ||
-        // Opened from the table docked beside this phase: the pile owns Escape and B while it is up.
-        this.scene.isActive(SCENES.pileView) ||
-        this.scene.isActive(SCENES.deckLeft) ||
-        this.scene.isActive(SCENES.schemeFan),
+      blocked,
       // Esc / B on the START gate is Nevermind when End turn can still be taken back; otherwise it hides the phase.
       onCancel: () => {
-        if (this.#logView) this.toggleLog();
+        // Looking at a teammate's side from the docked table's View (#1237): Esc / B goes back to the deciding seat first.
+        if (appSession().store.state.peekSeat !== null && !this.#peeking) appSession().store.endSeatPeek();
+        else if (this.#logView) this.toggleLog();
         else if (this.#nevermindTarget() !== null) void this.#nevermind();
         else this.#skip();
       },
@@ -532,9 +538,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       picks: {
         onLayer: (layer) => this.#hints.setLayer(layer),
         onLayerPress: (layer, index) => this.#pickTaps.get(padPickSlotOf(layer, index) ?? -1)?.(),
-        active: () => this.#pickTaps.size > 0,
+        // The docked table's team rail keeps its View (#1237): LB + a face button views that seat, as on the table.
+        active: () => this.#pickTaps.size > 0 || (this.#boardScene()?.hasSeatViews() ?? false),
         onBumper: (bumper) => this.#hints.setBumper(bumper),
-        onBumperPick: (bumper, index) => this.#pickTaps.get(padPickSlotOf(bumper, index) ?? -1)?.(),
+        onBumperPick: (bumper, index) => {
+          const tap = this.#pickTaps.get(padPickSlotOf(bumper, index) ?? -1);
+          if (tap) return tap();
+          const shortcut = seatShortcutOfPad(bumper, index);
+          if (shortcut?.kind === "view") this.#boardScene()?.pressSeatView(shortcut.seat);
+        },
       },
       // Start is "forward": it starts the phase (or continues) when that gate is up, and opens Pause otherwise.
       onPause: () => {
@@ -546,6 +558,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onLog: () => this.toggleLog(),
       onExpand: () => this.padExpand(),
       onScroll: (_dx, dy) => this.#logPanel.onPadScroll(dy),
+    });
+    // F1-F4, the docked table's team rail View (#1237): the table's own keys are held while this phase is up.
+    const firstDelivery = eventOnce();
+    this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
+      if (!firstDelivery(event) || blocked() || typingInTextField(event)) return;
+      const shortcut = boardKeyActionOf(event, currentKeyboardHand());
+      if (shortcut?.kind === "seatView" && this.#boardScene()?.pressSeatView(shortcut.seat)) event.preventDefault();
     });
     const { store } = appSession();
     // Before the subscribe, which runs the first draw (or closes at once, drawing nothing): the last run's cards go.

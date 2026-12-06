@@ -128,6 +128,24 @@ export function perilHidesHand(
   return choice != null && choice.soleDecider && choice.playerId !== playerId && decidesHere(choice.playerId);
 }
 
+/**
+ * How the table draws seat `playerId`'s hand (`boardModel`'s `handVisible`): face down where room hand privacy hides it
+ * (`privacyVisible` false), "peril" where Peril does (`perilHidesHand`; never in a replay, which answers nothing), face
+ * up otherwise.
+ */
+export function shownHandVisibility(
+  game: Parameters<typeof perilHidesHand>[0],
+  playerId: PlayerId,
+  table: {
+    readonly privacyVisible: boolean;
+    readonly replay: boolean;
+    readonly decidesHere: (decider: PlayerId) => boolean;
+  },
+): boolean | "peril" {
+  if (!table.privacyVisible) return false;
+  return !table.replay && perilHidesHand(game, playerId, table.decidesHere) ? "peril" : true;
+}
+
 /** The button beside a choose-a-player row that peeks at that seat's side of the table. */
 export const VIEW_TABLE_LABEL = "View table";
 

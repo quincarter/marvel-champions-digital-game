@@ -9,7 +9,7 @@ import { SHOT } from "./x-men-helpers.js";
  * docked table, a decision (threat or damage, who could defend) is the time to read a teammate's hand and play area,
  * so the team rail keeps its View, and the home seat's row carries Back. Played from a three-seat Ultron game
  * (`?screen=board&fixture=drones&seats=3`) whose seats all end their turns. Peril keeping those hands face down is
- * covered by `view/seat-peek.test.ts` and `view/board-model.test.ts`.
+ * checked on a real Peril decision (`?screen=board&fixture=peril`, `store/dev-peril-game.ts`) and in `dev-peril-game.test.ts`.
  */
 
 const store = <T>(page: Page, read: (s: any) => T): Promise<T> =>
@@ -17,6 +17,21 @@ const store = <T>(page: Page, read: (s: any) => T): Promise<T> =>
     const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: unknown } };
     return new Function("s", `return (${source})(s)`)(appSession().store.state);
   }, read.toString()) as Promise<T>;
+
+interface HandShown {
+  seat: string;
+  hidden: boolean;
+  peril: boolean;
+  faces: number;
+  count: number;
+  playArea: number;
+}
+
+const handShown = (page: Page): Promise<HandShown | null> =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __mcBoardDebug?: { handShown(): HandShown | null } }).__mcBoardDebug?.handShown() ?? null,
+  );
 
 const viewRects = (page: Page): Promise<[string, Rect][]> =>
   page.evaluate(
@@ -89,6 +104,17 @@ test("the other heroes' View shows a teammate's side while the villain phase rep
     (await activeScenes(page)).includes("VillainPhaseOverlay"),
     "the villain phase stays open beside the table",
   ).toBe(true);
+  // No Peril here: the teammate's hand shows face up.
+  const shown = await waitFor(
+    async () => {
+      const hand = await handShown(page);
+      return hand?.seat === teammate ? hand : null;
+    },
+    "the teammate's hand drawn",
+    10_000,
+  );
+  expect(shown).toMatchObject({ hidden: false, peril: false });
+  expect(shown.faces).toBeGreaterThan(0);
   await settle(page, { quietMs: 600 });
   if (SHOT) await page.screenshot({ path: `${SHOT}/villain-phase-team-view-${info.project.name}.png` });
 
@@ -100,5 +126,90 @@ test("the other heroes' View shows a teammate's side while the villain phase rep
   );
   await pressAt(page, back.x + back.width / 2, back.y + back.height / 2);
   await waitFor(async () => ((await store(page, (s) => s.peekSeat)) === null ? true : null), "back home", 10_000);
+  await settle(page, { quietMs: 400 });
+
+  // The keyboard reaches the rail through the villain phase: F + the seat's number views it, Esc comes back.
+  const seatIndex: number = await page.evaluate(async (id) => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: any } };
+    return appSession().store.state.game.players.findIndex((p: { playerId: string }) => p.playerId === id);
+  }, teammate);
+  await page.keyboard.press(`F${seatIndex + 1}`);
+  await waitFor(
+    async () => ((await store(page, (s) => s.peekSeat)) === teammate ? true : null),
+    "F-key views the teammate",
+    10_000,
+  );
+  await page.keyboard.press("Escape");
+  await waitFor(async () => ((await store(page, (s) => s.peekSeat)) === null ? true : null), "Esc back home", 10_000);
+  expect((await activeScenes(page)).includes("VillainPhaseOverlay"), "Esc ended the look, not the phase").toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("under a real Peril decision the teammate's hand is face down and their play area still shows", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "a phone's villain phase picks seats on its peek banner (seat-peek.spec)");
+  test.setTimeout(150_000);
+  const errors = trackErrors(page);
+  await installPageHelpers(page);
+  // Brotherhood of Badoon, Groot and Rocket: round one's villain phase stops on Blind Side's Peril "Choose one".
+  await page.goto("/?screen=board&fixture=peril");
+  await waitFor(
+    async () => ((await store(page, (s) => s.game?.pendingChoice?.soleDecider === true)) ? true : null),
+    "the Peril decision",
+    60_000,
+  );
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("VillainPhaseOverlay") ? true : null),
+    "the villain phase",
+    30_000,
+  );
+  await settle(page, { quietMs: 1500 });
+  const decider = await store(page, (s) => s.game.pendingChoice.playerId as string);
+  const teammate = await store(
+    page,
+    (s) =>
+      s.game.players.find((p: { playerId: string }) => p.playerId !== s.game.pendingChoice.playerId).playerId as string,
+  );
+
+  // The rail's View when the table shows beside the decision, else PEEK AT TABLE's seat button on the sheet.
+  const rail = (await viewRects(page)).find(([id]) => id === teammate)?.[1];
+  if (rail) await pressAt(page, rail.x + rail.width / 2, rail.y + rail.height / 2);
+  else
+    await page.evaluate(async (id) => {
+      const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: any } };
+      appSession().store.peekAtSeat(id);
+    }, teammate);
+  const peril = await waitFor(
+    async () => {
+      const hand = await handShown(page);
+      return hand?.seat === teammate ? hand : null;
+    },
+    "the teammate's side",
+    10_000,
+  );
+  expect(peril, "Peril: the hand is face down, its count still shown").toMatchObject({
+    hidden: true,
+    peril: true,
+    faces: 0,
+  });
+  expect(peril.count).toBeGreaterThan(0);
+  await settle(page, { quietMs: 600 });
+  if (SHOT) await page.screenshot({ path: `${SHOT}/villain-phase-peril-${info.project.name}.png` });
+
+  // The deciding seat's own hand is never hidden.
+  await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: any } };
+    appSession().store.endSeatPeek();
+  });
+  const own = await waitFor(
+    async () => {
+      const hand = await handShown(page);
+      return hand?.seat === decider ? hand : null;
+    },
+    "the deciding seat's side",
+    10_000,
+  );
+  expect(own).toMatchObject({ hidden: false, peril: false });
   expect(errors).toEqual([]);
 });

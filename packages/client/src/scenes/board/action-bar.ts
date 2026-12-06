@@ -123,8 +123,8 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       onClick: () => appSession().store.endSeatPeek(),
     });
     ctx.frame.buttons.push(backButton);
-    // While the villain phase is up its own scene has the keys and the pad: Esc / B never reach the table.
-    if (!ctx.actionsHeld) ctx.hints.button(backButton, ["back"], "ink");
+    // While the villain phase is up, its Esc / B ends the look first (`VillainPhaseScene`'s cancel).
+    ctx.hints.button(backButton, ["back"], "ink");
     return;
   }
 
