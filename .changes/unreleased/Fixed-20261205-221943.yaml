@@ -1,3 +1,0 @@
-kind: Fixed
-body: A pack set a scenario's main scheme sets aside (mainSchemeModularSets) may be scenarioBound, so it is kept out of other scenarios' modular picks (#1256).
-time: 2026-12-05T22:19:43.3721932-05:00
