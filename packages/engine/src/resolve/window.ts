@@ -15,6 +15,7 @@ import {
   paymentOptions,
   paymentsFromOptionIds,
   payPayment,
+  paymentSourcesNeeded,
   costResourceRequirement,
   planCost,
   asIfInHandCostReduction,
@@ -1671,6 +1672,7 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
     plan.cost ?? definition.cost,
   );
   if (isPriceFault(settled)) return;
+  const needed = paymentSourcesNeeded(ctx, controller, payment, payingFor, pool, plan.requirement);
   const spent = payPayment(ctx, controller, payment, payingFor);
   pushFrames(ctx, [
     abilityFrame(ctx, candidate, on.event, on.eventFrameId, plan.bindings, settled.vars, settled.types?.undeclared),
@@ -1679,7 +1681,7 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
   logAbilityWildTypes(ctx, controller, candidate.instanceId, candidate.abilityId, settled.types);
   payCost(ctx, candidate.instanceId, controller, definition.cost, plan);
   announceLabeledPowerCost(ctx, controller, taxed);
-  announceResourcesSpent(ctx, controller, spent, candidate.instanceId, "ability", paidFor);
+  announceResourcesSpent(ctx, controller, spent, candidate.instanceId, "ability", paidFor, needed);
 }
 
 function requestWindowPayment(
@@ -1815,7 +1817,7 @@ function playWindowEvent(ctx: Ctx, frame: Frame<"window">, answer: readonly stri
   );
   const paidFor = ctx.state.stack[0]?.frameId ?? null;
   payCost(ctx, candidate.instanceId, controller, abilityCost, priced.plan);
-  announceResourcesSpent(ctx, controller, spent, candidate.instanceId, "playCard", paidFor);
+  announceResourcesSpent(ctx, controller, spent, candidate.instanceId, "playCard", paidFor, priced.neededSources);
 }
 
 function absorbWindowAnswer(ctx: Ctx, frame: Frame<"window">, answer: readonly string[]): void {

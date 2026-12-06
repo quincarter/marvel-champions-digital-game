@@ -206,6 +206,16 @@ describe("a resource ability whose cost gives a status card (#1235)", () => {
   }
 });
 
+describe("a resource ability used only to overpay, whose status card is replaced (#1248 review)", () => {
+  it("leaves the card paid: the rest of the payment, here nothing, still covers its cost", () => {
+    const t = table(true, [SPARK], BRUTE);
+    const use: Payment = { ability: { instanceId: t.placed[0]!, abilityId: SPARK_RESOURCE.ref.id } };
+    const after = run(t.state, playWith(t.card, [use]));
+    expect(hero(after).statuses.confused).toBe(0);
+    expect(cardsInPlay(after).includes(t.card)).toBe(true);
+  });
+});
+
 describe("a play cost reduction whose cost gives a status card (#1235)", () => {
   for (const shielded of [true, false]) {
     it(

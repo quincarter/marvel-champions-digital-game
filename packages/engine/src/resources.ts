@@ -222,6 +222,16 @@ export function distinctTypeCount(pool: ResourcePool): number {
  *   and the rest of the pool must still pay the rest of the requirement. A source of only [energy] toward a cost of
  *   1 [physical] that another card pays is overpaid whichever way the payment is read.
  */
+/**
+ * Whether `pool` still meets `requirement` without `source`'s resources: a resource source whose cost an interrupt
+ * leaves unpaid generates nothing, and the payment it was part of is short only if this is false (issue #1235).
+ */
+export function paysWithout(pool: ResourcePool, source: ResourcePool, requirement: ResolvedRequirement): boolean {
+  const rest = { ...pool };
+  for (const type of RESOURCE_TYPES) rest[type] = Math.max(0, pool[type] - source[type]);
+  return satisfies(rest, requirement);
+}
+
 export function canBePaidFor(pool: ResourcePool, source: ResourcePool, requirement: ResolvedRequirement): boolean {
   if (requirementTotal(requirement) <= 0) return false;
   return RESOURCE_TYPES.some((type) => {
