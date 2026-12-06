@@ -297,8 +297,8 @@ export function chosenSelfCostDamageEffects(
 
 /**
  * The `settleCostDamage` step: every point taken, the cost is paid; short of it, the frame it paid for is marked
- * (`COST_NOT_PAID_VAR`) so the ability's effects do not resolve. An event card's `playCard` frame hands its vars to
- * the ability frames it pushes, so the mark reaches them too. With `chosen`, the amount owed is the payer's pick, which
+ * (`COST_NOT_PAID_VAR`): an ability's effects do not resolve, and a played card (event or not) is not played and is
+ * discarded (`abandonUnpaidPlay`). With `chosen`, the amount owed is the payer's pick, which
  * is also recorded on that frame as `cost.damageSelf` (paid or not: an unpaid cost's effects do not read it).
  */
 export function executeSettleCostDamage(

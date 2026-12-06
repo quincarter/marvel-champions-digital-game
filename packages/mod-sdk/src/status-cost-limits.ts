@@ -1,10 +1,13 @@
 /**
  * What a pack may not do with a status card given as a cost yet (issue #1235). `giveStatusCost` and `giveStatusesCost`
  * (#1217) settle properly where a frame the cost pays for honours an unpaid card: the cost of an action, interrupt or
- * response ability, any card's additional cost to play (unpaid, the card is not played and is discarded), a resource
- * ability's cost and a play cost reduction's cost (unpaid, the card or ability paid for is). On a form-change cost, an
- * additional attack cost and a basic power's additional cost the cards go through their "would be given" windows, but
- * one an interrupt replaces does not stop the change, the attack or the power, so packs may not use them there yet.
+ * response ability and any card's additional cost to play (unpaid, the card is not played and is discarded). A resource
+ * ability's cost and a play cost reduction's cost are settled in the engine too (unpaid, the card or ability paid for
+ * is), but packs may not use them there yet: several status costs in one payment (two resource abilities, or a
+ * reduction and the card's own cost) are each checked for room on their own, so a payment offered as legal could fail
+ * and lose the card. On a form-change cost, an additional attack cost and a basic power's additional cost the cards go
+ * through their "would be given" windows, but one an interrupt replaces does not stop the change, the attack or the
+ * power.
  * The base game's own cards that give one status card as a cost (Gilgamesh, Neocarbon Scales, Hercules, Osborn Tech)
  * are not held to this: it is a limit on the published pack contract, not on the DSL, so it lives here and not in
  * `@mc/cards`' validator.
@@ -69,9 +72,7 @@ function holdsBoth(cost: unknown, each: boolean, random: boolean, eithers: reado
 const refusal = (what: string, where: string): string =>
   `${what} is not supported ${where} yet (#1235): it is supported as the cost of an action, interrupt or response ` +
   `ability and a card's additional cost to play` +
-  (what.startsWith("a status card")
-    ? `, and on a resource ability or a play cost reduction; here a card an interrupt replaces would not stop what the cost pays for`
-    : "");
+  "";
 
 /**
  * Where an ability of a pack gives a status card as a cost on a path the engine does not settle yet (#1235).
@@ -81,11 +82,14 @@ export function statusCostLimitProblems(definition: unknown): readonly string[] 
   const problems: string[] = [];
   const trigger = isObj(definition.trigger) ? definition.trigger : {};
   const reduction = definition.playCostReduction !== undefined || trigger.playCostReduction !== undefined;
-  // A status card on a resource ability's or a play cost reduction's cost is settled (#1235): it is given above the
-  // card or ability paid for, which an unpaid card leaves unpaid. A resource ability's each-player cost is refused by
-  // `@mc/cards`' validator; a reduction's is refused here, since its players are asked against the card played.
-  if (reduction && costHas(PARTS[1]!, definition.cost))
-    problems.push(refusal(PARTS[1]!.what, "on a play cost reduction's cost"));
+  // A status card on a resource ability's or a play cost reduction's cost: the engine settles one, but not several in
+  // one payment checked for room together (#1235). A resource ability's each-player cost is refused by `@mc/cards`'
+  // validator; a reduction's is refused here, since its players are asked against the card played.
+  if (trigger.kind === "resource" && costHas(PARTS[0]!, definition.cost))
+    problems.push(refusal(PARTS[0]!.what, "on a resource ability's cost"));
+  for (const part of PARTS)
+    if (reduction && costHas(part, definition.cost))
+      problems.push(refusal(part.what, "on a play cost reduction's cost"));
   let combined = false;
   const walk = (node: unknown): void => {
     if (Array.isArray(node)) {

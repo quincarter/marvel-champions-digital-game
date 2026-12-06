@@ -353,7 +353,9 @@ function abandonUnpaidPlay(ctx: Ctx, frame: Frame<"playCard">): void {
 
 export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
   const card = mustCardOf(ctx.state, frame.instanceId);
-  if (frame.undeclaredWilds) return declareWildTypes(ctx, frame, frame.playerId, frame.undeclaredWilds);
+  // An unpaid play is abandoned at `enterPlay` with no wild to declare (issue #1235).
+  const abandoning = frame.stage === "enterPlay" && (frame.vars[COST_NOT_PAID_VAR] ?? 0) > 0;
+  if (frame.undeclaredWilds && !abandoning) return declareWildTypes(ctx, frame, frame.playerId, frame.undeclaredWilds);
   switch (frame.stage) {
     case "enterPlay": {
       // RRG 1.8 "Initiating Abilities" (p. 24): through step 6 the card is faceup on the table, not in play; it enters

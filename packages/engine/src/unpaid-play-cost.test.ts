@@ -20,7 +20,7 @@ import type { EffectSpec, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
-import { stubAlly, stubSupport, stubUpgrade } from "./testing/fixtures.js";
+import { stubAlly, stubEvent, stubSupport, stubUpgrade } from "./testing/fixtures.js";
 import { giveCard } from "./testing/scenario.js";
 import { gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
 
@@ -74,7 +74,17 @@ const GUARD_INTERRUPT = stubAbility("unpaid-guard.interrupt", {
 });
 const GUARD = stubSupport({ id: "unpaid-guard", cost: 0, abilities: [GUARD_INTERRUPT.ref] });
 
+/** An event: "As an additional cost to play this card, confuse your identity. Action: Stun your hero." */
+const EVENT_COST = additional("unpaid-event.constant", CONFUSE_YOURSELF);
+const EVENT_ACTION = stubAbility("unpaid-event.action", {
+  trigger: { kind: "action" },
+  effects: [{ kind: "giveStatus", target: yourIdentity, status: "stunned" }],
+});
+const EVENT = stubEvent({ id: "unpaid-event", cost: 0, abilities: [EVENT_COST.ref, EVENT_ACTION.ref] });
+
 const deps: EngineDeps = depsOf(
+  EVENT_COST,
+  EVENT_ACTION,
   SHIELD_INTERRUPT,
   WATCH_RESPONSE,
   GUARD_INTERRUPT,
@@ -83,7 +93,7 @@ const deps: EngineDeps = depsOf(
   UPGRADE_COST,
   HURT_COST,
 );
-const CARDS = [SHIELD, WATCH, GUARD, ALLY, SUPPORT, UPGRADE, HURT];
+const CARDS = [SHIELD, WATCH, GUARD, ALLY, SUPPORT, UPGRADE, HURT, EVENT];
 
 function table(shielded: boolean) {
   const start = gameAtFirstTurn({ cards: CARDS, deps, deck: CARDS.map((c) => c.id) });
@@ -119,6 +129,18 @@ describe("a played non-event card whose additional cost is left unpaid (#1235)",
       expect(mustInstance(after, t.watch).counters["played"] ?? 0).toBe(0);
     });
   }
+
+  it("an event: the confused card replaced, its effect does not resolve, it is not played and is discarded", () => {
+    for (const shielded of [true, false]) {
+      const t = table(shielded);
+      const given = giveCard(t.state, P1, EVENT.id);
+      const after = run(given.state, play(given.id));
+      expect(hero(after).statuses.confused).toBe(shielded ? 0 : 1);
+      expect(hero(after).statuses.stunned).toBe(shielded ? 0 : 1);
+      expect(mustPlayer(after, P1).discard).toContain(given.id);
+      expect(mustInstance(after, t.watch).counters["played"] ?? 0).toBe(shielded ? 0 : 1);
+    }
+  });
 
   it("unreplaced, the cost is paid and the card enters play and is played", () => {
     const t = table(false);

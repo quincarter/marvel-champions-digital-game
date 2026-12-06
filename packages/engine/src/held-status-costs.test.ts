@@ -67,8 +67,40 @@ const BRUTE = stubAlly({ id: "held-brute", cost: 0, atk: 2, thw: 1, hp: 3, abili
 const SQUIRE = stubAlly({ id: "held-squire", cost: 1, atk: 1, thw: 1, hp: 2 });
 const KNIGHT = stubAlly({ id: "held-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
 
-const deps: EngineDeps = depsOf(SHIELD_INTERRUPT, SPARK_RESOURCE, CUT_REDUCTION, BRUTE_COST);
-const CARDS = [SHIELD, SPARK, CUT, BRUTE, SQUIRE, KNIGHT];
+/** "Forced Interrupt: When a character would be given a status card, place 1 heard counter here." (Replaces nothing.) */
+const EAR_INTERRUPT = stubAbility("held-ear.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, would: true, on: { on: "statusBeingGiven" } },
+  effects: [counted("heard")],
+});
+const EAR = stubSupport({ id: "held-ear", cost: 0, abilities: [EAR_INTERRUPT.ref] });
+/** "Forced Interrupt: When your identity would take damage, prevent all of it." */
+const GUARD_INTERRUPT = stubAbility("held-guard.interrupt", {
+  trigger: {
+    kind: "interrupt",
+    forced: true,
+    on: { on: "dealDamage", targetIs: { categories: ["identity"], controller: "you" } },
+  },
+  effects: [{ kind: "preventDamage" }],
+});
+const GUARD = stubSupport({ id: "held-guard", cost: 0, abilities: [GUARD_INTERRUPT.ref] });
+/** A cost-3 ally: "As an additional cost to play this card, take 1 damage." */
+const HURT_COST = stubAbility("held-hurt.constant", {
+  trigger: { kind: "constant", additionalCostToPlay: {} },
+  cost: { damageSelf: 1 },
+  effects: [],
+});
+const HURT = stubAlly({ id: "held-hurt", cost: 3, atk: 1, thw: 1, hp: 3, abilities: [HURT_COST.ref] });
+
+const deps: EngineDeps = depsOf(
+  SHIELD_INTERRUPT,
+  SPARK_RESOURCE,
+  CUT_REDUCTION,
+  BRUTE_COST,
+  EAR_INTERRUPT,
+  GUARD_INTERRUPT,
+  HURT_COST,
+);
+const CARDS = [SHIELD, SPARK, CUT, BRUTE, SQUIRE, KNIGHT, EAR, GUARD, HURT];
 
 /** P1's first turn with `cards` in play (and the shield when asked) and only `inHand` in hand. */
 function table(shielded: boolean, cards: readonly { readonly id: CardId }[], inHand: { readonly id: CardId }) {
@@ -132,6 +164,23 @@ describe("a play cost reduction whose cost gives a status card (#1235)", () => {
       },
     );
   }
+});
+
+describe("a reduction's cost waiting in its window does not hide the card's own cost from the play (#1235)", () => {
+  it("the card's own damage cost, prevented, still leaves the ally unplayed", () => {
+    for (const heard of [false, true]) {
+      const t = table(false, heard ? [CUT, GUARD, EAR] : [CUT, GUARD], HURT);
+      const command = playWith(t.card, [], {
+        costReductionAbilities: [{ instanceId: t.placed[0]!, abilityId: CUT_REDUCTION.ref.id }],
+      } as Partial<Command>);
+      const after = run(t.state, command);
+      expect(hero(after).statuses.confused).toBe(1);
+      expect(hero(after).damage).toBe(0);
+      expect(cardsInPlay(after).includes(t.card)).toBe(false);
+      expect(mustPlayer(after, P1).discard.includes(t.card)).toBe(true);
+      if (heard) expect(mustInstance(after, t.placed[2]!).counters["heard"]).toBe(1);
+    }
+  });
 });
 
 describe("a basic power's additional cost that gives a status card (#1235)", () => {
