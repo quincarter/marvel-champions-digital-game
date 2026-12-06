@@ -280,6 +280,19 @@ describe("player-cards packs", () => {
     plays(pack);
   });
 
+  it("replaces the precon card a counted card clashes with by title, wherever it is in the list", () => {
+    const precon = CORE_STARTER_DECKS.find((d) => d.aspects[0] === "justice")!;
+    const lastSwappable = [...precon.cards]
+      .reverse()
+      .map((line) => ({ line, found: PLAYABLE_CARDS.find((c) => String(c.id) === String(line.cardId)) as PlayerCard }))
+      .find(({ line, found }) => line.quantity === 1 && (found?.aspect === "justice" || found?.aspect === "basic"))!;
+    const pack = assemblePack(source([card(1, "justice", { name: lastSwappable.found.name, deckLimit: 1 })]));
+    const deck = playerCardsTestDeck(pack)!;
+    expect(deck.cards.find((line) => String(line.cardId) === "x.loose.01")?.quantity).toBe(1);
+    expect(deck.cards.some((line) => String(line.cardId) === String(lastSwappable.line.cardId))).toBe(false);
+    expect(problemsOf(pack)).toEqual([]);
+  });
+
   it("on a tie, picks the aspect whose precon takes more counted cards", () => {
     const tied = assemblePack(source([permanentCard(4, "justice"), card(1, "protection")]));
     expect(playerCardsTestDeck(tied)!.aspects).toEqual(["protection"]);

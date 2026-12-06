@@ -287,13 +287,16 @@ export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
       if (slot !== undefined) bump(slot, 1);
       return false;
     };
-    let next = 0;
-    for (let copy = 1; next < slots.length; copy++) {
+    // A counted copy takes the first open slot that leaves the deck legal: a precon card of its own title (or the
+    // deck's Starting card) may be the one it has to replace.
+    const open = [...slots];
+    for (let copy = 1; open.length > 0; copy++) {
       const round = counted.filter((card) => limitOf(card) >= copy);
       if (round.length === 0) break;
       for (const card of round) {
-        if (next >= slots.length) break;
-        if (tryCopy(card, slots[next])) next++;
+        const taken = [...new Set(open)].find((slot) => tryCopy(card, slot));
+        if (taken !== undefined) open.splice(open.indexOf(taken), 1);
+        if (open.length === 0) break;
       }
     }
     for (let copy = 1; ; copy++) {
