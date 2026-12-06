@@ -390,10 +390,7 @@ function drawOption(
   fitText(title, pickHint && !besidePicture ? text.width - DEFEND_PICK_RESERVE : text.width, small ? 13 : 16);
   pickHint?.(option.optionId, besidePicture ?? { x: text.x, y, width: text.width, height: title.height });
   y += title.height + 2;
-  const costLine =
-    option.kind === "decline"
-      ? "Stays ready."
-      : `Exhausts ${option.exhaustsNames.join(", ")}${option.defenseReduction > 0 ? ` · DEF ${option.defenseReduction}` : ""}.`;
+  const costLine = option.costLine;
   const cost = scene.add
     .text(text.x, y, costLine, textStyle({ ...typeRole.body, size: small ? 11 : 12 }, surface.ink.hex, ink.secondary))
     .setWordWrapWidth(text.width)
@@ -411,6 +408,7 @@ function drawOption(
     ...(option.hpLine ? [hpLineFitting(scene, option, text.width, { ...typeRole.label, size: small ? 9 : 10 })] : []),
     ...(option.defeatAt !== null ? [`DEFEATED AT ${option.defeatAt}+`] : []),
   ];
+  const hpTexts: Phaser.GameObjects.Text[] = [];
   for (const line of hpLines) {
     const hp = label(
       scene,
@@ -424,8 +422,10 @@ function drawOption(
     // Wrapped, never clipped: "NOW 3 OF 3 HP → 0–1 LEFT" is the health the player decides on (#298), and a narrow
     // option column used to cut it to "… 0–1 L…".
     hp.setWordWrapWidth(text.width).setMaxLines(2);
+    hpTexts.push(hp);
     y += hp.height + 2;
   }
+  y -= shrinkToFit(damage, y - (text.y + text.height), hpTexts);
   // Tough, Overkill and Retaliate, where the card still has a line to spare; the defeat threshold is said above.
   const rest = option.consequences.filter((line) => !line.endsWith(" is defeated."));
   const room = Math.floor((text.y + text.height - y) / 14);
@@ -435,6 +435,35 @@ function drawOption(
       .setWordWrapWidth(text.width)
       .setMaxLines(room);
   }
+}
+
+/** The smallest the damage headline shrinks to make room on an option card. */
+const DAMAGE_FLOOR = 18;
+
+/**
+ * Shrinks the damage headline by `overflow` pixels of height and moves the lines under it up by what it gave, so the
+ * card's last line stays on the card; returns the height given back. #1251: a defender's cost line that wraps
+ * ("Exhausts Spider-Man 2099.") pushed "DEFEATED AT 3+" off the bottom of the card, and the headline is the one line
+ * with size to spare.
+ */
+function shrinkToFit(
+  damage: Phaser.GameObjects.Text,
+  overflow: number,
+  below: readonly Phaser.GameObjects.Text[],
+): number {
+  if (overflow <= 0) return 0;
+  const before = damage.height;
+  const size = Number.parseFloat(String(damage.style.fontSize));
+  // Glyph height grows in step with the font size, so one resize lands close; a second step covers rounding.
+  let next = Math.max(DAMAGE_FLOOR, Math.floor((size * (before - overflow)) / before));
+  damage.setFontSize(next);
+  if (before - damage.height < overflow && next > DAMAGE_FLOOR) {
+    next = Math.max(DAMAGE_FLOOR, next - 2);
+    damage.setFontSize(next);
+  }
+  const given = Math.max(0, before - damage.height);
+  for (const line of below) line.y -= given;
+  return given;
 }
 
 /** The dense shape: the title and the damage on one line, what it exhausts and the HP left under it. */
@@ -461,10 +490,7 @@ function drawDenseOption(
     textStyle({ ...typeRole.rowTitle, size: 13 }, surface.ink.hex),
   );
   fitText(title, Math.max(1, text.width - damage.width - 8), 13);
-  const costLine =
-    option.kind === "decline"
-      ? "Stays ready."
-      : `Exhausts ${option.exhaustsNames.join(", ")}${option.defenseReduction > 0 ? ` · DEF ${option.defenseReduction}` : ""}.`;
+  const costLine = option.costLine;
   const cost = scene.add
     .text(
       text.x,

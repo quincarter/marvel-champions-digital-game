@@ -19,6 +19,7 @@ import {
   remainingHitPoints,
   stackEntries,
   defendPreview,
+  getInstance,
   type DefendBand,
   type DefendOptionPreview,
   type EngineDeps,
@@ -48,6 +49,12 @@ export interface DefendOptionView {
   readonly exhaustsNames: readonly string[];
   readonly baseAtk: number;
   readonly defenseReduction: number;
+  /**
+   * What choosing this option costs, under its title: "Exhausts Spider-Woman · DEF 3." for a defender; for "No
+   * defense", "Stays ready." while the attacked character is ready, and "Already exhausted." once it is not (#1253: a
+   * Quickstrike attack after the hero exhausted to defend read "Stays ready" on an exhausted hero).
+   */
+  readonly costLine: string;
   /** "0 damage" / "3 damage" / "1–5 damage" — a single number exactly when the boost bound is a single number. */
   readonly damageHeadline: string;
   /**
@@ -300,6 +307,14 @@ function optionTitle(
   };
 }
 
+/** The line under an option's title: what it exhausts, or whether the attacked character is still ready. */
+function defendCostLineOf(state: GameState, preview: DefendOptionPreview): string {
+  if (preview.defenderInstanceId === null)
+    return getInstance(state, preview.targetInstanceId)?.exhausted ? "Already exhausted." : "Stays ready.";
+  const names = preview.exhausts.map((id) => cardName(state, id)).join(", ");
+  return `Exhausts ${names}${preview.defenseReduction > 0 ? ` · DEF ${preview.defenseReduction}` : ""}.`;
+}
+
 function optionViewOf(
   state: GameState,
   deps: EngineDeps,
@@ -319,6 +334,7 @@ function optionViewOf(
     exhaustsNames: preview.exhausts.map((id) => cardName(state, id)),
     baseAtk: preview.baseAtk,
     defenseReduction: preview.defenseReduction,
+    costLine: defendCostLineOf(state, preview),
     damageHeadline: damageHeadline(preview.bands),
     hpLine: hpLineOf(state, preview, deps),
     hpLineShort: hpLineOf(state, preview, deps, true),

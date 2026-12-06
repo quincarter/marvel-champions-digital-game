@@ -118,6 +118,24 @@ describe("defendChoiceViewOf: a real declareDefender choice", () => {
     expect(v.waitingOn).toContain("other players may still respond");
   });
 
+  test("words each option's cost, and No defense says an exhausted hero is already exhausted (#1253)", async () => {
+    const { state, choice, viewer } = await playToDeclareDefender();
+    const ready = defendChoiceViewOf(state, choice, POOL_DEPS, viewer, [])!;
+    const defend = ready.options.find((o) => o.kind === "defender")!;
+    expect(defend.costLine).toMatch(/^Exhausts .+\.$/);
+    const decline = ready.options.find((o) => o.kind === "decline")!;
+    expect(decline.costLine).toBe("Stays ready.");
+
+    // A Quickstrike minion revealed after the hero exhausted to defend attacks an already exhausted hero.
+    const target = decline.pictureInstanceId;
+    const exhausted: GameState = {
+      ...state,
+      instances: { ...state.instances, [target]: { ...state.instances[target]!, exhausted: true } },
+    };
+    const view = defendChoiceViewOf(exhausted, choice, POOL_DEPS, viewer, [])!;
+    expect(view.options.find((o) => o.kind === "decline")!.costLine).toBe("Already exhausted.");
+  });
+
   test("marks the selected option", async () => {
     const { state, choice, viewer } = await playToDeclareDefender();
     const declineId = choice.options.find((o) => o.optionId === "decline")!.optionId;
