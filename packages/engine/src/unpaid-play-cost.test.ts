@@ -12,7 +12,7 @@
 import { describe, expect, it } from "vitest";
 import type { AbilityCost, EngineDeps } from "./abilities.js";
 import type { Command } from "./commands.js";
-import { replay, startSession } from "./engine.js";
+import { applyCommand, replay, startSession } from "./engine.js";
 import type { InstanceId } from "./ids.js";
 import { cardsInPlay } from "./select.js";
 import { mustInstance, mustPlayer } from "./query.js";
@@ -20,7 +20,7 @@ import type { EffectSpec, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
-import { stubAlly, stubEvent, stubSupport, stubUpgrade } from "./testing/fixtures.js";
+import { stubAlly, stubEvent, stubResource, stubSupport, stubUpgrade } from "./testing/fixtures.js";
 import { giveCard } from "./testing/scenario.js";
 import { gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
 
@@ -82,7 +82,28 @@ const EVENT_ACTION = stubAbility("unpaid-event.action", {
 });
 const EVENT = stubEvent({ id: "unpaid-event", cost: 0, abilities: [EVENT_COST.ref, EVENT_ACTION.ref] });
 
+/** The same event, cost 2, reading the types paid for it, so a wild paying for it is declared. */
+const TYPED_COST = additional("unpaid-typed.constant", CONFUSE_YOURSELF);
+const TYPED_ACTION = stubAbility("unpaid-typed.action", {
+  trigger: { kind: "action" },
+  readsPaidTypes: { atLeast: 2 },
+  effects: [{ kind: "giveStatus", target: yourIdentity, status: "stunned" }],
+});
+const TYPED = stubEvent({ id: "unpaid-typed", cost: 2, abilities: [TYPED_COST.ref, TYPED_ACTION.ref] });
+/** "Resource: Exhaust this card → generate a [wild] resource." */
+const BATTERY_RESOURCE = stubAbility("unpaid-battery.resource", {
+  trigger: { kind: "resource" },
+  cost: { exhaustSelf: true },
+  generates: { wild: 1 },
+  effects: [],
+});
+const BATTERY = stubSupport({ id: "unpaid-battery", cost: 0, abilities: [BATTERY_RESOURCE.ref] });
+const MENTAL = stubResource({ id: "unpaid-mental", icons: 1, produces: { mental: 1 } });
+
 const deps: EngineDeps = depsOf(
+  TYPED_COST,
+  TYPED_ACTION,
+  BATTERY_RESOURCE,
   EVENT_COST,
   EVENT_ACTION,
   SHIELD_INTERRUPT,
@@ -93,7 +114,7 @@ const deps: EngineDeps = depsOf(
   UPGRADE_COST,
   HURT_COST,
 );
-const CARDS = [SHIELD, WATCH, GUARD, ALLY, SUPPORT, UPGRADE, HURT, EVENT];
+const CARDS = [SHIELD, WATCH, GUARD, ALLY, SUPPORT, UPGRADE, HURT, EVENT, TYPED, BATTERY, MENTAL];
 
 function table(shielded: boolean) {
   const start = gameAtFirstTurn({ cards: CARDS, deps, deck: CARDS.map((c) => c.id) });
@@ -140,6 +161,28 @@ describe("a played non-event card whose additional cost is left unpaid (#1235)",
       expect(mustPlayer(after, P1).discard).toContain(given.id);
       expect(mustInstance(after, t.watch).counters["played"] ?? 0).toBe(shielded ? 0 : 1);
     }
+  });
+
+  it("an abandoned play never asks for its wilds to be declared (#1248 review)", () => {
+    const t = table(true);
+    const battery = playerCardIntoPlay(t.state, BATTERY.id);
+    const mental = giveCard(battery.state, P1, MENTAL.id);
+    const given = giveCard(mental.state, P1, TYPED.id);
+    const applied = applyCommand(
+      given.state,
+      {
+        type: "playCard",
+        playerId: P1,
+        cardInstanceId: given.id,
+        payment: [{ ability: { instanceId: battery.id, abilityId: BATTERY_RESOURCE.ref.id } }, { fromHand: mental.id }],
+        attachToInstanceId: null,
+      } as Command,
+      deps,
+    );
+    if (!applied.ok) throw new Error(applied.error.message);
+    expect(applied.state.pendingChoice?.prompt.kind).not.toBe("declareWildTypes");
+    expect(mustPlayer(applied.state, P1).discard).toContain(given.id);
+    expect(hero(applied.state).statuses.stunned).toBe(0);
   });
 
   it("unreplaced, the cost is paid and the card enters play and is played", () => {

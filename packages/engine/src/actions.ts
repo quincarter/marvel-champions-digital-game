@@ -125,6 +125,7 @@ import {
   isDamageSelfChoice,
   costDamageEffects,
   indirectDamageCapacity,
+  markCostNotPaid,
   pickedCostDamageEffects,
   selfCostDamageEffects,
 } from "./cost-damage.js";
@@ -6655,6 +6656,37 @@ export function commitPlay(
  * ability of that kind on a card the player controls, in the right form, under its limit, matching the card, and — with
  * `fromHand` — the card must be played from hand. Its own cost must be payable.
  */
+/**
+ * Why the named play cost reductions cannot all be paid together, though each can alone: two whose costs exhaust,
+ * discard or flip the same card (two "exhaust your hero →" reductions, or one card's two "exhaust this card →" ones).
+ * RRG 1.8 "Cost" (p. 13): costs that cannot all be paid at once are not paid, so the play is refused (#1248 review).
+ */
+function sharedReductionCostFault(
+  state: GameState,
+  reductions: readonly { readonly instanceId: InstanceId; readonly abilityId: string }[],
+  deps: EngineDeps,
+): string | null {
+  const used = new Set<string>();
+  for (const { instanceId, abilityId } of reductions) {
+    const cost = deps.abilities[abilityId]?.cost;
+    if (!cost) continue;
+    const owner = controllerOf(state, instanceId);
+    const identity = owner ? getPlayer(state, owner)?.identity.instanceId : undefined;
+    const parts = [
+      cost.exhaustSelf ? `exhaust:${instanceId}` : null,
+      cost.exhaustIdentity && identity ? `exhaust:${identity}` : null,
+      cost.discardSelf ? `discard:${instanceId}` : null,
+      cost.flipSelf ? `flip:${instanceId}` : null,
+    ];
+    for (const part of parts) {
+      if (part === null) continue;
+      if (used.has(part)) return "two of the named cost reductions cannot both pay their cost with the same card";
+      used.add(part);
+    }
+  }
+  return null;
+}
+
 export function playCostReductionFault(
   state: GameState,
   deps: EngineDeps,
@@ -6915,6 +6947,8 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     if (fault) return engineError(fault.code, fault.message, command);
     extraReduction += ctx.deps.abilities[abilityId]?.playCostReduction?.amount ?? 0;
   }
+  const shared = sharedReductionCostFault(ctx.state, reductions, ctx.deps);
+  if (shared) return engineError("invalid_choice", shared, command);
   // "Reduce the cost of the next ally played to the mission this phase by 2" (docs/phase7-wave8.md §3.35): a reduction
   // that reads the destination is part of this play's price only when the play names that area.
   const intoArea = command.into?.scenarioPlayArea ?? null;
@@ -6953,16 +6987,10 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   const spent = commitPlay(ctx, command.playerId, command.cardInstanceId, command.payment, priced, asIfInHand);
   const via = asIfInHandViaBindings(asIfInHand);
   if (intoArea !== null) consumeAreaCostReductions(ctx, command.playerId, command.cardInstanceId, intoArea);
-  // A play cost reduction's own cost is part of paying for this play: planned now, paid once the play's frame is on
-  // the stack, so what it pushes (a status card's "would be given" window, damage) resolves above the play and an
-  // unpaid part marks it (issue #1235).
-  const reductionCosts = reductions.flatMap(({ instanceId, abilityId }) => {
-    const definition = ctx.deps.abilities[abilityId];
-    if (!definition) return [];
-    const plan = planCost(ctx.state, ctx.deps, instanceId, command.playerId, definition.cost, {}, new Set());
-    recordAbilityUse(ctx, instanceId, abilityId, definition, null, command.playerId);
-    return [{ instanceId, abilityId, amount: definition.playCostReduction?.amount ?? 0, cost: definition.cost, plan }];
-  });
+  // A play cost reduction's own cost is part of paying for this play: paid once the play's frame is on the stack, so
+  // what it pushes (a status card's "would be given" window, damage) resolves above the play and an unpaid part marks
+  // it (issue #1235). Each is planned on the state the reductions before it left, so two that exhaust the same card
+  // cannot both be paid by one exhaust (#1248 review).
   pushPlayCardFrame(
     ctx,
     command.cardInstanceId,
@@ -6975,26 +7003,32 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     playOriginOf(asIfInHand),
   );
   const playFrameId = ctx.state.stack[0]?.frameId ?? null;
-  for (const reduction of reductionCosts) {
-    if (!isFault(reduction.plan))
+  for (const { instanceId, abilityId } of reductions) {
+    const definition = ctx.deps.abilities[abilityId];
+    if (!definition) continue;
+    const plan = planCost(ctx.state, ctx.deps, instanceId, command.playerId, definition.cost, {}, new Set());
+    // A reduction whose cost an earlier one's payment left unpayable is not paid: the play is not paid in full.
+    if (isFault(plan)) markCostNotPaid(ctx, playFrameId);
+    else
       payCost(
         ctx,
-        reduction.instanceId,
+        instanceId,
         command.playerId,
-        reduction.cost,
-        reduction.plan,
+        definition.cost,
+        plan,
         undefined,
         undefined,
         undefined,
         undefined,
         playFrameId ?? undefined,
       );
+    recordAbilityUse(ctx, instanceId, abilityId, definition, null, command.playerId);
     emit(ctx, {
       type: "playCostReduced",
       cardInstanceId: command.cardInstanceId,
-      instanceId: reduction.instanceId,
-      abilityId: reduction.abilityId,
-      amount: reduction.amount,
+      instanceId,
+      abilityId,
+      amount: definition.playCostReduction?.amount ?? 0,
     });
   }
   // Named, not found on top of the stack: what a reduction's cost pushed sits above the play frame (issue #1235).

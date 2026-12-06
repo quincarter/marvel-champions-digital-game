@@ -341,7 +341,9 @@ function raisePaidFor(ctx: Ctx, frame: Frame<"playCard">): boolean {
  * effects waiting on "the next card you play" keep waiting; those tied to this play lapse.
  */
 function abandonUnpaidPlay(ctx: Ctx, frame: Frame<"playCard">): void {
-  setFrame(ctx, { ...frame, stage: "done", delayedFired: true });
+  // No wild of an abandoned play is ever declared, at `done` either (#1248 review).
+  const { undeclaredWilds: _undeclared, ...rest } = frame;
+  setFrame(ctx, { ...rest, stage: "done", delayedFired: true, answer: null });
   emit(ctx, { type: "playCostNotPaid", instanceId: frame.instanceId, playerId: frame.playerId });
   if (locateCard(ctx.state, frame.instanceId)?.kind !== "resolving") return;
   moveCard(ctx, frame.instanceId, discardZoneFor(ctx.state, frame.instanceId), "top");

@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import type { AbilityCost, EngineDeps } from "./abilities.js";
 import type { Command, Payment } from "./commands.js";
-import { replay, startSession } from "./engine.js";
+import { applyCommand, replay, startSession } from "./engine.js";
 import type { CardId } from "@mc/content";
 import type { InstanceId } from "./ids.js";
 import { activeVillain, mustInstance, mustPlayer } from "./query.js";
@@ -91,7 +91,24 @@ const HURT_COST = stubAbility("held-hurt.constant", {
 });
 const HURT = stubAlly({ id: "held-hurt", cost: 3, atk: 1, thw: 1, hp: 3, abilities: [HURT_COST.ref] });
 
+/** Two reductions: "Interrupt: When you play a card from your hand, exhaust your hero → reduce its cost by 1." */
+const tired = (id: string) =>
+  stubAbility(id, {
+    trigger: { kind: "interrupt", forced: false, on: { on: "cardBeingPlayed", playerIs: "controller" } },
+    playCostReduction: { amount: 1, fromHand: true },
+    cost: { exhaustIdentity: true },
+    effects: [],
+  });
+const TIRED_A = tired("held-tired-a.reduction");
+const TIRED_B = tired("held-tired-b.reduction");
+const TIRED_CARD_A = stubSupport({ id: "held-tired-a", cost: 0, abilities: [TIRED_A.ref] });
+const TIRED_CARD_B = stubSupport({ id: "held-tired-b", cost: 0, abilities: [TIRED_B.ref] });
+/** A cost-2 ally. */
+const PAGE = stubAlly({ id: "held-page", cost: 2, atk: 1, thw: 1, hp: 2 });
+
 const deps: EngineDeps = depsOf(
+  TIRED_A,
+  TIRED_B,
   SHIELD_INTERRUPT,
   SPARK_RESOURCE,
   CUT_REDUCTION,
@@ -100,7 +117,7 @@ const deps: EngineDeps = depsOf(
   GUARD_INTERRUPT,
   HURT_COST,
 );
-const CARDS = [SHIELD, SPARK, CUT, BRUTE, SQUIRE, KNIGHT, EAR, GUARD, HURT];
+const CARDS = [SHIELD, SPARK, CUT, BRUTE, SQUIRE, KNIGHT, EAR, GUARD, HURT, TIRED_CARD_A, TIRED_CARD_B, PAGE];
 
 /** P1's first turn with `cards` in play (and the shield when asked) and only `inHand` in hand. */
 function table(shielded: boolean, cards: readonly { readonly id: CardId }[], inHand: { readonly id: CardId }) {
@@ -180,6 +197,20 @@ describe("a reduction's cost waiting in its window does not hide the card's own 
       expect(mustPlayer(after, P1).discard.includes(t.card)).toBe(true);
       if (heard) expect(mustInstance(after, t.placed[2]!).counters["heard"]).toBe(1);
     }
+  });
+});
+
+describe("two cost reductions that would pay with one exhaust (#1248 review)", () => {
+  it("are refused together: one exhaust of the hero cannot pay both", () => {
+    const t = table(false, [TIRED_CARD_A, TIRED_CARD_B], PAGE);
+    const command = playWith(t.card, [], {
+      costReductionAbilities: [
+        { instanceId: t.placed[0]!, abilityId: TIRED_A.ref.id },
+        { instanceId: t.placed[1]!, abilityId: TIRED_B.ref.id },
+      ],
+    } as Partial<Command>);
+    const applied = applyCommand(t.state, command, deps);
+    expect(applied.ok).toBe(false);
   });
 });
 
