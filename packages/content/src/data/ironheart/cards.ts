@@ -601,7 +601,7 @@ export const IRONHEART_CARDS: readonly AnyCard[] = [
     collectorNumber: "22",
     quantityInSet: 1,
     unique: true,
-    images: { front: imageRef("/bundles/cards/03002.png") },
+    images: { front: imageRef("/bundles/cards/27046.png") },
     cost: 4,
     resourceIcons: { physical: 1 },
     atk: 1,

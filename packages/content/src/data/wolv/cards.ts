@@ -503,7 +503,7 @@ export const WOLV_CARDS: readonly AnyCard[] = [
     collectorNumber: "21",
     quantityInSet: 1,
     unique: true,
-    images: { front: imageRef("/bundles/cards/45031.jpg") },
+    images: { front: imageRef("/bundles/cards/32048.png") },
     cost: 4,
     resourceIcons: { physical: 1 },
     atk: 3,
