@@ -2417,6 +2417,12 @@ export type GameEvent =
    * stays paid.
    */
   | { readonly type: "playedUpgradeHasNoHost"; readonly instanceId: InstanceId; readonly playerId: PlayerId }
+  /**
+   * A card whose cost was left unpaid as it was paid (an interrupt replaced a status card the cost gave, or prevented
+   * damage it took; issue #1235): it was not played and went from the table to its owner's discard pile. What was paid
+   * stays paid (FFG ruling October 12, 2026 - Ruling 5; `resolve/play-card.ts abandonUnpaidPlay`).
+   */
+  | { readonly type: "playCostNotPaid"; readonly instanceId: InstanceId; readonly playerId: PlayerId }
   | { readonly type: "lastingEffectAdded"; readonly effect: LastingEffect }
   /**
    * A simultaneous `damageGroup` (indirect damage, a divided basic attack's shares, damage to several characters at

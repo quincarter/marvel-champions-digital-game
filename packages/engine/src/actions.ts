@@ -125,6 +125,7 @@ import {
   isDamageSelfChoice,
   costDamageEffects,
   indirectDamageCapacity,
+  markCostNotPaid,
   pickedCostDamageEffects,
   selfCostDamageEffects,
 } from "./cost-damage.js";
@@ -175,7 +176,7 @@ import {
   eachPlayerDiscardEffects,
   planEachPlayerDiscard,
 } from "./each-player-cost.js";
-import { givenStatusesFault, payGivenStatuses } from "./given-statuses-cost.js";
+import { givenStatusesFault, givenStatusesStep, payGivenStatuses } from "./given-statuses-cost.js";
 import {
   REMOVE_THREAT_FROM_SLOT,
   REMOVE_THREAT_MAX_VAR,
@@ -2866,7 +2867,8 @@ export interface ResourceCostStep {
 
 /**
  * A resource ability's threat cost as its held step: the threat comes off before the card or ability paid for. The
- * resources were generated from the planned amount; the removal has no frame to report an unpaid cost to.
+ * resources were generated from the planned amount; the removal does not report an unpaid cost to what it paid for
+ * (a known limit of #1235: whether the rest of the payment still covers it is not tracked).
  */
 const threatCostStep = ({ instanceId, spender, fromId, amount }: ResourceThreatCost): ResourceCostStep => ({
   effects: removeThreatCostEffects({ fromId, min: amount, max: amount }, null),
@@ -2877,8 +2879,8 @@ const threatCostStep = ({ instanceId, spender, fromId, amount }: ResourceThreatC
 /**
  * A resource ability's damage cost as its held step (hero-packs H3.14): the spender's identity takes the damage, from
  * the ability's card. `planCost` let the amount through only where all of it could be taken, and the resources were
- * generated from it; damage an interrupt prevents as it is dealt is logged unpaid (`costDamageSettled`) and has no
- * frame to report that to. None for an amount of 0.
+ * generated from it; damage an interrupt prevents as it is dealt is logged unpaid (`costDamageSettled`) and is not
+ * reported to what it paid for (a known limit of #1235). None for an amount of 0.
  */
 const damageCostStep = ({ instanceId, spender, amount, unpreventable }: ResourceDamageCost): ResourceCostStep[] =>
   amount > 0
@@ -2928,7 +2930,11 @@ export interface SpentPayment {
    * - the damage costs ("When you spend this card, take up to 3 damage → …"; docs/phase7-wave10-hero-packs.md H3.14,
    *   `ResourceDamageCost`), an ordinary deal to the spender's identity;
    * - the other steps `payCost` would push (Clarity of Purpose's "deal 1 damage to attached character →", a
-   *   `readyCards`, an `indirectDamage`; issue #813).
+   *   `readyCards`, an `indirectDamage`; issue #813);
+   * - a status card given as a cost (`givenStatusesStep`), through its "would be given" window.
+   * A step left unpaid does not yet leave the card or ability paid for unpaid: the resources were generated from the
+   * planned cost, and whether the rest of the payment still covers it is not tracked (a known limit of #1235, so
+   * packs may not give a status card on a resource ability).
    */
   readonly costSteps?: readonly ResourceCostStep[];
 }
@@ -5176,6 +5182,11 @@ export function payCost(
    * reason (`SpentPayment.costSteps`; issue #813).
    */
   collectCostSteps?: ResourceCostStep[],
+  /**
+   * The frame this cost pays for when it is not the one on top for `sourceId`: a play cost reduction's cost pays for
+   * the card being played (issue #1235), so an unpaid part of it marks that play.
+   */
+  paidForFrameId?: FrameId,
 ): void {
   const cost = plan.cost ?? written;
   if (!cost) return;
@@ -5185,7 +5196,13 @@ export function payCost(
   };
   // The frame this cost pays for, which callers push just before paying (read before any payment pushes its own).
   const top = ctx.state.stack[0];
-  const paidFor = (top?.kind === "ability" || top?.kind === "playCard") && top.instanceId === sourceId ? top : null;
+  const named = paidForFrameId ? ctx.state.stack.find((frame) => frame.frameId === paidForFrameId) : undefined;
+  const paidFor =
+    named?.kind === "ability" || named?.kind === "playCard"
+      ? named
+      : (top?.kind === "ability" || top?.kind === "playCard") && top.instanceId === sourceId
+        ? top
+        : null;
   const identityId = mustPlayer(ctx.state, playerId).identity.instanceId;
   // A part another player pays in the user's place (`CostSelection.paidBy`, checked by `planCost`): logged, then paid
   // below from that player's identity, deck or hand.
@@ -5476,7 +5493,14 @@ export function payCost(
   // "Give the villain a tough status card and 1 facedown boost card →" (`giveStatus`, `giveBoostCards`), checked
   // payable by `planCost`; "… Then, stun and confuse your hero →" (`giveStatuses`): in the order listed, each through
   // its "would be given" window above the frame being paid for (`given-statuses-cost.ts`, #1217).
-  if (cost.giveStatus || cost.giveStatuses) payGivenStatuses(ctx, sourceId, playerId, cost, paidFor?.frameId ?? null);
+  // A held cost (a resource ability's, a basic power's: `collectCostSteps`) gives them as a step pushed later, above
+  // what it pays for (#1235).
+  if ((cost.giveStatus || cost.giveStatuses) && collectCostSteps) {
+    const step = givenStatusesStep(ctx, sourceId, playerId, cost, paidFor?.frameId ?? null);
+    if (step) collectCostSteps.push({ effects: [step], selfInstanceId: sourceId, controllerId: playerId });
+  } else if (cost.giveStatus || cost.giveStatuses) {
+    payGivenStatuses(ctx, sourceId, playerId, cost, paidFor?.frameId ?? null);
+  }
   // "Discard a tough status card from your hero →" (`discardStatus`, checked payable by `planCost`): one card from each,
   // announced (§3.5) above the ability's own frame, so those responses resolve before its effects (RRG 1.8 "Cost Arrow
   // Icon", p. 14).
@@ -6626,6 +6650,87 @@ export function commitPlay(
  * ability of that kind on a card the player controls, in the right form, under its limit, matching the card, and — with
  * `fromHand` — the card must be played from hand. Its own cost must be payable.
  */
+/**
+ * Takes back what `commitPlay` counted for a play that turns out not to be played: a card whose cost an interrupt left
+ * unpaid (`abandonUnpaidPlay`, issue #1235) counts toward no "Max N per round" and no play history, since it was not
+ * played (FFG ruling October 12, 2026 - Ruling 5: it "fizzles and it's discarded"). A play canceled after it is played
+ * keeps its count (RRG 1.8 "Max, Maximum", p. 28); this is only for one never played.
+ */
+export function uncountPlay(ctx: Ctx, playerId: PlayerId, cardInstanceId: InstanceId): void {
+  const played = mustCardOf(ctx.state, cardInstanceId);
+  const less = (counts: Readonly<Record<string, number>> | undefined, key: string): Record<string, number> => {
+    const next = { ...counts };
+    const left = (next[key] ?? 0) - 1;
+    if (left > 0) next[key] = left;
+    else delete next[key];
+    return next;
+  };
+  const without = (
+    lists: Readonly<Record<string, readonly InstanceId[]>> | undefined,
+  ): Record<string, readonly InstanceId[]> => {
+    const own = lists?.[playerId] ?? [];
+    const at = own.lastIndexOf(cardInstanceId);
+    return { ...lists, [playerId]: at < 0 ? own : [...own.slice(0, at), ...own.slice(at + 1)] };
+  };
+  const byPlayer = `${playerId}:${played.type}`;
+  const inArea = `${areaOfPlayer(ctx.state, playerId)?.areaId ?? ""}:${played.type}`;
+  ctx.state = {
+    ...ctx.state,
+    playedThisRound: less(ctx.state.playedThisRound, played.name),
+    playedThisPhase: less(ctx.state.playedThisPhase, played.name),
+    playedByPlayerThisRound: less(ctx.state.playedByPlayerThisRound, byPlayer),
+    ...(ctx.state.playedInAreaThisRound
+      ? { playedInAreaThisRound: less(ctx.state.playedInAreaThisRound, inArea) }
+      : {}),
+    ...(ctx.state.playedByPlayerThisPhase
+      ? { playedByPlayerThisPhase: without(ctx.state.playedByPlayerThisPhase) }
+      : {}),
+    ...(ctx.state.playedInOrderThisRound ? { playedInOrderThisRound: without(ctx.state.playedInOrderThisRound) } : {}),
+    ...(ctx.state.playedThisTurn ? { playedThisTurn: without(ctx.state.playedThisTurn) } : {}),
+  };
+}
+
+/**
+ * Why the named play cost reductions and the card's own cost cannot all be paid together, though each can alone (two
+ * that exhaust your hero, a reduction that spends counters another needs, a reduction and the card's own "exhaust your
+ * identity", a resource ability in the payment that exhausts the card a reduction does). The payment and the
+ * reductions are paid in turn on a scratch copy of the game, each planned on what the ones before it left, then the
+ * card's own cost planned on the result. RRG 1.8 "Cost" (p. 13): costs that cannot all be paid at once are not paid,
+ * so the play is refused before anything is spent (FFG ruling October 12, 2026 - Ruling 5; #1248 review).
+ */
+function reductionCostsFault(
+  ctx: Ctx,
+  command: Command & { type: "playCard" },
+  reductions: readonly { readonly instanceId: InstanceId; readonly abilityId: string }[],
+  playCost: AbilityCost | undefined,
+): PriceFault | null {
+  if (reductions.length === 0) return null;
+  const scratch = createCtx(ctx.state, ctx.deps);
+  // The payment first, as `commitPlay` spends it: a resource ability that exhausts a card a reduction also needs.
+  payPayment(scratch, command.playerId, command.payment, command.cardInstanceId);
+  for (const { instanceId, abilityId } of reductions) {
+    const cost = ctx.deps.abilities[abilityId]?.cost;
+    const plan = planCost(scratch.state, ctx.deps, instanceId, command.playerId, cost, {}, new Set());
+    if (isFault(plan)) return plan;
+    payCost(scratch, instanceId, command.playerId, cost, plan);
+  }
+  if (!playCost) return null;
+  const ownOn = (state: GameState) =>
+    planCost(
+      state,
+      ctx.deps,
+      command.cardInstanceId,
+      command.playerId,
+      playCost,
+      command.costChoices ?? {},
+      handCardsIn(command.payment),
+      command.costSelection ?? {},
+    );
+  // Only a fault the reductions caused: anything else about the card's own cost is `pricePlay`'s to report.
+  const own = ownOn(scratch.state);
+  return isFault(own) && !isFault(ownOn(ctx.state)) ? own : null;
+}
+
 export function playCostReductionFault(
   state: GameState,
   deps: EngineDeps,
@@ -6916,6 +7021,9 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     },
   );
   if (isFault(priced)) return engineError(priced.code, priced.message, command);
+  // After `pricePlay` has checked the payment, so the dry run only ever spends a payment that exists.
+  const together = reductionCostsFault(ctx, command, reductions, playCost);
+  if (together) return engineError(together.code, together.message, command);
   if (hostedByCost) {
     attachTo = playHostFromCost(ctx.state, ctx.deps, command.cardInstanceId, priced.plan.bindings) ?? null;
     if (attachTo === null) return engineError("no_valid_target", "upgrade has no valid host", command);
@@ -6924,20 +7032,10 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   const spent = commitPlay(ctx, command.playerId, command.cardInstanceId, command.payment, priced, asIfInHand);
   const via = asIfInHandViaBindings(asIfInHand);
   if (intoArea !== null) consumeAreaCostReductions(ctx, command.playerId, command.cardInstanceId, intoArea);
-  for (const { instanceId, abilityId } of reductions) {
-    const definition = ctx.deps.abilities[abilityId];
-    if (!definition) continue;
-    const plan = planCost(ctx.state, ctx.deps, instanceId, command.playerId, definition.cost, {}, new Set());
-    if (!isFault(plan)) payCost(ctx, instanceId, command.playerId, definition.cost, plan);
-    recordAbilityUse(ctx, instanceId, abilityId, definition, null, command.playerId);
-    emit(ctx, {
-      type: "playCostReduced",
-      cardInstanceId: command.cardInstanceId,
-      instanceId,
-      abilityId,
-      amount: definition.playCostReduction?.amount ?? 0,
-    });
-  }
+  // A play cost reduction's own cost is part of paying for this play: paid once the play's frame is on the stack, so
+  // what it pushes (a status card's "would be given" window, damage) resolves above the play and an unpaid part marks
+  // it (issue #1235). Each is planned on the state the reductions before it left, so two that exhaust the same card
+  // cannot both be paid by one exhaust (#1248 review).
   pushPlayCardFrame(
     ctx,
     command.cardInstanceId,
@@ -6949,7 +7047,48 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     command.into?.scenarioPlayArea,
     playOriginOf(asIfInHand),
   );
-  payCost(ctx, command.cardInstanceId, command.playerId, playCost, priced.plan);
+  const playFrameId = ctx.state.stack[0]?.frameId ?? null;
+  for (const { instanceId, abilityId } of reductions) {
+    const definition = ctx.deps.abilities[abilityId];
+    if (!definition) continue;
+    const plan = planCost(ctx.state, ctx.deps, instanceId, command.playerId, definition.cost, {}, new Set());
+    // A reduction whose cost an earlier one's payment left unpayable is not paid: the play is not paid in full.
+    if (isFault(plan)) markCostNotPaid(ctx, playFrameId);
+    else
+      payCost(
+        ctx,
+        instanceId,
+        command.playerId,
+        definition.cost,
+        plan,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        playFrameId ?? undefined,
+      );
+    recordAbilityUse(ctx, instanceId, abilityId, definition, null, command.playerId);
+    emit(ctx, {
+      type: "playCostReduced",
+      cardInstanceId: command.cardInstanceId,
+      instanceId,
+      abilityId,
+      amount: definition.playCostReduction?.amount ?? 0,
+    });
+  }
+  // Named, not found on top of the stack: what a reduction's cost pushed sits above the play frame (issue #1235).
+  payCost(
+    ctx,
+    command.cardInstanceId,
+    command.playerId,
+    playCost,
+    priced.plan,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    playFrameId ?? undefined,
+  );
   const unpayable = thwartCostUnpayableAfterPaying(ctx, card.type === "event" ? ability : undefined, command);
   if (unpayable) return unpayable;
   announceResourcesSpent(ctx, command.playerId, spent, command.cardInstanceId, "playCard");
@@ -7892,7 +8031,12 @@ function payBasicPowerCost(
     );
   }
   spentOut.push(payPayment(ctx, command.playerId, payment));
-  if (cost) payCost(ctx, characterId, command.playerId, cost, plan);
+  // The steps of the power's own cost that push frames (a status card's "would be given" window, a ready) are held and
+  // pushed with the payment's announcement, above the power, so they resolve before it (issue #1235). A `damageSelf`
+  // or `removeThreat` part is not held and is still pushed below the power; no card has one as a basic power cost.
+  const steps: ResourceCostStep[] = [];
+  if (cost) payCost(ctx, characterId, command.playerId, cost, plan, undefined, undefined, undefined, steps);
+  if (steps.length > 0) spentOut.push({ ...NOTHING_SPENT, costSteps: steps });
   if (ruled) {
     emit(ctx, {
       type: "additionalPowerCostPaid",

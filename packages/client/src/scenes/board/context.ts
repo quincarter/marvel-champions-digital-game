@@ -88,6 +88,8 @@ export interface BoardFrame {
    * `view/seat-peek.ts`). Empty while none is drawn, and LB then keeps its plain meaning.
    */
   readonly seatViews: Map<number, () => void>;
+  /** The team rail's View (or Back) buttons this draw, by the seat they show: where to press one (dev e2e hook). */
+  readonly seatViewRects: Map<PlayerId, Rect>;
   /** The team rail's Act buttons this draw, by the pick slot whose combo presses them (RB + a face button by seat). */
   readonly seatActs: Map<number, () => void>;
 }
@@ -133,6 +135,7 @@ export const emptyFrame = (): BoardFrame => ({
   handTagLayer: [],
   facedownHovers: [],
   seatViews: new Map(),
+  seatViewRects: new Map(),
   seatActs: new Map(),
   barStops: [],
   buttons: [],

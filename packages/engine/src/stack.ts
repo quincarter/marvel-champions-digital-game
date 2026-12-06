@@ -770,6 +770,12 @@ export type StackFrame =
       readonly effects: readonly EffectSpec[];
       readonly cursor: number;
       /**
+       * A held cost step's frame paid for (issue #1235): a resource ability's held cost, pushed by
+       * `announceResourcesSpent` above the card or ability the payment is for. A cost step of it that is not paid
+       * (`paidFor` null: the step was built before that frame existed) marks this frame unpaid (`markCostNotPaid`).
+       */
+      readonly costFor?: FrameId;
+      /**
        * Cards this frame discarded faceup that a deck reset at once shuffled back facedown (RRG 1.8 "Encounter Deck",
        * p. 17: the deck resets at the discard that empties it). Their identity was public as they were discarded, though
        * `faceVisible` no longer says so, so a boost count of them may still name them (`boostIconsCounting.seen`,

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { NO_ROOM, type RoomSeat, type RoomState } from "../live/room-state.js";
-import { handVisibleTo, hostSeesHandsOf, openHandsOf, showHandToggleOf, type HandPrivacy } from "./hand-privacy.js";
+import {
+  handVisibleTo,
+  hostSeesHandsOf,
+  openHandsOf,
+  perilHidesHandsOf,
+  showHandToggleOf,
+  type HandPrivacy,
+} from "./hand-privacy.js";
 
 const seat = (over: Partial<RoomSeat> = {}): RoomSeat => ({
   id: "s1",
@@ -107,6 +114,10 @@ describe("handVisibleTo", () => {
     expect(openHandsOf(open(room("host", [])))).toBe(true);
     expect(openHandsOf(room("host", []))).toBe(false);
     expect(openHandsOf({ settings: null })).toBe(false);
+    // Peril hides other hands (#1237): on unless the host switched it off, a room stored before it existed included.
+    expect(perilHidesHandsOf(room("host", []))).toBe(true);
+    expect(perilHidesHandsOf({ settings: null })).toBe(true);
+    expect(perilHidesHandsOf({ settings: { ...room("host", []).settings!, perilHidesHands: false } })).toBe(false);
     expect(handVisibleTo(privacy(null, { watching: true, handsHidden: true }), "p1")).toBe(false);
   });
 

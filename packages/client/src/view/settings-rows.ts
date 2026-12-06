@@ -638,7 +638,8 @@ export type VillainRowId =
   | "villain-flip"
   | "villain-flip-speed"
   | "villain-speed"
-  | "villain-dock";
+  | "villain-dock"
+  | "villain-peril";
 
 export interface VillainRowsInfo {
   readonly autoAdvance: {
@@ -662,6 +663,7 @@ export interface VillainRowsInfo {
     readonly selected: VillainBeatSpeed;
   };
   readonly dock: { readonly title: string; readonly detail: string; readonly on: boolean };
+  readonly peril: { readonly title: string; readonly detail: string; readonly on: boolean };
 }
 
 export function villainRowInfoOf(settings: Settings): VillainRowsInfo {
@@ -699,6 +701,11 @@ export function villainRowInfoOf(settings: Settings): VillainRowsInfo {
       detail: t("settings.villainDock.detail"),
       on: settings.villainDockTable,
     },
+    peril: {
+      title: t("settings.villainPeril.title"),
+      detail: t("settings.villainPeril.detail"),
+      on: settings.perilHidesHands,
+    },
   };
 }
 
@@ -727,6 +734,8 @@ export function nextSettingsAfterVillainRow(
       return { ...settings, flipEncounterCards: !settings.flipEncounterCards };
     case "villain-dock":
       return { ...settings, villainDockTable: !settings.villainDockTable };
+    case "villain-peril":
+      return { ...settings, perilHidesHands: !settings.perilHidesHands };
   }
 }
 

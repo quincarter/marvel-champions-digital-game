@@ -74,6 +74,7 @@ const BOOLEAN_FIELDS = [
   "holdEncounterCards",
   "flipEncounterCards",
   "villainDockTable",
+  "perilHidesHands",
   "hoverHeroCard",
   "hoverVillainCard",
   "largeSchemes",

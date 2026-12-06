@@ -241,6 +241,7 @@ export const UNDO_EVENT_VERDICTS: Readonly<Record<GameEvent["type"], readonly [V
   playNoted: [ALLOWED, "the hero's own visible play"],
   playedEventReturned: [ALLOWED, "the hero's own visible play"],
   playedUpgradeHasNoHost: [ALLOWED, "the hero's own visible play"],
+  playCostNotPaid: [ALLOWED, "the hero's own visible play"],
   playerAttackEnded: [ALLOWED, "combat, all face up"],
   playerAttackRetargeted: [ALLOWED, "combat, all face up"],
   playerDeckReset: [STOPS, "a deck reset shuffles"],

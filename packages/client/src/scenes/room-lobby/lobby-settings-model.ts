@@ -10,7 +10,7 @@ import { t } from "../../i18n/translate.js";
 import { villainPicture } from "../../ui/campaign-chrome.js";
 import { expertOn, expertPatch, newCompetitivePlan, tieBreaksOn } from "../../view/competitive-lobby-model.js";
 import { newEpicPlan } from "../../view/epic-lobby-model.js";
-import { hostSeesHandsOf, openHandsOf } from "../../view/hand-privacy.js";
+import { hostSeesHandsOf, openHandsOf, perilHidesHandsOf } from "../../view/hand-privacy.js";
 import {
   CHEATS_NOTE_KEY,
   cheatsOn,
@@ -226,6 +226,10 @@ export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: bo
       // A teaching table where every seated device (and watchers) sees every hand. Off by default.
       toggle("openHands", t("room.openHands.title"), t("room.openHands.detail"), openHandsOf(state), () =>
         set({ openHands: !openHandsOf(state) }),
+      ),
+      // While a Peril decision is open, the deciding player's screen draws the other hands face down (#1237). On by default.
+      toggle("perilHands", t("room.perilHands.title"), t("room.perilHands.detail"), perilHidesHandsOf(state), () =>
+        set({ perilHidesHands: !perilHidesHandsOf(state) }),
       ),
       // The host's opt-in to the public "Live now" list: a guest reads it here, the host has it in the header or up top.
       ...(host ? [] : [listed()]),

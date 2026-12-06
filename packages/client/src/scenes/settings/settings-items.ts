@@ -382,6 +382,7 @@ export class SettingsItems {
       ["villain-hold", villain.hold],
       ["villain-flip", villain.flip],
       ["villain-dock", villain.dock],
+      ["villain-peril", villain.peril],
     ] as const) {
       switchItem(id, row, () => this.#setVillain(id));
     }
