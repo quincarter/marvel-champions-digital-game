@@ -255,3 +255,24 @@ describe("campaignSagaRows wired to the unlock path (issue #869)", () => {
     expect(rows[0]).toMatchObject({ wonStandardAdjustedOnly: true, adjustedWinKeepsNextSealed: false });
   });
 });
+
+describe("campaignSagaRows: a box set the player has only part of", () => {
+  test("is sealed with nothing to play, and its button opens the box in the Mod Store", async () => {
+    const { ctaOf, featuredCopyOf } = await import("./campaign-saga-copy.js");
+    const volume = {
+      number: 101,
+      campaignId: "box-set:ff-box",
+      boxCode: "",
+      name: "Fantastic Four",
+      custom: { packId: "ff-box", packName: "Fantastic Four", partial: { installed: 1, total: 6 } },
+    };
+    const rows = campaignSagaRows([], { customVolumes: [{ volume }] });
+    const row = rows.find((one) => one.volume.campaignId === "box-set:ff-box")!;
+    expect(row.status).toBe("sealed");
+    expect(row.hasDefinition).toBe(false);
+    expect(row.lockReason).toBe("1 of 6 packs");
+    expect(ctaOf(row, 0)).toEqual({ label: "Get the box set", enabled: true, action: "store" });
+    expect(featuredCopyOf(row)).toMatchObject({ status: "Incomplete", right: "1 of 6 packs" });
+    expect(featuredCopyOf(row).sub).toContain("5 missing packs");
+  });
+});

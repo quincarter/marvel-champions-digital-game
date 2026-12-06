@@ -10,6 +10,7 @@ import {
   compareVersions,
   ownershipConflicts,
   packIndexEntry,
+  packVersionEntry,
   readStagedPacks,
   upsertPackIndex,
   versionBase,
@@ -310,5 +311,23 @@ describe("readStagedPacks", () => {
     await fs.mkdir(at1, { recursive: true });
     await fs.writeFile(path.join(at1, "pack.json"), JSON.stringify(manifest("carnage-nep", "3.0.0")));
     await assert.rejects(readStagedPacks(dir, BASE, "2026-11-11"), /says carnage-nep 3\.0\.0/);
+  });
+});
+
+describe("packVersionEntry", () => {
+  const manifest = { id: "box", version: "1.0.0", requires: { app: ">=1.0.0", packs: ["scen"] } };
+  it("copies a box set's includes so the store can install them first", () => {
+    const entry = packVersionEntry({
+      manifest: { ...manifest, includes: { packs: ["hero-a"] } },
+      base: "https://x/box/1.0.0/",
+      zipBytes: 1,
+      zipSha256: "0",
+    });
+    assert.deepEqual(entry.includes, { packs: ["hero-a"] });
+    assert.deepEqual(entry.requires, manifest.requires);
+  });
+  it("leaves includes out for a pack without one", () => {
+    const entry = packVersionEntry({ manifest, base: "https://x/box/1.0.0/", zipBytes: 1, zipSha256: "0" });
+    assert.equal("includes" in entry, false);
   });
 });

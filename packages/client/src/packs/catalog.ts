@@ -63,7 +63,8 @@ function validVersion(v: unknown): boolean {
     isRecord(v.requires) &&
     isString(v.requires.app) &&
     (v.requires.dslFeatures === undefined || isStringArray(v.requires.dslFeatures)) &&
-    (v.requires.packs === undefined || isStringArray(v.requires.packs))
+    (v.requires.packs === undefined || isStringArray(v.requires.packs)) &&
+    (v.includes === undefined || (isRecord(v.includes) && isStringArray(v.includes.packs)))
   );
 }
 

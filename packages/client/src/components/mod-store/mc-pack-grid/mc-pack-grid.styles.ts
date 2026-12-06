@@ -15,6 +15,11 @@ export const McPackGridStyles = css`
     align-content: start;
     padding-right: 12px;
   }
+  /* The featured box set: across every column, two rows tall. */
+  .feature {
+    grid-column: 1 / -1;
+    grid-row: span 2;
+  }
   :host([size="phone"]) .grid {
     grid-auto-rows: 120px;
     gap: 10px;
