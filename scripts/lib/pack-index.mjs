@@ -63,6 +63,8 @@ export function packVersionEntry({ manifest, base, zipBytes, zipSha256, hasPrevi
     zipBytes,
     zipSha256,
     requires: manifest.requires,
+    // A box set's packs (pack.json `includes`), so the store can install them before downloading the pack itself.
+    ...(manifest.includes ? { includes: manifest.includes } : {}),
     ...(hasPreview ? { preview: `${base}preview.json` } : {}),
   };
 }

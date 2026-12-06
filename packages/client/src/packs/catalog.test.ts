@@ -23,6 +23,18 @@ const json =
     new Response(JSON.stringify(body), { status });
 
 describe("catalog", () => {
+  it("keeps a box set's includes and drops a malformed one", () => {
+    const entry = index.packs[0]!;
+    const version = (includes: unknown) => ({
+      ...entry,
+      versions: { [entry.latest]: { ...entry.versions[entry.latest]!, includes } },
+    });
+    expect(
+      parseCatalog({ ...index, packs: [version({ packs: ["hero-a"] })] })?.packs[0]?.versions[entry.latest]?.includes,
+    ).toEqual({ packs: ["hero-a"] });
+    expect(parseCatalog({ ...index, packs: [version(["hero-a"])] })?.packs).toHaveLength(0);
+  });
+
   it("validates the shape and drops malformed entries", () => {
     expect(parseCatalog(index)?.packs).toHaveLength(1);
     expect(parseCatalog({ ...index, packs: [...index.packs, { id: "broken" }] })?.packs).toHaveLength(1);

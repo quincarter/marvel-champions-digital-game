@@ -257,6 +257,11 @@ needs a paid Workers plan to survive another Reddit day.
   // language). `mc-pack build` makes it the version's thumb.webp (§11.5); a cover is at most 1 MB, width/height 0.5-0.8.
   "cover": "cover.webp",
   // optional, added 2026-11-15 (Mod Store playtest feedback, #734): how the pack is listed and unlocked.
+  // optional, added 2026-12-06: a box set. Packs the Mod Store installs with this one (a campaign box's heroes) that it
+  // does not need in order to load; what it does need stays in requires.packs (never both). A non-empty list makes the
+  // pack a "Box set" in the store, whose one Install fetches every missing pack it needs or includes, needed ones first.
+  // Any pack's Install also fetches the packs its requires.packs lists. The catalog copies it to versions[v].includes.
+  "includes": { "packs": ["fan-thing", "fan-human-torch"] },
   "tags": ["Symbiote", "Aggression"], // the creator's own store search tags: at most 8, each 1-24 characters, unique ignoring case
   "wave": "cycle5", // the release wave (a Cycle.id) whose shelf the pack's heroes and scenarios sit beside when custom content is mixed in
   "unlock": "wins", // "open" (default) | "points" | "wins": how heroes and scenarios unlock when "Custom content starts unlocked" is off
@@ -363,7 +368,8 @@ every other URL comes from it, so a host change is a catalog change.
           "zipFallback": "https://github.com/quincarter/marvel-champions-content/releases/download/pack-fan-moon-knight-v1.2.0/fan-moon-knight-1.2.0.zip", // native only
           "zipBytes": 6240012,
           "zipSha256": "…",
-          "requires": { "app": ">=0.40.0" },
+          "requires": { "app": ">=0.40.0" }, // with "packs": [...] when pack.json lists requires.packs
+          // "includes": { "packs": [...] }, // a box set's pack.json includes, copied so the store can install them
         },
       },
       "cover": "https://packs.<domain>/fan-moon-knight/1.2.0/pictures/cover.webp",

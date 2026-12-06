@@ -16,6 +16,7 @@ import type { ExtrasGrid } from "./extras-model.js";
 import { ruleFaceOf } from "./pack-gallery-model.js";
 import { creatorsIn, foldText } from "./mod-store-browse.js";
 import { t, type MessageKey } from "../i18n/translate.js";
+import { extraCountOf, includedPacksOf, installPlanOf, isBoxSet, requiredPacksOf } from "./mod-store-box-set.js";
 import type { CardLanguage } from "../art/card-language.js";
 
 export type ModStoreTab = "all" | "heroes" | "scenarios" | "extras" | "installed" | "credits";
@@ -52,6 +53,8 @@ export interface ModStoreContext {
   readonly appVersion: string;
   readonly supportedDslFeatures: readonly string[];
   readonly installed: ReadonlyMap<string, InstalledPack>;
+  /** Installed packs the loader reported as not loading: an install fetches them again. */
+  readonly broken?: ReadonlySet<string>;
 }
 
 export const KIND_LABELS: Readonly<Record<PackKind, string>> = {
@@ -120,6 +123,14 @@ export interface ModStoreTile {
   readonly tags: readonly string[];
   /** The date the pack was approved for the store (`YYYY-MM-DD`), for Newest first; unset off the catalog. */
   readonly approved: string | undefined;
+  /** The catalog lists packs this one includes (`includes.packs`): the store calls it a box set. */
+  readonly boxSet?: boolean;
+  /** How many other packs an install of this one brings along (missing needed and included packs). */
+  readonly extraInstalls?: number;
+  /** Installed, but the loader reported it as not loading: its page offers to install it again. */
+  readonly broken?: boolean;
+  /** For a box set: how many packs it is in all (itself, what it needs and what it includes). */
+  readonly boxContents?: number;
 }
 
 /** The people a `creator` line and an `authors` list name, once each ignoring case and accents. */
@@ -225,13 +236,68 @@ function inTab(tile: ModStoreTile, tab: ModStoreTab): boolean {
   }
 }
 
+/** Each installed pack with the packs its installed copy needs (`installPlanOf` checks they are still there). */
+/** What each installed box set includes, read from its installed copy (not the catalog's latest version). */
+export function installedIncludesOf(
+  installed: ReadonlyMap<string, InstalledPack>,
+): ReadonlyMap<string, readonly string[]> {
+  return new Map(
+    [...installed.values()].map((pack) => {
+      const packs: unknown = pack.manifest?.includes?.packs;
+      return [pack.id, Array.isArray(packs) ? packs.filter((id): id is string => typeof id === "string") : []];
+    }),
+  );
+}
+
+export function installedRequiresOf(
+  installed: ReadonlyMap<string, InstalledPack>,
+): ReadonlyMap<string, readonly string[]> {
+  return new Map(
+    [...installed.values()].map((pack) => {
+      const packs: unknown = pack.manifest?.requires?.packs;
+      return [pack.id, Array.isArray(packs) ? packs.filter((id): id is string => typeof id === "string") : []];
+    }),
+  );
+}
+
+/** Whether this game can install a catalog pack it does not have: what makes a pack page offer Install. */
+export const canInstallIn =
+  (context: ModStoreContext) =>
+  (entry: PackIndexEntry): boolean =>
+    packStateOf({
+      entry,
+      installed: undefined,
+      appVersion: context.appVersion,
+      supportedDslFeatures: context.supportedDslFeatures,
+    }).state === "install";
+
 /** The tiles a tab shows, by name. A withdrawn pack nobody installed is not offered; an installed one always shows. */
 export function tilesOf(index: PackIndex | null, context: ModStoreContext, tab: ModStoreTab): readonly ModStoreTile[] {
   const tiles: ModStoreTile[] = [];
   const listed = new Set<string>();
+  const installedIds = installedRequiresOf(context.installed);
+  const installedIncludes = installedIncludesOf(context.installed);
+  const canInstall = canInstallIn(context);
   for (const entry of index?.packs ?? []) {
     listed.add(entry.id);
-    tiles.push(tileOf(entry, context));
+    const tile = tileOf(entry, context);
+    const extraInstalls = index
+      ? extraCountOf(installPlanOf(index, entry.id, installedIds, canInstall, context.broken, installedIncludes))
+      : 0;
+    const broken = tile.installed && context.broken?.has(entry.id) === true;
+    const boxSet = isBoxSet(entry);
+    tiles.push({
+      ...tile,
+      ...(boxSet
+        ? {
+            boxSet,
+            kindLabel: "Box set",
+            boxContents: 1 + requiredPacksOf(entry).length + includedPacksOf(entry).length,
+          }
+        : {}),
+      ...(extraInstalls > 0 ? { extraInstalls } : {}),
+      ...(broken ? { broken } : {}),
+    });
   }
   for (const pack of context.installed.values()) if (!listed.has(pack.id)) tiles.push(orphanTileOf(pack));
   return tiles
@@ -273,9 +339,22 @@ export function actionsOf({ tile, busy, confirmingRemove }: PackActionInput): re
   };
   if (confirmingRemove && tile.installed) return remove();
   if (tile.state === "install") {
-    actions.push({ id: "install", label: `Install (${tile.size})`, kind: "primary", enabled: !busy });
+    const extra = tile.extraInstalls ?? 0;
+    const label = tile.boxSet
+      ? `Install box set (${extra + 1} packs)`
+      : extra > 0
+        ? `Install (${tile.size}) + ${extra} needed`
+        : `Install (${tile.size})`;
+    actions.push({ id: "install", label, kind: "primary", enabled: !busy });
   } else if (tile.state === "update") {
     actions.push({ id: "update", label: `Update to ${tile.version} (${tile.size})`, kind: "primary", enabled: !busy });
+  } else if (tile.state === "installed" && ((tile.extraInstalls ?? 0) > 0 || tile.broken)) {
+    // Installed, but packs it needs or includes are not, or do not load (a download that failed, a pack listed since, a
+    // load check that failed): fetch them, and the pack itself when it is the one that does not load.
+    const extra = tile.extraInstalls ?? 0;
+    const label =
+      extra === 0 ? "Install again" : `Install ${extra === 1 ? "the missing pack" : `the ${extra} missing packs`}`;
+    actions.push({ id: "install", label, kind: "primary", enabled: !busy });
   } else if (tile.state === "needs-app-update" && !tile.installed) {
     actions.push({
       id: "install",
@@ -391,9 +470,12 @@ export function packPageOf(
    * the page shows more than the catalog's one-line summary (#890 item 18).
    */
   previewDescription?: string,
+  /** What a box set brings, or the packs this one needs (`contentsParagraphOf`), right under the description. */
+  contents?: string,
 ): PackPage {
   const paragraphs: string[] = [];
   paragraphs.push(installed?.manifest.description || previewDescription || tile.summary || "No description.");
+  if (contents) paragraphs.push(contents);
   if (achievements.length > 0) paragraphs.push(achievementsParagraphOf(achievements));
   const authors = installed?.manifest.authors.length ? installed.manifest.authors.join(", ") : tile.creator;
   const license = installed?.manifest.license;
@@ -410,7 +492,7 @@ export function packPageOf(
   return {
     title: tile.name,
     byline: `By ${tile.creator}`,
-    meta: `${tile.kindLabel} pack · v${tile.version} · ${tile.size}${installedNote}`,
+    meta: `${tile.boxSet ? tile.kindLabel : `${tile.kindLabel} pack`} · v${tile.version} · ${tile.size}${installedNote}`,
     body: paragraphs.join("\n\n"),
     requirement,
   };

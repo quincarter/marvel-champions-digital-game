@@ -9,6 +9,7 @@ vi.mock("../../packs/install-pack.js", () => ({ installPack: vi.fn() }));
 vi.mock("../../progression/progression.js", () => ({ refreshUnlocks: vi.fn() }));
 vi.mock("../../packs/active-packs.js", () => ({
   refreshActivePacks: vi.fn(async () => undefined),
+  reloadActivePacks: vi.fn(async () => null),
   sharedPackStore: () => ({ list: async () => [] }),
 }));
 

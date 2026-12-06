@@ -26,6 +26,10 @@ export function pressCta(screen: ScreenHost, row: SagaVolumeRow, cta: SagaCta, g
     case "unlock":
       unlockOrAsk(screen, { kind: "campaign", campaignId: row.volume.campaignId }, reload);
       return;
+    case "store":
+      // A box set the player has only part of: its Mod Store page, and Back returns here.
+      go(SCENES.modStore, { packId: row.volume.custom?.packId, returnTo: SCENES.campaignSaga });
+      return;
     case "none":
       return;
   }
