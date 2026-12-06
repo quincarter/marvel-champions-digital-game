@@ -22,7 +22,10 @@ export interface InstallPlanItem {
   /** The catalog entry and version the plan was made from: the install fetches exactly this, whatever the store lists by then. */
   readonly entry: PackIndexEntry;
   readonly version: string;
-  /** The packs it needs (`requires.packs`): it is not installed when one of them failed. */
+  /**
+   * The plan's packs it needs, directly or through packs it needs that are already installed: it is not installed when
+   * one of them failed.
+   */
   readonly needs: readonly string[];
 }
 
@@ -83,13 +86,15 @@ type Problem = Omit<UnavailablePack, "role" | "branch">;
  * missing a prerequisite never stops the box or the other heroes. An installed pack is not fetched again, but what it
  * needs is still followed (`installed` maps each installed pack to its own `requires.packs`), so a prerequisite removed
  * since is planned again. `canInstall` says whether this game can take a catalog pack. A loop of packs that need each
- * other is refused: the game's loader would never load any of them.
+ * other is refused: the game's loader would never load any of them. An installed pack the loader reported as not loading
+ * (`broken`) is fetched again, so a set whose check failed can be repaired from its page.
  */
 export function installPlanOf(
   index: PackIndex,
   rootId: string,
   installed: ReadonlyMap<string, readonly string[]>,
   canInstall: (entry: PackIndexEntry) => boolean = () => true,
+  broken: ReadonlySet<string> = new Set(),
 ): InstallPlan {
   const byId = new Map(index.packs.map((entry) => [entry.id, entry]));
   const root = byId.get(rootId);
@@ -121,7 +126,7 @@ export function installPlanOf(
         return;
       }
       if (done.has(id)) return;
-      const fetch = id !== rootId && !installed.has(id);
+      const fetch = id !== rootId && (!installed.has(id) || broken.has(id));
       if (fetch) {
         const entry = byId.get(id);
         if (!entry || entry.withdrawn) {
@@ -150,6 +155,19 @@ export function installPlanOf(
   const itemOf = (id: string, role: InstallPlanRole): InstallPlanItem => {
     const entry = byId.get(id)!;
     return { id, name: entry.name, role, entry, version: entry.latest, needs: needsOf(id) };
+  };
+  /** Every pack `id` needs, followed through the packs it needs (installed ones included). */
+  const closureOf = (id: string): ReadonlySet<string> => {
+    const seen = new Set<string>();
+    const walk = (from: string): void => {
+      for (const need of needsOf(from)) {
+        if (seen.has(need) || need === id) continue;
+        seen.add(need);
+        walk(need);
+      }
+    };
+    walk(id);
+    return seen;
   };
 
   const own = resolve(rootId);
@@ -189,9 +207,13 @@ export function installPlanOf(
     }
   }
   items.push(itemOf(rootId, "self"));
+  // A pack waits on every planned pack under it, also through an installed pack in between (A needs installed B, which
+  // needs C being fetched: C failing stops A).
+  const fetched = new Set(items.map((item) => item.id));
+  const linked = items.map((item) => ({ ...item, needs: [...closureOf(item.id)].filter((id) => fetched.has(id)) }));
   // The pressed pack last, as it installs.
   const ordered = [...members.values()].filter((one) => one.id !== rootId);
-  return { items, unavailable, members: [...ordered, { id: rootId, name: root.name, role: "self" }] };
+  return { items: linked, unavailable, members: [...ordered, { id: rootId, name: root.name, role: "self" }] };
 }
 
 /** The extra packs a plan installs before the pressed one. */

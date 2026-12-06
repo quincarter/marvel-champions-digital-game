@@ -168,7 +168,17 @@ export class ModStoreController {
   }
 
   context(): ModStoreContext {
-    return { appVersion: CLIENT_VERSION, supportedDslFeatures: SUPPORTED_DSL_FEATURES, installed: this.installed };
+    const broken = new Set(
+      activePackStatuses()
+        .filter((one) => !one.loaded)
+        .map((one) => one.id),
+    );
+    return {
+      appVersion: CLIENT_VERSION,
+      supportedDslFeatures: SUPPORTED_DSL_FEATURES,
+      installed: this.installed,
+      broken,
+    };
   }
 
   tilesOf(tab: ModStoreTab): readonly ModStoreTile[] {
@@ -389,7 +399,14 @@ export class ModStoreController {
   }
 
   async #runPlan(rootId: string, index: PackIndex): Promise<boolean> {
-    const plan = installPlanOf(index, rootId, installedRequiresOf(this.installed), canInstallIn(this.context()));
+    const context = this.context();
+    const plan = installPlanOf(
+      index,
+      rootId,
+      installedRequiresOf(this.installed),
+      canInstallIn(context),
+      context.broken,
+    );
     if (plan.items.length === 0) return false;
     const fail = (error: string): false => {
       this.install = { id: rootId, progress: null, error };

@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   unreported: new Set<string>(),
   /** Holds the loader's answer until released. */
   hold: null as null | Promise<void>,
+  /** What the loader last reported (set by each refresh). */
+  statuses: [] as { id: string; version: string; name: string; loaded: boolean; reason?: string }[],
 }));
 vi.mock("../../packs/catalog.js", () => ({ loadCatalog: vi.fn() }));
 vi.mock("../../packs/pack-updates.js", () => ({ notePackUpdates: vi.fn() }));
@@ -107,6 +109,7 @@ beforeEach(() => {
   mocks.afterInstall = null;
   mocks.unreported = new Set();
   mocks.hold = null;
+  mocks.statuses = [];
 });
 
 describe("ModStoreController: box set installs", () => {
@@ -241,7 +244,8 @@ describe("ModStoreController: box set installs", () => {
       mocks.installed.map((one) => [one.id, { ...one, manifest: {}, installedAt: "", withdrawn: false } as never]),
     );
     await press(ctl, "box");
-    expect(mocks.order).toEqual(["scen", "hero-b", "box"]);
+    // Reported as not loading, it is fetched again; still not loading, the page names it.
+    expect(mocks.order).toEqual(["scen", "hero-a", "hero-b", "box"]);
     expect(ctl.installStateFor("box")?.error).toBe(
       "Installed, but 1 pack of the set did not install or load: Pack hero-a (needs a pack that is not installed).",
     );
@@ -291,5 +295,53 @@ describe("ModStoreController: box set installs", () => {
     expect(ctl.updateResult?.updated).toBe(0);
     expect(ctl.updateResult?.failed).toHaveLength(1);
     expect(JSON.stringify(ctl.updateResult?.failed)).toContain("Not installed with the set: gone (not in the store).");
+  });
+
+  it("does not install a pack whose prerequisite failed behind an installed pack in between", async () => {
+    mocks.installed = [{ id: "b", version: "1.0.0" }];
+    mocks.fail.add("c");
+    const ctl = controller();
+    ctl.index = { ...index, packs: [entry("box", [], ["a"]), entry("a", ["b"]), entry("b", ["c"]), entry("c")] };
+    ctl.installed = new Map([
+      [
+        "b",
+        {
+          id: "b",
+          version: "1.0.0",
+          manifest: { requires: { packs: ["c"] } },
+          installedAt: "",
+          withdrawn: false,
+        } as never,
+      ],
+    ]);
+    await press(ctl, "box");
+    expect(mocks.order).toEqual(["c", "box"]);
+    expect(ctl.installStateFor("box")?.error).toContain("Pack a (needs Pack c)");
+  });
+
+  it("repairs an included pack that failed its load check from the box's own button", async () => {
+    mocks.unloaded.set("hero-a", "its card data did not validate");
+    const ctl = controller();
+    await press(ctl, "box");
+    expect(ctl.installStateFor("box")?.error).toContain("Pack hero-a (its card data did not validate)");
+    // The fixed pack loads once it is fetched again.
+    mocks.afterInstall = () => mocks.unloaded.clear();
+    mocks.order = [];
+    const tile = ctl.tilesOf("all").find((one) => one.id === "box")!;
+    const install = actionsOf({ tile, busy: ctl.busy(), confirmingRemove: false }).find((one) => one.id === "install")!;
+    expect(install.label).toBe("Install the missing pack");
+    ctl.act(tile, install);
+    await vi.waitFor(() => expect(ctl.busy()).toBe(false));
+    expect(mocks.order).toEqual(["hero-a"]);
+    expect(ctl.installStateFor("box")).toBeNull();
+  });
+
+  it("offers Install again on a pack that does not load", async () => {
+    mocks.unloaded.set("hero-a", "a card id clashes");
+    const ctl = controller();
+    await press(ctl, "hero-a");
+    const tile = ctl.tilesOf("all").find((one) => one.id === "hero-a")!;
+    const install = actionsOf({ tile, busy: ctl.busy(), confirmingRemove: false }).find((one) => one.id === "install");
+    expect(install?.label).toBe("Install again");
   });
 });

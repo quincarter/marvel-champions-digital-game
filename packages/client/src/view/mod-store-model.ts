@@ -53,6 +53,8 @@ export interface ModStoreContext {
   readonly appVersion: string;
   readonly supportedDslFeatures: readonly string[];
   readonly installed: ReadonlyMap<string, InstalledPack>;
+  /** Installed packs the loader reported as not loading: an install fetches them again. */
+  readonly broken?: ReadonlySet<string>;
 }
 
 export const KIND_LABELS: Readonly<Record<PackKind, string>> = {
@@ -125,6 +127,8 @@ export interface ModStoreTile {
   readonly boxSet?: boolean;
   /** How many other packs an install of this one brings along (missing needed and included packs). */
   readonly extraInstalls?: number;
+  /** Installed, but the loader reported it as not loading: its page offers to install it again. */
+  readonly broken?: boolean;
   /** For a box set: how many packs it is in all (itself, what it needs and what it includes). */
   readonly boxContents?: number;
 }
@@ -264,7 +268,10 @@ export function tilesOf(index: PackIndex | null, context: ModStoreContext, tab: 
   for (const entry of index?.packs ?? []) {
     listed.add(entry.id);
     const tile = tileOf(entry, context);
-    const extraInstalls = index ? extraCountOf(installPlanOf(index, entry.id, installedIds, canInstall)) : 0;
+    const extraInstalls = index
+      ? extraCountOf(installPlanOf(index, entry.id, installedIds, canInstall, context.broken))
+      : 0;
+    const broken = tile.installed && context.broken?.has(entry.id) === true;
     const boxSet = isBoxSet(entry);
     tiles.push({
       ...tile,
@@ -276,6 +283,7 @@ export function tilesOf(index: PackIndex | null, context: ModStoreContext, tab: 
           }
         : {}),
       ...(extraInstalls > 0 ? { extraInstalls } : {}),
+      ...(broken ? { broken } : {}),
     });
   }
   for (const pack of context.installed.values()) if (!listed.has(pack.id)) tiles.push(orphanTileOf(pack));
@@ -327,10 +335,12 @@ export function actionsOf({ tile, busy, confirmingRemove }: PackActionInput): re
     actions.push({ id: "install", label, kind: "primary", enabled: !busy });
   } else if (tile.state === "update") {
     actions.push({ id: "update", label: `Update to ${tile.version} (${tile.size})`, kind: "primary", enabled: !busy });
-  } else if (tile.state === "installed" && (tile.extraInstalls ?? 0) > 0) {
-    // Installed, but packs it needs or includes are not (a download that failed, or a pack listed since): fetch them.
-    const extra = tile.extraInstalls!;
-    const label = `Install ${extra === 1 ? "the missing pack" : `the ${extra} missing packs`}`;
+  } else if (tile.state === "installed" && ((tile.extraInstalls ?? 0) > 0 || tile.broken)) {
+    // Installed, but packs it needs or includes are not, or do not load (a download that failed, a pack listed since, a
+    // load check that failed): fetch them, and the pack itself when it is the one that does not load.
+    const extra = tile.extraInstalls ?? 0;
+    const label =
+      extra === 0 ? "Install again" : `Install ${extra === 1 ? "the missing pack" : `the ${extra} missing packs`}`;
     actions.push({ id: "install", label, kind: "primary", enabled: !busy });
   } else if (tile.state === "needs-app-update" && !tile.installed) {
     actions.push({

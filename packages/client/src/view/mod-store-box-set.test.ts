@@ -174,6 +174,28 @@ describe("installPlanOf", () => {
     expect(plan.unavailable).toEqual([]);
   });
 
+  it("fetches an installed pack again when the loader reported it as not loading", () => {
+    const plan = installPlanOf(
+      box,
+      "box",
+      have("scen-a", "scen-b", "cards", "hero-a", "hero-b"),
+      undefined,
+      new Set(["hero-a"]),
+    );
+    expect(plan.items.map((item) => item.id)).toEqual(["hero-a", "box"]);
+  });
+
+  it("makes a pack wait on a fetched pack behind an installed one in between", () => {
+    const chain = indexOf(
+      entry("box", { includes: ["a"] }),
+      entry("a", { requires: ["b"] }),
+      entry("b", { requires: ["c"] }),
+      entry("c"),
+    );
+    const plan = installPlanOf(chain, "box", new Map([["b", ["c"]]]));
+    expect(plan.items.map((item) => `${item.id}<${item.needs.join(",")}`)).toEqual(["c<", "a<c", "box<"]);
+  });
+
   it("installs a prerequisite shared by the box and an included pack once, as the box's", () => {
     const shared = indexOf(
       entry("box", { requires: ["cards"], includes: ["hero-a"] }),
