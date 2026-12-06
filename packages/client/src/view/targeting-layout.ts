@@ -298,10 +298,10 @@ function rowTileSize(area: Rect, count: number, text?: TileText): { tile: RowTil
   // Sized to its content: the art band, the measured text, the confirm line, and the padding around them.
   const wideArt = Math.round(width * 0.66);
   const needed = wideArt + 6 + text.textHeight + text.confirmReserve + TILE_PAD * 2;
-  return {
-    tile: { x: area.x, y: area.y, width, height: Math.min(cardHeight, Math.max(MIN_TILE_HEIGHT, needed)), columns },
-    art: wideArt,
-  };
+  const height = Math.min(cardHeight, Math.max(MIN_TILE_HEIGHT, needed));
+  // A tile capped at a card's height gives up art before text: a status row, a wrapped engagement line and the outcome
+  // all stay inside it, clear of the confirm line (Codex, PR #1280).
+  return { tile: { x: area.x, y: area.y, width, height, columns }, art: Math.max(0, wideArt - (needed - height)) };
 }
 
 /**
