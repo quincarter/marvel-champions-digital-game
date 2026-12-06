@@ -3191,7 +3191,7 @@ export const en = {
   "saga.cta.reread": "Reread the run",
   "saga.cta.startVolume": "Start vol. {number} ▸",
   "saga.cta.startCampaign": "Start campaign ▸",
-  "saga.lock.partialBox": "Only {installed} of the box set's {total} packs are installed",
+  "saga.lock.partialBox": "{installed} of {total} packs",
   "saga.status.partialBox": "Incomplete",
   "saga.right.partialBox": "{installed} of {total} packs",
   "saga.sub.partialBox":

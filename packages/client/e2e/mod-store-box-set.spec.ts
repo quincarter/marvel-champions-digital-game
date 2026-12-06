@@ -102,3 +102,46 @@ test("a box set installs the packs it includes with one press, and its campaign 
     rmSync(box, { recursive: true, force: true });
   }
 });
+
+test("a box set the player has only part of shows on The Saga as incomplete, and its button opens the box", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  const errors = trackPageErrors(page);
+  const box = boxCopy();
+  const staged = await stageCatalog(baseURL!, ["sample-scenario", "sample-hero"], {
+    "sample-scenario": box,
+    "sample-hero": join(SAMPLES, "sample-hero"),
+  });
+  try {
+    await serveCatalog(page, staged);
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.addInitScript(() => localStorage.setItem("mc-mod-notice-seen", "1"));
+
+    // Only the hero the box includes, installed from its own page.
+    await page.goto("/?unlock=all&screen=mod-store&pack=sample-hero");
+    await waitForScene(page, "ModStore");
+    await settle(page);
+    await waitFor(async () => ((await has(page, "INSTALL (")) ? true : null), "the hero's Install");
+    await clickText(page, "INSTALL (", { sceneKey: "ModStore" });
+    await waitFor(async () => ((await has(page, "REMOVE")) ? true : null), "the hero installs", 120_000);
+
+    await page.goto("/?unlock=all&screen=saga");
+    await waitForScene(page, "CampaignSaga");
+    await settle(page);
+    const volume = page.getByRole("button", { name: new RegExp(staged.packName["sample-scenario"]!) }).first();
+    await expect(volume).toBeAttached({ timeout: 30_000 });
+    await volume.scrollIntoViewIfNeeded();
+    await volume.click();
+    await expect(page.getByText(/1 of 2 packs/i).first()).toBeVisible();
+    await page.getByRole("button", { name: /get the box set/i }).click();
+    await waitForScene(page, "ModStore");
+    await waitFor(async () => ((await has(page, "INSTALL BOX SET")) ? true : null), "the box's page");
+    expect(errors).toEqual([]);
+  } finally {
+    staged.dispose();
+    rmSync(box, { recursive: true, force: true });
+  }
+});

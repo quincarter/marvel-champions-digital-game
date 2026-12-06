@@ -28,7 +28,14 @@ const entry = (id: string, requires: string[] = [], includes?: string[], withdra
 const index: PackIndex = {
   schema: 2,
   generated: "now",
-  packs: [entry("ff-box", ["scen-1", "scen-2", "scen-3"], ["hero-a"]), entry("scen-1"), entry("scen-3")],
+  packs: [
+    {
+      ...entry("ff-box", ["scen-1", "scen-2", "scen-3"], ["hero-a"]),
+      thumbnail: "https://packs.example/ff/thumb.webp",
+    },
+    entry("scen-1"),
+    entry("scen-3"),
+  ],
 };
 
 describe("partialBoxVolumes", () => {
@@ -39,7 +46,11 @@ describe("partialBoxVolumes", () => {
         campaignId: `${PARTIAL_BOX_PREFIX}ff-box`,
         boxCode: "",
         name: "Pack ff-box",
-        custom: { packId: "ff-box", packName: "Pack ff-box", partial: { installed: 1, total: 5 } },
+        custom: {
+          packId: "ff-box",
+          packName: "Pack ff-box",
+          partial: { installed: 1, total: 5, cover: "https://packs.example/ff/thumb.webp" },
+        },
       },
     ]);
   });

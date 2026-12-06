@@ -35,7 +35,15 @@ export function partialBoxVolumes(
       boxCode: "",
       name: entry.name,
       // The box pack itself is one of the set's packs too.
-      custom: { packId: entry.id, packName: entry.name, partial: { installed: have, total: members.length + 1 } },
+      custom: {
+        packId: entry.id,
+        packName: entry.name,
+        partial: {
+          installed: have,
+          total: members.length + 1,
+          ...(entry.thumbnail ? { cover: entry.thumbnail } : {}),
+        },
+      },
     });
   }
   return out;

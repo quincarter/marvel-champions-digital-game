@@ -3254,7 +3254,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saga.cta.reread": "Releer la partida",
   "saga.cta.startVolume": "Empezar el vol. {number} ▸",
   "saga.cta.startCampaign": "Empezar la campaña ▸",
-  "saga.lock.partialBox": "Solo {installed} de los {total} paquetes de la caja están instalados",
+  "saga.lock.partialBox": "{installed} de {total} paquetes",
   "saga.status.partialBox": "Incompleta",
   "saga.right.partialBox": "{installed} de {total} paquetes",
   "saga.sub.partialBox":

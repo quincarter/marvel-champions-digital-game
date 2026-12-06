@@ -270,7 +270,7 @@ describe("campaignSagaRows: a box set the player has only part of", () => {
     const row = rows.find((one) => one.volume.campaignId === "box-set:ff-box")!;
     expect(row.status).toBe("sealed");
     expect(row.hasDefinition).toBe(false);
-    expect(row.lockReason).toBe("Only 1 of the box set's 6 packs are installed");
+    expect(row.lockReason).toBe("1 of 6 packs");
     expect(ctaOf(row, 0)).toEqual({ label: "Get the box set", enabled: true, action: "store" });
     expect(featuredCopyOf(row)).toMatchObject({ status: "Incomplete", right: "1 of 6 packs" });
     expect(featuredCopyOf(row).sub).toContain("5 missing packs");

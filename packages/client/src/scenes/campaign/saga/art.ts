@@ -23,6 +23,11 @@ const finalScenarioIdOf = (campaignId: string): string =>
  * the tile then draws its generated ink cover).
  */
 export const volumeArtOf = (volume: SagaVolume): Picture | ArtSource | null => {
+  if (volume.custom?.partial) {
+    // A box set the player has only part of: the store's thumbnail of the box (none offline: the ink cover).
+    const url = volume.custom.partial.cover;
+    return url === undefined ? null : { key: `box-set-cover:${volume.custom.packId}`, url };
+  }
   if (volume.custom) {
     const cover = packCampaignEntryOf(loadedPacks(), volume.campaignId)?.campaign.art?.cover;
     return cover === undefined ? null : packFileArt(volume.custom.packId, cover);
