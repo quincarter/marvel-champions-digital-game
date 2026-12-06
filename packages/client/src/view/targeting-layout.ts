@@ -96,6 +96,11 @@ export interface TileText {
 const TILE_PAD = 8;
 const PHONE_ART = 56;
 const MIN_TILE_HEIGHT = 72;
+/**
+ * The least art a wrapped row tile keeps when its text needs the room: tall enough that the tile draws its art band
+ * (over 24 px, `drawTargetTile`) and the pick glyph hangs inside it rather than over the name.
+ */
+export const MIN_ROW_ART = 48;
 
 /**
  * `top` is how far down `bounds` the panel itself starts: over the table it is the bottom of the top bar, which the
@@ -300,8 +305,10 @@ function rowTileSize(area: Rect, count: number, text?: TileText): { tile: RowTil
   const needed = wideArt + 6 + text.textHeight + text.confirmReserve + TILE_PAD * 2;
   const height = Math.min(cardHeight, Math.max(MIN_TILE_HEIGHT, needed));
   // A tile capped at a card's height gives up art before text: a status row, a wrapped engagement line and the outcome
-  // all stay inside it, clear of the confirm line (Codex, PR #1280).
-  return { tile: { x: area.x, y: area.y, width, height, columns }, art: Math.max(0, wideArt - (needed - height)) };
+  // all stay inside it, clear of the confirm line (Codex, PR #1280). It keeps a strip of art, though: the pick glyph
+  // hangs on the art's lower corner, and on an artless tile it would sit over the name.
+  const fitted = Math.max(Math.min(wideArt, MIN_ROW_ART), wideArt - (needed - height));
+  return { tile: { x: area.x, y: area.y, width, height, columns }, art: fitted };
 }
 
 /**
