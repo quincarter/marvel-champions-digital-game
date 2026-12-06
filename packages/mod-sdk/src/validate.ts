@@ -363,7 +363,6 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   );
   checkHouseRule(input, officialById, add);
   checkStagePictures(input, cards, add);
-  checkSchemePictureShapes(input, cards, officialPictures, options.requiredPackContent?.cards ?? [], add);
 
   // Decks: unique ids under the pack's id, every card in the pack or the base pool, and the content schema's checks.
   const deckIds = new Set<string>();
@@ -1020,17 +1019,29 @@ const LANDSCAPE_CARD_TYPES: ReadonlySet<string> = new Set(["main_scheme", "side_
  * A scheme's pictures (its own, every stage and side of a main scheme, and its alternate art) are landscape. The game
  * draws a card in its picture's own shape, so a scan stored on its side shows the scheme as a portrait card with its
  * text running down the page (issue #1278: four packs shipped English scheme scans at 644x900). A file that is not a
- * WebP is left to the other checks. Alternate art may picture a base-game scheme (`officialPictures`: every printed
- * picture code, each stage and side included) or a required pack's scheme, so those are checked too.
+ * WebP is left to the other checks. Alternate art may picture a base-game scheme (every printed picture code, each
+ * stage and side included) or a required pack's scheme, so those are checked too.
+ *
+ * An authoring check, run by `mc-pack validate` (and so by the registry's publish gate), never by `validatePack`: the
+ * game loads installed packs through `validatePack` and drops a pack with any issue, and a sideways picture is a
+ * picture to fix, not a reason for an installed pack (and the packs that require it) to stop loading.
  */
-function checkSchemePictureShapes(
-  input: PackInput,
-  cards: readonly Obj[],
-  officialPictures: ReadonlyMap<string, AnyCard>,
-  requiredCards: readonly AnyCard[],
-  add: Add,
-): void {
-  if (!(input.files instanceof Map)) return;
+export function schemePictureIssues(input: PackInput, options: ValidateOptions = {}): PackIssue[] {
+  const issues: PackIssue[] = [];
+  const add: Add = (path, message) => void issues.push({ path, message });
+  try {
+    checkSchemePictureShapes(input, options, add);
+  } catch (error) {
+    add("pack", `could not check its scheme pictures: ${errorText(error)}`);
+  }
+  return issues;
+}
+
+function checkSchemePictureShapes(input: PackInput, options: ValidateOptions, add: Add): void {
+  if (!isObj(input) || !isObj(input.manifest) || !(input.files instanceof Map)) return;
+  const cards: readonly Obj[] = Array.isArray(input.cards) ? (input.cards as readonly unknown[]).filter(isObj) : [];
+  const officialPictures = officialCardsByPictureCode(options.baseCards ?? PLAYABLE_CARDS);
+  const requiredCards = options.requiredPackContent?.cards ?? [];
   const schemeOf = new Map<string, string>();
   for (const card of [...(requiredCards as readonly unknown[] as readonly Obj[]), ...cards]) {
     if (!isObj(card) || typeof card.type !== "string" || !LANDSCAPE_CARD_TYPES.has(card.type)) continue;

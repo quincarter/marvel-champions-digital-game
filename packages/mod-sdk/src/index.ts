@@ -9,6 +9,7 @@ export { sha256Hex } from "./sha256.js";
 export {
   isUnscriptedAbilityIssue,
   publishIssues,
+  schemePictureIssues,
   readPackInput,
   splitIssues,
   validatePack,
