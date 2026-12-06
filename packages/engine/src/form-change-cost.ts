@@ -38,6 +38,7 @@ import {
   type PriceFault,
   resourceVars,
   type SpentPayment,
+  statusCostsTogetherFault,
 } from "./actions.js";
 import type { CostChoices, Payment } from "./commands.js";
 import { type Ctx, createCtx, emit } from "./ctx.js";
@@ -83,6 +84,19 @@ export function planFormChangeCosts(
   }
   const pool = priceOf(ctx, playerId, payment, null, null);
   if (isFault(pool)) return pool;
+  // The status cards every cost and the payment's resource abilities give, checked for room together (#1235).
+  const statuses = statusCostsTogetherFault(
+    ctx.state,
+    ctx.deps,
+    playerId,
+    payment,
+    costs.map(({ sourceInstanceId, cost }, index) => ({
+      sourceId: sourceInstanceId,
+      playerId,
+      cost: plans[index]?.cost ?? cost,
+    })),
+  );
+  if (statuses) return statuses;
   if (!satisfies(pool, requirement)) {
     return {
       code: "insufficient_resources",

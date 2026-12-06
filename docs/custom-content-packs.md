@@ -498,9 +498,12 @@ What this means in practice:
   a "then". Costs to attack an enemy already known to be unpayable are not paid at all.
   **Limit (#1235):** this and `giveStatusCost` (one status card) are settled properly as the cost of an action,
   interrupt or response ability, as any card's additional cost to play, in a form-change cost, in an additional attack
-  cost and in a basic power's additional cost. `mc-pack validate` refuses a pack that uses either on a play cost
-  reduction (`playCostReduction`), where several status costs in one payment are not yet checked for room together,
-  and on a resource ability, where a card an interrupt replaces does not leave unpaid the card paid for, naming #1235.
+  cost, in a basic power's additional cost and on a play cost reduction (`playCostReduction`; unpaid, the card is not
+  played and is discarded). The status cards several costs of one payment give (two resource abilities, a reduction
+  and the card's own cost, an ability's own cost and a resource ability paying for it) are checked for room together,
+  so a payment they cannot all fit is refused before anything is spent (RRG 1.8 "Cost", p. 13). `mc-pack validate`
+  refuses a pack that uses either on a resource ability, where a card an interrupt replaces does not yet leave unpaid
+  the card paid for, naming #1235.
   The base game's own cards that give a status card as a cost are not held to this.
   **Limit (#1235), each player's discard (#1218):** `eachPlayer.discardFromHand` (and `heroesOnly`) is refused the same
   way in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost (and
@@ -806,8 +809,8 @@ The mod SDK is one package, built from this repo and versioned with the app. Eve
   - that every ability a card names is defined, and passes `dsl/validate.ts`;
   - that the scripts use only DSL features this SDK's engine has (it writes the list to `requires.dslFeatures`);
   - that no ability gives a status card as a cost where the engine does not settle it yet (#1235, see the #1217 entry
-    in §11.2: an action, interrupt or response ability's cost, a card's additional cost to play, a form-change cost and
-    a basic power's additional cost), and that
+    in §11.2: an action, interrupt or response ability's cost, a card's additional cost to play, a form-change cost, an
+    additional attack cost, a basic power's additional cost and a play cost reduction's cost), and that
     no each-player discard is a play cost reduction's, form change's, additional attack's or basic power's cost, or the
     additional cost to play of a card that is not an event, or is combined with a discard at random in one cost
     (#1235, see the #1218 entry);

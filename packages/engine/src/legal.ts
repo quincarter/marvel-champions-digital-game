@@ -61,6 +61,7 @@ import {
   playableFromDiscard,
   playCostReductionFault,
   playRequirement,
+  paymentMayGiveStatus,
 } from "./actions.js";
 import { addsToNoWallet, eachPlayerDiscardWitnesses } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
@@ -524,10 +525,25 @@ function spendOrder(
  * (a resource ability can conflict with the action's own cost, e.g. both
  * exhausting the same card).
  */
-function wallets(spend: readonly Payment[]): readonly (readonly Payment[])[] {
+function wallets(deps: EngineDeps, spend: readonly Payment[]): readonly (readonly Payment[])[] {
   const handOnly = spend.filter((p) => "fromHand" in p);
   if (handOnly.length === spend.length) return [spend];
-  return [spend, ...onePerCard(spend), handOnly];
+  return [spend, ...onePerCard(spend), ...oneStatusGiver(deps, spend), handOnly];
+}
+
+/**
+ * For a wallet holding several sources whose costs give status cards (two "Resource: give your hero a tough status card
+ * → …"), the wallets holding one of them each, with every other source: their status cards are checked for room
+ * together (`statusCostsTogetherFault`, issue #1235), so everything at once may be refused while one of them pays.
+ * None when fewer than two give one.
+ */
+function oneStatusGiver(deps: EngineDeps, spend: readonly Payment[]): readonly (readonly Payment[])[] {
+  const givers = spend.filter((p) => paymentMayGiveStatus(deps, p));
+  if (givers.length < 2) return [];
+  return [
+    ...givers.map((kept) => spend.filter((p) => p === kept || !givers.includes(p))),
+    spend.filter((p) => !givers.includes(p)),
+  ];
 }
 
 /**
@@ -590,7 +606,7 @@ function walletsWithWhenSpent(
   const listed = paymentsFromOptionIds(paymentOptions(ctx, playerId, null, payingFor).map((o) => o.optionId));
   const largest = withLargestAmounts(spend, listed);
   const plain = withPaymentOnlyWallets(ctx, playerId, payingFor, [
-    ...wallets(spend),
+    ...wallets(deps, spend),
     ...(largest === spend ? [] : [largest]),
   ]);
   const uses = listed.filter((p) => "fromHand" in p && isWhenSpentUse(p) && !reserved.has(p.fromHand));
@@ -609,7 +625,7 @@ function walletsWithWhenSpent(
         ctx,
         playerId,
         payingFor,
-        wallets([...most.filter((p) => "ability" in p), ...hand]),
+        wallets(deps, [...most.filter((p) => "ability" in p), ...hand]),
       );
     }),
   ];

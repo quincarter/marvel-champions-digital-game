@@ -60,18 +60,15 @@ describe("a status card given as a cost (#1235)", () => {
     }
   });
 
-  it("is refused on a resource ability and a play cost reduction", async () => {
-    const shapes: Record<string, unknown> = {
-      "resource ability": { trigger: { kind: "resource" }, cost: give, effects: [] },
-      "play cost reduction": {
-        trigger: { kind: "interrupt" },
-        cost: giveMany,
-        playCostReduction: { amount: 1 },
-        effects: [],
-      },
-    };
-    for (const [name, definition] of Object.entries(shapes)) {
-      expect(await issuesWith(definition), name).toMatch(refused);
+  it("is refused on a resource ability", async () => {
+    for (const cost of [give, giveMany])
+      expect(await issuesWith({ trigger: { kind: "resource" }, cost, effects: [] })).toMatch(refused);
+  });
+
+  it("is allowed on a play cost reduction: unpaid, the card is not played; several are checked for room together", async () => {
+    for (const cost of [give, giveMany]) {
+      const reduction = { trigger: { kind: "interrupt" }, cost, playCostReduction: { amount: 1 }, effects: [] };
+      expect(await issuesWith(reduction)).not.toMatch(/#1235/);
     }
   });
 

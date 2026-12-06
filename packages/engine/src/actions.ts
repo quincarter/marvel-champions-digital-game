@@ -176,7 +176,15 @@ import {
   eachPlayerDiscardEffects,
   planEachPlayerDiscard,
 } from "./each-player-cost.js";
-import { givenStatusesFault, givenStatusesStep, payGivenStatuses } from "./given-statuses-cost.js";
+import {
+  givenStatusesFault,
+  givenStatusesStep,
+  costMayGiveStatus,
+  givenStatusesTogetherFault,
+  givesStatusCards,
+  payGivenStatuses,
+  type StatusCostPayer,
+} from "./given-statuses-cost.js";
 import {
   REMOVE_THREAT_FROM_SLOT,
   REMOVE_THREAT_MAX_VAR,
@@ -2367,6 +2375,69 @@ function payingPool(pool: ResourcePool, overpayOnly: ResourcePool): ResourcePool
 }
 
 /**
+ * The costs of a payment's resource abilities (and of its spent cards' "when you spend this card" interrupts) that give
+ * status cards, in payment order, each with its spender (issue #1235). A use whose cost cannot be planned is left out:
+ * `priceOf` reports it.
+ */
+function paymentStatusPayers(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  payment: readonly Payment[],
+): readonly StatusCostPayer[] {
+  return payment.flatMap((entry): StatusCostPayer[] => {
+    const use = "ability" in entry ? entry.ability : spentCardUse(entry);
+    if (!use || !costMayGiveStatus(deps.abilities[use.abilityId]?.cost)) return [];
+    const spender =
+      "ability" in entry
+        ? resourceSpender(state, deps, use.instanceId, use.abilityId, playerId)
+        : (spentFromHandOf(state, deps, entry.fromHand, playerId, true) ?? playerId);
+    const plan = resourceCostPlan(state, deps, use, spender);
+    const cost = isFault(plan) ? undefined : (plan.cost ?? deps.abilities[use.abilityId]?.cost);
+    return givesStatusCards(cost) ? [{ sourceId: use.instanceId, playerId: spender, cost }] : [];
+  });
+}
+
+/** Whether a payment entry uses a resource ability (or a "when you spend this card" one) whose written cost may give a
+ * status card (`costMayGiveStatus`). */
+export function paymentMayGiveStatus(deps: EngineDeps, entry: Payment): boolean {
+  const use = "ability" in entry ? entry.ability : spentCardUse(entry);
+  return use !== null && costMayGiveStatus(deps.abilities[use.abilityId]?.cost);
+}
+
+/**
+ * Why the status cards a payment's costs give cannot all be given together, though each cost's can alone, or null
+ * (issue #1235): the payment's resource abilities, with `others` paid alongside them (the card's own cost, an
+ * ability's own, a basic power's, and the play cost reductions named for a play). With `others` given and none of them
+ * giving a status card, the payment alone is `priceOf`'s to check, so this returns null at once. Each cost's planner checks room for its own cards only, so two that each give your
+ * hero a tough status card would both be offered and one would fail as it is paid, losing the card paid for. RRG 1.8
+ * "Cost" (p. 13): costs paid simultaneously that cannot all be paid are not paid, so the payment is refused before
+ * anything is spent, as `reductionCostsFault` refuses two costs sharing one exhaust.
+ */
+export function statusCostsTogetherFault(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  payment: readonly Payment[],
+  others: readonly {
+    readonly sourceId: InstanceId;
+    readonly playerId: PlayerId;
+    readonly cost: AbilityCost | undefined;
+  }[] = [],
+): PriceFault | null {
+  const giving = others.flatMap(({ sourceId, playerId: payer, cost }) =>
+    givesStatusCards(cost) ? [{ sourceId, playerId: payer, cost }] : [],
+  );
+  if (others.length > 0 && giving.length === 0) return null;
+  // Cheap first: the written costs, before any spender is found or cost planned.
+  if (payment.filter((entry) => paymentMayGiveStatus(deps, entry)).length + giving.length < 2) return null;
+  const payers = [...paymentStatusPayers(state, deps, playerId, payment), ...giving];
+  // One cost alone is its own planner's to check (`planGivenCards`).
+  if (payers.length < 2) return null;
+  return givenStatusesTogetherFault(state, deps, payers);
+}
+
+/**
  * Everything a payment generates, or why it is not a payment. The pool includes what its `overpayOnly` resource
  * abilities generate, which may not go toward the cost: a caller that judges a cost paid subtracts `overpayOnlyPool`
  * (`pricePlay`), or asks `priceOrNull`, which already has.
@@ -2507,6 +2578,9 @@ export function priceOf(
       ),
     );
   }
+  // Two resource abilities that each give your hero a tough status card cannot both be paid (issue #1235).
+  const statuses = statusCostsTogetherFault(ctx.state, ctx.deps, playerId, payment);
+  if (statuses) return statuses;
   // "You can only spend [physical] resources to pay for this card." A wild can be declared as that type; a cost of 0
   // needs no resources at all (FAQ "Crushing Blow (#2)", p. 60).
   const only = payingFor ? paymentOnlyTypes(ctx.state, ctx.deps, payingFor) : [];
@@ -4628,7 +4702,7 @@ function planGivenCards(
     const recipients = givenCostRecipients(state, deps, sourceId, playerId, to);
     if (recipients.length === 0)
       return { code: "no_valid_target", message: `nothing in play to give a ${status} card` };
-    const full = recipients.find((id) => !canTakeStatus(state, id, status, deps));
+    const full = recipients.find((id) => !canTakeStatus(state, id, status, deps, sourceId));
     if (full) return { code: "no_valid_target", message: `${full} cannot be given another ${status} status card` };
   }
   // "Discard a tough status card from your hero →" (`discardStatus`, docs/phase7-wave6.md §3.6): each card named must
@@ -5920,7 +5994,19 @@ export function playCostWith(
 ): AbilityCost | undefined {
   const additional = additionalPlayCostOf(state, deps, id);
   if (!additional) return abilityCost;
-  return { ...costAsDetermined(state, deps, id, playerId, additional.cost), ...abilityCost };
+  const added = costAsDetermined(state, deps, id, playerId, additional.cost);
+  const merged: AbilityCost = { ...added, ...abilityCost };
+  // Status cards are the exception to "a component both name is the Action's": each cost gives its own, so both are
+  // given (the additional cost's first) and checked for room together (`givenStatusesFault`; issue #1235).
+  if (!givesStatusCards(added) || !givesStatusCards(abilityCost)) return merged;
+  const { giveStatus: _ownFirst, ...rest } = merged;
+  const statuses = [
+    ...(added.giveStatus ? [added.giveStatus] : []),
+    ...(added.giveStatuses ?? []),
+    ...(abilityCost.giveStatus ? [abilityCost.giveStatus] : []),
+    ...(abilityCost.giveStatuses ?? []),
+  ];
+  return { ...rest, giveStatuses: statuses };
 }
 
 /**
@@ -6402,6 +6488,11 @@ export function pricePlay(
   const everything = priceOf(ctx, playerId, payment, cardInstanceId, payingFor);
   if (isFault(everything)) return everything;
   const resourceCost = plan.cost ?? cost;
+  // The card's own status cost with the payment's resource abilities' (issue #1235).
+  const statuses = statusCostsTogetherFault(ctx.state, ctx.deps, playerId, payment, [
+    { sourceId: cardInstanceId, playerId, cost: resourceCost },
+  ]);
+  if (statuses) return statuses;
   const reads = paidTypeReads(
     ctx.state,
     ctx.deps,
@@ -6750,6 +6841,30 @@ function reductionCostsFault(
   return isFault(own) && !isFault(ownOn(ctx.state)) ? own : null;
 }
 
+/**
+ * Why the status cards the named play cost reductions, the payment's resource abilities and the card's own cost give
+ * cannot all be given together (issue #1235): each is checked for room on its own (`planGivenCards`), and the scratch
+ * run of `reductionCostsFault` holds a status card back for its window instead of giving it, so two reductions that
+ * each give your hero a tough status card, or one and the card's own, are checked here, counted together.
+ */
+function reductionStatusCostsFault(
+  ctx: Ctx,
+  command: Command & { type: "playCard" },
+  reductions: readonly { readonly instanceId: InstanceId; readonly abilityId: string }[],
+  playCost: AbilityCost | undefined,
+): PriceFault | null {
+  if (reductions.length === 0) return null;
+  const reductionCosts = reductions.map(({ instanceId, abilityId }) => {
+    const written = ctx.deps.abilities[abilityId]?.cost;
+    const plan = planCost(ctx.state, ctx.deps, instanceId, command.playerId, written, {}, new Set());
+    return { sourceId: instanceId, playerId: command.playerId, cost: isFault(plan) ? written : (plan.cost ?? written) };
+  });
+  return statusCostsTogetherFault(ctx.state, ctx.deps, command.playerId, command.payment, [
+    ...reductionCosts,
+    { sourceId: command.cardInstanceId, playerId: command.playerId, cost: playCost },
+  ]);
+}
+
 export function playCostReductionFault(
   state: GameState,
   deps: EngineDeps,
@@ -7041,7 +7156,9 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   );
   if (isFault(priced)) return engineError(priced.code, priced.message, command);
   // After `pricePlay` has checked the payment, so the dry run only ever spends a payment that exists.
-  const together = reductionCostsFault(ctx, command, reductions, playCost);
+  const together =
+    reductionCostsFault(ctx, command, reductions, playCost) ??
+    reductionStatusCostsFault(ctx, command, reductions, priced.plan.cost ?? playCost);
   if (together) return engineError(together.code, together.message, command);
   if (hostedByCost) {
     attachTo = playHostFromCost(ctx.state, ctx.deps, command.cardInstanceId, priced.plan.bindings) ?? null;
@@ -7915,6 +8032,11 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
   }
   const pool = priceOf(ctx, command.playerId, command.payment, null, payingFor);
   if (isFault(pool)) return engineError(pool.code, pool.message, command);
+  // The ability's own status cost with the payment's resource abilities' (issue #1235).
+  const statuses = statusCostsTogetherFault(ctx.state, ctx.deps, command.playerId, command.payment, [
+    { sourceId: command.cardInstanceId, playerId: command.playerId, cost: plan.cost ?? definition.cost },
+  ]);
+  if (statuses) return engineError(statuses.code, statuses.message, command);
   // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169).
   const subsetPays = keywordSubsetPricer(
     ctx,
@@ -8046,6 +8168,11 @@ function payBasicPowerCost(
   if (isFault(plan)) return engineError(plan.code, plan.message, command);
   const pool = priceOf(ctx, command.playerId, payment, null, null);
   if (isFault(pool)) return engineError(pool.code, pool.message, command);
+  // The power's own status cost with the payment's resource abilities' (issue #1235).
+  const statuses = statusCostsTogetherFault(ctx.state, ctx.deps, command.playerId, payment, [
+    { sourceId: characterId, playerId: command.playerId, cost: plan.cost ?? cost },
+  ]);
+  if (statuses) return engineError(statuses.code, statuses.message, command);
   const requirement = ruled ? combineRequirements(plan.requirement, ruled.resources) : plan.requirement;
   if (!satisfies(pool, requirement)) {
     return engineError(
