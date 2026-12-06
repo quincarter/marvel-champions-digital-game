@@ -104,6 +104,55 @@ describe("player-cards packs", () => {
     expect(game.packCardsPlayed.length).toBeGreaterThan(0);
   });
 
+  it("adds a Permanent card on top of the precon's counted cards, so the deck stays legal (#1254)", () => {
+    const withPermanent = assemblePack(
+      source([
+        card(1, "justice"),
+        card(2, "basic"),
+        card(4, "basic", { name: "Loose Ally 4", deckLimit: 1, unique: true, keywords: [{ name: "permanent" }] }),
+      ]),
+    );
+    expect(issuesOf(withPermanent)).toEqual([]);
+    const deck = playerCardsTestDeck(withPermanent)!;
+    const quantityOf = (id: string): number => deck.cards.find((line) => String(line.cardId) === id)?.quantity ?? 0;
+    expect(quantityOf("x.loose.04")).toBe(1);
+    const total = deck.cards.reduce((n, line) => n + line.quantity, 0);
+    const precon = CORE_STARTER_DECKS.find((d) => d.aspects[0] === "justice")!;
+    expect(total).toBe(precon.cards.reduce((n, line) => n + line.quantity, 0) + 1);
+    const schedule = smokeSchedule(withPermanent, { games: 1 });
+    const game = playSmokeGame(
+      withPermanent,
+      gameDepsWithPack(PLAYABLE_DEPS, withPermanent),
+      schedule.plans[0]!,
+      1,
+      schedule.maxCommands,
+    );
+    expect(game.error).toBeUndefined();
+    expect(game.ok).toBe(true);
+  });
+
+  const permanentCard = (n: number, aspect: string): Record<string, unknown> =>
+    card(n, aspect, { name: `Loose Ally ${n}`, deckLimit: 1, unique: true, keywords: [{ name: "permanent" }] });
+  const totalOf = (deck: { cards: readonly { quantity: number }[] }): number =>
+    deck.cards.reduce((n, line) => n + line.quantity, 0);
+
+  it("keeps the whole precon when the pack has only Permanent cards, and adds them on top", () => {
+    const onlyPermanent = assemblePack(source([permanentCard(4, "basic")]));
+    const deck = playerCardsTestDeck(onlyPermanent)!;
+    const precon = CORE_STARTER_DECKS.find((d) => String(deck.id) === `loose-test-${String(d.id)}`);
+    expect(precon).toBeDefined();
+    expect(totalOf(deck)).toBe(totalOf(precon!) + 1);
+    for (const line of precon!.cards)
+      expect(deck.cards.find((own) => String(own.cardId) === String(line.cardId))?.quantity).toBe(line.quantity);
+  });
+
+  it("picks the aspect whose precon takes the most counted cards before counting Permanent ones", () => {
+    const mixed = assemblePack(
+      source([permanentCard(4, "protection"), permanentCard(5, "protection"), card(1, "justice")]),
+    );
+    expect(playerCardsTestDeck(mixed)!.aspects).toEqual(["justice"]);
+  });
+
   it("builds no test deck when no card is one a Core hero could hold", () => {
     const hero = assemblePack(source([card(1, "hero:x.nobody.01a")]));
     expect(playerCardsTestDeck(hero)).toBeNull();

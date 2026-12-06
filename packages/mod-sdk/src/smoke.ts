@@ -34,6 +34,7 @@ import {
   campaignResultOf,
   createCampaignLog,
   createGame,
+  isPermanentCard,
   replay,
   resolveBetweenGames,
   startGameFromLog,
@@ -188,8 +189,9 @@ const TEST_DECK_ASPECTS = ["justice", "aggression", "leadership", "protection"] 
 /**
  * The test deck of a `player-cards` pack with no deck of its own: the Core precon of the aspect most of the pack's
  * cards belong to, with its non-signature cards (its own aspect's and basic ones) swapped for the pack's cards the
- * identity may hold (`cardOfferedToDeck`), one copy of each first, then more up to each card's deck limit. Null when the
- * pack has no card a deck could hold.
+ * identity may hold (`cardOfferedToDeck`), one copy of each first, then more up to each card's deck limit. Permanent
+ * cards are added on top instead, since they don't count toward deck size. Null when the pack has no card a deck
+ * could hold.
  */
 export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
   const own = pack.cards as unknown as readonly AnyCard[];
@@ -197,14 +199,20 @@ export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
   const offered = (identity: HeroIdentityCard, aspect: (typeof TEST_DECK_ASPECTS)[number]): AnyCard[] =>
     own.filter((card) => cardOfferedToDeck(card, identity, [aspect]).offered);
   const starters = CORE_STARTER_DECKS.filter((deck) => !String(deck.id).endsWith("-tutorial"));
-  // Rank each aspect by how many of the pack's cards its Core precon's identity could hold with it.
+  // Rank each aspect by how many of the pack's cards its Core precon's identity could hold with it: the cards that
+  // take a swap slot first, then the Permanent ones that go on top.
+  const rank = (cards: readonly AnyCard[]): [number, number] => {
+    const permanent = cards.filter(isPermanentCard).length;
+    return [cards.length - permanent, permanent];
+  };
+  const beats = ([a1, a2]: [number, number], [b1, b2]: [number, number]): boolean => a1 > b1 || (a1 === b1 && a2 > b2);
   let best: { deck: StarterDeck; identity: HeroIdentityCard; cards: AnyCard[] } | null = null;
   for (const aspect of TEST_DECK_ASPECTS) {
     const deck = starters.find((candidate) => candidate.aspects[0] === aspect);
     const identity = deck ? byId.get(String(deck.identityCardId)) : undefined;
     if (!deck || identity?.type !== "hero_identity") continue;
     const cards = offered(identity, aspect);
-    if (cards.length > (best?.cards.length ?? 0)) best = { deck, identity, cards };
+    if (cards.length > 0 && beats(rank(cards), rank(best?.cards ?? []))) best = { deck, identity, cards };
   }
   if (!best) return null;
   const { deck, cards } = best;
@@ -215,23 +223,28 @@ export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
   };
   const kept = deck.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => String(cardId)));
   const slots = kept.filter(swappable).length;
+  // Permanent cards don't count toward deck size (RRG 1.8 "Permanent", p. 32), so they go in on top of the precon's counted
+  // cards rather than into a swap slot: otherwise the deck falls short of 40 (#1254).
+  const permanent = cards.filter(isPermanentCard);
+  const counted = cards.filter((card) => !isPermanentCard(card));
   // Round-robin by copy: every pack card once, then a second copy of those that allow it, and so on.
   const picks: string[] = [];
   for (let copy = 1; picks.length < slots; copy++) {
-    const round = cards.filter((card) => limitOf(card) >= copy).map((card) => String(card.id));
+    const round = counted.filter((card) => limitOf(card) >= copy).map((card) => String(card.id));
     if (round.length === 0) break;
     picks.push(...round.slice(0, slots - picks.length));
   }
   const rest = kept.filter((cardId) => !swappable(cardId));
   const swappedOut = kept.filter(swappable).slice(0, Math.max(0, slots - picks.length));
   const counts = new Map<string, number>();
-  for (const cardId of [...rest, ...swappedOut, ...picks]) counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
+  const extras = permanent.flatMap((card) => Array.from({ length: limitOf(card) }, () => String(card.id)));
+  for (const cardId of [...rest, ...swappedOut, ...picks, ...extras]) counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
   return {
     ...deck,
     id: starterDeckId(`${pack.manifest.id}-test-${String(deck.id)}`),
     name: `${pack.manifest.name} test deck`,
     cards: [...counts].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity })),
-    provenance: { verified: false, sources: [], note: `${deck.name} with the pack's cards swapped in` },
+    provenance: { verified: false, sources: [], note: `${deck.name} with the pack's cards in it` },
   };
 }
 
