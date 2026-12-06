@@ -1101,6 +1101,7 @@ export class BoardController {
       }
       return;
     }
+    if (this.#refuseUnverified(action)) return;
     await this.#send(game ? retarget(game, action.example, id) : action.example);
   }
 
@@ -1412,6 +1413,7 @@ export class BoardController {
     ) {
       return;
     }
+    if (target === null && this.#refuseUnverified(entry)) return;
     // `example` names no X of its own choosing: a cost with a choice of X asked above, else the engine's default stands.
     let aimed: Command = entry.example;
     if (target !== null && game) {
@@ -1543,6 +1545,7 @@ export class BoardController {
     if (this.#tryOpenCostChoice(entry, target, null)) return;
     if (this.#tryOpenInPlayCost(entry, target, null)) return;
     if (entry.needsPayment && this.#openPayment(entry, target)) return;
+    if (this.#refuseUnverified(entry)) return;
     // No X is named: the engine's default (the smallest payable X, `LegalAction.costX`) stands in, and a cost with
     // several payable Xs has already asked above.
     void this.#send(entry.example);
@@ -1637,6 +1640,19 @@ export class BoardController {
     const view = this.discardChoiceView();
     if (!view?.command) return;
     await this.#send(view.command);
+  }
+
+  /**
+   * An action whose cost legality could not settle (`LegalAction.costUnverified`, #1242) is paid through the payment
+   * step; when that step did not open, its `example` (which pays nothing and may be refused) is not sent: nothing is,
+   * and the banner says why. True when the action was such a one.
+   */
+  #refuseUnverified(entry: LegalAction): boolean {
+    if (!entry.costUnverified) return false;
+    this.#selection = { kind: "idle" };
+    appSession().store.advise("No payment for this cost could be found.");
+    this.#host.redraw();
+    return true;
   }
 
   /**

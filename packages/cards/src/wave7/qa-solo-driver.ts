@@ -283,7 +283,9 @@ export function soloNextCommand(state: GameState, deps: EngineDeps, memory: Solo
   const amplitude = memory.style === "rules" ? 30 : 5;
   memory.total++;
   let candidate = 0;
-  for (const action of legal.legal) {
+  // An action whose cost legality could not settle (`LegalAction.costUnverified`) has an example that may be refused,
+  // and `playSolo` throws on a refusal: the driver leaves it be.
+  for (const action of legal.legal.filter((entry) => !entry.costUnverified)) {
     for (const option of scoreAction(state, deps, seat, action, memory, base)) {
       const jitter = memory.explore === 0 ? 0 : (hash32(memory.explore, memory.total, ++candidate) - 0.5) * amplitude;
       if (option.score + jitter > best.score) best = { ...option, score: option.score + jitter };

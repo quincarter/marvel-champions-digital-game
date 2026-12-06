@@ -13,11 +13,15 @@ import type { CardId } from "@mc/content";
 import { describe, expect, it, vi } from "vitest";
 import type { AbilityCost, AbilityDefinition, EngineDeps } from "./abilities.js";
 import type { Command, CostChoices } from "./commands.js";
-import { addsToNoWallet, EACH_PLAYER_DISCARD_SLOT, eachPlayerDiscardWitnesses } from "./each-player-cost.js";
+import {
+  EACH_PLAYER_DISCARD_JUDGE_CAP,
+  EACH_PLAYER_DISCARD_SLOT,
+  eachPlayerDiscardSearch,
+} from "./each-player-cost.js";
 import { applyCommand, replay, sessionApply, startSession, type GameSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
-import { firstLegalTrial, legalActions, type LegalAction } from "./legal.js";
+import { firstLegalTrial, handCardRoles, legalActions, type IllegalAction, type LegalAction } from "./legal.js";
 import { mustInstance, mustPlayer } from "./query.js";
 import { cardsInPlay } from "./select.js";
 import type { GameState } from "./state.js";
@@ -874,6 +878,22 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
     const mine = giveCards(attached, P1, PLAIN.id);
     const theirs = giveCards(mine.state, P2, MENTAL.id, PLAIN.id);
     const state = withHand(withHand(theirs.state, P1, mine.ids), P2, theirs.ids);
+    // `handCardRoles`: under the rule, P2's [mental] is a payment source and pays; without the upgrade attached, P2's
+    // hand is no payment source for P1's cost, so every card of it is inert.
+    const helpedCost = allDeps.abilities[HELPED_ACTION.ref.id]?.cost;
+    const helpedRoles = handCardRoles(state, allDeps, P1, scheme.id, helpedCost, [], true);
+    expect(helpedRoles(theirs.ids[0]!)).toEqual({ kind: "pays", pool: { physical: 0, mental: 1, energy: 0, wild: 0 } });
+    const detached: GameState = {
+      ...state,
+      instances: {
+        ...state.instances,
+        [help.id]: { ...mustInstance(state, help.id), attachedTo: null },
+        [scheme.id]: { ...mustInstance(state, scheme.id), attachments: [] },
+      },
+    };
+    expect(handCardRoles(detached, allDeps, P1, scheme.id, helpedCost, [], true)(theirs.ids[0]!)).toEqual({
+      kind: "inert",
+    });
     const legal = legalFor(state, scheme.id, "useAbility");
     if (!legal) throw new Error("not offered");
     // The example spends P2's [mental]; each hand is then left one card, discarded without a question.
@@ -887,63 +907,360 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
     expectShort(short, scheme.id, "useAbility");
   });
 
-  describe("how many trials are judged (`firstLegalTrial`)", () => {
-    const t = holding(MENTAL.id, ENERGY.id, BLANK);
-    const action: LegalAction["action"] = { kind: "useAbility", instanceId: t.card, abilityId: TYPED_ACTION.ref.id };
-    const pays = (costBranches?: readonly number[]) => ({
-      legal: {
-        action,
-        example: use(t.card, TYPED_ACTION.ref.id),
-        targets: [],
-        blockedTargets: [],
-        needsPayment: true,
-        ...(costBranches ? { costBranches } : {}),
-      } satisfies LegalAction,
+  describe("a complete search: every pick that could pay is judged, within a bound (#1242)", () => {
+    /** "Action: Spend 2 [physical] resources and each player discards 2 cards from hand → [nothing]." */
+    const PAIR_ACTION = stubAbility("pair.action", {
+      trigger: { kind: "action" },
+      cost: { resources: { physical: 2 }, eachPlayer: { discardFromHand: 2 } } satisfies AbilityCost,
+      effects: [],
     });
-    const short = {
-      illegal: { action, reason: "insufficient_resources" as const, message: "short", blockedTargets: [] },
+    const PAIR = stubSupport({ id: "pair", cost: 0, abilities: [PAIR_ACTION.ref] });
+    /** "Action: Spend 2 [physical], 2 [mental] and an [energy] resource and each player discards 5 cards → [nothing]." */
+    const BIG_ACTION = stubAbility("big.action", {
+      trigger: { kind: "action" },
+      cost: {
+        resources: { physical: 2, mental: 2, energy: 1 },
+        eachPlayer: { discardFromHand: 5 },
+      } satisfies AbilityCost,
+      effects: [],
+    });
+    const BIG = stubSupport({ id: "big", cost: 0, abilities: [BIG_ACTION.ref] });
+    /** Cards printing one [mental] or one [physical] each, every one its own card (no two share a code). */
+    const minds = Array.from({ length: 60 }, (_, i) =>
+      stubEvent({ id: `mind-${i}`, cost: 9, resourceIcons: { mental: 1 } }),
+    );
+    const brawns = Array.from({ length: 60 }, (_, i) =>
+      stubEvent({ id: `brawn-${i}`, cost: 9, resourceIcons: { physical: 1 } }),
+    );
+    /** "Interrupt: When you spend this card → generate an [energy] resource." */
+    const SPARK_SPENT = stubAbility("spark.spent", {
+      trigger: { kind: "resource", whenSpent: true },
+      generates: { energy: 1 },
+      effects: [],
+    } satisfies AbilityDefinition);
+    /** One printed [energy] and the interrupt: 2 [energy] spent with it. */
+    const SPARK = stubResource({ id: "spark", icons: 0, produces: { energy: 1 }, abilities: [SPARK_SPENT.ref] });
+    /** Two printed [physical] and the same interrupt: 2 [physical] and an [energy] spent with it. */
+    const DUD = stubResource({ id: "dud", icons: 0, produces: { physical: 2 }, abilities: [SPARK_SPENT.ref] });
+    /** "Action: Spend 2 [energy] resources and each player discards 1 card from hand → [nothing]." */
+    const POWER_ACTION = stubAbility("power.action", {
+      trigger: { kind: "action" },
+      cost: { resources: { energy: 2 }, eachPlayer: { discardFromHand: 1 } } satisfies AbilityCost,
+      effects: [],
+    });
+    const POWER = stubSupport({ id: "power", cost: 0, abilities: [POWER_ACTION.ref] });
+    /** "Action: Either spend 44 [energy] resources or exhaust your hero, and each player discards 2 cards → [nothing]." */
+    const SURGE_ACTION = stubAbility("surge.action", {
+      trigger: { kind: "action" },
+      cost: {
+        either: [{ resources: { energy: 44 } }, { exhaustIdentity: true }],
+        eachPlayer: { discardFromHand: 2 },
+      } satisfies AbilityCost,
+      effects: [],
+    });
+    const SURGE = stubSupport({ id: "surge", cost: 0, abilities: [SURGE_ACTION.ref] });
+    /** "You can only spend [physical] resources to pay for this card." beside "Action: Spend 1 resource and each player
+     * discards 1 card from hand → [nothing]." */
+    const ONLY_PHYSICAL = stubAbility("only-physical.constant", {
+      trigger: { kind: "constant", paymentOnly: ["physical"] },
+      effects: [],
+    } satisfies AbilityDefinition);
+    const STRICT_ACTION = stubAbility("strict.action", {
+      trigger: { kind: "action" },
+      cost: { resources: 1, eachPlayer: { discardFromHand: 1 } } satisfies AbilityCost,
+      effects: [],
+    });
+    const STRICT = stubSupport({ id: "strict", cost: 0, abilities: [STRICT_ACTION.ref, ONLY_PHYSICAL.ref] });
+    const extra = [PAIR, BIG, SPARK, DUD, POWER, SURGE, STRICT, ...minds, ...brawns];
+    const bigDeps: EngineDeps = {
+      ...allDeps,
+      abilities: {
+        ...allDeps.abilities,
+        ...depsOf(PAIR_ACTION, BIG_ACTION, SPARK_SPENT, POWER_ACTION, SURGE_ACTION, ONLY_PHYSICAL, STRICT_ACTION)
+          .abilities,
+      },
     };
-    const trials = t.ids.map((id) => [id]);
 
-    it("a cost the defaults pay in full is judged once, and the hands funding it are never worked out", () => {
-      const judge = vi.fn(() => pays());
-      const funds = vi.fn(() => true);
-      const witnesses = eachPlayerDiscardWitnesses(t.state, allDeps, t.card, 1, new Set(), funds);
-      expect("legal" in firstLegalTrial(witnesses, judge, 0, () => false)).toBe(true);
-      expect(judge).toHaveBeenCalledTimes(1);
-      expect(funds).not.toHaveBeenCalled();
+    /** Solo, `inPlay` in P1's play area and P1 holding exactly `cards`, in that order. */
+    function holdingAmong(inPlay: CardId, cards: readonly string[]) {
+      const start = gameAtFirstTurn({
+        players: 1,
+        cards: [...CARDS, ...own, ...extra],
+        deps: bigDeps,
+        deck: [...[...CARDS, ...own, ...extra].map((c) => c.id), ...cards.map((c) => c as CardId)],
+      });
+      const put = playerCardIntoPlay(start, inPlay);
+      const given = giveCards(put.state, P1, ...cards);
+      return { state: withHand(given.state, P1, given.ids), card: put.id, ids: given.ids };
+    }
+    const offeredHere = (state: GameState, card: InstanceId) => {
+      const actions = legalActions(state, P1, bigDeps);
+      if (actions.kind !== "turn") throw new Error(`not P1's turn: ${actions.kind}`);
+      const matches = (entry: { readonly action: LegalAction["action"] }) =>
+        entry.action.kind === "useAbility" && entry.action.instanceId === card;
+      return { legal: actions.legal.find(matches), illegal: actions.illegal.find(matches) };
+    };
+    it("a payable pick the old caps missed is offered: the discard is 2 of 40 [mental] cards, each its own card", () => {
+      // The two [physical] lead the hand, so they are the default discard. Under the old search every pick tried after
+      // the defaults (fewest resources first, then hand order, 32 at most) held back a [physical] beside a [mental],
+      // since no two [mental] cards share a code: the cost read as unpayable.
+      const hand = [PHYSICAL.id, PHYSICAL.id, ...minds.slice(0, 40).map((c) => c.id)];
+      const t = holdingAmong(PAIR.id, hand);
+      const { legal } = offeredHere(t.state, t.card);
+      if (!legal) throw new Error("not offered");
+      expect(legal.costUnverified).toBeUndefined();
+      const result = applyCommand(t.state, legal.example, bigDeps);
+      if (!result.ok) throw new Error(result.error.message);
+      // The example spends both [physical]; P1 then picks 2 of the 40 [mental] cards as the cost is paid.
+      expect(result.state.pendingChoice?.playerId).toBe(P1);
+      expect(result.state.pendingChoice?.options).toHaveLength(40);
     });
 
-    it("a branch left unpaid is searched for, unless the defaults hold back nothing a wallet uses", () => {
-      const judge = vi.fn(() => pays([0]));
-      firstLegalTrial(trials, judge, 2, () => true);
-      expect(judge).toHaveBeenCalledTimes(1);
-      judge.mockClear();
-      const merged = firstLegalTrial(trials, judge, 2, () => false);
-      expect(judge).toHaveBeenCalledTimes(trials.length);
-      expect("legal" in merged && merged.legal.costBranches).toEqual([0]);
+    it("an unpayable one is still hidden, with the reason: one [physical] short", () => {
+      const t = holdingAmong(PAIR.id, [PHYSICAL.id, ...minds.slice(0, 40).map((c) => c.id)]);
+      const { legal, illegal } = offeredHere(t.state, t.card);
+      expect(legal).toBeUndefined();
+      expect(illegal?.reason).toBe("insufficient_resources");
     });
 
-    it("short defaults that hold back nothing a wallet uses, or that fail for another reason, are judged once", () => {
-      const judge = vi.fn(() => short);
-      expect(firstLegalTrial(trials, judge, 0, () => true)).toBe(short);
-      expect(judge).toHaveBeenCalledTimes(1);
-      const exhausted = { illegal: { ...short.illegal, reason: "already_exhausted" as const } };
-      const other = vi.fn(() => exhausted);
-      expect(firstLegalTrial(trials, other, 0, () => false)).toBe(exhausted);
-      expect(other).toHaveBeenCalledTimes(1);
-      judge.mockClear();
-      firstLegalTrial(trials, judge, 0, () => false);
-      expect(judge).toHaveBeenCalledTimes(trials.length);
+    it("a hand of 121 cards of 121 codes, discarding 5: offered, after a handful of judgements, and pays", () => {
+      // [energy] first, then 60 [mental] and 60 [physical]: the defaults hold back the [energy] and 4 [mental].
+      const hand = [ENERGY.id, ...minds.map((c) => c.id), ...brawns.map((c) => c.id)];
+      const t = holdingAmong(BIG.id, hand);
+      expect(handOf(t.state, P1)).toHaveLength(121);
+      const search = eachPlayerDiscardSearch(t.state, bigDeps, t.card, 5, new Set(), () => (id) => {
+        const card = mustInstance(t.state, id).cardId;
+        if (card.startsWith("mind")) return { kind: "pays", pool: { physical: 0, mental: 1, energy: 0, wild: 0 } };
+        if (card.startsWith("brawn")) return { kind: "pays", pool: { physical: 1, mental: 0, energy: 0, wild: 0 } };
+        return { kind: "pays", pool: { physical: 0, mental: 0, energy: 1, wild: 0 } };
+      });
+      const more = search.more?.();
+      if (!more) throw new Error("no search");
+      // Three classes ([energy] of 1 card, [mental], [physical]), none below another: 11 ways to spread 5 over them,
+      // less the defaults'.
+      expect(more.exhaustive).toBe(true);
+      expect([...more.trials]).toHaveLength(11 - 1);
+      const { legal } = offeredHere(t.state, t.card);
+      if (!legal) throw new Error("not offered");
+      const result = applyCommand(t.state, legal.example, bigDeps);
+      if (!result.ok) throw new Error(result.error.message);
+      expect(result.state.pendingChoice?.playerId).toBe(P1);
     });
 
-    it("`addsToNoWallet`: a card with a resource or an ability may add to a wallet; one with neither does not", () => {
-      const [mental, , blank] = t.ids;
-      expect(addsToNoWallet(t.state, allDeps, mental!)).toBe(false);
-      // `ATLANTIS` prints no resource but has an ability, so it is never taken as adding nothing.
-      expect(addsToNoWallet(t.state, allDeps, blank!)).toBe(false);
-      const plain = holding(PLAIN.id);
-      expect(addsToNoWallet(plain.state, allDeps, plain.ids[0]!)).toBe(true);
+    it("cards that pay nothing are the only discard tried, however many cards pay", () => {
+      const hand = [...minds.slice(0, 30).map((c) => c.id), PLAIN.id, PLAIN.id, PLAIN.id];
+      const t = holdingAmong(PAIR.id, hand);
+      const search = eachPlayerDiscardSearch(
+        t.state,
+        bigDeps,
+        t.card,
+        2,
+        new Set(),
+        () => (id) =>
+          mustInstance(t.state, id).cardId === PLAIN.id
+            ? { kind: "inert" }
+            : { kind: "pays", pool: { physical: 0, mental: 1, energy: 0, wild: 0 } },
+      );
+      const trials = [...(search.more?.().trials ?? [])];
+      expect(trials).toHaveLength(1);
+      expect(trials[0]!.map((id) => mustInstance(t.state, id).cardId)).toEqual([PLAIN.id, PLAIN.id]);
+    });
+
+    it("a card paying no more in any type is held back before one paying more: one [mental] before a wild and a [mental]", () => {
+      // Three cards whose roles are made up for the search: the first pays a [mental] and a wild, the others a [mental].
+      const t = holding(MENTAL.id, ENERGY.id, BLANK);
+      const [mentalAndWild, oneMental, otherMental] = t.ids;
+      const pools = new Map([
+        [mentalAndWild!, { physical: 0, mental: 1, energy: 0, wild: 1 }],
+        [oneMental!, { physical: 0, mental: 1, energy: 0, wild: 0 }],
+        [otherMental!, { physical: 0, mental: 1, energy: 0, wild: 0 }],
+      ]);
+      const search = eachPlayerDiscardSearch(t.state, allDeps, t.card, 1, new Set(), () => (id) => ({
+        kind: "pays",
+        pool: pools.get(id)!,
+      }));
+      // The two single [mental] cards are one class, below the other: the one pick is one of them.
+      expect([...(search.more?.().trials ?? [])]).toEqual([[oneMental]]);
+    });
+
+    describe("what each hand card adds to the payment (`handCardRoles`), with real cards", () => {
+      const rolesOf = (state: GameState, card: InstanceId, abilityId: string, keyworded = true) =>
+        handCardRoles(state, bigDeps, P1, card, bigDeps.abilities[abilityId as never]?.cost, [], keyworded);
+      const pool = (typed: Partial<Record<"physical" | "mental" | "energy" | "wild", number>>) => ({
+        physical: 0,
+        mental: 0,
+        energy: 0,
+        wild: 0,
+        ...typed,
+      });
+
+      it('a "When you spend this card" card is special, and its plain twin is the discard held back', () => {
+        // Held back by default, the Spark leaves 1 [energy]; held back instead, the plain [energy] leaves the Spark's 2.
+        const t = holdingAmong(POWER.id, [SPARK.id, ENERGY.id]);
+        const [spark, energy] = t.ids;
+        const roles = rolesOf(t.state, t.card, POWER_ACTION.ref.id);
+        expect(roles(spark!)).toEqual({ kind: "special" });
+        expect(roles(energy!)).toEqual({ kind: "pays", pool: pool({ energy: 1 }) });
+        const { legal } = offeredHere(t.state, t.card);
+        if (!legal) throw new Error("not offered");
+        expect(legal.costUnverified).toBeUndefined();
+        const result = applyCommand(t.state, legal.example, bigDeps);
+        if (!result.ok) throw new Error(result.error.message);
+        expect(handOf(result.state, P1)).toEqual([]);
+        expect(mustPlayer(result.state, P1).discard).toEqual(expect.arrayContaining([spark!, energy!]));
+      });
+
+      it('a card a "Spend N Focus resources" cost does not take is inert; the Focus card pays', () => {
+        const t = holdingWith(FOCUSED.id, FOCUS_CARD.id, ENERGY_CARD.id);
+        const [focus, plain] = t.ids;
+        const roles = handCardRoles(t.state, allDeps, P1, t.card, FOCUSED_ACTION.definition.cost, [], true);
+        expect(roles(focus!)).toEqual({ kind: "pays", pool: pool({ energy: 1 }) });
+        expect(roles(plain!)).toEqual({ kind: "inert" });
+      });
+
+      it('a card the card being paid for refuses ("can only spend [physical]") is inert; a [physical] pays', () => {
+        const t = holdingAmong(STRICT.id, [MENTAL.id, PHYSICAL.id, PHYSICAL.id]);
+        const [mental, physical] = t.ids;
+        const roles = rolesOf(t.state, t.card, STRICT_ACTION.ref.id);
+        expect(roles(mental!)).toEqual({ kind: "inert" });
+        expect(roles(physical!)).toEqual({ kind: "pays", pool: pool({ physical: 1 }) });
+        expect(offeredHere(t.state, t.card).legal).toBeDefined();
+      });
+
+      it("legalActions' unverified verdict: offered, needing payment, the short branch only; a paying command is accepted", () => {
+        // 22 Sparks and 2 Duds, all special: C(24, 2) picks, past the search's caps, and only holding back both Duds
+        // leaves the 44 [energy] (22 Sparks at 2 each). The hero is exhausted, so branch 1 is refused for that, not for
+        // the payment.
+        const t = holdingAmong(SURGE.id, [...Array.from({ length: 22 }, () => SPARK.id), DUD.id, DUD.id]);
+        const identity = mustPlayer(t.state, P1).identity.instanceId;
+        const state: GameState = {
+          ...t.state,
+          instances: { ...t.state.instances, [identity]: { ...mustInstance(t.state, identity), exhausted: true } },
+        };
+        const { legal } = offeredHere(state, t.card);
+        if (!legal) throw new Error("hidden");
+        expect(legal.costUnverified).toBe(true);
+        expect(legal.needsPayment).toBe(true);
+        expect(legal.targets).toEqual([]);
+        expect(legal.costBranches).toEqual([0]);
+        // The example pays nothing, so the engine refuses it; a command that spends every Spark is accepted, and the
+        // two Duds left are the forced discard.
+        expect(applyCommand(state, legal.example, bigDeps).ok).toBe(false);
+        const sparks = t.ids.slice(0, 22);
+        const paying: Command = {
+          type: "useAbility",
+          playerId: P1,
+          cardInstanceId: t.card,
+          abilityId: SURGE_ACTION.ref.id,
+          payment: sparks.map((id) => ({ fromHand: id, whenSpent: { abilityId: SPARK_SPENT.ref.id } })),
+          costSelection: { branch: 0 },
+        };
+        const result = applyCommand(state, paying, bigDeps);
+        if (!result.ok) throw new Error(result.error.message);
+        expect(handOf(result.state, P1)).toEqual([]);
+      });
+    });
+
+    describe("how many trials are judged (`firstLegalTrial`)", () => {
+      const t = holding(MENTAL.id, ENERGY.id, BLANK);
+      const action: LegalAction["action"] = { kind: "useAbility", instanceId: t.card, abilityId: TYPED_ACTION.ref.id };
+      const pays = (costBranches?: readonly number[]) => ({
+        legal: {
+          action,
+          example: use(t.card, TYPED_ACTION.ref.id),
+          targets: [],
+          blockedTargets: [],
+          needsPayment: true,
+          ...(costBranches ? { costBranches } : {}),
+        } satisfies LegalAction,
+      });
+      const short = {
+        illegal: { action, reason: "insufficient_resources" as const, message: "short", blockedTargets: [] },
+      };
+      const typed = (id: InstanceId) => {
+        const [mental, energy] = t.ids;
+        const pool = { physical: 0, mental: id === mental ? 1 : 0, energy: id === energy ? 1 : 0, wild: 0 };
+        return pool.mental + pool.energy === 0 ? { kind: "inert" as const } : { kind: "pays" as const, pool };
+      };
+      const searchOf = (roles = vi.fn(() => typed)) => ({
+        roles,
+        search: eachPlayerDiscardSearch(t.state, allDeps, t.card, 1, new Set(), roles),
+      });
+      const unverified = vi.fn(() => pays());
+
+      it("a cost the defaults pay in full is judged once, and the hand cards are never priced", () => {
+        const judge = vi.fn(() => pays());
+        const { roles, search } = searchOf();
+        expect("legal" in firstLegalTrial(search, judge, 0, unverified)).toBe(true);
+        expect(judge).toHaveBeenCalledTimes(1);
+        expect(roles).not.toHaveBeenCalled();
+      });
+
+      it("a branch left unpaid is searched for over the picks that could pay, merging what each trial pays", () => {
+        const judge = vi.fn((_held: readonly InstanceId[]) => pays([0]));
+        const merged = firstLegalTrial(searchOf().search, judge, 2, unverified);
+        // The defaults hold back the [mental]; the other closed pick holds back the blank card (the [energy] is above it).
+        expect(judge.mock.calls.map(([held]) => held)).toEqual([[t.ids[0]], [t.ids[2]]]);
+        expect("legal" in merged && merged.legal.costBranches).toEqual([0]);
+      });
+
+      it("short defaults that fail for another reason are judged once", () => {
+        const exhausted = { illegal: { ...short.illegal, reason: "already_exhausted" as const } };
+        const other = vi.fn(() => exhausted);
+        expect(firstLegalTrial(searchOf().search, other, 0, unverified)).toBe(exhausted);
+        expect(other).toHaveBeenCalledTimes(1);
+      });
+
+      it("an exhaustive search that finds nothing: the defaults' verdict, so the action is hidden", () => {
+        const judge = vi.fn(() => short);
+        expect(firstLegalTrial(searchOf().search, judge, 0, unverified)).toBe(short);
+        expect(judge).toHaveBeenCalledTimes(2);
+        expect(unverified).not.toHaveBeenCalled();
+      });
+
+      /** 40 cards taken as special (a "When you spend this card" use, say) compare with nothing: C(40, 2) picks. */
+      const cutShort = () => {
+        const hand = holdingAmong(
+          PAIR.id,
+          minds.slice(0, 40).map((c) => c.id),
+        );
+        return eachPlayerDiscardSearch(hand.state, allDeps, hand.card, 2, new Set(), () => () => ({ kind: "special" }));
+      };
+      /** Short under every pick; with nothing held back, refused for the discard (`card_not_in_zone`), settling nothing. */
+      const shortButWidest = (held: readonly InstanceId[]) =>
+        held.length > 0 ? short : { illegal: { ...short.illegal, reason: "card_not_in_zone" as const } };
+
+      it("a search cut short at its cap that finds nothing offers the action unverified rather than hide it", () => {
+        const search = cutShort();
+        expect(search.more?.().exhaustive).toBe(false);
+        const judge = vi.fn(shortButWidest);
+        const offer = vi.fn((_illegal: IllegalAction, _keep: unknown) => pays());
+        const verdict = firstLegalTrial(search, judge, 0, offer);
+        // The defaults, 31 other picks, then the widest wallet.
+        expect(judge).toHaveBeenCalledTimes(EACH_PLAYER_DISCARD_JUDGE_CAP + 1);
+        expect(judge).toHaveBeenLastCalledWith([]);
+        expect(offer).toHaveBeenCalledWith(short.illegal, expect.any(Function));
+        expect(verdict).toEqual(pays());
+      });
+
+      it("cut short, and short with nothing held back: every pick is short too, so the action is hidden", () => {
+        const judge = vi.fn(() => short);
+        // A stand-in variant: with no `failures` to read, a verdict's own reason covers every variant.
+        const variant = { target: null, build: () => use(t.card, TYPED_ACTION.ref.id) };
+        const keeps: boolean[] = [];
+        const offer = (illegal: IllegalAction, keep: (v: typeof variant) => boolean) => {
+          keeps.push(keep(variant));
+          return keeps.at(-1) ? pays() : { illegal };
+        };
+        expect(firstLegalTrial(cutShort(), judge, 0, offer)).toBe(short);
+        expect(keeps).toEqual([false]);
+      });
+
+      it("cut short, and accepted with nothing held back: that verdict, a real one", () => {
+        const widest = pays([1]);
+        const judge = vi.fn((held: readonly InstanceId[]) => (held.length > 0 ? short : widest));
+        expect(firstLegalTrial(cutShort(), judge, 0, unverified)).toBe(widest);
+      });
     });
   });
 });
