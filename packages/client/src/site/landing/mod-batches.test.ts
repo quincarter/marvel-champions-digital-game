@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { groupByBatch, type BatchMod, type ModBatch } from "./mod-batches.js";
+import { campaignPartName, groupByBatch, shelvesOf, type BatchMod, type ModBatch } from "./mod-batches.js";
 
 const mod = (id: string, kind: string, name: string): BatchMod => ({ id, kind, name, creator: "someone" });
 
-const ONE: ModBatch = { number: 1, poster: "one.jpg", ids: ["punisher-pk", "carnage-nep"], announced: [] };
+const ONE: ModBatch = { number: 1, poster: "one.jpg", stats: [], ids: ["punisher-pk", "carnage-nep"], announced: [] };
 const TWO: ModBatch = {
   number: 2,
   poster: "two.jpg",
+  stats: [],
   ids: [],
   announced: [
     { ...mod("soon-punisher", "hero", "The Punisher"), soon: true },
@@ -55,7 +56,62 @@ describe("groupByBatch", () => {
     expect(older[0]!.mods.map((m) => m.id)).toEqual(["soon-punisher", "soon-rose"]);
   });
 
+  it("orders a kind's packs as the batch lists them, then the unlisted ones by name", () => {
+    const listed: ModBatch = { ...ONE, ids: ["yondu", "carnage"] };
+    const groups = groupByBatch(
+      [
+        mod("carnage", "hero", "Carnage"),
+        mod("zed", "hero", "Zed"),
+        mod("yondu", "hero", "Yondu"),
+        mod("abe", "hero", "Abe"),
+      ],
+      [listed],
+    );
+    expect(groups[0]!.mods.map((m) => m.id)).toEqual(["yondu", "carnage", "abe", "zed"]);
+  });
+
   it("has nothing to show without batches", () => {
     expect(groupByBatch([mod("x", "hero", "X")], [])).toEqual([]);
+  });
+});
+
+describe("shelvesOf", () => {
+  it("puts heroes first, then the campaign's scenarios in play order, then the other kinds", () => {
+    const shelves = shelvesOf(
+      [
+        mod("cards", "player-cards", "Campaign cards"),
+        mod("doom", "scenario", "FF Campaign 5: Doctor Doom"),
+        mod("thing", "hero", "The Thing"),
+        mod("rule", "house-rule", "A rule"),
+        mod("namor", "scenario", "FF Campaign 1: Namor"),
+        mod("other", "scenario", "A lone scenario"),
+      ],
+      { ids: ["namor", "mole", "doom"] },
+    );
+    expect(shelves.map((shelf) => [shelf.key, shelf.mods.map((m) => m.id)])).toEqual([
+      ["hero", ["thing"]],
+      ["campaign", ["namor", "doom"]],
+      ["scenario", ["other"]],
+      ["house-rule", ["rule"]],
+      ["player-cards", ["cards"]],
+    ]);
+  });
+
+  it("has no campaign shelf when the store lists none of its packs", () => {
+    expect(shelvesOf([mod("thing", "hero", "The Thing")], { ids: ["namor"] }).map((s) => s.key)).toEqual(["hero"]);
+  });
+});
+
+describe("campaignPartName", () => {
+  it("numbers a campaign scenario and moves its parenthetical to a note", () => {
+    expect(campaignPartName("FF Campaign 3: Annihilus (+ Baxter Building modular)")).toEqual({
+      name: "3 · Annihilus",
+      note: "+ Baxter Building modular",
+    });
+    expect(campaignPartName("FF Campaign 1: Namor")).toEqual({ name: "1 · Namor" });
+  });
+
+  it("leaves a name without the campaign prefix as it is", () => {
+    expect(campaignPartName("The Rose")).toEqual({ name: "The Rose" });
   });
 });
