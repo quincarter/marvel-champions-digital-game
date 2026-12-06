@@ -162,8 +162,21 @@ export function smokeSchedule(pack: PackInput, options: SmokeOptions = {}): Smok
   const plans: SmokePlan[] = packDecks.map((deck) => ({ name: String(deck.id), deck, scenario }));
   if (plans.length === 0 && pack.manifest.kind === "player-cards") {
     const deck = playerCardsTestDeck(pack);
-    if (deck) plans.push({ name: String(deck.id), deck, scenario });
-    else notes.push("the pack has no player card a Core precon's hero could hold, so no test deck was built");
+    if (deck) {
+      plans.push({ name: String(deck.id), deck, scenario });
+      // A Permanent card the deck check kept out (it clashes with a precon card by title, or is a second Starting
+      // card) is not played: say so, since the games would pass without it.
+      const held = new Set(deck.cards.map((line) => String(line.cardId)));
+      const left = (pack.cards as unknown as readonly AnyCard[]).filter(
+        (card) => isPermanentCard(card) && !held.has(String(card.id)),
+      );
+      if (left.length > 0)
+        notes.push(
+          `the test deck could not hold ${left.map((card) => card.name).join(", ")} (Permanent) beside its precon's ` +
+            `cards, so its games don't play ${left.length === 1 ? "it" : "them"}: add a deck of your own in decks/ to test ` +
+            `${left.length === 1 ? "it" : "them"}`,
+        );
+    } else notes.push("the pack has no player card a Core precon's hero could hold, so no test deck was built");
   }
   if (plans.length === 0 && pack.cards.some((card) => card.type === "hero_identity"))
     notes.push("the pack has a hero but no deck in decks/: add its precon so mc-pack test can play it");

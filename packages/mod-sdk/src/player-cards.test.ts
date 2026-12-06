@@ -209,6 +209,8 @@ describe("player-cards packs", () => {
     const deck = playerCardsTestDeck(pack)!;
     const held = deck.cards.filter((line) => ["x.loose.04", "x.loose.05"].includes(String(line.cardId)));
     expect(held.map((line) => [String(line.cardId), line.quantity])).toEqual([["x.loose.04", 1]]);
+    // The one left out is named, since the games pass without it.
+    expect(smokeSchedule(pack, { games: 1 }).notes.join("\n")).toContain("could not hold Loose Ally 5 (Permanent)");
     plays(pack);
   });
 
