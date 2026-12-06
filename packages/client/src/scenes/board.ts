@@ -1501,7 +1501,7 @@ export class BoardScene extends Phaser.Scene {
         mine,
         appSession().settings.playAreaOrder,
         appSession().store.state.config?.localSeats ?? null,
-        this.#handVisible(state.peekSeat ?? state.perspectiveId, state),
+        this.#handVisible(shown ?? state.perspectiveId, state),
       ),
     );
   }
@@ -1519,8 +1519,12 @@ export class BoardScene extends Phaser.Scene {
       },
       playerId,
     );
-    // A Peril decision open for another seat keeps this one's hand face down (#1237): no table talk.
-    return visible && !this.#replay && perilHidesHand(state.game, playerId) ? "peril" : visible;
+    // A Peril decision open for another seat keeps this one's hand face down (#1237): no table talk. Only on the device
+    // deciding: another device's own hand is its player's to read, and room hand privacy already keeps it from them.
+    // Judged against the live decision: while the rail still replays the beats before it, the hands are already down.
+    const seatGame = activeSeat() !== null;
+    const decidesHere = (decider: PlayerId): boolean => !heldElsewhere(this.#room, decider, seatGame);
+    return visible && !this.#replay && perilHidesHand(state.game, playerId, decidesHere) ? "peril" : visible;
   }
 
   /**

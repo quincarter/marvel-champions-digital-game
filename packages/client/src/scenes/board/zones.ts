@@ -2040,6 +2040,8 @@ function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, gly
   });
   ctx.frame.buttons.push(button);
   ctx.frame.seatViewRects.set(playerId, chip);
+  // While the villain phase is up its scene has the keys and the pad, so the combo and its glyph would do nothing.
+  if (ctx.actionsHeld) return;
   const seatIndex = game.players.findIndex((player) => player.playerId === playerId);
   const slot = seatPeekSlot(seatIndex);
   if (slot === null) return;

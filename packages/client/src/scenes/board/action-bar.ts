@@ -59,8 +59,9 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   }
 
   // The villain phase is still replaying: the engine is already past it, so End turn and Undo would act on a game the
-  // table is not yet showing. They come back when the phase closes.
-  if (ctx.actionsHeld) {
+  // table is not yet showing. They come back when the phase closes. A teammate's side being looked at says so instead
+  // (below), so its hand is never taken for the deciding seat's (#1237).
+  if (ctx.actionsHeld && appSession().store.state.peekSeat === null) {
     scene.add
       .text(
         rect.x + 10,
@@ -122,7 +123,8 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       onClick: () => appSession().store.endSeatPeek(),
     });
     ctx.frame.buttons.push(backButton);
-    ctx.hints.button(backButton, ["back"], "ink");
+    // While the villain phase is up its own scene has the keys and the pad: Esc / B never reach the table.
+    if (!ctx.actionsHeld) ctx.hints.button(backButton, ["back"], "ink");
     return;
   }
 

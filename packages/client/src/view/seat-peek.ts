@@ -114,16 +114,18 @@ export function seatPeekQuestionPrefix(viewingName: string | null): string {
  * Whether Peril keeps seat `playerId`'s hand face down on the table now (#1237): a decision marked Peril is open and it
  * is another seat's. RRG v1.8 "Peril" p. 32 and "Table Talk" p. 42: the player resolving a peril card cannot consult
  * the other players, so their hands are not theirs to read; cards in play stay open information, so the rest of that
- * seat's side still shows. The deciding seat's own hand always shows.
+ * seat's side still shows. The deciding seat's own hand always shows, and so does every hand on a device that does not
+ * decide (`decidesHere` false: a room's other device, whose own hand is its player's to read).
  */
 export function perilHidesHand(
   game: {
     readonly pendingChoice?: { readonly playerId: PlayerId; readonly soleDecider: boolean } | null;
   } | null,
   playerId: PlayerId,
+  decidesHere: (decider: PlayerId) => boolean = () => true,
 ): boolean {
   const choice = game?.pendingChoice;
-  return choice != null && choice.soleDecider && choice.playerId !== playerId;
+  return choice != null && choice.soleDecider && choice.playerId !== playerId && decidesHere(choice.playerId);
 }
 
 /** The button beside a choose-a-player row that peeks at that seat's side of the table. */

@@ -95,6 +95,11 @@ describe("perilHidesHand (#1237)", () => {
     expect(perilHidesHand(game, p2)).toBe(true);
     expect(perilHidesHand(game, p1)).toBe(false);
   });
+  it("hides nothing on a device that does not decide (a room's other seat reads its own hand)", () => {
+    const game = { pendingChoice: { playerId: p1, soleDecider: true } };
+    expect(perilHidesHand(game, p2, () => false)).toBe(false);
+    expect(perilHidesHand(game, p2, (decider) => decider === p1)).toBe(true);
+  });
   it("hides nothing for a decision without Peril, or with no decision open", () => {
     expect(perilHidesHand({ pendingChoice: { playerId: p1, soleDecider: false } }, p2)).toBe(false);
     expect(perilHidesHand({ pendingChoice: null }, p2)).toBe(false);
