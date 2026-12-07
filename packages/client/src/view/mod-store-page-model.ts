@@ -53,7 +53,7 @@ export function tileModelOf(tile: ModStoreTile, failed: boolean, thumb: PackThum
   return {
     id: tile.id,
     name: tile.name,
-    meta: `${tile.kindLabel} · by ${tile.creator}`,
+    meta: t("modStore.tile.meta", { kind: tile.kindLabel, creator: tile.creator }),
     summary: tile.summary,
     foot: tile.size,
     badge: chip.text,
