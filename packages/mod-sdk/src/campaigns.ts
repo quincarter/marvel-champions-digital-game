@@ -11,7 +11,14 @@ import {
   isBaseScenarioId,
   opsOfKind,
 } from "@mc/cards";
-import { isSafePackPath, webpSize, type PackCampaignOf, type EncounterSet, type Scenario } from "@mc/content";
+import {
+  PACK_STORY_LANGUAGES,
+  isSafePackPath,
+  webpSize,
+  type PackCampaignOf,
+  type EncounterSet,
+  type Scenario,
+} from "@mc/content";
 import type { CampaignDefinition } from "@mc/engine";
 
 /** One entry of a pack's `campaigns/*.json`: the display record, the content record, the definition and the story. */
@@ -447,7 +454,12 @@ function checkStory(
         add(at, "every story issue must be an object");
         continue;
       }
-      const nodeId = String(issue.nodeId);
+      // The client finds an issue's story by the node's exact id, so it is that string, never a number standing in for it.
+      if (!text(issue.nodeId)) {
+        add(at, "every story issue needs a nodeId, the node id as a string");
+        continue;
+      }
+      const nodeId = issue.nodeId;
       if (!nodeIds.has(nodeId)) add(at, `story issue names node "${nodeId}", which the campaign does not have`);
       if (seen.has(nodeId)) add(at, `story has two issues for node "${nodeId}"`);
       seen.add(nodeId);
@@ -475,6 +487,119 @@ function checkStory(
       finale.heroLines.some((heroLine) => !text(heroLine))
     )
       add(at, "story.finale must be { caption, headline, villainLine, heroLines: [text, ...] }");
+  }
+  if (story.translations !== undefined) {
+    const english = new Set(
+      (Array.isArray(story.issues) ? (story.issues as unknown[]) : []).flatMap((issue) =>
+        isObj(issue) && text(issue.nodeId) ? [issue.nodeId] : [],
+      ),
+    );
+    checkStoryTranslations(at, story.translations, nodeIds, english, story.finale !== undefined, line, add);
+  }
+}
+
+/** The fields a translated issue and a translated finale may give: the English ones' words, nothing else. */
+const ISSUE_TRANSLATION_FIELDS: ReadonlySet<string> = new Set([
+  "nodeId",
+  "title",
+  "villain",
+  "blurb",
+  "briefing",
+  "aftermath",
+  "rewindTaunt",
+]);
+const FINALE_TRANSLATION_FIELDS: ReadonlySet<string> = new Set(["caption", "headline", "villainLine", "heroLines"]);
+
+/**
+ * `story.translations` (#1275): by language code, the story's words in that language. Every field is optional (one left
+ * out reads in English) and checked as its English field is; an issue names a node the campaign has, once, whose
+ * English issue is in `story.issues`.
+ */
+function checkStoryTranslations(
+  at: string,
+  translations: unknown,
+  nodeIds: ReadonlySet<string>,
+  englishIssues: ReadonlySet<string>,
+  hasFinale: boolean,
+  line: (where: string, value: unknown) => void,
+  add: (path: string, message: string) => void,
+): void {
+  if (!isObj(translations) || Object.keys(translations).length === 0) {
+    add(at, `story.translations must be { ${PACK_STORY_LANGUAGES.join(" | ")}: { … } }`);
+    return;
+  }
+  for (const [language, translation] of Object.entries(translations)) {
+    const where = `story.translations.${language}`;
+    if (!PACK_STORY_LANGUAGES.includes(language)) {
+      add(
+        at,
+        `${where}: "${language}" is not a language the game has (${PACK_STORY_LANGUAGES.join(", ")}; English is the story's own fields)`,
+      );
+      continue;
+    }
+    if (!isObj(translation)) {
+      add(at, `${where} must be an object`);
+      continue;
+    }
+    const known = new Set(["tagline", "blurb", "rosterBanner", "issues", "finale"]);
+    for (const key of Object.keys(translation)) {
+      if (!known.has(key)) add(at, `${where}: "${key}" is not a story field that can be translated`);
+    }
+    for (const field of ["tagline", "blurb", "rosterBanner"] as const) {
+      if (translation[field] !== undefined && !text(translation[field])) add(at, `${where}.${field} must be text`);
+    }
+    if (translation.issues !== undefined) {
+      if (!Array.isArray(translation.issues)) add(at, `${where}.issues must be a list`);
+      const seen = new Set<string>();
+      for (const issue of Array.isArray(translation.issues) ? (translation.issues as unknown[]) : []) {
+        if (!isObj(issue)) {
+          add(at, `${where}: every issue must be an object`);
+          continue;
+        }
+        // The client matches a translated issue to its English one by the exact id, so it must be the same string.
+        if (!text(issue.nodeId)) {
+          add(at, `${where}: every issue needs a nodeId, the node id as a string`);
+          continue;
+        }
+        const nodeId = issue.nodeId;
+        const label = `${where} issue "${nodeId}"`;
+        if (!nodeIds.has(nodeId)) add(at, `${where} issue names node "${nodeId}", which the campaign does not have`);
+        else if (!englishIssues.has(nodeId))
+          add(at, `${where} issue "${nodeId}" has no English issue in story.issues to translate`);
+        if (seen.has(nodeId)) add(at, `${where} has two issues for node "${nodeId}"`);
+        seen.add(nodeId);
+        for (const key of Object.keys(issue)) {
+          if (!ISSUE_TRANSLATION_FIELDS.has(key))
+            add(at, `${label}: "${key}" is not an issue field that can be translated`);
+        }
+        for (const field of ["title", "villain", "blurb", "rewindTaunt"] as const) {
+          if (issue[field] !== undefined && !text(issue[field])) add(at, `${label}: ${field} must be text`);
+        }
+        for (const field of ["briefing", "aftermath"] as const) {
+          if (issue[field] !== undefined) line(`${label}: ${field}`, issue[field]);
+        }
+      }
+    }
+    const finale = translation.finale;
+    if (isObj(finale)) {
+      for (const key of Object.keys(finale)) {
+        if (!FINALE_TRANSLATION_FIELDS.has(key)) add(at, `${where}.finale: "${key}" is not a finale field`);
+      }
+    }
+    if (finale !== undefined) {
+      const fine =
+        isObj(finale) &&
+        (["caption", "headline", "villainLine"] as const).every(
+          (field) => finale[field] === undefined || text(finale[field]),
+        ) &&
+        (finale.heroLines === undefined ||
+          (Array.isArray(finale.heroLines) &&
+            finale.heroLines.length > 0 &&
+            finale.heroLines.every((heroLine) => text(heroLine))));
+      if (!fine) add(at, `${where}.finale must be { caption?, headline?, villainLine?, heroLines?: [text, ...] }`);
+      // Like an issue, a translated finale lays its words over the English one, so there must be one to translate.
+      else if (!hasFinale) add(at, `${where}.finale has no English story.finale to translate`);
+    }
   }
 }
 

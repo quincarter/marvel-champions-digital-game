@@ -14,9 +14,13 @@ import {
   scenarioId as toScenarioId,
   setCode,
   type Campaign,
+  type PackCampaignStory,
 } from "@mc/content";
 import { packCampaignRecords, packCampaignDefinitionOf } from "@mc/mod-sdk/game";
 import type { PackCampaign } from "@mc/mod-sdk";
+import { artLanguageNow } from "../art/art-source.js";
+import { t, tPlural } from "../i18n/translate.js";
+import type { CardLanguage } from "../art/card-language.js";
 import { campaignDefinitionOf } from "@mc/cards";
 import type { CampaignDefinition } from "@mc/engine";
 import type { CampaignSummary, PackCampaignRef } from "../engine/campaign-storage.js";
@@ -218,12 +222,50 @@ export function scenarioOpenerOf(
 }
 
 /**
- * The client's `CampaignStory` from a pack's story fields. Every field a screen needs and the pack left out gets the
- * client's plain wording, so a pack with no story at all still reads; the pack's own story is words plus, when it
- * lists `comic` pages, those pages (`packComicOf`); never a `comicFor` or `handledWords`.
+ * A pack campaign's story with its words in `lang` (#1275): each field `story.translations[lang]` gives replaces the
+ * English one, and every field it leaves out stays English. English, or a language the story has no translation for,
+ * is the story as written. Comic pages are pictures and are the same in every language.
  */
-export function storyOfPackCampaign(campaign: PackCampaign): CampaignStory {
-  const story = campaign.story;
+export function storyInLanguage(story: PackCampaignStory, lang: CardLanguage): PackCampaignStory {
+  const own = lang === "en" ? undefined : story.translations?.[lang];
+  if (!own) return story;
+  const issues = story.issues?.map((issue) => {
+    const translated = own.issues?.find((candidate) => candidate.nodeId === issue.nodeId);
+    if (!translated) return issue;
+    return {
+      ...issue,
+      ...(translated.title !== undefined ? { title: translated.title } : {}),
+      ...(translated.villain !== undefined ? { villain: translated.villain } : {}),
+      ...(translated.blurb !== undefined ? { blurb: translated.blurb } : {}),
+      ...(translated.briefing !== undefined ? { briefing: translated.briefing } : {}),
+      ...(translated.aftermath !== undefined ? { aftermath: translated.aftermath } : {}),
+      ...(translated.rewindTaunt !== undefined ? { rewindTaunt: translated.rewindTaunt } : {}),
+    };
+  });
+  const finale = story.finale && {
+    caption: own.finale?.caption ?? story.finale.caption,
+    headline: own.finale?.headline ?? story.finale.headline,
+    villainLine: own.finale?.villainLine ?? story.finale.villainLine,
+    heroLines: own.finale?.heroLines ?? story.finale.heroLines,
+  };
+  const rosterBanner = own.rosterBanner ?? story.rosterBanner;
+  return {
+    ...story,
+    blurb: own.blurb ?? story.blurb,
+    ...(rosterBanner !== undefined ? { rosterBanner } : {}),
+    ...(issues ? { issues } : {}),
+    ...(finale ? { finale } : {}),
+  };
+}
+
+/**
+ * The client's `CampaignStory` from a pack's story fields, in `lang` (`storyInLanguage`). Every field a screen needs
+ * and the pack left out gets the client's plain wording, so a pack with no story at all still reads; the pack's own
+ * story is words plus, when it lists `comic` pages, those pages (`packComicOf`); never a `comicFor` or
+ * `handledWords`.
+ */
+export function storyOfPackCampaign(campaign: PackCampaign, lang: CardLanguage = "en"): CampaignStory {
+  const story = campaign.story && storyInLanguage(campaign.story, lang);
   const nodes = campaign.definition.graph.nodes;
   const line = (value: { readonly speaker: unknown; readonly text: string } | undefined, fallback: string): StoryLine =>
     value ? { speaker: speakerOf(value.speaker), text: value.text } : { speaker: { kind: "narrator" }, text: fallback };
@@ -231,7 +273,10 @@ export function storyOfPackCampaign(campaign: PackCampaign): CampaignStory {
   const issues: IssueStory[] = nodes.map((node) => {
     const own = story?.issues?.find((issue) => issue.nodeId === (node.id as string));
     const title = own?.title ?? node.label;
-    const briefing = line(own?.briefing, own?.blurb ?? `${title}. The next issue of ${campaign.name}.`);
+    const briefing = line(
+      own?.briefing,
+      own?.blurb ?? t("campaign.pack.briefing", { title, name: campaign.name }, lang),
+    );
     const opens = comic?.before.get(node.id as string);
     const closes = comic?.after.get(node.id as string);
     return {
@@ -240,66 +285,99 @@ export function storyOfPackCampaign(campaign: PackCampaign): CampaignStory {
       nodeId: node.id as string,
       title,
       villain: own?.villain ?? node.label,
-      blurb: own?.blurb ?? `The next issue of ${campaign.name}.`,
-      recap: own?.aftermath?.text ?? `${title} is behind you.`,
+      blurb: own?.blurb ?? t("campaign.pack.nextIssue", { name: campaign.name }, lang),
+      recap: own?.aftermath?.text ?? t("campaign.pack.recap", { title }, lang),
       // One panel over the issue's villain picture (a pack's scenario has none; the opener draws its placeholder).
       opener: [{ art: { kind: "villain" }, caption: own?.blurb ?? title, lines: own?.briefing ? [briefing] : [] }],
       stageLines: {},
       briefing,
       ...(own?.aftermath ? { aftermath: line(own.aftermath, "") } : {}),
-      rewindTaunt: own?.rewindTaunt ?? "Try again.",
-      teaser: own?.blurb ?? "The next issue awaits.",
+      rewindTaunt: own?.rewindTaunt ?? t("campaign.pack.rewindTaunt", undefined, lang),
+      teaser: own?.blurb ?? t("campaign.pack.teaser", undefined, lang),
     };
   });
   return {
     campaignId: campaign.id,
-    tagline: campaign.tagline ?? `A story in ${nodes.length} issue${nodes.length === 1 ? "" : "s"}`,
+    tagline:
+      (lang === "en" ? undefined : campaign.story?.translations?.[lang]?.tagline) ??
+      campaign.tagline ??
+      tPlural("campaign.pack.tagline", nodes.length, undefined, lang),
     blurb: story?.blurb ?? campaign.description,
-    rosterBanner: story?.rosterBanner ?? "Sign the roster.",
+    rosterBanner: story?.rosterBanner ?? t("campaign.pack.rosterBanner", undefined, lang),
     castIdentityIds: [],
     issues,
     ...(comic ? { pages: comic.pages } : {}),
-    campaignLost: { headline: "Campaign\nLost.", line: "The campaign ends here." },
+    campaignLost: {
+      headline: t("campaign.pack.lostHeadline", undefined, lang),
+      line: t("campaign.pack.lostLine", undefined, lang),
+    },
     finale: {
-      caption: story?.finale?.caption ?? `${campaign.name} is complete.`,
-      headline: story?.finale?.headline ?? "The End",
+      caption: story?.finale?.caption ?? t("campaign.pack.finaleCaption", { name: campaign.name }, lang),
+      headline: story?.finale?.headline ?? t("campaign.pack.finaleHeadline", undefined, lang),
       sfx: "",
       villainLine: story?.finale?.villainLine ?? "",
-      heroLines: story?.finale?.heroLines ?? ["Well done."],
+      heroLines: story?.finale?.heroLines ?? [t("campaign.pack.finaleHeroLine", undefined, lang)],
       // The Finale's own page: the first page read at the end, with every one of them in the reader behind it.
       ...(comic && comic.end.length > 0 ? { page: comic.end[0]!.page, comicBeats: comic.end } : {}),
     },
   };
 }
 
-const STORY_CACHE = new WeakMap<object, ReadonlyMap<string, CampaignStory>>();
+const STORY_CACHE = new WeakMap<object, Map<string, ReadonlyMap<string, CampaignStory>>>();
 
-/** The story of a loaded pack's campaign, built once per loaded set; undefined for any other id. */
-export function packStoryIn(packs: readonly PackRuntime[], campaignId: string): CampaignStory | undefined {
+/**
+ * The story of a loaded pack's campaign in `lang` (the player's language unless given), built once per loaded set and
+ * language; undefined for any other id.
+ */
+export function packStoryIn(
+  packs: readonly PackRuntime[],
+  campaignId: string,
+  lang: CardLanguage = artLanguageNow(),
+): CampaignStory | undefined {
   if (packs.length === 0 || BASE_IDS.has(campaignId)) return undefined;
-  let stories = STORY_CACHE.get(packs);
+  let byLanguage = STORY_CACHE.get(packs);
+  if (!byLanguage) {
+    byLanguage = new Map();
+    STORY_CACHE.set(packs, byLanguage);
+  }
+  let stories = byLanguage.get(lang);
   if (!stories) {
     stories = new Map(
-      packCampaignEntries(packs).map((entry) => [entry.campaign.id, storyOfPackCampaign(entry.campaign)] as const),
+      packCampaignEntries(packs).map(
+        (entry) => [entry.campaign.id, storyOfPackCampaign(entry.campaign, lang)] as const,
+      ),
     );
-    STORY_CACHE.set(packs, stories);
+    byLanguage.set(lang, stories);
   }
   return stories.get(campaignId);
 }
 
 /**
- * The stories of the runs the screens have opened, by campaign id: the story a run reads is the one in its own embedded
+ * The campaigns of the runs the screens have opened, by campaign id: the story a run reads is the one in its own embedded
  * pack, so an update or removal never rewrites it. `CampaignService` remembers a run when it starts or loads it, and the
- * latest one wins; a campaign no run has opened this session reads the installed pack's story (`packStoryIn`).
+ * latest one wins; a campaign no run has opened this session reads the installed pack's story (`packStoryIn`). The story
+ * is built in the player's language when read, once per language.
  */
-const RUN_STORIES = new Map<string, CampaignStory>();
+const RUN_CAMPAIGNS = new Map<
+  string,
+  { readonly campaign: PackCampaign; readonly stories: Map<string, CampaignStory> }
+>();
 
 export function rememberRunPack(ref: PackCampaignRef, campaignId: string): void {
   const entry = embeddedCampaignEntry(ref, campaignId);
-  if (entry) RUN_STORIES.set(campaignId, storyOfPackCampaign(entry.campaign));
+  if (entry) RUN_CAMPAIGNS.set(campaignId, { campaign: entry.campaign, stories: new Map() });
 }
 
-export const runStoryOf = (campaignId: string): CampaignStory | undefined => RUN_STORIES.get(campaignId);
+export function runStoryOf(campaignId: string, lang: CardLanguage = artLanguageNow()): CampaignStory | undefined {
+  const run = RUN_CAMPAIGNS.get(campaignId);
+  if (!run) return undefined;
+  let story = run.stories.get(lang);
+  if (!story) {
+    story = storyOfPackCampaign(run.campaign, lang);
+    run.stories.set(lang, story);
+  }
+  return story;
+}
 
 /** A Saga volume for a pack campaign: numbered past the base game's, named for the campaign, badged by its pack. */
 export function sagaVolumeOf(entry: PackCampaignEntry, index: number): SagaVolume {

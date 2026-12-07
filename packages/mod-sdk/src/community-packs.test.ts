@@ -65,7 +65,7 @@ describe("community packs", () => {
       it("records its approval: granted and publishable, or pending with what is missing", () => {
         const permission = pack.manifest.permission;
         expect(permission?.status, "permission.status").toMatch(/^(granted|pending)$/);
-        if (permission?.status === "granted") expect(publishIssues(pack.manifest)).toEqual([]);
+        if (permission?.status === "granted") expect(publishIssues(pack)).toEqual([]);
         else expect(permission?.note, "permission.note says what is missing").toBeTruthy();
       });
 
