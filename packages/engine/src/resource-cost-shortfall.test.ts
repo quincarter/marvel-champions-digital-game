@@ -890,4 +890,21 @@ describe("Focus after a failed resource ability (#1235 B, reading A): the reduct
     expect(after.asked).not.toContain("shortfall");
     expect(resolvedCount(after.state)).toBe(1);
   });
+  it("a cost reduced to 0: a Focus cover still owes 1, as the reduction needs a Focus resource paying", () => {
+    const table = placed(start(), [FOCUS_GRIM.id, WALL.id]);
+    const [grim] = table.ids as [InstanceId];
+    const card = inHand(table.state, ONE.id);
+    const cards = giveCards(card.state, P1, FOCUS_SPARE.id as never);
+    const [focus] = cards.ids as [InstanceId];
+    let owed = -1;
+    const after = drive(cards.state, playCard(card.id, [grimUse(grim)]), {
+      shortfall: (choice) => {
+        owed = owedOf(choice);
+        return [`hand:${focus}`];
+      },
+    });
+    expect(owed).toBe(1);
+    expect(ofType(after.events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
+    expect(resolvedCount(after.state)).toBe(1);
+  });
 });

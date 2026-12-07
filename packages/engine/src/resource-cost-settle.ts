@@ -43,7 +43,7 @@ import {
   withoutLost,
 } from "./payment-coverage.js";
 import { addFrameVars, type Frame } from "./resolve/frames.js";
-import { addPools, EMPTY_POOL, type ResourcePool } from "./resources.js";
+import { addPools, EMPTY_POOL, requirementTotal, type ResolvedRequirement, type ResourcePool } from "./resources.js";
 import type { EffectSpec } from "./spec.js";
 
 /** This step's own var: the shortfall prompt was asked, so the loss is already on the tally. */
@@ -90,10 +90,9 @@ export function executeSettleResourceCost(ctx: Ctx, frame: Frame<"effects">, eff
     leaveUnpaid(ctx, coverage);
     return finish();
   }
-  // The prompt names the smaller amount a keyword cover owes, when the payer holds such a cover.
-  const keywordOwed = coverage.reduced
-    ? residualRequirement(reducedLeft(ctx, coverage, EMPTY_POOL), coverage.reduced.requirement)
-    : null;
+  // The prompt names the smaller amount a keyword cover owes, when the payer holds such a cover: at least 1 when no
+  // keyword resource is left paying, as the reduction needs one even at a reduced cost of 0 (`reducedHolds`).
+  const keywordOwed = coverage.reduced ? keywordResidual(ctx, coverage, coverage.reduced.requirement) : null;
   const asked =
     keywordOwed && canPaySpend(ctx.state, ctx.deps, playerId, keywordOwed, 0, coverage.payingFor, keywordCovers)
       ? keywordOwed
@@ -208,6 +207,14 @@ function reducedHolds(ctx: Ctx, coverage: PaymentCoverage, extraKeyword: Resourc
   // payment has no keyword), even when the reduced cost is 0.
   if (left.physical + left.mental + left.energy + left.wild === 0) return false;
   return coverageHolds(left, { requirement: reduced.requirement, ...(coverage.rule ? { rule: coverage.rule } : {}) });
+}
+
+/** What a keyword cover owes toward the reduced `requirement`: 1 at least while no keyword resource is left paying. */
+function keywordResidual(ctx: Ctx, coverage: PaymentCoverage, requirement: ResolvedRequirement): ResolvedRequirement {
+  const left = reducedLeft(ctx, coverage, EMPTY_POOL);
+  const owed = residualRequirement(left, requirement);
+  const leftTotal = left.physical + left.mental + left.energy + left.wild;
+  return leftTotal === 0 && requirementTotal(owed) === 0 ? { ...owed, generic: 1 } : owed;
 }
 
 /** The keyword sources' resources that pay now: as priced, less those lost, plus the keyword covers and `extra`. */

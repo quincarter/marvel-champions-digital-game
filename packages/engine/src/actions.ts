@@ -6695,7 +6695,9 @@ export function pricePlay(
     : 0;
   const withReduced = (priced: PricedPlay, reducedNow: boolean): PricedPlay => {
     const { coverage } = priced;
-    if (!reductionOf || reduction <= 0 || !coverage) return priced;
+    // Only a resource ability's cost can fail and leave a shortfall to judge (`payHeldCost`): a payment of plain hand
+    // cards skips this on the legality and hint paths.
+    if (!reductionOf || reduction <= 0 || !coverage || resourceUseKeysOf(payment).length === 0) return priced;
     const shifted = (by: number): ResolvedRequirement => ({
       ...coverage.requirement,
       generic: Math.max(0, coverage.requirement.generic + by),
