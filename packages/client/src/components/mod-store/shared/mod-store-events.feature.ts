@@ -18,6 +18,20 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
   "update-all": {
     action: oneOfAt<ModStoreEventDetail, "update-all", "action">()(["update-all", "stop", "show-failed"]),
   },
+  bulk: {
+    action: oneOfAt<ModStoreEventDetail, "bulk", "action">()([
+      "select",
+      "install-all",
+      "install-selected",
+      "select-all",
+      "select-none",
+      "select-cancel",
+      "show-failed-installs",
+    ]),
+  },
+  "toggle-select": {
+    id: ["string"],
+  },
   retry: {},
   "open-pack": {
     id: ["string"],

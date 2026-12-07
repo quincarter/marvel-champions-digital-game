@@ -24,6 +24,12 @@ export interface PackTileModel {
   /** The pack's initial, big and faint, while no picture has loaded. */
   readonly letter: string;
   readonly thumb: PackThumb;
+  /** Select mode: set while the store is picking packs to install; the tile then toggles instead of opening its page. */
+  readonly select?: {
+    /** The pack can be installed, so a tap picks it; otherwise the tile is dimmed and inert. */
+    readonly selectable: boolean;
+    readonly checked: boolean;
+  };
 }
 
 export interface McPackTileProps {

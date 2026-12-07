@@ -59,6 +59,53 @@ describe("mc-mod-update-bar", () => {
     el.remove();
   });
 
+  it("offers the install side's buttons after the update ones, each its own stop, and raises bulk", async () => {
+    const el = await mount<McModUpdateBar>("mc-mod-update-bar", {
+      bar: {
+        text: "2 packs shown are not installed (3.0 MB to download).",
+        fraction: null,
+        action: null,
+        show: null,
+        bulk: [
+          { id: "install-all", label: "Install all (2)", enabled: true },
+          { id: "select", label: "Select", enabled: false },
+        ],
+      },
+    });
+    const all = stop<HTMLElement & { label: string }>(el, "bulk-install-all");
+    expect(all.label).toBe("+ Install all (2)");
+    const heard = hear(el);
+    press(all);
+    press(stop(el, "bulk-select"));
+    expect(heard).toEqual([{ type: "bulk", action: "install-all" }]);
+    el.remove();
+  });
+
+  it("in Select mode shows Install selected, Select all and Cancel, and Install selected waits for a pick", async () => {
+    const el = await mount<McModUpdateBar>("mc-mod-update-bar", {
+      bar: {
+        text: "Pick the packs you want, then install them.",
+        fraction: null,
+        action: null,
+        show: null,
+        bulk: [
+          { id: "install-selected", label: "Install selected (0)", enabled: false },
+          { id: "select-all", label: "Select all", enabled: true },
+          { id: "select-cancel", label: "Cancel", enabled: true },
+        ],
+      },
+    });
+    const heard = hear(el);
+    press(stop(el, "bulk-install-selected"));
+    press(stop(el, "bulk-select-toggle"));
+    press(stop(el, "bulk-select-cancel"));
+    expect(heard).toEqual([
+      { type: "bulk", action: "select-all" },
+      { type: "bulk", action: "select-cancel" },
+    ]);
+    el.remove();
+  });
+
   it("draws nothing without a bar", async () => {
     const el = await mount<McModUpdateBar>("mc-mod-update-bar");
     expect(el.shadowRoot!.children.length).toBe(0);

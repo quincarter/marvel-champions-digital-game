@@ -12,6 +12,14 @@ export const McPackFeatureStyles = css`
     -webkit-tap-highlight-color: transparent;
     user-select: none;
   }
+  :host([dim]) {
+    opacity: 0.5;
+    cursor: default;
+  }
+  :host([checked]) {
+    outline: 4px solid var(--mc-fill-red);
+    outline-offset: 0;
+  }
   .banner {
     position: relative;
     display: flex;

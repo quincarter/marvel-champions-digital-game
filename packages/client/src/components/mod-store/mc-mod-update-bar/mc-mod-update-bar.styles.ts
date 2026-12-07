@@ -41,22 +41,26 @@ export const McModUpdateBarStyles = css`
   .buttons {
     flex: none;
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
+    max-width: 100%;
   }
   mc-button {
     width: 200px;
     height: 44px;
   }
-  mc-button.show {
-    width: 150px;
+  mc-button.show,
+  mc-button.bulk {
+    width: 170px;
   }
   /* A phone: the buttons take their own row under the words, sharing it. */
   :host([size="phone"]) .buttons {
     flex: 1 1 100%;
   }
   :host([size="phone"]) mc-button,
-  :host([size="phone"]) mc-button.show {
-    flex: 1;
+  :host([size="phone"]) mc-button.show,
+  :host([size="phone"]) mc-button.bulk {
+    flex: 1 1 140px;
     width: auto;
     min-width: 0;
   }
