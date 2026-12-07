@@ -518,6 +518,12 @@ export type StackFrame =
        */
       readonly attackCostsUnpaid?: readonly InstanceId[];
       /**
+       * On a player's `attack` event: it was cancelled before its window because a cost to attack its enemy was left
+       * unpaid (`resolve/event.ts unpaidCostStops`; #1235), not by an interrupt. Only such a share of a divided basic
+       * attack passes its division on (`passDivisionOn`); a "would" cancel does not.
+       */
+      readonly attackCostUnpaid?: true;
+      /**
        * With `attackOf`: this attack began as its ability began resolving, before the `attack` instruction that deals
        * its damage (RRG 1.8 "Labeled Ability", p. 26; owner decision, 2026-10-08, docs/phase7-wave8.md §4.1 row 73), and
        * no `attack` instruction has taken it over yet. Its interrupt window has resolved and it waits beneath the

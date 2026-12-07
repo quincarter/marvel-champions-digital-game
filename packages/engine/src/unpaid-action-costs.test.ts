@@ -246,6 +246,12 @@ const EVEN_RULE = constant("unpaid-even.constant", [
   { kind: "divideBasicPower", power: "attack", target: { categories: ["identity"], controller: "you" }, evenly: true },
 ]);
 const EVEN = stubSupport({ id: "unpaid-even", cost: 0, abilities: [EVEN_RULE.ref] });
+/** "Forced Interrupt: When unpaid-reaper would be attacked, cancel that attack." */
+const PARRY_INTERRUPT = stubAbility("unpaid-parry.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, would: true, on: { on: "attack", targetIs: { name: "unpaid-reaper" } } },
+  effects: [{ kind: "cancelTriggeringEvent" }],
+});
+const PARRY = stubSupport({ id: "unpaid-parry", cost: 0, abilities: [PARRY_INTERRUPT.ref] });
 const GOON = stubMinion({ id: "unpaid-goon", atk: 1, sch: 1, hp: 9, boostIcons: 0 });
 
 const deps: EngineDeps = depsOf(
@@ -284,6 +290,7 @@ const deps: EngineDeps = depsOf(
   LATE_COST,
   AFTER_RESPONSE,
   EVEN_RULE,
+  PARRY_INTERRUPT,
 );
 const CARDS = [
   SHIELD,
@@ -322,6 +329,7 @@ const CARDS = [
   LATE,
   AFTER,
   EVEN,
+  PARRY,
   GOON,
 ];
 const PLAYER_CARDS = CARDS.filter((card) => card !== REAPER && card !== THUG && card !== GOON);
@@ -1010,5 +1018,47 @@ describe("a divided basic attack's skipped share and a changed ATK (#1235)", () 
     const rest = [m.thug, goon.id, villain].map((id) => mustInstance(state, id).damage);
     expect(rest.reduce((a, b) => a + b, 0)).toBe(5);
     expect(Math.max(...rest) - Math.min(...rest)).toBe(1);
+  });
+
+  it("a 'would' interrupt cancelling the first share passes nothing on: unannounced, the rest deal what was declared", () => {
+    const t = table(false, [PARRY, GIANT, GROW]);
+    const m = twoMinions(t.state);
+    const atk = heroAtk(m.state);
+    const { state, events } = run(
+      m.state,
+      dividedAttack(m.state, [
+        [m.reaper, 1],
+        [m.thug, atk - 1],
+      ]),
+    );
+    // As before #1235 (`resolve/villainous.ts` `deferUsingAfterWould`): no "uses a basic power", so no +2.
+    expect(mustInstance(state, m.reaper).damage).toBe(0);
+    expect(mustInstance(state, m.thug).damage).toBe(atk - 1);
+    expect(events.some((e) => e.type === "triggerEvent" && e.event.kind === "basicPowerUsing")).toBe(false);
+    expect(events.some((e) => e.type === "lastingEffectRetimed")).toBe(false);
+    expect(stoppedOn(events)).toEqual([]);
+  });
+
+  it("bonuses for the use reach the remaining share without retiming: made in its window, after the cancel", () => {
+    // The share is cancelled as it arrives, before its window, so nothing lasting is timed to it yet: Rapid Growth's
+    // +2 is made in the next share's window (the announcement passed on), and a "next basic attack" bonus is timed to
+    // the last share (`startNextBasicPowerEffects`).
+    const t = table(true, [LATE, GIANT, GROW]);
+    const m = twoMinions(t.state);
+    const atk = heroAtk(m.state);
+    const { state, events } = run(
+      m.state,
+      dividedAttack(m.state, [
+        [m.reaper, 1],
+        [m.thug, atk - 1],
+      ]),
+    );
+    const stoppedAt = events.findIndex((e) => e.type === "unpaidCostStopped");
+    expect(stoppedAt).toBeGreaterThanOrEqual(0);
+    expect(events.slice(0, stoppedAt).some((e) => e.type === "lastingEffectAdded")).toBe(false);
+    expect(events.slice(stoppedAt).filter((e) => e.type === "lastingEffectAdded")).toHaveLength(1);
+    expect(events.some((e) => e.type === "lastingEffectRetimed")).toBe(false);
+    expect(mustInstance(state, m.thug).damage).toBe(atk + 1);
+    expect(state.lastingEffects).toHaveLength(0);
   });
 });

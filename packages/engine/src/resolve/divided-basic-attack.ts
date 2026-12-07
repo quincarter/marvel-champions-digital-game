@@ -34,8 +34,7 @@
 /**
  * Basic thwart divisions are not touched here: they are still fixed as the command is made.
  */
-import { type Ctx, emit, findFrame, pushFrames, requestChoice, setFrame, updateFrame } from "../ctx.js";
-import type { LastingDuration } from "../lasting.js";
+import { type Ctx, findFrame, pushFrames, requestChoice, setFrame, updateFrame } from "../ctx.js";
 import type { FrameId, InstanceId } from "../ids.js";
 import type { TriggerEvent } from "../trigger-events.js";
 import { activationStatTotal, characterProfile } from "../query.js";
@@ -159,7 +158,9 @@ export function settleBasicAttackDivision(ctx: Ctx, frame: Frame<"event">): bool
  * dealt its damage (a cost to attack its enemy, owed only once it arrived, left unpaid; #1235): the division passes to
  * the next share still to resolve, without this share's target and with its declared damage withheld, so the remaining
  * shares still settle from the final ATK and none of this share's damage reaches them (owner ruling #1235 (2026-12-06),
- * A; see `settleBasicAttackDivision`). True when it passed it on.
+ * A; see `settleBasicAttackDivision`). Only for a share an unpaid cost cancelled (`attackCostUnpaid`), not an interrupt.
+ * The villainous boost record kept beneath this share (`pushCharacterBoost`) is not passed on: no villainous character
+ * divides a basic power yet (`resolve/villainous.ts` `deferUsingAfterWould`). True when it passed it on.
  */
 export function passDivisionOn(ctx: Ctx, given: Frame<"event">): boolean {
   const frame = findFrame(ctx.state, given.frameId);
@@ -190,18 +191,9 @@ export function passDivisionOn(ctx: Ctx, given: Frame<"event">): boolean {
   updateFrame(ctx, next, (f) =>
     f.kind === "event" && f.event.kind === "attack" ? { ...f, event: { ...f.event, divisionToChoose } } : f,
   );
-  // "For this use" and "for its next basic attack" effects timed to this share's event (`modifyBasicPower`,
-  // `startNextBasicPowerEffects`) belong to the power's use, which goes on in the next share: retimed to it, so Rapid
-  // Growth's +2 still reaches the remaining shares' division.
-  for (const effect of [...ctx.state.lastingEffects]) {
-    if (effect.duration.kind !== "endOfEvent" || effect.duration.frameId !== frame.frameId) continue;
-    const duration: LastingDuration = { ...effect.duration, frameId: next };
-    ctx.state = {
-      ...ctx.state,
-      lastingEffects: ctx.state.lastingEffects.map((e) => (e.id === effect.id ? { ...e, duration } : e)),
-    };
-    emit(ctx, { type: "lastingEffectRetimed", id: effect.id, duration });
-  }
+  // Nothing lasting is timed to this share yet: it was cancelled as it arrived, before its window, so the use's "for
+  // this use" bonuses are made in the next share's window (the announcement above), and "next basic attack" bonuses
+  // are timed to the last share (`startNextBasicPowerEffects`).
   return true;
 }
 

@@ -248,6 +248,8 @@ function unpaidCostStops(ctx: Ctx, frame: Frame<"event">): boolean {
       stopped: "attack",
       ...(share && event.targetInstanceId !== null ? { targetInstanceId: event.targetInstanceId } : {}),
     });
+    setFrame(ctx, { ...frame, stage: "apply", cancelled: true, attackCostUnpaid: true });
+    return true;
   } else return false;
   setFrame(ctx, { ...frame, stage: "apply", cancelled: true });
   return true;
@@ -537,8 +539,10 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         if (stepDeferredResponses(ctx, frame)) return;
         // A cancelled share of a divided basic attack: the next share is heard by "after you attack" in its place, and
         // a cancelled last share still names the enemies the earlier shares attacked.
-        // A cancelled share that still held the division passes it on, its damage withheld (#1235).
-        passDivisionOn(ctx, frame);
+        // A share cancelled for an unpaid cost to attack its enemy that still held the division passes it on, its damage
+        // withheld (#1235). Not a "would" cancel: the power stays unannounced and the other shares deal what was declared
+        // (`resolve/villainous.ts` `deferUsingAfterWould`).
+        if (frame.attackCostUnpaid) passDivisionOn(ctx, frame);
         if (passFirstShareOn(ctx, frame)) return;
         if (resolveDividedShares(ctx, frame, false)) return;
         // Earlier conditions of the same occurrence did happen: their shared window still opens (RRG 1.8 p. 45).
