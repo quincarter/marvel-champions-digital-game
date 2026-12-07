@@ -844,3 +844,73 @@ describe("game record: a play abandoned for an unpaid cost (#1235)", () => {
     expect(after.cardsPlayed).toBe(before.cardsPlayed + 1);
   });
 });
+
+describe("game record: a card's failed resource use after a successful one (#1290 review, Codex)", () => {
+  // The engine logs a use's `resourcesGenerated` when it pays (`payPayment`), before the payment's ledger finds the
+  // use's own cost unpaid and logs `resourceCostNotPaid`; the ledger defers only its trigger announcements. So the
+  // failed use's resources were counted and come back off, and the card's earlier, paid use stays counted.
+  const TESTING = import.meta.glob("../../../engine/src/testing/{wave3,abilities,fixtures,drive,scenario}.ts");
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const load = async (name: string): Promise<any> =>
+    Object.entries(TESTING).find(([path]) => path.endsWith(`/${name}.ts`))![1]();
+
+  test("two payments with one Grim-like support: the first paid counts, the second (its damage prevented) does not", async () => {
+    const [wave3, abilities, fixtures, drive, scenario] = await Promise.all(
+      ["wave3", "abilities", "fixtures", "drive", "scenario"].map(load),
+    );
+    /** "Resource: Exhaust this card and take 1 damage → generate a [wild]." */
+    const grimAbility = abilities.stubAbility("record-grim.resource", {
+      trigger: { kind: "resource" },
+      cost: { exhaustSelf: true, damageSelf: 1 },
+      generates: { kind: "amount", resource: "wild", amount: { kind: "const", value: 1 } },
+      effects: [],
+    });
+    const grim = fixtures.stubSupport({ id: "record-grim", cost: 0, abilities: [grimAbility.ref] });
+    /** "Forced Interrupt: When your identity would take damage, prevent it." */
+    const wallAbility = abilities.stubAbility("record-wall.interrupt", {
+      trigger: {
+        kind: "interrupt",
+        forced: true,
+        on: { on: "dealDamage", targetIs: { categories: ["identity"], controller: "you" } },
+      },
+      effects: [{ kind: "preventDamage" }],
+    });
+    const wall = fixtures.stubSupport({ id: "record-wall", cost: 0, abilities: [wallAbility.ref] });
+    const ally = fixtures.stubAlly({ id: "record-ally", cost: 1, atk: 1, thw: 1, hp: 2 });
+    const deps: EngineDeps = abilities.depsOf(grimAbility, wallAbility);
+    const cards = [grim, wall, ally];
+    const P1 = wave3.P1;
+
+    let state: GameState = wave3.gameAtFirstTurn({ cards, deps, deck: [...cards.map((c) => c.id), ally.id] });
+    const support = wave3.playerCardIntoPlay(state, grim.id);
+    const allies = scenario.giveCards(support.state, P1, ally.id, ally.id);
+    state = allies.state;
+    const play = (card: InstanceId): Command => ({
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: card,
+      payment: [{ ability: { instanceId: support.id, abilityId: grimAbility.ref.id } }],
+      attachToInstanceId: null,
+    });
+    const first = drive.runCommandsPicking(state, deps, scenario.defaultPick, play(allies.ids[0]));
+    // Ready the support again and bring in the Wall: the second use's damage is prevented, so its cost is unpaid.
+    const readied: GameState = {
+      ...first.state,
+      instances: {
+        ...first.state.instances,
+        [support.id]: { ...first.state.instances[support.id]!, exhausted: false },
+      },
+    };
+    const walled = wave3.playerCardIntoPlay(readied, wall.id);
+    const second = drive.runCommandsPicking(walled.state, deps, scenario.defaultPick, play(allies.ids[1]));
+    const events: GameEvent[] = [...first.events, ...second.events];
+    const types = second.events.map((e: GameEvent) => e.type);
+    expect(types.indexOf("resourcesGenerated")).toBeGreaterThanOrEqual(0);
+    expect(types.indexOf("resourcesGenerated")).toBeLessThan(types.indexOf("resourceCostNotPaid"));
+    expect(types).toContain("playCostNotPaid");
+
+    const seat = recordEvents(emptyRecord(), events, second.state, deps).seats[0]!;
+    expect(seat.paidWith).toEqual({ [grim.id]: 1 });
+    expect(seat.resources).toEqual({ physical: 0, mental: 0, energy: 0, wild: 1 });
+  });
+});
