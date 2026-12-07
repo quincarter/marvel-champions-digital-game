@@ -14,6 +14,7 @@ import type { AbilityCost, EngineDeps } from "./abilities.js";
 import type { Command } from "./commands.js";
 import { applyCommand, replay, startSession } from "./engine.js";
 import type { InstanceId } from "./ids.js";
+import { withoutAbandonedPlays } from "./plays-made.js";
 import { cardsInPlay } from "./select.js";
 import { mustInstance, mustPlayer } from "./query.js";
 import type { EffectSpec, TargetRef } from "./spec.js";
@@ -209,5 +210,34 @@ describe("a played non-event card whose additional cost is left unpaid (#1235)",
       expect(mustPlayer(after, P1).discard.includes(given.id)).toBe(guarded);
       expect(hero(after).damage).toBe(guarded ? 0 : 1);
     }
+  });
+});
+
+describe("the log of an abandoned play (#1235)", () => {
+  const eventsOf = (shielded: boolean) => {
+    const t = table(shielded);
+    const given = giveCard(t.state, P1, ALLY.id);
+    const { events } = driveSession(startSession(given.state), deps, [play(given.id)]);
+    const mine = events.filter(
+      (e) => (e.type === "cardPlayed" || e.type === "playCostNotPaid") && e.instanceId === given.id,
+    );
+    return { events, mine: mine.map((e) => e.type), id: given.id };
+  };
+
+  it("keeps the attempt's cardPlayed, then playCostNotPaid; read through withoutAbandonedPlays, no play is left", () => {
+    const { events, mine, id } = eventsOf(true);
+    expect(mine).toEqual(["cardPlayed", "playCostNotPaid"]);
+    const read = withoutAbandonedPlays(events);
+    expect(read.some((e) => e.type === "cardPlayed" && e.instanceId === id)).toBe(false);
+    expect(read).toHaveLength(events.length - 1);
+  });
+
+  it("a paid play logs cardPlayed before its cost's status card, and withoutAbandonedPlays leaves the log as it is", () => {
+    const { events, mine } = eventsOf(false);
+    expect(mine).toEqual(["cardPlayed"]);
+    const at = (type: string) => events.findIndex((e) => e.type === type);
+    expect(at("cardPlayed")).toBeGreaterThanOrEqual(0);
+    expect(at("cardPlayed")).toBeLessThan(at("statusGiven"));
+    expect(withoutAbandonedPlays(events)).toEqual(events);
   });
 });

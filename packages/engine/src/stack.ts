@@ -510,6 +510,20 @@ export type StackFrame =
        */
       readonly attackCostsCharged?: readonly InstanceId[];
       /**
+       * With `attackOf`: the enemies an instruction of the ability named that this attack is not made against after
+       * all, because an additional cost to attack one was left unpaid as it was paid (#1235; `attack-cost.ts`): the
+       * attack's damage and defeat aimed at each is cancelled, and none is attacked. The events of one ability read
+       * each other's. On a divided basic attack's held `characterWouldAct`: the shares' enemies left unpaid, whose
+       * shares are not made (`markBasicShareUnpaid`; owner ruling #1235 (2026-12-06), A).
+       */
+      readonly attackCostsUnpaid?: readonly InstanceId[];
+      /**
+       * On a player's `attack` event: it was cancelled before its window because a cost to attack its enemy was left
+       * unpaid (`resolve/event.ts unpaidCostStops`; #1235), not by an interrupt. Only such a share of a divided basic
+       * attack passes its division on (`passDivisionOn`); a "would" cancel does not.
+       */
+      readonly attackCostUnpaid?: true;
+      /**
        * With `attackOf`: this attack began as its ability began resolving, before the `attack` instruction that deals
        * its damage (RRG 1.8 "Labeled Ability", p. 26; owner decision, 2026-10-08, docs/phase7-wave8.md §4.1 row 73), and
        * no `attack` instruction has taken it over yet. Its interrupt window has resolved and it waits beneath the
@@ -1049,6 +1063,12 @@ export type StackFrame =
       readonly defenderCostFor?: InstanceId;
       /** The characters whose additional cost to defend went unpaid during this step; not offered again in it. */
       readonly defendersNotPaidFor?: readonly InstanceId[];
+      /**
+       * `defenderCostFor`'s cost was paid with a resource ability whose own cost is still to resolve (issue #1235): the
+       * character is exhausted and its declaration waits for the payment's settlement ledger (`settlePayment`), which
+       * marks the attack's event frame `DEFENSE_COST_NOT_PAID_VAR` if the payment ends up short.
+       */
+      readonly defenseCostHeld?: InstanceId;
       /** The `enemyAttack` event frame this procedure belongs to. */
       readonly eventFrameId: FrameId | null;
       /** No boost card for this attack (`TriggerEvent.noBoost`). */

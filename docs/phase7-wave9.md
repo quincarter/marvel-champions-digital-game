@@ -1787,6 +1787,11 @@ that player must spend 1 resource of any type."
 Asked when the power is declared; a player who does not pay does not use the power and the ally does not exhaust
 (RRG "Cost", p. 13). A player who cannot pay is not offered the ally as a defender.
 
+_Note (#1235, #1296):_ a player who cannot pay up front is not offered the defense, and nothing exhausts. A payment
+that fails partway (a resource ability whose own cost is not paid, the shortfall not covered) keeps the exhaust and
+everything else paid (owner #1217 A); the ally does not defend, and the Declare Defender step stays open for another
+character (reading A, owner call pending).
+
 **Tests.** An ally's basic attack with one card in hand: the card is spent, the attack resolves. With nothing to
 spend: the attack and the defense are not offered. A hero's own powers: no cost.
 

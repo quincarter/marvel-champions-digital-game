@@ -371,6 +371,12 @@ export type TriggerEventBody =
         readonly targets: readonly InstanceId[];
         readonly shareFrameIds: readonly FrameId[];
         readonly evenly?: true;
+        /**
+         * The damage declared for shares not made, their enemy's additional cost to attack left unpaid (#1235): not
+         * dealt to the other targets, so it is taken off the ATK the division is settled from (owner ruling #1235
+         * (2026-12-06), A).
+         */
+        readonly withheld?: number;
       };
       /**
        * A later share of a divided basic attack (not the first): the same attack occurrence as the first share's event
@@ -2888,6 +2894,8 @@ export type BasicPowerResume =
       readonly power: "attack";
       readonly command: Extract<Command, { type: "basicAttack" }>;
       readonly shares: readonly BasicPowerShare[];
+      /** The additional costs to attack its enemies were paid before it, above this event (#1235; `attack-cost.ts`). */
+      readonly attackCostsPaid?: true;
     }
   | {
       readonly power: "thwart";

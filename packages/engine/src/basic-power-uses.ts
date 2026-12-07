@@ -16,6 +16,7 @@ import {
   defaultHandDiscardPicks,
   isPriceFault,
   planCost,
+  resourceVars,
 } from "./actions.js";
 import type { Command } from "./commands.js";
 import { createCtx } from "./ctx.js";
@@ -23,7 +24,7 @@ import type { InstanceId, PlayerId } from "./ids.js";
 import { hasKeyword } from "./keywords.js";
 import { canPaySpend } from "./payable.js";
 import { cardOf, getInstance, getPlayer, isMinion, mainSchemeStates, undefeatedVillains } from "./query.js";
-import { combineRequirements, type ResolvedRequirement } from "./resources.js";
+import { combineRequirements, type ResolvedRequirement, type ResourcePool, satisfies } from "./resources.js";
 import { additionalPowerCostFor, mayThwartWithAtk } from "./rules.js";
 import { activeAbilityRefs, cardsInPlay, type EffectContext, isAlly, matchesQuery } from "./select.js";
 import type { BasicPowerTerms } from "./spec.js";
@@ -153,7 +154,13 @@ function declarable(
   } else if (needs) {
     // The cost is planned (above) and its resources checked for affordability with the discards out of hand, then it
     // is taken as paid: which cards are discarded and spent is the player's to pick when the power is made.
-    if (!canPaySpend(withoutInHand(state, needs.discard ?? []), deps, playerId, needs.requirement)) return false;
+    // The cost's own shape ("of the same type", "different resources", printed) is judged as the power's pricing judges
+    // it (`payBasicPowerCost`, `resourceVars`), so a cost only a mixed payment could meet is not offered (#1290 review).
+    const { cost, requirement } = needs;
+    const shaped = (pool: ResourcePool): boolean =>
+      satisfies(pool, requirement) && !isPriceFault(resourceVars(pool, cost, requirement));
+    if (!canPaySpend(withoutInHand(state, needs.discard ?? []), deps, playerId, requirement, 0, null, shaped))
+      return false;
     by = { ...terms, instructed: true, assumeCostPaid: true };
   }
   const scratch = createCtx(state, deps);

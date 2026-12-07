@@ -25,6 +25,7 @@ import {
   maxHitPoints,
   minionsEngagedWith,
   playerCardOwnerOf,
+  poolTotal,
   remainingHitPoints,
   type EngineDeps,
   type GameEvent,
@@ -74,6 +75,19 @@ export interface FeatsFoldState {
   readonly surgeRun?: Readonly<Record<string, number>>;
   /** The last encounter card dealt to each seat (`cardMoved` to its dealt pile), for the surge that follows it. */
   readonly lastDealt?: Readonly<Record<string, InstanceId>>;
+  /**
+   * Each card played whose payment may still be settled or abandoned (#1235): its seat, what it paid as `cardPlayed`
+   * priced it (or as `playPaymentSettled` settled it), and whether that counts only the resources the cost took. Folded
+   * into `maxPaidForOneCard` when the card is played again or the fold is read (`finish`); dropped by `playCostNotPaid`.
+   */
+  readonly pendingPaid?: Readonly<Record<string, PendingPaid>>;
+}
+
+/** One play's payment awaiting its settlement (`FeatsFoldState.pendingPaid`). */
+export interface PendingPaid {
+  readonly playerId: PlayerId;
+  readonly paid: number;
+  readonly countOnly: boolean;
 }
 
 export const blankSeatFeats = (): SeatFeats => ({
@@ -96,7 +110,7 @@ function without<V>(record: Readonly<Record<string, V>> | undefined, key: string
 }
 
 /** `state` with `key` set (or removed, for undefined), the key dropped when the record empties. */
-function withEntry<K extends "hits" | "stuns" | "treatedAs" | "revealRun" | "surgeRun" | "lastDealt">(
+function withEntry<K extends "hits" | "stuns" | "treatedAs" | "revealRun" | "surgeRun" | "lastDealt" | "pendingPaid">(
   state: FeatsFoldState,
   key: K,
   entryKey: string,
@@ -249,10 +263,28 @@ function step(fold: FeatsFoldState, event: GameEvent, ctx: RecordFoldContext): F
     }
     case "playerDeckReset":
       return onSeat(next, event.playerId, add("deckResets"));
-    case "cardPlayed":
+    case "cardPlayed": {
       // `paidCount`, when the play logs it, leaves out resources overpaid; otherwise everything spent on the play counts.
-      // A helper's share of an alliance cost (`costPartPaidBy`) counts toward the card's player, whose card it is.
-      return onSeat(next, event.playerId, max("maxPaidForOneCard", event.paidCount ?? event.resourcesPaid));
+      // A helper's share of an alliance cost (`costPartPaidBy`) counts toward the card's player, whose card it is. Held
+      // until the play settles (#1235): a resource ability's unpaid cost or a cover changes what it paid
+      // (`playPaymentSettled`), and an abandoned play (`playCostNotPaid`) paid for no card. The same card's earlier play,
+      // still held, was neither, and counts now.
+      const id = event.instanceId as string;
+      next = withPaidCommitted(next, id);
+      return withEntry(next, "pendingPaid", id, {
+        playerId: event.playerId,
+        paid: event.paidCount ?? event.resourcesPaid,
+        countOnly: event.paidCount !== undefined,
+      });
+    }
+    case "playPaymentSettled": {
+      const held = next.pendingPaid?.[event.instanceId as string];
+      if (!held) return next;
+      const paid = held.countOnly ? poolTotal(event.paid) : poolTotal(event.paid) + poolTotal(event.overpaid);
+      return withEntry(next, "pendingPaid", event.instanceId as string, { ...held, paid });
+    }
+    case "playCostNotPaid":
+      return withEntry(next, "pendingPaid", event.instanceId as string, undefined);
     case "cardMoved": {
       if (event.to.kind === "dealtEncounter") return withEntry(next, "lastDealt", event.to.playerId, event.instanceId);
       if (event.to.kind !== "removedFromGame" || state.cardPool[event.cardId]?.type !== "obligation") return next;
@@ -283,8 +315,16 @@ function step(fold: FeatsFoldState, event: GameEvent, ctx: RecordFoldContext): F
   }
 }
 
+/** `state` with the held payment of `id` (`pendingPaid`) folded into its seat's `maxPaidForOneCard`, and dropped. */
+function withPaidCommitted(state: FeatsFoldState, id: string): FeatsFoldState {
+  const held = state.pendingPaid?.[id];
+  if (!held) return state;
+  return withEntry(onSeat(state, held.playerId, max("maxPaidForOneCard", held.paid)), "pendingPaid", id, undefined);
+}
+
 export const featsFold: RecordFold<FeatsFoldState, FeatsCounters> = {
   init: () => ({ seats: {} }),
   step,
-  finish: (state) => state.seats ?? {},
+  // A play still held counts: it was not abandoned in the record read so far.
+  finish: (state) => Object.keys(state.pendingPaid ?? {}).reduce(withPaidCommitted, state).seats ?? {},
 };

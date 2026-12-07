@@ -35,6 +35,17 @@ export const PAID_ONLY_KEYWORD_PREFIX = "paid.onlyKeyword.";
  */
 export const PAID_ONLY_WITH_KEYWORD_REDUCTION: Readonly<Partial<Record<KeywordName, number>>> = { focus: 1 };
 
+/**
+ * The keyword that would reduce a card's cost most (`PAID_ONLY_WITH_KEYWORD_REDUCTION`), the first on a tie, or null:
+ * the reduction a payment with none of its sources may still earn through a shortfall's cover (issue #1235).
+ */
+export function largestKeywordReduction(): { readonly keyword: KeywordName; readonly reduction: number } | null {
+  let best: { keyword: KeywordName; reduction: number } | null = null;
+  for (const [keyword, reduction] of Object.entries(PAID_ONLY_WITH_KEYWORD_REDUCTION) as [KeywordName, number][])
+    if (reduction > 0 && (!best || reduction > best.reduction)) best = { keyword, reduction };
+  return best;
+}
+
 /** The card a payment entry's resources come from: the hand card spent, or the card whose resource ability is used. */
 export const paymentSourceId = (entry: Payment): InstanceId =>
   "fromHand" in entry ? entry.fromHand : entry.ability.instanceId;
@@ -133,6 +144,14 @@ export function keywordReductionSources(
 
 const hasKeywordNow = (state: GameState, deps: EngineDeps, id: InstanceId, name: KeywordName): boolean =>
   keywordsOf(state, id, deps).some((keyword) => keyword.name === name);
+
+/** The entries of `payment` whose card has keyword `name` now (a shortfall's cover with Focus; issue #1235). */
+export const sourcesWithKeyword = <P extends Payment>(
+  state: GameState,
+  deps: EngineDeps,
+  payment: readonly P[],
+  name: KeywordName,
+): readonly P[] => payment.filter((entry) => hasKeywordNow(state, deps, paymentSourceId(entry), name));
 
 /**
  * "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`): a payment holding a source whose card does not have

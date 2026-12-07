@@ -18,6 +18,8 @@ const worded = (): Set<string> =>
 /** Kinds with no line of their own: engine bookkeeping, or news the lines of neighbouring events already carry. */
 const SILENT: ReadonlySet<string> = new Set([
   "abilityUseRecorded",
+  // A use whose cost was not paid comes off its limit (#1235): the resourceCostNotPaid line carries the news.
+  "abilityUseReverted",
   // An interrupt raised a pending removal or heal (#1171): the threat-removed or healed line carries the total.
   "amountIncreased",
   "additionalFormChanged",
@@ -72,6 +74,8 @@ const SILENT: ReadonlySet<string> = new Set([
   "paymentCommitted",
   "playDestinationSet",
   "playNoted",
+  // What a play finally paid after a failed resource ability or a cover (#1235): those have their own lines.
+  "playPaymentSettled",
   "playedEventReturned",
   "playerAttackRetargeted",
   "podEffectRequested",

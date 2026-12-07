@@ -52,6 +52,31 @@ function recipientsOf(
   return resolveRef(state, to, context).filter((id) => inPlay.includes(id));
 }
 
+/** One cost in a payment that gives status cards: the card whose cost it is, the player paying it, and the cost. */
+export interface StatusCostPayer {
+  readonly sourceId: InstanceId;
+  readonly playerId: PlayerId;
+  readonly cost: AbilityCost;
+}
+
+/** Whether a cost gives any status card (`giveStatus` or `giveStatuses`). */
+export const givesStatusCards = (cost: AbilityCost | undefined): cost is AbilityCost =>
+  cost !== undefined && (cost.giveStatus !== undefined || (cost.giveStatuses?.length ?? 0) > 0);
+
+/**
+ * Whether a cost as written may give a status card, in itself or in any `either` or `conditional` branch: a cheap
+ * test on the written cost, before anything is planned.
+ */
+export function costMayGiveStatus(cost: AbilityCost | undefined): boolean {
+  if (!cost) return false;
+  if (cost.giveStatus !== undefined || (cost.giveStatuses?.length ?? 0) > 0) return true;
+  if (cost.either?.some(costMayGiveStatus)) return true;
+  return (
+    cost.conditional !== undefined &&
+    (costMayGiveStatus(cost.conditional.then) || costMayGiveStatus(cost.conditional.else))
+  );
+}
+
 /**
  * Why a cost's `giveStatuses` cannot be paid in full now (counting its `giveStatus` with it), or null when it can.
  * Only called for a cost with `giveStatuses`; a lone `giveStatus` keeps its own check in `planGivenCards`.
@@ -63,14 +88,34 @@ export function givenStatusesFault(
   playerId: PlayerId,
   cost: AbilityCost,
 ): { readonly code: "no_valid_target"; readonly message: string } | null {
-  const entries = givenStatusEntries(cost);
-  const named = entries.map(({ status, to }) => ({ status, ids: recipientsOf(state, deps, sourceId, playerId, to) }));
+  return givenStatusesTogetherFault(state, deps, [{ sourceId, playerId, cost }]);
+}
+
+/**
+ * Why the status cards several costs of one payment give cannot all be given, or null when they can (issue #1235):
+ * two resource abilities that each give your hero a tough status card, a play cost reduction's and the card's own.
+ * RRG 1.8 "Cost" (p. 13): the costs of one payment are paid simultaneously, so each recipient must have room for every
+ * card all of them give it, counted together in the order given, as one cost's `giveStatuses` is. Each cost's
+ * recipients are read with its own payer as `you` and its own card as `self` and as the card giving (`statusCapacity`).
+ */
+export function givenStatusesTogetherFault(
+  state: GameState,
+  deps: EngineDeps,
+  payers: readonly StatusCostPayer[],
+): { readonly code: "no_valid_target"; readonly message: string } | null {
+  const named = payers.flatMap(({ sourceId, playerId, cost }) =>
+    givenStatusEntries(cost).map(({ status, to }) => ({
+      status,
+      sourceId,
+      ids: recipientsOf(state, deps, sourceId, playerId, to),
+    })),
+  );
   const empty = named.find(({ ids }) => ids.length === 0);
   if (empty) return { code: "no_valid_target", message: `nothing in play to give a ${empty.status} card` };
-  // What each recipient would hold, card by card, in the order the cost gives them.
+  // What each recipient would hold, card by card, in the order the costs give them.
   const held = new Map<InstanceId, Record<StatusName, number>>();
   const discarded = new Set<InstanceId>();
-  for (const { status, ids } of named) {
+  for (const { status, sourceId, ids } of named) {
     for (const id of ids) {
       const instance = getInstance(state, id);
       if (!instance || !categoriesOf(state, id).includes("character") || discarded.has(id)) {
@@ -92,6 +137,25 @@ export function givenStatusesFault(
   return null;
 }
 
+/**
+ * The status cards a cost would give, each to every card in play its `to` names, with the room each recipient has
+ * for that status now (`statusCapacity`, read with the cost's card as the giver, less what it holds). For narrowing a
+ * wallet's status-giving sources to what fits (`legal.ts`); `givenStatusesTogetherFault` stays the one judge.
+ */
+export function statusCostDemands(
+  state: GameState,
+  deps: EngineDeps,
+  payer: StatusCostPayer,
+): readonly { readonly instanceId: InstanceId; readonly status: StatusName; readonly room: number }[] {
+  return givenStatusEntries(payer.cost).flatMap(({ status, to }) =>
+    recipientsOf(state, deps, payer.sourceId, payer.playerId, to).map((instanceId) => {
+      const held = getInstance(state, instanceId)?.statuses[status] ?? 0;
+      const room = statusCapacity(state, instanceId, status, deps, payer.sourceId) - held;
+      return { instanceId, status, room: Math.max(0, room) };
+    }),
+  );
+}
+
 /** The status cards the cost gives, each to every card in play its `to` names, in order. */
 function givenStatusCards(
   ctx: Ctx,
@@ -107,8 +171,9 @@ function givenStatusCards(
 /**
  * Gives the cost's status cards (`giveStatus`, then `giveStatuses`), in order, each to every card in play its `to`
  * names, each through its "would be given" window. `costFor`: the frame the cost pays for, marked unpaid if a card is
- * not given after all. With none (an additional attack cost, a form-change cost: issue #1235), the windows still open
- * above whatever the cost was paid for, and a card not given is logged as not given and marks nothing.
+ * not given after all: an ability's or a played card's, or the event holding back a form change or an attack not yet
+ * made (issue #1235). With none (a stunned attempt's additional attack cost), the windows still open, and a card not
+ * given is logged as not given and marks nothing.
  */
 export function payGivenStatuses(
   ctx: Ctx,
@@ -125,7 +190,8 @@ export function payGivenStatuses(
  * The cost's status cards as a held step (`EffectSpec giveCostStatuses`, issue #1235), for a cost paid before the frame
  * it pays for is pushed: a resource ability's cost (`payPayment`, pushed by `announceResourcesSpent` above the card or
  * ability paid for, whose frame it marks through the step frame's `costFor`) and a basic power's additional cost
- * (pushed above the power). The recipients are read as the cost is paid. None when the cost gives no card.
+ * (pushed above the power's `characterWouldAct`, which it marks the same way). The recipients are read as the cost is
+ * paid. None when the cost gives no card.
  */
 export function givenStatusesStep(
   ctx: Ctx,

@@ -24,6 +24,10 @@
  *   the power was used (FAQ p. 61), so the damage is not moved onto the others, and a new division still offers it.
  * - A mandatory even split (Bombshell, `divideBasicPower.evenly`; ruling January 11, 2026 R4) is split evenly again
  *   among the same targets, not asked: the remainder goes to the targets that had the larger shares, in order.
+ * - A share skipped because its enemy's additional cost to attack was left unpaid (#1235) is not made, and its declared
+ *   damage is taken off the ATK the others settle from (`divisionToChoose.withheld`): with the ATK unchanged the others
+ *   deal what was declared, and a change is divided among them alone (owner ruling #1235 (2026-12-06), A: the skipped
+ *   damage is not redistributed).
  * - The total is read on the first share's frame: a "+X ATK for this attack" an interrupt gives another share's own
  *   event later still does not reach the division (each share deals its own fixed amount), as before.
  *
@@ -75,7 +79,7 @@ export function settleBasicAttackDivision(ctx: Ctx, frame: Frame<"event">): bool
   // deals nothing (RRG 1.8 "Player Elimination", p. 34; `applyPlayerAttack`), so there is nothing to divide and the
   // eliminated player is not asked.
   if (endedByElimination(frame)) return false;
-  const { targets, shareFrameIds, evenly } = event.divisionToChoose;
+  const { targets, shareFrameIds, evenly, withheld = 0 } = event.divisionToChoose;
   const attacker = event.attackerInstanceId;
   // The other shares' event frames, still on the stack beneath this one.
   const others = shareFrameIds
@@ -94,8 +98,15 @@ export function settleBasicAttackDivision(ctx: Ctx, frame: Frame<"event">): bool
   const profile = characterProfile(ctx.state, attacker, ctx.deps);
   const atkBonus =
     statUsedInPlaceOf(ctx.state, ctx.deps, attacker, "atk") === undefined ? (frame.vars.atkBonus ?? 0) : 0;
-  const total =
-    profile === undefined ? declaredTotal : (activationStatTotal(ctx.state, ctx.deps, attacker, "atk", atkBonus) ?? 0);
+  // Divided attack: shares settle from the final ATK (#1012 A; FFG Wasp/Befuddle ruling, rrg-1-0-to-1-4/25-wasp.md). An
+  // enemy whose additional attack cost fails is skipped and its declared share is withheld, not redistributed (#1235 A).
+  // The rest of the final ATK goes to the remaining enemies whichever share was skipped and whenever its cost appeared.
+  // Engine reading built on owner rulings; no official source covers ATK changes combined with a skipped share.
+  const atk =
+    profile === undefined
+      ? declaredTotal + withheld
+      : (activationStatTotal(ctx.state, ctx.deps, attacker, "atk", atkBonus) ?? 0);
+  const total = Math.max(0, atk - withheld);
   if (total === declaredTotal) {
     setFrame(ctx, settled(frame, event.amount ?? 0));
     return true;
@@ -139,6 +150,50 @@ export function settleBasicAttackDivision(ctx: Ctx, frame: Frame<"event">): bool
     shares[id] = (shares[id] ?? 0) + 1;
   }
   applyShares(ctx, frame, others, shares);
+  return true;
+}
+
+/**
+ * A divided basic attack's share that still holds the division to settle (`divisionToChoose`) was cancelled before it
+ * dealt its damage (a cost to attack its enemy, owed only once it arrived, left unpaid; #1235): the division passes to
+ * the next share still to resolve, without this share's target and with its declared damage withheld, so the remaining
+ * shares still settle from the final ATK and none of this share's damage reaches them (owner ruling #1235 (2026-12-06),
+ * A; see `settleBasicAttackDivision`). Only for a share an unpaid cost cancelled (`attackCostUnpaid`), not an interrupt.
+ * The villainous boost record kept beneath this share (`pushCharacterBoost`) is not passed on: no villainous character
+ * divides a basic power yet (`resolve/villainous.ts` `deferUsingAfterWould`). True when it passed it on.
+ */
+export function passDivisionOn(ctx: Ctx, given: Frame<"event">): boolean {
+  const frame = findFrame(ctx.state, given.frameId);
+  if (frame?.kind !== "event") return false;
+  const event = frame.event;
+  if (event.kind !== "attack" || event.divisionToChoose === undefined) return false;
+  const { targets, shareFrameIds, evenly, withheld = 0 } = event.divisionToChoose;
+  const { divisionToChoose: _passed, ...without } = event;
+  const { usingAfterWould: using, ...unannounced } = frame;
+  setFrame(ctx, { ...unannounced, event: without });
+  const rest = shareFrameIds.filter((id) => {
+    if (id === frame.frameId) return false;
+    const other = findFrame(ctx.state, id);
+    return other?.kind === "event" && other.event.kind === "attack" && !other.cancelled;
+  });
+  const [next] = rest;
+  if (next === undefined) return false;
+  // The power's "when you use a basic power" announcement this share held for after its "would" tier
+  // (`deferUsingAfterWould`) is the use's, not this share's: the next share opens it, so Rapid Growth is still offered.
+  if (using)
+    updateFrame(ctx, next, (f) => (f.kind === "event" && !f.usingAfterWould ? { ...f, usingAfterWould: using } : f));
+  const divisionToChoose = {
+    targets: targets.filter((id) => id !== event.targetInstanceId),
+    shareFrameIds: rest,
+    ...(evenly ? { evenly } : {}),
+    withheld: withheld + (event.amount ?? 0),
+  };
+  updateFrame(ctx, next, (f) =>
+    f.kind === "event" && f.event.kind === "attack" ? { ...f, event: { ...f.event, divisionToChoose } } : f,
+  );
+  // Nothing lasting is timed to this share yet: it was cancelled as it arrived, before its window, so the use's "for
+  // this use" bonuses are made in the next share's window (the announcement above), and "next basic attack" bonuses
+  // are timed to the last share (`startNextBasicPowerEffects`).
   return true;
 }
 

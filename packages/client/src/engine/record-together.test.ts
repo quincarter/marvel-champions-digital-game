@@ -130,6 +130,57 @@ describe("together counters", () => {
     expect(result[P2]?.multiPayerPlays).toBe(1);
   });
 
+  test("a card paid for by two players whose play is abandoned for an unpaid cost (#1235) counts for nobody", () => {
+    const spent = (spenderId: PlayerId) => ({ instanceId: "x", cardId: "x", spenderId, resources: {} });
+    const paidTogether = [
+      ev({ type: "resourcesGenerated", playerId: P2, instanceId: "x", abilityId: "r", amount: 1, pool: {} }),
+      ev({ type: "paymentCommitted", playerId: P1, payingForInstanceId: "ally1", fromHand: [spent(P1)] }),
+      played("ally1", P1),
+    ];
+    // The abandonment is logged in a later command, after the interrupt to the cost resolves.
+    const after = fold([ev({ type: "playCostNotPaid", instanceId: "ally1", playerId: P1 })], fold(paidTogether));
+    expect(togetherFold.finish(after)[P1]?.multiPayerPlays ?? 0).toBe(0);
+    expect(togetherFold.finish(after)[P2]?.multiPayerPlays ?? 0).toBe(0);
+    // Another card's abandonment takes nothing back.
+    const other = fold([ev({ type: "playCostNotPaid", instanceId: "ev1", playerId: P1 })], fold(paidTogether));
+    expect(togetherFold.finish(other)[P2]?.multiPayerPlays).toBe(1);
+  });
+
+  test("an interrupt card played before the abandonment (#1235) does not keep the abandoned joint play counted", () => {
+    const spent = (spenderId: PlayerId) => ({ instanceId: "x", cardId: "x", spenderId, resources: {} });
+    const after = fold([
+      ev({ type: "resourcesGenerated", playerId: P2, instanceId: "x", abilityId: "r", amount: 1, pool: {} }),
+      ev({ type: "paymentCommitted", playerId: P1, payingForInstanceId: "ally1", fromHand: [spent(P1)] }),
+      played("ally1", P1),
+      // P2 plays an interrupt to the cost, paid alone, before ally1's play is abandoned.
+      ev({ type: "paymentCommitted", playerId: P2, payingForInstanceId: "ev2", fromHand: [spent(P2)] }),
+      played("ev2", P2),
+      ev({ type: "playCostNotPaid", instanceId: "ally1", playerId: P1 }),
+    ]);
+    expect(togetherFold.finish(after)[P1]?.multiPayerPlays ?? 0).toBe(0);
+    expect(togetherFold.finish(after)[P2]?.multiPayerPlays ?? 0).toBe(0);
+    expect(after.jointPlays).toBeUndefined();
+  });
+
+  test("the joint plays kept for a take-back end with the turn, and a fold saved without them still folds", () => {
+    const spent = (spenderId: PlayerId) => ({ instanceId: "x", cardId: "x", spenderId, resources: {} });
+    const joint = fold([
+      ev({ type: "resourcesGenerated", playerId: P2, instanceId: "x", abilityId: "r", amount: 1, pool: {} }),
+      ev({ type: "paymentCommitted", playerId: P1, payingForInstanceId: "ally1", fromHand: [spent(P1)] }),
+      played("ally1", P1),
+    ]);
+    expect(joint.jointPlays).toEqual({ ally1: [P2, P1] });
+    const ended = fold([ev({ type: "turnEnded", playerId: P1 })], joint);
+    expect(ended.jointPlays).toBeUndefined();
+    // A later abandonment of that card (none can come after its turn) would take nothing back.
+    const late = fold([ev({ type: "playCostNotPaid", instanceId: "ally1", playerId: P1 })], ended);
+    expect(togetherFold.finish(late)[P1]?.multiPayerPlays).toBe(1);
+    // An older saved fold has no `jointPlays`: an abandonment folds onto it without throwing.
+    const { jointPlays: _none, ...old } = joint;
+    const fromOld = fold([ev({ type: "playCostNotPaid", instanceId: "ally1", playerId: P1 })], old);
+    expect(togetherFold.finish(fromOld)[P1]?.multiPayerPlays).toBe(1);
+  });
+
   test("a minion engaged with another player defeated by your lethal hit is a kill steal", () => {
     const result = counts([
       moved("minion", encounterDeck, { kind: "playArea", playerId: P2 }),
