@@ -8598,7 +8598,10 @@ function basicAttackPaying(
     ...(owesAttack ? { attackCostsPaid: true } : {}),
   };
   const wouldAct = announcedWouldAct(ctx, command.attackerInstanceId, basic, holds);
-  if (wouldAct !== null && owesAttack) pushAttackCosts(ctx, command.attackerInstanceId, targetIds, wouldAct);
+  // A divided attack's cost left unpaid for one share's enemy skips only that share (owner ruling #1235 (2026-12-06),
+  // A; `attack-cost.ts` `markBasicShareUnpaid`).
+  if (wouldAct !== null && owesAttack)
+    pushAttackCosts(ctx, command.attackerInstanceId, targetIds, wouldAct, undefined, shares.length > 1);
   heldSteps(spent, held, wouldAct);
   if (wouldAct !== null) return announceExhausted();
   makeBasicAttack(ctx, command, shares);
@@ -8620,10 +8623,28 @@ function pushDividedShares(
 function makeBasicAttack(
   ctx: Ctx,
   command: Command & { type: "basicAttack" },
-  shares: readonly BasicPowerShare[],
+  givenShares: readonly BasicPowerShare[],
   /** The additional costs to attack its enemies were paid with its other costs: not charged again (`attack-cost.ts`). */
   attackCostsPaid = false,
+  /**
+   * The enemies of a divided attack's shares whose additional cost to attack was left unpaid (`markBasicShareUnpaid`):
+   * their shares are not made, and their damage is not dealt to the other enemies (owner ruling #1235 (2026-12-06), A,
+   * consistent with owner decisions 46A and #1217 A). What was paid stays paid.
+   */
+  unpaidTargets: readonly InstanceId[] = [],
 ): void {
+  const skipped = command.divide ? givenShares.filter((share) => unpaidTargets.includes(share.targetInstanceId)) : [];
+  const shares = givenShares.filter((share) => !skipped.includes(share));
+  for (const share of skipped) {
+    emit(ctx, {
+      type: "unpaidCostStopped",
+      playerId: command.playerId,
+      instanceId: command.attackerInstanceId,
+      stopped: "attack",
+      targetInstanceId: share.targetInstanceId,
+    });
+  }
+  const withheld = skipped.reduce((sum, share) => sum + share.amount, 0);
   // See `makeBasicThwart`: consequential damage first, so it resolves after the "used a basic power" responses.
   const consequential = skipsConsequentialDamage(ctx.state, command.attackerInstanceId)
     ? null
@@ -8652,6 +8673,7 @@ function makeBasicAttack(
         ctx,
         command.attackerInstanceId,
         shares,
+        withheld,
         pushDividedShares(
           ctx,
           shares.map(({ targetInstanceId, amount }, index) => ({
@@ -8690,10 +8712,13 @@ function markDivision(
   ctx: Ctx,
   attacker: InstanceId,
   shares: readonly BasicPowerShare[],
+  /** The damage of the shares skipped for an unpaid cost (`makeBasicAttack`), taken off the ATK settled. */
+  withheld: number,
   frameIds: readonly FrameId[],
 ): readonly FrameId[] {
   const [first] = frameIds;
-  if (shares.length < 2 || first === undefined) return frameIds;
+  // One share left of several (the others skipped) still settles its damage from the ATK it deals.
+  if ((shares.length < 2 && withheld === 0) || first === undefined) return frameIds;
   const amounts = shares.map((share) => share.amount);
   const evenly =
     evenlyDividesBasicPower(ctx.state, ctx.deps, attacker, "attack") &&
@@ -8702,6 +8727,7 @@ function markDivision(
     targets: shares.map((share) => share.targetInstanceId),
     shareFrameIds: frameIds,
     ...(evenly ? { evenly: true as const } : {}),
+    ...(withheld > 0 ? { withheld } : {}),
   };
   updateFrame(ctx, first, (f) =>
     f.kind === "event" && f.event.kind === "attack" ? { ...f, event: { ...f.event, divisionToChoose } } : f,
@@ -8752,9 +8778,15 @@ function heldSteps(spent: SpentPayment[], held: readonly ResourceCostStep[], cos
  * since it was declared, or one its own cost just gave it ("so long as the hero is stunned when they reach step 6, the
  * status card takes effect", FFG ruling April 30, 2026 - Ruling 5; RRG 1.8 "Initiating Abilities", p. 24).
  */
-export function resumeBasicPower(ctx: Ctx, basic: BasicPowerResume): void {
+export function resumeBasicPower(
+  ctx: Ctx,
+  basic: BasicPowerResume,
+  /** The divided attack's shares' enemies left unpaid (`Frame<"event">.attackCostsUnpaid` on the event; #1235). */
+  unpaidTargets: readonly InstanceId[] = [],
+): void {
   if (statusReplacesBasicPower(ctx, basic)) return;
-  if (basic.power === "attack") makeBasicAttack(ctx, basic.command, basic.shares, basic.attackCostsPaid === true);
+  if (basic.power === "attack")
+    makeBasicAttack(ctx, basic.command, basic.shares, basic.attackCostsPaid === true, unpaidTargets);
   else makeBasicThwart(ctx, basic.command, basic.shares, basic.useAtk, basic.thwartCostPaid, basic.ignores);
 }
 

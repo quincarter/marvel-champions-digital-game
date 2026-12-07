@@ -6359,6 +6359,12 @@ export type EffectSpec =
        * "Cost", p. 14), and the enemy is not attacked.
        */
       readonly firstOfEnemy?: true;
+      /**
+       * With `attackFrameId`: the enemy is one share's of a divided basic attack held by that `characterWouldAct`.
+       * Left unpaid, the enemy is marked on it (`attackCostsUnpaid`) and only that share is skipped, not the attack
+       * (owner ruling #1235 (2026-12-06), A).
+       */
+      readonly basicShare?: true;
     }
   /**
    * **Engine-internal; no DSL builder.** Paying an "each hero discards 2 cards from hand →" cost

@@ -1,0 +1,3 @@
+kind: Engine
+body: A divided basic attack whose additional cost to attack one enemy goes unpaid skips only that enemy's share; the others resolve from the final ATK and the skipped damage is not redistributed (#1235).
+time: 2026-12-06T19:55:54.6325262-05:00

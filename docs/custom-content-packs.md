@@ -493,7 +493,8 @@ What this means in practice:
   unpaid the same way stops the change or the power: the form does not change, the attack or thwart is not made, and
   what was paid (the exhausted character included) stays paid (RRG 1.8 "Cost", p. 14; #1235). An additional cost to
   attack an enemy (`additionalAttackCost`) left unpaid stops the attack on that enemy: a basic attack or an `attack`
-  effect is not made, and an "(attack)" ability's damage or defeat aimed at that enemy is not dealt and the enemy is
+  effect is not made (a divided basic attack skips only that enemy's share, and its damage is not dealt to the other
+  enemies), and an "(attack)" ability's damage or defeat aimed at that enemy is not dealt and the enemy is
   not attacked, while the rest of the ability resolves (its other enemies, a division's other shares) except text after
   a "then". Costs to attack an enemy already known to be unpayable are not paid at all.
   **Limit (#1235):** this and `giveStatusCost` (one status card) are settled properly as the cost of an action,

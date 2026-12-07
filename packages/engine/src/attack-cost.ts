@@ -20,11 +20,15 @@
  *   exhaust and no card is spent on an attack that could not be paid for.
  * - **A basic attack pays them with its own costs** (#1235): above its `characterWouldAct`, before its events are
  *   pushed (`basicAttackPaying`), so one left unpaid stops the attack before anything of it (consequential damage,
- *   "after … uses a basic power") is on the stack, and its attack events are marked charged. Every other attack:
+ *   "after … uses a basic power") is on the stack, and its attack events are marked charged. A divided basic attack
+ *   (Giant Wasp) skips only the share of the enemy left unpaid (`basicShare`, marked on the `characterWouldAct` as
+ *   `attackCostsUnpaid`): the other shares are made with their declared damage, the skipped share's damage is not
+ *   dealt to anyone, and the attack is stopped whole only when every share is unpaid (owner ruling #1235
+ *   (2026-12-06), A). Every other attack:
  * - **An "(attack)" ability's instruction naming an enemy whose cost is left unpaid** (#1235): the enemy is marked on
  *   the attack (`markAbilityAttackUnpaid`), the attack's damage and defeat aimed at it are cancelled before their
  *   windows and it is not attacked; the rest of the attack goes on (owner decision 46A), a division's other shares
- *   included (provisional, `DIVISION_STOPS_WHOLE`). Text after a "then" does not resolve. The costs of one
+ *   included (owner ruling #1235 (2026-12-06), A). Text after a "then" does not resolve. The costs of one
  *   instruction's enemies are all paid before any of its damage; costs already known to be unpayable are not paid.
  * - **When it is paid: as the attack is made against that enemy, before anything of the attack resolves**
  *   (`chargeAttackCosts`, looked at before every frame the stack runs). A basic attack and an `attack` effect are an
@@ -210,6 +214,7 @@ function pushPayment(
   attackFrameId: FrameId | undefined,
   abilityAttackFrameId: FrameId | undefined,
   firstOfEnemy: boolean,
+  basicShare: boolean,
 ): void {
   const step: EffectSpec = {
     kind: "payAttackCost",
@@ -219,6 +224,7 @@ function pushPayment(
     ...(attackFrameId !== undefined ? { attackFrameId } : {}),
     ...(abilityAttackFrameId !== undefined ? { abilityAttackFrameId } : {}),
     ...(firstOfEnemy ? { firstOfEnemy: true as const } : {}),
+    ...(basicShare && attackFrameId !== undefined ? { basicShare: true as const } : {}),
   };
   pushEffects(ctx, { effects: [step], selfInstanceId: owed.sourceInstanceId, controllerId: playerId });
 }
@@ -231,6 +237,9 @@ function pushPayment(
  * `attackFrameId`: the `attack` event, not yet initiated, the costs are paid for; one left unpaid cancels it.
  * `abilityAttackFrameId`: the waiting attack of an "(attack)" ability whose instruction named the enemies; one left
  * unpaid marks its enemy there (`attackCostsUnpaid`), and the attack is not made against it.
+ * `basicShares`: `attackFrameId` is the `characterWouldAct` of a divided basic attack, `targetIds` its shares' enemies;
+ * one left unpaid marks its enemy there (`attackCostsUnpaid`), and only that share is skipped (owner ruling #1235
+ * (2026-12-06), A).
  */
 export function pushAttackCosts(
   ctx: Ctx,
@@ -238,6 +247,7 @@ export function pushAttackCosts(
   targetIds: readonly InstanceId[],
   attackFrameId?: FrameId,
   abilityAttackFrameId?: FrameId,
+  basicShares = false,
 ): boolean {
   if (!anyAttackCost(ctx.state, ctx.deps)) return false;
   const playerId = controllerOf(ctx.state, attackerId);
@@ -247,7 +257,17 @@ export function pushAttackCosts(
   );
   for (const [index, { targetId, owed }] of [...due.entries()].reverse()) {
     const firstOfEnemy = due.findIndex((other) => other.targetId === targetId) === index;
-    pushPayment(ctx, playerId, attackerId, targetId, owed, attackFrameId, abilityAttackFrameId, firstOfEnemy);
+    pushPayment(
+      ctx,
+      playerId,
+      attackerId,
+      targetId,
+      owed,
+      attackFrameId,
+      abilityAttackFrameId,
+      firstOfEnemy,
+      basicShares,
+    );
   }
   return due.length > 0;
 }
@@ -326,7 +346,8 @@ export function chargeAttackCosts(ctx: Ctx): boolean {
  * An unpaid cost (that, or a status card the cost gives replaced in its window) stops an attack not yet initiated
  * (`attackFrameId`): it is cancelled before its window (RRG 1.8 "Cost", p. 14: "the effect associated with the costs
  * does not occur"; #1235), and what was paid stays paid. An attack already under way (an "(attack)" ability's
- * instruction naming another enemy) is not undone.
+ * instruction naming another enemy) is not undone. A share of a divided basic attack (`basicShare`) marks its enemy on
+ * the held `characterWouldAct` instead (`markBasicShareUnpaid`): only that share is skipped.
  */
 export function executePayAttackCost(
   ctx: Ctx,
@@ -342,7 +363,10 @@ export function executePayAttackCost(
   // on top once it has resolved, the enemy is marked if the card was not given (`COST_NOT_PAID_VAR` on this frame).
   if ((frame.vars[SETTLING_VAR] ?? 0) > 0) {
     done();
-    if ((frame.vars[COST_NOT_PAID_VAR] ?? 0) > 0) markAbilityAttackUnpaid(ctx, effect, playerId);
+    if ((frame.vars[COST_NOT_PAID_VAR] ?? 0) > 0) {
+      if (effect.basicShare) markBasicShareUnpaid(ctx, effect);
+      else markAbilityAttackUnpaid(ctx, effect, playerId);
+    }
     return;
   }
   const log = { playerId, attackerInstanceId, targetInstanceId, sourceInstanceId: sourceId };
@@ -351,11 +375,13 @@ export function executePayAttackCost(
   const notPaid = (reason: string): void => {
     done();
     if (effect.abilityAttackFrameId === undefined) emit(ctx, { type: "additionalAttackCostNotPaid", ...log, reason });
+    if (effect.basicShare) return markBasicShareUnpaid(ctx, effect);
     addFrameVars(ctx, effect.attackFrameId, { [COST_NOT_PAID_VAR]: 1 });
     markAbilityAttackUnpaid(ctx, effect, playerId);
   };
   // Another cost to attack this enemy was not paid: the enemy is not attacked, so none of the rest is paid either.
   if (effect.abilityAttackFrameId !== undefined && abilityAttackUnpaidFor(ctx.state, effect)) return done();
+  if (effect.basicShare && basicShareUnpaidFor(ctx.state, effect)) return done();
   // Known before any is paid that the costs to attack this enemy cannot all be paid (the hand changed since the enemy
   // was named): none of them is paid (RRG 1.8 "Cost", p. 14: "they do not pay any of the costs"). A cost that fails
   // as it is paid (a status card replaced) keeps what was paid instead (FFG ruling October 12, 2026 - Ruling 5; the
@@ -388,9 +414,9 @@ export function executePayAttackCost(
   const plan = planCost(ctx.state, ctx.deps, sourceId, playerId, cost, choices, new Set());
   if (isPriceFault(plan)) return notPaid(plan.message);
   if (requirementTotal(plan.requirement) > 0) return notPaid("an additional attack cost has no resource part");
-  if (effect.abilityAttackFrameId !== undefined) {
-    // The attack is under way, so nothing holds it back: this frame stays, marked by a status card not given, and
-    // passes the mark on to the attack's enemy when it comes back (above).
+  if (effect.abilityAttackFrameId !== undefined || effect.basicShare) {
+    // The attack is under way, or held for one share of several, so the cost does not stop it whole: this frame stays,
+    // marked by a status card not given, and passes the mark on to the attack's enemy when it comes back (above).
     setFrame(ctx, { ...frame, answer: null, vars: { ...frame.vars, [SETTLING_VAR]: 1 } });
     payCost(ctx, sourceId, playerId, cost, plan, undefined, undefined, undefined, undefined, frame.frameId);
   } else {
@@ -408,6 +434,42 @@ function abilityAttackUnpaidFor(state: GameState, effect: Extract<EffectSpec, { 
   const attack = state.stack.find((frame) => frame.frameId === effect.abilityAttackFrameId);
   if (!attack || !isAttackFrame(attack)) return false;
   return sameAttack(state, attack).some((other) => other.attackCostsUnpaid?.includes(effect.targetInstanceId));
+}
+
+/** Whether the enemy `effect` pays for is already marked unpaid on its divided basic attack's `characterWouldAct`. */
+function basicShareUnpaidFor(state: GameState, effect: Extract<EffectSpec, { kind: "payAttackCost" }>): boolean {
+  const held = state.stack.find((frame) => frame.frameId === effect.attackFrameId);
+  return held?.kind === "event" && held.attackCostsUnpaid?.includes(effect.targetInstanceId) === true;
+}
+
+/**
+ * An additional cost to attack the enemy of one share of a divided basic attack (Giant Wasp) was left unpaid: the enemy
+ * is marked on the attack's held `characterWouldAct` (`attackCostsUnpaid`). Owner ruling #1235 (2026-12-06), A, with
+ * owner decisions 46A and #1217 A: only that share is skipped, as for an "(attack)" ability's division; the other shares
+ * are made, the skipped damage is not dealt to the others, and what was paid stays paid. The share is dropped as the
+ * attack is made (`makeBasicAttack`, logging `unpaidCostStopped` naming the enemy); with every share unpaid the attack
+ * is stopped whole (`everyBasicShareUnpaid`).
+ */
+function markBasicShareUnpaid(ctx: Ctx, effect: Extract<EffectSpec, { kind: "payAttackCost" }>): void {
+  const frameId = effect.attackFrameId;
+  if (frameId === undefined) return;
+  const target = effect.targetInstanceId;
+  updateFrame(ctx, frameId, (f) =>
+    f.kind === "event" && !(f.attackCostsUnpaid ?? []).includes(target)
+      ? { ...f, attackCostsUnpaid: [...(f.attackCostsUnpaid ?? []), target] }
+      : f,
+  );
+}
+
+/**
+ * Whether `frame` is a divided basic attack's held `characterWouldAct` whose every share's enemy was left unpaid
+ * (`markBasicShareUnpaid`): nothing of the attack is made, as for an undivided one (`resolve/event.ts`).
+ */
+export function everyBasicShareUnpaid(frame: Frame<"event">): boolean {
+  const event = frame.event;
+  if (event.kind !== "characterWouldAct" || event.basic?.power !== "attack") return false;
+  const unpaid = frame.attackCostsUnpaid ?? [];
+  return unpaid.length > 0 && event.basic.shares.every((share) => unpaid.includes(share.targetInstanceId));
 }
 
 /**
@@ -467,17 +529,11 @@ function markAbilityAttackUnpaid(
 }
 
 /**
- * Provisional, pending the owner's answer on #1235: a division of an "(attack)" ability's damage is skipped share by
- * share like any other instruction (owner decision 46A): only the share for the enemy whose cost was left unpaid is
- * not dealt, and the rest of the division goes on. `true` stops every share instead (a divided attack as one
- * occurrence, the owner's ruling on #1012): the stopped shares' enemies are then marked too, so none is attacked.
- */
-const DIVISION_STOPS_WHOLE = false;
-
-/**
  * Whether the damage or defeat `frame` holds, not yet initiated, is an "(attack)" ability's attack aimed at an enemy it
  * is not made against after all (`markAbilityAttackUnpaid`): the event is then cancelled before its window. A share of
- * a division of the attack's damage (`Frame<"damageGroup">.division`) follows `DIVISION_STOPS_WHOLE`.
+ * a division of the attack's damage is skipped like any other instruction's damage (owner decision 46A): only the share
+ * for the enemy left unpaid is not dealt, the rest of the division goes on and the skipped damage is not dealt to the
+ * other enemies (owner ruling #1235 (2026-12-06), A).
  */
 export function attackCostUnpaidStops(ctx: Ctx, frame: Frame<"event">): boolean {
   const event = frame.event;
@@ -493,16 +549,7 @@ export function attackCostUnpaidStops(ctx: Ctx, frame: Frame<"event">): boolean 
   const unpaid = new Set(sameAttack(ctx.state, attack).flatMap((other) => other.attackCostsUnpaid ?? []));
   if (unpaid.size === 0) return false;
   const target = event.kind === "dealDamage" ? event.targetInstanceId : event.instanceId;
-  if (unpaid.has(target)) return true;
-  if (!DIVISION_STOPS_WHOLE) return false;
-  const group = frame.group ? ctx.state.stack.find((other) => other.frameId === frame.group?.frameId) : undefined;
-  if (group?.kind !== "damageGroup" || group.division !== true) return false;
-  const shares = group.members.map((member) => member.event.targetInstanceId);
-  if (!shares.some((id) => unpaid.has(id))) return false;
-  updateFrame(ctx, attack.frameId, (f) =>
-    f.kind === "event" ? { ...f, attackCostsUnpaid: [...new Set([...(f.attackCostsUnpaid ?? []), ...shares])] } : f,
-  );
-  return true;
+  return unpaid.has(target);
 }
 
 /** The card whose rule asks an additional cost to attack `targetId` that `attackerId`'s controller cannot pay. */

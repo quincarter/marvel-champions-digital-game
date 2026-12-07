@@ -195,6 +195,58 @@ const GIANT_RULE = constant("unpaid-giant.constant", [
   { kind: "divideBasicPower", power: "attack", target: { categories: ["identity"], controller: "you" } },
 ]);
 const GIANT = stubSupport({ id: "unpaid-giant", cost: 0, abilities: [GIANT_RULE.ref] });
+/** "Your hero gets +1 ATK." and "+2 ATK." */
+const atkUp = (id: string, amount: number) =>
+  stubAbility(id, {
+    trigger: {
+      kind: "constant",
+      modifiers: [{ stat: "atk", amount, target: { categories: ["identity"], controller: "you" } }],
+    },
+    effects: [],
+  });
+const BRACE_RULE = atkUp("unpaid-brace.constant", 1);
+const BRACE = stubSupport({ id: "unpaid-brace", cost: 0, abilities: [BRACE_RULE.ref] });
+const POWER_RULE = atkUp("unpaid-power.constant", 2);
+const POWER = stubSupport({ id: "unpaid-power", cost: 0, abilities: [POWER_RULE.ref] });
+/** "Forced Interrupt: When you use a basic power, +2 (-1) to that power for this use." (Rapid Growth's shape) */
+const powerUse = (id: string, value: number) =>
+  stubAbility(id, {
+    trigger: { kind: "interrupt", forced: true, on: { on: "basicPowerUsing" } },
+    effects: [{ kind: "modifyBasicPower", amount: { kind: "const", value } }],
+  });
+const GROW_INTERRUPT = powerUse("unpaid-grow.forced-interrupt", 2);
+const GROW = stubSupport({ id: "unpaid-grow", cost: 0, abilities: [GROW_INTERRUPT.ref] });
+const SHRINK_INTERRUPT = powerUse("unpaid-shrink.forced-interrupt", -1);
+const SHRINK = stubSupport({ id: "unpaid-shrink", cost: 0, abilities: [SHRINK_INTERRUPT.ref] });
+/**
+ * "Forced Interrupt: When a character would attack, place 1 counter here." and "While this card has a counter, as an
+ * additional cost to attack unpaid-reaper, confuse your hero.": a cost owed only once the attack's events are made.
+ */
+const LATE_INTERRUPT = stubAbility("unpaid-late.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "characterWouldAct", eventIs: { act: "attack" } } },
+  effects: [counted("late")],
+});
+const LATE_COST = constant("unpaid-late.constant", [
+  {
+    kind: "additionalAttackCost",
+    target: { name: "unpaid-reaper" },
+    cost: give("confused"),
+    while: { kind: "counterAtLeast", of: { kind: "self" }, counterType: "late", amount: 1 },
+  },
+]);
+const LATE = stubSupport({ id: "unpaid-late", cost: 0, abilities: [LATE_INTERRUPT.ref, LATE_COST.ref] });
+/** "Forced Response: After you attack, place 1 counter here." */
+const AFTER_RESPONSE = stubAbility("unpaid-after.forced-response", {
+  trigger: { kind: "response", forced: true, on: { on: "attack" } },
+  effects: [counted("after")],
+});
+const AFTER = stubSupport({ id: "unpaid-after", cost: 0, abilities: [AFTER_RESPONSE.ref] });
+/** "Your hero must divide its basic attack's damage as evenly as possible among enemies." (Bombshell's shape) */
+const EVEN_RULE = constant("unpaid-even.constant", [
+  { kind: "divideBasicPower", power: "attack", target: { categories: ["identity"], controller: "you" }, evenly: true },
+]);
+const EVEN = stubSupport({ id: "unpaid-even", cost: 0, abilities: [EVEN_RULE.ref] });
+const GOON = stubMinion({ id: "unpaid-goon", atk: 1, sch: 1, hp: 9, boostIcons: 0 });
 
 const deps: EngineDeps = depsOf(
   SHIELD_INTERRUPT,
@@ -224,6 +276,14 @@ const deps: EngineDeps = depsOf(
   THUG_GIVE_COST,
   THUG_TOLL_COST,
   MEND_RESPONSE,
+  BRACE_RULE,
+  POWER_RULE,
+  GROW_INTERRUPT,
+  SHRINK_INTERRUPT,
+  LATE_INTERRUPT,
+  LATE_COST,
+  AFTER_RESPONSE,
+  EVEN_RULE,
 );
 const CARDS = [
   SHIELD,
@@ -255,8 +315,16 @@ const CARDS = [
   THUG_GIVE,
   THUG_TOLL,
   MEND,
+  BRACE,
+  POWER,
+  GROW,
+  SHRINK,
+  LATE,
+  AFTER,
+  EVEN,
+  GOON,
 ];
-const PLAYER_CARDS = CARDS.filter((card) => card !== REAPER && card !== THUG);
+const PLAYER_CARDS = CARDS.filter((card) => card !== REAPER && card !== THUG && card !== GOON);
 
 /** Every player's first turn in hero form, with `cards` in P1's play area (and the shield when asked). */
 function table(shielded: boolean, cards: readonly { readonly id: CardId }[], players: 1 | 2 = 1) {
@@ -265,7 +333,12 @@ function table(shielded: boolean, cards: readonly { readonly id: CardId }[], pla
     deps,
     players,
     deck: PLAYER_CARDS.map((card) => card.id),
-    encounter: [...copiesOf(REAPER.id, 1), ...copiesOf(THUG.id, 1), ...copiesOf(TREACHERY.id, 20)],
+    encounter: [
+      ...copiesOf(REAPER.id, 1),
+      ...copiesOf(THUG.id, 1),
+      ...copiesOf(GOON.id, 1),
+      ...copiesOf(TREACHERY.id, 20),
+    ],
   });
   const placed: InstanceId[] = [];
   for (const card of [...cards, ...(shielded ? [SHIELD] : [])]) {
@@ -498,9 +571,12 @@ describe('an additional cost to attack an enemy an "(attack)" ability\'s instruc
           ? [`${m.reaper}#1`, `${m.reaper}#2`, `${m.thug}#1`, `${m.thug}#2`]
           : defaultPick(state);
       const { state, events } = run(m.state, useAction(t.placed[1]!, STING_ACTION), split);
-      // Provisional (`DIVISION_STOPS_WHOLE`): skipped share by share, as owner decision 46A skips one enemy.
+      // Owner ruling #1235 (2026-12-06), A: only the unpaid enemy's share is skipped, and its 2 damage is not dealt to
+      // the other enemy (4 divided 2 + 2; the thug still takes 2, not 4).
       expect(mustInstance(state, m.reaper).damage).toBe(shielded ? 0 : 2);
       expect(mustInstance(state, m.thug).damage).toBe(2);
+      expect(stoppedOn(events)).toEqual(shielded ? [m.reaper] : []);
+      expect(attackedIn(events).includes(m.reaper)).toBe(!shielded);
       // The cost is settled before the first damage is dealt.
       const paidAt = events.findIndex((e) => e.type === "additionalAttackCostPaid");
       const dealtAt = events.findIndex((e) => e.type === "damageDealt");
@@ -519,7 +595,7 @@ describe('an additional cost to attack an enemy an "(attack)" ability\'s instruc
     }
   });
 
-  it("a divided basic attack with one share on the enemy with the cost: charged once, before any share", () => {
+  it("a divided basic attack with one share on the enemy with the cost: charged once; unpaid, only its share is skipped", () => {
     for (const shielded of [true, false]) {
       const t = table(shielded, [FEUD, GIANT]);
       const m = twoMinions(t.state);
@@ -537,11 +613,39 @@ describe('an additional cost to attack an enemy an "(attack)" ability\'s instruc
         ],
       });
       expect(events.filter((e) => e.type === "additionalAttackCostPaid")).toHaveLength(1);
-      // One attack (#1012): unpaid, no share is made.
+      // Owner ruling #1235 (2026-12-06), A: unpaid, only the reaper's share is skipped; the thug's is made with the
+      // damage declared for it, and the reaper's 1 is not moved onto the thug.
       expect(mustInstance(state, m.reaper).damage).toBe(shielded ? 0 : 1);
-      expect(mustInstance(state, m.thug).damage).toBe(shielded ? 0 : atk - 1);
-      expect(stopped(events)).toEqual(shielded ? [{ stopped: "basicAttack", instanceId: hero }] : []);
+      expect(mustInstance(state, m.thug).damage).toBe(atk - 1);
+      expect(stopped(events)).toEqual(shielded ? [{ stopped: "attack", instanceId: hero }] : []);
+      expect(stoppedOn(events)).toEqual(shielded ? [m.reaper] : []);
+      expect(attackedIn(events)).toEqual(shielded ? [m.thug] : [m.thug, m.reaper]);
+      // The attack was made: the hero exhausted and its confused card (the cost) was replaced or given.
+      expect(mustInstance(state, hero).exhausted).toBe(true);
+      expect(heroOf(state).statuses.confused).toBe(shielded ? 0 : 1);
     }
+  });
+
+  it("a divided basic attack whose every share's cost is left unpaid is not made", () => {
+    const t = table(true, [FEUD, THUG_GIVE, GIANT]);
+    const m = twoMinions(t.state);
+    const hero = identity(m.state).instanceId;
+    const atk = characterProfile(m.state, hero, deps)?.atk ?? 0;
+    const { state, events } = run(m.state, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: hero,
+      targetInstanceId: m.thug,
+      divide: [
+        { targetInstanceId: m.thug, amount: atk - 1 },
+        { targetInstanceId: m.reaper, amount: 1 },
+      ],
+    });
+    expect(mustInstance(state, m.reaper).damage).toBe(0);
+    expect(mustInstance(state, m.thug).damage).toBe(0);
+    expect(stopped(events)).toEqual([{ stopped: "basicAttack", instanceId: hero }]);
+    expect(events.some((e) => e.type === "triggerEvent" && e.event.kind === "attack")).toBe(false);
+    expect(mustInstance(state, hero).exhausted).toBe(true);
   });
 });
 
@@ -750,5 +854,161 @@ describe("a form change whose cost is damage: the damage first, then the change 
       (e) => e.type === "triggerEvent" && e.event.kind === "formChanged" && e.event.playerId === P1,
     );
     expect(changed).toBe(false);
+  });
+});
+
+describe("a divided basic attack whose share's cost the hand can no longer pay (#1235)", () => {
+  it("the hand emptied as the first share's cost is paid: only the second share is skipped, nothing redistributed", () => {
+    // The reaper's cost confuses the hero, and an interrupt to that card discards the only card in hand, so the thug's
+    // "discard 1 card" finds nothing (`additionalAttackCostNotPaid`). Owner ruling #1235 (2026-12-06), A.
+    const t = table(false, [FEUD, THUG_TOLL, DROP, GIANT]);
+    const m = twoMinions(t.state);
+    const start = withHand(m.state, 1);
+    const hero = identity(start).instanceId;
+    const atk = characterProfile(start, hero, deps)?.atk ?? 0;
+    expect(atk).toBeGreaterThan(1);
+    const { state, events } = run(start, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: hero,
+      targetInstanceId: m.reaper,
+      divide: [
+        { targetInstanceId: m.reaper, amount: atk - 1 },
+        { targetInstanceId: m.thug, amount: 1 },
+      ],
+    });
+    expect(mustPlayer(state, P1).hand).toEqual([]);
+    expect(heroOf(state).statuses.confused).toBe(1);
+    expect(mustInstance(state, m.reaper).damage).toBe(atk - 1);
+    expect(mustInstance(state, m.thug).damage).toBe(0);
+    expect(events.some((e) => e.type === "additionalAttackCostNotPaid")).toBe(true);
+    expect(stoppedOn(events)).toEqual([m.thug]);
+    expect(attackedIn(events)).toEqual([m.reaper]);
+  });
+});
+
+/** A divided basic attack by P1's hero; `split` is [target, amount] in the order given. */
+const dividedAttack = (state: GameState, split: readonly (readonly [InstanceId, number])[]): Command => ({
+  type: "basicAttack",
+  playerId: P1,
+  attackerInstanceId: identity(state).instanceId,
+  targetInstanceId: split[0]![0],
+  divide: split.map(([targetInstanceId, amount]) => ({ targetInstanceId, amount })),
+});
+const heroAtk = (state: GameState) => characterProfile(state, identity(state).instanceId, deps)?.atk ?? 0;
+
+// Divided attack: shares settle from the final ATK (#1012 A); an enemy whose additional attack cost fails is skipped
+// and its declared share is withheld, not redistributed (owner ruling #1235 (2026-12-06), A), whichever share was
+// skipped and whenever its cost appeared. Engine reading built on owner rulings (rules-expert, 2026-12-06).
+describe("a divided basic attack's skipped share and a changed ATK (#1235)", () => {
+  it("ATK 3 split reaper 2 / thug 1, reaper unpaid: +2 for this use gives the thug 3; -1 gives it 0", () => {
+    for (const [change, thugTakes] of [
+      [GROW, 3],
+      [SHRINK, 0],
+    ] as const) {
+      const t = table(true, [FEUD, GIANT, BRACE, change]);
+      const m = twoMinions(t.state);
+      expect(heroAtk(m.state)).toBe(3);
+      const { state, events } = run(
+        m.state,
+        dividedAttack(m.state, [
+          [m.reaper, 2],
+          [m.thug, 1],
+        ]),
+      );
+      expect(mustInstance(state, m.reaper).damage).toBe(0);
+      expect(mustInstance(state, m.thug).damage).toBe(thugTakes);
+      expect(stoppedOn(events)).toEqual([m.reaper]);
+      // One enemy left: nothing to ask.
+      expect(state.pendingChoice).toBeNull();
+    }
+  });
+
+  it("the first share cancelled by a cost owed only once it arrives: the +2 still reaches the remaining enemy", () => {
+    for (const shielded of [true, false]) {
+      const t = table(shielded, [LATE, GIANT, GROW]);
+      const m = twoMinions(t.state);
+      const atk = heroAtk(m.state);
+      const { state, events } = run(
+        m.state,
+        dividedAttack(m.state, [
+          [m.reaper, 1],
+          [m.thug, atk - 1],
+        ]),
+        // Paid, the final atk + 2 is divided again among both: 1 to the reaper, the rest to the thug.
+        (state) =>
+          state.pendingChoice?.prompt.kind === "divide"
+            ? [`${m.reaper}#1`, ...Array.from({ length: atk + 1 }, (_, n) => `${m.thug}#${n + 1}`)]
+            : defaultPick(state),
+      );
+      expect(counters(state, t.placed[0]!, "late")).toBe(1);
+      // Final ATK atk + 2; unpaid, the reaper's declared 1 is withheld and the thug takes the rest, nothing asked.
+      expect(mustInstance(state, m.reaper).damage).toBe(shielded ? 0 : 1);
+      expect(mustInstance(state, m.thug).damage).toBe(atk + 1);
+      expect(stoppedOn(events)).toEqual(shielded ? [m.reaper] : []);
+      expect(heroOf(state).statuses.confused).toBe(shielded ? 0 : 1);
+    }
+  });
+
+  it("ATK 4 split 1/1/2 with the first enemy unpaid: one 'after you attack', one basicPowerUsed, re-split among the rest", () => {
+    const t = table(true, [FEUD, GIANT, POWER, GROW, AFTER, WATCH]);
+    const m = twoMinions(t.state);
+    const goon = minionEngagedWith(m.state, GOON.id);
+    const start = goon.state;
+    expect(heroAtk(start)).toBe(4);
+    const offered: InstanceId[][] = [];
+    const pick = (state: GameState): readonly string[] => {
+      const choice = state.pendingChoice;
+      if (choice?.prompt.kind !== "divide") return defaultPick(state);
+      offered.push([...new Set(choice.options.flatMap((o) => (o.ref?.kind === "card" ? [o.ref.instanceId] : [])))]);
+      // Final ATK 6, the reaper's 1 withheld: 5 to divide, 2 to the thug and 3 to the goon.
+      return [`${m.thug}#1`, `${m.thug}#2`, `${goon.id}#1`, `${goon.id}#2`, `${goon.id}#3`];
+    };
+    const { state, events } = run(
+      start,
+      dividedAttack(start, [
+        [m.reaper, 1],
+        [m.thug, 1],
+        [goon.id, 2],
+      ]),
+      pick,
+    );
+    // Asked once, among the remaining enemies only.
+    expect(offered).toEqual([[m.thug, goon.id]]);
+    expect(mustInstance(state, m.reaper).damage).toBe(0);
+    expect(mustInstance(state, m.thug).damage).toBe(2);
+    expect(mustInstance(state, goon.id).damage).toBe(3);
+    expect(counters(state, t.placed[4]!, "after")).toBe(1);
+    expect(counters(state, t.placed[5]!, "used")).toBe(1);
+    const announced = (kind: "basicPowerUsing" | "basicPowerUsed") =>
+      events.filter((e) => e.type === "triggerEvent" && e.event.kind === kind && e.phase === "resolved");
+    expect(announced("basicPowerUsed")).toHaveLength(1);
+    expect(announced("basicPowerUsing")).toHaveLength(1);
+    expect(stoppedOn(events)).toEqual([m.reaper]);
+  });
+
+  it("an even split stays even among the remaining enemies: ATK 4 split 1/1/1/1, the first unpaid, +2 gives 2/2/1", () => {
+    // "As evenly as possible among each enemy": the villain is one of them.
+    const t = table(true, [FEUD, EVEN, POWER, GROW]);
+    const m = twoMinions(t.state);
+    const goon = minionEngagedWith(m.state, GOON.id);
+    const start = goon.state;
+    const villain = start.villains[0]!.instanceId;
+    expect(heroAtk(start)).toBe(4);
+    const { state, events } = run(
+      start,
+      dividedAttack(start, [
+        [m.reaper, 1],
+        [m.thug, 1],
+        [goon.id, 1],
+        [villain, 1],
+      ]),
+    );
+    // Final ATK 6, the reaper's 1 withheld: 5 split evenly among the other three, not asked.
+    expect(events.some((e) => e.type === "choiceRequested" && e.choice.prompt.kind === "divide")).toBe(false);
+    expect(mustInstance(state, m.reaper).damage).toBe(0);
+    const rest = [m.thug, goon.id, villain].map((id) => mustInstance(state, id).damage);
+    expect(rest.reduce((a, b) => a + b, 0)).toBe(5);
+    expect(Math.max(...rest) - Math.min(...rest)).toBe(1);
   });
 });
