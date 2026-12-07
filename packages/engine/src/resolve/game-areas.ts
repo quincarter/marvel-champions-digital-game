@@ -9,6 +9,7 @@ import { type Ctx, emit, moveCard, nextInstanceId, updateInstance } from "../ctx
 import {
   discardAtOnce,
   discardWithLeavingHost,
+  recordVillainLeftPlay,
   inLeavingOrder,
   applyToughness,
   setActiveVillain,
@@ -736,6 +737,7 @@ export function setVillainsAside(ctx: Ctx, ids: readonly InstanceId[]): void {
     const instance = mustInstance(ctx.state, id);
     for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
     for (const boost of [...instance.boostCards]) moveCard(ctx, boost, discardZoneFor(ctx.state, boost), "top");
+    if (!villain.defeated) recordVillainLeftPlay(ctx, id, "setAside");
     const wasInPlay = !villain.defeated;
     ctx.state = {
       ...ctx.state,

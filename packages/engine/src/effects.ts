@@ -2139,6 +2139,23 @@ function leavingSnapshot(state: GameState, deps: EngineDeps, id: InstanceId) {
 const isPlayer = (id: PlayerId | null): id is PlayerId => id !== null;
 
 /**
+ * A villain that leaves play without a move of its own card (its last stage defeated, or set aside: the villain card is
+ * tracked in `state.villains`, not moved by `leavePlay`): recorded for "after [card] leaves play" responses, as
+ * `leavePlay` records any other card. Read while it is still in play, before its attachments are dealt with, so a
+ * permanent attachment that stays (Frostbite, `iceman` 46002) still hears its host leave (#1297).
+ *
+ * Recorded only when an attachment is left stranded in play: those are the cards that outlive the leaving and must
+ * answer it. A villain's own leaving is not announced to other listeners (engine interpretation; the villain card is not
+ * moved by `leavePlay`, and `leaves-play-interrupt-timing.test.ts` counts "any card leaves play" responses without it).
+ */
+export function recordVillainLeftPlay(ctx: Ctx, id: InstanceId, to: ZoneId["kind"]): void {
+  if (!listensForLeavingPlay(ctx.deps)) return;
+  const left = leavingSnapshot(ctx.state, ctx.deps, id);
+  if (left.strandedAttachments === undefined) return;
+  ctx.state = { ...ctx.state, pendingLeftPlay: [...(ctx.state.pendingLeftPlay ?? []), { ...left, to }] };
+}
+
+/**
  * RRG 1.8 "Double-Sided Card" (p. 17): "When a double-sided card would enter an out-of-play area other than the victory
  * display or set-aside area, it is removed from the game."
  *
