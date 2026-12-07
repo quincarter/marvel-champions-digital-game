@@ -19,12 +19,14 @@ import { applyCommand, replay } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId } from "./ids.js";
 import { activeVillain, mustInstance, mustPlayer } from "./query.js";
+import { basicPowerUses } from "./basic-power-uses.js";
+import { legalActions } from "./legal.js";
 import type { EffectSpec } from "./spec.js";
 import type { PendingChoice } from "./choices.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { runCommandsPicking } from "./testing/drive.js";
-import { stubEvent, stubResource, stubSupport, stubUpgrade } from "./testing/fixtures.js";
+import { stubAlly, stubEvent, stubResource, stubSupport, stubUpgrade } from "./testing/fixtures.js";
 import { defaultPick, giveCard, giveCards } from "./testing/scenario.js";
 import { gameAtFirstTurn, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
 
@@ -119,6 +121,31 @@ const FORM_TAX_ABILITY = stubAbility("form-tax.constant", {
   effects: [],
 } as Omit<AbilityDefinition, "id">);
 const FORM_TAX = stubSupport({ id: "form-tax", cost: 0, abilities: [FORM_TAX_ABILITY.ref] });
+/** "As an additional cost to change form, spend …": one rule's cost each, for two costs on one change. */
+const formTax = (id: string, cost: AbilityDefinition["cost"]) =>
+  stubAbility(id, {
+    trigger: { kind: "constant", rules: [{ kind: "formChangeCost", player: { kind: "controller" }, cost }] },
+    effects: [],
+  } as Omit<AbilityDefinition, "id">);
+/** "… 2 resources of the same type." */
+const FORM_SAME_ABILITY = formTax("form-same.constant", { resources: 2, sameResourceType: true });
+const FORM_SAME = stubSupport({ id: "form-same", cost: 0, abilities: [FORM_SAME_ABILITY.ref] });
+/** "… 2 different resources." */
+const FORM_DIFFERENT_ABILITY = formTax("form-different.constant", { resources: 2, distinctResourceTypes: 2 });
+/** An ally: "As an additional cost for this ally to attack, spend 2 resources of the same type." */
+const PAIRED_ATTACK_COST = stubAbility("paired-attacker.constant", {
+  trigger: { kind: "constant", basicPowerCosts: [{ power: "attack", cost: { resources: 2, sameResourceType: true } }] },
+  effects: [],
+} as Omit<AbilityDefinition, "id">);
+const PAIRED_ATTACKER = stubAlly({
+  id: "paired-attacker",
+  cost: 0,
+  atk: 1,
+  thw: 1,
+  hp: 3,
+  abilities: [PAIRED_ATTACK_COST.ref],
+});
+const FORM_DIFFERENT = stubSupport({ id: "form-different", cost: 0, abilities: [FORM_DIFFERENT_ABILITY.ref] });
 /** "Action: You may spend 1 resource. If you do, place a `resolved` counter on your identity." */
 const TRADE_ACTION = stubAbility("trade.action", {
   trigger: { kind: "action" },
@@ -320,6 +347,9 @@ const SELF_PAY = stubSupport({ id: "self-pay", cost: 0, abilities: [LEVER_ACTION
 const OVERPAY_READER = stubEvent({ id: "overpay-reader", cost: 1, abilities: [OVERPAY_READER_ACTION.ref] });
 
 const deps: EngineDeps = depsOf(
+  PAIRED_ATTACK_COST,
+  FORM_SAME_ABILITY,
+  FORM_DIFFERENT_ABILITY,
   SELF_PAY_RESOURCE,
   GRIM_STAR_RESOURCE,
   STAR_RESOURCE,
@@ -351,6 +381,9 @@ const deps: EngineDeps = depsOf(
   COST_X_ACTION,
 );
 const ALL_CARDS = [
+  PAIRED_ATTACKER,
+  FORM_SAME,
+  FORM_DIFFERENT,
   SELF_PAY,
   GRIM_STAR,
   STAR,
@@ -731,6 +764,56 @@ describe("the other payments a resource ability's failed cost leaves short (#123
     expect(mustInstance(state, villain).damage).toBeGreaterThan(0);
   });
 
+  it("a basic power's cost of the same type: a mixed payment is refused, one of a type pays (#1290 review)", () => {
+    const table = placed(start(), [PAIRED_ATTACKER.id]);
+    const [ally] = table.ids as [InstanceId];
+    const villain = activeVillain(table.state).instanceId;
+    const hand = giveCards(table.state, P1, SPARE.id, SPARE.id, PHYS.id);
+    const [energy1, energy2, physical] = hand.ids as [InstanceId, InstanceId, InstanceId];
+    const attack = (payment: readonly Payment[]): Command => ({
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: ally,
+      targetInstanceId: villain,
+      payment,
+    });
+    const mixed = applyCommand(hand.state, attack([{ fromHand: energy1 }, { fromHand: physical }]), deps);
+    expect(mixed.ok).toBe(false);
+    if (!mixed.ok) expect(mixed.error.message).toContain("of the same type");
+    const paired = applyCommand(hand.state, attack([{ fromHand: energy1 }, { fromHand: energy2 }]), deps);
+    if (!paired.ok) throw new Error(paired.error.message);
+    expect(mustInstance(paired.state, ally).exhausted).toBe(true);
+  });
+
+  it("a basic power's cost of the same type is offered to an effect only when one type can pay it (#1290 review)", () => {
+    const table = placed(start(), [PAIRED_ATTACKER.id]);
+    const [ally] = table.ids as [InstanceId];
+    const offered = (state: GameState): boolean =>
+      [...basicPowerUses(state, deps, P1, ["attack"])].some((use) => use.characterInstanceId === ally);
+    const mixed = giveCards(table.state, P1, SPARE.id, PHYS.id);
+    expect(offered(mixed.state)).toBe(false);
+    const paired = giveCards(table.state, P1, SPARE.id, SPARE.id);
+    expect(offered(paired.state)).toBe(true);
+  });
+
+  it("a basic attack whose cost needs one type is listed only with a payment of one type (#1290 review)", () => {
+    const table = placed(start(), [PAIRED_ATTACKER.id]);
+    const [ally] = table.ids as [InstanceId];
+    const listed = (state: GameState) => {
+      const actions = legalActions(state, P1, deps);
+      if (actions.kind !== "turn") throw new Error(`not the player's turn: ${actions.kind}`);
+      return actions.legal.find((a) => a.action.kind === "basicAttack" && a.action.instanceId === ally);
+    };
+    expect(listed(giveCards(table.state, P1, SPARE.id, PHYS.id).state)).toBeUndefined();
+    // With a third card the pair of [energy] pays, though the hand is mixed; the listed payment is that pair.
+    const three = giveCards(table.state, P1, SPARE.id, PHYS.id, SPARE.id);
+    const offered = listed(three.state);
+    expect(offered).toBeDefined();
+    const [energy1, , energy2] = three.ids as [InstanceId, InstanceId, InstanceId];
+    const command = offered!.example as { payment?: readonly Payment[] };
+    expect(command.payment).toEqual([{ fromHand: energy1 }, { fromHand: energy2 }]);
+  });
+
   it("a form change's additional cost: short and declined, the form does not change", () => {
     const table = placed(start(), [GRIM.id, WALL.id, FORM_TAX.id]);
     const [grim] = table.ids as [InstanceId];
@@ -741,6 +824,29 @@ describe("the other payments a resource ability's failed cost leaves short (#123
     expect(asked).toEqual(["shortfall"]);
     expect(mustPlayer(state, P1).identity.form).toBe(before);
     expect(ofType(events, "unpaidCostStopped")).toEqual([expect.objectContaining({ stopped: "changeForm" })]);
+  });
+
+  it("a form change with two cost rules: a loss that breaks only the second needs a cover that meets it (#1290 review)", () => {
+    // 2 of the same type and 2 different, 4 in all: the Grim's [wild] and four [energy]. The [wild] lost leaves four
+    // [energy], still 4 and 2 of one type, but one type only.
+    const setUp = (state: GameState) => {
+      const table = placed(state, [GRIM.id, WALL.id, FORM_SAME.id, FORM_DIFFERENT.id]);
+      const spares = giveCards(table.state, P1, SPARE.id, SPARE.id, SPARE.id, SPARE.id);
+      const phys = inHand(spares.state, PHYS.id);
+      const before = mustPlayer(phys.state, P1).identity.form;
+      const payment: Payment[] = [grimUse(table.ids[0]!), ...spares.ids.map((fromHand) => ({ fromHand }))];
+      const change: Command = { type: "changeForm", playerId: P1, payment };
+      return { state: phys.state, phys: phys.id, before, change };
+    };
+    const declined = setUp(start());
+    const left = run(declined.state, declined.change);
+    expect(left.asked).toEqual(["shortfall"]);
+    expect(mustPlayer(left.state, P1).identity.form).toBe(declined.before);
+    const covered = setUp(start());
+    const after = run(covered.state, covered.change, (s) => [spareOption(s, covered.phys)]);
+    expect(after.asked).toEqual(["shortfall"]);
+    expect(ofType(after.events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
+    expect(mustPlayer(after.state, P1).identity.form).not.toBe(covered.before);
   });
 
   it('a "spend resources" effect: short and declined, the spend was not made', () => {

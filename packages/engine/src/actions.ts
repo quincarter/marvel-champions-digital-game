@@ -8767,6 +8767,10 @@ function payBasicPowerCost(
       command,
     );
   }
+  // The power's own cost's shape ("of the same type", "different resources", printed), judged on the whole payment as
+  // a play's or a form change's is (`resourceVars`), and as its coverage judges it again after a loss (#1290 review).
+  const shaped = resourceVars(pool, plan.cost ?? cost, requirement);
+  if (isFault(shaped)) return engineError(shaped.code, shaped.message, command);
   // What the payment covers, bound to the power's `characterWouldAct` once it is pushed (`heldSteps`; issue #1235).
   spentOut.push({
     ...payPayment(ctx, command.playerId, payment),

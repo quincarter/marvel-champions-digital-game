@@ -36,6 +36,28 @@ export interface CoverageRule {
   readonly distinctTypes?: number;
 }
 
+/**
+ * One rule holding every rule in `rules`, for a payment several costs are judged against together (a form change's
+ * costs, `planFormChangeCosts`, each checked by `resourceVars` on the one pool against the costs' total). Each field is
+ * its own test in `coverageHolds`, and each test only gets harder as its number grows (`payableWithOneType` needs N of
+ * one type, `distinctTypeCount` N types), so the strictest of each (printed if any is, the largest same-type and
+ * different-types counts) holds exactly when every rule does. Undefined when none sets anything.
+ */
+export function mergeCoverageRules(rules: readonly (CoverageRule | undefined)[]): CoverageRule | undefined {
+  const most = (values: readonly (number | undefined)[]): number | undefined => {
+    const set = values.filter((value): value is number => value !== undefined);
+    return set.length > 0 ? Math.max(...set) : undefined;
+  };
+  const sameType = most(rules.map((rule) => rule?.sameType));
+  const distinctTypes = most(rules.map((rule) => rule?.distinctTypes));
+  const merged: CoverageRule = {
+    ...(rules.some((rule) => rule?.printed) ? { printed: true as const } : {}),
+    ...(sameType !== undefined ? { sameType } : {}),
+    ...(distinctTypes !== undefined ? { distinctTypes } : {}),
+  };
+  return Object.keys(merged).length > 0 ? merged : undefined;
+}
+
 /** What a payment covered when it was priced, and the frame it paid for (marked unpaid if it no longer does). */
 export interface PaymentCoverage {
   /** The card or ability's frame the payment paid for: a `playCard` or an `ability` frame. */

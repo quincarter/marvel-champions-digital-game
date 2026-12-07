@@ -47,7 +47,7 @@ import { type Ctx, createCtx, emit } from "./ctx.js";
 import type { FrameId, InstanceId, PlayerId } from "./ids.js";
 import { EACH_PLAYER_DISCARD_ASK_VAR } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
-import type { PaymentCoverage } from "./payment-coverage.js";
+import { mergeCoverageRules, type PaymentCoverage } from "./payment-coverage.js";
 import {
   combineRequirements,
   poolTotal,
@@ -189,9 +189,10 @@ export function settleFormChangeCosts(
 }
 
 /**
- * The coverage of a form change's payment (issue #1235): the costs' total against the pool, under the first cost's
- * resource rule ("of the same type"); one cost constrains the payment's shape in every pairing the pool prints. A
- * shortfall left uncovered marks the frame holding the change back, which then does not happen.
+ * The coverage of a form change's payment (issue #1235): the costs' total against the pool, under every cost's
+ * resource rule ("of the same type", "different resources", printed), as `planFormChangeCosts` judged each of them on
+ * the one pool (`mergeCoverageRules`). Keeping only the first let a loss that broke another cost's rule stand as paid
+ * (#1290 review). A shortfall left uncovered marks the frame holding the change back, which then does not happen.
  */
 function formChangeCoverage(
   plan: FormChangeCostPlan,
@@ -200,12 +201,9 @@ function formChangeCoverage(
   if (holdingFrameId === undefined) return undefined;
   const costs = plan.costs.map((entry, index) => plan.plans[index]?.cost ?? entry.cost);
   const ruled = costs.find((cost) => cost.sameResourceType || cost.printedResourcesOnly || cost.distinctResourceTypes);
-  return {
-    frameId: holdingFrameId,
-    payingFor: null,
-    purpose: "effect",
-    ...coverageOfPricing(plan.pool, plan.requirement, ruled, {}),
-  };
+  const { rule: _first, ...covered } = coverageOfPricing(plan.pool, plan.requirement, ruled, {});
+  const rule = mergeCoverageRules(costs.map((cost) => coverageOfPricing(plan.pool, plan.requirement, cost, {}).rule));
+  return { frameId: holdingFrameId, payingFor: null, purpose: "effect", ...covered, ...(rule ? { rule } : {}) };
 }
 
 /** `payCost`'s four collectors, unused: the costs are paid onto the stack. */
