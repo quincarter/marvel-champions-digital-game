@@ -101,6 +101,15 @@ const POWER_TAX_ABILITY = stubAbility("power-tax.constant", {
   effects: [],
 } as Omit<AbilityDefinition, "id">);
 const POWER_TAX = stubSupport({ id: "power-tax", cost: 0, abilities: [POWER_TAX_ABILITY.ref] });
+/** "As an additional cost for your identity to attack, spend 2 resources." */
+const POWER_TAX_TWO_ABILITY = stubAbility("power-tax-two.constant", {
+  trigger: {
+    kind: "constant",
+    rules: [{ kind: "additionalPowerCost", character: { categories: ["identity"] }, powers: ["attack"], resources: 2 }],
+  },
+  effects: [],
+} as Omit<AbilityDefinition, "id">);
+const POWER_TAX_TWO = stubSupport({ id: "power-tax-two", cost: 0, abilities: [POWER_TAX_TWO_ABILITY.ref] });
 /** "As an additional cost to change form, spend 1 resource." */
 const FORM_TAX_ABILITY = stubAbility("form-tax.constant", {
   trigger: {
@@ -239,8 +248,25 @@ const SPENT_WATCH_RESPONSE = stubAbility("spent-watch.response", {
   effects: [markOf("spent")],
 } as Omit<AbilityDefinition, "id">);
 const SPENT_WATCH = stubSupport({ id: "spent-watch", cost: 0, abilities: [SPENT_WATCH_RESPONSE.ref] });
+/**
+ * A 2-cost event that reads its payment: a `cards` counter for each resource card that paid (`paid.cards.resource`), a
+ * `total` counter for each resource paid (`paid.total`), a `focus` counter if paid with only Focus resources
+ * (`paid.onlyKeyword.focus`), and a `resolved` counter.
+ */
+const READER_ACTION = stubAbility("reader.action", {
+  trigger: { kind: "action" },
+  effects: [
+    { ...markOf("cards"), amount: { kind: "var", name: "paid.cards.resource" } },
+    { ...markOf("total"), amount: { kind: "var", name: "paid.total" } },
+    { ...markOf("focus"), amount: { kind: "var", name: "paid.onlyKeyword.focus" } },
+    MARK,
+  ],
+} as Omit<AbilityDefinition, "id">);
+const READER = stubEvent({ id: "reader", cost: 2, abilities: [READER_ACTION.ref] });
 
 const deps: EngineDeps = depsOf(
+  POWER_TAX_TWO_ABILITY,
+  READER_ACTION,
   SPENT_WATCH_RESPONSE,
   MORPH_TWICE_ACTION,
   GRIM_FX_RESOURCE,
@@ -265,6 +291,8 @@ const deps: EngineDeps = depsOf(
   COST_X_ACTION,
 );
 const ALL_CARDS = [
+  POWER_TAX_TWO,
+  READER,
   SPENT_WATCH,
   MORPH_TWICE,
   GRIM_FX,
@@ -1038,6 +1066,15 @@ describe("two form changes in one effects frame (#1235 B): each payment is settl
     return { state: spares.state, grim1, grim2, spare1, spare2, use: useOn(morph, MORPH_TWICE_ACTION.ref.id) };
   };
   const formOf = (state: GameState) => mustPlayer(state, P1).identity.form;
+  /** Each change of form in order: made (`formChanged`) or stopped for its unpaid cost (`unpaidCostStopped`). */
+  const changes = (events: readonly GameEvent[]) =>
+    events.flatMap((e) =>
+      e.type === "formChanged"
+        ? ["changed"]
+        : e.type === "unpaidCostStopped" && e.stopped === "changeForm"
+          ? ["stopped"]
+          : [],
+    );
 
   it("the first payment's loss is not the second's: the second, still covered without its own lost source, is paid", () => {
     const t = twice();
@@ -1050,6 +1087,7 @@ describe("two form changes in one effects frame (#1235 B): each payment is settl
     expect(ofType(after.events, "resourceCostNotPaid").map((e) => e.stillCovered)).toEqual([false, true]);
     expect(after.asked.filter((kind) => kind === "shortfall")).toHaveLength(1);
     // The first change did not happen and the second did.
+    expect(changes(after.events)).toEqual(["stopped", "changed"]);
     expect(formOf(after.state)).not.toBe(formOf(t.state));
   });
 
@@ -1064,6 +1102,7 @@ describe("two form changes in one effects frame (#1235 B): each payment is settl
     });
     expect(ofType(after.events, "paymentShortfallSettled").map((e) => e.covered)).toEqual([true, false]);
     // The first change happened and the second did not.
+    expect(changes(after.events)).toEqual(["changed", "stopped"]);
     expect(formOf(after.state)).not.toBe(formOf(t.state));
   });
 });
@@ -1097,5 +1136,94 @@ describe("one payment, one occurrence (#1235 B): a cover joins the payment's ann
     expect(after.asked).not.toContain("shortfall");
     const placedCounters = ofType(after.events, "counterAdded").map((event) => event.counterType);
     expect(placedCounters.filter((type) => type !== "damage")).toEqual(["fxfree", "spent", "resolved"]);
+  });
+});
+
+describe("a joined payment through the ledger (#1235 B): a basic power's additional cost announces its hand cards", () => {
+  const spentEvents = (events: readonly GameEvent[]) =>
+    events.flatMap((e) =>
+      e.type === "triggerEvent" && e.phase === "initiated" && e.event.kind === "resourcesSpent"
+        ? [e.event.cardInstanceIds]
+        : [],
+    );
+  const countersOf = (state: GameState, type: string): number =>
+    mustInstance(state, identityOf(state)).counters[type] ?? 0;
+  const attackTable = (wall: boolean, tax: string) => {
+    const cards = [GRIM.id, SPENT_WATCH.id, tax];
+    const table = placed(asHero(start()), wall ? [...cards, WALL.id] : cards);
+    const [grim] = table.ids as [InstanceId];
+    const spares = giveCards(table.state, P1, SPARE.id, SPARE.id);
+    const [spare1, spare2] = spares.ids as [InstanceId, InstanceId];
+    const villain = activeVillain(spares.state).instanceId;
+    const attack: Command = {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: identityOf(spares.state),
+      targetInstanceId: villain,
+      payment: [{ fromHand: spare1 }, grimUse(grim)],
+    };
+    return { state: spares.state, attack, villain, spare1, spare2 };
+  };
+
+  it("nothing fails: the hand card's spending is announced, once", () => {
+    const t = attackTable(false, POWER_TAX.id);
+    const after = drive(t.state, t.attack, {});
+    expect(spentEvents(after.events)).toEqual([[t.spare1]]);
+    expect(countersOf(after.state, "spent")).toBe(1);
+    expect(mustInstance(after.state, t.villain).damage).toBeGreaterThan(0);
+  });
+
+  it("the Grim fails and a spare covers it: both hand cards in one announcement", () => {
+    const t = attackTable(true, POWER_TAX_TWO.id);
+    const after = drive(t.state, t.attack, { shortfall: () => [`hand:${t.spare2}`] });
+    expect(ofType(after.events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
+    expect(spentEvents(after.events)).toEqual([[t.spare1, t.spare2]]);
+    expect(countersOf(after.state, "spent")).toBe(1);
+    expect(mustInstance(after.state, t.villain).damage).toBeGreaterThan(0);
+  });
+});
+
+describe("Focus allocations after a loss (#1235 B): the declared allocation stands while it holds", () => {
+  const countersOf = (state: GameState, type: string): number =>
+    mustInstance(state, identityOf(state)).counters[type] ?? 0;
+
+  it("the reduced allocation's only Focus source lost: the full cost is paid, and its resource cards are read again", () => {
+    const table = placed(start(), [FOCUS_GRIM.id, WALL.id]);
+    const [grim] = table.ids as [InstanceId];
+    const card = inHand(table.state, READER.id);
+    const cards = giveCards(card.state, P1, SPARE.id, SPARE.id);
+    const [spare1, spare2] = cards.ids as [InstanceId, InstanceId];
+    // Priced "reduced": the Focus Grim pays the reduced cost of 1 and the spares are overpaid. The Grim's [wild] is
+    // lost, so the spares pay the full cost of 2.
+    const play = playCard(card.id, [grimUse(grim), { fromHand: spare1 }, { fromHand: spare2 }]);
+    const after = drive(cards.state, play, {});
+    expect(ofType(after.events, "resourceCostNotPaid")).toEqual([expect.objectContaining({ stillCovered: true })]);
+    expect(resolvedCount(after.state)).toBe(1);
+    expect(countersOf(after.state, "total")).toBe(2);
+    expect(countersOf(after.state, "cards")).toBe(2);
+    expect(countersOf(after.state, "focus")).toBe(0);
+  });
+
+  it('a declared "full" allocation that still holds is kept, though the Focus sources alone pay the reduced cost', () => {
+    const table = placed(start(), [GRIM.id, WALL.id]);
+    const [grim] = table.ids as [InstanceId];
+    const card = inHand(table.state, READER.id);
+    const cards = giveCards(card.state, P1, FOCUS_SPARE.id, FOCUS_SPARE.id, SPARE.id);
+    const [focus1, focus2, spare] = cards.ids as [InstanceId, InstanceId, InstanceId];
+    const play = {
+      ...(playCard(card.id, [
+        grimUse(grim),
+        { fromHand: focus1 },
+        { fromHand: focus2 },
+        { fromHand: spare },
+      ]) as Extract<Command, { type: "playCard" }>),
+      keywordAllocation: "full" as const,
+    };
+    const after = drive(cards.state, play, {});
+    expect(ofType(after.events, "resourceCostNotPaid")).toEqual([expect.objectContaining({ stillCovered: true })]);
+    expect(resolvedCount(after.state)).toBe(1);
+    // Every source left pays the full cost, so the payment is not "only Focus" and all three resource cards paid.
+    expect(countersOf(after.state, "focus")).toBe(0);
+    expect(countersOf(after.state, "cards")).toBe(3);
   });
 });

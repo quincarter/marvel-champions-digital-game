@@ -74,6 +74,7 @@ import {
 import { addFrameVars, type Frame } from "./resolve/frames.js";
 import {
   addPools,
+  canBePaidFor,
   EMPTY_POOL,
   poolTotal,
   requirementTotal,
@@ -93,6 +94,18 @@ const PAID_ABILITY_PREFIX = "paid.ability.";
 const loggedVar = (index: number): string => `use.logged.${index}`;
 
 type UseSettleEffect = Extract<EffectSpec, { kind: "settleResourceCost" }>;
+
+/** What pays a cost now (`Ledger.paying`). */
+interface Paying {
+  readonly pool: ResourcePool;
+  readonly requirement: ResolvedRequirement;
+  /** The keyword whose sources alone pay, for the `"reduced"` and `"restricted"` allocations. */
+  readonly keyword?: KeywordName;
+  readonly allocation: "reduced" | "full" | "restricted";
+}
+
+/** A requirement of nothing. */
+const NO_REQUIREMENT: ResolvedRequirement = { generic: 0, physical: 0, mental: 0, energy: 0 };
 type LedgerEffect = Extract<EffectSpec, { kind: "settlePayment" }>;
 
 /** One use's held costs have resolved: unpaid, the use is recorded failed on its payment's ledger. */
@@ -216,26 +229,32 @@ class Ledger {
 
   /**
    * The resources that pay the cost now, with `extra` (a cover being judged) and its part from sources with each
-   * keyword, and the requirement they pay: the keyword sources only, for a "Spend 3 Focus resources" cost or at the
-   * reduced cost while they still pay it (`reducedHolds`); otherwise the whole payment at the full cost. Whatever else
-   * was generated is overpaid.
+   * keyword, the requirement they pay, and the allocation that reads them: the keyword sources only for a "Spend 3
+   * Focus resources" cost (`"restricted"`); for a card a keyword reduces, the allocation it was priced with while that
+   * still holds, else the other one; otherwise the whole payment at the full cost. Whatever else was generated is
+   * overpaid.
+   *
+   * The priced allocation is the player's declaration of which resources pay and which overpay (FFG ruling May 16,
+   * 2024 #187, Drop Kick; `KeywordAllocation`), so a loss or a cover does not overturn it while it still pays the cost.
    */
-  private paying(
-    extra: ResourcePool = EMPTY_POOL,
-    byKeyword: CoverRecord["byKeyword"] = {},
-  ): { readonly pool: ResourcePool; readonly requirement: ResolvedRequirement; readonly keyword?: KeywordName } {
+  private paying(extra: ResourcePool = EMPTY_POOL, byKeyword: CoverRecord["byKeyword"] = {}): Paying {
     const coverage = this.coverage;
-    if (!coverage) return { pool: EMPTY_POOL, requirement: { generic: 0, physical: 0, mental: 0, energy: 0 } };
+    if (!coverage) return { pool: EMPTY_POOL, requirement: NO_REQUIREMENT, allocation: "full" };
     const { restrictedTo, reduced } = coverage;
     if (restrictedTo) {
       const pool = this.keywordStanding(restrictedTo.keyword, restrictedTo.pool, byKeyword[restrictedTo.keyword]);
-      return { pool, requirement: coverage.requirement, keyword: restrictedTo.keyword };
+      return { pool, requirement: coverage.requirement, keyword: restrictedTo.keyword, allocation: "restricted" };
     }
-    if (reduced && this.reducedHolds(byKeyword)) {
-      const pool = this.keywordStanding(reduced.keyword, reduced.pool, byKeyword[reduced.keyword]);
-      return { pool, requirement: reduced.requirement, keyword: reduced.keyword };
+    const whole = addPools(this.standing(), extra);
+    if (reduced) {
+      const viaReduced = this.reducedHolds(byKeyword);
+      const viaFull = coverageHolds(whole, coverage);
+      if (reduced.allocation === "reduced" ? viaReduced : viaReduced && !viaFull) {
+        const pool = this.keywordStanding(reduced.keyword, reduced.pool, byKeyword[reduced.keyword]);
+        return { pool, requirement: reduced.requirement, keyword: reduced.keyword, allocation: "reduced" };
+      }
     }
-    return { pool: addPools(this.standing(), extra), requirement: coverage.requirement };
+    return { pool: whole, requirement: coverage.requirement, allocation: "full" };
   }
 
   /**
@@ -412,6 +431,16 @@ class Ledger {
   }
 
   /**
+   * What the cards that paid are judged against (`cardsThatPaid`): the keyword sources at the reduced cost under the
+   * `"reduced"` allocation, as `priceAllocation` judges them; otherwise the whole payment, `extra` included, at the
+   * full cost, as an ability's payment is judged (`useAbility`) even under "Spend 3 Focus resources".
+   */
+  private cardJudge(judged: Paying, extra: ResourcePool = EMPTY_POOL): Paying {
+    if (judged.allocation === "reduced" || !this.coverage) return judged;
+    return { pool: addPools(this.standing(), extra), requirement: this.coverage.requirement, allocation: "full" };
+  }
+
+  /**
    * The cards of a cover that paid (`cardsThatPaid`, `cardsInPlayThatPaid`), judged against the payment with the cover
    * in it (`paying`): only its keyword sources when the keyword sources pay. Read before the cover is paid, while its
    * cards are still in hand and in play; only where the frame paid for reads paid cards (`repricing.paidCards`).
@@ -426,7 +455,7 @@ class Ledger {
     if (!repricing?.paidCards) return { paidCards: [], paidInPlayCards: [] };
     const { ctx } = this;
     const payingFor = this.effect.payingFor;
-    const judged = this.paying(pool, byKeyword);
+    const judged = this.cardJudge(this.paying(pool, byKeyword), pool);
     const paying = judged.keyword ? sourcesWithKeyword(ctx.state, ctx.deps, payment, judged.keyword) : payment;
     // The requirement already holds an X or a chosen size (`PaymentCoverage.requirement`), so no cost is passed.
     const read = (judge: typeof cardsThatPaid) =>
@@ -502,6 +531,9 @@ class Ledger {
     updateFrame(this.ctx, coverage.frameId, (frame) => {
       if (frame.kind !== "playCard" && frame.kind !== "ability") return frame;
       const read = repricedPaymentVars(paying, extra, requirement, repricing, frame.vars);
+      // Cannot be null: `settlePaidTypes` faults only on an illegal wild declaration, and `repricedPaymentVars` keeps
+      // the command's declaration only while `wildDeclarationFault` passes it for these same resources. Kept as a
+      // guard: the frame then reads its payment as priced.
       if (!read) return frame;
       const { undeclaredWilds: _was, ...rest } = frame;
       const replaced = (name: string): boolean =>
@@ -533,6 +565,11 @@ class Ledger {
     repricing: NonNullable<PaymentCoverage["repricing"]>,
   ): { readonly paid: readonly PaidCardRecord[]; readonly inPlay?: readonly InstanceId[] } | null {
     if (!repricing.paidCards) return null;
+    const reduced = this.coverage?.reduced;
+    const judged = this.paying();
+    // The allocation that finally pays is not the one priced (a Focus loss brought the full cost back, or the full
+    // cost no longer holds): the cards that paid are read again over that allocation, from every source that is left.
+    if (reduced && judged.allocation !== reduced.allocation) return this.paidCardsJudged(this.cardJudge(judged));
     const sources = this.sources();
     const generated = (instanceId: InstanceId): boolean => poolTotal(sources.get(instanceId)?.pool ?? EMPTY_POOL) > 0;
     // Energy Siphon (58006): its "When you spend this card" interrupt is triggered by the spend, so the card has already
@@ -551,12 +588,36 @@ class Ledger {
   }
 
   /**
+   * The cards that paid read again against `judged` (`cardsThatPaid`, `cardsInPlayThatPaid`'s rules): each card
+   * spent from a hand by what spending it generated, and each card in play that may pay (`mayPayInPlay`) by what its
+   * uses whose costs were paid generated, each once, a cover's included; only the keyword sources under the
+   * `"reduced"` allocation.
+   */
+  private paidCardsJudged(judged: Paying): { readonly paid: readonly PaidCardRecord[]; readonly inPlay: InstanceId[] } {
+    const { keyword } = judged;
+    const counts = (keywords: readonly KeywordName[], pool: ResourcePool): boolean =>
+      (keyword === undefined || keywords.includes(keyword)) && canBePaidFor(judged.pool, pool, judged.requirement);
+    const paid = this.effect.cards.flatMap((card) =>
+      card.type !== null && counts(card.keywords, card.pool) ? [{ instanceId: card.instanceId, type: card.type }] : [],
+    );
+    const inPlay: InstanceId[] = [];
+    this.effect.uses.forEach((use, index) => {
+      if (this.failed(index) || !use.mayPayInPlay || inPlay.includes(use.instanceId)) return;
+      if (counts(use.keywords, use.pool)) inPlay.push(use.instanceId);
+    });
+    return { paid, inPlay };
+  }
+
+  /**
    * `paid.ability.<abilityId>` (`paymentSourceVars`: "for each resource generated by … 'Sync Ratio' to pay for her")
    * read again from the uses that finally generated something, a cover's included: a failed use generated nothing.
-   * When the keyword sources alone pay (`paying`), only theirs, as the allocation priced them.
+   * Under the `"reduced"` allocation only the keyword sources' (`priceAllocation` reads its paying sources); otherwise
+   * every use's, as a full allocation and an ability's payment (`useAbility`, a "Spend 3 Focus resources" one too) are
+   * read.
    */
   private paidByAbilityVars(): Record<string, number> {
-    const { keyword } = this.paying();
+    const judged = this.paying();
+    const keyword = judged.allocation === "reduced" ? judged.keyword : undefined;
     const vars: Record<string, number> = {};
     this.effect.uses.forEach((use, index) => {
       if (this.failed(index) || (keyword !== undefined && !use.keywords.includes(keyword))) return;
@@ -579,7 +640,7 @@ class Ledger {
     for (const name of new Set(paying.flatMap((source) => source.keywords))) {
       const every = paying.every((source) => source.keywords.includes(name));
       const alone = (): boolean => {
-        if (name === coverage.reduced?.keyword) return this.reducedHolds();
+        if (name === coverage.reduced?.keyword) return this.paying().allocation === "reduced";
         if (name === coverage.restrictedTo?.keyword) return this.holds();
         const pool = paying
           .filter((source) => source.keywords.includes(name))

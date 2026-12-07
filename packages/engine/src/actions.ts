@@ -2280,27 +2280,40 @@ export function cardsInPlayThatPaid(
   resourceVarsRead: Vars,
 ): readonly InstanceId[] {
   const paidFor = paidRequirementOf(pool, requirement, cost, resourceVarsRead);
-  const inPlay = cardsInPlay(ctx.state);
-  const playedCardId = payingFor ? getInstance(ctx.state, payingFor)?.cardId : undefined;
   const found: InstanceId[] = [];
   for (const entry of payment) {
     if (!("ability" in entry)) continue;
     const { instanceId, abilityId } = entry.ability;
-    if (found.includes(instanceId) || !inPlay.includes(instanceId)) continue;
-    if (overpaysOnly(ctx.deps, abilityId)) continue;
-    if (categoriesOf(ctx.state, instanceId).includes("identity")) continue;
-    // RRG 1.8 "Permanent" (p. 32): permanent cards "are not valid targets for card effects that would cause the
-    // permanent card to leave play", and a tuck takes a card in play out of play ("Tuck", p. 45). The played card's
-    // own set may still move it (`permanentStopsLeaving`).
-    if (permanentStopsLeaving(ctx.state, ctx.deps, instanceId, playedCardId)) continue;
-    // Nor a card that "cannot leave play" (`RuleSpec cannotLeavePlay`): a tuck is no discard.
-    if (cannotLeavePlay(ctx.state, ctx.deps, instanceId, playedCardId)) continue;
+    if (found.includes(instanceId) || !mayPayInPlay(ctx, instanceId, abilityId, payingFor)) continue;
     const spender = resourceSpender(ctx.state, ctx.deps, instanceId, abilityId, playerId);
     const top = mustPlayer(ctx.state, spender).discard[0] ?? null;
     const generated = resourceAbilityGenerates(ctx.state, ctx.deps, entry.ability, spender, top, payingFor);
     if (canBePaidFor(pool, generated, paidFor)) found.push(instanceId);
   }
   return found;
+}
+
+/**
+ * Whether the card in play whose resource ability `abilityId` is can be among the cards in play that paid
+ * (`cardsInPlayThatPaid`): in play, not an overpay-only use, not an identity, not a permanent card the played card's
+ * set cannot move, not a card that cannot leave play. Read before paying.
+ */
+export function mayPayInPlay(
+  ctx: Ctx,
+  instanceId: InstanceId,
+  abilityId: AbilityId,
+  payingFor: InstanceId | null,
+): boolean {
+  if (!cardsInPlay(ctx.state).includes(instanceId)) return false;
+  if (overpaysOnly(ctx.deps, abilityId)) return false;
+  if (categoriesOf(ctx.state, instanceId).includes("identity")) return false;
+  const playedCardId = payingFor ? getInstance(ctx.state, payingFor)?.cardId : undefined;
+  // RRG 1.8 "Permanent" (p. 32): permanent cards "are not valid targets for card effects that would cause the
+  // permanent card to leave play", and a tuck takes a card in play out of play ("Tuck", p. 45). The played card's
+  // own set may still move it (`permanentStopsLeaving`).
+  if (permanentStopsLeaving(ctx.state, ctx.deps, instanceId, playedCardId)) return false;
+  // Nor a card that "cannot leave play" (`RuleSpec cannotLeavePlay`): a tuck is no discard.
+  return !cannotLeavePlay(ctx.state, ctx.deps, instanceId, playedCardId);
 }
 
 /**
@@ -3108,6 +3121,8 @@ export const joinSpent = (a: SpentPayment, b: SpentPayment): SpentPayment => ({
     ? { costSteps: [...(a.costSteps ?? []), ...offsetUses(b.costSteps ?? [], a.uses?.length ?? 0)] }
     : {}),
   ...(a.uses || b.uses ? { uses: [...(a.uses ?? []), ...(b.uses ?? [])] } : {}),
+  // The ledger announces the cards spent from these (`settlePayment.cards`), so both payments' go on.
+  ...(a.cardSources || b.cardSources ? { cardSources: [...(a.cardSources ?? []), ...(b.cardSources ?? [])] } : {}),
   ...(a.coverage || b.coverage ? { coverage: (a.coverage ?? b.coverage)! } : {}),
   ...(a.pendingCoverage || b.pendingCoverage ? { pendingCoverage: (a.pendingCoverage ?? b.pendingCoverage)! } : {}),
 });
@@ -3169,6 +3184,7 @@ export function payPayment(
       spender,
       pool,
       abilityAmount,
+      mayPayInPlay: mayPayInPlay(ctx, use.instanceId, use.abilityId, payingFor),
       generates: !spentAsIf,
       hasEffects: definition.effects.length > 0,
       keywords: keywordsOf(ctx.state, use.instanceId, ctx.deps).map((keyword) => keyword.name),
@@ -3221,6 +3237,7 @@ export function payPayment(
     handGenerated.set(entry.fromHand, { playerId: ownerId, amount: poolTotal(pool) });
     cardSources.push({
       instanceId: entry.fromHand,
+      type: cardTypeOf(ctx.state, entry.fromHand),
       pool,
       keywords: keywordsOf(ctx.state, entry.fromHand, ctx.deps).map((keyword) => keyword.name),
     });
@@ -6906,6 +6923,7 @@ export function pricePlay(
           keyword: reductionOf.keyword,
           pool: pool ?? EMPTY_POOL,
           requirement: reducedNow ? coverage.requirement : shifted(-reduction),
+          allocation: reducedNow ? "reduced" : "full",
         },
       },
     };

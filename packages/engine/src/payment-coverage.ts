@@ -65,6 +65,11 @@ export interface PaymentCoverage {
     readonly keyword: KeywordName;
     readonly pool: ResourcePool;
     readonly requirement: ResolvedRequirement;
+    /**
+     * The allocation the payment was priced with (`KeywordAllocation`, the player's declaration or the default): the
+     * keyword sources at the reduced cost, or every source at the full cost. It stands while it still holds.
+     */
+    readonly allocation: "reduced" | "full";
   };
   /**
    * "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`): only the sources with `keyword` pay the cost
@@ -114,6 +119,8 @@ export interface ResourceUseRecord {
   readonly pool: ResourcePool;
   /** What the ability generated before any multiplier of the payment (`paid.ability.<abilityId>`). */
   readonly abilityAmount: number;
+  /** Whether its card can be among the cards in play that paid (`mayPayInPlay`), read before paying. */
+  readonly mayPayInPlay: boolean;
   readonly generates: boolean;
   readonly hasEffects: boolean;
   readonly keywords: readonly KeywordName[];
@@ -132,6 +139,8 @@ export interface GeneratedAmount {
  */
 export interface PaidCardSource {
   readonly instanceId: InstanceId;
+  /** Its card type as read in hand (`cardTypeOf`); null for none `paid.cards` counts. */
+  readonly type: string | null;
   readonly pool: ResourcePool;
   readonly keywords: readonly KeywordName[];
 }
