@@ -142,6 +142,9 @@ test("issue #1251: every line of a defend option stays inside its card, at every
       }
       if (mine.some((t) => /DEFEATED AT \d+\+/.test(t.text))) thresholds += 1;
     }
+    // Each defense value is said whole, whatever a long name gives up: Spider-Woman's DEF 3 and Hawkeye's DEF 5.
+    const said = texts.map((t) => t.text.replace(/\s+/g, " ")).join(" | ");
+    for (const def of ["DEF 3.", "DEF 5."]) expect.soft(said, `${width}x${height}: ${def}`).toContain(def);
     // Spider-Man 2099 and Elektra both fall to 3 damage.
     expect.soft(thresholds, `${width}x${height}: both defeat thresholds are on their cards`).toBe(2);
     if (SHOT) await page.screenshot({ path: `${SHOT}/issue-1251-defend-${width}x${height}.png` });

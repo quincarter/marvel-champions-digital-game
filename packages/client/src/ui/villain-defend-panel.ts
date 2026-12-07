@@ -503,16 +503,23 @@ function drawDenseOption(
     textStyle({ ...typeRole.rowTitle, size: 13 }, surface.ink.hex),
   );
   fitText(title, Math.max(1, text.width - damage.width - 8), 13);
-  const costLine = option.costLine;
-  const cost = scene.add.text(
-    text.x,
-    text.y + Math.max(title.height, damage.height) + 2,
-    costLine,
-    textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary),
-  );
+  // The DEF value is drawn on its own after the names, so a long name is what gets cut, never the defense the player
+  // compares options by ("Exhausts Spider-Man 2… · DEF 3.", not "Exhausts Spider-Man 2099 · D…").
+  const defPart = option.defenseReduction > 0 ? ` · DEF ${option.defenseReduction}.` : "";
+  const costLine =
+    defPart && option.costLine.endsWith(defPart) ? option.costLine.slice(0, -defPart.length) : option.costLine;
+  const costY = text.y + Math.max(title.height, damage.height) + 2;
+  const costStyle = textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary);
+  const def = defPart && costLine !== option.costLine ? scene.add.text(text.x, costY, defPart, costStyle) : null;
+  const cost = scene.add.text(text.x, costY, costLine, costStyle);
+  const costRoom = (pickHint ? text.width - DEFEND_PICK_RESERVE : text.width) - (def?.width ?? 0);
   // Shrunk to fit rather than wrapped to one line, which dropped the words past the edge ("Exhausts Hawkeye · DEF"
   // without its 5).
-  fitText(cost, pickHint ? text.width - DEFEND_PICK_RESERVE : text.width, 11);
+  fitText(cost, Math.max(1, costRoom), 11);
+  if (def) {
+    def.setFontSize(Number.parseFloat(String(cost.style.fontSize)));
+    def.setX(cost.x + cost.width);
+  }
   // On the cost line, whose right end is free (the title line holds the damage).
   pickHint?.(option.optionId, { x: text.x, y: cost.y, width: text.width, height: cost.height });
   const defeat = option.defeatAt !== null ? [`DEFEATED AT ${option.defeatAt}+`] : [];
