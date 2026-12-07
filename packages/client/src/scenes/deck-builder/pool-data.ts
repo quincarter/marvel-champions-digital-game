@@ -144,5 +144,4 @@ export function withLockedPacks(filter: PoolFilter): PoolFilter {
 /** Whether `identityId`'s hero is still locked (its precon can't sit at a table yet): the Locked heroes toggle hides it. */
 export const heroLockedNow = (identityId: string): boolean => unlocks().heroLock(identityId) !== null;
 
-/** Everything is open (Unlock everything, or `?unlock=all`): the Locked packs toggle has nothing to hide. */
-export const everythingOpenNow = (): boolean => unlocks().everything;
+export { everythingOpenNow } from "../../progression/my-packs.js";

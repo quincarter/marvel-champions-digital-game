@@ -125,6 +125,12 @@ their own order. Points are still earned and shown while it is on. Switching it 
 what it opened stays open, and later switches cost points again. With "Unlock everything" on it has nothing to do and is
 dimmed. Sync keeps it on when either device has it on.
 
+**My packs** (`progression/my-packs.ts`) is one switch kept on the device and shared by every screen that lists
+heroes, scenarios or cards: a "My packs" chip in Decks & Collection (deck list and card pool), Scenario select and Take
+your seats, and the deck builder's toggles below. On, each lists only what the player has unlocked; it hides rows and
+never changes what is playable, and the scenario picked or the seat being filled stays shown. With everything unlocked
+the chip is dimmed and says why.
+
 The deck builder's **Locked packs** toggle (beside Hero and Basic) and **Locked heroes** toggle (beside the hero search)
 read the same unlocks: off, the pool shows only cards from packs the player has opened and the hero picker only heroes
 whose precon may sit at a table (`progression/pack-locks.ts`). A pack with heroes is open once any of its heroes is; a

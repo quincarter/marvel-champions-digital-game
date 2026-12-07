@@ -63,7 +63,8 @@ export interface PoolFilter {
   readonly hideBasic?: boolean;
   /**
    * The Locked packs toggle (issue #1302): on hides every card from a pack the player has not unlocked yet. The hero's
-   * own cards always stay, so a deck for a hero built before its pack opened can still be finished.
+   * own cards always stay, so a deck for a hero built before its pack opened can still be finished. Kept as the shared
+   * "My packs" switch (`progression/my-packs.ts`), not with the builder's view.
    */
   readonly hideLocked?: boolean;
   /**

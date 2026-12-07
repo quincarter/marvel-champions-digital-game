@@ -2075,6 +2075,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "{pack} {wanted} tiene cartas que la copia de {pack} de esta campaña ({kept}, la de cuando se firmó la campaña) no tiene. Quita esas cartas de {pack} para guardar este mazo.",
   "deckBuilder.show": "mostrar",
   "deckBuilder.showHero": "Héroe",
+  "filters.myPacks": "Mis packs",
   "deckBuilder.showLocked": "Packs bloqueados",
   "deckBuilder.showLockedHeroes": "Héroes bloqueados",
   "deckBuilder.lockedAllOpen":

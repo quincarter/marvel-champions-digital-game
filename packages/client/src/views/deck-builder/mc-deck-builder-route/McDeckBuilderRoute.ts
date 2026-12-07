@@ -32,6 +32,7 @@ import {
   setCampaignMode,
   withLockedPacks,
 } from "../../../scenes/deck-builder/pool-data.js";
+import { myPacksPref } from "../../../progression/my-packs.js";
 import {
   whenDeckBuilderVisit,
   type DeckBuilderSceneData,
@@ -311,8 +312,8 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     state.identity = deck ? (heroes.find((i) => i.id === deck.identityCardId) ?? null) : null;
     // The sort, kept filters and card/list view the player last left (issue #531).
     const view = deckBuilderView();
-    // A kept Locked packs toggle hides what is locked now: the unlocks may have changed since the last visit (#1302).
-    state.filter = withLockedPacks({ ...view.filter });
+    // The shared "My packs" switch (#1302) hides what is locked now: the unlocks may have changed since the last visit.
+    state.filter = withLockedPacks({ ...view.filter, hideLocked: myPacksPref() });
     state.sort = view.sort;
     state.poolView = view.poolView;
     state.deckSort = view.deckSort;

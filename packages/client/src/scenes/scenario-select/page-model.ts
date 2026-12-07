@@ -83,7 +83,13 @@ export function pageModelOf(input: PageInput): ScenarioSelectPageModel {
       inspectHint: peek ? { text: t("seats.hintInspect"), glyph: peek } : null,
       chipsShown: !input.folded,
       chips: input.chips,
-      activeChip: filtersButton && input.folded ? (input.chips.find((chip) => chip.selected) ?? null) : null,
+      // The chosen box leads the folded row; "My packs" only when no box is chosen.
+      activeChip:
+        filtersButton && input.folded
+          ? (input.chips.find((chip) => chip.selected && chip.id.startsWith("product:")) ??
+            input.chips.find((chip) => chip.selected) ??
+            null)
+          : null,
     },
     shelves: input.shelves,
     stats: input.detail ? statCellsOf(input.detail) : [],

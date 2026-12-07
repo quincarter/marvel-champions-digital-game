@@ -1,5 +1,6 @@
 /** The deck list section view model: the rows (as `mc-deck-row` listings), the filter chips, the status banner and the Import / Export box. */
 import type { Deck } from "@mc/content";
+import { myPacksChipOf, toggleMyPacks } from "../../progression/my-packs.js";
 import type {
   DecksImportModel,
   DecksListModel,
@@ -88,6 +89,8 @@ export function deckChipsOf(st: DecksState, allOptions: readonly DeckOption[]): 
     });
   }
   chips.push({ id: "legal-only", label: t("decks.legalOnly"), selected: st.filter.playableOnly === true });
+  // The shared "My packs" switch (issue #1302): only decks for heroes the player has unlocked.
+  chips.push(myPacksChipOf("my-packs"));
   return chips;
 }
 
@@ -101,6 +104,8 @@ export function pressDeckChip(st: DecksState, book: DecksBook, id: string): void
     st.filter = { ...st.filter, source: st.filter.source === source ? null : source };
   } else if (id === "legal-only") {
     st.filter = { ...st.filter, playableOnly: !st.filter.playableOnly };
+  } else if (id === "my-packs") {
+    toggleMyPacks();
   } else {
     const list = id === "community" ? "community" : id.slice("list:".length);
     book.setList(nextDeckList(st.deckList, list as NonNullable<DecksState["deckList"]>));

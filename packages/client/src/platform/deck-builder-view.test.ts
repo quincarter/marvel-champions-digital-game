@@ -54,7 +54,6 @@ describe("deck builder view between visits (issue #531)", () => {
         packCodes: ["core", "gob"],
         cycleIds: ["core", "wave1"],
         hideBasic: true,
-        hideLocked: true,
       },
       poolView: "list",
       deckSort: "name",

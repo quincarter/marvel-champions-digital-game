@@ -4,6 +4,7 @@
  * handlers live in the scene (`applyChip`); this words and orders them.
  */
 import type { CoreAspect } from "@mc/content";
+import { myPacksChipOf, onlyMyPacks, toggleMyPacks } from "../../progression/my-packs.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import type { FilterChip, SeatsFiltersModel } from "../../components/seats/seats.types.js";
 import { sheetColor } from "../../view/sheet-color.js";
@@ -57,6 +58,8 @@ export function chipsOf(
     ...aspects,
     ...SOURCES.map(({ kind, key }) => ({ id: `source:${kind}`, label: t(key), selected: filter.source === kind })),
     { id: "playable-now", label: t("seats.playableNow"), selected: filter.playableOnly === true },
+    // The shared "My packs" switch (issue #1302): only heroes the player has unlocked.
+    myPacksChipOf("my-packs"),
     ...SORTS.map(({ mode, key }) => ({ id: `sort:${mode}`, label: t(key), selected: draft.heroSortMode === mode })),
   ];
 }
@@ -73,6 +76,11 @@ export function applyChip(draft: SetupDraft, id: string): SetupDraft {
     return setHeroFilter(draft, { ...filter, source: filter.source === kind ? null : kind });
   }
   if (id === "playable-now") return setHeroFilter(draft, { ...filter, playableOnly: !filter.playableOnly });
+  if (id === "my-packs") {
+    toggleMyPacks();
+    // A copy, so the screen sees a new draft and lists again.
+    return { ...draft };
+  }
   if (id.startsWith("sort:")) {
     const mode = id.slice("sort:".length) as HeroSortMode;
     return draft.heroSortMode === mode ? draft : setHeroSortMode(draft, mode);
@@ -101,7 +109,8 @@ export interface FiltersView {
 export function filtersModelOf(view: FiltersView): SeatsFiltersModel {
   const { draft } = view;
   const filter = draft.heroFilter;
-  const active = (filter.aspect ? 1 : 0) + (filter.source ? 1 : 0) + (filter.playableOnly ? 1 : 0);
+  const active =
+    (filter.aspect ? 1 : 0) + (filter.source ? 1 : 0) + (filter.playableOnly ? 1 : 0) + (onlyMyPacks() ? 1 : 0);
   const chips = view.folded ? [] : chipsOf(draft, view.deckOptions, view.tipAspect);
   const tip = !view.folded && view.tipAspect ? aspectTipContentOf(view.tipAspect) : null;
   const randomReason = searchPending(filter, view.rankedFor)

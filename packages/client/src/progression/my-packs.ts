@@ -1,0 +1,107 @@
+/**
+ * "My packs only" (issue #1302): one switch, kept on this device, that every screen listing heroes, scenarios or cards
+ * reads (the deck builder's pool and hero picker, Decks & Collection, Scenario select, Take your seats). On, each of
+ * them lists only what the player has unlocked, pack by pack (`progression/pack-locks.ts`); Free picks in Settings ▸
+ * Unlocks is how a player opens exactly the packs they own. It only hides rows: nothing it hides becomes any less
+ * playable, and a locked row a screen still has selected stays where it is.
+ *
+ * With everything unlocked there is nothing to hide: the switch reads as off and its chip is dimmed with the reason.
+ */
+import type { Scenario } from "@mc/content";
+import { currentHeroShelfPacks, currentPool, currentPoolKey, currentScenarios } from "../content/pool.js";
+import { t } from "../i18n/translate.js";
+import type { PoolFilter } from "../view/deck-builder-model.js";
+import { lockedPackCodes } from "./pack-locks.js";
+import { unlocks } from "./progression.js";
+import type { Unlocks } from "./unlocks.js";
+
+/** The stored switch. */
+export const MY_PACKS_KEY = "mc-my-packs-only";
+
+type PrefStorage = Pick<Storage, "getItem" | "setItem">;
+
+const browserStorage = (): PrefStorage | null => {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/** What the player chose, whether or not anything is locked right now. Off by default. */
+export function myPacksPref(storage: PrefStorage | null = browserStorage()): boolean {
+  try {
+    return storage?.getItem(MY_PACKS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setMyPacksPref(on: boolean, storage: PrefStorage | null = browserStorage()): void {
+  try {
+    storage?.setItem(MY_PACKS_KEY, on ? "1" : "0");
+  } catch {
+    // Private mode or a full quota: the choice holds until the page reloads.
+  }
+}
+
+/** Everything is open (Unlock everything, or `?unlock=all`): the switch has nothing to hide. */
+export const everythingOpenNow = (): boolean => unlocks().everything;
+
+/** The switch is on and something is still locked: screens hide what isn't unlocked. */
+export const onlyMyPacks = (): boolean => myPacksPref() && !everythingOpenNow();
+
+/** Whether a screen hides `identityId`'s hero (and its decks) now. */
+export const heroHiddenNow = (identityId: string): boolean => onlyMyPacks() && unlocks().heroLock(identityId) !== null;
+
+/** Whether a screen hides `scenario` now. */
+export const scenarioHiddenNow = (scenario: Pick<Scenario, "id" | "packCode">): boolean =>
+  onlyMyPacks() && unlocks().scenarioLock(scenario) !== null;
+
+/** The "My packs" chip a filter row shows: on while it hides, dimmed with the reason while everything is open. */
+export interface MyPacksChip {
+  readonly id: string;
+  readonly label: string;
+  readonly selected: boolean;
+  readonly disabled?: string;
+}
+
+export function myPacksChipOf(id: string): MyPacksChip {
+  const open = everythingOpenNow();
+  return {
+    id,
+    label: t("filters.myPacks"),
+    selected: !open && myPacksPref(),
+    ...(open ? { disabled: t("deckBuilder.lockedAllOpen") } : {}),
+  };
+}
+
+/** A press on a "My packs" chip: flips the switch, unless everything is open (the chip is dimmed then). */
+export function toggleMyPacks(): void {
+  if (everythingOpenNow()) return;
+  setMyPacksPref(!myPacksPref());
+}
+
+let lockedMemo: { readonly unlocks: Unlocks; readonly pool: string; readonly codes: readonly string[] } | null = null;
+
+/** The packs the switch hides now, by `Pack.code`, over the whole current pool; none while it is off. */
+export function lockedPackCodesNow(): readonly string[] {
+  if (!onlyMyPacks()) return [];
+  const now = unlocks();
+  const pool = currentPoolKey();
+  if (lockedMemo?.unlocks !== now || lockedMemo.pool !== pool) {
+    const heroes = currentPool().filter((card) => card.type === "hero_identity");
+    lockedMemo = {
+      unlocks: now,
+      pool,
+      codes: lockedPackCodes(now, currentHeroShelfPacks(), heroes, currentScenarios()),
+    };
+  }
+  return lockedMemo.codes;
+}
+
+/** `filter` narrowed by the switch for a pool the worker lists: unchanged while it is off. */
+export function withMyPacks(filter: PoolFilter): PoolFilter {
+  const codes = lockedPackCodesNow();
+  return codes.length > 0 ? { ...filter, hideLocked: true, lockedPackCodes: codes } : filter;
+}

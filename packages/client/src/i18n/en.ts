@@ -2047,6 +2047,7 @@ export const en = {
     "{pack} {wanted} has cards this campaign's copy of {pack} ({kept}, from when it was signed) lacks. Take those {pack} cards out to save this deck.",
   "deckBuilder.show": "show",
   "deckBuilder.showHero": "Hero",
+  "filters.myPacks": "My packs",
   "deckBuilder.showLocked": "Locked packs",
   "deckBuilder.showLockedHeroes": "Locked heroes",
   "deckBuilder.lockedAllOpen": "Everything is unlocked (Settings ▸ Unlocks), so nothing is locked to hide.",

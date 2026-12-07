@@ -5,6 +5,7 @@
  * bound to its visit, so a press or a load finishing after the player left goes nowhere.
  */
 import type { Scenario } from "@mc/content";
+import { toggleMyPacks } from "../../progression/my-packs.js";
 import type { ScenarioSelectDetail } from "../../components/scenario-select/scenario-select.types.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { currentCardsById, currentEncounterSets, currentScenarios } from "../../content/pool.js";
@@ -87,6 +88,7 @@ export class ScenarioSelectFlow {
       if (entry) this.#activateEntry(entry);
     } else if (key.startsWith("fold:")) this.#toggleFold(key.slice("fold:".length));
     else if (key.startsWith("all:")) this.#drillInto(key.slice("all:".length));
+    else if (key === "scenario-chip:my-packs") this.#toggleMyPacks();
     else if (key.startsWith("scenario-chip:")) this.#toggleChip(key.slice("scenario-chip:product:".length));
     else if (key === "clear") this.#clearFilters();
     else if (key === "back") this.back();
@@ -225,6 +227,12 @@ export class ScenarioSelectFlow {
     void this.#deps.afterDraw().then((drawn) => {
       if (drawn && this.#deps.host.alive()) this.#deps.target.focusKey("filters-toggle");
     });
+  }
+
+  /** The shared "My packs" switch (issue #1302): kept on this device, read by every roster. */
+  #toggleMyPacks(): void {
+    toggleMyPacks();
+    this.#changed();
   }
 
   #clearFilters(): void {
