@@ -14,10 +14,32 @@ export const McIdentityPickerStyles = [
       min-height: 0;
       gap: 0;
     }
+    .finder {
+      flex: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .finder:has(+ .reason) {
+      margin-bottom: 4px;
+    }
     mc-search-field {
+      flex: 1 1 200px;
+      min-width: 0;
+      height: 44px;
+    }
+    .finder mc-button {
       flex: none;
       height: 44px;
+    }
+    .reason {
+      flex: none;
       margin-bottom: 12px;
+      font-size: var(--mc-small-10, 10px);
+      line-height: 1.3;
+      opacity: 0.6;
     }
     .grid {
       flex: 1 1 auto;

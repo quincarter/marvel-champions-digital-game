@@ -122,7 +122,7 @@ export function heroTileOf(
     warning: seatedElsewhere
       ? null
       : lock
-        ? t("seats.lockOrPoints", { lock, cost: unlockCostOf({ kind: "hero", identityCardId: identityId }) })
+        ? lockOrPointsOf(lock, unlockCostOf({ kind: "hero", identityCardId: identityId }))
         : shortWarningOf(entry?.warning ?? null, artLanguageNow()),
     stamps: aspectStampsOf(several ? aspects : option.deck.aspects, artLanguageNow()).map(cardStampOf),
     tag,
@@ -228,3 +228,7 @@ export function rosterModelOf(view: RosterView): { readonly model: SeatsRosterMo
     },
   };
 }
+
+/** A locked seat's line: the free way and the paid one, or "or free" when it costs nothing (Free picks, issue #1302). */
+const lockOrPointsOf = (lock: string, cost: number): string =>
+  cost === 0 ? t("seats.lockOrFree", { lock }) : t("seats.lockOrPoints", { lock, cost });
