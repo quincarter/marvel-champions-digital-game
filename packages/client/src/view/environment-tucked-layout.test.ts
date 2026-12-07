@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
+  compactTuckedAndAttachedRooms,
+  environmentAttachmentStrips,
   environmentCompactLayout,
-  environmentStripPlan,
-  environmentStripSlots,
+  environmentStripLayout,
   isCompactEnvironment,
   tuckedFanLayout,
 } from "./environment-layout.js";
@@ -48,11 +49,10 @@ describe("tuckedFanLayout", () => {
   });
 
   test("a compact tile with counters and tucked cards still lays out the badge (issue #1310)", () => {
-    // Six environments in a 340x187 phone strip: two rows of three 80px tiles (`environmentStripPlan`). Routed's
-    // environment carries counters and tucked villains; `drawEnvironment` gives the fan the band between the title and
-    // the counter chips.
-    const plan = environmentStripPlan(340, 187, 6, 0, 88);
-    const tile = environmentStripSlots({ x: 10, y: 0 }, 340, 6, plan.tileHeight, plan.perRow)[0]!;
+    // Six environments in a 360px phone's Enemies tab on the iPhone SE, 100px above the zone's foot: one scrolling
+    // row of short tiles. Routed's environment carries counters and tucked villains; `drawEnvironment` gives the fan
+    // the band between the title and the counter chips.
+    const tile = environmentStripLayout({ x: 10, y: 0 }, 340, 100, 6, 0, 88).slots[0]!;
     expect(isCompactEnvironment(tile)).toBe(true);
     const layout = environmentCompactLayout(tile, ["INFAMY", "MADNESS"], true);
     const top = layout.title.y + layout.title.height + 3;
@@ -68,5 +68,18 @@ describe("tuckedFanLayout", () => {
     expect(fan.badge.x + fan.badge.width).toBeLessThanOrEqual(tile.x + tile.width);
     expect(fan.badge.y).toBeGreaterThanOrEqual(tile.y);
     expect(fan.badge.y + fan.badge.height).toBeLessThanOrEqual(tile.y + tile.height);
+  });
+
+  test("tucked cards and an attachment on a compact tile get separate slices (issue #1310 review)", () => {
+    for (const height of [10, 20, 30, 40]) {
+      const band = { x: 0, y: 100, width: 120, height };
+      const rooms = compactTuckedAndAttachedRooms(band, 2, 1);
+      const fan = tuckedFanLayout(rooms.fan, 2, CARD_ASPECT)!;
+      const strips = environmentAttachmentStrips(rooms.attachments, 1);
+      expect(fan.badge.y + fan.badge.height).toBeLessThanOrEqual(strips[0]!.y);
+    }
+    const band = { x: 0, y: 100, width: 120, height: 40 };
+    expect(compactTuckedAndAttachedRooms(band, 2, 0)).toEqual({ fan: band, attachments: band });
+    expect(compactTuckedAndAttachedRooms(band, 0, 1)).toEqual({ fan: band, attachments: band });
   });
 });

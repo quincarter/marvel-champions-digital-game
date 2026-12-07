@@ -541,6 +541,7 @@ export class BoardScene extends Phaser.Scene {
   readonly #hand = new HandScroll(() => this.#draw());
   /** The play area row's scroll: a crowded row keeps its cards readable and scrolls sideways, on every layout. */
   readonly #playAreaScroll = new PlayAreaScroll(() => this.#draw());
+  readonly #environmentScroll = new PlayAreaScroll(() => this.#draw());
   /** The form cards' fan beside the play area (issue #308): where it is going, and how far the animation has got. */
   #formFanOpen = false;
   #formFanT = 0;
@@ -687,6 +688,7 @@ export class BoardScene extends Phaser.Scene {
       this.#draw();
     this.#hand.tick(deltaMs);
     this.#playAreaScroll.row.tick(deltaMs);
+    this.#environmentScroll.row.tick(deltaMs);
     // Checked every frame, not only on a store update: the villain-phase walkthrough and the pending-choice
     // overlay each close themselves (Skip, Continue, an answered decision) without dispatching a command, so a
     // beat queued behind either would otherwise wait for the *next* command instead of opening the moment the way
@@ -2139,6 +2141,7 @@ export class BoardScene extends Phaser.Scene {
       schemeScroll: this.#schemeScroll,
       focusedCard: this.#focusRegion === "board" && this.#focus?.kind === "card" ? this.#focus.instanceId : null,
       playAreaScroll: this.#playAreaScroll,
+      environmentScroll: this.#environmentScroll,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
       onRegionScroll: () => {
         this.#refreshRings();

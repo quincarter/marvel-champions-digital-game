@@ -10,7 +10,7 @@ import {
   environmentSlots,
   environmentRowWidth,
   environmentStripRoom,
-  environmentStripPlan,
+  environmentStripLayout,
   environmentStripSlots,
   environmentStripTileHeight,
   ENVIRONMENT_STRIP_TILE_HEIGHT,
@@ -183,78 +183,61 @@ describe("environmentStripTileHeight (issue #635)", () => {
   });
 });
 
-describe("environmentStripPlan (issue #635 review)", () => {
+describe("environmentStripLayout", () => {
   // A 360x788 phone: a 340px strip, 187px from the villain band to the zone's foot.
+  const origin = { x: 10, y: 0 };
   const width = 340;
   const below = 187;
-  const minionRow = (plan: { perRow: number; tileHeight: number }, count: number): number =>
-    below - Math.ceil(count / plan.perRow) * (plan.tileHeight + ENVIRONMENT_GAP) - 8 - 10;
+  const layout = (count: number, minions = 0, room = below) =>
+    environmentStripLayout(origin, width, room, count, minions, 88);
+  const bottom = (slots: readonly Rect[]): number => Math.max(...slots.map((slot) => slot.y + slot.height));
 
-  it("keeps two tiles a row at full height with no minions when the rows fit", () => {
-    expect(environmentStripPlan(width, 500, 3, 0, 88)).toEqual({
-      perRow: 2,
-      tileHeight: ENVIRONMENT_STRIP_TILE_HEIGHT,
-    });
+  it("draws nothing for no environments", () => {
+    expect(layout(0)).toEqual({ slots: [], scrolls: false });
   });
 
-  it("puts three Board Members in one row so a minion still gets a readable row", () => {
-    const plan = environmentStripPlan(width, below, 3, 1, 88);
-    expect(plan.perRow).toBe(3);
-    expect(minionRow(plan, 3)).toBeGreaterThanOrEqual(88);
+  it("keeps one row that fits without scrolling", () => {
+    const { slots, scrolls } = layout(2);
+    expect(scrolls).toBe(false);
+    expect(slots).toHaveLength(2);
+    expect(slots[0]!.height).toBe(ENVIRONMENT_STRIP_TILE_HEIGHT);
   });
 
-  it("goes to one row, however narrow, before the minions are left undrawn", () => {
-    const plan = environmentStripPlan(width, below, 4, 2, 88);
-    expect(plan.perRow).toBe(4);
-    expect(minionRow(plan, 4)).toBeGreaterThan(40);
+  it("wraps into rows when every row fits the zone at a full tile's height", () => {
+    const { slots, scrolls } = layout(6, 0, 600);
+    expect(scrolls).toBe(false);
+    expect(new Set(slots.map((slot) => slot.y)).size).toBe(3);
+    expect(bottom(slots)).toBeLessThanOrEqual(600 - 10);
   });
 
-  it("keeps the usual row when it already leaves the minions room", () => {
-    expect(environmentStripPlan(width, below, 1, 2, 88).perRow).toBe(2);
-    expect(environmentStripPlan(width, 500, 3, 2, 88).perRow).toBe(2);
-  });
-});
-
-describe("environmentStripPlan with no minions (issue #1310)", () => {
-  const stripBottom = (plan: { perRow: number; tileHeight: number }, count: number): number =>
-    Math.ceil(count / plan.perRow) * (plan.tileHeight + ENVIRONMENT_GAP) + 10;
-
-  it("keeps every row above the zone's foot on an upright phone, six environments and all", () => {
-    // Mole Man on Standard III starts with six: a 340px strip 187px above the foot, and a 373px one 210px above it.
-    for (const [width, below] of [
-      [340, 187],
-      [373, 210],
-      [340, 160],
-    ] as const) {
-      for (const count of [1, 2, 3, 4, 5, 6, 7, 8]) {
-        const plan = environmentStripPlan(width, below, count, 0, 88);
-        expect(plan.tileHeight).toBeGreaterThanOrEqual(ENVIRONMENT_MIN_HEIGHT);
-        expect(stripBottom(plan, count)).toBeLessThanOrEqual(below);
-        const slots = environmentStripSlots({ x: 10, y: 0 }, width, count, plan.tileHeight, plan.perRow);
-        expect(slots).toHaveLength(count);
-        for (const slot of slots) expect(slot.x + slot.width).toBeLessThanOrEqual(10 + width + 1e-6);
-      }
+  it("scrolls one row sideways when the rows would run past the zone's foot (issue #1310)", () => {
+    // Mole Man on Standard III: six environments on an upright phone.
+    for (const room of [100, 160, 187, 210]) {
+      const { slots, scrolls } = layout(6, 0, room);
+      expect(scrolls).toBe(true);
+      expect(new Set(slots.map((slot) => slot.y)).size).toBe(1);
+      expect(slots[0]!.height).toBeGreaterThanOrEqual(ENVIRONMENT_MIN_HEIGHT);
+      if (room - ENVIRONMENT_GAP - 10 >= ENVIRONMENT_MIN_HEIGHT) expect(bottom(slots)).toBeLessThanOrEqual(room - 10);
+      for (const slot of slots) expect(slot.width).toBeGreaterThanOrEqual(ENVIRONMENT_MIN_WIDTH);
+      for (const [index, slot] of slots.entries())
+        for (const other of slots.slice(index + 1)) expect(rectsOverlap(slot, other)).toBe(false);
+      // Two and a half tiles show, so the cut one says there is more.
+      expect(slots[2]!.x).toBeLessThan(origin.x + width);
+      expect(slots[2]!.x + slots[2]!.width).toBeGreaterThan(origin.x + width);
     }
   });
 
-  it("puts three in one full-height row rather than two compact rows", () => {
-    expect(environmentStripPlan(340, 187, 3, 0, 88)).toEqual({ perRow: 3, tileHeight: ENVIRONMENT_STRIP_TILE_HEIGHT });
+  it("scrolls rather than squeezing a second row over the minions (issue #635)", () => {
+    const { slots, scrolls } = layout(3, 1);
+    expect(scrolls).toBe(true);
+    const minionRow = below - (slots[0]!.y + slots[0]!.height - origin.y) - 8 - 10;
+    expect(minionRow).toBeGreaterThanOrEqual(88);
+    for (const slot of slots) expect(slot.width).toBeGreaterThanOrEqual(ENVIRONMENT_MIN_WIDTH);
   });
 
-  it("takes two rows of three for six on a 340px strip", () => {
-    const plan = environmentStripPlan(340, 187, 6, 0, 88);
-    expect(plan.perRow).toBe(3);
-    expect(plan.tileHeight).toBe(Math.floor((187 - 2 * ENVIRONMENT_GAP - 10) / 2));
-  });
-
-  it("plans nothing odd for no environments, and still draws every tile when no plan fits", () => {
-    expect(environmentStripPlan(340, 187, 0, 0, 88).perRow).toBe(2);
-    // A 50px zone cannot hold even one compact row: the fewest rows win, at the compact minimum.
-    expect(environmentStripPlan(340, 50, 6, 0, 88)).toEqual({ perRow: 6, tileHeight: ENVIRONMENT_MIN_HEIGHT });
-  });
-
-  it("keeps the full tile when the zone has room for every row", () => {
-    expect(environmentStripPlan(340, 600, 6, 0, 88)).toEqual({ perRow: 2, tileHeight: ENVIRONMENT_STRIP_TILE_HEIGHT });
+  it("keeps the usual rows when they leave the minions room", () => {
+    expect(layout(1, 2).scrolls).toBe(false);
+    expect(layout(3, 2, 500).scrolls).toBe(false);
   });
 });
 

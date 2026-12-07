@@ -197,6 +197,8 @@ export interface BoardDrawContext {
   readonly focusedCard: InstanceId | null;
   /** The play area row's scroll, kept across draws like the hand's (`view/play-area-row.ts`). */
   readonly playAreaScroll: PlayAreaScroll;
+  /** The phone's environment strip, when it scrolls sideways (issue #1310); kept across draws like the play area's. */
+  readonly environmentScroll: PlayAreaScroll;
   /** Whether the form cards beside the play area are fanned out, and how far the animation has got (issue #308). */
   readonly formFan: FormFan;
   /** Called when the schemes column or the play area row scrolls without a redraw, so rings that follow its cards move with them. */

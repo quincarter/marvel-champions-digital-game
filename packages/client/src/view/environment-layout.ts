@@ -212,6 +212,29 @@ export function environmentAttachmentStrips(room: Rect, count: number, max = 2):
   }));
 }
 
+/**
+ * How a compact tile's free band (between its title and its counters) is shared when the environment has both tucked
+ * cards and attachments. The fan's badge takes a slice at the top, at least `TUCKED_BADGE_MIN_HEIGHT` tall, and the
+ * attachment strips get the rest under it, so the badge never paints over an attachment strip or takes its taps.
+ * With only one of the two, it gets the whole band.
+ */
+export function compactTuckedAndAttachedRooms(
+  band: Rect,
+  tucked: number,
+  attached: number,
+): { readonly fan: Rect; readonly attachments: Rect } {
+  if (tucked <= 0 || attached <= 0) return { fan: band, attachments: band };
+  const fanHeight = Math.max(
+    TUCKED_BADGE_MIN_HEIGHT,
+    Math.min(TUCKED_BADGE_HEIGHT, band.height - ENVIRONMENT_ATTACHMENT_MIN - ENVIRONMENT_ATTACHMENT_GAP),
+  );
+  const below = band.y + fanHeight + ENVIRONMENT_ATTACHMENT_GAP;
+  return {
+    fan: { ...band, height: fanHeight },
+    attachments: { ...band, y: below, height: Math.max(0, band.y + band.height - below) },
+  };
+}
+
 export interface TuckedFanLayout {
   /** The "UNDER n" count badge, at the left of the fan. */
   readonly badge: Rect;
@@ -277,9 +300,6 @@ export const STRIP_MINION_ROW = 118;
 const STRIP_MINION_GAP = 8;
 const STRIP_ZONE_PADDING = 10;
 
-/** The shortest minion row the board draws at all (`drawEnemies` skips a row this short or shorter). */
-const STRIP_MINION_CUTOFF = 40;
-
 /**
  * The tile height of an environment strip of `rows` rows that starts `below` pixels above the enemies zone's foot
  * (issue #635). With no minions the tiles keep their full 112px. With minions, every tile at 112 left a 360x788
@@ -298,75 +318,68 @@ function minionRowUnder(below: number, rows: number, tileHeight: number): number
   return below - rows * (tileHeight + ENVIRONMENT_GAP) - STRIP_MINION_GAP - STRIP_ZONE_PADDING;
 }
 
-export interface EnvironmentStripPlan {
-  /** Tiles side by side in one row. */
-  readonly perRow: number;
-  readonly tileHeight: number;
+export interface EnvironmentStripLayout {
+  /** One tile per environment, in play order, before any scroll offset. */
+  readonly slots: readonly Rect[];
+  /** Whether the tiles run past the strip's right edge in one row, so the strip scrolls sideways. */
+  readonly scrolls: boolean;
 }
 
+/** In a scrolling strip, how many tiles show at once: two and a half, so the cut-off one says there is more. */
+const STRIP_SCROLL_TILES_SHOWN = 2.5;
+
 /**
- * How the strip of `count` environments under a full-width villain panel is laid out, `width` wide and `below` pixels
- * above the enemies zone's foot. Without minions: the rows that fit the zone at the biggest tile
- * (`environmentStripPlanAlone`). With minions, a second row of tiles can leave them nothing: three Board Member
- * environments wrap to two rows on a 360px phone, and the row under them was 33px, too short to draw at all (issue
- * #635 review). So the tiles first take one more per row, narrower than the minimum, for as long as the minions do not get a readable row
- * (`MINION_ROW_MIN_HEIGHT`); failing that, every tile goes in one row, whatever its width, as long as that is the only
- * way the minions are drawn. A cramped environment still opens in Inspect; a minion that is not drawn cannot be
- * attacked.
+ * The strip of `count` environments under a full-width villain panel (the phone's Enemies tab), `width` wide from
+ * `origin` and `below` pixels above the enemies zone's foot.
+ *
+ * Every row has to end above the zone's foot: rows that wrapped past it were clipped off the table with no way to see
+ * them (issue #1310: Mole Man on Standard III starts with six environments, and a phone held upright showed four).
+ * So the tiles wrap into rows, as many per row as fit at the minimum width, only while every row still fits at a full
+ * tile's height (`ENVIRONMENT_COMPACT_BELOW` or taller) and, with minions to seat, leaves them a readable row
+ * (`readableRow`, issue #635). Otherwise they sit in one row, each wide enough to read, and the row scrolls sideways
+ * (`scrolls`), the way the play area and the phone's hand do. With minions, the tiles' height leaves the minions
+ * `STRIP_MINION_ROW` where the zone allows it (`environmentStripTileHeight`); without, they take what the zone has, up
+ * to 112px.
  */
-export function environmentStripPlan(
+export function environmentStripLayout(
+  origin: { x: number; y: number },
   width: number,
   below: number,
   count: number,
   minions: number,
   readableRow: number,
-): EnvironmentStripPlan {
+): EnvironmentStripLayout {
+  if (count <= 0) return { slots: [], scrolls: false };
   const fit = environmentStripPerRow(width);
-  if (minions <= 0) return environmentStripPlanAlone(width, below, count, fit);
-  const planFor = (perRow: number): EnvironmentStripPlan => ({
-    perRow,
-    tileHeight: environmentStripTileHeight(below, Math.ceil(count / perRow), minions),
-  });
-  if (count <= fit) return planFor(fit);
-  const row = (plan: EnvironmentStripPlan): number =>
-    minionRowUnder(below, Math.ceil(count / plan.perRow), plan.tileHeight);
-  let best = planFor(fit);
-  for (let perRow = fit; perRow <= count; perRow++) {
-    const plan = planFor(perRow);
-    if (row(plan) >= readableRow) return plan;
-    if (row(best) <= STRIP_MINION_CUTOFF && row(plan) > row(best)) best = plan;
+  const heightFor = (rows: number): number =>
+    minions > 0
+      ? environmentStripTileHeight(below, rows, minions)
+      : Math.min(
+          ENVIRONMENT_STRIP_TILE_HEIGHT,
+          Math.floor((below - rows * ENVIRONMENT_GAP - STRIP_ZONE_PADDING) / rows),
+        );
+  const rows = Math.ceil(count / fit);
+  const gridHeight = heightFor(rows);
+  const gridFits =
+    rows === 1 ||
+    (gridHeight >= ENVIRONMENT_COMPACT_BELOW &&
+      (minions <= 0 || minionRowUnder(below, rows, gridHeight) >= readableRow));
+  if (gridFits) {
+    const tileHeight = Math.max(ENVIRONMENT_MIN_HEIGHT, gridHeight);
+    return { slots: environmentStripSlots(origin, width, count, tileHeight, fit), scrolls: false };
   }
-  return best;
-}
-
-/**
- * The strip with no minions to seat under it: every row has to end above the zone's foot, or the rows past it are
- * clipped off the table with no way to see them (issue #1310: Mole Man on Standard III starts with six environments,
- * and a phone held upright showed four). Each tiles-per-row from the minimum-width count up to one row is tried; its tiles
- * take the height their rows leave (at most 112px) and the width the row leaves, and the plan whose tile keeps the
- * most of the full tile's size, by its worse side, wins (the widest tiles on a tie). A plan whose rows do not fit even
- * at the compact minimum scores below every plan that does, so it is only taken when nothing fits.
- */
-function environmentStripPlanAlone(width: number, below: number, count: number, fit: number): EnvironmentStripPlan {
-  let best: EnvironmentStripPlan = { perRow: fit, tileHeight: ENVIRONMENT_STRIP_TILE_HEIGHT };
-  let bestScore = -Infinity;
-  for (let perRow = fit; perRow <= Math.max(fit, count); perRow++) {
-    const rows = Math.max(1, Math.ceil(count / perRow));
-    const room = Math.floor((below - rows * ENVIRONMENT_GAP - STRIP_ZONE_PADDING) / rows);
-    const tileHeight = Math.max(ENVIRONMENT_MIN_HEIGHT, Math.min(ENVIRONMENT_STRIP_TILE_HEIGHT, room));
-    const tileWidth = Math.min(ENVIRONMENT_MAX_WIDTH, (width - ENVIRONMENT_GAP * (perRow - 1)) / perRow);
-    const score =
-      room < ENVIRONMENT_MIN_HEIGHT
-        ? room / ENVIRONMENT_MIN_HEIGHT - 2
-        : Math.min(1, tileWidth / ENVIRONMENT_MIN_WIDTH, tileHeight / ENVIRONMENT_COMPACT_BELOW);
-    if (score > bestScore + 1e-9) {
-      bestScore = score;
-      best = { perRow, tileHeight };
-    }
-    // One row already holds every tile: more per row only narrows them.
-    if (rows === 1) break;
-  }
-  return best;
+  const tileHeight = Math.max(ENVIRONMENT_MIN_HEIGHT, heightFor(1));
+  const tileWidth = Math.max(
+    ENVIRONMENT_MIN_WIDTH,
+    Math.min(ENVIRONMENT_MAX_WIDTH, (width - ENVIRONMENT_GAP * 2) / STRIP_SCROLL_TILES_SHOWN),
+  );
+  const slots = Array.from({ length: count }, (_unused, index) => ({
+    x: origin.x + index * (tileWidth + ENVIRONMENT_GAP),
+    y: origin.y + ENVIRONMENT_GAP,
+    width: tileWidth,
+    height: tileHeight,
+  }));
+  return { slots, scrolls: slots.at(-1)!.x + tileWidth > origin.x + width + 0.5 };
 }
 
 /**

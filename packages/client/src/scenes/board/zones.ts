@@ -65,6 +65,7 @@ import {
 import {
   ENVIRONMENT_MIN_WIDTH,
   type CompactEnvironmentLayout,
+  compactTuckedAndAttachedRooms,
   environmentAttachmentStrips,
   tuckedFanLayout,
   minionRoomBesideEnvironments,
@@ -73,8 +74,8 @@ import {
   environmentRowWidth,
   environmentSlots,
   environmentStripRoom,
-  environmentStripSlots,
-  environmentStripPlan,
+  ENVIRONMENT_GAP,
+  environmentStripLayout,
   isCompactEnvironment,
 } from "../../view/environment-layout.js";
 import { gameDeps } from "../../content/game-deps.js";
@@ -118,6 +119,7 @@ import {
   separateRowHeight,
   sliceWithin,
 } from "../../view/play-area-row.js";
+import type { HandScroll } from "../../view/hand-scroll.js";
 import { setMask } from "../../ui/rex.js";
 import { clipToViewport } from "../../ui/scroll-clip.js";
 import { bindDragSurface } from "../../ui/hold-target.js";
@@ -370,25 +372,98 @@ function drawSingleVillain(
 }
 
 /**
- * Environments in rows under the villain band, every row inside the zone (`environmentStripPlanAlone`). With minions to
- * seat under them, the tiles give up height, then width, before the minion row does (`environmentStripPlan`, issue #635), and
- * a short tile draws its compact form. Returns the strip's bottom edge.
+ * Environments under the villain band, on the phone's Enemies tab (`environmentStripLayout`): in rows while every row
+ * fits the zone at a full tile's height (and leaves seated minions a readable row, issue #635), else in one row that
+ * scrolls sideways (issue #1310), the way the play area does. Returns the strip's bottom edge.
  */
 function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Rect, model: BoardModel): number {
+  const { scene } = ctx;
   const width = rect.width - 20;
   const top = villainRect.y + villainRect.height;
-  const count = model.environments.length;
-  const plan = environmentStripPlan(
+  const area: Rect = { x: rect.x + 10, y: top, width, height: 0 };
+  // Made first, so the tiles drawn after it keep their own presses: a drag that starts between them still scrolls.
+  const dragSurface = scene.add.zone(area.x, top, width, 0).setOrigin(0, 0);
+  const strip = environmentStripLayout(
+    area,
     width,
     rect.y + rect.height - top,
-    count,
+    model.environments.length,
     model.minions.length,
     MINION_ROW_MIN_HEIGHT,
   );
-  const slots = environmentStripSlots({ x: rect.x + 10, y: top }, width, count, plan.tileHeight, plan.perRow);
-  model.environments.forEach((environment, index) => drawEnvironment(ctx, slots[index]!, environment));
+  const { slots } = strip;
   const last = slots[slots.length - 1];
-  return last ? last.y + last.height : top;
+  const bottom = last ? last.y + last.height : top;
+  const ids = model.environments.map((environment) => environment.instanceId);
+  const scroll = ctx.environmentScroll;
+  const selection = ctx.controller.selection;
+  const inner: Rect = { ...area, height: bottom - top + ENVIRONMENT_GAP };
+  scroll.settle(
+    inner,
+    strip.scrolls ? ids : [],
+    strip.scrolls ? slots : [],
+    ctx.focusedCard,
+    selection.kind === "targeting" ? selection.action.targets : null,
+  );
+  if (!strip.scrolls) {
+    dragSurface.destroy();
+    model.environments.forEach((environment, index) => drawEnvironment(ctx, slots[index]!, environment));
+    return bottom;
+  }
+  const { row } = scroll;
+  dragSurface.setSize(inner.width, inner.height).setInteractive();
+  bindDragSurface(scene, dragSurface, row.drag);
+
+  // As the play area's scrolling row (`drawPlayArea`): every tap target a tile registers scrolls the strip on a
+  // sideways drag, the tiles move as one masked strip, and a tile answers a tap only while it is wholly in view.
+  const drawnAt = row.scrollX;
+  const registered: { readonly id: InstanceId; readonly rect: Rect }[] = [];
+  const rowCtx: BoardDrawContext = {
+    ...ctx,
+    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap) => {
+      registered.push({ id, rect: target });
+      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap);
+    },
+  };
+  const before = scene.children.list.length;
+  model.environments.forEach((environment, index) => {
+    const slot = slots[index]!;
+    drawEnvironment(rowCtx, { ...slot, x: slot.x - drawnAt }, environment);
+  });
+  const container = scene.add.container(0, 0);
+  const drawn = scene.children.list.slice(before, -1);
+  if (drawn.length > 0) container.add(drawn);
+  const clip: Rect = { x: inner.x - 3, y: inner.y, width: inner.width + 6, height: inner.height };
+  const mask = scene.make.graphics({}, false);
+  mask.fillStyle(0xffffff).fillRect(clip.x, clip.y, clip.width, clip.height);
+  ctx.frame.masks.push(mask);
+  setMask(container, mask, "world");
+
+  const place = (scrollX: number): void => {
+    const shift = drawnAt - scrollX;
+    ids.forEach((id, index) => {
+      const slot = slots[index]!;
+      const slice = sliceWithin({ ...slot, x: slot.x - scrollX }, inner);
+      if (slice) ctx.frame.hitRects.set(id, slice);
+      else ctx.frame.hitRects.delete(id);
+    });
+    for (const { id, rect: target } of registered) {
+      const key = focusKey({ kind: "card", instanceId: id });
+      const slice = sliceWithin({ ...target, x: target.x + shift }, inner);
+      if (slice) ctx.frame.focusRects.set(key, slice);
+      else ctx.frame.focusRects.delete(key);
+    }
+    clipToViewport([container], clip);
+  };
+  place(drawnAt);
+  const hint = drawRowScrollHint(ctx, row, inner, drawnAt, "environmentChevron");
+  row.attach((scrollX) => {
+    container.setX(drawnAt - scrollX);
+    place(scrollX);
+    hint(scrollX);
+    ctx.onRegionScroll();
+  });
+  return bottom;
 }
 
 /** The markers a villain among several carries as words (`drawCompactVillain` draws the same ones). */
@@ -733,15 +808,13 @@ function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: Environ
     ctx.makeTapTarget(rect, environment.instanceId, () => ctx.controller.onCharacterTap(environment.instanceId));
     const top = layout.title.y + layout.title.height + 3;
     const bottom = (layout.counters[0]?.y ?? rect.y + rect.height - 3) - 3;
-    const attached = layOutEnvironmentAttachments(
-      ctx,
-      { x: inner.x, y: top, width: inner.width, height: bottom - top },
-      environment,
-      dim,
-    );
+    const band: Rect = { x: inner.x, y: top, width: inner.width, height: bottom - top };
+    // Tucked cards and attachments both on a short tile: each gets its own slice, so neither covers the other's taps.
+    const rooms = compactTuckedAndAttachedRooms(band, environment.tuckedCount, environment.attachments.length);
+    const attached = layOutEnvironmentAttachments(ctx, rooms.attachments, environment, dim);
     attached.draw();
-    const fanBottom = attached.top === null ? bottom : attached.top - 3;
-    drawTuckedFan(ctx, { x: inner.x, y: top, width: inner.width, height: fanBottom - top }, environment, dim);
+    const fanBottom = attached.top === null || rooms.fan !== band ? rooms.fan.y + rooms.fan.height : attached.top - 3;
+    drawTuckedFan(ctx, { ...rooms.fan, height: fanBottom - rooms.fan.y }, environment, dim);
     return;
   }
 
@@ -1646,7 +1719,7 @@ export function drawPlayArea(
     clipToViewport([strip], clip);
   };
   place(drawnAt);
-  const hint = drawPlayAreaScrollHint(ctx, inner, drawnAt);
+  const hint = drawRowScrollHint(ctx, row, inner, drawnAt, "playAreaChevron");
   row.attach((scrollX) => {
     strip.setX(drawnAt - scrollX);
     place(scrollX);
@@ -1671,14 +1744,20 @@ function drawCompactPlayNote(scene: Phaser.Scene, inner: Rect, slots: readonly R
 }
 
 /**
- * A fade and a chevron on whichever edge of the play area has more cards past it. The chevron is a button: a tap
+ * A fade and a chevron on whichever edge of a scrolling row (the play area, the phone's environment strip) has more
+ * cards past it. The chevron is a button: a tap
  * moves the row most of a zone's width that way, for a mouse with no wheel to hand. Only a real tap (`onTap`): a
  * swipe that lifts over a chevron is the swipe's, and a drag that starts on one scrolls the row like anywhere else in
  * the zone. Returns the redraw for a new scroll position.
  */
-function drawPlayAreaScrollHint(ctx: BoardDrawContext, area: Rect, scrollX: number): (scrollX: number) => void {
+function drawRowScrollHint(
+  ctx: BoardDrawContext,
+  row: HandScroll,
+  area: Rect,
+  scrollX: number,
+  tapKey: string,
+): (scrollX: number) => void {
   const { scene } = ctx;
-  const { row } = ctx.playAreaScroll;
   const band = 28;
   const g = scene.add.graphics();
   const ground = skin("rail", "rest").fill;
@@ -1690,7 +1769,7 @@ function drawPlayAreaScrollHint(ctx: BoardDrawContext, area: Rect, scrollX: numb
       .setOrigin(0.5);
     const zone = scene.add.zone(x, area.y, band, area.height).setOrigin(0, 0).setInteractive({ useHandCursor: true });
     bindDragSurface(scene, zone, row.drag);
-    onTap(zone, () => row.scrollBy(direction * area.width * 0.8), `playAreaChevron:${direction}`);
+    onTap(zone, () => row.scrollBy(direction * area.width * 0.8), `${tapKey}:${direction}`);
     return { direction, chevron, zone };
   });
   const draw = (at: number): void => {
