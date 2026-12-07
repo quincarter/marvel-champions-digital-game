@@ -1382,7 +1382,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (countNote.text !== fullNote) {
       countNote.setText(fullNote);
       countNote.setFontSize(Math.min(CAPTION_FLOOR, typeRole.label.size));
-      // Phaser wraps by the glyph widths alone, so the label's letter spacing is left out of the width: a margin keeps
+      // Phaser's basic word wrap adds the letter spacing to each word but not to the spaces between them: a margin keeps
       // each wrapped line inside the sheet.
       countNote.setWordWrapWidth(Math.floor((sheet.width - 24) * 0.9));
       noteExtra = wrappedNoteExtra(countNote.height, countNote.getWrappedText().length);
