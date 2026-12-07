@@ -2705,10 +2705,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     fitText(title, pickable ? textWidth - DEFEND_PICK_RESERVE : textWidth, typeRole.rowTitle.size);
     y += title.height + 4;
 
-    const costLine =
-      option.kind === "decline"
-        ? "Stays ready."
-        : `Exhausts ${option.exhaustsNames.join(", ")}${option.defenseReduction > 0 ? ` · DEF ${option.defenseReduction}` : ""}.`;
+    const costLine = option.costLine;
     const cost = this.add
       .text(textX, y, costLine, textStyle(typeRole.label, surface.ink.hex, ink.secondary))
       .setWordWrapWidth(textWidth);

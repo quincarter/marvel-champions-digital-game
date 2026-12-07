@@ -224,6 +224,20 @@ export const OPTION_PAD = 10;
 /** What a card's text stack (title, cost, damage, HP line) needs at its least. */
 const TEXT_STACK_MIN = 112;
 
+/** The smallest the damage headline shrinks to make room on an option card. */
+export const DEFEND_DAMAGE_FLOOR = 18;
+
+/**
+ * The font size the damage headline takes to give back `overflow` pixels of height (#1251: a wrapped cost line pushed
+ * "DEFEATED AT 3+" off the card). Glyph height grows in step with the size, so this scales by the height wanted; it
+ * stops at the floor and never returns more than `size`, since a headline already fitted below the floor to a narrow
+ * column must not grow back over the lines under it.
+ */
+export function shrunkDamageSize(size: number, height: number, overflow: number): number {
+  if (overflow <= 0 || height <= 0) return size;
+  return Math.min(size, Math.max(DEFEND_DAMAGE_FLOOR, Math.floor((size * (height - overflow)) / height)));
+}
+
 export function villainDefendOptionParts(slot: Rect, orientation: "top" | "left"): DefendOptionParts {
   if (orientation === "top") {
     const room = slot.height - OPTION_PAD - TEXT_STACK_MIN - 8;
