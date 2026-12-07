@@ -1419,12 +1419,14 @@ const shortUnder = (evaluated: Evaluated, variant: Variant): boolean =>
 
 /**
  * `firstLegalTrial`'s `unverified`: the action offered with `costUnverified`, `example` the first kept variant paying
- * nothing, and the targets, branches and controllers the kept variants name. Kept are the variants refused under the
+ * nothing, and the targets, branches, controllers and part payers (`costHelp`, the user and the helpers alike, as
+ * `evaluate` lists them; Codex review of PR #1285) the kept variants name, so the player can still pick a helper who
+ * might make the cost payable. Kept are the variants refused under the
  * defaults for a short wallet alone and not shown short with nothing held back: a target, branch or controller refused
  * for anything else (no valid target, an "exhaust your hero" branch with the hero exhausted) is not offered. The
- * defaults' verdict when none is kept.
+ * defaults' verdict when none is kept. Exported for its tests.
  */
-function unverifiedVerdict(
+export function unverifiedVerdict(
   illegal: IllegalAction,
   variants: readonly Variant[],
   keep: (variant: Variant) => boolean,
@@ -1443,6 +1445,10 @@ function unverifiedVerdict(
   const targets = distinct((v) => v.target);
   const costBranches = distinct((v) => v.branch).sort((a, b) => a - b);
   const controllers = distinct((v) => v.controllerId);
+  const costHelp: readonly CostHelp[] = DELEGABLE_COST_PARTS.flatMap((part) => {
+    const payers = distinct((v) => v.partPayers?.[part]);
+    return payers.length > 0 ? [{ part, payers }] : [];
+  });
   return {
     legal: {
       action: illegal.action,
@@ -1452,6 +1458,7 @@ function unverifiedVerdict(
       needsPayment: true,
       ...(controllers.length > 0 ? { controllers } : {}),
       ...(costBranches.length > 0 ? { costBranches } : {}),
+      ...(costHelp.length > 0 ? { costHelp } : {}),
       // Which of the kept variants' choices go together: none other can pay.
       ...withCombos(overOfferedCombos(kept)),
       costUnverified: true,

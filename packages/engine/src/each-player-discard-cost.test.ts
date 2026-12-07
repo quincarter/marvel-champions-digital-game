@@ -21,7 +21,14 @@ import {
 import { applyCommand, replay, sessionApply, startSession, type GameSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
-import { firstLegalTrial, handCardRoles, legalActions, type IllegalAction, type LegalAction } from "./legal.js";
+import {
+  firstLegalTrial,
+  handCardRoles,
+  legalActions,
+  unverifiedVerdict,
+  type IllegalAction,
+  type LegalAction,
+} from "./legal.js";
 import { mustInstance, mustPlayer } from "./query.js";
 import { cardsInPlay } from "./select.js";
 import type { GameState } from "./state.js";
@@ -1420,6 +1427,42 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
         expect(merged.legal.targets).toEqual([a, b]);
         expect(merged.legal.blockedTargets).toEqual([blockedC]);
         expect(merged.legal.costUnverified).toBe(true);
+      });
+
+      it("cut short with no trial paying, a variant needing a helper: the helpers are offered in costHelp", () => {
+        // Codex review of PR #1285: the board asks who pays from `costHelp`, so a kept variant's payer must be listed.
+        const [a] = t.ids as [InstanceId];
+        const [mine, theirs] = [variant(a, undefined, P1), variant(a, undefined, P2)];
+        const offer = (illegal: IllegalAction, keep: (v: Judged) => boolean) =>
+          unverifiedVerdict(illegal, [mine, theirs], keep as never);
+        /** Short under every pick; with nothing held back, `widest` says how each payer fares. */
+        const judgeWith =
+          (widest: readonly ("insufficient_resources" | "card_not_in_zone")[]) => (held: readonly InstanceId[]) => ({
+            ...short,
+            failures: [mine, theirs].map((v, i) => ({
+              variant: v,
+              reason: held.length > 0 ? ("insufficient_resources" as const) : widest[i]!,
+            })),
+          });
+        // Neither shown short with nothing held back: the user and the helper are both offered.
+        const both = firstLegalTrial(
+          cutShort(),
+          judgeWith(["card_not_in_zone", "card_not_in_zone"]),
+          0,
+          offer as never,
+        );
+        if (!("legal" in both)) throw new Error("hidden");
+        expect(both.legal.costUnverified).toBe(true);
+        expect(both.legal.costHelp).toEqual([{ part: "damageSelf", payers: [P1, P2] }]);
+        // The user short even with nothing held back: only the helper might pay, and only the helper is offered.
+        const helper = firstLegalTrial(
+          cutShort(),
+          judgeWith(["insufficient_resources", "card_not_in_zone"]),
+          0,
+          offer as never,
+        );
+        if (!("legal" in helper)) throw new Error("hidden");
+        expect(helper.legal.costHelp).toEqual([{ part: "damageSelf", payers: [P2] }]);
       });
 
       it("a search that settles every variant before its cap: verified, B not added", () => {

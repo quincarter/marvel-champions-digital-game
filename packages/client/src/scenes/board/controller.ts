@@ -1435,17 +1435,18 @@ export class BoardController {
     // The seat and the pick made so far narrow what is asked next to what pays with them (`LegalAction.combos`, #1242):
     // the targets offered for this seat, and the branches and X for this target.
     entry = narrowedByCombos(entry, { controllerId, target });
-    // Narrowed to one target (a helper's answer ruled the others out): aimed at it as a pick, since `example` may name
-    // one the answers ruled out.
-    target ??= soleNarrowedTarget(entry);
     // A search cost (Hunted) or an ally in a discard pile (Make the Call): the candidates are not on the board, so a
-    // list asks; Make the Call's asks even for one ally, so the player sees which it is before paying (#419).
+    // list asks; Make the Call's asks even for one ally, so the player sees which it is before paying (#419). Asked
+    // before a sole narrowed target is taken below, so one left by `combos` is still shown (Codex review of PR #1285).
     const pick = target === null && game ? searchedPickFor(game, gameDeps(), entry) : null;
     if (pick) {
       this.#selection = { kind: "choosingSearched", entry, pick, chosen: null, page: 0, controllerId, confirmFree };
       this.#host.redraw();
       return;
     }
+    // Narrowed to one target (a helper's answer ruled the others out): aimed at it as a pick, since `example` may name
+    // one the answers ruled out.
+    target ??= soleNarrowedTarget(entry);
     if (target === null && needsPlayAim(entry) && game) {
       this.#selection = {
         kind: "targeting",
