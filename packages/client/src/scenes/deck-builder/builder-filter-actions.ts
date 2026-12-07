@@ -17,11 +17,11 @@ import type { SearchHelpSheetData } from "../search-help-sheet.js";
 import { SCENES } from "../keys.js";
 import type { BuilderHost } from "./builder-host.js";
 import { QUICK_FILTERS, SORT_CYCLE, TYPE_FILTERS, thenChoicesFor } from "./filters-data.js";
-import { packInfos } from "./pool-data.js";
+import { packInfos, withLockedPacks } from "./pool-data.js";
 
 /** A new filter, kept for the next visit: the pool starts again from its top. */
 function apply(host: BuilderHost, filter: PoolFilter): void {
-  host.state.filter = filter;
+  host.state.filter = withLockedPacks(filter);
   host.rememberView();
   host.resetPool();
   host.compose();

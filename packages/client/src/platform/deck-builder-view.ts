@@ -67,6 +67,7 @@ export function keptFilterOf(filter: PoolFilter): PoolFilter {
   if (filter.cycleIds?.length) kept.cycleIds = filter.cycleIds;
   if (filter.hideHero) kept.hideHero = true;
   if (filter.hideBasic) kept.hideBasic = true;
+  if (filter.hideLocked) kept.hideLocked = true;
   return kept;
 }
 
@@ -95,6 +96,7 @@ export function deckBuilderView(storage: PrefStorage | null = browserStorage()):
       cycleIds: stringsOf(f["cycleIds"], f["cycleId"]),
       hideHero: f["hideHero"] === true,
       hideBasic: f["hideBasic"] === true,
+      hideLocked: f["hideLocked"] === true,
     });
     return {
       // Name and Match offer no Then (#1135): a second key saved under them is dropped.

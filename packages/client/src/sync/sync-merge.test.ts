@@ -5,6 +5,12 @@ const prefs = (over: Record<string, unknown>) =>
   JSON.stringify({ version: 2, unlockAll: false, heroIds: [], campaignIds: [], scenarioIds: [], charges: [], ...over });
 
 describe("mergeUnlocks", () => {
+  test("keeps Free picks on when either side has it on (issue #1302)", () => {
+    expect(JSON.parse(mergeUnlocks(prefs({ freePicks: true }), prefs({}))).freePicks).toBe(true);
+    expect(JSON.parse(mergeUnlocks(prefs({}), prefs({ freePicks: true }))).freePicks).toBe(true);
+    expect(JSON.parse(mergeUnlocks(prefs({}), prefs({}))).freePicks).toBeUndefined();
+  });
+
   test("unions picks, keeps every charge at its larger value, and ORs the switches", () => {
     const merged = JSON.parse(
       mergeUnlocks(

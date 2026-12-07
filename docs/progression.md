@@ -117,6 +117,19 @@ Every one of them goes through the same confirm (`scenes/unlock-confirm.ts`).
 - The Unlocks header lists where every earned point came from ("First win: Rhino (+100)"), and says "No points yet"
   until the first win.
 
+### Free picks: choose what to open (issue #1302)
+
+"Free picks" (`UnlockPrefs.freePicks`, Settings ▸ Unlocks) sits between the points and "Unlock everything": every
+campaign, hero and scenario switch opens for free, with nothing charged, so a player can open the game pack by pack in
+their own order. Points are still earned and shown while it is on. Switching it off charges nothing and closes nothing:
+what it opened stays open, and later switches cost points again. With "Unlock everything" on it has nothing to do and is
+dimmed. Sync keeps it on when either device has it on.
+
+The deck builder's **Locked packs** toggle (beside Hero and Basic) and **Locked heroes** toggle (beside the hero search)
+read the same unlocks: off, the pool shows only cards from packs the player has opened and the hero picker only heroes
+whose precon may sit at a table (`progression/pack-locks.ts`). A pack with heroes is open once any of its heroes is; a
+scenario pack once any of its scenarios is; anything else follows its wave. The hero's own cards always stay in the pool.
+
 ### Unlock everything: points off
 
 "Unlock everything" is free. It's the way out of progression altogether: every wave, hero, scenario and campaign

@@ -61,6 +61,16 @@ export interface PoolFilter {
    */
   readonly hideHero?: boolean;
   readonly hideBasic?: boolean;
+  /**
+   * The Locked packs toggle (issue #1302): on hides every card from a pack the player has not unlocked yet. The hero's
+   * own cards always stay, so a deck for a hero built before its pack opened can still be finished.
+   */
+  readonly hideLocked?: boolean;
+  /**
+   * The packs `hideLocked` hides, by `Pack.code`: worked out on the main thread from the unlocks
+   * (`progression/pack-locks.ts`) and handed to the pool worker with the rest of the filter. Never kept between visits.
+   */
+  readonly lockedPackCodes?: readonly string[] | null;
 }
 
 /** The last quick Cost chip, "5+": this cost and every higher one. */
@@ -252,6 +262,10 @@ const matchesFilter = (card: AnyCard, filter: PoolFilter, packs: readonly PackIn
     const aspect = "aspect" in card ? (card as { aspect: string }).aspect : null;
     if (filter.hideHero && aspect?.startsWith("hero:")) return false;
     if (filter.hideBasic && aspect === "basic") return false;
+  }
+  if (filter.hideLocked && filter.lockedPackCodes?.includes(card.setCode as string)) {
+    const aspect = "aspect" in card ? (card as { aspect: string }).aspect : null;
+    if (!aspect?.startsWith("hero:")) return false;
   }
   return true;
 };

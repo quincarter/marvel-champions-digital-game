@@ -18,6 +18,8 @@ import {
   tapOf,
   printAndPlayRowOf,
   printAndPlayTapOf,
+  freePicksRowOf,
+  freePicksTapOf,
   unlockAllRowOf,
   unlockListRowsOf,
   unlocksSummaryOf,
@@ -261,5 +263,39 @@ describe("official print-and-play switch", () => {
       prefs: { unlockAll: false, officialPrintAndPlay: true },
     });
     expect(printAndPlayRowOf(make({ ...DEFAULT_UNLOCK_PREFS, unlockAll: true })).on).toBe(false);
+  });
+});
+
+describe("Free picks (issue #1302)", () => {
+  afterEach(() => useEnglish());
+
+  it("opens a hero for free, straight away, with no confirm and no charge", () => {
+    const unlocks = make({ ...DEFAULT_UNLOCK_PREFS, freePicks: true });
+    const tap = tapOf(unlocks, { kind: "hero", identityCardId: "05001a" }, false);
+    expect(tap?.kind).toBe("apply");
+    if (tap?.kind !== "apply") return;
+    expect(tap.prefs.heroIds).toEqual(["05001a"]);
+    expect(tap.prefs.charges).toEqual([]);
+    expect(make(tap.prefs).heroLock("05001a")).toBeNull();
+  });
+
+  it("flips only its own flag, and says so in the points line", () => {
+    const off = make();
+    expect(freePicksRowOf(off)).toMatchObject({ on: false });
+    const on = freePicksTapOf(off);
+    expect(on.freePicks).toBe(true);
+    expect(pointsRowOf(make(on)).detail).toContain("Free picks is on");
+    expect(freePicksTapOf(make(on)).freePicks).toBeUndefined();
+  });
+
+  it("is dimmed with a reason while everything is unlocked", () => {
+    const row = freePicksRowOf(make({ ...DEFAULT_UNLOCK_PREFS, unlockAll: true }));
+    expect(row.unavailable).toBe(true);
+    expect(row.detail).toBe("Unlock everything is on, so there is nothing left to pick.");
+  });
+
+  it("reads in Spanish", () => {
+    useSpanish();
+    expect(freePicksRowOf(make()).title).toBe("Elección libre");
   });
 });

@@ -12,14 +12,17 @@ import {
   currentCardsById,
   currentPool,
   currentPoolKey,
+  currentScenarios,
 } from "../../content/pool.js";
+import { lockedPackCodes } from "../../progression/pack-locks.js";
+import { unlocks } from "../../progression/progression.js";
 import { campaignCardsById, campaignPool } from "../../content/campaign-pool.js";
 import { openRunPacksNow } from "../../campaign/run-packs.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import { isHouseRulePack } from "../../packs/pack-runtime.js";
 import { qualifiedHeroName } from "../../view/hero-names.js";
-import { identityOptions, type PackInfo } from "../../view/deck-builder-model.js";
+import { identityOptions, type PackInfo, type PoolFilter } from "../../view/deck-builder-model.js";
 import { createPoolDocumentCache, poolSearchDocuments } from "../../view/card-pool-search.js";
 import type { SearchDocument } from "../../view/deck-search.js";
 import type { DocumentSpec } from "../../view/pool-protocol.js";
@@ -127,3 +130,19 @@ export const heroSearchDocuments = (): readonly SearchDocument[] => {
   }
   return heroDocuments.docs;
 };
+
+/**
+ * `filter` with the packs its Locked packs toggle hides (issue #1302), worked out now from the unlocks, or with none
+ * when the toggle is on show. The pool worker reads the list off the filter; the unlocks stay on the main thread.
+ */
+export function withLockedPacks(filter: PoolFilter): PoolFilter {
+  const { lockedPackCodes: _was, ...rest } = filter;
+  if (!filter.hideLocked) return rest;
+  return { ...rest, lockedPackCodes: lockedPackCodes(unlocks(), packInfos(), identities(), currentScenarios()) };
+}
+
+/** Whether `identityId`'s hero is still locked (its precon can't sit at a table yet): the Locked heroes toggle hides it. */
+export const heroLockedNow = (identityId: string): boolean => unlocks().heroLock(identityId) !== null;
+
+/** Everything is open (Unlock everything, or `?unlock=all`): the Locked packs toggle has nothing to hide. */
+export const everythingOpenNow = (): boolean => unlocks().everything;

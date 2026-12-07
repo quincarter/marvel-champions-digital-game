@@ -74,6 +74,7 @@ vi.mock("../../../../scenes/deck-builder/pool-data.js", () => ({
   poolDocumentSpec: {},
   poolDocuments: () => [],
   setCampaignMode: () => undefined,
+  withLockedPacks: (filter: object) => filter,
 }));
 vi.mock("../../../../scenes/deck-builder/builder-pictures.js", () => ({
   BuilderPictures: class {

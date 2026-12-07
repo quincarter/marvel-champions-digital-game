@@ -41,7 +41,8 @@ function chargesOf(prefs: Json): { id: string; points: number }[] {
  *  - `charges`: the union by id, taking the larger `points` for an id on both sides. Charges never shrink and spent
  *    points are earned-minus-charged, so keeping every charge never gives back points the player already used. Only
  *    charges stored at the current version count, as when the app loads them.
- *  - `unlockAll`, `officialPrintAndPlay`: on if either side has them on (the more open choice; both are free to turn off).
+ *  - `unlockAll`, `officialPrintAndPlay`, `freePicks`: on if either side has them on (the more open choice; all are free
+ *    to turn off).
  *  - `version`: the current charges version, whichever sides had it; any other field comes from the first value, then
  *    the second.
  * Text that isn't a JSON object loses to text that is; two bad values give the first.
@@ -67,6 +68,7 @@ export function mergeUnlocks(a: unknown, b: unknown): string {
     charges: [...charges].sort(([x], [y]) => (x < y ? -1 : 1)).map(([id, points]) => ({ id, points })),
   };
   if (left.officialPrintAndPlay === true || right.officialPrintAndPlay === true) merged.officialPrintAndPlay = true;
+  if (left.freePicks === true || right.freePicks === true) merged.freePicks = true;
   return JSON.stringify(merged);
 }
 

@@ -198,6 +198,20 @@ describe("pack/cycle filter and sort", () => {
     expect(heroOnly.every((c) => aspectOf(c).startsWith("hero:"))).toBe(true);
   });
 
+  test("the Locked packs toggle hides locked packs' cards but never the hero's own (issue #1302)", () => {
+    const aspectOf = (c: AnyCard): string => ("aspect" in c ? (c.aspect as string) : "");
+    const all = browsablePool(CORE_CARDS, spiderMan, ["aggression"]);
+    // The list alone does nothing until the toggle is off, and the toggle alone hides nothing without a list.
+    expect(browsablePool(CORE_CARDS, spiderMan, ["aggression"], { lockedPackCodes: ["core"] })).toEqual(all);
+    expect(browsablePool(CORE_CARDS, spiderMan, ["aggression"], { hideLocked: true })).toEqual(all);
+    const hidden = browsablePool(CORE_CARDS, spiderMan, ["aggression"], {
+      hideLocked: true,
+      lockedPackCodes: ["core"],
+    });
+    expect(hidden.length).toBeGreaterThan(0);
+    expect(hidden.every((c) => aspectOf(c).startsWith("hero:"))).toBe(true);
+  });
+
   test("sorts by name, cost, and pack (release order then numeric collector number)", () => {
     const pool = browsablePool(CORE_CARDS, spiderMan, ["justice"]);
     const byCost = browsablePool(CORE_CARDS, spiderMan, ["justice"], {}, "cost");

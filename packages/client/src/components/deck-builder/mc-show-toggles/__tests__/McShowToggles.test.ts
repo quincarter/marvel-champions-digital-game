@@ -38,4 +38,35 @@ describe("mc-show-toggles", () => {
     await el.updateComplete;
     expect(inner(el, ".count")!.textContent).toBe("128 cards");
   });
+
+  it("dims a toggle that is unavailable, says why in visible text, and presses nothing", async () => {
+    const locked: ShowTogglesModel = {
+      ...model,
+      toggles: [
+        ...model.toggles,
+        { id: "show-locked", key: "hideLocked", label: "Locked", shown: true, unavailable: "All unlocked" },
+      ],
+    };
+    const el = await mount<McShowToggles>("mc-show-toggles", { model: locked });
+    expect(stopKeys(el)).toEqual(["type:show-hero", "type:show-basic", "type:show-locked"]);
+    const chip = stop(el, "type:show-locked") as unknown as { disabled: boolean; reason: string };
+    expect(chip.disabled).toBe(true);
+    expect(chip.reason).toBe("All unlocked");
+    expect(inner(el, ".reason")!.textContent).toBe("All unlocked");
+    const seen = builderEvents(el);
+    press(stop(el, "type:show-locked"));
+    expect(seen).toEqual([]);
+  });
+
+  it("presses a Locked toggle that is available and shows no reason line", async () => {
+    const open: ShowTogglesModel = {
+      ...model,
+      toggles: [{ id: "show-locked", key: "hideLocked", label: "Locked", shown: true, unavailable: null }],
+    };
+    const el = await mount<McShowToggles>("mc-show-toggles", { model: open });
+    expect(inner(el, ".reason")).toBeNull();
+    const seen = builderEvents(el);
+    press(stop(el, "type:show-locked"));
+    expect(seen).toEqual([{ type: "show", key: "hideLocked" }]);
+  });
 });

@@ -90,7 +90,11 @@ export function pageModelOf(input: PageInput): ScenarioSelectPageModel {
     picked,
     actions: {
       customize: input.customize,
-      next: lock ? t("scenario.unlockCost", { cost: input.unlockCost }) : t("scenario.chooseHeroes"),
+      next: lock
+        ? input.unlockCost === 0
+          ? t("scenario.unlockFree")
+          : t("scenario.unlockCost", { cost: input.unlockCost })
+        : t("scenario.chooseHeroes"),
       nextDisabled: selection.canContinue
         ? null
         : selection.selectedId === null
