@@ -217,14 +217,18 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     // cannot be removed from … (crisis icon: Team Leader on Hobgoblin)" (#1298).
     // The bar is rebuilt on every change, so which button shows its line is kept per scene (`basicWhyShown`).
     const why = button?.reason ? button.reason.charAt(0).toUpperCase() + button.reason.slice(1) : null;
-    const whyLine =
-      power && button && !button.enabled && why
-        ? drawWhyLine(scene, rect, cell, why, basicWhyShown.get(scene) === action ? why : null)
-        : null;
+    // Built only while shown (not hidden), so a greyed button's reason is never a second copy of a card's tag text.
+    const canWhy = Boolean(power && button && !button.enabled && why);
+    let whyLine: Phaser.GameObjects.Container | null =
+      canWhy && why && basicWhyShown.get(scene) === action ? drawWhyLine(scene, rect, cell, why, why) : null;
     const showWhy = (shown: boolean): void => {
       if (shown) basicWhyShown.set(scene, action);
       else if (basicWhyShown.get(scene) === action) basicWhyShown.delete(scene);
-      whyLine?.setVisible(shown);
+      if (shown && !whyLine && why) whyLine = drawWhyLine(scene, rect, cell, why, why);
+      else if (!shown && whyLine) {
+        whyLine.destroy();
+        whyLine = null;
+      }
     };
     const basicButton = new McButton(scene, {
       kind: "onInk",
@@ -237,7 +241,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       selected: targeting || choosingSource || choosingForm || choosingStat,
       ...(cancelledBy ? { hatch: cancelledBy.hex } : {}),
       ...(button?.reason ? { reason: button.reason } : {}),
-      ...(whyLine ? { onHover: (over: boolean) => showWhy(over), onUnavailablePress: () => showWhy(true) } : {}),
+      ...(canWhy ? { onHover: (over: boolean) => showWhy(over), onUnavailablePress: () => showWhy(true) } : {}),
       onClick: () => controller.chooseBasic(action),
     });
     ctx.frame.buttons.push(basicButton);
