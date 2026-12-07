@@ -2145,6 +2145,8 @@ export type GameEvent =
       readonly abilityId: AbilityId;
       readonly amount: number;
       readonly pool: ResourcePool;
+      /** The card the payment this use was made in paid for, when it read one (absent in older logs and for no card). */
+      readonly payingForInstanceId?: InstanceId;
     }
   | {
       readonly type: "counterAdded";

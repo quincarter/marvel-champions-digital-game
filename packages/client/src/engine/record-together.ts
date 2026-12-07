@@ -111,6 +111,8 @@ export interface TogetherFoldState {
         readonly uses: readonly { readonly playerId: PlayerId; readonly instanceId: InstanceId }[];
         /** A use's cost failed: the engine settles this payment (`playPaymentSettled` or `playCostNotPaid`) and a cover may join. */
         readonly failed?: true;
+        /** A shortfall's cover was accepted: its resource abilities' `resourcesGenerated` (logged next) are the play's. */
+        readonly covering?: true;
       }
     >
   >;
@@ -225,7 +227,12 @@ const dropOne = (list: readonly PlayerId[], player: PlayerId): readonly PlayerId
 function recount(
   state: TogetherFoldState,
   instanceId: string,
-  paying: { readonly players: readonly PlayerId[]; readonly uses: readonly PayerUse[]; readonly failed?: true },
+  paying: {
+    readonly players: readonly PlayerId[];
+    readonly uses: readonly PayerUse[];
+    readonly failed?: true;
+    readonly covering?: true;
+  },
   /** True when the payment already open for the card changes (kept open); false for the card's `cardPlayed`. */
   update: boolean,
 ): TogetherFoldState {
@@ -242,6 +249,7 @@ function recount(
           players: [...paying.players],
           uses: [...paying.uses],
           ...(paying.failed ? { failed: true as const } : {}),
+          ...(paying.covering ? { covering: true as const } : {}),
         },
       },
     };
@@ -376,12 +384,36 @@ function step(state: TogetherFoldState, event: GameEvent, ctx: RecordFoldContext
         );
       return { ...state, payers: [...state.payers, ...spenders] };
     }
-    case "resourcesGenerated":
+    // The engine logs a shortfall's answer before the cover's spending: a covered one makes the resource abilities used
+    // next (`resourcesGenerated`) part of the play's payment, so a later `resourceCostNotPaid` of theirs can take them off.
+    case "paymentShortfallSettled": {
+      const play = event.payingForInstanceId !== null ? state.playPayers?.[event.payingForInstanceId] : undefined;
+      if (event.payingForInstanceId === null || !play?.failed) return state;
+      const { covering: _was, ...rest } = play;
+      return recount(state, event.payingForInstanceId, event.covered ? { ...rest, covering: true } : rest, true);
+    }
+    case "resourcesGenerated": {
+      // Only the use made for the covered play itself: an interrupt played while the cover's costs resolve is its own.
+      const id = event.payingForInstanceId;
+      const play = id !== undefined ? state.playPayers?.[id] : undefined;
+      if (id !== undefined && play?.covering) {
+        return recount(
+          state,
+          id,
+          {
+            ...play,
+            players: [...play.players, event.playerId],
+            uses: [...play.uses, { playerId: event.playerId, instanceId: event.instanceId }],
+          },
+          true,
+        );
+      }
       return {
         ...state,
         payers: [...state.payers, event.playerId],
         payerUses: [...(state.payerUses ?? []), { playerId: event.playerId, instanceId: event.instanceId }],
       };
+    }
     case "costPartPaidBy":
       return { ...state, payers: [...state.payers, event.helperId] };
     // A resource ability whose own cost failed generated nothing (#1235, owner ruling B): its player paid nothing
