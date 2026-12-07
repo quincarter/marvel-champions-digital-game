@@ -102,6 +102,7 @@ function setup(
     now?: () => number;
     device?: RoomDevice;
     onResumeGame?: (gameId: string) => void;
+    previousGameWon?: () => Promise<boolean>;
   } = {},
 ) {
   FakeSocket.all = [];
@@ -146,6 +147,7 @@ function setup(
       onState: (s) => states.push(s),
       onDecks: (id, decks) => answers.push({ id, decks }),
       ...(options.onResumeGame ? { onResumeGame: options.onResumeGame } : {}),
+      ...(options.previousGameWon ? { previousGameWon: options.previousGameWon } : {}),
       onSalvage: (game) => salvaged.push(game),
       createRoom,
       resolveRoomCode,
@@ -457,8 +459,8 @@ describe("joining a room", () => {
       kind: "backlog",
       lines: [{ from: "host1", name: "Hosty", text: "hello", at: 1 }],
     });
-    t.controller.onRoomCommand({ kind: "room-say", text: "hi" });
-    expect(socket.sent.at(-1)).toMatchObject({ ch: "chat", kind: "say", text: "hi" });
+    t.controller.onRoomCommand({ kind: "room-say", text: "hi", cid: "c-1" });
+    expect(socket.sent.at(-1)).toEqual({ v: 1, ch: "chat", kind: "say", text: "hi", cid: "c-1" });
     socket.receive({ v: 1, ch: "chat", kind: "said", from: "me", name: "Me", text: "hi", at: 2 });
     expect(t.last().chat.map((l) => [l.text, l.mine])).toEqual([
       ["hello", false],
@@ -782,8 +784,8 @@ describe("seat decks in a room (each player brings their own deck)", () => {
     mods: [],
   };
 
-  async function inLobby(role: "host" | "guest", seats: object[]) {
-    const t = setup();
+  async function inLobby(role: "host" | "guest", seats: object[], options: Parameters<typeof setup>[0] = {}) {
+    const t = setup(options);
     if (role === "host") t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
     else t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "Me" });
     await flush();
@@ -838,14 +840,199 @@ describe("seat decks in a room (each player brings their own deck)", () => {
   });
 
   it("gives the host the full lists for its Start, and keeps them out of the state", async () => {
-    const { t, socket } = await inLobby("host", [{ id: "s1", holder: "g1", deck: SUMMARY }]);
+    const { t, socket } = await inLobby("host", [{ id: "s1", deck: SUMMARY }]);
     t.controller.onRoomCommand({ kind: "room-decks-request", id: 7 });
-    expect(socket.kinds.at(-1)).toBe("room:seat-decks-request");
-    const entries = [{ seat: "s1", holder: "g1", preset: false, deck: DECK }];
+    expect(socket.kinds.slice(-2)).toEqual(["room:seat-facts-request", "room:seat-decks-request"]);
+    // A host preset on a free seat: nobody to ask, so the lists go straight to Start.
+    const entries = [{ seat: "s1", preset: true, deck: DECK }];
     socket.receive({ v: 1, ch: "room", kind: "seat-decks", decks: entries });
     await flush();
     expect(t.answers).toEqual([{ id: 7, decks: entries }]);
     expect(JSON.stringify(t.states)).not.toContain("01010");
+  });
+
+  describe("each holder's previous game at Start (Git Gud, Q48)", () => {
+    const SEATS = [
+      { id: "s1", holder: "me", deck: SUMMARY },
+      { id: "s2", holder: "g1", deck: SUMMARY },
+    ];
+    const entry = (seat: string, holder: string, fact: object = {}) => ({
+      seat,
+      holder,
+      preset: false,
+      deck: DECK,
+      ...fact,
+    });
+    const decks = (list: object[]) => ({ v: 1, ch: "room", kind: "seat-decks", decks: list });
+    const asks = (socket: FakeSocket) => socket.sent.filter((m) => m.kind === "seat-facts-request");
+    const pollTimer = (t: ReturnType<typeof setup>) => t.timers.filter((x) => x.live && x.ms === 250).at(-1);
+    /** g1, a guest holding s2, is in the room. */
+    const withGuest = (socket: FakeSocket) =>
+      socket.receive({
+        v: 1,
+        ch: "room",
+        kind: "roster",
+        participants: [
+          { id: "me", role: "host", name: "Me", build: BUILD },
+          { id: "g1", role: "watcher", name: "Gee", build: BUILD },
+        ],
+        watchers: 0,
+      });
+
+    it("answers the host's ask with my history read now, for every seat I hold, never from memory", async () => {
+      let won = false;
+      const reads = vi.fn(async () => won);
+      const { socket } = await inLobby(
+        "guest",
+        [
+          { id: "s1", holder: "me", deck: SUMMARY },
+          { id: "s2", holder: "me", deck: SUMMARY },
+          { id: "s3", holder: "host1", deck: SUMMARY },
+        ],
+        { previousGameWon: reads },
+      );
+      await flush();
+      // Nothing is said until the host asks.
+      expect(reads).not.toHaveBeenCalled();
+      const facts = () => socket.sent.filter((m) => m.kind === "seat-fact");
+      socket.receive({ v: 1, ch: "room", kind: "fact-request", req: 5 });
+      await flush();
+      expect(facts()).toEqual([
+        { v: 1, ch: "room", kind: "seat-fact", seat: "s1", won: false, req: 5 },
+        { v: 1, ch: "room", kind: "seat-fact", seat: "s2", won: false, req: 5 },
+      ]);
+      // A game finished since: the next ask reads it afresh.
+      won = true;
+      socket.receive({ v: 1, ch: "room", kind: "fact-request", req: 6 });
+      await flush();
+      expect(
+        facts()
+          .slice(2)
+          .map((m) => [m.seat, m.won, m.req]),
+      ).toEqual([
+        ["s1", true, 6],
+        ["s2", true, 6],
+      ]);
+    });
+
+    it("says nothing when my read fails, and answers the next ask once it works", async () => {
+      let fail = true;
+      const { socket } = await inLobby("guest", [{ id: "s1", holder: "me", deck: SUMMARY }], {
+        previousGameWon: async () => {
+          if (fail) throw new Error("idb");
+          return true;
+        },
+      });
+      const facts = () => socket.sent.filter((m) => m.kind === "seat-fact");
+      socket.receive({ v: 1, ch: "room", kind: "fact-request", req: 1 });
+      await flush();
+      expect(facts()).toEqual([]);
+      fail = false;
+      socket.receive({ v: 1, ch: "room", kind: "fact-request", req: 2 });
+      await flush();
+      expect(facts()).toEqual([{ v: 1, ch: "room", kind: "seat-fact", seat: "s1", won: true, req: 2 }]);
+    });
+
+    it("answers for the seats I hold after a reconnect, as the new lobby lists them", async () => {
+      const { t, socket } = await inLobby("guest", [{ id: "s1", holder: "me", deck: SUMMARY }], {
+        previousGameWon: async () => true,
+      });
+      socket.closeWith(1006);
+      t.timers
+        .filter((x) => x.live)
+        .at(-1)!
+        .run();
+      const second = FakeSocket.all[1]!;
+      second.welcome("watcher");
+      second.receive(
+        lobbyMessage([
+          { id: "s1", holder: "host1" },
+          { id: "s2", holder: "me", deck: SUMMARY },
+        ]),
+      );
+      second.receive({ v: 1, ch: "room", kind: "fact-request", req: 3 });
+      await flush();
+      expect(second.sent.filter((m) => m.kind === "seat-fact")).toEqual([
+        { v: 1, ch: "room", kind: "seat-fact", seat: "s2", won: true, req: 3 },
+      ]);
+    });
+
+    it("waits for the other holders to answer this ask, and puts my own history on my seats", async () => {
+      const { t, socket } = await inLobby("host", SEATS, { previousGameWon: async () => true, now: () => 1000 });
+      withGuest(socket);
+      t.controller.onRoomCommand({ kind: "room-decks-request", id: 3 });
+      expect(asks(socket)).toEqual([{ v: 1, ch: "room", kind: "seat-facts-request", req: 1000 }]);
+      // g1 has not answered yet: Start looks again rather than taking the room's old word.
+      socket.receive(decks([entry("s1", "me"), entry("s2", "g1", { wonPreviousGame: true, factReq: 999 })]));
+      await flush();
+      expect(t.answers).toEqual([]);
+      pollTimer(t)!.run();
+      await flush();
+      expect(socket.kinds.at(-1)).toBe("room:seat-decks-request");
+      socket.receive(decks([entry("s1", "me"), entry("s2", "g1", { wonPreviousGame: false, factReq: 1000 })]));
+      await flush();
+      expect(t.answers).toEqual([
+        {
+          id: 3,
+          decks: [
+            entry("s1", "me", { wonPreviousGame: true }),
+            entry("s2", "g1", { wonPreviousGame: false, factReq: 1000 }),
+          ],
+        },
+      ]);
+    });
+
+    it("gives up on a holder who does not answer in time, and drops what they said before", async () => {
+      let clock = 1000;
+      const { t, socket } = await inLobby("host", SEATS, { now: () => clock });
+      withGuest(socket);
+      t.controller.onRoomCommand({ kind: "room-decks-request", id: 4 });
+      socket.receive(decks([entry("s1", "me"), entry("s2", "g1", { wonPreviousGame: true, factReq: 999 })]));
+      await flush();
+      clock += 3000;
+      pollTimer(t)!.run();
+      await flush();
+      socket.receive(decks([entry("s1", "me"), entry("s2", "g1", { wonPreviousGame: true, factReq: 999 })]));
+      await flush();
+      // Their win was from before: it might be stale, so Start reads "did not win" (Q48's default).
+      expect(t.answers).toEqual([{ id: 4, decks: [entry("s1", "me"), entry("s2", "g1", { factReq: 999 })] }]);
+    });
+
+    it("keeps the decks it has when a look again goes unanswered", async () => {
+      let clock = 1000;
+      const { t, socket } = await inLobby("host", SEATS, { now: () => clock });
+      withGuest(socket);
+      t.controller.onRoomCommand({ kind: "room-decks-request", id: 5 });
+      socket.receive(decks([entry("s1", "me"), entry("s2", "g1")]));
+      await flush();
+      pollTimer(t)!.run();
+      await flush();
+      clock += 3000;
+      // The second fetch times out.
+      t.timers
+        .filter((x) => x.live)
+        .at(-1)!
+        .run();
+      await flush();
+      expect(t.answers).toEqual([{ id: 5, decks: [entry("s1", "me"), entry("s2", "g1")] }]);
+    });
+
+    it('does not wait for a holder who is not in the room: they read "did not win"', async () => {
+      const { t, socket } = await inLobby("host", SEATS, { now: () => 1000 });
+      t.controller.onRoomCommand({ kind: "room-decks-request", id: 6 });
+      socket.receive(decks([entry("s1", "me"), entry("s2", "g1", { wonPreviousGame: true, factReq: 999 })]));
+      await flush();
+      expect(t.answers).toEqual([{ id: 6, decks: [entry("s1", "me"), entry("s2", "g1", { factReq: 999 })] }]);
+    });
+
+    it("asks with a higher number each Start, so a slow answer to an earlier Start never passes", async () => {
+      const { t, socket } = await inLobby("host", [{ id: "s1", deck: SUMMARY }], { now: () => 1000 });
+      t.controller.onRoomCommand({ kind: "room-decks-request", id: 1 });
+      socket.receive(decks([{ seat: "s1", preset: true, deck: DECK }]));
+      await flush();
+      t.controller.onRoomCommand({ kind: "room-decks-request", id: 2 });
+      expect(asks(socket).map((m) => m.req)).toEqual([1000, 1001]);
+    });
   });
 
   it("answers null when the room never answers, and for a guest, and sends nothing for a guest", async () => {

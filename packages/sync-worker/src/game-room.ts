@@ -187,6 +187,10 @@ interface StoredSeat extends LobbySeatSpec {
   tokenHash?: string;
   takenOver?: boolean;
   showsHand?: boolean;
+  /** The holder's own word on their previous game (`seat-fact`, Git Gud); cleared with the holder. Host only reads it. */
+  wonPreviousGame?: boolean;
+  /** The `seat-facts-request` that word answered. */
+  factReq?: number;
   left?: boolean;
   /** The seat's full deck list: only ever sent to the host (`seat-decks`), never in the lobby broadcast. */
   deck?: RoomDeck;
@@ -204,6 +208,11 @@ const ROOM_DECK_BURST = 20;
  */
 const CLAIM_COOLDOWN_MS = 3_000;
 const ROOM_DECK_REFILL_SECONDS = 2;
+/** `seat-fact`: a holder answers for each seat they hold (at most 4) at each Start. */
+const FACT_BURST = 8;
+/** `seat-facts-request`: a host's Starts in a row. */
+const FACT_ASK_BURST = 4;
+const FACT_REFILL_SECONDS = 2;
 const DECK_BYTES = new TextEncoder();
 
 /** What the lobby shows of a deck: everything but the card list. */
@@ -571,6 +580,16 @@ export class GameRoomLogic {
   private readonly lobbyBuckets = new Map<string, { tokens: number; at: number }>();
   /** `seat-deck` rate per participant, and for the whole room (every accepted deck rewrites the lobby row). Memory only. */
   private readonly deckBuckets = new Map<string, { tokens: number; at: number }>();
+  /**
+   * Git Gud's facts (`seat-fact`, `seat-facts-request`): their own buckets, so answering a Start never spends a deck
+   * change, and a host pressing Start over and over cannot make the guests read their history without end. Memory only.
+   */
+  private readonly factBuckets = new Map<string, { tokens: number; at: number }>();
+  /**
+   * The ask (`seat-facts-request`) each seat's holder was last sent: only an answer to it is kept, so a slow answer to
+   * an earlier ask never replaces the current one. Memory only: a room that woke up with none keeps any answer.
+   */
+  private readonly factAsks = new Map<string, number>();
   /** When each participant last claimed a seat without approval (memory only; `CLAIM_COOLDOWN_MS`). */
   private readonly lastClaim = new Map<string, number>();
   private readonly roomDeckBucket = new Map<string, { tokens: number; at: number }>();
@@ -903,18 +922,20 @@ export class GameRoomLogic {
   }
 
   private lobbyState(lobby: LobbyRow): LobbyState {
-    const seats: LobbySeat[] = lobby.seats.map(({ tokenHash: _hash, deck, deckPreset, presetDeck: _held, ...seat }) => {
-      const requested = this.requests.get(seat.id);
-      const holder = seat.holder ? this.participants.get(seat.holder) : undefined;
-      const mismatch =
-        holder !== undefined && !this.isOrganizer(holder) && !this.sameBuild(holder.build, lobby.settings);
-      return {
-        ...seat,
-        ...(requested && requested.length > 0 ? { requested: [...requested] } : {}),
-        ...(mismatch ? { mismatch: true } : {}),
-        ...(deck ? { deck: summarize(deck, deckPreset === true) } : {}),
-      };
-    });
+    const seats: LobbySeat[] = lobby.seats.map(
+      ({ tokenHash: _hash, deck, deckPreset, presetDeck: _held, wonPreviousGame: _fact, factReq: _req, ...seat }) => {
+        const requested = this.requests.get(seat.id);
+        const holder = seat.holder ? this.participants.get(seat.holder) : undefined;
+        const mismatch =
+          holder !== undefined && !this.isOrganizer(holder) && !this.sameBuild(holder.build, lobby.settings);
+        return {
+          ...seat,
+          ...(requested && requested.length > 0 ? { requested: [...requested] } : {}),
+          ...(mismatch ? { mismatch: true } : {}),
+          ...(deck ? { deck: summarize(deck, deckPreset === true) } : {}),
+        };
+      },
+    );
     // A lobby stored before `handover` existed has none: handing over is allowed, as it always was.
     const epic = lobby.settings.mode === "epic" && lobby.tables !== undefined;
     const organizerId = epic ? this.organizerOf()?.id : undefined;
@@ -1467,7 +1488,7 @@ export class GameRoomLogic {
       if (!this.isOrganizer(who)) return this.refuse(socket, "not-allowed");
       return this.shutdown("host");
     }
-    if (message.ch === "chat") return this.say(socket, who, message.text);
+    if (message.ch === "chat") return this.say(socket, who, message.text, message.cid);
     if (message.ch === "pod") return this.pod(socket, who, message);
     if (message.ch === "room" && message.kind === "host-activity") return this.hostActivity(socket, who, message);
     if (message.ch === "room" && message.kind === "villain-cursor") return this.villainCursor(socket, who, message);
@@ -2385,6 +2406,8 @@ export class GameRoomLogic {
     if (seat.holder !== who.id) {
       this.resultLedger.delete(seat.id);
       delete seat.showsHand;
+      delete seat.wonPreviousGame;
+      delete seat.factReq;
     }
     seat.holder = who.id;
     seat.holderName = who.name ?? "";
@@ -3077,6 +3100,8 @@ export class GameRoomLogic {
       delete seat.tokenHash;
       delete seat.takenOver;
       delete seat.showsHand;
+      delete seat.wonPreviousGame;
+      delete seat.factReq;
       delete seat.left;
       // The holder's own deck goes with them (the next holder brings theirs); the host's preset stays, and one the
       // holder had replaced comes back. During a live game the hero is fixed (the frozen seat-to-player mapping), so the
@@ -3107,6 +3132,8 @@ export class GameRoomLogic {
     const gameLive = (seat: StoredSeat): Promise<boolean> => liveFor(this.seatTable(seat));
     // Only a change of holder, or the host setting the lobby, is stored. A request or its withdrawal is memory only.
     let persist = false;
+    // A stored change no Start has to judge again (a seat fact while its game runs) keeps the lobby's revision.
+    let bump = true;
     const holdersBefore = lobby.seats.map((s) => s.holder ?? "").join();
     let clearChat = false;
     // A lobby-set's changes to the room beyond the row (roles, table-host tokens): run once the row is saved.
@@ -3267,6 +3294,37 @@ export class GameRoomLogic {
         persist = true;
         break;
       }
+      case "seat-fact": {
+        const seat = seatOf(message.seat);
+        if (!seat) return this.refuse(socket, "no-such-seat");
+        // A fact about the person in the seat: only its holder says it, and the host reads it at Start.
+        if (seat.holder !== who.id) return this.refuse(socket, "not-allowed");
+        if (seat.wonPreviousGame === message.won && seat.factReq === message.req) return;
+        // Only the answer to the seat's current ask is kept: an answer to an ask since replaced (its read was slower)
+        // never overwrites the current one. Asks are matched by identity, never ordered: their numbers come from each
+        // host's clock. A holder who answered past the limit is not told (they sent nothing themselves).
+        const asked = this.factAsks.get(seat.id);
+        if (asked !== undefined && asked !== message.req) return;
+        if (!takeToken(this.factBuckets, who.id, FACT_BURST, 1 / FACT_REFILL_SECONDS, this.clock())) return;
+        seat.wonPreviousGame = message.won;
+        seat.factReq = message.req;
+        // Start gathers the facts before it judges anything, so a fact moves no revision (as a re-attach does not).
+        bump = false;
+        persist = true;
+        break;
+      }
+      case "seat-facts-request": {
+        // The host's Start (an Epic table's host for its own seats) asks each other holder in its scope.
+        if (!inDeckScope()) return this.refuse(socket, "not-allowed");
+        // One a Start; past the limit the holders are not asked, and Start reads what it has.
+        if (!takeToken(this.factBuckets, `ask:${who.id}`, FACT_ASK_BURST, 1 / FACT_REFILL_SECONDS, this.clock()))
+          return;
+        const asked = lobby.seats.filter((seat) => deckScope(seat) && seat.holder && seat.holder !== who.id);
+        for (const seat of asked) this.factAsks.set(seat.id, message.req);
+        const holders = new Set(asked.map((seat) => seat.holder!));
+        for (const holder of holders) this.sendTo(holder, { v: 1, ch: "room", kind: "fact-request", req: message.req });
+        return;
+      }
       case "seat-deck": {
         const seat = seatOf(message.seat);
         if (!seat) return this.refuse(socket, "no-such-seat");
@@ -3320,6 +3378,12 @@ export class GameRoomLogic {
                     ...(seat.holder ? { holder: seat.holder } : {}),
                     preset: seat.deckPreset === true,
                     deck: seat.deck,
+                    ...(seat.holder && seat.wonPreviousGame !== undefined
+                      ? {
+                          wonPreviousGame: seat.wonPreviousGame,
+                          ...(seat.factReq !== undefined ? { factReq: seat.factReq } : {}),
+                        }
+                      : {}),
                   },
                 ]
               : [],
@@ -3375,7 +3439,7 @@ export class GameRoomLogic {
       }
     }
     if (persist) {
-      if (!(await this.saveLobby(before))) {
+      if (!(await this.saveLobby(before, bump))) {
         // Nothing was committed: no token goes out and the lobby in memory is as it was. The sender is told to retry.
         this.refuse(socket, "not-saved");
         this.broadcastLobby(lobby);
@@ -3750,7 +3814,7 @@ export class GameRoomLogic {
   }
 
   /** One line of chat: lobby rooms with chat on, at most 280 characters, 1 a second with a burst of 5 per participant. */
-  private async say(socket: RoomSocket, who: Participant, raw: string): Promise<void> {
+  private async say(socket: RoomSocket, who: Participant, raw: string, cid?: string): Promise<void> {
     const lobby = await this.loadLobby();
     if (!lobby || !lobby.settings.chat) return this.refuse(socket, "not-allowed");
     // An over-long line is cut to 280 code points, not refused.
@@ -3758,7 +3822,13 @@ export class GameRoomLogic {
     if (text.length === 0) return this.refuse(socket, "bad-message");
     const now = this.clock();
     if (!takeToken(this.chatBuckets, who.id, CHAT_BURST, 1, now)) return this.refuse(socket, "rate-limited");
-    const line: ChatLine = { from: who.id, ...(who.name ? { name: who.name } : {}), text, at: now };
+    const line: ChatLine = {
+      from: who.id,
+      ...(who.name ? { name: who.name } : {}),
+      text,
+      at: now,
+      ...(cid === undefined ? {} : { cid }),
+    };
     await this.loadBacklog();
     this.backlog.push(line);
     if (this.backlog.length > CHAT_BACKLOG_LINES) this.backlog.splice(0, this.backlog.length - CHAT_BACKLOG_LINES);
@@ -3781,6 +3851,8 @@ export class GameRoomLogic {
     this.proposalBuckets.delete(participant.id);
     this.podBuckets.delete(participant.id);
     this.deckBuckets.delete(participant.id);
+    this.factBuckets.delete(participant.id);
+    this.factBuckets.delete(`ask:${participant.id}`);
     this.activityBucket.delete(participant.id);
     this.cursorBucket.delete(participant.id);
     this.planBucket.delete(participant.id);
@@ -3905,6 +3977,8 @@ export class GameRoomLogic {
       this.podBuckets.clear();
       this.podState = undefined;
       this.deckBuckets.clear();
+      this.factBuckets.clear();
+      this.factAsks.clear();
       this.roomDeckBucket.clear();
       this.requests.clear();
     });

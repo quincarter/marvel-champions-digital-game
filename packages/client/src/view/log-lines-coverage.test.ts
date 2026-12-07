@@ -36,7 +36,6 @@ const SILENT: ReadonlySet<string> = new Set([
   "cardTurnedFaceup",
   "cardsLookedAt",
   "cardsSetAside",
-  "choiceFoundNothing",
   "choiceRequested",
   "costDamageSettled",
   "damageBeyondZeroLost",

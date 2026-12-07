@@ -10,6 +10,7 @@ vi.mock("./live-watch.js", () => ({
   },
   setRoomDecksListener: () => {},
   setChatPopoutListener: () => {},
+  setChatSentListener: () => {},
   setRoomStateListener: (l: (state: unknown) => void) => {
     listener = l;
   },
@@ -34,6 +35,7 @@ describe("host activity from the client", () => {
     code: null,
     seats: [],
     participants: [],
+    chat: [],
     ...extra,
   });
 

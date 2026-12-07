@@ -265,6 +265,7 @@ import {
 import {
   attackChoiceContext,
   attackTargetAllowed,
+  blockedRemovalsOf,
   canDealDamageTo,
   divisionCanRemoveThreat,
   isRequiredChoice,
@@ -3078,11 +3079,13 @@ function choseNothing(
   effect: Extract<EffectSpec, { kind: "chooseTarget" | "chooseCards" }>,
   noCandidates: boolean,
   chooser?: PlayerId,
+  blocked?: ReturnType<typeof blockedRemovalsOf>,
 ): void {
   const required = noCandidates && isRequiredChoice(effect);
   const search = noCandidates && isRequiredSearch(effect);
   const unresolved = required || search;
-  if (required) emit(ctx, { type: "choiceFoundNothing", slot: effect.slot, choice: effect.kind });
+  if (required)
+    emit(ctx, { type: "choiceFoundNothing", slot: effect.slot, choice: effect.kind, ...(blocked ? { blocked } : {}) });
   if (search) emit(ctx, { type: "preThenUnresolved", cause: "searchFoundNothing" });
   // An optional search ("may search ... for X") that found no card the player can take still tells them so: the step
   // would otherwise pass with nothing in the log (owner decision 2026-11-08, Call for Backup / Build Support).
@@ -4862,8 +4865,20 @@ function requestTargetChoice(
         ? effect.count
         : Math.max(0, resolveValue(ctx.state, effect.count, context, ctx.deps));
   if (!chooser || legal.length === 0 || wanted <= 0) {
-    // RRG "Choose (Game Element)": with no legal target there is nothing to choose.
-    choseNothing(ctx, frame, effect, legal.length === 0);
+    // RRG "Choose (Game Element)": with no legal target there is nothing to choose. Which schemes a removal found
+    // blocked, and by what, is read now, before the rest of the resolution can take the blocker away (#1295).
+    const blocked =
+      legal.length === 0
+        ? blockedRemovalsOf(
+            ctx.state,
+            ctx.deps,
+            rest,
+            effect.slot,
+            selectTargets(ctx.state, effect.query, context),
+            context,
+          )
+        : undefined;
+    choseNothing(ctx, frame, effect, legal.length === 0, undefined, blocked);
     return;
   }
   const count = Math.min(wanted, legal.length);

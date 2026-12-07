@@ -2089,6 +2089,18 @@ export type GameEvent =
        * seat's, which the client's Undo must not let a player learn and take back).
        */
       readonly choice: "chooseTarget" | "chooseCards";
+      /**
+       * A "remove threat from a scheme" whose every scheme holding threat was blocked (Taunting Presence on Light at the
+       * End, #1295): each one, why (a crisis icon, patrol, a rule) and the cards behind it, read as the choice was made.
+       * Absent for any other choice, and when any scheme was refused for another reason.
+       */
+      readonly blocked?: readonly {
+        readonly schemeInstanceId: InstanceId;
+        readonly reason: "crisis" | "patrol" | "rule";
+        readonly sources: readonly InstanceId[];
+        /** Each source's host as the choice was made (null when it was attached to nothing), in `sources`' order. */
+        readonly hosts?: readonly (InstanceId | null)[];
+      }[];
     }
   /**
    * An optional search (`isOptionalSearch`: a `chooseCards` with `min` 0 among a deck's cards, "may search your deck

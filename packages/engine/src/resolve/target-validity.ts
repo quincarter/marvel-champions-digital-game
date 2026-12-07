@@ -140,7 +140,7 @@ import { createCtx } from "../ctx.js";
 import { hiddenPileSize } from "../hidden-pile-state.js";
 import { selectCards } from "./cards.js";
 import { alreadyDefeated, anyAlreadyDefeated } from "./defeat.js";
-import { threatRemovalBlocked, thwartForbiddenOn } from "./event.js";
+import { removalBlockOf, threatRemovalBlocked, thwartForbiddenOn, type RemovalBlock } from "./event.js";
 import { thwartCostPayable } from "../thwart-cost.js";
 import { isAttackInstruction } from "./attack-ability.js";
 import { decksToChoose } from "./deck-choice.js";
@@ -255,6 +255,68 @@ function refersToSlot(value: unknown, slot: string): boolean {
 }
 
 const isSlotRef = (ref: TargetRef, slot: string): boolean => ref.kind === "slot" && ref.slot === slot;
+
+/** The `removeThreat` acting on the card chosen into `slot`, anywhere in these effects, or null. */
+function removalOnSlot(value: unknown, slot: string): Extract<EffectSpec, { kind: "removeThreat" }> | null {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = removalOnSlot(item, slot);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (value === null || typeof value !== "object") return null;
+  const effect = value as Partial<Extract<EffectSpec, { kind: "removeThreat" }>>;
+  if (effect.kind === "removeThreat" && effect.target && isSlotRef(effect.target, slot))
+    return effect as Extract<EffectSpec, { kind: "removeThreat" }>;
+  return removalOnSlot(Object.values(value), slot);
+}
+
+/**
+ * Why a choice of scheme for a "remove threat" found no valid target, scheme by scheme (`choiceFoundNothing.blocked`,
+ * #1295): each candidate holding threat with the block that kept its threat there and the cards behind it, read as the
+ * choice is made (the blocker may leave play later in the same resolution, as Taunting Presence does with its host).
+ * Undefined unless every candidate holding threat is blocked, or for any choice that is not a plain removal's (a
+ * "(thwart)"-labeled one is judged as a thwart, `canThwartScheme`).
+ */
+export function blockedRemovalsOf(
+  state: GameState,
+  deps: EngineDeps,
+  rest: readonly EffectSpec[],
+  slot: string,
+  candidates: readonly InstanceId[],
+  context: EffectContext,
+):
+  | readonly (RemovalBlock & {
+      readonly schemeInstanceId: InstanceId;
+      readonly hosts: readonly (InstanceId | null)[];
+    })[]
+  | undefined {
+  if (context.thwartLabeled) return undefined;
+  const removal = removalOnSlot(rest, slot);
+  if (!removal) return undefined;
+  const holding = candidates.filter((id) => isScheme(state, id) && holdsThreat(state, id));
+  if (holding.length === 0) return undefined;
+  const blocks: (RemovalBlock & {
+    readonly schemeInstanceId: InstanceId;
+    readonly hosts: readonly (InstanceId | null)[];
+  })[] = [];
+  for (const id of holding) {
+    const block = removalBlockOf(
+      state,
+      deps,
+      id,
+      context.selfInstanceId,
+      removal.ignoreCrisis === true,
+      context.abilityId ?? null,
+    );
+    if (!block) return undefined;
+    // The hosts are kept with the event: the log is read later, after the same resolution may have discarded the blocker.
+    const hosts = block.sources.map((source) => state.instances[source]?.attachedTo ?? null);
+    blocks.push({ schemeInstanceId: id, ...block, hosts });
+  }
+  return blocks;
+}
 
 type JudgedEffect =
   | Extract<
