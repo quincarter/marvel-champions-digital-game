@@ -135,6 +135,14 @@ describe("The Merc with the Mouth online (wave 7 Q50): a chat line I sent this p
     expect(talkedAnswerOf(talk, true, true, tracker, key)).toBe("yes");
   });
 
+  test("two lines with the same words in the same millisecond are two lines when they carry ids", () => {
+    let tracker = send(noteChatLines(null, []), "a", walk([player(1)]));
+    tracker = send(tracker, "b", walk([player(1), villain(1), player(2)]));
+    tracker = noteChatLines(tracker, [mine(3, "a", "go"), mine(3, "b", "go")]);
+    expect([...tracker.talked]).toEqual(["g:1:1", "g:2:2"]);
+    expect(tracker.pending).toEqual([]);
+  });
+
   test("asks as before off line, for another device's seat, and for any other question", () => {
     const tracker = noteChatLines(noteChatSent(noteChatLines(null, []), "c1", "g:2:1"), [mine(5, "c1")]);
     expect(talkedAnswerOf(talk, true, true, tracker, "g:2:1")).toBe("yes");

@@ -87,7 +87,8 @@ export function lastPhaseKey(
   return gameId !== null && game ? `${gameId}:${game.round}:${clock.count}` : null;
 }
 
-const lineKey = (line: TalkLine): string => `${line.at}:${line.text}`;
+/** A line's identity: its id when it has one (two of the same words in one millisecond stay apart), else time and text. */
+const lineKey = (line: TalkLine): string => (line.cid === undefined ? `t:${line.at}:${line.text}` : `c:${line.cid}`);
 
 /**
  * The tracker after this device sent the line `cid` while the table was in the player phase `key` (`playerPhaseKey`,
