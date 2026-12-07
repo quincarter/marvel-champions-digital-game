@@ -98,3 +98,17 @@ export async function startDevWorkLifeAllyGame(): Promise<boolean> {
   // Left on the pick of the ally to remove, so the board opens with the use's own events (its log line) as the last.
   return (await playWorkLifeWithAlly(appSession().store, 15, false)) !== null;
 }
+
+/**
+ * The `?screen=board&fixture=work-life-flip` dev jump (#1314): the game above, then on into her next turn, still in
+ * alter-ego form with Work-Life Balance in play and her change of form unused, so changing form asks which hand card
+ * pays its "discard 1 card from your hand". Returns whether it got there.
+ */
+export async function startDevWorkLifeFlipGame(): Promise<boolean> {
+  const store = appSession().store;
+  if (!(await playToWorkLifeRefusal(store))) return false;
+  const me = () => store.state.game!.players[0]!;
+  await store.dispatch({ type: "endTurn", playerId: me().playerId });
+  const turn = await nextTurn(store);
+  return turn?.legal.some((entry) => entry.action.kind === "changeForm") ?? false;
+}

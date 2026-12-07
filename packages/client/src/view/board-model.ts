@@ -1467,6 +1467,17 @@ export function engagedNameOf(state: GameState, seat: PlayerId | null): string |
   return `${name} ${state.players.findIndex((player) => player.playerId === seat) + 1}`;
 }
 
+/**
+ * " · Crisis" on an enemy that carries a crisis icon, its own or an attachment's (Team Leader `sm` 27105 on Doctor
+ * Octopus, #1298), as a side scheme's subtitle says it: while it is in play player cards cannot remove threat from the
+ * main scheme (RRG 1.8 "Crisis Icon", p. 14), and nothing else on the villain's panel says so.
+ */
+function crisisNoteOf(state: GameState, instance: CardInstance, deps: EngineDeps): string {
+  if (!isVillain(state, instance.instanceId) && !isMinion(state, instance.instanceId)) return "";
+  const carriers = [instance.instanceId, ...instance.attachments];
+  return carriers.some((id) => iconsOn(state, deps, id, "crisis") > 0) ? " · Crisis" : "";
+}
+
 export function characterPanel(state: GameState, id: InstanceId, deps: EngineDeps): CharacterPanel {
   const instance = getInstance(state, id);
   if (!instance) throw new Error(`no card instance ${id}`);
@@ -1481,7 +1492,7 @@ export function characterPanel(state: GameState, id: InstanceId, deps: EngineDep
   return {
     instanceId: id,
     name: displayName(state, instance, card),
-    subtitle: subtitleOf(state, instance, card),
+    subtitle: `${subtitleOf(state, instance, card)}${crisisNoteOf(state, instance, deps)}`,
     // `traitsOf` (not the printed `card.traits`): a card "treated as" another kind shows its new traits — Fallen
     // Warrior's ally treated as an [Undead] minion, and the mirror, a minion treated as an ally (docs/phase7-
     // wave4.md §3.9, §3.29) — and any trait a lasting effect has granted, which the printed field never carried.

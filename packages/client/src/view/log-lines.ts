@@ -34,6 +34,7 @@ import { abilityShortLabelOf } from "./ability-label.js";
 import { facedownRoleName, facedownUntilLater } from "./facedown-history.js";
 import { foeWord } from "./foe-words.js";
 import { unavailableOptionLines, unofferedReason } from "./ability-refusal.js";
+import { threatBlockedClause } from "./threat-block.js";
 import { heroFaceNameAt } from "./hero-names.js";
 import { cardName, faceUpName, formWords, optionLabelOf, playerName, seatName } from "./names.js";
 import { faceVisible } from "./visibility.js";
@@ -325,6 +326,15 @@ export interface Burst {
   readonly at: number;
   /** Cards a surge dealt and not yet revealed, as of this event (`LogState.surgeDealt`, folded in event order). */
   readonly surgeDealt?: readonly InstanceId[];
+}
+
+/** The ability whose effects are resolving at this point of the burst: the last `abilityResolved` before it. */
+function resolvingAbilityBefore(burst: Burst): Extract<GameEvent, { type: "abilityResolved" }> | null {
+  for (let i = burst.at - 1; i >= 0; i--) {
+    const earlier = burst.events[i]!;
+    if (earlier.type === "abilityResolved") return earlier;
+  }
+  return null;
 }
 
 /** Whether a surge dealt this card and it has not been revealed since: `appendEvents` keeps the list in event order. */
@@ -832,6 +842,27 @@ function describe(
     case "abilityNotOffered": {
       const why = unofferedReason(state, event.instanceId, event.playerId, event.abilityId, event.reason, deps);
       return { text: `${card(event.instanceId)}'s ${event.timing} was not offered: ${why}.`, voice: "player" };
+    }
+    // #1295: a "remove threat from a side scheme" that found every scheme blocked (Taunting Presence on Light at the End)
+    // changes nothing on the board, so say what stopped it, as the engine read it when the choice was made (the blocker
+    // may be gone by now: Taunting Presence leaves with its defeated host). Any other choice that found nothing stays
+    // unworded.
+    case "choiceFoundNothing": {
+      const why = event.blocked ? threatBlockedClause(state, event.blocked) : null;
+      if (!why) return null;
+      // The ability whose choice it was: the last one to start resolving before it in this burst. A When Defeated's
+      // villain has left play by now (the Sinister Six set themselves aside), so it is named by its printed name.
+      const resolving = burst ? resolvingAbilityBefore(burst) : null;
+      const source = resolving ? state.instances[resolving.instanceId] : undefined;
+      const named = !resolving
+        ? null
+        : faceVisible(state, resolving.instanceId)
+          ? card(resolving.instanceId)
+          : ((source && getCard(state, source.cardId)?.name) ?? card(resolving.instanceId));
+      return {
+        text: named ? `${named}: no threat removed — ${why}.` : `No threat removed — ${why}.`,
+        voice: "scenario",
+      };
     }
     case "interruptsPreempted":
       return { text: `Toughness has interrupt priority — no other interrupt fires first.`, voice: "scenario" };

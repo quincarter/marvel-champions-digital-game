@@ -49,6 +49,11 @@ export const SINISTER_SIX_ENCOUNTER_ATTACHMENTS = defineAbilities({
 
   // Taunting Presence (27104) — attach host is data; this is its "If you cannot" fallback.
   "27104.taunting-presence-constant": AMBUSH_FALLBACK(),
+  // Owner decision 2026-12-07 (#1311, A): RRG v1.8 over the older FFG ruling (HoH #158, Sep 29 2022;
+  // docs/rulings/rrg-1-0-to-1-4/43-sinister-motives-miles-and-gwen.md), treated as superseded for engine purposes. An
+  // attachment stays in play until its host leaves, after the host's When Defeated resolves ("Attachment" p. 8, "When
+  // Defeated Abilities" p. 48), so Taunting Presence still blocks its own host's removal from Light at the End. The
+  // engine's general timing fix (When Defeated before the defeated villain's attachments leave) is its own PR.
   // Taunting Presence (27104) — "Threat cannot be removed from Light at the End." (curation/sm.ts's own
   // `27104` correction restores this sentence, missing from MarvelCDB's raw text but present on the card's scan).
   "27104.taunting-presence-constant-2": constant(

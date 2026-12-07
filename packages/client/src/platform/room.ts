@@ -25,7 +25,7 @@ import type { ReplayHost } from "../replay/replay-host.js";
 import { ReplayHost as ReplayHostClass, WorkerReplayBackend } from "../replay/replay-host.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
-import type { PlayerId } from "@mc/engine";
+import type { PendingChoice, PlayerId } from "@mc/engine";
 import { undoOf } from "../view/undo.js";
 import { cleanOnlineName } from "../settings.js";
 import { loadLiveWatch, type WatchOpenDeps } from "../live/watch-open.js";
@@ -62,6 +62,7 @@ import {
   postRoomCommand,
   setRoomResumeGameListener,
   setChatPopoutListener,
+  setChatSentListener,
   setRoomDecksListener,
   setRoomStateListener,
   setSealedListener,
@@ -81,6 +82,18 @@ import type { UndoBinding } from "../live/live-room-protocol.js";
 import { boundUndoMatches } from "../view/undo-binding.js";
 import { keepHostSettings, keptFromRoom } from "../view/host-settings-memory.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
+import {
+  answerTalkOnce,
+  lastPhaseKey,
+  noteChatLines,
+  noteChatSent,
+  PHASE_CLOCK_START,
+  playerPhaseKey,
+  talkedAnswerOf,
+  tickPhaseClock,
+  type TalkAnswered,
+  type TalkTracker,
+} from "../view/talked-online.js";
 
 export type {
   CompetitiveState,
@@ -196,10 +209,53 @@ let hostEdited = false;
 const selfAnsweredIds = new Set<string>();
 let resendPlan = false;
 
+/** The chat lines this device sent in the room, by the player phase they were sent in (Merc with the Mouth, Q50). */
+let talk: TalkTracker | null = null;
+/** The player phases seen begin (`tickPhaseClock`), so two in one round are told apart. */
+let phaseClock = PHASE_CLOCK_START;
+/** The talked question last answered for the player, so a line is never counted for two player phases. */
+let talkAnswered: TalkAnswered | null = null;
+
+/** The table as it is now, after counting a player phase that began since it was last seen. */
+function seenTable() {
+  const game = appSession().store.state.game;
+  phaseClock = tickPhaseClock(phaseClock, game);
+  return game;
+}
+
+/** The Board shows each table state: a player phase that begins is counted then, chat or none (`tickPhaseClock`). */
+export function observeTablePhase(): void {
+  if (state.role !== "none") seenTable();
+}
+
+function trackTalk(next: RoomState): void {
+  if (next.role === "none" || next.connection === "idle") {
+    talk = null;
+    phaseClock = PHASE_CLOCK_START;
+    talkAnswered = null;
+    return;
+  }
+  talk = noteChatLines(talk, next.chat);
+}
+
+/**
+ * The Merc with the Mouth's "did you talk this phase?" answered for the player (docs/phase7-wave7.md §4.1 Q50): "yes"
+ * when this device plays the seat asked (`local`) in a room's game and sent a chat line during this round's player
+ * phase, else null (the player is asked).
+ */
+export function talkedAnswer(choice: PendingChoice, local: boolean): string | null {
+  const online = state.role !== "none" && state.connection === "connected" && state.started;
+  const key = lastPhaseKey(state.gid, seenTable(), phaseClock);
+  const once = answerTalkOnce(talkAnswered, choice, key, talkedAnswerOf(choice, local, online, talk, key));
+  talkAnswered = once.answered;
+  return once.answer;
+}
+
 function publish(next: RoomState): void {
   const prev = state;
   state = next;
   trackPlay(next);
+  trackTalk(next);
   if (next.role === "host" && next.connection === "connected" && lastPlan) {
     // The room cleared the plan (the game started): the host's copy of what it sent is stale, so a rematch's lobby sends
     // the kept draft again (`resyncTablePlan`).
@@ -278,6 +334,11 @@ const popoutRearm = new PopoutRearm((token) => void postRoomCommand({ kind: "cha
 let chatPopout = false;
 const popoutListeners = new Set<(open: boolean) => void>();
 
+setChatSentListener((cid) => {
+  playTracker = trackChatSent(playTracker);
+  noteSent(cid);
+});
+
 setChatPopoutListener((open) => {
   // A window that closed (or was brought back) no longer needs its token kept for a reload.
   if (chatPopout && !open) clearPopoutToken();
@@ -348,7 +409,7 @@ setRoomDecksListener((id, decks) => {
   answer?.(decks);
 });
 
-/** The room worker answers in 8 seconds at most; this is for the worker itself being gone. */
+/** The room worker answers in 8 seconds and a history read at most; this is for the worker itself being gone. */
 const DECKS_WAIT_MS = 12_000;
 
 function requestSeatDecks(): Promise<readonly SeatDeckEntry[] | null> {
@@ -654,9 +715,19 @@ function scenarioName(id: string | undefined): string | undefined {
  * (`view/room-chat-send.ts`) and do not claim delivery.
  */
 export function say(text: string): boolean {
-  const posted = postRoomCommand({ kind: "room-say", text });
-  if (posted && text.trim() !== "") playTracker = trackChatSent(playTracker);
+  const cid = crypto.randomUUID();
+  const posted = postRoomCommand({ kind: "room-say", text, cid });
+  if (posted && text.trim() !== "") {
+    playTracker = trackChatSent(playTracker);
+    noteSent(cid);
+  }
   return posted;
+}
+
+/** A line this device sent (here or from the chat's pop-out), by its id, keyed by the player phase it was sent in (Q50). */
+function noteSent(cid: string): void {
+  if (state.role === "none") return;
+  talk = noteChatSent(talk, cid, playerPhaseKey(state.gid, seenTable(), phaseClock));
 }
 
 /**
@@ -1083,7 +1154,10 @@ export async function startCompetitive(options: CompetitiveStartOptions): Promis
       setup: {
         seed: options.seed,
         ...(options.expert ? { expert: true } : {}),
-        seats: order.map((seat, index) => ({ seat, player: config.players[index]! })),
+        seats: order.map((seat, index) => {
+          const facts = config.outsideFacts?.[index];
+          return { seat, player: config.players[index]!, ...(facts ? { facts } : {}) };
+        }),
       },
       sealed,
       teams,

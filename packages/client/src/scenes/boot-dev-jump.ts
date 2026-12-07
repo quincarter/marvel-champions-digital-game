@@ -1054,6 +1054,14 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=sinister-six[&step=defeat|agent13]`: Team Leader's crisis icon and Taunting Presence keep threat on both
+  // schemes, so the Thwart button, the villain's panel and the log say which card did it (#1295, #1298).
+  if (screen === "board" && params.get("fixture") === "sinister-six") {
+    const { startDevSinisterSixGame } = await import("../store/dev-sinister-six-game.js");
+    await startDevSinisterSixGame(params.get("step"));
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=victory`: Specialized Training defeated and in the victory display (`store/dev-victory-game.ts`).
   if (screen === "board" && params.get("fixture") === "victory") {
     const { store } = appSession();
@@ -1279,6 +1287,14 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startDevWorkLifeAllyGame();
     // One ally is the pick's only candidate, which the Board would answer itself (#1135); this fixture shows the sheet.
     holdSoleTargetAnswer(appSession().store.state.gameId);
+    return { key: SCENES.board, data: {} };
+  }
+
+  // `?screen=board&fixture=work-life-flip`: Jessica in alter-ego form with Work-Life Balance in play, so changing form
+  // asks which hand card to discard (#1314).
+  if (screen === "board" && params.get("fixture") === "work-life-flip") {
+    const { startDevWorkLifeFlipGame } = await import("../store/dev-work-life-game.js");
+    await startDevWorkLifeFlipGame();
     return { key: SCENES.board, data: {} };
   }
 
