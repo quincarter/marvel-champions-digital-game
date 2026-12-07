@@ -735,14 +735,20 @@ export function setVillainsAside(ctx: Ctx, ids: readonly InstanceId[]): void {
     const villain = villainOf(ctx.state, id);
     if (!villain || ctx.state.encounterSetAside.includes(id)) continue;
     const instance = mustInstance(ctx.state, id);
+    // In play: not defeated, or defeated and still in play while its When Defeated abilities resolve (a Sinister Six
+    // villain's own "Set this villain aside"; `VillainState.leavesAfterWhenDefeated`, RRG 1.8 p. 48).
+    const wasInPlay = !villain.defeated || villain.leavesAfterWhenDefeated === true;
     // Read before its attachments go, so one that stays in play without it still hears its host leave (#1297).
-    if (!villain.defeated) recordVillainLeftPlay(ctx, id, "setAside");
+    if (wasInPlay) recordVillainLeftPlay(ctx, id, "setAside");
     for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
     for (const boost of [...instance.boostCards]) moveCard(ctx, boost, discardZoneFor(ctx.state, boost), "top");
-    const wasInPlay = !villain.defeated;
     ctx.state = {
       ...ctx.state,
-      villains: ctx.state.villains.map((v) => (v.instanceId === id ? { ...v, defeated: true } : v)),
+      villains: ctx.state.villains.map((v) => {
+        if (v.instanceId !== id) return v;
+        const { leavesAfterWhenDefeated: _, ...rest } = v;
+        return { ...rest, defeated: true };
+      }),
       victoryDisplay: ctx.state.victoryDisplay.filter((other) => other !== id),
       encounterSetAside: [...ctx.state.encounterSetAside, id],
     };

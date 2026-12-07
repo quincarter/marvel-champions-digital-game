@@ -1253,7 +1253,7 @@ export function tuckedHostToRecord(ctx: Ctx, id: InstanceId): InstanceId | null 
  * `announceTuckedDiscards`). Called right after the move by every path that discards a tucked card, with the host it
  * was under (`tuckedHostToRecord`, read before the move): `moveCardsTo` to a discard pile (an effect's `moveCards` and
  * the `discardTucked` cost alike, so both are heard with one notion of the cause), and the game's own discards of the
- * cards under a card that leaves play (`leaveNow`, `removeDefeatedVillain`) or flips to another type
+ * cards under a card that leaves play (`leaveNow`, `villainLeavesPlay`) or flips to another type
  * (`flipToOtherFace`).
  *
  * `sourceCardId` and `asCost` are what the move's caller already passes for `leaveCauseSide`. The side recorded is the

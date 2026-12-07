@@ -302,8 +302,8 @@ export function permanentRehostFor(
  *   Sinister Six) "keep the attachment in play (because it's permanent) and attach it immediately to the next eligible
  *   villain that enters play";
  * - "attach to the villain" and the leaving host is a defeated villain that still holds the active counter, which has
- *   not moved yet (a villain defeated while others remain, `removeDefeatedVillain`: its attachments go before the
- *   counter passes, and a tie is the first player's choice through a frame): ruling Sep 26, 2024 (#15 note), "attach
+ *   not moved yet (villains defeated together while others remain: the counter moves once the last of them has fallen,
+ *   `settleActiveCounter`, and the first may leave play before then): ruling Sep 26, 2024 (#15 note), "attach
  *   them to the current active villain". Only a defeat: a defeated active villain's counter always passes on, while a
  *   villain leaving play some other way might keep it, which would park the card out of sight. Only the global counter:
  *   a waiting card sits in the main villain's play area, where "the villain" reads `state.activeVillainId`, not a

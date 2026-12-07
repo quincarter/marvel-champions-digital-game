@@ -5045,7 +5045,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         // next, keeps its place: the stage that fell was removed from the game (RRG 1.8 "Villain Defeat", p. 47).
         const villain = villainOf(ctx.state, id);
         if (villain && !villain.defeated) continue;
-        // Its attachments, boost cards and tucked cards were discarded as it was defeated (`removeDefeatedVillain`).
+        // Its attachments, boost cards and tucked cards were discarded as it left play (`villainLeavesAfterDefeat`).
         // What is left on the card goes back to the supply here: under the host it is a new copy with no memory of
         // its state (RRG 1.8 "Leaves Play", p. 27), and nothing on it carries to the next villain, whose title is
         // another's (RRG 1.8 "Villain Defeat", p. 47).

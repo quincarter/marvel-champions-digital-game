@@ -1340,9 +1340,9 @@ export function openLeavingInterrupts(ctx: Ctx, frame: Frame<"event">): boolean 
 /**
  * The `withHost` leavings of the attachments an event's apply step takes out of play with its card, for events whose
  * card does not leave through `leavePlay`: a villain's last stage defeated while others remain, which removes it from
- * the game (`removeDefeatedVillain`; docs/phase7-wave5.md §4.1 Q32). Put on the stack just under the event, their
- * interrupts already in its window (so at their apply stage), sharing one response window among themselves; returned
- * for the window. None for any other event, or with nothing listening.
+ * the game once its When Defeated abilities have resolved (`villainLeavesAfterDefeat`; docs/phase7-wave5.md §4.1 Q32).
+ * Put on the stack just under the event, their interrupts already in its window (so at their apply stage), sharing one
+ * response window among themselves; returned for the window. None for any other event, or with nothing listening.
  */
 export function leavingWithHostFrames(ctx: Ctx, frame: Frame<"event">): readonly Frame<"event">[] {
   const event = frame.event;

@@ -121,10 +121,10 @@ describe("#525 item 8: a permanent attachment waits for the next villain (ruling
 
 /**
  * Several villains (The Wrecking Crew insert, "Multiple Villains and Encounter Decks"; Four Horsemen): the active
- * villain is defeated while others remain. Its attachments go as its stage is removed, before the active counter
- * passes (`removeDefeatedVillain`), so "attach to the villain" has no target at that moment; the card waits and goes to
- * the new active villain once the counter has moved. Ruling Sep 26, 2024 (#15 note): "attach them to the current
- * active villain". With no side scheme in play every villain ties at 0 threat, and the first player picks.
+ * villain is defeated while others remain. The active counter passes as it is defeated (a tie's question resolving
+ * first), and its attachments go as it leaves play after its When Defeated abilities (`villainLeavesAfterDefeat`; RRG
+ * 1.8 p. 48, owner decision 2026-12-07, #1311), so "attach to the villain" finds the new active villain. Ruling Sep 26,
+ * 2024 (#15 note): "attach them to the current active villain". With no side scheme in play every villain ties at 0 threat, and the first player picks.
  */
 function multiVillain(count: 2 | 3) {
   const villains = Array.from({ length: count }, (_, i) =>
