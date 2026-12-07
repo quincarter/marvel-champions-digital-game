@@ -15,7 +15,7 @@ import type { PackInstallErrorCode } from "../packs/unpack-pack.js";
 import type { ExtrasGrid } from "./extras-model.js";
 import { ruleFaceOf } from "./pack-gallery-model.js";
 import { creatorsIn, foldText } from "./mod-store-browse.js";
-import { t, type MessageKey } from "../i18n/translate.js";
+import { t, tPlural, type MessageKey } from "../i18n/translate.js";
 import { extraCountOf, includedPacksOf, installPlanOf, isBoxSet, requiredPacksOf } from "./mod-store-box-set.js";
 import type { CardLanguage } from "../art/card-language.js";
 
@@ -57,24 +57,11 @@ export interface ModStoreContext {
   readonly broken?: ReadonlySet<string>;
 }
 
-export const KIND_LABELS: Readonly<Record<PackKind, string>> = {
-  hero: "Hero",
-  scenario: "Scenario",
-  modular: "Modular set",
-  campaign: "Campaign",
-  art: "Art",
-  "house-rule": "House rule",
-  "player-cards": "Player cards",
-};
+/** A kind of pack's name, in the player's language. */
+export const kindLabelOf = (kind: PackKind): string => t(`modStore.kind.${kind}`);
 
-/** The chip's words. Never color alone: every state has its own label. */
-export const STATE_LABELS: Readonly<Record<PackState, string>> = {
-  install: "Install",
-  installed: "Installed",
-  update: "Update",
-  "needs-app-update": "Needs app update",
-  withdrawn: "Withdrawn",
-};
+/** The chip's words, in the player's language. Never color alone: every state has its own label. */
+export const stateLabelOf = (state: PackState): string => t(`modStore.state.${state}`);
 
 export const OFFLINE_NOTICE = "You are offline. Showing the last copy of the store.";
 export const LOADING_TEXT = "Loading the store...";
@@ -169,10 +156,10 @@ export function tileOf(entry: PackIndexEntry, context: ModStoreContext): ModStor
     creator: entry.creator,
     creators: creatorsOf(entry.creator, entry.authors ?? installed?.manifest.authors ?? []),
     kind: entry.kind,
-    kindLabel: KIND_LABELS[entry.kind],
+    kindLabel: kindLabelOf(entry.kind),
     summary: entry.summary,
     state: view.state,
-    stateLabel: STATE_LABELS[view.state],
+    stateLabel: stateLabelOf(view.state),
     version: view.version,
     size: view.size,
     installed: installed !== undefined,
@@ -196,10 +183,10 @@ export function orphanTileOf(pack: InstalledPack): ModStoreTile {
     creator: pack.manifest.authors.join(", "),
     creators: creatorsOf("", pack.manifest.authors),
     kind: pack.manifest.kind,
-    kindLabel: KIND_LABELS[pack.manifest.kind],
+    kindLabel: kindLabelOf(pack.manifest.kind),
     summary: pack.manifest.description,
     state: "withdrawn",
-    stateLabel: STATE_LABELS.withdrawn,
+    stateLabel: stateLabelOf("withdrawn"),
     version: pack.version,
     size: formatBytes(pack.manifest.totalBytes),
     installed: true,
@@ -291,7 +278,7 @@ export function tilesOf(index: PackIndex | null, context: ModStoreContext, tab: 
       ...(boxSet
         ? {
             boxSet,
-            kindLabel: "Box set",
+            kindLabel: t("modStore.kind.boxSet"),
             boxContents: 1 + requiredPacksOf(entry).length + includedPacksOf(entry).length,
           }
         : {}),
@@ -331,37 +318,37 @@ export function actionsOf({ tile, busy, confirmingRemove }: PackActionInput): re
     if (!tile.installed) return [];
     if (confirmingRemove) {
       return [
-        { id: "confirm-remove", label: "Remove for good", kind: "primary", enabled: !busy },
-        { id: "cancel-remove", label: "Keep it", kind: "secondary", enabled: !busy },
+        { id: "confirm-remove", label: t("modStore.action.removeForGood"), kind: "primary", enabled: !busy },
+        { id: "cancel-remove", label: t("modStore.action.keep"), kind: "secondary", enabled: !busy },
       ];
     }
-    return [{ id: "remove", label: "Remove", kind: "secondary", enabled: !busy }];
+    return [{ id: "remove", label: t("modStore.action.remove"), kind: "secondary", enabled: !busy }];
   };
   if (confirmingRemove && tile.installed) return remove();
   if (tile.state === "install") {
     const extra = tile.extraInstalls ?? 0;
     const label = tile.boxSet
-      ? `Install box set (${extra + 1} packs)`
+      ? tPlural("modStore.action.installBoxSet", extra + 1)
       : extra > 0
-        ? `Install (${tile.size}) + ${extra} needed`
-        : `Install (${tile.size})`;
+        ? tPlural("modStore.action.installWithNeeded", extra, { size: tile.size })
+        : t("modStore.action.installSized", { size: tile.size });
     actions.push({ id: "install", label, kind: "primary", enabled: !busy });
   } else if (tile.state === "update") {
-    actions.push({ id: "update", label: `Update to ${tile.version} (${tile.size})`, kind: "primary", enabled: !busy });
+    const label = t("modStore.action.update", { version: tile.version, size: tile.size });
+    actions.push({ id: "update", label, kind: "primary", enabled: !busy });
   } else if (tile.state === "installed" && ((tile.extraInstalls ?? 0) > 0 || tile.broken)) {
     // Installed, but packs it needs or includes are not, or do not load (a download that failed, a pack listed since, a
     // load check that failed): fetch them, and the pack itself when it is the one that does not load.
     const extra = tile.extraInstalls ?? 0;
-    const label =
-      extra === 0 ? "Install again" : `Install ${extra === 1 ? "the missing pack" : `the ${extra} missing packs`}`;
+    const label = extra === 0 ? t("modStore.action.installAgain") : tPlural("modStore.action.installMissing", extra);
     actions.push({ id: "install", label, kind: "primary", enabled: !busy });
   } else if (tile.state === "needs-app-update" && !tile.installed) {
     actions.push({
       id: "install",
-      label: "Install",
+      label: t("modStore.action.install"),
       kind: "primary",
       enabled: false,
-      reason: tile.reason ?? "This pack needs a newer version of the game.",
+      reason: tile.reason ?? t("modStore.action.needsNewerGame"),
     });
   }
   actions.push(...remove());
@@ -375,42 +362,46 @@ export function progressOf(progress: InstallProgress): { readonly fraction: numb
       const share = progress.total > 0 ? Math.min(1, progress.received / progress.total) : 0;
       const text =
         progress.total > 0
-          ? `Downloading ${formatBytes(progress.received)} of ${formatBytes(progress.total)}`
-          : "Downloading";
+          ? t("modStore.progress.downloadingOf", {
+              received: formatBytes(progress.received),
+              total: formatBytes(progress.total),
+            })
+          : t("modStore.progress.downloading");
       return { fraction: share * 0.6, text };
     }
     case "verify-zip":
-      return { fraction: 0.65, text: "Checking the download" };
+      return { fraction: 0.65, text: t("modStore.progress.verifyZip") };
     case "unzip":
-      return { fraction: 0.72, text: "Unzipping" };
+      return { fraction: 0.72, text: t("modStore.progress.unzip") };
     case "verify-files": {
       const share = progress.total > 0 ? progress.done / progress.total : 1;
-      return { fraction: 0.75 + share * 0.2, text: `Checking files (${progress.done} of ${progress.total})` };
+      const text = t("modStore.progress.verifyFiles", { done: progress.done, total: progress.total });
+      return { fraction: 0.75 + share * 0.2, text };
     }
     case "store":
-      return { fraction: 0.97, text: "Saving to this device" };
+      return { fraction: 0.97, text: t("modStore.progress.store") };
     case "done":
-      return { fraction: 1, text: "Installed" };
+      return { fraction: 1, text: t("modStore.progress.done") };
   }
 }
 
-/** Why an install failed, one sentence each; `errorTextOf` adds what that left behind. */
-const ERROR_REASON: Readonly<Record<PackInstallErrorCode, string>> = {
-  download: "The download failed. Check your connection and try again.",
-  "zip-size": "The download was not the size the store listed.",
-  "zip-hash": "The download did not match its checksum.",
-  unzip: "The download could not be opened as a pack.",
-  "unsafe-path": "The pack holds a file in a place it is not allowed to.",
-  "unlisted-file": "The pack holds a file it does not list.",
-  "missing-file": "The pack is missing a file it lists.",
-  "file-size": "A file in the pack is the wrong size.",
-  "file-hash": "A file in the pack did not match its checksum.",
-  manifest: "The pack's description file is damaged.",
-  "too-large": "The pack is bigger than the game allows.",
-  withdrawn: "The store has withdrawn this pack, so it can no longer be installed.",
-  mismatch: "The pack is not the one the store listed.",
-  store: "The pack could not be saved on this device. There may not be enough free space.",
-};
+/** Why an install failed, one sentence each (`modStore.error.<code>`); `errorTextOf` adds what that left behind. */
+const ERROR_CODES: ReadonlySet<string> = new Set<PackInstallErrorCode>([
+  "download",
+  "zip-size",
+  "zip-hash",
+  "unzip",
+  "unsafe-path",
+  "unlisted-file",
+  "missing-file",
+  "file-size",
+  "file-hash",
+  "manifest",
+  "too-large",
+  "withdrawn",
+  "mismatch",
+  "store",
+]);
 
 /**
  * A plain-English line for whatever an install or removal threw. Nothing is left half-installed after any of them;
@@ -418,10 +409,11 @@ const ERROR_REASON: Readonly<Record<PackInstallErrorCode, string>> = {
  */
 export function errorTextOf(error: unknown, installedVersion?: string): string {
   const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
-  const reason = typeof code === "string" ? ERROR_REASON[code as PackInstallErrorCode] : undefined;
-  const left = installedVersion ? `Your installed v${installedVersion} is unchanged.` : "Nothing was installed.";
-  if (reason) return `${reason} ${left}`;
-  return `Something went wrong. ${installedVersion ? left : "Nothing was changed."} Try again.`;
+  const reason =
+    typeof code === "string" && ERROR_CODES.has(code) ? t(`modStore.error.${code as PackInstallErrorCode}`) : undefined;
+  const unchanged = installedVersion ? t("modStore.error.updateUnchanged", { version: installedVersion }) : undefined;
+  if (reason) return `${reason} ${unchanged ?? t("modStore.error.nothingInstalled")}`;
+  return t("modStore.error.unknown", { left: unchanged ?? t("modStore.error.nothingChanged") });
 }
 
 export interface PackPage {
@@ -438,19 +430,18 @@ export interface PackPage {
 /** The sentence for a pack this game is too old to take: about the update when one is installed, else the pack. */
 function requirementOf(tile: ModStoreTile, installed: InstalledPack | undefined): string | undefined {
   if (tile.state !== "needs-app-update") return undefined;
-  const need = (tile.reason ?? "Needs a newer version of the game").replace(/^Needs /, "");
+  const need = tile.reason?.replace(/^Needs /, "") ?? t("modStore.page.newerVersion");
   return installed
-    ? `The update to v${tile.version} needs a newer game (${need}). Your installed v${installed.version} keeps working.`
-    : `This pack needs a newer game (${need}), so it cannot be installed yet.`;
+    ? t("modStore.page.requirementUpdate", { version: tile.version, need, installed: installed.version })
+    : t("modStore.page.requirementInstall", { need });
 }
 
 /** The page's achievements list: one line each, and the note that a mod's achievements never give points. */
 export function achievementsParagraphOf(
   achievements: readonly { readonly name: string; readonly description: string }[],
 ): string {
-  const noun = achievements.length === 1 ? "achievement" : "achievements";
   return [
-    `This pack adds ${achievements.length} ${noun} to the Trophy Room (they give no points):`,
+    tPlural("modStore.page.achievements", achievements.length),
     ...achievements.map((one) => `- ${one.name}: ${one.description}`),
   ].join("\n");
 }
@@ -474,25 +465,26 @@ export function packPageOf(
   contents?: string,
 ): PackPage {
   const paragraphs: string[] = [];
-  paragraphs.push(installed?.manifest.description || previewDescription || tile.summary || "No description.");
+  paragraphs.push(
+    installed?.manifest.description || previewDescription || tile.summary || t("modStore.page.noDescription"),
+  );
   if (contents) paragraphs.push(contents);
   if (achievements.length > 0) paragraphs.push(achievementsParagraphOf(achievements));
   const authors = installed?.manifest.authors.length ? installed.manifest.authors.join(", ") : tile.creator;
   const license = installed?.manifest.license;
-  paragraphs.push(`Credits: made by ${authors}.${license ? ` License: ${license}.` : ""}`);
+  const credits = t("modStore.page.credits", { authors });
+  paragraphs.push(license ? `${credits} ${t("modStore.page.license", { license })}` : credits);
   paragraphs.push(
-    entry
-      ? `Permission: listed in the store with the creator's permission, approved ${entry.approved}.`
-      : "Permission: this pack is no longer listed in the store. Your installed copy keeps working.",
+    entry ? t("modStore.page.permissionListed", { date: entry.approved }) : t("modStore.page.permissionUnlisted"),
   );
-  if (entry && entry.tags.length > 0) paragraphs.push(`Tags: ${entry.tags.join(", ")}.`);
+  if (entry && entry.tags.length > 0) paragraphs.push(t("modStore.page.tags", { tags: entry.tags.join(", ") }));
   const requirement = requirementOf(tile, installed);
   if (requirement) paragraphs.push(requirement);
-  const installedNote = installed ? ` (installed: v${installed.version})` : "";
+  const installedNote = installed ? ` ${t("modStore.page.installedNote", { version: installed.version })}` : "";
   return {
     title: tile.name,
-    byline: `By ${tile.creator}`,
-    meta: `${tile.boxSet ? tile.kindLabel : `${tile.kindLabel} pack`} · v${tile.version} · ${tile.size}${installedNote}`,
+    byline: t("modStore.byCreator", { name: tile.creator }),
+    meta: `${tile.boxSet ? tile.kindLabel : t(`modStore.kindPack.${tile.kind}`)} · v${tile.version} · ${tile.size}${installedNote}`,
     body: paragraphs.join("\n\n"),
     requirement,
   };

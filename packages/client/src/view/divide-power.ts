@@ -28,7 +28,7 @@ import {
   type LegalAction,
 } from "@mc/engine";
 import { cardName } from "./names.js";
-import { artOf, type TargetingPanel, type TargetingSource, type TargetOption } from "./targeting-panel.js";
+import { artOf, statusesOf, type TargetingPanel, type TargetingSource, type TargetOption } from "./targeting-panel.js";
 
 export interface DividedShare {
   readonly targetInstanceId: InstanceId;
@@ -158,6 +158,8 @@ export function dividePanelOf(
       lines,
       confirmLine: left > 0 ? "Tap to place 1 more" : held > 0 ? "Tap to take 1 back" : "Every point is placed",
       art: artOf(state, instanceId),
+      // A tough enemy takes none of the points placed on it.
+      ...statusesOf(state, instanceId),
     };
   });
   const ready = divideCommand(state, deps, choice) !== null;

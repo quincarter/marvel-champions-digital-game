@@ -71,10 +71,11 @@ import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { unavailableOptionReasons } from "../view/ability-refusal.js";
 import { choiceRowsOf } from "../view/choice-option-rows.js";
 import { optionArtInstance, optionArtOf } from "../view/choice-option-art.js";
-import { accent, guideTag, hit, ink, signal, status as statusColors, statusInk, surface, typeRole } from "../tokens.js";
+import { accent, guideTag, hit, ink, signal, surface, typeRole } from "../tokens.js";
 import { caseOf, cssOf, textStyle } from "../ui/theme.js";
 import { McScrollRegion } from "../ui/scroll-region.js";
 import { onTap } from "../ui/tap.js";
+import { drawStatusTags } from "../ui/status-tags.js";
 import { VariableListScroll } from "../view/variable-list-scroll.js";
 import {
   McButton,
@@ -107,9 +108,7 @@ import {
   optionEngagedNamesOf,
   optionStatusesOf,
   spendCaptionsOf,
-  statusInitial,
   statusLine,
-  statusWord,
   tileCounterNote,
 } from "../view/choice-tile-notes.js";
 import { groupIdenticalOptions } from "../view/choice-option-groups.js";
@@ -3504,49 +3503,6 @@ export class ChoiceOverlay extends Phaser.Scene {
     );
   }
 
-  /**
-   * A tile's statuses as the board stamps them, centred in `row`: the named tag ("TOUGH") when every tag fits, a
-   * lettered pip in the player's language ("T", "S2"; "D", "A2" in Spanish) when they don't, so a 60 px phone tile still shows all three (issue #1243).
-   */
-  #drawTileStatuses(statuses: readonly StatusPip[], row: Rect): void {
-    const gap = 3;
-    let pad = 4;
-    const draw = (words: (pip: StatusPip) => string, size = 12): Phaser.GameObjects.Text[] =>
-      statuses.map((pip) =>
-        this.add
-          .text(0, 0, words(pip), {
-            ...textStyle(typeRole.barTitle, statusInk[pip.status]),
-            fontSize: `${size}px`,
-          })
-          .setOrigin(0.5)
-          .setLetterSpacing(0.3),
-      );
-    const widthOf = (captions: readonly Phaser.GameObjects.Text[]): number =>
-      captions.reduce((sum, caption) => sum + Math.ceil(caption.width) + pad * 2, 0) + gap * (captions.length - 1);
-    let captions = draw((pip) => statusWord(pip).toUpperCase());
-    if (widthOf(captions) > row.width) {
-      for (const caption of captions) caption.destroy();
-      captions = draw(statusInitial);
-    }
-    if (widthOf(captions) > row.width) {
-      // Four stacked statuses on a 60 px tile ("S2 C T E1"): the pips tighten rather than run into the next tile.
-      for (const caption of captions) caption.destroy();
-      pad = 2;
-      captions = draw(statusInitial, 9);
-    }
-    const g = this.add.graphics();
-    let cursor = row.x + Math.max(0, (row.width - widthOf(captions)) / 2);
-    captions.forEach((caption, index) => {
-      const status = statuses[index]!.status;
-      const width = Math.ceil(caption.width) + pad * 2;
-      g.fillStyle(statusColors[status].hex, 1).fillRect(cursor, row.y, width, row.height);
-      g.lineStyle(1.5, surface.ink.hex, 1).strokeRect(cursor, row.y, width, row.height);
-      caption.setPosition(cursor + width / 2, row.y + row.height / 2 + 1);
-      this.children.bringToTop(caption);
-      cursor += width + gap;
-    });
-  }
-
   #drawCardOption(slot: Rect, option: PendingChoice["options"][number], ordered: boolean): void {
     const state = this.#sessionState().game;
     const instanceId = refInstanceId(option.ref);
@@ -3845,7 +3801,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       // Inside a prevention frame's stroke, not on it. On a tile too short for its own row it sits on the scan just
       // above any band drawn over the scan's foot (a point of a division, a caption), never under it (Codex, PR #1244).
       const inset = prevents ? 5 : 2;
-      this.#drawTileStatuses(statuses, {
+      drawStatusTags(this, statuses, {
         x: inner.x + inset,
         y: statusBelow ? inner.y + inner.height + 3 : Math.max(inner.y, scanFoot - 21),
         width: inner.width - inset * 2,

@@ -68,6 +68,7 @@ beforeAll(async () => {
   crisis.definition.campaignId = "dep-campaign-one";
   crisis.definition.graph.nodes = [crisis.definition.graph.nodes[0]];
   crisis.story.issues = [crisis.story.issues[0]];
+  crisis.story.translations.es.issues = [crisis.story.translations.es.issues[0]];
   crisis.record = { scenarioIds: ["sample-scenario-clockwork"], campaignSetIds: [] };
   writeFileSync(join(srcDir, "campaigns", "dep-campaign-one.json"), JSON.stringify(crisis));
   await buildPack(srcDir, join(outDir, "b"), {

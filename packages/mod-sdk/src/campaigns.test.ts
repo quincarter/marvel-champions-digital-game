@@ -26,7 +26,7 @@ import { playCampaign, smokeTestCampaign, smokeTestPack } from "./smoke.js";
 import { readPackInput, validatePack, type PackInput } from "./validate.js";
 
 /**
- * Pack campaigns (docs/custom-content-packs.md §11.10) on the sample scenario pack's "Clockwork Crisis": built and
+ * Pack campaigns (docs/custom-content-packs.md Â§11.10) on the sample scenario pack's "Clockwork Crisis": built and
  * validated, each rule of validation broken one at a time, the features it declares, the seams a client lists it by,
  * and a headless run through the real campaign runner.
  */
@@ -92,7 +92,9 @@ describe("the sample pack's campaign", () => {
     expect(declared).toContain("campaign-field:flag");
     expect(declared).toContain("campaign-window:afterScenarioSetup");
     expect(declared).toContain("expr:campaignLog");
-    expect(dslFeatures(pack.abilities, campaignDefinitionsOf(pack.campaigns))).toEqual(declared);
+    expect(
+      dslFeatures(pack.abilities, campaignDefinitionsOf(pack.campaigns), { campaigns: pack.campaigns ?? [] }),
+    ).toEqual(declared);
     for (const feature of declared) expect(SUPPORTED_DSL_FEATURES, feature).toContain(feature);
     // The abilities alone no longer account for them: a manifest that left the campaign out is refused.
     const stale = structuredClone(pack.manifest) as any;
@@ -283,6 +285,91 @@ describe("validatePack: campaigns", () => {
     expect(issuesWith((c) => (c.story.blurb = ""))).toMatch(/story.blurb/);
     expect(issuesWith((c) => (c.art = { cover: "art/cover.webp" }))).toMatch(/not a listed file/);
     expect(issuesWith((c) => (c.art = { cover: "../x.webp" }))).toMatch(/art must be/);
+  });
+
+  describe("story.translations (#1275)", () => {
+    const translate = (c: any, es: unknown): void => {
+      c.story.translations = { es };
+    };
+    const nodeId = (c: any): string => c.story.issues[0].nodeId;
+
+    it("accepts a translation of every story field, each optional", () => {
+      expect(
+        issuesWith((c) =>
+          translate(c, {
+            tagline: "Una historia en dos números",
+            blurb: "Una historia.",
+            rosterBanner: "Firma la plantilla.",
+            issues: [
+              {
+                nodeId: nodeId(c),
+                title: "NÃºmero uno",
+                villain: "Rhino",
+                blurb: "Empieza.",
+                briefing: { speaker: { kind: "npc", name: "Narradora" }, text: "Vamos." },
+                aftermath: { speaker: { kind: "narrator" }, text: "Hecho." },
+                rewindTaunt: "Otra vez.",
+              },
+            ],
+            finale: { headline: "Fin", heroLines: ["Bien hecho."] },
+          }),
+        ),
+      ).toBe("");
+      expect(issuesWith((c) => translate(c, { issues: [{ nodeId: nodeId(c), title: "Solo el tÃ­tulo" }] }))).toBe("");
+    });
+
+    it("checks the language, the fields and the node ids", () => {
+      expect(issuesWith((c) => (c.story.translations = { fr: { blurb: "x" } }))).toMatch(/"fr" is not a language/);
+      expect(issuesWith((c) => (c.story.translations = { en: { blurb: "x" } }))).toMatch(/"en" is not a language/);
+      expect(issuesWith((c) => (c.story.translations = {}))).toMatch(/story.translations must be/);
+      expect(issuesWith((c) => translate(c, { blurb: "" }))).toMatch(/translations.es.blurb must be text/);
+      expect(issuesWith((c) => translate(c, { comic: [] }))).toMatch(/"comic" is not a story field/);
+      expect(issuesWith((c) => translate(c, { issues: [{ nodeId: "nowhere", title: "x" }] }))).toMatch(
+        /names node "nowhere"/,
+      );
+      expect(issuesWith((c) => translate(c, { issues: [{ nodeId: nodeId(c) }, { nodeId: nodeId(c) }] }))).toMatch(
+        /two issues for node/,
+      );
+      expect(issuesWith((c) => translate(c, { issues: [{ nodeId: 1, title: "x" }] }))).toMatch(/needs a nodeId/);
+      expect(issuesWith((c) => translate(c, { tagline: "" }))).toMatch(/translations.es.tagline must be text/);
+      // A misspelled field would be read past without a word, so it is named.
+      expect(issuesWith((c) => translate(c, { issues: [{ nodeId: nodeId(c), titel: "x" }] }))).toMatch(
+        /"titel" is not an issue field/,
+      );
+      expect(issuesWith((c) => translate(c, { finale: { headine: "Fin" } }))).toMatch(
+        /"headine" is not a finale field/,
+      );
+      // The English issue's id is the exact node id too, as the client matches it.
+      expect(issuesWith((c) => (c.story.issues[0].nodeId = 1))).toMatch(/every story issue needs a nodeId/);
+      expect(issuesWith((c) => translate(c, { issues: [{ nodeId: nodeId(c), villain: "" }] }))).toMatch(
+        /villain must be text/,
+      );
+      expect(
+        issuesWith((c) =>
+          translate(c, { issues: [{ nodeId: nodeId(c), briefing: { speaker: { kind: "hero" }, text: "x" } }] }),
+        ),
+      ).toMatch(/briefing must be \{ speaker/);
+      expect(issuesWith((c) => translate(c, { finale: { heroLines: [] } }))).toMatch(/translations.es.finale must be/);
+      // A node with no English issue has nothing to translate (the game would read its plain wording, in English).
+      expect(
+        issuesWith((c) => {
+          translate(c, { issues: [{ nodeId: c.story.issues[1].nodeId, title: "Dos" }] });
+          c.story.issues = [c.story.issues[0]];
+        }),
+      ).toMatch(/has no English issue in story.issues/);
+      expect(
+        issuesWith((c) => {
+          translate(c, { finale: { headline: "Fin" } });
+          delete c.story.finale;
+        }),
+      ).toMatch(/finale has no English story.finale to translate/);
+    });
+
+    it("is a feature of its own that this game version has", () => {
+      const features = dslFeatures({}, [], { campaigns: [{ story: { blurb: "x", translations: { es: {} } } }] });
+      expect(features).toEqual(["campaign-story:translations"]);
+      expect(SUPPORTED_DSL_FEATURES).toContain("campaign-story:translations");
+    });
   });
 
   describe("story.comic (#1227)", () => {

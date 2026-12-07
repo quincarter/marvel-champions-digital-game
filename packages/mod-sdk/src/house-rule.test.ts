@@ -190,7 +190,7 @@ describe("house-rule packs", () => {
 
   it("publishes like any pack once its permission is granted", () => {
     const pack = assemblePack(source());
-    expect(publishIssues(pack.manifest).length).toBeGreaterThan(0);
+    expect(publishIssues(pack).length).toBeGreaterThan(0);
     const granted = assemblePack(
       source({
         permission: {
@@ -203,7 +203,7 @@ describe("house-rule packs", () => {
         },
       }),
     );
-    expect(publishIssues(granted.manifest)).toEqual([]);
+    expect(publishIssues(granted)).toEqual([]);
   });
 
   it("leads its preview with the first face it rebuilds, which is also the thumbnail", () => {
