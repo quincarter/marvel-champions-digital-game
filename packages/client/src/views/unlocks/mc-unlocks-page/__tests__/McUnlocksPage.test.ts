@@ -19,6 +19,7 @@ async function mount(): Promise<McUnlocksPage> {
     guide: false,
     points: { title: "3 points", detail: "Earn more" },
     all: { title: "All", detail: "d", state: "OFF", on: false },
+    freePicks: { title: "Free", detail: "d", state: "OFF", on: false },
     printAndPlay: { title: "PnP", detail: "d", state: "OFF", on: false },
     rows: [],
     sections: [{ heading: "H", paragraphs: [], bullets: [] }],

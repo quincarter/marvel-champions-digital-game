@@ -62,4 +62,23 @@ describe("mc-decks-list-filters", () => {
     b.dispatchEvent(new CustomEvent("mc-activate", { detail: { key: "b" }, bubbles: true, composed: true }));
     expect(seen).toEqual([{ type: "chip", list: "deck", id: "b" }]);
   });
+
+  it("passes a disabled chip's reason on and raises nothing from it", async () => {
+    const element = await mount(
+      model({
+        filtersOpen: true,
+        chips: [{ id: "my-packs", label: "My packs", selected: false, disabled: "All unlocked" }],
+      }),
+    );
+    const seen: DecksEvent[] = [];
+    element.addEventListener("mc-decks", (event) => seen.push((event as CustomEvent<DecksEvent>).detail));
+    const chip = element.shadowRoot!.querySelector<HTMLElement>('[data-stop="deck-chip:my-packs"]')! as HTMLElement & {
+      disabled: boolean;
+      reason: string;
+    };
+    expect(chip.disabled).toBe(true);
+    expect(chip.reason).toBe("All unlocked");
+    chip.click();
+    expect(seen).toEqual([]);
+  });
 });

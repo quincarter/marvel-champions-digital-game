@@ -104,7 +104,14 @@ export const JJ_PROVENANCE: readonly CardProvenance[] = [
     corrections: [],
     duplicateOfCardId: cardId("12031"),
   },
-  { cardId: cardId("61019"), cardSetCode: "justice", marvelcdbCodes: ["61019"], corrections: [] },
+  {
+    cardId: cardId("61019"),
+    cardSetCode: "justice",
+    marvelcdbCodes: ["61019"],
+    corrections: [
+      "61019: Strategy Session prints one MENTAL resource icon; MarvelCDB's record has `resource_energy: 1` (issue #1300). [evidence: Owner scan assets/card-art/bundles/cards/61019.png: blue bottom-left resource box with the mental icon (issue #1300).]",
+    ],
+  },
   { cardId: cardId("61020"), cardSetCode: "justice", marvelcdbCodes: ["61020"], corrections: [] },
   {
     cardId: cardId("61021"),

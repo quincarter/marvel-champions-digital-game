@@ -43,6 +43,14 @@ export const JJ_CURATION: PackCuration = {
       evidence: "Raw record (no cost); spec H1 corrections table; survey section 6. No local scan checked.",
       specialCost: "dash",
     },
+    {
+      code: "61019",
+      reason:
+        "Strategy Session prints one MENTAL resource icon; MarvelCDB's record has `resource_energy: 1` (issue #1300).",
+      evidence:
+        "Owner scan assets/card-art/bundles/cards/61019.png: blue bottom-left resource box with the mental icon (issue #1300).",
+      resourceIcons: { mental: 1 },
+    },
     SUGGESTION_NAME("61033a", "energy"),
     SUGGESTION_NAME("61033b", "mental"),
     SUGGESTION_NAME("61033c", "physical"),

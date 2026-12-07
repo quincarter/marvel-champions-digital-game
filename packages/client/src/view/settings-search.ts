@@ -45,7 +45,7 @@ import { receiveRowDetail, receiveRowTitle, sendRowDetail, sendRowTitle } from "
 import { syncRowDetail, syncRowTitle } from "./sync-model.js";
 import { globalRowTitle, globalRowDetail } from "./global-stats-ui.js";
 import type { StatsTab } from "./player-stats-tabs.js";
-import { printAndPlayRowOf, unlockAllRowOf, unlockListRowsOf } from "./unlocks-model.js";
+import { freePicksRowOf, printAndPlayRowOf, unlockAllRowOf, unlockListRowsOf } from "./unlocks-model.js";
 import type { GlobalConsent } from "../global-stats/global-consent.js";
 import type { Settings } from "../settings.js";
 import { Unlocks, type UnlocksInput } from "../progression/unlocks.js";
@@ -189,8 +189,10 @@ function unlocksEntries(unlocks: Unlocks): readonly SettingsSearchEntry[] {
   });
   const all = unlockAllRowOf(unlocks);
   const printAndPlay = printAndPlayRowOf(unlocks);
+  const free = freePicksRowOf(unlocks);
   return [
     row("all", all.title, all.detail),
+    row("free", free.title, free.detail),
     row("pnp", printAndPlay.title, printAndPlay.detail),
     ...unlockListRowsOf(unlocks).flatMap((item) => {
       if (item.kind === "section") return [];
