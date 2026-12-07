@@ -172,6 +172,15 @@ const STUCK_RULE = stubAbility("epd-stuck.constant", {
   effects: [],
 } satisfies AbilityDefinition);
 const STUCK = stubSupport({ id: "epd-stuck", cost: 0, abilities: [STUCK_RULE.ref] });
+/** A second card P1 cannot choose to discard. */
+const STUCK2 = stubSupport({ id: "epd-stuck2", cost: 0, abilities: [STUCK_RULE.ref] });
+/** A cost-3 ally: "As an additional cost to play this card, discard 1 card at random from your hand." */
+const FLIP_COST = stubAbility("epd-flip.constant", {
+  trigger: { kind: "constant", additionalCostToPlay: {} },
+  cost: { discardRandomFromHand: 1 },
+  effects: [],
+});
+const FLIP = stubAlly({ id: "epd-flip", cost: 3, atk: 1, thw: 1, hp: 2, abilities: [FLIP_COST.ref] });
 const KNIGHT = stubAlly({ id: "epd-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
 /** A cost-3 ally: "As an additional cost to play this card, discard 2 cards from your hand." */
 const TOLL_COST = stubAbility("epd-toll.constant", {
@@ -230,6 +239,7 @@ const deps: EngineDeps = depsOf(
   DICE_COST,
   GEMDICE_COST,
   STUCK_RULE,
+  FLIP_COST,
   TOLL_COST,
   COMBO_ACTION,
   GEMMY_ACTION,
@@ -258,6 +268,8 @@ const PLAYER_CARDS = [
   DICE,
   GEMDICE,
   STUCK,
+  STUCK2,
+  FLIP,
   KNIGHT,
   TOLL,
   COMBO,
@@ -749,6 +761,45 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
     const refused = applyCommand(t.state, command, deps);
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+  });
+
+  it("a reduction's draw made as it is paid, when a later reduction names that player's last choosable card: refused", () => {
+    // TOSS draws from P1's hand as it is paid, before SNIP is planned, so it cannot spare the [gem] SNIP must take
+    // (P1's only card they can choose to discard): the draw may take it (`mayTake`).
+    const t = table([TOSS, SNIP], [KNIGHT, STUCK]);
+    const state = {
+      ...t.state,
+      players: t.state.players.map((p) =>
+        p.playerId === P1 ? { ...p, hand: [t.extras[0]!, t.extras[1]!, t.gem] } : p,
+      ),
+    };
+    const command = playReduced(t.extras[0]!, [
+      { instanceId: t.placed[0]!, abilityId: TOSS_REDUCTION.ref.id },
+      { instanceId: t.placed[1]!, abilityId: SNIP_REDUCTION.ref.id },
+    ]);
+    const refused = applyCommand(state, command, deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+  });
+
+  it("the card's own draw spares a reduction's named pick, under every seed", () => {
+    // SNIP names P1's [gem] (the only card P1 can choose to discard); the card's own draw, made before SNIP's step is
+    // answered, takes one of the two cards P1 cannot choose, never the [gem].
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const t = table([SNIP], [FLIP, STUCK, STUCK2]);
+      const [flip, stuck, stuck2] = t.extras as [InstanceId, InstanceId, InstanceId];
+      const players = t.state.players.map((p) =>
+        p.playerId === P1 ? { ...p, hand: [flip, stuck, stuck2, t.gem] } : p,
+      );
+      const start: GameState = { ...t.state, players, rng: createRng(seed) };
+      const command = playReduced(flip, [{ instanceId: t.placed[0]!, abilityId: SNIP_REDUCTION.ref.id }]);
+      const { state, events } = run(start, command, defaultPick);
+      expect(stopped(events)).toEqual([]);
+      expect(cardsInPlay(state).includes(flip)).toBe(true);
+      expect(mustPlayer(state, P1).discard).toContain(t.gem);
+      expect(handOf(state, P1)).toHaveLength(1);
+      expect([stuck, stuck2]).toContain(handOf(state, P1)[0]);
+    }
   });
 
   it("two reductions that each ask, P2 holding one card: refused", () => {
