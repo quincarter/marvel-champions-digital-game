@@ -282,10 +282,13 @@ describe("Free picks (issue #1302)", () => {
   it("flips only its own flag, and says so in the points line", () => {
     const off = make();
     expect(freePicksRowOf(off)).toMatchObject({ on: false });
-    const on = freePicksTapOf(off);
+    const on = freePicksTapOf(off, 1000);
     expect(on.freePicks).toBe(true);
+    expect(on.freePicksAt).toBe(1000);
     expect(pointsRowOf(make(on)).detail).toContain("Free picks is on");
-    expect(freePicksTapOf(make(on)).freePicks).toBeUndefined();
+    const back = freePicksTapOf(make(on), 2000);
+    expect(back.freePicks).toBeUndefined();
+    expect(back.freePicksAt).toBe(2000);
   });
 
   it("is dimmed with a reason while everything is unlocked", () => {

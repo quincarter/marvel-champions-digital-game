@@ -119,10 +119,13 @@ export function freePicksRowOf(unlocks: Unlocks): UnlockAllRow {
   return { title: t("unlocks.free.title"), detail: t("unlocks.free.detail"), on: unlocks.freePicks };
 }
 
-/** The prefs after tapping Free picks: flips only that flag, free and immediate. What it opened stays open. */
-export function freePicksTapOf(unlocks: Unlocks): UnlockPrefs {
+/**
+ * The prefs after tapping Free picks: flips only that flag, free and immediate, and stamps when (`freePicksAt`, so a
+ * sync keeps the later choice). What it opened stays open.
+ */
+export function freePicksTapOf(unlocks: Unlocks, now: number = Date.now()): UnlockPrefs {
   const { freePicks: _was, ...rest } = unlocks.prefs;
-  return unlocks.freePicks ? rest : { ...rest, freePicks: true };
+  return unlocks.freePicks ? { ...rest, freePicksAt: now } : { ...rest, freePicks: true, freePicksAt: now };
 }
 
 /** Settings ▸ Unlocks' "Official print-and-play sets" switch: its own opt-in, apart from Unlock everything. */

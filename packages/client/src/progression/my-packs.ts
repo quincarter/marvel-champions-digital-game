@@ -28,20 +28,32 @@ const browserStorage = (): PrefStorage | null => {
   }
 };
 
+/**
+ * The switch as last set in this page, read while the device's storage can't be read or written (private mode, a full
+ * quota): every screen then still agrees on it, and it holds until the page reloads.
+ */
+let lastSet: boolean | null = null;
+/** The last write to storage failed, so storage holds an older value than `lastSet`. */
+let writeFailed = false;
+
 /** What the player chose, whether or not anything is locked right now. Off by default. */
 export function myPacksPref(storage: PrefStorage | null = browserStorage()): boolean {
+  if (writeFailed || !storage) return lastSet ?? false;
   try {
-    return storage?.getItem(MY_PACKS_KEY) === "1";
+    return storage.getItem(MY_PACKS_KEY) === "1";
   } catch {
-    return false;
+    return lastSet ?? false;
   }
 }
 
 export function setMyPacksPref(on: boolean, storage: PrefStorage | null = browserStorage()): void {
+  lastSet = on;
   try {
-    storage?.setItem(MY_PACKS_KEY, on ? "1" : "0");
+    if (!storage) throw new Error("no storage");
+    storage.setItem(MY_PACKS_KEY, on ? "1" : "0");
+    writeFailed = false;
   } catch {
-    // Private mode or a full quota: the choice holds until the page reloads.
+    writeFailed = true;
   }
 }
 

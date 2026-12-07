@@ -321,6 +321,11 @@ export interface UnlockPrefs {
    * player chooses what to open pack by pack. Absent is off.
    */
   readonly freePicks?: boolean;
+  /**
+   * When Free picks was last switched on or off (ms since the epoch). It is a choice the player takes back, so a sync
+   * keeps the later one (`sync/sync-merge.ts`) rather than the more open one. Absent on a profile that never touched it.
+   */
+  readonly freePicksAt?: number;
   /** Identity card ids opened one at a time. */
   readonly heroIds: readonly string[];
   /** Campaign box ids (`Campaign.id`) opened one at a time. */
@@ -961,6 +966,9 @@ export function parseUnlockPrefs(raw: string | null): UnlockPrefs {
       unlockAll: value.unlockAll === true,
       ...(value.officialPrintAndPlay === true ? { officialPrintAndPlay: true as const } : {}),
       ...(value.freePicks === true ? { freePicks: true as const } : {}),
+      ...(typeof value.freePicksAt === "number" && Number.isFinite(value.freePicksAt)
+        ? { freePicksAt: value.freePicksAt }
+        : {}),
       heroIds: strings(value.heroIds),
       campaignIds: strings(value.campaignIds),
       scenarioIds: strings(value.scenarioIds),

@@ -63,4 +63,34 @@ describe("My packs (issue #1302)", () => {
     my.toggleMyPacks();
     expect(my.myPacksPref()).toBe(true);
   });
+
+  it("holds the choice in memory when the device's storage fails, until a write works again", () => {
+    const full = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: () => {
+        throw new Error("quota");
+      },
+    };
+    my.setMyPacksPref(true, full);
+    expect(my.myPacksPref()).toBe(true);
+    expect(my.onlyMyPacks()).toBe(true);
+    my.setMyPacksPref(false, null);
+    expect(my.myPacksPref()).toBe(false);
+    my.setMyPacksPref(true);
+    expect(store.get("mc-my-packs-only")).toBe("1");
+    expect(my.myPacksPref()).toBe(true);
+  });
+
+  it("reads the last choice when storage can be written but not read", () => {
+    const blind = {
+      getItem: (): string | null => {
+        throw new Error("denied");
+      },
+      setItem: (key: string, value: string) => void store.set(key, value),
+    };
+    my.setMyPacksPref(true, blind);
+    expect(my.myPacksPref(blind)).toBe(true);
+    my.setMyPacksPref(false, blind);
+    expect(my.myPacksPref(blind)).toBe(false);
+  });
 });

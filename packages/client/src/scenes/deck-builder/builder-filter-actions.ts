@@ -18,7 +18,7 @@ import { SCENES } from "../keys.js";
 import type { BuilderHost } from "./builder-host.js";
 import { QUICK_FILTERS, SORT_CYCLE, TYPE_FILTERS, thenChoicesFor } from "./filters-data.js";
 import { packInfos, withLockedPacks } from "./pool-data.js";
-import { setMyPacksPref } from "../../progression/my-packs.js";
+import { myPacksPref, setMyPacksPref } from "../../progression/my-packs.js";
 
 /** A new filter, kept for the next visit: the pool starts again from its top. */
 function apply(host: BuilderHost, filter: PoolFilter): void {
@@ -88,8 +88,13 @@ export function handleFilterEvent(host: BuilderHost, detail: DeckBuilderEventDet
   const deck = state.deck;
   switch (detail.type) {
     case "show":
-      // Locked packs is the one "My packs" switch every screen shares (issue #1302).
-      if (detail.key === "hideLocked") setMyPacksPref(!state.filter.hideLocked);
+      // Locked packs is the one "My packs" switch every screen shares (issue #1302): the builder shows what the switch
+      // now holds, so it never disagrees with the other screens.
+      if (detail.key === "hideLocked") {
+        setMyPacksPref(!state.filter.hideLocked);
+        apply(host, { ...state.filter, hideLocked: myPacksPref() });
+        return true;
+      }
       apply(host, { ...state.filter, [detail.key]: !state.filter[detail.key] });
       return true;
     case "type-filter":
