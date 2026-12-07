@@ -25,8 +25,11 @@ export interface QueueIo {
   /** The run going now (the controller's field), read fresh each step: Stop changes it between packs. */
   readonly get: () => UpdateAllRun | null;
   readonly set: (run: UpdateAllRun | null) => void;
-  /** A pack that no longer needs the work (installed earlier in the run) is dropped, neither done nor failed. */
-  readonly skip?: (item: UpdateAllItem) => boolean;
+  /**
+   * Looks at a pack just before its turn: `"skip"` for one already satisfied (installed earlier in the run: dropped, neither
+   * done nor failed), `{ fail }` for one that can no longer be fulfilled (counted as failed, with why), else it runs.
+   */
+  readonly check?: (item: UpdateAllItem) => "run" | "skip" | { readonly fail: string };
   /** Does one pack's work; `error` is why it failed, kept for its page. */
   readonly work: (item: UpdateAllItem) => Promise<{ readonly ok: boolean; readonly error: string | null }>;
   readonly changed: () => void;
@@ -39,11 +42,12 @@ export async function runQueue(io: QueueIo): Promise<UpdateAllResult> {
   for (let run = io.get(); run; run = io.get()) {
     const item = nextOf(run);
     if (!item) break;
-    if (io.skip?.(item)) {
+    const verdict = io.check?.(item) ?? "run";
+    if (verdict === "skip") {
       io.set(skipCurrent(run));
       continue;
     }
-    const { ok, error } = await io.work(item);
+    const { ok, error } = typeof verdict === "object" ? { ok: false, error: verdict.fail } : await io.work(item);
     const current = io.get();
     if (current) io.set(stepRun(current, ok, error));
     io.changed();

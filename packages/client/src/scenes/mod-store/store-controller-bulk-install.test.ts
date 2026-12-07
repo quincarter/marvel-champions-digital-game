@@ -7,8 +7,11 @@ const mocks = vi.hoisted(() => ({
   installed: [] as { id: string; version: string }[],
   order: [] as string[],
   fail: new Set<string>(),
-  afterInstall: null as null | (() => void),
+  afterInstall: null as null | ((id: string) => void),
   noticeSeen: true,
+  /** Packs the loader reports as not loading; one installed a second time loads (a repair works). */
+  unloaded: new Set<string>(),
+  fetched: new Set<string>(),
 }));
 vi.mock("../../packs/catalog.js", () => ({ loadCatalog: vi.fn() }));
 vi.mock("../../packs/pack-updates.js", () => ({ notePackUpdates: vi.fn() }));
@@ -17,24 +20,43 @@ vi.mock("../../platform/mod-notice-seen.js", () => ({ modNoticeSeen: () => mocks
 vi.mock("../../packs/install-pack.js", () => ({
   installPack: vi.fn(async (entry: PackIndexEntry, _deps: unknown, version: string) => {
     mocks.order.push(entry.id);
-    mocks.afterInstall?.();
+    mocks.afterInstall?.(entry.id);
     if (mocks.fail.has(entry.id)) throw new Error("boom");
+    if (mocks.fetched.has(entry.id)) mocks.unloaded.delete(entry.id);
+    mocks.fetched.add(entry.id);
+    mocks.installed = mocks.installed.filter((one) => one.id !== entry.id);
     mocks.installed.push({ id: entry.id, version });
   }),
 }));
 vi.mock("../../packs/active-packs.js", () => ({
   activePackStatuses: () =>
-    mocks.installed.map((one) => ({ id: one.id, version: one.version, name: one.id, loaded: true })),
+    mocks.installed.map((one) => ({
+      id: one.id,
+      version: one.version,
+      name: one.id,
+      loaded: !mocks.unloaded.has(one.id),
+    })),
   refreshActivePacks: vi.fn(async () => []),
   reloadActivePacks: vi.fn(async () =>
-    mocks.installed.map((one) => ({ id: one.id, version: one.version, name: one.id, loaded: true })),
+    mocks.installed.map((one) => ({
+      id: one.id,
+      version: one.version,
+      name: one.id,
+      loaded: !mocks.unloaded.has(one.id),
+      ...(mocks.unloaded.has(one.id) ? { reason: "did not load" } : {}),
+    })),
   ),
   sharedPackStore: () => ({
     list: async () => mocks.installed.map((one) => ({ ...one, manifest: {}, installedAt: "", withdrawn: false })),
   }),
 }));
 
-const entry = (id: string, kind: "hero" | "campaign" = "hero", includes?: string[]): PackIndexEntry => ({
+const entry = (
+  id: string,
+  kind: "hero" | "campaign" = "hero",
+  includes?: string[],
+  more: { requires?: string[]; bytes?: number } = {},
+): PackIndexEntry => ({
   id,
   kind,
   name: `Pack ${id}`,
@@ -49,9 +71,9 @@ const entry = (id: string, kind: "hero" | "campaign" = "hero", includes?: string
       manifest: "m",
       base: "b/",
       zip: "z",
-      zipBytes: 1000,
+      zipBytes: more.bytes ?? 1000,
       zipSha256: "0".repeat(64),
-      requires: { app: ">=0.0.1", packs: [] },
+      requires: { app: ">=0.0.1", packs: more.requires ?? [] },
       ...(includes ? { includes: { packs: includes } } : {}),
     },
   },
@@ -78,6 +100,8 @@ beforeEach(() => {
   mocks.fail = new Set();
   mocks.afterInstall = null;
   mocks.noticeSeen = true;
+  mocks.unloaded = new Set();
+  mocks.fetched = new Set();
 });
 
 describe("ModStoreController: Install all", () => {
@@ -286,5 +310,119 @@ describe("ModStoreController: Select, hidden picks, focus and sizes", () => {
     ctl.toggleSelect("hero-b");
     // hero-b is in the box's plan already: 2000 bytes, not 3000.
     expect(ctl.storeBar()?.text).toBe("2 packs selected (2 KB).");
+  });
+});
+
+describe("ModStoreController: bulk runs by the single install's definitions (PR #1284 review)", () => {
+  const withIndex = (packs: PackIndexEntry[]): ModStoreController => {
+    const ctl = new ModStoreController();
+    ctl.index = { schema: 2, generated: "now", packs };
+    ctl.status = "ready";
+    return ctl;
+  };
+
+  /** Packs installed before the visit, as the controller read them from the store. */
+  const installNow = (ctl: ModStoreController, packs: [string, string][]): void => {
+    mocks.installed = packs.map(([id, version]) => ({ id, version }));
+    ctl.installed = new Map(
+      packs.map(([id, version]) => [id, { id, version, manifest: {}, installedAt: "", withdrawn: false } as never]),
+    );
+  };
+
+  it("retries a selected pack the box before it saved but that did not load, instead of dropping it", async () => {
+    mocks.unloaded.add("hero-b");
+    const ctl = controller();
+    ctl.startSelecting();
+    ctl.toggleSelect("box");
+    ctl.toggleSelect("hero-b");
+    await ctl.installSelected();
+    // The box stores hero-b, which does not load; hero-b's own turn then installs it again, and it loads.
+    expect(mocks.order).toEqual(["hero-b", "box", "hero-b"]);
+    expect(ctl.tilesOf("all").find((one) => one.id === "hero-b")).toMatchObject({ state: "installed" });
+    expect(ctl.tilesOf("all").find((one) => one.id === "hero-b")?.broken).toBeUndefined();
+    expect(ctl.installResult?.updated).toBe(1);
+  });
+
+  it("records a failure, with why, for a queued pack the store stops offering during the run", async () => {
+    const ctl = controller();
+    ctl.tab = "heroes";
+    mocks.afterInstall = (id) => {
+      if (id === "hero-a") ctl.index = { ...index, packs: index.packs.filter((one) => one.id !== "hero-c") };
+    };
+    await ctl.installAll();
+    expect(mocks.order).toEqual(["hero-a", "hero-b"]);
+    expect(ctl.installResult).toMatchObject({ updated: 2, failed: [{ id: "hero-c", error: expect.any(String) }] });
+    expect(ctl.storeBar()?.text).toContain("1 pack could not be installed");
+    expect(ctl.installStateFor("hero-c")?.error).toBe("This pack is no longer in the store.");
+  });
+
+  it("keeps a box set that installed without an unavailable included pack as failed, past the next root", async () => {
+    const ctl = withIndex([entry("box", "campaign", ["ghost"]), entry("hero-a")]);
+    ctl.startSelecting();
+    ctl.selectAllShown();
+    await ctl.installSelected();
+    expect(mocks.order).toEqual(["box", "hero-a"]);
+    expect(ctl.installResult).toMatchObject({ updated: 1 });
+    expect([...ctl.failedIds()]).toEqual(["box"]);
+    const bar = ctl.storeBar()?.text ?? "";
+    expect(bar).toContain("Installed 1 pack.");
+    expect(bar).toContain("1 pack could not be installed");
+    expect(ctl.installStateFor("box")?.error).toContain("Not installed with the set: ghost");
+  });
+
+  it("counts a same-version repair of a broken prerequisite in the download, as the run fetches it", () => {
+    mocks.unloaded.add("dep");
+    const ctl = withIndex([
+      entry("dep", "hero", undefined, { bytes: 2_000_000 }),
+      entry("needy", "hero", undefined, { requires: ["dep"], bytes: 1000 }),
+    ]);
+    installNow(ctl, [["dep", "1.0.0"]]);
+    ctl.tab = "all";
+    ctl.startSelecting();
+    ctl.toggleSelect("needy");
+    expect(ctl.storeBar()?.text).toBe("1 pack selected (1.9 MB).");
+  });
+
+  it("counts nothing for a root the plan stops before any download", () => {
+    const ctl = withIndex([
+      entry("blocked", "hero", undefined, { requires: ["ghost"], bytes: 5_000_000 }),
+      entry("ok", "hero"),
+    ]);
+    ctl.startSelecting();
+    ctl.toggleSelect("blocked");
+    expect(ctl.storeBar()?.text).toBe("1 pack selected (0 B).");
+    ctl.toggleSelect("ok");
+    expect(ctl.storeBar()?.text).toBe("2 packs selected (1000 B).");
+  });
+
+  it("Update all keeps a box whose new version includes an unavailable pack as failed, naming it", async () => {
+    const version = (includes?: string[]) => ({
+      ...entry("box", "campaign", includes).versions["1.0.0"]!,
+    });
+    const next = { ...entry("box", "campaign", ["ghost"]), latest: "2.0.0" };
+    next.versions = { "1.0.0": version(), "2.0.0": version(["ghost"]) };
+    const ctl = withIndex([next]);
+    installNow(ctl, [["box", "1.0.0"]]);
+    expect(ctl.tilesOf("all")[0]).toMatchObject({ state: "update" });
+    await ctl.updateAll();
+    expect(mocks.order).toEqual(["box"]);
+    expect([...ctl.failedIds()]).toEqual(["box"]);
+    expect(ctl.installStateFor("box")?.error).toContain("ghost");
+  });
+
+  it("fails a queued pack whose catalog entry now needs a newer game, with the reason", async () => {
+    const ctl = controller();
+    ctl.tab = "heroes";
+    mocks.afterInstall = (id) => {
+      if (id !== "hero-a") return;
+      const old = entry("hero-c");
+      const v = old.versions["1.0.0"]!;
+      const newer = { ...old, versions: { "1.0.0": { ...v, requires: { ...v.requires, app: ">=999.0.0" } } } };
+      ctl.index = { ...index, packs: index.packs.map((one) => (one.id === "hero-c" ? newer : one)) };
+    };
+    await ctl.installAll();
+    expect(mocks.order).toEqual(["hero-a", "hero-b"]);
+    expect(ctl.installResult?.failed).toMatchObject([{ id: "hero-c", error: "Needs app >=999.0.0" }]);
+    expect([...ctl.failedIds()]).toEqual(["hero-c"]);
   });
 });

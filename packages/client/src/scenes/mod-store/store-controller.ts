@@ -60,6 +60,7 @@ import {
   installPlanOf,
   partialTextOf,
   skippedTextOf,
+  type InstallPlan,
   type InstallPlanItem,
   type InstallStep,
   type SetFailure,
@@ -425,14 +426,7 @@ export class ModStoreController {
 
   async #runPlan(rootId: string, index: PackIndex): Promise<boolean> {
     const context = this.context();
-    const plan = installPlanOf(
-      index,
-      rootId,
-      installedRequiresOf(this.installed),
-      canInstallIn(context),
-      context.broken,
-      installedIncludesOf(this.installed),
-    );
+    const plan = this.#planOf(rootId, index, context);
     if (plan.items.length === 0) return false;
     // A new run starts clean: an earlier run's failure on this pack does not outlive it.
     if (this.install?.id === rootId) this.install = null;
@@ -444,20 +438,7 @@ export class ModStoreController {
     const blocked = blockedTextOf(plan, index);
     if (blocked) return fail(blocked);
     const skipped = skippedTextOf(plan, index);
-    // An installed pack at the planned version that loads is not fetched again (a box whose missing packs are being
-    // installed); one that did not load is, so a run whose check failed can be tried again.
-    const loaded = new Set(
-      activePackStatuses()
-        .filter((one) => one.loaded)
-        .map((one) => one.id),
-    );
-    const items = plan.items.filter(
-      (item) =>
-        item.role !== "self" ||
-        this.installed.get(item.id)?.version !== item.version ||
-        !loaded.has(item.id) ||
-        context.broken?.has(item.id) === true,
-    );
+    const items = this.#fetchItems(plan, context);
     const failedIds = new Set<string>();
     const failures: SetFailure[] = [];
     const installedNames: string[] = [];
@@ -531,6 +512,54 @@ export class ModStoreController {
       this.#hooks.drawSoon();
     }
     return true;
+  }
+
+  /** The plan to install a pack: the one every install path (and the bulk estimate) reads. */
+  #planOf(rootId: string, index: PackIndex, context: ModStoreContext): InstallPlan {
+    return installPlanOf(
+      index,
+      rootId,
+      installedRequiresOf(this.installed),
+      canInstallIn(context),
+      context.broken,
+      installedIncludesOf(this.installed),
+    );
+  }
+
+  /**
+   * The plan's packs a run fetches. An installed pack at the planned version that loads is not fetched again (a box whose
+   * missing packs are being installed); one that did not load is, so a run whose check failed can be tried again.
+   */
+  #fetchItems(plan: InstallPlan, context: ModStoreContext): readonly InstallPlanItem[] {
+    const loaded = new Set(
+      activePackStatuses()
+        .filter((one) => one.loaded)
+        .map((one) => one.id),
+    );
+    return plan.items.filter(
+      (item) =>
+        item.role !== "self" ||
+        this.installed.get(item.id)?.version !== item.version ||
+        !loaded.has(item.id) ||
+        context.broken?.has(item.id) === true,
+    );
+  }
+
+  /**
+   * What a bulk run does with a queued pack when its turn comes, by the single install's own definitions: one installed and
+   * playable (no missing needed pack, loading fine) is satisfied and skipped; one that can be installed or repaired (an
+   * Install, or an Install again on an installed pack that does not load or misses a pack) runs; one the store no longer
+   * offers (gone from the catalog or needing a newer game) fails with why. A withdrawn pack that is not installed never
+   * reaches here as a tile: `tilesOf` leaves it out, so it counts as gone.
+   */
+  #checkInstall(id: string): "run" | "skip" | { readonly fail: string } {
+    const tile = this.tilesOf("all").find((one) => one.id === id);
+    if (!tile) return { fail: "This pack is no longer in the store." };
+    if (tile.state === "install") return "run";
+    if (tile.state === "needs-app-update" && !tile.installed) {
+      return { fail: tile.reason ?? "This pack needs a newer version of the game." };
+    }
+    return tile.installed && ((tile.extraInstalls ?? 0) > 0 || tile.broken === true) ? "run" : "skip";
   }
 
   /**
@@ -738,7 +767,7 @@ export class ModStoreController {
       queue,
       get: () => this.installRun,
       set: (run) => (this.installRun = run),
-      skip: (item) => this.tilesOf("all").find((tile) => tile.id === item.id)?.state !== "install",
+      check: (item) => this.#checkInstall(item.id),
       work: (item) => this.#work(item),
       changed: () => this.#hooks.drawSoon(),
     });
@@ -752,8 +781,8 @@ export class ModStoreController {
   installStateFor(id: string): InstallState | null {
     if (this.install?.id === id) return this.install;
     const error =
-      failureOf(this.updateResult, this.#stillFailing(), id) ??
-      failureOf(this.installResult, this.#stillFailing(this.#allInstallable()), id);
+      failureOf(this.updateResult, this.#stillFailing(this.updateResult), id) ??
+      failureOf(this.installResult, this.#stillFailingInstalls(), id);
     return error ? { id, progress: null, error } : null;
   }
 
@@ -775,8 +804,8 @@ export class ModStoreController {
   /** The packs the last Update all could not update that still can be: their tiles say so. */
   failedIds(): ReadonlySet<string> {
     return new Set([
-      ...failedIdsOf(this.updateResult, this.#stillFailing()),
-      ...failedIdsOf(this.installResult, this.#stillFailing(this.#allInstallable())),
+      ...failedIdsOf(this.updateResult, this.#stillFailing(this.updateResult)),
+      ...failedIdsOf(this.installResult, this.#stillFailingInstalls()),
     ]);
   }
 
@@ -785,12 +814,41 @@ export class ModStoreController {
    * but which still misses or cannot load part of its set (a partial run), until that is repaired.
    */
   #stillFailing(
-    pending: readonly { readonly id: string }[] = updateAllQueueOf(this.tilesOf("all")),
+    result: UpdateAllResult | null,
+    pending?: readonly { readonly id: string }[],
   ): readonly { readonly id: string }[] {
+    // Nothing failed: nothing to keep marked, and no plan to build on a bar draw.
+    if (!result || result.failed.length === 0) return [];
+    pending ??= updateAllQueueOf(this.tilesOf("all"));
+    const index = this.index;
+    const context = this.context();
     const repair = this.tilesOf("all").filter(
-      (tile) => tile.installed && ((tile.extraInstalls ?? 0) > 0 || tile.broken === true),
+      (tile) =>
+        tile.installed &&
+        ((tile.extraInstalls ?? 0) > 0 ||
+          tile.broken === true ||
+          // A box set whose included pack the store cannot offer (gone, withdrawn, needing a newer game) installed without
+          // it: the planner leaves it out of its steps, so the set stays incomplete (`skippedTextOf`) until the store can.
+          (tile.boxSet === true &&
+            index !== null &&
+            this.#planOf(tile.id, index, context).unavailable.some((one) => one.role === "included"))),
     );
     return [...pending, ...repair.map((tile) => ({ id: tile.id }))];
+  }
+
+  /**
+   * What an Install all failure can still be about: a pack still to install, an installed one still to repair, one the
+   * store no longer offers (it cannot be retried, so the failure stays), or a pack the store dropped.
+   */
+  #stillFailingInstalls(): readonly { readonly id: string }[] {
+    if (!this.installResult || this.installResult.failed.length === 0) return [];
+    const tiles = this.tilesOf("all");
+    const known = new Set(tiles.map((tile) => tile.id));
+    const unmet = tiles.filter((tile) => !tile.installed).map((tile) => ({ id: tile.id }));
+    const dropped = (this.installResult?.failed ?? [])
+      .filter((one) => !known.has(one.id))
+      .map((one) => ({ id: one.id }));
+    return [...this.#stillFailing(this.installResult, unmet), ...dropped];
   }
 
   updateAllBar(): UpdateAllBar | null {
@@ -818,7 +876,7 @@ export class ModStoreController {
       selecting: this.selecting,
       selection: this.pickedIds(),
       bytesOf: (items) => this.#downloadBytes(items),
-      stillFailing: this.#stillFailing(this.#allInstallable()),
+      stillFailing: this.#stillFailingInstalls(),
       run,
       progress: current !== undefined && this.install?.id === current ? this.install.progress : null,
       result: this.installResult,
@@ -828,7 +886,7 @@ export class ModStoreController {
 
   /**
    * What installing these packs downloads: each one's plan (the packs it needs, a box set's contents), a pack in two plans
-   * once, and a pack already installed at the planned version not at all.
+   * once, fetched by the same rules the run uses (`#fetchItems`: a same-version repair counts, a blocked root counts nothing).
    */
   #downloadBytes(items: readonly BulkItem[]): number {
     const index = this.index;
@@ -836,19 +894,12 @@ export class ModStoreController {
     const context = this.context();
     const seen = new Map<string, number>();
     for (const item of items) {
-      const plan = installPlanOf(
-        index,
-        item.id,
-        installedRequiresOf(this.installed),
-        canInstallIn(context),
-        context.broken,
-        installedIncludesOf(this.installed),
-      );
-      for (const step of plan.items) {
-        if (seen.has(step.id) || this.installed.get(step.id)?.version === step.version) continue;
-        seen.set(step.id, step.entry.versions[step.version]?.zipBytes ?? 0);
+      const plan = this.#planOf(item.id, index, context);
+      // The run's own rules: a root the plan cannot start (`blockedTextOf`) downloads nothing; else what `#runPlan` fetches.
+      if (plan.items.length === 0 || blockedTextOf(plan, index) !== null) continue;
+      for (const step of this.#fetchItems(plan, context)) {
+        if (!seen.has(step.id)) seen.set(step.id, step.entry.versions[step.version]?.zipBytes ?? 0);
       }
-      if (!plan.items.some((step) => step.id === item.id)) seen.set(item.id, item.bytes);
     }
     return [...seen.values()].reduce((sum, bytes) => sum + bytes, 0);
   }
