@@ -12,8 +12,9 @@ import { affectedBy, everything, WAVES_DIR, wavesOnDisk } from "./lib/test-plan.
 
 const changedFile = process.argv[2];
 const changedPaths = changedFile ? readFileSync(changedFile, "utf8").split("\n").filter(Boolean) : [];
-let plan = affectedBy(changedPaths);
-if (plan.projects.length === 0) plan = everything();
+// No list of changed files (a push) runs everything. A pull request whose files can't affect any test (docs,
+// Markdown, `.claude/`, changelog fragments) plans no unit-test job; tests.yml skips the job on an empty matrix.
+const plan = changedPaths.length === 0 ? everything() : affectedBy(changedPaths);
 
 const has = (project) => plan.projects.includes(project);
 const lower = ["engine", "content"].filter(has);
