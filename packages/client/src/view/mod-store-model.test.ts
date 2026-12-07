@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CORE_CARDS, type PackIndex, type PackIndexEntry, type PackManifest } from "@mc/content";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { parsePackPreview } from "../packs/pack-preview.js";
 import { PackInstallError } from "../packs/unpack-pack.js";
 import type { InstalledPack } from "../packs/pack-store.js";
@@ -514,5 +515,38 @@ describe("a pack page's achievements", () => {
     expect(body).toContain("- Suited Up: Finish a game.");
     expect(achievementsParagraphOf(list.slice(0, 1))).toContain("adds 1 achievement ");
     expect(packPageOf(tile, e, undefined).body).not.toContain("achievement");
+  });
+});
+
+describe("a pack's store page in Spanish (#1275 follow-up)", () => {
+  beforeEach(useSpanish);
+  afterEach(useEnglish);
+
+  it("labels the Install and Remove buttons in Spanish", () => {
+    const fresh = tileOf(entry("p"), context());
+    expect(fresh.kindLabel).toBe("Héroe");
+    expect(fresh.stateLabel).toBe("Instalar");
+    expect(actionsOf({ tile: fresh, busy: false, confirmingRemove: false }).map((a) => a.label)).toEqual([
+      "Instalar (2.0 MB)",
+    ]);
+    const owned = tileOf(entry("p"), context([installedPack("p")]));
+    expect(actionsOf({ tile: owned, busy: false, confirmingRemove: false }).map((a) => a.label)).toEqual(["Eliminar"]);
+    expect(actionsOf({ tile: owned, busy: false, confirmingRemove: true }).map((a) => a.label)).toEqual([
+      "Eliminar del todo",
+      "Conservar",
+    ]);
+  });
+
+  it("writes the page, the progress and a failure in Spanish", () => {
+    const e = entry("p");
+    const page = packPageOf(tileOf(e, context()), e, undefined);
+    expect(page.byline).toBe("De Someone");
+    expect(page.meta.startsWith("Paquete de héroe · v1.0.0")).toBe(true);
+    expect(page.body).toContain("Créditos: hecho por Someone.");
+    expect(page.body).toContain("Etiquetas: hero.");
+    expect(progressOf({ phase: "unzip" }).text).toBe("Descomprimiendo");
+    expect(errorTextOf(new PackInstallError("download", "x"))).toBe(
+      "La descarga ha fallado. Comprueba tu conexión e inténtalo otra vez. No se ha instalado nada.",
+    );
   });
 });

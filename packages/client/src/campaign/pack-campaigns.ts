@@ -19,6 +19,7 @@ import {
 import { packCampaignRecords, packCampaignDefinitionOf } from "@mc/mod-sdk/game";
 import type { PackCampaign } from "@mc/mod-sdk";
 import { artLanguageNow } from "../art/art-source.js";
+import { t, tPlural } from "../i18n/translate.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { campaignDefinitionOf } from "@mc/cards";
 import type { CampaignDefinition } from "@mc/engine";
@@ -272,7 +273,10 @@ export function storyOfPackCampaign(campaign: PackCampaign, lang: CardLanguage =
   const issues: IssueStory[] = nodes.map((node) => {
     const own = story?.issues?.find((issue) => issue.nodeId === (node.id as string));
     const title = own?.title ?? node.label;
-    const briefing = line(own?.briefing, own?.blurb ?? `${title}. The next issue of ${campaign.name}.`);
+    const briefing = line(
+      own?.briefing,
+      own?.blurb ?? t("campaign.pack.briefing", { title, name: campaign.name }, lang),
+    );
     const opens = comic?.before.get(node.id as string);
     const closes = comic?.after.get(node.id as string);
     return {
@@ -281,15 +285,15 @@ export function storyOfPackCampaign(campaign: PackCampaign, lang: CardLanguage =
       nodeId: node.id as string,
       title,
       villain: own?.villain ?? node.label,
-      blurb: own?.blurb ?? `The next issue of ${campaign.name}.`,
-      recap: own?.aftermath?.text ?? `${title} is behind you.`,
+      blurb: own?.blurb ?? t("campaign.pack.nextIssue", { name: campaign.name }, lang),
+      recap: own?.aftermath?.text ?? t("campaign.pack.recap", { title }, lang),
       // One panel over the issue's villain picture (a pack's scenario has none; the opener draws its placeholder).
       opener: [{ art: { kind: "villain" }, caption: own?.blurb ?? title, lines: own?.briefing ? [briefing] : [] }],
       stageLines: {},
       briefing,
       ...(own?.aftermath ? { aftermath: line(own.aftermath, "") } : {}),
-      rewindTaunt: own?.rewindTaunt ?? "Try again.",
-      teaser: own?.blurb ?? "The next issue awaits.",
+      rewindTaunt: own?.rewindTaunt ?? t("campaign.pack.rewindTaunt", undefined, lang),
+      teaser: own?.blurb ?? t("campaign.pack.teaser", undefined, lang),
     };
   });
   return {
@@ -297,19 +301,22 @@ export function storyOfPackCampaign(campaign: PackCampaign, lang: CardLanguage =
     tagline:
       (lang === "en" ? undefined : campaign.story?.translations?.[lang]?.tagline) ??
       campaign.tagline ??
-      `A story in ${nodes.length} issue${nodes.length === 1 ? "" : "s"}`,
+      tPlural("campaign.pack.tagline", nodes.length, undefined, lang),
     blurb: story?.blurb ?? campaign.description,
-    rosterBanner: story?.rosterBanner ?? "Sign the roster.",
+    rosterBanner: story?.rosterBanner ?? t("campaign.pack.rosterBanner", undefined, lang),
     castIdentityIds: [],
     issues,
     ...(comic ? { pages: comic.pages } : {}),
-    campaignLost: { headline: "Campaign\nLost.", line: "The campaign ends here." },
+    campaignLost: {
+      headline: t("campaign.pack.lostHeadline", undefined, lang),
+      line: t("campaign.pack.lostLine", undefined, lang),
+    },
     finale: {
-      caption: story?.finale?.caption ?? `${campaign.name} is complete.`,
-      headline: story?.finale?.headline ?? "The End",
+      caption: story?.finale?.caption ?? t("campaign.pack.finaleCaption", { name: campaign.name }, lang),
+      headline: story?.finale?.headline ?? t("campaign.pack.finaleHeadline", undefined, lang),
       sfx: "",
       villainLine: story?.finale?.villainLine ?? "",
-      heroLines: story?.finale?.heroLines ?? ["Well done."],
+      heroLines: story?.finale?.heroLines ?? [t("campaign.pack.finaleHeroLine", undefined, lang)],
       // The Finale's own page: the first page read at the end, with every one of them in the reader behind it.
       ...(comic && comic.end.length > 0 ? { page: comic.end[0]!.page, comicBeats: comic.end } : {}),
     },
