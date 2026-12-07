@@ -406,7 +406,8 @@ What this means in practice:
   `identity:copyLimits`, `identity:alliesShareTrait`, `identity:offAspectAllowance.maxCardsPerAspect` (deckbuilding,
   #1164), `identity:alternatePrintings`, `identity:alternatePrintings.alterEgo` (a paired alter-ego face) and
   `pack:printings` (#1186), `scenario:setupVariants` (#1194) and `scenario:mainSchemeModularSets` (#1193) on a
-  scenario, `set:scenarioBound` (#1220) on an encounter set, `campaign-story:comic` (#1227) on a campaign's story, and `keyword:<name>` for a keyword released apps do not
+  scenario, `set:scenarioBound` (#1220) on an encounter set, `campaign-story:comic` (#1227) and
+  `campaign-story:translations` (#1275) on a campaign's story, and `keyword:<name>` for a keyword released apps do not
   know (`keyword:focus`, #1169). `mc-pack build` writes them and `mc-pack validate` checks them like the ability keys.
 - **A value added to a known field** is recorded the same way where an older app would misread it: a lasting stat,
   keyword or trait grant with `until: "whileInPlay"` (#1213) records `effect:modifyStatUntil.until.whileInPlay` (and
@@ -909,8 +910,10 @@ the publish workflow reads it there:
 
 - `mc-pack validate` checks the fields' shape, and that a `granted` permission has `date`, `evidence`, `scope` and
   `languages`. `mc-pack validate --publish` also requires `status: "granted"` and `languages` covering every language
-  in `languages.available` (a translation needs the creator's permission too), unless the folder has a `DRAFT` file;
-  the SDK exports the check as `publishIssues`. Imported packs (`mc-pack import-marvelcdb`) start `pending`.
+  in `languages.available` and every language a campaign story is translated into (a translation needs the creator's
+  permission too), unless the folder has a `DRAFT` file; the SDK exports the check as `publishIssues(pack)`, which
+  takes the whole pack so its campaigns are always counted. Imported packs (`mc-pack import-marvelcdb`) start
+  `pending`.
 - `publish-packs.yml` runs `validate --publish` on every community pack without a `DRAFT` file in its build job, and
   **fails closed**: if any pack is not approved, the run fails before anything is uploaded and the log lists each one
   with its `note`. The owner then records the missing evidence, or adds a `DRAFT` file to hold the pack back.
@@ -1163,6 +1166,36 @@ without it. The pictures are served from the installed pack like its cover, read
 whose picture is missing draws nothing and never blocks play. A pack that uses `comic` declares the feature
 `campaign-story:comic` in `requires.dslFeatures` (an older app refuses it rather than playing the campaign without its
 pages). A story without `comic` is unchanged.
+
+**Story in other languages (#1275).** A `story` may carry `translations`, its words in the game's other languages by
+language code (`es` for now; English is the story's own fields):
+
+```jsonc
+"story": {
+  "blurb": "The first family returns.",
+  "issues": [{ "nodeId": "n1", "title": "The Coming of Galactus", "villain": "Galactus", … }],
+  "translations": {
+    "es": {
+      "blurb": "La primera familia regresa.",
+      "rosterBanner": "…",
+      "issues": [{ "nodeId": "n1", "title": "La llegada de Galactus", "briefing": { "speaker": { "kind": "narrator" }, "text": "…" } }],
+      "finale": { "headline": "Fin", "heroLines": ["…"] }
+    }
+  }
+}
+```
+
+A translation may give the campaign's `tagline`, `blurb`, `rosterBanner`, `issues` (by `nodeId`: `title`, `villain`,
+`blurb`, `briefing`, `aftermath`, `rewindTaunt`) and `finale` (`caption`, `headline`, `villainLine`, `heroLines`). Every
+field is optional: the game reads the player's language and falls back to the English field for anything a translation
+leaves out, as it does for the base boxes. A translated line is a whole line (`speaker` and `text`), so an npc's name
+can be translated too. `comic` pages are pictures and are the same in every language. `validatePack` checks each
+translated field the way it checks the English one, that the language is one the game has, that every `nodeId` is a node
+of the campaign with an English issue in `story.issues` (once per language), that a translated `finale` has an English
+`finale` to translate, and that no other field is translated. A pack that uses `translations` declares the feature
+`campaign-story:translations` in `requires.dslFeatures` (`mc-pack build` writes it). A story translation is a
+translation of the creator's work, so `mc-pack validate --publish` requires `permission.languages` to cover its
+language, as it does for card pictures.
 
 Between-games carry-over works as in the base campaigns. `setAsideCards` (in a Setup or Victory instruction, not a log
 upgrade) brings cards from outside the game, set aside and ownerless, for a paired in-game instruction to pick up by
