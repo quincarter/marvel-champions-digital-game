@@ -3180,6 +3180,8 @@ export function payPayment(
     pool: ResourcePool,
     /** What the ability generated before any multiplier of the payment, as `paid.ability.<id>` counts it. */
     abilityAmount: number,
+    /** A "When you spend this card" use of a card spent from hand. */
+    spentFromHand: boolean,
   ): number => {
     const spentAsIf = definition.trigger.kind === "resource" && definition.trigger.spentAsIfResource === true;
     uses.push({
@@ -3188,6 +3190,7 @@ export function payPayment(
       spender,
       pool,
       abilityAmount,
+      spentFromHand,
       mayPayInPlay: mayPayInPlay(ctx, use.instanceId, use.abilityId, payingFor),
       generates: !spentAsIf,
       hasEffects: definition.effects.length > 0,
@@ -3269,7 +3272,7 @@ export function payPayment(
         );
         const generated = paidForMultiplied(ctx.state, ctx.deps, payingFor, own, spenderOfCard);
         const plan = resourceCostPlan(ctx.state, ctx.deps, use, spenderOfCard);
-        const index = recordUse(use, spenderOfCard, definition, generated, poolTotal(own));
+        const index = recordUse(use, spenderOfCard, definition, generated, poolTotal(own), true);
         if (!isFault(plan)) payHeldCost(use, spenderOfCard, definition.cost, plan, index);
         recordAbilityUse(ctx, use.instanceId, use.abilityId, definition, null, spenderOfCard);
         emit(ctx, {
@@ -3309,7 +3312,7 @@ export function payPayment(
     );
     const generated = paidForMultiplied(ctx.state, ctx.deps, payingFor, own, spender);
     const plan = resourceCostPlan(ctx.state, ctx.deps, entry.ability, spender);
-    const index = recordUse(entry.ability, spender, definition, generated, poolTotal(own));
+    const index = recordUse(entry.ability, spender, definition, generated, poolTotal(own), false);
     if (!isFault(plan)) payHeldCost(entry.ability, spender, definition.cost, plan, index);
     recordAbilityUse(ctx, instanceId, abilityId, definition, null, spender);
     emit(ctx, {

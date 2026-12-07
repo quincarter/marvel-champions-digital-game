@@ -322,6 +322,7 @@ class Ledger {
         lost: use.pool,
         payingForInstanceId: this.effect.payingFor,
         stillCovered,
+        spentFromHand: use.spentFromHand,
       });
     }
     this.setVars(Object.fromEntries(fresh.map(({ index }) => [loggedVar(index), 1])));

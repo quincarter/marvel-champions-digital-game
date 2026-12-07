@@ -744,6 +744,11 @@ export type GameEvent =
       readonly lost: ResourcePool;
       readonly payingForInstanceId: InstanceId | null;
       readonly stillCovered: boolean | null;
+      /**
+       * The failed use was a card's "When you spend this card" use, on a card spent from hand: the card itself still
+       * paid by being spent; only the use's own resources were lost. False for a card in play's resource ability.
+       */
+      readonly spentFromHand: boolean;
     }
   /**
    * A payment left short by a resource ability's unpaid cost (`resourceCostNotPaid`) was settled: the payer covered the

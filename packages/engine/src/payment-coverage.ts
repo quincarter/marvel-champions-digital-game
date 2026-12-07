@@ -119,6 +119,8 @@ export interface ResourceUseRecord {
   readonly pool: ResourcePool;
   /** What the ability generated before any multiplier of the payment (`paid.ability.<abilityId>`). */
   readonly abilityAmount: number;
+  /** A "When you spend this card" use, on a card spent from hand (`Payment.whenSpent`), not a card in play's. */
+  readonly spentFromHand: boolean;
   /** Whether its card can be among the cards in play that paid (`mayPayInPlay`), read before paying. */
   readonly mayPayInPlay: boolean;
   readonly generates: boolean;

@@ -594,6 +594,7 @@ describe("game record: the stats screen's per-seat numbers (#529)", () => {
         lost: pool,
         payingForInstanceId: null,
         stillCovered: false,
+        spentFromHand: false,
       },
     ];
     const seat = recordEvents(emptyRecord(), events, state).seats[0]!;
@@ -622,6 +623,7 @@ describe("game record: the stats screen's per-seat numbers (#529)", () => {
         lost: pool,
         payingForInstanceId: null,
         stillCovered: true,
+        spentFromHand: true,
       },
       {
         type: "paymentCommitted",
