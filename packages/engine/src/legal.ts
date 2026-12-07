@@ -1420,19 +1420,28 @@ export function jointSearch(
     defaults,
     more: (): EachPlayerDiscardMore => {
       const listing = { complete: true };
-      // A search's own trials past its defaults, and whether it listed every one it has.
-      const moreOf = (search: EachPlayerDiscardSearch): Iterable<readonly InstanceId[]> => {
-        if (!search.more) return [];
+      // A search's own trials past its defaults, listed lazily; its `exhaustive` is read only once they have all been
+      // listed, since a nested joint search knows it only then.
+      function* moreOf(search: EachPlayerDiscardSearch): Generator<readonly InstanceId[], void, undefined> {
+        if (!search.more) return;
         const more = search.more();
+        yield* more.trials;
         if (!more.exhaustive) listing.complete = false;
-        return more.trials;
-      };
+      }
+      function* firstTrials(): Generator<readonly InstanceId[], void, undefined> {
+        yield first.defaults;
+        yield* moreOf(first);
+      }
+      function* ownTrials(after: EachPlayerDiscardSearch): Generator<readonly InstanceId[], void, undefined> {
+        yield after.defaults;
+        yield* moreOf(after);
+      }
       function* trials(): Generator<readonly InstanceId[], void, undefined> {
         let offered = 0;
         const budget = EACH_PLAYER_DISCARD_JUDGE_CAP - 1;
-        for (const held of [first.defaults, ...moreOf(first)]) {
-          const after = held === first.defaults ? second : then(held);
-          const own = held === first.defaults ? moreOf(after) : [after.defaults, ...moreOf(after)];
+        for (const held of firstTrials()) {
+          // The defaults' pairing is the joint defaults, judged already: only `second`'s other trials go with them.
+          const own = held === first.defaults ? moreOf(second) : ownTrials(then(held));
           for (const more of own) {
             if (offered++ >= budget) {
               listing.complete = false;
@@ -2150,7 +2159,9 @@ function evaluatePlayOf(
     cost?.either?.length ?? 0,
     (illegal, keep) => unverifiedVerdict(illegal, variants, keep),
   );
-  if ("legal" in played) return played;
+  // Paid as it is: offered. Offered unverified (its own discard search cut short), it is held like an unverified set
+  // below, so a set of reductions that does pay wins.
+  if ("legal" in played && !played.legal.costUnverified) return played;
   // Reductions whose own costs have each player discard from hand (#1235): the variants naming a set of them, priced
   // with each one's discard trials held back from the payment beside the card's own each-player discard's, since all
   // are paid together (RRG 1.8 "Cost", pp. 13-14); none takes the card played, its own picks or an earlier trial's
@@ -2167,8 +2178,9 @@ function evaluatePlayOf(
     (reducer) => deps.abilities[reducer.abilityId]?.playCostReduction?.amount ?? 0,
     (set) => set.some(discardShare) && !(cannotReach ??= reachFilter(state, deps, playerId, id, picks, hosts))(set),
   );
-  // The first set offered unverified (its joint search cut short at its cap), kept while a later set may yet pay.
-  let unsure: Evaluated | undefined;
+  // The first verdict offered unverified (the card's own, or a set's whose joint search was cut short at its cap), kept
+  // while a later set may yet pay.
+  let unsure: Evaluated | undefined = "legal" in played ? played : undefined;
   for (const set of search.sets) {
     const reducedOver = (over: readonly (InstanceId | null)[]): Variant[] =>
       over.flatMap((host) => variantsOn(set, host));

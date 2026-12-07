@@ -212,6 +212,8 @@ const KNIGHT = stubAlly({ id: "epd-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
 const GIANT = stubAlly({ id: "epd-giant", cost: 6, atk: 1, thw: 1, hp: 2 });
 /** A cost-9 ally: only three of the 3-reductions together pay for it from a hand of 1 resource. */
 const TITAN = stubAlly({ id: "epd-titan", cost: 9, atk: 1, thw: 1, hp: 2 });
+/** A unique `TITAN`, refused while a copy is in play whatever the payment. */
+const UTITAN = { ...stubAlly({ id: "epd-utitan", cost: 9, atk: 1, thw: 1, hp: 2 }), unique: true };
 /** A cost-12 ally for the seven-reduction search. */
 const COLOSSUS = stubAlly({ id: "epd-colossus", cost: 12, atk: 1, thw: 1, hp: 2 });
 /** A support with "Interrupt: When you play a card from your hand, `cost` → reduce the cost to play that card by `amount`." */
@@ -343,6 +345,7 @@ const PLAYER_CARDS = [
   KNIGHT,
   GIANT,
   TITAN,
+  UTITAN,
   COLOSSUS,
   ...SEVEN.map((r) => r.card),
   ...HEAVY.map((r) => r.card),
@@ -367,7 +370,13 @@ function table(
     cards: [...PLAYER_CARDS, REAPER, THUG],
     deps,
     players: 2,
-    deck: [...PLAYER_CARDS.map((card) => card.id), ...copiesOf(DUD.id, 4), ...copiesOf(GEM.id, 2)],
+    deck: [
+      ...PLAYER_CARDS.map((card) => card.id),
+      ...copiesOf(DUD.id, 4),
+      ...copiesOf(GEM.id, 2),
+      // A second copy of the unique ally: one in play, one in hand.
+      UTITAN.id,
+    ],
     encounter: [...copiesOf(REAPER.id, 1), ...copiesOf(THUG.id, 1), ...copiesOf(TREACHERY.id, 20)],
   });
   const placed: InstanceId[] = [];
@@ -1031,6 +1040,19 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
     expect(named.map((r) => r.abilityId)).toEqual(small.pair.map((r) => r.abilityId));
   });
 
+  it("a cut-short reduction search over a play refused for a reason no reduction changes: still hidden", () => {
+    // As above, the cap stops the search before the paying pair, but a copy of the unique ally is in play: the play
+    // is refused for that under every set, so it is not offered unverified.
+    const t = table([...HEAVY.map((r) => r.card), LIGHT.card, UTITAN], [UTITAN, DUD, DUD]);
+    const titan = t.extras[0]!;
+    const actions = legalActions(t.state, P1, deps);
+    if (actions.kind !== "turn") throw new Error(actions.kind);
+    const mine = (e: { readonly action: LegalAction["action"] }) =>
+      e.action.kind === "playCard" && e.action.instanceId === titan;
+    expect(actions.legal.find(mine)).toBeUndefined();
+    expect(actions.illegal.find(mine)?.reason).toBe("duplicate_unique_card");
+  });
+
   it("two reductions that each ask, P2 holding one card: refused", () => {
     const t = table([CUT, SNIP], [KNIGHT]);
     const knight = t.extras[0]!;
@@ -1104,6 +1126,45 @@ describe("each-player discards searched together (`jointSearch`, #1235)", () => 
       ["a0", "a0-b0"],
     ]);
     expect(more.exhaustive).toBe(true);
+  });
+
+  it("nested: an inner search cut short leaves the whole search not exhaustive, read once it is listed", () => {
+    const short = {
+      defaults: ["a0" as InstanceId],
+      more: () => ({ trials: ids("a", 5).map((id) => [id]), exhaustive: false }),
+    };
+    const none = (name: string) => ({
+      defaults: [`${name}d` as InstanceId],
+      more: () => ({ trials: [] as (readonly InstanceId[])[], exhaustive: true }),
+    });
+    const inner = jointSearch(short, () => none("b"));
+    const outer = jointSearch(inner, () => none("c"));
+    const more = outer.more!();
+    expect([...more.trials]).toHaveLength(5);
+    expect(more.exhaustive).toBe(false);
+    // The same nesting over exhaustive searches stays exhaustive.
+    const whole = jointSearch(
+      jointSearch(searchOf("a", 2), () => none("b")),
+      () => none("c"),
+    ).more!();
+    expect([...whole.trials]).toHaveLength(2);
+    expect(whole.exhaustive).toBe(true);
+  });
+
+  it("lists lazily: the inner searches past the budget are never asked", () => {
+    let asked = 0;
+    const counted = (held: readonly InstanceId[]) => {
+      asked++;
+      return searchOf(`${held[0]}-b`, 10);
+    };
+    const more = jointSearch(searchOf("a", 10), counted).more!();
+    const iterator = more.trials[Symbol.iterator]();
+    iterator.next();
+    // The joint defaults' own search, and nothing else yet.
+    expect(asked).toBe(1);
+    expect([...more.trials]).toHaveLength(30);
+    // 31 trials: the defaults' 10, then 11 for each of two more first-cost trials (the third cut short).
+    expect(asked).toBe(3);
   });
 
   it("cut at the judging cap: not exhaustive, so a judge that never pays leaves the action unverified", () => {
