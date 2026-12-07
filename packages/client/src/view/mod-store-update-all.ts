@@ -150,6 +150,8 @@ export interface UpdateAllBarInput {
   readonly busy: boolean;
   /** The ids the grid below shows now (its tab, search and tags); a failure outside them earns "Show them". */
   readonly shown?: ReadonlySet<string>;
+  /** What a failure of the last run can still be about, when more than `pending` (a box set still missing a part); defaults to it. */
+  readonly stillFailing?: readonly Pick<UpdateAllItem, "id">[];
   readonly lang?: CardLanguage;
 }
 
@@ -161,6 +163,7 @@ export function updateAllBarOf({
   result,
   busy,
   shown,
+  stillFailing,
   lang,
 }: UpdateAllBarInput): UpdateAllBar | null {
   if (run) {
@@ -178,7 +181,7 @@ export function updateAllBarOf({
     };
   }
   const lines: string[] = [];
-  const failedIds = failedIdsOf(result, pending);
+  const failedIds = failedIdsOf(result, stillFailing ?? pending);
   const failed = failedIds.size;
   const hidden = shown !== undefined && [...failedIds].some((id) => !shown.has(id));
   if (result) {

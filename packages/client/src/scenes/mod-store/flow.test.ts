@@ -221,7 +221,7 @@ describe("ModStoreFlow", () => {
     pad.flow.heard({ type: "bulk", action: "select" });
     pad.drawn();
     await flush();
-    expect(pad.focusKey).toHaveBeenLastCalledWith("bulk-install-selected");
+    expect(pad.focusKey).toHaveBeenLastCalledWith("bulk-select-toggle");
     pad.flow.heard({ type: "bulk", action: "select-cancel" });
     pad.drawn();
     await flush();

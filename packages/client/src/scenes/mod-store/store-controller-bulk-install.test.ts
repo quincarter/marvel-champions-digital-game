@@ -411,6 +411,11 @@ describe("ModStoreController: bulk runs by the single install's definitions (PR 
     expect(mocks.order).toEqual(["box"]);
     expect([...ctl.failedIds()]).toEqual(["box"]);
     expect(ctl.installStateFor("box")?.error).toContain("ghost");
+    // The failure stays on the bar, with Show failed, when the filter hides the box's tile.
+    ctl.setFilter({ ...ctl.filter, text: "zzzz-nothing" });
+    const bar = ctl.updateAllBar();
+    expect(bar?.text).toContain("could not update");
+    expect(bar?.show?.id).toBe("show-failed");
   });
 
   it("fails a queued pack whose catalog entry now needs a newer game, with the reason", async () => {

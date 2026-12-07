@@ -214,8 +214,9 @@ export class ModStoreFlow {
       else void ctl.installSelected();
       if (padded) this.#focusAfterDraw("update-all");
     } else if (action === "select") {
+      // Install selected starts disabled (nothing is picked), which is no focus stop: land on Select all.
       ctl.startSelecting();
-      if (padded) this.#focusAfterDraw("bulk-install-selected");
+      if (padded) this.#focusAfterDraw("bulk-select-toggle");
     } else if (action === "select-cancel") {
       ctl.cancelSelecting();
       if (padded) this.#focusAfterDraw("bulk-select");

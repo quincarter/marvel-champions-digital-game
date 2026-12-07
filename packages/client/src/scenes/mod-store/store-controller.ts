@@ -858,10 +858,12 @@ export class ModStoreController {
   }
 
   updateAllBar(): UpdateAllBar | null {
+    const pending = updateAllQueueOf(this.tilesOf("all"));
     const run = this.updateRun;
     const current = run ? run.queue[run.done]?.id : undefined;
     return updateAllBarOf({
-      pending: updateAllQueueOf(this.tilesOf("all")),
+      pending,
+      stillFailing: this.#stillFailing(this.updateResult, pending),
       run,
       progress: current !== undefined && this.install?.id === current ? this.install.progress : null,
       result: this.updateResult,
