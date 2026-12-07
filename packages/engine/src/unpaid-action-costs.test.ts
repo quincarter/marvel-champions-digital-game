@@ -27,7 +27,7 @@ import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
 import { stubAlly, stubMinion, stubSupport } from "./testing/fixtures.js";
-import { defaultPick, giveCard, TREACHERY } from "./testing/scenario.js";
+import { defaultPick, giveCard, giveCards, TREACHERY } from "./testing/scenario.js";
 import { copiesOf, gameAtFirstTurn, minionEngagedWith, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
 
 const you = { kind: "controller" } as const;
@@ -825,6 +825,35 @@ describe('an "(attack)" ability\'s enemy left unpaid: the hand and the rest of t
       expect(cardsInPlay(state).includes(engaged.id)).toBe(shielded);
     }
   });
+
+  // Two costs to attack the reaper, in order: the hero's damage (prevented, so unpaid) or a confused card (replaced, so
+  // unpaid), then a discard. The attack will be cancelled, so the discard is not asked for and both cards stay.
+  it.each([
+    ["damage prevented", BRUISE, PADDING],
+    ["status card replaced", FEUD, SHIELD],
+  ] as const)(
+    "an earlier cost left unpaid (%s): a later discard cost is neither asked nor paid (#1290)",
+    (_, first, failing) => {
+      const t = table(false, [first, failing, TOLL]);
+      const engaged = minionEngagedWith(t.state, REAPER.id);
+      const given = giveCards(engaged.state, P1, PLAIN.id, SCOUT.id);
+      const start = {
+        ...given.state,
+        players: given.state.players.map((p) => (p.playerId === P1 ? { ...p, hand: [...given.ids] } : p)),
+      };
+      const hero = identity(start).instanceId;
+      const { state, events } = run(start, attackWith(hero, engaged.id));
+      expect(mustInstance(state, engaged.id).damage).toBe(0);
+      expect(mustPlayer(state, P1).hand).toEqual(given.ids);
+      const discardAsked = events.some(
+        (e) =>
+          e.type === "choiceRequested" && e.choice.prompt.kind === "chooseTarget" && e.choice.prompt.slot === "discard",
+      );
+      expect(discardAsked).toBe(false);
+      expect(events.filter((e) => e.type === "additionalAttackCostPaid")).toHaveLength(1);
+      expect(stopped(events)).toEqual([{ stopped: "basicAttack", instanceId: hero }]);
+    },
+  );
 
   it("damage taken as an additional cost to attack, prevented by an interrupt: the attack is not made", () => {
     for (const padded of [true, false]) {

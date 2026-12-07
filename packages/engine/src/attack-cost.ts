@@ -382,6 +382,10 @@ export function executePayAttackCost(
   // Another cost to attack this enemy was not paid: the enemy is not attacked, so none of the rest is paid either.
   if (effect.abilityAttackFrameId !== undefined && abilityAttackUnpaidFor(ctx.state, effect)) return done();
   if (effect.basicShare && basicShareUnpaidFor(ctx.state, effect)) return done();
+  // An attack held back whole, already marked unpaid by an earlier cost (or a status card one gave replaced): it will be
+  // cancelled, so nothing more is asked or paid for it (RRG 1.8 "Cost", p. 14; #1235).
+  if (effect.abilityAttackFrameId === undefined && !effect.basicShare && heldAttackUnpaid(ctx.state, effect))
+    return done();
   // Known before any is paid that the costs to attack this enemy cannot all be paid (the hand changed since the enemy
   // was named): none of them is paid (RRG 1.8 "Cost", p. 14: "they do not pay any of the costs"). A cost that fails
   // as it is paid (a status card replaced) keeps what was paid instead (FFG ruling October 12, 2026 - Ruling 5; the
@@ -434,6 +438,12 @@ function abilityAttackUnpaidFor(state: GameState, effect: Extract<EffectSpec, { 
   const attack = state.stack.find((frame) => frame.frameId === effect.abilityAttackFrameId);
   if (!attack || !isAttackFrame(attack)) return false;
   return sameAttack(state, attack).some((other) => other.attackCostsUnpaid?.includes(effect.targetInstanceId));
+}
+
+/** Whether the attack held back whole (`attackFrameId`) is already marked unpaid (`COST_NOT_PAID_VAR`). */
+function heldAttackUnpaid(state: GameState, effect: Extract<EffectSpec, { kind: "payAttackCost" }>): boolean {
+  const held = state.stack.find((frame) => frame.frameId === effect.attackFrameId);
+  return !!held && "vars" in held && (held.vars[COST_NOT_PAID_VAR] ?? 0) > 0;
 }
 
 /** Whether the enemy `effect` pays for is already marked unpaid on its divided basic attack's `characterWouldAct`. */
