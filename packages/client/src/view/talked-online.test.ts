@@ -138,6 +138,8 @@ describe("The Merc with the Mouth online (wave 7 Q50): a chat line I sent this p
   test("two lines with the same words in the same millisecond are two lines when they carry ids", () => {
     let tracker = send(noteChatLines(null, []), "a", walk([player(1)]));
     tracker = send(tracker, "b", walk([player(1), villain(1), player(2)]));
+    // The room sends each line in its own update (`said`): the second must not read as the first seen again.
+    tracker = noteChatLines(tracker, [mine(3, "a", "go")]);
     tracker = noteChatLines(tracker, [mine(3, "a", "go"), mine(3, "b", "go")]);
     expect([...tracker.talked]).toEqual(["g:1:1", "g:2:2"]);
     expect(tracker.pending).toEqual([]);
