@@ -468,7 +468,10 @@ describe("§4.1 Q32 attachments leaving with their host get their interrupts in 
     expectReplays(session, t.deps);
   });
 
-  it("a villain's last stage defeated while another villain remains: the attachment joins the defeat's window", () => {
+  // RRG 1.8 "When Defeated Abilities" (p. 48) and "Attachment" (p. 8): the villain leaves play after its When Defeated,
+  // and its attachment with it, so the attachment's leave interrupt is in its own leaving's window, after the defeat
+  // (owner decision 2026-12-07, #1311; it was in the defeat's window before).
+  it("a villain's last stage defeated while another villain remains: the attachment's interrupt waits for the villain's leave", () => {
     const V1 = stubVillain({ id: "v1", stages: [{ hp: flat(5), atk: 0, sch: 0 }] });
     const V2 = stubVillain({ id: "v2", stages: [{ hp: flat(5), atk: 0, sch: 0 }] });
     const TRACKER = trackerWith(ANY_RESPONSE);
@@ -519,15 +522,16 @@ describe("§4.1 Q32 attachments leaving with their host get their interrupts in 
     const counters = mustInstance(state, tracker.id).counters;
     // Two leavings answered: the attachment's and the villain's own (RRG v1.8 "Leaves Play", p. 27; #1297).
     expect(counters).toMatchObject({ gadgetInterrupt: 1, gadgetSeesVillain: 2, gadgetOnVillain: 1, anyResponse: 2 });
-    // The gadget's interrupt is in the defeat's own window, before the villain falls.
+    // The gadget's interrupt is in its own leaving's window, after the villain is defeated and with both still in play
+    // (it counts both villains and sees itself on one).
     const interrupts = events.flatMap((e) =>
       e.type === "windowOpened" && e.timing === "interrupt" ? [e.event.kind] : [],
     );
-    expect(interrupts).toEqual(["characterDefeated"]);
+    expect(interrupts).toEqual(["cardLeavesPlay"]);
     const resolvedAt = index(events, (e) => e.type === "abilityResolved" && e.abilityId === GADGET_INTERRUPT.ref.id);
     const defeatedAt = index(events, (e) => e.type === "characterDefeated" && e.instanceId === v1);
-    expect(resolvedAt).toBeGreaterThanOrEqual(0);
-    expect(resolvedAt).toBeLessThan(defeatedAt);
+    expect(defeatedAt).toBeGreaterThanOrEqual(0);
+    expect(resolvedAt).toBeGreaterThan(defeatedAt);
     expect(mustPlayer(state, P1).discard).toContain(gadget.id);
     expect(state.villains.find((v) => v.instanceId === v1)?.defeated).toBe(true);
     expect(state.stack).toEqual([]);

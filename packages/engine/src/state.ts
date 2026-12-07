@@ -448,8 +448,11 @@ export interface VillainState {
    * card leaves play after its 'When Defeated' ability is resolved", and "Attachment" (p. 8), an attachment stays in
    * play until its host leaves play. Owner decision 2026-12-07 (PR #1311, option A), following RRG 1.8 over the older
    * ruling HoH #158 (Sep 29, 2022), which had Taunting Presence leave before a Sinister Six villain's When Defeated.
-   * Cleared as it leaves (`EffectSpec villainLeavesAfterDefeat`, or a When Defeated that set it aside). It is out of the
-   * villains that can activate or take the active counter (`undefeatedVillains`); `cardsInPlay` lists it.
+   * Cleared as it leaves (`EffectSpec villainLeavesAfterDefeat`, or a When Defeated that set it aside), and when the
+   * game ends (`endGame`). It is out of the villains that can activate or take the active counter
+   * (`undefeatedVillains`), but deliberately visible to category queries ("each villain", "no other villain is in
+   * play"): it is in play (RRG 1.8 p. 48). Unlike a defeated minion or ally waiting to leave (`defeatedAwaitingLeave`,
+   * FAQ "Fabian Cortez (#159)"), which an effect looking for cards in play does not see.
    */
   readonly leavesAfterWhenDefeated?: true;
   /** This villain's own encounter deck (every villain of a single-deck scenario shares the one deck). */

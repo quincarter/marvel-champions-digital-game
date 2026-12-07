@@ -1222,7 +1222,8 @@ export function isFacedownAttachment(state: GameState, id: InstanceId): boolean 
 function cardsOnTable(state: GameState, withFacedownAttachments: boolean): readonly InstanceId[] {
   // A defeated villain's last stage is removed from the game (RRG 1.8 "Villain Defeat", p. 47), so it is out of play.
   // A competitive leader defeated during its opponents' hero phase stays in play (MC56 p. 17; `defeatedInPlay`), and a
-  // defeated villain stays in play while its When Defeated abilities resolve (RRG 1.8 p. 48; `leavesAfterWhenDefeated`).
+  // defeated villain stays in play while its When Defeated abilities resolve (RRG 1.8 p. 48;
+  // `leavesAfterWhenDefeated`).
   const villains = state.villains
     .filter(
       (villain) => !villain.defeated || villain.defeatedInPlay === true || villain.leavesAfterWhenDefeated === true,

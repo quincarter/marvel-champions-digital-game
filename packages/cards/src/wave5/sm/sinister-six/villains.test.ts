@@ -12,6 +12,7 @@ import {
   toHero,
   P1,
 } from "../../../testing/harness.js";
+import { driveStepwise } from "../../../testing/staging.js";
 import { defeatWithAttack, runWave5, WAVE5_DEPS } from "../../testing.js";
 import { wave5Scenario, type Wave5ScenarioOptions } from "../../setup.js";
 
@@ -123,6 +124,35 @@ describe("27094.when-defeated", () => {
     const after = defeatWithAttack(state, doctorOck);
     expect(undefeatedVillains(after).map((v) => v.cardId)).toEqual(["27095"]); // Electro is still in play.
     expect(lightThreatOf(after)).toBe(lightBefore - 4);
+  });
+
+  // MC27 p. 15 "After the villain with the active counter is defeated, move the active counter to the next villain":
+  // RRG 1.8 "Damage" p. 14 step 9, after the When Defeated (step 7) and the villain leaving play (step 8). So while his
+  // own When Defeated resolves Doctor Octopus still holds the counter, and it passes once he has been set aside.
+  it("keeps the active counter through his own When Defeated; it passes to Electro after he leaves play", () => {
+    let state = toHeroApplied(sinisterSixGame([{ starterDeckId: "ghost-spider" }]));
+    const doctorOck = doctorOckOf(state);
+    const electro = electroOf(state);
+    expect(state.activeVillainId).toBe(doctorOck);
+    state = patchInstance(state, identityOf(state, P1), { exhausted: false });
+    state = patchInstance(state, doctorOck, { damage: 999 });
+    const attacked = runWave5(state, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: identityOf(state, P1),
+      targetInstanceId: doctorOck,
+    });
+    const holders: (string | null)[] = [];
+    const record = (s: GameState): GameState => {
+      // A choice asked during his When Defeated ("Remove 4 threat from a side scheme"): defeated, still in play.
+      if (s.villains.find((v) => v.instanceId === doctorOck)?.leavesAfterWhenDefeated) holders.push(s.activeVillainId);
+      return s;
+    };
+    const { state: after } = driveStepwise(WAVE5_DEPS, attacked, firstLegal, record);
+    expect(holders.length).toBeGreaterThan(0);
+    expect(new Set(holders)).toEqual(new Set([doctorOck]));
+    expect(after.encounterSetAside).toContain(doctorOck);
+    expect(after.activeVillainId).toBe(electro);
   });
 
   it("removes 7 threat instead when no other villain is in play", () => {

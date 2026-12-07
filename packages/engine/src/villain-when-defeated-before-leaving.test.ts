@@ -42,11 +42,17 @@ const MAIN = stubMainScheme({
 });
 const LOCKING = stubAttachment({ id: "locking", attachesTo: { kind: "villain" }, abilities: [LOCK.ref] });
 const PLAIN = stubAttachment({ id: "plain", attachesTo: { kind: "villain" } });
+/** "Forced Interrupt: When this card leaves play, place 1 threat on the main scheme." */
+const PARTING = stubAbility("parting.interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "cardLeavesPlay", selfIs: "target" } },
+  effects: [{ kind: "placeThreat", target: { kind: "mainScheme" }, amount: { kind: "const", value: 1 } }],
+});
+const LEAVING = stubAttachment({ id: "leaving", attachesTo: { kind: "villain" }, abilities: [PARTING.ref] });
 const villain = (id: string) =>
   stubVillain({ id, name: id, stages: [{ hp: flat(10), atk: 0, sch: 0, abilities: [RELIEF.ref] }] });
 const FIRST = villain("first");
 const SECOND = villain("second");
-const deps = depsOf(RELIEF, LOCK, SLAY_ABILITY);
+const deps = depsOf(RELIEF, LOCK, SLAY_ABILITY, PARTING);
 
 /** Two villains (the first active), `card` attached to the first. */
 function start(card: typeof LOCKING): {
@@ -57,7 +63,7 @@ function start(card: typeof LOCKING): {
   const created = createGame(
     {
       seed: 3,
-      cards: [...DEFAULT_CARDS, FIRST, SECOND, MAIN, FILLER, SLAY, card],
+      cards: [...DEFAULT_CARDS, FIRST, SECOND, MAIN, FILLER, SLAY, LOCKING, PLAIN, LEAVING],
       villainCardId: FIRST.id,
       villains: [FIRST, SECOND].map((v) => ({ villainCardId: v.id, encounterDeck: [] })),
       sharedEncounterDeck: true,
@@ -108,6 +114,29 @@ describe("a defeated villain's When Defeated resolves before it and its attachme
     expect(defeatedAt).toBeGreaterThanOrEqual(0);
     expect(resolvedAt).toBeGreaterThan(defeatedAt);
     expect(discardedAt).toBeGreaterThan(resolvedAt);
+    const replayed = replay(session.log, deps);
+    if (!replayed.ok) throw new Error(replayed.error.message);
+    expect(replayed.state).toEqual(session.state);
+  });
+
+  it('an attachment\'s "when this leaves play" interrupt resolves after the When Defeated, as the attachment leaves', () => {
+    const { state: before, first, id } = start(LEAVING);
+    const threat = mainThreat(before);
+    const { state, events, session } = playFree(before, deps, SLAY.id);
+    expect(mainThreat(state)).toBe(threat - 3 + 1);
+    const whenDefeatedAt = events.findIndex((e) => e.type === "abilityResolved" && e.abilityId === RELIEF.ref.id);
+    const interruptAt = events.findIndex((e) => e.type === "abilityResolved" && e.abilityId === PARTING.ref.id);
+    const discardedAt = events.findIndex((e) => e.type === "cardMoved" && e.instanceId === id);
+    expect(whenDefeatedAt).toBeGreaterThanOrEqual(0);
+    expect(interruptAt).toBeGreaterThan(whenDefeatedAt);
+    expect(discardedAt).toBeGreaterThan(interruptAt);
+    // One interrupt window, on the attachment's own leaving, not on the defeat.
+    const windows = events.flatMap((e) =>
+      e.type === "windowOpened" && e.timing === "interrupt" ? [e.event.kind] : [],
+    );
+    expect(windows).toEqual(["cardLeavesPlay"]);
+    expect(cardsInPlay(state)).not.toContain(first);
+    expect(state.stack).toEqual([]);
     const replayed = replay(session.log, deps);
     if (!replayed.ok) throw new Error(replayed.error.message);
     expect(replayed.state).toEqual(session.state);

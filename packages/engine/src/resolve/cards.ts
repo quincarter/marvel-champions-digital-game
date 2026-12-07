@@ -21,7 +21,6 @@ import {
   isDiscardDestination,
   isWaitingLeave,
   leavePlay,
-  leavingWithHost,
   listensForDeckDiscard,
   listensForEncounterDeckDiscard,
   listensForHandDiscard,
@@ -73,9 +72,7 @@ import {
 import type { CardDestination, CardSelector, PlayerZone, ScenarioDeckSource, TargetQuery } from "../spec.js";
 import type { GameState, ZoneId } from "../state.js";
 import type { HostStep, LeaveRequest, TriggerEvent } from "../trigger-events.js";
-import { describeFrame } from "../stack.js";
-import { announce, eventFrame, type Frame, pushEvent, pushEvents, pushEventsSharingResponses } from "./frames.js";
-import { villainDefeatRemoves } from "./defeat.js";
+import { announce, type Frame, pushEvent, pushEvents, pushEventsSharingResponses } from "./frames.js";
 import { runHostStep } from "./host-step.js";
 import {
   scenarioDeckCards,
@@ -1335,40 +1332,6 @@ export function openLeavingInterrupts(ctx: Ctx, frame: Frame<"event">): boolean 
       "interrupt",
     );
   return true;
-}
-
-/**
- * The `withHost` leavings of the attachments an event's apply step takes out of play with its card, for events whose
- * card does not leave through `leavePlay`: a villain's last stage defeated while others remain, which removes it from
- * the game once its When Defeated abilities have resolved (`villainLeavesAfterDefeat`; docs/phase7-wave5.md §4.1 Q32).
- * Put on the stack just under the event, their interrupts already in its window (so at their apply stage), sharing one
- * response window among themselves; returned for the window. None for any other event, or with nothing listening.
- */
-export function leavingWithHostFrames(ctx: Ctx, frame: Frame<"event">): readonly Frame<"event">[] {
-  const event = frame.event;
-  if (event.kind !== "characterDefeated" || !villainDefeatRemoves(ctx.state, event.instanceId)) return [];
-  const companions = leavingWithHost(ctx, event.instanceId, "leaveNow");
-  if (companions.length === 0) return [];
-  const built = companions.map((companion) => eventFrame(ctx, companion));
-  const last = built[built.length - 1]?.frameId;
-  const frames = built.flatMap((f): Frame<"event">[] =>
-    f.kind === "event"
-      ? [{ ...f, stage: "apply", ...(last !== undefined && f.frameId !== last ? { responsesWith: last } : {}) }]
-      : [],
-  );
-  const stack = ctx.state.stack;
-  const at = stack.findIndex((f) => f.frameId === frame.frameId) + 1;
-  ctx.state = { ...ctx.state, stack: [...stack.slice(0, at), ...frames, ...stack.slice(at)] };
-  for (const companion of frames) {
-    emit(ctx, {
-      type: "framePushed",
-      frameId: companion.frameId,
-      frame: companion.kind,
-      description: describeFrame(companion),
-    });
-    emit(ctx, { type: "triggerEvent", event: companion.event, phase: "initiated" });
-  }
-  return frames;
 }
 
 /**

@@ -115,7 +115,6 @@ import {
   applyLeavingPlay,
   applyNamedEncounterDeal,
   dealUnhandledEncounterCard,
-  leavingWithHostFrames,
   namedEncounterDealNotMade,
   openLeavingInterrupts,
   runCarriedHostStep,
@@ -340,9 +339,6 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       }
       emit(ctx, { type: "triggerEvent", event: frame.event, phase: "initiated" });
       setFrame(ctx, { ...frame, stage: "apply" });
-      // Attachments this event's apply step takes out of play with its card get their "when this leaves play"
-      // interrupts in this window, still in play (§4.1 Q32 of wave 5; `leavingWithHostFrames`).
-      const companions = leavingWithHostFrames(ctx, frame);
       // A minion entering play engaged with a player: interrupts to that engagement share this window
       // (`engagingAsItEnters`, RRG 1.8 "Engage", p. 18, and "Triggering Condition", p. 45). No frame of its own: its
       // responses are announced after the minion's keywords.
@@ -353,8 +349,7 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       const interrupts =
         frame.usingAfterWould !== undefined ||
         engaging !== null ||
-        hasCandidates(ctx.state, ctx.deps, frame.event, "interrupt") ||
-        companions.some((companion) => hasCandidates(ctx.state, ctx.deps, companion.event, "interrupt"));
+        hasCandidates(ctx.state, ctx.deps, frame.event, "interrupt");
       // A tough status resolves before "would take damage" interrupts and prevents all the damage, so none of them gets
       // a window (docs/phase7-wave3.md §3.12). "Would deal / be dealt" interrupts come before it (RRG v1.8 p. 14, steps
       // 1-3; owner decision 2026-10-16 (audit finding 17)): when one answers, the window opens with them as its earlier
@@ -386,18 +381,11 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
           ? (damageConstantsBeforeWouldTake(ctx, frame.frameId) ?? pierced)
           : pierced;
       if (interrupts)
-        pushWindow(
-          ctx,
-          opened,
-          "interrupt",
-          frame.frameId,
-          [...companions.map((companion) => companion.event), ...(engaging ? [engaging] : [])],
-          [...companions.map((companion) => companion.frameId), ...(engaging ? [null] : [])],
-        );
+        pushWindow(ctx, opened, "interrupt", frame.frameId, engaging ? [engaging] : [], engaging ? [null] : []);
       // With no window, an interrupt that answered but cannot be used still says why (#431; `pushWindow` says it for a
       // window), unless a tough status card stops the damage first, which no interrupt would have had a say in.
       else if (opened.kind !== "dealDamage" || !toughResolvesFirst(ctx, opened, frame.frameId))
-        noteUnoffered(ctx, [opened, ...companions.map((companion) => companion.event)], "interrupt");
+        noteUnoffered(ctx, [opened], "interrupt");
       return;
     }
     case "apply": {
