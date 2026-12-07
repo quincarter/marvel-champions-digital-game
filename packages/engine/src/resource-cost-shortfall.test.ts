@@ -263,8 +263,25 @@ const READER_ACTION = stubAbility("reader.action", {
   ],
 } as Omit<AbilityDefinition, "id">);
 const READER = stubEvent({ id: "reader", cost: 2, abilities: [READER_ACTION.ref] });
+/**
+ * A 1-cost event that reads which cards in play paid: an `inPlay` counter for each (slot `paid.inPlayCards`), a `grims`
+ * counter for each resource a Grim's ability paid (`paid.ability.grim.resource`), and a `resolved` counter.
+ */
+const IN_PLAY_READER_ACTION = stubAbility("in-play-reader.action", {
+  trigger: { kind: "action" },
+  effects: [
+    {
+      ...markOf("inPlay"),
+      amount: { kind: "countInRef", cards: { kind: "slot", slot: "paid.inPlayCards" }, query: {} },
+    },
+    { ...markOf("grims"), amount: { kind: "var", name: `paid.ability.${GRIM_RESOURCE.ref.id}` } },
+    MARK,
+  ],
+} as Omit<AbilityDefinition, "id">);
+const IN_PLAY_READER = stubEvent({ id: "in-play-reader", cost: 1, abilities: [IN_PLAY_READER_ACTION.ref] });
 
 const deps: EngineDeps = depsOf(
+  IN_PLAY_READER_ACTION,
   POWER_TAX_TWO_ABILITY,
   READER_ACTION,
   SPENT_WATCH_RESPONSE,
@@ -291,6 +308,7 @@ const deps: EngineDeps = depsOf(
   COST_X_ACTION,
 );
 const ALL_CARDS = [
+  IN_PLAY_READER,
   POWER_TAX_TWO,
   READER,
   SPENT_WATCH,
@@ -485,6 +503,25 @@ describe("a take-damage resource cost an interrupt prevents (#1235, owner ruling
     expect(ofType(events, "resourceCostNotPaid").map((e) => e.instanceId)).toEqual([t.grims[0], t.grims[1]]);
     expect(mustInstance(state, t.grims[1]!).exhausted).toBe(true);
     expect(resolvedCount(state)).toBe(0);
+  });
+
+  it("a cover whose own cost fails, then a cover that pays: only the paying cover's card paid (#1290 review)", () => {
+    const t = table(0);
+    const reader = inHand(t.state, IN_PLAY_READER.id);
+    const secondGrim = `ability:${t.grims[1]}:${GRIM_RESOURCE.ref.id}`;
+    const clarity = `ability:${t.clarity}:${CLARITY_RESOURCE.ref.id}`;
+    let asks = 0;
+    const { state, events, asked } = run(reader.state, playCard(reader.id, [grimUse(t.grims[0]!)]), () => {
+      asks += 1;
+      return asks === 1 ? [secondGrim] : [clarity];
+    });
+    expect(asked).toEqual(["shortfall", "shortfall"]);
+    expect(ofType(events, "resourceCostNotPaid").map((e) => e.instanceId)).toEqual([t.grims[0], t.grims[1]]);
+    const counters = mustInstance(state, identityOf(state)).counters;
+    expect(counters["resolved"]).toBe(1);
+    // Clarity alone paid: neither Grim, though the second was judged a paying cover before its own cost failed.
+    expect(counters["inPlay"]).toBe(1);
+    expect(counters["grims"] ?? 0).toBe(0);
   });
 
   it("an ability's payment short and declined: its effects do not resolve", () => {

@@ -560,7 +560,9 @@ class Ledger {
 
   /**
    * The cards that finally paid (see `reprice`), or null when the frame paid for does not read them: those priced
-   * that still generated something, then each cover's.
+   * that still generated something, then each cover's that still did. A cover's cards are judged as it is paid, so a
+   * cover whose own resource ability fails afterwards (a later cover then paying) is filtered as the priced ones are
+   * (#1290 review).
    */
   private paidCards(
     repricing: NonNullable<PaymentCoverage["repricing"]>,
@@ -578,12 +580,12 @@ class Ledger {
     // lost; the card still counts as used to pay.
     const paid = [
       ...repricing.paidCards.filter((card) => generated(card.instanceId)),
-      ...this.effect.covers.flatMap((cover) => cover.paidCards),
+      ...this.effect.covers.flatMap((cover) => cover.paidCards.filter((card) => generated(card.instanceId))),
     ];
     if (!repricing.paidInPlayCards) return { paid };
     const inPlay = [
       ...repricing.paidInPlayCards.filter(generated),
-      ...this.effect.covers.flatMap((cover) => cover.paidInPlayCards),
+      ...this.effect.covers.flatMap((cover) => cover.paidInPlayCards.filter(generated)),
     ];
     return { paid, inPlay };
   }
