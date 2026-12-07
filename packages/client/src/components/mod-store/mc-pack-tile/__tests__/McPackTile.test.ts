@@ -40,6 +40,37 @@ describe("mc-pack-tile", () => {
     el.remove();
   });
 
+  it("in Select mode a pack that can be installed is a checkbox that a tap or Enter toggles, never opening its page", async () => {
+    const el = await mount<McPackTile>("mc-pack-tile", {
+      tile: { ...tile, badge: "☐ Not selected", select: { selectable: true, checked: false } },
+    });
+    expect(el.getAttribute("role")).toBe("checkbox");
+    expect(el.getAttribute("aria-checked")).toBe("false");
+    expect(el.shadowRoot!.querySelector<HTMLElement & Record<string, unknown>>("mc-media-row")!.badge).toBe(
+      "☐ Not selected",
+    );
+    const heard = hear(el);
+    el.click();
+    expect(heard).toEqual([{ type: "toggle-select", id: "wolverine-x" }]);
+    el.tile = { ...tile, badge: "☑ Selected", select: { selectable: true, checked: true } };
+    await el.updateComplete;
+    expect(el.getAttribute("aria-checked")).toBe("true");
+    expect(el.hasAttribute("checked")).toBe(true);
+    el.remove();
+  });
+
+  it("in Select mode a pack that cannot be installed is dimmed and inert", async () => {
+    const el = await mount<McPackTile>("mc-pack-tile", {
+      tile: { ...tile, badge: "✓ Installed", select: { selectable: false, checked: false } },
+    });
+    expect(el.hasAttribute("dim")).toBe(true);
+    expect(el.getAttribute("aria-disabled")).toBe("true");
+    const heard = hear(el);
+    el.click();
+    expect(heard).toEqual([]);
+    el.remove();
+  });
+
   it("says nothing without a tile", async () => {
     const el = await mount<McPackTile>("mc-pack-tile");
     const heard = hear(el);
