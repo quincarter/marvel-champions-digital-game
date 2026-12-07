@@ -7,7 +7,7 @@
  * module keeps them as combos, attached only when the flat lists over-offer, so a client narrows each later choice to
  * the ones compatible with its earlier picks. Every other action is listed exactly as before.
  */
-import type { CostPartPayers, DelegableCostPart } from "./commands.js";
+import type { CostChoices, CostPartPayers, DelegableCostPart } from "./commands.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import type { LegalAction } from "./legal.js";
 
@@ -37,6 +37,13 @@ export interface ComboSource {
   readonly controllerId?: PlayerId;
   readonly branch?: number;
   readonly partPayers?: CostPartPayers;
+  /**
+   * Every cost pick the variant's command makes (`costChoices`), the ones no list shows included: the character a
+   * "deal 1 damage to a friendly character" cost picks beside the target, say. Part of the variant's identity in the
+   * search (`variantKey`), never of a combo: the board asks those picks as the cost is paid, and a combo stands for every
+   * pick set sharing its listed choices.
+   */
+  readonly costChoices?: CostChoices;
 }
 
 const sortedPayers = (payers: CostPartPayers | undefined): readonly (readonly [string, PlayerId])[] =>
@@ -57,8 +64,18 @@ export const comboOf = (variant: ComboSource, x?: readonly number[]): CostCombo 
   ...(x ? { x } : {}),
 });
 
-/** A variant's choices as a string, equal for variants making the same choices (`firstLegalTrial` tracks them so). */
-export const variantKey = (variant: ComboSource): string => keyOf(comboOf(variant));
+/** A variant's cost picks as sorted entries, each slot's cards in order: equal for equal picks. */
+const sortedChoices = (choices: CostChoices | undefined): readonly (readonly [string, readonly InstanceId[]])[] =>
+  Object.entries(choices ?? {}).sort(([a], [b]) => a.localeCompare(b));
+
+/**
+ * A variant's identity as a string, equal only for variants making the same choices: its listed ones (`comboOf`) and
+ * every cost pick (`costChoices`). `firstLegalTrial` tracks each variant's outcome by it, so two variants sharing a
+ * listed target but picking different cards for another slot (Codex review of PR #1285) are settled one by one: one
+ * paying never settles the other, which another each-player discard trial may be the only one to pay.
+ */
+export const variantKey = (variant: ComboSource): string =>
+  JSON.stringify([keyOf(comboOf(variant)), sortedChoices(variant.costChoices)]);
 
 /** Every (choices, X) pair a combo stands for, as strings. */
 const expandedKeys = (combo: CostCombo): readonly string[] => {

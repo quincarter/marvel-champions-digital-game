@@ -1506,6 +1506,42 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
         expect(verdict.legal.targets).toEqual([a]);
       });
 
+      describe("two cost picks sharing a listed target (Codex review of PR #1285)", () => {
+        // "Deal 1 damage to a friendly character" beside the target: one variant per character picked, both aimed at A.
+        const [a, x, y] = t.ids as [InstanceId, InstanceId, InstanceId];
+        const picking = (hurt: InstanceId) => ({ ...variant(a), costChoices: { hurt: [hurt] } });
+        const [byX, byY] = [picking(x), picking(y)];
+        /** Pays the variants in `paid`, the other short; with nothing held back, the other refused for the discard. */
+        const trial = (paid: readonly Judged[], held: readonly InstanceId[]) =>
+          paid.length > 0
+            ? { legal: { ...pays().legal, targets: [a] }, tried: triedOf([byX, byY], paid) }
+            : {
+                ...short,
+                failures: [byX, byY].map((v) => ({
+                  variant: v,
+                  reason: held.length > 0 ? ("insufficient_resources" as const) : ("card_not_in_zone" as const),
+                })),
+              };
+
+        it("one pick paying does not settle the other: the search goes on until a trial pays it", () => {
+          const judge = vi.fn((held: readonly InstanceId[]) => trial(held[0] === t.ids[0] ? [byX] : [byY], held));
+          const merged = firstLegalTrial(searchOf().search, judge, 0, unverified);
+          if (!("legal" in merged)) throw new Error("hidden");
+          expect(judge).toHaveBeenCalledTimes(2);
+          expect(merged.legal.targets).toEqual([a]);
+          expect(merged.legal.costUnverified).toBeUndefined();
+        });
+
+        it("cut short with the other pick still open: offered unverified, not settled by the first pick", () => {
+          const judge = vi.fn((held: readonly InstanceId[]) => trial(judge.mock.calls.length === 1 ? [byX] : [], held));
+          const merged = firstLegalTrial(cutShort(), judge, 0, unverified);
+          if (!("legal" in merged)) throw new Error("hidden");
+          expect(judge).toHaveBeenCalledTimes(EACH_PLAYER_DISCARD_JUDGE_CAP + 1);
+          expect(merged.legal.targets).toEqual([a]);
+          expect(merged.legal.costUnverified).toBe(true);
+        });
+      });
+
       it("a search that settles every variant before its cap: verified, B not added", () => {
         const [a, , b] = t.ids as [InstanceId, InstanceId, InstanceId];
         const [va, vb] = [variant(a), variant(b)];

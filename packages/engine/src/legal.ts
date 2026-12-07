@@ -372,6 +372,8 @@ interface Variant {
   readonly branch?: number;
   /** Who pays each delegable part of the cost in this variant, the user included (`LegalAction.costHelp`). */
   readonly partPayers?: CostPartPayers;
+  /** The cost picks its command makes, for its identity in an each-player discard search (`ComboSource.costChoices`). */
+  readonly costChoices?: CostChoices;
   readonly build: (payment: readonly Payment[]) => Command;
 }
 
@@ -1381,7 +1383,7 @@ type VariantOutcome = "paid" | "refused" | "open";
 const TRIAL_DEPENDENT: ReadonlySet<EngineErrorCode> = new Set<EngineErrorCode>([SHORT, "card_not_in_zone"]);
 
 /**
- * Adds one trial's outcome for each variant to `outcomes`, by its choices (`variantKey`): paid stays paid, and a
+ * Adds one trial's outcome for each variant to `outcomes`, by its identity (`variantKey`: its listed choices and cost picks): paid stays paid, and a
  * refusal another trial can change stays open until one pays. False when the verdict names no variants.
  */
 function recordOutcomes(
@@ -1848,6 +1850,7 @@ function evaluatePlayOf(
               ...(controllerId ? { controllerId } : {}),
               ...(branch === undefined ? {} : { branch }),
               ...(partPayers ? { partPayers } : {}),
+              ...(costChoices ? { costChoices } : {}),
               build: (payment) => ({
                 type: "playCard",
                 playerId,
@@ -2188,6 +2191,7 @@ function abilityVariants(
         target,
         ...(branch === undefined ? {} : { branch }),
         ...(partPayers ? { partPayers } : {}),
+        ...(costChoices ? { costChoices } : {}),
         build: (payment: readonly Payment[]): Command => ({
           type: "useAbility",
           playerId,
