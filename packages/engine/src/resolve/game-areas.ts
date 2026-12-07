@@ -9,6 +9,7 @@ import { type Ctx, emit, moveCard, nextInstanceId, updateInstance } from "../ctx
 import {
   discardAtOnce,
   discardWithLeavingHost,
+  recordVillainLeftPlay,
   inLeavingOrder,
   applyToughness,
   setActiveVillain,
@@ -734,6 +735,8 @@ export function setVillainsAside(ctx: Ctx, ids: readonly InstanceId[]): void {
     const villain = villainOf(ctx.state, id);
     if (!villain || ctx.state.encounterSetAside.includes(id)) continue;
     const instance = mustInstance(ctx.state, id);
+    // Read before its attachments go, so one that stays in play without it still hears its host leave (#1297).
+    if (!villain.defeated) recordVillainLeftPlay(ctx, id, "setAside");
     for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
     for (const boost of [...instance.boostCards]) moveCard(ctx, boost, discardZoneFor(ctx.state, boost), "top");
     const wasInPlay = !villain.defeated;
@@ -783,6 +786,7 @@ export function removeVillains(ctx: Ctx, ids: readonly InstanceId[]): void {
     const villain = villainOf(ctx.state, id);
     if (!villain || villain.defeated) continue;
     const instance = mustInstance(ctx.state, id);
+    recordVillainLeftPlay(ctx, id, "removedFromGame");
     for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
     for (const boost of [...instance.boostCards]) moveCard(ctx, boost, discardZoneFor(ctx.state, boost), "top");
     ctx.state = {
