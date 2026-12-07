@@ -1304,8 +1304,9 @@ function eachPlayerDiscardTrials(
 }
 
 /**
- * Trials for two each-player hand discards paid together (a card's own and a play cost reduction's, #1235): each of
- * `first`'s trials with each of the trials `then` gives for it, the cards of both held back. At most
+ * Trials for each-player hand discards paid together (a card's own and its play cost reductions', #1235; nested for a
+ * pair of reductions): each of `first`'s trials with each of the trials `then` gives for it, the cards of both held
+ * back. At most
  * `EACH_PLAYER_DISCARD_WITNESS_CAP` in all, the first trial of each first, so the defaults lead.
  */
 function* jointTrials(
@@ -1748,15 +1749,34 @@ function evaluatePlayOf(
   // A reduction whose own cost has each player discard from hand (#1235): its variants alone, priced with that
   // discard's trials held back from the payment beside the card's own each-player discard's, since both are paid
   // together (RRG 1.8 "Cost", pp. 13-14); neither the card played, its own picks nor the card's own trial among them.
-  for (const reducer of reducers) {
-    const reducerCost = deps.abilities[reducer.abilityId]?.cost;
-    if (!reducerCost?.eachPlayer?.discardFromHand) continue;
+  // Then pairs of reductions, at least one of them with such a discard, in the order `playCostReducers` lists them,
+  // each pair's discards held back in turn beside the card's own (`jointTrials`), so a play only two reductions pay
+  // for is offered too. Pairs only: no card offers three such reductions at once.
+  const discardShare = (reducer: (typeof reducers)[number]) =>
+    !!deps.abilities[reducer.abilityId]?.cost?.eachPlayer?.discardFromHand;
+  const reducerSets = [
+    ...reducers.filter(discardShare).map((reducer) => [reducer]),
+    ...reducers.flatMap((first, i) =>
+      reducers.slice(i + 1).flatMap((second) => (discardShare(first) || discardShare(second) ? [[first, second]] : [])),
+    ),
+  ];
+  for (const set of reducerSets) {
     const reducedOver = (over: readonly (InstanceId | null)[]): Variant[] =>
-      over.flatMap((host) => variantsOn([reducer], host));
+      over.flatMap((host) => variantsOn(set, host));
+    // The card's own trial, then each reduction's in turn, none taking a card an earlier one holds back.
+    const trials = set.reduce<Iterable<readonly InstanceId[]>>(
+      (before, reducer) =>
+        jointTrials(before, (held) =>
+          eachPlayerDiscardTrials(state, deps, playerId, reducer.instanceId, deps.abilities[reducer.abilityId]?.cost, [
+            id,
+            ...picks,
+            ...held,
+          ]),
+        ),
+      eachPlayerDiscardTrials(state, deps, playerId, id, cost, picks),
+    );
     const reduced = firstLegalTrial(
-      jointTrials(eachPlayerDiscardTrials(state, deps, playerId, id, cost, picks), (own) =>
-        eachPlayerDiscardTrials(state, deps, playerId, reducer.instanceId, reducerCost, [id, ...picks, ...own]),
-      ),
+      trials,
       (held) =>
         judgePlay(held, {
           state,

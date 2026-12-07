@@ -182,6 +182,8 @@ const FLIP_COST = stubAbility("epd-flip.constant", {
 });
 const FLIP = stubAlly({ id: "epd-flip", cost: 3, atk: 1, thw: 1, hp: 2, abilities: [FLIP_COST.ref] });
 const KNIGHT = stubAlly({ id: "epd-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
+/** A cost-6 ally: only two of the 3-reductions together pay for it from a hand of 1 resource. */
+const GIANT = stubAlly({ id: "epd-giant", cost: 6, atk: 1, thw: 1, hp: 2 });
 /** A cost-3 ally: "As an additional cost to play this card, discard 2 cards from your hand." */
 const TOLL_COST = stubAbility("epd-toll.constant", {
   trigger: { kind: "constant", additionalCostToPlay: {} },
@@ -271,6 +273,7 @@ const PLAYER_CARDS = [
   STUCK2,
   FLIP,
   KNIGHT,
+  GIANT,
   TOLL,
   COMBO,
   GEMMY,
@@ -800,6 +803,22 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
       expect(handOf(state, P1)).toHaveLength(1);
       expect([stuck, stuck2]).toContain(handOf(state, P1)[0]);
     }
+  });
+
+  it("a play only two reductions that each ask pay for: offered, with an example the engine accepts", () => {
+    // GIANT costs 6 and P1's hand holds 1 resource: CUT or SNIP alone leaves 3 to pay, both together leave nothing.
+    // Each asks every player to discard 1, so P1's two cards and P2's two cards are held back for them.
+    const t = table([CUT, SNIP], [GIANT]);
+    const giant = t.extras[0]!;
+    const found = offered(t.state, (entry) => entry.action.kind === "playCard" && entry.action.instanceId === giant);
+    expect(found.example).toMatchObject({
+      costReductionAbilities: [{ abilityId: CUT_REDUCTION.ref.id }, { abilityId: SNIP_REDUCTION.ref.id }],
+    });
+    const { state, events } = run(t.state, found.example, defaultPick);
+    expect(stopped(events)).toEqual([]);
+    expect(cardsInPlay(state).includes(giant)).toBe(true);
+    expect(handOf(state, P1)).toEqual([]);
+    expect(handOf(state, P2)).toEqual([]);
   });
 
   it("two reductions that each ask, P2 holding one card: refused", () => {
