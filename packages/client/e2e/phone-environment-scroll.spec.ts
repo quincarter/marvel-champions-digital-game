@@ -78,8 +78,13 @@ async function padTap(page: Page, index: number): Promise<void> {
 const board = <T>(page: Page, method: string, ...args: unknown[]): Promise<T | null> =>
   hook<T>(page, "__mcBoardDebug", method, ...args);
 const focusedKey = (page: Page): Promise<string | null> => board<string>(page, "focusedKey");
-const scrollOf = async (page: Page): Promise<{ scrollX: number; maxScroll: number }> =>
-  (await board<{ scrollX: number; maxScroll: number }>(page, "environmentScroll"))!;
+type StripScroll = {
+  scrollX: number;
+  maxScroll: number;
+  area: { x: number; y: number; width: number; height: number } | null;
+  coasting: boolean;
+};
+const scrollOf = async (page: Page): Promise<StripScroll> => (await board<StripScroll>(page, "environmentScroll"))!;
 
 /** Presses `button` until focus reads `wanted`, at most `limit` times; returns the focus keys passed on the way. */
 async function stepUntil(page: Page, button: number, wanted: RegExp, limit: number): Promise<string[]> {
@@ -93,6 +98,28 @@ async function stepUntil(page: Page, button: number, wanted: RegExp, limit: numb
   return seen;
 }
 
+/** Baron Zemo with a minion engaged on the phone's Enemies tab, his three Board Members padded to six environments. */
+async function sixEnvironments(page: Page): Promise<string[]> {
+  await installWave6Helpers(page);
+  await page.goto("/?screen=board&fixture=zemo&minions=1");
+  await page.waitForFunction(() => !!(window as unknown as { __mcZemo?: unknown }).__mcZemo, undefined, {
+    timeout: 60000,
+  });
+  await boardUp(page);
+  await clickText(page, "ENEMIES", { sceneKey: "Board" });
+  await settle(page, { quietMs: 400, maxMs: 3000 });
+  const boardMembers = await facts(
+    page,
+    (game) =>
+      game.villainArea.filter(
+        (id: string) => game.cardPool[game.instances[id].cardId]?.type === "environment",
+      ) as string[],
+  );
+  await board(page, "setBoardPad", { environments: 6 });
+  await settle(page);
+  return boardMembers;
+}
+
 test.describe("portrait phone, a scrolling environment row", () => {
   test.use({ viewport: { width: 360, height: 788 }, hasTouch: true, isMobile: true });
 
@@ -102,24 +129,8 @@ test.describe("portrait phone, a scrolling environment row", () => {
     test.setTimeout(180_000);
     const errors = trackErrors(page);
     await installPad(page);
-    await installWave6Helpers(page);
-    await page.goto("/?screen=board&fixture=zemo&minions=1");
-    await page.waitForFunction(() => !!(window as unknown as { __mcZemo?: unknown }).__mcZemo, undefined, {
-      timeout: 60000,
-    });
-    await boardUp(page);
-    await clickText(page, "ENEMIES", { sceneKey: "Board" });
-    await settle(page, { quietMs: 400, maxMs: 3000 });
-    const boardMembers = await facts(
-      page,
-      (game) =>
-        game.villainArea.filter(
-          (id: string) => game.cardPool[game.instances[id].cardId]?.type === "environment",
-        ) as string[],
-    );
+    const boardMembers = await sixEnvironments(page);
     const first = boardMembers[0]!;
-    await board(page, "setBoardPad", { environments: 6 });
-    await settle(page);
     expect((await scrollOf(page)).maxScroll, "six environments run past the strip").toBeGreaterThan(0);
     // Environments that come into play scroll in, as new cards in the play area do.
     expect((await scrollOf(page)).scrollX, "the new environments scrolled in").toBeGreaterThan(0);
@@ -152,6 +163,48 @@ test.describe("portrait phone, a scrolling environment row", () => {
     const left = await stepUntil(page, LEFT, wanted, 8);
     expect(left.at(-1), `left walks back to the first environment (${left.join(", ")})`).toBe(`card:${first}`);
     expect((await scrollOf(page)).scrollX, "the strip scrolled back to its start").toBeCloseTo(0, 0);
+    expect(errors).toEqual([]);
+  });
+
+  test("switching tabs mid-flick stops the strip and leaves no error, and the strip is back on return", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors = trackErrors(page);
+    await sixEnvironments(page);
+    const before = await scrollOf(page);
+    expect(before.maxScroll, "six environments run past the strip").toBeGreaterThan(0);
+    const area = before.area!;
+
+    // A quick swipe to the right over the strip (it starts scrolled to its end), lifted while it still coasts.
+    const y = area.y + area.height / 2;
+    const from = { x: area.x + 20, y };
+    const to = { x: area.x + area.width - 20, y };
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }] });
+    for (let i = 1; i <= 4; i++) {
+      const at = { x: from.x + ((to.x - from.x) * i) / 4, y };
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, id: 1 }] });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    const flicked = await scrollOf(page);
+    expect(flicked.coasting, "the flick carries the strip on").toBe(true);
+
+    // Straight to the Threat tab while it coasts: the strip is gone, so its flick stops with it.
+    await clickText(page, "THREAT", { sceneKey: "Board" });
+    await frames(page, 30);
+    const away = await scrollOf(page);
+    expect(away.coasting, "nothing coasts off the table").toBe(false);
+    expect(away.area, "the hidden strip is let go").toBeNull();
+    expect((await focusedKey(page)) ?? "").not.toMatch(/^card:pade-/);
+
+    await clickText(page, "ENEMIES", { sceneKey: "Board" });
+    await settle(page);
+    const back = await scrollOf(page);
+    expect(back.maxScroll, "the strip is back").toBeGreaterThan(0);
+    expect(back.scrollX).toBeGreaterThanOrEqual(0);
+    expect(back.scrollX).toBeLessThanOrEqual(back.maxScroll);
+    expect(back.coasting).toBe(false);
     expect(errors).toEqual([]);
   });
 });

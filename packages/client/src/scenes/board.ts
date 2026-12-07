@@ -1223,10 +1223,13 @@ export class BoardScene extends Phaser.Scene {
           scrollX: this.#playAreaScroll.row.scrollX,
           maxScroll: this.#playAreaScroll.row.maxScroll,
         }),
-        // The phone's environment strip's scroll position and how far it can go (dev e2e hook, issue #1310).
+        // The phone's environment strip's scroll position, how far it can go, where it is and whether a flick is
+        // carrying it (dev e2e hook, issue #1310).
         environmentScroll: () => ({
           scrollX: this.#environmentScroll.row.scrollX,
           maxScroll: this.#environmentScroll.row.maxScroll,
+          area: this.#environmentScroll.row.area,
+          coasting: this.#environmentScroll.row.coasting,
         }),
         // Dev/QA only: pads the schemes column, the minion row, the environments or the play area to N by cloning
         // under fake ids (they render and scroll like real ones, but are not targetable: the engine knows nothing
@@ -2070,6 +2073,8 @@ export class BoardScene extends Phaser.Scene {
     // The table's chrome says the phase the rail is on, not the one the engine has already reached.
     const model: BoardModel = hold ? { ...live, round: hold.round, phase: "villain", stepLabel: hold.stepLabel } : live;
     this.#drawnModel = model;
+    this.#playAreaScroll.beginDraw();
+    this.#environmentScroll.beginDraw();
 
     // The positions cards held under whatever was drawn last — the only place
     // "where a card came from" can still be read once this redraw rebuilds
@@ -2413,6 +2418,9 @@ export class BoardScene extends Phaser.Scene {
     this.#syncGuideFocusRegion();
     this.#drawVillainReviewHandle(layout, viewport);
     this.#hover?.onDraw();
+    // A row this draw left off the table (the phone's other tabs) stops coasting and stops counting as drawn.
+    this.#playAreaScroll.endDraw();
+    this.#environmentScroll.endDraw();
   }
 
   /**
