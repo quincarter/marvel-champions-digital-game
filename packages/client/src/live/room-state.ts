@@ -129,6 +129,13 @@ export interface SeatDeckEntry {
   /** The host chose it, and the holder has not replaced it. */
   readonly preset: boolean;
   readonly deck: RoomDeck;
+  /**
+   * The holder won their previous game (Git Gud, wave 7 Q48), from their own device's history: the host's own seats
+   * read at Start, a guest's as they answered the host's last ask. Absent: they did not say, which reads as "did not win".
+   */
+  readonly wonPreviousGame?: boolean;
+  /** The host's ask (`seat-facts-request`) that `wonPreviousGame` answered; absent until the holder answers one. */
+  readonly factReq?: number;
 }
 
 export interface RoomSeat {

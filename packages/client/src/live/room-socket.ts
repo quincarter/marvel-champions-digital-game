@@ -94,6 +94,7 @@ const KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "seat-denied",
     "table-host-token",
     "seat-decks",
+    "fact-request",
     "deck-refused",
     "sealed",
     "host-activity",

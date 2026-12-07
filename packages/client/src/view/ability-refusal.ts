@@ -17,6 +17,7 @@ import {
   controllerOf,
   hasKeyword,
   matchesQuery,
+  removalBlockOf,
   resolveValue,
   type EffectSpec,
   type EngineDeps,
@@ -36,20 +37,11 @@ import type { AbilityId } from "@mc/content";
 import { t, type MessageKey } from "../i18n/translate.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { localizedFaceOf } from "./card-text.js";
-import { cardName as englishCardName } from "./names.js";
+import { cardName } from "./names-shown.js";
+import { threatBlockedClause, type SchemeBlock } from "./threat-block.js";
 import { localizedTraitOf } from "./trait-names.js";
 
-/**
- * A card's name as this notice shows it: in Spanish when the card language is Spanish and the table's text has the card's
- * printed name, and the card reads as that printed name (a facedown card, a flipped side or an identity form keeps the
- * name the table shows), else as `cardName` gives it. Display only: nothing matches on it.
- */
-export function cardName(state: GameState, id: InstanceId): string {
-  const shown = englishCardName(state, id);
-  const card = state.instances[id] ? state.cardPool[state.instances[id]!.cardId as string] : undefined;
-  if (!card || card.name !== shown) return shown;
-  return localizedFaceOf(card.id as string, artLanguageNow())?.n ?? shown;
-}
+export { cardName };
 
 /** A card named in a query, by its English name, as this notice shows it (Spanish when the table has it). */
 function namedCard(state: GameState, name: string): string {
@@ -312,13 +304,67 @@ export function targetRefusalReason(
   const context = { selfInstanceId: instanceId, controllerId, deps };
   const effects = definition.effects.slice(definition.costEffects ?? 0);
   const choice = effects.find((effect) => effect.kind === "chooseOne");
-  const queries =
-    choice?.kind === "chooseOne"
-      ? choice.options.map((option) => firstTargetQuery(option.effects))
-      : [firstTargetQuery(effects)];
-  const clauses = queries.map((query) => (query ? noTargetClause(state, query, context) : null));
+  const branches = choice?.kind === "chooseOne" ? choice.options.map((option) => option.effects) : [effects];
+  const clauses = branches.map((branch) => {
+    const query = firstTargetQuery(branch);
+    if (!query) return null;
+    return noTargetClause(state, query, context) ?? removalBlockClause(state, branch, context, abilityId);
+  });
   if (clauses.length === 0 || clauses.some((clause) => clause === null)) return null;
   return clauses.join(t("refusal.and"));
+}
+
+/** The `removeThreat` effect that acts on the card chosen into `slot`, anywhere in the ability's plain-data tree. */
+function removalOfSlot(node: unknown, slot: string): Extract<EffectSpec, { kind: "removeThreat" }> | null {
+  if (typeof node !== "object" || node === null) return null;
+  const effect = node as Partial<Extract<EffectSpec, { kind: "removeThreat" }>>;
+  const target = effect.target as { readonly kind?: string; readonly slot?: string } | undefined;
+  if (effect.kind === "removeThreat" && target?.kind === "slot" && target.slot === slot)
+    return effect as Extract<EffectSpec, { kind: "removeThreat" }>;
+  for (const child of Object.values(node)) {
+    const found = removalOfSlot(child, slot);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Why "remove threat from a scheme" has no scheme to choose although schemes are in play (Agent 13 `cap` 03002 under
+ * Team Leader's crisis icon and Taunting Presence, #1298): every scheme the choice reads that holds threat is one this
+ * removal cannot take, each named with the cards that stop it (`threatBlockedClause`). Each block is the engine's own
+ * reading (`removalBlockOf`, the check behind a removal's target validity, which also skips a scheme with no threat);
+ * null when any scheme is not blocked, and for a "(thwart)"-labeled ability, which the engine judges as a thwart.
+ */
+function removalBlockClause(
+  state: GameState,
+  effects: readonly EffectSpec[],
+  context: TargetContext,
+  abilityId: AbilityId,
+): string | null {
+  const first = effects[0];
+  if (first?.kind !== "chooseTarget") return null;
+  if (context.deps.abilities[abilityId]?.label?.includes("thwart")) return null;
+  const removal = removalOfSlot(effects, first.slot);
+  if (!removal) return null;
+  const engineContext = { ...context, event: null, bindings: {} };
+  const schemes = cardsInPlay(state).filter(
+    (id) => matchesQuery(state, id, first.query, engineContext) && (state.instances[id]?.threat ?? 0) > 0,
+  );
+  if (schemes.length === 0) return null;
+  const blocks: SchemeBlock[] = [];
+  for (const schemeInstanceId of schemes) {
+    const block = removalBlockOf(
+      state,
+      context.deps,
+      schemeInstanceId,
+      context.selfInstanceId,
+      removal.ignoreCrisis === true,
+      abilityId,
+    );
+    if (block === null) return null;
+    blocks.push({ schemeInstanceId, ...block });
+  }
+  return threatBlockedClause(state, blocks);
 }
 
 type ChooseOneOption = Extract<EffectSpec, { kind: "chooseOne" }>["options"][number];
