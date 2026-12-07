@@ -81,6 +81,7 @@ import {
   McButton,
   McHpPlate,
   McSelectionRing,
+  CAPTION_FLOOR,
   fitText,
   fitWrapped,
   label,
@@ -123,7 +124,7 @@ import {
   type PaymentSheetView,
 } from "../view/payment-sheet.js";
 import { choiceHeaderOf, choiceInstructionOf, discardCountNoteOf, promptTitleOf } from "../view/choice-source.js";
-import { cappedOptionIds, cappedToggle, pickCapNoteOf } from "../view/capped-pick.js";
+import { cappedOptionIds, cappedToggle, pickCapNoteOf, wrappedNoteExtra } from "../view/capped-pick.js";
 import {
   choiceSheetAction,
   choiceSheetKey,
@@ -1373,10 +1374,22 @@ export class ChoiceOverlay extends Phaser.Scene {
       surface.ink.hex,
       ink.label,
     );
+    // A note too long for one line at the smallest size wraps to a second line (a phone's width) rather than ending in
+    // an ellipsis, and the list below moves down by what the extra lines take.
+    const fullNote = countNote.text;
     fitText(countNote, sheet.width - 24, typeRole.label.size);
+    let noteExtra = 0;
+    if (countNote.text !== fullNote) {
+      countNote.setText(fullNote);
+      countNote.setFontSize(Math.min(CAPTION_FLOOR, typeRole.label.size));
+      // Phaser wraps by the glyph widths alone, so the label's letter spacing is left out of the width: a margin keeps
+      // each wrapped line inside the sheet.
+      countNote.setWordWrapWidth(Math.floor((sheet.width - 24) * 0.9));
+      noteExtra = wrappedNoteExtra(countNote.height, countNote.getWrappedText().length);
+    }
 
     // The options: every legal answer the engine listed.
-    const listTop = advisory.y + advisory.height + 26;
+    const listTop = advisory.y + advisory.height + 26 + noteExtra;
     const commitTop = sheet.y + sheet.height - hit.primary - 12;
 
     // A mulligan read as six words is not a decision a player can actually

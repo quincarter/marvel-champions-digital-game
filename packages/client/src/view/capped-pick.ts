@@ -54,3 +54,9 @@ export function pickCapNoteOf(choice: Pick<PendingChoice, "prompt">, lang?: Card
   if (!cap) return null;
   return tPlural("choice.randomDiscardCap", cap.atMost, undefined, lang);
 }
+
+/** The height a note wrapped over `lines` lines takes beyond its first line, given its whole `height`: 0 for one line. */
+export function wrappedNoteExtra(height: number, lines: number): number {
+  if (lines <= 1) return 0;
+  return Math.ceil((height * (lines - 1)) / lines);
+}

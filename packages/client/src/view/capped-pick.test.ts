@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PendingChoice } from "@mc/engine";
-import { cappedOptionIds, cappedToggle, pickCapNoteOf, pickCapOf } from "./capped-pick.js";
+import { cappedOptionIds, cappedToggle, pickCapNoteOf, pickCapOf, wrappedNoteExtra } from "./capped-pick.js";
 
 const capped = (atMost: number): Pick<PendingChoice, "prompt"> =>
   ({
@@ -36,5 +36,11 @@ describe("a card pick capped for the random discard (#1235)", () => {
     expect(pickCapNoteOf(capped(1), "en")).toContain("at most 1");
     expect(pickCapNoteOf(capped(2), "en")).toContain("at most 2");
     expect(pickCapNoteOf(capped(2), "es")).toContain("como máximo 2");
+  });
+
+  it("a wrapped note moves the list down by its extra lines only", () => {
+    expect(wrappedNoteExtra(14, 1)).toBe(0);
+    expect(wrappedNoteExtra(28, 2)).toBe(14);
+    expect(wrappedNoteExtra(42, 3)).toBe(28);
   });
 });
