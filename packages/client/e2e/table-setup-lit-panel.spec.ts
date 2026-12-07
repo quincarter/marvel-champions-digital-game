@@ -130,34 +130,45 @@ test("a swipe of the page that lifts on a control presses nothing", async ({ pag
 test("a set tile's picture keeps clear of its name and count, however tall the tile grows (#1299)", async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== "desktop", "the wide tiles");
   test.setTimeout(90_000);
-  // Art Museum Heist's Recommended and Extra rows hold tiles whose count wraps, which made the row taller than the
-  // other set tiles: the picture grew with it and covered the first letters of the name and count.
+  const phone = info.project.name === "phone";
+  // Art Museum Heist's Recommended and Extra rows hold tiles taller than the other set tiles (the chosen border, a
+  // count that wraps): the picture grew with them and covered the first letters of the name and count. Wide, the
+  // picture is at the tile's start; on a phone it is at the row's end.
   const errors = trackPageErrors(page);
-  await page.setViewportSize({ width: 1920, height: 1080 });
+  if (!phone) await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/?screen=table-setup&scenario=art-museum-heist");
   await waitFor(() => stopOf(page, "deal-it-out"), "the deal button", 30_000);
   await settle(page);
-  const overlaps = await page.locator("mc-set-tile").evaluateAll((tiles) =>
-    tiles.flatMap((tile) => {
-      const root = tile.shadowRoot;
-      const pic = root?.querySelector(".pic")?.getBoundingClientRect();
-      const copy = [...(root?.querySelectorAll(".copy .name, .copy .label") ?? [])].map((el) =>
-        el.getBoundingClientRect(),
-      );
-      if (!pic || pic.width === 0) return [];
-      const name = root?.querySelector(".copy .name")?.textContent ?? "";
-      return copy.filter((text) => text.width > 0 && text.left < pic.right).map(() => name);
+  type Box = { left: number; right: number; width: number };
+  const tiles = await page.locator("mc-set-tile").evaluateAll((all) =>
+    all.map((tile) => {
+      const root = tile.shadowRoot!;
+      const box = (el: Element | null | undefined) => {
+        const r = el?.getBoundingClientRect();
+        return r ? { left: r.left, right: r.right, width: r.width } : null;
+      };
+      const text = root.querySelector("mc-check-row")?.shadowRoot ?? root;
+      return {
+        name: text.querySelector(".name")?.textContent?.trim() ?? "",
+        pic: box(root.querySelector(".pic")),
+        copy: [...text.querySelectorAll(".name, .label")].map(box),
+      };
     }),
   );
-  // The jump fell through to Art Museum Heist (not the first scenario): its recommended sets are on the screen.
-  const names = await page
-    .locator("mc-set-tile")
-    .evaluateAll((tiles) =>
-      tiles.map((tile) => tile.shadowRoot?.querySelector(".copy .name")?.textContent?.trim() ?? ""),
-    );
-  expect(names).toEqual(expect.arrayContaining(["Cops", "The Owl"]));
+  // The jump landed on Art Museum Heist (not the first scenario), and its recommended sets show their pictures.
+  for (const name of ["Cops", "The Owl"]) {
+    const tile = tiles.find((t) => t.name === name);
+    expect(tile, name).toBeTruthy();
+    expect(tile!.pic?.width ?? 0, `${name}'s picture`).toBeGreaterThan(0);
+    expect(tile!.copy, `${name}'s name and count`).toHaveLength(2);
+  }
+  const clear = (pic: Box, text: Box) => (phone ? text.right <= pic.left : text.left >= pic.right);
+  const overlaps = tiles.flatMap((tile) =>
+    tile.pic && tile.pic.width > 0
+      ? tile.copy.filter((text) => text && text.width > 0 && !clear(tile.pic!, text)).map(() => tile.name)
+      : [],
+  );
   expect(overlaps).toEqual([]);
   expect(errors).toEqual([]);
 });
