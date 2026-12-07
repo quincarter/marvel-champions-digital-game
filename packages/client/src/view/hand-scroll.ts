@@ -73,6 +73,16 @@ export class HandScroll {
     return this.#maxScroll > 0;
   }
 
+  /** Whether a flick is still carrying the row. */
+  get coasting(): boolean {
+    return this.#momentum.active;
+  }
+
+  /** The row as last measured, unscrolled; null once a draw left it off the table (`release`). */
+  get area(): Rect | null {
+    return this.#contentRect;
+  }
+
   /** How far this draw's row can scroll: 0 when every card is on screen. */
   get maxScroll(): number {
     return this.#maxScroll;
@@ -110,6 +120,18 @@ export class HandScroll {
     const before = this.#scrollX;
     this.scrollBy(delta);
     if (this.#scrollX === before) this.#momentum.stop();
+  }
+
+  /**
+   * The row was not drawn this time (its tab is hidden, or it emptied): stops a coasting flick and forgets the last
+   * draw's strip, so nothing scrolls, or moves objects a redraw destroyed, until the row is measured again. The
+   * scroll position stays for when the row comes back (`measure` clamps it).
+   */
+  release(): void {
+    this.#momentum.stop();
+    this.#apply = null;
+    this.#maxScroll = 0;
+    this.#contentRect = null;
   }
 
   /** After `measure`: this draw's row can follow the scroll by itself, so a scroll no longer needs a redraw. */

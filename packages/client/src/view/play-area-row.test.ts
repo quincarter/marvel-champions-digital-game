@@ -185,6 +185,54 @@ describe("PlayAreaScroll", () => {
     scroll.row.onWheel({ x: 900, y: 800 }, [], 0, 120);
     expect(scroll.row.scrollX).toBe(120);
   });
+
+  test("a draw that leaves the row off the table stops a flick and forgets the strip it drew (#1310)", () => {
+    const redraw = vi.fn();
+    const scroll = new PlayAreaScroll(redraw);
+    scroll.beginDraw();
+    settle(scroll, 13);
+    const apply = vi.fn();
+    scroll.row.attach(apply);
+    scroll.endDraw();
+    scroll.row.drag.onDragEnd(-2);
+    scroll.row.tick(16);
+    expect(apply).toHaveBeenCalled();
+
+    // The phone switches tab mid-flick: the next draw never lays the row out.
+    scroll.beginDraw();
+    scroll.endDraw();
+    apply.mockClear();
+    redraw.mockClear();
+    const before = scroll.row.scrollX;
+    for (let frame = 0; frame < 30; frame++) scroll.row.tick(16);
+    expect(apply).not.toHaveBeenCalled();
+    expect(redraw).not.toHaveBeenCalled();
+    expect(scroll.row.scrollX).toBe(before);
+    expect(scroll.has(ids(13)[12]!)).toBe(false);
+    expect(scroll.neighbor(ids(13)[0]!, 1)).toBeNull();
+    expect(scroll.revealCard(ids(13)[12]!)).toBe(false);
+
+    // Back on its tab, the row is measured again where it was left.
+    scroll.beginDraw();
+    settle(scroll, 13);
+    scroll.endDraw();
+    expect(scroll.has(ids(13)[12]!)).toBe(true);
+    expect(scroll.row.scrollX).toBe(before);
+  });
+
+  test("a draw that lays the row out keeps a flick coasting", () => {
+    const scroll = new PlayAreaScroll(() => {});
+    scroll.beginDraw();
+    settle(scroll, 13);
+    scroll.endDraw();
+    scroll.row.drag.onDragEnd(-2);
+    scroll.beginDraw();
+    settle(scroll, 13);
+    scroll.endDraw();
+    const before = scroll.row.scrollX;
+    scroll.row.tick(16);
+    expect(scroll.row.scrollX).toBeGreaterThan(before);
+  });
 });
 
 describe("a second deck's column (Doctor Strange's Invocation)", () => {

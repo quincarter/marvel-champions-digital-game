@@ -212,10 +212,54 @@ export function environmentAttachmentStrips(room: Rect, count: number, max = 2):
   }));
 }
 
+/**
+ * How a compact tile's free band (between its title and its counters) is shared by its tucked cards and its
+ * attachments, so both stay inside the tile (`inner`, the tile less its border) and neither covers the other's taps.
+ * A band shorter than one readable strip (`ENVIRONMENT_ATTACHMENT_MIN`) first grows to that height, centred on the band
+ * and kept inside `inner`, overlapping the title or the counters rather than leaving the tile. With both, the badge
+ * takes a slice at the top and the attachment strips the rest when the band holds the two stacked; otherwise they sit
+ * side by side, the badge at the left. With only one of the two, it gets the whole band.
+ */
+export function compactTuckedAndAttachedRooms(
+  band: Rect,
+  inner: Rect,
+  tucked: number,
+  attached: number,
+): { readonly fan: Rect; readonly attachments: Rect } {
+  const height = Math.min(inner.height, Math.max(band.height, ENVIRONMENT_ATTACHMENT_MIN));
+  const centred = band.y + (band.height - height) / 2;
+  const y = Math.min(inner.y + inner.height - height, Math.max(inner.y, centred));
+  const room: Rect = { x: band.x, y, width: band.width, height };
+  if (tucked <= 0 || attached <= 0) return { fan: room, attachments: room };
+  if (room.height >= TUCKED_BADGE_MIN_HEIGHT + ENVIRONMENT_ATTACHMENT_GAP + ENVIRONMENT_ATTACHMENT_MIN) {
+    const fanHeight = Math.max(
+      TUCKED_BADGE_MIN_HEIGHT,
+      Math.min(TUCKED_BADGE_HEIGHT, room.height - ENVIRONMENT_ATTACHMENT_MIN - ENVIRONMENT_ATTACHMENT_GAP),
+    );
+    const below = room.y + fanHeight + ENVIRONMENT_ATTACHMENT_GAP;
+    return {
+      fan: { ...room, height: fanHeight },
+      attachments: { ...room, y: below, height: room.y + room.height - below },
+    };
+  }
+  const fanWidth = Math.min(TUCKED_BADGE_WIDTH, Math.floor((room.width - ENVIRONMENT_ATTACHMENT_GAP) / 2));
+  return {
+    fan: { ...room, width: fanWidth },
+    attachments: {
+      ...room,
+      x: room.x + fanWidth + ENVIRONMENT_ATTACHMENT_GAP,
+      width: room.width - fanWidth - ENVIRONMENT_ATTACHMENT_GAP,
+    },
+  };
+}
+
 export interface TuckedFanLayout {
   /** The "UNDER n" count badge, at the left of the fan. */
   readonly badge: Rect;
-  /** One rect per tucked card, in tuck order, the newest on top at the right; overlapped when the room is short. */
+  /**
+   * One rect per tucked card, in tuck order, the newest on top at the right; overlapped when the room is short. Empty
+   * when the band is too short or narrow to read a card: the badge alone then stands for them and opens Inspect.
+   */
   readonly cards: readonly Rect[];
 }
 
@@ -223,19 +267,34 @@ const TUCKED_BADGE_WIDTH = 64;
 const TUCKED_MIN_HEIGHT = 26;
 const TUCKED_MAX_HEIGHT = 48;
 const TUCKED_STEP = 4;
+/** The badge's own height, and the shortest it is drawn at when it stands alone in a band shorter than that. */
+const TUCKED_BADGE_HEIGHT = 20;
+const TUCKED_BADGE_MIN_HEIGHT = 14;
 
 /**
  * The cards tucked under an environment, as a fan of small faceup cards with a count badge, inside `room` (the free
- * band of the tile between its title and its counters). Null when the band is too short or narrow to read one card.
- * `cardAspect` is a card's width over its height.
+ * band of the tile between its title and its counters). Null only when nothing is tucked. When the band is too short
+ * or narrow to read one card (a compact tile in a crowded strip, issue #1310), the badge alone is laid out, centred
+ * on the band and never shorter than readable even if that overlaps what is around it: a tucked card has to stay
+ * reachable in Inspect. `cardAspect` is a card's width over its height.
  */
 export function tuckedFanLayout(room: Rect, count: number, cardAspect: number): TuckedFanLayout | null {
   if (count <= 0) return null;
   const height = Math.min(TUCKED_MAX_HEIGHT, Math.floor(room.height));
-  if (height < TUCKED_MIN_HEIGHT) return null;
   const width = Math.round(height * cardAspect);
   const fanRoom = room.width - TUCKED_BADGE_WIDTH - TUCKED_STEP;
-  if (fanRoom < width) return null;
+  if (height < TUCKED_MIN_HEIGHT || fanRoom < width) {
+    const badgeHeight = Math.max(TUCKED_BADGE_MIN_HEIGHT, Math.min(TUCKED_BADGE_HEIGHT, Math.floor(room.height)));
+    return {
+      badge: {
+        x: room.x,
+        y: room.y + Math.round((room.height - badgeHeight) / 2),
+        width: Math.max(0, Math.min(TUCKED_BADGE_WIDTH, room.width)),
+        height: badgeHeight,
+      },
+      cards: [],
+    };
+  }
   const step = count > 1 ? Math.max(TUCKED_STEP, Math.min(width + TUCKED_STEP, (fanRoom - width) / (count - 1))) : 0;
   const fanWidth = width + step * (count - 1);
   const top = room.y + Math.round((room.height - height) / 2);
@@ -243,9 +302,9 @@ export function tuckedFanLayout(room: Rect, count: number, cardAspect: number): 
   return {
     badge: {
       x: left - TUCKED_STEP - TUCKED_BADGE_WIDTH,
-      y: top + Math.round(height / 2) - 10,
+      y: top + Math.round(height / 2) - TUCKED_BADGE_HEIGHT / 2,
       width: TUCKED_BADGE_WIDTH,
-      height: 20,
+      height: TUCKED_BADGE_HEIGHT,
     },
     cards: Array.from({ length: count }, (_unused, index) => ({ x: left + index * step, y: top, width, height })),
   };
@@ -258,9 +317,6 @@ export const STRIP_MINION_ROW = 118;
 /** The gap between the strip and the minion row, and the zone's padding under the row. */
 const STRIP_MINION_GAP = 8;
 const STRIP_ZONE_PADDING = 10;
-
-/** The shortest minion row the board draws at all (`drawEnemies` skips a row this short or shorter). */
-const STRIP_MINION_CUTOFF = 40;
 
 /**
  * The tile height of an environment strip of `rows` rows that starts `below` pixels above the enemies zone's foot
@@ -280,44 +336,68 @@ function minionRowUnder(below: number, rows: number, tileHeight: number): number
   return below - rows * (tileHeight + ENVIRONMENT_GAP) - STRIP_MINION_GAP - STRIP_ZONE_PADDING;
 }
 
-export interface EnvironmentStripPlan {
-  /** Tiles side by side in one row. */
-  readonly perRow: number;
-  readonly tileHeight: number;
+export interface EnvironmentStripLayout {
+  /** One tile per environment, in play order, before any scroll offset. */
+  readonly slots: readonly Rect[];
+  /** Whether the tiles run past the strip's right edge in one row, so the strip scrolls sideways. */
+  readonly scrolls: boolean;
 }
 
+/** In a scrolling strip, how many tiles show at once: two and a half, so the cut-off one says there is more. */
+const STRIP_SCROLL_TILES_SHOWN = 2.5;
+
 /**
- * How the strip of `count` environments under a full-width villain panel is laid out, `width` wide and `below` pixels
- * above the enemies zone's foot. Without minions: as many tiles per row as fit at the minimum width, 112px tall. With
- * minions, a second row of tiles can leave them nothing: three Board Member environments wrap to two rows on a 360px
- * phone, and the row under them was 33px, too short to draw at all (issue #635 review). So the tiles first take one
- * more per row, narrower than the minimum, for as long as the minions do not get a readable row
- * (`MINION_ROW_MIN_HEIGHT`); failing that, every tile goes in one row, whatever its width, as long as that is the only
- * way the minions are drawn. A cramped environment still opens in Inspect; a minion that is not drawn cannot be
- * attacked.
+ * The strip of `count` environments under a full-width villain panel (the phone's Enemies tab), `width` wide from
+ * `origin` and `below` pixels above the enemies zone's foot.
+ *
+ * Every row has to end above the zone's foot: rows that wrapped past it were clipped off the table with no way to see
+ * them (issue #1310: Mole Man on Standard III starts with six environments, and a phone held upright showed four).
+ * So the tiles wrap into rows, as many per row as fit at the minimum width, only while every row still fits at a full
+ * tile's height (`ENVIRONMENT_COMPACT_BELOW` or taller) and, with minions to seat, leaves them a readable row
+ * (`readableRow`, issue #635). Otherwise they sit in one row, each wide enough to read, and the row scrolls sideways
+ * (`scrolls`), the way the play area and the phone's hand do. With minions, the tiles' height leaves the minions
+ * `STRIP_MINION_ROW` where the zone allows it (`environmentStripTileHeight`); without, they take what the zone has, up
+ * to 112px.
  */
-export function environmentStripPlan(
+export function environmentStripLayout(
+  origin: { x: number; y: number },
   width: number,
   below: number,
   count: number,
   minions: number,
   readableRow: number,
-): EnvironmentStripPlan {
+): EnvironmentStripLayout {
+  if (count <= 0) return { slots: [], scrolls: false };
   const fit = environmentStripPerRow(width);
-  const planFor = (perRow: number): EnvironmentStripPlan => ({
-    perRow,
-    tileHeight: environmentStripTileHeight(below, Math.ceil(count / perRow), minions),
-  });
-  if (minions <= 0 || count <= fit) return planFor(fit);
-  const row = (plan: EnvironmentStripPlan): number =>
-    minionRowUnder(below, Math.ceil(count / plan.perRow), plan.tileHeight);
-  let best = planFor(fit);
-  for (let perRow = fit; perRow <= count; perRow++) {
-    const plan = planFor(perRow);
-    if (row(plan) >= readableRow) return plan;
-    if (row(best) <= STRIP_MINION_CUTOFF && row(plan) > row(best)) best = plan;
+  const heightFor = (rows: number): number =>
+    minions > 0
+      ? environmentStripTileHeight(below, rows, minions)
+      : Math.min(
+          ENVIRONMENT_STRIP_TILE_HEIGHT,
+          Math.floor((below - rows * ENVIRONMENT_GAP - STRIP_ZONE_PADDING) / rows),
+        );
+  const rows = Math.ceil(count / fit);
+  const gridHeight = heightFor(rows);
+  const gridFits =
+    rows === 1 ||
+    (gridHeight >= ENVIRONMENT_COMPACT_BELOW &&
+      (minions <= 0 || minionRowUnder(below, rows, gridHeight) >= readableRow));
+  if (gridFits) {
+    const tileHeight = Math.max(ENVIRONMENT_MIN_HEIGHT, gridHeight);
+    return { slots: environmentStripSlots(origin, width, count, tileHeight, fit), scrolls: false };
   }
-  return best;
+  const tileHeight = Math.max(ENVIRONMENT_MIN_HEIGHT, heightFor(1));
+  const tileWidth = Math.max(
+    ENVIRONMENT_MIN_WIDTH,
+    Math.min(ENVIRONMENT_MAX_WIDTH, (width - ENVIRONMENT_GAP * 2) / STRIP_SCROLL_TILES_SHOWN),
+  );
+  const slots = Array.from({ length: count }, (_unused, index) => ({
+    x: origin.x + index * (tileWidth + ENVIRONMENT_GAP),
+    y: origin.y + ENVIRONMENT_GAP,
+    width: tileWidth,
+    height: tileHeight,
+  }));
+  return { slots, scrolls: slots.at(-1)!.x + tileWidth > origin.x + width + 0.5 };
 }
 
 /**

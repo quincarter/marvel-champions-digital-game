@@ -544,6 +544,7 @@ export class BoardScene extends Phaser.Scene {
   readonly #hand = new HandScroll(() => this.#draw());
   /** The play area row's scroll: a crowded row keeps its cards readable and scrolls sideways, on every layout. */
   readonly #playAreaScroll = new PlayAreaScroll(() => this.#draw());
+  readonly #environmentScroll = new PlayAreaScroll(() => this.#draw());
   /** The form cards' fan beside the play area (issue #308): where it is going, and how far the animation has got. */
   #formFanOpen = false;
   #formFanT = 0;
@@ -690,6 +691,7 @@ export class BoardScene extends Phaser.Scene {
       this.#draw();
     this.#hand.tick(deltaMs);
     this.#playAreaScroll.row.tick(deltaMs);
+    this.#environmentScroll.row.tick(deltaMs);
     // Checked every frame, not only on a store update: the villain-phase walkthrough and the pending-choice
     // overlay each close themselves (Skip, Continue, an answered decision) without dispatching a command, so a
     // beat queued behind either would otherwise wait for the *next* command instead of opening the moment the way
@@ -1220,6 +1222,14 @@ export class BoardScene extends Phaser.Scene {
         playAreaScroll: () => ({
           scrollX: this.#playAreaScroll.row.scrollX,
           maxScroll: this.#playAreaScroll.row.maxScroll,
+        }),
+        // The phone's environment strip's scroll position, how far it can go, where it is and whether a flick is
+        // carrying it (dev e2e hook, issue #1310).
+        environmentScroll: () => ({
+          scrollX: this.#environmentScroll.row.scrollX,
+          maxScroll: this.#environmentScroll.row.maxScroll,
+          area: this.#environmentScroll.row.area,
+          coasting: this.#environmentScroll.row.coasting,
         }),
         // Dev/QA only: pads the schemes column, the minion row, the environments or the play area to N by cloning
         // under fake ids (they render and scroll like real ones, but are not targetable: the engine knows nothing
@@ -2063,6 +2073,8 @@ export class BoardScene extends Phaser.Scene {
     // The table's chrome says the phase the rail is on, not the one the engine has already reached.
     const model: BoardModel = hold ? { ...live, round: hold.round, phase: "villain", stepLabel: hold.stepLabel } : live;
     this.#drawnModel = model;
+    this.#playAreaScroll.beginDraw();
+    this.#environmentScroll.beginDraw();
 
     // The positions cards held under whatever was drawn last — the only place
     // "where a card came from" can still be read once this redraw rebuilds
@@ -2151,6 +2163,7 @@ export class BoardScene extends Phaser.Scene {
       schemeScroll: this.#schemeScroll,
       focusedCard: this.#focusRegion === "board" && this.#focus?.kind === "card" ? this.#focus.instanceId : null,
       playAreaScroll: this.#playAreaScroll,
+      environmentScroll: this.#environmentScroll,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
       onRegionScroll: () => {
         this.#refreshRings();
@@ -2348,6 +2361,10 @@ export class BoardScene extends Phaser.Scene {
       this.#frame.innerScroll.push(logRect);
     } else this.#logPanel.hide();
     this.#logRect = logRect;
+    // Every zone is laid out: a scrolling row this draw left off the table (the phone's other tabs) stops coasting and
+    // stops counting as drawn, before the RT layer's glyphs and pages are worked out from what is drawn.
+    this.#playAreaScroll.endDraw();
+    this.#environmentScroll.endDraw();
     this.#layerAssign = null;
     this.#registerLayerHints(layout);
     // Both sheets lay out below the top bar, where the chrome buttons (Report, music, language, dark mode) stay drawn
@@ -3061,7 +3078,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#controller.selection.kind !== "idle") return [];
     // A card scrolled out of the play area row still holds its slot: the pad's pages must not change as the row scrolls.
     return abilitySlotsOf(
-      this.#controller.focusOrder((id) => this.#playAreaScroll.has(id)),
+      this.#controller.focusOrder((id) => this.#scrollRowOf(id) !== null),
       (id) =>
         this.#controller.usableAbilitiesFor(id).map((entry) => ({ instanceId: id, abilityId: entry.action.abilityId })),
     );
@@ -3088,8 +3105,9 @@ export class BoardScene extends Phaser.Scene {
   #revealLayerCard(): void {
     if (this.#padLayer !== "rt") return;
     for (const id of this.#layerAssignment().keys()) {
-      if (this.#playAreaScroll.has(id)) {
-        this.#playAreaScroll.revealCard(id);
+      const row = this.#scrollRowOf(id);
+      if (row) {
+        row.revealCard(id);
         return;
       }
     }
@@ -3566,20 +3584,30 @@ export class BoardScene extends Phaser.Scene {
   #stepAlongPlayArea(step: 1 | -1): boolean {
     const focus = this.#focus;
     if (focus?.kind !== "card" || this.#focusRegion !== "board") return false;
-    const route = this.#controller.focusOrder((id) => this.#playAreaScroll.has(id));
-    for (let at = this.#playAreaScroll.neighbor(focus.instanceId, step); at !== null;) {
+    // The phone's environment strip scrolls the same way (issue #1310), so a pad walks it too.
+    const row = this.#scrollRowOf(focus.instanceId);
+    if (!row) return false;
+    const route = this.#controller.focusOrder((id) => this.#scrollRowOf(id) !== null);
+    for (let at = row.neighbor(focus.instanceId, step); at !== null;) {
       const target: FocusTarget = { kind: "card", instanceId: at };
       if (route.some((stop) => sameTarget(stop, target))) {
         if (this.#frame.focusRects.has(focusKey(target))) return false;
         // Scrolled in before the focus moves, so the card has its rect (and a place on the route) in the draw that
         // rings it.
-        this.#playAreaScroll.revealCard(at);
+        row.revealCard(at);
         this.#setFocus(target);
         return true;
       }
-      at = this.#playAreaScroll.neighbor(at, step);
+      at = row.neighbor(at, step);
     }
     return false;
+  }
+
+  /** The scrolling row card `id` is in as last drawn (the play area, or the phone's environment strip), or null. */
+  #scrollRowOf(id: InstanceId): PlayAreaScroll | null {
+    if (this.#playAreaScroll.has(id)) return this.#playAreaScroll;
+    if (this.#environmentScroll.has(id)) return this.#environmentScroll;
+    return null;
   }
 
   /**

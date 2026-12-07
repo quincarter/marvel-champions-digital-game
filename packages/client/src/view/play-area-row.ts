@@ -69,9 +69,30 @@ export class PlayAreaScroll {
   #targets: string | null = null;
   #slots: readonly Rect[] = [];
   #order: readonly InstanceId[] = [];
+  /** Whether the draw in progress has laid the row out (`settle`). */
+  #settled = false;
 
   constructor(redraw: () => void) {
     this.row = new HandScroll(redraw, { wheelWithinX: true });
+  }
+
+  /** At the start of every board draw, before any zone is drawn. */
+  beginDraw(): void {
+    this.#settled = false;
+  }
+
+  /**
+   * At the end of every board draw. A draw that did not lay the row out (a phone's other tab, an emptied row) leaves
+   * nothing of it on screen: the row lets go of the last draw's strip and stops coasting, and its cards no longer
+   * count as drawn for focus, ability slots or reveals.
+   */
+  endDraw(): void {
+    if (this.#settled) return;
+    this.row.release();
+    this.#order = [];
+    this.#slots = [];
+    this.#focus = null;
+    this.#targets = null;
   }
 
   /** Whether `id` is a card in the row as last drawn, scrolled into view or not. */
@@ -105,6 +126,7 @@ export class PlayAreaScroll {
     focused: InstanceId | null,
     targets: readonly InstanceId[] | null,
   ): void {
+    this.#settled = true;
     const rowRight = slots.reduce((right, slot) => Math.max(right, slot.x + slot.width), area.x);
     this.row.measure(area, rowRight);
     this.#slots = slots;
