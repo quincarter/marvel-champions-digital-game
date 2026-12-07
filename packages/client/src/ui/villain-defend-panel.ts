@@ -394,7 +394,7 @@ function drawOption(
         }
       : null;
   fitText(title, pickHint && !besidePicture ? text.width - DEFEND_PICK_RESERVE : text.width, small ? 13 : 16);
-  pickHint?.(option.optionId, besidePicture ?? { x: text.x, y, width: text.width, height: title.height });
+  const titleHint = besidePicture ?? { x: text.x, y, width: text.width, height: title.height };
   y += title.height + 2;
   const costLine = option.costLine;
   const cost = scene.add
@@ -431,7 +431,16 @@ function drawOption(
     hpTexts.push(hp);
     y += hp.height + 2;
   }
-  y -= shrinkToFit(damage, y - (text.y + text.height), hpTexts);
+  y -= shrinkToFit(damage, y - 2 - (text.y + text.height), hpTexts);
+  // Still past the card's bottom with the headline at its floor (a short left row on a phone, a wrapped cost line and a
+  // defeat threshold): the dense shape, which puts the damage on the title's line and the HP and threshold on one, so
+  // nothing the player decides on is painted outside the card.
+  if (y - 2 > text.y + text.height + 0.5) {
+    for (const object of [title, cost, damage, ...hpTexts]) object.destroy();
+    drawDenseOption(scene, text, option, selected, pickHint);
+    return;
+  }
+  pickHint?.(option.optionId, titleHint);
   // Tough, Overkill and Retaliate, where the card still has a line to spare; the defeat threshold is said above.
   const rest = option.consequences.filter((line) => !line.endsWith(" is defeated."));
   const room = Math.floor((text.y + text.height - y) / 14);
@@ -495,15 +504,15 @@ function drawDenseOption(
   );
   fitText(title, Math.max(1, text.width - damage.width - 8), 13);
   const costLine = option.costLine;
-  const cost = scene.add
-    .text(
-      text.x,
-      text.y + Math.max(title.height, damage.height) + 2,
-      costLine,
-      textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary),
-    )
-    .setWordWrapWidth(pickHint ? text.width - DEFEND_PICK_RESERVE : text.width)
-    .setMaxLines(1);
+  const cost = scene.add.text(
+    text.x,
+    text.y + Math.max(title.height, damage.height) + 2,
+    costLine,
+    textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary),
+  );
+  // Shrunk to fit rather than wrapped to one line, which dropped the words past the edge ("Exhausts Hawkeye · DEF"
+  // without its 5).
+  fitText(cost, pickHint ? text.width - DEFEND_PICK_RESERVE : text.width, 11);
   // On the cost line, whose right end is free (the title line holds the damage).
   pickHint?.(option.optionId, { x: text.x, y: cost.y, width: text.width, height: cost.height });
   const defeat = option.defeatAt !== null ? [`DEFEATED AT ${option.defeatAt}+`] : [];
