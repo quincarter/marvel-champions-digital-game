@@ -80,6 +80,11 @@ const supportOf = (ability: ReturnType<typeof naming>) =>
 const STUN_STEADY_CARD_A = supportOf(STUN_STEADY_A);
 const STUN_STEADY_CARD_B = supportOf(STUN_STEADY_B);
 const STUN_STEADY_CARD_C = supportOf(STUN_STEADY_C);
+/** Four more, for seven sources that each stun the steady ally: past the exhaustive search (#1290 review). */
+const MORE_STUN_STEADY = ["d", "e", "f", "g"].map((k) =>
+  naming(`together-stun-steady-${k}.resource`, "stunned", STEADY.name),
+);
+const MORE_STUN_STEADY_CARDS = MORE_STUN_STEADY.map(supportOf);
 const TOUGH_STEADY_CARD = supportOf(TOUGH_STEADY);
 const STUN_FRAIL_CARD = supportOf(STUN_FRAIL);
 const CONFUSE_FRAIL_CARD = supportOf(CONFUSE_FRAIL);
@@ -143,6 +148,7 @@ const deps: EngineDeps = depsOf(
   BRACE_ACTION,
   LANCER_COST,
   WARD_SPENT,
+  ...MORE_STUN_STEADY,
 );
 const CARDS = [
   ARMOR_CARD_A,
@@ -164,6 +170,7 @@ const CARDS = [
   BRACE,
   LANCER,
   WARD,
+  ...MORE_STUN_STEADY_CARDS,
 ];
 
 /** P1's first turn with `cards` in play and only `inHand` (then `alsoInHand`) in hand. */
@@ -237,6 +244,21 @@ describe("status cards given by several costs of one payment are checked togethe
       playWith(t.card, [use(a, STUN_STEADY_A.ref.id), use(b, STUN_STEADY_B.ref.id), use(c, STUN_STEADY_C.ref.id)]),
     );
     expectPaid(t.state, playWith(t.card, [use(a, STUN_STEADY_A.ref.id), use(b, STUN_STEADY_B.ref.id)]));
+  });
+
+  it("legal actions list a card two of seven pay for, when no more than two can join (#1290 review)", () => {
+    const sources = [STUN_STEADY_CARD_A, STUN_STEADY_CARD_B, STUN_STEADY_CARD_C, ...MORE_STUN_STEADY_CARDS];
+    const t = table([STEADY, ...sources], PAGE);
+    const actions = legalActions(t.state, P1, deps);
+    if (actions.kind !== "turn") throw new Error(`not the player's turn: ${actions.kind}`);
+    expect(actions.legal.some((a) => a.action.kind === "playCard" && a.action.instanceId === t.card)).toBe(true);
+    const abilities = [STUN_STEADY_A, STUN_STEADY_B, STUN_STEADY_C, ...MORE_STUN_STEADY].map((a) => a.ref.id);
+    const uses = t.placed.slice(1).map((id, i) => use(id, abilities[i]!));
+    expect(uses).toHaveLength(7);
+    // All seven, or any three, are refused for room; any two pay the 2.
+    expectRefused(t.state, playWith(t.card, uses));
+    expectRefused(t.state, playWith(t.card, uses.slice(4)));
+    expectPaid(t.state, playWith(t.card, [uses[3]!, uses[6]!]));
   });
 
   it("legal actions still list a card one of them pays for when both are in play", () => {

@@ -137,6 +137,25 @@ export function givenStatusesTogetherFault(
   return null;
 }
 
+/**
+ * The status cards a cost would give, each to every card in play its `to` names, with the room each recipient has
+ * for that status now (`statusCapacity`, read with the cost's card as the giver, less what it holds). For narrowing a
+ * wallet's status-giving sources to what fits (`legal.ts`); `givenStatusesTogetherFault` stays the one judge.
+ */
+export function statusCostDemands(
+  state: GameState,
+  deps: EngineDeps,
+  payer: StatusCostPayer,
+): readonly { readonly instanceId: InstanceId; readonly status: StatusName; readonly room: number }[] {
+  return givenStatusEntries(payer.cost).flatMap(({ status, to }) =>
+    recipientsOf(state, deps, payer.sourceId, payer.playerId, to).map((instanceId) => {
+      const held = getInstance(state, instanceId)?.statuses[status] ?? 0;
+      const room = statusCapacity(state, instanceId, status, deps, payer.sourceId) - held;
+      return { instanceId, status, room: Math.max(0, room) };
+    }),
+  );
+}
+
 /** The status cards the cost gives, each to every card in play its `to` names, in order. */
 function givenStatusCards(
   ctx: Ctx,

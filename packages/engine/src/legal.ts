@@ -62,7 +62,9 @@ import {
   playCostReductionFault,
   playRequirement,
   paymentMayGiveStatus,
+  paymentStatusPayers,
 } from "./actions.js";
+import { statusCostDemands } from "./given-statuses-cost.js";
 import { addsToNoWallet, EACH_PLAYER_DISCARD_WITNESS_CAP, eachPlayerDiscardWitnesses } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
 import type { PendingChoice } from "./choices.js";
@@ -525,10 +527,15 @@ function spendOrder(
  * (a resource ability can conflict with the action's own cost, e.g. both
  * exhausting the same card).
  */
-function wallets(deps: EngineDeps, spend: readonly Payment[]): readonly (readonly Payment[])[] {
+function wallets(
+  ctx: Ctx,
+  playerId: PlayerId,
+  payingFor: InstanceId | null,
+  spend: readonly Payment[],
+): readonly (readonly Payment[])[] {
   const handOnly = spend.filter((p) => "fromHand" in p);
   if (handOnly.length === spend.length) return [spend];
-  return [spend, ...onePerCard(spend), ...oneStatusGiver(deps, spend), handOnly];
+  return [spend, ...onePerCard(spend), ...statusGiverWallets(ctx, playerId, payingFor, spend), handOnly];
 }
 
 /**
@@ -536,22 +543,90 @@ function wallets(deps: EngineDeps, spend: readonly Payment[]): readonly (readonl
  * → …"), the wallets holding fewer of them, with every other source: their status cards are checked for room together
  * (`statusCostsTogetherFault`, issue #1235), so everything at once may be refused while some of them pay (two stunned
  * cards to a steady ally, but not a third). Every smaller set of them, the largest first, up to `MAX_STATUS_GIVERS`
- * sources; past that, one of them each and none (a bound on the search).
+ * sources. Past that (#1290 review: seven sources tried only all, one each and none, so two that paid together read
+ * as unaffordable): first the sources that fit, each recipient keeping as many givers as it has room for, the most
+ * resources first (`fittingStatusGivers`); then sets of every size from the largest down to 2, the most resources
+ * first, a share of `STATUS_GIVER_WALLET_CAP` per size; then one of them each and none.
  */
-function oneStatusGiver(deps: EngineDeps, spend: readonly Payment[]): readonly (readonly Payment[])[] {
-  const givers = spend.filter((p) => paymentMayGiveStatus(deps, p));
+function statusGiverWallets(
+  ctx: Ctx,
+  playerId: PlayerId,
+  payingFor: InstanceId | null,
+  spend: readonly Payment[],
+): readonly (readonly Payment[])[] {
+  const givers = spend.filter((p) => paymentMayGiveStatus(ctx.deps, p));
   if (givers.length < 2) return [];
-  const keptSets =
-    givers.length <= MAX_STATUS_GIVERS
-      ? Array.from({ length: (1 << givers.length) - 1 }, (_, mask) => givers.filter((_, i) => (mask >> i) & 1)).sort(
-          (a, b) => b.length - a.length,
-        )
-      : [...givers.map((kept) => [kept]), []];
-  return keptSets.map((kept) => spend.filter((p) => kept.includes(p) || !givers.includes(p)));
+  const keeping = (kept: readonly Payment[]) => spend.filter((p) => kept.includes(p) || !givers.includes(p));
+  if (givers.length <= MAX_STATUS_GIVERS) {
+    return Array.from({ length: (1 << givers.length) - 1 }, (_, mask) => givers.filter((_, i) => (mask >> i) & 1))
+      .sort((a, b) => b.length - a.length)
+      .map(keeping);
+  }
+  const total = (p: Payment): number => {
+    const pool = priceOrNull(ctx, playerId, [p], null, payingFor);
+    return pool ? poolTotal(pool) : 0;
+  };
+  const ranked = givers
+    .map((p, order) => ({ p, order, total: total(p) }))
+    .sort((a, b) => b.total - a.total || a.order - b.order)
+    .map(({ p }) => p);
+  const sizes = givers.length - 2;
+  const perSize = Math.max(1, Math.floor((STATUS_GIVER_WALLET_CAP - givers.length - 2) / sizes));
+  const keptSets: (readonly Payment[])[] = [fittingStatusGivers(ctx, playerId, ranked)];
+  for (let size = givers.length - 1; size >= 2; size--) keptSets.push(...combinations(ranked, size, perSize));
+  keptSets.push(...ranked.map((kept) => [kept]), []);
+  const seen = new Set<string>();
+  return keptSets.flatMap((kept) => {
+    const key = kept.map((p) => ranked.indexOf(p)).join(",");
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [keeping(kept)];
+  });
 }
 
-/** Most status-giving sources in one wallet whose every smaller set is tried (`oneStatusGiver`): 2^6 wallets. */
+/**
+ * The status-giving sources (`ranked`, the most resources first) that fit together: each taken while every recipient
+ * of its status cards still has room for them (`statusCostDemands`), counted against what the sources taken before it
+ * give. A source whose planned cost gives no status card is always taken. A first guess only: the wallet is still
+ * judged by `statusCostsTogetherFault`.
+ */
+function fittingStatusGivers(ctx: Ctx, playerId: PlayerId, ranked: readonly Payment[]): readonly Payment[] {
+  const left = new Map<string, number>();
+  return ranked.filter((p) => {
+    const demands = paymentStatusPayers(ctx.state, ctx.deps, playerId, [p]).flatMap((payer) =>
+      statusCostDemands(ctx.state, ctx.deps, payer),
+    );
+    const need = new Map<string, number>();
+    for (const { instanceId, status, room } of demands) {
+      const key = `${instanceId}:${status}`;
+      if (!left.has(key)) left.set(key, room);
+      need.set(key, (need.get(key) ?? 0) + 1);
+    }
+    if ([...need].some(([key, n]) => n > left.get(key)!)) return false;
+    for (const [key, n] of need) left.set(key, left.get(key)! - n);
+    return true;
+  });
+}
+
+/** Up to `limit` sets of `size` of `items`, in lexicographic order of their positions (so the first items first). */
+function combinations<T>(items: readonly T[], size: number, limit: number): readonly (readonly T[])[] {
+  const out: T[][] = [];
+  const at = Array.from({ length: size }, (_, i) => i);
+  while (out.length < limit) {
+    out.push(at.map((i) => items[i]!));
+    let i = size - 1;
+    while (i >= 0 && at[i] === items.length - size + i) i--;
+    if (i < 0) break;
+    at[i]! += 1;
+    for (let j = i + 1; j < size; j++) at[j] = at[j - 1]! + 1;
+  }
+  return out;
+}
+
+/** Most status-giving sources in one wallet whose every smaller set is tried (`statusGiverWallets`): 2^6 wallets. */
 const MAX_STATUS_GIVERS = 6;
+/** About how many status-giver wallets are tried past `MAX_STATUS_GIVERS` sources (`statusGiverWallets`). */
+const STATUS_GIVER_WALLET_CAP = 200;
 
 /**
  * `spend` with each resource ability that may be used for a chosen amount (a "take 1 to 3 damage → 1 [energy] per
@@ -613,7 +688,7 @@ function walletsWithWhenSpent(
   const listed = paymentsFromOptionIds(paymentOptions(ctx, playerId, null, payingFor).map((o) => o.optionId));
   const largest = withLargestAmounts(spend, listed);
   const plain = withPaymentOnlyWallets(ctx, playerId, payingFor, [
-    ...wallets(deps, spend),
+    ...wallets(ctx, playerId, payingFor, spend),
     ...(largest === spend ? [] : [largest]),
   ]);
   const uses = listed.filter((p) => "fromHand" in p && isWhenSpentUse(p) && !reserved.has(p.fromHand));
@@ -632,7 +707,7 @@ function walletsWithWhenSpent(
         ctx,
         playerId,
         payingFor,
-        wallets(deps, [...most.filter((p) => "ability" in p), ...hand]),
+        wallets(ctx, playerId, payingFor, [...most.filter((p) => "ability" in p), ...hand]),
       );
     }),
   ];

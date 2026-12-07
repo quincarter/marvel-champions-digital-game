@@ -2421,7 +2421,7 @@ function payingPool(pool: ResourcePool, overpayOnly: ResourcePool): ResourcePool
  * status cards, in payment order, each with its spender (issue #1235). A use whose cost cannot be planned is left out:
  * `priceOf` reports it.
  */
-function paymentStatusPayers(
+export function paymentStatusPayers(
   state: GameState,
   deps: EngineDeps,
   playerId: PlayerId,
