@@ -1749,18 +1749,20 @@ function evaluatePlayOf(
   // Reductions whose own costs have each player discard from hand (#1235): the variants naming a set of them, priced
   // with each one's discard trials held back from the payment beside the card's own each-player discard's, since all
   // are paid together (RRG 1.8 "Cost", pp. 13-14); none takes the card played, its own picks or an earlier trial's
-  // cards (`jointTrials`). Sets of every size with at least one such reduction, smallest first, in the order
-  // `playCostReducers` lists them (`reducerSubsets`), so a play only several reductions pay for together is offered.
-  // A set whose reductions and the player's whole wallet cannot reach the card's cost is skipped (`cannotReach`).
+  // cards (`jointTrials`). Sets of every size with at least one such reduction, smallest first, the largest total
+  // reduction first within a size, ties in the order `playCostReducers` lists them (`reducerSubsetSearch`), so a play
+  // only several reductions pay for together is offered. A set whose reductions and the player's whole wallet cannot
+  // reach the card's cost is skipped (`cannotReach`) and does not count toward the search's cap.
   const discardShare = (reducer: (typeof reducers)[number]) =>
     !!deps.abilities[reducer.abilityId]?.cost?.eachPlayer?.discardFromHand;
   // Built on the first set that needs it: most unaffordable cards have no reducer that asks each player to discard.
   let cannotReach: ((set: Parameters<ReturnType<typeof reachFilter>>[0]) => boolean) | undefined;
-  const reducerSets = reducerSubsets(
+  const search = reducerSubsetSearch(
     reducers,
+    (reducer) => deps.abilities[reducer.abilityId]?.playCostReduction?.amount ?? 0,
     (set) => set.some(discardShare) && !(cannotReach ??= reachFilter(state, deps, playerId, id, picks, hosts))(set),
   );
-  for (const set of reducerSets) {
+  for (const set of search.sets) {
     const reducedOver = (over: readonly (InstanceId | null)[]): Variant[] =>
       over.flatMap((host) => variantsOn(set, host));
     // The card's own trial, then each reduction's in turn, none taking a card an earlier one holds back.
@@ -1796,44 +1798,95 @@ function evaluatePlayOf(
     );
     if ("legal" in reduced) return reduced;
   }
+  // `search.cutShort`: some sets of reductions went unjudged, so "not offered" is unverified. #1285's `costUnverified`
+  // hooks in here once it merges; until then the play is left unoffered, as it was before the search grew.
   return played;
 }
 
 /**
- * How many sets of play cost reductions `reducerSubsets` looks at for one play, the ones it skips included: every
- * non-empty set of six reductions (63), so up to six reductions are searched in full. Each set is judged over up to
- * `EACH_PLAYER_DISCARD_WITNESS_CAP` trials and `legalActions` is hot, so a board with more reductions (none in the card
- * pool comes near) has its larger sets left unsearched; the command still accepts any set the player names.
+ * How many sets of play cost reductions `reducerSubsetSearch` hands out to be judged for one play. Only judged sets
+ * count (a set `keep` turns down costs nothing to skip); each is judged over up to `EACH_PLAYER_DISCARD_WITNESS_CAP`
+ * trials and `legalActions` is hot, so a board with more candidate sets than this (none in the card pool comes near)
+ * has the rest left unjudged; the command still accepts any set the player names.
  */
-const REDUCER_SUBSET_CAP = 64;
+export const REDUCER_SUBSET_CAP = 64;
 
 /**
- * The non-empty subsets of `reducers` that `keep` accepts, smallest first and, within a size, in lexicographic order of
- * their positions in `reducers` (each subset keeps that order, as the command names them). Every subset looked at
- * counts toward `REDUCER_SUBSET_CAP`, kept or not.
+ * How many sets `reducerSubsetSearch` looks at in all, the ones `keep` turns down included: a bound on the work of
+ * listing them (every non-empty set of twelve reductions), past which the search is cut short too.
  */
-function* reducerSubsets<T>(
+const REDUCER_SUBSET_LOOK_CAP = 4095;
+
+/** `reducerSubsetSearch`'s answer: the sets to judge, and whether a cap stopped it with sets left over. */
+export interface ReducerSubsetSearch<T> {
+  readonly sets: Iterable<readonly T[]>;
+  /**
+   * Read after `sets` has been iterated as far as the caller went: true when a cap stopped the listing with a set
+   * still to judge (or unlisted), so a "not offered" verdict was not checked against every set. Nothing reads it yet:
+   * it is where #1285's unverified verdict (`costUnverified`) hooks in once that merges.
+   */
+  readonly cutShort: boolean;
+}
+
+/**
+ * The non-empty subsets of `reducers` that `keep` accepts, smallest first; within a size, the largest total reduction
+ * (`amountOf`) first, so the sets likeliest to reach the cost are judged first, ties in lexicographic order of their
+ * positions in `reducers` (each subset keeps that order, as the command names them). At most `REDUCER_SUBSET_CAP` sets
+ * are handed out, and at most `REDUCER_SUBSET_LOOK_CAP` looked at; `cutShort` says whether either stopped it early.
+ */
+export function reducerSubsetSearch<T>(
   reducers: readonly T[],
+  amountOf: (reducer: T) => number,
   keep: (set: readonly T[]) => boolean,
-): Generator<readonly T[], void, undefined> {
-  let looked = 0;
-  for (let size = 1; size <= reducers.length; size++) {
-    const at = Array.from({ length: size }, (_, i) => i);
-    for (;;) {
-      if (looked++ >= REDUCER_SUBSET_CAP) return;
-      const set = at.map((i) => reducers[i] as T);
-      if (keep(set)) yield set;
-      let i = size - 1;
-      while (i >= 0 && at[i] === reducers.length - size + i) i--;
-      if (i < 0) break;
-      at[i] = (at[i] as number) + 1;
-      for (let j = i + 1; j < size; j++) at[j] = (at[j - 1] as number) + 1;
+): ReducerSubsetSearch<T> {
+  const search = { cutShort: false };
+  function* sets(): Generator<readonly T[], void, undefined> {
+    let looked = 0;
+    let judged = 0;
+    for (let size = 1; size <= reducers.length; size++) {
+      const kept: { readonly set: readonly T[]; readonly total: number }[] = [];
+      for (const set of combinationsOf(reducers, size)) {
+        if (looked++ >= REDUCER_SUBSET_LOOK_CAP) {
+          search.cutShort = true;
+          break;
+        }
+        if (keep(set)) kept.push({ set, total: set.reduce((sum, reducer) => sum + amountOf(reducer), 0) });
+      }
+      // `Array.prototype.sort` is stable: ties keep the lexicographic order they were listed in.
+      kept.sort((a, b) => b.total - a.total);
+      for (const { set } of kept) {
+        if (judged++ >= REDUCER_SUBSET_CAP) {
+          search.cutShort = true;
+          return;
+        }
+        yield set;
+      }
+      if (search.cutShort) return;
     }
+  }
+  return {
+    sets: sets(),
+    get cutShort() {
+      return search.cutShort;
+    },
+  };
+}
+
+/** The `size`-element subsets of `items`, in lexicographic order of position, each in `items`' order. */
+function* combinationsOf<T>(items: readonly T[], size: number): Generator<readonly T[], void, undefined> {
+  const at = Array.from({ length: size }, (_, i) => i);
+  for (;;) {
+    yield at.map((i) => items[i] as T);
+    let i = size - 1;
+    while (i >= 0 && at[i] === items.length - size + i) i--;
+    if (i < 0) return;
+    at[i] = (at[i] as number) + 1;
+    for (let j = i + 1; j < size; j++) at[j] = (at[j - 1] as number) + 1;
   }
 }
 
 /**
- * A test for `reducerSubsets`: true when a set of play cost reductions cannot pay for the card however the player pays,
+ * A test for `reducerSubsetSearch`: true when a set of play cost reductions cannot pay for the card however the player pays,
  * because their amounts and the most the player's whole wallet is worth fall short of the least the card can cost (its
  * play requirement over every host, X at 0, the largest scenario-area reduction taken). Both bounds lean toward
  * keeping a set: the wallet is every payment source at its largest amount, and a wallet that cannot be priced whole or

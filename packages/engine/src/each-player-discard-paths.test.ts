@@ -24,7 +24,7 @@ import { EACH_PLAYER_DISCARD_SLOT } from "./each-player-cost.js";
 import { applyCommand, replay, sessionApply, startSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
-import { legalActions, type LegalAction } from "./legal.js";
+import { legalActions, REDUCER_SUBSET_CAP, reducerSubsetSearch, type LegalAction } from "./legal.js";
 import { createRng } from "./rng.js";
 import { mustInstance, mustPlayer } from "./query.js";
 import { cardsInPlay } from "./select.js";
@@ -186,6 +186,24 @@ const KNIGHT = stubAlly({ id: "epd-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
 const GIANT = stubAlly({ id: "epd-giant", cost: 6, atk: 1, thw: 1, hp: 2 });
 /** A cost-9 ally: only three of the 3-reductions together pay for it from a hand of 1 resource. */
 const TITAN = stubAlly({ id: "epd-titan", cost: 9, atk: 1, thw: 1, hp: 2 });
+/** A cost-12 ally for the seven-reduction search. */
+const COLOSSUS = stubAlly({ id: "epd-colossus", cost: 12, atk: 1, thw: 1, hp: 2 });
+/** A support with "Interrupt: When you play a card from your hand, `cost` → reduce the cost to play that card by `amount`." */
+function reducerCard(id: string, amount: number, cost: AbilityCost) {
+  const ability = stubAbility(`${id}.reduction`, {
+    trigger: { kind: "interrupt", forced: false, on: { on: "cardBeingPlayed", playerIs: "controller" } },
+    playCostReduction: { amount, fromHand: true },
+    cost,
+    effects: [],
+  });
+  return { ability, card: stubSupport({ id, cost: 0, abilities: [ability.ref] }) };
+}
+/** Two reductions by 4 that each exhaust your hero (so never both in one play), and five by 3; all ask [EACH]. */
+const SEVEN = [
+  reducerCard("epd-heavy-a", 4, { exhaustIdentity: true, ...EACH }),
+  reducerCard("epd-heavy-b", 4, { exhaustIdentity: true, ...EACH }),
+  ...[1, 2, 3, 4, 5].map((n) => reducerCard(`epd-light-${n}`, 3, EACH)),
+];
 /** A cost-3 ally: "As an additional cost to play this card, discard 2 cards from your hand." */
 const TOLL_COST = stubAbility("epd-toll.constant", {
   trigger: { kind: "constant", additionalCostToPlay: {} },
@@ -250,6 +268,7 @@ const deps: EngineDeps = depsOf(
   DEARGEM_ACTION,
   PAIR_ACTION,
   SHRED_FORCED,
+  ...SEVEN.map((r) => r.ability),
 );
 const PLAYER_CARDS = [
   COIN,
@@ -277,6 +296,8 @@ const PLAYER_CARDS = [
   KNIGHT,
   GIANT,
   TITAN,
+  COLOSSUS,
+  ...SEVEN.map((r) => r.card),
   TOLL,
   COMBO,
   GEMMY,
@@ -847,6 +868,30 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
     expect(handOf(state, P2)).toEqual([]);
   });
 
+  it("seven reductions: the one payable set of four, not the first set of four, is offered", () => {
+    // COLOSSUS costs 12 and P1's hand holds 1 resource. No set of three pays (one heavy and two light make 10; two
+    // heavies cannot both exhaust the hero). The sets of four with both heavies come first (the largest totals) and
+    // fail the same way; one heavy and three light (13) pays, and is judged once the sets turned down cost nothing.
+    const t = table(
+      SEVEN.map((r) => r.card),
+      [COLOSSUS, DUD, DUD],
+    );
+    const colossus = t.extras[0]!;
+    let start = t.state;
+    for (let i = 0; i < 2; i++) start = giveCard(start, P2, GEM.id, [t.gem, ...handOf(start, P2)]).state;
+    const found = offered(start, (entry) => entry.action.kind === "playCard" && entry.action.instanceId === colossus);
+    const named = (found.example as Extract<Command, { type: "playCard" }>).costReductionAbilities ?? [];
+    expect(named.map((r) => r.abilityId)).toEqual([
+      SEVEN[0]!.ability.ref.id,
+      SEVEN[2]!.ability.ref.id,
+      SEVEN[3]!.ability.ref.id,
+      SEVEN[4]!.ability.ref.id,
+    ]);
+    const { state, events } = run(start, found.example, defaultPick);
+    expect(stopped(events)).toEqual([]);
+    expect(cardsInPlay(state).includes(colossus)).toBe(true);
+  });
+
   it("two reductions that each ask, P2 holding one card: refused", () => {
     const t = table([CUT, SNIP], [KNIGHT]);
     const knight = t.extras[0]!;
@@ -863,6 +908,43 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
     expect(stopped(events)).toEqual([]);
     expect(cardsInPlay(state).includes(knight)).toBe(true);
     expect(handOf(state, P2)).toEqual([]);
+  });
+});
+
+describe("the reduction set search (`reducerSubsetSearch`, #1235)", () => {
+  it("lists smaller sets first, the largest total first within a size, ties in list order", () => {
+    const search = reducerSubsetSearch(
+      [1, 3, 2],
+      (n) => n,
+      () => true,
+    );
+    expect([...search.sets]).toEqual([[3], [2], [1], [3, 2], [1, 3], [1, 2], [1, 3, 2]]);
+    expect(search.cutShort).toBe(false);
+  });
+
+  it("counts only the sets it hands out, and says when its cap leaves some unjudged", () => {
+    const six = reducerSubsetSearch(
+      [1, 2, 3, 4, 5, 6],
+      () => 1,
+      () => true,
+    );
+    expect([...six.sets]).toHaveLength(63);
+    expect(six.cutShort).toBe(false);
+    // Turned-down sets cost nothing: of seven, only the sets of four or more are kept, and all 64 are handed out.
+    const seven = reducerSubsetSearch(
+      [1, 2, 3, 4, 5, 6, 7],
+      () => 1,
+      (set) => set.length >= 4,
+    );
+    expect([...seven.sets]).toHaveLength(64);
+    expect(seven.cutShort).toBe(false);
+    const eight = reducerSubsetSearch(
+      [1, 2, 3, 4, 5, 6, 7, 8],
+      () => 1,
+      () => true,
+    );
+    expect([...eight.sets]).toHaveLength(REDUCER_SUBSET_CAP);
+    expect(eight.cutShort).toBe(true);
   });
 });
 
