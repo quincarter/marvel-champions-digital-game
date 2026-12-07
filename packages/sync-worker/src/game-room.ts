@@ -187,6 +187,8 @@ interface StoredSeat extends LobbySeatSpec {
   tokenHash?: string;
   takenOver?: boolean;
   showsHand?: boolean;
+  /** The holder's own word on their previous game (`seat-fact`, Git Gud); cleared with the holder. Host only reads it. */
+  wonPreviousGame?: boolean;
   left?: boolean;
   /** The seat's full deck list: only ever sent to the host (`seat-decks`), never in the lobby broadcast. */
   deck?: RoomDeck;
@@ -903,18 +905,20 @@ export class GameRoomLogic {
   }
 
   private lobbyState(lobby: LobbyRow): LobbyState {
-    const seats: LobbySeat[] = lobby.seats.map(({ tokenHash: _hash, deck, deckPreset, presetDeck: _held, ...seat }) => {
-      const requested = this.requests.get(seat.id);
-      const holder = seat.holder ? this.participants.get(seat.holder) : undefined;
-      const mismatch =
-        holder !== undefined && !this.isOrganizer(holder) && !this.sameBuild(holder.build, lobby.settings);
-      return {
-        ...seat,
-        ...(requested && requested.length > 0 ? { requested: [...requested] } : {}),
-        ...(mismatch ? { mismatch: true } : {}),
-        ...(deck ? { deck: summarize(deck, deckPreset === true) } : {}),
-      };
-    });
+    const seats: LobbySeat[] = lobby.seats.map(
+      ({ tokenHash: _hash, deck, deckPreset, presetDeck: _held, wonPreviousGame: _fact, ...seat }) => {
+        const requested = this.requests.get(seat.id);
+        const holder = seat.holder ? this.participants.get(seat.holder) : undefined;
+        const mismatch =
+          holder !== undefined && !this.isOrganizer(holder) && !this.sameBuild(holder.build, lobby.settings);
+        return {
+          ...seat,
+          ...(requested && requested.length > 0 ? { requested: [...requested] } : {}),
+          ...(mismatch ? { mismatch: true } : {}),
+          ...(deck ? { deck: summarize(deck, deckPreset === true) } : {}),
+        };
+      },
+    );
     // A lobby stored before `handover` existed has none: handing over is allowed, as it always was.
     const epic = lobby.settings.mode === "epic" && lobby.tables !== undefined;
     const organizerId = epic ? this.organizerOf()?.id : undefined;
@@ -2385,6 +2389,7 @@ export class GameRoomLogic {
     if (seat.holder !== who.id) {
       this.resultLedger.delete(seat.id);
       delete seat.showsHand;
+      delete seat.wonPreviousGame;
     }
     seat.holder = who.id;
     seat.holderName = who.name ?? "";
@@ -3077,6 +3082,7 @@ export class GameRoomLogic {
       delete seat.tokenHash;
       delete seat.takenOver;
       delete seat.showsHand;
+      delete seat.wonPreviousGame;
       delete seat.left;
       // The holder's own deck goes with them (the next holder brings theirs); the host's preset stays, and one the
       // holder had replaced comes back. During a live game the hero is fixed (the frozen seat-to-player mapping), so the
@@ -3267,6 +3273,19 @@ export class GameRoomLogic {
         persist = true;
         break;
       }
+      case "seat-fact": {
+        const seat = seatOf(message.seat);
+        if (!seat) return this.refuse(socket, "no-such-seat");
+        // A fact about the person in the seat: only its holder says it, and the host reads it at Start.
+        if (seat.holder !== who.id) return this.refuse(socket, "not-allowed");
+        if (seat.wonPreviousGame === message.won) return;
+        if (!takeToken(this.deckBuckets, who.id, DECK_MESSAGE_BURST, 1 / DECK_REFILL_SECONDS, this.clock())) {
+          return this.refuse(socket, "rate-limited");
+        }
+        seat.wonPreviousGame = message.won;
+        persist = true;
+        break;
+      }
       case "seat-deck": {
         const seat = seatOf(message.seat);
         if (!seat) return this.refuse(socket, "no-such-seat");
@@ -3320,6 +3339,9 @@ export class GameRoomLogic {
                     ...(seat.holder ? { holder: seat.holder } : {}),
                     preset: seat.deckPreset === true,
                     deck: seat.deck,
+                    ...(seat.holder && seat.wonPreviousGame !== undefined
+                      ? { wonPreviousGame: seat.wonPreviousGame }
+                      : {}),
                   },
                 ]
               : [],

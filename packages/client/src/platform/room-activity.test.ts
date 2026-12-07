@@ -34,6 +34,7 @@ describe("host activity from the client", () => {
     code: null,
     seats: [],
     participants: [],
+    chat: [],
     ...extra,
   });
 

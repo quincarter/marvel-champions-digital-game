@@ -8,6 +8,8 @@ import { IdbSeatTokenStore } from "../live/room-seat-store.js";
 import { IdbEpicLogStore } from "../live/epic-coordinator.js";
 import { LiveRoomController } from "../live/live-room-controller.js";
 import { ChatPopoutRelay } from "../live/chat-popout-protocol.js";
+import { IdbGameStorage } from "../engine/idb-game-storage.js";
+import { lastFinishedResult } from "../engine/previous-game-facts.js";
 import type {
   LiveControlMessage,
   LiveGameMessage,
@@ -66,6 +68,8 @@ worker.addEventListener("message", (event) => {
               onlineName: onlineName ?? "",
               seatStore: new IdbSeatTokenStore(),
               epicStore: new IdbEpicLogStore(),
+              // Git Gud (wave 7 Q48): this device's own last finished game, read from its saves in this worker.
+              previousGameWon: async () => lastFinishedResult(await new IdbGameStorage(indexedDB).list()) === "won",
               onState: (state) => {
                 popout.onState(state);
                 worker.postMessage({ kind: "room", state });

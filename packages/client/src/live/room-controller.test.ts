@@ -102,6 +102,7 @@ function setup(
     now?: () => number;
     device?: RoomDevice;
     onResumeGame?: (gameId: string) => void;
+    previousGameWon?: () => Promise<boolean>;
   } = {},
 ) {
   FakeSocket.all = [];
@@ -146,6 +147,7 @@ function setup(
       onState: (s) => states.push(s),
       onDecks: (id, decks) => answers.push({ id, decks }),
       ...(options.onResumeGame ? { onResumeGame: options.onResumeGame } : {}),
+      ...(options.previousGameWon ? { previousGameWon: options.previousGameWon } : {}),
       onSalvage: (game) => salvaged.push(game),
       createRoom,
       resolveRoomCode,
@@ -782,8 +784,8 @@ describe("seat decks in a room (each player brings their own deck)", () => {
     mods: [],
   };
 
-  async function inLobby(role: "host" | "guest", seats: object[]) {
-    const t = setup();
+  async function inLobby(role: "host" | "guest", seats: object[], options: Parameters<typeof setup>[0] = {}) {
+    const t = setup(options);
     if (role === "host") t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
     else t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "Me" });
     await flush();
@@ -846,6 +848,78 @@ describe("seat decks in a room (each player brings their own deck)", () => {
     await flush();
     expect(t.answers).toEqual([{ id: 7, decks: entries }]);
     expect(JSON.stringify(t.states)).not.toContain("01010");
+  });
+
+  it("tells the seats I hold my previous game once, and again only when my history changes it (Git Gud, Q48)", async () => {
+    let won = false;
+    const reads = vi.fn(async () => won);
+    const { t, socket } = await inLobby(
+      "guest",
+      [
+        { id: "s1", holder: "me", deck: SUMMARY },
+        { id: "s2", holder: "host1", deck: SUMMARY },
+      ],
+      { previousGameWon: reads },
+    );
+    await flush();
+    const facts = () => socket.sent.filter((m) => m.kind === "seat-fact");
+    expect(facts()).toEqual([{ v: 1, ch: "room", kind: "seat-fact", seat: "s1", won: false }]);
+    // Another lobby with the same seats says nothing new.
+    socket.receive(
+      lobbyMessage([
+        { id: "s1", holder: "me", deck: SUMMARY },
+        { id: "s2", holder: "host1" },
+      ]),
+    );
+    await flush();
+    expect(facts()).toHaveLength(1);
+    expect(reads).toHaveBeenCalledTimes(1);
+    // A game finished on this device and it was a win: the seat is told.
+    won = true;
+    t.controller.onRoomCommand({ kind: "room-history-changed" });
+    await flush();
+    expect(facts().at(-1)).toEqual({ v: 1, ch: "room", kind: "seat-fact", seat: "s1", won: true });
+    // A second seat I take is told too; a history change with the same result sends nothing.
+    socket.receive(
+      lobbyMessage([
+        { id: "s1", holder: "me" },
+        { id: "s2", holder: "me" },
+      ]),
+    );
+    t.controller.onRoomCommand({ kind: "room-history-changed" });
+    await flush();
+    expect(facts().map((m) => m.seat)).toEqual(["s1", "s1", "s2"]);
+  });
+
+  it("puts the host's own history, read at Start, on the seats it holds", async () => {
+    const { t, socket } = await inLobby(
+      "host",
+      [
+        { id: "s1", holder: "me", deck: SUMMARY },
+        { id: "s2", holder: "g1", deck: SUMMARY },
+      ],
+      { previousGameWon: async () => true },
+    );
+    t.controller.onRoomCommand({ kind: "room-decks-request", id: 3 });
+    socket.receive({
+      v: 1,
+      ch: "room",
+      kind: "seat-decks",
+      decks: [
+        { seat: "s1", holder: "me", preset: false, deck: DECK, wonPreviousGame: false },
+        { seat: "s2", holder: "g1", preset: false, deck: DECK, wonPreviousGame: false },
+      ],
+    });
+    await flush();
+    expect(t.answers).toEqual([
+      {
+        id: 3,
+        decks: [
+          { seat: "s1", holder: "me", preset: false, deck: DECK, wonPreviousGame: true },
+          { seat: "s2", holder: "g1", preset: false, deck: DECK, wonPreviousGame: false },
+        ],
+      },
+    ]);
   });
 
   it("answers null when the room never answers, and for a guest, and sends nothing for a guest", async () => {

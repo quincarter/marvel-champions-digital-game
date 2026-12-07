@@ -54,6 +54,7 @@ import {
   releasePod,
   roomState,
   takeOverSeat,
+  talkedAnswer,
 } from "../platform/room.js";
 import type { RoomState } from "../platform/room.js";
 import { activeSeat } from "../platform/seat-play.js";
@@ -1956,6 +1957,8 @@ export class BoardScene extends Phaser.Scene {
         replay: this.#replay !== null,
         villainPhaseOpen: this.#villainPhaseOpen,
         local,
+        // The Merc with the Mouth: a seat that talked in the room's chat this player phase did talk (Q50).
+        knownAnswer: talkedAnswer(choice, local),
       },
       appSession().store,
     );

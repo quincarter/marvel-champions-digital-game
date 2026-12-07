@@ -97,6 +97,21 @@ describe("the host's Start with the players' own decks", () => {
     });
   });
 
+  it("gives each seat its own holder's previous game (Git Gud, wave 7 Q48), never the host's", async () => {
+    const { d, started } = deps(room([seat("s1", "a"), seat("s2", "b"), seat("s3", "c")]), [
+      { ...entry("s1", "Spidey"), wonPreviousGame: true },
+      { ...entry("s2", "Hulk"), wonPreviousGame: false },
+      // A holder who said nothing did not win (Q48: no history reads "did not win").
+      entry("s3", "Thor"),
+    ]);
+    expect(await startRoomGame(BASE, d)).toEqual({ ok: true });
+    expect(started[0]!.outsideFacts).toEqual([
+      { wonPreviousGame: true },
+      { wonPreviousGame: false },
+      { wonPreviousGame: false },
+    ]);
+  });
+
   it("starts nothing when the lobby changes while the decks are checked, and nor when it changes while they are fetched", async () => {
     // A deck replaced or a holder changed leaves the seat summary alike, so only the room's revision can tell.
     let live = room([seat("s1", "a")], { rev: 4 });

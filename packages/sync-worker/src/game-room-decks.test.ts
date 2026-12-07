@@ -442,3 +442,47 @@ describe("seat decks: the room-wide limit", () => {
     void h;
   });
 });
+
+describe("seat facts: the holder's previous game (Git Gud, wave 7 Q48)", () => {
+  it("hands the holder's word to the host with the deck, and shows it to no one in the lobby", async () => {
+    const { join, h, assign, setDeck, send } = await setup();
+    const a = await join("Ann");
+    await assign("s1", a);
+    await setDeck(a, "s1");
+    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true });
+    expect(a.refusals).toEqual([]);
+    expect(JSON.stringify(h.last("lobby"))).not.toContain("wonPreviousGame");
+    await send(h, { ch: "room", kind: "seat-decks-request" });
+    expect(h.last("seat-decks")!.decks).toEqual([
+      { seat: "s1", holder: a.id, preset: false, deck: deck(), wonPreviousGame: true },
+    ]);
+    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: false });
+    await send(h, { ch: "room", kind: "seat-decks-request" });
+    expect(h.last("seat-decks")!.decks[0]!.wonPreviousGame).toBe(false);
+  });
+
+  it("takes it only from the seat's holder, and drops it when the holder changes", async () => {
+    const { join, h, assign, setDeck, send } = await setup();
+    const a = await join("Ann");
+    const b = await join("Bo");
+    await assign("s1", a);
+    await send(b, { ch: "room", kind: "seat-fact", seat: "s1", won: true });
+    await send(h, { ch: "room", kind: "seat-fact", seat: "s1", won: true });
+    expect(b.refusals).toEqual(["not-allowed"]);
+    expect(h.refusals).toEqual(["not-allowed"]);
+    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true });
+    // The host's preset stays through the change of holder; the old holder's word does not.
+    await setDeck(h, "s1");
+    await send(a, { ch: "room", kind: "seat-release", seat: "s1" });
+    await assign("s1", b);
+    await send(h, { ch: "room", kind: "seat-decks-request" });
+    expect(h.last("seat-decks")!.decks).toEqual([{ seat: "s1", holder: b.id, preset: true, deck: deck() }]);
+  });
+
+  it("parses only a seat and a yes or no", () => {
+    const parse = (m: object) => parseClientMessage(JSON.stringify({ v: 1, ...m }));
+    expect(parse({ ch: "room", kind: "seat-fact", seat: "s1", won: false })).not.toBeNull();
+    expect(parse({ ch: "room", kind: "seat-fact", seat: "s1", won: "yes" })).toBeNull();
+    expect(parse({ ch: "room", kind: "seat-fact", seat: "bad seat", won: true })).toBeNull();
+  });
+});

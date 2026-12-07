@@ -993,6 +993,12 @@ export type ClientMessage =
    * nobody holds (a hero it runs).
    */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-show-hand"; readonly seat: string; readonly on: boolean }
+  /**
+   * The seat's holder says whether they won their previous game (Deadpool's Git Gud, docs/phase7-wave7.md §4.1 Q48: each
+   * seat's own profile history, read on the holder's device). Stored with the seat until its holder changes and handed to
+   * the host with the seat's deck (`seat-decks`), never shown in the lobby. Rate limited like a deck.
+   */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-fact"; readonly seat: string; readonly won: boolean }
   /** Lobby rooms with chat on: at most `MAX_CHAT_LENGTH` characters; 1 a second per participant, burst `CHAT_BURST`. */
   | { readonly v: 1; readonly ch: "chat"; readonly kind: "say"; readonly text: string };
 
@@ -1101,6 +1107,8 @@ export type ServerMessage =
         readonly holder?: string;
         readonly preset: boolean;
         readonly deck: RoomDeck;
+        /** The holder's last `seat-fact`: they won their previous game. Absent: they did not say (Q48: did not win). */
+        readonly wonPreviousGame?: boolean;
       }[];
     }
   /** To the holder of `seat` alone: the host's engine refused the seat's deck at Start, and why. */
@@ -1517,6 +1525,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return ok(true);
     case "room:seat-show-hand":
       return ok(isSeatId(m.seat) && typeof m.on === "boolean");
+    case "room:seat-fact":
+      return ok(isSeatId(m.seat) && typeof m.won === "boolean");
     case "room:seat-assign":
     case "room:seat-deny":
       return ok(isSeatId(m.seat) && typeof m.participant === "string" && m.participant.length <= 32);

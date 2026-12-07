@@ -110,6 +110,12 @@ export interface RoomSessionDeps {
    * ahead of the end state so the device can keep it (`live/room-continue.ts`). Absent: nothing is kept.
    */
   readonly onSalvage?: (game: RoomGameSalvage) => void;
+  /**
+   * Whether this device's profile won its previous game (Deadpool's Git Gud, docs/phase7-wave7.md §4.1 Q48: each seat's
+   * own local history, `engine/previous-game-facts.ts`). Read when this device holds a seat, after `historyChanged`,
+   * and when a host's Start fetches the decks. Absent: nothing is said, and the host's game reads "did not win".
+   */
+  readonly previousGameWon?: () => Promise<boolean>;
 }
 
 const CAPS = ["watch", "chat", "seats", "tables", "teams"] as const;
@@ -185,6 +191,12 @@ export class RoomSession {
    * never in the state, and dropped once it is sent (the room stores it).
    */
   #pendingScenario: { team: TeamId; scenario: unknown } | null = null;
+  /** Git Gud's fact as last read from this device's history; null until read, and again after `historyChanged`. */
+  #factValue: boolean | null = null;
+  /** Bumped by each read of the fact, so an older read that returns late is not taken over a newer one. */
+  #factRead = 0;
+  /** What each seat I hold was last told (`seat-fact`) on this connection. */
+  readonly #factsSent = new Map<string, boolean>();
 
   constructor(role: "host" | "guest", name: string, deps: RoomSessionDeps) {
     this.role = role;
@@ -905,6 +917,65 @@ export class RoomSession {
     });
   }
 
+  /**
+   * This device's game history changed (a game finished or was set aside): the seats I hold are told my previous game
+   * again if it changed (Git Gud, Q48).
+   */
+  historyChanged(): void {
+    this.#factValue = null;
+    void this.#syncFacts();
+  }
+
+  #heldSeats(): readonly string[] {
+    const me = this.#model.state().me?.id;
+    return me
+      ? this.#model
+          .state()
+          .seats.filter((seat) => seat.holder === me)
+          .map((seat) => seat.id)
+      : [];
+  }
+
+  /** Tells each seat I hold whether I won my previous game, once per value per connection (the room keeps it). */
+  async #syncFacts(): Promise<void> {
+    const read = this.#deps.previousGameWon;
+    if (!read) return;
+    const held = this.#heldSeats();
+    // A seat I gave up forgets what it was told: the room dropped it with the holder, so a retaken seat is told again.
+    for (const seat of [...this.#factsSent.keys()]) if (!held.includes(seat)) this.#factsSent.delete(seat);
+    if (held.length === 0) return;
+    if (this.#factValue === null) {
+      const generation = ++this.#factRead;
+      let won: boolean;
+      try {
+        won = await read();
+      } catch {
+        return;
+      }
+      if (generation !== this.#factRead || this.#closed) return;
+      this.#factValue = won;
+    }
+    const won = this.#factValue;
+    for (const seat of this.#heldSeats()) {
+      if (this.#factsSent.get(seat) === won) continue;
+      if (this.#trySay({ ch: "room", kind: "seat-fact", seat, won })) this.#factsSent.set(seat, won);
+    }
+  }
+
+  /** The decks with this device's own history, read now, on the seats it holds (the host's own seats, Q48). */
+  async #withOwnFacts(decks: readonly SeatDeckEntry[]): Promise<readonly SeatDeckEntry[]> {
+    const read = this.#deps.previousGameWon;
+    const me = this.#model.state().me?.id;
+    if (!read || !me || !decks.some((entry) => entry.holder === me)) return decks;
+    let won: boolean;
+    try {
+      won = await read();
+    } catch {
+      return decks;
+    }
+    return decks.map((entry) => (entry.holder === me ? { ...entry, wonPreviousGame: won } : entry));
+  }
+
   /** Host only: tells a seat's holder, and only them, why the host's engine refused their deck at Start. */
   refuseDeck(seat: string, code: DeckRefusalCode, reason: string): void {
     if (!this.hosting) return;
@@ -1171,8 +1242,9 @@ export class RoomSession {
       return;
     }
     if (message.ch === "room" && message.kind === "seat-decks") {
-      // The full lists are for the host's Start only: handed to the waiting caller, never kept in the state.
-      if (this.hosting) this.#answerDecks(message.decks);
+      // The full lists are for the host's Start only: handed to the waiting caller, never kept in the state. The seats
+      // this device holds take its own history, read now, rather than whatever it last told the room.
+      if (this.hosting) void this.#withOwnFacts(message.decks).then((decks) => this.#answerDecks(decks));
       return;
     }
     if (message.ch === "room" && message.kind === "refused" && SEAT_REFUSED_TO_CLOSE.has(message.reason)) {
@@ -1212,6 +1284,7 @@ export class RoomSession {
       // A request the lobby no longer lists (the room woke from hibernation and forgot it; the socket survives that, so
       // there is no welcome) is sent again. A denied one was told to us (`seat-denied`) and is no longer wanted.
       for (const seat of this.#model.lostRequests()) this.#say({ ch: "room", kind: "seat-request", seat });
+      void this.#syncFacts();
     }
     if (this.role === "host" && message.ch === "room" && message.kind === "welcome") {
       // The organizer is back (or new): a new epoch makes every table host sync again and re-send what the room dropped
@@ -1227,6 +1300,9 @@ export class RoomSession {
       if (message.kind === "welcome") {
         this.#followSent = "";
         this.#awaitingLobby = true;
+        // A new connection: the history is read again (games may have synced in) and every seat is told again.
+        this.#factsSent.clear();
+        this.#factValue = null;
       }
       if (!this.#awaitingLobby) this.#syncView();
       this.#syncFollow();

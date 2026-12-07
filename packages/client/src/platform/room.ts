@@ -25,7 +25,7 @@ import type { ReplayHost } from "../replay/replay-host.js";
 import { ReplayHost as ReplayHostClass, WorkerReplayBackend } from "../replay/replay-host.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
-import type { PlayerId } from "@mc/engine";
+import type { PendingChoice, PlayerId } from "@mc/engine";
 import { undoOf } from "../view/undo.js";
 import { cleanOnlineName } from "../settings.js";
 import { loadLiveWatch, type WatchOpenDeps } from "../live/watch-open.js";
@@ -81,6 +81,8 @@ import type { UndoBinding } from "../live/live-room-protocol.js";
 import { boundUndoMatches } from "../view/undo-binding.js";
 import { keepHostSettings, keptFromRoom } from "../view/host-settings-memory.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
+import { onSaveDataChanged } from "../sync/save-data-changed.js";
+import { noteChatLines, playerPhaseKey, roundKey, talkedAnswerOf, type TalkTracker } from "../view/talked-online.js";
 
 export type {
   CompetitiveState,
@@ -196,10 +198,32 @@ let hostEdited = false;
 const selfAnsweredIds = new Set<string>();
 let resendPlan = false;
 
+/** The chat lines this device sent in the room, by the player phase they were sent in (Merc with the Mouth, Q50). */
+let talk: TalkTracker | null = null;
+
+function trackTalk(next: RoomState): void {
+  if (next.role === "none" || next.connection === "idle") {
+    talk = null;
+    return;
+  }
+  talk = noteChatLines(talk, next.chat, () => playerPhaseKey(next.gid, appSession().store.state.game));
+}
+
+/**
+ * The Merc with the Mouth's "did you talk this phase?" answered for the player (docs/phase7-wave7.md §4.1 Q50): "yes"
+ * when this device plays the seat asked (`local`) in a room's game and sent a chat line during this round's player
+ * phase, else null (the player is asked).
+ */
+export function talkedAnswer(choice: PendingChoice, local: boolean): string | null {
+  const online = state.role !== "none" && state.connection === "connected" && state.started;
+  return talkedAnswerOf(choice, local, online, talk, roundKey(state.gid, appSession().store.state.game));
+}
+
 function publish(next: RoomState): void {
   const prev = state;
   state = next;
   trackPlay(next);
+  trackTalk(next);
   if (next.role === "host" && next.connection === "connected" && lastPlan) {
     // The room cleared the plan (the game started): the host's copy of what it sent is stale, so a rematch's lobby sends
     // the kept draft again (`resyncTablePlan`).
@@ -648,6 +672,12 @@ function scenarioName(id: string | undefined): string | undefined {
   return id ? currentScenarios().find((s) => (s.id as string) === id)?.name : undefined;
 }
 
+// Git Gud (docs/phase7-wave7.md §4.1 Q48): a game this device finished or set aside changes its previous game, so the
+// room worker tells the seats this device holds again. The worker reads the history itself; this only says it changed.
+onSaveDataChanged((reason) => {
+  if (reason === "game" && state.connection !== "idle") postRoomCommand({ kind: "room-history-changed" });
+});
+
 /**
  * Posts a chat line to the room worker (the room trims, caps and rate limits it). True means the worker took the command:
  * local acceptance only. Whether the socket then delivered it is not reported, so callers guard on the connection first
@@ -1083,7 +1113,10 @@ export async function startCompetitive(options: CompetitiveStartOptions): Promis
       setup: {
         seed: options.seed,
         ...(options.expert ? { expert: true } : {}),
-        seats: order.map((seat, index) => ({ seat, player: config.players[index]! })),
+        seats: order.map((seat, index) => {
+          const facts = config.outsideFacts?.[index];
+          return { seat, player: config.players[index]!, ...(facts ? { facts } : {}) };
+        }),
       },
       sealed,
       teams,
