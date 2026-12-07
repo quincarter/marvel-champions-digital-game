@@ -1093,6 +1093,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=status-attack`: the same game with Repulsor Blast's damage dealt to Rhino and Iron Man's turn open, so a
+  // basic attack's target picker shows the tough Sandman's and the stunned Shocker's statuses (issue #1277).
+  if (screen === "board" && params.get("fixture") === "status-attack") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startStatusAttackGame } = await import("../store/dev-status-target-game.js");
+      await startStatusAttackGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=attack-barred`: Hawkeye against Rhino on Vibranium Arrow's choose-an-enemy after Face the Past, so the
   // sheet says why Rhino is not offered (`store/dev-attack-barred-game.ts`, issue #1236).
   if (screen === "board" && params.get("fixture") === "attack-barred") {

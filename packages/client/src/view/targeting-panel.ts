@@ -36,7 +36,7 @@ import {
 import { artFor, type ArtSource } from "../art/art-source.js";
 import { attackRefusalWording } from "./attack-bar.js";
 import { breakPointOf } from "./break-point.js";
-import { engagedNameOf, enemyTableOrder, faceOf } from "./board-model.js";
+import { engagedNameOf, enemyTableOrder, faceOf, statusPips, type StatusPip } from "./board-model.js";
 import { exclusionWording, exclusionWordingFor } from "./highlights.js";
 import { hpFraction } from "./hp-format.js";
 import { cardName } from "./names.js";
@@ -51,6 +51,11 @@ export interface TargetOption {
   readonly confirmLine: string;
   /** The target's own scan, the same `ArtSource` every other card-shaped panel on the board draws — never this module's own placeholder. */
   readonly art: ArtSource | null;
+  /**
+   * The target's Tough, Stunned, Confused and Exposed statuses, as the board's pips give them: a card's face never
+   * shows them, so the tile does (issue #1277, after the choice sheet's #1243). Absent when it has none.
+   */
+  readonly statuses?: readonly StatusPip[];
 }
 
 /** A card instance's own scan, face-aware — shared by a target tile and the inspector rail so neither draws a placeholder the rest of the board wouldn't. */
@@ -193,7 +198,15 @@ function optionOf(state: GameState, instanceId: InstanceId, result: OutcomePrevi
     lines,
     confirmLine: confirmLineOf(lines),
     art: artOf(state, instanceId),
+    ...statusesOf(state, instanceId),
   };
+}
+
+/** A target's statuses as a tile's `statuses` field: nothing at all when it has none, so a plain tile stays plain. */
+export function statusesOf(state: GameState, instanceId: InstanceId): { readonly statuses?: readonly StatusPip[] } {
+  const instance = getInstance(state, instanceId);
+  const pips = instance?.statuses ? statusPips(instance) : [];
+  return pips.length > 0 ? { statuses: pips } : {};
 }
 
 /**

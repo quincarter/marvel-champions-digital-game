@@ -70,7 +70,7 @@ export interface PackCardData {
   readonly printings?: readonly unknown[];
   readonly scenarios?: readonly unknown[];
   readonly encounterSets?: readonly unknown[];
-  /** The pack's `campaigns/*.json` entries, read for `campaign-story:comic`. */
+  /** The pack's `campaigns/*.json` entries, read for `campaign-story:comic` and `campaign-story:translations`. */
   readonly campaigns?: readonly unknown[];
 }
 
@@ -94,11 +94,14 @@ export interface PackCardData {
  *   #1238). An older app would play the set without setting them aside;
  * - `campaign-story:comic`: a pack campaign's story told as comic pages (`PackCampaignStory.comic`, #1227). An older
  *   app would play the campaign without its pages;
+ * - `campaign-story:translations`: a pack campaign's story in other languages (`PackCampaignStory.translations`,
+ *   #1275). An older app would tell the story in English only;
  * - `keyword:<name>`: a keyword on a card or printing that is not in `RELEASED_KEYWORD_NAMES` (`keyword:focus`, #1169).
  *   A released app's content validation does not refuse an unknown keyword name on a card, it plays the card without it.
  */
 export const CARD_DATA_FEATURES: readonly string[] = [
   "campaign-story:comic",
+  "campaign-story:translations",
   "card:completionToCardText",
   "keyword:focus",
   "identity:alliesShareTrait",
@@ -208,6 +211,9 @@ function collectCardData(data: PackCardData, found: Set<string>): void {
   for (const campaign of data.campaigns ?? [])
     if (isRecord(campaign) && isRecord(campaign.story) && campaign.story.comic !== undefined)
       found.add("campaign-story:comic");
+  for (const campaign of data.campaigns ?? [])
+    if (isRecord(campaign) && isRecord(campaign.story) && campaign.story.translations !== undefined)
+      found.add("campaign-story:translations");
 }
 
 /** The definitions a pack's `campaigns/*.json` entries carry (`{ definition, ... }`); anything else is skipped. */

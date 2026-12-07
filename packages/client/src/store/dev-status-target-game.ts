@@ -100,3 +100,23 @@ export async function startStatusTargetGame(store: SessionStore): Promise<void> 
   await nextTurn(store);
   await play(store, REPULSOR_BLAST);
 }
+
+/**
+ * The `?screen=board&fixture=status-attack` dev jump (issue #1277): the same game one step on, Repulsor Blast's damage
+ * dealt to Rhino and Iron Man's turn open, so a basic attack's target picker offers the tough Sandman and the stunned
+ * Shocker and its tiles show their statuses.
+ */
+export async function startStatusAttackGame(store: SessionStore): Promise<void> {
+  await startStatusTargetGame(store);
+  for (let guard = 0; guard < 6; guard++) {
+    const actions = store.state.legal?.actions;
+    const game = store.state.game;
+    if (actions?.kind !== "choice" || !game) return;
+    const rhino = game.villains[0]?.instanceId;
+    const { options, minSelections } = actions.choice;
+    const pick = options.find((option) => "instanceId" in option.ref && option.ref.instanceId === rhino);
+    await store.resolveChoice(
+      pick ? [pick.optionId] : options.slice(0, minSelections).map((option) => option.optionId),
+    );
+  }
+}
