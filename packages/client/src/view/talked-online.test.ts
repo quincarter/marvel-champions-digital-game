@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { ChoiceId, FrameId, PendingChoice, PlayerId } from "@mc/engine";
 import {
+  answerTalkOnce,
   lastPhaseKey,
   noteChatLines,
   PHASE_CLOCK_START,
@@ -103,5 +104,16 @@ describe("The Merc with the Mouth online (wave 7 Q50): a chat line I sent this p
     expect(talkedAnswerOf(talk, false, true, tracker, "g:2:1")).toBeNull();
     const minutes = { ...talk, prompt: { kind: "reportFact", fact: "minutesAway", answer: "wholeNumber" } };
     expect(talkedAnswerOf(minutes as unknown as PendingChoice, true, true, tracker, "g:2:1")).toBeNull();
+  });
+
+  test("a second question under the same phase key is asked: a phase in place of the villain phase the clock missed", () => {
+    const first = answerTalkOnce(null, talk, "g:4:1", "yes");
+    expect(first.answer).toBe("yes");
+    // The Board asks again for the same choice while it is being sent: still yes.
+    expect(answerTalkOnce(first.answered, talk, "g:4:1", "yes").answer).toBe("yes");
+    const later = { ...talk, choiceId: "c2" as ChoiceId };
+    expect(answerTalkOnce(first.answered, later, "g:4:1", "yes").answer).toBeNull();
+    // The next phase, keyed apart, is answered as usual.
+    expect(answerTalkOnce(first.answered, later, "g:5:2", "yes").answer).toBe("yes");
   });
 });

@@ -3113,6 +3113,8 @@ export class GameRoomLogic {
     const gameLive = (seat: StoredSeat): Promise<boolean> => liveFor(this.seatTable(seat));
     // Only a change of holder, or the host setting the lobby, is stored. A request or its withdrawal is memory only.
     let persist = false;
+    // A stored change no Start has to judge again (a seat fact while its game runs) keeps the lobby's revision.
+    let bump = true;
     const holdersBefore = lobby.seats.map((s) => s.holder ?? "").join();
     let clearChat = false;
     // A lobby-set's changes to the room beyond the row (roles, table-host tokens): run once the row is saved.
@@ -3283,9 +3285,9 @@ export class GameRoomLogic {
           return this.refuse(socket, "rate-limited");
         }
         seat.wonPreviousGame = message.won;
-        // While the seat's game runs nothing reads it until the next Start: kept in memory and stored with the lobby's
-        // next write, so the revision a running game was admitted at does not move (a Competitive start retry checks it).
-        if (await gameLive(seat)) return;
+        // While the seat's game runs nothing reads it until the next Start: stored without moving the revision the
+        // running game was admitted at (a Competitive start retry checks it), as a re-attach is.
+        if (await gameLive(seat)) bump = false;
         persist = true;
         break;
       }
@@ -3400,7 +3402,7 @@ export class GameRoomLogic {
       }
     }
     if (persist) {
-      if (!(await this.saveLobby(before))) {
+      if (!(await this.saveLobby(before, bump))) {
         // Nothing was committed: no token goes out and the lobby in memory is as it was. The sender is told to retry.
         this.refuse(socket, "not-saved");
         this.broadcastLobby(lobby);

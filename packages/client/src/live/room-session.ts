@@ -196,6 +196,8 @@ export class RoomSession {
   /** Bumped by each history change, so a read that began before one is read again. */
   #factEpoch = 0;
   #factReading = false;
+  /** The last read failed: not tried again on every lobby change, only after the next history change or connection. */
+  #factFailed = false;
   /** What each seat I hold was last told (`seat-fact`) on this connection. */
   readonly #factsSent = new Map<string, boolean>();
 
@@ -924,6 +926,7 @@ export class RoomSession {
    */
   historyChanged(): void {
     this.#factValue = null;
+    this.#factFailed = false;
     this.#factEpoch++;
     void this.#syncFacts();
   }
@@ -960,6 +963,7 @@ export class RoomSession {
       try {
         won = await read();
       } catch {
+        this.#factFailed = epoch === this.#factEpoch;
         return;
       } finally {
         this.#factReading = false;
@@ -1074,7 +1078,7 @@ export class RoomSession {
   #publish(): void {
     this.#deps.onState(this.#model.state());
     // The table's game ended (or anything else moved): a history change held while it played is told now.
-    if (this.#factValue === null) void this.#syncFacts();
+    if (this.#factValue === null && !this.#factFailed) void this.#syncFacts();
   }
 
   #fail(problem: RoomProblem): void {
@@ -1321,6 +1325,7 @@ export class RoomSession {
         // A new connection: the history is read again (games may have synced in) and every seat is told again.
         this.#factsSent.clear();
         this.#factValue = null;
+        this.#factFailed = false;
         this.#factEpoch++;
       }
       if (!this.#awaitingLobby) this.#syncView();

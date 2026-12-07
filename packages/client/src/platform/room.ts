@@ -83,12 +83,14 @@ import { keepHostSettings, keptFromRoom } from "../view/host-settings-memory.js"
 import { askAllowedOf } from "../view/room-ask-policy.js";
 import { onSaveDataChanged } from "../sync/save-data-changed.js";
 import {
+  answerTalkOnce,
   lastPhaseKey,
   noteChatLines,
   PHASE_CLOCK_START,
   playerPhaseKey,
   talkedAnswerOf,
   tickPhaseClock,
+  type TalkAnswered,
   type TalkTracker,
 } from "../view/talked-online.js";
 
@@ -210,6 +212,8 @@ let resendPlan = false;
 let talk: TalkTracker | null = null;
 /** The player phases seen begin (`tickPhaseClock`), so two in one round are told apart. */
 let phaseClock = PHASE_CLOCK_START;
+/** The talked question last answered for the player, so a line is never counted for two player phases. */
+let talkAnswered: TalkAnswered | null = null;
 
 /** The table as it is now, after counting a player phase that began since it was last seen. */
 function seenTable() {
@@ -227,6 +231,7 @@ function trackTalk(next: RoomState): void {
   if (next.role === "none" || next.connection === "idle") {
     talk = null;
     phaseClock = PHASE_CLOCK_START;
+    talkAnswered = null;
     return;
   }
   talk = noteChatLines(talk, next.chat, () => playerPhaseKey(next.gid, seenTable(), phaseClock));
@@ -239,7 +244,10 @@ function trackTalk(next: RoomState): void {
  */
 export function talkedAnswer(choice: PendingChoice, local: boolean): string | null {
   const online = state.role !== "none" && state.connection === "connected" && state.started;
-  return talkedAnswerOf(choice, local, online, talk, lastPhaseKey(state.gid, seenTable(), phaseClock));
+  const key = lastPhaseKey(state.gid, seenTable(), phaseClock);
+  const once = answerTalkOnce(talkAnswered, choice, key, talkedAnswerOf(choice, local, online, talk, key));
+  talkAnswered = once.answered;
+  return once.answer;
 }
 
 function publish(next: RoomState): void {

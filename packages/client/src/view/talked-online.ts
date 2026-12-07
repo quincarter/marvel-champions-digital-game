@@ -112,3 +112,26 @@ export function talkedAnswerOf(
   if (prompt.kind !== "reportFact" || prompt.fact !== "talkedThisPhase") return null;
   return choice.options.some((option) => option.optionId === REPORT_YES) ? REPORT_YES : null;
 }
+
+/** The last talked question answered for the player: its phase key and choice. */
+export interface TalkAnswered {
+  readonly key: string;
+  readonly choiceId: string;
+}
+
+/**
+ * The answer to send for `choice` given the one already sent (`talkedAnswerOf`), and what to remember. A second question
+ * under the same phase key is a later phase the clock did not see begin (a player phase in place of the villain phase
+ * can begin within one move): it is asked, so a line is never counted for two phases.
+ */
+export function answerTalkOnce(
+  answered: TalkAnswered | null,
+  choice: PendingChoice,
+  key: string | null,
+  answer: string | null,
+): { readonly answer: string | null; readonly answered: TalkAnswered | null } {
+  if (answer === null || key === null) return { answer: null, answered };
+  const id = choice.choiceId as string;
+  if (answered && answered.key === key && answered.choiceId !== id) return { answer: null, answered };
+  return { answer, answered: { key, choiceId: id } };
+}
