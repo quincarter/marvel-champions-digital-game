@@ -751,13 +751,27 @@ export function recordEvents(
       }
       case "resourceCostNotPaid": {
         // A resource ability whose own cost was not paid generated nothing (issue #1235): its resources, counted when
-        // it was used (`resourcesGenerated`), come back off. A counter spent as if it were a resource added none.
+        // it was used (`resourcesGenerated`), come back off, and a card in play that used it did not pay. A card spent
+        // from hand still paid by being spent (its "when you spend this card" bonus is what failed), so it stays
+        // counted. A counter spent as if it were a resource added no resources, but did not pay either.
         const trigger = deps?.abilities[event.abilityId]?.trigger;
-        if (trigger?.kind === "resource" && trigger.spentAsIfResource === true) break;
+        const spentAsIf = trigger?.kind === "resource" && trigger.spentAsIfResource === true;
+        const cardId = cardIdAt(event.instanceId);
+        const unpaidSource = cardId && !handSpent.has(event.instanceId) ? cardId : undefined;
         const { physical, mental, energy, wild } = event.lost;
         onSeat(event.playerId, (seat) => ({
           ...seat,
-          resources: addPool(seat.resources, { physical: -physical, mental: -mental, energy: -energy, wild: -wild }),
+          ...(spentAsIf
+            ? {}
+            : {
+                resources: addPool(seat.resources, {
+                  physical: -physical,
+                  mental: -mental,
+                  energy: -energy,
+                  wild: -wild,
+                }),
+              }),
+          ...(unpaidSource ? { paidWith: less(seat.paidWith, unpaidSource) } : {}),
         }));
         break;
       }

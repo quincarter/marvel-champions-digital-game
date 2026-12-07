@@ -598,6 +598,41 @@ describe("game record: the stats screen's per-seat numbers (#529)", () => {
     ];
     const seat = recordEvents(emptyRecord(), events, state).seats[0]!;
     expect(seat.resources).toEqual({ physical: 0, mental: 0, energy: 0, wild: 0 });
+    // The card in play whose ability failed did not pay (#1235).
+    expect(seat.paidWith?.[support.cardId]).toBeUndefined();
+  });
+
+  test("a card spent from hand whose own ability failed still counts as paying with it (#1235)", async () => {
+    const { state, me, support } = await table();
+    const pool = { physical: 0, mental: 0, energy: 1, wild: 0 };
+    const events: GameEvent[] = [
+      {
+        type: "resourcesGenerated",
+        playerId: me,
+        instanceId: support.instanceId,
+        abilityId: "siphon" as never,
+        amount: 1,
+        pool,
+      },
+      {
+        type: "resourceCostNotPaid",
+        playerId: me,
+        instanceId: support.instanceId,
+        abilityId: "siphon" as never,
+        lost: pool,
+        payingForInstanceId: null,
+        stillCovered: true,
+      },
+      {
+        type: "paymentCommitted",
+        playerId: me,
+        payingForInstanceId: null,
+        fromHand: [{ instanceId: support.instanceId, cardId: support.cardId, spenderId: me, resources: pool }],
+      } as GameEvent,
+    ];
+    const seat = recordEvents(emptyRecord(), events, state).seats[0]!;
+    expect(seat.paidWith).toEqual({ [support.cardId]: 1 });
+    expect(seat.resources).toEqual(pool);
   });
 
   test("a counter spent as if it were a resource pays, but adds no resources", async () => {
