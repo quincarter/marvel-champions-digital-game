@@ -104,9 +104,73 @@ export function validateDefinition(definition: AbilityDefinition): readonly stri
   checkCountedPicks(definition, problems);
   checkAttackCostRules(definition, problems);
   checkSharedCostRules(definition, problems);
+  checkPlayCostRandomDraws(definition, problems);
   checkScaled(definition, "definition", problems);
   checkBindings(definition, problems);
   return problems;
+}
+
+/**
+ * Every part a written cost may pay: the cost itself and, at every depth, each `either` branch and each `conditional`
+ * branch (a branch may hold branches of its own, and a draw inside one is paid as any other; Codex review of #1290).
+ */
+function costParts(cost: AbilityCost): readonly AbilityCost[] {
+  const branches = [
+    ...(cost.either ?? []),
+    ...(cost.conditional ? [cost.conditional.then, cost.conditional.else] : []),
+  ];
+  return [cost, ...branches.flatMap(costParts)];
+}
+
+/**
+ * A discard at random from hand (`discardRandomFromHand`) among the costs one play pays together (#1235). The engine
+ * checks the hand discards a play's costs ask for together (`eachPlayerAsksShortFault`), and refuses outright, as
+ * conservative readings, the combinations it does not work out draw by draw: two draws from one hand with different
+ * pools, a filtered draw beside another cost's each-player share, and a reduction's draw that could take a later
+ * reduction's pick. A pack that passes validation must never reach those refusals (a play offered by its text that the
+ * engine always turns down), so the content is held to what the engine pays exactly:
+ *
+ * - **no-random-draw-on-reduction:** a play cost reduction's cost has no random discard. Only the card's own cost then
+ *   draws, so no two draws meet and no draw comes before a later reduction's picks.
+ * - **unfiltered-random-draw-to-play:** a card's own additional cost to play draws only unfiltered
+ *   (`discardRandomFromHandFilter` refused), so its draw can take every card a reduction's share could, and never
+ *   leaves those picks short of a card it cannot take. An event's played ability is held to the same rule
+ *   (`playedEventCostProblems`), since its cost is paid with the play.
+ *
+ * No base-game card prints either (its random discards are action and obligation costs).
+ */
+function checkPlayCostRandomDraws(definition: AbilityDefinition, problems: string[]): void {
+  const cost = definition.cost;
+  if (!cost) return;
+  const parts = costParts(cost);
+  if (definition.playCostReduction && parts.some((part) => part.discardRandomFromHand !== undefined))
+    problems.push(
+      "cost discardRandomFromHand: not on a play cost reduction's cost (no-random-draw-on-reduction: the engine pays " +
+        "a play's random draws together only when the card's own cost is the one drawing; #1235)",
+    );
+  const trigger = definition.trigger;
+  if (trigger.kind === "constant" && trigger.additionalCostToPlay !== undefined)
+    problems.push(...filteredDrawProblems(parts, "an additional cost to play"));
+}
+
+function filteredDrawProblems(parts: readonly AbilityCost[], where: string): string[] {
+  return parts.some((part) => part.discardRandomFromHandFilter !== undefined)
+    ? [
+        `cost discardRandomFromHandFilter: not on ${where} (unfiltered-random-draw-to-play: a filtered draw beside a ` +
+          "reduction's each-player discard is not paid exactly; #1235)",
+      ]
+    : [];
+}
+
+/**
+ * The problems of an ability on an event card that the event's play would pay (any triggered ability: its cost is part
+ * of playing the event, RRG 1.8 "Event", p. 18): the unfiltered-random-draw-to-play rule of `checkPlayCostRandomDraws`.
+ * `validateDefinition` does not know the card's type, so the pack validator and the base registry's test call this for
+ * each event's abilities.
+ */
+export function playedEventCostProblems(definition: AbilityDefinition): readonly string[] {
+  if (definition.trigger.kind === "constant" || !definition.cost) return [];
+  return filteredDrawProblems(costParts(definition.cost), "the cost of an event's played ability");
 }
 
 /**
@@ -128,22 +192,37 @@ function checkSharedCostRules(definition: AbilityDefinition, problems: string[])
 
 /**
  * `RuleSpec additionalAttackCost` (docs/phase7-wave10-hero-packs.md H3.16): the cost is paid in a step of its own as
- * the attack is made (engine `attack-cost.ts`), where only a discard of a fixed number of cards from hand is asked
- * and paid. Resources, a pick among cards in play and every other cost part have no way to be asked there.
+ * the attack is made (engine `attack-cost.ts`), where only these parts are asked and paid: a discard of a fixed number
+ * of cards from hand, each player's discard from hand (`eachPlayer.discardFromHand`, `heroesOnly`; each player asked as
+ * it is paid, #1218) and status cards given (`giveStatus`, `giveStatuses`; #1217). Left unpaid, the attack on that
+ * enemy is not made (#1235). Resources, a pick among cards in play and every other cost part have no way to be asked
+ * there.
  */
+const ATTACK_COST_PARTS: ReadonlySet<string> = new Set(["discardFromHand", "eachPlayer", "giveStatus", "giveStatuses"]);
+
 function checkAttackCostRules(definition: AbilityDefinition, problems: string[]): void {
   const trigger = definition.trigger;
   if (trigger.kind !== "constant") return;
   for (const rule of trigger.rules ?? []) {
     if (rule.kind !== "additionalAttackCost") continue;
     const parts = Object.keys(rule.cost);
-    const discard = rule.cost.discardFromHand;
-    if (parts.length !== 1 || !discard) {
+    const each = rule.cost.eachPlayer;
+    const eachOther = each && (each.exhaustIdentity !== undefined || each.damageSelf !== undefined);
+    if (
+      parts.length === 0 ||
+      parts.some((part) => !ATTACK_COST_PARTS.has(part)) ||
+      eachOther ||
+      (each && !each.discardFromHand)
+    ) {
       problems.push(
-        "additionalAttackCost: the cost is a discard from hand (discardFromHandCost(n, n)); nothing else is paid as an attack is made",
+        "additionalAttackCost: the cost is a discard from hand (discardFromHandCost(n, n)), each player's discard from " +
+          "hand (eachPlayerCost({ discardFromHand })) or status cards given (giveStatusCost); nothing else is paid as " +
+          "an attack is made",
       );
       continue;
     }
+    const discard = rule.cost.discardFromHand;
+    if (!discard) continue;
     if (!Number.isInteger(discard.min) || discard.min < 1 || discard.max !== discard.min)
       problems.push("additionalAttackCost: the discard is of a fixed number of cards, at least 1 (min equal to max)");
     if (discard.bind !== undefined || discard.combined !== undefined)

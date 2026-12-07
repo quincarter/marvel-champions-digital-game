@@ -1,0 +1,3 @@
+kind: Fixed
+body: Paying a response with only a take-damage resource ability (Symbiotic Bond for Excelsior) no longer leaves the payment stuck at "Pay 1 more" (#1293)
+time: 2026-12-07T07:33:44.5444985-05:00

@@ -234,6 +234,7 @@ export type {
   SpentCardAbilityUse,
 } from "./commands.js";
 export type { CardMoveWhy, GameEvent, GameEventType, HandDiscardWhy } from "./events.js";
+export { settledPlayPayment, withoutAbandonedPlays, type SettledPlayPayment } from "./plays-made.js";
 export type { EngineError, EngineErrorCode, IllegalDeck } from "./errors.js";
 
 /** Deck legality (RRG 1.8 Appendix I) and playability in this build: two separate questions. */

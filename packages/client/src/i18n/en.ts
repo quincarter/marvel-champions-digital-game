@@ -2270,6 +2270,10 @@ export const en = {
   "choice.preventsAll": "prevents all {total}",
   "choice.preventsSome": "prevents {amount} of {total}",
   "choice.preventsNone": "prevents 0 of {total}",
+  "choice.randomDiscardCap_one":
+    "Pick at most {count} of the cards the random discard can take, so it can still be paid.",
+  "choice.randomDiscardCap_other":
+    "Pick at most {count} of the cards the random discard can take, so it can still be paid.",
   "credits.title": "Art & Credits",
   "credits.back": "◂ EXTRAS",
   "credits.shownIn": "Shown in: {where}",
@@ -4101,4 +4105,13 @@ export const en = {
   // Each hero discards N cards from hand → (#1218): the sheet asking one player at a time.
   "eachPlayerDiscard.title_one": "{hero} discards {count} card from hand",
   "eachPlayerDiscard.title_other": "{hero} discards {count} cards from hand",
+  // A resource ability's own cost failed mid-payment and the payment is short (#1235, owner ruling B).
+  "shortfall.title_one": "Payment short. Spend {count} more resource?",
+  "shortfall.title_other": "Payment short. Spend {count} more resources?",
+  "shortfall.noteCard": "A resource was not generated. Pay the rest for {card}, or it is not played.",
+  "shortfall.noteAbility": "A resource was not generated. Pay the rest, or the ability does nothing.",
+  "shortfall.declineCard": "Don't play it",
+  "shortfall.declineAbility": "Don't pay",
+  "shortfall.pay": "Pay {count}",
+  "shortfall.payMore": "Pay {count} more",
 } as const;

@@ -337,7 +337,8 @@ function raisePaidFor(ctx: Ctx, frame: Frame<"playCard">): boolean {
  * stays paid. FFG ruling October 12, 2026 - Ruling 5 (the Defender of the Nine Realms exception: a cost that fails
  * while it is paid "fizzles and it's discarded"; older rulings #42, #52, #111 agree); owner's decision #1217 (what was
  * done stays done). "Not played" is a reading: RRG 1.8's "still considered played" (Cancel p. 11, Limits p. 27, Max
- * p. 28) covers a canceled card, not an unpaid one. So no `cardPaidFor`, no play window, no `cardPlayed`, and the
+ * p. 28) covers a canceled card, not an unpaid one. So no `cardPaidFor`, no play window, no `cardPlayed` trigger
+ * event (the log's `cardPlayed` from `commitPlay` stays as the attempt: `plays-made.ts withoutAbandonedPlays`), and the
  * effects waiting on "the next card you play" keep waiting; those tied to this play lapse.
  */
 function abandonUnpaidPlay(ctx: Ctx, frame: Frame<"playCard">): void {

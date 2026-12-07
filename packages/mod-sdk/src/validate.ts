@@ -4,6 +4,7 @@ import {
   isBaseEncounterSetId,
   isBaseScenarioId,
   printedXCostClashes,
+  playedEventCostProblems,
   validateDefinition,
 } from "@mc/cards";
 import {
@@ -49,7 +50,6 @@ import {
 } from "./features.js";
 import { PACK_ABILITY_ID } from "./define.js";
 import { sha256Hex } from "./sha256.js";
-import { statusCostLimitProblems } from "./status-cost-limits.js";
 
 /**
  * What kind of problem an issue is. Absent means a plain defect. `"unscripted-ability"` means the pack is otherwise
@@ -288,7 +288,6 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       add(at, "must be an ability definition object");
       continue;
     }
-    for (const problem of statusCostLimitProblems(definition)) add(at, problem);
     try {
       for (const problem of validateDefinition(definition as unknown as AbilityDefinition)) add(at, problem);
       for (const path of bareKeywordsIn(definition)) {
@@ -304,6 +303,11 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       const own = has(abilities, ref) ? abilities[ref] : undefined;
       if (card.specialCost === "X" && isObj(own))
         for (const problem of printedXCostClashes(own as unknown as AbilityDefinition))
+          add(`abilities/${ref}`, problem);
+      // An event's played ability is paid with the play, so it is held to the play-cost random-draw rules too
+      // (`playedEventCostProblems`, #1235).
+      if (card.type === "event" && isObj(own))
+        for (const problem of playedEventCostProblems(own as unknown as AbilityDefinition))
           add(`abilities/${ref}`, problem);
       if (!has(abilities, ref) && !has(baseAbilities, ref))
         add(

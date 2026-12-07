@@ -257,6 +257,16 @@ function resolveChoice(ctx: Ctx, command: Command & { type: "resolveChoice" }): 
     );
     if (short) return engineError("invalid_choice", `give each of the cards at least ${least}`, command);
   }
+  // An each-player discard's random payer keeps enough cards for the cost's random discard (#1235).
+  if (choice.prompt.kind === "chooseCostCards" && choice.prompt.atMostOf) {
+    const { cards, atMost } = choice.prompt.atMostOf;
+    if (selected.filter((id) => (cards as readonly string[]).includes(id)).length > atMost)
+      return engineError(
+        "invalid_choice",
+        `pick at most ${atMost} of the cards the random discard can take, so it can still be paid`,
+        command,
+      );
+  }
   // docs/phase7-wave9.md §3.11: "with a combined printed cost of 6 or less".
   if (choice.prompt.kind === "chooseCards" && choice.prompt.maxTotal) {
     const fault = cardTotalFault(choice.prompt.maxTotal, selected);

@@ -361,6 +361,16 @@ const bump = (
   [key]: (counts?.[key] ?? 0) + by,
 });
 
+/** `counts` with one taken off `key`, the key dropped at zero. */
+const less = (
+  counts: Readonly<Record<string, number>> | undefined,
+  key: string,
+): Readonly<Record<string, number>> | undefined => {
+  if (!counts?.[key]) return counts;
+  const { [key]: count = 0, ...rest } = counts;
+  return count > 1 ? { ...rest, [key]: count - 1 } : rest;
+};
+
 const addPool = (sum: ResourcePool | undefined, pool: ResourcePool): ResourcePool => ({
   physical: (sum?.physical ?? 0) + pool.physical,
   mental: (sum?.mental ?? 0) + pool.mental,
@@ -652,6 +662,23 @@ export function recordEvents(
           plays: bump(seat.plays, event.cardId),
         }));
         break;
+      // A play abandoned because an interrupt left its cost unpaid (#1235): the card was not played (RRG 1.8 "Initiating
+      // Abilities", p. 24), so the count its `cardPlayed` (logged as the play was committed) added comes back off.
+      case "playCostNotPaid": {
+        const cardId = cardIdAt(event.instanceId);
+        if (!cardId) break;
+        onSeat(event.playerId, ({ plays, ...seat }) => {
+          const left = less(plays, cardId);
+          return {
+            ...seat,
+            cardsPlayed: Math.max(0, seat.cardsPlayed - 1),
+            alliesPlayed: Math.max(0, (seat.alliesPlayed ?? 0) - (state.cardPool[cardId]?.type === "ally" ? 1 : 0)),
+            teamUpsPlayed: Math.max(0, (seat.teamUpsPlayed ?? 0) - (isTeamUpCard(state.cardPool[cardId]) ? 1 : 0)),
+            ...(left ? { plays: left } : {}),
+          };
+        });
+        break;
+      }
       case "abilityResolved": {
         const source = event.grantedByInstanceId ?? event.instanceId;
         // Player cards only (an owned Labor encounter card is not one): an encounter card's ability is the villain side's.
@@ -720,6 +747,36 @@ export function recordEvents(
           ...(generates ? { resources: addPool(seat.resources, event.pool) } : {}),
           ...(cardId && !handSpent.has(event.instanceId) ? { paidWith: bump(seat.paidWith, cardId) } : {}),
         }));
+        break;
+      }
+      case "resourceCostNotPaid": {
+        // A resource ability whose own cost was not paid generated nothing (issue #1235): its resources, counted when
+        // it was used (`resourcesGenerated`), come back off, and a card in play that used it did not pay. A card spent
+        // from hand still paid by being spent (its "when you spend this card" bonus is what failed), so it stays
+        // counted: the event says which (`spentFromHand`), as the failure may come in a later command than the
+        // spending. A counter spent as if it were a resource added no resources, but did not pay either.
+        const trigger = deps?.abilities[event.abilityId]?.trigger;
+        const spentAsIf = trigger?.kind === "resource" && trigger.spentAsIfResource === true;
+        const cardId = cardIdAt(event.instanceId);
+        const unpaidSource = cardId && !event.spentFromHand ? cardId : undefined;
+        const { physical, mental, energy, wild } = event.lost;
+        onSeat(event.playerId, ({ paidWith, ...seat }) => {
+          const left = unpaidSource ? less(paidWith, unpaidSource) : paidWith;
+          return {
+            ...seat,
+            ...(spentAsIf
+              ? {}
+              : {
+                  resources: addPool(seat.resources, {
+                    physical: -physical,
+                    mental: -mental,
+                    energy: -energy,
+                    wild: -wild,
+                  }),
+                }),
+            ...(left ? { paidWith: left } : {}),
+          };
+        });
         break;
       }
       case "defenderDeclared": {

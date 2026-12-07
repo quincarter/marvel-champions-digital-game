@@ -205,6 +205,37 @@ describe("feats fold", () => {
     expect(seat(feats, P2).maxPaidForOneCard).toBe(5);
   });
 
+  test("the most paid for one card: an abandoned play counts nothing, a settled one what it finally paid (#1235)", () => {
+    const pool = (energy: number) => ({ physical: 0, mental: 0, energy, wild: 0 });
+    const played = (id: string, resourcesPaid: number, paidCount?: number): GameEvent =>
+      ({
+        type: "cardPlayed",
+        playerId: P1,
+        instanceId: id as InstanceId,
+        cardId: "01001",
+        resourcesPaid,
+        paid: pool(resourcesPaid),
+        ...(paidCount !== undefined ? { paidCount } : {}),
+      }) as GameEvent;
+    const abandoned = (id: string): GameEvent =>
+      ({ type: "playCostNotPaid", playerId: P1, instanceId: id as InstanceId }) as GameEvent;
+    const settled = (id: string, paid: number, overpaid: number): GameEvent =>
+      ({
+        type: "playPaymentSettled",
+        playerId: P1,
+        instanceId: id as InstanceId,
+        paid: pool(paid),
+        overpaid: pool(overpaid),
+      }) as GameEvent;
+    // Priced at 9, then abandoned (in a later command): it sets no max.
+    expect(seat(fold([played("big", 9), played("small", 2), abandoned("big")]), P1).maxPaidForOneCard).toBe(2);
+    // Priced at 3, a resource ability's 3 lost and a 5 covering it: 5 paid. With `paidCount`, the overpaid 1 is out.
+    expect(seat(fold([played("a", 3), settled("a", 3, 2)]), P1).maxPaidForOneCard).toBe(5);
+    expect(seat(fold([played("a", 4, 3), settled("a", 3, 1)]), P1).maxPaidForOneCard).toBe(3);
+    // Played twice: the first, held, counts once the card is played again; the second, abandoned, does not.
+    expect(seat(fold([played("a", 6), played("a", 1), abandoned("a")]), P1).maxPaidForOneCard).toBe(6);
+  });
+
   test("the most minions engaged at once and a dip below half, read from the state after a command", () => {
     const p1 = base.players[0]!;
     const identityAt = (damage: number) => ({ ...base.instances[p1.identity.instanceId]!, damage });

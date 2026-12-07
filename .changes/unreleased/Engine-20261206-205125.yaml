@@ -1,0 +1,3 @@
+kind: Engine
+body: Each player's discard from hand now works as a play cost reduction's, form change's, additional attack's and basic power's cost, and beside a discard at random, which draws from what the picks leave; the random payer can't pick away the cards the draw needs (#1235).
+time: 2026-12-06T20:51:25.5148289-05:00
