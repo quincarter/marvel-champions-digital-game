@@ -88,6 +88,7 @@ import { boardModel, type BoardModel, type SchemePanel } from "../view/board-mod
 import { boardReadOnly } from "../view/board-read-only.js";
 import { highlights, type Highlights } from "../view/highlights.js";
 import { withAttackBarWording } from "../view/attack-bar.js";
+import { withThwartBarWording } from "../view/thwart-bar.js";
 import { withForcedActions } from "../view/forced-actions.js";
 import { withDefenseLockout } from "../view/defense-lockout.js";
 import { appendCardHistory, emptyCardHistoryLog, type CardHistoryLog } from "../view/card-history.js";
@@ -1401,7 +1402,12 @@ export class BoardScene extends Phaser.Scene {
       state.legal && state.peekSeat === null
         ? withDefenseLockout(
             withForcedActions(
-              withAttackBarWording(highlights(state.legal.actions), state.legal.actions, state.game, gameDeps()),
+              withThwartBarWording(
+                withAttackBarWording(highlights(state.legal.actions), state.legal.actions, state.game, gameDeps()),
+                state.legal.actions,
+                state.game,
+                gameDeps(),
+              ),
               state.legal.actions,
               state.game,
               gameDeps(),

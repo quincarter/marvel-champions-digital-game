@@ -84,6 +84,8 @@ import {
   readyCostFor,
   thwartCostFor,
   threatCannotBeRemoved,
+  threatRemovalRuleSources,
+  iconsOn,
   iconsInPlay,
   cannotActivate,
   cardAbilitiesCannotRemove,
@@ -2739,6 +2741,11 @@ export function threatRemovalBlocked(
   noPlayer = false,
   /** The ability removing it, for a rule with `exceptAbility` (issue #1168); null for a basic thwart or no ability. */
   removingAbilityId: AbilityId | null = null,
+  /**
+   * Filled, when given, with the cards behind a block (`removalBlockOf`): the cards showing a crisis icon in the
+   * scheme's area, or the cards whose `threatCannotBeRemoved` rule stops it. Not read for legality.
+   */
+  sources?: InstanceId[],
 ): "crisis" | "patrol" | "rule" | null {
   // Threat on a card that is not a scheme is only tokens (docs/phase7-wave9.md §3.7 (a)): RRG 1.8 "Crisis Icon"
   // (p. 14) and "Patrol" (p. 32) speak of the main scheme, and a "threat cannot be removed" rule of schemes.
@@ -2765,8 +2772,17 @@ export function threatRemovalBlocked(
     byPlayer &&
     iconsInPlay(state, deps, "crisis", areaOfCard(state, schemeId)) > 0 &&
     !characterIgnores(state, deps, acting, "crisis", basicThwart)
-  )
+  ) {
+    if (sources) {
+      const area = areaOfCard(state, schemeId);
+      sources.push(
+        ...cardsInPlay(state).filter(
+          (id) => iconsOn(state, deps, id, "crisis") > 0 && (area === null || areaOfCard(state, id) === area),
+        ),
+      );
+    }
     return "crisis";
+  }
   if (byThwart && thwartingPlayerId) {
     const forbidden = thwartForbiddenOn(
       state,
@@ -2793,18 +2809,87 @@ export function threatRemovalBlocked(
   // removal no player makes.
   const removing = noPlayer ? null : byThwart ? thwarterInstanceId : sourceInstanceId;
   const removingCards = removing === null ? [] : [removing];
-  return threatCannotBeRemoved(
+  if (!threatCannotBeRemoved(state, deps, schemeId, byThwart, removerId, characterId, removingCards, removingAbilityId))
+    return null;
+  sources?.push(
+    ...threatRemovalRuleSources(
+      state,
+      deps,
+      schemeId,
+      byThwart,
+      removerId,
+      characterId,
+      removingCards,
+      removingAbilityId,
+    ),
+  );
+  return "rule";
+}
+
+/** Why threat stays on a scheme, and the cards behind it (empty when none can be named: patrol, a `cannotThwart`). */
+export interface RemovalBlock {
+  readonly reason: "crisis" | "patrol" | "rule";
+  readonly sources: readonly InstanceId[];
+}
+
+/**
+ * Why threat cannot be removed from this scheme by an effect of `source` that is not a thwart, with the cards behind
+ * it, or null: `canRemoveThreatFrom`'s reading (the target validity of a "remove threat"), for saying why a choice of
+ * scheme found nothing (#1295, #1298).
+ */
+export function removalBlockOf(
+  state: GameState,
+  deps: EngineDeps,
+  schemeId: InstanceId,
+  source: InstanceId | null,
+  ignoreCrisis = false,
+  abilityId: AbilityId | null = null,
+): RemovalBlock | null {
+  const sources: InstanceId[] = [];
+  const reason = threatRemovalBlocked(
     state,
     deps,
     schemeId,
-    byThwart,
-    removerId,
-    characterId,
-    removingCards,
-    removingAbilityId,
-  )
-    ? "rule"
-    : null;
+    source,
+    false,
+    ignoreCrisis,
+    null,
+    null,
+    false,
+    false,
+    null,
+    false,
+    abilityId,
+    sources,
+  );
+  return reason ? { reason, sources: [...new Set(sources)] } : null;
+}
+
+/** `thwartBlockedOn`, with the cards behind the block (#1298: the Thwart button names them). */
+export function thwartBlockOf(
+  state: GameState,
+  deps: EngineDeps,
+  thwart: Parameters<typeof thwartBlockedOn>[2],
+  schemeId: InstanceId,
+): RemovalBlock | null {
+  const sources: InstanceId[] = [];
+  const reason = threatRemovalBlocked(
+    state,
+    deps,
+    schemeId,
+    thwart.thwarterInstanceId,
+    true,
+    thwart.ignoreCrisis === true,
+    thwart.playerId,
+    thwart.thwarterInstanceId,
+    thwart.ignorePatrol === true,
+    thwart.basic === true,
+    thwart.playerId,
+    false,
+    thwart.abilityId ?? null,
+    sources,
+  );
+  return reason ? { reason, sources: [...new Set(sources)] } : null;
 }
 
 /**
