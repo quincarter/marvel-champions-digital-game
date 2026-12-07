@@ -34,11 +34,13 @@ export const McSetTileStyles = [
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
+    /* The picture is sized from --tile-height, not from the tile's own height: a tile that grows (a two-line count in
+       a row beside a taller tile) would otherwise widen the picture over the name and count (issue #1299). */
     .pic {
       position: absolute;
       left: 6px;
       top: 5px;
-      bottom: 5px;
+      height: calc(var(--tile-height, 66px) - 10px);
       aspect-ratio: 5 / 7;
       pointer-events: none;
       z-index: 1;
@@ -65,7 +67,7 @@ export const McSetTileStyles = [
       left: auto;
       right: 22px;
       top: 4px;
-      bottom: 20px;
+      height: calc(var(--tile-height, 66px) - 24px);
     }
     :host([mode="phone"]) .over {
       left: auto;

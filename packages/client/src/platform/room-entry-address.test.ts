@@ -20,6 +20,7 @@ vi.mock("./live-watch.js", () => ({
     toRoom = listener;
   },
   setChatPopoutListener: () => undefined,
+  setChatSentListener: () => undefined,
   setRoomDecksListener: () => undefined,
 }));
 const session = { settings: { onlineName: "Pat" } };

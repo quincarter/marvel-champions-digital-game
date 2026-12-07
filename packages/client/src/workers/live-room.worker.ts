@@ -8,6 +8,8 @@ import { IdbSeatTokenStore } from "../live/room-seat-store.js";
 import { IdbEpicLogStore } from "../live/epic-coordinator.js";
 import { LiveRoomController } from "../live/live-room-controller.js";
 import { ChatPopoutRelay } from "../live/chat-popout-protocol.js";
+import { IdbGameStorage } from "../engine/idb-game-storage.js";
+import { lastFinishedResult } from "../engine/previous-game-facts.js";
 import type {
   LiveControlMessage,
   LiveGameMessage,
@@ -29,7 +31,12 @@ let controller: LiveRoomController | null = null;
 const popout = new ChatPopoutRelay({
   open: (name) =>
     new BroadcastChannel(name) as unknown as ReturnType<ConstructorParameters<typeof ChatPopoutRelay>[0]["open"]>,
-  say: (text) => controller?.onRoomCommand({ kind: "room-say", text }),
+  say: (text) => {
+    const cid = crypto.randomUUID();
+    controller?.onRoomCommand({ kind: "room-say", text, cid });
+    // The Merc with the Mouth (Q50): main reads the table's phase, so it learns of a line the pop-out sent, by its id.
+    if (text.trim() !== "") worker.postMessage({ kind: "chat-sent", cid });
+  },
   onOpenChange: (open) => worker.postMessage({ kind: "chat-popout", open }),
   now: () => Date.now(),
   every: (fn, ms) => {
@@ -66,6 +73,8 @@ worker.addEventListener("message", (event) => {
               onlineName: onlineName ?? "",
               seatStore: new IdbSeatTokenStore(),
               epicStore: new IdbEpicLogStore(),
+              // Git Gud (wave 7 Q48): this device's own last finished game, read from its saves in this worker.
+              previousGameWon: async () => lastFinishedResult(await new IdbGameStorage(indexedDB).list()) === "won",
               onState: (state) => {
                 popout.onState(state);
                 worker.postMessage({ kind: "room", state });

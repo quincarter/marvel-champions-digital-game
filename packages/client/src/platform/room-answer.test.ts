@@ -14,6 +14,7 @@ vi.mock("./live-watch.js", () => ({
   },
   setRoomDecksListener: () => {},
   setChatPopoutListener: () => {},
+  setChatSentListener: () => {},
   setRoomStateListener: (l: (state: RoomState) => void) => {
     listener = l;
   },

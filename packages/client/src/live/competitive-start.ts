@@ -9,6 +9,7 @@
  * consecutive players.
  */
 import type { CorePlayer } from "@mc/cards";
+import type { OutsideFacts } from "@mc/engine";
 import type { AnyCard } from "@mc/content";
 import type { SessionConfig } from "../engine/host.js";
 import type { SeatDeckRefusal } from "./room-start.js";
@@ -50,6 +51,8 @@ export function parseSealedScenario(raw: unknown): SealedScenario | null {
 export interface CompetitiveSeatSetup {
   readonly seat: string;
   readonly player: CorePlayer;
+  /** The seat's facts from outside the game (Git Gud's previous game, Q48); absent: none. */
+  readonly facts?: OutsideFacts;
 }
 
 /** What the host's setup supplies: the seed, each seat's player, and the table's difficulty (Q13 A: one for both). */
@@ -78,6 +81,7 @@ export function buildCompetitiveConfig(input: CompetitiveBuildInput): SessionCon
   const resistance = parseSealedScenario(input.sealed.resistance);
   if (!registration || !resistance) return null;
   const playerOf = new Map(input.setup.seats.map((s) => [s.seat, s.player]));
+  const factsOf = new Map(input.setup.seats.map((s) => [s.seat, s.facts]));
   const side = (seats: readonly string[]): CorePlayer[] | null => {
     const players = seats.map((seat) => playerOf.get(seat));
     return players.length >= 1 && players.length <= 2 && players.every((p) => p !== undefined)
@@ -100,6 +104,12 @@ export function buildCompetitiveConfig(input: CompetitiveBuildInput): SessionCon
     scenarioId: registration.leaderScenarioId,
     difficulty: input.setup.expert ? "expert" : "standard",
     players: [...registrationPlayers, ...resistancePlayers],
+    // In the same order as the players: each seat keeps its own facts.
+    ...(input.setup.seats.some((s) => s.facts)
+      ? {
+          outsideFacts: [...input.teams.registration, ...input.teams.resistance].map((seat) => factsOf.get(seat) ?? {}),
+        }
+      : {}),
     seed: input.setup.seed,
     competitive: {
       teams: [team(registration, registrationPlayers.length), team(resistance, resistancePlayers.length)],
