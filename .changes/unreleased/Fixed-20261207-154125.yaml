@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Phone held upright: the Enemies tab now shows every environment, however many are in play (Mole Man on Standard III starts with six), instead of cutting off the rows past the tab''s foot (#1310).'
+time: 2026-12-07T15:41:25.4703933-05:00

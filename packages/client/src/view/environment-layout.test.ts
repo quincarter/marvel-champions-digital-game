@@ -190,8 +190,8 @@ describe("environmentStripPlan (issue #635 review)", () => {
   const minionRow = (plan: { perRow: number; tileHeight: number }, count: number): number =>
     below - Math.ceil(count / plan.perRow) * (plan.tileHeight + ENVIRONMENT_GAP) - 8 - 10;
 
-  it("keeps two tiles a row at full height with no minions", () => {
-    expect(environmentStripPlan(width, below, 3, 0, 88)).toEqual({
+  it("keeps two tiles a row at full height with no minions when the rows fit", () => {
+    expect(environmentStripPlan(width, 500, 3, 0, 88)).toEqual({
       perRow: 2,
       tileHeight: ENVIRONMENT_STRIP_TILE_HEIGHT,
     });
@@ -212,6 +212,49 @@ describe("environmentStripPlan (issue #635 review)", () => {
   it("keeps the usual row when it already leaves the minions room", () => {
     expect(environmentStripPlan(width, below, 1, 2, 88).perRow).toBe(2);
     expect(environmentStripPlan(width, 500, 3, 2, 88).perRow).toBe(2);
+  });
+});
+
+describe("environmentStripPlan with no minions (issue #1310)", () => {
+  const stripBottom = (plan: { perRow: number; tileHeight: number }, count: number): number =>
+    Math.ceil(count / plan.perRow) * (plan.tileHeight + ENVIRONMENT_GAP) + 10;
+
+  it("keeps every row above the zone's foot on an upright phone, six environments and all", () => {
+    // Mole Man on Standard III starts with six: a 340px strip 187px above the foot, and a 373px one 210px above it.
+    for (const [width, below] of [
+      [340, 187],
+      [373, 210],
+      [340, 160],
+    ] as const) {
+      for (const count of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        const plan = environmentStripPlan(width, below, count, 0, 88);
+        expect(plan.tileHeight).toBeGreaterThanOrEqual(ENVIRONMENT_MIN_HEIGHT);
+        expect(stripBottom(plan, count)).toBeLessThanOrEqual(below);
+        const slots = environmentStripSlots({ x: 10, y: 0 }, width, count, plan.tileHeight, plan.perRow);
+        expect(slots).toHaveLength(count);
+        for (const slot of slots) expect(slot.x + slot.width).toBeLessThanOrEqual(10 + width + 1e-6);
+      }
+    }
+  });
+
+  it("puts three in one full-height row rather than two compact rows", () => {
+    expect(environmentStripPlan(340, 187, 3, 0, 88)).toEqual({ perRow: 3, tileHeight: ENVIRONMENT_STRIP_TILE_HEIGHT });
+  });
+
+  it("takes two rows of three for six on a 340px strip", () => {
+    const plan = environmentStripPlan(340, 187, 6, 0, 88);
+    expect(plan.perRow).toBe(3);
+    expect(plan.tileHeight).toBe(Math.floor((187 - 2 * ENVIRONMENT_GAP - 10) / 2));
+  });
+
+  it("plans nothing odd for no environments, and still draws every tile when no plan fits", () => {
+    expect(environmentStripPlan(340, 187, 0, 0, 88).perRow).toBe(2);
+    // A 50px zone cannot hold even one compact row: the fewest rows win, at the compact minimum.
+    expect(environmentStripPlan(340, 50, 6, 0, 88)).toEqual({ perRow: 6, tileHeight: ENVIRONMENT_MIN_HEIGHT });
+  });
+
+  it("keeps the full tile when the zone has room for every row", () => {
+    expect(environmentStripPlan(340, 600, 6, 0, 88)).toEqual({ perRow: 2, tileHeight: ENVIRONMENT_STRIP_TILE_HEIGHT });
   });
 });
 

@@ -370,7 +370,7 @@ function drawSingleVillain(
 }
 
 /**
- * Environments in rows under the villain band, as many per row as fit at the tile's 170px ceiling. With minions to
+ * Environments in rows under the villain band, every row inside the zone (`environmentStripPlanAlone`). With minions to
  * seat under them, the tiles give up height, then width, before the minion row does (`environmentStripPlan`, issue #635), and
  * a short tile draws its compact form. Returns the strip's bottom edge.
  */

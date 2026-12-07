@@ -288,10 +288,10 @@ export interface EnvironmentStripPlan {
 
 /**
  * How the strip of `count` environments under a full-width villain panel is laid out, `width` wide and `below` pixels
- * above the enemies zone's foot. Without minions: as many tiles per row as fit at the minimum width, 112px tall. With
- * minions, a second row of tiles can leave them nothing: three Board Member environments wrap to two rows on a 360px
- * phone, and the row under them was 33px, too short to draw at all (issue #635 review). So the tiles first take one
- * more per row, narrower than the minimum, for as long as the minions do not get a readable row
+ * above the enemies zone's foot. Without minions: the rows that fit the zone at the biggest tile
+ * (`environmentStripPlanAlone`). With minions, a second row of tiles can leave them nothing: three Board Member
+ * environments wrap to two rows on a 360px phone, and the row under them was 33px, too short to draw at all (issue
+ * #635 review). So the tiles first take one more per row, narrower than the minimum, for as long as the minions do not get a readable row
  * (`MINION_ROW_MIN_HEIGHT`); failing that, every tile goes in one row, whatever its width, as long as that is the only
  * way the minions are drawn. A cramped environment still opens in Inspect; a minion that is not drawn cannot be
  * attacked.
@@ -304,11 +304,12 @@ export function environmentStripPlan(
   readableRow: number,
 ): EnvironmentStripPlan {
   const fit = environmentStripPerRow(width);
+  if (minions <= 0) return environmentStripPlanAlone(width, below, count, fit);
   const planFor = (perRow: number): EnvironmentStripPlan => ({
     perRow,
     tileHeight: environmentStripTileHeight(below, Math.ceil(count / perRow), minions),
   });
-  if (minions <= 0 || count <= fit) return planFor(fit);
+  if (count <= fit) return planFor(fit);
   const row = (plan: EnvironmentStripPlan): number =>
     minionRowUnder(below, Math.ceil(count / plan.perRow), plan.tileHeight);
   let best = planFor(fit);
@@ -316,6 +317,36 @@ export function environmentStripPlan(
     const plan = planFor(perRow);
     if (row(plan) >= readableRow) return plan;
     if (row(best) <= STRIP_MINION_CUTOFF && row(plan) > row(best)) best = plan;
+  }
+  return best;
+}
+
+/**
+ * The strip with no minions to seat under it: every row has to end above the zone's foot, or the rows past it are
+ * clipped off the table with no way to see them (issue #1310: Mole Man on Standard III starts with six environments,
+ * and a phone held upright showed four). Each tiles-per-row from the minimum-width count up to one row is tried; its tiles
+ * take the height their rows leave (at most 112px) and the width the row leaves, and the plan whose tile keeps the
+ * most of the full tile's size, by its worse side, wins (the widest tiles on a tie). A plan whose rows do not fit even
+ * at the compact minimum scores below every plan that does, so it is only taken when nothing fits.
+ */
+function environmentStripPlanAlone(width: number, below: number, count: number, fit: number): EnvironmentStripPlan {
+  let best: EnvironmentStripPlan = { perRow: fit, tileHeight: ENVIRONMENT_STRIP_TILE_HEIGHT };
+  let bestScore = -Infinity;
+  for (let perRow = fit; perRow <= Math.max(fit, count); perRow++) {
+    const rows = Math.max(1, Math.ceil(count / perRow));
+    const room = Math.floor((below - rows * ENVIRONMENT_GAP - STRIP_ZONE_PADDING) / rows);
+    const tileHeight = Math.max(ENVIRONMENT_MIN_HEIGHT, Math.min(ENVIRONMENT_STRIP_TILE_HEIGHT, room));
+    const tileWidth = Math.min(ENVIRONMENT_MAX_WIDTH, (width - ENVIRONMENT_GAP * (perRow - 1)) / perRow);
+    const score =
+      room < ENVIRONMENT_MIN_HEIGHT
+        ? room / ENVIRONMENT_MIN_HEIGHT - 2
+        : Math.min(1, tileWidth / ENVIRONMENT_MIN_WIDTH, tileHeight / ENVIRONMENT_COMPACT_BELOW);
+    if (score > bestScore + 1e-9) {
+      bestScore = score;
+      best = { perRow, tileHeight };
+    }
+    // One row already holds every tile: more per row only narrows them.
+    if (rows === 1) break;
   }
   return best;
 }
