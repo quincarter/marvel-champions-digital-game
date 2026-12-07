@@ -126,3 +126,38 @@ test("a swipe of the page that lifts on a control presses nothing", async ({ pag
   // Still on Set up the table: the Deal button was not pressed.
   expect(await stopOf(page, "deal-it-out")).not.toBeNull();
 });
+
+test("a set tile's picture keeps clear of its name and count, however tall the tile grows (#1299)", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "the wide tiles");
+  test.setTimeout(90_000);
+  // Art Museum Heist's Recommended and Extra rows hold tiles whose count wraps, which made the row taller than the
+  // other set tiles: the picture grew with it and covered the first letters of the name and count.
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/?screen=table-setup&scenario=art-museum-heist");
+  await waitFor(() => stopOf(page, "deal-it-out"), "the deal button", 30_000);
+  await settle(page);
+  const overlaps = await page.locator("mc-set-tile").evaluateAll((tiles) =>
+    tiles.flatMap((tile) => {
+      const root = tile.shadowRoot;
+      const pic = root?.querySelector(".pic")?.getBoundingClientRect();
+      const copy = [...(root?.querySelectorAll(".copy .name, .copy .label") ?? [])].map((el) =>
+        el.getBoundingClientRect(),
+      );
+      if (!pic || pic.width === 0) return [];
+      const name = root?.querySelector(".copy .name")?.textContent ?? "";
+      return copy.filter((text) => text.width > 0 && text.left < pic.right).map(() => name);
+    }),
+  );
+  // The jump fell through to Art Museum Heist (not the first scenario): its recommended sets are on the screen.
+  const names = await page
+    .locator("mc-set-tile")
+    .evaluateAll((tiles) =>
+      tiles.map((tile) => tile.shadowRoot?.querySelector(".copy .name")?.textContent?.trim() ?? ""),
+    );
+  expect(names).toEqual(expect.arrayContaining(["Cops", "The Owl"]));
+  expect(overlaps).toEqual([]);
+  expect(errors).toEqual([]);
+});

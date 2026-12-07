@@ -20,8 +20,12 @@ const REPLAY = JSON.parse(
   readFileSync(new URL("../src/view/fixtures/issue-1251-replay.json", import.meta.url), "utf8"),
 ) as { readonly config: unknown; readonly commands: readonly { readonly command: unknown }[] };
 
-/** The commands before the reporter ended round 9's player phase (the next is the end of the last turn). */
-const BEFORE_VILLAIN_PHASE = 417;
+/**
+ * The commands before the reporter ended round 9's player phase (the next is the end of the last turn). The fixture
+ * answers Jessica Drew's look with one deck choice since #1289 (it was an option, then a player), so it holds one
+ * command fewer than the reporter's log.
+ */
+const BEFORE_VILLAIN_PHASE = 416;
 
 // The reporter's desktop, the tablets both ways, and the sizes whose option cards come out at 87-89px, where the
 // threshold ran off the card even with the headline at its floor (#1283 review). Narrower than about 580px the attack
