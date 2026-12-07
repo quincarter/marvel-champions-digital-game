@@ -231,6 +231,8 @@ export interface EachPlayerDiscardAsk {
   readonly heroesOnly?: boolean;
   readonly named: readonly InstanceId[];
   readonly random?: { readonly count: number; readonly playerId: PlayerId; readonly filter?: TargetQuery };
+  /** The cards its own cost discards before its draw (its named picks when absent). */
+  readonly holds?: readonly InstanceId[];
 }
 
 /**
@@ -246,19 +248,26 @@ export interface EachPlayerDiscardAsk {
  * - `drawn`, the cards drawn at random from their hand, from `pool`, the union of the draws' pools (`randomDiscardPool`
  *   without `excluded`), each draw's own pool holding at least its count.
  *
- * As `planCost` checks one cost's draw: the picks take cards outside the pool first, so the draws are payable when the
- * pool keeps `drawn` cards once the share those cannot cover is out of it. With more than one ask or draw on a payer, a
- * draw may also be made before another ask's picks (the card's own cost's step is answered first, and a random draw
- * whose cost asks nobody is made as it is paid), so the picks must still find `owed` candidates after a draw that takes
- * as many candidates as it can. One ask with its own draw is checked as `planCost` checks it: its picks are made first.
- * Engine reading: no official source covers the order of these draws against other costs' picks, so a play is refused
- * when some draw could leave a payer short.
+ * As `planCost` checks one cost's draw, the draws need `drawn` cards in the pool once the share the picks cannot take
+ * outside it is out. With more than one entry on a payer, the picks also need `owed` candidates once the draws have
+ * taken as many candidates as they can, since a draw may come before another entry's picks.
+ *
+ * Refused outright, as engine readings (no official source covers the order of one play's draws against its other
+ * costs' picks, and no card combines these yet), rather than worked out draw by draw:
+ * - two draws from one payer's hand whose pools differ (two filters), since their unions do not say which draw a card
+ *   is left for;
+ * - a filtered draw (a candidate of the payer's it cannot take) beside a share asked of that payer in another entry,
+ *   since that entry's picks are not limited to leave the draw its cards (`randomPayerLimit` limits only its own);
+ * - a draw that could take a card another of the play's costs has picked (`pending`, minus the entry's own `holds`):
+ *   the draw is made from the whole hand, and a pick it takes leaves that cost unpaid.
  */
 export function eachPlayerAsksShortFault(
   state: GameState,
   deps: EngineDeps,
   asks: readonly EachPlayerDiscardAsk[],
   excluded: ReadonlySet<InstanceId>,
+  /** The cards the play's costs have picked that are still in hand until their own costs discard them. */
+  pending: ReadonlySet<InstanceId> = new Set(),
 ): { readonly code: "card_not_in_zone"; readonly message: string } | null {
   if (asks.length === 0) return null;
   for (const player of playerOrder(state)) {
@@ -270,32 +279,46 @@ export function eachPlayerAsksShortFault(
     let owed = 0;
     let drawn = 0;
     let entries = 0;
+    let filtered = false;
+    let firstPool: ReadonlySet<InstanceId> | undefined;
+    const sharing = new Set<EachPlayerDiscardAsk>();
+    const drawing = new Set<EachPlayerDiscardAsk>();
     const cards = new Set<InstanceId>();
     const pool = new Set<InstanceId>();
     for (const ask of asks) {
-      let touches = false;
       const pays = eachPlayerCostPayers(state, ask.heroesOnly).some((p) => p.playerId === player.playerId);
       if (ask.count > 0 && pays && !player.hand.some((id) => ask.named.includes(id))) {
-        touches = true;
+        sharing.add(ask);
         owed += ask.count;
         for (const id of eachPlayerDiscardCandidates(state, deps, ask.sourceId, player.playerId, excluded))
           cards.add(id);
       }
       if (ask.random && ask.random.playerId === player.playerId) {
-        touches = true;
+        drawing.add(ask);
         const own = randomDiscardPool(state, deps, ask.sourceId, player.playerId, ask.random.filter, excluded);
         if (own.length < ask.random.count) return short;
+        // A draw that could take another cost's pick: refused (above).
+        const holds = new Set(ask.holds ?? ask.named);
+        const reach = randomDiscardPool(state, deps, ask.sourceId, player.playerId, ask.random.filter, holds);
+        if (reach.some((id) => pending.has(id))) return short;
+        // Two draws with different pools: refused (above).
+        if (firstPool && (firstPool.size !== own.length || own.some((id) => !firstPool?.has(id)))) return short;
+        firstPool ??= new Set(own);
+        const choosable = eachPlayerDiscardCandidates(state, deps, ask.sourceId, player.playerId, excluded);
+        if (choosable.some((id) => !own.includes(id))) filtered = true;
         drawn += ask.random.count;
         for (const id of own) pool.add(id);
       }
-      if (touches) entries++;
+      if (sharing.has(ask) || drawing.has(ask)) entries++;
     }
     if (owed === 0 && drawn === 0) continue;
+    // A filtered draw beside a share asked in another entry: refused (above).
+    if (filtered && [...sharing].some((ask) => !drawing.has(ask) || drawing.size > 1)) return short;
     const outsidePool = [...cards].filter((id) => !pool.has(id)).length;
     const inBoth = [...cards].filter((id) => pool.has(id)).length;
     // The picks first, outside the pool where they can: what the draws have left.
     if (drawn > pool.size - Math.max(0, owed - outsidePool)) return short;
-    // A draw before another ask's picks, taking candidates: what the picks have left.
+    // A draw before another entry's picks, taking candidates: what the picks have left.
     const drawnFirst = entries > 1 ? Math.min(drawn, inBoth) : 0;
     if (owed + drawnFirst > cards.size) return short;
   }

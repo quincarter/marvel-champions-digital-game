@@ -135,6 +135,43 @@ const LOTTO_COST = stubAbility("epd-lotto.constant", {
   effects: [],
 });
 const LOTTO = stubAlly({ id: "epd-lotto", cost: 3, atk: 1, thw: 1, hp: 2, abilities: [LOTTO_COST.ref] });
+/** "Interrupt: When you play a card from your hand, discard 1 card at random from your hand → reduce the cost by 3." */
+const TOSS_REDUCTION = stubAbility("epd-toss.reduction", {
+  trigger: { kind: "interrupt", forced: false, on: { on: "cardBeingPlayed", playerIs: "controller" } },
+  playCostReduction: { amount: 3, fromHand: true },
+  cost: { discardRandomFromHand: 1 },
+  effects: [],
+});
+const TOSS = stubSupport({ id: "epd-toss", cost: 0, abilities: [TOSS_REDUCTION.ref] });
+/** As `TOSS`, the random discard only of a [gem] card. */
+const GEMTOSS_REDUCTION = stubAbility("epd-gemtoss.reduction", {
+  trigger: { kind: "interrupt", forced: false, on: { on: "cardBeingPlayed", playerIs: "controller" } },
+  playCostReduction: { amount: 3, fromHand: true },
+  cost: { discardRandomFromHand: 1, discardRandomFromHandFilter: gemOnly },
+  effects: [],
+});
+const GEMTOSS = stubSupport({ id: "epd-gemtoss", cost: 0, abilities: [GEMTOSS_REDUCTION.ref] });
+/** A cost-3 ally: "As an additional cost to play this card, discard 2 cards at random from your hand." */
+const DICE_COST = stubAbility("epd-dice.constant", {
+  trigger: { kind: "constant", additionalCostToPlay: {} },
+  cost: { discardRandomFromHand: 2 },
+  effects: [],
+});
+const DICE = stubAlly({ id: "epd-dice", cost: 3, atk: 1, thw: 1, hp: 2, abilities: [DICE_COST.ref] });
+/** A cost-3 ally: "As an additional cost to play this card, discard 1 [gem] card at random from your hand." */
+const GEMDICE_COST = stubAbility("epd-gemdice.constant", {
+  trigger: { kind: "constant", additionalCostToPlay: {} },
+  cost: { discardRandomFromHand: 1, discardRandomFromHandFilter: gemOnly },
+  effects: [],
+});
+const GEMDICE = stubAlly({ id: "epd-gemdice", cost: 3, atk: 1, thw: 1, hp: 2, abilities: [GEMDICE_COST.ref] });
+/** "You cannot choose to discard this card." (System Shock's rule, 21185.) */
+const STUCK_RULE = stubAbility("epd-stuck.constant", {
+  trigger: { kind: "constant", rules: [{ kind: "cannotChooseToDiscard" }] },
+  activeIn: "hand",
+  effects: [],
+} satisfies AbilityDefinition);
+const STUCK = stubSupport({ id: "epd-stuck", cost: 0, abilities: [STUCK_RULE.ref] });
 const KNIGHT = stubAlly({ id: "epd-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
 /** A cost-3 ally: "As an additional cost to play this card, discard 2 cards from your hand." */
 const TOLL_COST = stubAbility("epd-toll.constant", {
@@ -188,6 +225,11 @@ const deps: EngineDeps = depsOf(
   GRIND_REDUCTION,
   ALMS_COST,
   LOTTO_COST,
+  TOSS_REDUCTION,
+  GEMTOSS_REDUCTION,
+  DICE_COST,
+  GEMDICE_COST,
+  STUCK_RULE,
   TOLL_COST,
   COMBO_ACTION,
   GEMMY_ACTION,
@@ -211,6 +253,11 @@ const PLAYER_CARDS = [
   GRIND,
   ALMS,
   LOTTO,
+  TOSS,
+  GEMTOSS,
+  DICE,
+  GEMDICE,
+  STUCK,
   KNIGHT,
   TOLL,
   COMBO,
@@ -595,6 +642,93 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
     expect(handOf(state, P1)).toEqual([]);
     for (const id of [t.gem, t.dud]) expect(mustPlayer(state, P1).discard).toContain(id);
     expect(handOf(state, P2)).toEqual([]);
+  });
+
+  it("a reduction's random draw is not drawn to judge the play: the verdict is the same under every seed", () => {
+    // One [gem] in P1's hand: the card's own [gem] draw needs it, and the reduction's draw takes it under some seeds.
+    const t = table([TOSS], [GEMDICE]);
+    const gemdice = t.extras[0]!;
+    const command = playReduced(gemdice, [{ instanceId: t.placed[0]!, abilityId: TOSS_REDUCTION.ref.id }]);
+    const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+    // These seeds draw different cards for the reduction alone.
+    const knightHand = table([TOSS], [KNIGHT]);
+    const knightPlay = playReduced(knightHand.extras[0]!, [
+      { instanceId: knightHand.placed[0]!, abilityId: TOSS_REDUCTION.ref.id },
+    ]);
+    const drawnBy = seeds.map((seed) => {
+      const { state } = run({ ...knightHand.state, rng: createRng(seed) }, knightPlay, defaultPick);
+      return mustPlayer(state, P1).discard.find((id) => id === knightHand.gem || id === knightHand.dud);
+    });
+    expect(new Set(drawnBy).size).toBe(2);
+    const verdicts = seeds.map((seed) => {
+      const start: GameState = { ...t.state, rng: createRng(seed) };
+      const applied = applyCommand(start, command, deps);
+      return [applied.ok ? "ok" : applied.error.code, offersReducedPlay(start, gemdice)];
+    });
+    // Two draws from P1's hand with different pools: refused, whatever the next random card.
+    expect(new Set(verdicts.map((v) => JSON.stringify(v)))).toEqual(
+      new Set([JSON.stringify(["card_not_in_zone", false])]),
+    );
+  });
+
+  it("two reductions drawing at random from one hand with different pools: refused, however many cards", () => {
+    const t = table([TOSS, GEMTOSS], [KNIGHT, GEM, GEM, DUD]);
+    const knight = t.extras[0]!;
+    const both = [
+      { instanceId: t.placed[0]!, abilityId: TOSS_REDUCTION.ref.id },
+      { instanceId: t.placed[1]!, abilityId: GEMTOSS_REDUCTION.ref.id },
+    ];
+    const refused = applyCommand(t.state, playReduced(knight, both), deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+    // Either alone is paid.
+    for (const one of both) expect(applyCommand(t.state, playReduced(knight, [one]), deps).ok).toBe(true);
+  });
+
+  it("a filtered random draw beside a share asked of the same player by another cost: refused, however many cards", () => {
+    // P1's one [gem] leaves the card unaffordable without the reduction.
+    const t = table([GEMTOSS], [ALMS, DUD, DUD]);
+    const alms = t.extras[0]!;
+    const command = playReduced(alms, [{ instanceId: t.placed[0]!, abilityId: GEMTOSS_REDUCTION.ref.id }]);
+    const refused = applyCommand(t.state, command, deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+    expect(offersReducedPlay(t.state, alms)).toBe(false);
+  });
+
+  it("a draw that can take a card P1 cannot choose: the reduction's picks must survive the draw taking candidates", () => {
+    // The card's own draw of 2 is made as it is paid, before the reduction's "each player discards 2" is answered, and
+    // may take two of P1's three choosable cards rather than the one P1 cannot choose: refused. With a fourth
+    // choosable card, two are left whatever the draw takes.
+    const short = table([GRIND], [DICE, STUCK, GEM]);
+    const dice = short.extras[0]!;
+    const grind = (t: ReturnType<typeof table>) =>
+      playReduced(t.extras[0]!, [{ instanceId: t.placed[0]!, abilityId: GRIND_REDUCTION.ref.id }]);
+    const refused = applyCommand(short.state, grind(short), deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+    expect(offersReducedPlay(short.state, dice)).toBe(false);
+    for (const seed of [1, 2, 3, 4]) {
+      const t = table([GRIND], [DICE, STUCK, GEM, DUD]);
+      const start: GameState = { ...t.state, rng: createRng(seed) };
+      // Not asked of `legalActions`, which does not offer it: its trial wallet spends cards the draw needs.
+      const { state, events } = run(start, grind(t), defaultPick);
+      expect(stopped(events)).toEqual([]);
+      expect(cardsInPlay(state).includes(t.extras[0]!)).toBe(true);
+      expect(handOf(state, P1)).toHaveLength(1);
+    }
+  });
+
+  it("a reduction's random draw that could take a card the card's own cost picked: refused", () => {
+    // The reduction's draw is made before the card's own "discard 2" is paid, so it could take a named card.
+    const t = table([TOSS], [TOLL, DUD]);
+    const toll = t.extras[0]!;
+    const command = playReduced(toll, [{ instanceId: t.placed[0]!, abilityId: TOSS_REDUCTION.ref.id }], {
+      discard: [t.gem, t.dud],
+    });
+    const refused = applyCommand(t.state, command, deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
   });
 
   it("two reductions that each ask, P2 holding one card: refused", () => {

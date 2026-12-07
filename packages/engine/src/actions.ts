@@ -7036,20 +7036,26 @@ function reductionCostsFault(
     ownPlan,
     true,
   );
-  if (ownAsk) asks.push(ownAsk);
+  // The card's own picks, still in hand when a reduction's draw is made, and gone before the card's own draw.
+  const played = new Set([command.cardInstanceId, ...handCardsIn(command.payment)]);
+  const ownPicks = [...reserved].filter((id) => !played.has(id));
+  if (ownAsk) asks.push({ ...ownAsk, holds: ownPicks });
   for (const { instanceId, abilityId } of reductions) {
     const cost = ctx.deps.abilities[abilityId]?.cost;
     const plan = planCost(scratch.state, ctx.deps, instanceId, command.playerId, cost, {}, taken);
     if (isFault(plan)) return plan;
-    // A reduction nobody is asked for draws its random cards here, as `payCost` pays it.
-    const ask = eachPlayerDiscardAsk(instanceId, command.playerId, cost, plan, false);
+    // Its random draw is counted, not drawn: drawing it here would read the next random card (`state.rng`), so the
+    // verdict, and `legalActions` with it, would show which card the hidden draw takes.
+    const ask = eachPlayerDiscardAsk(instanceId, command.playerId, cost, plan, true);
     if (ask) {
       asks.push(ask);
       for (const id of ask.named) taken.add(id);
     }
-    payCost(scratch, instanceId, command.playerId, cost, plan);
+    const undrawn = { ...plan, ...(plan.cost ? { cost: withoutRandomDraw(plan.cost) } : {}) };
+    payCost(scratch, instanceId, command.playerId, cost && withoutRandomDraw(cost), undrawn);
   }
-  const short = eachPlayerAsksShortFault(scratch.state, ctx.deps, asks, taken);
+  const pending = new Set([...ownPicks, ...asks.flatMap((ask) => ask.named)]);
+  const short = eachPlayerAsksShortFault(scratch.state, ctx.deps, asks, taken, pending);
   if (short) return short;
   if (!playCost) return null;
   const ownOn = (state: GameState) =>
@@ -7066,6 +7072,13 @@ function reductionCostsFault(
   // Only a fault the reductions caused: anything else about the card's own cost is `pricePlay`'s to report.
   const own = ownOn(scratch.state);
   return isFault(own) && !isFault(ownOn(ctx.state)) ? own : null;
+}
+
+/** `cost` without its discard at random from hand, for a dry run that must not read the next random card. */
+function withoutRandomDraw(cost: AbilityCost): AbilityCost {
+  if (cost.discardRandomFromHand === undefined) return cost;
+  const { discardRandomFromHand: _count, discardRandomFromHandFilter: _filter, ...rest } = cost;
+  return rest;
 }
 
 /**
@@ -7455,7 +7468,7 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     // A reduction whose cost an earlier one's payment left unpayable is not paid: the play is not paid in full.
     if (isFault(plan)) markCostNotPaid(ctx, playFrameId);
     else {
-      const ask = eachPlayerDiscardAsk(instanceId, command.playerId, definition.cost, plan, false);
+      const ask = eachPlayerDiscardAsk(instanceId, command.playerId, definition.cost, plan, true);
       for (const id of ask?.named ?? []) reductionReserve.add(id);
       payCost(
         ctx,
