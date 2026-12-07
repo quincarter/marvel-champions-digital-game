@@ -144,6 +144,9 @@ export function setForm(
   heroFormIndex = 0,
 ): TriggerEvent | null {
   const player = mustPlayer(ctx.state, playerId);
+  // An eliminated player's identity turns no more: a change held back behind its cost (a form-change cost's damage
+  // that defeated the identity, #1235) is not made, and nothing announces it (RRG 1.8 "Player Elimination", p. 34).
+  if (player.eliminated) return null;
   const nextIndex = to === "hero" ? heroFormIndex : null;
   const fromIndex = player.identity.heroFormIndex;
   if (player.identity.form === to && fromIndex === nextIndex) return null;
@@ -186,6 +189,9 @@ export function setForm(
  * When you change to hero form, …" on the face being left), else at once (`setForm`). Returns the event for the caller
  * to push: the `formChanging` whose apply step will make the change, or the `formChanged` announcement of a change
  * already made; null when the player is already in that form. Any additional cost is the caller's to pay first.
+ *
+ * `hold`: always through `formChanging`, for a change whose additional cost still has steps to resolve above it (a
+ * status card's "would be given" window, #1235); one left unpaid cancels the change before its window.
  */
 export function changeIdentityForm(
   ctx: Ctx,
@@ -193,6 +199,7 @@ export function changeIdentityForm(
   to: "hero" | "alterEgo",
   voluntary: boolean,
   heroFormIndex = 0,
+  hold = false,
 ): TriggerEvent | null {
   const identity = mustPlayer(ctx.state, playerId).identity;
   if (identity.form === to && identity.heroFormIndex === (to === "hero" ? heroFormIndex : null)) return null;
@@ -205,7 +212,7 @@ export function changeIdentityForm(
     voluntary,
     heroFormIndex,
   };
-  if (hasCandidates(ctx.state, ctx.deps, would, "interrupt")) return would;
+  if (hold || hasCandidates(ctx.state, ctx.deps, would, "interrupt")) return would;
   return setForm(ctx, playerId, to, voluntary, heroFormIndex);
 }
 

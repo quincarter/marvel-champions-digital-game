@@ -104,6 +104,8 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
     case "revealCancelled":
       return [event.instanceId];
     case "cardPlayed":
+    // The attempt's `cardPlayed` stays in the card's history, followed by why it was not played (#1235).
+    case "playCostNotPaid":
       return [event.instanceId];
     case "damageDealt":
     case "damagePlaced":
@@ -170,6 +172,7 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
       return [event.instanceId, event.matchedInstanceId];
     case "abilityResolved":
     case "abilityUseRecorded":
+    case "abilityUseReverted":
     case "putIntoPlayRefused":
       return [event.instanceId];
     case "resourcesGenerated":

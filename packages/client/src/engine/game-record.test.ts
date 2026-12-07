@@ -574,6 +574,69 @@ describe("game record: the stats screen's per-seat numbers (#529)", () => {
     expect(record.lastVillainDamage?.sourceCardId).toBe(state.instances[hero]!.cardId);
   });
 
+  test("a resource ability whose own cost was not paid generated nothing: its resources come off (#1235)", async () => {
+    const { state, me, support } = await table();
+    const pool = { physical: 0, mental: 0, energy: 0, wild: 1 };
+    const events: GameEvent[] = [
+      {
+        type: "resourcesGenerated",
+        playerId: me,
+        instanceId: support.instanceId,
+        abilityId: "grim" as never,
+        amount: 1,
+        pool,
+      },
+      {
+        type: "resourceCostNotPaid",
+        playerId: me,
+        instanceId: support.instanceId,
+        abilityId: "grim" as never,
+        lost: pool,
+        payingForInstanceId: null,
+        stillCovered: false,
+        spentFromHand: false,
+      },
+    ];
+    const seat = recordEvents(emptyRecord(), events, state).seats[0]!;
+    expect(seat.resources).toEqual({ physical: 0, mental: 0, energy: 0, wild: 0 });
+    // The card in play whose ability failed did not pay (#1235).
+    expect(seat.paidWith?.[support.cardId]).toBeUndefined();
+  });
+
+  test("a card spent from hand whose own ability failed still counts as paying with it (#1235)", async () => {
+    const { state, me, support } = await table();
+    const pool = { physical: 0, mental: 0, energy: 1, wild: 0 };
+    const events: GameEvent[] = [
+      {
+        type: "resourcesGenerated",
+        playerId: me,
+        instanceId: support.instanceId,
+        abilityId: "siphon" as never,
+        amount: 1,
+        pool,
+      },
+      {
+        type: "resourceCostNotPaid",
+        playerId: me,
+        instanceId: support.instanceId,
+        abilityId: "siphon" as never,
+        lost: pool,
+        payingForInstanceId: null,
+        stillCovered: true,
+        spentFromHand: true,
+      },
+      {
+        type: "paymentCommitted",
+        playerId: me,
+        payingForInstanceId: null,
+        fromHand: [{ instanceId: support.instanceId, cardId: support.cardId, spenderId: me, resources: pool }],
+      } as GameEvent,
+    ];
+    const seat = recordEvents(emptyRecord(), events, state).seats[0]!;
+    expect(seat.paidWith).toEqual({ [support.cardId]: 1 });
+    expect(seat.resources).toEqual(pool);
+  });
+
   test("a counter spent as if it were a resource pays, but adds no resources", async () => {
     const { state, me, support } = await table();
     const deps = {
@@ -727,4 +790,127 @@ describe("game record: the engine's own payment log (Codex review on #530)", () 
       pool ? pool.physical + pool.mental + pool.energy + pool.wild : 0;
     expect(total(seat.resources)).toBeGreaterThan(0);
   }, 60_000);
+});
+
+describe("game record: a play abandoned for an unpaid cost (#1235)", () => {
+  async function table() {
+    const game = await recordedGame(RHINO_SOLO);
+    const state = game.state();
+    const player = state.players[0]!;
+    const owned = Object.values(state.instances).filter((instance) => instance.ownerId === player.playerId);
+    // An ally, picked by card type so `alliesPlayed` is really exercised, and a card the deck has two copies of.
+    const ally = owned.find((instance) => state.cardPool[instance.cardId]?.type === "ally");
+    const twin = owned.find((a) => owned.filter((b) => b.cardId === a.cardId).length >= 2);
+    if (!ally || !twin) throw new Error("the starter deck needs an ally and a card with two copies");
+    const [first, second] = owned.filter((instance) => instance.cardId === twin.cardId).map((i) => i.instanceId);
+    const played = (instanceId: InstanceId): GameEvent => ({
+      type: "cardPlayed",
+      playerId: player.playerId,
+      instanceId,
+      cardId: state.instances[instanceId]!.cardId,
+      resourcesPaid: 0,
+      paid: { physical: 0, mental: 0, energy: 0, wild: 0 },
+    });
+    const abandoned = (instanceId: InstanceId): GameEvent => ({
+      type: "playCostNotPaid",
+      instanceId,
+      playerId: player.playerId,
+    });
+    const seatOf = (record: GameRecord) => record.seats.find((seat) => seat.playerId === player.playerId)!;
+    return { game, ally, twin: twin.cardId, first: first!, second: second!, state, played, abandoned, seatOf };
+  }
+
+  test("an abandoned ally comes back off cardsPlayed, alliesPlayed and plays in a later command", async () => {
+    const t = await table();
+    const cardId = t.ally.cardId as string;
+    const before = t.seatOf(t.game.record());
+    const attempted = recordEvents(t.game.record(), [t.played(t.ally.instanceId)], t.state);
+    expect(t.seatOf(attempted).alliesPlayed).toBe((before.alliesPlayed ?? 0) + 1);
+    const after = t.seatOf(recordEvents(attempted, [t.abandoned(t.ally.instanceId)], t.state));
+    expect(after.cardsPlayed).toBe(before.cardsPlayed);
+    expect(after.alliesPlayed ?? 0).toBe(before.alliesPlayed ?? 0);
+    expect(after.teamUpsPlayed ?? 0).toBe(before.teamUpsPlayed ?? 0);
+    expect(after.plays?.[cardId]).toBe(before.plays?.[cardId]);
+  });
+
+  test("two copies played and one abandoned: one play stays counted, its key kept", async () => {
+    const t = await table();
+    const cardId = t.twin as string;
+    const before = t.seatOf(t.game.record());
+    const both = recordEvents(t.game.record(), [t.played(t.first), t.played(t.second)], t.state);
+    expect(t.seatOf(both).plays?.[cardId]).toBe((before.plays?.[cardId] ?? 0) + 2);
+    const after = t.seatOf(recordEvents(both, [t.abandoned(t.second)], t.state));
+    expect(after.plays?.[cardId]).toBe((before.plays?.[cardId] ?? 0) + 1);
+    expect(after.cardsPlayed).toBe(before.cardsPlayed + 1);
+  });
+});
+
+describe("game record: a card's failed resource use after a successful one (#1290 review, Codex)", () => {
+  // The engine logs a use's `resourcesGenerated` when it pays (`payPayment`), before the payment's ledger finds the
+  // use's own cost unpaid and logs `resourceCostNotPaid`; the ledger defers only its trigger announcements. So the
+  // failed use's resources were counted and come back off, and the card's earlier, paid use stays counted.
+  const TESTING = import.meta.glob("../../../engine/src/testing/{wave3,abilities,fixtures,drive,scenario}.ts");
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const load = async (name: string): Promise<any> =>
+    Object.entries(TESTING).find(([path]) => path.endsWith(`/${name}.ts`))![1]();
+
+  test("two payments with one Grim-like support: the first paid counts, the second (its damage prevented) does not", async () => {
+    const [wave3, abilities, fixtures, drive, scenario] = await Promise.all(
+      ["wave3", "abilities", "fixtures", "drive", "scenario"].map(load),
+    );
+    /** "Resource: Exhaust this card and take 1 damage → generate a [wild]." */
+    const grimAbility = abilities.stubAbility("record-grim.resource", {
+      trigger: { kind: "resource" },
+      cost: { exhaustSelf: true, damageSelf: 1 },
+      generates: { kind: "amount", resource: "wild", amount: { kind: "const", value: 1 } },
+      effects: [],
+    });
+    const grim = fixtures.stubSupport({ id: "record-grim", cost: 0, abilities: [grimAbility.ref] });
+    /** "Forced Interrupt: When your identity would take damage, prevent it." */
+    const wallAbility = abilities.stubAbility("record-wall.interrupt", {
+      trigger: {
+        kind: "interrupt",
+        forced: true,
+        on: { on: "dealDamage", targetIs: { categories: ["identity"], controller: "you" } },
+      },
+      effects: [{ kind: "preventDamage" }],
+    });
+    const wall = fixtures.stubSupport({ id: "record-wall", cost: 0, abilities: [wallAbility.ref] });
+    const ally = fixtures.stubAlly({ id: "record-ally", cost: 1, atk: 1, thw: 1, hp: 2 });
+    const deps: EngineDeps = abilities.depsOf(grimAbility, wallAbility);
+    const cards = [grim, wall, ally];
+    const P1 = wave3.P1;
+
+    let state: GameState = wave3.gameAtFirstTurn({ cards, deps, deck: [...cards.map((c) => c.id), ally.id] });
+    const support = wave3.playerCardIntoPlay(state, grim.id);
+    const allies = scenario.giveCards(support.state, P1, ally.id, ally.id);
+    state = allies.state;
+    const play = (card: InstanceId): Command => ({
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: card,
+      payment: [{ ability: { instanceId: support.id, abilityId: grimAbility.ref.id } }],
+      attachToInstanceId: null,
+    });
+    const first = drive.runCommandsPicking(state, deps, scenario.defaultPick, play(allies.ids[0]));
+    // Ready the support again and bring in the Wall: the second use's damage is prevented, so its cost is unpaid.
+    const readied: GameState = {
+      ...first.state,
+      instances: {
+        ...first.state.instances,
+        [support.id]: { ...first.state.instances[support.id]!, exhausted: false },
+      },
+    };
+    const walled = wave3.playerCardIntoPlay(readied, wall.id);
+    const second = drive.runCommandsPicking(walled.state, deps, scenario.defaultPick, play(allies.ids[1]));
+    const events: GameEvent[] = [...first.events, ...second.events];
+    const types = second.events.map((e: GameEvent) => e.type);
+    expect(types.indexOf("resourcesGenerated")).toBeGreaterThanOrEqual(0);
+    expect(types.indexOf("resourcesGenerated")).toBeLessThan(types.indexOf("resourceCostNotPaid"));
+    expect(types).toContain("playCostNotPaid");
+
+    const seat = recordEvents(emptyRecord(), events, second.state, deps).seats[0]!;
+    expect(seat.paidWith).toEqual({ [grim.id]: 1 });
+    expect(seat.resources).toEqual({ physical: 0, mental: 0, energy: 0, wild: 1 });
+  });
 });

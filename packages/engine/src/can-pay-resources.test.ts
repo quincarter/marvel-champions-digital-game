@@ -197,6 +197,20 @@ describe("canPaySpend: 'spend 2 different resources' (generic 2, two types)", ()
     expect(twoDifferent(withHand(second.state, []))).toBe(false);
   });
 
+  it("#1235: a judge that needs more sources than the count owed is searched to that size, past an incompatible pair", () => {
+    // The shape of a shortfall on "spend 3 resources of the same type" with a [physical] and a [mental] left: 1 is owed
+    // by count, but only two more [physical] cover it. The relay's two picks cannot be spent together, so the whole
+    // set cannot be priced and the small payments are searched.
+    const hand = withHand(start(), [PHYS.id, PHYS.id]);
+    const relay = playerCardIntoPlay(hand, RELAY.id);
+    const first = playerCardIntoPlay(relay.state, GIZMO.id);
+    const second = playerCardIntoPlay(first.state, GIZMO.id);
+    const sameType = (pool: { physical: number; mental: number }) => pool.physical + 1 >= 3 || pool.mental + 1 >= 3;
+    expect(canPaySpend(second.state, deps, P1, { generic: 1 }, 0, null, sameType)).toBe(true);
+    // One [physical] is not enough, whatever the relay adds.
+    expect(canPaySpend(withHand(second.state, [PHYS.id]), deps, P1, { generic: 1 }, 0, null, sameType)).toBe(false);
+  });
+
   it("only the choosing player's own hand counts: another player's cards are not theirs to spend", () => {
     const state = withHand(withHand(start(2), [PHYS.id]), [MENT.id, WILD.id], P2);
     expect(twoDifferent(state, P1)).toBe(false);

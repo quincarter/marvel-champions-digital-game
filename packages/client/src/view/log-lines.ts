@@ -606,6 +606,58 @@ function describe(
         ),
         voice: "player",
       };
+    // Issue #1235 (owner ruling B): a resource ability's own cost failed, so its resources were not generated.
+    case "resourceCostNotPaid": {
+      const lost = poolWords(event.lost) || "nothing";
+      const rest =
+        event.stillCovered === null
+          ? ""
+          : event.stillCovered
+            ? " The rest of the payment still covers the cost."
+            : " The payment is now short.";
+      return {
+        text: cap(
+          `${card(event.instanceId)}'s cost was not paid, so its resources (${lost}) were not generated.${rest}`,
+        ),
+        voice: "player",
+      };
+    }
+    case "paymentShortfallSettled": {
+      const target = event.payingForInstanceId === null ? "the ability" : card(event.payingForInstanceId);
+      return {
+        text: cap(
+          event.covered
+            ? `${who(event.playerId)} covered the shortfall for ${target} with ${poolWords(event.pool)}.`
+            : `${who(event.playerId)} did not cover the shortfall for ${target}.`,
+        ),
+        voice: "player",
+      };
+    }
+    // Issue #1235: a cost left unpaid stopped what it paid for, which the board shows only by nothing happening.
+    case "unpaidCostStopped": {
+      // An "(attack)" ability's attack goes on without the one enemy whose additional cost to attack was not paid.
+      if (event.targetInstanceId !== undefined) {
+        return {
+          text: cap(
+            `${card(event.instanceId)}'s cost to attack ${card(event.targetInstanceId)} was not paid in full, so ` +
+              `that enemy is not attacked. What was paid stays paid.`,
+          ),
+          voice: "player",
+        };
+      }
+      const what = {
+        basicAttack: "basic attack is",
+        basicThwart: "basic thwart is",
+        changeForm: "change of form is",
+        attack: "attack is",
+      }[event.stopped];
+      return {
+        text: cap(
+          `${card(event.instanceId)}'s cost was not paid in full, so the ${what} not made. What was paid stays paid.`,
+        ),
+        voice: "player",
+      };
+    }
     // docs/phase7-wave10-hero-packs.md H3.12: "Max 3 cards tucked here."
     case "cardNotTucked": {
       const limit = tuckLimitOf(state, deps, event.hostInstanceId);

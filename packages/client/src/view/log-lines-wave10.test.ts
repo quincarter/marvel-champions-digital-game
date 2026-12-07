@@ -198,6 +198,28 @@ describe("hero pack and box hero events (docs/phase7-wave10-hero-packs.md, -box-
     );
   });
 
+  test("a cost left unpaid stops what it paid for (#1235)", () => {
+    const stoppedBy = (stopped: "basicAttack" | "basicThwart" | "changeForm" | "attack") =>
+      text({ type: "unpaidCostStopped", playerId: me, instanceId: a, stopped } as GameEvent);
+    expect(stoppedBy("basicAttack")).toBe(
+      `${named(a)}'s cost was not paid in full, so the basic attack is not made. What was paid stays paid.`,
+    );
+    expect(stoppedBy("basicThwart")).toBe(
+      `${named(a)}'s cost was not paid in full, so the basic thwart is not made. What was paid stays paid.`,
+    );
+    expect(stoppedBy("changeForm")).toBe(
+      `${named(a)}'s cost was not paid in full, so the change of form is not made. What was paid stays paid.`,
+    );
+    expect(stoppedBy("attack")).toBe(
+      `${named(a)}'s cost was not paid in full, so the attack is not made. What was paid stays paid.`,
+    );
+    const onOne = { type: "unpaidCostStopped", playerId: me, instanceId: a, stopped: "attack", targetInstanceId: b };
+    expect(text(onOne as GameEvent)).toBe(
+      `${named(a)}'s cost to attack ${named(b)} was not paid in full, so that enemy is not attacked. What was paid ` +
+        `stays paid.`,
+    );
+  });
+
   test("a card refused by a tuck limit", () => {
     expect(text({ type: "cardNotTucked", instanceId: a, hostInstanceId: b, reason: "limit" } as GameEvent)).toBe(
       `${named(a)} is not tucked under ${named(b)}: it holds no more.`,

@@ -661,6 +661,17 @@ export function appendWalkthrough(
           activation = { ...activation, defender: { instanceId: event.instanceId, declined: false, labeled: true } };
         }
         break;
+      // That "(defense)" card's play abandoned because its cost was left unpaid (#1235): it was not played, so it did
+      // not defend. Its `cardPlayed` came first, often in an earlier command.
+      case "playCostNotPaid":
+        if (
+          activation?.kind === "attack" &&
+          activation.defender?.labeled &&
+          activation.defender.instanceId === event.instanceId
+        ) {
+          activation = { ...activation, defender: null };
+        }
+        break;
       case "defenseDeclined":
         if (activation?.kind === "attack" && activation.enemyInstanceId === event.attackInstanceId) {
           activation = { ...activation, defender: { instanceId: null, declined: true } };

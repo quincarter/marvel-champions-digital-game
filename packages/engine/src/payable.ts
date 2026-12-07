@@ -19,6 +19,7 @@ import type { InstanceId, PlayerId } from "./ids.js";
 import {
   combineRequirements,
   distinctTypeCount,
+  EMPTY_POOL,
   poolTotal,
   requirementTotal,
   satisfies,
@@ -39,6 +40,8 @@ export function spendPays(pool: ResourcePool, requirement: ResolvedRequirement, 
 
 /** Most payments of each size tried once the whole set of payment options cannot be priced together (a cap). */
 const MAX_SUBSETS = 2000;
+/** Most payments tried in all, every size together (`canPaySpend`'s search with a judge reaches every size). */
+const MAX_SUBSETS_IN_ALL = 8000;
 
 /**
  * Whether `playerId` could pay `resources` (with `distinctTypes`, as `spendResources` asks) from the payment options a
@@ -52,41 +55,88 @@ const MAX_SUBSETS = 2000;
  *   one option per resource required (each option pays at least one), so every set of up to that many options is
  *   priced, the smallest first.
  */
-export function canPaySpend(
+export function canPaySpend(...args: Parameters<typeof spendCover>): boolean {
+  return spendCover(...args) === "pays";
+}
+
+/**
+ * `canPaySpend`'s search, telling "no payment pays" (`none`) apart from "the search was cut short at its caps before
+ * one was found" (`cutShort`: `MAX_SUBSETS` of a size, or `MAX_SUBSETS_IN_ALL` with a judge). A shortfall's cover
+ * (`resource-cost-settle.ts`, issue #1235) asks the payer on `cutShort`, since a cover past the caps may still pay; the
+ * cost is left unpaid only when no cover does (owner ruling B: abandoned only once the payment fails).
+ */
+export function spendCover(
   state: GameState,
   deps: EngineDeps,
   playerId: PlayerId,
   resources: ResourceRequirement,
   distinctTypes = 0,
-): boolean {
+  /**
+   * The card the payment is for (a shortfall's, issue #1235), which a "while paying for X" resource or an alliance
+   * card's other hands are priced against, as the payment itself is. Null: paying for no card.
+   */
+  payingFor: InstanceId | null = null,
+  /**
+   * Whether a priced payment pays, when `spendPays` is not the whole rule: a shortfall's payment joins what is left of
+   * the payment it covers and is judged by that cost's rule (`coverageHolds`; issue #1235). It must still hold of any
+   * larger pool when it holds of a smaller one, as every resource rule does (overpaying is legal). It is also given the
+   * payment priced, for a rule that reads its sources (a Focus cover keeps a reduced cost).
+   */
+  judge?: (pool: ResourcePool, payment: readonly Payment[]) => boolean,
+  /**
+   * The card being played with this payment, which cannot pay for itself; null for any other payment. Kept apart from
+   * `payingFor`: an ability's payment is for its own card, whose own resource ability may pay toward it (#1290
+   * review), and a resource that only overpays for a card being played (`overpayOnly`) is offered for a play alone.
+   * The options and their pricing read it alike, as the shortfall's prompt and answer do (`Ledger.playing`).
+   */
+  playing: InstanceId | null = null,
+  /**
+   * False when `judge` may turn down a larger payment it would accept smaller (a cover that must leave hand cards for
+   * a discard still owed; `resource-cost-settle.ts`, #1290 review): everything at once failing then proves nothing,
+   * and the smaller payments are searched.
+   */
+  judgeMonotone = true,
+): "pays" | "none" | "cutShort" {
   const ctx = createCtx(state, deps);
   const requirement = combineRequirements(resources, 0);
+  const judges = judge ?? ((pool: ResourcePool) => spendPays(pool, requirement, distinctTypes));
   const needed = Math.max(requirementTotal(requirement), distinctTypes);
-  const price = (ids: readonly string[]): ResourcePool | null =>
-    priceOrNull(ctx, playerId, paymentsFromOptionIds(ids), null, null);
   const pays = (ids: readonly string[]): boolean => {
-    const pool = price(ids);
-    return pool !== null && spendPays(pool, requirement, distinctTypes);
+    const payment = paymentsFromOptionIds(ids);
+    const pool = priceOrNull(ctx, playerId, payment, playing, payingFor);
+    return pool !== null && judges(pool, payment);
   };
-  if (needed === 0) return true;
-  const options = paymentOptions(ctx, playerId, null).map((option) => option.optionId);
-  if (options.length === 0) return false;
+  // Nothing owed still needs the judge's say: a same-type or different-types rule can leave a shortfall of no count.
+  if (needed === 0 && (!judge || judges(EMPTY_POOL, []))) return "pays";
+  const options = paymentOptions(ctx, playerId, playing, payingFor).map((option) => option.optionId);
+  if (options.length === 0) return "none";
   // One card is spent once: `paymentOptions` lists a card's plain spending and its "When you spend this card" uses.
   const everything = paymentsFromOptionIds(options);
   const plain = everything.filter((payment) => !isWhenSpentUse(payment));
-  const whole = priceOrNull(ctx, playerId, plain, null, null);
-  if (whole !== null && spendPays(whole, requirement, distinctTypes)) return true;
-  const most = priceOrNull(ctx, playerId, mostFromEachHandCard(ctx, playerId, everything, null, null), null, null);
-  if (most !== null && spendPays(most, requirement, distinctTypes)) return true;
-  if (whole !== null && plain.length === everything.length) return false;
-  for (let size = 1; size <= Math.min(needed, options.length); size++) {
+  const whole = priceOrNull(ctx, playerId, plain, playing, payingFor);
+  if (whole !== null && judges(whole, plain)) return "pays";
+  const mostPayment = mostFromEachHandCard(ctx, playerId, everything, playing, payingFor);
+  const most = priceOrNull(ctx, playerId, mostPayment, playing, payingFor);
+  if (most !== null && judges(most, mostPayment)) return "pays";
+  if (whole !== null && plain.length === everything.length && judgeMonotone) return "none";
+  // A judge's rule can need more sources than the count owed (three of one type, with a [physical] and a [mental]
+  // left, needs two more [physical]: issue #1235), so with one every size is tried, the whole search still capped.
+  const largest = needed === 0 || judge ? options.length : Math.min(needed, options.length);
+  let total = 0;
+  let cutShort = false;
+  for (let size = 1; size <= largest; size++) {
     let tried = 0;
     for (const ids of subsets(options, size)) {
-      if (pays(ids)) return true;
-      if (++tried >= MAX_SUBSETS) break;
+      // A cap reached with a payment still to price: the search says nothing about the rest.
+      if (judge && total++ >= MAX_SUBSETS_IN_ALL) return "cutShort";
+      if (tried++ >= MAX_SUBSETS) {
+        cutShort = true;
+        break;
+      }
+      if (pays(ids)) return "pays";
     }
   }
-  return false;
+  return cutShort ? "cutShort" : "none";
 }
 
 /**

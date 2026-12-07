@@ -19,13 +19,20 @@
  *   cost's own shape ("of the same type") is judged against that total, not jointly with another cost's shape, and
  *   the costs share the command's `costChoices`: exact while at most one of the costs constrains the payment's shape
  *   or picks cards, which is every pairing the card pool prints.
+ * - **Hand discards across costs** (#1235): one card pays one cost (RRG 1.8 "Cost", p. 13), so each cost is planned
+ *   without the cards the costs before it picked, the shares each player is asked for as the costs are paid are
+ *   counted together (`eachPlayerAsksShortFault`), and a cost's random draw spares the other costs' picks
+ *   (`CostPlan.drawSpares`), as a play's costs are.
  */
 
 import { displayNameOf } from "./visibility.js";
 import type { AbilityCost, EngineDeps } from "./abilities.js";
 import {
   announceResourcesSpent,
+  coverageOfPricing,
   type CostPlan,
+  eachPlayerDiscardAsk,
+  holdsResourceCosts,
   isPriceFault as isFault,
   isWhenSpentUse,
   mostFromEachHandCard,
@@ -38,12 +45,28 @@ import {
   type PriceFault,
   resourceVars,
   type SpentPayment,
+  statusCostsTogetherFault,
 } from "./actions.js";
 import type { CostChoices, Payment } from "./commands.js";
 import { type Ctx, createCtx, emit } from "./ctx.js";
-import type { InstanceId, PlayerId } from "./ids.js";
+import type { FrameId, InstanceId, PlayerId } from "./ids.js";
+import {
+  EACH_PLAYER_DISCARD_ASK_VAR,
+  EACH_PLAYER_DISCARD_NAMED_SLOT,
+  EACH_PLAYER_DISCARD_SLOT,
+  type EachPlayerDiscardAsk,
+  eachPlayerAsksShortFault,
+} from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
-import { combineRequirements, poolTotal, requirementTotal, satisfies, type ResolvedRequirement } from "./resources.js";
+import { mergeCoverageRules, type PaymentCoverage } from "./payment-coverage.js";
+import {
+  combineRequirements,
+  poolTotal,
+  requirementTotal,
+  satisfies,
+  type ResolvedRequirement,
+  type ResourcePool,
+} from "./resources.js";
 import type { FormChangeCost } from "./rules.js";
 import type { Form, GameState } from "./state.js";
 
@@ -54,6 +77,8 @@ export interface FormChangeCostPlan {
   readonly plans: readonly CostPlan[];
   /** The resources the payment must cover: every cost's requirement added together. */
   readonly requirement: ResolvedRequirement;
+  /** What the payment generated, as priced (`PaymentCoverage.pool`; issue #1235). */
+  readonly pool: ResourcePool;
 }
 
 /** The cards the costs are printed on, in order, each once. */
@@ -73,16 +98,50 @@ export function planFormChangeCosts(
   costChoices: CostChoices,
 ): FormChangeCostPlan | PriceFault {
   const reserved = new Set(payment.flatMap((entry) => ("fromHand" in entry ? [entry.fromHand] : [])));
-  const plans: CostPlan[] = [];
+  const planned: CostPlan[] = [];
+  const picks: (readonly InstanceId[])[] = [];
+  const asks: EachPlayerDiscardAsk[] = [];
   let requirement: ResolvedRequirement = combineRequirements(0, 0);
   for (const { sourceInstanceId, cost } of costs) {
     const plan = planCost(ctx.state, ctx.deps, sourceInstanceId, playerId, cost, costChoices, reserved);
     if (isFault(plan)) return plan;
-    plans.push(plan);
+    planned.push(plan);
     requirement = combineRequirements(requirement, plan.requirement);
+    // The cards this cost discards from hand, kept from the costs after it.
+    const own = [
+      ...(plan.bindings.discard ?? []),
+      ...(plan.bindings[EACH_PLAYER_DISCARD_SLOT] ?? []),
+      ...(plan.bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? []),
+    ];
+    picks.push(own);
+    for (const id of own) reserved.add(id);
+    const ask = eachPlayerDiscardAsk(sourceInstanceId, playerId, plan.cost ?? cost, plan, true);
+    if (ask) asks.push(ask);
   }
+  // Every cost is planned before any is paid, so no draw comes before a later cost's picks are known.
+  const short = costs.length > 1 ? eachPlayerAsksShortFault(ctx.state, ctx.deps, asks, reserved) : null;
+  if (short) return short;
+  const plans = planned.map((plan, index) => {
+    const others = picks.flatMap((own, at) => (at === index ? [] : own));
+    return others.length > 0 && (plan.cost ?? costs[index]?.cost)?.discardRandomFromHand
+      ? { ...plan, drawSpares: others }
+      : plan;
+  });
   const pool = priceOf(ctx, playerId, payment, null, null);
   if (isFault(pool)) return pool;
+  // The status cards every cost and the payment's resource abilities give, checked for room together (#1235).
+  const statuses = statusCostsTogetherFault(
+    ctx.state,
+    ctx.deps,
+    playerId,
+    payment,
+    costs.map(({ sourceInstanceId, cost }, index) => ({
+      sourceId: sourceInstanceId,
+      playerId,
+      cost: plans[index]?.cost ?? cost,
+    })),
+  );
+  if (statuses) return statuses;
   if (!satisfies(pool, requirement)) {
     return {
       code: "insufficient_resources",
@@ -93,7 +152,7 @@ export function planFormChangeCosts(
     const vars = resourceVars(pool, plan.cost ?? (costs[index]?.cost as AbilityCost), requirement);
     if (isFault(vars)) return vars;
   }
-  return { costs, plans, requirement };
+  return { costs, plans, requirement, pool };
 }
 
 /**
@@ -119,22 +178,68 @@ export function payFormChangeCosts(
 }
 
 /**
+ * Whether paying these costs leaves a step that can still go unpaid as it resolves: a status card given, whose "would
+ * be given" window an interrupt can replace it in, damage taken, which one can prevent, or each player's discard from
+ * hand, which they pick as it is paid (#1235). The change then waits behind a frame that step marks unpaid
+ * (`settleFormChangeCosts`' `holdingFrameId`).
+ */
+export const formChangeCostsHold = (plan: FormChangeCostPlan, spent?: SpentPayment): boolean =>
+  // A resource ability's own cost in the payment can go unpaid as it resolves too (issue #1235).
+  (spent !== undefined && holdsResourceCosts([spent])) ||
+  plan.costs.some(({ cost }, index) => {
+    const planned = plan.plans[index]?.cost ?? cost;
+    // Damage taken as the cost, which an interrupt can prevent: not all of it taken, the cost is not paid (RRG 1.8
+    // "Cost", p. 14, "If any of the damage is prevented, then the cost has not been paid").
+    const damage = planned.damageSelf !== undefined || (planned.indirectDamage ?? 0) > 0;
+    // Each player's own discard from hand, which players are asked for as it is paid (`payEachPlayerDiscard`): one
+    // left with too few cards by then leaves the cost unpaid (#1235).
+    const asked = (plan.plans[index]?.vars[EACH_PLAYER_DISCARD_ASK_VAR] ?? 0) > 0;
+    return planned.giveStatus !== undefined || planned.giveStatuses !== undefined || damage || asked;
+  });
+
+/**
  * The rest of a paid cost: each cost's non-resource components (`payCost`), then the payment's "after you spend this
  * card" announcements. Called once whatever the cost pays for is on the stack (the `formChanged` event of the
  * command), so all of it sits above that and resolves first.
+ *
+ * `holdingFrameId`: the frame holding the change back (the command's `formChanging`, a `changeForm` effect's own
+ * frame), which a status card the cost gives marks unpaid if it is not given (`COST_NOT_PAID_VAR`; #1235).
  */
 export function settleFormChangeCosts(
   ctx: Ctx,
   playerId: PlayerId,
   plan: FormChangeCostPlan,
   spent: SpentPayment,
+  holdingFrameId?: FrameId,
 ): void {
   for (const [index, entry] of plan.costs.entries()) {
     const planned = plan.plans[index];
-    if (planned) payCost(ctx, entry.sourceInstanceId, playerId, entry.cost, planned);
+    if (!planned) continue;
+    payCost(ctx, entry.sourceInstanceId, playerId, entry.cost, planned, ...NO_COLLECTORS, holdingFrameId);
   }
-  announceResourcesSpent(ctx, playerId, spent, null, "effect");
+  announceResourcesSpent(ctx, playerId, spent, null, "effect", formChangeCoverage(plan, holdingFrameId));
 }
+
+/**
+ * The coverage of a form change's payment (issue #1235): the costs' total against the pool, under every cost's
+ * resource rule ("of the same type", "different resources", printed), as `planFormChangeCosts` judged each of them on
+ * the one pool (`mergeCoverageRules`). Keeping only the first let a loss that broke another cost's rule stand as paid
+ * (#1290 review). A shortfall left uncovered marks the frame holding the change back, which then does not happen.
+ */
+function formChangeCoverage(
+  plan: FormChangeCostPlan,
+  holdingFrameId: FrameId | undefined,
+): PaymentCoverage | undefined {
+  if (holdingFrameId === undefined) return undefined;
+  const costs = plan.costs.map((entry, index) => plan.plans[index]?.cost ?? entry.cost);
+  const ruled = costs.find((cost) => cost.sameResourceType || cost.printedResourcesOnly || cost.distinctResourceTypes);
+  const { rule: _first, ...covered } = coverageOfPricing(plan.pool, plan.requirement, ruled, {});
+  const rule = mergeCoverageRules(costs.map((cost) => coverageOfPricing(plan.pool, plan.requirement, cost, {}).rule));
+  return { frameId: holdingFrameId, payingFor: null, purpose: "effect", ...covered, ...(rule ? { rule } : {}) };
+}
+
+/** `payCost`'s four collectors, unused: the costs are paid onto the stack. */
+const NO_COLLECTORS = [undefined, undefined, undefined, undefined] as const;
 
 /** A cost in a few words, for the refusal: "2 resources of the same type". */
 function describeCost(cost: AbilityCost): string {

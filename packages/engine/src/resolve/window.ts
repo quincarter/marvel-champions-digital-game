@@ -4,6 +4,8 @@ import { pushUsingAfterWould } from "./villainous.js";
 import { displayNameOf } from "../visibility.js";
 import {
   announceResourcesSpent,
+  abilityCoverage,
+  paymentCoverage,
   commitPlay,
   handCardsIn,
   handDiscardCandidates,
@@ -34,6 +36,8 @@ import {
   anyCounterCostChoice,
   statusPickUnits,
   payableCostX,
+  statusCostsTogetherFault,
+  playCostWith,
 } from "../actions.js";
 import { inPlayPicksOf, resourcesChoiceOf } from "../abilities.js";
 import { costWithChangeForm } from "../change-form-cost.js";
@@ -1651,6 +1655,9 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
   const payingFor = plan.payingFor ?? candidate.instanceId;
   const pool = priceOrNull(ctx, controller, payment, null, payingFor);
   if (!pool || !satisfies(pool, plan.requirement)) return;
+  // The ability's own status cost with the payment's resource abilities' (issue #1235).
+  const ownCost = [{ sourceId: candidate.instanceId, playerId: controller, cost: plan.cost ?? definition.cost }];
+  if (statusCostsTogetherFault(ctx.state, ctx.deps, controller, payment, ownCost)) return;
   // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169): another source is a decline, unless the
   // keyword sources alone pay and it is only overpaid (RRG v1.8 "Cost" p. 13).
   const subsetPays = keywordSubsetPricer(ctx, controller, payment, null, payingFor, () => plan.requirement);
@@ -1671,14 +1678,34 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
     plan.cost ?? definition.cost,
   );
   if (isPriceFault(settled)) return;
+  // Read before paying, as the sources are: paying exhausts or discards them (issue #1235).
+  const coverage = abilityCoverage(
+    ctx,
+    controller,
+    payment,
+    payingFor,
+    pool,
+    plan.requirement,
+    plan.cost ?? definition.cost,
+    paidVars,
+    definition,
+  );
   const spent = payPayment(ctx, controller, payment, payingFor);
   pushFrames(ctx, [
     abilityFrame(ctx, candidate, on.event, on.eventFrameId, plan.bindings, settled.vars, settled.types?.undeclared),
   ]);
+  const abilityFrameId = ctx.state.stack[0]?.frameId ?? null;
   logAbilityWildTypes(ctx, controller, candidate.instanceId, candidate.abilityId, settled.types);
   payCost(ctx, candidate.instanceId, controller, definition.cost, plan);
   announceLabeledPowerCost(ctx, controller, taxed);
-  announceResourcesSpent(ctx, controller, spent, candidate.instanceId, "ability");
+  announceResourcesSpent(
+    ctx,
+    controller,
+    spent,
+    candidate.instanceId,
+    "ability",
+    paymentCoverage(abilityFrameId, payingFor, "ability", coverage),
+  );
 }
 
 function requestWindowPayment(
@@ -1776,7 +1803,15 @@ function playWindowEvent(ctx: Ctx, frame: Frame<"window">, answer: readonly stri
   )
     return;
   const payment = paymentsFromOptionIds(answer);
-  const abilityCost = ctx.deps.abilities[candidate.abilityId]?.cost;
+  // With the card's additional cost to play, as the play command prices and pays it (`playCostWith`; RRG 1.8 "Cost",
+  // p. 14: paid simultaneously with the cost it is added to).
+  const abilityCost = playCostWith(
+    ctx.state,
+    ctx.deps,
+    candidate.instanceId,
+    controller,
+    ctx.deps.abilities[candidate.abilityId]?.cost,
+  );
   const priced = pricePlay(
     ctx,
     controller,
@@ -1812,8 +1847,16 @@ function playWindowEvent(ctx: Ctx, frame: Frame<"window">, answer: readonly stri
     undefined,
     playOriginOf(asIfInHand),
   );
+  const playFrameId = ctx.state.stack[0]?.frameId ?? null;
   payCost(ctx, candidate.instanceId, controller, abilityCost, priced.plan);
-  announceResourcesSpent(ctx, controller, spent, candidate.instanceId, "playCard");
+  announceResourcesSpent(
+    ctx,
+    controller,
+    spent,
+    candidate.instanceId,
+    "playCard",
+    paymentCoverage(playFrameId, candidate.instanceId, "playCard", priced.coverage),
+  );
 }
 
 function absorbWindowAnswer(ctx: Ctx, frame: Frame<"window">, answer: readonly string[]): void {

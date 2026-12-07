@@ -74,6 +74,13 @@ import type { FrameId, GameAreaId, InstanceId, PlayerId } from "./ids.js";
 import type { GroupRef, SharedThreatCause } from "./pod.js";
 import type { GameMode } from "./game-mode.js";
 import type { ReportedFact, SetupOutsideFact } from "./outside-facts.js";
+import type {
+  CoverRecord,
+  GeneratedAmount,
+  PaidCardSource,
+  PaymentCoverage,
+  ResourceUseRecord,
+} from "./payment-coverage.js";
 import type { ResourceRequirement, TypedResource } from "./resources.js";
 import type { FacedownRole, Form, GameStep, MainSchemeAdvancedBy } from "./state.js";
 import type { CollectionFilter } from "./campaign.js";
@@ -6371,6 +6378,28 @@ export type EffectSpec =
       readonly attackerInstanceId: InstanceId;
       readonly targetInstanceId: InstanceId;
       readonly cost: AbilityCost;
+      /**
+       * The `attack` event frame not yet initiated that this cost is paid for: left unpaid, it is cancelled before its
+       * window (#1235). Absent for a stunned attempt and an enemy an "(attack)" ability's instruction named.
+       */
+      readonly attackFrameId?: FrameId;
+      /**
+       * The waiting `attack` event of an "(attack)" ability whose instruction named this enemy (#1235): left unpaid,
+       * the enemy is marked on it (`attackCostsUnpaid`), so the attack's damage and defeat aimed at it are cancelled
+       * and it is not attacked.
+       */
+      readonly abilityAttackFrameId?: FrameId;
+      /**
+       * The first of the costs owed to attack this enemy: if they cannot all be paid now, none of them is (RRG 1.8
+       * "Cost", p. 14), and the enemy is not attacked.
+       */
+      readonly firstOfEnemy?: true;
+      /**
+       * With `attackFrameId`: the enemy is one share's of a divided basic attack held by that `characterWouldAct`.
+       * Left unpaid, the enemy is marked on it (`attackCostsUnpaid`) and only that share is skipped, not the attack
+       * (owner ruling #1235 (2026-12-06), A).
+       */
+      readonly basicShare?: true;
     }
   /**
    * **Engine-internal; no DSL builder.** Paying an "each hero discards 2 cards from hand →" cost
@@ -6387,6 +6416,24 @@ export type EffectSpec =
       readonly named: readonly InstanceId[];
       readonly abilityId: AbilityId;
       readonly paidFor: FrameId | null;
+      /**
+       * The frame holding back what the cost pays for when that is not an ability or a played card (a form change's
+       * `formChanging` or `changeForm` effects frame, an attack's `attack` event or `payAttackCost` frame; #1235):
+       * marked `COST_NOT_PAID_VAR` if the cost goes unpaid. A basic power's own cost reads it from the step frame's
+       * `costFor` instead.
+       */
+      readonly holdFor?: FrameId;
+      /**
+       * The same cost's "discard N cards at random" (`AbilityCost.discardRandomFromHand`), drawn from what is left in
+       * `playerId`'s hand once every player's picks are out (#1235), only from cards matching `filter` when set.
+       */
+      readonly random?: {
+        readonly count: number;
+        readonly playerId: PlayerId;
+        readonly filter?: TargetQuery;
+        /** Cards the play's other costs have picked, still in the hand: never drawn (`CostPlan.drawSpares`). */
+        readonly spare?: readonly InstanceId[];
+      };
     }
   /**
    * **Engine-internal; no DSL builder.** Paying a "discard up to N cards from the top of your deck →" cost
@@ -6452,6 +6499,45 @@ export type EffectSpec =
       readonly sourceInstanceId: InstanceId;
       readonly playerId: PlayerId;
       readonly paidFor: FrameId | null;
+    }
+  /**
+   * **Engine-internal; no DSL builder.** Pushed beneath one resource ability's held cost steps
+   * (`announceResourcesSpent`), which mark it (`Frame<"effects">.costFor`, `COST_NOT_PAID_VAR`) if their cost is not
+   * paid: a "take N damage" cost an interrupt prevents, a status card a replacement keeps from being given, threat not
+   * removed (issue #1235, `resource-cost-settle.ts`). Marked, it records use `use` of the payment as failed on its
+   * settlement ledger (`ledger`, a `settlePayment` step); unmarked, it does nothing.
+   */
+  | {
+      readonly kind: "settleResourceCost";
+      readonly instanceId: InstanceId;
+      readonly abilityId: AbilityId;
+      readonly use: number;
+      readonly ledger: FrameId | null;
+      /** The `abilityUses` key its use was counted under (`recordedUseKey`); taken back if marked. Absent: no limit. */
+      readonly limitKey?: string;
+    }
+  /**
+   * **Engine-internal; no DSL builder.** The settlement of a payment that used a resource ability whose own cost is
+   * still to resolve (`announceResourcesSpent`; issue #1235): pushed beneath those costs and above the card or ability
+   * paid for, it holds everything that waits on them. Once they have resolved, it takes the resources of each use whose
+   * cost was not paid (`settleResourceCost`) off the payment, asks the payer to cover a shortfall or leaves the frame
+   * paid for unpaid, reads the payment's `paid.*` vars again from what finally paid, and only then pushes the effects
+   * of the uses whose costs were paid and the payment's announcements, built once from everything spent (`cards` with
+   * `cardSpenders`, `countersRemoved`, then a `resourcesGenerated` for what each player finally generated). Its `uses`,
+   * `cards`, `countersRemoved` and `covers` grow as a cover is paid.
+   */
+  | {
+      readonly kind: "settlePayment";
+      readonly playerId: PlayerId;
+      readonly payingFor: InstanceId | null;
+      readonly purpose: "playCard" | "ability" | "effect";
+      readonly coverage: PaymentCoverage | null;
+      readonly uses: readonly ResourceUseRecord[];
+      readonly generated: readonly GeneratedAmount[];
+      readonly cards: readonly PaidCardSource[];
+      readonly cardSpenders?: Readonly<Record<string, PlayerId>>;
+      readonly countersRemoved: readonly TriggerEvent[];
+      readonly covers: readonly CoverRecord[];
     }
   /**
    * **Engine-internal; no DSL builder.** The last step of paying a picked "deal N damage to a [chosen] character →" cost
