@@ -30,7 +30,8 @@ import { playToOutcome } from "./testing/driver.js";
  * independently, by trying commands against `applyCommand`. So at every
  * player-turn state:
  * - every command the driver actually issued must be listed as legal, with its target;
- * - every listed action's example command must be accepted.
+ * - every listed action's example command must be accepted, but one whose cost legality could not settle
+ *   (`LegalAction.costUnverified`, whose example pays nothing) is exempt; no Core card has such a cost.
  */
 
 /** Does `command` fall under `entry` (same action, and its target is one of the legal ones)? */
@@ -123,6 +124,7 @@ describe("legalActions on real Core games", () => {
             if (!listed)
               throw new Error(`${command.type} was accepted but not listed as legal: ${JSON.stringify(command)}`);
             for (const entry of result.legal) {
+              if (entry.costUnverified) continue;
               const accepted = applyCommand(state, entry.example, CORE_DEPS);
               if (!accepted.ok)
                 throw new Error(`example for ${JSON.stringify(entry.action)} rejected: ${accepted.error.message}`);

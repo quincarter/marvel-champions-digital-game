@@ -1,0 +1,3 @@
+kind: Engine
+body: Legality of a cost with each player discarding beside a resource cost now finds every payable discard pick, and offers the action unverified rather than hiding it when its search is cut short (#1242).
+time: 2026-12-06T17:08:58.3042934-05:00

@@ -46,6 +46,35 @@ describe("mc-pack-feature", () => {
     el.remove();
   });
 
+  it("in Select mode a pack that can be installed is a checkbox that toggles, never opening its page", async () => {
+    const el = await mount<McPackFeature>("mc-pack-feature", {
+      feature: { ...feature, badge: "☐ Not selected", select: { selectable: true, checked: false } },
+    });
+    expect(el.getAttribute("role")).toBe("checkbox");
+    expect(el.getAttribute("aria-checked")).toBe("false");
+    expect(el.shadowRoot!.querySelector(".badge")!.textContent).toBe("☐ Not selected");
+    const heard = hear(el);
+    el.click();
+    expect(heard).toEqual([{ type: "toggle-select", id: "ff-campaign-dh" }]);
+    el.feature = { ...feature, badge: "☑ Selected", select: { selectable: true, checked: true } };
+    await el.updateComplete;
+    expect(el.getAttribute("aria-checked")).toBe("true");
+    expect(el.hasAttribute("checked")).toBe(true);
+    el.remove();
+  });
+
+  it("in Select mode a pack that cannot be installed is dimmed and inert", async () => {
+    const el = await mount<McPackFeature>("mc-pack-feature", {
+      feature: { ...feature, badge: "✓ Installed", select: { selectable: false, checked: false } },
+    });
+    expect(el.hasAttribute("dim")).toBe(true);
+    expect(el.getAttribute("aria-disabled")).toBe("true");
+    const heard = hear(el);
+    el.click();
+    expect(heard).toEqual([]);
+    el.remove();
+  });
+
   it("draws no backdrop while the art has not loaded, and says nothing without a feature", async () => {
     const bare = await mount<McPackFeature>("mc-pack-feature", {
       feature: { ...feature, thumb: { src: null, fit: "cover" } },

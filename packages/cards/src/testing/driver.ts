@@ -279,7 +279,8 @@ function* paidFormChanges(state: GameState, deps: EngineDeps, playerId: PlayerId
   const actions = legalActions(state, playerId, deps);
   if (actions.kind !== "turn") return;
   for (const legal of actions.legal)
-    if (legal.action.kind === "changeForm" && legal.needsPayment) yield { command: legal.example };
+    if (legal.action.kind === "changeForm" && legal.needsPayment && !legal.costUnverified)
+      yield { command: legal.example };
 }
 
 function actionAbility(deps: EngineDeps, c: AnyCard): AbilityDefinition | undefined {

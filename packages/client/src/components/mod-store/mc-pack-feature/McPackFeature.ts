@@ -1,7 +1,8 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import { ThemeStyles } from "@mc/ui";
+import { ThemeStyles, type PressSemantics } from "@mc/ui";
 import { ModStorePress } from "../shared/ModStorePress.js";
 import type { ModStoreEventDetail } from "../shared/mod-store-events.types.js";
+import { tilePressOf, tileSemanticsOf } from "../shared/mod-store-select.js";
 import { McPackFeatureStyles } from "./mc-pack-feature.styles.js";
 import type { McPackFeatureProps, PackFeatureModel } from "./mc-pack-feature.types.js";
 
@@ -10,7 +11,7 @@ import type { McPackFeatureProps, PackFeatureModel } from "./mc-pack-feature.typ
  * The banner at the top of the store's grid that shows off a box set: its cover art twice (blown up and darkened behind,
  * whole at the left), the "Featured box set" tag, the name in display type, the summary, what one install brings and the
  * state chip. It is a pack tile in all but size: the same focus stop (`tile:<pack id>`) and a tap, or the focus route's
- * Enter, opens the pack's page.
+ * Enter, opens the pack's page (in Select mode it toggles the pack's pick, as a tile does).
  *
  * @element mc-pack-feature
  * @fires mc-mod-store - `{ type: "open-pack", id }`.
@@ -31,13 +32,22 @@ export class McPackFeature extends ModStorePress implements McPackFeatureProps {
   }
 
   protected override pressed(): ModStoreEventDetail | null {
-    return this.feature ? { type: "open-pack", id: this.feature.id } : null;
+    return tilePressOf(this.feature);
+  }
+
+  protected override semantics(): PressSemantics {
+    return tileSemanticsOf(this.feature);
   }
 
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has("feature") && this.feature) {
       this.stop = `tile:${this.feature.id}`;
       this.setAttribute("data-key", this.stop);
+    }
+    if (changed.has("feature")) {
+      this.disabled = this.feature?.select?.selectable === false;
+      this.toggleAttribute("dim", this.disabled);
+      this.toggleAttribute("checked", this.feature?.select?.checked === true);
     }
   }
 

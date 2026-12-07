@@ -4,7 +4,7 @@
  * search box's own `mc-search` and `mc-search-focus` pass through as they are (the guard restores a field it refuses).
  */
 import type { PackActionId } from "../../../view/mod-store-model.js";
-import type { UpdateAllActionId } from "../../../view/mod-store-update-all.js";
+import type { BulkActionId, UpdateAllActionId } from "../../../view/mod-store-update-all.js";
 import type { ModNoticeAnswer } from "../../../view/mod-notice.js";
 
 export type ModStoreEventDetail =
@@ -24,6 +24,10 @@ export type ModStoreEventDetail =
   | { readonly type: "clear" }
   /** A button of the Update all bar. */
   | { readonly type: "update-all"; readonly action: UpdateAllActionId }
+  /** A button of the bar's install side: Install all, Select and what Select mode offers (issue #1274). */
+  | { readonly type: "bulk"; readonly action: BulkActionId }
+  /** A tile tapped in Select mode: it joins or leaves the picks (a pack that cannot be installed says nothing). */
+  | { readonly type: "toggle-select"; readonly id: string }
   /** Try again, after the store could not be reached. */
   | { readonly type: "retry" }
   /** A pack tile: its page opens. */
