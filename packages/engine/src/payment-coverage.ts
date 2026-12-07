@@ -121,6 +121,11 @@ export interface ResourceUseRecord {
   readonly abilityAmount: number;
   /** A "When you spend this card" use, on a card spent from hand (`Payment.whenSpent`), not a card in play's. */
   readonly spentFromHand: boolean;
+  /**
+   * Whether what it generated counts toward the paying pool (`PaymentCoverage.pool`): false for a resource that can
+   * only be overpaid (`overpayOnlyPool`), which pricing left out of that pool, so its loss leaves the coverage as it is.
+   */
+  readonly paysCost: boolean;
   /** Whether its card can be among the cards in play that paid (`mayPayInPlay`), read before paying. */
   readonly mayPayInPlay: boolean;
   readonly generates: boolean;
@@ -162,6 +167,8 @@ export interface CoverRecord {
   readonly byKeyword: Readonly<Partial<Record<KeywordName, ResourcePool>>>;
   readonly paidCards: readonly PaidCardRecord[];
   readonly paidInPlayCards: readonly InstanceId[];
+  /** What the cover's sources generated that can only be overpaid (`overpayOnlyPool`): no part of `pool`. */
+  readonly overpayOnly: ResourcePool;
 }
 
 /**

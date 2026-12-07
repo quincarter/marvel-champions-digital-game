@@ -279,8 +279,38 @@ const IN_PLAY_READER_ACTION = stubAbility("in-play-reader.action", {
   ],
 } as Omit<AbilityDefinition, "id">);
 const IN_PLAY_READER = stubEvent({ id: "in-play-reader", cost: 1, abilities: [IN_PLAY_READER_ACTION.ref] });
+/** "Resource: Exhaust this card and take 1 damage → generate an [energy] resource to overpay for a card." */
+const GRIM_STAR_RESOURCE = stubAbility("grim-star.resource", {
+  trigger: { kind: "resource" },
+  cost: { exhaustSelf: true, damageSelf: 1 },
+  generates: { energy: 1 },
+  overpayOnly: true,
+  effects: [],
+} as Omit<AbilityDefinition, "id">);
+const GRIM_STAR = stubSupport({ id: "grim-star", cost: 0, abilities: [GRIM_STAR_RESOURCE.ref] });
+/** "Resource: Generate an [energy] resource to overpay for a card." */
+const STAR_RESOURCE = stubAbility("star.resource", {
+  trigger: { kind: "resource" },
+  generates: { energy: 1 },
+  overpayOnly: true,
+  effects: [],
+} as Omit<AbilityDefinition, "id">);
+const STAR = stubSupport({ id: "star", cost: 0, abilities: [STAR_RESOURCE.ref] });
+/** A 1-cost event: an `overpaid` counter per `overpaid.total`, a `total` counter per `paid.total`, and `resolved`. */
+const OVERPAY_READER_ACTION = stubAbility("overpay-reader.action", {
+  trigger: { kind: "action" },
+  effects: [
+    { ...markOf("overpaid"), amount: { kind: "var", name: "overpaid.total" } },
+    { ...markOf("total"), amount: { kind: "var", name: "paid.total" } },
+    MARK,
+  ],
+} as Omit<AbilityDefinition, "id">);
+const OVERPAY_READER = stubEvent({ id: "overpay-reader", cost: 1, abilities: [OVERPAY_READER_ACTION.ref] });
 
 const deps: EngineDeps = depsOf(
+  GRIM_STAR_RESOURCE,
+  STAR_RESOURCE,
+  OVERPAY_READER_ACTION,
   IN_PLAY_READER_ACTION,
   POWER_TAX_TWO_ABILITY,
   READER_ACTION,
@@ -308,6 +338,9 @@ const deps: EngineDeps = depsOf(
   COST_X_ACTION,
 );
 const ALL_CARDS = [
+  GRIM_STAR,
+  STAR,
+  OVERPAY_READER,
   IN_PLAY_READER,
   POWER_TAX_TWO,
   READER,
@@ -522,6 +555,43 @@ describe("a take-damage resource cost an interrupt prevents (#1235, owner ruling
     // Clarity alone paid: neither Grim, though the second was judged a paying cover before its own cost failed.
     expect(counters["inPlay"]).toBe(1);
     expect(counters["grims"] ?? 0).toBe(0);
+  });
+
+  it("a failed overpay-only source leaves a covered play covered: no shortfall, and it is no longer overpaid (#1290 review)", () => {
+    const table = placed(start(), [GRIM_STAR.id, WALL.id]);
+    const [star] = table.ids as [InstanceId];
+    const reader = inHand(table.state, OVERPAY_READER.id);
+    const spare = inHand(reader.state, SPARE.id);
+    const starUse: Payment = { ability: { instanceId: star, abilityId: GRIM_STAR_RESOURCE.ref.id } };
+    const { state, events, asked } = run(spare.state, playCard(reader.id, [starUse, { fromHand: spare.id }]));
+    // The wall prevents the damage, so the [energy] to overpay is not generated; the spare still pays the 1.
+    expect(ofType(events, "resourceCostNotPaid")).toEqual([
+      expect.objectContaining({ instanceId: star, stillCovered: true }),
+    ]);
+    expect(asked).toEqual([]);
+    expect(ofType(events, "paymentShortfallSettled")).toEqual([]);
+    const counters = mustInstance(state, identityOf(state)).counters;
+    expect(counters["resolved"]).toBe(1);
+    expect(counters["overpaid"] ?? 0).toBe(0);
+    expect(counters["total"]).toBe(1);
+  });
+
+  it("a cover's overpay-only resources are overpaid: the cover pays, its [energy] to overpay counts as overpaid", () => {
+    const t = table(1);
+    const both = placed(t.state, [STAR.id]);
+    const [star] = both.ids as [InstanceId];
+    const reader = inHand(both.state, OVERPAY_READER.id);
+    const starOption = `ability:${star}:${STAR_RESOURCE.ref.id}`;
+    const { state, asked } = run(reader.state, playCard(reader.id, [grimUse(t.grims[0]!)]), (s) => {
+      expect(s.pendingChoice?.options.some((o) => o.optionId === starOption)).toBe(true);
+      return [spareOption(s, t.spares[0]!), starOption];
+    });
+    expect(asked).toEqual(["shortfall"]);
+    const counters = mustInstance(state, identityOf(state)).counters;
+    expect(counters["resolved"]).toBe(1);
+    // The Grim's [wild] lost; the spare's [energy] pays the 1 and the star's [energy] is overpaid.
+    expect(counters["overpaid"]).toBe(1);
+    expect(counters["total"]).toBe(2);
   });
 
   it("an ability's payment short and declined: its effects do not resolve", () => {

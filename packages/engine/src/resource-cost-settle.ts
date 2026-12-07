@@ -43,6 +43,7 @@ import {
   addGenerated,
   cardsInPlayThatPaid,
   cardsThatPaid,
+  overpayOnlyPool,
   paidCardRecords,
   paidCardTypeVars,
   paymentOptions,
@@ -146,11 +147,20 @@ class Ledger {
     return this.effect.uses.filter((_, index) => this.failed(index));
   }
 
-  /** What the failed uses generated (with `keyword` only: those whose card had it). */
+  /**
+   * What the failed uses generated toward the cost (with `keyword` only: those whose card had it). A use whose resources
+   * can only be overpaid (`ResourceUseRecord.paysCost` false) is left out: pricing never counted it in the paying pool
+   * (`PaymentCoverage.pool`, a cover's `pool`), so taking it off again would leave a paid play short (#1290 review).
+   */
   private lost(keyword?: KeywordName): ResourcePool {
     return this.failedUses()
-      .filter((use) => keyword === undefined || use.keywords.includes(keyword))
+      .filter((use) => use.paysCost && (keyword === undefined || use.keywords.includes(keyword)))
       .reduce((all, use) => addPools(all, use.pool), EMPTY_POOL);
+  }
+
+  /** Everything the failed uses generated, overpay-only ones included: what comes off the generated total. */
+  private lostGenerated(): ResourcePool {
+    return this.failedUses().reduce((all, use) => addPools(all, use.pool), EMPTY_POOL);
   }
 
   /** What the covers generated (with `keyword` only: their sources with it). */
@@ -159,6 +169,18 @@ class Ledger {
       (all, cover) => addPools(all, keyword === undefined ? cover.pool : (cover.byKeyword[keyword] ?? EMPTY_POOL)),
       EMPTY_POOL,
     );
+  }
+
+  /**
+   * The card a cover is priced as playing (`priceOf`'s `excludeInstanceId`): the card paid for when the frame paid for
+   * plays it, else none. A cover was offered as a play's payment but priced as an ability's, so a resource that only
+   * overpays for a card being played (`overpayOnly`) was offered and then refused the whole cover (#1290 review).
+   */
+  private playing(): InstanceId | null {
+    const coverage = this.coverage;
+    if (!coverage?.payingFor) return null;
+    const frame = this.ctx.state.stack.find((entry) => entry.frameId === coverage.frameId);
+    return frame?.kind === "playCard" ? coverage.payingFor : null;
   }
 
   /** The vars of the frame paid for, or undefined once it is off the stack. */
@@ -291,7 +313,7 @@ class Ledger {
       const subset = sourcesWithKeyword(this.ctx.state, this.ctx.deps, payment, keyword);
       out[keyword] =
         subset.length > 0
-          ? (priceOrNull(this.ctx, playerId, subset, null, coverage?.payingFor ?? null) ?? EMPTY_POOL)
+          ? (priceOrNull(this.ctx, playerId, subset, this.playing(), coverage?.payingFor ?? null) ?? EMPTY_POOL)
           : EMPTY_POOL;
     }
     return out;
@@ -342,7 +364,7 @@ class Ledger {
     const { restrictedTo, reduced } = coverage;
     const standing = restrictedTo ? this.keywordStanding(restrictedTo.keyword, restrictedTo.pool) : this.standing();
     const owed = residualRequirement(standing, coverage.requirement);
-    const options = paymentOptions(this.ctx, playerId, coverage.payingFor);
+    const options = paymentOptions(this.ctx, playerId, this.playing(), coverage.payingFor);
     // Asked only when something the payer holds covers it, judged as the answer will be (`holds`).
     const covers = (pool: ResourcePool, payment: readonly Payment[]): boolean =>
       this.holds(pool, this.byKeyword(playerId, payment));
@@ -369,7 +391,7 @@ class Ledger {
       prompt: {
         kind: "spendResources",
         requirement: asked,
-        shortfall: { payingFor: coverage.payingFor, lost: this.lost() },
+        shortfall: { payingFor: coverage.payingFor, lost: this.lostGenerated() },
       },
       options,
       minSelections: 0,
@@ -399,7 +421,8 @@ class Ledger {
     const payment = paymentsFromOptionIds(this.frame.answer ?? []);
     this.setVars({}, [ASKED_VAR]);
     if (!coverage) return this.complete(false);
-    const pool = payment.length > 0 ? priceOrNull(this.ctx, playerId, payment, null, coverage.payingFor) : null;
+    const pool =
+      payment.length > 0 ? priceOrNull(this.ctx, playerId, payment, this.playing(), coverage.payingFor) : null;
     const byKeyword = pool ? this.byKeyword(playerId, payment) : {};
     const covers = pool !== null && this.holds(pool, byKeyword);
     this.shortfallLogged(playerId, covers, covers && pool ? pool : EMPTY_POOL);
@@ -421,7 +444,10 @@ class Ledger {
       cards: [...effect.cards, ...(spent.cardSources ?? [])],
       ...(Object.keys(cardSpenders).length > 0 ? { cardSpenders } : {}),
       countersRemoved: [...effect.countersRemoved, ...(spent.countersRemoved ?? [])],
-      covers: [...effect.covers, { pool, byKeyword, ...paid }],
+      covers: [
+        ...effect.covers,
+        { pool, byKeyword, ...paid, overpayOnly: overpayOnlyPool(this.ctx, playerId, payment, coverage.payingFor) },
+      ],
     };
     this.frame = {
       ...this.frame,
@@ -524,7 +550,13 @@ class Ledger {
     const { repricing } = coverage;
     if (!repricing) return;
     const { pool: paying, requirement } = this.paying();
-    const everything = withoutLost(addPools(repricing.generated, this.covered()), this.lost());
+    // Everything generated, overpay-only resources included (the priced payment's and each cover's), less everything
+    // the failed uses generated: what is not paying is overpaid.
+    const coversOverpayOnly = this.effect.covers.reduce((all, cover) => addPools(all, cover.overpayOnly), EMPTY_POOL);
+    const everything = withoutLost(
+      addPools(addPools(repricing.generated, this.covered()), coversOverpayOnly),
+      this.lostGenerated(),
+    );
     const extra = withoutLost(everything, paying);
     const onlyKeyword = this.onlyKeywordVars();
     const cards = this.paidCards(repricing);

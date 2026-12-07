@@ -3191,6 +3191,7 @@ export function payPayment(
       pool,
       abilityAmount,
       spentFromHand,
+      paysCost: !overpaysOnly(ctx.deps, use.abilityId),
       mayPayInPlay: mayPayInPlay(ctx, use.instanceId, use.abilityId, payingFor),
       generates: !spentAsIf,
       hasEffects: definition.effects.length > 0,
