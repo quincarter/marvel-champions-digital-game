@@ -1277,9 +1277,9 @@ const SPECIAL_ROLE: HandCardRole = { kind: "special" };
 
 /**
  * `judge` over an each-player discard's trials (`eachPlayerDiscardTrials`). A cost with no each-player discard is
- * judged once, and so is one whose defaults fail for anything but a short wallet (`insufficient_resources`, the code a
- * payment that does not cover the cost is refused with): a limit reached, the wrong form or no target fails under every
- * trial alike, and `legalActions` is hot. Judging stops once the trials so far settle every variant (its target,
+ * judged once, and so is one whose defaults fail for nothing another trial's held cards can change (`TRIAL_DEPENDENT`:
+ * a short wallet, or a hand discard left without its cards): a limit reached, the wrong form or no target fails under
+ * every trial alike, and `legalActions` is hot. Judging stops once the trials so far settle every variant (its target,
  * controller, branch and payers; `VariantOutcome`): each paid under some trial, or refused for a reason no trial changes.
  * So a cost the defaults pay under every variant is judged once; otherwise the search's other trials are judged in
  * turn, merging every legal trial's verdict (`mergeTrialVerdicts`): an either/or branch, a target or a helper that pays
@@ -1288,13 +1288,15 @@ const SPECIAL_ROLE: HandCardRole = { kind: "special" };
  * pay A on branch 0 and B on branch 1) keeps the search going, though every target and branch is already listed
  * (Codex review of PR #1285). A judge that reports no variants is read from its lists instead (`mayGrow`).
  *
- * The search goes past the defaults when any variant of theirs was refused for a short wallet (`anyShort`), not only
- * the first. With no legal trial: the defaults' verdict, so the reason given is theirs, when the search was exhaustive
- * (no pick of discards leaves a payment that covers the cost, so the action is rightly hidden). Otherwise the search was
- * cut short at its cap: the widest wallet (nothing held back) is judged once, and the action is hidden when it is short
- * for every variant, taken when it is accepted outright, and else offered unverified (`unverified`,
- * `LegalAction.costUnverified`) with the variants still in doubt, rather than hidden; the engine judges the command when
- * it is sent (#1242).
+ * The search goes past the defaults when any variant of theirs was refused for such a reason (`anyOpen`), not only the
+ * first. With no legal trial: the defaults' verdict, so the reason given is theirs, when the search was exhaustive (no
+ * pick of discards leaves a payment that covers the cost, so the action is rightly hidden). Otherwise the search was cut
+ * short at its cap, and one rule covers every such case (`stillOpen`; Codex reviews of PR #1285): the widest wallet
+ * (nothing held back) is judged once, merged in when it pays, and every variant still open after it (refused under
+ * every trial judged only for a reason another trial could change) is offered unverified unless that wallet leaves it
+ * short, since then every pick does too. With some trial legal the open variants join its lists (`withOpenVariants`);
+ * with none, the action is offered unverified (`unverified`, `LegalAction.costUnverified`) with them alone, and hidden
+ * when none is left. Either way the engine judges the command when it is sent (#1242).
  *
  * Known engine limits (no card combines these yet):
  * - Complete over the each-player discard only: the cost's own "discard N cards from your hand" picks are fixed first
@@ -1324,7 +1326,7 @@ export function firstLegalTrial(
   // Settled when no variant could still pay under another trial (`VariantOutcome`); a judge that reports no variants
   // (`tried`, `failures`) is read from its lists: settled when no branch or target is left unpaid for a short wallet.
   const settled = (): boolean =>
-    known ? ![...outcomes.values()].includes("open") : merged ? !mayGrow(merged, branches) : !anyShort(first);
+    known ? ![...outcomes.values()].includes("open") : merged ? !mayGrow(merged, branches) : !anyOpen(first);
   if (settled()) return first;
   const more = search.more();
   if (!more) return first;
@@ -1335,31 +1337,33 @@ export function firstLegalTrial(
     merged = merged ? mergeTrialVerdicts(merged, evaluated.legal) : evaluated.legal;
     if (settled()) break;
   }
-  // A search cut short with some variant still open may have missed a variant or a pairing that pays (target B, or A
-  // on branch 1, under a trial past the cap; Codex review of PR #1285): the open variants are offered unverified
-  // beside the paid ones (`withOpenVariants`), less those the widest wallet shows short, as the unverified verdict
-  // below keeps them, and the combos are dropped, not known to be complete.
-  if (merged && !more.exhaustive && !settled()) {
-    const widest = judge([]);
-    if ("legal" in widest) {
-      merged = mergeTrialVerdicts(merged, widest.legal);
-      if (known) recordOutcomes(outcomes, widest, judged);
-    }
-    const shortWidest = shortKeys(widest);
-    const open = [...outcomes].flatMap(([key, outcome]) =>
-      outcome === "open" && !shortWidest(key) ? [judged.get(key)!] : [],
-    );
-    if (!settled()) merged = withOpenVariants(merged, open);
-  }
-  if (merged) return { legal: merged };
-  if (more.exhaustive || !unverified || !("illegal" in first)) return first;
-  // Nothing held back: the widest wallet there is. Accepted, it is a real witness (the engine judged the whole command,
-  // discards included). Short of resources for a variant, every pick is too, so that variant is not offered. Any other
-  // refusal settles nothing: `planCost` checks the discards before the payment, so a wallet that spends a hand down
-  // below the count is refused for the discard (`card_not_in_zone`) whatever the resources.
+  if (more.exhaustive || settled()) return merged ? { legal: merged } : first;
+  // Cut short with some variant still open: a trial past the cap may pay it (target B, or A on branch 1), so it is
+  // offered unverified unless the widest wallet settles it. Nothing held back is the widest wallet there is: accepted, it
+  // is a real witness (the engine judged the whole command, discards included); short of resources for a variant, every
+  // pick is too, so that variant is not offered. Any other refusal settles nothing: `planCost` checks the discards before
+  // the payment, so a wallet that spends a hand down below the count is refused for the discard (`card_not_in_zone`)
+  // whatever the resources.
   const widest = judge([]);
-  if ("legal" in widest) return widest;
-  const verdict = unverified(first.illegal, (variant) => shortUnder(first, variant) && !shortUnder(widest, variant));
+  if (known) recordOutcomes(outcomes, widest, judged);
+  const shortWidest = shortKeys(widest);
+  // The one rule for every cut-short case: open under every trial judged, and not short with nothing held back. A judge
+  // that reports no variants is read from the defaults' own reason.
+  const stillOpen = (key: string): boolean =>
+    (known ? outcomes.get(key) === "open" : anyOpen(first)) && !shortWidest(key);
+  if ("legal" in widest) {
+    const before = merged;
+    merged = before ? mergeTrialVerdicts(before, widest.legal) : widest.legal;
+    // The widest wallet alone pays, and leaves nothing open: its own verdict, `tried` and all.
+    if (!before && settled()) return widest;
+  }
+  if (merged) {
+    if (settled()) return { legal: merged };
+    const open = [...judged].flatMap(([key, variant]) => (stillOpen(key) ? [variant] : []));
+    return { legal: withOpenVariants(merged, open) };
+  }
+  if (!unverified || !("illegal" in first)) return first;
+  const verdict = unverified(first.illegal, (variant) => stillOpen(variantKey(variant)));
   return "legal" in verdict ? verdict : first;
 }
 
@@ -1403,28 +1407,24 @@ function recordOutcomes(
   return true;
 }
 
-/** An illegal verdict with some variant refused for a short wallet (`evaluate`'s `failures`; else its own reason). */
-const anyShort = (evaluated: Evaluated): boolean =>
+/**
+ * An illegal verdict with some variant refused for a reason another trial could change (`TRIAL_DEPENDENT`; `evaluate`'s
+ * `failures`, else its own reason).
+ */
+const anyOpen = (evaluated: Evaluated): boolean =>
   "illegal" in evaluated &&
   (evaluated.failures
-    ? evaluated.failures.some((failure) => failure.reason === SHORT)
-    : evaluated.illegal.reason === SHORT);
-
-/** `variant` was refused for a short wallet in an illegal verdict (every variant, with no `failures` to read). */
-const shortUnder = (evaluated: Evaluated, variant: Variant): boolean =>
-  "illegal" in evaluated &&
-  (evaluated.failures
-    ? evaluated.failures.some((failure) => failure.variant === variant && failure.reason === SHORT)
-    : evaluated.illegal.reason === SHORT);
+    ? evaluated.failures.some((failure) => TRIAL_DEPENDENT.has(failure.reason))
+    : TRIAL_DEPENDENT.has(evaluated.illegal.reason));
 
 /**
  * `firstLegalTrial`'s `unverified`: the action offered with `costUnverified`, `example` the first kept variant paying
  * nothing, and the targets, branches, controllers and part payers (`costHelp`, the user and the helpers alike, as
  * `evaluate` lists them; Codex review of PR #1285) the kept variants name, so the player can still pick a helper who
- * might make the cost payable. Kept are the variants refused under the
- * defaults for a short wallet alone and not shown short with nothing held back: a target, branch or controller refused
- * for anything else (no valid target, an "exhaust your hero" branch with the hero exhausted) is not offered. The
- * defaults' verdict when none is kept. Exported for its tests.
+ * might make the cost payable. Kept are the variants `keep` passes (`firstLegalTrial`'s `stillOpen`: refused under
+ * every trial judged only for a reason another trial could change, and not shown short with nothing held back): a
+ * target, branch or controller refused for anything else (no valid target, an "exhaust your hero" branch with the hero
+ * exhausted) is not offered. The defaults' verdict when none is kept. Exported for its tests.
  */
 export function unverifiedVerdict(
   illegal: IllegalAction,

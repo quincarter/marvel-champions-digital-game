@@ -1465,6 +1465,47 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
         expect(helper.legal.costHelp).toEqual([{ part: "damageSelf", payers: [P2] }]);
       });
 
+      it("the defaults refused for the discard (card_not_in_zone), a later pick paying: searched on, and verified", () => {
+        const [a] = t.ids as [InstanceId];
+        const va = variant(a);
+        const judge = vi.fn((held: readonly InstanceId[]) =>
+          held[0] === t.ids[0]
+            ? { ...short, failures: [{ variant: va, reason: "card_not_in_zone" as const }] }
+            : { legal: { ...pays().legal, targets: [a] }, tried: triedOf([va], [va]) },
+        );
+        const merged = firstLegalTrial(searchOf().search, judge, 0, unverified);
+        if (!("legal" in merged)) throw new Error("hidden");
+        expect(judge).toHaveBeenCalledTimes(2);
+        expect(merged.legal.targets).toEqual([a]);
+        expect(merged.legal.costUnverified).toBeUndefined();
+      });
+
+      it("cut short, the defaults refused for the discard and only a pick past the cap paying: offered unverified", () => {
+        // Codex review of PR #1285: `card_not_in_zone` is trial-dependent like a short wallet, so a variant refused so
+        // under every pick judged stays open, and the action is not hidden. B is short even with nothing held back, so
+        // every pick is too: not offered.
+        const [a, , b] = t.ids as [InstanceId, InstanceId, InstanceId];
+        const [va, vb] = [variant(a), variant(b)];
+        const judge = vi.fn((held: readonly InstanceId[]) => ({
+          ...short,
+          failures: [
+            { variant: va, reason: "card_not_in_zone" as const },
+            {
+              variant: vb,
+              reason: held.length > 0 ? ("card_not_in_zone" as const) : ("insufficient_resources" as const),
+            },
+          ],
+        }));
+        const offer = (illegal: IllegalAction, keep: (v: Judged) => boolean) =>
+          unverifiedVerdict(illegal, [va, vb], keep as never);
+        const verdict = firstLegalTrial(cutShort(), judge, 0, offer as never);
+        if (!("legal" in verdict)) throw new Error("hidden");
+        expect(judge).toHaveBeenCalledTimes(EACH_PLAYER_DISCARD_JUDGE_CAP + 1);
+        expect(judge).toHaveBeenLastCalledWith([]);
+        expect(verdict.legal.costUnverified).toBe(true);
+        expect(verdict.legal.targets).toEqual([a]);
+      });
+
       it("a search that settles every variant before its cap: verified, B not added", () => {
         const [a, , b] = t.ids as [InstanceId, InstanceId, InstanceId];
         const [va, vb] = [variant(a), variant(b)];
