@@ -6393,7 +6393,13 @@ export type EffectSpec =
        * The same cost's "discard N cards at random" (`AbilityCost.discardRandomFromHand`), drawn from what is left in
        * `playerId`'s hand once every player's picks are out (#1235), only from cards matching `filter` when set.
        */
-      readonly random?: { readonly count: number; readonly playerId: PlayerId; readonly filter?: TargetQuery };
+      readonly random?: {
+        readonly count: number;
+        readonly playerId: PlayerId;
+        readonly filter?: TargetQuery;
+        /** Cards the play's other costs have picked, still in the hand: never drawn (`CostPlan.drawSpares`). */
+        readonly spare?: readonly InstanceId[];
+      };
     }
   /**
    * **Engine-internal; no DSL builder.** Paying a "discard up to N cards from the top of your deck →" cost

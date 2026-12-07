@@ -3494,6 +3494,12 @@ export interface CostPlan {
    * checked by `anyCounterCostPick`): what `payCost` removes. Absent: the default order (`anyCounterTake`).
    */
   readonly counterPick?: Readonly<Record<string, number>>;
+  /**
+   * Cards the cost's discard at random from hand never draws: the picks of the play's other costs still in the hand
+   * (a play cost reduction's cost and the card's own, #1235), so the picks come first and the draw takes from what they
+   * leave, as within one cost (RRG 1.8 "Cost", pp. 13-14). Set by `playCard` and nowhere else.
+   */
+  readonly drawSpares?: readonly InstanceId[];
 }
 
 /** Why a part of a cost cannot be handed to another player: the parts naming the user's own card, or the card itself. */
@@ -5572,6 +5578,7 @@ export function payCost(
           count: cost.discardRandomFromHand,
           playerId: payerOf("discardRandomFromHand"),
           ...(cost.discardRandomFromHandFilter ? { filter: cost.discardRandomFromHandFilter } : {}),
+          ...(plan.drawSpares?.length ? { spare: plan.drawSpares } : {}),
         }
       : undefined;
     pushCostStep({
@@ -5651,7 +5658,8 @@ export function payCost(
     const excluded = filter
       ? mustPlayer(ctx.state, randomPayer).hand.filter((id) => !matchesQuery(ctx.state, id, filter, context))
       : [];
-    discardRandomFromHand(ctx, randomPayer, cost.discardRandomFromHand, [sourceId, ...excluded], {
+    const spared = plan.drawSpares ?? [];
+    discardRandomFromHand(ctx, randomPayer, cost.discardRandomFromHand, [sourceId, ...excluded, ...spared], {
       sourceInstanceId: sourceId,
       how: "cost",
     });
@@ -7036,10 +7044,11 @@ function reductionCostsFault(
     ownPlan,
     true,
   );
-  // The card's own picks, still in hand when a reduction's draw is made, and gone before the card's own draw.
-  const played = new Set([command.cardInstanceId, ...handCardsIn(command.payment)]);
-  const ownPicks = [...reserved].filter((id) => !played.has(id));
-  if (ownAsk) asks.push({ ...ownAsk, holds: ownPicks });
+  if (ownAsk) asks.push(ownAsk);
+  // Each reduction's draw spares the picks known when it is paid (`CostPlan.drawSpares`), as `playCard` pays it; one
+  // made as it is paid cannot spare the picks of the reductions planned after it (`mayTake`).
+  const drawnAsPaid: { readonly at: number; readonly ask: EachPlayerDiscardAsk }[] = [];
+  const reductionAsks: EachPlayerDiscardAsk[] = [];
   for (const { instanceId, abilityId } of reductions) {
     const cost = ctx.deps.abilities[abilityId]?.cost;
     const plan = planCost(scratch.state, ctx.deps, instanceId, command.playerId, cost, {}, taken);
@@ -7048,14 +7057,17 @@ function reductionCostsFault(
     // verdict, and `legalActions` with it, would show which card the hidden draw takes.
     const ask = eachPlayerDiscardAsk(instanceId, command.playerId, cost, plan, true);
     if (ask) {
-      asks.push(ask);
+      if (ask.random && !plan.vars[EACH_PLAYER_DISCARD_ASK_VAR]) drawnAsPaid.push({ at: reductionAsks.length, ask });
+      else asks.push(ask);
+      reductionAsks.push(ask);
       for (const id of ask.named) taken.add(id);
     }
     const undrawn = { ...plan, ...(plan.cost ? { cost: withoutRandomDraw(plan.cost) } : {}) };
     payCost(scratch, instanceId, command.playerId, cost && withoutRandomDraw(cost), undrawn);
   }
-  const pending = new Set([...ownPicks, ...asks.flatMap((ask) => ask.named)]);
-  const short = eachPlayerAsksShortFault(scratch.state, ctx.deps, asks, taken, pending);
+  for (const { at, ask } of drawnAsPaid)
+    asks.push({ ...ask, mayTake: reductionAsks.slice(at + 1).flatMap((later) => later.named) });
+  const short = eachPlayerAsksShortFault(scratch.state, ctx.deps, asks, taken);
   if (short) return short;
   if (!playCost) return null;
   const ownOn = (state: GameState) =>
@@ -7461,6 +7473,7 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   // each-player discard names. Growing the reserve only mirrors `reductionCostsFault`'s dry run, which has refused any
   // play these picks would leave short, so it changes no outcome: it keeps the plans here the ones checked there.
   const reductionReserve = new Set(reductionReserved(command, priced.plan));
+  const reductionNamed: InstanceId[] = [];
   for (const { instanceId, abilityId } of reductions) {
     const definition = ctx.deps.abilities[abilityId];
     if (!definition) continue;
@@ -7469,13 +7482,18 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     if (isFault(plan)) markCostNotPaid(ctx, playFrameId);
     else {
       const ask = eachPlayerDiscardAsk(instanceId, command.playerId, definition.cost, plan, true);
-      for (const id of ask?.named ?? []) reductionReserve.add(id);
+      // Its draw spares the picks known now: the card's own and the earlier reductions' (`reductionCostsFault`).
+      const drawSpares = [...reductionReserve];
+      for (const id of ask?.named ?? []) {
+        reductionReserve.add(id);
+        reductionNamed.push(id);
+      }
       payCost(
         ctx,
         instanceId,
         command.playerId,
         definition.cost,
-        plan,
+        { ...plan, drawSpares },
         undefined,
         undefined,
         undefined,
@@ -7493,12 +7511,13 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     });
   }
   // Named, not found on top of the stack: what a reduction's cost pushed sits above the play frame (issue #1235).
+  // The card's own draw spares the reductions' named picks, still in the hands until their steps discard them.
   payCost(
     ctx,
     command.cardInstanceId,
     command.playerId,
     playCost,
-    priced.plan,
+    reductionNamed.length > 0 ? { ...priced.plan, drawSpares: reductionNamed } : priced.plan,
     undefined,
     undefined,
     undefined,

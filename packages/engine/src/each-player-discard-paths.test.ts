@@ -686,7 +686,8 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
   });
 
   it("a filtered random draw beside a share asked of the same player by another cost: refused, however many cards", () => {
-    // P1's one [gem] leaves the card unaffordable without the reduction.
+    // The `filtered` refusal decides it, whatever P1 holds: the reduction's [gem] draw cannot take P1's duds, and the
+    // card's own ask is another cost's share. P1's one [gem] only keeps the unreduced play unaffordable.
     const t = table([GEMTOSS], [ALMS, DUD, DUD]);
     const alms = t.extras[0]!;
     const command = playReduced(alms, [{ instanceId: t.placed[0]!, abilityId: GEMTOSS_REDUCTION.ref.id }]);
@@ -719,9 +720,28 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
     }
   });
 
-  it("a reduction's random draw that could take a card the card's own cost picked: refused", () => {
-    // The reduction's draw is made before the card's own "discard 2" is paid, so it could take a named card.
-    const t = table([TOSS], [TOLL, DUD]);
+  it("a reduction's random draw leaves the card's own named picks alone: a large hand pays both", () => {
+    // The reduction's draw is made before the card's own "discard 2" is paid, and spares its picks (RRG 1.8 "Cost",
+    // pp. 13-14: the picks first, the draw from what they leave).
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const t = table([TOSS], [TOLL, DUD, GEM, GEM]);
+      const toll = t.extras[0]!;
+      const start: GameState = { ...t.state, rng: createRng(seed) };
+      const command = playReduced(toll, [{ instanceId: t.placed[0]!, abilityId: TOSS_REDUCTION.ref.id }], {
+        discard: [t.gem, t.dud],
+      });
+      const { state, events } = run(start, command, defaultPick);
+      expect(stopped(events)).toEqual([]);
+      expect(cardsInPlay(state).includes(toll)).toBe(true);
+      for (const id of [t.gem, t.dud]) expect(mustPlayer(state, P1).discard).toContain(id);
+      // The draw took one of the three spares.
+      expect(handOf(state, P1)).toHaveLength(2);
+      expect(t.extras.slice(1)).toEqual(expect.arrayContaining([...handOf(state, P1)]));
+    }
+  });
+
+  it("a reduction's random draw with only the card's own named picks left to take: refused", () => {
+    const t = table([TOSS], [TOLL]);
     const toll = t.extras[0]!;
     const command = playReduced(toll, [{ instanceId: t.placed[0]!, abilityId: TOSS_REDUCTION.ref.id }], {
       discard: [t.gem, t.dud],
