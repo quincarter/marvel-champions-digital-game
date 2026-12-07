@@ -40,6 +40,8 @@ export function spendPays(pool: ResourcePool, requirement: ResolvedRequirement, 
 
 /** Most payments of each size tried once the whole set of payment options cannot be priced together (a cap). */
 const MAX_SUBSETS = 2000;
+/** Most payments tried in all, every size together (`canPaySpend`'s search with a judge reaches every size). */
+const MAX_SUBSETS_IN_ALL = 8000;
 
 /**
  * Whether `playerId` could pay `resources` (with `distinctTypes`, as `spendResources` asks) from the payment options a
@@ -94,11 +96,15 @@ export function canPaySpend(
   const most = priceOrNull(ctx, playerId, mostPayment, null, payingFor);
   if (most !== null && judges(most, mostPayment)) return true;
   if (whole !== null && plain.length === everything.length) return false;
-  const largest = needed === 0 ? options.length : Math.min(needed, options.length);
+  // A judge's rule can need more sources than the count owed (three of one type, with a [physical] and a [mental]
+  // left, needs two more [physical]: issue #1235), so with one every size is tried, the whole search still capped.
+  const largest = needed === 0 || judge ? options.length : Math.min(needed, options.length);
+  let total = 0;
   for (let size = 1; size <= largest; size++) {
     let tried = 0;
     for (const ids of subsets(options, size)) {
       if (pays(ids)) return true;
+      if (++total >= MAX_SUBSETS_IN_ALL) return false;
       if (++tried >= MAX_SUBSETS) break;
     }
   }

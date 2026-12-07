@@ -169,10 +169,47 @@ const FOLLOWER = stubAlly({
 const ZEALOT = stubAlly({ id: "zealot-ally", cost: 0, atk: 1, thw: 1, hp: 9, resources: 1, abilities: [ZEAL.ref] });
 /** The same "(attack)" action on a card that is not an ally. */
 const TURRET = stubSupport({ id: "turret", cost: 0, resources: 1, abilities: [STRIKE.ref] });
+/** Grim Resolve's shape: "Resource: Exhaust this card and take 1 damage → generate a [wild] resource." */
+const GRIM_RESOURCE = stubAbility(
+  "grim.resource",
+  def({
+    trigger: { kind: "resource" },
+    cost: { exhaustSelf: true, damageSelf: 1 },
+    generates: { kind: "amount", resource: "wild", amount: one },
+    effects: [],
+  }),
+);
+/** "Forced Interrupt: When your identity would take damage, prevent all of it." */
+const WALL_ABILITY = stubAbility(
+  "wall.interrupt",
+  def({
+    trigger: {
+      kind: "interrupt",
+      forced: true,
+      on: { on: "dealDamage", targetIs: { categories: ["identity"], controller: "you" } },
+    },
+    effects: [{ kind: "preventDamage" }],
+  }),
+);
+const GRIM = stubSupport({ id: "grim", cost: 0, abilities: [GRIM_RESOURCE.ref] });
+const WALL = stubSupport({ id: "wall", cost: 0, abilities: [WALL_ABILITY.ref] });
 const COVER_CALL = stubSupport({ id: "cover-call", cost: 0, resources: 1, abilities: [COVER.ref] });
 const LATE_CALL = stubSupport({ id: "late-call", cost: 0, resources: 1, abilities: [LATE_COVER.ref] });
 
-const deps: EngineDeps = depsOf(TAX, ATTACK_TAX, ORDER, STRIKE, SNEAK, POKE, FOLLOW_UP, ZEAL, COVER, LATE_COVER);
+const deps: EngineDeps = depsOf(
+  GRIM_RESOURCE,
+  WALL_ABILITY,
+  TAX,
+  ATTACK_TAX,
+  ORDER,
+  STRIKE,
+  SNEAK,
+  POKE,
+  FOLLOW_UP,
+  ZEAL,
+  COVER,
+  LATE_COVER,
+);
 const CARDS = [
   TAX_SCHEME,
   ATTACK_TAX_SCHEME,
@@ -186,6 +223,8 @@ const CARDS = [
   TURRET,
   COVER_CALL,
   LATE_CALL,
+  GRIM,
+  WALL,
 ];
 
 /** P1's hand cut to its first `size` cards (surgery); the rest go to the discard pile. */
@@ -215,7 +254,10 @@ function table(hand: number, scheme: { readonly id: string } | null = TAX_SCHEME
     deps,
     villain: BOSS,
     encounter: [TAX_SCHEME.id, ATTACK_TAX_SCHEME.id, THUG.id, ...copiesOf(BLANK.id, 30)],
-    deck: [GUARD.id, RADIO.id, STRIKER.id, FOLLOWER.id, ZEALOT.id, TURRET.id, COVER_CALL.id, LATE_CALL.id],
+    deck: [
+      ...[GUARD.id, RADIO.id, STRIKER.id, FOLLOWER.id, ZEALOT.id, TURRET.id, COVER_CALL.id, LATE_CALL.id],
+      ...[GRIM.id, WALL.id],
+    ],
   });
   state = {
     ...state,
@@ -515,6 +557,65 @@ describe("§3.31 `additionalPowerCost`: an additional cost to defend with an all
     expect(choiceExclusions(start.state, deps)).toContainEqual({ instanceId: t.ally, reason: "cannotDefend" });
     const refused = sessionApply(start, answer(start.state, t.ally), deps);
     expect(refused.ok).toBe(false);
+  });
+
+  /**
+   * Issue #1296 (#1235, owner ruling B): the defense's cost paid with Grim Resolve's shape, its damage prevented by the
+   * wall, so it generated nothing. The payer may cover the shortfall; declined, the ally does not defend and the attack
+   * is undefended. What was paid, the ally's exhaust included, stays paid.
+   */
+  function grimDefense() {
+    const t = table(0);
+    const grim = playerCardIntoPlay(t.state, GRIM.id as never);
+    const wall = playerCardIntoPlay(grim.state, WALL.id as never);
+    const asked = apply(atDeclare({ ...t, state: wall.state }, 1), t.ally);
+    const grimOption = `ability:${grim.id}:${GRIM_RESOURCE.ref.id}`;
+    expect(offered(asked.session.state)).toContain(grimOption);
+    const paid = apply(asked.session, grimOption);
+    return { t, paid };
+  }
+  /** Plays the villain phase out, answering each prompt by default. */
+  function settleAll(session: GameSession): { readonly session: GameSession; readonly events: GameEvent[] } {
+    let current = session;
+    const events: GameEvent[] = [];
+    for (let guard = 0; current.state.pendingChoice && current.state.step.phase !== "player"; guard++) {
+      if (guard > 50) throw new Error("the villain phase did not settle");
+      const next = apply(current, ...defaultPick(current.state));
+      events.push(...next.events);
+      current = next.session;
+    }
+    return { session: current, events };
+  }
+
+  it("#1296: paid with a resource ability whose cost fails, covered from hand: the ally defends", () => {
+    const { t, paid } = grimDefense();
+    expect(types(paid.events)).toContain("resourceCostNotPaid");
+    expect(paid.session.state.pendingChoice?.prompt).toMatchObject({ kind: "spendResources", shortfall: {} });
+    expect(exhausted(paid.session.state, t.ally)).toBe(true);
+    const [card] = mustPlayer(paid.session.state, P1).hand as [InstanceId];
+    const covered = apply(paid.session, `hand:${card}`);
+    expect(types(covered.events)).toContain("defenderDeclared");
+    const { session } = settleAll(covered.session);
+    expect(mustInstance(session.state, t.ally).damage).toBe(2);
+    expect(mustInstance(session.state, t.hero).damage).toBe(0);
+  });
+
+  it("#1296: paid with a resource ability whose cost fails, not covered: the ally does not defend, the attack is undefended", () => {
+    const { t, paid } = grimDefense();
+    const declined = apply(paid.session);
+    expect(types(declined.events)).toEqual(
+      expect.arrayContaining(["paymentShortfallSettled", "additionalPowerCostNotPaid", "defenseDeclined"]),
+    );
+    expect(types(declined.events)).not.toContain("defenderDeclared");
+    // Nothing comes back: the ally stays exhausted, the hand card is still in hand.
+    expect(exhausted(declined.session.state, t.ally)).toBe(true);
+    expect(handSize(declined.session.state)).toBe(1);
+    const { session, events } = settleAll(declined.session);
+    expect(mustInstance(session.state, t.ally).damage).toBe(0);
+    // The attack's 2 damage goes to the hero (whose wall prevents it): no character defended.
+    expect([...declined.events, ...events]).toContainEqual(
+      expect.objectContaining({ type: "damagePrevented", targetInstanceId: t.hero, amount: 2 }),
+    );
   });
 
   it("without the rule the ally defends as ever", () => {

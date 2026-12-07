@@ -71,6 +71,7 @@ const naming = (id: string, status: StatusName, name: string) =>
   });
 const STUN_STEADY_A = naming("together-stun-steady-a.resource", "stunned", STEADY.name);
 const STUN_STEADY_B = naming("together-stun-steady-b.resource", "stunned", STEADY.name);
+const STUN_STEADY_C = naming("together-stun-steady-c.resource", "stunned", STEADY.name);
 const TOUGH_STEADY = naming("together-tough-steady.resource", "tough", STEADY.name);
 const STUN_FRAIL = naming("together-stun-frail.resource", "stunned", FRAIL.name);
 const CONFUSE_FRAIL = naming("together-confuse-frail.resource", "confused", FRAIL.name);
@@ -78,6 +79,7 @@ const supportOf = (ability: ReturnType<typeof naming>) =>
   stubSupport({ id: ability.ref.id.replace(".resource", ""), cost: 0, abilities: [ability.ref] });
 const STUN_STEADY_CARD_A = supportOf(STUN_STEADY_A);
 const STUN_STEADY_CARD_B = supportOf(STUN_STEADY_B);
+const STUN_STEADY_CARD_C = supportOf(STUN_STEADY_C);
 const TOUGH_STEADY_CARD = supportOf(TOUGH_STEADY);
 const STUN_FRAIL_CARD = supportOf(STUN_FRAIL);
 const CONFUSE_FRAIL_CARD = supportOf(CONFUSE_FRAIL);
@@ -133,6 +135,7 @@ const deps: EngineDeps = depsOf(
   PLATED_COST,
   STUN_STEADY_A,
   STUN_STEADY_B,
+  STUN_STEADY_C,
   TOUGH_STEADY,
   STUN_FRAIL,
   CONFUSE_FRAIL,
@@ -153,6 +156,7 @@ const CARDS = [
   FRAIL,
   STUN_STEADY_CARD_A,
   STUN_STEADY_CARD_B,
+  STUN_STEADY_CARD_C,
   TOUGH_STEADY_CARD,
   STUN_FRAIL_CARD,
   CONFUSE_FRAIL_CARD,
@@ -219,6 +223,20 @@ describe("status cards given by several costs of one payment are checked togethe
     const after = expectPaid(t.state, playWith(t.card, [use(t.placed[0]!, ARMOR_A.ref.id)]));
     expect(hero(after).statuses.tough).toBe(1);
     expect(cardsInPlay(after).includes(t.card)).toBe(true);
+  });
+
+  it("legal actions list a card two of three pay for, when the third cannot join them (a steady ally holds two stuns)", () => {
+    const t = table([STEADY, STUN_STEADY_CARD_A, STUN_STEADY_CARD_B, STUN_STEADY_CARD_C], PAGE);
+    const actions = legalActions(t.state, P1, deps);
+    if (actions.kind !== "turn") throw new Error(`not the player's turn: ${actions.kind}`);
+    expect(actions.legal.some((a) => a.action.kind === "playCard" && a.action.instanceId === t.card)).toBe(true);
+    // All three at once are refused for room; two of them pay the 2.
+    const [, a, b, c] = t.placed as [InstanceId, InstanceId, InstanceId, InstanceId];
+    expectRefused(
+      t.state,
+      playWith(t.card, [use(a, STUN_STEADY_A.ref.id), use(b, STUN_STEADY_B.ref.id), use(c, STUN_STEADY_C.ref.id)]),
+    );
+    expectPaid(t.state, playWith(t.card, [use(a, STUN_STEADY_A.ref.id), use(b, STUN_STEADY_B.ref.id)]));
   });
 
   it("legal actions still list a card one of them pays for when both are in play", () => {

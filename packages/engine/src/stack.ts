@@ -1063,6 +1063,12 @@ export type StackFrame =
       readonly defenderCostFor?: InstanceId;
       /** The characters whose additional cost to defend went unpaid during this step; not offered again in it. */
       readonly defendersNotPaidFor?: readonly InstanceId[];
+      /**
+       * `defenderCostFor`'s cost was paid with a resource ability whose own cost is still to resolve (issue #1235): the
+       * character is exhausted and its declaration waits for the payment's settlement ledger (`settlePayment`), which
+       * marks the attack's event frame `DEFENSE_COST_NOT_PAID_VAR` if the payment ends up short.
+       */
+      readonly defenseCostHeld?: InstanceId;
       /** The `enemyAttack` event frame this procedure belongs to. */
       readonly eventFrameId: FrameId | null;
       /** No boost card for this attack (`TriggerEvent.noBoost`). */

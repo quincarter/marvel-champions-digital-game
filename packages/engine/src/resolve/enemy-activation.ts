@@ -6,6 +6,8 @@ import { teamOf } from "../team.js";
 import { type AbilityDefinition, DEFAULT_DEPS, type EngineDeps } from "../abilities.js";
 import {
   announceResourcesSpent,
+  coverageOfPricing,
+  holdsResourceCosts,
   isPriceFault,
   joinSpent,
   NOTHING_SPENT,
@@ -1457,6 +1459,36 @@ export function defenseCostPayable(state: GameState, deps: EngineDeps, defenderI
  * the step has been handed back (a prompt is open, or the cost went unpaid and the step asks again without the
  * character).
  */
+/**
+ * The attack's event frame var a defense's held payment marks when it ends up short and is not covered
+ * (`PaymentCoverage.onUnpaid`, `resource-cost-settle.ts`): the character does not defend (issue #1235).
+ */
+export const DEFENSE_COST_NOT_PAID_VAR = "defense.costNotPaid";
+
+/**
+ * A defense whose additional cost waited on its payment's settlement (`defenseCostHeld`): true when it was paid and the
+ * declaration goes on. Otherwise the payment ended up short and was not covered: the character does not defend and,
+ * with no other defender, the attack is undefended (owner ruling B on #1235, 2026-12-06: the payer may cover the
+ * shortfall; what was paid, the character's exhaust included, stays paid, as for a basic power's cost: #1217 A).
+ */
+function heldDefenseCostPaid(ctx: Ctx, frame: Frame<"enemyAttack">, defenderId: InstanceId): boolean {
+  const eventFrame = ctx.state.stack.find((entry) => entry.frameId === frame.eventFrameId);
+  const unpaid = eventFrame && "vars" in eventFrame ? (eventFrame.vars[DEFENSE_COST_NOT_PAID_VAR] ?? 0) > 0 : false;
+  if (!unpaid) return true;
+  addFrameVars(ctx, frame.eventFrameId, { [DEFENSE_COST_NOT_PAID_VAR]: -1 });
+  const payer = controllerOf(ctx.state, defenderId) ?? frame.targetPlayerId;
+  emit(ctx, { type: "additionalPowerCostNotPaid", playerId: payer, characterInstanceId: defenderId, power: "defend" });
+  emit(ctx, {
+    type: "defenseDeclined",
+    attackInstanceId: frame.enemyInstanceId,
+    playerId: defenseDecider(ctx.state, frame),
+  });
+  const { defenderCostFor: _asked, defenseCostHeld: _held, ...rest } = frame;
+  setFrame(ctx, { ...rest, answer: null, stage: "flipBoosts" });
+  if (frame.defenderInstanceId === null) addFrameVars(ctx, frame.eventFrameId, { undefended: 1 });
+  return false;
+}
+
 function settleDefenseCost(
   ctx: Ctx,
   frame: Frame<"enemyAttack">,
@@ -1498,7 +1530,16 @@ function settleDefenseCost(
   const payment = paymentsFromOptionIds(frame.answer);
   const pool = priceOf(ctx, payer, payment, null, null);
   if (isPriceFault(pool) || !satisfies(pool, ruled.resources)) return notPaid();
-  spentOut.push(payPayment(ctx, payer, payment));
+  spentOut.push({
+    ...payPayment(ctx, payer, payment),
+    // Held to the cost if a resource ability's own cost in it can still fail (issue #1235; the caller's hold).
+    pendingCoverage: {
+      payingFor: null,
+      purpose: "ability",
+      onUnpaid: { [DEFENSE_COST_NOT_PAID_VAR]: 1 },
+      ...coverageOfPricing(pool, ruled.resources, undefined, {}),
+    },
+  });
   emit(ctx, {
     type: "additionalPowerCostPaid",
     playerId: payer,
@@ -1728,7 +1769,29 @@ export function executeEnemyAttackFrame(ctx: Ctx, frame: Frame<"enemyAttack">): 
       // so the resources and the exhaust are paid together or not at all (RRG 1.8 "Cost", p. 13).
       const costFor = frame.defenderCostFor;
       const spent: SpentPayment[] = [];
-      if (costFor !== undefined && !settleDefenseCost(ctx, frame, costFor, spent)) return;
+      const held = frame.defenseCostHeld;
+      if (held !== undefined && !heldDefenseCostPaid(ctx, frame, held)) return;
+      if (costFor !== undefined && held === undefined) {
+        if (!settleDefenseCost(ctx, frame, costFor, spent)) return;
+        // A resource ability's own cost in the payment can still fail (issue #1235): the character exhausts now, as
+        // its cost, and its declaration waits until the payment's ledger has settled (`heldDefenseCostPaid`). Short,
+        // the ledger asks the payer to cover it (the shortfall sheet).
+        const paid = spent.reduce(joinSpent, NOTHING_SPENT);
+        if (frame.eventFrameId && paid.pendingCoverage && holdsResourceCosts([paid])) {
+          const payer = controllerOf(ctx.state, costFor) ?? frame.targetPlayerId;
+          const exhausted = defendsWithoutExhausting(ctx.state, ctx.deps, costFor)
+            ? null
+            : exhaustHeard(ctx, costFor, payer);
+          setFrame(ctx, { ...frame, answer: null, defenseCostHeld: costFor });
+          const { pendingCoverage, ...payment } = paid;
+          announceResourcesSpent(ctx, payer, payment, costFor, "ability", {
+            ...pendingCoverage,
+            frameId: frame.eventFrameId,
+          });
+          if (exhausted) pushEvent(ctx, exhausted);
+          return;
+        }
+      }
       if (costFor !== undefined || frame.answer) {
         const [picked] = costFor !== undefined ? [costFor] : (frame.answer ?? []);
         if (!picked || picked === "decline") {
@@ -1763,8 +1826,10 @@ export function executeEnemyAttackFrame(ctx: Ctx, frame: Frame<"enemyAttack">): 
           playerId: defenseDecider(ctx.state, frame),
           ...(withoutExhausting ? { withoutExhausting: true as const } : {}),
         });
-        const exhausted = withoutExhausting ? null : exhaustHeard(ctx, defenderId, defenderPlayer);
-        const { defenderCostFor: _asked, defendersNotPaidFor: _notPaid, ...declaring } = frame;
+        // A held defense cost's character already exhausted as it was paid.
+        const exhausted =
+          withoutExhausting || held !== undefined ? null : exhaustHeard(ctx, defenderId, defenderPlayer);
+        const { defenderCostFor: _asked, defendersNotPaidFor: _notPaid, defenseCostHeld: _held, ...declaring } = frame;
         const next = { ...declaring, answer: null, stage: "flipBoosts" } as const;
         // The hero a "(defense)" ability already made the defender: the basic defense subtracts DEF, and it is the
         // same defense of this attack, announced when the ability made the hero the defender, not a second one

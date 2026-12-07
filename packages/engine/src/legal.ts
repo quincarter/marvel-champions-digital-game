@@ -533,18 +533,25 @@ function wallets(deps: EngineDeps, spend: readonly Payment[]): readonly (readonl
 
 /**
  * For a wallet holding several sources whose costs give status cards (two "Resource: give your hero a tough status card
- * → …"), the wallets holding one of them each, with every other source: their status cards are checked for room
- * together (`statusCostsTogetherFault`, issue #1235), so everything at once may be refused while one of them pays.
- * None when fewer than two give one.
+ * → …"), the wallets holding fewer of them, with every other source: their status cards are checked for room together
+ * (`statusCostsTogetherFault`, issue #1235), so everything at once may be refused while some of them pay (two stunned
+ * cards to a steady ally, but not a third). Every smaller set of them, the largest first, up to `MAX_STATUS_GIVERS`
+ * sources; past that, one of them each and none (a bound on the search).
  */
 function oneStatusGiver(deps: EngineDeps, spend: readonly Payment[]): readonly (readonly Payment[])[] {
   const givers = spend.filter((p) => paymentMayGiveStatus(deps, p));
   if (givers.length < 2) return [];
-  return [
-    ...givers.map((kept) => spend.filter((p) => p === kept || !givers.includes(p))),
-    spend.filter((p) => !givers.includes(p)),
-  ];
+  const keptSets =
+    givers.length <= MAX_STATUS_GIVERS
+      ? Array.from({ length: (1 << givers.length) - 1 }, (_, mask) => givers.filter((_, i) => (mask >> i) & 1)).sort(
+          (a, b) => b.length - a.length,
+        )
+      : [...givers.map((kept) => [kept]), []];
+  return keptSets.map((kept) => spend.filter((p) => kept.includes(p) || !givers.includes(p)));
 }
+
+/** Most status-giving sources in one wallet whose every smaller set is tried (`oneStatusGiver`): 2^6 wallets. */
+const MAX_STATUS_GIVERS = 6;
 
 /**
  * `spend` with each resource ability that may be used for a chosen amount (a "take 1 to 3 damage → 1 [energy] per
