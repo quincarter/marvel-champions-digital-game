@@ -110,25 +110,35 @@ test.describe("portrait phone, a scrolling environment row", () => {
     await boardUp(page);
     await clickText(page, "ENEMIES", { sceneKey: "Board" });
     await settle(page, { quietMs: 400, maxMs: 3000 });
-    const first = await facts(
+    const boardMembers = await facts(
       page,
       (game) =>
-        game.villainArea.find(
+        game.villainArea.filter(
           (id: string) => game.cardPool[game.instances[id].cardId]?.type === "environment",
-        ) as string,
+        ) as string[],
     );
+    const first = boardMembers[0]!;
     await board(page, "setBoardPad", { environments: 6 });
     await settle(page);
     expect((await scrollOf(page)).maxScroll, "six environments run past the strip").toBeGreaterThan(0);
-    expect((await scrollOf(page)).scrollX).toBeCloseTo(0, 0);
+    // Environments that come into play scroll in, as new cards in the play area do.
+    expect((await scrollOf(page)).scrollX, "the new environments scrolled in").toBeGreaterThan(0);
 
-    // Onto the first environment with the D-pad alone, from wherever focus starts.
-    const wanted = new RegExp(`^card:${first}$`);
-    let path = await stepUntil(page, DOWN, wanted, 8);
-    if (!wanted.test((await focusedKey(page)) ?? "")) path = path.concat(await stepUntil(page, UP, wanted, 12));
-    expect(await focusedKey(page), `the D-pad reaches the first environment (${path.join(", ")})`).toBe(
-      `card:${first}`,
+    // Onto the row with the D-pad alone, from wherever focus starts: it lands on an environment in view.
+    const anyEnvironment = new RegExp(`^card:(${boardMembers.join("|")}|pade-[0-9]+)$`);
+    let path = await stepUntil(page, DOWN, anyEnvironment, 8);
+    if (!anyEnvironment.test((await focusedKey(page)) ?? "")) {
+      path = path.concat(await stepUntil(page, UP, anyEnvironment, 12));
+    }
+    expect(await focusedKey(page), `the D-pad reaches the environment row (${path.join(", ")})`).toMatch(
+      anyEnvironment,
     );
+
+    // Left to the first environment, the strip scrolling back to its start.
+    const wanted = new RegExp(`^card:${first}$`);
+    const toFirst = await stepUntil(page, LEFT, wanted, 8);
+    expect(toFirst.at(-1), `left walks to the first environment (${toFirst.join(", ")})`).toBe(`card:${first}`);
+    expect((await scrollOf(page)).scrollX, "the strip scrolled to its start").toBeCloseTo(0, 0);
 
     // Right along the row: the two other Board Members, then the padded ones, the last ones scrolled in.
     const right = await stepUntil(page, RIGHT, /^card:pade-5$/, 8);
