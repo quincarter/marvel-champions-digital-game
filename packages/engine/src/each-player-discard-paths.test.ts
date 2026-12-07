@@ -105,6 +105,16 @@ const SPARK_RESOURCE = stubAbility("epd-spark.resource", {
   effects: [],
 });
 const SPARK = stubSupport({ id: "epd-spark", cost: 0, abilities: [SPARK_RESOURCE.ref] });
+/** "Forced Interrupt: When your identity would take damage, prevent all of it": a Spark's cost fails, 1 short. */
+const WALL_FORCED = stubAbility("epd-wall.interrupt", {
+  trigger: {
+    kind: "interrupt",
+    forced: true,
+    on: { on: "dealDamage", targetIs: { categories: ["identity"], controller: "you" } },
+  },
+  effects: [{ kind: "preventDamage" }],
+});
+const WALL = stubSupport({ id: "epd-wall", cost: 0, abilities: [WALL_FORCED.ref] });
 /** "As an additional cost to attack epd-reaper, [HURT_EACH]." */
 const FEE_COST = constant("epd-fee.constant", [
   { kind: "additionalAttackCost", target: { name: "epd-reaper" }, cost: HURT_EACH },
@@ -291,6 +301,7 @@ const deps: EngineDeps = depsOf(
   BRUTE_COST,
   OGRE_COST,
   SPARK_RESOURCE,
+  WALL_FORCED,
   FEE_COST,
   SWEEP_ACTION,
   CUT_REDUCTION,
@@ -328,6 +339,7 @@ const PLAYER_CARDS = [
   BRUTE,
   OGRE,
   SPARK,
+  WALL,
   FEE,
   SWEEP,
   CUT,
@@ -611,6 +623,35 @@ describe("each player's discard as a basic power's additional cost (#1235)", () 
       expect(stopped(events)).toEqual(paid ? [] : ["basicAttack"]);
     });
   }
+
+  it("a shortfall's cover cannot take the card the power's own discard takes (#1290 review, Codex)", () => {
+    // The Spark's damage is prevented, so the resource is 1 short. P1 holds only the [gem], which the discard needs.
+    // The discard is paid before the shortfall is asked, so the [gem] is gone, it is not offered as the cover, and the
+    // attack is not made. (Were the discard still pending, `Ledger.pendingDiscards` would read it by its frame's
+    // `costFor`.)
+    const t = table([OGRE, SPARK, WALL]);
+    const engaged = minionEngagedWith(t.state, REAPER.id);
+    const only = {
+      ...engaged.state,
+      players: engaged.state.players.map((p) => (p.playerId === P1 ? { ...p, hand: [t.gem] } : p)),
+    };
+    const ally = t.placed[0]!;
+    const spark = { ability: { instanceId: t.placed[1]!, abilityId: SPARK_RESOURCE.ref.id } } as const;
+    const command = { ...attackWith(ally, engaged.id), payment: [spark] } as Command;
+    const offeredCovers: string[][] = [];
+    const pick = (state: GameState): readonly string[] => {
+      const choice = state.pendingChoice;
+      if (choice?.prompt.kind === "spendResources" && choice.prompt.shortfall) {
+        offeredCovers.push(choice.options.map((o) => o.optionId));
+        return [];
+      }
+      return picking({ [P2]: t.theirs[0]! })(state);
+    };
+    const { state, events } = run(only, command, pick);
+    expect(offeredCovers.flat().filter((id) => id.includes(t.gem))).toEqual([]);
+    expect(mustInstance(state, engaged.id).damage).toBe(0);
+    expect(stopped(events)).toEqual(["basicAttack"]);
+  });
 });
 
 describe("each player's discard as an additional cost to attack an enemy (#1235)", () => {

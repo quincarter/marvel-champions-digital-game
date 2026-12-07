@@ -437,10 +437,11 @@ class Ledger {
 
   /**
    * The hand discards still owed beneath this ledger (#1290 review, Codex): each `payEachPlayerDiscard` step not yet
-   * paid in a frame below it (an each-player discard of the same play, asked as it is paid), as the joint check reads
-   * them (`EachPlayerDiscardAsk`), and `held`, the hand cards they have already named or picked and the cards their
-   * random draws spare (`CostPlan.drawSpares`). All the costs of one play are paid together (RRG 1.8 "Cost", pp.
-   * 13-14), so a cover must leave them their cards, as the play's own costs hold back each other's picks.
+   * paid in a frame below it for the frame this ledger pays for (an each-player discard of the same play, asked as it
+   * is paid), as the joint check reads them (`EachPlayerDiscardAsk`), and `held`, the hand cards they have already
+   * named or picked and the cards their random draws spare (`CostPlan.drawSpares`). All the costs of one play are paid
+   * together (RRG 1.8 "Cost", pp. 13-14), so a cover must leave them their cards, as the play's own costs hold back
+   * each other's picks.
    */
   private pendingDiscards(): {
     readonly asks: readonly EachPlayerDiscardAsk[];
@@ -448,11 +449,17 @@ class Ledger {
   } {
     const asks: EachPlayerDiscardAsk[] = [];
     const held = new Set<InstanceId>();
+    const paidFor = this.coverage?.frameId;
+    if (paidFor === undefined) return { asks, held };
     const at = this.ctx.state.stack.findIndex((frame) => frame.frameId === this.frame.frameId);
     for (const frame of this.ctx.state.stack.slice(at + 1)) {
       if (frame.kind !== "effects" || frame.selfInstanceId === null) continue;
       frame.effects.forEach((effect, index) => {
         if (index < frame.cursor || effect.kind !== "payEachPlayerDiscard") return;
+        // Only the discards of the cost this ledger pays: a nested payment (an interrupt's) leaves an outer play's
+        // pending discard alone, which holds back its own cards as it is paid (#1290 review, Codex). A basic power's
+        // step names its frame only as its frame's `costFor`; a form change's may name an ability and its holder.
+        if (effect.paidFor !== paidFor && effect.holdFor !== paidFor && frame.costFor !== paidFor) return;
         // A step already asking holds the picks made so far on its frame.
         const picked = index === frame.cursor ? (frame.bindings[EACH_PLAYER_DISCARD_SLOT] ?? []) : [];
         for (const id of [...effect.named, ...picked, ...(effect.random?.spare ?? [])]) held.add(id);

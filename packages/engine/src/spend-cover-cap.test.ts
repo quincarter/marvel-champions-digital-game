@@ -299,4 +299,45 @@ describe("a shortfall's cover leaves a hand discard still owed its cards (#1290 
     expect(mustPlayer(state, P2).hand).toHaveLength(1);
     expect(ofType(events, "cardPlayed")).toEqual([expect.objectContaining({ instanceId: t.card })]);
   });
+
+  it("a nested payment's cover: an unrelated play's pending discard below it does not hold back its cards", () => {
+    // As the alter-ego test above, with an outer play's each-player discard still owed beneath the stack: it names
+    // P1's only Spare, but it pays for another frame, so the cover of this play may spend the Spare.
+    const outerOwed = (state: GameState): GameState => {
+      const spare = mustPlayer(state, P1).hand[1]!;
+      const outer: GameState["stack"][number] = {
+        kind: "effects",
+        frameId: "outer-play-cost",
+        answer: null,
+        effects: [
+          {
+            kind: "payEachPlayerDiscard",
+            count: 1,
+            players: [P1],
+            named: [spare],
+            abilityId: TAXED_COST.ref.id,
+            paidFor: "outer-play",
+          },
+        ],
+        cursor: 0,
+        selfInstanceId: "outer-card",
+        controllerId: P1,
+        bindings: {},
+        vars: {},
+        scopedPlayerId: null,
+      } as unknown as GameState["stack"][number];
+      return { ...state, stack: [...state.stack, outer] };
+    };
+    const alterEgo = (state: GameState): GameState =>
+      outerOwed({
+        ...state,
+        players: state.players.map((p) => ({
+          ...p,
+          identity: { ...p.identity, form: p.playerId === P1 ? ("alterEgo" as const) : ("hero" as const) },
+        })),
+      });
+    const { asked, events } = run(1, false, true, alterEgo);
+    expect(asked).toHaveLength(1);
+    expect(ofType(events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
+  });
 });
