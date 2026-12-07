@@ -303,11 +303,13 @@ function rowTileSize(area: Rect, count: number, text?: TileText): { tile: RowTil
   // Sized to its content: the art band, the measured text, the confirm line, and the padding around them.
   const wideArt = Math.round(width * 0.66);
   const needed = wideArt + 6 + text.textHeight + text.confirmReserve + TILE_PAD * 2;
-  const height = Math.min(cardHeight, Math.max(MIN_TILE_HEIGHT, needed));
+  const capped = Math.min(cardHeight, Math.max(MIN_TILE_HEIGHT, needed));
   // A tile capped at a card's height gives up art before text: a status row, a wrapped engagement line and the outcome
   // all stay inside it, clear of the confirm line (Codex, PR #1280). It keeps a strip of art, though: the pick glyph
-  // hangs on the art's lower corner, and on an artless tile it would sit over the name.
-  const fitted = Math.max(Math.min(wideArt, MIN_ROW_ART), wideArt - (needed - height));
+  // hangs on the art's lower corner, and on an artless tile it would sit over the name. When even that strip and the
+  // text don't fit a card's height, the tile grows past it and the grid scrolls.
+  const fitted = Math.max(Math.min(wideArt, MIN_ROW_ART), wideArt - (needed - capped));
+  const height = Math.max(capped, fitted + (needed - wideArt));
   return { tile: { x: area.x, y: area.y, width, height, columns }, art: fitted };
 }
 

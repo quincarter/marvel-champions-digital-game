@@ -186,6 +186,9 @@ describe("targetingLayout", () => {
         true,
       );
       expect(crowded.artHeight).toBeGreaterThanOrEqual(MIN_ROW_ART);
+      // ...and the text still fits: the tile grows past a card's height and the rows scroll.
+      expect(crowded.artHeight + 6 + 400 + 30 + 16).toBeLessThanOrEqual(crowded.tileSize.height + 0.5);
+      expect(crowded.scrolls).toBe(true);
     }
   });
 
