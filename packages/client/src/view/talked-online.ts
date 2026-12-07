@@ -35,7 +35,7 @@ export interface SentLine {
 }
 
 /** Lines sent and not yet echoed that are kept: the room refuses some (rate limit), and those never come back. */
-const MAX_PENDING = 8;
+const MAX_PENDING = 32;
 
 /** What this reads of the table: the step's phase, the round and, with two teams, the team whose phases run. */
 export interface TalkTable {
@@ -106,15 +106,11 @@ function echoes(line: TalkLine, sent: SentLine): boolean {
 
 /**
  * The tracker after the room showed `lines`. A line of mine not seen before marks talked the player phase it was sent
- * in (`noteChatSent`); one this device did not see sent (sent before a reload, or from another path) takes the phase it
- * arrived in (`key`, read only then). The first call only learns the lines already there (a backlog, or lines from
- * before a reload): none of them counts, so a player whose talk the device lost is asked, as with no room.
+ * in (`noteChatSent`). A line matching no send this device keeps (sent before a reload, dropped from `pending`, or a
+ * reconnect's backlog) counts for no phase: when it was sent cannot be told, and the player is asked. The first call
+ * only learns the lines already there: none of them counts.
  */
-export function noteChatLines(
-  tracker: TalkTracker | null,
-  lines: readonly TalkLine[],
-  key: () => string | null,
-): TalkTracker {
+export function noteChatLines(tracker: TalkTracker | null, lines: readonly TalkLine[]): TalkTracker {
   const mine = lines.filter((line) => line.mine);
   if (tracker === null) return { seen: new Set(mine.map(lineKey)), talked: new Set(), pending: [] };
   const fresh = mine.filter((line) => !tracker.seen.has(lineKey(line)));
@@ -128,14 +124,11 @@ export function noteChatLines(
     // (rate limit), so which one this echo is cannot be told. It counts for no phase, and the player is asked; the oldest
     // send is taken off, as the room echoes in order.
     const matches = pending.flatMap((sent, at) => (echoes(line, sent) ? [at] : []));
-    let phase: string | null;
-    if (matches.length === 0) phase = key();
-    else {
-      const first = pending[matches[0]!]!.key;
-      phase = matches.every((at) => pending[at]!.key === first) ? first : null;
-      pending.splice(matches[0]!, 1);
-    }
-    if (phase !== null) talked.add(phase);
+    if (matches.length === 0) continue;
+    const phase = pending[matches[0]!]!.key;
+    const sure = matches.every((at) => pending[at]!.key === phase);
+    pending.splice(matches[0]!, 1);
+    if (sure && phase !== null) talked.add(phase);
   }
   return { seen, talked, pending };
 }

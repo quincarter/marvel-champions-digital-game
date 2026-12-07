@@ -488,16 +488,21 @@ describe("seat facts: the holder's previous game (Git Gud, wave 7 Q48)", () => {
     expect(h.last("seat-decks")!.decks).toEqual([{ seat: "s1", holder: b.id, preset: true, deck: deck() }]);
   });
 
-  it("keeps the latest answer, whatever its number (each host's clock numbers its asks)", async () => {
+  it("keeps only the answer to the seat's current ask, however the answers arrive", async () => {
     const { join, h, assign, setDeck, send } = await setup();
     const a = await join("Ann");
     await assign("s1", a);
     await setDeck(a, "s1");
-    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true, req: 9 });
-    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: false, req: 8 });
+    // With no ask on record (a room that just woke up), any answer is kept.
+    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: false, req: 3 });
+    await send(h, { ch: "room", kind: "seat-facts-request", req: 9 });
+    await send(h, { ch: "room", kind: "seat-facts-request", req: 8 });
+    // The current ask (8, from a host whose clock runs behind) is answered first; the slow answer to 9 comes after.
+    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true, req: 8 });
+    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: false, req: 9 });
     expect(a.refusals).toEqual([]);
     await send(h, { ch: "room", kind: "seat-decks-request" });
-    expect(h.last("seat-decks")!.decks[0]).toMatchObject({ wonPreviousGame: false, factReq: 8 });
+    expect(h.last("seat-decks")!.decks[0]).toMatchObject({ wonPreviousGame: true, factReq: 8 });
   });
 
   it("limits answers and asks in their own buckets, dropping the rest without a refusal", async () => {

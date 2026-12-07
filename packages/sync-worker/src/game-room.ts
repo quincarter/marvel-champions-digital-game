@@ -585,6 +585,11 @@ export class GameRoomLogic {
    * change, and a host pressing Start over and over cannot make the guests read their history without end. Memory only.
    */
   private readonly factBuckets = new Map<string, { tokens: number; at: number }>();
+  /**
+   * The ask (`seat-facts-request`) each seat's holder was last sent: only an answer to it is kept, so a slow answer to
+   * an earlier ask never replaces the current one. Memory only: a room that woke up with none keeps any answer.
+   */
+  private readonly factAsks = new Map<string, number>();
   /** When each participant last claimed a seat without approval (memory only; `CLAIM_COOLDOWN_MS`). */
   private readonly lastClaim = new Map<string, number>();
   private readonly roomDeckBucket = new Map<string, { tokens: number; at: number }>();
@@ -3295,9 +3300,11 @@ export class GameRoomLogic {
         // A fact about the person in the seat: only its holder says it, and the host reads it at Start.
         if (seat.holder !== who.id) return this.refuse(socket, "not-allowed");
         if (seat.wonPreviousGame === message.won && seat.factReq === message.req) return;
-        // The latest answer is kept: the asking host matches its own ask's number (`factReq`), and an ask's number comes
-        // from its host's clock, so ordering by it would drop a new host's asks when that clock runs behind. A holder who
-        // answered past the limit is not told (they sent nothing themselves): the host reads "did not win".
+        // Only the answer to the seat's current ask is kept: an answer to an ask since replaced (its read was slower)
+        // never overwrites the current one. Asks are matched by identity, never ordered: their numbers come from each
+        // host's clock. A holder who answered past the limit is not told (they sent nothing themselves).
+        const asked = this.factAsks.get(seat.id);
+        if (asked !== undefined && asked !== message.req) return;
         if (!takeToken(this.factBuckets, who.id, FACT_BURST, 1 / FACT_REFILL_SECONDS, this.clock())) return;
         seat.wonPreviousGame = message.won;
         seat.factReq = message.req;
@@ -3312,9 +3319,9 @@ export class GameRoomLogic {
         // One a Start; past the limit the holders are not asked, and Start reads what it has.
         if (!takeToken(this.factBuckets, `ask:${who.id}`, FACT_ASK_BURST, 1 / FACT_REFILL_SECONDS, this.clock()))
           return;
-        const holders = new Set(
-          lobby.seats.filter(deckScope).flatMap((seat) => (seat.holder && seat.holder !== who.id ? [seat.holder] : [])),
-        );
+        const asked = lobby.seats.filter((seat) => deckScope(seat) && seat.holder && seat.holder !== who.id);
+        for (const seat of asked) this.factAsks.set(seat.id, message.req);
+        const holders = new Set(asked.map((seat) => seat.holder!));
         for (const holder of holders) this.sendTo(holder, { v: 1, ch: "room", kind: "fact-request", req: message.req });
         return;
       }
@@ -3965,6 +3972,7 @@ export class GameRoomLogic {
       this.podState = undefined;
       this.deckBuckets.clear();
       this.factBuckets.clear();
+      this.factAsks.clear();
       this.roomDeckBucket.clear();
       this.requests.clear();
     });

@@ -235,7 +235,7 @@ function trackTalk(next: RoomState): void {
     talkAnswered = null;
     return;
   }
-  talk = noteChatLines(talk, next.chat, () => playerPhaseKey(next.gid, seenTable(), phaseClock));
+  talk = noteChatLines(talk, next.chat);
 }
 
 /**
