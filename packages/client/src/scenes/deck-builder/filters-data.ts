@@ -3,7 +3,7 @@ import type { CardType } from "@mc/content";
 import { QUICK_COST_MAX, type PoolFilter, type PoolSortKey } from "../../view/deck-builder-model.js";
 
 /** The Hero and Basic show toggles' focus stops (`type:<id>`), drawn before the type chips (issue #977). */
-export const SHOW_TOGGLE_IDS = ["show-hero", "show-basic"] as const;
+export const SHOW_TOGGLE_IDS = ["show-hero", "show-basic", "show-locked"] as const;
 
 /**
  * W1's type filter chips (docs/phase4-screen-gaps.md §3): "All" plus every `PoolFilter.type` the pool actually holds

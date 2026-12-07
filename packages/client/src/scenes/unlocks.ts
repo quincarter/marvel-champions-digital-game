@@ -32,6 +32,8 @@ import { formFactorFor } from "../view/layout.js";
 import { progressionGuideOf } from "../view/progression-guide.js";
 import {
   pointsRowOf,
+  freePicksRowOf,
+  freePicksTapOf,
   printAndPlayRowOf,
   printAndPlayTapOf,
   rowTapOf,
@@ -61,6 +63,7 @@ const switchOf = (row: UnlockAllRow): UnlocksSwitchInput => ({
   detail: row.detail,
   state: row.on ? t("settings.toggleOn") : t("settings.toggleOff"),
   on: row.on,
+  ...(row.unavailable ? { unavailable: true } : {}),
 });
 
 const rowOf = (row: UnlockListRow): UnlocksListRow =>
@@ -173,6 +176,13 @@ export class UnlocksOverlay extends Phaser.Scene {
       case "pnp":
         setUnlockPrefs(printAndPlayTapOf(unlocks()));
         return this.#draw();
+      case "free": {
+        // Free and immediate either way; with everything open the row is dimmed and does nothing (issue #1302).
+        const current = unlocks();
+        if (current.everything) return;
+        setUnlockPrefs(freePicksTapOf(current));
+        return this.#draw();
+      }
       case "row": {
         const row = this.#rows.get(detail.id);
         if (row) this.#apply(rowTapOf(unlocks(), row));
@@ -222,6 +232,7 @@ export class UnlocksOverlay extends Phaser.Scene {
       guide: this.#guide,
       points: pointsRowOf(current),
       all: switchOf(unlockAllRowOf(current)),
+      freePicks: switchOf(freePicksRowOf(current)),
       printAndPlay: switchOf(printAndPlayRowOf(current)),
       rows: list.map(rowOf),
       sections: this.#guide ? progressionGuideOf() : [],
@@ -232,7 +243,7 @@ export class UnlocksOverlay extends Phaser.Scene {
       const stops = focusStopsOf(element, (target) => region.rectOf(target));
       const order = ["back", "guide"];
       if (!this.#guide) {
-        order.push("row:all", "row:pnp");
+        order.push("row:all", "row:free", "row:pnp");
         for (const row of list) if (row.kind === "hero" || row.kind === "campaign") order.push(`row:${row.id}`);
       }
       this.#route?.set(

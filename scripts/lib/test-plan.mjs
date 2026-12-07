@@ -13,8 +13,11 @@
 //     sample), runs its tests and the client's; a change to cards, engine or content runs them too.
 //   - the Lit components (packages/ui) sit below the client and import nothing of ours; the client imports them. A
 //     change there runs their tests and the client's.
-//   - a changelog fragment affects nothing; any other file outside `packages/` (the lockfile, a config, docs or art
-//     a test may read) runs everything.
+//   - `docs/`, `.claude/` and Markdown at the root or under `.github/` affect nothing, except the files the client's
+//     tests read (the release notes in `docs/releases/` and `.changes/v*.md`, `docs/progression.md`, the release
+//     screenshots' headers), which run the client's tests, and the campaign rulebooks in `docs/campaign-modes/`, which
+//     the content package's tests read and so run everything. An unreleased changelog fragment affects nothing. Any
+//     other file outside `packages/` (the lockfile, a config, a workflow, art a test may read) runs everything.
 import { readdirSync } from "node:fs";
 
 export const WAVES_DIR = "packages/cards/src";
@@ -26,7 +29,14 @@ const WAVE_FILE = /^packages\/cards\/src\/wave(\d+)\//;
 const SYNC_WORKER_FILE = /^packages\/sync-worker\//;
 const UI_FILE = /^packages\/ui\//;
 const MOD_SDK_FILE = /^(packages\/mod-sdk|content-packs)\//;
-const NEVER_AFFECTS_TESTS = /^\.changes\//;
+// Read by the client's tests (release-notes-es, release-history-notes, release-notice, release-report-spanish,
+// progression-guide, vite-release-history).
+const CLIENT_DOC_FILE =
+  /^(docs\/releases\/|docs\/screenshots\/releases\/|docs\/progression\.md$|\.changes\/v[^/]*\.md$)/;
+// Read by the content package's tests (aos-campaign.test.ts), so they run everything.
+const CONTENT_DOC_FILE = /^docs\/campaign-modes\//;
+// Markdown only at the root or under `.github/`: elsewhere (art/, content-packs/) a test reads SOURCE.md and CREDITS.md.
+const NEVER_AFFECTS_TESTS = /^(\.changes\/|\.claude\/|docs\/)|^(\.github\/(.*\/)?)?[^/]+\.md$/;
 
 /** The wave numbers that have a folder in the cards package, ascending. */
 export function wavesOnDisk() {
@@ -47,6 +57,11 @@ export function affectedBy(changedPaths) {
   let ui = false;
   let modSdk = false;
   for (const path of changedPaths) {
+    if (CLIENT_DOC_FILE.test(path)) {
+      lowest = Math.min(lowest, PROJECTS.indexOf("client"));
+      continue;
+    }
+    if (CONTENT_DOC_FILE.test(path)) return everything();
     if (NEVER_AFFECTS_TESTS.test(path)) continue;
     if (MOD_SDK_FILE.test(path)) {
       modSdk = true;

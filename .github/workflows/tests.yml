@@ -7,9 +7,8 @@
 # cards tests outside the wave folders and one for each of their slowest soak files, the client in three, and the
 # engine and content in one. The suites need about an hour of CPU and a runner has four cores, so one runner took 20
 # to 50 minutes; split, the slowest job took about 11 (2026-10-09). On a pull request, jobs the changed files can't
-# affect are left out
-# (scripts/lib/test-plan.mjs has the rule); a push, a tag and a manual run have no list of changed files and run them
-# all.
+# affect are left out (scripts/lib/test-plan.mjs has the rule), and a pull request of only docs, Markdown or `.claude/`
+# runs none; a push, a tag and a manual run have no list of changed files and run them all.
 name: Tests
 
 on:
@@ -64,6 +63,8 @@ jobs:
   unit:
     name: Unit tests (${{ matrix.name }})
     needs: plan
+    # A pull request that only changes docs, Markdown or `.claude/` plans no job (scripts/lib/test-plan.mjs).
+    if: needs.plan.outputs.matrix != '{"include":[]}'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

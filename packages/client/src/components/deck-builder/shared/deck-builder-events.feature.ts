@@ -52,7 +52,7 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
     tab: oneOfAt<DeckBuilderEventDetail, "chart-tab", "tab">()(["curve", "odds"]),
   },
   show: {
-    key: oneOfAt<DeckBuilderEventDetail, "show", "key">()(["hideHero", "hideBasic"]),
+    key: oneOfAt<DeckBuilderEventDetail, "show", "key">()(["hideHero", "hideBasic", "hideLocked"]),
   },
   "type-filter": {
     id: ["string"],

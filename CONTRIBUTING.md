@@ -116,9 +116,12 @@ so the same code is not tested twice. `pnpm e2e:verify` runs the same gate ahead
 
 - **CI** (`.github/workflows/netlify-deploy.yml`): lint and format, typecheck, the unit tests in shards, a client
   build, and a Netlify deploy: a preview for each pull request, production for `main`. Its "All checks" job passes
-  when everything but the deploy passes, and is the one check the branch ruleset requires.
+  when everything but the deploy passes, and is the one check the branch ruleset requires. On a pull request it runs
+  only the unit-test shards the changed files can affect (`scripts/lib/test-plan.mjs`), and none for a pull request of
+  only docs, Markdown or `.claude/` changes.
 - **Release on Merge to Main** (`.github/workflows/release-on-merge.yml`): keeps the release pull request current and
-  publishes the release when it merges.
+  publishes the release when it merges. It runs the tests only before tagging a release; updating the release pull
+  request relies on CI's run for the same push to `main`.
 - **E2E** (`.github/workflows/e2e.yml`): dispatch only.
 - **Deploy the game** (`.github/workflows/game-deploy.yml`): builds the client as the Netlify production build does,
   with `packages/client/cloudflare/game/`'s `_headers` and `_redirects`
@@ -206,16 +209,17 @@ A pull request builds the native apps only for the platform labels it carries. W
 | `Android` | The Android APK signed with the release key, as the pre-release `android-preview-pr-<number>` |
 | `iOS`     | The unsigned `.ipa` and a Simulator build, as the pre-release `ios-preview-pr-<number>`       |
 
-- Adding a label builds that platform right away; adding any other label builds nothing. Each later push rebuilds
-  every labelled platform, unless it only changes docs, changelog fragments or Markdown.
+- Adding a label builds that platform once, right away; adding any other label builds nothing. Opening a pull request
+  that already carries labels builds each of them once. A later push rebuilds nothing, to save Actions minutes (macOS
+  bills ten times Linux): to refresh a preview after pushing, remove its label and add it again.
 - A build starts only after the tests pass. The CI workflow's "Tests passed" job succeeds when lint and format, the
   typecheck and every unit-test job pass, and the platform workflow waits for that check on the head commit. If it
   fails, is cancelled or is skipped, nothing builds. The suite runs once per push.
 - The labels are read when the run starts, so re-running a run after labelling picks them up.
 - Only the top pull request of a stack builds: one that another open pull request is based on skips its platform
   builds and says so in the "Pick the platforms" job. Push to the top one, or re-run it once the one above it closes.
-- A new push cancels that platform's older build, and the older push's wait for the tests, for the same pull request.
-  A build from an older push never publishes: right before its pre-release, PR comment or desktop artifacts, and
+- Re-adding a label cancels that platform's older build, and its wait for the tests, for the same pull request.
+  A build from an older commit never publishes (re-add the label once the new push's tests pass): right before its pre-release, PR comment or desktop artifacts, and
   again after the pre-release goes up, it checks that the pull request's head is still the commit it built. The pre-releases are deleted when the
   pull request closes (`android-preview-cleanup.yml`).
 - A fork's pull request gets no secrets or write token: its Android and Linux builds skip, its iOS build keeps a

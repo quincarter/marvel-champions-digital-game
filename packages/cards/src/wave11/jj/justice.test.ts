@@ -237,7 +237,8 @@ describe(`${CAPTAIN_R}: discard the top 4 cards; a printed energy resource remov
   });
 
   it("one printed energy icon: 2 threat removed from the scheme, no confusion", () => {
-    const { state } = played(SESSION, GENIUS, MARIA_HILL, GENIUS);
+    // Grapnel Launcher prints one energy icon (Strategy Session prints mental, #1300).
+    const { state } = played(GRAPNEL, GENIUS, MARIA_HILL, GENIUS);
     expect(mainThreat(state)).toBe(3);
     expect(inst(state, villainOf(state)).statuses.confused).toBe(0);
   });

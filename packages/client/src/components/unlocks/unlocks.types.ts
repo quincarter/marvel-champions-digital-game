@@ -14,6 +14,8 @@ export type UnlocksEventDetail =
   | { readonly type: "guide" }
   /** The "Unlock everything" switch. */
   | { readonly type: "all" }
+  /** The Free picks switch (issue #1302). */
+  | { readonly type: "free" }
   /** The print-and-play switch. */
   | { readonly type: "pnp" }
   /** One campaign's or hero's switch. */
@@ -31,6 +33,8 @@ export interface UnlocksSwitchInput {
   readonly detail: string;
   readonly state: string;
   readonly on: boolean;
+  /** Nothing to switch (everything is open): dimmed, the detail says why. */
+  readonly unavailable?: boolean;
 }
 
 /** One row of the list, worded: a section title, a wave with what opens it, or a switch. */
@@ -70,6 +74,7 @@ export interface UnlocksPageModel {
   readonly guide: boolean;
   readonly points: { readonly title: string; readonly detail: string };
   readonly all: UnlocksSwitchInput;
+  readonly freePicks: UnlocksSwitchInput;
   readonly printAndPlay: UnlocksSwitchInput;
   readonly rows: readonly UnlocksListRow[];
   readonly sections: readonly GuideSection[];

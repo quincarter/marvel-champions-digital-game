@@ -5,6 +5,7 @@
  * is set by the scene before each read) and decides nothing about the screen.
  */
 import { deckDisplayName, identityLabelOf } from "../../view/deck-names.js";
+import { heroHiddenNow, onlyMyPacks } from "../../progression/my-packs.js";
 import type { AnyCard, Deck } from "@mc/content";
 import { HERO_ART, heroArtForIdentity } from "../../art/hero-art.js";
 import { packPictureFor } from "../../art/pack-art.js";
@@ -234,6 +235,7 @@ export class SeatsBook {
       (option) => option.deck.identityCardId as string,
       (option) => (option.deck.source.kind === "precon" ? (option.deck.source.packCode as string) : null),
     );
+    const myPacksOn = onlyMyPacks();
     const candidates: ShelfCandidate<DeckOption>[] = withSelectionPinned(
       deckOptions,
       () => true,
@@ -246,11 +248,15 @@ export class SeatsBook {
         this.draft.heroFilter,
         seating.get(option.deck.id as string)?.blockedBy ?? null,
       );
+      // "My packs" (issue #1302) hides a locked hero's decks, never the seat being filled.
+      const mine =
+        (active.get(option.deck.id as string)?.isActiveSeat ?? false) ||
+        !heroHiddenNow(option.deck.identityCardId as string, myPacksOn);
       return {
         item: option,
         packCode,
         searchHaystacks: [],
-        passesChips: chipsOk && (this.ranking === null || this.ranking.has(option.deck.id as string)),
+        passesChips: chipsOk && mine && (this.ranking === null || this.ranking.has(option.deck.id as string)),
       };
     });
     const shelves =
@@ -279,7 +285,7 @@ export class SeatsBook {
       ? rankShelvesByScore(grouped.shelves, (option) => ranking.get(option.deck.id as string) ?? 0)
       : grouped.shelves;
     const filter = this.draft.heroFilter;
-    const filtering = ranking !== null || !!filter.aspect || !!filter.source || !!filter.playableOnly;
+    const filtering = ranking !== null || !!filter.aspect || !!filter.source || !!filter.playableOnly || onlyMyPacks();
     return foldShelves(ordered, this.folded, filtering);
   }
 

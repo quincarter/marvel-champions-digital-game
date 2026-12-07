@@ -1,5 +1,6 @@
 /** Where each scenario is shelved and which shelves a search, a chip and the player's folds leave showing. */
 import type { Scenario } from "@mc/content";
+import { myPacksChipOf, onlyMyPacks, scenarioHiddenNow } from "../../progression/my-packs.js";
 import { CUSTOM_SHELF_ID, POOL_PACKS, currentScenarios, isPackScenario, packNameOf } from "../../content/pool.js";
 import { t } from "../../i18n/translate.js";
 import { placeScenarioShelves } from "../../packs/custom-placement.js";
@@ -46,6 +47,7 @@ export interface RosterInput {
 export function rosterShelvesOf(input: RosterInput): readonly Shelf<RosterEntry>[] {
   const { ranking, product, pickedId, folded } = input;
   const placed = placementOf();
+  const myPacksOn = onlyMyPacks();
   const candidates: ShelfCandidate<Scenario>[] = withSelectionPinned(
     currentScenarios(),
     () => true,
@@ -56,7 +58,11 @@ export function rosterShelvesOf(input: RosterInput): readonly Shelf<RosterEntry>
       item: s,
       packCode: shelf,
       searchHaystacks: [],
-      passesChips: (!product || shelf === product) && (ranking === null || ranking.has(s.id as string)),
+      passesChips:
+        (!product || shelf === product) &&
+        (ranking === null || ranking.has(s.id as string)) &&
+        // "My packs" (issue #1302) hides a locked scenario, never the one picked.
+        (pickedId === (s.id as string) || !scenarioHiddenNow(s, myPacksOn)),
     };
   });
   const shelves = shelvesOf(
@@ -70,15 +76,19 @@ export function rosterShelvesOf(input: RosterInput): readonly Shelf<RosterEntry>
     ranking ? rankShelvesByScore(shelves, (s) => ranking.get(s.id as string) ?? 0) : shelves,
   );
   // The shelves the player folded show as their header alone (#753), unless a search or chip is narrowing the list.
-  return foldShelves(ordered, folded, ranking !== null || !!product);
+  return foldShelves(ordered, folded, ranking !== null || !!product || myPacksOn);
 }
 
 /** The product chips: one per pack (and the custom packs), a chosen one leading with a check. */
 export function chipsOf(product: string | null): readonly ScenarioChip[] {
   const placed = placementOf();
-  return scenarioProductsOf(currentScenarios(), placed.shelfOf, placed.order).map((code) => ({
-    id: `product:${code}`,
-    label: code === CUSTOM_SHELF_ID ? t("scenario.customPacks") : packNameOf(code),
-    selected: product === code,
-  }));
+  return [
+    // The shared "My packs" switch (issue #1302) leads: only scenarios the player has unlocked.
+    myPacksChipOf("my-packs"),
+    ...scenarioProductsOf(currentScenarios(), placed.shelfOf, placed.order).map((code) => ({
+      id: `product:${code}`,
+      label: code === CUSTOM_SHELF_ID ? t("scenario.customPacks") : packNameOf(code),
+      selected: product === code,
+    })),
+  ];
 }

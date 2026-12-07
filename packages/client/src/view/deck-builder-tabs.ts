@@ -56,8 +56,8 @@ export function stepDeckBuilderTab(
 }
 
 /** How many of the pool's filters are on, for the "Filters" chip: type, cost, icon, trait, pack, wave, a hidden
- * Hero or Basic and a changed sort. */
-export function activeDeckFilterCount(filter: PoolFilter, sort: PoolSort): number {
+ * Hero, Basic or locked packs, and a changed sort. */
+export function activeDeckFilterCount(filter: PoolFilter, sort: PoolSort, everythingOpen = false): number {
   return (
     (filter.type != null ? 1 : 0) +
     (filter.cost != null ? 1 : 0) +
@@ -67,6 +67,8 @@ export function activeDeckFilterCount(filter: PoolFilter, sort: PoolSort): numbe
     (filter.cycleIds?.length ? 1 : 0) +
     (filter.hideHero ? 1 : 0) +
     (filter.hideBasic ? 1 : 0) +
+    // With everything unlocked the Locked packs toggle hides nothing, so it isn't counted (issue #1302).
+    (filter.hideLocked && !everythingOpen ? 1 : 0) +
     (sort.primary !== DEFAULT_POOL_SORT.primary || sort.secondary !== null ? 1 : 0)
   );
 }

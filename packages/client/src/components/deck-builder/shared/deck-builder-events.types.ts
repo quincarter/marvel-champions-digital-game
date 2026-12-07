@@ -14,7 +14,7 @@ export type BuilderTab = "pool" | "deck" | "games";
 /** The wide layout's deck rail tabs. */
 export type RailTab = "deck" | "games";
 
-export type ShowKey = "hideHero" | "hideBasic";
+export type ShowKey = "hideHero" | "hideBasic" | "hideLocked";
 
 export type OddsPart = "group-prev" | "group-next" | "fewer" | "more" | "opening";
 

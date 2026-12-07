@@ -15,6 +15,7 @@ import { brand } from "./brand.ts";
 import {
   applyAddedRecords,
   applySetRecodes,
+  applyResourceIconCorrections,
   applyStarFlagCorrections,
   applyTypeCorrections,
   flatten,
@@ -74,8 +75,12 @@ export function createContext(raw: readonly RawCard[], curation: PackCuration): 
   const errors: string[] = [];
   const flat = flatten(
     applySetRecodes(
-      applyStarFlagCorrections(
-        applyTypeCorrections(applyAddedRecords(raw, curation, errors), curation.corrections, errors),
+      applyResourceIconCorrections(
+        applyStarFlagCorrections(
+          applyTypeCorrections(applyAddedRecords(raw, curation, errors), curation.corrections, errors),
+          curation.corrections,
+          errors,
+        ),
         curation.corrections,
         errors,
       ),
