@@ -522,31 +522,39 @@ function drawDenseOption(
   }
   // On the cost line, whose right end is free (the title line holds the damage).
   pickHint?.(option.optionId, { x: text.x, y: cost.y, width: text.width, height: cost.height });
-  // The defeat threshold is drawn on its own, after the HP: only the HP shrinks, so a long HP summary in a narrow column
-  // never cuts "DEFEATED AT n+" to an ellipsis.
+  // The HP left and the defeat threshold are both what the player decides on, so neither is cut while the card has
+  // room: on one line when they fit, the threshold on a line of its own when the card has one to spare, and only on a
+  // card too short for two lines do they share one, where the HP gives way and the threshold stays whole.
   const hpRole = { ...typeRole.label, size: 9 };
   const hpY = cost.y + cost.height + 2;
-  const defeat =
-    option.defeatAt !== null
-      ? label(
-          scene,
-          text.x,
-          hpY,
-          `${option.hpLine ? " · " : ""}DEFEATED AT ${option.defeatAt}+`,
-          hpRole,
-          surface.ink.hex,
-          ink.secondary,
-        )
-      : null;
-  if (defeat) fitText(defeat, text.width, 9);
-  const room = text.width - (defeat?.width ?? 0);
   const full = (option.hpLine ?? "").toUpperCase();
-  const hp = fitsAt(scene, full, room, hpRole) || !option.hpLineShort ? full : option.hpLineShort.toUpperCase();
-  if (hp) {
-    const hpText = label(scene, text.x, hpY, hp, hpRole, surface.ink.hex, ink.secondary);
-    fitText(hpText, Math.max(1, room), 9);
-    defeat?.setX(hpText.x + hpText.width);
+  const fits = (line: string, width: number) => fitsAt(scene, line, width, hpRole);
+  const hpFor = (width: number) => (fits(full, width) || !option.hpLineShort ? full : option.hpLineShort.toUpperCase());
+  const threshold = option.defeatAt !== null ? `DEFEATED AT ${option.defeatAt}+` : "";
+  const hpLabel = (y: number, line: string, width: number) => {
+    const made = label(scene, text.x, y, line, hpRole, surface.ink.hex, ink.secondary);
+    fitText(made, Math.max(1, width), 9);
+    return made;
+  };
+  if (!threshold || !full) {
+    if (threshold || full) hpLabel(hpY, threshold || hpFor(text.width), text.width);
+    return;
   }
+  const oneLine = `${hpFor(text.width)} · ${threshold}`;
+  if (fits(oneLine, text.width)) {
+    hpLabel(hpY, oneLine, text.width);
+    return;
+  }
+  const hp = hpLabel(hpY, hpFor(text.width), text.width);
+  if (hp.y + hp.height * 2 + 2 <= text.y + text.height + 0.5) {
+    hpLabel(hp.y + hp.height + 2, threshold, text.width);
+    return;
+  }
+  hp.destroy();
+  const defeat = hpLabel(hpY, ` · ${threshold}`, text.width);
+  const room = text.width - defeat.width;
+  const shared = hpLabel(hpY, hpFor(room), room);
+  defeat.setX(shared.x + shared.width);
 }
 
 /** "THE STACK · 2", the open window in yellow with "← here". */
