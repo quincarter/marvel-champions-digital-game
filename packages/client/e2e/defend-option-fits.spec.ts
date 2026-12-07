@@ -51,18 +51,27 @@ const debug = <T>(page: Page, name: string, ...args: unknown[]): Promise<T | nul
     [name, args] as const,
   );
 
-const dispatch = (page: Page, commands: readonly { readonly command: unknown }[]): Promise<void> =>
-  page.evaluate(async (list) => {
-    const { appSession } = (await import("/src/session.ts")) as unknown as {
-      appSession: () => { store: { dispatch: (c: unknown) => Promise<unknown> } };
-    };
-    // A refused command fails here, so an engine change that shifts the replay reads as one, not as a UI timeout.
-    for (const [i, { command }] of list.entries()) {
-      if ((await appSession().store.dispatch(command)) === false) {
-        throw new Error(`replay command ${i} was refused: ${JSON.stringify(command)}`);
+/** Plays `REPLAY.commands` from index `from` on. A refused command fails here, naming its fixture index and the store's
+ * error, so an engine change that shifts the replay reads as one, not as a UI timeout. */
+const dispatch = (page: Page, from: number, to?: number): Promise<void> =>
+  page.evaluate(
+    async ({ list, start }) => {
+      const { appSession } = (await import("/src/session.ts")) as unknown as {
+        appSession: () => {
+          store: { dispatch: (c: unknown) => Promise<unknown>; state: { error: string | null } };
+        };
+      };
+      const store = appSession().store;
+      for (const [i, { command }] of list.entries()) {
+        if ((await store.dispatch(command)) === false) {
+          throw new Error(
+            `replay command ${start + i} was refused (${store.state.error ?? "no store error"}): ${JSON.stringify(command)}`,
+          );
+        }
       }
-    }
-  }, commands as never);
+    },
+    { list: REPLAY.commands.slice(from, to), start: from } as never,
+  );
 
 test("issue #1251: every line of a defend option stays inside its card, at every size", async ({ page }) => {
   test.setTimeout(300_000);
@@ -79,14 +88,20 @@ test("issue #1251: every line of a defend option stays inside its card, at every
     async ({ config, commands }) => {
       const { appSession } = (await import("/src/session.ts")) as unknown as {
         appSession: () => {
-          store: { start: (c: unknown) => Promise<void>; dispatch: (c: unknown) => Promise<unknown> };
+          store: {
+            start: (c: unknown) => Promise<void>;
+            dispatch: (c: unknown) => Promise<unknown>;
+            state: { error: string | null };
+          };
         };
       };
       const store = appSession().store;
       await store.start(config);
       for (const [i, { command }] of commands.entries()) {
         if ((await store.dispatch(command)) === false) {
-          throw new Error(`replay command ${i} was refused: ${JSON.stringify(command)}`);
+          throw new Error(
+            `replay command ${i} was refused (${store.state.error ?? "no store error"}): ${JSON.stringify(command)}`,
+          );
         }
       }
       const scenes = (
@@ -109,12 +124,12 @@ test("issue #1251: every line of a defend option stays inside its card, at every
 
   // The villain phase only collects its beats while the Board is up: end the last turn here, start the phase, play the
   // reporter's choices up to the attack, and answer it.
-  await dispatch(page, REPLAY.commands.slice(BEFORE_VILLAIN_PHASE, BEFORE_VILLAIN_PHASE + 1));
+  await dispatch(page, BEFORE_VILLAIN_PHASE, BEFORE_VILLAIN_PHASE + 1);
   const start = await waitFor(() => villainDebugRect(page, "startRect"), "START VILLAIN PHASE", 30_000);
   await settle(page);
   await pressAt(page, start.x + start.width / 2, start.y + start.height / 2);
   await settle(page);
-  await dispatch(page, REPLAY.commands.slice(BEFORE_VILLAIN_PHASE + 1));
+  await dispatch(page, BEFORE_VILLAIN_PHASE + 1);
   await waitFor(
     async () => {
       const answer = await villainDebugRect(page, "answerRect");
