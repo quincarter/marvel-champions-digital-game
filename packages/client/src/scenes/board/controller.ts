@@ -1005,7 +1005,9 @@ export class BoardController {
   #aim(entry: LegalAction, action: BasicAction | null): void {
     if (entry.targets.length <= 1) {
       // A change of form with an additional cost (`RuleSpec formChangeCost`, wave 8 §3.63) owes the player the payment
-      // decision like any costed action; `entry.example` is only the engine's proof that some payment works.
+      // decision like any costed action; `entry.example` is only the engine's proof that some payment works. A change
+      // whose cost only discards (Work-Life Balance, #1314) asks no payment and opens the discard picker below; no card
+      // in the pool adds both resources and a discard to a change of form.
       if (action === "changeForm" && entry.needsPayment && this.#openPayment(entry, null)) return;
       // The one scheme to thwart may still let the thwart use ATK (The Red House; issue #365): that is a decision.
       const only = entry.targets[0];

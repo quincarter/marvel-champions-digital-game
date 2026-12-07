@@ -1,0 +1,398 @@
+{
+  "config": {
+    "scenarioId": "rhino",
+    "difficulty": "standard",
+    "players": [
+      {
+        "starterDeckId": "jj-justice"
+      }
+    ],
+    "seed": 52226,
+    "difficultySets": {
+      "standard": "standard_iii"
+    },
+    "tableRules": {
+      "sameNameHeroAllyConflict": true
+    },
+    "outsideFacts": [
+      {
+        "wonPreviousGame": false
+      }
+    ]
+  },
+  "commands": [
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c1",
+        "selectedOptionIds": ["i36", "i39"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i30",
+        "payment": [
+          {
+            "fromHand": "i41"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i11",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c2",
+        "selectedOptionIds": ["i30"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c3",
+        "selectedOptionIds": ["i4:61002.alias-investigations-response"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i29",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "changeForm",
+        "playerId": "p1"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i26",
+        "payment": [
+          {
+            "fromHand": "i35"
+          }
+        ],
+        "attachToInstanceId": null,
+        "abilityId": "61019.strategy-session-hero-action"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c4",
+        "selectedOptionIds": ["i29"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "basicThwart",
+        "playerId": "p1",
+        "thwarterInstanceId": "i3",
+        "schemeInstanceId": "i29"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c5",
+        "selectedOptionIds": ["i3:61001a.star-gather-evidence"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "endTurn",
+        "playerId": "p1"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "changeForm",
+        "playerId": "p1"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "endTurn",
+        "playerId": "p1"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c6",
+        "selectedOptionIds": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "changeForm",
+        "playerId": "p1"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c7",
+        "selectedOptionIds": ["i24:61018.lay-down-the-law-response"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c8",
+        "selectedOptionIds": ["hand:i42"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c9",
+        "selectedOptionIds": ["i2"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i7",
+        "payment": [
+          {
+            "fromHand": "i31"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c10",
+        "selectedOptionIds": ["i55"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c11",
+        "selectedOptionIds": ["0"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i6",
+        "payment": [
+          {
+            "fromHand": "i8"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c12",
+        "selectedOptionIds": ["i1"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c13",
+        "selectedOptionIds": ["0"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "basicAttack",
+        "playerId": "p1",
+        "attackerInstanceId": "i3",
+        "targetInstanceId": "i1"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c14",
+        "selectedOptionIds": ["i3:61001a.star-gather-evidence"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "endTurn",
+        "playerId": "p1"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c15",
+        "selectedOptionIds": ["decline"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c16",
+        "selectedOptionIds": ["1"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "basicThwart",
+        "playerId": "p1",
+        "thwarterInstanceId": "i3",
+        "schemeInstanceId": "i66"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c17",
+        "selectedOptionIds": ["i4:61002.alias-investigations-response"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c18",
+        "selectedOptionIds": ["i3:61001a.star-gather-evidence"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i32",
+        "payment": [
+          {
+            "fromHand": "i40"
+          },
+          {
+            "fromHand": "i15"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i32",
+        "abilityId": "61023.grapnel-launcher-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c19",
+        "selectedOptionIds": ["thwart:i3"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c20",
+        "selectedOptionIds": ["i2"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c21",
+        "selectedOptionIds": ["i3:61001a.star-gather-evidence"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "changeForm",
+        "playerId": "p1",
+        "payment": [],
+        "costChoices": {
+          "discard": ["i23"]
+        }
+      }
+    }
+  ]
+}
