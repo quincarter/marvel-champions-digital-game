@@ -267,3 +267,27 @@ describe("01071 Make the Call, Moon Knight found first: picking Hulk (the mirror
     expect(expectSent(moonKnight, hulk).payment).toEqual([]);
   });
 });
+
+describe("01071 Make the Call, combos narrowing the allies to one (#1242)", () => {
+  beforeEach(() => setUp("paidFirst"));
+
+  test("the one ally left is still shown in the list before it is played", async () => {
+    // Combos written in as the engine would report them (no card in the pool over-offers here): only Moon Knight pays.
+    const actions = stub.state.legal as { playerId: PlayerId; actions: ReturnType<typeof legalActions> };
+    if (actions.actions.kind !== "turn") throw new Error("not a turn");
+    const legal = actions.actions.legal.map((e) =>
+      e.action.kind === "playCard" && e.action.instanceId === call ? { ...e, combos: [{ target: moonKnight }] } : e,
+    );
+    stub.state = { ...stub.state, legal: { ...actions, actions: { ...actions.actions, legal } } };
+    const controller = new BoardController(host());
+    await controller.playCard(call);
+    // Asked before the sole narrowed target is taken (Codex review of PR #1285), as Make the Call's list always is.
+    expect(controller.selection.kind).toBe("choosingSearched");
+    const options = controller.searchedPick()!.options;
+    expect(options.find((o) => o.instanceId === moonKnight)?.available).toBe(true);
+    expect(options.find((o) => o.instanceId === hulk)?.available).toBe(false);
+    await controller.chooseSearched(moonKnight);
+    await controller.confirmSearched();
+    expect(expectSent(moonKnight, hulk).payment).toEqual([]);
+  });
+});

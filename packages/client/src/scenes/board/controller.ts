@@ -149,6 +149,7 @@ import {
   type SearchedPickView,
 } from "../../view/play-aim.js";
 import { actionAbilityCost } from "../../view/cost-choice-model.js";
+import { narrowedByCombos, narrowedHelpPrompt, soleNarrowedTarget } from "../../view/cost-combos.js";
 import { refusedAbilityLine } from "../../view/ability-refusal.js";
 import {
   consentHelpersOf,
@@ -1082,8 +1083,10 @@ export class BoardController {
   }
 
   /** An aimed action from here on: its discard choice, its payment, or straight to the engine. */
-  async #commitAimed(action: LegalAction, id: InstanceId, useAtk = false): Promise<void> {
+  async #commitAimed(aimedAt: LegalAction, id: InstanceId, useAtk = false): Promise<void> {
     const { game } = appSession().store.state;
+    // Only what pays with this target is offered from here on (`LegalAction.combos`, #1242).
+    const action = narrowedByCombos(aimedAt, { target: id });
     // A basic power whose own cost discards from hand (Wonder Man, `03014`) asks which card, aimed at this target.
     if (
       game &&
@@ -1092,8 +1095,14 @@ export class BoardController {
     ) {
       return;
     }
-    // An aimed action that also costs something still owes the player the
-    // payment decision; only a free one goes straight to the engine.
+    // The target picked, its cost's own questions come next, as on the one-target path (`#useAbility`): the branch and
+    // X that pay with this target (narrowed above by `combos`), then any pick among cards in play (Codex review of
+    // PR #1285). Their answers ride into the payment or the command. No basic thwart has such a cost yet, so `useAtk`
+    // (The Red House, #365) is only carried on the payment below; pass it through here if one ever does.
+    if (this.#tryOpenCostChoice(action, id, null)) return;
+    if (this.#tryOpenInPlayCost(action, id, null)) return;
+    // An aimed action that also costs something still owes the player the payment decision; a free one goes to the
+    // engine, built from the picks when `combos` narrowed it.
     if (action.needsPayment && this.#openPayment(action, id)) {
       // The payment builds its command from the action and target alone, so the stat rides on the payment itself.
       if (useAtk && this.#selection.kind === "paying") {
@@ -1101,7 +1110,58 @@ export class BoardController {
       }
       return;
     }
+    // Narrowed by `combos`, or unverified (`costUnverified`: `example` may pay nothing, #1242): the engine builds the
+    // command for the picks, and a refusal shows its reason.
+    if (action.combos || action.costUnverified) {
+      await this.#sendFree(action, id);
+      return;
+    }
     await this.#send(game ? retarget(game, action.example, id) : action.example);
+  }
+
+  /**
+   * A free use of an action narrowed by its `combos` (#1242), built by the engine for the picks: `target`, and the branch
+   * and X the narrowed action implies (`mergedCostSelection`), not `example`'s, which may name a branch or a target the
+   * picks ruled out. Refused, nothing is sent and the engine's reason goes on the banner.
+   */
+  async #sendFree(action: LegalAction, target: InstanceId | null): Promise<void> {
+    const built = this.#freeNarrowed(action, target, null, undefined);
+    if ("command" in built) {
+      await this.#send(built.command);
+      return;
+    }
+    this.#selection = { kind: "idle" };
+    appSession().store.advise(built.refused);
+    this.#host.redraw();
+  }
+
+  /** The command `#sendFree` sends, or why the engine refuses it; a targetless play builds it the same way. */
+  #freeNarrowed(
+    action: LegalAction,
+    target: InstanceId | null,
+    controllerId: PlayerId | null,
+    costChoices: CostChoices | undefined,
+  ): { readonly command: Command } | { readonly refused: string } {
+    const { game, perspectiveId } = appSession().store.state;
+    if (!game || perspectiveId === null) return { refused: "this cannot be played now" };
+    const attempt = tryPayment(
+      game,
+      perspectiveId,
+      action.action,
+      [],
+      {
+        target,
+        ...(controllerId ? { controllerId } : {}),
+        ...optionalSelection(withEntryPayers(action, mergedCostSelection(action))),
+        ...(costChoices ? { costChoices } : {}),
+        ...(action.example.type === "playCard" && action.example.abilityId
+          ? { abilityId: action.example.abilityId }
+          : {}),
+        ...paymentIntoOf({ into: intoOf(action) ?? null }),
+      },
+      gameDeps(),
+    );
+    return attempt.ok ? { command: attempt.command } : { refused: attempt.message };
   }
 
   /**
@@ -1223,7 +1283,10 @@ export class BoardController {
     this.#selection = { kind: "idle" };
     // Each ability has its own price: ask the engine what this one costs rather than reusing the first one's.
     const needsPayment = paymentFor(game, option.command.playerId, entry.action, { abilityId }, gameDeps()) !== null;
-    await this.#playEntry({ ...entry, example: option.command, needsPayment, abilities: [abilityId] }, false);
+    // `combos` describe the event's first ability (`LegalAction.abilities`): another one's choices are not narrowed by them.
+    const { combos, ...rest } = entry;
+    const own = combos && abilityId === entry.abilities?.[0] ? { combos } : {};
+    await this.#playEntry({ ...rest, ...own, example: option.command, needsPayment, abilities: [abilityId] }, false);
   }
 
   /** The abilities the "Which ability?" bar offers, or null when it isn't open. */
@@ -1369,14 +1432,21 @@ export class BoardController {
     destinationAsked = false,
   ): Promise<void> {
     const { game } = appSession().store.state;
+    // The seat and the pick made so far narrow what is asked next to what pays with them (`LegalAction.combos`, #1242):
+    // the targets offered for this seat, and the branches and X for this target.
+    entry = narrowedByCombos(entry, { controllerId, target });
     // A search cost (Hunted) or an ally in a discard pile (Make the Call): the candidates are not on the board, so a
-    // list asks; Make the Call's asks even for one ally, so the player sees which it is before paying (#419).
+    // list asks; Make the Call's asks even for one ally, so the player sees which it is before paying (#419). Asked
+    // before a sole narrowed target is taken below, so one left by `combos` is still shown (Codex review of PR #1285).
     const pick = target === null && game ? searchedPickFor(game, gameDeps(), entry) : null;
     if (pick) {
       this.#selection = { kind: "choosingSearched", entry, pick, chosen: null, page: 0, controllerId, confirmFree };
       this.#host.redraw();
       return;
     }
+    // Narrowed to one target (a helper's answer ruled the others out): aimed at it as a pick, since `example` may name
+    // one the answers ruled out.
+    target ??= soleNarrowedTarget(entry);
     if (target === null && needsPlayAim(entry) && game) {
       this.#selection = {
         kind: "targeting",
@@ -1418,6 +1488,18 @@ export class BoardController {
       const built = this.#freeAimed(game, entry, target, controllerId, aim.costChoices);
       // Refused with nothing paid: nothing is sent, and above all not `example` re-aimed with its payment. The engine's
       // reason goes on the advisory banner, as a refused command's would.
+      if ("refused" in built) {
+        this.#selection = { kind: "idle" };
+        appSession().store.advise(built.refused);
+        this.#host.redraw();
+        return;
+      }
+      aimed = built.command;
+    } else if (target === null && (entry.combos || entry.costUnverified)) {
+      // A pick or helper answer narrowed the branches: `example` may name one it ruled out, so the engine builds the
+      // command from the narrowed picks (#1242), as for a targeted play. So for an unverified cost, whose `example` may
+      // pay nothing (`costUnverified`): a refusal shows the engine's reason.
+      const built = this.#freeNarrowed(entry, null, controllerId, aim.costChoices);
       if ("refused" in built) {
         this.#selection = { kind: "idle" };
         appSession().store.advise(built.refused);
@@ -1540,11 +1622,19 @@ export class BoardController {
       return;
     }
     const target = entry.targets[0] ?? null;
+    // The one target narrows the branches and X to those that pay with it (`LegalAction.combos`, #1242).
+    entry = narrowedByCombos(entry, { target });
     if (this.#tryOpenCostChoice(entry, target, null)) return;
     if (this.#tryOpenInPlayCost(entry, target, null)) return;
     if (entry.needsPayment && this.#openPayment(entry, target)) return;
     // No X is named: the engine's default (the smallest payable X, `LegalAction.costX`) stands in, and a cost with
-    // several payable Xs has already asked above.
+    // several payable Xs has already asked above. Narrowed by combos, `example` may name a target or a branch the picks
+    // ruled out (#1242), so the command is built for the target and the branch left (`#sendFree`); so is an unverified
+    // cost's (`costUnverified`), whose `example` may pay nothing.
+    if (entry.combos || entry.costUnverified) {
+      void this.#sendFree(entry, target);
+      return;
+    }
     void this.#send(entry.example);
   }
 
@@ -1689,12 +1779,18 @@ export class BoardController {
   ): boolean {
     const { game } = appSession().store.state;
     if (!game) return false;
-    const prompt = costChoicePromptFor(game, gameDeps(), entry, answers);
+    // Each answer narrows the next question to what pays with it (a branch, the X on it; `LegalAction.combos`, #1242).
+    const narrowed = narrowedByCombos(entry, {
+      target,
+      controllerId,
+      ...(answers.branch === undefined ? {} : { branch: answers.branch }),
+    });
+    const prompt = costChoicePromptFor(game, gameDeps(), narrowed, answers);
     if (!prompt) return false;
     this.#costPromptSerial += 1;
     this.#selection = {
       kind: "choosingCostSelection",
-      action: entry,
+      action: narrowed,
       target,
       controllerId,
       prompt,
@@ -2255,11 +2351,16 @@ export class BoardController {
     if (!prompt || !prompt.options.some((option) => option.playerId === payerId)) return;
     const next = [...answers, [prompt.part, payerId] as const];
     if (next.length < prompts.length) {
-      this.#selection = { ...this.#selection, answers: next };
+      // The next question offers only the payers that pay with the answers so far (`LegalAction.combos`, #1242).
+      const narrowed = prompts.map((later, index) =>
+        index === next.length ? narrowedHelpPrompt(entry, later, next) : later,
+      );
+      this.#selection = { ...this.#selection, prompts: narrowed, answers: next };
       this.#host.redraw();
       return;
     }
-    const answered = withCostHelpAnswers(entry, next);
+    // Who pays narrows the seats, targets and branches offered next to those that pay with them (#1242).
+    const answered = narrowedByCombos(withCostHelpAnswers(entry, next), { payers: Object.fromEntries(next) });
     this.#helpAnswered.add(answered);
     this.#selection = { kind: "idle" };
     if (resume === "ability") this.#useAbility(answered as UsableAbilityAction);
