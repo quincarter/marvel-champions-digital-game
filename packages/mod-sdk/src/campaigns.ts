@@ -524,11 +524,11 @@ function checkStoryTranslations(
       add(at, `${where} must be an object`);
       continue;
     }
-    const known = new Set(["blurb", "rosterBanner", "issues", "finale"]);
+    const known = new Set(["tagline", "blurb", "rosterBanner", "issues", "finale"]);
     for (const key of Object.keys(translation)) {
       if (!known.has(key)) add(at, `${where}: "${key}" is not a story field that can be translated`);
     }
-    for (const field of ["blurb", "rosterBanner"] as const) {
+    for (const field of ["tagline", "blurb", "rosterBanner"] as const) {
       if (translation[field] !== undefined && !text(translation[field])) add(at, `${where}.${field} must be text`);
     }
     if (translation.issues !== undefined) {
@@ -539,7 +539,12 @@ function checkStoryTranslations(
           add(at, `${where}: every issue must be an object`);
           continue;
         }
-        const nodeId = String(issue.nodeId);
+        // The client matches a translated issue to its English one by the exact id, so it must be the same string.
+        if (!text(issue.nodeId)) {
+          add(at, `${where}: every issue needs a nodeId, the node id as a string`);
+          continue;
+        }
+        const nodeId = issue.nodeId;
         const label = `${where} issue "${nodeId}"`;
         if (!nodeIds.has(nodeId)) add(at, `${where} issue names node "${nodeId}", which the campaign does not have`);
         else if (!englishIssues.has(nodeId))

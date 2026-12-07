@@ -1183,7 +1183,7 @@ language code (`es` for now; English is the story's own fields):
 }
 ```
 
-A translation may give `blurb`, `rosterBanner`, `issues` (by `nodeId`: `title`, `villain`, `blurb`, `briefing`,
+A translation may give the campaign's `tagline`, `blurb`, `rosterBanner`, `issues` (by `nodeId`: `title`, `villain`, `blurb`, `briefing`,
 `aftermath`, `rewindTaunt`) and `finale` (`caption`, `headline`, `villainLine`, `heroLines`). Every field is optional:
 the game reads the player's language and falls back to the English field for anything a translation leaves out, as it
 does for the base boxes. A translated line is a whole line (`speaker` and `text`), so an npc's name can be translated

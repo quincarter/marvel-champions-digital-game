@@ -31,6 +31,7 @@ const STORY = {
   finale: { caption: "It is over.", headline: "Victory", villainLine: "Doom will return.", heroLines: ["We did it."] },
   translations: {
     es: {
+      tagline: "Una historia en dos números",
       blurb: "La primera familia regresa.",
       issues: [
         {
@@ -49,6 +50,7 @@ const campaign = {
   id: "ff-box",
   name: "Fantastic Four",
   description: "A box.",
+  tagline: "A story in two issues",
   version: "1",
   record: { scenarioIds: NODES, campaignSetIds: [] },
   definition: {
@@ -69,6 +71,7 @@ describe("a pack campaign's story in another language (#1275)", () => {
   it("reads the translated fields in Spanish and English for the rest", () => {
     const story = storyOfPackCampaign(campaign, "es");
     expect(story.blurb).toBe("La primera familia regresa.");
+    expect(story.tagline).toBe("Una historia en dos números");
     // Not translated: the English field.
     expect(story.rosterBanner).toBe("Assemble the family.");
     const one = issue(story, "one");
@@ -92,6 +95,7 @@ describe("a pack campaign's story in another language (#1275)", () => {
   it("reads the story as written in English, and with no translation for the language", () => {
     const english = storyOfPackCampaign(campaign, "en");
     expect(english.blurb).toBe("The first family returns.");
+    expect(english.tagline).toBe("A story in two issues");
     expect(issue(english, "one").title).toBe("The Coming of Galactus");
     expect(english.finale.headline).toBe("Victory");
     const { translations: _none, ...untranslated } = STORY;

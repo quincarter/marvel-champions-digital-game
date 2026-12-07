@@ -294,7 +294,10 @@ export function storyOfPackCampaign(campaign: PackCampaign, lang: CardLanguage =
   });
   return {
     campaignId: campaign.id,
-    tagline: campaign.tagline ?? `A story in ${nodes.length} issue${nodes.length === 1 ? "" : "s"}`,
+    tagline:
+      (lang === "en" ? undefined : campaign.story?.translations?.[lang]?.tagline) ??
+      campaign.tagline ??
+      `A story in ${nodes.length} issue${nodes.length === 1 ? "" : "s"}`,
     blurb: story?.blurb ?? campaign.description,
     rosterBanner: story?.rosterBanner ?? "Sign the roster.",
     castIdentityIds: [],

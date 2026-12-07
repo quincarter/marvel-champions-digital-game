@@ -297,6 +297,7 @@ describe("validatePack: campaigns", () => {
       expect(
         issuesWith((c) =>
           translate(c, {
+            tagline: "Una historia en dos números",
             blurb: "Una historia.",
             rosterBanner: "Firma la plantilla.",
             issues: [
@@ -329,6 +330,8 @@ describe("validatePack: campaigns", () => {
       expect(issuesWith((c) => translate(c, { issues: [{ nodeId: nodeId(c) }, { nodeId: nodeId(c) }] }))).toMatch(
         /two issues for node/,
       );
+      expect(issuesWith((c) => translate(c, { issues: [{ nodeId: 1, title: "x" }] }))).toMatch(/needs a nodeId/);
+      expect(issuesWith((c) => translate(c, { tagline: "" }))).toMatch(/translations.es.tagline must be text/);
       expect(issuesWith((c) => translate(c, { issues: [{ nodeId: nodeId(c), villain: "" }] }))).toMatch(
         /villain must be text/,
       );

@@ -605,6 +605,14 @@ describe("publishIssues", () => {
     expect(publishIssues(manifest({ permission: grant }))).toEqual([]);
   });
 
+  it("counts a campaign story's translations as languages the pack ships (#1275)", () => {
+    const campaigns = [{ story: { blurb: "x", translations: { es: { blurb: "y" } } } }];
+    expect(publishIssues(manifest({ permission: grant }), campaigns)).toEqual([]);
+    expect(
+      publishIssues(manifest({ permission: { ...grant, languages: ["en"] } }), campaigns).map((i) => i.message),
+    ).toEqual(["does not cover es: a translation needs the creator's permission too"]);
+  });
+
   it("refuses a pack with no permission, or one not granted, naming what is missing", () => {
     expect(issuesOf(manifest({}))).toMatch(/permission: is required to publish/);
     expect(issuesOf(manifest({ permission: { by: "Creator" } }))).toMatch(/permission.status: is missing, not granted/);

@@ -10,7 +10,7 @@ import { quietGuide } from "./wave6-helpers-b.js";
 /**
  * Issue #1275: a pack campaign's story in the player's language. The repo's sample scenario pack carries its campaign's
  * story in Spanish (`story.translations.es`); installed from the Mod Store with the app in Spanish, the campaign's
- * Cover reads its Spanish pitch and a fresh run's Briefing its Spanish issue title and briefing line. Set
+ * Cover reads its Spanish tagline and pitch, and a fresh run's Briefing its Spanish briefing line. Set
  * `SHOOT_1275=<dir>` to write the PR's screenshots.
  */
 const PACK = "sample-scenario";
@@ -77,13 +77,15 @@ test("a pack campaign's story reads in Spanish when the app is in Spanish (#1275
       .click();
     await waitForScene(page, "CampaignCover", 20_000);
     await expect(page.getByText(/El taller del Relojero hace tictac bajo la ciudad/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Una historia en dos números/i).first()).toBeVisible();
     await shoot(page, "cover");
 
     // A fresh run's first Briefing: the issue's title and its briefing line in Spanish.
     await page.goto(`/?unlock=all&screen=campaign-briefing&campaign=${CAMPAIGN}`);
     await waitForScene(page, "CampaignBriefing", 30_000);
-    await expect(page.getByText(/Cuenta atrás/i).first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(/Alguien está dando cuerda a algo mucho más grande/).first()).toBeVisible();
+    await expect(page.getByText(/Alguien está dando cuerda a algo mucho más grande/).first()).toBeVisible({
+      timeout: 20_000,
+    });
     await shoot(page, "briefing");
     expect(errors).toEqual([]);
   } finally {

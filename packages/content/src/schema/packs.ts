@@ -194,6 +194,8 @@ export interface PackCampaignIssueStoryTranslation {
 
 /** A pack campaign's story in one other language (`PackCampaignStory.translations`): its words, each optional. */
 export interface PackCampaignStoryTranslation {
+  /** The campaign's `tagline` (a field of the campaign, not of its story; the Cover prints it with the story). */
+  readonly tagline?: string;
   readonly blurb?: string;
   readonly rosterBanner?: string;
   readonly issues?: readonly PackCampaignIssueStoryTranslation[];
