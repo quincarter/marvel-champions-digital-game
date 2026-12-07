@@ -632,7 +632,9 @@ function wallets(
  * sources. Past that (#1290 review: seven sources tried only all, one each and none, so two that paid together read
  * as unaffordable): first the sources that fit, each recipient keeping as many givers as it has room for, the most
  * resources first (`fittingStatusGivers`); then sets of every size from the largest down to 2, the most resources
- * first, a share of `STATUS_GIVER_WALLET_CAP` per size; then one of them each and none.
+ * first, a share of `STATUS_GIVER_WALLET_CAP` per size; then one of them each and none. When a size holds more sets than
+ * its share, the wallets are a sample: each is marked (`SAMPLED_STATUS_WALLETS`), so a verdict no wallet pays is
+ * offered unverified rather than hidden (`evaluate`, `LegalAction.costUnverified`).
  */
 function statusGiverWallets(
   ctx: Ctx,
@@ -661,13 +663,33 @@ function statusGiverWallets(
   const keptSets: (readonly Payment[])[] = [fittingStatusGivers(ctx, playerId, ranked)];
   for (let size = givers.length - 1; size >= 2; size--) keptSets.push(...combinations(ranked, size, perSize));
   keptSets.push(...ranked.map((kept) => [kept]), []);
+  let sampled = false;
+  for (let size = givers.length - 1; size >= 2; size--) if (binomial(givers.length, size) > perSize) sampled = true;
   const seen = new Set<string>();
-  return keptSets.flatMap((kept) => {
+  const walletList = keptSets.flatMap((kept) => {
     const key = kept.map((p) => ranked.indexOf(p)).join(",");
     if (seen.has(key)) return [];
     seen.add(key);
     return [keeping(kept)];
   });
+  if (sampled) for (const wallet of walletList) SAMPLED_STATUS_WALLETS.set(wallet, spend);
+  return walletList;
+}
+
+/**
+ * The wallets `statusGiverWallets` built from a sample of the sets of status-giving sources (#1290 review, Codex): a
+ * set left out may be the one that pays. Each maps to the wallet of every source it was sampled from (`spend`, which
+ * `wallets` lists first). Keyed by identity, as each wallet is passed on whole into the lists the judges try
+ * (`wallets`, `walletsWithWhenSpent`); `evaluate` reads it to offer, unverified, a verdict that no wallet paid. Weak,
+ * so it holds no wallet past the legality pass that built it.
+ */
+const SAMPLED_STATUS_WALLETS = new WeakMap<readonly Payment[], readonly Payment[]>();
+
+/** n choose k, saturating far above any wallet cap. */
+function binomial(n: number, k: number): number {
+  let out = 1;
+  for (let i = 1; i <= k; i++) out = (out * (n - k + i)) / i;
+  return Math.round(out);
 }
 
 /**
@@ -1908,11 +1930,14 @@ function evaluate(
   variants: readonly Variant[],
   tryWallets: readonly (readonly Payment[])[],
 ): Evaluated {
+  // Each variant's refusal by each wallet, in `tryWallets`' order, when none paid it (read for sampled wallets below).
+  const refusedBy = new Map<Variant, readonly EngineErrorCode[]>();
   const tried = variants.map((variant): TriedVariant & { readonly failure: Extract<Probe, { ok: false }> | null } => {
     let failure: Extract<Probe, { ok: false }> | null = null;
     // Every wallet's refusal, for the search (`searchReasonOf`): the first alone may be one no trial changes while
     // another wallet was only short.
     const reasons: EngineErrorCode[] = [];
+    refusedBy.set(variant, reasons);
     for (const wallet of tryWallets) {
       const result = probe(state, deps, variant.build(wallet));
       if (result.ok) return { variant, wallet, failure: null };
@@ -1932,17 +1957,41 @@ function evaluate(
   const [first] = working;
   if (!first?.wallet) {
     const failure = tried[0]?.failure;
-    return {
-      illegal: {
-        action,
-        reason: failure?.reason ?? "no_valid_target",
-        message: failure?.message ?? "nothing to aim this at",
-        blockedTargets,
-      },
-      failures: tried.flatMap(({ variant, failure: f, searchReason }) =>
-        f ? [{ variant, reason: searchReason ?? f.reason }] : [],
-      ),
+    const illegal: IllegalAction = {
+      action,
+      reason: failure?.reason ?? "no_valid_target",
+      message: failure?.message ?? "nothing to aim this at",
+      blockedTargets,
     };
+    const failures = tried.flatMap(({ variant, failure: f, searchReason }) =>
+      f ? [{ variant, reason: searchReason ?? f.reason }] : [],
+    );
+    // The status-giver wallets were a sample (`SAMPLED_STATUS_WALLETS`): a set of sources left out may pay, so a
+    // variant refused only for a short wallet (or a hand discard without its cards) is offered unverified, as a cut-short
+    // each-player discard search is (`unverifiedVerdict`), unless the wallet the sample was drawn from, every source at
+    // once, was itself refused as short: then no smaller set pays either (overpaying is legal, RRG 1.8 "Cost", p. 13).
+    // That wallet is found by identity, not position: some lists put exact or chosen-size wallets first
+    // (`formChangeWithCost`, `basicPowerWithCost`, `evaluateAbility`). One refused for anything else stays hidden.
+    // Known limit: every source at once refused for room reads as not short (the room is checked before the price),
+    // so a cost no set covers is offered unverified too, and the engine refuses the command.
+    const sources = new Set<readonly Payment[]>();
+    for (const wallet of tryWallets) {
+      const from = SAMPLED_STATUS_WALLETS.get(wallet);
+      if (from) sources.add(from);
+    }
+    if (sources.size > 0) {
+      const at = tryWallets.flatMap((wallet, index) => (sources.has(wallet) ? [index] : []));
+      const wholeShort = (variant: Variant): boolean =>
+        at.length > 0 && at.every((index) => refusedBy.get(variant)?.[index] === SHORT);
+      const open = new Set(
+        tried.flatMap(({ variant, failure: f, searchReason }) =>
+          f && !wholeShort(variant) && TRIAL_DEPENDENT.has(searchReason ?? f.reason) ? [variantKey(variant)] : [],
+        ),
+      );
+      const verdict = unverifiedVerdict(illegal, variants, (variant) => open.has(variantKey(variant)));
+      if ("legal" in verdict) return verdict;
+    }
+    return { illegal, failures };
   }
   const payment = smallestPayment(state, deps, first.variant.build, first.wallet);
   const example = first.variant.build(payment);

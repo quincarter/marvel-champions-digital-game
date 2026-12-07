@@ -85,6 +85,34 @@ const MORE_STUN_STEADY = ["d", "e", "f", "g"].map((k) =>
   naming(`together-stun-steady-${k}.resource`, "stunned", STEADY.name),
 );
 const MORE_STUN_STEADY_CARDS = MORE_STUN_STEADY.map(supportOf);
+/** Two more, for nine: past the sets `statusGiverWallets` tries of each size, so its wallets are a sample. */
+const LAST_STUN_STEADY = ["h", "i"].map((k) => naming(`together-stun-steady-${k}.resource`, "stunned", STEADY.name));
+const LAST_STUN_STEADY_CARDS = LAST_STUN_STEADY.map(supportOf);
+/** "Resource: Give [the steady ally] a stunned status card → generate a [mental]" (seven) or "[physical]" (two). */
+const typedStun = (id: string, type: "mental" | "physical") =>
+  stubAbility(id, {
+    trigger: { kind: "resource" },
+    cost: { giveStatus: { status: "stunned", to: { kind: "named", name: STEADY.name } } },
+    generates: { [type]: 1 },
+    effects: [],
+  });
+const TYPED_STUNS = [
+  ...["a", "b", "c", "d", "e", "f", "g"].map((k) => typedStun(`together-mind-stun-${k}.resource`, "mental")),
+  ...["a", "b"].map((k) => typedStun(`together-body-stun-${k}.resource`, "physical")),
+];
+const TYPED_STUN_CARDS = TYPED_STUNS.map(supportOf);
+/** "As an additional cost to change form, spend 2 [physical] resources." */
+const DRILL_RULE = stubAbility("together-drill.constant", {
+  trigger: {
+    kind: "constant",
+    rules: [{ kind: "formChangeCost", player: { kind: "controller" }, cost: { resources: { physical: 2 } } }],
+  },
+  effects: [],
+});
+const DRILL = stubSupport({ id: "together-drill", cost: 0, abilities: [DRILL_RULE.ref] });
+/** A cost-3 ally and a cost-20 ally. */
+const KNIGHT = stubAlly({ id: "together-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
+const LORD = stubAlly({ id: "together-lord", cost: 20, atk: 1, thw: 1, hp: 2 });
 const TOUGH_STEADY_CARD = supportOf(TOUGH_STEADY);
 const STUN_FRAIL_CARD = supportOf(STUN_FRAIL);
 const CONFUSE_FRAIL_CARD = supportOf(CONFUSE_FRAIL);
@@ -149,6 +177,9 @@ const deps: EngineDeps = depsOf(
   LANCER_COST,
   WARD_SPENT,
   ...MORE_STUN_STEADY,
+  ...LAST_STUN_STEADY,
+  ...TYPED_STUNS,
+  DRILL_RULE,
 );
 const CARDS = [
   ARMOR_CARD_A,
@@ -171,6 +202,11 @@ const CARDS = [
   LANCER,
   WARD,
   ...MORE_STUN_STEADY_CARDS,
+  ...LAST_STUN_STEADY_CARDS,
+  KNIGHT,
+  LORD,
+  ...TYPED_STUN_CARDS,
+  DRILL,
 ];
 
 /** P1's first turn with `cards` in play and only `inHand` (then `alsoInHand`) in hand. */
@@ -259,6 +295,59 @@ describe("status cards given by several costs of one payment are checked togethe
     expectRefused(t.state, playWith(t.card, uses));
     expectRefused(t.state, playWith(t.card, uses.slice(4)));
     expectPaid(t.state, playWith(t.card, [uses[3]!, uses[6]!]));
+  });
+
+  it("nine sources, a sample of their sets: a cost everything at once covers is offered unverified (#1290, Codex)", () => {
+    const sources = [
+      STUN_STEADY_CARD_A,
+      STUN_STEADY_CARD_B,
+      STUN_STEADY_CARD_C,
+      ...MORE_STUN_STEADY_CARDS,
+      ...LAST_STUN_STEADY_CARDS,
+    ];
+    const offer = (card: { readonly id: CardId }) => {
+      const t = table([STEADY, ...sources], card);
+      const actions = legalActions(t.state, P1, deps);
+      if (actions.kind !== "turn") throw new Error(`not the player's turn: ${actions.kind}`);
+      const mine = (a: { readonly action: { readonly kind: string; readonly instanceId?: InstanceId } }) =>
+        a.action.kind === "playCard" && a.action.instanceId === t.card;
+      return { legal: actions.legal.find(mine), illegal: actions.illegal.find(mine) };
+    };
+    // Two of them pay a 2, found by the fitted wallet: offered, verified.
+    const page = offer(PAGE);
+    expect(page.legal).toBeDefined();
+    expect(page.legal?.costUnverified).toBeUndefined();
+    // A 3: all nine at once (9) are refused for room, and the sampled sets do not settle it, so it is offered
+    // unverified; the engine judges the command it is sent (here none pays, as the steady ally holds two stuns).
+    const knight = offer(KNIGHT);
+    expect(knight.legal?.costUnverified).toBe(true);
+    expect(knight.legal?.needsPayment).toBe(true);
+    // A known limit: a 20 no set pays is offered unverified too, since everything at once is refused for room before
+    // its price is read, so the verdict cannot tell it is short as well.
+    expect(offer(LORD).legal?.costUnverified).toBe(true);
+  });
+
+  it("a sampled form change cost whose first wallet is an exact pair of the wrong type: offered unverified (#1290)", () => {
+    // Nine sources stun the steady ally (room for two): seven make a [mental], the last two a [physical]. The change
+    // costs 2 [physical]. The exact pairs it tries first (`FORM_CHANGE_WALLETS`, 32 of 36) and the sampled sets both
+    // stop short of the two [physical] together, and every source at once is refused for room, not as short: so the
+    // change is offered unverified, though the first wallet tried (two [mental]) was short. The pair pays when sent.
+    const t = table([STEADY, DRILL, ...TYPED_STUN_CARDS], SQUIRE);
+    const state: GameState = {
+      ...t.state,
+      players: t.state.players.map((p) =>
+        p.playerId === P1 ? { ...p, identity: { ...p.identity, form: "hero" as const, heroFormIndex: 0 } } : p,
+      ),
+    };
+    const actions = legalActions(state, P1, deps);
+    if (actions.kind !== "turn") throw new Error(`not the player's turn: ${actions.kind}`);
+    const change = actions.legal.find((a) => a.action.kind === "changeForm");
+    expect(change?.costUnverified).toBe(true);
+    const [, , ...sources] = t.placed;
+    const pair = sources.slice(7).map((id, i) => use(id, TYPED_STUNS[7 + i]!.ref.id));
+    const changed = applyCommand(state, { type: "changeForm", playerId: P1, payment: pair } as Command, deps);
+    if (!changed.ok) throw new Error(changed.error.message);
+    expect(mustPlayer(changed.state, P1).identity.form).toBe("alterEgo");
   });
 
   it("legal actions still list a card one of them pays for when both are in play", () => {

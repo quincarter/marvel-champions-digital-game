@@ -62,7 +62,7 @@ import { COST_NOT_PAID_VAR, markCostNotPaid } from "./cost-damage.js";
 import { type Ctx, emit, requestChoice, setFrame, updateFrame } from "./ctx.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { PAID_ONLY_KEYWORD_PREFIX, sourcesWithKeyword } from "./keyword-resources.js";
-import { canPaySpend } from "./payable.js";
+import { canPaySpend, spendCover } from "./payable.js";
 import {
   type CoverRecord,
   coverageHolds,
@@ -365,12 +365,15 @@ class Ledger {
     const standing = restrictedTo ? this.keywordStanding(restrictedTo.keyword, restrictedTo.pool) : this.standing();
     const owed = residualRequirement(standing, coverage.requirement);
     const options = paymentOptions(this.ctx, playerId, this.playing(), coverage.payingFor);
-    // Asked only when something the payer holds covers it, judged as the answer will be (`holds`).
+    // Asked only when something the payer holds covers it, judged as the answer will be (`holds`), or when the search
+    // for one was cut short at its caps (`spendCover`): a cover past them may pay, so the payer is asked and the cost
+    // is left unpaid only if their answer does not cover it (owner ruling B, #1235).
     const covers = (pool: ResourcePool, payment: readonly Payment[]): boolean =>
       this.holds(pool, this.byKeyword(playerId, payment));
     if (
       options.length === 0 ||
-      !canPaySpend(this.ctx.state, this.ctx.deps, playerId, owed, 0, coverage.payingFor, covers, this.playing())
+      spendCover(this.ctx.state, this.ctx.deps, playerId, owed, 0, coverage.payingFor, covers, this.playing()) ===
+        "none"
     ) {
       this.shortfallLogged(playerId, false, EMPTY_POOL);
       return this.complete(true);
