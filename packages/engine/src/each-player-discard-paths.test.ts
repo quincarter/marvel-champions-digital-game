@@ -105,6 +105,29 @@ const CUT_REDUCTION = stubAbility("epd-cut.reduction", {
   effects: [],
 });
 const CUT = stubSupport({ id: "epd-cut", cost: 0, abilities: [CUT_REDUCTION.ref] });
+/** "Interrupt: When you play a card from your hand, [EACH] → reduce the cost to play that card by 1." */
+const SNIP_REDUCTION = stubAbility("epd-snip.reduction", {
+  trigger: { kind: "interrupt", forced: false, on: { on: "cardBeingPlayed", playerIs: "controller" } },
+  playCostReduction: { amount: 1, fromHand: true },
+  cost: EACH,
+  effects: [],
+});
+const SNIP = stubSupport({ id: "epd-snip", cost: 0, abilities: [SNIP_REDUCTION.ref] });
+/** "Interrupt: When you play a card from your hand, each player discards 2 cards from hand → reduce the cost by 3." */
+const GRIND_REDUCTION = stubAbility("epd-grind.reduction", {
+  trigger: { kind: "interrupt", forced: false, on: { on: "cardBeingPlayed", playerIs: "controller" } },
+  playCostReduction: { amount: 3, fromHand: true },
+  cost: { eachPlayer: { discardFromHand: 2 } },
+  effects: [],
+});
+const GRIND = stubSupport({ id: "epd-grind", cost: 0, abilities: [GRIND_REDUCTION.ref] });
+/** A cost-3 ally: "As an additional cost to play this card, [EACH]." */
+const ALMS_COST = stubAbility("epd-alms.constant", {
+  trigger: { kind: "constant", additionalCostToPlay: {} },
+  cost: EACH,
+  effects: [],
+});
+const ALMS = stubAlly({ id: "epd-alms", cost: 3, atk: 1, thw: 1, hp: 2, abilities: [ALMS_COST.ref] });
 const KNIGHT = stubAlly({ id: "epd-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
 /** A cost-3 ally: "As an additional cost to play this card, discard 2 cards from your hand." */
 const TOLL_COST = stubAbility("epd-toll.constant", {
@@ -154,6 +177,9 @@ const deps: EngineDeps = depsOf(
   FEE_COST,
   SWEEP_ACTION,
   CUT_REDUCTION,
+  SNIP_REDUCTION,
+  GRIND_REDUCTION,
+  ALMS_COST,
   TOLL_COST,
   COMBO_ACTION,
   GEMMY_ACTION,
@@ -173,6 +199,9 @@ const PLAYER_CARDS = [
   FEE,
   SWEEP,
   CUT,
+  SNIP,
+  GRIND,
+  ALMS,
   KNIGHT,
   TOLL,
   COMBO,
@@ -277,13 +306,19 @@ const useAction = (card: InstanceId, ability: { readonly ref: { readonly id: str
     ...(choices ? { costChoices: choices } : {}),
   }) satisfies Command;
 const playWithCut = (card: InstanceId, cut: InstanceId, costChoices?: CostChoices): Command =>
+  playReduced(card, [{ instanceId: cut, abilityId: CUT_REDUCTION.ref.id }], costChoices);
+const playReduced = (
+  card: InstanceId,
+  reductions: readonly { readonly instanceId: InstanceId; readonly abilityId: string }[],
+  costChoices?: CostChoices,
+): Command =>
   ({
     type: "playCard",
     playerId: P1,
     cardInstanceId: card,
     payment: [],
     attachToInstanceId: null,
-    costReductionAbilities: [{ instanceId: cut, abilityId: CUT_REDUCTION.ref.id }],
+    costReductionAbilities: reductions,
     ...(costChoices ? { costChoices } : {}),
   }) as unknown as Command;
 
@@ -451,6 +486,78 @@ describe("each player's discard as a play cost reduction's cost (#1235)", () => 
   });
 });
 
+describe("two each-player discards on one play, asked together (#1235)", () => {
+  // RRG 1.8 "Cost" (pp. 13-14): the costs of one play are paid at once, so P2 must hold a card for each ask; "Initiating
+  // Abilities" step 5 (p. 24) pays them before the play goes on. Each ask alone is payable; together they are not.
+  const withP2Hand = (state: GameState, hand: readonly InstanceId[]): GameState => ({
+    ...state,
+    players: state.players.map((p) => (p.playerId === P2 ? { ...p, hand } : p)),
+  });
+  const offersReducedPlay = (state: GameState, card: InstanceId): boolean => {
+    const actions = legalActions(state, P1, deps);
+    if (actions.kind !== "turn") throw new Error(`not P1's turn: ${actions.kind}`);
+    return actions.legal.some((entry) => entry.action.kind === "playCard" && entry.action.instanceId === card);
+  };
+
+  it("the card's own ask and a reduction's, P2 holding one card: refused, and not offered", () => {
+    const t = table([CUT], [ALMS]);
+    const alms = t.extras[0]!;
+    const state = withP2Hand(t.state, t.theirs.slice(0, 1));
+    const refused = applyCommand(state, playWithCut(alms, t.placed[0]!), deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+    expect(offersReducedPlay(state, alms)).toBe(false);
+  });
+
+  it("the card's own ask with P2 choosing and a reduction taking P2's hand whole: refused, and not offered", () => {
+    // P2's two cards: the card's own "each player discards 1" asks P2 to pick one, and the reduction's "each player
+    // discards 2" takes both, so P2 is a card short. P1 holds enough for both.
+    const t = table([GRIND], [ALMS, DUD, DUD]);
+    const alms = t.extras[0]!;
+    const command = playReduced(alms, [{ instanceId: t.placed[0]!, abilityId: GRIND_REDUCTION.ref.id }]);
+    const refused = applyCommand(t.state, command, deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+    expect(offersReducedPlay(t.state, alms)).toBe(false);
+    // A third card in P2's hand pays both.
+    const third = giveCard(t.state, P2, GEM.id, [t.gem]);
+    expect(applyCommand(third.state, command, deps).ok).toBe(true);
+    expect(offersReducedPlay(third.state, alms)).toBe(true);
+  });
+
+  it("the same play, P2 holding two cards: offered, accepted and paid", () => {
+    const t = table([CUT], [ALMS]);
+    const alms = t.extras[0]!;
+    expect(offersReducedPlay(t.state, alms)).toBe(true);
+    const { state, events } = run(t.state, playWithCut(alms, t.placed[0]!), defaultPick);
+    expect(stopped(events)).toEqual([]);
+    expect(cardsInPlay(state).includes(alms)).toBe(true);
+    // Each player discards a card for each ask.
+    expect(handOf(state, P1)).toEqual([]);
+    expect(handOf(state, P2)).toEqual([]);
+    for (const id of [t.gem, t.dud]) expect(mustPlayer(state, P1).discard).toContain(id);
+    for (const id of t.theirs) expect(mustPlayer(state, P2).discard).toContain(id);
+  });
+
+  it("two reductions that each ask, P2 holding one card: refused", () => {
+    const t = table([CUT, SNIP], [KNIGHT]);
+    const knight = t.extras[0]!;
+    const both = [
+      { instanceId: t.placed[0]!, abilityId: CUT_REDUCTION.ref.id },
+      { instanceId: t.placed[1]!, abilityId: SNIP_REDUCTION.ref.id },
+    ];
+    const short = withP2Hand(t.state, t.theirs.slice(0, 1));
+    const refused = applyCommand(short, playReduced(knight, both), deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+    // With two cards in P2's hand, both are paid.
+    const { state, events } = run(t.state, playReduced(knight, both), defaultPick);
+    expect(stopped(events)).toEqual([]);
+    expect(cardsInPlay(state).includes(knight)).toBe(true);
+    expect(handOf(state, P2)).toEqual([]);
+  });
+});
+
 describe("each player's discard beside a discard at random in one cost (#1235)", () => {
   it("the payer's picks named up front are never the random draw's: the draw takes from what they leave", () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
@@ -538,17 +645,5 @@ describe("each player's discard beside a discard at random in one cost (#1235)",
     expect(mustInstance(session.state, t.placed[0]!).counters["pair"]).toBe(1);
     const replayed = replay(session.log, deps);
     expect(replayed.ok && replayed.state).toEqual(session.state);
-  });
-
-  // Pinned for after #1285, which rewrites `firstLegalTrial`. With P1 holding [dud, gem, coin] (the gem and the coin
-  // print 1 resource each) the default trial holds back the dud, the payment spends the gem, nothing is left for the
-  // random draw, the planner refuses that, and the trial search stops on that non-resource fault (`legal.ts`). The cost
-  // is payable: the coin pays, P1 discards the dud, and the draw takes the gem. With the gem first in hand it is offered.
-  it.skip("legalActions offers a payable filtered random-plus-each-player cost whatever the hand order", () => {
-    const t = table([DEARGEM], [COIN]);
-    const coin = t.extras[0]!;
-    const players = t.state.players.map((p) => (p.playerId === P1 ? { ...p, hand: [t.dud, t.gem, coin] } : p));
-    const state = { ...t.state, players };
-    offered(state, (entry) => entry.action.kind === "useAbility" && entry.action.instanceId === t.placed[0]);
   });
 });

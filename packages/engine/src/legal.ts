@@ -63,7 +63,7 @@ import {
   playRequirement,
   paymentMayGiveStatus,
 } from "./actions.js";
-import { addsToNoWallet, eachPlayerDiscardWitnesses } from "./each-player-cost.js";
+import { addsToNoWallet, EACH_PLAYER_DISCARD_WITNESS_CAP, eachPlayerDiscardWitnesses } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
 import type { PendingChoice } from "./choices.js";
 import {
@@ -1221,6 +1221,24 @@ function eachPlayerDiscardTrials(
   return eachPlayerDiscardWitnesses(state, deps, source, count, new Set(picks), funds, cost.eachPlayer?.heroesOnly);
 }
 
+/**
+ * Trials for two each-player hand discards paid together (a card's own and a play cost reduction's, #1235): each of
+ * `first`'s trials with each of the trials `then` gives for it, the cards of both held back. At most
+ * `EACH_PLAYER_DISCARD_WITNESS_CAP` in all, the first trial of each first, so the defaults lead.
+ */
+function* jointTrials(
+  first: Iterable<readonly InstanceId[]>,
+  then: (held: readonly InstanceId[]) => Iterable<readonly InstanceId[]>,
+): Generator<readonly InstanceId[], void, undefined> {
+  let offered = 0;
+  for (const held of first) {
+    for (const more of then(held)) {
+      if (offered++ >= EACH_PLAYER_DISCARD_WITNESS_CAP) return;
+      yield [...held, ...more];
+    }
+  }
+}
+
 /** The players other than `playerId` whose hand cards are payment sources for `source`'s cost. */
 function handsFunding(
   state: GameState,
@@ -1646,14 +1664,17 @@ function evaluatePlayOf(
   );
   if ("legal" in played) return played;
   // A reduction whose own cost has each player discard from hand (#1235): its variants alone, priced with that
-  // discard's trials held back from the payment, and neither the card played nor its own picks among the discards.
+  // discard's trials held back from the payment beside the card's own each-player discard's, since both are paid
+  // together (RRG 1.8 "Cost", pp. 13-14); neither the card played, its own picks nor the card's own trial among them.
   for (const reducer of reducers) {
     const reducerCost = deps.abilities[reducer.abilityId]?.cost;
     if (!reducerCost?.eachPlayer?.discardFromHand) continue;
     const reducedOver = (over: readonly (InstanceId | null)[]): Variant[] =>
       over.flatMap((host) => variantsOn([reducer], host));
     const reduced = firstLegalTrial(
-      eachPlayerDiscardTrials(state, deps, playerId, reducer.instanceId, reducerCost, [id, ...picks]),
+      jointTrials(eachPlayerDiscardTrials(state, deps, playerId, id, cost, picks), (own) =>
+        eachPlayerDiscardTrials(state, deps, playerId, reducer.instanceId, reducerCost, [id, ...picks, ...own]),
+      ),
       (held) =>
         judgePlay(held, {
           state,

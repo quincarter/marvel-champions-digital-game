@@ -171,6 +171,8 @@ import {
   eachPlayerCostDamageEffects,
   eachPlayerCostFault,
   eachPlayerCostIdentities,
+  eachPlayerAsksShortFault,
+  type EachPlayerDiscardAsk,
   eachPlayerCostPayers,
   eachPlayerDiscardAbilityId,
   eachPlayerDiscardCandidates,
@@ -7004,6 +7006,10 @@ function reductionReserved(command: Command & { type: "playCard" }, plan: CostPl
  * reductions are paid in turn on a scratch copy of the game, each planned on what the ones before it left, then the
  * card's own cost planned on the result. RRG 1.8 "Cost" (p. 13): costs that cannot all be paid at once are not paid,
  * so the play is refused before anything is spent (FFG ruling October 12, 2026 - Ruling 5; #1248 review).
+ *
+ * An each-player hand discard whose players are asked as it is paid takes no card in the scratch run, so each one's
+ * shares are added up with the card's own (`ownPlan`) and checked together at the end (`eachPlayerAsksShortFault`),
+ * and the picks one names are kept from the reductions planned after it (#1235).
  */
 function reductionCostsFault(
   ctx: Ctx,
@@ -7012,17 +7018,30 @@ function reductionCostsFault(
   playCost: AbilityCost | undefined,
   /** The cards no reduction may discard (`reductionReserved`). */
   reserved: ReadonlySet<InstanceId>,
+  /** The card's own cost as `pricePlay` planned it. */
+  ownPlan: CostPlan,
 ): PriceFault | null {
   if (reductions.length === 0) return null;
   const scratch = createCtx(ctx.state, ctx.deps);
   // The payment first, as `commitPlay` spends it: a resource ability that exhausts a card a reduction also needs.
   payPayment(scratch, command.playerId, command.payment, command.cardInstanceId);
+  const taken = new Set(reserved);
+  const asks: EachPlayerDiscardAsk[] = [];
+  const ownAsk = askedEachPlayerDiscard(command.cardInstanceId, ownPlan.cost ?? playCost, ownPlan);
+  if (ownAsk) asks.push(ownAsk);
   for (const { instanceId, abilityId } of reductions) {
     const cost = ctx.deps.abilities[abilityId]?.cost;
-    const plan = planCost(scratch.state, ctx.deps, instanceId, command.playerId, cost, {}, reserved);
+    const plan = planCost(scratch.state, ctx.deps, instanceId, command.playerId, cost, {}, taken);
     if (isFault(plan)) return plan;
+    const ask = askedEachPlayerDiscard(instanceId, cost, plan);
+    if (ask) {
+      asks.push(ask);
+      for (const id of ask.named) taken.add(id);
+    }
     payCost(scratch, instanceId, command.playerId, cost, plan);
   }
+  const short = eachPlayerAsksShortFault(scratch.state, ctx.deps, asks, taken);
+  if (short) return short;
   if (!playCost) return null;
   const ownOn = (state: GameState) =>
     planCost(
@@ -7038,6 +7057,25 @@ function reductionCostsFault(
   // Only a fault the reductions caused: anything else about the card's own cost is `pricePlay`'s to report.
   const own = ownOn(scratch.state);
   return isFault(own) && !isFault(ownOn(ctx.state)) ? own : null;
+}
+
+/**
+ * `plan`'s each-player hand discard when its players are asked as it is paid (`EACH_PLAYER_DISCARD_ASK_VAR`), for
+ * `eachPlayerAsksShortFault`; null when it has none or names every pick.
+ */
+function askedEachPlayerDiscard(
+  sourceId: InstanceId,
+  cost: AbilityCost | undefined,
+  plan: CostPlan,
+): EachPlayerDiscardAsk | null {
+  const count = cost?.eachPlayer?.discardFromHand;
+  if (!count || !plan.vars[EACH_PLAYER_DISCARD_ASK_VAR]) return null;
+  return {
+    sourceId,
+    count,
+    named: plan.bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? [],
+    ...(cost.eachPlayer?.heroesOnly ? { heroesOnly: true } : {}),
+  };
 }
 
 /**
@@ -7356,7 +7394,7 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   if (isFault(priced)) return engineError(priced.code, priced.message, command);
   // After `pricePlay` has checked the payment, so the dry run only ever spends a payment that exists.
   const together =
-    reductionCostsFault(ctx, command, reductions, playCost, reductionReserved(command, priced.plan)) ??
+    reductionCostsFault(ctx, command, reductions, playCost, reductionReserved(command, priced.plan), priced.plan) ??
     reductionStatusCostsFault(ctx, command, reductions, priced.plan.cost ?? playCost);
   if (together) return engineError(together.code, together.message, command);
   if (hostedByCost) {
@@ -7383,15 +7421,17 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     playOriginOf(asIfInHand),
   );
   const playFrameId = ctx.state.stack[0]?.frameId ?? null;
-  // Not the cards the card's own cost discards, which it pays below (#1235).
-  const reductionReserve = reductionReserved(command, priced.plan);
+  // Not the cards the card's own cost discards, which it pays below (#1235), nor the picks an earlier reduction's asked
+  // each-player discard names, which it discards as it is asked (planned as `reductionCostsFault` plans them).
+  const reductionReserve = new Set(reductionReserved(command, priced.plan));
   for (const { instanceId, abilityId } of reductions) {
     const definition = ctx.deps.abilities[abilityId];
     if (!definition) continue;
     const plan = planCost(ctx.state, ctx.deps, instanceId, command.playerId, definition.cost, {}, reductionReserve);
     // A reduction whose cost an earlier one's payment left unpayable is not paid: the play is not paid in full.
     if (isFault(plan)) markCostNotPaid(ctx, playFrameId);
-    else
+    else {
+      for (const id of askedEachPlayerDiscard(instanceId, definition.cost, plan)?.named ?? []) reductionReserve.add(id);
       payCost(
         ctx,
         instanceId,
@@ -7404,6 +7444,7 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
         undefined,
         playFrameId ?? undefined,
       );
+    }
     recordAbilityUse(ctx, instanceId, abilityId, definition, null, command.playerId);
     emit(ctx, {
       type: "playCostReduced",

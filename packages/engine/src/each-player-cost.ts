@@ -219,6 +219,55 @@ export function planEachPlayerDiscard(
   return asked ? { asked: true, named: ordered } : ordered;
 }
 
+/**
+ * One each-player hand discard of a play whose players are asked as it is paid (`EachPlayerDiscardAsked`): the card's
+ * own cost or a play cost reduction's, `sourceId` the card it is on, `named` the picks its plan names already.
+ */
+export interface EachPlayerDiscardAsk {
+  readonly sourceId: InstanceId;
+  readonly count: number;
+  readonly heroesOnly?: boolean;
+  readonly named: readonly InstanceId[];
+}
+
+/**
+ * Why the each-player hand discards one play asks for (`asks`: its own cost's and its reductions') cannot all be paid
+ * together, naming the first payer in player order left short, or null (#1235). Each is checked alone when it is
+ * planned, but a share still to be asked takes no card until it is paid, so two asks could each count the same card.
+ * RRG 1.8 "Cost" (pp. 13-14) has the costs of one play paid at once ("Initiating Abilities", step 5, p. 24), so each
+ * payer must hold a card for every share asked of them: the shares asked of a payer are added up (an ask that names
+ * their picks or takes their hand whole already holds those cards in `excluded`), against the candidates any of those
+ * asks may take (`eachPlayerDiscardCandidates`, the cards in `excluded` left out: the payment's, every named pick,
+ * the cards the play's other costs discard). A random draw beside an ask (`discardRandomFromHand`) is not counted here;
+ * `planCost` checks it against its own ask.
+ */
+export function eachPlayerAsksShortFault(
+  state: GameState,
+  deps: EngineDeps,
+  asks: readonly EachPlayerDiscardAsk[],
+  excluded: ReadonlySet<InstanceId>,
+): { readonly code: "card_not_in_zone"; readonly message: string } | null {
+  if (asks.length === 0) return null;
+  for (const player of playerOrder(state)) {
+    let owed = 0;
+    const cards = new Set<InstanceId>();
+    for (const ask of asks) {
+      if (!eachPlayerCostPayers(state, ask.heroesOnly).some((p) => p.playerId === player.playerId)) continue;
+      if (player.hand.some((id) => ask.named.includes(id))) continue;
+      owed += ask.count;
+      for (const id of eachPlayerDiscardCandidates(state, deps, ask.sourceId, player.playerId, excluded)) cards.add(id);
+    }
+    if (owed > cards.size) {
+      const name = cardOf(state, player.identity.instanceId)?.name ?? player.playerId;
+      return {
+        code: "card_not_in_zone",
+        message: `${name} cannot discard ${owed} card(s) from hand for this play's costs together, and each must`,
+      };
+    }
+  }
+  return null;
+}
+
 /** How many trials `eachPlayerDiscardWitnesses` offers at most, the defaults included. */
 export const EACH_PLAYER_DISCARD_WITNESS_CAP = 32;
 
