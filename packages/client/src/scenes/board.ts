@@ -2361,6 +2361,10 @@ export class BoardScene extends Phaser.Scene {
       this.#frame.innerScroll.push(logRect);
     } else this.#logPanel.hide();
     this.#logRect = logRect;
+    // Every zone is laid out: a scrolling row this draw left off the table (the phone's other tabs) stops coasting and
+    // stops counting as drawn, before the RT layer's glyphs and pages are worked out from what is drawn.
+    this.#playAreaScroll.endDraw();
+    this.#environmentScroll.endDraw();
     this.#layerAssign = null;
     this.#registerLayerHints(layout);
     // Both sheets lay out below the top bar, where the chrome buttons (Report, music, language, dark mode) stay drawn
@@ -2418,9 +2422,6 @@ export class BoardScene extends Phaser.Scene {
     this.#syncGuideFocusRegion();
     this.#drawVillainReviewHandle(layout, viewport);
     this.#hover?.onDraw();
-    // A row this draw left off the table (the phone's other tabs) stops coasting and stops counting as drawn.
-    this.#playAreaScroll.endDraw();
-    this.#environmentScroll.endDraw();
   }
 
   /**
