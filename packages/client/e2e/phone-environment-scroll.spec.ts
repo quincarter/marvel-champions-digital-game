@@ -96,8 +96,9 @@ async function stepUntil(page: Page, button: number, wanted: RegExp, limit: numb
 test.describe("portrait phone, a scrolling environment row", () => {
   test.use({ viewport: { width: 360, height: 788 }, hasTouch: true, isMobile: true });
 
-  test("a controller walks the row to its last environment and back, scrolling each in", async ({ page }, info) => {
-    test.skip(info.project.name !== "phone", "the phone's Enemies tab");
+  // The phone project only runs its listed specs; like phone-minions-beside-environment.spec.ts, this one runs in the
+  // desktop project with a phone's viewport and touch.
+  test("a controller walks the row to its last environment and back, scrolling each in", async ({ page }) => {
     test.setTimeout(180_000);
     const errors = trackErrors(page);
     await installPad(page);
