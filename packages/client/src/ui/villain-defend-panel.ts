@@ -524,12 +524,16 @@ function drawDenseOption(
   pickHint?.(option.optionId, { x: text.x, y: cost.y, width: text.width, height: cost.height });
   // The HP left and the defeat threshold are both what the player decides on, so neither is cut while the card has
   // room: on one line when they fit, the threshold on a line of its own when the card has one to spare, and only on a
-  // card too short for two lines do they share one, where the HP gives way and the threshold stays whole.
+  // card too short for two lines do they share one, where the HP drops to its outcome and the threshold stays whole.
   const hpRole = { ...typeRole.label, size: 9 };
   const hpY = cost.y + cost.height + 2;
   const full = (option.hpLine ?? "").toUpperCase();
   const fits = (line: string, width: number) => fitsAt(scene, line, width, hpRole);
-  const hpFor = (width: number) => (fits(full, width) || !option.hpLineShort ? full : option.hpLineShort.toUpperCase());
+  const short = (option.hpLineShort ?? "").toUpperCase();
+  // The last resort before any letter is cut: the outcome alone ("0–1 LEFT"), what the player decides on.
+  const outcome = short.includes("→ ") ? short.slice(short.lastIndexOf("→ ") + 2) : short;
+  const hpFor = (width: number) =>
+    [full, short, outcome].find((line) => line && fits(line, width)) ?? (outcome || full);
   const threshold = option.defeatAt !== null ? `DEFEATED AT ${option.defeatAt}+` : "";
   const hpLabel = (y: number, line: string, width: number) => {
     const made = label(scene, text.x, y, line, hpRole, surface.ink.hex, ink.secondary);

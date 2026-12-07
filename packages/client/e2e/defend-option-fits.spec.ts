@@ -140,9 +140,10 @@ test("issue #1251: every line of a defend option stays inside its card, at every
         expect.soft(t.x + t.w / 2, where).toBeLessThanOrEqual(card.x + card.width + 1);
         expect.soft(t.y + t.h / 2, where).toBeLessThanOrEqual(card.y + card.height + 1);
       }
-      // The HP left is said whole too: a card short of room drops the threshold to its own line before it cuts the HP.
-      for (const t of mine.filter((line) => /HP/.test(line.text)))
-        expect.soft(t.text, `${width}x${height}: HP on option ${id}`).not.toContain("…");
+      // The HP left is said whole too: every option here has a range, and its "→ n LEFT" end is never cut.
+      expect
+        .soft(mine.map((t) => t.text.replace(/\s+/g, " ")).join(" | "), `${width}x${height}: HP on option ${id}`)
+        .toMatch(/→ \d+(–\d+)? LEFT/);
       if (mine.some((t) => /DEFEATED AT \d+\+/.test(t.text))) thresholds += 1;
     }
     // Each defense value is said whole, whatever a long name gives up: Spider-Woman's DEF 3 and Hawkeye's DEF 5.
