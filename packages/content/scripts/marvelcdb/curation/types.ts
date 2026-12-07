@@ -134,6 +134,13 @@ export interface Correction {
    * MarvelCDB's `boost_star: true`.
    */
   readonly boostGrantedBy?: readonly string[];
+  /**
+   * The card's printed resource icons where MarvelCDB's `resource_*` fields disagree with the scan (`jj` 61019 Strategy
+   * Session prints one MENTAL icon; raw has `resource_energy: 1`). Replaces all four raw `resource_*` fields (a kind
+   * left out is zero), applied to the raw record before anything reads it (`applyResourceIconCorrections`). A value
+   * equal to what raw already says is an error. Never errata.
+   */
+  readonly resourceIcons?: ResourceIconCounts;
   /** MarvelCDB fields with no printed counterpart on this card type — ignored, with the reason recorded. */
   readonly ignoreFields?: readonly string[];
   /**
