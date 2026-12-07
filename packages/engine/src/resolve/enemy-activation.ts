@@ -1223,7 +1223,16 @@ export function settleDeclaredDefenderCost(
   const payment = paymentsFromOptionIds(frame.answer);
   const pool = priceOf(ctx, payer, payment, null, null);
   if (isPriceFault(pool) || !satisfies(pool, ruled.resources)) return notPaid();
-  const spent = payPayment(ctx, payer, payment);
+  const spent: SpentPayment = {
+    ...payPayment(ctx, payer, payment),
+    // Held to the cost if a resource ability's own cost in it can still fail (issue #1235; `holdDeclaredDefense`).
+    pendingCoverage: {
+      payingFor: null,
+      purpose: "ability",
+      onUnpaid: { [DEFENSE_COST_NOT_PAID_VAR]: 1 },
+      ...coverageOfPricing(pool, ruled.resources, undefined, {}),
+    },
+  };
   emit(ctx, {
     type: "additionalPowerCostPaid",
     playerId: payer,
@@ -1232,6 +1241,60 @@ export function settleDeclaredDefenderCost(
     sourceInstanceIds: ruled.sourceInstanceIds,
   });
   return spent;
+}
+
+/** The effects frame slot naming the character whose declaration waits on its held payment (`holdDeclaredDefense`). */
+const HELD_DEFENDER_SLOT = "_defense.held";
+
+/**
+ * An effect's declaration of a defender whose additional cost was paid with a resource ability whose own cost can still
+ * fail (issue #1235): the payment is announced now with its coverage, held to the effect's frame, and the declaration
+ * waits for its ledger (`heldDeclaredDefender`). True when it is held; false when nothing in the payment can fail, and
+ * the caller declares at once.
+ */
+export function holdDeclaredDefense(
+  ctx: Ctx,
+  frame: Frame<"effects">,
+  defenderId: InstanceId,
+  spent: SpentPayment,
+): boolean {
+  const payer = controllerOf(ctx.state, defenderId);
+  const { pendingCoverage, ...payment } = spent;
+  if (payer === null || !pendingCoverage || !holdsResourceCosts([payment])) return false;
+  setFrame(ctx, { ...frame, answer: null, bindings: { ...frame.bindings, [HELD_DEFENDER_SLOT]: [defenderId] } });
+  announceResourcesSpent(ctx, payer, payment, defenderId, "ability", { ...pendingCoverage, frameId: frame.frameId });
+  return true;
+}
+
+/**
+ * The character whose effect-made declaration waited on its payment (`holdDeclaredDefense`), once that payment has
+ * settled: `"declare"` when it was paid and the character is still in play; `"notDeclared"` when it went unpaid or the
+ * character left play (the declaration does not happen: RRG 1.8 "Cost", p. 14; owner ruling #1235 B); null when no
+ * declaration was held. The hold is cleared either way.
+ */
+export function heldDeclaredDefender(
+  ctx: Ctx,
+  frame: Frame<"effects">,
+): { readonly defenderId: InstanceId; readonly outcome: "declare" | "notDeclared" } | null {
+  const [defenderId] = frame.bindings[HELD_DEFENDER_SLOT] ?? [];
+  if (defenderId === undefined) return null;
+  const unpaid = (frame.vars[DEFENSE_COST_NOT_PAID_VAR] ?? 0) > 0;
+  const { [HELD_DEFENDER_SLOT]: _held, ...bindings } = frame.bindings;
+  setFrame(ctx, {
+    ...frame,
+    bindings,
+    vars: unpaid ? { ...frame.vars, [DEFENSE_COST_NOT_PAID_VAR]: 0 } : frame.vars,
+  });
+  if (!unpaid && cardsInPlay(ctx.state).includes(defenderId)) return { defenderId, outcome: "declare" };
+  const payer = controllerOf(ctx.state, defenderId);
+  if (payer)
+    emit(ctx, {
+      type: "additionalPowerCostNotPaid",
+      playerId: payer,
+      characterInstanceId: defenderId,
+      power: "defend",
+    });
+  return { defenderId, outcome: "notDeclared" };
 }
 
 export function pushEnemyAttackFrame(
@@ -1453,42 +1516,59 @@ export function defenseCostPayable(state: GameState, deps: EngineDeps, defenderI
 }
 
 /**
- * The Declare Defender step's question for a declared defender whose defense has an additional cost
- * (`Frame<"enemyAttack">.defenderCostFor`): its controller is asked for the payment, and the answer is judged here.
- * Returns true once the cost is paid (the caller then declares the defender, and announces `spent` last); false when
- * the step has been handed back (a prompt is open, or the cost went unpaid and the step asks again without the
- * character).
- */
-/**
  * The attack's event frame var a defense's held payment marks when it ends up short and is not covered
  * (`PaymentCoverage.onUnpaid`, `resource-cost-settle.ts`): the character does not defend (issue #1235).
  */
 export const DEFENSE_COST_NOT_PAID_VAR = "defense.costNotPaid";
 
 /**
+ * What follows a declared defense whose additional cost went unpaid once its payment settled (issue #1235): `true`,
+ * the Declare Defender step stays open without the character (reading A, owner call pending); `false`, the attack is
+ * left undefended at once (reading B).
+ */
+const DECLARE_AGAIN_AFTER_FAILED_DEFENSE = true;
+
+/**
  * A defense whose additional cost waited on its payment's settlement (`defenseCostHeld`): true when it was paid and the
- * declaration goes on. Otherwise the payment ended up short and was not covered: the character does not defend and,
- * with no other defender, the attack is undefended (owner ruling B on #1235, 2026-12-06: the payer may cover the
- * shortfall; what was paid, the character's exhaust included, stays paid, as for a basic power's cost: #1217 A).
+ * character is still in play, so the declaration goes on. Otherwise the character does not defend.
  */
 function heldDefenseCostPaid(ctx: Ctx, frame: Frame<"enemyAttack">, defenderId: InstanceId): boolean {
   const eventFrame = ctx.state.stack.find((entry) => entry.frameId === frame.eventFrameId);
   const unpaid = eventFrame && "vars" in eventFrame ? (eventFrame.vars[DEFENSE_COST_NOT_PAID_VAR] ?? 0) > 0 : false;
-  if (!unpaid) return true;
-  addFrameVars(ctx, frame.eventFrameId, { [DEFENSE_COST_NOT_PAID_VAR]: -1 });
+  // A character that left play while its cost settled (an "after you spend" or "after you exhaust" response, or a held
+  // cost) cannot be declared: it does not defend, as if its cost had gone unpaid.
+  const gone = !cardsInPlay(ctx.state).includes(defenderId);
+  if (!unpaid && !gone) return true;
+  if (unpaid) addFrameVars(ctx, frame.eventFrameId, { [DEFENSE_COST_NOT_PAID_VAR]: -1 });
   const payer = controllerOf(ctx.state, defenderId) ?? frame.targetPlayerId;
   emit(ctx, { type: "additionalPowerCostNotPaid", playerId: payer, characterInstanceId: defenderId, power: "defend" });
+  // Unpaid additional cost to defend: the defense does not occur (RRG 1.8 "Cost", p. 14; shortfall window per owner
+  // ruling #1235 B). Exhausting to defend is the cost the additional cost adds to (RRG 1.8 "Cost", p. 14; "Stun,
+  // Stunned", p. 41); what was paid stays paid, the exhaust included (owner #1217 A; FFG Jan 25, 2024 #143; FFG Oct 12,
+  // 2026 R5). Declare Defender stays open after a failed declaration: no defender ever existed (RRG p.9 step 2, p.15) —
+  // owner call pending, A.
+  const { defenderCostFor: _asked, defenseCostHeld: _held, ...rest } = frame;
+  if (DECLARE_AGAIN_AFTER_FAILED_DEFENSE) {
+    setFrame(ctx, { ...rest, answer: null, defendersNotPaidFor: [...(frame.defendersNotPaidFor ?? []), defenderId] });
+    return false;
+  }
   emit(ctx, {
     type: "defenseDeclined",
     attackInstanceId: frame.enemyInstanceId,
     playerId: defenseDecider(ctx.state, frame),
   });
-  const { defenderCostFor: _asked, defenseCostHeld: _held, ...rest } = frame;
   setFrame(ctx, { ...rest, answer: null, stage: "flipBoosts" });
   if (frame.defenderInstanceId === null) addFrameVars(ctx, frame.eventFrameId, { undefended: 1 });
   return false;
 }
 
+/**
+ * The Declare Defender step's question for a declared defender whose defense has an additional cost
+ * (`Frame<"enemyAttack">.defenderCostFor`): its controller is asked for the payment, and the answer is judged here.
+ * Returns true once the cost is paid (the caller then declares the defender, and announces `spent` last); false when
+ * the step has been handed back (a prompt is open, or the cost went unpaid and the step asks again without the
+ * character).
+ */
 function settleDefenseCost(
   ctx: Ctx,
   frame: Frame<"enemyAttack">,
@@ -1838,7 +1918,8 @@ export function executeEnemyAttackFrame(ctx: Ctx, frame: Frame<"enemyAttack">): 
         else setDefender(ctx, next, defenderId, defenderPlayer, true);
         announceBasicDefense(ctx, defenderId, defenderPlayer);
         // What the additional cost spent is announced on top, so "after you spend this card" resolves first, as a
-        // basic power's is (`withSpentAnnounced`, `actions.ts`).
+        // basic power's is (`withSpentAnnounced`, `actions.ts`). A payment held for a resource ability's own cost
+        // (`defenseCostHeld`) was announced by its ledger before the declaration, and `spent` is empty here.
         if (spent.length > 0) {
           announceResourcesSpent(ctx, defenderPlayer, spent.reduce(joinSpent, NOTHING_SPENT), defenderId, "ability");
         }

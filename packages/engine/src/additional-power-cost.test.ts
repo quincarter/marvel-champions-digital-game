@@ -192,11 +192,39 @@ const WALL_ABILITY = stubAbility(
   }),
 );
 const GRIM = stubSupport({ id: "grim", cost: 0, abilities: [GRIM_RESOURCE.ref] });
+const AFTER_YOU_GENERATE = { on: "resourcesGenerated", playerIs: "controller" } as const;
+/** "Forced Response: After you generate resources, place a `gen` counter on your identity." */
+const TALLY_RESPONSE = stubAbility(
+  "tally.response",
+  def({
+    trigger: { kind: "response", forced: true, on: AFTER_YOU_GENERATE },
+    effects: [
+      {
+        kind: "addCounters",
+        target: { kind: "identityOf", player: { kind: "controller" } },
+        counterType: "gen",
+        amount: one,
+      },
+    ],
+  }),
+);
+/** "Forced Response: After you generate resources, defeat each ally." */
+const PURGE_RESPONSE = stubAbility(
+  "purge.response",
+  def({
+    trigger: { kind: "response", forced: true, on: AFTER_YOU_GENERATE },
+    effects: [{ kind: "defeat", target: allies }],
+  }),
+);
+const TALLY = stubSupport({ id: "tally", cost: 0, abilities: [TALLY_RESPONSE.ref] });
+const PURGE = stubSupport({ id: "purge", cost: 0, abilities: [PURGE_RESPONSE.ref] });
 const WALL = stubSupport({ id: "wall", cost: 0, abilities: [WALL_ABILITY.ref] });
 const COVER_CALL = stubSupport({ id: "cover-call", cost: 0, resources: 1, abilities: [COVER.ref] });
 const LATE_CALL = stubSupport({ id: "late-call", cost: 0, resources: 1, abilities: [LATE_COVER.ref] });
 
 const deps: EngineDeps = depsOf(
+  TALLY_RESPONSE,
+  PURGE_RESPONSE,
   GRIM_RESOURCE,
   WALL_ABILITY,
   TAX,
@@ -225,6 +253,8 @@ const CARDS = [
   LATE_CALL,
   GRIM,
   WALL,
+  TALLY,
+  PURGE,
 ];
 
 /** P1's hand cut to its first `size` cards (surgery); the rest go to the discard pile. */
@@ -256,7 +286,7 @@ function table(hand: number, scheme: { readonly id: string } | null = TAX_SCHEME
     encounter: [TAX_SCHEME.id, ATTACK_TAX_SCHEME.id, THUG.id, ...copiesOf(BLANK.id, 30)],
     deck: [
       ...[GUARD.id, RADIO.id, STRIKER.id, FOLLOWER.id, ZEALOT.id, TURRET.id, COVER_CALL.id, LATE_CALL.id],
-      ...[GRIM.id, WALL.id],
+      ...[GRIM.id, WALL.id, TALLY.id, PURGE.id],
     ],
   });
   state = {
@@ -560,16 +590,18 @@ describe("§3.31 `additionalPowerCost`: an additional cost to defend with an all
   });
 
   /**
-   * Issue #1296 (#1235, owner ruling B): the defense's cost paid with Grim Resolve's shape, its damage prevented by the
-   * wall, so it generated nothing. The payer may cover the shortfall; declined, the ally does not defend and the attack
-   * is undefended. What was paid, the ally's exhaust included, stays paid.
+   * Issue #1296 (#1235, owner ruling B): the defense's cost paid with Grim Resolve's shape. With the wall in play its
+   * damage is prevented, so it generated nothing: the payer may cover the shortfall. Not covered, the ally does not
+   * defend, stays exhausted (what was paid stays paid), and the Declare Defender step stays open without it (reading
+   * A, owner call pending).
    */
-  function grimDefense() {
+  function grimDefense(cards: readonly { readonly id: string }[] = [WALL]) {
     const t = table(0);
-    const grim = playerCardIntoPlay(t.state, GRIM.id as never);
-    const wall = playerCardIntoPlay(grim.state, WALL.id as never);
-    const asked = apply(atDeclare({ ...t, state: wall.state }, 1), t.ally);
-    const grimOption = `ability:${grim.id}:${GRIM_RESOURCE.ref.id}`;
+    let placed = playerCardIntoPlay(t.state, GRIM.id as never);
+    const grim = placed.id;
+    for (const card of cards) placed = playerCardIntoPlay(placed.state, card.id as never);
+    const asked = apply(atDeclare({ ...t, state: placed.state }, 1), t.ally);
+    const grimOption = `ability:${grim}:${GRIM_RESOURCE.ref.id}`;
     expect(offered(asked.session.state)).toContain(grimOption);
     const paid = apply(asked.session, grimOption);
     return { t, paid };
@@ -586,6 +618,23 @@ describe("§3.31 `additionalPowerCost`: an additional cost to defend with an all
     }
     return { session: current, events };
   }
+  const exhaustions = (events: readonly GameEvent[], id: InstanceId): number =>
+    events.filter((e) => e.type === "cardExhausted" && e.instanceId === id).length;
+
+  it("#1296: Grim's cost paid: the ally exhausts once, the hero takes Grim's damage, the payment's responses come first", () => {
+    const { t, paid } = grimDefense([TALLY]);
+    expect(types(paid.events)).not.toContain("resourceCostNotPaid");
+    const order = paid.events.map((e) => (e.type === "counterAdded" && e.counterType === "gen" ? "gen" : e.type));
+    expect(order.indexOf("gen")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("gen")).toBeLessThan(order.indexOf("defenderDeclared"));
+    expect(paid.events).toContainEqual(
+      expect.objectContaining({ type: "defenderDeclared", defenderInstanceId: t.ally }),
+    );
+    expect(exhaustions(paid.events, t.ally)).toBe(1);
+    expect(mustInstance(paid.session.state, t.hero).damage).toBe(1);
+    const { session } = settleAll(paid.session);
+    expect(mustInstance(session.state, t.ally).damage).toBe(2);
+  });
 
   it("#1296: paid with a resource ability whose cost fails, covered from hand: the ally defends", () => {
     const { t, paid } = grimDefense();
@@ -595,27 +644,53 @@ describe("§3.31 `additionalPowerCost`: an additional cost to defend with an all
     const [card] = mustPlayer(paid.session.state, P1).hand as [InstanceId];
     const covered = apply(paid.session, `hand:${card}`);
     expect(types(covered.events)).toContain("defenderDeclared");
+    expect(exhaustions([...paid.events, ...covered.events], t.ally)).toBe(1);
     const { session } = settleAll(covered.session);
     expect(mustInstance(session.state, t.ally).damage).toBe(2);
     expect(mustInstance(session.state, t.hero).damage).toBe(0);
   });
 
-  it("#1296: paid with a resource ability whose cost fails, not covered: the ally does not defend, the attack is undefended", () => {
+  it("#1296: the ally's cost fails and is not covered: the step stays open, and the hero defends", () => {
     const { t, paid } = grimDefense();
     const declined = apply(paid.session);
     expect(types(declined.events)).toEqual(
-      expect.arrayContaining(["paymentShortfallSettled", "additionalPowerCostNotPaid", "defenseDeclined"]),
+      expect.arrayContaining(["paymentShortfallSettled", "additionalPowerCostNotPaid"]),
     );
     expect(types(declined.events)).not.toContain("defenderDeclared");
     // Nothing comes back: the ally stays exhausted, the hand card is still in hand.
     expect(exhausted(declined.session.state, t.ally)).toBe(true);
     expect(handSize(declined.session.state)).toBe(1);
-    const { session, events } = settleAll(declined.session);
+    expect(declined.session.state.pendingChoice?.prompt.kind).toBe("declareDefender");
+    expect(offered(declined.session.state)).toEqual(["decline", t.hero]);
+    const hero = apply(declined.session, t.hero);
+    expect(hero.events).toContainEqual(
+      expect.objectContaining({ type: "defenderDeclared", defenderInstanceId: t.hero }),
+    );
+    expect(exhausted(hero.session.state, t.hero)).toBe(true);
+    const { session } = settleAll(hero.session);
+    expect(mustInstance(session.state, t.ally).damage).toBe(0);
+  });
+
+  it("#1296: the ally's cost fails and nobody else defends: the attack is undefended", () => {
+    const { t, paid } = grimDefense();
+    const declined = apply(paid.session);
+    const none = apply(declined.session, "decline");
+    expect(types(none.events)).toContain("defenseDeclined");
+    expect(types(none.events)).not.toContain("defenderDeclared");
+    const { session, events } = settleAll(none.session);
     expect(mustInstance(session.state, t.ally).damage).toBe(0);
     // The attack's 2 damage goes to the hero (whose wall prevents it): no character defended.
-    expect([...declined.events, ...events]).toContainEqual(
+    expect([...none.events, ...events]).toContainEqual(
       expect.objectContaining({ type: "damagePrevented", targetInstanceId: t.hero, amount: 2 }),
     );
+  });
+
+  it("#1296: the ally leaves play while its cost settles: it does not defend, and the step stays open", () => {
+    const { t, paid } = grimDefense([PURGE]);
+    expect(types(paid.events)).toContain("additionalPowerCostNotPaid");
+    expect(types(paid.events)).not.toContain("defenderDeclared");
+    expect(paid.session.state.pendingChoice?.prompt.kind).toBe("declareDefender");
+    expect(offered(paid.session.state)).toEqual(["decline", t.hero]);
   });
 
   it("without the rule the ally defends as ever", () => {
@@ -887,6 +962,44 @@ describe("§4.1 Q48 = B `additionalPowerCost`: an ally a card effect declares th
     const end = settled(paid.session);
     expect(mustInstance(end, t.ally).damage).toBe(2);
     expect(mustInstance(end, t.hero).damage).toBe(0);
+  });
+
+  /** The late cover's effect declares the ally; its cost paid with Grim's shape, the wall preventing its damage. */
+  function heldLate() {
+    const t = table(1, TAX_SCHEME);
+    let state = playerCardIntoPlay(t.state, LATE_CALL.id as never).state;
+    const grim = playerCardIntoPlay(state, GRIM.id as never);
+    state = playerCardIntoPlay(grim.state, WALL.id as never).state;
+    let session = play(state, { type: "endTurn", playerId: P1 }).session;
+    for (let guard = 0; session.state.pendingChoice?.prompt.kind !== "declareDefender"; guard++) {
+      if (guard > 50 || !session.state.pendingChoice) throw new Error("no Declare Defender step");
+      session = apply(session, ...defaultPick(session.state)).session;
+    }
+    const asked = apply(startSession(handOfSize(session.state, 1)), "decline");
+    expect(asked.session.state.pendingChoice?.prompt).toMatchObject({ kind: "spendResources" });
+    const paid = apply(asked.session, `ability:${grim.id}:${GRIM_RESOURCE.ref.id}`);
+    expect(types(paid.events)).toContain("resourceCostNotPaid");
+    expect(paid.session.state.pendingChoice?.prompt).toMatchObject({ kind: "spendResources", shortfall: {} });
+    return { t, paid };
+  }
+
+  it("#1235: paid with a resource ability whose cost fails, covered: the effect declares the ally", () => {
+    const { t, paid } = heldLate();
+    const [card] = mustPlayer(paid.session.state, P1).hand as [InstanceId];
+    const covered = apply(paid.session, `hand:${card}`);
+    expect(covered.events).toContainEqual(
+      expect.objectContaining({ type: "defenderDeclared", defenderInstanceId: t.ally, byEffect: true }),
+    );
+    expect(exhausted(covered.session.state, t.ally)).toBe(true);
+  });
+
+  it("#1235: paid with a resource ability whose cost fails, not covered: the declaration does not happen", () => {
+    const { t, paid } = heldLate();
+    const declined = apply(paid.session);
+    expect(types(declined.events)).toContain("additionalPowerCostNotPaid");
+    expect(types(declined.events)).not.toContain("defenderDeclared");
+    expect(exhausted(declined.session.state, t.ally)).toBe(false);
+    expect(handSize(declined.session.state)).toBe(1);
   });
 
   it("not paid: the ally is not declared and not exhausted, and the attack goes on without it", () => {

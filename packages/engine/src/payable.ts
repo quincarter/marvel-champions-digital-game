@@ -104,7 +104,7 @@ export function canPaySpend(
     let tried = 0;
     for (const ids of subsets(options, size)) {
       if (pays(ids)) return true;
-      if (++total >= MAX_SUBSETS_IN_ALL) return false;
+      if (judge && ++total >= MAX_SUBSETS_IN_ALL) return false;
       if (++tried >= MAX_SUBSETS) break;
     }
   }

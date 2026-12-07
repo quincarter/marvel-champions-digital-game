@@ -201,7 +201,7 @@ import { announceAbilityResolved, labelCancels } from "./ability.js";
 import { releaseSentenceResponses } from "./sentence-hold.js";
 import { resumeWaitingAbilities } from "./suspend.js";
 import { noteDeckDiscardsTaken } from "./deck-discard.js";
-import { settleDeclaredDefenderCost } from "./enemy-activation.js";
+import { heldDeclaredDefender, holdDeclaredDefense, settleDeclaredDefenderCost } from "./enemy-activation.js";
 import { executeAccuse } from "./accusation.js";
 import { executeReportFact } from "./report-fact.js";
 import { executeBasicPowerBy } from "./basic-power-by.js";
@@ -557,6 +557,14 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
 
   // docs/phase7-wave9.md §4.1 Q48 = B: a rule's additional cost to defend with the character being declared.
   if (effect.kind === "declareDefender") {
+    // A declaration held for its payment's settlement (`holdDeclaredDefense`, issue #1235): made now if it was paid.
+    const held = heldDeclaredDefender(ctx, frame);
+    if (held) {
+      const current = ctx.state.stack.find((entry) => entry.frameId === frame.frameId) as Frame<"effects">;
+      setFrame(ctx, { ...current, answer: null, cursor: current.cursor + 1 });
+      if (held.outcome === "declare") applyEffect(ctx, effect, context, current);
+      return;
+    }
     const inPlay = cardsInPlay(ctx.state);
     const [defender] = resolveRef(ctx.state, effect.character, context).filter(
       (id) => inPlay.includes(id) && categoriesOf(ctx.state, id).includes("character"),
@@ -564,10 +572,14 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
     const settled = defender === undefined ? "notOwed" : settleDeclaredDefenderCost(ctx, frame, defender);
     if (settled === "asked") return;
     if (settled !== "notOwed") {
+      // A resource ability's own cost in the payment can still fail: the declaration waits for the payment's ledger,
+      // which asks for a cover if it ends up short (issue #1235).
+      if (settled !== "unpaid" && defender !== undefined && holdDeclaredDefense(ctx, frame, defender, settled)) return;
       setFrame(ctx, { ...frame, answer: null, cursor: frame.cursor + 1 });
       if (settled === "unpaid" || defender === undefined) return;
       applyEffect(ctx, effect, context, frame);
-      // Announced on top, so "after you spend this card" resolves first, as the Declare Defender step's payment is.
+      // Announced on top, so "after you spend this card" resolves first, as the Declare Defender step's payment is. A
+      // payment held for a resource ability's own cost was announced by `holdDeclaredDefense`, before the declaration.
       const payer = controllerOf(ctx.state, defender);
       if (payer) announceResourcesSpent(ctx, payer, settled, defender, "ability");
       return;

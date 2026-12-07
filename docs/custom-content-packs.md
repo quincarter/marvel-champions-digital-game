@@ -508,7 +508,8 @@ What this means in practice:
   the payment; if the rest no longer covers the cost, the player may pay the shortfall from other sources, or the card
   is not played (the ability does nothing), and nothing already spent comes back. The same holds for a basic power's
   or a form change's additional cost, a defense's additional cost and a "spend resources" effect: a defense not covered
-  is not made (the character stays exhausted) and the attack is undefended.
+  is not made (the character stays exhausted) and the Declare Defender step stays open for another character; the
+  attack is undefended only if no one else defends. A defender an effect declares is not declared.
   The base game's own cards that give a status card as a cost are not held to this.
   **Each player's discard (#1218, #1235):** `eachPlayer.discardFromHand` (and `heroesOnly`) is settled the same way
   in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost, as on
