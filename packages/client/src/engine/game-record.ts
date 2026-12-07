@@ -759,20 +759,23 @@ export function recordEvents(
         const cardId = cardIdAt(event.instanceId);
         const unpaidSource = cardId && !handSpent.has(event.instanceId) ? cardId : undefined;
         const { physical, mental, energy, wild } = event.lost;
-        onSeat(event.playerId, (seat) => ({
-          ...seat,
-          ...(spentAsIf
-            ? {}
-            : {
-                resources: addPool(seat.resources, {
-                  physical: -physical,
-                  mental: -mental,
-                  energy: -energy,
-                  wild: -wild,
+        onSeat(event.playerId, ({ paidWith, ...seat }) => {
+          const left = unpaidSource ? less(paidWith, unpaidSource) : paidWith;
+          return {
+            ...seat,
+            ...(spentAsIf
+              ? {}
+              : {
+                  resources: addPool(seat.resources, {
+                    physical: -physical,
+                    mental: -mental,
+                    energy: -energy,
+                    wild: -wild,
+                  }),
                 }),
-              }),
-          ...(unpaidSource ? { paidWith: less(seat.paidWith, unpaidSource) } : {}),
-        }));
+            ...(left ? { paidWith: left } : {}),
+          };
+        });
         break;
       }
       case "defenderDeclared": {
