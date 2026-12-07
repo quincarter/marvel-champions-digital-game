@@ -152,6 +152,36 @@ test("Install all over a narrowed list installs only the packs shown", async ({ 
   expect(errors).toEqual([]);
 });
 
+/** The `data-key` of the element that holds focus, through shadow roots. */
+const focusedKey = (page: Page): Promise<string | null> =>
+  page.evaluate(() => {
+    let at: Element | null = document.activeElement;
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+    for (
+      let node: Node | null = at;
+      node;
+      node = (node as Element).parentElement ?? (node.getRootNode() as ShadowRoot).host ?? null
+    ) {
+      if (node instanceof Element && node.hasAttribute("data-key")) return node.getAttribute("data-key");
+      if (node === document.documentElement) break;
+    }
+    return null;
+  });
+
+test("Select opened from the keyboard keeps focus, on Select all (Install selected is not yet a stop)", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "a keyboard's");
+  test.setTimeout(300_000);
+  const errors = trackPageErrors(page);
+  await openStore(page);
+  await key(page, "bulk-select").focus();
+  await page.keyboard.press("Enter");
+  await expect(bar(page)).toContainText("Tap the packs you want");
+  await expect.poll(() => focusedKey(page), { timeout: 5_000 }).toBe("bulk-select-toggle");
+  expect(errors).toEqual([]);
+});
+
 test("a swipe of the grid that lifts over the bar, or over a tile in Select mode, presses nothing (#227)", async ({
   page,
 }, info) => {
