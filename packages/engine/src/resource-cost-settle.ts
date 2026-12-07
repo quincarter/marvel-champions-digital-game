@@ -370,7 +370,7 @@ class Ledger {
       this.holds(pool, this.byKeyword(playerId, payment));
     if (
       options.length === 0 ||
-      !canPaySpend(this.ctx.state, this.ctx.deps, playerId, owed, 0, coverage.payingFor, covers)
+      !canPaySpend(this.ctx.state, this.ctx.deps, playerId, owed, 0, coverage.payingFor, covers, this.playing())
     ) {
       this.shortfallLogged(playerId, false, EMPTY_POOL);
       return this.complete(true);
@@ -382,7 +382,16 @@ class Ledger {
       this.reducedHolds(this.byKeyword(playerId, payment));
     const asked =
       keywordOwed &&
-      canPaySpend(this.ctx.state, this.ctx.deps, playerId, keywordOwed, 0, coverage.payingFor, keywordCovers)
+      canPaySpend(
+        this.ctx.state,
+        this.ctx.deps,
+        playerId,
+        keywordOwed,
+        0,
+        coverage.payingFor,
+        keywordCovers,
+        this.playing(),
+      )
         ? keywordOwed
         : owed;
     this.setVars({ [ASKED_VAR]: 1 });

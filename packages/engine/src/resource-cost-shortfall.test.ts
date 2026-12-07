@@ -305,9 +305,22 @@ const OVERPAY_READER_ACTION = stubAbility("overpay-reader.action", {
     MARK,
   ],
 } as Omit<AbilityDefinition, "id">);
+/**
+ * A support with "Action: Spend 1 resource → place a `resolved` counter" and "Resource: Exhaust this card → generate a
+ * [wild] resource for an ability" (`generatesForAbility`): offered only for an ability's payment, never a play's.
+ */
+const SELF_PAY_RESOURCE = stubAbility("self-pay.resource", {
+  trigger: { kind: "resource" },
+  cost: { exhaustSelf: true },
+  generates: ONE_WILD,
+  generatesForAbility: true,
+  effects: [],
+} as Omit<AbilityDefinition, "id">);
+const SELF_PAY = stubSupport({ id: "self-pay", cost: 0, abilities: [LEVER_ACTION.ref, SELF_PAY_RESOURCE.ref] });
 const OVERPAY_READER = stubEvent({ id: "overpay-reader", cost: 1, abilities: [OVERPAY_READER_ACTION.ref] });
 
 const deps: EngineDeps = depsOf(
+  SELF_PAY_RESOURCE,
   GRIM_STAR_RESOURCE,
   STAR_RESOURCE,
   OVERPAY_READER_ACTION,
@@ -338,6 +351,7 @@ const deps: EngineDeps = depsOf(
   COST_X_ACTION,
 );
 const ALL_CARDS = [
+  SELF_PAY,
   GRIM_STAR,
   STAR,
   OVERPAY_READER,
@@ -592,6 +606,21 @@ describe("a take-damage resource cost an interrupt prevents (#1235, owner ruling
     // The Grim's [wild] lost; the spare's [energy] pays the 1 and the star's [energy] is overpaid.
     expect(counters["overpaid"]).toBe(1);
     expect(counters["total"]).toBe(2);
+  });
+
+  it("an ability's shortfall covered by its own card's resource ability: offered and accepted (#1290 review)", () => {
+    const table = placed(start(), [GRIM.id, WALL.id, SELF_PAY.id]);
+    const [grim, , card] = table.ids as [InstanceId, InstanceId, InstanceId];
+    const own = `ability:${card}:${SELF_PAY_RESOURCE.ref.id}`;
+    const command: Command = { ...useOn(card, LEVER_ACTION.ref.id), payment: [grimUse(grim)] };
+    const { state, events, asked } = run(table.state, command, (s) => {
+      expect(s.pendingChoice?.options.map((o) => o.optionId)).toContain(own);
+      return [own];
+    });
+    expect(asked).toEqual(["shortfall"]);
+    expect(ofType(events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
+    expect(mustInstance(state, card).exhausted).toBe(true);
+    expect(resolvedCount(state)).toBe(1);
   });
 
   it("an ability's payment short and declined: its effects do not resolve", () => {

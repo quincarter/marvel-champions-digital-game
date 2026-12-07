@@ -73,6 +73,13 @@ export function canPaySpend(
    * payment priced, for a rule that reads its sources (a Focus cover keeps a reduced cost).
    */
   judge?: (pool: ResourcePool, payment: readonly Payment[]) => boolean,
+  /**
+   * The card being played with this payment, which cannot pay for itself; null for any other payment. Kept apart from
+   * `payingFor`: an ability's payment is for its own card, whose own resource ability may pay toward it (#1290
+   * review), and a resource that only overpays for a card being played (`overpayOnly`) is offered for a play alone.
+   * The options and their pricing read it alike, as the shortfall's prompt and answer do (`Ledger.playing`).
+   */
+  playing: InstanceId | null = null,
 ): boolean {
   const ctx = createCtx(state, deps);
   const requirement = combineRequirements(resources, 0);
@@ -80,20 +87,20 @@ export function canPaySpend(
   const needed = Math.max(requirementTotal(requirement), distinctTypes);
   const pays = (ids: readonly string[]): boolean => {
     const payment = paymentsFromOptionIds(ids);
-    const pool = priceOrNull(ctx, playerId, payment, null, payingFor);
+    const pool = priceOrNull(ctx, playerId, payment, playing, payingFor);
     return pool !== null && judges(pool, payment);
   };
   // Nothing owed still needs the judge's say: a same-type or different-types rule can leave a shortfall of no count.
   if (needed === 0 && (!judge || judges(EMPTY_POOL, []))) return true;
-  const options = paymentOptions(ctx, playerId, payingFor).map((option) => option.optionId);
+  const options = paymentOptions(ctx, playerId, playing, payingFor).map((option) => option.optionId);
   if (options.length === 0) return false;
   // One card is spent once: `paymentOptions` lists a card's plain spending and its "When you spend this card" uses.
   const everything = paymentsFromOptionIds(options);
   const plain = everything.filter((payment) => !isWhenSpentUse(payment));
-  const whole = priceOrNull(ctx, playerId, plain, null, payingFor);
+  const whole = priceOrNull(ctx, playerId, plain, playing, payingFor);
   if (whole !== null && judges(whole, plain)) return true;
-  const mostPayment = mostFromEachHandCard(ctx, playerId, everything, null, payingFor);
-  const most = priceOrNull(ctx, playerId, mostPayment, null, payingFor);
+  const mostPayment = mostFromEachHandCard(ctx, playerId, everything, playing, payingFor);
+  const most = priceOrNull(ctx, playerId, mostPayment, playing, payingFor);
   if (most !== null && judges(most, mostPayment)) return true;
   if (whole !== null && plain.length === everything.length) return false;
   // A judge's rule can need more sources than the count owed (three of one type, with a [physical] and a [mental]
