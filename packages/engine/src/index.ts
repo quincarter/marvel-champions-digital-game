@@ -182,6 +182,8 @@ export type {
   CostHelp,
   CostHelpAnswer,
 } from "./legal.js";
+/** Which of a legal action's choices pay together (`LegalAction.combos`, #1242). */
+export type { CostCombo } from "./cost-combos.js";
 export {
   costHelpFor,
   forcedActionOptionId,

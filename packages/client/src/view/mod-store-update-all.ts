@@ -46,6 +46,22 @@ export interface UpdateAllResult {
 
 export type UpdateAllActionId = "update-all" | "stop" | "show-failed";
 
+/** The buttons the bar's install side adds (`view/mod-store-bulk-install.ts`): Install all, and picking packs to install. */
+export type BulkActionId =
+  | "install-all"
+  | "select"
+  | "install-selected"
+  | "select-all"
+  | "select-none"
+  | "select-cancel"
+  | "show-failed-installs";
+
+export interface BulkAction {
+  readonly id: BulkActionId;
+  readonly label: string;
+  readonly enabled: boolean;
+}
+
 export interface UpdateAllAction {
   readonly id: UpdateAllActionId;
   readonly label: string;
@@ -63,6 +79,8 @@ export interface UpdateAllBar {
    * to their marked tiles. Null when they all show below.
    */
   readonly show: UpdateAllAction | null;
+  /** The install side's buttons, after the update ones (none when it has nothing to offer). */
+  readonly bulk?: readonly BulkAction[];
 }
 
 /** The packs Update all would update, by name (the order the grid lists them). */
@@ -132,6 +150,8 @@ export interface UpdateAllBarInput {
   readonly busy: boolean;
   /** The ids the grid below shows now (its tab, search and tags); a failure outside them earns "Show them". */
   readonly shown?: ReadonlySet<string>;
+  /** What a failure of the last run can still be about, when more than `pending` (a box set still missing a part); defaults to it. */
+  readonly stillFailing?: readonly Pick<UpdateAllItem, "id">[];
   readonly lang?: CardLanguage;
 }
 
@@ -143,6 +163,7 @@ export function updateAllBarOf({
   result,
   busy,
   shown,
+  stillFailing,
   lang,
 }: UpdateAllBarInput): UpdateAllBar | null {
   if (run) {
@@ -160,7 +181,7 @@ export function updateAllBarOf({
     };
   }
   const lines: string[] = [];
-  const failedIds = failedIdsOf(result, pending);
+  const failedIds = failedIdsOf(result, stillFailing ?? pending);
   const failed = failedIds.size;
   const hidden = shown !== undefined && [...failedIds].some((id) => !shown.has(id));
   if (result) {

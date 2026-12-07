@@ -43,14 +43,40 @@ const MARKS = { install: "+", installed: "✓", update: "↑", "needs-app-update
 export function stateChipOf(tile: ModStoreTile, failed: boolean): { readonly text: string; readonly solid: boolean } {
   const mark = failed ? "!" : MARKS[tile.state];
   return {
-    text: `${mark} ${failed ? t("modStore.updateAll.retry") : tile.stateLabel}`,
+    text: `${mark} ${failed ? t(tile.state === "install" ? "modStore.bulk.retry" : "modStore.updateAll.retry") : tile.stateLabel}`,
     solid: tile.state === "install" || tile.state === "update",
   };
 }
 
-export function tileModelOf(tile: ModStoreTile, failed: boolean, thumb: PackThumb): PackTileModel {
-  const chip = stateChipOf(tile, failed);
+/** Select mode (issue #1274): the packs picked so far. */
+export interface SelectInput {
+  readonly picked: ReadonlySet<string>;
+}
+
+/**
+ * A tile in Select mode: one that can be installed shows a box, ticked or empty, with the words (a mark and words, never
+ * colour alone); any other keeps its state chip and is not selectable.
+ */
+function selectOf(
+  tile: ModStoreTile,
+  select: SelectInput,
+): { readonly select: NonNullable<PackTileModel["select"]>; readonly chip?: { text: string; solid: boolean } } {
+  if (tile.state !== "install") return { select: { selectable: false, checked: false } };
+  const checked = select.picked.has(tile.id);
+  const text = `${checked ? "☑" : "☐"} ${t(checked ? "modStore.bulk.tileOn" : "modStore.bulk.tileOff")}`;
+  return { select: { selectable: true, checked }, chip: { text, solid: checked } };
+}
+
+export function tileModelOf(
+  tile: ModStoreTile,
+  failed: boolean,
+  thumb: PackThumb,
+  select: SelectInput | null = null,
+): PackTileModel {
+  const picking = select ? selectOf(tile, select) : null;
+  const chip = picking?.chip ?? stateChipOf(tile, failed);
   return {
+    ...(picking ? { select: picking.select } : {}),
     id: tile.id,
     name: tile.name,
     meta: t("modStore.tile.meta", { kind: tile.kindLabel, creator: tile.creator }),
@@ -79,10 +105,15 @@ export function featuredTileOf(
   return tiles.find((tile) => tile.boxSet) ?? null;
 }
 
-export function featureModelOf(tile: ModStoreTile, failed: boolean, thumb: PackThumb): PackFeatureModel {
+export function featureModelOf(
+  tile: ModStoreTile,
+  failed: boolean,
+  thumb: PackThumb,
+  select: SelectInput | null = null,
+): PackFeatureModel {
   const count = tile.boxContents ?? 1;
   return {
-    ...tileModelOf(tile, failed, thumb),
+    ...tileModelOf(tile, failed, thumb, select),
     eyebrow: "Featured box set",
     contents: tile.installed ? `${count} packs in the set` : `${count} packs in one install`,
   };
@@ -131,6 +162,8 @@ export interface BrowseInput {
   /** The tab's packs before the search, tags and creator narrow them. */
   readonly tabTiles: readonly ModStoreTile[];
   readonly updateBar: UpdateAllBar | null;
+  /** Select mode is on, with these picks; null otherwise. */
+  readonly select?: SelectInput | null;
   /** Packs the last Update all could not update: their tiles say so. */
   readonly failedIds: ReadonlySet<string>;
   /** Goes up when a new filter sends the grid back to its top. */
@@ -191,10 +224,12 @@ export function browseModelOf(input: BrowseInput): BrowseModel {
       kind: "grid",
       listId: `grid:${tab}`,
       scrollFrom: input.scrollFrom,
-      featured: featured ? featureModelOf(featured, failed(featured), input.thumbOf(featured)) : null,
+      featured: featured
+        ? featureModelOf(featured, failed(featured), input.thumbOf(featured), input.select ?? null)
+        : null,
       tiles: tiles
         .filter((tile) => tile !== featured)
-        .map((tile) => tileModelOf(tile, failed(tile), input.thumbOf(tile))),
+        .map((tile) => tileModelOf(tile, failed(tile), input.thumbOf(tile), input.select ?? null)),
     },
   };
 }

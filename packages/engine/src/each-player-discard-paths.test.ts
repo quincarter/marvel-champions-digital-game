@@ -24,7 +24,14 @@ import { EACH_PLAYER_DISCARD_SLOT } from "./each-player-cost.js";
 import { applyCommand, replay, sessionApply, startSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
-import { legalActions, REDUCER_SUBSET_CAP, reducerSubsetSearch, type LegalAction } from "./legal.js";
+import {
+  firstLegalTrial,
+  jointSearch,
+  legalActions,
+  REDUCER_SUBSET_CAP,
+  reducerSubsetSearch,
+  type LegalAction,
+} from "./legal.js";
 import { createRng } from "./rng.js";
 import { mustInstance, mustPlayer } from "./query.js";
 import { cardsInPlay } from "./select.js";
@@ -223,6 +230,15 @@ const SEVEN = [
   reducerCard("epd-heavy-b", 4, { exhaustIdentity: true, ...EACH }),
   ...[1, 2, 3, 4, 5].map((n) => reducerCard(`epd-light-${n}`, 3, EACH)),
 ];
+/**
+ * Twelve reductions by 7 that each exhaust your hero (so never two in one play), and one by 1 (`LIGHT`); all ask [EACH].
+ * Against a cost-9 card and 1 resource in hand, no one reduction reaches the cost, every pair of heavies does and fails
+ * (66 sets, judged before any heavy with `LIGHT` as they reduce more), and a heavy with `LIGHT` pays.
+ */
+const HEAVY = Array.from({ length: 12 }, (_, n) =>
+  reducerCard(`epd-heavier-${n}`, 7, { exhaustIdentity: true, ...EACH }),
+);
+const LIGHT = reducerCard("epd-lighter", 1, EACH);
 /** A cost-3 ally: "As an additional cost to play this card, discard 2 cards from your hand." */
 const TOLL_COST = stubAbility("epd-toll.constant", {
   trigger: { kind: "constant", additionalCostToPlay: {} },
@@ -293,6 +309,8 @@ const deps: EngineDeps = depsOf(
   PAIR_ACTION,
   SHRED_FORCED,
   ...SEVEN.map((r) => r.ability),
+  ...HEAVY.map((r) => r.ability),
+  LIGHT.ability,
 );
 const PLAYER_CARDS = [
   COIN,
@@ -327,6 +345,8 @@ const PLAYER_CARDS = [
   TITAN,
   COLOSSUS,
   ...SEVEN.map((r) => r.card),
+  ...HEAVY.map((r) => r.card),
+  LIGHT.card,
   TOLL,
   COMBO,
   GEMMY,
@@ -981,6 +1001,36 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
     expect(cardsInPlay(state).includes(colossus)).toBe(true);
   });
 
+  it("a payable set of reductions past the search's cap: offered unverified, not left out", () => {
+    // TITAN costs 9 and P1's hand holds 1 resource. The 66 pairs of heavies (14 each) are judged first and fail, as two
+    // cannot both exhaust the hero; the cap stops the search before a heavy with LIGHT (8), which pays. So the play is
+    // offered with `costUnverified`, and the command naming that pair is accepted.
+    const run13 = (heavies: number) => {
+      const t = table([...HEAVY.slice(0, heavies).map((r) => r.card), LIGHT.card], [TITAN, DUD, DUD]);
+      const titan = t.extras[0]!;
+      const pair = [
+        { instanceId: t.placed[0]!, abilityId: HEAVY[0]!.ability.ref.id },
+        { instanceId: t.placed[heavies]!, abilityId: LIGHT.ability.ref.id },
+      ];
+      return { t, titan, pair };
+    };
+    const { t, titan, pair } = run13(12);
+    const actions = legalActions(t.state, P1, deps);
+    if (actions.kind !== "turn") throw new Error(actions.kind);
+    const found = actions.legal.find((e) => e.action.kind === "playCard" && e.action.instanceId === titan);
+    expect(found?.costUnverified).toBe(true);
+    const paid = { ...playReduced(titan, pair), payment: [{ fromHand: t.gem }] } as Command;
+    const { state, events } = run(t.state, paid, defaultPick);
+    expect(stopped(events)).toEqual([]);
+    expect(cardsInPlay(state).includes(titan)).toBe(true);
+    // With eleven heavies (55 pairs) the search reaches the paying pair inside its cap: offered, verified.
+    const small = run13(11);
+    const verified = offered(small.t.state, (e) => e.action.kind === "playCard" && e.action.instanceId === small.titan);
+    expect(verified.costUnverified).toBeUndefined();
+    const named = (verified.example as Extract<Command, { type: "playCard" }>).costReductionAbilities ?? [];
+    expect(named.map((r) => r.abilityId)).toEqual(small.pair.map((r) => r.abilityId));
+  });
+
   it("two reductions that each ask, P2 holding one card: refused", () => {
     const t = table([CUT, SNIP], [KNIGHT]);
     const knight = t.extras[0]!;
@@ -1034,6 +1084,48 @@ describe("the reduction set search (`reducerSubsetSearch`, #1235)", () => {
     );
     expect([...eight.sets]).toHaveLength(REDUCER_SUBSET_CAP);
     expect(eight.cutShort).toBe(true);
+  });
+});
+
+describe("each-player discards searched together (`jointSearch`, #1235)", () => {
+  const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}` as InstanceId);
+  const searchOf = (prefix: string, more: number) => ({
+    defaults: [`${prefix}d` as InstanceId],
+    more: () => ({ trials: ids(prefix, more).map((id) => [id]), exhaustive: true }),
+  });
+
+  it("lists every pairing but the defaults' own, exhaustive when nothing is cut", () => {
+    const search = jointSearch(searchOf("a", 1), (held) => searchOf(`${held[0]}-b`, 1));
+    expect(search.defaults).toEqual(["ad", "ad-bd"]);
+    const more = search.more!();
+    expect([...more.trials]).toEqual([
+      ["ad", "ad-b0"],
+      ["a0", "a0-bd"],
+      ["a0", "a0-b0"],
+    ]);
+    expect(more.exhaustive).toBe(true);
+  });
+
+  it("cut at the judging cap: not exhaustive, so a judge that never pays leaves the action unverified", () => {
+    const search = jointSearch(searchOf("a", 10), (held) => searchOf(`${held[0]}-b`, 10));
+    const more = search.more!();
+    expect([...more.trials]).toHaveLength(31);
+    expect(more.exhaustive).toBe(false);
+    // Every trial judged is refused for a discard without its cards (a reason another trial could change).
+    const illegal = {
+      action: { kind: "changeForm", to: "alterEgo" },
+      reason: "card_not_in_zone",
+      message: "short",
+      blockedTargets: [],
+    } as const;
+    const marker = { legal: { costUnverified: true } } as unknown as ReturnType<typeof firstLegalTrial>;
+    const verdict = firstLegalTrial(
+      jointSearch(searchOf("a", 10), (held) => searchOf(`${held[0]}-b`, 10)),
+      () => ({ illegal }) as unknown as ReturnType<typeof firstLegalTrial>,
+      0,
+      () => marker,
+    );
+    expect(verdict).toBe(marker);
   });
 });
 

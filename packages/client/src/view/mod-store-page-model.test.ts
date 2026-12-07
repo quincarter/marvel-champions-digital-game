@@ -78,6 +78,28 @@ describe("stateChipOf", () => {
   });
 });
 
+describe("tileModelOf in Select mode (issue #1274)", () => {
+  it("shows a box with words, ticked or empty, on a pack that can be installed", () => {
+    const off = tileModelOf(tile("a"), false, thumb, { picked: new Set() });
+    expect(off).toMatchObject({ badge: "☐ Not selected", solid: false, select: { selectable: true, checked: false } });
+    const on = tileModelOf(tile("a"), false, thumb, { picked: new Set(["a"]) });
+    expect(on).toMatchObject({ badge: "☑ Selected", solid: true, select: { selectable: true, checked: true } });
+  });
+
+  it("keeps the state chip of a pack that cannot be installed and makes it unselectable", () => {
+    const installed = tile("a", { state: "installed", stateLabel: "Installed" });
+    expect(tileModelOf(installed, false, thumb, { picked: new Set(["a"]) })).toMatchObject({
+      badge: "✓ Installed",
+      select: { selectable: false, checked: false },
+    });
+  });
+
+  it("has no select state out of Select mode, and a failed install says Retry install", () => {
+    expect(tileModelOf(tile("a"), false, thumb).select).toBeUndefined();
+    expect(tileModelOf(tile("a"), true, thumb).badge).toBe("! Retry install");
+  });
+});
+
 describe("tileModelOf", () => {
   it("carries the pack's words, its size, its initial and its picture", () => {
     const model = tileModelOf(tile("wolverine", { name: "wolverine", creator: "Bo" }), false, thumb);
