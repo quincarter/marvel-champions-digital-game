@@ -1,20 +1,23 @@
-# Opens the pull request in the Mod Store registry (quincarter/marvel-champions-mods) that bumps its mod SDK pin (the
-# root package.json and package-lock.json every pack kept there builds with) to the version this repo just published
-# to npm. release-on-merge.yml calls it once its `mod-sdk` job has published; a manual run takes a version (empty:
-# npm's latest), for a release published by hand or to retry.
+# Opens the pull requests that bump the mod SDK pin to the version this repo just published to npm, in both repos that
+# pin it: the Mod Store registry (quincarter/marvel-champions-mods: the root package.json and package-lock.json every
+# pack kept there builds with) and the pack template (quincarter/marvel-champions-mod-template: the package.json and
+# package-lock.json every new pack starts from), so the game, the registry and the template stay on one SDK. Each repo
+# is one job of the matrix below and is bumped on its own; one failing leaves the other's pull request in place.
+# release-on-merge.yml calls it once its `mod-sdk` job has published; a manual run takes a version (empty: npm's
+# latest), for a release published by hand or to retry.
 #
-# The bump always goes on one branch, so a version published while an earlier bump is still open moves that pull
-# request (force-pushed, retitled) rather than opening a second one. A registry already at the version or newer, or an
-# open bump already at it, is left alone.
+# In each repo the bump always goes on one branch, so a version published while an earlier bump is still open moves
+# that pull request (force-pushed, retitled) rather than opening a second one. A repo already at the version or newer,
+# or an open bump already at it, is left alone.
 #
-# Needs the secret MODS_REGISTRY_TOKEN: a fine-grained personal access token of the registry's maintainer, for
-# quincarter/marvel-champions-mods only, with Contents and Pull requests read and write. A pull request opened with this
-# run's own GITHUB_TOKEN could not reach the other repo, and one opened by a bot would start none of the registry's
-# checks; opened as the maintainer, the registry's gate checks it as a maintainer's SDK bump. Without the secret the
-# run warns and does nothing.
+# Needs the secret MODS_REGISTRY_TOKEN: a fine-grained personal access token of the maintainer, for
+# quincarter/marvel-champions-mods and quincarter/marvel-champions-mod-template only, with Contents and Pull requests
+# read and write. A pull request opened with this run's own GITHUB_TOKEN could not reach the other repos, and one
+# opened by a bot would start none of their checks; opened as the maintainer, the registry's gate checks it as a
+# maintainer's SDK bump. Without the secret the run warns and does nothing.
 #
-# The same commit regenerates the registry's `docs/dsl-reference-generated.md` (the DSL builder index, whose header names
-# the SDK and which the registry's script tests check against its pin; #1257) with
+# The same commit regenerates the repo's `docs/dsl-reference-generated.md` (the DSL builder index, whose header names
+# the SDK and which the repo's script tests check against its pin; #1257) with
 # `packages/mod-sdk/scripts/dsl-reference.mjs` from this repo at the release's tag. That script only reads the tag's
 # own `packages/cards/src/dsl/*.ts` sources.
 #
@@ -35,7 +38,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "SDK version on npm to bump the registry to (a leading v is dropped; empty: npm's latest)"
+        description: "SDK version on npm to bump the registry and the template to (a leading v is dropped; empty: npm's latest)"
         required: false
         default: ""
         type: string
@@ -48,7 +51,20 @@ concurrency:
 
 jobs:
   bump:
-    name: Open or move the registry's SDK bump
+    name: Open or move the ${{ matrix.name }}'s SDK bump
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: registry
+            repo: quincarter/marvel-champions-mods
+            # The check rebuilds every pack kept there; each merge publishes, so bumps merge one at a time.
+            checked: "the check rebuilds and re-checks every pack kept here with it"
+            action: "Merge this one on its own and let its **Publish packs** run finish before merging the next pull request."
+          - name: template
+            repo: quincarter/marvel-champions-mod-template
+            checked: "CI validates, tests and builds the sample pack with it"
+            action: "Merge it once CI is green, so new packs start on this SDK."
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: {}
@@ -57,11 +73,14 @@ jobs:
         with:
           node-version: 24
 
-      - name: Bump the registry's SDK
+      - name: Bump the ${{ matrix.name }}'s SDK
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.MODS_REGISTRY_TOKEN }}
-          REGISTRY: quincarter/marvel-champions-mods
+          REGISTRY: ${{ matrix.repo }}
+          KIND: ${{ matrix.name }}
+          CHECKED: ${{ matrix.checked }}
+          ACTION: ${{ matrix.action }}
           BRANCH: feature/mod-sdk-bump
           PACKAGE: ${{ vars.MC_SDK_PACKAGE_NAME || '@champions-digital-game/mod-sdk' }}
           INPUT_VERSION: ${{ inputs.version }}
@@ -69,14 +88,14 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${GH_TOKEN:-}" ]; then
-            echo "::warning::MODS_REGISTRY_TOKEN is not set, so no registry pull request was opened."
+            echo "::warning::MODS_REGISTRY_TOKEN is not set, so no $KIND pull request was opened."
             exit 0
           fi
 
           VERSION="${INPUT_VERSION#v}"
           if [ -z "$VERSION" ]; then VERSION=$(npm view "$PACKAGE" version); fi
           case "$VERSION" in
-            *-*) echo "::notice::$VERSION is a prerelease: the registry pins releases only."; exit 0 ;;
+            *-*) echo "::notice::$VERSION is a prerelease: the $KIND pins releases only."; exit 0 ;;
           esac
           # Just published: wait until npm serves it, or the lockfile can't resolve it.
           for attempt in $(seq 1 20); do
@@ -104,18 +123,18 @@ jobs:
 
           CURRENT=$(pinned)
           if ! newer "$VERSION" "$CURRENT"; then
-            echo "::notice::The registry pins $PACKAGE $CURRENT, not older than $VERSION: nothing to bump."
+            echo "::notice::The $KIND pins $PACKAGE $CURRENT, not older than $VERSION: nothing to bump."
             exit 0
           fi
 
           TITLE="Bump mod-sdk to $VERSION"
-          BODY="This bumps \`$PACKAGE\` from $CURRENT to $VERSION, the SDK the game's [v$VERSION release](https://github.com/$GAME_REPO/releases/tag/v$VERSION) published to npm. \`package-lock.json\` is regenerated against the published $VERSION, \`docs/dsl-reference-generated.md\` is regenerated from the game at v$VERSION, and the check rebuilds and re-checks every pack kept here with it.
+          BODY="This bumps \`$PACKAGE\` from $CURRENT to $VERSION, the SDK the game's [v$VERSION release](https://github.com/$GAME_REPO/releases/tag/v$VERSION) published to npm. \`package-lock.json\` is regenerated against the published $VERSION, \`docs/dsl-reference-generated.md\` is regenerated from the game at v$VERSION, and $CHECKED.
 
-          Opened by the game repo's Registry SDK bump workflow. A newer SDK published before this is merged moves this pull request to it.
+          Opened by the game repo's Registry SDK bump workflow, which bumps the registry and the template together. A newer SDK published before this is merged moves this pull request to it.
 
           ## Action Items
 
-          - [ ] Merge this one on its own and let its **Publish packs** run finish before merging the next pull request."
+          - [ ] $ACTION"
 
           PR=$(gh pr list --repo "$REGISTRY" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
           if [ -n "$PR" ]; then
@@ -182,7 +201,7 @@ jobs:
           # A run that fails between the push above and this edit is finished by a re-run (the already-pushed case).
           if [ -n "$PR" ]; then
             gh pr edit "$PR" --repo "$REGISTRY" --title "$TITLE" --body "$BODY"
-            echo "::notice::Moved the registry's bump #$PR to $VERSION."
+            echo "::notice::Moved the $KIND's bump #$PR to $VERSION."
           else
             gh pr create --repo "$REGISTRY" --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
           fi
