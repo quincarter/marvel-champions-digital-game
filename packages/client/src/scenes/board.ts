@@ -3064,7 +3064,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#controller.selection.kind !== "idle") return [];
     // A card scrolled out of the play area row still holds its slot: the pad's pages must not change as the row scrolls.
     return abilitySlotsOf(
-      this.#controller.focusOrder((id) => this.#playAreaScroll.has(id)),
+      this.#controller.focusOrder((id) => this.#scrollRowOf(id) !== null),
       (id) =>
         this.#controller.usableAbilitiesFor(id).map((entry) => ({ instanceId: id, abilityId: entry.action.abilityId })),
     );
@@ -3091,8 +3091,9 @@ export class BoardScene extends Phaser.Scene {
   #revealLayerCard(): void {
     if (this.#padLayer !== "rt") return;
     for (const id of this.#layerAssignment().keys()) {
-      if (this.#playAreaScroll.has(id)) {
-        this.#playAreaScroll.revealCard(id);
+      const row = this.#scrollRowOf(id);
+      if (row) {
+        row.revealCard(id);
         return;
       }
     }
@@ -3569,20 +3570,30 @@ export class BoardScene extends Phaser.Scene {
   #stepAlongPlayArea(step: 1 | -1): boolean {
     const focus = this.#focus;
     if (focus?.kind !== "card" || this.#focusRegion !== "board") return false;
-    const route = this.#controller.focusOrder((id) => this.#playAreaScroll.has(id));
-    for (let at = this.#playAreaScroll.neighbor(focus.instanceId, step); at !== null;) {
+    // The phone's environment strip scrolls the same way (issue #1310), so a pad walks it too.
+    const row = this.#scrollRowOf(focus.instanceId);
+    if (!row) return false;
+    const route = this.#controller.focusOrder((id) => this.#scrollRowOf(id) !== null);
+    for (let at = row.neighbor(focus.instanceId, step); at !== null;) {
       const target: FocusTarget = { kind: "card", instanceId: at };
       if (route.some((stop) => sameTarget(stop, target))) {
         if (this.#frame.focusRects.has(focusKey(target))) return false;
         // Scrolled in before the focus moves, so the card has its rect (and a place on the route) in the draw that
         // rings it.
-        this.#playAreaScroll.revealCard(at);
+        row.revealCard(at);
         this.#setFocus(target);
         return true;
       }
-      at = this.#playAreaScroll.neighbor(at, step);
+      at = row.neighbor(at, step);
     }
     return false;
+  }
+
+  /** The scrolling row card `id` is in as last drawn (the play area, or the phone's environment strip), or null. */
+  #scrollRowOf(id: InstanceId): PlayAreaScroll | null {
+    if (this.#playAreaScroll.has(id)) return this.#playAreaScroll;
+    if (this.#environmentScroll.has(id)) return this.#environmentScroll;
+    return null;
   }
 
   /**
