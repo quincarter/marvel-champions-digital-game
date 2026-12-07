@@ -100,6 +100,8 @@ export interface BulkBarInput {
    * still misses or cannot load part of its set. Defaults to `installable`.
    */
   readonly stillFailing?: readonly { readonly id: string }[];
+  /** Packs of the last run's failures the store no longer offers: named on their own line, with no tile to show or retry. */
+  readonly unavailable?: readonly UpdateAllItem[];
   readonly lang?: CardLanguage;
 }
 
@@ -157,7 +159,12 @@ export function bulkBarOf(input: BulkBarInput): UpdateAllBar | null {
     if (failedIds.size > 0) lines.push(tPlural("modStore.bulk.failed", failedIds.size, undefined, lang));
     else if (result.stopped && installable.length > 0) lines.push(t("modStore.bulk.stopped", undefined, lang));
   }
-  const reported = result !== null && (failedIds.size > 0 || result.stopped);
+  const gone = result ? (input.unavailable ?? []) : [];
+  if (gone.length > 0) {
+    const names = gone.map((one) => one.name || one.id).join(", ");
+    lines.push(t("modStore.bulk.unavailable", { names }, lang));
+  }
+  const reported = result !== null && (failedIds.size > 0 || gone.length > 0 || result.stopped);
   if (shown.length > 0 && !reported) {
     lines.push(tPlural("modStore.bulk.ready", shown.length, { size: formatBytes(totalOf(shown)) }, lang));
   }

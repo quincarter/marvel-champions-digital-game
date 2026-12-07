@@ -1915,6 +1915,7 @@ export const en = {
   "modStore.bulk.installed_other": "Installed {count} packs.",
   "modStore.bulk.failed_one": "{count} pack could not be installed. It is marked ! below: open it to try again.",
   "modStore.bulk.failed_other": "{count} packs could not be installed. They are marked ! below: open one to try again.",
+  "modStore.bulk.unavailable": "No longer in the store: {names}.",
   "modStore.bulk.stopped": "Stopped. The rest can still be installed.",
   "modStore.bulk.retry": "Retry install",
   "modStore.bulk.tileOn": "Selected",

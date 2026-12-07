@@ -50,6 +50,7 @@ import {
   updateAllBarOf,
   updateAllQueueOf,
   type UpdateAllBar,
+  type UpdateAllItem,
   type UpdateAllResult,
   type UpdateAllRun,
 } from "../../view/mod-store-update-all.js";
@@ -837,18 +838,23 @@ export class ModStoreController {
   }
 
   /**
-   * What an Install all failure can still be about: a pack still to install, an installed one still to repair, one the
-   * store no longer offers (it cannot be retried, so the failure stays), or a pack the store dropped.
+   * What an Install all failure can still be about: a pack still to install, or an installed one still to repair. A pack
+   * the store dropped has no tile to mark or retry: the bar names it apart (`#droppedInstalls`).
    */
   #stillFailingInstalls(): readonly { readonly id: string }[] {
     if (!this.installResult || this.installResult.failed.length === 0) return [];
-    const tiles = this.tilesOf("all");
-    const known = new Set(tiles.map((tile) => tile.id));
-    const unmet = tiles.filter((tile) => !tile.installed).map((tile) => ({ id: tile.id }));
-    const dropped = (this.installResult?.failed ?? [])
-      .filter((one) => !known.has(one.id))
-      .map((one) => ({ id: one.id }));
-    return [...this.#stillFailing(this.installResult, unmet), ...dropped];
+    const unmet = this.tilesOf("all")
+      .filter((tile) => !tile.installed)
+      .map((tile) => ({ id: tile.id }));
+    return this.#stillFailing(this.installResult, unmet);
+  }
+
+  /** The packs of the last Install all the store stopped offering during the run: named on the bar, with no tile. */
+  #droppedInstalls(): readonly UpdateAllItem[] {
+    const failed = this.installResult?.failed ?? [];
+    if (failed.length === 0) return [];
+    const known = new Set(this.tilesOf("all").map((tile) => tile.id));
+    return failed.filter((one) => !known.has(one.id)).map((one) => ({ id: one.id, name: one.name }));
   }
 
   updateAllBar(): UpdateAllBar | null {
@@ -877,6 +883,7 @@ export class ModStoreController {
       selection: this.pickedIds(),
       bytesOf: (items) => this.#downloadBytes(items),
       stillFailing: this.#stillFailingInstalls(),
+      unavailable: this.#droppedInstalls(),
       run,
       progress: current !== undefined && this.install?.id === current ? this.install.progress : null,
       result: this.installResult,

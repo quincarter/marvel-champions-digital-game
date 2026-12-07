@@ -104,6 +104,30 @@ describe("bulkBarOf", () => {
     expect(bar({ shown: [item("a")] })?.text).toMatch(/^1 pack shown is not installed/);
   });
 
+  it("names a failed pack the store dropped on its own line, with no failure count and no Show failed button", () => {
+    const failed = [{ id: "gone", name: "Pack gone", error: "x" }];
+    const run = { ...startRun(items("gone")), failed };
+    const result = resultOf(stepRun(startRun(items("gone")), false, "x"));
+    expect(run.failed).toHaveLength(1);
+    const dropped = bar({ result, unavailable: [{ id: "gone", name: "Pack gone" }], stillFailing: [] });
+    expect(dropped?.text).toBe("No longer in the store: Pack gone.");
+    expect(dropped?.bulk ?? []).toEqual([]);
+    const mixed = bar({
+      result: resultOf({
+        ...startRun(items("gone", "b")),
+        done: 2,
+        failed: [...failed, { id: "b", name: "Pack b", error: null }],
+      }),
+      shown: items("a"),
+      shownIds: new Set(["a"]),
+      stillFailing: [{ id: "b" }],
+      unavailable: [{ id: "gone", name: "Pack gone" }],
+    });
+    expect(mixed?.text).toContain("1 pack could not be installed");
+    expect(mixed?.text).toContain("No longer in the store: Pack gone.");
+    expect(mixed?.bulk?.map((one) => one.id)).toEqual(["show-failed-installs", "install-all", "select"]);
+  });
+
   it("holds its buttons while another install runs", () => {
     const buttons = bar({ shown: items("a"), busy: true })?.bulk;
     expect(buttons?.map((one) => one.enabled)).toEqual([false, false]);

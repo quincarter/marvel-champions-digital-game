@@ -352,8 +352,11 @@ describe("ModStoreController: bulk runs by the single install's definitions (PR 
     await ctl.installAll();
     expect(mocks.order).toEqual(["hero-a", "hero-b"]);
     expect(ctl.installResult).toMatchObject({ updated: 2, failed: [{ id: "hero-c", error: expect.any(String) }] });
-    expect(ctl.storeBar()?.text).toContain("1 pack could not be installed");
-    expect(ctl.installStateFor("hero-c")?.error).toBe("This pack is no longer in the store.");
+    const bar = ctl.storeBar();
+    expect(bar?.text).toContain("No longer in the store: ");
+    expect(bar?.text).not.toContain("could not be installed");
+    expect((bar?.bulk ?? []).map((one) => one.id)).not.toContain("show-failed-installs");
+    expect([...ctl.failedIds()]).toEqual([]);
   });
 
   it("keeps a box set that installed without an unavailable included pack as failed, past the next root", async () => {

@@ -1941,6 +1941,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "modStore.bulk.failed_one": "No se pudo instalar {count} paquete. Está marcado con ! abajo: ábrelo para reintentar.",
   "modStore.bulk.failed_other":
     "No se pudieron instalar {count} paquetes. Están marcados con ! abajo: abre uno para reintentar.",
+  "modStore.bulk.unavailable": "Ya no está en la tienda: {names}.",
   "modStore.bulk.stopped": "Detenido. El resto aún se puede instalar.",
   "modStore.bulk.retry": "Reintentar instalación",
   "modStore.bulk.tileOn": "Seleccionado",
