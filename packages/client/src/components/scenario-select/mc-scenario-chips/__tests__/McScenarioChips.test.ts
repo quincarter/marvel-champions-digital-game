@@ -44,6 +44,22 @@ describe("mc-scenario-chips", () => {
     expect(seen).toEqual([]);
   });
 
+  it("dims a disabled chip with its reason and presses nothing", async () => {
+    const el = await mount("mc-scenario-chips", {
+      chips: [...chips, { id: "my-packs", label: "My packs", selected: false, disabled: "All unlocked" }],
+    });
+    const seen = selectEvents(el);
+    const mine = inner<HTMLElement>(el, '[data-id="my-packs"]')! as unknown as HTMLElement & {
+      disabled: boolean;
+      reason: string;
+    };
+    expect(mine.disabled).toBe(true);
+    expect(mine.reason).toBe("All unlocked");
+    press(mine.shadowRoot!.querySelector("mc-button")!);
+    mine.click();
+    expect(seen).toEqual([]);
+  });
+
   it("is one sideways row with the rail attribute", async () => {
     const el = await mount("mc-scenario-chips", { chips, rail: true });
     expect(el.hasAttribute("rail")).toBe(true);

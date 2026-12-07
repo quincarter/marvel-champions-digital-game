@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Correction } from "../curation/types.ts";
 import type { RawCard } from "../raw-types.ts";
 import type { PackCuration } from "../curation/types.ts";
-import { applySetRecodes, applyTypeCorrections } from "./flatten.ts";
+import { applyResourceIconCorrections, applySetRecodes, applyTypeCorrections } from "./flatten.ts";
 
 const raw = (code: string, type_code: RawCard["type_code"]) => ({ code, type_code }) as RawCard;
 const correction = (code: string, cardType: NonNullable<Correction["cardType"]>): Correction => ({
@@ -78,5 +78,42 @@ describe("applySetRecodes (PackCuration.setRecodes)", () => {
     const errors: string[] = [];
     applySetRecodes([rec("1", "pvp_a")], curation(["1", "9"]), errors);
     expect(errors).toEqual(["set recode of 1: already in set pvp_a", "set recode of 9: no such top-level record"]);
+  });
+});
+
+describe("applyResourceIconCorrections (Correction.resourceIcons)", () => {
+  const icons = (code: string, resourceIcons: NonNullable<Correction["resourceIcons"]>): Correction => ({
+    code,
+    resourceIcons,
+    reason: "MarvelCDB has the wrong icon",
+    evidence: "scan",
+  });
+  const energy = { code: "61019", resource_energy: 1 } as RawCard;
+
+  it("replaces all four raw resource fields on the corrected record only", () => {
+    const errors: string[] = [];
+    const other = { code: "61018", resource_energy: 1 } as RawCard;
+    const out = applyResourceIconCorrections([energy, other], [icons("61019", { mental: 1 })], errors);
+    expect(out[0]).toMatchObject({
+      resource_energy: null,
+      resource_mental: 1,
+      resource_physical: null,
+      resource_wild: null,
+    });
+    expect(out[1]).toBe(other);
+    expect(errors).toEqual([]);
+  });
+
+  it("reports a correction that matches MarvelCDB already", () => {
+    const errors: string[] = [];
+    applyResourceIconCorrections([energy], [icons("61019", { energy: 1 })], errors);
+    expect(errors).toEqual(["61019: resource icon correction matches MarvelCDB already"]);
+  });
+
+  it("reads an explicit zero as no icon when checking for a fix upstream", () => {
+    const errors: string[] = [];
+    const fixed = { code: "61019", resource_energy: 0, resource_mental: 1 } as RawCard;
+    applyResourceIconCorrections([fixed], [icons("61019", { mental: 1 })], errors);
+    expect(errors).toEqual(["61019: resource icon correction matches MarvelCDB already"]);
   });
 });

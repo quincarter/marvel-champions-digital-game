@@ -41,7 +41,11 @@ function chargesOf(prefs: Json): { id: string; points: number }[] {
  *  - `charges`: the union by id, taking the larger `points` for an id on both sides. Charges never shrink and spent
  *    points are earned-minus-charged, so keeping every charge never gives back points the player already used. Only
  *    charges stored at the current version count, as when the app loads them.
- *  - `unlockAll`, `officialPrintAndPlay`: on if either side has them on (the more open choice; both are free to turn off).
+ *  - `unlockAll`, `officialPrintAndPlay`: on if either side has them on (the more open choice; both are free to turn
+ *    off).
+ *  - `freePicks`: the side switched last wins (`freePicksAt`), since turning it off must hold: points apply again.
+ *    With no stamp on either side, or equal stamps, it is on if either side has it on. A device whose clock runs ahead
+ *    wins a close call, the usual limit of keeping the latest change.
  *  - `version`: the current charges version, whichever sides had it; any other field comes from the first value, then
  *    the second.
  * Text that isn't a JSON object loses to text that is; two bad values give the first.
@@ -67,8 +71,21 @@ export function mergeUnlocks(a: unknown, b: unknown): string {
     charges: [...charges].sort(([x], [y]) => (x < y ? -1 : 1)).map(([id, points]) => ({ id, points })),
   };
   if (left.officialPrintAndPlay === true || right.officialPrintAndPlay === true) merged.officialPrintAndPlay = true;
+  const leftAt = stampOf(left.freePicksAt);
+  const rightAt = stampOf(right.freePicksAt);
+  const freePicks =
+    leftAt === rightAt
+      ? left.freePicks === true || right.freePicks === true
+      : (leftAt > rightAt ? left : right).freePicks === true;
+  delete merged.freePicks;
+  delete merged.freePicksAt;
+  if (freePicks) merged.freePicks = true;
+  if (leftAt > 0 || rightAt > 0) merged.freePicksAt = Math.max(leftAt, rightAt);
   return JSON.stringify(merged);
 }
+
+/** A stored `freePicksAt`, or 0 when it is missing or not a number. */
+const stampOf = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 
 /** The cap `readModInstalls` keeps (`progression/mod-installs.ts`); a longer merged record would lose entries on read. */
 const MOD_INSTALLS_MAX_ENTRIES = 500;

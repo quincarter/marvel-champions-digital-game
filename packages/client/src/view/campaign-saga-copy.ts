@@ -144,7 +144,12 @@ export function ctaOf(row: SagaVolumeRow, unlockPoints: number): SagaCta {
           reason: row.lockReason ?? t("saga.chip.sealed"),
           action: "none",
         };
-      return { label: t("saga.cta.unlock", { points: unlockPoints }), enabled: true, action: "unlock" };
+      return {
+        // Nothing to pay (Free picks, issue #1302, or already paid once): it opens for free.
+        label: unlockPoints === 0 ? t("saga.cta.unlockFree") : t("saga.cta.unlock", { points: unlockPoints }),
+        enabled: true,
+        action: "unlock",
+      };
   }
 }
 

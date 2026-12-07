@@ -110,7 +110,7 @@ export function buildStops(
           })
         : deckBuilderFocusOrder({
             identityChosen: false,
-            identityExtraIds: ["identity-search"],
+            identityExtraIds: ["identity-search", "identity-locked"],
             identityIds: keysWith(stops, "identity:").map((key) => key.slice("identity:".length)),
             aspectIds: [],
             typeFilterIds: [],

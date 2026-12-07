@@ -89,6 +89,42 @@ export function applyStarFlagCorrections(
 }
 
 /**
+ * Applies `Correction.resourceIcons`: replaces the four raw `resource_*` fields on the correction's record (or its
+ * nested back face). A value equal to raw's own is an error, so a MarvelCDB fix upstream is noticed instead of leaving
+ * a dead correction.
+ */
+export function applyResourceIconCorrections(
+  raw: readonly RawCard[],
+  corrections: readonly Correction[],
+  errors: string[],
+): readonly RawCard[] {
+  const iconed = corrections.filter((c) => c.resourceIcons !== undefined);
+  if (iconed.length === 0) return raw;
+  const fix = (r: RawCard): RawCard => {
+    let out = r;
+    for (const c of iconed) {
+      if (c.code !== r.code || !c.resourceIcons) continue;
+      const want = c.resourceIcons;
+      const next = {
+        resource_energy: want.energy ?? null,
+        resource_mental: want.mental ?? null,
+        resource_physical: want.physical ?? null,
+        resource_wild: want.wild ?? null,
+      };
+      // 0, null and absent all mean no icon (`resourceIcons()` in values.ts), so compare counts, not raw shapes.
+      const same = (Object.keys(next) as (keyof typeof next)[]).every((k) => (r[k] ?? 0) === (next[k] ?? 0));
+      if (same) errors.push(`${r.code}: resource icon correction matches MarvelCDB already`);
+      else out = { ...out, ...next };
+    }
+    return out;
+  };
+  return raw.map((r) => {
+    const top = fix(r);
+    return r.linked_card ? { ...top, linked_card: fix(r.linked_card) } : top;
+  });
+}
+
+/**
  * Applies `PackCuration.setRecodes`: re-files the named top-level records (and their nested back faces) under the
  * curated set code and name. A missing code, or a record already in the target set, is an error, so a MarvelCDB fix
  * upstream is noticed instead of leaving a dead entry.

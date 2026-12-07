@@ -10,14 +10,17 @@
 #
 # A pull request with none of these labels builds none of them. The labels are read when the run starts, not from the
 # event, so re-running a run after adding a label picks the label up. Adding a label starts a run that builds only that
-# label's platform; adding any other label builds nothing. A push builds every labelled platform, unless the push only
-# touches docs, changelog fragments or Markdown.
+# label's platform; adding any other label builds nothing. Opening (or reopening) a pull request that already carries
+# labels builds every labelled platform. A later push builds nothing: a preview is built once, when asked for, because
+# rebuilding every labelled platform on every push was a fifth of the repository's Actions minutes in December 2026
+# (macOS bills ten times Linux). To refresh a preview after pushing, remove its label and add it again.
 #
 # Only the top of a stack builds: a pull request that another open pull request is based on skips its platform builds,
-# since the one on top carries everything below it. Each platform has its own concurrency group per pull request, so a
-# new push cancels that platform's older build and leaves the other platforms alone. The previews are deleted when the
-# pull request closes (android-preview-cleanup.yml). None of these builds is a required check, and none publishes from
-# a push the pull request has moved on from.
+# since the one on top carries everything below it. Each platform has its own concurrency group per pull request, so
+# re-adding a label cancels that platform's older build and leaves the other platforms alone. The previews are deleted
+# when the pull request closes (android-preview-cleanup.yml). None of these builds is a required check, and none
+# publishes from a commit the pull request has moved on from: a push that lands while a preview builds stops it from
+# publishing, so re-add the label once the push's tests pass.
 #
 # A build starts only once the tests have passed. They run once, in the CI workflow (netlify-deploy.yml), whose
 # "Tests passed" job succeeds only when lint and format, the typecheck and every unit-test job pass; the `tests` job
@@ -28,8 +31,8 @@ name: Platform builds
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
-    # A pull request that changes only these never builds; a push of only these to any pull request skips too (plan).
+    types: [opened, reopened, labeled]
+    # A pull request that changes only these never builds.
     paths-ignore:
       - "docs/**"
       - ".changes/**"
@@ -59,8 +62,6 @@ jobs:
           ADDED: ${{ github.event.label.name }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           platforms="Windows MacOS Linux Android iOS"
@@ -78,16 +79,6 @@ jobs:
               if grep -qx "$platform" <<< "$labels"; then want="$want $platform"; fi
             done
             if [ -z "$want" ]; then echo "No platform labels ($platforms); no platform builds."; fi
-          fi
-
-          # A push of only docs, changelog fragments or Markdown builds nothing. The compare is of this push alone
-          # (the workflow's paths-ignore sees the whole pull request); a failed compare builds as usual.
-          if [ -n "$want" ] && [ "$ACTION" = "synchronize" ] && [ -n "$BEFORE" ]; then
-            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$AFTER" --jq '.files[].filename') || files=""
-            if [ -n "$files" ] && ! grep -qvE '^(docs/|\.changes/)|\.md$' <<< "$files"; then
-              echo "::notice::This push only changes docs, changelog fragments or Markdown; no platform builds."
-              want=""
-            fi
           fi
 
           # Only the top of a stack builds. A fork's branch name means nothing in this repository, so only a branch of
@@ -114,9 +105,9 @@ jobs:
 
   # Waits for CI's "Tests passed" check on the head commit (the newest one, so a re-run counts). Its conclusion is the
   # only thing it reads, so a failed, cancelled or skipped check (lint or a test failed) skips every build here.
-  # A newer push cancels an older push's wait (its builds would be stale), and the wait also gives up as soon as the
-  # pull request's head moves on. A `labeled` run waits in a group of its own label, so labelling doesn't cancel a
-  # push's wait for the other platforms.
+  # The wait gives up as soon as the pull request's head moves on (its builds would be stale). A `labeled` run waits in
+  # a group of its own label, so re-adding one label cancels that label's older wait and leaves the others alone; an
+  # opened or reopened run waits in the `push` group.
   tests:
     name: Wait for the tests
     needs: plan
@@ -201,7 +192,7 @@ jobs:
 
   # An APK of the pull request for testers on Android (#328), next to the Netlify preview. Signed with the release key so
   # it installs over the released app and keeps its saves. It goes up as the pre-release `android-preview-pr-<number>`,
-  # replaced on every push and deleted when the pull request closes (android-preview-cleanup.yml); the in-app update
+  # replaced each time it is rebuilt and deleted when the pull request closes (android-preview-cleanup.yml); the in-app update
   # check skips pre-releases (platform/update-check.ts).
   android:
     name: Android preview APK
@@ -297,7 +288,7 @@ jobs:
           fi
           name="$(basename "$built" -Android.apk)-PR${PR}-${HEAD_SHA:0:7}-Android.apk"
           mv "$built" "$name"
-          # Recreated on every push, so the tag sits on the commit the APK was built from. GitHub refuses the workflow
+          # Recreated on every build, so the tag sits on the commit the APK was built from. GitHub refuses the workflow
           # token a tag on a commit that itself edits a workflow file (HTTP 403), so such a push tags the default
           # branch instead, as ios-build.yml's preview does; the file name, notes and comment still name the commit.
           gh release delete "$TAG" --cleanup-tag --yes 2> /dev/null || true
@@ -357,7 +348,7 @@ jobs:
           fi
 
   # A Linux AppImage of the pull request, to test on a Steam Deck (#398). It goes up as the pre-release
-  # `linux-preview-pr-<number>`, replaced on every push and deleted when the pull request closes
+  # `linux-preview-pr-<number>`, replaced on every rebuild and deleted when the pull request closes
   # (android-preview-cleanup.yml). Ubuntu 22.04 for an older glibc, as desktop-build.yml does.
   linux:
     name: Linux preview AppImage

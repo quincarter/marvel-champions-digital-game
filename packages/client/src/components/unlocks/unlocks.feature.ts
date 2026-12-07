@@ -7,6 +7,7 @@ export const UNLOCKS_FEATURE = defineFeature<UnlocksEventDetail>(UNLOCKS_EVENT, 
   back: {},
   guide: {},
   all: {},
+  free: {},
   pnp: {},
   row: {
     id: ["string"],

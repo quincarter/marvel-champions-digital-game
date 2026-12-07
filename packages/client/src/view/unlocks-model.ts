@@ -43,6 +43,8 @@ export interface UnlockAllRow {
   readonly title: string;
   readonly detail: string;
   readonly on: boolean;
+  /** Nothing to switch (Free picks while everything is open): dimmed, and `detail` says why. */
+  readonly unavailable?: boolean;
 }
 
 /**
@@ -79,9 +81,10 @@ export function pointsRowOf(unlocks: Unlocks): UnlockHeaderRow {
       detail: t("unlocks.points.offDetail"),
     };
   }
+  const detail = t("unlocks.points.detail", { earned: earnedLineOf(unlocks, earned), spent: formatPoints(spent) });
   return {
     title: t("unlocks.points.title", { points: formatPoints(total) }),
-    detail: t("unlocks.points.detail", { earned: earnedLineOf(unlocks, earned), spent: formatPoints(spent) }),
+    detail: unlocks.freePicks ? `${t("unlocks.free.pointsNote")} ${detail}` : detail,
   };
 }
 
@@ -97,6 +100,32 @@ function earnedLineOf(unlocks: Unlocks, earned: number): string {
 export function unlockAllRowOf(unlocks: Unlocks): UnlockAllRow {
   const detail = unlocks.devUnlockAll ? t("unlocks.all.dev") : t("unlocks.all.detail");
   return { title: t("unlocks.all.title"), detail, on: unlocks.prefs.unlockAll };
+}
+
+/**
+ * Settings ▸ Unlocks' "Free picks" switch (issue #1302): the way between the progression and Unlock everything, where
+ * every campaign, hero and scenario switch below opens for free. With everything already open it has nothing to do,
+ * so it is dimmed and says so.
+ */
+export function freePicksRowOf(unlocks: Unlocks): UnlockAllRow {
+  if (unlocks.everything) {
+    return {
+      title: t("unlocks.free.title"),
+      detail: t("unlocks.free.allOpen"),
+      on: unlocks.freePicks,
+      unavailable: true,
+    };
+  }
+  return { title: t("unlocks.free.title"), detail: t("unlocks.free.detail"), on: unlocks.freePicks };
+}
+
+/**
+ * The prefs after tapping Free picks: flips only that flag, free and immediate, and stamps when (`freePicksAt`, so a
+ * sync keeps the later choice). What it opened stays open.
+ */
+export function freePicksTapOf(unlocks: Unlocks, now: number = Date.now()): UnlockPrefs {
+  const { freePicks: _was, ...rest } = unlocks.prefs;
+  return unlocks.freePicks ? { ...rest, freePicksAt: now } : { ...rest, freePicks: true, freePicksAt: now };
 }
 
 /** Settings ▸ Unlocks' "Official print-and-play sets" switch: its own opt-in, apart from Unlock everything. */
@@ -396,6 +425,7 @@ export function unlocksSummaryOf(unlocks: Unlocks): string {
     unlocks.prefs.heroIds.filter((id) => !unlocks.heroEarned(id)).length +
     unlocks.prefs.campaignIds.filter((id) => !unlocks.campaignEarned(id)).length;
   const parts = [points, t("settings.unlocks.waves", { open, total: waves.length })];
+  if (unlocks.freePicks) parts.push(t("settings.unlocks.freePicks"));
   if (byHand > 0) parts.push(tPlural("settings.unlocks.byHand", byHand));
   const reason = next?.lockReasonIn(artLanguageNow());
   return `${parts.join(" · ")}.${reason ? ` ${t("settings.unlocks.next", { reason })}` : ""}`;

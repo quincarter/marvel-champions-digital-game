@@ -13,7 +13,7 @@ import type { IdentityPickerModel } from "../../components/deck-builder/mc-ident
 import type { IdentityRowModel } from "../../components/deck-builder/mc-identity-row/mc-identity-row.types.js";
 import type { StartFromModel } from "../../components/deck-builder/mc-start-from/mc-start-from.types.js";
 import type { BuilderState } from "./builder-state.js";
-import { identities } from "./pool-data.js";
+import { everythingOpenNow, heroLockedNow, identities } from "./pool-data.js";
 import type { ModelEnv } from "./model-env.js";
 
 /** The picker's hero tile least width in px at Standard card size (a bigger Card size setting makes bigger tiles). */
@@ -29,14 +29,20 @@ export function headerModel(state: BuilderState, env: ModelEnv): BuilderHeaderMo
   };
 }
 
+/** The heroes the Locked heroes toggle leaves listed: every one, or with it off only the unlocked (issue #1302). */
+function listedHeroes(state: BuilderState): readonly HeroIdentityCard[] {
+  if (!state.filter.hideLocked || everythingOpenNow()) return identities();
+  return identities().filter((identity) => !heroLockedNow(identity.id as string));
+}
+
 /** The heroes the picker lists: every one, or the ones the search ranked, best first. */
 export function shownHeroes(state: BuilderState): readonly HeroIdentityCard[] {
   const ranking = state.identitySearch.trim() ? state.heroRanking : null;
   return ranking
-    ? identities()
+    ? listedHeroes(state)
         .filter((identity) => ranking.has(identity.id as string))
         .sort((a, c) => ranking.get(c.id as string)! - ranking.get(a.id as string)!)
-    : identities();
+    : listedHeroes(state);
 }
 
 export function pickerModel(state: BuilderState, env: ModelEnv): IdentityPickerModel {
@@ -53,7 +59,17 @@ export function pickerModel(state: BuilderState, env: ModelEnv): IdentityPickerM
       name: qualifiedHeroName(identity),
       picture: env.heroPicture(identity),
     })),
-    empty: shown.length === 0 ? t("deckBuilder.noHero", { text: state.identitySearch.trim() }) : null,
+    locked: {
+      label: t("deckBuilder.showLockedHeroes"),
+      shown: !state.filter.hideLocked || everythingOpenNow(),
+      unavailable: everythingOpenNow() ? t("deckBuilder.lockedAllOpen") : null,
+    },
+    empty:
+      shown.length > 0
+        ? null
+        : state.filter.hideLocked && !everythingOpenNow()
+          ? t("deckBuilder.noUnlockedHero", { text: state.identitySearch.trim() })
+          : t("deckBuilder.noHero", { text: state.identitySearch.trim() }),
     tileMin: Math.round((TILE_MIN * env.cardScale) / 1),
   };
 }
