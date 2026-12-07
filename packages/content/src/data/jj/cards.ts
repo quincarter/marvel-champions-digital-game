@@ -477,7 +477,7 @@ export const JJ_CARDS: readonly AnyCard[] = [
     unique: false,
     images: { front: imageRef("/bundles/cards/61019.png") },
     cost: 1,
-    resourceIcons: { energy: 1 },
+    resourceIcons: { mental: 1 },
     aspect: "justice",
     traits: [trait("TACTIC"), trait("THWART")],
     keywords: [],

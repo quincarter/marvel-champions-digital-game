@@ -10,7 +10,7 @@ export const McShowTogglesStyles = [
   css`
     .chips {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
       gap: 6px;
     }
     mc-button {
@@ -20,6 +20,7 @@ export const McShowTogglesStyles = [
     /* Inline (the desktop's pool column): a "show" word, two chips and the card count share one row. */
     :host([inline]) .row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
     }
@@ -33,6 +34,14 @@ export const McShowTogglesStyles = [
     }
     :host([inline]) mc-button {
       width: 130px;
+    }
+    /* Why a chip is dimmed: visible text, so a touch player (no tooltip) can read it. */
+    .reason {
+      margin-top: 6px;
+      font-size: var(--mc-small-10, 10px);
+      line-height: 1.3;
+      opacity: 0.6;
+      overflow-wrap: anywhere;
     }
     .count {
       margin-left: auto;

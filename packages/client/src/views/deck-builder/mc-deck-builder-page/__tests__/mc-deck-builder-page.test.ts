@@ -151,6 +151,7 @@ describe("mc-deck-builder-page", () => {
           label: "Pick a hero",
           search: { text: "", placeholder: "Search heroes", clearLabel: "Clear" },
           tiles: [{ id: "01001a", name: "Spider-Man", picture: { src: null } }],
+          locked: null,
           empty: null,
           tileMin: 170,
         },

@@ -262,5 +262,6 @@ export function shelfSubtitleOf(detail: ScenarioDetail): string {
  * then the champion-point way in: "Finish Age of Apocalypse · or 100 pts". It wraps on the tile, never cut.
  */
 export function lockCaptionOf(short: string, cost: number): string {
-  return t("unlock.captionOrPts", { short, cost });
+  // Nothing to pay (Free picks, issue #1302, or already paid once): it opens for free.
+  return cost === 0 ? t("unlock.captionOrFree", { short }) : t("unlock.captionOrPts", { short, cost });
 }

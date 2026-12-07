@@ -12,7 +12,7 @@ import type { TypeFiltersModel } from "../../components/deck-builder/mc-type-fil
 import type { FiltersFoldModel } from "../../views/deck-builder/mc-deck-builder-page/mc-deck-builder-page.types.js";
 import type { BuilderState } from "./builder-state.js";
 import { QUICK_FILTERS, TYPE_FILTERS, thenChoicesFor } from "./filters-data.js";
-import { packInfos } from "./pool-data.js";
+import { everythingOpenNow, packInfos } from "./pool-data.js";
 
 export function typeFiltersModel(state: BuilderState): TypeFiltersModel {
   const active = TYPE_FILTERS.find((f) => f.type === (state.filter.type ?? null))?.id ?? "all";
@@ -37,6 +37,15 @@ export function showTogglesModel(state: BuilderState, countText: string): ShowTo
         key: "hideBasic",
         label: aspectStampOf("basic", artLanguageNow()).label,
         shown: !state.filter.hideBasic,
+      },
+      // Off hides every card from a pack the player hasn't unlocked yet (issue #1302); nothing to hide with all open.
+      {
+        id: "show-locked",
+        key: "hideLocked",
+        label: t("deckBuilder.showLocked"),
+        // Everything open shows every pack whatever the toggle was left at: it reads as shown, dimmed.
+        shown: !state.filter.hideLocked || everythingOpenNow(),
+        unavailable: everythingOpenNow() ? t("deckBuilder.lockedAllOpen") : null,
       },
     ],
     count: countText,
@@ -98,7 +107,7 @@ export function foldModel(state: BuilderState): FiltersFoldModel {
   return {
     label: t("deckBuilder.filters"),
     open: state.filtersOpen,
-    active: activeDeckFilterCount(state.filter, state.sort),
+    active: activeDeckFilterCount(state.filter, state.sort, everythingOpenNow()),
   };
 }
 

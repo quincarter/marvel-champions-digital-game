@@ -5,6 +5,31 @@ const prefs = (over: Record<string, unknown>) =>
   JSON.stringify({ version: 2, unlockAll: false, heroIds: [], campaignIds: [], scenarioIds: [], charges: [], ...over });
 
 describe("mergeUnlocks", () => {
+  test("keeps Free picks on when either side has it on (issue #1302)", () => {
+    expect(JSON.parse(mergeUnlocks(prefs({ freePicks: true }), prefs({}))).freePicks).toBe(true);
+    expect(JSON.parse(mergeUnlocks(prefs({}), prefs({ freePicks: true }))).freePicks).toBe(true);
+    expect(JSON.parse(mergeUnlocks(prefs({}), prefs({}))).freePicks).toBeUndefined();
+  });
+
+  test("keeps the later Free picks choice, so switching it off holds after a sync (issue #1302)", () => {
+    // Device A turns it on and syncs; device B (which has that copy) turns it off later.
+    const onA = prefs({ freePicks: true, freePicksAt: 100 });
+    const offB = prefs({ freePicksAt: 200 });
+    for (const merged of [mergeUnlocks(onA, offB), mergeUnlocks(offB, onA)]) {
+      expect(JSON.parse(merged).freePicks).toBeUndefined();
+      expect(JSON.parse(merged).freePicksAt).toBe(200);
+    }
+    // Then A turns it back on, later still: on wins again.
+    const onAgain = prefs({ freePicks: true, freePicksAt: 300 });
+    expect(JSON.parse(mergeUnlocks(JSON.stringify(JSON.parse(mergeUnlocks(onA, offB))), onAgain)).freePicks).toBe(true);
+    // Both off: the later stamp is kept. Equal stamps: on if either side is on.
+    expect(JSON.parse(mergeUnlocks(prefs({ freePicksAt: 100 }), offB))).toMatchObject({ freePicksAt: 200 });
+    expect(JSON.parse(mergeUnlocks(prefs({ freePicksAt: 100 }), offB)).freePicks).toBeUndefined();
+    expect(JSON.parse(mergeUnlocks(onA, prefs({ freePicksAt: 100 }))).freePicks).toBe(true);
+    // A stamped off beats an old unstamped on.
+    expect(JSON.parse(mergeUnlocks(prefs({ freePicks: true }), offB)).freePicks).toBeUndefined();
+  });
+
   test("unions picks, keeps every charge at its larger value, and ORs the switches", () => {
     const merged = JSON.parse(
       mergeUnlocks(

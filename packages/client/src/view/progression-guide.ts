@@ -85,6 +85,12 @@ export function progressionGuideOf(): readonly GuideSection[] {
       ],
     },
     {
+      // Issue #1302: the way between points and Unlock everything.
+      heading: t("guide.h.freePicks"),
+      paragraphs: [t("guide.p.freePicks")],
+      bullets: [],
+    },
+    {
       heading: t("guide.h.all"),
       paragraphs: [t("guide.p.all")],
       bullets: [],

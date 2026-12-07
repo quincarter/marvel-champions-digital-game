@@ -49,9 +49,10 @@ export function pageModelOf(input: PageInput): ScenarioSelectPageModel {
         label: t("scenario.search"),
         active: input.searchOpen || input.filter.text.length > 0,
       };
+  // The chosen box and "My packs" (issue #1302) each count as one active filter.
   const filtersButton = input.behindButton
     ? {
-        label: filtersLabel(input.filter.product ? 1 : 0, !input.folded, artLanguageNow()),
+        label: filtersLabel(input.chips.filter((chip) => chip.selected).length, !input.folded, artLanguageNow()),
         glyph: hints.glyph("filters"),
       }
     : null;
@@ -83,14 +84,24 @@ export function pageModelOf(input: PageInput): ScenarioSelectPageModel {
       inspectHint: peek ? { text: t("seats.hintInspect"), glyph: peek } : null,
       chipsShown: !input.folded,
       chips: input.chips,
-      activeChip: filtersButton && input.folded ? (input.chips.find((chip) => chip.selected) ?? null) : null,
+      // The chosen box leads the folded row; "My packs" only when no box is chosen.
+      activeChip:
+        filtersButton && input.folded
+          ? (input.chips.find((chip) => chip.selected && chip.id.startsWith("product:")) ??
+            input.chips.find((chip) => chip.selected) ??
+            null)
+          : null,
     },
     shelves: input.shelves,
     stats: input.detail ? statCellsOf(input.detail) : [],
     picked,
     actions: {
       customize: input.customize,
-      next: lock ? t("scenario.unlockCost", { cost: input.unlockCost }) : t("scenario.chooseHeroes"),
+      next: lock
+        ? input.unlockCost === 0
+          ? t("scenario.unlockFree")
+          : t("scenario.unlockCost", { cost: input.unlockCost })
+        : t("scenario.chooseHeroes"),
       nextDisabled: selection.canContinue
         ? null
         : selection.selectedId === null

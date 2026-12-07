@@ -37,6 +37,11 @@
  * points (`POINTS`) the player has earned: charged once per thing, never refunded, and never more than the player
  * has, so the total can't go below zero. What was charged is kept in `UnlockPrefs.charges`.
  *
+ * **Free picks** (issue #1302) sits between the two: the player chooses which campaigns, heroes and scenarios to open,
+ * one switch at a time, and none of them costs points (`UnlockPrefs.freePicks`). Points are still earned and shown,
+ * but nothing is charged while it is on, and what it opened stays open after it is turned off (nothing was charged to
+ * refund, and Unlock everything is free anyway).
+ *
  * **Unlock everything is free.** It's the way out of points altogether, for a player who doesn't want the
  * progression: everything opens, nothing is charged, and points read as off while it's on. A dev/QA session can do
  * the same for one page load with `?unlock=all` (`progression.ts`), which is never saved.
@@ -311,6 +316,16 @@ export interface UnlockPrefs {
    * off, which is what a fresh profile has. Read by the modular picker (`progressionScope`); set in Settings ▸ Unlocks.
    */
   readonly officialPrintAndPlay?: boolean;
+  /**
+   * Free picks (issue #1302): each campaign, hero and scenario switch opens for free instead of for points, so the
+   * player chooses what to open pack by pack. Absent is off.
+   */
+  readonly freePicks?: boolean;
+  /**
+   * When Free picks was last switched on or off (ms since the epoch). It is a choice the player takes back, so a sync
+   * keeps the later one (`sync/sync-merge.ts`) rather than the more open one. Absent on a profile that never touched it.
+   */
+  readonly freePicksAt?: number;
   /** Identity card ids opened one at a time. */
   readonly heroIds: readonly string[];
   /** Campaign box ids (`Campaign.id`) opened one at a time. */
@@ -647,6 +662,11 @@ export class Unlocks {
     return this.prefs.officialPrintAndPlay === true;
   }
 
+  /** The player chose Free picks (`UnlockPrefs.freePicks`): opening one thing by hand costs nothing. */
+  get freePicks(): boolean {
+    return this.prefs.freePicks === true;
+  }
+
   /** Everything is open, by the setting or the dev param. */
   get everything(): boolean {
     return this.prefs.unlockAll || this.devUnlockAll;
@@ -840,6 +860,8 @@ export class Unlocks {
    * of something it covered is free.
    */
   chargesFor(target: UnlockTarget): readonly UnlockCharge[] {
+    // Free picks: the player chooses what to open, and nothing is charged for it (issue #1302).
+    if (this.freePicks) return [];
     const paid = new Set(this.prefs.charges.map((c) => c.id));
     const hero = (id: string): UnlockCharge[] =>
       this.heroEarned(id) || paid.has(heroKey(id)) ? [] : [{ id: heroKey(id), points: POINTS.unlockHero }];
@@ -943,6 +965,10 @@ export function parseUnlockPrefs(raw: string | null): UnlockPrefs {
     return {
       unlockAll: value.unlockAll === true,
       ...(value.officialPrintAndPlay === true ? { officialPrintAndPlay: true as const } : {}),
+      ...(value.freePicks === true ? { freePicks: true as const } : {}),
+      ...(typeof value.freePicksAt === "number" && Number.isFinite(value.freePicksAt)
+        ? { freePicksAt: value.freePicksAt }
+        : {}),
       heroIds: strings(value.heroIds),
       campaignIds: strings(value.campaignIds),
       scenarioIds: strings(value.scenarioIds),

@@ -70,7 +70,9 @@ export abstract class DecksElement extends FeatureElement<DecksEvent> {
           .label=${chip.label}
           .value=${chip.id}
           .tint=${chip.tint}
+          .reason=${typeof chip.disabled === "string" ? chip.disabled : ""}
           ?selected=${chip.selected}
+          ?disabled=${chip.disabled !== undefined && chip.disabled !== false}
           @mc-activate=${(event: Event) => {
             event.stopPropagation();
             this.emit({ type: "chip", list, id: chip.id });
