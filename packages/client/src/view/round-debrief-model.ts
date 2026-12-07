@@ -12,7 +12,7 @@
  * already saw happen, the same discipline `guide-hints.ts` documents for its own heuristics.
  */
 import type { AnyCard } from "@mc/content";
-import { withoutAbandonedPlays, type GameEvent } from "@mc/engine";
+import { settledPlayPayment, withoutAbandonedPlays, type GameEvent } from "@mc/engine";
 import { CARDS_BY_ID } from "../content/pool.js";
 import type { GuideLevel } from "../guide/guide-prefs.js";
 import type { Lesson, LessonListEntry } from "./lesson-model.js";
@@ -170,13 +170,19 @@ export function schemeGrewUnthwartedLine(events: readonly GameEvent[]): string |
   return "The scheme gained threat and you didn't thwart. Worth clearing once it's past halfway.";
 }
 
-/** A card was paid for with exactly its printed cost — no resources spent past what it needed. Played, not abandoned. */
+/**
+ * A card was paid for with exactly its printed cost — no resources spent past what it needed. Played, not abandoned, and
+ * read as finally paid (`settledPlayPayment`: a failed resource ability's resources gone, a shortfall's cover joined;
+ * #1235), not as `cardPlayed` priced it.
+ */
 export function paidExactlyLine(events: readonly GameEvent[], pool?: CardPoolLookup): string | null {
-  for (const event of withoutAbandonedPlays(events)) {
-    if (event.type !== "cardPlayed") continue;
+  const kept = new Set(withoutAbandonedPlays(events));
+  for (let at = 0; at < events.length; at++) {
+    const event = events[at]!;
+    if (event.type !== "cardPlayed" || !kept.has(event)) continue;
     const card = cardOf(event.cardId as string, pool);
     const cost = card && "cost" in card ? card.cost : undefined;
-    if (typeof cost === "number" && cost > 0 && event.resourcesPaid === cost) {
+    if (typeof cost === "number" && cost > 0 && settledPlayPayment(events, at)?.resourcesPaid === cost) {
       return `You paid exactly ${cost} for ${card!.name} — no resources wasted.`;
     }
   }

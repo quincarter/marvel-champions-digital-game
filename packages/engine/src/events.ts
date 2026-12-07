@@ -751,6 +751,20 @@ export type GameEvent =
       readonly spentFromHand: boolean;
     }
   /**
+   * The payment for a played card was settled after a resource ability's unpaid cost or a shortfall's cover (issue
+   * #1235, owner ruling B): `paid`, what pays the card's cost now (the failed uses' resources gone, a cover's joined),
+   * and `overpaid`, everything else generated for it (overpay-only resources included). The play's `cardPlayed` logged
+   * the payment as priced, before any of this; a reader of what a play cost (a stat, a debrief) reads this instead
+   * when it follows. Logged even when the play is then abandoned (`playCostNotPaid`).
+   */
+  | {
+      readonly type: "playPaymentSettled";
+      readonly playerId: PlayerId;
+      readonly instanceId: InstanceId;
+      readonly paid: ResourcePool;
+      readonly overpaid: ResourcePool;
+    }
+  /**
    * A payment left short by a resource ability's unpaid cost (`resourceCostNotPaid`) was settled: the payer covered the
    * shortfall from other sources (`covered`, with `pool` what that generated), or did not (declined, or nothing could
    * pay it), and the card or ability paid for is left unpaid (owner ruling B, 2026-12-06, issue #1235).

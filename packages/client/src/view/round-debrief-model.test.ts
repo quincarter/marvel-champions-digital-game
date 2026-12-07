@@ -123,6 +123,25 @@ describe("worthRemembering heuristics", () => {
     expect(paidExactlyLine(events)).toBeNull();
   });
 
+  test("paidExactlyLine: reads the settled payment, not the priced one (#1235)", () => {
+    const cost = "cost" in BLACK_CAT_CARD ? (BLACK_CAT_CARD as { cost: number }).cost : 0;
+    const id = instanceId("c:1");
+    const pool = (energy: number) => ({ physical: 0, mental: 0, energy, wild: 0 });
+    const settled = (paid: number, overpaid: number): GameEvent => ({
+      type: "playPaymentSettled",
+      playerId: P1,
+      instanceId: id,
+      paid: pool(paid),
+      overpaid: pool(overpaid),
+    });
+    // Priced at the cost, then a failed resource ability and an oversized cover: one resource overpaid.
+    expect(paidExactlyLine([cardPlayed(id, "01002", cost), settled(cost, 1)])).toBeNull();
+    // Priced over the cost, then a failed resource ability: exactly the cost is left.
+    expect(paidExactlyLine([cardPlayed(id, "01002", cost + 1), settled(cost, 0)])).toBe(
+      `You paid exactly ${cost} for ${BLACK_CAT_CARD.name} — no resources wasted.`,
+    );
+  });
+
   test("paidExactlyLine: null when the payment overshoots the cost", () => {
     const events: readonly GameEvent[] = [cardPlayed(instanceId("c:1"), "01002", 99)];
     expect(paidExactlyLine(events)).toBeNull();

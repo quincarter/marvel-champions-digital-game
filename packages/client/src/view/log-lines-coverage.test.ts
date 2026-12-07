@@ -73,6 +73,8 @@ const SILENT: ReadonlySet<string> = new Set([
   "paymentCommitted",
   "playDestinationSet",
   "playNoted",
+  // What a play finally paid after a failed resource ability or a cover (#1235): those have their own lines.
+  "playPaymentSettled",
   "playedEventReturned",
   "playerAttackRetargeted",
   "podEffectRequested",

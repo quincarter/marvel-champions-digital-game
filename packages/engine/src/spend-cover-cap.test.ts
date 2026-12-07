@@ -9,7 +9,7 @@ import type { GameEvent } from "./events.js";
 import type { InstanceId } from "./ids.js";
 import { canPaySpend, spendCover } from "./payable.js";
 import { mustInstance, mustPlayer } from "./query.js";
-import type { ResourcePool } from "./resources.js";
+import { poolTotal, type ResourcePool } from "./resources.js";
 import type { EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
@@ -146,10 +146,16 @@ describe("a shortfall whose only cover lies past the search's caps (`Ledger.shor
     );
 
   it("the payer is asked; the covering answer pays and the event resolves", () => {
-    const { asked, state, events } = run((s, t) => [...usesOf(s, t.sparks), usesOf(s, [t.ward])[0]!]);
+    const { asked, state, events, t } = run((s, t) => [...usesOf(s, t.sparks), usesOf(s, [t.ward])[0]!]);
     expect(asked).toEqual([1]);
     expect(ofType(events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
     expect(resolved(state)).toBe(1);
+    // What the event finally paid, logged for the readers of the log (`playPaymentSettled`): the Mega's 25 lost, the
+    // 24 [energy] and the [wild] of the cover in their place. `cardPlayed` had logged the 25 [wild] as priced.
+    expect(ofType(events, "cardPlayed")).toEqual([expect.objectContaining({ resourcesPaid: 25 })]);
+    const [settled] = ofType(events, "playPaymentSettled");
+    expect(settled).toMatchObject({ instanceId: t.card, playerId: P1 });
+    expect(settled && poolTotal(settled.paid) + poolTotal(settled.overpaid)).toBe(25);
   });
 
   it("the payer is asked; an empty answer leaves the event unpaid", () => {

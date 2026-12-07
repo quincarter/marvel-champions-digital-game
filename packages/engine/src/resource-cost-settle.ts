@@ -570,6 +570,16 @@ class Ledger {
       this.lostGenerated(),
     );
     const extra = withoutLost(everything, paying);
+    // What a played card finally paid, for the readers of the log (`playPaymentSettled`): `cardPlayed` logged it priced.
+    const paidFor = this.ctx.state.stack.find((frame) => frame.frameId === coverage.frameId);
+    if (paidFor?.kind === "playCard" && this.effect.payingFor !== null)
+      emit(this.ctx, {
+        type: "playPaymentSettled",
+        playerId: this.effect.playerId,
+        instanceId: this.effect.payingFor,
+        paid: paying,
+        overpaid: extra,
+      });
     const onlyKeyword = this.onlyKeywordVars();
     const cards = this.paidCards(repricing);
     const byAbility = repricing.readsSources ? this.paidByAbilityVars() : null;

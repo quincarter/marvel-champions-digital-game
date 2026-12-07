@@ -1,4 +1,5 @@
 import type { GameEvent } from "./events.js";
+import { poolTotal } from "./resources.js";
 
 /**
  * The log without the `cardPlayed` of each play that was abandoned (issue #1235). The engine logs `cardPlayed` when a
@@ -25,4 +26,40 @@ export function withoutAbandonedPlays(events: readonly GameEvent[]): GameEvent[]
     }
   });
   return dropped.size === 0 ? [...events] : events.filter((_, at) => !dropped.has(at));
+}
+
+/** A `cardPlayed` and what it finally paid (`settledPlayPayment`). */
+export interface SettledPlayPayment {
+  readonly play: Extract<GameEvent, { type: "cardPlayed" }>;
+  /** Every resource spent on the play, overpaid ones included, as `cardPlayed.resourcesPaid` counts them. */
+  readonly resourcesPaid: number;
+  /** The resources the cost took, overpaid ones left out; present when the play's `cardPlayed` logs `paidCount`. */
+  readonly paidCount?: number;
+}
+
+/**
+ * What the play logged by `events[at]` (a `cardPlayed`) finally paid (issue #1235): its `playPaymentSettled`, when one
+ * follows it in `events` before the same card's next `cardPlayed` (a resource ability's cost left unpaid, a shortfall's
+ * cover), else the `cardPlayed` as priced. `resourcesPaid` is then everything generated for it (overpay-only resources
+ * included: the settled payment does not tell them apart), and `paidCount` what pays the cost.
+ */
+export function settledPlayPayment(events: readonly GameEvent[], at: number): SettledPlayPayment | null {
+  const play = events[at];
+  if (play?.type !== "cardPlayed") return null;
+  for (let i = at + 1; i < events.length; i++) {
+    const later = events[i]!;
+    if (later.type === "cardPlayed" && later.instanceId === play.instanceId) break;
+    if (later.type !== "playPaymentSettled" || later.instanceId !== play.instanceId) continue;
+    const paid = poolTotal(later.paid);
+    return {
+      play,
+      resourcesPaid: paid + poolTotal(later.overpaid),
+      ...(play.paidCount !== undefined ? { paidCount: paid } : {}),
+    };
+  }
+  return {
+    play,
+    resourcesPaid: play.resourcesPaid,
+    ...(play.paidCount !== undefined ? { paidCount: play.paidCount } : {}),
+  };
 }
