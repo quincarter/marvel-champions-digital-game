@@ -6633,6 +6633,13 @@ export type EffectSpec =
    */
   | { readonly kind: "resolveTeamwork"; readonly minion: InstanceId }
   /**
+   * **Engine-internal; no DSL builder.** A villain whose last stage was defeated leaves play, after its When Defeated
+   * abilities resolved with it and its attachments still in play (RRG 1.8 "When Defeated Abilities", p. 48: "A defeated
+   * card leaves play after its 'When Defeated' ability is resolved"; "Attachment", p. 8). `resolve/defeat.ts`
+   * `villainLeavesAfterDefeat`. `toVictoryDisplay`: Victory X, read as it was defeated (RRG 1.8 "Victory X", p. 46).
+   */
+  | { readonly kind: "villainLeavesAfterDefeat"; readonly villain: InstanceId; readonly toVictoryDisplay: boolean }
+  /**
    * **Engine-internal; no DSL builder.** `putIntoPlay.resolveSetup` (docs/phase7-wave11-scenarios.md §S3.15,
    * `resolve/put-into-play-setup.ts`): once the entries have resolved, the Setup abilities of each of `cards` still in
    * play, the first player ordering those of two or more cards (RRG 1.8 "Simultaneous Resolution", p. 40). `playerId`

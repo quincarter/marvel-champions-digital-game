@@ -11,6 +11,7 @@ import {
   discardWithLeavingHost,
   recordVillainLeftPlay,
   inLeavingOrder,
+  recordTuckedDiscard,
   applyToughness,
   setActiveVillain,
   waitsForHostStep,
@@ -722,6 +723,24 @@ export function leaveVillainRow(ctx: Ctx, id: InstanceId): void {
 }
 
 /**
+ * What a villain carries goes as it leaves play, whichever way it leaves (defeated, set aside, removed from the game):
+ * its attachments (RRG 1.8 "Attach To", p. 8), boost cards and the cards tucked under it are discarded (RRG 1.8 "Leaves
+ * Play", p. 27). Shared, so a Sinister Six villain that sets itself aside during its own When Defeated loses its tucked
+ * cards too (#1324 review).
+ */
+export function discardVillainCarried(ctx: Ctx, villainId: InstanceId): void {
+  const instance = mustInstance(ctx.state, villainId);
+  for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
+  for (const boost of [...instance.boostCards]) moveCard(ctx, boost, discardZoneFor(ctx.state, boost), "top");
+  for (const tucked of [...instance.tucked]) {
+    // Faceup first: a discard into an emptied deck's discard pile can reset that deck at once (`settlePlayerDecks`).
+    updateInstance(ctx, tucked, (i) => ({ ...i, faceup: true }));
+    moveCard(ctx, tucked, discardZoneFor(ctx.state, tucked), "top");
+    recordTuckedDiscard(ctx, tucked, villainId);
+  }
+}
+
+/**
  * "Set this villain aside" (docs/phase7-wave5.md §3.1): the villain leaves play if it is in play (attachments and boost
  * cards discarded, RRG 1.8 "Leaves Play", p. 27), returns to the set-aside area as a new copy (damage, status cards,
  * counters and exhaustion cleared, facedown) and stays listed as `defeated`, i.e. out of play. A villain in play that
@@ -734,15 +753,19 @@ export function setVillainsAside(ctx: Ctx, ids: readonly InstanceId[]): void {
   for (const id of ids) {
     const villain = villainOf(ctx.state, id);
     if (!villain || ctx.state.encounterSetAside.includes(id)) continue;
-    const instance = mustInstance(ctx.state, id);
+    // In play: not defeated, or defeated and still in play while its When Defeated abilities resolve (a Sinister Six
+    // villain's own "Set this villain aside"; `VillainState.leavesAfterWhenDefeated`, RRG 1.8 p. 48).
+    const wasInPlay = !villain.defeated || villain.leavesAfterWhenDefeated === true;
     // Read before its attachments go, so one that stays in play without it still hears its host leave (#1297).
-    if (!villain.defeated) recordVillainLeftPlay(ctx, id, "setAside");
-    for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
-    for (const boost of [...instance.boostCards]) moveCard(ctx, boost, discardZoneFor(ctx.state, boost), "top");
-    const wasInPlay = !villain.defeated;
+    if (wasInPlay) recordVillainLeftPlay(ctx, id, "setAside");
+    discardVillainCarried(ctx, id);
     ctx.state = {
       ...ctx.state,
-      villains: ctx.state.villains.map((v) => (v.instanceId === id ? { ...v, defeated: true } : v)),
+      villains: ctx.state.villains.map((v) => {
+        if (v.instanceId !== id) return v;
+        const { leavesAfterWhenDefeated: _, ...rest } = v;
+        return { ...rest, defeated: true };
+      }),
       victoryDisplay: ctx.state.victoryDisplay.filter((other) => other !== id),
       encounterSetAside: [...ctx.state.encounterSetAside, id],
     };
@@ -785,10 +808,8 @@ export function removeVillains(ctx: Ctx, ids: readonly InstanceId[]): void {
   for (const id of ids) {
     const villain = villainOf(ctx.state, id);
     if (!villain || villain.defeated) continue;
-    const instance = mustInstance(ctx.state, id);
     recordVillainLeftPlay(ctx, id, "removedFromGame");
-    for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
-    for (const boost of [...instance.boostCards]) moveCard(ctx, boost, discardZoneFor(ctx.state, boost), "top");
+    discardVillainCarried(ctx, id);
     ctx.state = {
       ...ctx.state,
       villains: ctx.state.villains.map((v) => (v.instanceId === id ? { ...v, defeated: true } : v)),

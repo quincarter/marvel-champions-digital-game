@@ -1,9 +1,9 @@
 /**
  * Several villains defeated by one sweep are defeated together, and the active counter moves once, after the last of
- * them has fallen (docs/phase7-wave8.md §3.9; `removeDefeatedVillain`, `settleActiveCounter`). Synthetic villains: four
- * with one stage and no signature side scheme, so any two left in play tie for the counter (The Wrecking Crew insert:
- * "move the active counter to the villain whose side scheme has the most threat. (In case of a tie, the first player
- * decides.)"). Once in a plain game with several villains, once in a row (`GameState.villainRow`), once with each
+ * them has fallen (docs/phase7-wave8.md §3.9; `villainDefeatedBookkeeping`, `settleActiveCounter`). Synthetic
+ * villains: four with one stage and no signature side scheme, so any two left in play tie for the counter (The Wrecking
+ * Crew insert: "move the active counter to the villain whose side scheme has the most threat. (In case of a tie, the
+ * first player decides.)"). Once in a plain game with several villains, once in a row (`GameState.villainRow`), once with each
  * villain protected by the others' hit points (the shape of `aoa` 45081–45084). The engine names no card.
  *
  * Sources: RRG 1.8 "Villain Defeat" (p. 47), "Defeat" (p. 15), "'Cannot'" (p. 11), "First Player" (p. 19); ruling,

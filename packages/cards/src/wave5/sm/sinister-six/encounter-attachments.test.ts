@@ -145,6 +145,63 @@ describe("Taunting Presence (27104, attachment)", () => {
     const withoutTheScript = thwart(depsWithout("27104.taunting-presence-constant-2"), attached, light);
     expect(inst(withoutTheScript, light).threat).toBeLessThan(threatBefore);
   });
+
+  // A defeated villain's When Defeated resolves while the villain and its attachments are still in play; it leaves
+  // play after, and its attachments with it (RRG 1.8 "When Defeated Abilities", p. 48; "Attachment", p. 8). Owner
+  // decision 2026-12-07 (PR #1311, option A): RRG 1.8 over the older ruling HoH #158 (Sep 29, 2022), which had
+  // Taunting Presence discarded first so the When Defeated's "Remove 4 threat" went through.
+  describe("a Sinister Six villain's When Defeated with Taunting Presence in play (RRG 1.8 pp. 8, 48; #1311)", () => {
+    function withTauntingPresence() {
+      const state = toHeroApplied(sinisterSixGame());
+      const light = instancesOf(state, "27102a")[0]!;
+      const { state: attached, id: taunting } = revealCard(
+        WAVE5_DEPS,
+        patchInstance(state, light, { threat: 10 }),
+        "27104",
+      );
+      const host = undefeatedVillains(attached).find((v) =>
+        inst(attached, v.instanceId).attachments.includes(taunting),
+      );
+      const other = undefeatedVillains(attached).find((v) => v !== host);
+      if (!host || !other) throw new Error("Taunting Presence should be attached to one of two villains");
+      const ready = patchInstance(attached, identityOf(attached, P1), { exhausted: false });
+      return { state: ready, light, taunting, host: host.instanceId, other: other.instanceId };
+    }
+
+    it("defeating the villain carrying it removes no threat from Light at the End, then discards it", () => {
+      const { state, light, taunting, host } = withTauntingPresence();
+      const threatBefore = inst(state, light).threat;
+      const after = defeatWithAttack(state, host);
+      expect(after.villains.find((v) => v.instanceId === host)?.defeated).toBe(true);
+      expect(inst(after, light).threat).toBe(threatBefore);
+      // Gone with its host, once the When Defeated had resolved ("Set this villain aside" took it out of play).
+      expect(cardsInPlay(after)).not.toContain(taunting);
+      expect(cardsInPlay(after)).not.toContain(host);
+      expect(
+        after.encounterDecks[after.villains.find((v) => v.instanceId === host)!.encounterDeckId]!.discard,
+      ).toContain(taunting);
+    });
+
+    it("defeating the other villain removes no threat either, while Taunting Presence stays on its host", () => {
+      const { state, light, taunting, host, other } = withTauntingPresence();
+      const threatBefore = inst(state, light).threat;
+      const after = defeatWithAttack(state, other);
+      expect(after.villains.find((v) => v.instanceId === other)?.defeated).toBe(true);
+      expect(inst(after, light).threat).toBe(threatBefore);
+      expect(inst(after, host).attachments).toContain(taunting);
+    });
+
+    it("control: with no Taunting Presence in play, the defeated villain's When Defeated removes 4 threat", () => {
+      const state = toHeroApplied(sinisterSixGame());
+      const light = instancesOf(state, "27102a")[0]!;
+      const [defeated] = undefeatedVillains(state);
+      const ready = patchInstance(patchInstance(state, light, { threat: 10 }), identityOf(state, P1), {
+        exhausted: false,
+      });
+      const after = defeatWithAttack(ready, defeated!.instanceId);
+      expect(inst(after, light).threat).toBe(6);
+    });
+  });
 });
 
 describe("Team Leader (27105, attachment)", () => {

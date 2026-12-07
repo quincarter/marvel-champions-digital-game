@@ -264,7 +264,14 @@ export function endGame(ctx: Ctx, outcome: GameOutcome, side: ResultSide = {}): 
   // Nothing more resolves, so a card an ability still held in an eliminated player's hand goes to their discard pile
   // now, before `gameEnded` is logged: no card moves are logged after it (#816 review).
   discardEliminatedHands(ctx);
-  ctx.state = { ...ctx.state, outcome, pendingChoice: null, stack: [] };
+  // A defeated villain waiting for its leave step (`VillainState.leavesAfterWhenDefeated`) never takes it once the
+  // stack is cleared: the game over state does not list it in play.
+  const villains = ctx.state.villains.map((villain) => {
+    if (villain.leavesAfterWhenDefeated !== true) return villain;
+    const { leavesAfterWhenDefeated: _, ...rest } = villain;
+    return rest;
+  });
+  ctx.state = { ...ctx.state, villains, outcome, pendingChoice: null, stack: [] };
   setStep(ctx, { phase: "gameOver", kind: "gameOver" });
   emit(ctx, { type: "gameEnded", outcome });
 }
@@ -1260,7 +1267,7 @@ export function tuckedHostToRecord(ctx: Ctx, id: InstanceId): InstanceId | null 
  * `announceTuckedDiscards`). Called right after the move by every path that discards a tucked card, with the host it
  * was under (`tuckedHostToRecord`, read before the move): `moveCardsTo` to a discard pile (an effect's `moveCards` and
  * the `discardTucked` cost alike, so both are heard with one notion of the cause), and the game's own discards of the
- * cards under a card that leaves play (`leaveNow`, `removeDefeatedVillain`) or flips to another type
+ * cards under a card that leaves play (`leaveNow`, `villainLeavesPlay`) or flips to another type
  * (`flipToOtherFace`).
  *
  * `sourceCardId` and `asCost` are what the move's caller already passes for `leaveCauseSide`. The side recorded is the
@@ -2362,18 +2369,6 @@ export function waitsForHostStep(
   if (first?.kind !== "cardLeavesPlay" || first.leaving?.kind !== "withHost") return false;
   insertWaitingLeaves(ctx, [{ ...first, leaving: { ...first.leaving, step } }, ...rest]);
   return true;
-}
-
-/**
- * Whether an interrupt hears one of the attachments that leave play with `hostId` when a change takes them out without
- * the host leaving through `leavePlay` (a villain's last stage defeated in a multi-villain game, §4.1 Q32): then the
- * change goes through an event whose interrupt window they can join (`leavingWithHostFrames`).
- */
-export function attachmentsWaitForHost(ctx: Ctx, hostId: InstanceId): boolean {
-  if (!listensForLeavingPlay(ctx.deps)) return false;
-  return leavingWithHost(ctx, hostId, "leaveNow").some((event) =>
-    hasCandidates(ctx.state, ctx.deps, event, "interrupt"),
-  );
 }
 
 /**

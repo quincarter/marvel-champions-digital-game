@@ -3,7 +3,6 @@
 import { type Ctx, emit, moveCard, nextInstanceId, pushFrames, updateInstance, updatePlayer } from "../ctx.js";
 import {
   ACCELERATION_COUNTER,
-  attachmentsWaitForHost,
   discardWithLeavingHost,
   inLeavingOrder,
   endGame,
@@ -11,7 +10,6 @@ import {
   applyToughness,
   leavePlay,
   leavePlayAtOnce,
-  recordTuckedDiscard,
   recordVillainLeftPlay,
   villainLeavingSnapshot,
   type VillainLeaving,
@@ -64,7 +62,13 @@ import { defeatedTogetherDefeated, defeatedTogetherPending, defeatFrames } from 
 import { markEnemyAttacksUnderway } from "./eliminated-attack.js";
 import { addFrameVars, base, eventFrame, gameAbilityFrames } from "./frames.js";
 import { mainSchemeStageFrames } from "./main-scheme-side.js";
-import { flipMainSchemeStage, leaveAreaOnDefeat, leaveVillainRow, passActiveCounter } from "./game-areas.js";
+import {
+  discardVillainCarried,
+  flipMainSchemeStage,
+  leaveAreaOnDefeat,
+  leaveVillainRow,
+  passActiveCounter,
+} from "./game-areas.js";
 import { attachmentHostCandidates, inciteFrames, revealNewFaceFrame } from "./reveal.js";
 import { applyFirstPlayerControl } from "./state-checks.js";
 import { heard } from "./triggers.js";
@@ -701,14 +705,10 @@ export function checkDefeats(ctx: Ctx, hints?: DefeatHint | readonly DefeatHint[
         : {}),
       ...(together ? { protectionChecked: true as const } : {}),
     };
-    // An interrupt hearing an attachment that this defeat removes with the villain joins the defeat's window (§4.1 Q32
-    // of docs/phase7-wave5.md, `leavingWithHostFrames`).
-    if (
-      identityFalls ||
-      together ||
-      heard(ctx.state, ctx.deps, defeat) ||
-      (villainDefeatRemoves(ctx.state, instanceId) && attachmentsWaitForHost(ctx, instanceId))
-    ) {
+    // An interrupt hearing an attachment that leaves play with the villain does not join the defeat's window: the
+    // attachment leaves at the villain's leave step, after its When Defeated abilities, and its "when this leaves
+    // play" interrupts wait for that step (`villainLeavesAfterDefeat`; RRG 1.8 pp. 8, 48; §4.1 Q32 of wave 5).
+    if (identityFalls || together || heard(ctx.state, ctx.deps, defeat)) {
       villainDefeats.push(eventFrame(ctx, defeat));
       continue;
     }
@@ -874,19 +874,6 @@ const updateVillain = (ctx: Ctx, id: InstanceId, update: (villain: VillainState)
 };
 
 /**
- * Whether defeating `villainId`'s current stage removes it from play (`defeatVillainStage` → `removeDefeatedVillain`):
- * its last stage, and not the defeat of the last villain standing that wins the game.
- */
-export function villainDefeatRemoves(state: GameState, villainId: InstanceId): boolean {
-  const villain = villainOf(state, villainId);
-  if (!villain || villain.defeated) return false;
-  const nextIndex = villain.stageIndex + 1;
-  if (nextIndex <= villain.lastStageIndex && nextIndex < villainStageCount(state, villainId)) return false;
-  const others = state.villains.filter((v) => v.instanceId !== villainId);
-  return !(state.scenarioRules.victory === "finalVillainStage" && others.every((v) => v.defeated));
-}
-
-/**
  * RRG 1.8 "Villain Defeat" (p. 47), for one villain: the next stage is revealed, or after the last stage this
  * villain is defeated. The game is won when every villain is (The Wrecking Crew insert: "If the players defeat all
  * 4 villains, they win the game!"). Returns the frame that chooses the next active villain, when one is needed.
@@ -912,14 +899,14 @@ export function defeatVillainStage(ctx: Ctx, villainId: InstanceId, ignoreWhenDe
     // villain's last stage card (Loki I, `mts` 21160–21164; the Brotherhood of Mutants, `mut_gen` 32121–32124;
     // docs/phase7-wave4.md §3.7). A defeated villain is out of play either way.
     const toVictoryDisplay = hasKeyword(ctx.state, villainId, "victory", ctx.deps);
-    // What it was as it left play, read before it is marked defeated and leaves its row (`removeDefeatedVillain`).
-    const leaving = villainLeavingSnapshot(ctx, villainId);
     // Competitive: the leader's defeat is the win condition of the team whose area holds it (MC56 p. 17; N3 per owner
     // decision 2026-11-20, a leader-versus-leader attack included). Defeated during its opponents' hero phase it does
     // not leave play (p. 17: "so it can still be targeted"); it stays, defeated, until the game ends, and never
     // initiates an activation (Q10 A per owner decision 2026-11-20). MC56 pp. 16-17, 20 (scenario rules override RRG
     // per Golden Rule, RRG p. 4).
     if (ctx.state.teams) {
+      // What it was as it left play, read before it is marked defeated and leaves its row (`removeDefeatedVillain`).
+      const leaving = villainLeavingSnapshot(ctx, villainId);
       const area = areaOfCard(ctx.state, villainId);
       const staysInPlay =
         area !== null &&
@@ -939,19 +926,29 @@ export function defeatVillainStage(ctx: Ctx, villainId: InstanceId, ignoreWhenDe
       return removeDefeatedVillain(ctx, villainId, leaving);
     }
     updateVillain(ctx, villainId, (v) => ({ ...v, defeated: true }));
-    leaveVillainRow(ctx, villainId);
-    if (toVictoryDisplay) ctx.state = { ...ctx.state, victoryDisplay: [...ctx.state.victoryDisplay, villainId] };
     emit(ctx, { type: "characterDefeated", instanceId: villainId, cardId: villain.cardId });
-    pushFrames(ctx, whenDefeated);
     // `victory: "cardAbility"` (The Once and Future Kang): only a card ability wins (docs/phase7-wave2.md §3.4).
     if (ctx.state.scenarioRules.victory === "finalVillainStage" && ctx.state.villains.every((v) => v.defeated)) {
+      leaveVillainRow(ctx, villainId);
+      if (toVictoryDisplay) ctx.state = { ...ctx.state, victoryDisplay: [...ctx.state.victoryDisplay, villainId] };
+      pushFrames(ctx, whenDefeated);
       endGame(ctx, {
         result: "win",
         reason: ctx.state.villains.length > 1 ? "allVillainsDefeated" : "villainDefeated",
       });
       return null;
     }
-    return removeDefeatedVillain(ctx, villainId, leaving);
+    // RRG 1.8 "When Defeated Abilities" (p. 48): "A defeated card leaves play after its 'When Defeated' ability is
+    // resolved", and "Attachment" (p. 8): an attachment stays in play until its host leaves play. So the villain, its
+    // attachments, boost cards and tucked cards stay in play while its When Defeated abilities resolve, and it leaves
+    // at the step queued under them (`villainLeavesAfterDefeat`). Owner decision 2026-12-07 (PR #1311, option A):
+    // RRG 1.8 over the older ruling HoH #158 (Sep 29, 2022; docs/rulings/rrg-1-0-to-1-4/43-sinister-motives-miles-and-
+    // gwen.md), which had Taunting Presence (`sm` 27104) discarded before a Sinister Six villain's When Defeated.
+    // The Wrecking Crew's active counter passes as it is defeated, now (`villainDefeatedBookkeeping`); the Sinister
+    // Six's, and its signature side scheme's removal, wait for the leave step (`villainLeavesAfterDefeat`).
+    updateVillain(ctx, villainId, (v) => ({ ...v, leavesAfterWhenDefeated: true }));
+    pushFrames(ctx, [...whenDefeated, villainLeaveFrame(ctx, villainId, toVictoryDisplay)]);
+    return villainDefeatedBookkeeping(ctx, villainId);
   }
   // RRG "Villain Defeat": excess damage does not carry over to the new stage. The extreme challenge's A→B (and a
   // per-villain lastStageIndex) is this same advance (docs/phase7-wave1.md §4.6, proposed).
@@ -1012,46 +1009,124 @@ const ACTIVE_CANDIDATES_SLOT = "_activeVillainCandidates";
 const NEXT_ACTIVE_SLOT = "_nextActiveVillain";
 
 /**
- * A villain defeated while others remain (The Wrecking Crew insert, "Multiple Villains and Encounter Decks"):
- *
- * - its stage is removed from the game (RRG 1.8 "Villain Defeat", p. 47), so it is out of play and its attachments,
- *   boost cards and tucked cards are discarded as it leaves;
- * - "When a villain is defeated, their side scheme is also removed from the game." Removed, not defeated: no When
- *   Defeated and no discard. It goes whether it is in play or still set aside;
- * - "Any encounter cards from that villain's deck that are in play remain in play." Nothing else moves;
- * - if it held the active counter: "When the active villain is defeated, move the active counter to the villain
- *   whose side scheme has the most threat. (In case of a tie, the first player decides.)" A villain with no side
- *   scheme in play counts as 0 threat.
+ * A villain defeated while others remain (The Wrecking Crew insert, "Multiple Villains and Encounter Decks"), all at
+ * once: it leaves play (`villainLeavesPlay`), its side scheme is removed (`removeSignatureSideScheme`) and its
+ * defeat's bookkeeping follows (`villainDefeatedBookkeeping`). Only the competitive path, whose leader's defeat ends
+ * the game, still comes here; every other defeated villain stays in play for its When Defeated abilities
+ * (`defeatVillainStage`).
  */
 function removeDefeatedVillain(ctx: Ctx, villainId: InstanceId, leaving: VillainLeaving | null): StackFrame | null {
-  const villain = mustVillain(ctx.state, villainId);
-  const instance = mustInstance(ctx.state, villainId);
-  recordVillainLeftPlay(
-    ctx,
-    villainId,
-    ctx.state.victoryDisplay.includes(villainId) ? "victoryDisplay" : "removedFromGame",
-    leaving,
-  );
-  for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
-  for (const boost of [...instance.boostCards]) moveCard(ctx, boost, discardZoneFor(ctx.state, boost), "top");
-  for (const tucked of [...instance.tucked]) {
-    // Faceup first: a discard into an emptied deck's discard pile can reset that deck at once (`settlePlayerDecks`).
-    updateInstance(ctx, tucked, (i) => ({ ...i, faceup: true }));
-    moveCard(ctx, tucked, discardZoneFor(ctx.state, tucked), "top");
-    recordTuckedDiscard(ctx, tucked, villainId);
-  }
+  const to = ctx.state.victoryDisplay.includes(villainId) ? "victoryDisplay" : "removedFromGame";
+  villainLeavesPlay(ctx, villainId, to, leaving);
+  removeSignatureSideScheme(ctx, villainId);
+  passCounterAfterLeaving(ctx, villainId);
+  return villainDefeatedBookkeeping(ctx, villainId);
+}
 
-  const scheme = villain.signatureSideSchemeId;
-  if (scheme && !ctx.state.removedFromGame.includes(scheme)) {
-    if (cardsInPlay(ctx.state).includes(scheme)) leavePlay(ctx, scheme, { kind: "removedFromGame" });
-    else moveCard(ctx, scheme, { kind: "removedFromGame" });
-  }
+/**
+ * A defeated villain's stage is removed from the game (RRG 1.8 "Villain Defeat", p. 47), or placed in the victory
+ * display (`to`, Victory X): it leaves play, and its attachments, boost cards and tucked cards are discarded as it
+ * leaves (RRG 1.8 "Leaves Play", p. 27; "Attachment", p. 8). "Any encounter cards from that villain's deck that are in
+ * play remain in play" (The Wrecking Crew insert): nothing else moves. Recorded for "after … leaves play" responses
+ * before its attachments go (`recordVillainLeftPlay`). `leaving`: what it was as it left, when read earlier.
+ */
+function villainLeavesPlay(
+  ctx: Ctx,
+  villainId: InstanceId,
+  to: "victoryDisplay" | "removedFromGame",
+  leaving: VillainLeaving | null = villainLeavingSnapshot(ctx, villainId),
+): void {
+  recordVillainLeftPlay(ctx, villainId, to, leaving);
+  discardVillainCarried(ctx, villainId);
+  updateVillain(ctx, villainId, ({ leavesAfterWhenDefeated: _, ...v }) => v);
+  leaveVillainRow(ctx, villainId);
+  if (to === "victoryDisplay" && !ctx.state.victoryDisplay.includes(villainId))
+    ctx.state = { ...ctx.state, victoryDisplay: [...ctx.state.victoryDisplay, villainId] };
+}
 
+/**
+ * The frame under a defeated villain's When Defeated abilities where it leaves play (`EffectSpec
+ * villainLeavesAfterDefeat`; RRG 1.8 "When Defeated Abilities", p. 48). `defeatedLeaving` marks it as a defeated card
+ * waiting to leave, as an ally's or minion's leaving step is (`leaveAfterWhenDefeated`): it is not defeated again
+ * (`defeatPending`) nor a valid target for an ability that would only defeat it (`alreadyDefeated`).
+ */
+function villainLeaveFrame(ctx: Ctx, villainId: InstanceId, toVictoryDisplay: boolean): StackFrame {
+  return {
+    ...base(ctx),
+    kind: "effects",
+    effects: [{ kind: "villainLeavesAfterDefeat", villain: villainId, toVictoryDisplay }],
+    cursor: 0,
+    bindings: {},
+    vars: {},
+    scopedPlayerId: null,
+    selfInstanceId: villainId,
+    controllerId: null,
+    event: null,
+    eventFrameId: null,
+    defeatedLeaving: villainId,
+  };
+}
+
+/**
+ * `EffectSpec villainLeavesAfterDefeat` (and its `HostStep`): the defeated villain's When Defeated abilities have
+ * resolved, and it leaves play now (`villainLeavesPlay`). Its attachments' "when this leaves play" interrupts resolve
+ * first, while it and they are still in play, in one window (`waitsForHostStep`, docs/phase7-wave5.md §4.1 Q32), and
+ * the step then runs again from the stack (`runHostStep`). Then its signature side scheme is removed
+ * (`removeSignatureSideScheme`) and the Sinister Six's active counter passes (`passCounterAfterLeaving`). It does not
+ * leave again when a When Defeated already took it out of play (a Sinister Six villain's "Set this villain aside",
+ * `setVillainsAside`, which discards its attachments and passes the counter as it goes).
+ */
+export function villainLeavesAfterDefeat(ctx: Ctx, villainId: InstanceId, toVictoryDisplay: boolean): void {
+  if (villainOf(ctx.state, villainId)?.leavesAfterWhenDefeated === true) {
+    if (waitsForHostStep(ctx, [villainId], { kind: "villainLeavesAfterDefeat", villainId, toVictoryDisplay })) return;
+    villainLeavesPlay(ctx, villainId, toVictoryDisplay ? "victoryDisplay" : "removedFromGame");
+  }
+  removeSignatureSideScheme(ctx, villainId);
+  passCounterAfterLeaving(ctx, villainId);
+}
+
+/**
+ * "When a villain is defeated, their side scheme is also removed from the game" (The Wrecking Crew insert, "Multiple
+ * Villains and Encounter Decks"). Removed, not defeated: no When Defeated and no discard. It goes whether it is in
+ * play or still set aside.
+ */
+function removeSignatureSideScheme(ctx: Ctx, villainId: InstanceId): void {
+  // TWC insert removes the signature side scheme on defeat; its own "cannot leave play while <villain> is in play"
+  // (RRG 1.8 "Cannot" p. 11) blocks that until the villain has left play (RRG "When Defeated" p. 48, "Damage" p. 14).
+  const scheme = mustVillain(ctx.state, villainId).signatureSideSchemeId;
+  if (!scheme || ctx.state.removedFromGame.includes(scheme)) return;
+  if (cardsInPlay(ctx.state).includes(scheme)) leavePlay(ctx, scheme, { kind: "removedFromGame" });
+  else moveCard(ctx, scheme, { kind: "removedFromGame" });
+}
+
+/** The Sinister Six's active counter rule (`ScenarioRules.activeCounter` `nextInActivationOrder`; MC27 p. 15). */
+const passesAfterLeaving = (state: GameState): boolean => state.scenarioRules.activeCounter === "nextInActivationOrder";
+
+/**
+ * The Sinister Six's active counter leaves a defeated villain once it has left play (`passActiveCounter`;
+ * docs/phase7-wave5.md §3.1). A villain in a separate game area passed its area's counter as it was defeated.
+ */
+function passCounterAfterLeaving(ctx: Ctx, villainId: InstanceId): void {
+  if (ctx.state.outcome || !passesAfterLeaving(ctx.state) || ctx.state.activeVillainId !== villainId) return;
+  if (ctx.state.gameAreas.some((area) => area.villainIds.includes(villainId))) return;
+  // MC27 p. 15 "After the villain with the active counter is defeated…": RRG 1.8 "Damage" p. 14 step 9, so the
+  // counter passes after the villain leaves play, not before its When Defeated.
+  passActiveCounter(ctx, villainId);
+}
+
+/**
+ * What happens as a villain is defeated while others remain, while it is still in play for its When Defeated
+ * abilities (The Wrecking Crew insert, "Multiple Villains and Encounter Decks"): if it held the active counter, "When
+ * the active villain is defeated, move the active counter to the villain whose side scheme has the most threat. (In
+ * case of a tie, the first player decides.)" A villain with no side scheme in play counts as 0 threat. The tie's
+ * question is returned, and resolves before the When Defeated abilities. The Sinister Six's counter waits until the
+ * villain has left play instead (`passCounterAfterLeaving`).
+ */
+function villainDefeatedBookkeeping(ctx: Ctx, villainId: InstanceId): StackFrame | null {
   // A villain in a separate game area passes that area's counter on (docs/phase7-wave2.md §3.1).
   if (leaveAreaOnDefeat(ctx, villainId)) return null;
   if (ctx.state.activeVillainId !== villainId) return null;
-  // The Sinister Six's rule, MC27 p. 15 (docs/phase7-wave5.md §3.1).
-  if (passActiveCounter(ctx, villainId)) return null;
+  if (passesAfterLeaving(ctx.state)) return null;
   // Villains that fall in one sweep are defeated together (ruling, Jun 2, 2026 (2) answer 1: the damage that brought
   // them down was simultaneous), so the counter moves once, when the last of them has fallen (`settleActiveCounter`),
   // and only villains still in play then can take it. Until that moment it stays on this defeated villain.
@@ -1080,8 +1155,8 @@ const asksNextActive = (frame: Extract<StackFrame, { kind: "effects" }>): boolea
 
 /**
  * One of several villains defeated together has resolved, defeated or not (an interrupt replaced it). When it was the
- * last of them and the active counter was left on a defeated villain (`removeDefeatedVillain`), the counter moves now,
- * among the villains that are still in play. With none left it stays where it is, as it does for a single villain.
+ * last of them and the active counter was left on a defeated villain (`villainDefeatedBookkeeping`), the counter moves
+ * now, among the villains that are still in play. With none left it stays where it is, as it does for a single villain.
  */
 export function settleActiveCounter(ctx: Ctx, resolvedId: InstanceId): void {
   if (ctx.state.outcome) return;

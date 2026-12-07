@@ -196,6 +196,7 @@ import { executePayEncounterDeckDiscard } from "../encounter-discard-cost.js";
 import { executePayRemoveThreatCost } from "../remove-threat-cost.js";
 import { executeSettleReadyCardsCost } from "../ready-cards-cost.js";
 import { executeDefeatedTogether } from "./defeated-together.js";
+import { villainLeavesAfterDefeat } from "./defeat.js";
 import { executeResolveSetupsTogether } from "./put-into-play-setup.js";
 import { executeSearchCollection } from "./collection.js";
 import { announceAbilityResolved, labelCancels } from "./ability.js";
@@ -527,6 +528,12 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   if (effect.kind === "defeatedTogether") return executeDefeatedTogether(ctx, frame, effect);
   // docs/phase7-wave11-scenarios.md §S3.15: the Setup abilities of cards a `putIntoPlay` put into play.
   if (effect.kind === "resolveSetupsTogether") return executeResolveSetupsTogether(ctx, frame, effect);
+  // RRG 1.8 p. 48: a defeated villain leaves play once its When Defeated abilities have resolved.
+  if (effect.kind === "villainLeavesAfterDefeat") {
+    setFrame(ctx, { ...frame, cursor: frame.cursor + 1 });
+    villainLeavesAfterDefeat(ctx, effect.villain, effect.toVictoryDisplay);
+    return;
+  }
   // docs/phase7-wave6.md §3.1: a minion's teamwork keyword, checked as it resolves.
   if (effect.kind === "resolveTeamwork") {
     setFrame(ctx, { ...frame, cursor: frame.cursor + 1 });

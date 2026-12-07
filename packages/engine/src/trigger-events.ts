@@ -2856,7 +2856,12 @@ export type HostStep =
       readonly placePreviousThreat?: true;
       readonly sourceInstanceId?: InstanceId;
       readonly frameId?: FrameId;
-    };
+    }
+  /**
+   * `villainLeavesAfterDefeat`: a defeated villain leaves play once its When Defeated abilities have resolved (RRG 1.8
+   * p. 48), its attachments with it (p. 8), their "when this leaves play" interrupts first.
+   */
+  | { readonly kind: "villainLeavesAfterDefeat"; readonly villainId: InstanceId; readonly toVictoryDisplay: boolean };
 
 /** How a card about to be attached is being attached (`TriggerEvent cardAttached.imminent`). */
 export interface ImminentAttach {
