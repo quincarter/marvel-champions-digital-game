@@ -184,6 +184,8 @@ const FLIP = stubAlly({ id: "epd-flip", cost: 3, atk: 1, thw: 1, hp: 2, abilitie
 const KNIGHT = stubAlly({ id: "epd-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
 /** A cost-6 ally: only two of the 3-reductions together pay for it from a hand of 1 resource. */
 const GIANT = stubAlly({ id: "epd-giant", cost: 6, atk: 1, thw: 1, hp: 2 });
+/** A cost-9 ally: only three of the 3-reductions together pay for it from a hand of 1 resource. */
+const TITAN = stubAlly({ id: "epd-titan", cost: 9, atk: 1, thw: 1, hp: 2 });
 /** A cost-3 ally: "As an additional cost to play this card, discard 2 cards from your hand." */
 const TOLL_COST = stubAbility("epd-toll.constant", {
   trigger: { kind: "constant", additionalCostToPlay: {} },
@@ -274,6 +276,7 @@ const PLAYER_CARDS = [
   FLIP,
   KNIGHT,
   GIANT,
+  TITAN,
   TOLL,
   COMBO,
   GEMMY,
@@ -817,6 +820,29 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
     const { state, events } = run(t.state, found.example, defaultPick);
     expect(stopped(events)).toEqual([]);
     expect(cardsInPlay(state).includes(giant)).toBe(true);
+    expect(handOf(state, P1)).toEqual([]);
+    expect(handOf(state, P2)).toEqual([]);
+  });
+
+  it("a play only three reductions that each ask pay for: offered, with an example the engine accepts", () => {
+    // TITAN costs 9 and P1's hand holds 1 resource: no one or two of CUT, SNIP and GRIND (3 each) pay for it, all three
+    // do. Their discards ask 1 + 1 + 2 cards of each player, so P1's four other cards and P2's four are held back.
+    const t = table([CUT, SNIP, GRIND], [TITAN, DUD, DUD]);
+    const titan = t.extras[0]!;
+    let start = t.state;
+    for (let i = 0; i < 2; i++) start = giveCard(start, P2, GEM.id, [t.gem, ...handOf(start, P2)]).state;
+    expect(handOf(start, P2)).toHaveLength(4);
+    const found = offered(start, (entry) => entry.action.kind === "playCard" && entry.action.instanceId === titan);
+    expect(found.example).toMatchObject({
+      costReductionAbilities: [
+        { abilityId: CUT_REDUCTION.ref.id },
+        { abilityId: SNIP_REDUCTION.ref.id },
+        { abilityId: GRIND_REDUCTION.ref.id },
+      ],
+    });
+    const { state, events } = run(start, found.example, defaultPick);
+    expect(stopped(events)).toEqual([]);
+    expect(cardsInPlay(state).includes(titan)).toBe(true);
     expect(handOf(state, P1)).toEqual([]);
     expect(handOf(state, P2)).toEqual([]);
   });

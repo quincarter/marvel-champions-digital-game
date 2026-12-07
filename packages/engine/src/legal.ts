@@ -1746,20 +1746,16 @@ function evaluatePlayOf(
     inertHeld(state, deps),
   );
   if ("legal" in played) return played;
-  // A reduction whose own cost has each player discard from hand (#1235): its variants alone, priced with that
-  // discard's trials held back from the payment beside the card's own each-player discard's, since both are paid
-  // together (RRG 1.8 "Cost", pp. 13-14); neither the card played, its own picks nor the card's own trial among them.
-  // Then pairs of reductions, at least one of them with such a discard, in the order `playCostReducers` lists them,
-  // each pair's discards held back in turn beside the card's own (`jointTrials`), so a play only two reductions pay
-  // for is offered too. Pairs only: no card offers three such reductions at once.
+  // Reductions whose own costs have each player discard from hand (#1235): the variants naming a set of them, priced
+  // with each one's discard trials held back from the payment beside the card's own each-player discard's, since all
+  // are paid together (RRG 1.8 "Cost", pp. 13-14); none takes the card played, its own picks or an earlier trial's
+  // cards (`jointTrials`). Sets of every size with at least one such reduction, smallest first, in the order
+  // `playCostReducers` lists them (`reducerSubsets`), so a play only several reductions pay for together is offered.
+  // A set whose reductions and the player's whole wallet cannot reach the card's cost is skipped (`cannotReach`).
   const discardShare = (reducer: (typeof reducers)[number]) =>
     !!deps.abilities[reducer.abilityId]?.cost?.eachPlayer?.discardFromHand;
-  const reducerSets = [
-    ...reducers.filter(discardShare).map((reducer) => [reducer]),
-    ...reducers.flatMap((first, i) =>
-      reducers.slice(i + 1).flatMap((second) => (discardShare(first) || discardShare(second) ? [[first, second]] : [])),
-    ),
-  ];
+  const cannotReach = reachFilter(state, deps, playerId, id, picks, hosts);
+  const reducerSets = reducerSubsets(reducers, (set) => set.some(discardShare) && !cannotReach(set));
   for (const set of reducerSets) {
     const reducedOver = (over: readonly (InstanceId | null)[]): Variant[] =>
       over.flatMap((host) => variantsOn(set, host));
@@ -1797,6 +1793,76 @@ function evaluatePlayOf(
     if ("legal" in reduced) return reduced;
   }
   return played;
+}
+
+/**
+ * How many sets of play cost reductions `reducerSubsets` looks at for one play, the ones it skips included: every
+ * non-empty set of six reductions (63), so up to six reductions are searched in full. Each set is judged over up to
+ * `EACH_PLAYER_DISCARD_WITNESS_CAP` trials and `legalActions` is hot, so a board with more reductions (none in the card
+ * pool comes near) has its larger sets left unsearched; the command still accepts any set the player names.
+ */
+const REDUCER_SUBSET_CAP = 64;
+
+/**
+ * The non-empty subsets of `reducers` that `keep` accepts, smallest first and, within a size, in lexicographic order of
+ * their positions in `reducers` (each subset keeps that order, as the command names them). Every subset looked at
+ * counts toward `REDUCER_SUBSET_CAP`, kept or not.
+ */
+function* reducerSubsets<T>(
+  reducers: readonly T[],
+  keep: (set: readonly T[]) => boolean,
+): Generator<readonly T[], void, undefined> {
+  let looked = 0;
+  for (let size = 1; size <= reducers.length; size++) {
+    const at = Array.from({ length: size }, (_, i) => i);
+    for (;;) {
+      if (looked++ >= REDUCER_SUBSET_CAP) return;
+      const set = at.map((i) => reducers[i] as T);
+      if (keep(set)) yield set;
+      let i = size - 1;
+      while (i >= 0 && at[i] === reducers.length - size + i) i--;
+      if (i < 0) break;
+      at[i] = (at[i] as number) + 1;
+      for (let j = i + 1; j < size; j++) at[j] = (at[j - 1] as number) + 1;
+    }
+  }
+}
+
+/**
+ * A test for `reducerSubsets`: true when a set of play cost reductions cannot pay for the card however the player pays,
+ * because their amounts and the most the player's whole wallet is worth fall short of the least the card can cost (its
+ * play requirement over every host, X at 0, the largest scenario-area reduction taken). Both bounds lean toward
+ * keeping a set: the wallet is every payment source at its largest amount, and a wallet that cannot be priced whole or
+ * holds a "When you spend this card" use (worth more than its printed resources) prunes nothing.
+ */
+function reachFilter(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  id: InstanceId,
+  picks: readonly InstanceId[],
+  hosts: readonly (InstanceId | null)[],
+): (set: readonly { readonly abilityId: AbilityId }[]) => boolean {
+  const ctx = createCtx(state, deps);
+  const listed = paymentsFromOptionIds(paymentOptions(ctx, playerId, null, id).map((o) => o.optionId));
+  const spend = spendOrder(state, deps, playerId, new Set([id, ...picks]), id);
+  const pool = listed.some(isWhenSpentUse)
+    ? null
+    : priceOrNull(ctx, playerId, withLargestAmounts(spend, listed), null, id);
+  if (!pool) return () => false;
+  const wallet = poolTotal(pool);
+  const area = Math.max(
+    0,
+    ...playDestinationsOf(state, deps, id).map((into) => areaCostReductionFor(state, deps, playerId, id, into)),
+  );
+  const least = Math.min(
+    ...hosts.map((host) =>
+      requirementTotal(playRequirement(state, playerId, id, combineRequirements(0, 0), deps, host, 0, area)),
+    ),
+  );
+  return (set) =>
+    set.reduce((sum, { abilityId }) => sum + (deps.abilities[abilityId]?.playCostReduction?.amount ?? 0), 0) + wallet <
+    least;
 }
 
 /** `evaluatePlayOf`'s verdict with `held` (one each-player discard trial's picks) kept out of the payment. */
