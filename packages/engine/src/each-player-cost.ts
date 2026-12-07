@@ -219,93 +219,241 @@ export function planEachPlayerDiscard(
   return asked ? { asked: true, named: ordered } : ordered;
 }
 
-/** How many trials `eachPlayerDiscardWitnesses` offers at most, the defaults included. */
-export const EACH_PLAYER_DISCARD_WITNESS_CAP = 32;
+/**
+ * What a hand card adds to the payment an each-player hand discard is judged beside (`eachPlayerDiscardSearch`), as
+ * the caller prices it for the cost in hand:
+ * - `inert`: nothing. The payment never spends it (not a payment source for this cost, a type the card being paid for
+ *   refuses), or spent alone it pays nothing. Holding it back for the discard changes no wallet.
+ * - `pays`: the resources it pays spent alone (`pool`), and nothing else: two such cards with the same pool are
+ *   interchangeable, and one whose pool is no larger in every type is never a worse discard.
+ * - `special`: anything else (a "When you spend this card" ability, a card that cannot be priced alone). Compared with
+ *   no other card but an inert one.
+ */
+export type HandCardRole =
+  | { readonly kind: "inert" }
+  | { readonly kind: "pays"; readonly pool: ResourcePool }
+  | { readonly kind: "special" };
 
 /**
- * Trial picks for an each-player hand discard, so `legalActions` can judge it payable when a player's choice is not
- * forced: each is the cards held back from the payment while the rest is priced, every paying hand's picks in player
- * order. The first is the defaults (the first `count` candidates of each hand). After it, the picks of each payer whose
- * hand funds the payment (`funds`: the acting player, and a helper under a cost any player may help pay) are varied,
- * up to `cap` trials in all: each such hand's other combinations of `count` candidates, fewest printed resources first
- * and each wallet once (`distinctPicks`), and across several such hands the product of their lists, the trials that
- * stray least from the defaults first (`indexTuples`). A hand that does not fund the payment keeps its defaults: what it
- * holds back changes no wallet. So a resource cost beside the discard is not judged short when a default pick holds
- * back the only card with the resource it needs and another card could be discarded instead (#1218 review).
- *
- * Callers stop once a trial pays everything there is to pay; the players still choose their own as the cost is paid
- * (`payEachPlayerDiscard`), so a payable trial is only a witness. One empty trial when a player holds too few, so
- * `planCost` says why the cost cannot be paid. `funds` is asked only once the defaults have been judged, so a caller
- * whose defaults pay never works it out.
+ * An each-player hand discard's trials (#1218, #1242): the cards held back from the payment while the rest is priced.
+ * `defaults` holds every paying hand's first `count` candidates; it is judged first, and alone when it pays everything.
+ * `more` lists the other trials worth judging once the defaults fall short (`EachPlayerDiscardMore`). Null `more` when
+ * nothing else can be tried: a hand too short to pay (then `defaults` is empty, so `planCost` says why).
  */
-export function* eachPlayerDiscardWitnesses(
+export interface EachPlayerDiscardSearch {
+  readonly defaults: readonly InstanceId[];
+  readonly more: (() => EachPlayerDiscardMore) | null;
+}
+
+/**
+ * The trials after the defaults, the ones holding back the fewest cards that pay first, at most
+ * `EACH_PLAYER_DISCARD_JUDGE_CAP - 1` of them. `exhaustive` is true when they are every trial that needs judging: then
+ * when none pays, no pick of discards pays (`eachPlayerDiscardSearch` says why), and the action is rightly hidden.
+ * False only when the list was cut short at the cap.
+ */
+export interface EachPlayerDiscardMore {
+  readonly trials: Iterable<readonly InstanceId[]>;
+  readonly exhaustive: boolean;
+}
+
+/** How many trials an each-player hand discard's legality judges at most, the defaults included. */
+export const EACH_PLAYER_DISCARD_JUDGE_CAP = 32;
+
+/** How many picks of one hand `eachPlayerDiscardSearch` lists at most before it stops being exhaustive. */
+const HAND_PICKS_CAP = 256;
+
+/**
+ * The trials an each-player hand discard of `count` cards per player is judged with (`EachPlayerDiscardSearch`), so
+ * `legalActions` neither hides a cost some pick of discards lets the payment cover nor offers one no pick does (#1242).
+ *
+ * The question is whether some pick of `count` candidates per paying hand leaves a payment that covers the rest of the
+ * cost, the discards and the payment solved together. (`excluded`, the cost's own hand discard picks, is fixed by the
+ * caller and not varied with them: a known limit, on `firstLegalTrial`.) The engine's own judgement of a trial
+ * (`legal.ts`) is the oracle;
+ * this narrows the picks it has to be asked about to a set that is complete under one property of payments: a card
+ * kept in hand never makes a payment fail (overpaying is legal, RRG 1.8 "Cost", p. 13), so keeping a card that pays at
+ * least as much in every type, or keeping any card in place of one that pays nothing, is never worse
+ * (`HandCardRole`). Then:
+ *
+ * 1. Each hand's candidates fall into classes: the inert ones, one class per `pays` pool, and each special card alone.
+ *    Cards of one class are interchangeable, so a hand's pick is how many of each class it holds back. A card some
+ *    variant of the cost names (`named`: picked by another cost choice, or the target, and so kept out of that variant's
+ *    payment) is not interchangeable with its twin, since holding back one or the other leaves that variant different
+ *    wallets (Codex review of PR #1285): it is a class of its own, compared with no other, as a special card is.
+ * 2. Class A sits below class B when A is inert and B is not, or both pay and A's pool is no larger in any type. A pick
+ *    that holds back a B while an A stays in hand is never better than the same pick with the two swapped, so only the
+ *    "closed" picks need judging: holding back a card of a class only once every class below it is held back whole.
+ *    Every pick can be swapped down to a closed one this way (each swap holds back fewer non-inert cards, or as many
+ *    with fewer resources), so when no closed pick pays, none does.
+ * 3. A hand none of whose candidates pays anything (no `pays` or `special` card; a player who does not help pay) has
+ *    one closed pick, its first `count` candidates, and the trials are the product of the paying hands' closed picks,
+ *    the ones straying least from each hand's best first (`indexTuples`), skipping the defaults' class counts.
+ *
+ * Complexity: with k classes in a hand, its closed picks are at most C(k + count - 1, count) (one per way of spreading
+ * `count` over the classes), each found in O(k) steps, and listed up to `HAND_PICKS_CAP`; a hand of plain cards has a
+ * class per distinct pool (a handful), so a hand of any size with as many cards printing nothing as the count has one.
+ * At most `EACH_PLAYER_DISCARD_JUDGE_CAP` trials are judged in all. A search cut short at either cap is not exhaustive,
+ * and the caller offers the action unverified rather than hide it (`firstLegalTrial`).
+ *
+ * `roleOf` is asked only through `more`, once the defaults have been judged, so a caller whose defaults pay never
+ * works the payment sources out.
+ */
+export function eachPlayerDiscardSearch(
   state: GameState,
   deps: EngineDeps,
   sourceId: InstanceId,
   count: number,
   excluded: ReadonlySet<InstanceId>,
-  funds: (player: PlayerId) => boolean,
+  roleOf: () => (id: InstanceId) => HandCardRole,
   heroesOnly?: boolean,
-  cap: number = EACH_PLAYER_DISCARD_WITNESS_CAP,
-): Generator<readonly InstanceId[], void, undefined> {
-  const hands = eachPlayerCostPayers(state, heroesOnly).map((player) => ({
-    playerId: player.playerId,
-    cards: eachPlayerDiscardCandidates(state, deps, sourceId, player.playerId, excluded),
-  }));
-  if (hands.some(({ cards }) => cards.length < count)) {
-    yield [];
-    return;
-  }
-  yield hands.flatMap(({ cards }) => cards.slice(0, count));
-  const budget = { scanned: 0 };
-  const lists = hands.map(({ playerId, cards }) =>
-    funds(playerId) ? distinctPicks(state, deps, cards, count, cap, budget) : [cards.slice(0, count)],
+  /** Hand cards some variant of the cost names (step 1): each its own class. */
+  named: ReadonlySet<InstanceId> = new Set(),
+): EachPlayerDiscardSearch {
+  const hands = eachPlayerCostPayers(state, heroesOnly).map((player) =>
+    eachPlayerDiscardCandidates(state, deps, sourceId, player.playerId, excluded),
   );
-  let offered = 1;
-  for (const at of indexTuples(lists.map((list) => list.length))) {
-    if (offered++ >= cap) return;
-    yield lists.flatMap((list, i) => list[at[i] ?? 0] ?? []);
-  }
+  if (hands.some((cards) => cards.length < count)) return { defaults: [], more: null };
+  const defaults = hands.flatMap((cards) => cards.slice(0, count));
+  const more = (): EachPlayerDiscardMore => {
+    const priced = roleOf();
+    const role = (id: InstanceId): HandCardRole => (named.has(id) ? NAMED_ROLE : priced(id));
+    const perHand = hands.map((cards) => handPicks(state, deps, cards, count, role));
+    const sizes = perHand.map(({ picks }) => picks.length);
+    const budget = EACH_PLAYER_DISCARD_JUDGE_CAP - 1;
+    // Every product entry but the defaults' own class counts (which `perHand` holds once at most per hand).
+    const isDefaults = (at: readonly number[]): boolean =>
+      perHand.every(({ defaultsAt }, i) => defaultsAt !== null && at[i] === defaultsAt);
+    const product = sizes.reduce((n, size) => n * size, 1);
+    const skipped = perHand.every(({ defaultsAt }) => defaultsAt !== null) ? 1 : 0;
+    const exhaustive = perHand.every(({ complete }) => complete) && product - skipped <= budget;
+    function* tuples(): Generator<readonly number[], void, undefined> {
+      yield Array.from({ length: sizes.length }, () => 0);
+      yield* indexTuples(sizes);
+    }
+    function* trials(): Generator<readonly InstanceId[], void, undefined> {
+      let offered = 0;
+      for (const at of tuples()) {
+        if (isDefaults(at)) continue;
+        if (offered++ >= budget) return;
+        yield perHand.flatMap(({ picks }, i) => picks[at[i] ?? 0] ?? []);
+      }
+    }
+    return { trials: { [Symbol.iterator]: trials }, exhaustive };
+  };
+  return { defaults, more };
 }
 
-/** How many combinations `eachPlayerDiscardWitnesses` looks through at most, over every hand, skipped ones included. */
-const EACH_PLAYER_DISCARD_SCAN_CAP = 2000;
+/** A named card's role in the search (`eachPlayerDiscardSearch` step 1): special, so compared with no other card. */
+const NAMED_ROLE: HandCardRole = { kind: "special" };
+
+interface HandClass {
+  readonly cards: readonly InstanceId[];
+  readonly role: HandCardRole;
+  /** The resources a card of the class pays in all (its printed ones for a special card, used only for order). */
+  readonly total: number;
+}
 
 /**
- * One hand's picks of `count` of `cards` to try, at most `cap`: its defaults (the first `count`) first, then the other
- * combinations with the cards printing the fewest resources taken as the discard first, so a pick that leaves the
- * resources a cost needs comes early even when those cards lead a big hand. Two cards with no ability and the same
- * printed resources leave the same wallet, so a pick that only swaps one for the other is skipped; a card with an
- * ability (a "When you spend this card" one, say) is never taken for another (`walletKey`). Every combination looked
- * at counts against `budget`, shared by every hand, up to `EACH_PLAYER_DISCARD_SCAN_CAP`.
+ * One hand's closed picks (`eachPlayerDiscardSearch` step 2), as the cards held back, fewest non-inert cards and then
+ * fewest resources first; whether the list is complete (`HAND_PICKS_CAP`); and the index of the pick with the same
+ * class counts as the hand's defaults (its first `count` candidates), null when none has.
  */
-function distinctPicks(
+function handPicks(
   state: GameState,
   deps: EngineDeps,
   cards: readonly InstanceId[],
   count: number,
-  cap: number,
-  budget: { scanned: number },
-): readonly (readonly InstanceId[])[] {
-  const defaults = cards.slice(0, count);
-  const keyOf = new Map(cards.map((id) => [id, walletKey(state, deps, id)]));
-  const worth = new Map(cards.map((id) => [id, poolTotal(printedResourcesOf(state, id, deps))]));
-  const pickKey = (own: readonly InstanceId[]) =>
-    own
-      .map((id) => keyOf.get(id) ?? id)
-      .sort()
-      .join("|");
-  const ordered = [...cards].sort((a, b) => (worth.get(a) ?? 0) - (worth.get(b) ?? 0));
-  const seen = new Set([pickKey(defaults)]);
-  const picks: (readonly InstanceId[])[] = [defaults];
-  for (const own of combinations(ordered, count)) {
-    if (picks.length >= cap || budget.scanned++ >= EACH_PLAYER_DISCARD_SCAN_CAP) break;
-    const key = pickKey(own);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    picks.push(own);
+  roleOf: (id: InstanceId) => HandCardRole,
+): {
+  readonly picks: readonly (readonly InstanceId[])[];
+  readonly complete: boolean;
+  readonly defaultsAt: number | null;
+} {
+  const classes = handClasses(state, deps, cards, roleOf);
+  const counts: number[][] = [];
+  const chosen = Array.from({ length: classes.length }, () => 0);
+  let complete = true;
+  // Capacity left in the classes from `i` on, to prune spreads that cannot reach `count`.
+  const room = classes.map((_, i) => classes.slice(i).reduce((n, c) => n + c.cards.length, 0));
+  const visit = (i: number, left: number): void => {
+    if (!complete) return;
+    if (left === 0) {
+      if (counts.length >= HAND_PICKS_CAP) complete = false;
+      else counts.push(chosen.slice());
+      return;
+    }
+    if (i === classes.length || (room[i] ?? 0) < left) return;
+    const own = classes[i]!;
+    const closed = classes.every((below, j) => j >= i || !isBelow(below, own) || chosen[j] === below.cards.length);
+    for (let n = closed ? Math.min(own.cards.length, left) : 0; n >= 0; n--) {
+      chosen[i] = n;
+      visit(i + 1, left - n);
+    }
+    chosen[i] = 0;
+  };
+  visit(0, count);
+  const cost = (at: readonly number[]): readonly [number, number] => [
+    at.reduce((n, held, i) => n + (classes[i]!.role.kind === "inert" ? 0 : held), 0),
+    at.reduce((n, held, i) => n + held * classes[i]!.total, 0),
+  ];
+  counts.sort((a, b) => {
+    const [ca, ta] = cost(a);
+    const [cb, tb] = cost(b);
+    return ca - cb || ta - tb;
+  });
+  const key = (at: readonly number[]) => at.join(",");
+  const classOf = new Map(classes.flatMap((c, i) => c.cards.map((id) => [id, i] as const)));
+  const defaultCounts = Array.from({ length: classes.length }, () => 0);
+  for (const id of cards.slice(0, count)) defaultCounts[classOf.get(id)!]! += 1;
+  const at = counts.findIndex((c) => key(c) === key(defaultCounts));
+  return {
+    picks: counts.map((c) => c.flatMap((held, i) => classes[i]!.cards.slice(0, held))),
+    complete,
+    defaultsAt: at < 0 ? null : at,
+  };
+}
+
+/**
+ * A hand's candidates by class (`eachPlayerDiscardSearch` step 1), each class's cards in hand order, ordered so every
+ * class comes after the classes below it: the inert class, then the paying classes by total, then each special card.
+ */
+function handClasses(
+  state: GameState,
+  deps: EngineDeps,
+  cards: readonly InstanceId[],
+  roleOf: (id: InstanceId) => HandCardRole,
+): readonly HandClass[] {
+  const byKey = new Map<string, { cards: InstanceId[]; role: HandCardRole; total: number }>();
+  for (const id of cards) {
+    const role = roleOf(id);
+    const key =
+      role.kind === "inert"
+        ? "inert"
+        : role.kind === "pays"
+          ? `pays:${role.pool.physical},${role.pool.mental},${role.pool.energy},${role.pool.wild}`
+          : `special:${id}`;
+    const total =
+      role.kind === "inert"
+        ? 0
+        : role.kind === "pays"
+          ? poolTotal(role.pool)
+          : poolTotal(printedResourcesOf(state, id, deps));
+    const entry = byKey.get(key);
+    if (entry) entry.cards.push(id);
+    else byKey.set(key, { cards: [id], role, total });
   }
-  return picks;
+  const rank = (c: HandClass): number => (c.role.kind === "inert" ? 0 : c.role.kind === "pays" ? 1 : 2);
+  return [...byKey.values()].sort((a, b) => rank(a) - rank(b) || a.total - b.total);
+}
+
+/** Class `a` sits below class `b` (`eachPlayerDiscardSearch` step 2): holding back an `a` is never worse. */
+function isBelow(a: HandClass, b: HandClass): boolean {
+  if (a === b) return false;
+  if (a.role.kind === "inert") return b.role.kind !== "inert";
+  if (a.role.kind !== "pays" || b.role.kind !== "pays") return false;
+  const x = a.role.pool;
+  const y = b.role.pool;
+  return x.physical <= y.physical && x.mental <= y.mental && x.energy <= y.energy && x.wild <= y.wild;
 }
 
 /**
@@ -331,48 +479,6 @@ function* tuplesSummingTo(
 }
 
 const poolTotal = (pool: ResourcePool): number => pool.physical + pool.mental + pool.energy + pool.wild;
-
-/**
- * What a hand card adds to a wallet, as a key: for a card with no ability, its code and its printed resources as they
- * count now, so two copies of one card share a key. The code is in it because a cost can tell two cards with the same
- * resources apart (`resourcesWithKeyword` reads keywords, a `chooseCard` pick reads traits and type). Any other card is
- * its own key.
- */
-function walletKey(state: GameState, deps: EngineDeps, id: InstanceId): string {
-  const card = cardOf(state, id);
-  if (!card || hasAbilities(card)) return `card:${id}`;
-  const pool = printedResourcesOf(state, id, deps);
-  return `${card.id}:${pool.physical},${pool.mental},${pool.energy},${pool.wild}`;
-}
-
-const hasAbilities = (card: NonNullable<ReturnType<typeof cardOf>>): boolean =>
-  "abilities" in card && (card.abilities ?? []).length > 0;
-
-/**
- * A hand card that adds nothing to any wallet: no printed resource (as it counts now) and no ability, so holding it
- * back for an each-player discard leaves every payment as it was.
- */
-export function addsToNoWallet(state: GameState, deps: EngineDeps, id: InstanceId): boolean {
-  const card = cardOf(state, id);
-  return !!card && !hasAbilities(card) && poolTotal(printedResourcesOf(state, id, deps)) === 0;
-}
-
-/** The `size`-card combinations of `cards`, in lexicographic order of position: the first is the first `size` cards. */
-function* combinations<T>(cards: readonly T[], size: number): Generator<readonly T[], void, undefined> {
-  if (size > cards.length) return;
-  const at = Array.from({ length: size }, (_, i) => i);
-  let more = true;
-  while (more) {
-    yield at.map((i) => cards[i] as T);
-    // The rightmost position that can still move right moves one, and those after it follow on.
-    let i = size - 1;
-    while (i >= 0 && at[i] === cards.length - size + i) i--;
-    more = i >= 0;
-    if (!more) break;
-    at[i] = (at[i] as number) + 1;
-    for (let j = i + 1; j < size; j++) at[j] = (at[j - 1] as number) + 1;
-  }
-}
 
 /** The ability an each-player hand discard is paid for, named by the players' `chooseCostCards` prompts. */
 export function eachPlayerDiscardAbilityId(
