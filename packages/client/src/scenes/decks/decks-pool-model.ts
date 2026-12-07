@@ -4,6 +4,7 @@
  * shown as the windowed grid. Read-only browsing: editing a deck contents is the deck builder job.
  */
 import type { AnyCard, CoreAspect, Deck, HeroIdentityCard } from "@mc/content";
+import { myPacksChipOf, onlyMyPacks, toggleMyPacks, withMyPacks } from "../../progression/my-packs.js";
 import { costBadgeOf } from "../../view/cost-badge.js";
 import type { DecksCardsModel, DecksPoolCard, FilterChip } from "../../components/decks/decks.types.js";
 import { artFor, artLanguageNow } from "../../art/art-source.js";
@@ -56,12 +57,15 @@ export function poolChipsOf(st: DecksState, deck: Deck): readonly FilterChip[] {
     tint: { fill: css(surface.ink.hex), ink: css(surface.paper.hex) },
   });
   chips.push({ id: "cost", label: t("decks.poolCost"), selected: st.poolSortByCost });
+  // The shared "My packs" switch (issue #1302): only cards from packs the player has unlocked.
+  chips.push(myPacksChipOf("my-packs"));
   return chips;
 }
 
 /** What a press on a pool chip does to the filter state; the scene redraws after. */
 export function pressPoolChip(st: DecksState, id: string): void {
   if (id === "cost") st.poolSortByCost = !st.poolSortByCost;
+  else if (id === "my-packs") toggleMyPacks();
   else {
     const value = id === "basic" ? "basic" : id === "hero" ? "identity" : (id.slice("aspect:".length) as CoreAspect);
     st.poolAspectFilter = st.poolAspectFilter === value ? null : value;
@@ -119,7 +123,8 @@ export function poolCardsOf(
     (blob) => ({
       identityId: identity.id as string,
       deck,
-      filter: st.poolSearch.filterFor(filter),
+      // "My packs" hides browsable rows, never a community deck's own list.
+      filter: st.poolSearch.filterFor(deckListOnly ? filter : withMyPacks(filter)),
       ranking: blob("ranking", rankingBlob(ranking)),
       deckListOnly,
       byCost: st.poolSortByCost,
@@ -197,7 +202,7 @@ export function cardsModelOf(input: CardsInput): {
   const listed = poolCardsOf(st, selected.deck, identity, deckListOnly);
   const cards = listed ?? [];
   const steam = inputDevice().mode === "pad" && inputDevice().pad?.steam === true;
-  const active = (st.poolAspectFilter ? 1 : 0) + (st.poolSortByCost ? 1 : 0);
+  const active = (st.poolAspectFilter ? 1 : 0) + (st.poolSortByCost ? 1 : 0) + (onlyMyPacks() ? 1 : 0);
   const searched = st.poolSearchText.trim();
   const empty =
     cards.length > 0

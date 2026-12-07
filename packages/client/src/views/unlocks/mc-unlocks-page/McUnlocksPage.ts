@@ -111,7 +111,11 @@ export class McUnlocksPage extends LitElement {
         m.guide
           ? html`<mc-unlocks-guide .sections=${m.sections}></mc-unlocks-guide>`
           : html`<mc-unlocks-points .heading=${m.points.title} .detail=${m.points.detail}></mc-unlocks-points>
-              <mc-unlocks-switches .all=${m.all} .printAndPlay=${m.printAndPlay}></mc-unlocks-switches>
+              <mc-unlocks-switches
+                .all=${m.all}
+                .freePicks=${m.freePicks}
+                .printAndPlay=${m.printAndPlay}
+              ></mc-unlocks-switches>
               <mc-unlocks-list .rows=${m.rows}></mc-unlocks-list>`
       }
     </mc-settings-shell>`;

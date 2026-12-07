@@ -247,6 +247,10 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   }
 
   if (screen === "deck-check" || screen === "deck-builder") {
+    // `&new=1` opens New deck's hero picker instead.
+    if (screen === "deck-builder" && params.get("new") === "1") {
+      return { key: SCENES.deckBuilder, data: {} satisfies DeckBuilderSceneData };
+    }
     // `&deck=<precon id>` picks another starter (default the first); `&tab=cards` opens the narrow layout's card list.
     const all = preconDecks(POOL_VERSION);
     const deck = all.find((d) => (d.id as string) === params.get("deck")) ?? all[0]!;
