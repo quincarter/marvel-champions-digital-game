@@ -132,6 +132,20 @@ describe("decideSoleTargetAnswer", () => {
     expect(decide({ remembered: true })).toEqual({ kind: "manual" });
   });
 
+  test("a known answer (the Merc's talked, Q50) is sent for a local choice, with the villain phase open too", () => {
+    const talk = choiceOf({
+      prompt: { kind: "reportFact", fact: "talkedThisPhase", answer: "yesNo" },
+      options: [option("yes"), option("no")],
+    });
+    expect(decideSoleTargetAnswer(talk, { ...idle, knownAnswer: "yes" })).toEqual({ kind: "answer", optionId: "yes" });
+    expect(decideSoleTargetAnswer(talk, { ...idle, knownAnswer: "yes", villainPhaseOpen: true })).toEqual({
+      kind: "answer",
+      optionId: "yes",
+    });
+    expect(decideSoleTargetAnswer(talk, { ...idle, knownAnswer: "yes", local: false })).toEqual({ kind: "manual" });
+    expect(decideSoleTargetAnswer(talk, { ...idle, knownAnswer: null })).toEqual({ kind: "manual" });
+  });
+
   test("a choice that is not a sole target is never waited on", () => {
     const two = choiceOf({ options: [option("a"), option("b")] });
     expect(decideSoleTargetAnswer(two, { ...idle, busy: true })).toEqual({ kind: "manual" });

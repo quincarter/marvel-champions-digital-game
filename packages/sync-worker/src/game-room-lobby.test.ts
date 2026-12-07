@@ -1040,6 +1040,18 @@ describe("a seat requires the host's build", () => {
     expect(w.last("said")).toMatchObject({ text: "hi" });
   });
 
+  it("echoes a chat line's client id, and refuses a malformed one (The Merc with the Mouth, Q50)", async () => {
+    const { room, join, host } = await setup();
+    await host();
+    const w = await join(room);
+    await room.message(w, JSON.stringify({ v: 1, ch: "chat", kind: "say", text: "hi", cid: "0b7c-41aa" }));
+    expect(w.last("said")).toMatchObject({ text: "hi", cid: "0b7c-41aa" });
+    await room.message(w, JSON.stringify({ v: 1, ch: "chat", kind: "say", text: "yo" }));
+    expect(w.last("said")).not.toHaveProperty("cid");
+    await room.message(w, JSON.stringify({ v: 1, ch: "chat", kind: "say", text: "hi", cid: "no spaces" }));
+    expect(w.refusals).toEqual(["bad-message"]);
+  });
+
   it("closes seats when the host sent no build, since nobody can match", async () => {
     const { room, join, send, lobbySet, seats } = await setup();
     const h = await join(room, { token: TOKEN, build: null });

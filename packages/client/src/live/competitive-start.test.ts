@@ -44,6 +44,22 @@ describe("buildCompetitiveConfig", () => {
     expect(config.competitive!.teams.map((t) => t.playerCount)).toEqual([1, 1]);
   });
 
+  it("keeps each seat's own previous game beside its player (Git Gud, Q48)", () => {
+    const config = buildCompetitiveConfig({
+      setup: {
+        seed: 7,
+        seats: [
+          { ...seats[0]!, facts: { wonPreviousGame: true } },
+          { ...seats[1]!, facts: { wonPreviousGame: false } },
+        ],
+      },
+      sealed: { registration, resistance },
+      teams: { registration: ["s2"], resistance: ["s1"] },
+      tieBreaks: false,
+    })!;
+    expect(config.outsideFacts).toEqual([{ wonPreviousGame: false }, { wonPreviousGame: true }]);
+  });
+
   it("carries expert for the whole table", () => {
     const config = buildCompetitiveConfig({
       setup: { seed: 7, seats, expert: true },

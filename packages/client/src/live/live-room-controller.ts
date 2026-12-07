@@ -72,6 +72,8 @@ export interface LiveRoomControllerDeps {
     readonly onSealed?: RoomSessionDeps["onSealed"];
     /** A host's rejoin found a game in progress in its room: the save to resume (`room-resume-game`). */
     readonly onResumeGame?: (gameId: string) => void;
+    /** Git Gud's fact from this device's own history (`RoomSessionDeps.previousGameWon`). */
+    readonly previousGameWon?: RoomSessionDeps["previousGameWon"];
     readonly createRoom?: RoomSessionDeps["createRoom"];
     readonly resolveRoomCode?: RoomSessionDeps["resolveRoomCode"];
   };
@@ -269,7 +271,7 @@ export class LiveRoomController {
         this.#session?.clearAsk();
         return;
       case "room-say":
-        this.#session?.chat(message.text);
+        this.#session?.chat(message.text, message.cid);
         this.#touchLobby();
         return;
       case "room-team":
@@ -330,7 +332,7 @@ export class LiveRoomController {
         const answer = this.#deps.room.onDecks;
         const session = this.#session;
         if (!session) answer?.(message.id, null);
-        else void session.requestDecks().then((decks) => answer?.(message.id, decks));
+        else void session.decksWithFacts().then((decks) => answer?.(message.id, decks));
         return;
       }
       case "room-deck-refuse":
@@ -445,6 +447,7 @@ export class LiveRoomController {
       ...(room.device ? { device: room.device } : {}),
       seatStore: room.seatStore,
       ...(room.epicStore ? { epicStore: room.epicStore } : {}),
+      ...(room.previousGameWon ? { previousGameWon: room.previousGameWon } : {}),
       onState: (state) => {
         if (this.#session !== session) return;
         const fallback = this.#hostFallback;

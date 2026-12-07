@@ -110,6 +110,12 @@ export interface RoomSessionDeps {
    * ahead of the end state so the device can keep it (`live/room-continue.ts`). Absent: nothing is kept.
    */
   readonly onSalvage?: (game: RoomGameSalvage) => void;
+  /**
+   * Whether this device's profile won its previous game (Deadpool's Git Gud, docs/phase7-wave7.md §4.1 Q48: each seat's
+   * own local history, `engine/previous-game-facts.ts`). Read when the host's Start asks (`fact-request`), and by the
+   * host for its own seats. Absent: nothing is said, and the host's game reads "did not win".
+   */
+  readonly previousGameWon?: () => Promise<boolean>;
 }
 
 const CAPS = ["watch", "chat", "seats", "tables", "teams"] as const;
@@ -117,6 +123,10 @@ const CAPS = ["watch", "chat", "seats", "tables", "teams"] as const;
 const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams"] as const;
 /** A table host token is kept beside the seat tokens under this prefix (a seat id never has a colon). */
 const TABLE_KEY = "table:";
+
+/** How long the host's Start waits for the other holders' facts (`decksWithFacts`), and how often it looks. */
+export const FACTS_WAIT_MS = 3000;
+const FACTS_POLL_MS = 250;
 
 /** How long the host waits for the room to hand over the decks before Start gives up. */
 export const DECKS_REPLY_MS = 8000;
@@ -185,6 +195,8 @@ export class RoomSession {
    * never in the state, and dropped once it is sent (the room stores it).
    */
   #pendingScenario: { team: TeamId; scenario: unknown } | null = null;
+  /** The last `seat-facts-request` number this host sent: each Start's is higher, so an old answer never passes. */
+  #factReq = 0;
 
   constructor(role: "host" | "guest", name: string, deps: RoomSessionDeps) {
     this.role = role;
@@ -905,6 +917,94 @@ export class RoomSession {
     });
   }
 
+  /**
+   * Host's Start: every seat's deck with its holder's facts from outside the game read now (Git Gud, Q48). The other
+   * holders are asked (`fact-request`) and the decks fetched again until each has answered this very ask, for up to
+   * `FACTS_WAIT_MS`. Only an answer to this ask is used: a holder who has not answered by then (offline, or their read
+   * failed) says nothing, which reads as "did not win", never what they said before a game since. The seats this
+   * device holds take its own history, read here. Null when the room did not hand the decks over.
+   */
+  async decksWithFacts(): Promise<readonly SeatDeckEntry[] | null> {
+    if (!this.hosting || !this.#socket?.connected) return null;
+    const now = this.#deps.now ?? Date.now;
+    const req = (this.#factReq = Math.max(this.#factReq + 1, now()));
+    const me = this.#model.state().me?.id;
+    // The room asks the holders connected now: one away or reconnecting is not waited for (they read "did not win").
+    const connected = (): Set<string> =>
+      new Set(
+        this.#model
+          .state()
+          .seats.flatMap((seat) => (seat.holder && seat.holderConnected && !seat.takenOver ? [seat.holder] : [])),
+      );
+    const askedHolders = connected();
+    const asked = this.#trySay({ ch: "room", kind: "seat-facts-request", req });
+    const deadline = now() + FACTS_WAIT_MS;
+    let decks = await this.requestDecks();
+    const waiting = (list: readonly SeatDeckEntry[]): boolean => {
+      const still = connected();
+      return list.some(
+        (entry) =>
+          entry.holder !== undefined &&
+          entry.holder !== me &&
+          askedHolders.has(entry.holder) &&
+          still.has(entry.holder) &&
+          entry.factReq !== req,
+      );
+    };
+    while (asked && decks && waiting(decks) && now() < deadline && !this.#closed) {
+      await new Promise<void>((done) => this.#timers.setTimer(done, FACTS_POLL_MS));
+      // A lost reply mid-wait keeps the decks already in hand.
+      // Each look waits no longer than the ask has left, so Start stays inside the main thread's own wait.
+      decks = (await this.requestDecks(Math.max(FACTS_POLL_MS, deadline - now()))) ?? decks;
+    }
+    if (!decks) return null;
+    const answered = decks.map((entry) => {
+      if (entry.factReq === req || entry.wonPreviousGame === undefined) return entry;
+      const { wonPreviousGame: _stale, ...rest } = entry;
+      return rest;
+    });
+    return this.#withOwnFacts(answered);
+  }
+
+  #heldSeats(): readonly string[] {
+    const me = this.#model.state().me?.id;
+    return me
+      ? this.#model
+          .state()
+          .seats.filter((seat) => seat.holder === me)
+          .map((seat) => seat.id)
+      : [];
+  }
+
+  /** The host's Start asked (`fact-request`): each seat I hold answers with my history, read now. */
+  async #answerFacts(req: number): Promise<void> {
+    const read = this.#deps.previousGameWon;
+    if (!read) return;
+    let won: boolean;
+    try {
+      won = await read();
+    } catch {
+      // Nothing said: the host's Start keeps what it last heard, or reads "did not win".
+      return;
+    }
+    if (this.#closed) return;
+    for (const seat of this.#heldSeats()) this.#say({ ch: "room", kind: "seat-fact", seat, won, req });
+  }
+
+  /** The decks with this device's own history, read now, on the seats it holds (the host's own seats, Q48). */
+  async #withOwnFacts(decks: readonly SeatDeckEntry[]): Promise<readonly SeatDeckEntry[]> {
+    const read = this.#deps.previousGameWon;
+    const me = this.#model.state().me?.id;
+    if (!read || !me || !decks.some((entry) => entry.holder === me)) return decks;
+    let won: boolean;
+    try {
+      won = await read();
+    } catch {
+      return decks;
+    }
+    return decks.map((entry) => (entry.holder === me ? { ...entry, wonPreviousGame: won } : entry));
+  }
+
   /** Host only: tells a seat's holder, and only them, why the host's engine refused their deck at Start. */
   refuseDeck(seat: string, code: DeckRefusalCode, reason: string): void {
     if (!this.hosting) return;
@@ -930,9 +1030,9 @@ export class RoomSession {
     this.#say({ ch: "room", kind: "table-plan", plan });
   }
 
-  chat(text: string): void {
+  chat(text: string, cid?: string): void {
     if (text.trim().length === 0) return;
-    this.#say({ ch: "chat", kind: "say", text });
+    this.#say({ ch: "chat", kind: "say", text, ...(cid === undefined ? {} : { cid }) });
   }
 
   // -- a guest's feed ---------------------------------------------------------------------------------------------
@@ -1173,6 +1273,10 @@ export class RoomSession {
     if (message.ch === "room" && message.kind === "seat-decks") {
       // The full lists are for the host's Start only: handed to the waiting caller, never kept in the state.
       if (this.hosting) this.#answerDecks(message.decks);
+      return;
+    }
+    if (message.ch === "room" && message.kind === "fact-request") {
+      void this.#answerFacts(message.req);
       return;
     }
     if (message.ch === "room" && message.kind === "refused" && SEAT_REFUSED_TO_CLOSE.has(message.reason)) {
