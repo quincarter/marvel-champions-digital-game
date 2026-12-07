@@ -594,22 +594,24 @@ describe("publishIssues", () => {
   };
   const manifest = (extra: object): PackManifest => ({ ...({} as PackManifest), id: "x", ...extra });
   const issuesOf = (m: PackManifest): string =>
-    publishIssues(m)
+    publishIssues({ manifest: m })
       .map((i) => `${i.path}: ${i.message}`)
       .join("\n");
 
   it("passes a granted permission that covers every shipped language", () => {
-    expect(publishIssues(manifest({ permission: grant, languages: { base: "en", available: ["en", "es"] } }))).toEqual(
-      [],
-    );
-    expect(publishIssues(manifest({ permission: grant }))).toEqual([]);
+    expect(
+      publishIssues({ manifest: manifest({ permission: grant, languages: { base: "en", available: ["en", "es"] } }) }),
+    ).toEqual([]);
+    expect(publishIssues({ manifest: manifest({ permission: grant }) })).toEqual([]);
   });
 
   it("counts a campaign story's translations as languages the pack ships (#1275)", () => {
     const campaigns = [{ story: { blurb: "x", translations: { es: { blurb: "y" } } } }];
-    expect(publishIssues(manifest({ permission: grant }), campaigns)).toEqual([]);
+    expect(publishIssues({ manifest: manifest({ permission: grant }), campaigns })).toEqual([]);
     expect(
-      publishIssues(manifest({ permission: { ...grant, languages: ["en"] } }), campaigns).map((i) => i.message),
+      publishIssues({ manifest: manifest({ permission: { ...grant, languages: ["en"] } }), campaigns }).map(
+        (i) => i.message,
+      ),
     ).toEqual(["does not cover es: a translation needs the creator's permission too"]);
   });
 

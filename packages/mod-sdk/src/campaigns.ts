@@ -454,7 +454,12 @@ function checkStory(
         add(at, "every story issue must be an object");
         continue;
       }
-      const nodeId = String(issue.nodeId);
+      // The client finds an issue's story by the node's exact id, so it is that string, never a number standing in for it.
+      if (!text(issue.nodeId)) {
+        add(at, "every story issue needs a nodeId, the node id as a string");
+        continue;
+      }
+      const nodeId = issue.nodeId;
       if (!nodeIds.has(nodeId)) add(at, `story issue names node "${nodeId}", which the campaign does not have`);
       if (seen.has(nodeId)) add(at, `story has two issues for node "${nodeId}"`);
       seen.add(nodeId);
@@ -486,12 +491,24 @@ function checkStory(
   if (story.translations !== undefined) {
     const english = new Set(
       (Array.isArray(story.issues) ? (story.issues as unknown[]) : []).flatMap((issue) =>
-        isObj(issue) ? [String(issue.nodeId)] : [],
+        isObj(issue) && text(issue.nodeId) ? [issue.nodeId] : [],
       ),
     );
     checkStoryTranslations(at, story.translations, nodeIds, english, story.finale !== undefined, line, add);
   }
 }
+
+/** The fields a translated issue and a translated finale may give: the English ones' words, nothing else. */
+const ISSUE_TRANSLATION_FIELDS: ReadonlySet<string> = new Set([
+  "nodeId",
+  "title",
+  "villain",
+  "blurb",
+  "briefing",
+  "aftermath",
+  "rewindTaunt",
+]);
+const FINALE_TRANSLATION_FIELDS: ReadonlySet<string> = new Set(["caption", "headline", "villainLine", "heroLines"]);
 
 /**
  * `story.translations` (#1275): by language code, the story's words in that language. Every field is optional (one left
@@ -551,6 +568,10 @@ function checkStoryTranslations(
           add(at, `${where} issue "${nodeId}" has no English issue in story.issues to translate`);
         if (seen.has(nodeId)) add(at, `${where} has two issues for node "${nodeId}"`);
         seen.add(nodeId);
+        for (const key of Object.keys(issue)) {
+          if (!ISSUE_TRANSLATION_FIELDS.has(key))
+            add(at, `${label}: "${key}" is not an issue field that can be translated`);
+        }
         for (const field of ["title", "villain", "blurb", "rewindTaunt"] as const) {
           if (issue[field] !== undefined && !text(issue[field])) add(at, `${label}: ${field} must be text`);
         }
@@ -560,6 +581,11 @@ function checkStoryTranslations(
       }
     }
     const finale = translation.finale;
+    if (isObj(finale)) {
+      for (const key of Object.keys(finale)) {
+        if (!FINALE_TRANSLATION_FIELDS.has(key)) add(at, `${where}.finale: "${key}" is not a finale field`);
+      }
+    }
     if (finale !== undefined) {
       const fine =
         isObj(finale) &&

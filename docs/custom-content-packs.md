@@ -910,8 +910,10 @@ the publish workflow reads it there:
 
 - `mc-pack validate` checks the fields' shape, and that a `granted` permission has `date`, `evidence`, `scope` and
   `languages`. `mc-pack validate --publish` also requires `status: "granted"` and `languages` covering every language
-  in `languages.available` (a translation needs the creator's permission too), unless the folder has a `DRAFT` file;
-  the SDK exports the check as `publishIssues`. Imported packs (`mc-pack import-marvelcdb`) start `pending`.
+  in `languages.available` and every language a campaign story is translated into (a translation needs the creator's
+  permission too), unless the folder has a `DRAFT` file; the SDK exports the check as `publishIssues(pack)`, which
+  takes the whole pack so its campaigns are always counted. Imported packs (`mc-pack import-marvelcdb`) start
+  `pending`.
 - `publish-packs.yml` runs `validate --publish` on every community pack without a `DRAFT` file in its build job, and
   **fails closed**: if any pack is not approved, the run fails before anything is uploaded and the log lists each one
   with its `note`. The owner then records the missing evidence, or adds a `DRAFT` file to hold the pack back.

@@ -229,7 +229,7 @@ async function validateCommand(parsed: Parsed, io: CliIo): Promise<number> {
     ...validatePack(pack, required.options),
     ...schemePictureIssues(pack, required.options),
     ...requiredPackConflicts(pack, required.resolved.all),
-    ...(publish && !draft ? publishIssues(pack.manifest, pack.campaigns) : []),
+    ...(publish && !draft ? publishIssues(pack) : []),
   ];
   const { defects, unscripted } = splitIssues(issues);
   const name = `${pack.manifest.id}@${pack.manifest.version}`;

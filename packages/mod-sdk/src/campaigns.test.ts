@@ -332,6 +332,15 @@ describe("validatePack: campaigns", () => {
       );
       expect(issuesWith((c) => translate(c, { issues: [{ nodeId: 1, title: "x" }] }))).toMatch(/needs a nodeId/);
       expect(issuesWith((c) => translate(c, { tagline: "" }))).toMatch(/translations.es.tagline must be text/);
+      // A misspelled field would be read past without a word, so it is named.
+      expect(issuesWith((c) => translate(c, { issues: [{ nodeId: nodeId(c), titel: "x" }] }))).toMatch(
+        /"titel" is not an issue field/,
+      );
+      expect(issuesWith((c) => translate(c, { finale: { headine: "Fin" } }))).toMatch(
+        /"headine" is not a finale field/,
+      );
+      // The English issue's id is the exact node id too, as the client matches it.
+      expect(issuesWith((c) => (c.story.issues[0].nodeId = 1))).toMatch(/every story issue needs a nodeId/);
       expect(issuesWith((c) => translate(c, { issues: [{ nodeId: nodeId(c), villain: "" }] }))).toMatch(
         /villain must be text/,
       );

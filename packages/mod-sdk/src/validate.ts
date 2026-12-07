@@ -894,10 +894,15 @@ function checkCredits(manifest: PackManifest, add: Add): void {
  * on top of `validatePack`. Its `pack.json` `permission` must record an explicit grant (`status: "granted"` with who,
  * when, the evidence and the scope; `checkCredits` checks those fields are there) whose `languages` cover every
  * language the pack ships: its card pictures' (`languages.available`) and its campaign stories' translations
- * (`story.translations`, #1275), both translations of the creator's work. Empty when the pack may be published. A pack with a `DRAFT` file is never published, so
+ * (`story.translations`, #1275), both translations of the creator's work. It takes the whole pack, so the campaigns
+ * are never left out of the check. Empty when the pack may be published. A pack with a `DRAFT` file is never published, so
  * `mc-pack validate --publish` doesn't run this on one.
  */
-export function publishIssues(manifest: PackManifest, campaigns: readonly unknown[] = []): PackIssue[] {
+export function publishIssues(pack: {
+  readonly manifest: PackManifest;
+  readonly campaigns?: readonly unknown[] | undefined;
+}): PackIssue[] {
+  const { manifest, campaigns = [] } = pack;
   const issues: PackIssue[] = [];
   const add = (path: string, message: string): void => void issues.push({ path: `pack.json ${path}`, message });
   const permission: unknown = manifest.permission;
