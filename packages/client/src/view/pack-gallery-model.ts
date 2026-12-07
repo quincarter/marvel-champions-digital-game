@@ -9,6 +9,7 @@ import type { ActivePackStatus } from "../packs/active-packs.js";
 import type { ExtrasGrid } from "./extras-model.js";
 import type { Rect } from "./layout.js";
 import { cardInspectModel } from "./inspect-model.js";
+import { t } from "../i18n/translate.js";
 
 /** One tile of the gallery. */
 export interface GalleryCard {
@@ -106,17 +107,8 @@ function sectionOf(card: AnyCard): GallerySectionId {
   return "encounter";
 }
 
-const SECTION_TITLES: Readonly<Record<GallerySectionId, string>> = {
-  hero: "Hero",
-  villain: "Villain and scheme",
-  obligation: "Obligation",
-  nemesis: "Nemesis set",
-  scenario: "Scenario set",
-  modular: "Modular set",
-  encounter: "Encounter cards",
-  deck: "Aspect and basic cards",
-  rule: "Official cards it rebuilds",
-};
+/** A section's title in the player's language. */
+const sectionTitleOf = (id: GallerySectionId): string => t(`modStore.gallery.${id}`);
 /** Table order. The encounter sets (nemesis, the scenario's own, modular) follow the obligation; the long deck list is last. */
 const SECTION_ORDER: readonly GallerySectionId[] = [
   "rule",
@@ -239,16 +231,16 @@ export function gallerySectionsOf(input: GalleryInput): {
       id !== "nemesis"
         ? name
         : /^nemesis$/i.test(name)
-          ? SECTION_TITLES.nemesis
+          ? sectionTitleOf("nemesis")
           : /nemesis/i.test(name)
             ? name
-            : `${SECTION_TITLES.nemesis}: ${name}`;
+            : `${sectionTitleOf("nemesis")}: ${name}`;
     return { id, setId, title, cards };
   });
   const sections = SECTION_ORDER.flatMap((id): GallerySection[] => {
     if (id === "nemesis" || id === "scenario" || id === "modular") return setSections.filter((s) => s.id === id);
     const cards = groups.get(id);
-    return cards && cards.length > 0 ? [{ id, title: SECTION_TITLES[id], cards }] : [];
+    return cards && cards.length > 0 ? [{ id, title: sectionTitleOf(id), cards }] : [];
   });
   return { sections, records };
 }

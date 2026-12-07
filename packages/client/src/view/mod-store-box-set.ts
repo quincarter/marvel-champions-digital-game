@@ -7,6 +7,7 @@
  * installed before the pack that needs it, so each one loads with what it uses already there.
  */
 import type { PackIndex, PackIndexEntry } from "@mc/content";
+import { t, tPlural } from "../i18n/translate.js";
 
 /**
  * Why a pack is in the plan: the one pressed, one the pressed pack needs (directly or through a pack it needs), or one
@@ -291,21 +292,15 @@ export const extraCountOf = (plan: InstallPlan): number => plan.items.filter((it
 
 const nameIn = (index: PackIndex, id: string): string => index.packs.find((entry) => entry.id === id)?.name ?? id;
 
-const REASON_WORDS: Readonly<Record<UnavailablePack["reason"], string>> = {
-  missing: "not in the store",
-  incompatible: "needs a newer game",
-  cycle: "its packs need each other, so none can load",
-};
-
 /** Unavailable packs by name, each with why: "Thing (needs a newer game), Brainstorm (not in the store)". */
 const unavailableNames = (packs: readonly UnavailablePack[], index: PackIndex): string =>
-  packs.map((one) => `${nameIn(index, one.id)} (${REASON_WORDS[one.reason]})`).join(", ");
+  packs.map((one) => `${nameIn(index, one.id)} (${t(`modStore.set.unavailable.${one.reason}`)})`).join(", ");
 
 /** Why a plan cannot start: a pack the pressed pack needs cannot be installed. Null when it can. */
 export function blockedTextOf(plan: InstallPlan, index: PackIndex): string | null {
   const missing = plan.unavailable.filter((one) => one.role === "required");
   if (missing.length === 0) return null;
-  return `This pack needs ${unavailableNames(missing, index)}, so it cannot be installed now. Nothing was installed.`;
+  return t("modStore.set.blocked", { names: unavailableNames(missing, index) });
 }
 
 /** The box's included packs the plan skipped before any download, by name, with what stopped each. */
@@ -316,9 +311,11 @@ export function skippedTextOf(plan: InstallPlan, index: PackIndex): string | nul
   const lines = branches.map((branch) => {
     const own = skipped.filter((one) => (one.branch ?? one.id) === branch);
     const self = own.length === 1 && own[0]!.id === branch;
-    return self ? unavailableNames(own, index) : `${nameIn(index, branch)} (needs ${unavailableNames(own, index)})`;
+    return self
+      ? unavailableNames(own, index)
+      : t("modStore.set.branchNeeds", { name: nameIn(index, branch), names: unavailableNames(own, index) });
   });
-  return `Not installed with the set: ${lines.join(", ")}.`;
+  return t("modStore.set.skipped", { list: lines.join(", ") });
 }
 
 /**
@@ -334,20 +331,19 @@ export function contentsParagraphOf(
   const nameOf = (id: string): string => index.packs.find((one) => one.id === id)?.name ?? id;
   // A missing pack that no install can bring says why, so a box short of it is never shown as simply complete.
   const stateOf = (id: string): string => {
-    if (installed.has(id)) return " (installed)";
+    if (installed.has(id)) return ` ${t("modStore.set.installed")}`;
     const listed = index.packs.find((one) => one.id === id);
-    if (!listed || listed.withdrawn) return " (not in the store right now)";
-    return canInstall(listed) ? "" : " (needs a newer version of the game)";
+    if (!listed || listed.withdrawn) return ` ${t("modStore.set.notInStore")}`;
+    return canInstall(listed) ? "" : ` ${t("modStore.set.needsNewer")}`;
   };
   const line = (id: string): string => `- ${nameOf(id)}${stateOf(id)}`;
   const needs = requiredPacksOf(entry);
   const includes = includedPacksOf(entry);
   if (includes.length > 0) {
     const all = [...needs, ...includes];
-    const what = all.length === 1 ? "this pack" : `these ${all.length} packs`;
-    return [`Box set: one install also brings ${what}:`, ...all.map(line)].join("\n");
+    return [tPlural("modStore.set.boxBrings", all.length), ...all.map(line)].join("\n");
   }
-  if (needs.length > 0) return [`Needs these packs, installed with it:`, ...needs.map(line)].join("\n");
+  if (needs.length > 0) return [t("modStore.set.needsList"), ...needs.map(line)].join("\n");
   return undefined;
 }
 
@@ -359,7 +355,7 @@ export interface InstallStep {
 }
 
 export const stepPrefixOf = (step: InstallStep | undefined): string =>
-  step ? `${step.name} (${step.at} of ${step.of}): ` : "";
+  step ? `${t("modStore.set.step", { name: step.name, at: step.at, of: step.of })}: ` : "";
 
 /** A pack of the set that did not end up usable, and why, in a few words. */
 export interface SetFailure {
@@ -370,7 +366,6 @@ export interface SetFailure {
 /** What the pressed pack's page says once a plan has run and some of the set did not install or does not load. */
 export function partialTextOf(failed: readonly SetFailure[]): string | null {
   if (failed.length === 0) return null;
-  const noun = failed.length === 1 ? "pack" : "packs";
   const list = failed.map((one) => `${one.name} (${one.why})`).join(", ");
-  return `Installed, but ${failed.length} ${noun} of the set did not install or load: ${list}.`;
+  return tPlural("modStore.set.partial", failed.length, { list });
 }

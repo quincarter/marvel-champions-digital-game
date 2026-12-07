@@ -121,3 +121,38 @@ describe("a pack campaign's story in another language (#1275)", () => {
     expect([...PACK_STORY_LANGUAGES]).toEqual(CARD_LANGUAGES.filter((lang) => lang !== BASE_CARD_LANGUAGE));
   });
 });
+
+describe("the client's own lines for a story field a pack leaves out (#1275 follow-up)", () => {
+  const bare = { ...campaign, story: undefined, tagline: undefined } as unknown as PackCampaign;
+
+  it("writes them in Spanish for a Spanish player", () => {
+    const story = storyOfPackCampaign(bare, "es");
+    expect(story.tagline).toBe("Una historia en 2 números");
+    expect(story.rosterBanner).toBe("Firma la plantilla.");
+    expect(story.campaignLost.line).toBe("La campaña termina aquí.");
+    expect(story.finale.headline).toBe("Fin");
+    expect(story.finale.caption).toBe("Fantastic Four ha terminado.");
+    expect(story.finale.heroLines).toEqual(["Bien hecho."]);
+    const first = issue(story, "one");
+    expect(first.blurb).toBe("El siguiente número de Fantastic Four.");
+    expect(first.briefing.text).toBe("one. El siguiente número de Fantastic Four.");
+    expect(first.recap).toBe("one ya es historia.");
+    expect(first.rewindTaunt).toBe("Inténtalo otra vez.");
+    expect(first.teaser).toBe("El siguiente número te espera.");
+  });
+
+  it("keeps them in English for an English player", () => {
+    const story = storyOfPackCampaign(bare, "en");
+    expect(story.tagline).toBe("A story in 2 issues");
+    expect(story.rosterBanner).toBe("Sign the roster.");
+    expect(story.campaignLost.headline).toBe("Campaign\nLost.");
+    expect(issue(story, "one").rewindTaunt).toBe("Try again.");
+  });
+
+  it("fills a Spanish story's gaps in Spanish, not English", () => {
+    const first = issue(storyOfPackCampaign(campaign, "es"), "two");
+    // Issue two has no Spanish translation: its own English words stay, and only what the pack left out is the client's.
+    expect(first.title).toBe("Doom's Day");
+    expect(first.rewindTaunt).toBe("Inténtalo otra vez.");
+  });
+});
