@@ -2138,6 +2138,18 @@ function leavingSnapshot(state: GameState, deps: EngineDeps, id: InstanceId) {
 
 const isPlayer = (id: PlayerId | null): id is PlayerId => id !== null;
 
+/** What a leaving villain was as it left play (`recordVillainLeftPlay`). */
+export type VillainLeaving = ReturnType<typeof leavingSnapshot>;
+
+/**
+ * A villain's leaving-play snapshot, read while it is still in play: a defeat takes it before the villain is marked
+ * defeated and leaves its row, so a trait it had only while in play (a constant grant) is still on the record. Null
+ * when no card listens for a card leaving play.
+ */
+export function villainLeavingSnapshot(ctx: Ctx, id: InstanceId): VillainLeaving | null {
+  return listensForLeavingPlay(ctx.deps) ? leavingSnapshot(ctx.state, ctx.deps, id) : null;
+}
+
 /**
  * A villain that leaves play without a move of its own card (its last stage defeated, or set aside: the villain card is
  * tracked in `state.villains`, not moved by `leavePlay`): recorded for "after [card] leaves play" responses, as
@@ -2150,9 +2162,13 @@ const isPlayer = (id: PlayerId | null): id is PlayerId => id !== null;
  * reading: this opens responses only, with no interrupt window for "when a villain would leave play" (no card needs one
  * yet).
  */
-export function recordVillainLeftPlay(ctx: Ctx, id: InstanceId, to: ZoneId["kind"]): void {
-  if (!listensForLeavingPlay(ctx.deps)) return;
-  const left = leavingSnapshot(ctx.state, ctx.deps, id);
+export function recordVillainLeftPlay(
+  ctx: Ctx,
+  id: InstanceId,
+  to: ZoneId["kind"],
+  left: VillainLeaving | null = villainLeavingSnapshot(ctx, id),
+): void {
+  if (left === null) return;
   ctx.state = { ...ctx.state, pendingLeftPlay: [...(ctx.state.pendingLeftPlay ?? []), { ...left, to }] };
 }
 

@@ -13,6 +13,8 @@ import {
   leavePlayAtOnce,
   recordTuckedDiscard,
   recordVillainLeftPlay,
+  villainLeavingSnapshot,
+  type VillainLeaving,
   setActiveVillain,
   updateMainSchemeState,
   waitsForHostStep,
@@ -910,6 +912,8 @@ export function defeatVillainStage(ctx: Ctx, villainId: InstanceId, ignoreWhenDe
     // villain's last stage card (Loki I, `mts` 21160–21164; the Brotherhood of Mutants, `mut_gen` 32121–32124;
     // docs/phase7-wave4.md §3.7). A defeated villain is out of play either way.
     const toVictoryDisplay = hasKeyword(ctx.state, villainId, "victory", ctx.deps);
+    // What it was as it left play, read before it is marked defeated and leaves its row (`removeDefeatedVillain`).
+    const leaving = villainLeavingSnapshot(ctx, villainId);
     // Competitive: the leader's defeat is the win condition of the team whose area holds it (MC56 p. 17; N3 per owner
     // decision 2026-11-20, a leader-versus-leader attack included). Defeated during its opponents' hero phase it does
     // not leave play (p. 17: "so it can still be targeted"); it stays, defeated, until the game ends, and never
@@ -932,7 +936,7 @@ export function defeatVillainStage(ctx: Ctx, villainId: InstanceId, ignoreWhenDe
       if (staysInPlay || ctx.state.outcome) return null;
       leaveVillainRow(ctx, villainId);
       if (toVictoryDisplay) ctx.state = { ...ctx.state, victoryDisplay: [...ctx.state.victoryDisplay, villainId] };
-      return removeDefeatedVillain(ctx, villainId);
+      return removeDefeatedVillain(ctx, villainId, leaving);
     }
     updateVillain(ctx, villainId, (v) => ({ ...v, defeated: true }));
     leaveVillainRow(ctx, villainId);
@@ -947,7 +951,7 @@ export function defeatVillainStage(ctx: Ctx, villainId: InstanceId, ignoreWhenDe
       });
       return null;
     }
-    return removeDefeatedVillain(ctx, villainId);
+    return removeDefeatedVillain(ctx, villainId, leaving);
   }
   // RRG "Villain Defeat": excess damage does not carry over to the new stage. The extreme challenge's A→B (and a
   // per-villain lastStageIndex) is this same advance (docs/phase7-wave1.md §4.6, proposed).
@@ -1019,13 +1023,14 @@ const NEXT_ACTIVE_SLOT = "_nextActiveVillain";
  *   whose side scheme has the most threat. (In case of a tie, the first player decides.)" A villain with no side
  *   scheme in play counts as 0 threat.
  */
-function removeDefeatedVillain(ctx: Ctx, villainId: InstanceId): StackFrame | null {
+function removeDefeatedVillain(ctx: Ctx, villainId: InstanceId, leaving: VillainLeaving | null): StackFrame | null {
   const villain = mustVillain(ctx.state, villainId);
   const instance = mustInstance(ctx.state, villainId);
   recordVillainLeftPlay(
     ctx,
     villainId,
     ctx.state.victoryDisplay.includes(villainId) ? "victoryDisplay" : "removedFromGame",
+    leaving,
   );
   for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
   for (const boost of [...instance.boostCards]) moveCard(ctx, boost, discardZoneFor(ctx.state, boost), "top");
