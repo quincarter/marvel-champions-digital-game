@@ -24,6 +24,8 @@ const h = vi.hoisted(() => ({
   failModel: false,
   /** The drawn page's own update, while a test holds it (a child that has not settled yet). */
   childUpdate: null as Promise<boolean> | null,
+  /** The filter the last visit left (`platform/deck-builder-view.ts`). */
+  viewFilter: {} as object,
 }));
 const saved = { id: "deck-1", name: "Mine", identityCardId: "hero", cards: [], source: { kind: "custom" } };
 
@@ -61,7 +63,7 @@ vi.mock("../../../../view/player-stats-client.js", () => ({ loadDeckInsights: ()
 vi.mock("../../../../packs/pack-registry.js", () => ({ onLoadedPacksChange: () => () => undefined }));
 vi.mock("../../../../content/campaign-pool.js", () => ({ campaignPool: () => [] }));
 vi.mock("../../../../platform/deck-builder-view.js", () => ({
-  deckBuilderView: () => ({ filter: {}, sort: "name", poolView: "cards", deckSort: "type" }),
+  deckBuilderView: () => ({ filter: h.viewFilter, sort: "name", poolView: "cards", deckSort: "type" }),
   rememberDeckBuilderView: () => undefined,
 }));
 vi.mock("../../../../view/deck-builder-model.js", async (importOriginal) => ({
@@ -188,6 +190,8 @@ afterEach(() => {
   h.failBuild = false;
   h.failModel = false;
   h.childUpdate = null;
+  h.viewFilter = {};
+  localStorage.removeItem("mc-my-packs-only");
   observers.length = 0;
   width = 1200;
 });
@@ -457,6 +461,21 @@ describe("McDeckBuilderRoute", () => {
       expect(seen.ready).toEqual([]);
       seen.off();
     });
+  });
+
+  it("opens with Locked packs as the shared My packs switch says, not as the last visit left it (#1302)", async () => {
+    const service = new FocusService(new FocusRingView());
+    const { setMyPacksPref } = await import("../../../../progression/my-packs.js");
+    setMyPacksPref(true);
+    h.viewFilter = { hideLocked: false };
+    const { route } = await mount(service, fakeScene().phaser);
+    expect(h.hosts[0]!.state.filter.hideLocked).toBe(true);
+    route.remove();
+    setMyPacksPref(false);
+    h.viewFilter = { hideLocked: true };
+    await mount(service, fakeScene().phaser);
+    expect(h.hosts[1]!.state.filter.hideLocked).toBe(false);
+    service.destroy();
   });
 
   it("the same element connected again wires its page once, to the new visit's leases", async () => {

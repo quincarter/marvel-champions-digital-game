@@ -12,9 +12,8 @@ import {
   currentCardsById,
   currentPool,
   currentPoolKey,
-  currentScenarios,
 } from "../../content/pool.js";
-import { lockedPackCodes } from "../../progression/pack-locks.js";
+import { lockedPackCodesOfPool } from "../../progression/my-packs.js";
 import { unlocks } from "../../progression/progression.js";
 import { campaignCardsById, campaignPool } from "../../content/campaign-pool.js";
 import { openRunPacksNow } from "../../campaign/run-packs.js";
@@ -138,7 +137,7 @@ export const heroSearchDocuments = (): readonly SearchDocument[] => {
 export function withLockedPacks(filter: PoolFilter): PoolFilter {
   const { lockedPackCodes: _was, ...rest } = filter;
   if (!filter.hideLocked) return rest;
-  return { ...rest, lockedPackCodes: lockedPackCodes(unlocks(), packInfos(), identities(), currentScenarios()) };
+  return { ...rest, lockedPackCodes: lockedPackCodesOfPool() };
 }
 
 /** Whether `identityId`'s hero is still locked (its precon can't sit at a table yet): the Locked heroes toggle hides it. */

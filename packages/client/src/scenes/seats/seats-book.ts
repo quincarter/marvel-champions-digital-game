@@ -235,6 +235,7 @@ export class SeatsBook {
       (option) => option.deck.identityCardId as string,
       (option) => (option.deck.source.kind === "precon" ? (option.deck.source.packCode as string) : null),
     );
+    const myPacksOn = onlyMyPacks();
     const candidates: ShelfCandidate<DeckOption>[] = withSelectionPinned(
       deckOptions,
       () => true,
@@ -250,7 +251,7 @@ export class SeatsBook {
       // "My packs" (issue #1302) hides a locked hero's decks, never the seat being filled.
       const mine =
         (active.get(option.deck.id as string)?.isActiveSeat ?? false) ||
-        !heroHiddenNow(option.deck.identityCardId as string);
+        !heroHiddenNow(option.deck.identityCardId as string, myPacksOn);
       return {
         item: option,
         packCode,

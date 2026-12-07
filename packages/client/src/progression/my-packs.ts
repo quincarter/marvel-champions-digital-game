@@ -51,12 +51,13 @@ export const everythingOpenNow = (): boolean => unlocks().everything;
 /** The switch is on and something is still locked: screens hide what isn't unlocked. */
 export const onlyMyPacks = (): boolean => myPacksPref() && !everythingOpenNow();
 
-/** Whether a screen hides `identityId`'s hero (and its decks) now. */
-export const heroHiddenNow = (identityId: string): boolean => onlyMyPacks() && unlocks().heroLock(identityId) !== null;
+/** Whether a screen hides `identityId`'s hero (and its decks) now. A roster reads `on` once per build and passes it. */
+export const heroHiddenNow = (identityId: string, on: boolean = onlyMyPacks()): boolean =>
+  on && unlocks().heroLock(identityId) !== null;
 
 /** Whether a screen hides `scenario` now. */
-export const scenarioHiddenNow = (scenario: Pick<Scenario, "id" | "packCode">): boolean =>
-  onlyMyPacks() && unlocks().scenarioLock(scenario) !== null;
+export const scenarioHiddenNow = (scenario: Pick<Scenario, "id" | "packCode">, on: boolean = onlyMyPacks()): boolean =>
+  on && unlocks().scenarioLock(scenario) !== null;
 
 /** The "My packs" chip a filter row shows: on while it hides, dimmed with the reason while everything is open. */
 export interface MyPacksChip {
@@ -86,7 +87,11 @@ let lockedMemo: { readonly unlocks: Unlocks; readonly pool: string; readonly cod
 
 /** The packs the switch hides now, by `Pack.code`, over the whole current pool; none while it is off. */
 export function lockedPackCodesNow(): readonly string[] {
-  if (!onlyMyPacks()) return [];
+  return onlyMyPacks() ? lockedPackCodesOfPool() : [];
+}
+
+/** The packs still locked now, by `Pack.code`, over the whole current pool, whatever the switch says. */
+export function lockedPackCodesOfPool(): readonly string[] {
   const now = unlocks();
   const pool = currentPoolKey();
   if (lockedMemo?.unlocks !== now || lockedMemo.pool !== pool) {

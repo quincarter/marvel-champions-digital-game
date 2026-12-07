@@ -123,7 +123,8 @@ export function poolCardsOf(
     (blob) => ({
       identityId: identity.id as string,
       deck,
-      filter: st.poolSearch.filterFor(withMyPacks(filter)),
+      // "My packs" hides browsable rows, never a community deck's own list.
+      filter: st.poolSearch.filterFor(deckListOnly ? filter : withMyPacks(filter)),
       ranking: blob("ranking", rankingBlob(ranking)),
       deckListOnly,
       byCost: st.poolSortByCost,

@@ -231,8 +231,14 @@ export class ScenarioSelectFlow {
 
   /** The shared "My packs" switch (issue #1302): kept on this device, read by every roster. */
   #toggleMyPacks(): void {
+    // Folded with no box chosen, "My packs" is the active chip: turning it off sends the focus to the Filters toggle.
+    const onActiveChip = this.#deps.target.focused === "scenario-active-chip";
     toggleMyPacks();
     this.#changed();
+    if (!onActiveChip) return;
+    void this.#deps.afterDraw().then((drawn) => {
+      if (drawn && this.#deps.host.alive()) this.#deps.target.focusKey("filters-toggle");
+    });
   }
 
   #clearFilters(): void {

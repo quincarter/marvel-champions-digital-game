@@ -49,9 +49,10 @@ export function pageModelOf(input: PageInput): ScenarioSelectPageModel {
         label: t("scenario.search"),
         active: input.searchOpen || input.filter.text.length > 0,
       };
+  // The chosen box and "My packs" (issue #1302) each count as one active filter.
   const filtersButton = input.behindButton
     ? {
-        label: filtersLabel(input.filter.product ? 1 : 0, !input.folded, artLanguageNow()),
+        label: filtersLabel(input.chips.filter((chip) => chip.selected).length, !input.folded, artLanguageNow()),
         glyph: hints.glyph("filters"),
       }
     : null;

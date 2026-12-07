@@ -4,7 +4,7 @@
  * every legality and playability fact is the engine view (`view/deck-list-model.ts`).
  */
 import type { AnyCard, Deck, HeroIdentityCard } from "@mc/content";
-import { heroHiddenNow } from "../../progression/my-packs.js";
+import { heroHiddenNow, onlyMyPacks } from "../../progression/my-packs.js";
 import { communityDecks } from "@mc/cards";
 import {
   POOL_VERSION,
@@ -336,7 +336,8 @@ export class DecksBook {
     const byScore = <T>(items: readonly T[], optionOf: (item: T) => DeckOption): readonly T[] =>
       ranking === null ? items : [...items].sort((a, b) => scoreOf(optionOf(b)) - scoreOf(optionOf(a)));
     // "My packs" (issue #1302) hides the decks of heroes the player hasn't unlocked.
-    const mine = (option: DeckOption): boolean => !heroHiddenNow(option.deck.identityCardId as string);
+    const myPacksOn = onlyMyPacks();
+    const mine = (option: DeckOption): boolean => !heroHiddenNow(option.deck.identityCardId as string, myPacksOn);
     const matches = (option: DeckOption): boolean =>
       ranked(option) &&
       mine(option) &&

@@ -47,6 +47,7 @@ export interface RosterInput {
 export function rosterShelvesOf(input: RosterInput): readonly Shelf<RosterEntry>[] {
   const { ranking, product, pickedId, folded } = input;
   const placed = placementOf();
+  const myPacksOn = onlyMyPacks();
   const candidates: ShelfCandidate<Scenario>[] = withSelectionPinned(
     currentScenarios(),
     () => true,
@@ -61,7 +62,7 @@ export function rosterShelvesOf(input: RosterInput): readonly Shelf<RosterEntry>
         (!product || shelf === product) &&
         (ranking === null || ranking.has(s.id as string)) &&
         // "My packs" (issue #1302) hides a locked scenario, never the one picked.
-        (pickedId === (s.id as string) || !scenarioHiddenNow(s)),
+        (pickedId === (s.id as string) || !scenarioHiddenNow(s, myPacksOn)),
     };
   });
   const shelves = shelvesOf(
@@ -75,7 +76,7 @@ export function rosterShelvesOf(input: RosterInput): readonly Shelf<RosterEntry>
     ranking ? rankShelvesByScore(shelves, (s) => ranking.get(s.id as string) ?? 0) : shelves,
   );
   // The shelves the player folded show as their header alone (#753), unless a search or chip is narrowing the list.
-  return foldShelves(ordered, folded, ranking !== null || !!product || onlyMyPacks());
+  return foldShelves(ordered, folded, ranking !== null || !!product || myPacksOn);
 }
 
 /** The product chips: one per pack (and the custom packs), a chosen one leading with a check. */
