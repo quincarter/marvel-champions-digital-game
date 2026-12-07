@@ -10,7 +10,6 @@ import {
   applyToughness,
   leavePlay,
   leavePlayAtOnce,
-  recordTuckedDiscard,
   recordVillainLeftPlay,
   villainLeavingSnapshot,
   type VillainLeaving,
@@ -63,7 +62,13 @@ import { defeatedTogetherDefeated, defeatedTogetherPending, defeatFrames } from 
 import { markEnemyAttacksUnderway } from "./eliminated-attack.js";
 import { addFrameVars, base, eventFrame, gameAbilityFrames } from "./frames.js";
 import { mainSchemeStageFrames } from "./main-scheme-side.js";
-import { flipMainSchemeStage, leaveAreaOnDefeat, leaveVillainRow, passActiveCounter } from "./game-areas.js";
+import {
+  discardVillainCarried,
+  flipMainSchemeStage,
+  leaveAreaOnDefeat,
+  leaveVillainRow,
+  passActiveCounter,
+} from "./game-areas.js";
 import { attachmentHostCandidates, inciteFrames, revealNewFaceFrame } from "./reveal.js";
 import { applyFirstPlayerControl } from "./state-checks.js";
 import { heard } from "./triggers.js";
@@ -1031,16 +1036,8 @@ function villainLeavesPlay(
   to: "victoryDisplay" | "removedFromGame",
   leaving: VillainLeaving | null = villainLeavingSnapshot(ctx, villainId),
 ): void {
-  const instance = mustInstance(ctx.state, villainId);
   recordVillainLeftPlay(ctx, villainId, to, leaving);
-  for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
-  for (const boost of [...instance.boostCards]) moveCard(ctx, boost, discardZoneFor(ctx.state, boost), "top");
-  for (const tucked of [...instance.tucked]) {
-    // Faceup first: a discard into an emptied deck's discard pile can reset that deck at once (`settlePlayerDecks`).
-    updateInstance(ctx, tucked, (i) => ({ ...i, faceup: true }));
-    moveCard(ctx, tucked, discardZoneFor(ctx.state, tucked), "top");
-    recordTuckedDiscard(ctx, tucked, villainId);
-  }
+  discardVillainCarried(ctx, villainId);
   updateVillain(ctx, villainId, ({ leavesAfterWhenDefeated: _, ...v }) => v);
   leaveVillainRow(ctx, villainId);
   if (to === "victoryDisplay" && !ctx.state.victoryDisplay.includes(villainId))

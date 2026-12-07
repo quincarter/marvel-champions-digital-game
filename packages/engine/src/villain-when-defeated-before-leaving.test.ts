@@ -51,11 +51,24 @@ const LEAVING = stubAttachment({ id: "leaving", attachesTo: { kind: "villain" },
 const villain = (id: string) =>
   stubVillain({ id, name: id, stages: [{ hp: flat(10), atk: 0, sch: 0, abilities: [RELIEF.ref] }] });
 const FIRST = villain("first");
+/** "When Defeated: Set this villain aside." (the Sinister Six villains' own text, synthetic). */
+const ASIDE = stubAbility("aside.when-defeated", {
+  trigger: { kind: "whenDefeated" },
+  effects: [{ kind: "setVillainAside", villain: { kind: "self" } }],
+});
+const LEAVER = stubVillain({
+  id: "leaver",
+  name: "leaver",
+  stages: [{ hp: flat(10), atk: 0, sch: 0, abilities: [ASIDE.ref] }],
+});
 const SECOND = villain("second");
-const deps = depsOf(RELIEF, LOCK, SLAY_ABILITY, PARTING);
+const deps = depsOf(RELIEF, LOCK, SLAY_ABILITY, PARTING, ASIDE);
 
 /** Two villains (the first active), `card` attached to the first. */
-function start(card: typeof LOCKING): {
+function start(
+  card: typeof LOCKING,
+  firstVillain = FIRST,
+): {
   readonly state: GameState;
   readonly first: InstanceId;
   readonly id: InstanceId;
@@ -63,9 +76,9 @@ function start(card: typeof LOCKING): {
   const created = createGame(
     {
       seed: 3,
-      cards: [...DEFAULT_CARDS, FIRST, SECOND, MAIN, FILLER, SLAY, LOCKING, PLAIN, LEAVING],
-      villainCardId: FIRST.id,
-      villains: [FIRST, SECOND].map((v) => ({ villainCardId: v.id, encounterDeck: [] })),
+      cards: [...DEFAULT_CARDS, firstVillain, SECOND, MAIN, FILLER, SLAY, LOCKING, PLAIN, LEAVING],
+      villainCardId: firstVillain.id,
+      villains: [firstVillain, SECOND].map((v) => ({ villainCardId: v.id, encounterDeck: [] })),
       sharedEncounterDeck: true,
       mainSchemeCardId: MAIN.id,
       encounterDeck: [card.id, ...copiesOf(FILLER.id, 20)],
@@ -76,7 +89,7 @@ function start(card: typeof LOCKING): {
   );
   if (!created.ok) throw new Error(created.error.message);
   const begun = driveSession(startSession(created.state), deps).session.state;
-  const first = begun.villains.find((v) => v.cardId === FIRST.id)!.instanceId;
+  const first = begun.villains.find((v) => v.cardId === firstVillain.id)!.instanceId;
   const taken = encounterCardInVillainArea(begun, card.id);
   const state: GameState = {
     ...taken.state,
@@ -149,5 +162,29 @@ describe("a defeated villain's When Defeated resolves before it and its attachme
     expect(state.villains.find((v) => v.instanceId === first)?.defeated).toBe(true);
     expect(mainThreat(state)).toBe(threat - 3);
     expect(cardsInPlay(state)).not.toContain(id);
+  });
+
+  it("a villain that sets itself aside in its own When Defeated discards its tucked cards too (#1324 review); replay deep-equal", () => {
+    const { state: staged, first, id } = start(PLAIN, LEAVER);
+    // Tuck an encounter card under the villain (surgery).
+    const deckId = activeEncounterDeckId(staged);
+    const piles = staged.encounterDecks[deckId]!;
+    const tucked = piles.deck[0]!;
+    const before: GameState = {
+      ...staged,
+      encounterDecks: { ...staged.encounterDecks, [deckId]: { ...piles, deck: piles.deck.slice(1) } },
+      instances: { ...staged.instances, [first]: { ...mustInstance(staged, first), tucked: [tucked] } },
+    };
+    const { state, session } = playFree(before, deps, SLAY.id);
+    expect(state.encounterSetAside).toContain(first);
+    expect(mustInstance(state, first).tucked).toEqual([]);
+    expect(mustInstance(state, first).attachments).toEqual([]);
+    const discard = state.encounterDecks[activeEncounterDeckId(state)]!.discard;
+    expect(discard).toContain(tucked);
+    expect(discard).toContain(id);
+    expect(state.stack).toEqual([]);
+    const replayed = replay(session.log, deps);
+    if (!replayed.ok) throw new Error(replayed.error.message);
+    expect(replayed.state).toEqual(session.state);
   });
 });
