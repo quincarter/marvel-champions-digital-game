@@ -2,13 +2,15 @@
  * Deadpool's The Merc with the Mouth (44032) asks its player, as the player phase ends, whether they talked during it.
  * The owner's definition (docs/phase7-wave7.md §4.1 Q50): in an online game a text message sent from that seat during
  * the player phase counts as talking, and with none the player is asked; on one device or in solo play the player is
- * always asked. This keeps track of the chat lines this device sent in a room and which player phase each was sent in,
+ * always asked. This keeps track of the chat lines this device sent in a room and which player phase each was sent in
+ * (at the moment of sending, not when the room's echo arrives),
  * so the Board can answer "yes" itself. The room has no voice chat, so the open-microphone half of Q50 has nothing to
  * read and the player is asked.
  *
  * Pure: the room's state, the table and the phase clock are passed in.
  */
 import { REPORT_YES, type PendingChoice } from "@mc/engine";
+import { MAX_CHAT_LENGTH } from "@mc/sync-worker/room-protocol";
 
 /** A chat line as the room's state holds it: only what this reads. */
 export interface TalkLine {
@@ -20,9 +22,20 @@ export interface TalkLine {
 export interface TalkTracker {
   /** My lines already seen (by the room's time and text: a line the room sends again after a reconnect is the same). */
   readonly seen: ReadonlySet<string>;
-  /** The player phase I last sent a line in (`playerPhaseKey`), or null. */
-  readonly talkedIn: string | null;
+  /** The player phases (`playerPhaseKey`) I sent a line in. */
+  readonly talked: ReadonlySet<string>;
+  /** Lines I sent that the room has not echoed yet, each with the player phase it was sent in (null: outside one). */
+  readonly pending: readonly SentLine[];
 }
+
+/** A line as this device sent it, keyed by the player phase at the moment of sending. */
+export interface SentLine {
+  readonly text: string;
+  readonly key: string | null;
+}
+
+/** Lines sent and not yet echoed that are kept: the room refuses some (rate limit), and those never come back. */
+const MAX_PENDING = 8;
 
 /** What this reads of the table: the step's phase, the round and, with two teams, the team whose phases run. */
 export interface TalkTable {
@@ -76,9 +89,26 @@ export function lastPhaseKey(
 const lineKey = (line: TalkLine): string => `${line.at}:${line.text}`;
 
 /**
- * The tracker after the room showed `lines`. A line of mine not seen before, arriving during a player phase (`key`),
- * marks that phase talked (`key` is read only then). The first call only learns the lines already there (a backlog, or
- * lines from before a reload): none of them counts, so a player whose talk the device lost is asked, as with no room.
+ * The tracker after this device sent `text` while the table was in the player phase `key` (`playerPhaseKey`, null
+ * outside one). The line counts once the room echoes it, for the phase it was sent in: a line typed in the last moments
+ * of a player phase still counts for it when the echo arrives after the villain phase has begun.
+ */
+export function noteChatSent(tracker: TalkTracker | null, text: string, key: string | null): TalkTracker | null {
+  if (tracker === null || text.trim() === "") return tracker;
+  return { ...tracker, pending: [...tracker.pending, { text: text.trim(), key }].slice(-MAX_PENDING) };
+}
+
+/** The room trims a line and cuts one past `MAX_CHAT_LENGTH`: its echo is the sent text, or the start of a long one. */
+function echoes(line: TalkLine, sent: SentLine): boolean {
+  const text = line.text.trim();
+  return text === sent.text || (sent.text.length > MAX_CHAT_LENGTH && text !== "" && sent.text.startsWith(text));
+}
+
+/**
+ * The tracker after the room showed `lines`. A line of mine not seen before marks talked the player phase it was sent
+ * in (`noteChatSent`); one this device did not see sent (sent before a reload, or from another path) takes the phase it
+ * arrived in (`key`, read only then). The first call only learns the lines already there (a backlog, or lines from
+ * before a reload): none of them counts, so a player whose talk the device lost is asked, as with no room.
  */
 export function noteChatLines(
   tracker: TalkTracker | null,
@@ -86,12 +116,21 @@ export function noteChatLines(
   key: () => string | null,
 ): TalkTracker {
   const mine = lines.filter((line) => line.mine);
-  if (tracker === null) return { seen: new Set(mine.map(lineKey)), talkedIn: null };
+  if (tracker === null) return { seen: new Set(mine.map(lineKey)), talked: new Set(), pending: [] };
   const fresh = mine.filter((line) => !tracker.seen.has(lineKey(line)));
   if (fresh.length === 0) return tracker;
   const seen = new Set(tracker.seen);
-  for (const line of fresh) seen.add(lineKey(line));
-  return { seen, talkedIn: key() ?? tracker.talkedIn };
+  const talked = new Set(tracker.talked);
+  const pending = [...tracker.pending];
+  for (const line of fresh) {
+    seen.add(lineKey(line));
+    // The newest match: an older send of the same words may be one the room refused (rate limit), never echoed.
+    let at = pending.length - 1;
+    while (at >= 0 && !echoes(line, pending[at]!)) at--;
+    const phase = at >= 0 ? pending.splice(at, 1)[0]!.key : key();
+    if (phase !== null) talked.add(phase);
+  }
+  return { seen, talked, pending };
 }
 
 /**
@@ -107,7 +146,7 @@ export function talkedAnswerOf(
   tracker: TalkTracker | null,
   key: string | null,
 ): string | null {
-  if (!local || !online || tracker === null || key === null || tracker.talkedIn !== key) return null;
+  if (!local || !online || tracker === null || key === null || !tracker.talked.has(key)) return null;
   const prompt = choice.prompt;
   if (prompt.kind !== "reportFact" || prompt.fact !== "talkedThisPhase") return null;
   return choice.options.some((option) => option.optionId === REPORT_YES) ? REPORT_YES : null;

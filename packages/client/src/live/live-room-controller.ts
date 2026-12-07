@@ -261,9 +261,6 @@ export class LiveRoomController {
       case "room-show-hand":
         this.#session?.showHand(message.seat, message.on);
         return;
-      case "room-history-changed":
-        this.#session?.historyChanged();
-        return;
       case "room-answer":
         this.#session?.answerRequest(message.id, message.accepted);
         return;
@@ -335,7 +332,7 @@ export class LiveRoomController {
         const answer = this.#deps.room.onDecks;
         const session = this.#session;
         if (!session) answer?.(message.id, null);
-        else void session.requestDecks().then((decks) => answer?.(message.id, decks));
+        else void session.decksWithFacts().then((decks) => answer?.(message.id, decks));
         return;
       }
       case "room-deck-refuse":

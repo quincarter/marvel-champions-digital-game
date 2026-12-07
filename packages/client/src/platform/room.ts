@@ -62,6 +62,7 @@ import {
   postRoomCommand,
   setRoomResumeGameListener,
   setChatPopoutListener,
+  setChatSentListener,
   setRoomDecksListener,
   setRoomStateListener,
   setSealedListener,
@@ -81,11 +82,11 @@ import type { UndoBinding } from "../live/live-room-protocol.js";
 import { boundUndoMatches } from "../view/undo-binding.js";
 import { keepHostSettings, keptFromRoom } from "../view/host-settings-memory.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
-import { onSaveDataChanged } from "../sync/save-data-changed.js";
 import {
   answerTalkOnce,
   lastPhaseKey,
   noteChatLines,
+  noteChatSent,
   PHASE_CLOCK_START,
   playerPhaseKey,
   talkedAnswerOf,
@@ -333,6 +334,12 @@ const popoutRearm = new PopoutRearm((token) => void postRoomCommand({ kind: "cha
 let chatPopout = false;
 const popoutListeners = new Set<(open: boolean) => void>();
 
+setChatSentListener((text) => {
+  if (text.trim() === "") return;
+  playTracker = trackChatSent(playTracker);
+  noteSent(text);
+});
+
 setChatPopoutListener((open) => {
   // A window that closed (or was brought back) no longer needs its token kept for a reload.
   if (chatPopout && !open) clearPopoutToken();
@@ -403,7 +410,7 @@ setRoomDecksListener((id, decks) => {
   answer?.(decks);
 });
 
-/** The room worker answers in 8 seconds at most; this is for the worker itself being gone. */
+/** The room worker answers in 8 seconds and a history read at most; this is for the worker itself being gone. */
 const DECKS_WAIT_MS = 12_000;
 
 function requestSeatDecks(): Promise<readonly SeatDeckEntry[] | null> {
@@ -703,15 +710,6 @@ function scenarioName(id: string | undefined): string | undefined {
   return id ? currentScenarios().find((s) => (s.id as string) === id)?.name : undefined;
 }
 
-// Git Gud (docs/phase7-wave7.md §4.1 Q48): a game this device finished or set aside changes its previous game, so the
-// room worker tells the seats this device holds again. The worker reads the history itself; this only says it changed.
-onSaveDataChanged((reason) => {
-  // A game this device's own engine ends is saved as a "round" (`engine/save-reason.ts`); a guest's room row as a "game".
-  if ((reason === "game" || reason === "round") && state.connection !== "idle") {
-    postRoomCommand({ kind: "room-history-changed" });
-  }
-});
-
 /**
  * Posts a chat line to the room worker (the room trims, caps and rate limits it). True means the worker took the command:
  * local acceptance only. Whether the socket then delivered it is not reported, so callers guard on the connection first
@@ -719,8 +717,17 @@ onSaveDataChanged((reason) => {
  */
 export function say(text: string): boolean {
   const posted = postRoomCommand({ kind: "room-say", text });
-  if (posted && text.trim() !== "") playTracker = trackChatSent(playTracker);
+  if (posted && text.trim() !== "") {
+    playTracker = trackChatSent(playTracker);
+    noteSent(text);
+  }
   return posted;
+}
+
+/** A line this device sent (here or from the chat's pop-out), keyed by the player phase it was sent in (Q50). */
+export function noteSent(text: string): void {
+  if (state.role === "none") return;
+  talk = noteChatSent(talk, text, playerPhaseKey(state.gid, seenTable(), phaseClock));
 }
 
 /**

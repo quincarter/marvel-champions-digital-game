@@ -444,33 +444,42 @@ describe("seat decks: the room-wide limit", () => {
 });
 
 describe("seat facts: the holder's previous game (Git Gud, wave 7 Q48)", () => {
-  it("hands the holder's word to the host with the deck, and shows it to no one in the lobby", async () => {
-    const { join, h, assign, setDeck, send } = await setup();
-    const a = await join("Ann");
-    await assign("s1", a);
-    await setDeck(a, "s1");
-    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true });
-    expect(a.refusals).toEqual([]);
-    expect(JSON.stringify(h.last("lobby"))).not.toContain("wonPreviousGame");
-    await send(h, { ch: "room", kind: "seat-decks-request" });
-    expect(h.last("seat-decks")!.decks).toEqual([
-      { seat: "s1", holder: a.id, preset: false, deck: deck(), wonPreviousGame: true },
-    ]);
-    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: false });
-    await send(h, { ch: "room", kind: "seat-decks-request" });
-    expect(h.last("seat-decks")!.decks[0]!.wonPreviousGame).toBe(false);
-  });
-
-  it("takes it only from the seat's holder, and drops it when the holder changes", async () => {
+  it("asks the other holders at the host's Start and hands their answers to the host, never to the lobby", async () => {
     const { join, h, assign, setDeck, send } = await setup();
     const a = await join("Ann");
     const b = await join("Bo");
     await assign("s1", a);
-    await send(b, { ch: "room", kind: "seat-fact", seat: "s1", won: true });
-    await send(h, { ch: "room", kind: "seat-fact", seat: "s1", won: true });
-    expect(b.refusals).toEqual(["not-allowed"]);
+    await assign("s2", b);
+    await assign("s3", h);
+    await setDeck(a, "s1");
+    const rev = h.last("lobby")!.rev;
+    await send(h, { ch: "room", kind: "seat-facts-request", req: 7 });
+    expect(a.of("fact-request")).toEqual([{ v: 1, ch: "room", kind: "fact-request", req: 7 }]);
+    expect(b.of("fact-request")).toHaveLength(1);
+    // The host holds s3 itself: it reads its own history and is not asked.
+    expect(h.of("fact-request")).toHaveLength(0);
+    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true, req: 7 });
+    expect(a.refusals).toEqual([]);
+    expect(JSON.stringify(h.last("lobby"))).not.toContain("wonPreviousGame");
+    // Start gathers the facts before it judges: an answer moves no revision.
+    expect(h.last("lobby")!.rev).toBe(rev);
+    await send(h, { ch: "room", kind: "seat-decks-request" });
+    expect(h.last("seat-decks")!.decks).toEqual([
+      { seat: "s1", holder: a.id, preset: false, deck: deck(), wonPreviousGame: true, factReq: 7 },
+    ]);
+  });
+
+  it("takes it only from the seat's holder, the request only from the host, and drops it when the holder changes", async () => {
+    const { join, h, assign, setDeck, send } = await setup();
+    const a = await join("Ann");
+    const b = await join("Bo");
+    await assign("s1", a);
+    await send(b, { ch: "room", kind: "seat-fact", seat: "s1", won: true, req: 1 });
+    await send(h, { ch: "room", kind: "seat-fact", seat: "s1", won: true, req: 1 });
+    await send(b, { ch: "room", kind: "seat-facts-request", req: 1 });
+    expect(b.refusals).toEqual(["not-allowed", "not-allowed"]);
     expect(h.refusals).toEqual(["not-allowed"]);
-    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true });
+    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true, req: 1 });
     // The host's preset stays through the change of holder; the old holder's word does not.
     await setDeck(h, "s1");
     await send(a, { ch: "room", kind: "seat-release", seat: "s1" });
@@ -479,25 +488,39 @@ describe("seat facts: the holder's previous game (Git Gud, wave 7 Q48)", () => {
     expect(h.last("seat-decks")!.decks).toEqual([{ seat: "s1", holder: b.id, preset: true, deck: deck() }]);
   });
 
-  it("keeps a word given while the game runs without moving the lobby's revision, for the next Start", async () => {
+  it("keeps the latest answer, whatever its number (each host's clock numbers its asks)", async () => {
     const { join, h, assign, setDeck, send } = await setup();
     const a = await join("Ann");
     await assign("s1", a);
     await setDeck(a, "s1");
-    await send(h, { ch: "game", kind: "start", table: "t1", header: { h: 1 } });
-    const rev = h.last("lobby")!.rev;
-    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true });
+    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true, req: 9 });
+    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: false, req: 8 });
     expect(a.refusals).toEqual([]);
-    expect(h.last("lobby")!.rev).toBe(rev);
-    await send(h, { ch: "game", kind: "end", table: "t1", outcome: {} });
     await send(h, { ch: "room", kind: "seat-decks-request" });
-    expect(h.last("seat-decks")!.decks[0]!.wonPreviousGame).toBe(true);
+    expect(h.last("seat-decks")!.decks[0]).toMatchObject({ wonPreviousGame: false, factReq: 8 });
   });
 
-  it("parses only a seat and a yes or no", () => {
+  it("limits answers and asks in their own buckets, dropping the rest without a refusal", async () => {
+    const { join, h, assign, setDeck, send } = await setup();
+    const a = await join("Ann");
+    await assign("s1", a);
+    await setDeck(a, "s1");
+    for (let req = 1; req <= 9; req++) await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true, req });
+    expect(a.refusals).toEqual([]);
+    await send(h, { ch: "room", kind: "seat-decks-request" });
+    // A burst of 8 answers is taken; the rest are dropped quietly.
+    expect(h.last("seat-decks")!.decks[0]).toMatchObject({ factReq: 8 });
+    for (let req = 1; req <= 6; req++) await send(h, { ch: "room", kind: "seat-facts-request", req });
+    expect(a.of("fact-request")).toHaveLength(4);
+    expect(h.refusals).toEqual([]);
+  });
+
+  it("parses only a seat, a yes or no and a request number", () => {
     const parse = (m: object) => parseClientMessage(JSON.stringify({ v: 1, ...m }));
-    expect(parse({ ch: "room", kind: "seat-fact", seat: "s1", won: false })).not.toBeNull();
-    expect(parse({ ch: "room", kind: "seat-fact", seat: "s1", won: "yes" })).toBeNull();
-    expect(parse({ ch: "room", kind: "seat-fact", seat: "bad seat", won: true })).toBeNull();
+    expect(parse({ ch: "room", kind: "seat-fact", seat: "s1", won: false, req: 3 })).not.toBeNull();
+    expect(parse({ ch: "room", kind: "seat-fact", seat: "s1", won: false })).toBeNull();
+    expect(parse({ ch: "room", kind: "seat-fact", seat: "s1", won: "yes", req: 3 })).toBeNull();
+    expect(parse({ ch: "room", kind: "seat-fact", seat: "bad seat", won: true, req: 3 })).toBeNull();
+    expect(parse({ ch: "room", kind: "seat-facts-request", req: -1 })).toBeNull();
   });
 });

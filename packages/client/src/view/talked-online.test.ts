@@ -4,6 +4,7 @@ import {
   answerTalkOnce,
   lastPhaseKey,
   noteChatLines,
+  noteChatSent,
   PHASE_CLOCK_START,
   playerPhaseKey,
   talkedAnswerOf,
@@ -104,6 +105,56 @@ describe("The Merc with the Mouth online (wave 7 Q50): a chat line I sent this p
     expect(talkedAnswerOf(talk, false, true, tracker, "g:2:1")).toBeNull();
     const minutes = { ...talk, prompt: { kind: "reportFact", fact: "minutesAway", answer: "wholeNumber" } };
     expect(talkedAnswerOf(minutes as unknown as PendingChoice, true, true, tracker, "g:2:1")).toBeNull();
+  });
+
+  test("a line counts for the phase it was sent in, even when its echo arrives after that phase ended", () => {
+    const during = walk([player(2)]);
+    const end = walk([player(2), villain(2)]);
+    const endKey = lastPhaseKey("g", end.table, end.clock);
+    let tracker = noteChatLines(null, [], () => null);
+    tracker = noteChatSent(tracker, " last word ", playerPhaseKey("g", during.table, during.clock))!;
+    // The echo comes back once the villain phase has begun: still this phase's talk.
+    tracker = noteChatLines(tracker, [mine(5, "last word")], () => playerPhaseKey("g", end.table, end.clock));
+    expect(talkedAnswerOf(talk, true, true, tracker, endKey)).toBe("yes");
+    // A line sent in the villain phase whose echo lands in the next player phase is not that phase's talk.
+    const next = walk([player(2), villain(2), player(3)]);
+    tracker = noteChatSent(tracker, "gg", playerPhaseKey("g", end.table, end.clock))!;
+    tracker = noteChatLines(tracker, [mine(5, "last word"), mine(9, "gg")], () =>
+      playerPhaseKey("g", next.table, next.clock),
+    );
+    const nextEnd = walk([player(2), villain(2), player(3), villain(3)]);
+    expect(talkedAnswerOf(talk, true, true, tracker, lastPhaseKey("g", nextEnd.table, nextEnd.clock))).toBeNull();
+    expect(tracker.pending).toEqual([]);
+  });
+
+  test("matches an echo the room cut short, and keeps only the last few unanswered sends", () => {
+    let tracker = noteChatLines(null, [], () => null);
+    tracker = noteChatSent(tracker, "a".repeat(600), "g:1:1")!;
+    tracker = noteChatLines(tracker, [mine(1, "a".repeat(280))], () => null);
+    expect([...tracker.talked]).toEqual(["g:1:1"]);
+    for (let i = 0; i < 12; i++) tracker = noteChatSent(tracker, `line ${i}`, "g:1:1")!;
+    expect(tracker.pending.map((p) => p.text)).toEqual([
+      "line 4",
+      "line 5",
+      "line 6",
+      "line 7",
+      "line 8",
+      "line 9",
+      "line 10",
+      "line 11",
+    ]);
+    // A refused "lol" in the villain phase, then "lol" in the player phase: the echo is the newer send's.
+    tracker = noteChatLines(null, [], () => null);
+    tracker = noteChatSent(tracker, "lol", null)!;
+    tracker = noteChatSent(tracker, "lol", "g:2:1")!;
+    tracker = noteChatLines(tracker, [mine(3, "lol")], () => null);
+    expect([...tracker.talked]).toEqual(["g:2:1"]);
+    // A shorter line is not the echo of a longer one under the cap.
+    tracker = noteChatSent(tracker, "hey there", "g:2:1")!;
+    tracker = noteChatLines(tracker, [mine(3, "lol"), mine(4, "hey")], () => "g:3:1");
+    expect([...tracker.talked]).toEqual(["g:2:1", "g:3:1"]);
+    // Before the room's state is first seen nothing is tracked.
+    expect(noteChatSent(null, "hi", "g:1:1")).toBeNull();
   });
 
   test("a second question under the same phase key is asked: a phase in place of the villain phase the clock missed", () => {

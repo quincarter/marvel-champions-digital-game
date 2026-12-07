@@ -189,6 +189,8 @@ interface StoredSeat extends LobbySeatSpec {
   showsHand?: boolean;
   /** The holder's own word on their previous game (`seat-fact`, Git Gud); cleared with the holder. Host only reads it. */
   wonPreviousGame?: boolean;
+  /** The `seat-facts-request` that word answered. */
+  factReq?: number;
   left?: boolean;
   /** The seat's full deck list: only ever sent to the host (`seat-decks`), never in the lobby broadcast. */
   deck?: RoomDeck;
@@ -206,6 +208,11 @@ const ROOM_DECK_BURST = 20;
  */
 const CLAIM_COOLDOWN_MS = 3_000;
 const ROOM_DECK_REFILL_SECONDS = 2;
+/** `seat-fact`: a holder answers for each seat they hold (at most 4) at each Start. */
+const FACT_BURST = 8;
+/** `seat-facts-request`: a host's Starts in a row. */
+const FACT_ASK_BURST = 4;
+const FACT_REFILL_SECONDS = 2;
 const DECK_BYTES = new TextEncoder();
 
 /** What the lobby shows of a deck: everything but the card list. */
@@ -573,6 +580,11 @@ export class GameRoomLogic {
   private readonly lobbyBuckets = new Map<string, { tokens: number; at: number }>();
   /** `seat-deck` rate per participant, and for the whole room (every accepted deck rewrites the lobby row). Memory only. */
   private readonly deckBuckets = new Map<string, { tokens: number; at: number }>();
+  /**
+   * Git Gud's facts (`seat-fact`, `seat-facts-request`): their own buckets, so answering a Start never spends a deck
+   * change, and a host pressing Start over and over cannot make the guests read their history without end. Memory only.
+   */
+  private readonly factBuckets = new Map<string, { tokens: number; at: number }>();
   /** When each participant last claimed a seat without approval (memory only; `CLAIM_COOLDOWN_MS`). */
   private readonly lastClaim = new Map<string, number>();
   private readonly roomDeckBucket = new Map<string, { tokens: number; at: number }>();
@@ -906,7 +918,7 @@ export class GameRoomLogic {
 
   private lobbyState(lobby: LobbyRow): LobbyState {
     const seats: LobbySeat[] = lobby.seats.map(
-      ({ tokenHash: _hash, deck, deckPreset, presetDeck: _held, wonPreviousGame: _fact, ...seat }) => {
+      ({ tokenHash: _hash, deck, deckPreset, presetDeck: _held, wonPreviousGame: _fact, factReq: _req, ...seat }) => {
         const requested = this.requests.get(seat.id);
         const holder = seat.holder ? this.participants.get(seat.holder) : undefined;
         const mismatch =
@@ -2390,6 +2402,7 @@ export class GameRoomLogic {
       this.resultLedger.delete(seat.id);
       delete seat.showsHand;
       delete seat.wonPreviousGame;
+      delete seat.factReq;
     }
     seat.holder = who.id;
     seat.holderName = who.name ?? "";
@@ -3083,6 +3096,7 @@ export class GameRoomLogic {
       delete seat.takenOver;
       delete seat.showsHand;
       delete seat.wonPreviousGame;
+      delete seat.factReq;
       delete seat.left;
       // The holder's own deck goes with them (the next holder brings theirs); the host's preset stays, and one the
       // holder had replaced comes back. During a live game the hero is fixed (the frozen seat-to-player mapping), so the
@@ -3280,16 +3294,29 @@ export class GameRoomLogic {
         if (!seat) return this.refuse(socket, "no-such-seat");
         // A fact about the person in the seat: only its holder says it, and the host reads it at Start.
         if (seat.holder !== who.id) return this.refuse(socket, "not-allowed");
-        if (seat.wonPreviousGame === message.won) return;
-        if (!takeToken(this.deckBuckets, who.id, DECK_MESSAGE_BURST, 1 / DECK_REFILL_SECONDS, this.clock())) {
-          return this.refuse(socket, "rate-limited");
-        }
+        if (seat.wonPreviousGame === message.won && seat.factReq === message.req) return;
+        // The latest answer is kept: the asking host matches its own ask's number (`factReq`), and an ask's number comes
+        // from its host's clock, so ordering by it would drop a new host's asks when that clock runs behind. A holder who
+        // answered past the limit is not told (they sent nothing themselves): the host reads "did not win".
+        if (!takeToken(this.factBuckets, who.id, FACT_BURST, 1 / FACT_REFILL_SECONDS, this.clock())) return;
         seat.wonPreviousGame = message.won;
-        // While the seat's game runs nothing reads it until the next Start: stored without moving the revision the
-        // running game was admitted at (a Competitive start retry checks it), as a re-attach is.
-        if (await gameLive(seat)) bump = false;
+        seat.factReq = message.req;
+        // Start gathers the facts before it judges anything, so a fact moves no revision (as a re-attach does not).
+        bump = false;
         persist = true;
         break;
+      }
+      case "seat-facts-request": {
+        // The host's Start (an Epic table's host for its own seats) asks each other holder in its scope.
+        if (!inDeckScope()) return this.refuse(socket, "not-allowed");
+        // One a Start; past the limit the holders are not asked, and Start reads what it has.
+        if (!takeToken(this.factBuckets, `ask:${who.id}`, FACT_ASK_BURST, 1 / FACT_REFILL_SECONDS, this.clock()))
+          return;
+        const holders = new Set(
+          lobby.seats.filter(deckScope).flatMap((seat) => (seat.holder && seat.holder !== who.id ? [seat.holder] : [])),
+        );
+        for (const holder of holders) this.sendTo(holder, { v: 1, ch: "room", kind: "fact-request", req: message.req });
+        return;
       }
       case "seat-deck": {
         const seat = seatOf(message.seat);
@@ -3345,7 +3372,10 @@ export class GameRoomLogic {
                     preset: seat.deckPreset === true,
                     deck: seat.deck,
                     ...(seat.holder && seat.wonPreviousGame !== undefined
-                      ? { wonPreviousGame: seat.wonPreviousGame }
+                      ? {
+                          wonPreviousGame: seat.wonPreviousGame,
+                          ...(seat.factReq !== undefined ? { factReq: seat.factReq } : {}),
+                        }
                       : {}),
                   },
                 ]
@@ -3808,6 +3838,8 @@ export class GameRoomLogic {
     this.proposalBuckets.delete(participant.id);
     this.podBuckets.delete(participant.id);
     this.deckBuckets.delete(participant.id);
+    this.factBuckets.delete(participant.id);
+    this.factBuckets.delete(`ask:${participant.id}`);
     this.activityBucket.delete(participant.id);
     this.cursorBucket.delete(participant.id);
     this.planBucket.delete(participant.id);
@@ -3932,6 +3964,7 @@ export class GameRoomLogic {
       this.podBuckets.clear();
       this.podState = undefined;
       this.deckBuckets.clear();
+      this.factBuckets.clear();
       this.roomDeckBucket.clear();
       this.requests.clear();
     });

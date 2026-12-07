@@ -31,7 +31,11 @@ let controller: LiveRoomController | null = null;
 const popout = new ChatPopoutRelay({
   open: (name) =>
     new BroadcastChannel(name) as unknown as ReturnType<ConstructorParameters<typeof ChatPopoutRelay>[0]["open"]>,
-  say: (text) => controller?.onRoomCommand({ kind: "room-say", text }),
+  say: (text) => {
+    controller?.onRoomCommand({ kind: "room-say", text });
+    // The Merc with the Mouth (Q50): main reads the table's phase, so it learns of a line the pop-out sent.
+    worker.postMessage({ kind: "chat-sent", text });
+  },
   onOpenChange: (open) => worker.postMessage({ kind: "chat-popout", open }),
   now: () => Date.now(),
   every: (fn, ms) => {
