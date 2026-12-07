@@ -143,16 +143,23 @@ describe("The Merc with the Mouth online (wave 7 Q50): a chat line I sent this p
       "line 10",
       "line 11",
     ]);
-    // A refused "lol" in the villain phase, then "lol" in the player phase: the echo is the newer send's.
+    // "lol" in the villain phase, then "lol" in the player phase, one of them maybe refused: the first echo could be
+    // either, so it counts for no phase (the player is asked). A second echo is the later send's.
     tracker = noteChatLines(null, [], () => null);
     tracker = noteChatSent(tracker, "lol", null)!;
     tracker = noteChatSent(tracker, "lol", "g:2:1")!;
-    tracker = noteChatLines(tracker, [mine(3, "lol")], () => null);
+    tracker = noteChatLines(tracker, [mine(3, "lol")], () => "g:2:1");
+    expect([...tracker.talked]).toEqual([]);
+    tracker = noteChatLines(tracker, [mine(3, "lol"), mine(4, "lol")], () => null);
     expect([...tracker.talked]).toEqual(["g:2:1"]);
-    // A shorter line is not the echo of a longer one under the cap.
-    tracker = noteChatSent(tracker, "hey there", "g:2:1")!;
-    tracker = noteChatLines(tracker, [mine(3, "lol"), mine(4, "hey")], () => "g:3:1");
+    // The same words twice in one phase are that phase's either way.
+    tracker = noteChatSent(noteChatSent(tracker, "gg", "g:3:1"), "gg", "g:3:1")!;
+    tracker = noteChatLines(tracker, [mine(3, "lol"), mine(4, "lol"), mine(5, "gg")], () => null);
     expect([...tracker.talked]).toEqual(["g:2:1", "g:3:1"]);
+    // A shorter line is not the echo of a longer one under the cap.
+    tracker = noteChatSent(tracker, "hey there", "g:4:1")!;
+    tracker = noteChatLines(tracker, [mine(5, "gg"), mine(6, "hey")], () => "g:5:1");
+    expect([...tracker.talked]).toEqual(["g:2:1", "g:3:1", "g:5:1"]);
     // Before the room's state is first seen nothing is tracked.
     expect(noteChatSent(null, "hi", "g:1:1")).toBeNull();
   });

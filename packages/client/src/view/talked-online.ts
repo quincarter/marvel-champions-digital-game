@@ -124,10 +124,17 @@ export function noteChatLines(
   const pending = [...tracker.pending];
   for (const line of fresh) {
     seen.add(lineKey(line));
-    // The newest match: an older send of the same words may be one the room refused (rate limit), never echoed.
-    let at = pending.length - 1;
-    while (at >= 0 && !echoes(line, pending[at]!)) at--;
-    const phase = at >= 0 ? pending.splice(at, 1)[0]!.key : key();
+    // The same words sent more than once, in different phases, before an echo: the room may have refused any of them
+    // (rate limit), so which one this echo is cannot be told. It counts for no phase, and the player is asked; the oldest
+    // send is taken off, as the room echoes in order.
+    const matches = pending.flatMap((sent, at) => (echoes(line, sent) ? [at] : []));
+    let phase: string | null;
+    if (matches.length === 0) phase = key();
+    else {
+      const first = pending[matches[0]!]!.key;
+      phase = matches.every((at) => pending[at]!.key === first) ? first : null;
+      pending.splice(matches[0]!, 1);
+    }
     if (phase !== null) talked.add(phase);
   }
   return { seen, talked, pending };
