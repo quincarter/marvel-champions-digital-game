@@ -127,10 +127,15 @@ describe("#525 item 8: a permanent attachment waits for the next villain (ruling
  * 2024 (#15 note): "attach them to the current active villain". With no side scheme in play every villain ties at 0
  * threat, and the first player picks.
  */
-function multiVillain(count: 2 | 3) {
-  const villains = Array.from({ length: count }, (_, i) =>
-    stubVillain({ id: `horse-${i + 1}`, name: `Horse ${i + 1}`, stages: [{ hp: flat(10), atk: 0, sch: 0 }] }),
-  );
+function multiVillain(count: 2 | 3, activationOrder = false) {
+  const villains = Array.from({ length: count }, (_, i) => {
+    const villain = stubVillain({
+      id: `horse-${i + 1}`,
+      name: `Horse ${i + 1}`,
+      stages: [{ hp: flat(10), atk: 0, sch: 0 }],
+    });
+    return activationOrder ? { ...villain, activationOrder: i + 1 } : villain;
+  });
   const multiDeps = depsOf(SLAY_ABILITY);
   const created = createGame(
     {
@@ -142,6 +147,7 @@ function multiVillain(count: 2 | 3) {
       mainSchemeCardId: MAIN.id,
       encounterDeck: [WINGS.id, ...copiesOf(FILLER.id, 20)],
       includeIdentitySets: false,
+      ...(activationOrder ? { activeCounter: "nextInActivationOrder" as const } : {}),
       players: [{ identityCardId: HERO.id, deck: [...DEFAULT_DECK, ...copiesOf(SLAY.id, 3)] }],
     },
     multiDeps,
@@ -178,6 +184,21 @@ const followed = (state: GameState, wings: InstanceId, first: InstanceId): Insta
 describe("#525 item 8, several villains: the active villain is defeated while others remain (ruling Sep 26, 2024)", () => {
   it("2 villains: the counter passes to the other, and the permanent attachment goes with it; replay deep-equal", () => {
     const t = multiVillain(2);
+    const { state, session } = playFree(t.state, t.deps, SLAY.id);
+    followed(state, t.wings, t.first);
+    const replayed = replay(session.log, t.deps);
+    if (!replayed.ok) throw new Error(replayed.error.message);
+    expect(replayed.state).toEqual(session.state);
+  });
+
+  // The Sinister Six's counter rule (MC27 p. 15, `ScenarioRules.activeCounter` `nextInActivationOrder`): the counter
+  // passes after the defeated villain has left play (RRG 1.8 "Damage" p. 14 step 9; `passCounterAfterLeaving`), so as
+  // its attachments go "the villain" is still the defeated one. The card waits (`waitsForVillainHost`) and attaches to
+  // the next villain once the counter has passed (`attachWaitingPermanents`). Rulings May 10, 2024 (165) and Sep 26, 2024
+  // (#15 note).
+  it("Sinister Six counter rule: the counter passes after the leave, and the permanent attachment follows it; replay deep-equal", () => {
+    const t = multiVillain(2, true);
+    expect(t.state.scenarioRules.activeCounter).toBe("nextInActivationOrder");
     const { state, session } = playFree(t.state, t.deps, SLAY.id);
     followed(state, t.wings, t.first);
     const replayed = replay(session.log, t.deps);

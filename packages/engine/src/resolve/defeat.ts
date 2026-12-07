@@ -869,19 +869,6 @@ const updateVillain = (ctx: Ctx, id: InstanceId, update: (villain: VillainState)
 };
 
 /**
- * Whether defeating `villainId`'s current stage removes it from play (`defeatVillainStage` →
- * `villainLeavesAfterDefeat`): its last stage, and not the defeat of the last villain standing that wins the game.
- */
-export function villainDefeatRemoves(state: GameState, villainId: InstanceId): boolean {
-  const villain = villainOf(state, villainId);
-  if (!villain || villain.defeated) return false;
-  const nextIndex = villain.stageIndex + 1;
-  if (nextIndex <= villain.lastStageIndex && nextIndex < villainStageCount(state, villainId)) return false;
-  const others = state.villains.filter((v) => v.instanceId !== villainId);
-  return !(state.scenarioRules.victory === "finalVillainStage" && others.every((v) => v.defeated));
-}
-
-/**
  * RRG 1.8 "Villain Defeat" (p. 47), for one villain: the next stage is revealed, or after the last stage this
  * villain is defeated. The game is won when every villain is (The Wrecking Crew insert: "If the players defeat all
  * 4 villains, they win the game!"). Returns the frame that chooses the next active villain, when one is needed.
