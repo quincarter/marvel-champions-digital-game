@@ -73,7 +73,8 @@ export type LiveRoomIn =
     }
   /** Show or hide a seat's hand to the table (`seat-show-hand`); the room checks who may. */
   | { readonly kind: "room-show-hand"; readonly seat: string; readonly on: boolean }
-  | { readonly kind: "room-say"; readonly text: string }
+  /** `cid`: this device's id for the line, echoed by the room (The Merc with the Mouth, Q50). */
+  | { readonly kind: "room-say"; readonly text: string; readonly cid?: string }
   // Epic Multiplayer (issue #882). Each is one call of `platform/room.ts`.
   /** Organizer: Epic mode with these tables, pods and seats (a `lobby-set`). */
   | {
@@ -179,7 +180,7 @@ export type LiveRoomOut =
   /** The chat's pop-out window opened or went away (closed, brought back, or its heartbeat stopped). */
   | { readonly kind: "chat-popout"; readonly open: boolean }
   /** A line was sent from the chat's pop-out window: main keys it by the player phase it was sent in (Q50). */
-  | { readonly kind: "chat-sent"; readonly text: string };
+  | { readonly kind: "chat-sent"; readonly cid: string };
 
 /** The room worker to a guest's watcher, over the follow port: what a room socket would have delivered. */
 export type RoomFeedOut =

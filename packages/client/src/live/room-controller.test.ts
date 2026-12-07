@@ -459,8 +459,8 @@ describe("joining a room", () => {
       kind: "backlog",
       lines: [{ from: "host1", name: "Hosty", text: "hello", at: 1 }],
     });
-    t.controller.onRoomCommand({ kind: "room-say", text: "hi" });
-    expect(socket.sent.at(-1)).toMatchObject({ ch: "chat", kind: "say", text: "hi" });
+    t.controller.onRoomCommand({ kind: "room-say", text: "hi", cid: "c-1" });
+    expect(socket.sent.at(-1)).toEqual({ v: 1, ch: "chat", kind: "say", text: "hi", cid: "c-1" });
     socket.receive({ v: 1, ch: "chat", kind: "said", from: "me", name: "Me", text: "hi", at: 2 });
     expect(t.last().chat.map((l) => [l.text, l.mine])).toEqual([
       ["hello", false],

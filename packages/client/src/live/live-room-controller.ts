@@ -271,7 +271,7 @@ export class LiveRoomController {
         this.#session?.clearAsk();
         return;
       case "room-say":
-        this.#session?.chat(message.text);
+        this.#session?.chat(message.text, message.cid);
         this.#touchLobby();
         return;
       case "room-team":

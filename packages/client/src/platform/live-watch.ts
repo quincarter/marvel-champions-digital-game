@@ -86,10 +86,10 @@ export function setRoomResumeGameListener(listener: ((gameId: string) => void) |
 }
 
 let popoutListener: ((open: boolean) => void) | null = null;
-let chatSentListener: ((text: string) => void) | null = null;
+let chatSentListener: ((cid: string) => void) | null = null;
 
-/** `platform/room.ts` hears of a line the chat's pop-out window sent through this (one listener). */
-export function setChatSentListener(listener: (text: string) => void): void {
+/** `platform/room.ts` hears of a line the chat's pop-out window sent, by its id, through this (one listener). */
+export function setChatSentListener(listener: (cid: string) => void): void {
   chatSentListener = listener;
 }
 
@@ -185,7 +185,7 @@ function spawn(): boolean {
       return;
     }
     if (event.data.kind === "chat-sent") {
-      chatSentListener?.(event.data.text);
+      chatSentListener?.(event.data.cid);
       return;
     }
     if (event.data.kind === "room") {

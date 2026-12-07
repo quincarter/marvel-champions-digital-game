@@ -334,10 +334,9 @@ const popoutRearm = new PopoutRearm((token) => void postRoomCommand({ kind: "cha
 let chatPopout = false;
 const popoutListeners = new Set<(open: boolean) => void>();
 
-setChatSentListener((text) => {
-  if (text.trim() === "") return;
+setChatSentListener((cid) => {
   playTracker = trackChatSent(playTracker);
-  noteSent(text);
+  noteSent(cid);
 });
 
 setChatPopoutListener((open) => {
@@ -716,18 +715,19 @@ function scenarioName(id: string | undefined): string | undefined {
  * (`view/room-chat-send.ts`) and do not claim delivery.
  */
 export function say(text: string): boolean {
-  const posted = postRoomCommand({ kind: "room-say", text });
+  const cid = crypto.randomUUID();
+  const posted = postRoomCommand({ kind: "room-say", text, cid });
   if (posted && text.trim() !== "") {
     playTracker = trackChatSent(playTracker);
-    noteSent(text);
+    noteSent(cid);
   }
   return posted;
 }
 
-/** A line this device sent (here or from the chat's pop-out), keyed by the player phase it was sent in (Q50). */
-export function noteSent(text: string): void {
+/** A line this device sent (here or from the chat's pop-out), by its id, keyed by the player phase it was sent in (Q50). */
+function noteSent(cid: string): void {
   if (state.role === "none") return;
-  talk = noteChatSent(talk, text, playerPhaseKey(state.gid, seenTable(), phaseClock));
+  talk = noteChatSent(talk, cid, playerPhaseKey(state.gid, seenTable(), phaseClock));
 }
 
 /**

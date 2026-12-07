@@ -3,20 +3,21 @@
  * The owner's definition (docs/phase7-wave7.md §4.1 Q50): in an online game a text message sent from that seat during
  * the player phase counts as talking, and with none the player is asked; on one device or in solo play the player is
  * always asked. This keeps track of the chat lines this device sent in a room and which player phase each was sent in
- * (at the moment of sending, not when the room's echo arrives),
+ * (at the moment of sending, not when the room's echo arrives; the echo is matched to its send by the line's id, `cid`),
  * so the Board can answer "yes" itself. The room has no voice chat, so the open-microphone half of Q50 has nothing to
  * read and the player is asked.
  *
  * Pure: the room's state, the table and the phase clock are passed in.
  */
 import { REPORT_YES, type PendingChoice } from "@mc/engine";
-import { MAX_CHAT_LENGTH } from "@mc/sync-worker/room-protocol";
 
 /** A chat line as the room's state holds it: only what this reads. */
 export interface TalkLine {
   readonly mine: boolean;
   readonly at: number;
   readonly text: string;
+  /** The sender's id for the line, echoed by the room; absent from a line sent without one. */
+  readonly cid?: string;
 }
 
 export interface TalkTracker {
@@ -28,9 +29,9 @@ export interface TalkTracker {
   readonly pending: readonly SentLine[];
 }
 
-/** A line as this device sent it, keyed by the player phase at the moment of sending. */
+/** A line as this device sent it: its id, and the player phase at the moment of sending. */
 export interface SentLine {
-  readonly text: string;
+  readonly cid: string;
   readonly key: string | null;
 }
 
@@ -89,26 +90,21 @@ export function lastPhaseKey(
 const lineKey = (line: TalkLine): string => `${line.at}:${line.text}`;
 
 /**
- * The tracker after this device sent `text` while the table was in the player phase `key` (`playerPhaseKey`, null
- * outside one). The line counts once the room echoes it, for the phase it was sent in: a line typed in the last moments
- * of a player phase still counts for it when the echo arrives after the villain phase has begun.
+ * The tracker after this device sent the line `cid` while the table was in the player phase `key` (`playerPhaseKey`,
+ * null outside one). The line counts once the room echoes it, for the phase it was sent in: a line typed in the last
+ * moments of a player phase still counts for it when the echo arrives after the villain phase has begun.
  */
-export function noteChatSent(tracker: TalkTracker | null, text: string, key: string | null): TalkTracker | null {
-  if (tracker === null || text.trim() === "") return tracker;
-  return { ...tracker, pending: [...tracker.pending, { text: text.trim(), key }].slice(-MAX_PENDING) };
-}
-
-/** The room trims a line and cuts one past `MAX_CHAT_LENGTH`: its echo is the sent text, or the start of a long one. */
-function echoes(line: TalkLine, sent: SentLine): boolean {
-  const text = line.text.trim();
-  return text === sent.text || (sent.text.length > MAX_CHAT_LENGTH && text !== "" && sent.text.startsWith(text));
+export function noteChatSent(tracker: TalkTracker | null, cid: string, key: string | null): TalkTracker | null {
+  if (tracker === null) return tracker;
+  return { ...tracker, pending: [...tracker.pending, { cid, key }].slice(-MAX_PENDING) };
 }
 
 /**
  * The tracker after the room showed `lines`. A line of mine not seen before marks talked the player phase it was sent
- * in (`noteChatSent`). A line matching no send this device keeps (sent before a reload, dropped from `pending`, or a
- * reconnect's backlog) counts for no phase: when it was sent cannot be told, and the player is asked. The first call
- * only learns the lines already there: none of them counts.
+ * in, found by its id among the sends this device keeps (`noteChatSent`). A line with no id, or an id this device does
+ * not keep (sent before a reload, dropped from `pending`, a reconnect's backlog), counts for no phase: when it was sent
+ * cannot be told, and the player is asked. Text is never compared, so the same words sent twice are never confused. The
+ * first call only learns the lines already there: none of them counts.
  */
 export function noteChatLines(tracker: TalkTracker | null, lines: readonly TalkLine[]): TalkTracker {
   const mine = lines.filter((line) => line.mine);
@@ -120,15 +116,10 @@ export function noteChatLines(tracker: TalkTracker | null, lines: readonly TalkL
   const pending = [...tracker.pending];
   for (const line of fresh) {
     seen.add(lineKey(line));
-    // The same words sent more than once, in different phases, before an echo: the room may have refused any of them
-    // (rate limit), so which one this echo is cannot be told. It counts for no phase, and the player is asked; the oldest
-    // send is taken off, as the room echoes in order.
-    const matches = pending.flatMap((sent, at) => (echoes(line, sent) ? [at] : []));
-    if (matches.length === 0) continue;
-    const phase = pending[matches[0]!]!.key;
-    const sure = matches.every((at) => pending[at]!.key === phase);
-    pending.splice(matches[0]!, 1);
-    if (sure && phase !== null) talked.add(phase);
+    const at = line.cid === undefined ? -1 : pending.findIndex((sent) => sent.cid === line.cid);
+    if (at < 0) continue;
+    const phase = pending.splice(at, 1)[0]!.key;
+    if (phase !== null) talked.add(phase);
   }
   return { seen, talked, pending };
 }

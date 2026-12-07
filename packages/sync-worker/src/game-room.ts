@@ -1488,7 +1488,7 @@ export class GameRoomLogic {
       if (!this.isOrganizer(who)) return this.refuse(socket, "not-allowed");
       return this.shutdown("host");
     }
-    if (message.ch === "chat") return this.say(socket, who, message.text);
+    if (message.ch === "chat") return this.say(socket, who, message.text, message.cid);
     if (message.ch === "pod") return this.pod(socket, who, message);
     if (message.ch === "room" && message.kind === "host-activity") return this.hostActivity(socket, who, message);
     if (message.ch === "room" && message.kind === "villain-cursor") return this.villainCursor(socket, who, message);
@@ -3814,7 +3814,7 @@ export class GameRoomLogic {
   }
 
   /** One line of chat: lobby rooms with chat on, at most 280 characters, 1 a second with a burst of 5 per participant. */
-  private async say(socket: RoomSocket, who: Participant, raw: string): Promise<void> {
+  private async say(socket: RoomSocket, who: Participant, raw: string, cid?: string): Promise<void> {
     const lobby = await this.loadLobby();
     if (!lobby || !lobby.settings.chat) return this.refuse(socket, "not-allowed");
     // An over-long line is cut to 280 code points, not refused.
@@ -3822,7 +3822,13 @@ export class GameRoomLogic {
     if (text.length === 0) return this.refuse(socket, "bad-message");
     const now = this.clock();
     if (!takeToken(this.chatBuckets, who.id, CHAT_BURST, 1, now)) return this.refuse(socket, "rate-limited");
-    const line: ChatLine = { from: who.id, ...(who.name ? { name: who.name } : {}), text, at: now };
+    const line: ChatLine = {
+      from: who.id,
+      ...(who.name ? { name: who.name } : {}),
+      text,
+      at: now,
+      ...(cid === undefined ? {} : { cid }),
+    };
     await this.loadBacklog();
     this.backlog.push(line);
     if (this.backlog.length > CHAT_BACKLOG_LINES) this.backlog.splice(0, this.backlog.length - CHAT_BACKLOG_LINES);

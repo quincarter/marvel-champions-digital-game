@@ -1030,9 +1030,9 @@ export class RoomSession {
     this.#say({ ch: "room", kind: "table-plan", plan });
   }
 
-  chat(text: string): void {
+  chat(text: string, cid?: string): void {
     if (text.trim().length === 0) return;
-    this.#say({ ch: "chat", kind: "say", text });
+    this.#say({ ch: "chat", kind: "say", text, ...(cid === undefined ? {} : { cid }) });
   }
 
   // -- a guest's feed ---------------------------------------------------------------------------------------------
