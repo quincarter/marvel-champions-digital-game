@@ -644,7 +644,15 @@ export interface ChatLine {
   readonly text: string;
   /** Milliseconds since the epoch, by the room's clock. */
   readonly at: number;
+  /**
+   * The sender's own id for the line (`say.cid`), echoed so the sender can tell which of its sends this is (The Merc
+   * with the Mouth, wave 7 Q50, keys a line by the phase it was sent in). Absent when the sender gave none.
+   */
+  readonly cid?: string;
 }
+
+/** A chat line's client id: up to 36 letters, digits and dashes (a UUID fits). */
+export const isChatCid = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9-]{1,36}$/.test(v);
 
 /** Why a table's host turned a proposal down: its `base` is behind the log, not that seat's turn, not legal, or Strict. */
 export type ProposalRefusal = "stale" | "not-your-turn" | "illegal" | "strict";
@@ -993,8 +1001,27 @@ export type ClientMessage =
    * nobody holds (a hero it runs).
    */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-show-hand"; readonly seat: string; readonly on: boolean }
+  /**
+   * Host only (an Epic table's host for its own seats), at Start: asks every other seat holder for their facts from
+   * outside the game (`fact-request`), so Start reads them fresh, not as they were when the seat was taken.
+   */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-facts-request"; readonly req: number }
+  /**
+   * The seat's holder answers a `fact-request`: whether they won their previous game (Deadpool's Git Gud,
+   * docs/phase7-wave7.md §4.1 Q48: each seat's own profile history, read on the holder's device). Stored with the seat,
+   * with the request it answers, until its holder changes; handed to the host with the seat's deck (`seat-decks`), never
+   * shown in the lobby. Rate limited like a deck. It moves no lobby revision: Start gathers the facts before it judges.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "seat-fact";
+      readonly seat: string;
+      readonly won: boolean;
+      readonly req: number;
+    }
   /** Lobby rooms with chat on: at most `MAX_CHAT_LENGTH` characters; 1 a second per participant, burst `CHAT_BURST`. */
-  | { readonly v: 1; readonly ch: "chat"; readonly kind: "say"; readonly text: string };
+  | { readonly v: 1; readonly ch: "chat"; readonly kind: "say"; readonly text: string; readonly cid?: string };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Room to client
@@ -1080,6 +1107,8 @@ export type ServerMessage =
   | { readonly v: 1; readonly ch: "room"; readonly kind: "table-plan"; readonly plan: TablePlan | null }
   /** To the one participant given the seat, never broadcast: keep it and present it in `hello.seatTokens`. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-token"; readonly seat: string; readonly token: string }
+  /** To each holder of a seat the host's Start covers: answer with a `seat-fact` per seat you hold, carrying `req`. */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "fact-request"; readonly req: number }
   /**
    * To the participant just made a table's host, privately, never broadcast (only its SHA-256 is stored): keep it and
    * present it in `hello.tableTokens` to host the table again after a reconnect. A host may stream its own table only.
@@ -1101,6 +1130,10 @@ export type ServerMessage =
         readonly holder?: string;
         readonly preset: boolean;
         readonly deck: RoomDeck;
+        /** The holder's last `seat-fact`: they won their previous game. Absent: they did not say (Q48: did not win). */
+        readonly wonPreviousGame?: boolean;
+        /** The `seat-facts-request` that fact answered. */
+        readonly factReq?: number;
       }[];
     }
   /** To the holder of `seat` alone: the host's engine refused the seat's deck at Start, and why. */
@@ -1517,6 +1550,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return ok(true);
     case "room:seat-show-hand":
       return ok(isSeatId(m.seat) && typeof m.on === "boolean");
+    case "room:seat-fact":
+      return ok(isSeatId(m.seat) && typeof m.won === "boolean" && isCount(m.req));
+    case "room:seat-facts-request":
+      return ok(isCount(m.req));
     case "room:seat-assign":
     case "room:seat-deny":
       return ok(isSeatId(m.seat) && typeof m.participant === "string" && m.participant.length <= 32);
@@ -1618,7 +1655,9 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "pod:state":
       return ok("state" in m);
     case "chat:say":
-      return ok(typeof m.text === "string" && m.text.length <= MAX_CHAT_LENGTH * 4);
+      return ok(
+        typeof m.text === "string" && m.text.length <= MAX_CHAT_LENGTH * 4 && (m.cid === undefined || isChatCid(m.cid)),
+      );
     default:
       return null;
   }

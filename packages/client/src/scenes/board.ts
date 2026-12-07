@@ -54,6 +54,8 @@ import {
   releasePod,
   roomState,
   takeOverSeat,
+  talkedAnswer,
+  observeTablePhase,
 } from "../platform/room.js";
 import type { RoomState } from "../platform/room.js";
 import { activeSeat } from "../platform/seat-play.js";
@@ -86,6 +88,7 @@ import { boardModel, type BoardModel, type SchemePanel } from "../view/board-mod
 import { boardReadOnly } from "../view/board-read-only.js";
 import { highlights, type Highlights } from "../view/highlights.js";
 import { withAttackBarWording } from "../view/attack-bar.js";
+import { withThwartBarWording } from "../view/thwart-bar.js";
 import { withForcedActions } from "../view/forced-actions.js";
 import { withDefenseLockout } from "../view/defense-lockout.js";
 import { appendCardHistory, emptyCardHistoryLog, type CardHistoryLog } from "../view/card-history.js";
@@ -1401,7 +1404,12 @@ export class BoardScene extends Phaser.Scene {
       state.legal && state.peekSeat === null
         ? withDefenseLockout(
             withForcedActions(
-              withAttackBarWording(highlights(state.legal.actions), state.legal.actions, state.game, gameDeps()),
+              withThwartBarWording(
+                withAttackBarWording(highlights(state.legal.actions), state.legal.actions, state.game, gameDeps()),
+                state.legal.actions,
+                state.game,
+                gameDeps(),
+              ),
               state.legal.actions,
               state.game,
               gameDeps(),
@@ -1934,6 +1942,8 @@ export class BoardScene extends Phaser.Scene {
    * own decision shows) keep the sheet, and a leave or a replay sends nothing. "manual" means the sheet decides.
    */
   #answerSoleTarget(state: SessionState): SoleTargetOutcome {
+    // Counts a player phase that began, for The Merc with the Mouth's online answer (`view/talked-online.ts`).
+    observeTablePhase();
     const choice = state.game?.pendingChoice;
     if (!choice || localChoice() !== null) return "manual";
     if (this.#guide?.hasCurrentStep() || this.guidedRunActive() || soleTargetAnswerHeld(state.gameId)) return "manual";
@@ -1958,6 +1968,8 @@ export class BoardScene extends Phaser.Scene {
         replay: this.#replay !== null,
         villainPhaseOpen: this.#villainPhaseOpen,
         local,
+        // The Merc with the Mouth: a seat that talked in the room's chat this player phase did talk (Q50).
+        knownAnswer: talkedAnswer(choice, local),
       },
       appSession().store,
     );
