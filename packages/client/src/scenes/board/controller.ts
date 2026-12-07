@@ -1095,8 +1095,14 @@ export class BoardController {
     ) {
       return;
     }
-    // An aimed action that also costs something still owes the player the
-    // payment decision; only a free one goes straight to the engine.
+    // The target picked, its cost's own questions come next, as on the one-target path (`#useAbility`): the branch and
+    // X that pay with this target (narrowed above by `combos`), then any pick among cards in play (Codex review of
+    // PR #1285). Their answers ride into the payment or the command. No basic thwart has such a cost yet, so `useAtk`
+    // (The Red House, #365) is only carried on the payment below; pass it through here if one ever does.
+    if (this.#tryOpenCostChoice(action, id, null)) return;
+    if (this.#tryOpenInPlayCost(action, id, null)) return;
+    // An aimed action that also costs something still owes the player the payment decision; a free one goes to the
+    // engine, built from the picks when `combos` narrowed it.
     if (action.needsPayment && this.#openPayment(action, id)) {
       // The payment builds its command from the action and target alone, so the stat rides on the payment itself.
       if (useAtk && this.#selection.kind === "paying") {
@@ -1105,7 +1111,40 @@ export class BoardController {
       return;
     }
     if (this.#refuseUnverified(action)) return;
+    if (action.combos) {
+      await this.#sendFree(action, id);
+      return;
+    }
     await this.#send(game ? retarget(game, action.example, id) : action.example);
+  }
+
+  /**
+   * A free use of an action narrowed by its `combos` (#1242), built by the engine for the picks: `target`, and the branch
+   * and X the narrowed action implies (`mergedCostSelection`), not `example`'s, which may name a branch or a target the
+   * picks ruled out. Refused, nothing is sent and the engine's reason goes on the banner.
+   */
+  async #sendFree(action: LegalAction, target: InstanceId | null): Promise<void> {
+    const { game, perspectiveId } = appSession().store.state;
+    if (!game || perspectiveId === null) return;
+    const attempt = tryPayment(
+      game,
+      perspectiveId,
+      action.action,
+      [],
+      {
+        target,
+        ...optionalSelection(withEntryPayers(action, mergedCostSelection(action))),
+        ...paymentIntoOf({ into: intoOf(action) ?? null }),
+      },
+      gameDeps(),
+    );
+    if (attempt.ok) {
+      await this.#send(attempt.command);
+      return;
+    }
+    this.#selection = { kind: "idle" };
+    appSession().store.advise(attempt.message);
+    this.#host.redraw();
   }
 
   /**
@@ -1561,10 +1600,13 @@ export class BoardController {
     if (entry.needsPayment && this.#openPayment(entry, target)) return;
     if (this.#refuseUnverified(entry)) return;
     // No X is named: the engine's default (the smallest payable X, `LegalAction.costX`) stands in, and a cost with
-    // several payable Xs has already asked above. Narrowed by combos, `example` may be aimed at a target the picks ruled
-    // out (#1242), so it is aimed at the one left.
-    const { game } = appSession().store.state;
-    void this.#send(entry.combos && target !== null && game ? retarget(game, entry.example, target) : entry.example);
+    // several payable Xs has already asked above. Narrowed by combos, `example` may name a target or a branch the picks
+    // ruled out (#1242), so the command is built for the target and the branch left (`#sendFree`).
+    if (entry.combos) {
+      void this.#sendFree(entry, target);
+      return;
+    }
+    void this.#send(entry.example);
   }
 
   /**
