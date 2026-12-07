@@ -49,11 +49,11 @@ export const SINISTER_SIX_ENCOUNTER_ATTACHMENTS = defineAbilities({
 
   // Taunting Presence (27104) — attach host is data; this is its "If you cannot" fallback.
   "27104.taunting-presence-constant": AMBUSH_FALLBACK(),
-  // FFG ruling (Alex, RRG 1.0-1.4 era; HoH #158; docs/rulings/rrg-1-0-to-1-4/43-sinister-motives-miles-and-gwen.md):
-  // a Sinister Six villain's When Defeated removes threat from Light at the End even with Taunting Presence attached
-  // (the engine discards the attachment first). Card-specific: the general order (RRG v1.8 "When Defeated Abilities"
-  // p. 48, "Damage" p. 14 steps 7-8, "Attachment" p. 8) would keep the attachment in play during When Defeated (cf. the
-  // Mind Control ruling, same file).
+  // RULES CONFLICT, awaiting the owner (#1311): an older FFG ruling (RRG 1.0-1.4 era; HoH #158;
+  // docs/rulings/rrg-1-0-to-1-4/43-sinister-motives-miles-and-gwen.md) says the defeated host's own When Defeated
+  // still removes threat from Light at the End, which the engine does today (it discards the attachment first). RRG
+  // v1.8 ("When Defeated Abilities" p. 48, "Attachment" p. 8) keeps the attachment in play until its host leaves, after
+  // When Defeated resolves, so Taunting Presence would still block it. Neither reading is locked by a test until decided.
   // Taunting Presence (27104) — "Threat cannot be removed from Light at the End." (curation/sm.ts's own
   // `27104` correction restores this sentence, missing from MarvelCDB's raw text but present on the card's scan).
   "27104.taunting-presence-constant-2": constant(

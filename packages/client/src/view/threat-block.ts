@@ -11,11 +11,15 @@ import { cardName } from "./names-shown.js";
 /** One scheme's block, as the engine reported it. */
 export interface SchemeBlock extends RemovalBlock {
   readonly schemeInstanceId: InstanceId;
+  /** Each source's host when the engine recorded the block (`choiceFoundNothing`); absent, the current host is read. */
+  readonly hosts?: readonly (InstanceId | null)[];
 }
 
 /** "Team Leader on Hobgoblin" for an attachment, else the card's name. */
-function withHost(state: GameState, id: InstanceId): string {
-  const host = state.instances[id]?.attachedTo ?? null;
+function withHost(state: GameState, block: SchemeBlock, id: InstanceId): string {
+  const index = block.sources.indexOf(id);
+  const recorded = block.hosts && index >= 0 ? block.hosts[index] : undefined;
+  const host = recorded !== undefined ? recorded : (state.instances[id]?.attachedTo ?? null);
   return host
     ? t("threatBlock.onHost", { card: cardName(state, id), host: cardName(state, host) })
     : cardName(state, id);
@@ -29,11 +33,11 @@ export function threatBlockCause(state: GameState, block: SchemeBlock): string |
   if (block.reason === "patrol") return t("threatBlock.patrol");
   if (block.sources.length === 0) return null;
   if (block.reason === "crisis")
-    return t("threatBlock.crisis", { cards: block.sources.map((id) => withHost(state, id)).join(", ") });
+    return t("threatBlock.crisis", { cards: block.sources.map((id) => withHost(state, block, id)).join(", ") });
   // A scheme's own "threat cannot be removed from this scheme" is said as the scheme's own text.
   const others = block.sources.filter((id) => id !== block.schemeInstanceId);
   if (others.length === 0) return t("threatBlock.ownText");
-  return others.map((id) => withHost(state, id)).join(", ");
+  return others.map((id) => withHost(state, block, id)).join(", ");
 }
 
 /**

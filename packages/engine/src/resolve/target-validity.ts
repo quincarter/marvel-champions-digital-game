@@ -286,13 +286,21 @@ export function blockedRemovalsOf(
   slot: string,
   candidates: readonly InstanceId[],
   context: EffectContext,
-): readonly (RemovalBlock & { readonly schemeInstanceId: InstanceId })[] | undefined {
+):
+  | readonly (RemovalBlock & {
+      readonly schemeInstanceId: InstanceId;
+      readonly hosts: readonly (InstanceId | null)[];
+    })[]
+  | undefined {
   if (context.thwartLabeled) return undefined;
   const removal = removalOnSlot(rest, slot);
   if (!removal) return undefined;
   const holding = candidates.filter((id) => isScheme(state, id) && holdsThreat(state, id));
   if (holding.length === 0) return undefined;
-  const blocks: (RemovalBlock & { readonly schemeInstanceId: InstanceId })[] = [];
+  const blocks: (RemovalBlock & {
+    readonly schemeInstanceId: InstanceId;
+    readonly hosts: readonly (InstanceId | null)[];
+  })[] = [];
   for (const id of holding) {
     const block = removalBlockOf(
       state,
@@ -303,7 +311,9 @@ export function blockedRemovalsOf(
       context.abilityId ?? null,
     );
     if (!block) return undefined;
-    blocks.push({ schemeInstanceId: id, ...block });
+    // The hosts are kept with the event: the log is read later, after the same resolution may have discarded the blocker.
+    const hosts = block.sources.map((source) => state.instances[source]?.attachedTo ?? null);
+    blocks.push({ schemeInstanceId: id, ...block, hosts });
   }
   return blocks;
 }

@@ -2037,6 +2037,8 @@ export type GameEvent =
         readonly schemeInstanceId: InstanceId;
         readonly reason: "crisis" | "patrol" | "rule";
         readonly sources: readonly InstanceId[];
+        /** Each source's host as the choice was made (null when it was attached to nothing), in `sources`' order. */
+        readonly hosts?: readonly (InstanceId | null)[];
       }[];
     }
   /**

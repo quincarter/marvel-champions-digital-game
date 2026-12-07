@@ -219,5 +219,14 @@ describe("a When Defeated that removed no threat (#1295)", () => {
         `(Taunting Presence on ${name(tauntHost)}).`,
     );
     expect(state.instances[light]!.threat).toBe(8);
+
+    // The blocker's host is recorded with it: a log read after Taunting Presence came off still names Kraven.
+    expect(events[at]).toMatchObject({ blocked: [{ hosts: [tauntHost] }] });
+    const taunting = find(game, TAUNTING);
+    const detached = {
+      ...state,
+      instances: { ...state.instances, [taunting]: { ...state.instances[taunting]!, attachedTo: null } },
+    } as typeof state;
+    expect(logLine(events[at]!, detached, me, deps, false, undefined, { events, at })?.text).toBe(line?.text);
   });
 });
