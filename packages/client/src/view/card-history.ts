@@ -172,6 +172,7 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
       return [event.instanceId, event.matchedInstanceId];
     case "abilityResolved":
     case "abilityUseRecorded":
+    case "abilityUseReverted":
     case "putIntoPlayRefused":
       return [event.instanceId];
     case "resourcesGenerated":

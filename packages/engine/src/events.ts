@@ -2050,6 +2050,16 @@ export type GameEvent =
       readonly abilityId: AbilityId;
       readonly uses: number;
     }
+  /**
+   * A recorded use is taken back off its limit (`revertAbilityUse`): a resource ability whose cost was not paid (issue
+   * #1235) was never used, so it does not count toward "Limit" (RRG 1.8 p. 26). `uses` is the count left.
+   */
+  | {
+      readonly type: "abilityUseReverted";
+      readonly instanceId: InstanceId;
+      readonly abilityId: AbilityId;
+      readonly uses: number;
+    }
   | { readonly type: "targetChosen"; readonly slot: string; readonly instanceIds: readonly InstanceId[] }
   /** `EffectSpec lookAt`: `playerId` looked at these cards (RRG 1.8 "Look, Looked-At", p. 27); nothing moved. */
   | { readonly type: "cardsLookedAt"; readonly playerId: PlayerId; readonly instanceIds: readonly InstanceId[] }

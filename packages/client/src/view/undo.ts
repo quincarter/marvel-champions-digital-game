@@ -68,6 +68,7 @@ export const UNDO_EVENT_VERDICTS: Readonly<Record<GameEvent["type"], readonly [V
   abilityNotOffered: [ALLOWED, "rules bookkeeping, nothing hidden"],
   abilityResolved: [ALLOWED, "rules bookkeeping, nothing hidden"],
   abilityUseRecorded: [ALLOWED, "rules bookkeeping, nothing hidden"],
+  abilityUseReverted: [ALLOWED, "rules bookkeeping, nothing hidden"],
   accelerationTokenAdded: [ALLOWED, "counters, face up"],
   accelerationTokenRedirected: [ALLOWED, "counters, face up"],
   accusationMade: [STOPS, "a hidden accusation"],

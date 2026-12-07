@@ -73,6 +73,7 @@ import {
   type ResourceUseRecord,
   withoutLost,
 } from "./payment-coverage.js";
+import { revertAbilityUse } from "./resolve/ability.js";
 import { addFrameVars, type Frame } from "./resolve/frames.js";
 import {
   addPools,
@@ -110,11 +111,18 @@ interface Paying {
 const NO_REQUIREMENT: ResolvedRequirement = { generic: 0, physical: 0, mental: 0, energy: 0 };
 type LedgerEffect = Extract<EffectSpec, { kind: "settlePayment" }>;
 
-/** One use's held costs have resolved: unpaid, the use is recorded failed on its payment's ledger. */
+/**
+ * One use's held costs have resolved: unpaid, the use is recorded failed on its payment's ledger and taken back off its
+ * limit (`payPayment` counted it when it was paid, before its held costs resolved).
+ */
 export function executeSettleResourceCost(ctx: Ctx, frame: Frame<"effects">, effect: UseSettleEffect): void {
   const unpaid = (frame.vars[COST_NOT_PAID_VAR] ?? 0) > 0;
   setFrame(ctx, { ...frame, answer: null, cursor: frame.cursor + 1 });
-  if (unpaid) addFrameVars(ctx, effect.ledger, { [failedVar(effect.use)]: 1 });
+  if (!unpaid) return;
+  addFrameVars(ctx, effect.ledger, { [failedVar(effect.use)]: 1 });
+  // A prevented "take damage" cost is unpaid (RRG "Cost" p.14), so initiation aborts at step 5 (p.24) and the use
+  // does not count toward "Limit" (p.26; only a canceled ability counts).
+  if (effect.limitKey !== undefined) revertAbilityUse(ctx, effect.limitKey, effect.instanceId, effect.abilityId);
 }
 
 /** The ledger step: see the header. */

@@ -243,7 +243,7 @@ import {
   pushPlayCardFrame,
   recordAbilityUse,
 } from "./resolve/index.js";
-import { limitReached } from "./resolve/ability.js";
+import { limitReached, recordedUseKey } from "./resolve/ability.js";
 import { recoveryHealEvent, recoveryHealHeard, thwartBlockedOn } from "./resolve/event.js";
 import { paidAmountTypesHeard, paidUsingTypesHeard } from "./resolve/play-card.js";
 import {
@@ -3205,6 +3205,8 @@ export function payPayment(
     cost: AbilityCost | undefined,
     plan: CostPlan,
     index: number,
+    /** The `abilityUses` key the use is about to be counted under (`recordedUseKey`), or null for none. */
+    limitKey: string | null,
   ) => {
     const threats: ResourceThreatCost[] = [];
     const damages: ResourceDamageCost[] = [];
@@ -3214,7 +3216,14 @@ export function payPayment(
     if (held.length === 0) return;
     costSteps.push(...held.map((step): ResourceCostStep => ({ ...step, ofResourceAbility: true })), {
       effects: [
-        { kind: "settleResourceCost", instanceId: use.instanceId, abilityId: use.abilityId, use: index, ledger: null },
+        {
+          kind: "settleResourceCost",
+          instanceId: use.instanceId,
+          abilityId: use.abilityId,
+          use: index,
+          ledger: null,
+          ...(limitKey === null ? {} : { limitKey }),
+        },
       ],
       selfInstanceId: use.instanceId,
       controllerId: spender,
@@ -3274,7 +3283,8 @@ export function payPayment(
         const generated = paidForMultiplied(ctx.state, ctx.deps, payingFor, own, spenderOfCard);
         const plan = resourceCostPlan(ctx.state, ctx.deps, use, spenderOfCard);
         const index = recordUse(use, spenderOfCard, definition, generated, poolTotal(own), true);
-        if (!isFault(plan)) payHeldCost(use, spenderOfCard, definition.cost, plan, index);
+        const limitKey = recordedUseKey(ctx.state, use.instanceId, use.abilityId, definition, null, spenderOfCard);
+        if (!isFault(plan)) payHeldCost(use, spenderOfCard, definition.cost, plan, index, limitKey);
         recordAbilityUse(ctx, use.instanceId, use.abilityId, definition, null, spenderOfCard);
         emit(ctx, {
           type: "resourcesGenerated",
@@ -3314,7 +3324,8 @@ export function payPayment(
     const generated = paidForMultiplied(ctx.state, ctx.deps, payingFor, own, spender);
     const plan = resourceCostPlan(ctx.state, ctx.deps, entry.ability, spender);
     const index = recordUse(entry.ability, spender, definition, generated, poolTotal(own), false);
-    if (!isFault(plan)) payHeldCost(entry.ability, spender, definition.cost, plan, index);
+    const limitKey = recordedUseKey(ctx.state, instanceId, abilityId, definition, null, spender);
+    if (!isFault(plan)) payHeldCost(entry.ability, spender, definition.cost, plan, index, limitKey);
     recordAbilityUse(ctx, instanceId, abilityId, definition, null, spender);
     emit(ctx, {
       type: "resourcesGenerated",

@@ -6513,6 +6513,8 @@ export type EffectSpec =
       readonly abilityId: AbilityId;
       readonly use: number;
       readonly ledger: FrameId | null;
+      /** The `abilityUses` key its use was counted under (`recordedUseKey`); taken back if marked. Absent: no limit. */
+      readonly limitKey?: string;
     }
   /**
    * **Engine-internal; no DSL builder.** The settlement of a payment that used a resource ability whose own cost is
