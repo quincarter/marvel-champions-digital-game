@@ -1344,6 +1344,13 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=jessica-peek`: Jessica Drew's "Look at the top card of any deck" against Red Skull (#1289).
+  if (screen === "board" && params.get("fixture") === "jessica-peek") {
+    const { startJessicaPeekDevGame } = await import("../store/dev-jessica-peek-game.js");
+    await startJessicaPeekDevGame(appSession().store);
+    return { key: SCENES.board, data: {} };
+  }
+
   if (screen === "board" && params.get("fixture") === "grounded") {
     const { startDevGroundedGame } = await import("../store/dev-mission-game.js");
     await startDevGroundedGame();

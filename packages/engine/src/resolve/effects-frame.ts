@@ -5,6 +5,7 @@ import { displayNameOf } from "../visibility.js";
 import type { AbilityId } from "@mc/content";
 import { announceDeckTops } from "../deck-top.js";
 import { positionsOf, rearrangeable, rearrangeCards } from "./rearrange.js";
+import { decksToChoose } from "./deck-choice.js";
 import { anyFacedown, hiddenHandOptions, offerOrder, offeredSlotOf, pickedInstances } from "./hidden-hand-pick.js";
 import {
   BORROWED_BOOST_ICONS_SLOT,
@@ -454,6 +455,7 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   if (effect.kind === "forEachCard" || effect.kind === "forEachCardPass")
     return executeForEachCard(ctx, frame, effect, context);
   if (effect.kind === "choosePlayer") return executeChoosePlayer(ctx, frame, effect, context);
+  if (effect.kind === "chooseDeck") return executeChooseDeck(ctx, frame, effect, context);
   if (effect.kind === "chooseNumber") return executeChooseNumber(ctx, frame, effect, context);
   if (effect.kind === "chooseGroup") return executeChooseGroup(ctx, frame, effect, context);
   if (effect.kind === "chooseCardType") return executeChooseCardType(ctx, frame, effect, context);
@@ -3936,6 +3938,48 @@ function executeChoosePlayer(
       optionId: p.playerId,
       label: p.playerId,
       ref: { kind: "player", playerId: p.playerId } as const,
+    })),
+    minSelections: 1,
+    maxSelections: 1,
+    frameId: frame.frameId,
+  });
+}
+
+/**
+ * `EffectSpec chooseDeck` ("the top card of any deck", issue #1289): the chooser picks one of the decks
+ * `decksToChoose` lists, and that deck's top cards are bound into `slot`. One deck is bound without asking, none binds
+ * nothing. The option id is the deck's own key (`DeckChoice.key`), so the answer names the deck that was shown even if
+ * the list has changed since; a deck that has gone binds nothing.
+ */
+function executeChooseDeck(
+  ctx: Ctx,
+  frame: Frame<"effects">,
+  effect: Extract<EffectSpec, { kind: "chooseDeck" }>,
+  context: EffectContext,
+): void {
+  const [chooser] = resolveChooser(ctx.state, effect.chooser, context);
+  const decks = decksToChoose(ctx.state, chooser ?? null, context.selfInstanceId, effect.top, effect.encounter);
+  const bind = (key: string | null): void => {
+    const index = key === null ? -1 : decks.findIndex((deck) => deck.key === key);
+    const deck = decks[index];
+    setFrame(ctx, {
+      ...frame,
+      answer: null,
+      cursor: frame.cursor + 1,
+      bindings: { ...frame.bindings, [effect.slot]: deck ? deck.top : [] },
+    });
+    if (deck) emit(ctx, { type: "optionChosen", label: deck.label, index });
+  };
+  if (frame.answer !== null) return bind(frame.answer[0] ?? null);
+  if (!chooser || decks.length <= 1) return bind(decks[0]?.key ?? null);
+  requestChoice(ctx, {
+    playerId: chooser,
+    authority: effectChoiceAuthority(ctx.state, frame.selfInstanceId, effect.chooser),
+    prompt: { kind: "chooseOption" },
+    options: decks.map((deck) => ({
+      optionId: deck.key,
+      label: deck.label,
+      ref: { kind: "none" } as const,
     })),
     minSelections: 1,
     maxSelections: 1,
