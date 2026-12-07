@@ -241,7 +241,11 @@ function pays(
   );
   if (!result.ok) return false;
   if (played) return JSON.stringify(locateCard(result.state, played)) !== JSON.stringify(locateCard(state, played));
+  // A payment of resource abilities alone may leave the table as it was: Symbiotic Bond's "Take 1 damage →" cost opens
+  // a "would take damage" window (Wiggle Room in hand) before the damage lands (issue #1293). The resources it
+  // generated say the payment was taken; a refused one generates nothing.
   return (
+    result.events.some((event) => event.type === "resourcesGenerated" && event.playerId === choice.playerId) ||
     JSON.stringify(result.state.players) !== JSON.stringify(state.players) ||
     JSON.stringify(result.state.instances) !== JSON.stringify(state.instances)
   );
