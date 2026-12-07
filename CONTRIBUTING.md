@@ -116,9 +116,12 @@ so the same code is not tested twice. `pnpm e2e:verify` runs the same gate ahead
 
 - **CI** (`.github/workflows/netlify-deploy.yml`): lint and format, typecheck, the unit tests in shards, a client
   build, and a Netlify deploy: a preview for each pull request, production for `main`. Its "All checks" job passes
-  when everything but the deploy passes, and is the one check the branch ruleset requires.
+  when everything but the deploy passes, and is the one check the branch ruleset requires. On a pull request it runs
+  only the unit-test shards the changed files can affect (`scripts/lib/test-plan.mjs`), and none for a pull request of
+  only docs, Markdown or `.claude/` changes.
 - **Release on Merge to Main** (`.github/workflows/release-on-merge.yml`): keeps the release pull request current and
-  publishes the release when it merges.
+  publishes the release when it merges. It runs the tests only before tagging a release; updating the release pull
+  request relies on CI's run for the same push to `main`.
 - **E2E** (`.github/workflows/e2e.yml`): dispatch only.
 - **Deploy the game** (`.github/workflows/game-deploy.yml`): builds the client as the Netlify production build does,
   with `packages/client/cloudflare/game/`'s `_headers` and `_redirects`
