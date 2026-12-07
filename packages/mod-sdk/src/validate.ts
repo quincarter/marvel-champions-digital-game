@@ -49,7 +49,6 @@ import {
 } from "./features.js";
 import { PACK_ABILITY_ID } from "./define.js";
 import { sha256Hex } from "./sha256.js";
-import { statusCostLimitProblems } from "./status-cost-limits.js";
 
 /**
  * What kind of problem an issue is. Absent means a plain defect. `"unscripted-ability"` means the pack is otherwise
@@ -288,7 +287,6 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       add(at, "must be an ability definition object");
       continue;
     }
-    for (const problem of statusCostLimitProblems(definition)) add(at, problem);
     try {
       for (const problem of validateDefinition(definition as unknown as AbilityDefinition)) add(at, problem);
       for (const path of bareKeywordsIn(definition)) {

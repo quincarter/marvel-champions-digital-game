@@ -1,0 +1,554 @@
+/**
+ * Each player's discard from hand as a cost (`AbilityCost.eachPlayer.discardFromHand`, #1218) on the paths with no
+ * ability frame of their own (#1235): an additional cost to change form (`RuleSpec formChangeCost`), a basic power's
+ * additional cost (`basicPowerCosts`), an additional cost to attack an enemy (`RuleSpec additionalAttackCost`) and a
+ * play cost reduction's cost; and beside a discard at random from hand in one cost. Each player picks their own as the
+ * cost is paid (`payEachPlayerDiscard`), and the random discard is drawn from what their picks leave.
+ *
+ * Unpaid, what was paid stays paid (the owner's decision on #1217, A; FFG ruling October 12, 2026 - Ruling 5) and the
+ * change, the power, the attack or the play does not occur (RRG 1.8 "Cost", p. 14: "if they cannot pay for all of the
+ * costs at once, then they do not pay any of the costs and the effect associated with the costs does not occur"); an
+ * attack skips only the enemy whose cost went unpaid (owner ruling #1235, 2026-12-06, A). Here a cost goes unpaid from
+ * outside: a forced response to damage taken as a cost (the cost's own, or a paying resource ability's) discards P2's
+ * hand before P2 is asked.
+ * The random payer is never offered picks that leave the random discard unpayable (RRG 1.8 "Cost", p. 13-14;
+ * "Initiating Abilities", step 5, p. 24; FAQ "Focused Rage (#27)", p. 57: "you cannot partially pay a cost"; #1235
+ * rules verdict B). Synthetic cards only.
+ */
+
+import type { CardId } from "@mc/content";
+import { describe, expect, it } from "vitest";
+import type { AbilityCost, AbilityDefinition, EngineDeps, RuleSpec } from "./abilities.js";
+import type { Command, CostChoices } from "./commands.js";
+import { EACH_PLAYER_DISCARD_SLOT } from "./each-player-cost.js";
+import { applyCommand, replay, sessionApply, startSession } from "./engine.js";
+import type { GameEvent } from "./events.js";
+import type { InstanceId, PlayerId } from "./ids.js";
+import { legalActions, type LegalAction } from "./legal.js";
+import { createRng } from "./rng.js";
+import { mustInstance, mustPlayer } from "./query.js";
+import { cardsInPlay } from "./select.js";
+import type { EffectSpec } from "./spec.js";
+import type { GameState } from "./state.js";
+import { depsOf, stubAbility } from "./testing/abilities.js";
+import { driveSession } from "./testing/drive.js";
+import { stubAlly, stubMinion, stubSupport } from "./testing/fixtures.js";
+import { defaultPick, giveCard, TREACHERY } from "./testing/scenario.js";
+import { copiesOf, gameAtFirstTurn, minionEngagedWith, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
+
+const you = { kind: "controller" } as const;
+const GEM = stubSupport({ id: "epd-gem", cost: 0, resources: 1 });
+const COIN = stubSupport({ id: "epd-coin", cost: 0, resources: 1 });
+const DUD = stubSupport({ id: "epd-dud", cost: 0 });
+/** "Each player discards 1 card from hand." */
+const EACH: AbilityCost = { eachPlayer: { discardFromHand: 1 } };
+/** "Take 1 damage and each player discards 1 card from hand." */
+const HURT_EACH: AbilityCost = { damageSelf: 1, eachPlayer: { discardFromHand: 1 } };
+const gemOnly = { name: GEM.id };
+/** "Each player discards 1 card from hand and you discard 1 [gem] card at random from your hand." */
+const PICKY: AbilityCost = { ...EACH, discardRandomFromHand: 1, discardRandomFromHandFilter: gemOnly };
+const counted = (counterType: string): EffectSpec => ({
+  kind: "addCounters",
+  target: { kind: "self" },
+  counterType,
+  amount: { kind: "const", value: 1 },
+});
+const constant = (id: string, rules: readonly RuleSpec[]) =>
+  stubAbility(id, { trigger: { kind: "constant", rules }, effects: [] });
+
+/** "As an additional cost to change form, [HURT_EACH]." */
+const RITE_COST = constant("epd-rite.constant", [{ kind: "formChangeCost", player: you, cost: HURT_EACH }]);
+const RITE = stubSupport({ id: "epd-rite", cost: 0, abilities: [RITE_COST.ref] });
+/** An ally: "As an additional cost for this ally to attack, [EACH]." */
+const BRUTE_COST = stubAbility("epd-brute.constant", {
+  trigger: { kind: "constant", basicPowerCosts: [{ power: "attack", cost: EACH }] },
+  effects: [],
+});
+const BRUTE = stubAlly({ id: "epd-brute", cost: 0, atk: 2, thw: 1, hp: 4, abilities: [BRUTE_COST.ref] });
+/** An ally: "As an additional cost for this ally to attack, spend 1 resource and [EACH]." */
+const OGRE_COST = stubAbility("epd-ogre.constant", {
+  trigger: { kind: "constant", basicPowerCosts: [{ power: "attack", cost: { ...EACH, resources: 1 } }] },
+  effects: [],
+});
+const OGRE = stubAlly({ id: "epd-ogre", cost: 0, atk: 2, thw: 1, hp: 4, abilities: [OGRE_COST.ref] });
+/** "Resource: Take 1 damage → generate a [wild] resource." */
+const SPARK_RESOURCE = stubAbility("epd-spark.resource", {
+  trigger: { kind: "resource" },
+  cost: { damageSelf: 1 },
+  generates: { wild: 1 },
+  effects: [],
+});
+const SPARK = stubSupport({ id: "epd-spark", cost: 0, abilities: [SPARK_RESOURCE.ref] });
+/** "As an additional cost to attack epd-reaper, [HURT_EACH]." */
+const FEE_COST = constant("epd-fee.constant", [
+  { kind: "additionalAttackCost", target: { name: "epd-reaper" }, cost: HURT_EACH },
+]);
+const FEE = stubSupport({ id: "epd-fee", cost: 0, abilities: [FEE_COST.ref] });
+/** "Action (attack): Deal 2 damage to each minion." */
+const SWEEP_ACTION = stubAbility("epd-sweep.action", {
+  trigger: { kind: "action" },
+  label: ["attack"],
+  effects: [
+    {
+      kind: "dealDamage",
+      target: { kind: "each", query: { categories: ["minion"] } },
+      amount: { kind: "const", value: 2 },
+    },
+  ],
+});
+const SWEEP = stubSupport({ id: "epd-sweep", cost: 0, abilities: [SWEEP_ACTION.ref] });
+/** "Interrupt: When you play a card from your hand, [HURT_EACH] → reduce the cost to play that card by 3." */
+const CUT_REDUCTION = stubAbility("epd-cut.reduction", {
+  trigger: { kind: "interrupt", forced: false, on: { on: "cardBeingPlayed", playerIs: "controller" } },
+  playCostReduction: { amount: 3, fromHand: true },
+  cost: HURT_EACH,
+  effects: [],
+});
+const CUT = stubSupport({ id: "epd-cut", cost: 0, abilities: [CUT_REDUCTION.ref] });
+const KNIGHT = stubAlly({ id: "epd-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
+/** A cost-3 ally: "As an additional cost to play this card, discard 2 cards from your hand." */
+const TOLL_COST = stubAbility("epd-toll.constant", {
+  trigger: { kind: "constant", additionalCostToPlay: {} },
+  cost: { discardFromHand: { min: 2, max: 2 } },
+  effects: [],
+});
+const TOLL = stubAlly({ id: "epd-toll", cost: 3, atk: 1, thw: 1, hp: 2, abilities: [TOLL_COST.ref] });
+/** "Action: Each player discards 1 card from hand and you discard 1 card at random → place 1 counter here." */
+const COMBO_ACTION = stubAbility("epd-combo.action", {
+  trigger: { kind: "action" },
+  cost: { ...EACH, discardRandomFromHand: 1 },
+  effects: [counted("combo")],
+});
+const COMBO = stubSupport({ id: "epd-combo", cost: 0, abilities: [COMBO_ACTION.ref] });
+/** As `COMBO`, the random discard only of a [gem] card. */
+const GEMMY_ACTION = stubAbility("epd-gemmy.action", { trigger: { kind: "action" }, cost: PICKY, effects: [] });
+const GEMMY = stubSupport({ id: "epd-gemmy", cost: 0, abilities: [GEMMY_ACTION.ref] });
+/** As `GEMMY`, with 1 resource to spend too. */
+const DEARGEM_ACTION = stubAbility("epd-deargem.action", {
+  trigger: { kind: "action" },
+  cost: { ...PICKY, resources: 1 },
+  effects: [],
+});
+const DEARGEM = stubSupport({ id: "epd-deargem", cost: 0, abilities: [DEARGEM_ACTION.ref] });
+/** "Action: Each player discards 2 cards from hand and you discard 1 [gem] card at random → place 1 counter here." */
+const PAIR_ACTION = stubAbility("epd-pair.action", {
+  trigger: { kind: "action" },
+  cost: { eachPlayer: { discardFromHand: 2 }, discardRandomFromHand: 1, discardRandomFromHandFilter: gemOnly },
+  effects: [counted("pair")],
+});
+const PAIR = stubSupport({ id: "epd-pair", cost: 0, abilities: [PAIR_ACTION.ref] });
+/** P2's: "Forced Response: After damage is dealt, discard your hand." */
+const SHRED_FORCED = stubAbility("epd-shred.forced", {
+  trigger: { kind: "response", forced: true, on: { on: "dealDamage" } },
+  effects: [{ kind: "discardFromHand", player: you, amount: { kind: "const", value: 99 } }],
+} satisfies AbilityDefinition);
+const SHRED = stubSupport({ id: "epd-shred", cost: 0, abilities: [SHRED_FORCED.ref] });
+const REAPER = stubMinion({ id: "epd-reaper", atk: 1, sch: 1, hp: 9, boostIcons: 0 });
+const THUG = stubMinion({ id: "epd-thug", atk: 1, sch: 1, hp: 9, boostIcons: 0 });
+
+const deps: EngineDeps = depsOf(
+  RITE_COST,
+  BRUTE_COST,
+  OGRE_COST,
+  SPARK_RESOURCE,
+  FEE_COST,
+  SWEEP_ACTION,
+  CUT_REDUCTION,
+  TOLL_COST,
+  COMBO_ACTION,
+  GEMMY_ACTION,
+  DEARGEM_ACTION,
+  PAIR_ACTION,
+  SHRED_FORCED,
+);
+const PLAYER_CARDS = [
+  COIN,
+  DEARGEM,
+  GEM,
+  DUD,
+  RITE,
+  BRUTE,
+  OGRE,
+  SPARK,
+  FEE,
+  SWEEP,
+  CUT,
+  KNIGHT,
+  TOLL,
+  COMBO,
+  GEMMY,
+  PAIR,
+  SHRED,
+];
+
+/**
+ * Two players' first turn in hero form, `cards` in P1's play area (and `theirs` in P2's), and the hands set: P1 holds
+ * `extra`, a [gem] and a dud, P2 two duds, so each player has a choice to make for a 1-card each-player discard.
+ */
+function table(
+  cards: readonly { readonly id: CardId }[],
+  extra: readonly { readonly id: CardId }[] = [],
+  p2Cards: readonly { readonly id: CardId }[] = [],
+) {
+  let state = gameAtFirstTurn({
+    cards: [...PLAYER_CARDS, REAPER, THUG],
+    deps,
+    players: 2,
+    deck: [...PLAYER_CARDS.map((card) => card.id), ...copiesOf(DUD.id, 4), ...copiesOf(GEM.id, 2)],
+    encounter: [...copiesOf(REAPER.id, 1), ...copiesOf(THUG.id, 1), ...copiesOf(TREACHERY.id, 20)],
+  });
+  const placed: InstanceId[] = [];
+  for (const card of cards) {
+    const put = playerCardIntoPlay(state, card.id);
+    state = put.state;
+    placed.push(put.id);
+  }
+  for (const card of p2Cards) state = playerCardIntoPlay(state, card.id, P2).state;
+  const handedOut: InstanceId[] = [];
+  const hand = (player: PlayerId, ids: readonly CardId[]): readonly InstanceId[] =>
+    ids.map((id) => {
+      const put = giveCard(state, player, id, handedOut);
+      state = put.state;
+      handedOut.push(put.id);
+      return put.id;
+    });
+  const extras = hand(
+    P1,
+    extra.map((card) => card.id),
+  );
+  const [gem, dud] = hand(P1, [GEM.id, DUD.id]) as [InstanceId, InstanceId];
+  const theirs = hand(P2, [DUD.id, DUD.id]);
+  state = {
+    ...state,
+    players: state.players.map((p) => ({
+      ...p,
+      hand: p.playerId === P1 ? [...extras, gem, dud] : [...theirs],
+      identity: { ...p.identity, form: "hero" as const, heroFormIndex: 0 },
+    })),
+  };
+  return { state, placed, gem, dud, theirs, extras };
+}
+
+/** Answers each player's each-player discard prompt with `picks[player]`; every other choice by `defaultPick`. */
+const picking =
+  (picks: Partial<Record<PlayerId, InstanceId>>) =>
+  (state: GameState): readonly string[] => {
+    const choice = state.pendingChoice;
+    if (choice?.prompt.kind === "chooseCostCards" && choice.prompt.slot === EACH_PLAYER_DISCARD_SLOT) {
+      const named = picks[choice.playerId];
+      if (named !== undefined) return [named];
+    }
+    return defaultPick(state);
+  };
+
+function run(
+  state: GameState,
+  command: Command,
+  pick: (state: GameState) => readonly string[],
+): { state: GameState; events: readonly GameEvent[] } {
+  const { session, events } = driveSession(startSession(state), deps, [command], pick);
+  const replayed = replay(session.log, deps);
+  if (!replayed.ok) throw new Error(replayed.error.message);
+  expect(replayed.state).toEqual(session.state);
+  return { state: session.state, events };
+}
+
+const handOf = (state: GameState, player: PlayerId) => mustPlayer(state, player).hand;
+const identityOf = (state: GameState) => mustPlayer(state, P1).identity;
+const stopped = (events: readonly GameEvent[]) =>
+  events.flatMap((e) => (e.type === "unpaidCostStopped" ? [e.stopped] : []));
+const askedPlayers = (events: readonly GameEvent[]) =>
+  events.flatMap((e) =>
+    e.type === "choiceRequested" && e.choice.prompt.kind === "chooseCostCards" ? [e.choice.playerId] : [],
+  );
+const attackWith = (attacker: InstanceId, target: InstanceId): Command => ({
+  type: "basicAttack",
+  playerId: P1,
+  attackerInstanceId: attacker,
+  targetInstanceId: target,
+});
+const useAction = (card: InstanceId, ability: { readonly ref: { readonly id: string } }, choices?: CostChoices) =>
+  ({
+    type: "useAbility",
+    playerId: P1,
+    cardInstanceId: card,
+    abilityId: ability.ref.id as Extract<Command, { type: "useAbility" }>["abilityId"],
+    payment: [],
+    ...(choices ? { costChoices: choices } : {}),
+  }) satisfies Command;
+const playWithCut = (card: InstanceId, cut: InstanceId, costChoices?: CostChoices): Command =>
+  ({
+    type: "playCard",
+    playerId: P1,
+    cardInstanceId: card,
+    payment: [],
+    attachToInstanceId: null,
+    costReductionAbilities: [{ instanceId: cut, abilityId: CUT_REDUCTION.ref.id }],
+    ...(costChoices ? { costChoices } : {}),
+  }) as unknown as Command;
+
+/**
+ * The two outcomes every path is checked for: paid, P1 discards the dud and P2 their first card; unpaid (P2's hand
+ * discarded from outside before P2 is asked), nobody discards for the cost and P1 keeps every card.
+ */
+function expectSettled(
+  t: ReturnType<typeof table>,
+  state: GameState,
+  paid: boolean,
+  extraInHand: readonly InstanceId[] = t.extras,
+) {
+  if (paid) {
+    expect(handOf(state, P1)).toEqual([...extraInHand, t.gem]);
+    expect(mustPlayer(state, P1).discard).toContain(t.dud);
+    expect(handOf(state, P2)).toEqual(t.theirs.slice(1));
+  } else {
+    expect(handOf(state, P1)).toEqual([...extraInHand, t.gem, t.dud]);
+    expect(handOf(state, P2)).toEqual([]);
+  }
+}
+const pickDud = (t: ReturnType<typeof table>) => picking({ [P1]: t.dud, [P2]: t.theirs[0]! });
+
+/** The legal action `matches` picks out of P1's turn, and its example accepted by the engine. */
+function offered(state: GameState, matches: (entry: LegalAction) => boolean): LegalAction {
+  const actions = legalActions(state, P1, deps);
+  if (actions.kind !== "turn") throw new Error(`not P1's turn: ${actions.kind}`);
+  const found = actions.legal.find(matches);
+  if (!found) throw new Error("not offered");
+  const applied = applyCommand(state, found.example, deps);
+  expect(applied.ok).toBe(true);
+  return found;
+}
+
+describe("each player's discard as an additional cost to change form (#1235)", () => {
+  it("is offered, and its example is accepted", () => {
+    const t = table([RITE]);
+    offered(t.state, (entry) => entry.action.kind === "changeForm");
+  });
+
+  for (const paid of [true, false]) {
+    it(paid ? "paid: each player picks, the form changes" : "unpaid: the form does not change", () => {
+      const t = table([RITE], [], paid ? [] : [SHRED]);
+      const { state, events } = run(t.state, { type: "changeForm", playerId: P1 }, pickDud(t));
+      expect(askedPlayers(events)).toEqual(paid ? [P1, P2] : [P1]);
+      expectSettled(t, state, paid);
+      expect(identityOf(state).form).toBe(paid ? "alterEgo" : "hero");
+      // The damage was taken: what was paid stays paid.
+      expect(mustInstance(state, identityOf(state).instanceId).damage).toBe(1);
+      expect(stopped(events)).toEqual(paid ? [] : ["changeForm"]);
+    });
+  }
+});
+
+describe("each player's discard as a basic power's additional cost (#1235)", () => {
+  it("is offered, and its example is accepted", () => {
+    const t = table([BRUTE]);
+    const engaged = minionEngagedWith(t.state, REAPER.id);
+    const ally = t.placed[0]!;
+    offered(engaged.state, (entry) => entry.action.kind === "basicAttack" && entry.action.instanceId === ally);
+  });
+
+  for (const paid of [true, false]) {
+    it(paid ? "paid: the ally attacks" : "unpaid: the attack is not made; the ally's exhaust stays paid", () => {
+      // The resource is paid with a resource ability whose own damage cost resolves before the players are asked.
+      const t = table([OGRE, SPARK], [], paid ? [] : [SHRED]);
+      const engaged = minionEngagedWith(t.state, REAPER.id);
+      const ally = t.placed[0]!;
+      const spark = { ability: { instanceId: t.placed[1]!, abilityId: SPARK_RESOURCE.ref.id } } as const;
+      const command = { ...attackWith(ally, engaged.id), payment: [spark] } as Command;
+      const { state, events } = run(engaged.state, command, pickDud(t));
+      expect(askedPlayers(events)).toEqual(paid ? [P1, P2] : [P1]);
+      expectSettled(t, state, paid);
+      expect(mustInstance(state, engaged.id).damage).toBe(paid ? 2 : 0);
+      expect(mustInstance(state, ally).exhausted).toBe(true);
+      expect(stopped(events)).toEqual(paid ? [] : ["basicAttack"]);
+    });
+  }
+});
+
+describe("each player's discard as an additional cost to attack an enemy (#1235)", () => {
+  it("a basic attack on the enemy is offered, and its example is accepted", () => {
+    const t = table([FEE]);
+    const engaged = minionEngagedWith(t.state, REAPER.id);
+    const hero = identityOf(engaged.state).instanceId;
+    const found = offered(
+      engaged.state,
+      (entry) => entry.action.kind === "basicAttack" && entry.action.instanceId === hero,
+    );
+    expect(found.targets).toContain(engaged.id);
+  });
+
+  for (const paid of [true, false]) {
+    it(
+      paid ? "a basic attack, paid: the enemy is attacked" : "a basic attack, unpaid: not made; the exhaust stays",
+      () => {
+        const t = table([FEE], [], paid ? [] : [SHRED]);
+        const engaged = minionEngagedWith(t.state, REAPER.id);
+        const hero = identityOf(engaged.state).instanceId;
+        const { state, events } = run(engaged.state, attackWith(hero, engaged.id), pickDud(t));
+        expect(askedPlayers(events)).toEqual(paid ? [P1, P2] : [P1]);
+        expectSettled(t, state, paid);
+        if (paid) expect(mustInstance(state, engaged.id).damage).toBeGreaterThan(0);
+        else expect(mustInstance(state, engaged.id).damage).toBe(0);
+        expect(mustInstance(state, hero).exhausted).toBe(true);
+        expect(stopped(events)).toEqual(paid ? [] : ["basicAttack"]);
+      },
+    );
+
+    it(
+      paid
+        ? 'an "(attack)" ability on each minion, paid: both are dealt damage'
+        : 'an "(attack)" ability on each minion, unpaid: only the enemy with the cost is skipped (owner ruling A)',
+      () => {
+        const t = table([FEE, SWEEP], [], paid ? [] : [SHRED]);
+        const reaper = minionEngagedWith(t.state, REAPER.id);
+        const thug = minionEngagedWith(reaper.state, THUG.id);
+        const { state, events } = run(thug.state, useAction(t.placed[1]!, SWEEP_ACTION), pickDud(t));
+        expect(askedPlayers(events)).toEqual(paid ? [P1, P2] : [P1]);
+        expectSettled(t, state, paid);
+        expect(mustInstance(state, reaper.id).damage).toBe(paid ? 2 : 0);
+        expect(mustInstance(state, thug.id).damage).toBe(2);
+        expect(stopped(events)).toEqual(paid ? [] : ["attack"]);
+      },
+    );
+  }
+});
+
+describe("each player's discard as a play cost reduction's cost (#1235)", () => {
+  it("the reduced play is offered, and its example is accepted", () => {
+    const t = table([CUT], [KNIGHT]);
+    const found = offered(
+      t.state,
+      (entry) => entry.action.kind === "playCard" && entry.action.instanceId === t.extras[0],
+    );
+    expect(found.example).toMatchObject({ costReductionAbilities: [{ abilityId: CUT_REDUCTION.ref.id }] });
+  });
+
+  for (const paid of [true, false]) {
+    it(paid ? "paid: the ally enters play" : "unpaid: the ally is not played and is discarded", () => {
+      const t = table([CUT], [KNIGHT], paid ? [] : [SHRED]);
+      const knight = t.extras[0]!;
+      const { state, events } = run(t.state, playWithCut(knight, t.placed[0]!), pickDud(t));
+      expect(askedPlayers(events)).toEqual(paid ? [P1, P2] : [P1]);
+      // The knight leaves the hand as it is played, whether or not its cost is paid.
+      expectSettled(t, state, paid, []);
+      // The prompt names the reduction's own ability, not the card being played.
+      const prompts = events.flatMap((e) =>
+        e.type === "choiceRequested" && e.choice.prompt.kind === "chooseCostCards" ? [e.choice.prompt] : [],
+      );
+      expect(prompts.every((p) => p.instanceId === t.placed[0] && p.abilityId === CUT_REDUCTION.ref.id)).toBe(true);
+      expect(cardsInPlay(state).includes(knight)).toBe(paid);
+      expect(mustPlayer(state, P1).discard.includes(knight)).toBe(!paid);
+    });
+  }
+
+  it("cannot discard the cards the card's own cost discards: refused before anything is paid", () => {
+    // P1 holds the ally and two cards its own "discard 2" cost names; the reduction's "each player discards 1" has no
+    // card of P1's left to take (RRG 1.8 "Cost", p. 13: costs paid together cannot share a card).
+    const t = table([CUT], [TOLL]);
+    const toll = t.extras[0]!;
+    const refused = applyCommand(t.state, playWithCut(toll, t.placed[0]!, { discard: [t.gem, t.dud] }), deps);
+    expect(refused.ok).toBe(false);
+  });
+});
+
+describe("each player's discard beside a discard at random in one cost (#1235)", () => {
+  it("the payer's picks named up front are never the random draw's: the draw takes from what they leave", () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const t = table([COMBO], [DUD]);
+      const start: GameState = { ...t.state, rng: createRng(seed) };
+      const pick = picking({ [P2]: t.theirs[0]! });
+      const command = useAction(t.placed[0]!, COMBO_ACTION, { [EACH_PLAYER_DISCARD_SLOT]: [t.gem] });
+      const { state, events } = run(start, command, pick);
+      // P1 named their pick, so only P2 is asked (a draw that took the [gem] first would have left P1 to be asked).
+      expect(askedPlayers(events)).toEqual([P2]);
+      expect(mustPlayer(state, P1).discard).toContain(t.gem);
+      expect(handOf(state, P1)).toHaveLength(1);
+      expect([t.dud, t.extras[0]]).toContain(handOf(state, P1)[0]);
+      expect(handOf(state, P2)).toEqual(t.theirs.slice(1));
+      expect(mustInstance(state, t.placed[0]!).counters["combo"]).toBe(1);
+    }
+  });
+
+  it("a hand the each-player discard takes whole leaves nothing for the random draw: refused", () => {
+    const t = table([COMBO]);
+    const short = {
+      ...t.state,
+      players: t.state.players.map((p) => (p.playerId === P1 ? { ...p, hand: [t.gem] } : p)),
+    };
+    const refused = applyCommand(short, useAction(t.placed[0]!, COMBO_ACTION), deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+  });
+
+  it("a filtered random draw: payable while the payer can pick a card the draw cannot take, and that card is theirs", () => {
+    const t = table([GEMMY]);
+    const { state, events } = run(t.state, useAction(t.placed[0]!, GEMMY_ACTION), pickDud(t));
+    // The [gem] is not P1's to pick, so the dud is: P1 has no choice to make.
+    expect(askedPlayers(events)).toEqual([P2]);
+    expect(handOf(state, P1)).toEqual([]);
+    for (const id of [t.gem, t.dud]) expect(mustPlayer(state, P1).discard).toContain(id);
+    expect(handOf(state, P2)).toEqual(t.theirs.slice(1));
+  });
+
+  it("a filtered random draw: the only card it could take is not offered to the payer, and naming it is refused", () => {
+    const t = table([GEMMY], [DUD]);
+    const asked = applyCommand(t.state, useAction(t.placed[0]!, GEMMY_ACTION), deps);
+    if (!asked.ok) throw new Error(asked.error.message);
+    const choice = asked.state.pendingChoice!;
+    expect(choice.playerId).toBe(P1);
+    expect(choice.options.map((o) => o.optionId)).toEqual([t.extras[0], t.dud]);
+    const refused = applyCommand(
+      asked.state,
+      { type: "resolveChoice", playerId: P1, choiceId: choice.choiceId, selectedOptionIds: [t.gem] },
+      deps,
+    );
+    expect(refused.ok).toBe(false);
+    // Named up front, it is refused too.
+    const named = useAction(t.placed[0]!, GEMMY_ACTION, { [EACH_PLAYER_DISCARD_SLOT]: [t.gem] });
+    expect(applyCommand(t.state, named, deps).ok).toBe(false);
+  });
+
+  it("a filtered random draw: the payer may pick some of the cards it could take, but not so many it is left short", () => {
+    // P1 holds two [gem]s and two duds and discards 2; the draw needs 1 [gem], so at most 1 [gem] is P1's to pick.
+    const t = table([PAIR], [GEM, DUD]);
+    const [gem2, dud2] = t.extras as [InstanceId, InstanceId];
+    let session = startSession(t.state);
+    const apply = (command: Command) => {
+      const result = sessionApply(session, command, deps);
+      if (!result.ok) return result;
+      session = result.session;
+      return result;
+    };
+    expect(apply(useAction(t.placed[0]!, PAIR_ACTION)).ok).toBe(true);
+    const choice = session.state.pendingChoice!;
+    expect(choice.playerId).toBe(P1);
+    expect(choice.prompt).toMatchObject({ atMostOf: { atMost: 1 } });
+    const answer = (ids: readonly InstanceId[]): Command => ({
+      type: "resolveChoice",
+      playerId: P1,
+      choiceId: choice.choiceId,
+      selectedOptionIds: ids,
+    });
+    expect(apply(answer([gem2, t.gem])).ok).toBe(false);
+    expect(apply(answer([gem2, dud2])).ok).toBe(true);
+    // P2's two cards are forced; the draw takes the [gem] left.
+    expect(session.state.pendingChoice).toBeNull();
+    expect(handOf(session.state, P1)).toEqual([t.dud]);
+    expect(mustPlayer(session.state, P1).discard).toEqual(expect.arrayContaining([gem2, dud2, t.gem]));
+    expect(mustInstance(session.state, t.placed[0]!).counters["pair"]).toBe(1);
+    const replayed = replay(session.log, deps);
+    expect(replayed.ok && replayed.state).toEqual(session.state);
+  });
+
+  // Pinned for after #1285, which rewrites `firstLegalTrial`. With P1 holding [dud, gem, coin] (the gem and the coin
+  // print 1 resource each) the default trial holds back the dud, the payment spends the gem, nothing is left for the
+  // random draw, the planner refuses that, and the trial search stops on that non-resource fault (`legal.ts`). The cost
+  // is payable: the coin pays, P1 discards the dud, and the draw takes the gem. With the gem first in hand it is offered.
+  it.skip("legalActions offers a payable filtered random-plus-each-player cost whatever the hand order", () => {
+    const t = table([DEARGEM], [COIN]);
+    const coin = t.extras[0]!;
+    const players = t.state.players.map((p) => (p.playerId === P1 ? { ...p, hand: [t.dud, t.gem, coin] } : p));
+    const state = { ...t.state, players };
+    offered(state, (entry) => entry.action.kind === "useAbility" && entry.action.instanceId === t.placed[0]);
+  });
+});

@@ -2165,6 +2165,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "choice.preventsAll": "evita todo el daño ({total})",
   "choice.preventsSome": "evita {amount} de {total}",
   "choice.preventsNone": "evita 0 de {total}",
+  "choice.randomDiscardCap_one":
+    "Elige como máximo {count} de las cartas que puede tomar el descarte al azar, para que aún pueda pagarse.",
+  "choice.randomDiscardCap_other":
+    "Elige como máximo {count} de las cartas que puede tomar el descarte al azar, para que aún pueda pagarse.",
   "credits.title": "Arte y créditos",
   "credits.back": "◂ EXTRAS",
   "credits.shownIn": "Aparece en: {where}",

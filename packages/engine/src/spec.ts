@@ -6382,6 +6382,18 @@ export type EffectSpec =
       readonly named: readonly InstanceId[];
       readonly abilityId: AbilityId;
       readonly paidFor: FrameId | null;
+      /**
+       * The frame holding back what the cost pays for when that is not an ability or a played card (a form change's
+       * `formChanging` or `changeForm` effects frame, an attack's `attack` event or `payAttackCost` frame; #1235):
+       * marked `COST_NOT_PAID_VAR` if the cost goes unpaid. A basic power's own cost reads it from the step frame's
+       * `costFor` instead.
+       */
+      readonly holdFor?: FrameId;
+      /**
+       * The same cost's "discard N cards at random" (`AbilityCost.discardRandomFromHand`), drawn from what is left in
+       * `playerId`'s hand once every player's picks are out (#1235), only from cards matching `filter` when set.
+       */
+      readonly random?: { readonly count: number; readonly playerId: PlayerId; readonly filter?: TargetQuery };
     }
   /**
    * **Engine-internal; no DSL builder.** Paying a "discard up to N cards from the top of your deck →" cost

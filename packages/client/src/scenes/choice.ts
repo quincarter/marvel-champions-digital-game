@@ -124,6 +124,7 @@ import {
   type PaymentSheetView,
 } from "../view/payment-sheet.js";
 import { choiceHeaderOf, choiceInstructionOf, discardCountNoteOf, promptTitleOf } from "../view/choice-source.js";
+import { cappedOptionIds, cappedToggle, pickCapNoteOf } from "../view/capped-pick.js";
 import {
   choiceSheetAction,
   choiceSheetKey,
@@ -1366,6 +1367,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           : (this.#localNow()?.note(this.#selected) ??
             chosenResourcesNoteOf(choice.prompt) ??
             discardCountNoteOf(choice.prompt, choice) ??
+            pickCapNoteOf(choice) ??
             requiredPaymentNoteOf(state.game, choice) ??
             `select ${shown.minSelections === shown.maxSelections ? shown.minSelections : `${shown.minSelections}–${shown.maxSelections}`}${choice.ordered ? " · order matters" : ""}`),
       typeRole.label,
@@ -1665,6 +1667,10 @@ export class ChoiceOverlay extends Phaser.Scene {
         ...(state.game && optionArtOf(state.game, option.ref) ? { labelInset: ROW_ART_INSET } : {}),
         ...(strip.width > 0 ? { labelInsetRight: strip.width } : {}),
         selected: order >= 0,
+        // Past the random discard's cap (`chooseCostCards.atMostOf`, #1235) the rest of its cards cannot be picked.
+        ...(cappedOptionIds(choice, this.#selected).has(option.optionId)
+          ? { enabled: false, reason: pickCapNoteOf(choice) ?? "" }
+          : {}),
         ...(rowsLayout.scrolls ? { clip: () => viewport } : {}),
         onClick: () => this.#toggle(option.optionId, choice.maxSelections),
       });
@@ -3557,8 +3563,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     const picked = order >= 0;
     this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: option.optionId }), slot);
 
+    // Past the random discard's cap (`chooseCostCards.atMostOf`, #1235) the rest of its cards are drawn unavailable,
+    // and `#toggle` refuses a tap on one.
+    const pending = state?.pendingChoice;
+    const capped = !picked && !!pending && cappedOptionIds(pending, this.#selected).has(option.optionId);
     const g = this.add.graphics();
-    paintPanel(g, slot, "card", picked ? "selected" : "rest");
+    paintPanel(g, slot, "card", picked ? "selected" : capped ? "unavailable" : "rest");
 
     // A scheme's threat or a character's hit points sit in a strip under the scan, so the bar never covers the
     // card's own text; the scan is drawn in what is left.
@@ -3873,6 +3883,14 @@ export class ChoiceOverlay extends Phaser.Scene {
           textStyle(typeRole.statSmall, surface.paper.hex),
         )
         .setOrigin(0.5);
+    }
+
+    // A capped card stays readable but fades to the "illegal right now" ink, like any unavailable control.
+    if (capped) {
+      this.add
+        .graphics()
+        .fillStyle(surface.paper.hex, 1 - ink.illegal)
+        .fillRect(slot.x, slot.y, slot.width, slot.height);
     }
 
     // Tap picks; press-and-hold or right-click blows the card up, which is the
@@ -4218,7 +4236,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#selected =
       pending && isSpendChoice(pending)
         ? [...toggleSpendPick(pending, this.#selected, optionId)]
-        : [...toggledSelection(this.#selected, optionId, max)];
+        : pending
+          ? [...cappedToggle(pending, this.#selected, optionId, max)]
+          : [...toggledSelection(this.#selected, optionId, max)];
     this.#rebuild();
   }
 

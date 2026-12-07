@@ -27,15 +27,15 @@
 import type { AbilityCost, EngineDeps } from "./abilities.js";
 import { canTakeCostDamage, COST_NOT_PAID_VAR } from "./cost-damage.js";
 import { type Ctx, requestChoice, setFrame } from "./ctx.js";
-import { discardFromHand } from "./effects.js";
+import { discardFromHand, discardRandomFromHand } from "./effects.js";
 import type { AbilityId } from "@mc/content";
-import { instanceId as asInstanceId, type InstanceId, type PlayerId } from "./ids.js";
+import { instanceId as asInstanceId, type FrameId, type InstanceId, type PlayerId } from "./ids.js";
 import { cardOf, getInstance, getPlayer, locateCard, playerOrder } from "./query.js";
 import { addFrameSlots, addFrameVars, type Frame } from "./resolve/frames.js";
 import type { ResourcePool } from "./resources.js";
 import { cannotChooseToDiscard } from "./rules.js";
-import { printedResourcesOf } from "./select.js";
-import type { EffectSpec } from "./spec.js";
+import { type EffectContext, matchesQuery, printedResourcesOf } from "./select.js";
+import type { EffectSpec, TargetQuery } from "./spec.js";
 import type { GameState, PlayerState } from "./state.js";
 import { displayNameOf } from "./visibility.js";
 import { EngineInvariantError } from "./errors.js";
@@ -374,24 +374,49 @@ function* combinations<T>(cards: readonly T[], size: number): Generator<readonly
   }
 }
 
-/** The ability an each-player hand discard is paid for, named by the players' `chooseCostCards` prompts. */
+/**
+ * The ability an each-player hand discard is paid for, named by the players' `chooseCostCards` prompts: the frame's own
+ * when the cost is that frame's card's own, else the ability of `sourceId` that carries the discard (#1235): a play
+ * cost reduction's cost, which pays for another card's play; a basic power's additional cost; a form change's or an
+ * attack's additional cost, carried by a rule. Else its first ability.
+ */
 export function eachPlayerDiscardAbilityId(
   state: GameState,
   deps: EngineDeps,
   sourceId: InstanceId,
   paidFor: Frame<"ability"> | Frame<"playCard"> | null,
 ): AbilityId | null {
-  if (paidFor?.kind === "ability") return paidFor.abilityId;
-  if (paidFor?.kind === "playCard" && paidFor.triggeredAbilityId !== null) return paidFor.triggeredAbilityId;
+  if (paidFor?.instanceId === sourceId) {
+    if (paidFor.kind === "ability") return paidFor.abilityId;
+    if (paidFor.kind === "playCard" && paidFor.triggeredAbilityId !== null) return paidFor.triggeredAbilityId;
+  }
   const card = cardOf(state, sourceId);
   const refs = card && "abilities" in card ? (card.abilities ?? []) : [];
-  return refs.find((ref) => deps.abilities[ref.id]?.cost?.eachPlayer?.discardFromHand)?.id ?? refs[0]?.id ?? null;
+  const carries = (cost: AbilityCost | undefined): boolean => !!cost?.eachPlayer?.discardFromHand;
+  return (
+    refs.find((ref) => {
+      const definition = deps.abilities[ref.id];
+      if (!definition) return false;
+      if (carries(definition.cost)) return true;
+      const trigger = definition.trigger;
+      if (trigger.kind !== "constant") return false;
+      return (
+        (trigger.basicPowerCosts ?? []).some((entry) => carries(entry.cost)) ||
+        (trigger.rules ?? []).some(
+          (rule) => (rule.kind === "formChangeCost" || rule.kind === "additionalAttackCost") && carries(rule.cost),
+        )
+      );
+    })?.id ??
+    refs[0]?.id ??
+    null
+  );
 }
 
 /**
  * The step `payCost` pushes above `paidFor` for an each-player hand discard whose players are asked
  * (`EACH_PLAYER_DISCARD_ASK_VAR`): each of `players` (the payers when the cost was paid, in player order) picks their
- * own `count` cards, then all of them are discarded together.
+ * own `count` cards, then all of them are discarded together, then the same cost's random discard (`random`) from what
+ * is left. `holdFor`: the frame holding back what the cost pays for when that is not `paidFor` (#1235).
  */
 export function eachPlayerDiscardEffects(
   count: number,
@@ -399,8 +424,59 @@ export function eachPlayerDiscardEffects(
   named: readonly InstanceId[],
   abilityId: AbilityId,
   paidFor: Frame<"ability"> | Frame<"playCard"> | null,
+  holdFor?: FrameId,
+  random?: Extract<EffectSpec, { kind: "payEachPlayerDiscard" }>["random"],
 ): EffectSpec[] {
-  return [{ kind: "payEachPlayerDiscard", count, players, named, abilityId, paidFor: paidFor?.frameId ?? null }];
+  return [
+    {
+      kind: "payEachPlayerDiscard",
+      count,
+      players,
+      named,
+      abilityId,
+      paidFor: paidFor?.frameId ?? null,
+      ...(holdFor !== undefined && holdFor !== paidFor?.frameId ? { holdFor } : {}),
+      ...(random ? { random } : {}),
+    },
+  ];
+}
+
+/**
+ * The cards in `playerId`'s hand a cost's random discard may draw from, leaving out `taken` and the cost's own card:
+ * every card, or only those matching `filter` ("discard 1 identity-specific card at random").
+ */
+export function randomDiscardPool(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId | null,
+  playerId: PlayerId,
+  filter: TargetQuery | undefined,
+  taken: ReadonlySet<InstanceId>,
+): readonly InstanceId[] {
+  const context: EffectContext = { selfInstanceId: sourceId, controllerId: playerId, event: null, bindings: {}, deps };
+  return (getPlayer(state, playerId)?.hand ?? []).filter(
+    (id) => id !== sourceId && !taken.has(id) && (!filter || matchesQuery(state, id, filter, context)),
+  );
+}
+
+/**
+ * How the random payer's own picks are limited (`executePayEachPlayerDiscard`): `outside`, their candidates the random
+ * draw cannot take, may all be picked; of `inPool`, those it can take, at most `atMost`, so the draw keeps
+ * `random.count` cards to take.
+ */
+function randomPayerLimit(
+  ctx: Ctx,
+  sourceId: InstanceId | null,
+  random: NonNullable<Extract<EffectSpec, { kind: "payEachPlayerDiscard" }>["random"]>,
+  cards: readonly InstanceId[],
+  picked: readonly InstanceId[],
+): { readonly outside: readonly InstanceId[]; readonly inPool: readonly InstanceId[]; readonly atMost: number } {
+  const pool = randomDiscardPool(ctx.state, ctx.deps, sourceId, random.playerId, random.filter, new Set(picked));
+  return {
+    outside: cards.filter((id) => !pool.includes(id)),
+    inPool: cards.filter((id) => pool.includes(id)),
+    atMost: pool.length - random.count,
+  };
 }
 
 /** The frame var holding the index of the player `payEachPlayerDiscard` is asking. */
@@ -417,6 +493,12 @@ const ASKING_VAR = "_eachPlayerDiscard.index";
  * "Discard", p. 16), and bound to `EACH_PLAYER_DISCARD_SLOT` on the frame paid for. A player left with too few cards
  * by the time they are asked (only something paid beside this cost could take them) means the cost is not paid:
  * nobody discards, and that frame's effects do not resolve (RRG 1.8 "Cost", p. 14).
+ *
+ * The frame marked unpaid is `paidFor`, else `holdFor` (what a form change's or an attack's additional cost holds
+ * back), else the step frame's own `costFor` (a basic power's `characterWouldAct`; #1235). The same cost's random
+ * discard (`random`) is drawn after every player's picks are out of the hands, from what is left, so the two never
+ * take the same card (#1235). Its payer is offered only picks that leave it enough cards (`randomPayerLimit`); too few
+ * left anyway (the hand changed from outside in between) and the cost is not paid, nobody discarding, as above.
  */
 export function executePayEachPlayerDiscard(
   ctx: Ctx,
@@ -437,10 +519,14 @@ export function executePayEachPlayerDiscard(
     picked.push(...frame.answer.map((id) => asInstanceId(id)).filter((id) => cards.includes(id)));
     index += 1;
   }
+  const random = effect.random;
   const finish = (paid: boolean): void => {
     setFrame(ctx, { ...frame, answer: null, vars, bindings, cursor: frame.cursor + 1 });
-    if (!paid) {
-      addFrameVars(ctx, effect.paidFor, { [COST_NOT_PAID_VAR]: 1 });
+    const pool = random
+      ? randomDiscardPool(ctx.state, ctx.deps, sourceId, random.playerId, random.filter, new Set(picked))
+      : [];
+    if (!paid || (random !== undefined && pool.length < random.count)) {
+      addFrameVars(ctx, effect.paidFor ?? effect.holdFor ?? frame.costFor ?? null, { [COST_NOT_PAID_VAR]: 1 });
       return;
     }
     for (const id of picked) {
@@ -448,6 +534,12 @@ export function executePayEachPlayerDiscard(
       if (zone?.kind === "hand") discardFromHand(ctx, zone.playerId, id, { sourceInstanceId: sourceId, how: "cost" });
     }
     addFrameSlots(ctx, effect.paidFor, { [EACH_PLAYER_DISCARD_SLOT]: picked });
+    if (random) {
+      // Drawn only among the pool: every other card of the hand is left out of the draw.
+      const hand = getPlayer(ctx.state, random.playerId)?.hand ?? [];
+      const outside = hand.filter((id) => !pool.includes(id));
+      discardRandomFromHand(ctx, random.playerId, random.count, outside, { sourceInstanceId: sourceId, how: "cost" });
+    }
   };
   for (; index < effect.players.length; index++) {
     const playerId = effect.players[index]!;
@@ -461,10 +553,18 @@ export function executePayEachPlayerDiscard(
       picked.push(...own);
       continue;
     }
-    if (cards.length === effect.count) {
-      picked.push(...cards);
+    // Picks that would leave the filtered random discard unpayable are refused: costs are paid simultaneously and in
+    // full (RRG v1.8 "Cost" p.13-14; "Initiating Abilities" step 5 p.24; FAQ Focused Rage #27 p.57: "you cannot
+    // partially pay a cost"). #1217 A covers only failures caused from outside.
+    const limit = random?.playerId === playerId ? randomPayerLimit(ctx, sourceId, random, cards, picked) : null;
+    if (limit && limit.outside.length + Math.min(limit.atMost, limit.inPool.length) < effect.count)
+      return finish(false);
+    const offered = limit ? [...limit.outside, ...(limit.atMost > 0 ? limit.inPool : [])] : cards;
+    if (offered.length === effect.count) {
+      picked.push(...offered);
       continue;
     }
+    const capped = limit && limit.atMost > 0 && limit.atMost < effect.count && limit.inPool.length > limit.atMost;
     // `payCost` pushes this step for an ability's cost only, which always has a card to name.
     if (sourceId === null) throw new EngineInvariantError("each-player discard cost asked with no source card");
     setFrame(ctx, {
@@ -481,8 +581,9 @@ export function executePayEachPlayerDiscard(
         abilityId: effect.abilityId,
         slot: EACH_PLAYER_DISCARD_SLOT,
         mode: "discardFromHand",
+        ...(capped ? { atMostOf: { cards: limit.inPool, atMost: limit.atMost } } : {}),
       },
-      options: cards.map((id) => ({
+      options: offered.map((id) => ({
         optionId: id,
         label: displayNameOf(ctx.state, id),
         ref: { kind: "card", instanceId: id } as const,

@@ -173,8 +173,10 @@ import {
   eachPlayerCostIdentities,
   eachPlayerCostPayers,
   eachPlayerDiscardAbilityId,
+  eachPlayerDiscardCandidates,
   eachPlayerDiscardEffects,
   planEachPlayerDiscard,
+  randomDiscardPool,
 } from "./each-player-cost.js";
 import {
   givenStatusesFault,
@@ -4403,35 +4405,42 @@ export function planCost(
   }
   if (cost.discardRandomFromHand !== undefined) {
     // Picked when paid (`payCost`); here only whether enough cards are left once the payment and chosen discards are out.
-    // The each-player hand discard's picks (#1218) are out of the hand by then too.
-    const chosen = new Set([...(bindings.discard ?? []), ...(bindings[EACH_PLAYER_DISCARD_SLOT] ?? [])]);
+    // The each-player hand discard's picks (#1218), named or forced, are out of the hand by then too.
+    const chosen = new Set([
+      ...reserved,
+      ...(bindings.discard ?? []),
+      ...(bindings[EACH_PLAYER_DISCARD_SLOT] ?? []),
+      ...(bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? []),
+    ]);
     // "Discard 1 identity-specific card at random" (`discardRandomFromHandFilter`): only matching cards can pay it.
-    const randomFilter = cost.discardRandomFromHandFilter;
     const randomPayer = payerOf("discardRandomFromHand");
-    const randomContext: EffectContext = {
-      selfInstanceId: sourceId,
-      controllerId: randomPayer.playerId,
-      event: null,
-      bindings: {},
+    const pool = randomDiscardPool(
+      state,
       deps,
-    };
-    // An asked each-player discard (above) is picked later: the random payer's share of it is held back by count, less
-    // any of it already named.
-    const namedForAsked = new Set(bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? []);
-    const heldForAsked =
+      sourceId,
+      randomPayer.playerId,
+      cost.discardRandomFromHandFilter,
+      chosen,
+    );
+    // An asked each-player discard (above) is picked later, and the random draw comes from what its picks leave
+    // (`payEachPlayerDiscard`, #1235). When the random payer still picks theirs, it is payable if they can pick their
+    // share without taking the cards the draw needs: their picks take cards outside the draw's pool first, so only the
+    // share those cannot cover comes out of it.
+    const randomPayerAsked =
       eachPlayerAsked &&
       eachPlayerCostPayers(state, cost.eachPlayer?.heroesOnly).some((p) => p.playerId === randomPayer.playerId) &&
-      !randomPayer.hand.some((id) => namedForAsked.has(id))
-        ? (cost.eachPlayer?.discardFromHand ?? 0)
-        : 0;
-    const left =
-      randomPayer.hand.filter(
-        (id) =>
-          id !== sourceId &&
-          !reserved.has(id) &&
-          !chosen.has(id) &&
-          (!randomFilter || matchesQuery(state, id, randomFilter, randomContext)),
-      ).length - heldForAsked;
+      !randomPayer.hand.some((id) => (bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? []).includes(id));
+    const share = cost.eachPlayer?.discardFromHand ?? 0;
+    const outsidePool = randomPayerAsked
+      ? eachPlayerDiscardCandidates(
+          state,
+          deps,
+          sourceId,
+          randomPayer.playerId,
+          new Set([...reserved, ...(bindings.discard ?? [])]),
+        ).filter((id) => !pool.includes(id)).length
+      : 0;
+    const left = pool.length - (randomPayerAsked ? Math.max(0, share - outsidePool) : 0);
     if (left < cost.discardRandomFromHand) {
       return {
         code: "card_not_in_zone",
@@ -5545,17 +5554,34 @@ export function payCost(
     if (zone?.kind === "hand") discardFromHand(ctx, zone.playerId, id, { sourceInstanceId: sourceId, how: "cost" });
   }
   // Some player with a real choice has no picks named: a step above the frame being paid for asks each such player for
-  // their own, then discards them all together (`payEachPlayerDiscard`, #1218 review). The payers are fixed now. Only
-  // an ability's or a played card's own cost gets here: a resource ability's cost (`collectCostSteps`, `paidFor` null)
-  // never has an each-player discard (the DSL refuses it there, and the mod SDK on a cost reduction), so the step
-  // always has the frame it pays for, as the other pushed cost steps do.
-  if (cost.eachPlayer?.discardFromHand && plan.vars[EACH_PLAYER_DISCARD_ASK_VAR]) {
+  // their own, then discards them all together (`payEachPlayerDiscard`, #1218 review). The payers are fixed now. A
+  // resource ability's cost never has an each-player discard (the DSL refuses it there). The step marks unpaid the
+  // frame paid for, or the one holding back what the cost pays for (`heldFor`: a form change, an attack; #1235), or a
+  // basic power's, which `heldSteps` stamps on the collected step (`costFor`). The same cost's random discard is drawn
+  // there too, after the picks, from what they leave (#1235).
+  const eachPlayerAsks = !!cost.eachPlayer?.discardFromHand && !!plan.vars[EACH_PLAYER_DISCARD_ASK_VAR];
+  if (cost.eachPlayer?.discardFromHand && eachPlayerAsks) {
     const players = eachPlayerCostPayers(ctx.state, cost.eachPlayer.heroesOnly).map((p) => p.playerId);
     const abilityId = eachPlayerDiscardAbilityId(ctx.state, ctx.deps, sourceId, paidFor);
     if (abilityId === null) throw new EngineInvariantError("each-player discard cost on a card with no ability");
     const named = plan.bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? [];
+    const random = cost.discardRandomFromHand
+      ? {
+          count: cost.discardRandomFromHand,
+          playerId: payerOf("discardRandomFromHand"),
+          ...(cost.discardRandomFromHandFilter ? { filter: cost.discardRandomFromHandFilter } : {}),
+        }
+      : undefined;
     pushCostStep({
-      effects: eachPlayerDiscardEffects(cost.eachPlayer.discardFromHand, players, named, abilityId, paidFor),
+      effects: eachPlayerDiscardEffects(
+        cost.eachPlayer.discardFromHand,
+        players,
+        named,
+        abilityId,
+        paidFor,
+        heldFor?.frameId,
+        random,
+      ),
       selfInstanceId: sourceId,
       controllerId: playerId,
     });
@@ -5608,8 +5634,9 @@ export function payCost(
       controllerId: playerId,
     });
   }
-  // After the payment and the chosen discards have left the hand, so the random pick is among what remains.
-  if (cost.discardRandomFromHand) {
+  // After the payment and the chosen discards have left the hand, so the random pick is among what remains. With an
+  // asked each-player discard, drawn by its step instead, once the players' picks are out (#1235).
+  if (cost.discardRandomFromHand && !eachPlayerAsks) {
     const filter = cost.discardRandomFromHandFilter;
     const randomPayer = payerOf("discardRandomFromHand");
     const context: EffectContext = {
@@ -6955,6 +6982,22 @@ export function uncountPlay(ctx: Ctx, playerId: PlayerId, cardInstanceId: Instan
 }
 
 /**
+ * The hand cards a play cost reduction's cost may not discard (#1235): the card played (out of the hand by the time the
+ * reductions are paid), the payment's hand cards, and the card's own cost's hand discards, its picks for an each-player
+ * discard among them. One card cannot pay two costs paid together (RRG 1.8 "Cost", p. 13), so a reduction asking each
+ * player to discard is planned on the cards the rest of the play leaves.
+ */
+function reductionReserved(command: Command & { type: "playCard" }, plan: CostPlan): ReadonlySet<InstanceId> {
+  return new Set([
+    command.cardInstanceId,
+    ...handCardsIn(command.payment),
+    ...(plan.bindings.discard ?? []),
+    ...(plan.bindings[EACH_PLAYER_DISCARD_SLOT] ?? []),
+    ...(plan.bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? []),
+  ]);
+}
+
+/**
  * Why the named play cost reductions and the card's own cost cannot all be paid together, though each can alone (two
  * that exhaust your hero, a reduction that spends counters another needs, a reduction and the card's own "exhaust your
  * identity", a resource ability in the payment that exhausts the card a reduction does). The payment and the
@@ -6967,6 +7010,8 @@ function reductionCostsFault(
   command: Command & { type: "playCard" },
   reductions: readonly { readonly instanceId: InstanceId; readonly abilityId: string }[],
   playCost: AbilityCost | undefined,
+  /** The cards no reduction may discard (`reductionReserved`). */
+  reserved: ReadonlySet<InstanceId>,
 ): PriceFault | null {
   if (reductions.length === 0) return null;
   const scratch = createCtx(ctx.state, ctx.deps);
@@ -6974,7 +7019,7 @@ function reductionCostsFault(
   payPayment(scratch, command.playerId, command.payment, command.cardInstanceId);
   for (const { instanceId, abilityId } of reductions) {
     const cost = ctx.deps.abilities[abilityId]?.cost;
-    const plan = planCost(scratch.state, ctx.deps, instanceId, command.playerId, cost, {}, new Set());
+    const plan = planCost(scratch.state, ctx.deps, instanceId, command.playerId, cost, {}, reserved);
     if (isFault(plan)) return plan;
     payCost(scratch, instanceId, command.playerId, cost, plan);
   }
@@ -7311,7 +7356,7 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   if (isFault(priced)) return engineError(priced.code, priced.message, command);
   // After `pricePlay` has checked the payment, so the dry run only ever spends a payment that exists.
   const together =
-    reductionCostsFault(ctx, command, reductions, playCost) ??
+    reductionCostsFault(ctx, command, reductions, playCost, reductionReserved(command, priced.plan)) ??
     reductionStatusCostsFault(ctx, command, reductions, priced.plan.cost ?? playCost);
   if (together) return engineError(together.code, together.message, command);
   if (hostedByCost) {
@@ -7338,10 +7383,12 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     playOriginOf(asIfInHand),
   );
   const playFrameId = ctx.state.stack[0]?.frameId ?? null;
+  // Not the cards the card's own cost discards, which it pays below (#1235).
+  const reductionReserve = reductionReserved(command, priced.plan);
   for (const { instanceId, abilityId } of reductions) {
     const definition = ctx.deps.abilities[abilityId];
     if (!definition) continue;
-    const plan = planCost(ctx.state, ctx.deps, instanceId, command.playerId, definition.cost, {}, new Set());
+    const plan = planCost(ctx.state, ctx.deps, instanceId, command.playerId, definition.cost, {}, reductionReserve);
     // A reduction whose cost an earlier one's payment left unpayable is not paid: the play is not paid in full.
     if (isFault(plan)) markCostNotPaid(ctx, playFrameId);
     else

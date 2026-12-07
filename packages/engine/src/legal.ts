@@ -744,6 +744,8 @@ function formChangeWithCost(
   playerId: PlayerId,
   to: ChangeFormTo | undefined,
   given?: CostChoices,
+  /** Cards an each-player discard trial holds back from the payment (`eachPlayerDiscardTrials`; #1235). */
+  held: readonly InstanceId[] = [],
 ): {
   readonly costs: readonly FormChangeCost[];
   readonly costChoices: CostChoices | undefined;
@@ -759,7 +761,7 @@ function formChangeWithCost(
     given?.discard ??
     costs.flatMap(({ sourceInstanceId, cost }) => discardPicks(state, deps, playerId, sourceInstanceId, cost));
   const costChoices = mergeChoices(picks.length > 0 ? { discard: picks } : undefined, given);
-  const reserved = new Set(picks);
+  const reserved = new Set([...picks, ...held]);
   const spend = spendOrder(state, deps, playerId, reserved, null);
   let requirement: ResolvedRequirement | null = combineRequirements(0, 0);
   for (const { sourceInstanceId, cost } of costs) {
@@ -854,9 +856,21 @@ function evaluateChangeForm(
 ): Evaluated {
   const costed = formChangeWithCost(state, deps, playerId, action.to);
   if (!costed) return simple(state, deps, playerId, action);
-  const evaluated = evaluate(state, deps, action, [{ target: null, build: costed.build }], costed.tryWallets);
-  if (!("legal" in evaluated)) return evaluated;
-  return { legal: { ...evaluated.legal, formChangeCost: { sourceInstanceIds: formChangeCostSources(costed.costs) } } };
+  const judge = (held: readonly InstanceId[]): Evaluated => {
+    const trial =
+      held.length > 0 ? (formChangeWithCost(state, deps, playerId, action.to, undefined, held) ?? costed) : costed;
+    const evaluated = evaluate(state, deps, action, [{ target: null, build: trial.build }], trial.tryWallets);
+    if (!("legal" in evaluated)) return evaluated;
+    return {
+      legal: { ...evaluated.legal, formChangeCost: { sourceInstanceIds: formChangeCostSources(costed.costs) } },
+    };
+  };
+  // Each player's discard from hand in a cost (#1235): priced with each trial's picks held back from the payment, as a
+  // play's is, so the payment does not spend the cards the players discard.
+  const each = costed.costs.find(({ cost }) => cost.eachPlayer?.discardFromHand);
+  if (!each) return judge([]);
+  const trials = eachPlayerDiscardTrials(state, deps, playerId, each.sourceInstanceId, each.cost, [...costed.reserved]);
+  return firstLegalTrial(trials, judge, 0, inertHeld(state, deps));
 }
 
 /**
@@ -1623,13 +1637,43 @@ function evaluatePlayOf(
       encounterDiscardRange(state, cost),
     );
   // Priced with each each-player discard trial held back in turn (`eachPlayerDiscardTrials`), until one pays.
-  return firstLegalTrial(
+  const played = firstLegalTrial(
     eachPlayerDiscardTrials(state, deps, playerId, id, cost, picks),
     (held) =>
       judgePlay(held, { state, deps, playerId, id, cost, ability, action, variants, variantsOver, ranged, picks }),
     cost?.either?.length ?? 0,
     inertHeld(state, deps),
   );
+  if ("legal" in played) return played;
+  // A reduction whose own cost has each player discard from hand (#1235): its variants alone, priced with that
+  // discard's trials held back from the payment, and neither the card played nor its own picks among the discards.
+  for (const reducer of reducers) {
+    const reducerCost = deps.abilities[reducer.abilityId]?.cost;
+    if (!reducerCost?.eachPlayer?.discardFromHand) continue;
+    const reducedOver = (over: readonly (InstanceId | null)[]): Variant[] =>
+      over.flatMap((host) => variantsOn([reducer], host));
+    const reduced = firstLegalTrial(
+      eachPlayerDiscardTrials(state, deps, playerId, reducer.instanceId, reducerCost, [id, ...picks]),
+      (held) =>
+        judgePlay(held, {
+          state,
+          deps,
+          playerId,
+          id,
+          cost,
+          ability,
+          action,
+          variants: reducedOver(hosts),
+          variantsOver: reducedOver,
+          ranged,
+          picks,
+        }),
+      0,
+      inertHeld(state, deps),
+    );
+    if ("legal" in reduced) return reduced;
+  }
+  return played;
 }
 
 /** `evaluatePlayOf`'s verdict with `held` (one each-player discard trial's picks) kept out of the payment. */
