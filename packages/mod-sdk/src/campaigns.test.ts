@@ -345,6 +345,12 @@ describe("validatePack: campaigns", () => {
           c.story.issues = [c.story.issues[0]];
         }),
       ).toMatch(/has no English issue in story.issues/);
+      expect(
+        issuesWith((c) => {
+          translate(c, { finale: { headline: "Fin" } });
+          delete c.story.finale;
+        }),
+      ).toMatch(/finale has no English story.finale to translate/);
     });
 
     it("is a feature of its own that this game version has", () => {

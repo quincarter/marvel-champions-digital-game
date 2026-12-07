@@ -1189,9 +1189,9 @@ the game reads the player's language and falls back to the English field for any
 does for the base boxes. A translated line is a whole line (`speaker` and `text`), so an npc's name can be translated
 too. `comic` pages are pictures and are the same in every language. `validatePack` checks each translated field the way
 it checks the English one, that the language is one the game has, that every `nodeId` is a node of the campaign with
-an English issue in `story.issues` (once per language), and that no other field is translated. A pack that uses
-`translations` declares the feature `campaign-story:translations` in `requires.dslFeatures` (`mc-pack build` writes
-it).
+an English issue in `story.issues` (once per language), that a translated `finale` has an English `finale` to
+translate, and that no other field is translated. A pack that uses `translations` declares the feature
+`campaign-story:translations` in `requires.dslFeatures` (`mc-pack build` writes it).
 
 Between-games carry-over works as in the base campaigns. `setAsideCards` (in a Setup or Victory instruction, not a log
 upgrade) brings cards from outside the game, set aside and ownerless, for a paired in-game instruction to pick up by

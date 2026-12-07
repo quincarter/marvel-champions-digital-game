@@ -489,7 +489,7 @@ function checkStory(
         isObj(issue) ? [String(issue.nodeId)] : [],
       ),
     );
-    checkStoryTranslations(at, story.translations, nodeIds, english, line, add);
+    checkStoryTranslations(at, story.translations, nodeIds, english, story.finale !== undefined, line, add);
   }
 }
 
@@ -503,6 +503,7 @@ function checkStoryTranslations(
   translations: unknown,
   nodeIds: ReadonlySet<string>,
   englishIssues: ReadonlySet<string>,
+  hasFinale: boolean,
   line: (where: string, value: unknown) => void,
   add: (path: string, message: string) => void,
 ): void {
@@ -565,6 +566,8 @@ function checkStoryTranslations(
             finale.heroLines.length > 0 &&
             finale.heroLines.every((heroLine) => text(heroLine))));
       if (!fine) add(at, `${where}.finale must be { caption?, headline?, villainLine?, heroLines?: [text, ...] }`);
+      // Like an issue, a translated finale lays its words over the English one, so there must be one to translate.
+      else if (!hasFinale) add(at, `${where}.finale has no English story.finale to translate`);
     }
   }
 }

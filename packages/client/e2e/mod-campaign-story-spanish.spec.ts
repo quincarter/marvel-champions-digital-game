@@ -57,9 +57,10 @@ test("a pack campaign's story reads in Spanish when the app is in Spanish (#1275
     await page.goto(`/?unlock=all&screen=mod-store&pack=${PACK}`);
     await waitForScene(page, "ModStore");
     await settle(page);
-    await waitFor(async () => ((await hasText(page, "INSTALAR (", "ModStore")) ? true : null), "the Install button");
-    await clickText(page, "INSTALAR (", { sceneKey: "ModStore" });
-    await waitFor(async () => ((await hasText(page, "QUITAR", "ModStore")) ? true : null), `${PACK} installs`, 120_000);
+    // The pack page's Install and Remove read in English in either language (the store's own words).
+    await waitFor(async () => ((await hasText(page, "INSTALL (", "ModStore")) ? true : null), "the Install button");
+    await clickText(page, "INSTALL (", { sceneKey: "ModStore" });
+    await waitFor(async () => ((await hasText(page, "REMOVE", "ModStore")) ? true : null), `${PACK} installs`, 120_000);
 
     // The Cover, from The Saga's Custom campaigns shelf: the campaign's pitch in Spanish.
     await page.goto("/?unlock=all&screen=saga");
