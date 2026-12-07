@@ -128,22 +128,37 @@ function checkSharedCostRules(definition: AbilityDefinition, problems: string[])
 
 /**
  * `RuleSpec additionalAttackCost` (docs/phase7-wave10-hero-packs.md H3.16): the cost is paid in a step of its own as
- * the attack is made (engine `attack-cost.ts`), where only a discard of a fixed number of cards from hand is asked
- * and paid. Resources, a pick among cards in play and every other cost part have no way to be asked there.
+ * the attack is made (engine `attack-cost.ts`), where only these parts are asked and paid: a discard of a fixed number
+ * of cards from hand, each player's discard from hand (`eachPlayer.discardFromHand`, `heroesOnly`; each player asked as
+ * it is paid, #1218) and status cards given (`giveStatus`, `giveStatuses`; #1217). Left unpaid, the attack on that
+ * enemy is not made (#1235). Resources, a pick among cards in play and every other cost part have no way to be asked
+ * there.
  */
+const ATTACK_COST_PARTS: ReadonlySet<string> = new Set(["discardFromHand", "eachPlayer", "giveStatus", "giveStatuses"]);
+
 function checkAttackCostRules(definition: AbilityDefinition, problems: string[]): void {
   const trigger = definition.trigger;
   if (trigger.kind !== "constant") return;
   for (const rule of trigger.rules ?? []) {
     if (rule.kind !== "additionalAttackCost") continue;
     const parts = Object.keys(rule.cost);
-    const discard = rule.cost.discardFromHand;
-    if (parts.length !== 1 || !discard) {
+    const each = rule.cost.eachPlayer;
+    const eachOther = each && (each.exhaustIdentity !== undefined || each.damageSelf !== undefined);
+    if (
+      parts.length === 0 ||
+      parts.some((part) => !ATTACK_COST_PARTS.has(part)) ||
+      eachOther ||
+      (each && !each.discardFromHand)
+    ) {
       problems.push(
-        "additionalAttackCost: the cost is a discard from hand (discardFromHandCost(n, n)); nothing else is paid as an attack is made",
+        "additionalAttackCost: the cost is a discard from hand (discardFromHandCost(n, n)), each player's discard from " +
+          "hand (eachPlayerCost({ discardFromHand })) or status cards given (giveStatusCost); nothing else is paid as " +
+          "an attack is made",
       );
       continue;
     }
+    const discard = rule.cost.discardFromHand;
+    if (!discard) continue;
     if (!Number.isInteger(discard.min) || discard.min < 1 || discard.max !== discard.min)
       problems.push("additionalAttackCost: the discard is of a fixed number of cards, at least 1 (min equal to max)");
     if (discard.bind !== undefined || discard.combined !== undefined)

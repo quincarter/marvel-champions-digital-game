@@ -45,6 +45,7 @@ import {
 import type { CostChoices, Payment } from "./commands.js";
 import { type Ctx, createCtx, emit } from "./ctx.js";
 import type { FrameId, InstanceId, PlayerId } from "./ids.js";
+import { EACH_PLAYER_DISCARD_ASK_VAR } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
 import type { PaymentCoverage } from "./payment-coverage.js";
 import {
@@ -146,8 +147,9 @@ export function payFormChangeCosts(
 
 /**
  * Whether paying these costs leaves a step that can still go unpaid as it resolves: a status card given, whose "would
- * be given" window an interrupt can replace it in, or damage taken, which one can prevent (#1235). The change then
- * waits behind a frame that step marks unpaid (`settleFormChangeCosts`' `holdingFrameId`).
+ * be given" window an interrupt can replace it in, damage taken, which one can prevent, or each player's discard from
+ * hand, which they pick as it is paid (#1235). The change then waits behind a frame that step marks unpaid
+ * (`settleFormChangeCosts`' `holdingFrameId`).
  */
 export const formChangeCostsHold = (plan: FormChangeCostPlan, spent?: SpentPayment): boolean =>
   // A resource ability's own cost in the payment can go unpaid as it resolves too (issue #1235).
@@ -157,7 +159,10 @@ export const formChangeCostsHold = (plan: FormChangeCostPlan, spent?: SpentPayme
     // Damage taken as the cost, which an interrupt can prevent: not all of it taken, the cost is not paid (RRG 1.8
     // "Cost", p. 14, "If any of the damage is prevented, then the cost has not been paid").
     const damage = planned.damageSelf !== undefined || (planned.indirectDamage ?? 0) > 0;
-    return planned.giveStatus !== undefined || planned.giveStatuses !== undefined || damage;
+    // Each player's own discard from hand, which players are asked for as it is paid (`payEachPlayerDiscard`): one
+    // left with too few cards by then leaves the cost unpaid (#1235).
+    const asked = (plan.plans[index]?.vars[EACH_PLAYER_DISCARD_ASK_VAR] ?? 0) > 0;
+    return planned.giveStatus !== undefined || planned.giveStatuses !== undefined || damage || asked;
   });
 
 /**

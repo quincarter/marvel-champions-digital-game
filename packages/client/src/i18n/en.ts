@@ -2134,6 +2134,10 @@ export const en = {
   "choice.preventsAll": "prevents all {total}",
   "choice.preventsSome": "prevents {amount} of {total}",
   "choice.preventsNone": "prevents 0 of {total}",
+  "choice.randomDiscardCap_one":
+    "Pick at most {count} of the cards the random discard can take, so it can still be paid.",
+  "choice.randomDiscardCap_other":
+    "Pick at most {count} of the cards the random discard can take, so it can still be paid.",
   "credits.title": "Art & Credits",
   "credits.back": "◂ EXTRAS",
   "credits.shownIn": "Shown in: {where}",

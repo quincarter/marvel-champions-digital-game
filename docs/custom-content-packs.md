@@ -510,13 +510,15 @@ What this means in practice:
   or a form change's additional cost and a "spend resources" effect. When the payment is a defense's additional cost,
   the loss is only logged for now: the defense goes ahead.
   The base game's own cards that give a status card as a cost are not held to this.
-  **Limit (#1235), each player's discard (#1218):** `eachPlayer.discardFromHand` (and `heroesOnly`) is refused the same
-  way in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost (and
-  on a resource ability, by the DSL validator). It is allowed on an action, interrupt or response ability and on any
-  card's additional cost to play. A cost that combines `eachPlayer.discardFromHand` with `discardRandomFromHand` (with or
-  without `discardRandomFromHandFilter`) is refused anywhere, naming #1235: the engine's planner holds each player's
-  share back from the random discard's filtered count and can overlap it with named picks, so it can refuse a payable
-  cost.
+  **Each player's discard (#1218, #1235):** `eachPlayer.discardFromHand` (and `heroesOnly`) is settled the same way
+  in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost, as on
+  an action, interrupt or response ability and any card's additional cost to play (a resource ability refuses it, by
+  the DSL validator). A player left with too few cards by the time they are asked leaves the cost unpaid, with the
+  outcomes above. Combined with `discardRandomFromHand` (with or without `discardRandomFromHandFilter`) in one cost, the
+  random discard is drawn from what every player's picks leave, so the two never take the same card. The random
+  discard's payer is never offered picks that would leave it unpayable (costs are paid together and in full, RRG 1.8
+  "Cost", p. 13-14): a pick that takes the cards it needs is refused. Only a hand changed from outside in between
+  leaves it unpaid (nobody discards).
 - **A cost each player pays by discarding from hand** (#1218): "Each hero discards 2 cards from hand →" (Atlantis) is
   `eachPlayerCost({ discardFromHand: 2, heroesOnly: true })` (`cost:eachPlayer.discardFromHand`,
   `cost:eachPlayer.heroesOnly`). "Each hero" means only players whose identity is in hero form (RRG 1.8 "Form, Change
@@ -813,12 +815,6 @@ The mod SDK is one package, built from this repo and versioned with the app. Eve
   - that every custom card code is `x.<pack-id>.<nn>`;
   - that every ability a card names is defined, and passes `dsl/validate.ts`;
   - that the scripts use only DSL features this SDK's engine has (it writes the list to `requires.dslFeatures`);
-  - that no ability gives a status card as a cost where the engine does not settle it yet (#1235, see the #1217 entry
-    in §11.2: an action, interrupt or response ability's cost, a card's additional cost to play, a form-change cost, an
-    additional attack cost, a basic power's additional cost and a play cost reduction's cost), and that
-    no each-player discard is a play cost reduction's, form change's, additional attack's or basic power's cost, or the
-    additional cost to play of a card that is not an event, or is combined with a discard at random in one cost
-    (#1235, see the #1218 entry);
   - that every file in `files` exists with the listed size and sha256;
   - that `CREDITS.md` and `PERMISSION.md` are present.
 - **`mc-pack build`:** writes the abilities out as `data/abilities.json`, fills in `pack.json`'s `files`, `totalBytes`

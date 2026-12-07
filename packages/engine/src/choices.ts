@@ -262,6 +262,12 @@ export type ChoicePrompt =
       readonly abilityId: AbilityId;
       readonly slot: string;
       readonly mode: InPlayCostMode | "discardFromHand";
+      /**
+       * At most `atMost` of `cards` may be among the selected (#1235): the random payer of an each-player discard
+       * beside a filtered discard at random, whose picks must leave the random discard enough cards to take
+       * (`payEachPlayerDiscard`). A selection over it is refused (`engine.ts`).
+       */
+      readonly atMostOf?: { readonly cards: readonly InstanceId[]; readonly atMost: number };
     }
   /**
    * An "up to N" counter cost of an interrupt or response the player chose to use inside a timing window ("remove up
