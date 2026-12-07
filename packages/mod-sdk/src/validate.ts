@@ -4,6 +4,7 @@ import {
   isBaseEncounterSetId,
   isBaseScenarioId,
   printedXCostClashes,
+  playedEventCostProblems,
   validateDefinition,
 } from "@mc/cards";
 import {
@@ -302,6 +303,11 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       const own = has(abilities, ref) ? abilities[ref] : undefined;
       if (card.specialCost === "X" && isObj(own))
         for (const problem of printedXCostClashes(own as unknown as AbilityDefinition))
+          add(`abilities/${ref}`, problem);
+      // An event's played ability is paid with the play, so it is held to the play-cost random-draw rules too
+      // (`playedEventCostProblems`, #1235).
+      if (card.type === "event" && isObj(own))
+        for (const problem of playedEventCostProblems(own as unknown as AbilityDefinition))
           add(`abilities/${ref}`, problem);
       if (!has(abilities, ref) && !has(baseAbilities, ref))
         add(

@@ -104,16 +104,43 @@ describe("each player's discard from hand as a cost (#1218, #1235)", () => {
     }
   });
 
-  it("is allowed beside a discard at random in one cost", async () => {
+  it("is allowed beside a discard at random in one cost on a support's action", async () => {
     // The random discard is drawn from what every player's picks leave (`payEachPlayerDiscard`).
     for (const cost of [
       { ...each, ...random },
       { ...each, ...discardRandomFromHandCost(1, { categories: ["ally"] }) },
       { ...each, ...eitherCost(exhaustThis, random) },
       { ...random, ...costIf(youHaveTrait(ETERNAL), each, {}) },
-    ]) {
-      expect(await issuesWith(action(cost))).toBe("");
-      expect(await issuesWith(reduction(cost))).toBe("");
-    }
+    ])
+      expect(await issuesWith(action(cost), "support")).toBe("");
+  });
+});
+
+// The engine checks a play's hand discards together and refuses outright the random-draw combinations it does not pay
+// exactly, so a valid pack must never reach them (#1235; `checkPlayCostRandomDraws` in `@mc/cards`).
+describe("a discard at random among the costs of one play (#1235)", () => {
+  const filtered = discardRandomFromHandCost(1, { categories: ["ally"] });
+
+  it("is refused on a play cost reduction's cost, in any branch (no-random-draw-on-reduction)", async () => {
+    for (const cost of [random, filtered, { ...each, ...random }, eitherCost(exhaustThis, random)])
+      expect(await issuesWith(reduction(cost))).toContain("no-random-draw-on-reduction");
+  });
+
+  it("is allowed unfiltered in a card's own additional cost to play, beside an each-player discard", async () => {
+    for (const type of ["event", "ally", "support", "upgrade"])
+      for (const cost of [random, { ...each, ...random }])
+        expect(await issuesWith(additionalCostToPlay(cost), type)).toBe("");
+  });
+
+  it("is refused filtered in a card's own additional cost to play (unfiltered-random-draw-to-play)", async () => {
+    for (const type of ["event", "ally"])
+      for (const cost of [filtered, { ...each, ...filtered }])
+        expect(await issuesWith(additionalCostToPlay(cost), type)).toContain("unfiltered-random-draw-to-play");
+  });
+
+  it("is refused filtered in an event's played ability, and allowed on another card's action", async () => {
+    expect(await issuesWith(action({ ...each, ...filtered }), "event")).toContain("unfiltered-random-draw-to-play");
+    expect(await issuesWith(action({ ...each, ...random }), "event")).toBe("");
+    expect(await issuesWith(action({ ...each, ...filtered }), "support")).toBe("");
   });
 });

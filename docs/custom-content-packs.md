@@ -520,6 +520,12 @@ What this means in practice:
   discard's payer is never offered picks that would leave it unpayable (costs are paid together and in full, RRG 1.8
   "Cost", p. 13-14): a pick that takes the cards it needs is refused. Only a hand changed from outside in between
   leaves it unpaid (nobody discards).
+  **A discard at random among one play's costs (#1235):** the hand discards a play's costs ask for (the card's own
+  additional cost to play, an event's played ability and its play cost reductions) are checked together, and a random
+  draw leaves the other costs' picks alone. Two validator rules keep a pack to the combinations the engine pays
+  exactly: a play cost reduction's cost has no `discardRandomFromHand` (`no-random-draw-on-reduction`), and a card's
+  own additional cost to play, or the cost of an event's played ability, has no `discardRandomFromHandFilter`
+  (`unfiltered-random-draw-to-play`). An action, interrupt or response on any other card may combine them freely.
 - **A cost each player pays by discarding from hand** (#1218): "Each hero discards 2 cards from hand →" (Atlantis) is
   `eachPlayerCost({ discardFromHand: 2, heroesOnly: true })` (`cost:eachPlayer.discardFromHand`,
   `cost:eachPlayer.heroesOnly`). "Each hero" means only players whose identity is in hero form (RRG 1.8 "Form, Change
