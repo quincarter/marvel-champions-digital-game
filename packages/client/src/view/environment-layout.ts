@@ -215,7 +215,10 @@ export function environmentAttachmentStrips(room: Rect, count: number, max = 2):
 export interface TuckedFanLayout {
   /** The "UNDER n" count badge, at the left of the fan. */
   readonly badge: Rect;
-  /** One rect per tucked card, in tuck order, the newest on top at the right; overlapped when the room is short. */
+  /**
+   * One rect per tucked card, in tuck order, the newest on top at the right; overlapped when the room is short. Empty
+   * when the band is too short or narrow to read a card: the badge alone then stands for them and opens Inspect.
+   */
   readonly cards: readonly Rect[];
 }
 
@@ -223,19 +226,34 @@ const TUCKED_BADGE_WIDTH = 64;
 const TUCKED_MIN_HEIGHT = 26;
 const TUCKED_MAX_HEIGHT = 48;
 const TUCKED_STEP = 4;
+/** The badge's own height, and the shortest it is drawn at when it stands alone in a band shorter than that. */
+const TUCKED_BADGE_HEIGHT = 20;
+const TUCKED_BADGE_MIN_HEIGHT = 14;
 
 /**
  * The cards tucked under an environment, as a fan of small faceup cards with a count badge, inside `room` (the free
- * band of the tile between its title and its counters). Null when the band is too short or narrow to read one card.
- * `cardAspect` is a card's width over its height.
+ * band of the tile between its title and its counters). Null only when nothing is tucked. When the band is too short
+ * or narrow to read one card (a compact tile in a crowded strip, issue #1310), the badge alone is laid out, centred
+ * on the band and never shorter than readable even if that overlaps what is around it: a tucked card has to stay
+ * reachable in Inspect. `cardAspect` is a card's width over its height.
  */
 export function tuckedFanLayout(room: Rect, count: number, cardAspect: number): TuckedFanLayout | null {
   if (count <= 0) return null;
   const height = Math.min(TUCKED_MAX_HEIGHT, Math.floor(room.height));
-  if (height < TUCKED_MIN_HEIGHT) return null;
   const width = Math.round(height * cardAspect);
   const fanRoom = room.width - TUCKED_BADGE_WIDTH - TUCKED_STEP;
-  if (fanRoom < width) return null;
+  if (height < TUCKED_MIN_HEIGHT || fanRoom < width) {
+    const badgeHeight = Math.max(TUCKED_BADGE_MIN_HEIGHT, Math.min(TUCKED_BADGE_HEIGHT, Math.floor(room.height)));
+    return {
+      badge: {
+        x: room.x,
+        y: room.y + Math.round((room.height - badgeHeight) / 2),
+        width: Math.max(0, Math.min(TUCKED_BADGE_WIDTH, room.width)),
+        height: badgeHeight,
+      },
+      cards: [],
+    };
+  }
   const step = count > 1 ? Math.max(TUCKED_STEP, Math.min(width + TUCKED_STEP, (fanRoom - width) / (count - 1))) : 0;
   const fanWidth = width + step * (count - 1);
   const top = room.y + Math.round((room.height - height) / 2);
@@ -243,9 +261,9 @@ export function tuckedFanLayout(room: Rect, count: number, cardAspect: number): 
   return {
     badge: {
       x: left - TUCKED_STEP - TUCKED_BADGE_WIDTH,
-      y: top + Math.round(height / 2) - 10,
+      y: top + Math.round(height / 2) - TUCKED_BADGE_HEIGHT / 2,
       width: TUCKED_BADGE_WIDTH,
-      height: 20,
+      height: TUCKED_BADGE_HEIGHT,
     },
     cards: Array.from({ length: count }, (_unused, index) => ({ x: left + index * step, y: top, width, height })),
   };

@@ -928,8 +928,8 @@ function drawEnvironmentAttachments(
 
 /**
  * The cards tucked under an environment (Routed's defeated villains; RRG "Tuck", p. 45): a small faceup fan with an
- * "UNDER n" badge. Each card is its own tap target that opens Inspect, stepping through the tucked cards. A card
- * tucked facedown is a card back, never named.
+ * "UNDER n" badge. Each card is its own tap target that opens Inspect, stepping through the tucked cards; on a band
+ * too small for a card, the badge alone is that target. A card tucked facedown is a card back, never named.
  */
 function drawTuckedFan(ctx: BoardDrawContext, room: Rect, environment: EnvironmentPanel, dim: number): void {
   const fan = tuckedFanLayout(room, environment.tuckedCount, CARD_ASPECT);
@@ -948,6 +948,12 @@ function drawTuckedFan(ctx: BoardDrawContext, room: Rect, environment: Environme
     )
     .setOrigin(0, 0.5);
   fitText(text, fan.badge.width - 10, typeRole.label.size);
+  // No room to read a card (a compact tile, issue #1310): the badge alone opens Inspect on the tucked cards.
+  const first = environment.tucked[0];
+  if (fan.cards.length === 0 && first) {
+    ctx.makeTapTarget(fan.badge, first.instanceId, () => ctx.inspect(first.instanceId, siblings));
+    return;
+  }
   environment.tucked.forEach((card, index) => {
     const rect = fan.cards[index]!;
     const back = scene.add.graphics();
