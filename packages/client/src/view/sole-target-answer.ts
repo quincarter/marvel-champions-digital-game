@@ -111,6 +111,11 @@ export interface SoleTargetSituation {
   readonly local: boolean;
   /** The choice is being sent, was answered (accepted) or refused: never sent twice. */
   readonly remembered: boolean;
+  /**
+   * Another answer the Board knows for this choice, or null: The Merc with the Mouth's "yes" when this seat talked in the
+   * room's chat this player phase (`view/talked-online.ts`, wave 7 Q50). Asked of a local choice only.
+   */
+  readonly knownAnswer?: string | null;
 }
 
 /**
@@ -121,10 +126,13 @@ export function decideSoleTargetAnswer(choice: PendingChoice, situation: SoleTar
   if (situation.leaving || situation.replay) return { kind: "hold" };
   if (situation.remembered) return { kind: "manual" };
   const only = soleMandatoryTargetOf(choice, situation.local);
-  if (only === null) return { kind: "manual" };
-  if (situation.villainPhaseOpen) return { kind: "manual" };
+  // A known answer is not a pick the walkthrough shows: it is sent with the villain phase open too.
+  const known = only === null && situation.local ? (situation.knownAnswer ?? null) : null;
+  const answer = only ?? known;
+  if (answer === null) return { kind: "manual" };
+  if (only !== null && situation.villainPhaseOpen) return { kind: "manual" };
   if (situation.busy) return { kind: "wait" };
-  return { kind: "answer", optionId: only };
+  return { kind: "answer", optionId: answer };
 }
 
 /** The part of the session store the answerer needs. */

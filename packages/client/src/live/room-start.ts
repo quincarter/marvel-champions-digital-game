@@ -6,6 +6,7 @@
  * routing is tested without a room, a worker or an engine.
  */
 import type { CorePlayer } from "@mc/cards";
+import type { OutsideFacts } from "@mc/engine";
 import type { DeckRefusalCode, LobbyMod, RoomDeck } from "@mc/sync-worker/room-protocol";
 import type { SessionConfig } from "../engine/host.js";
 import { playerOfRoomDeck, type RoomDeckCheckInput, type SeatDeckVerdict } from "./room-deck.js";
@@ -113,14 +114,19 @@ export async function startRoomGame(base: RoomGameBase, deps: RoomStartDeps): Pr
   }
 
   const players: CorePlayer[] = [];
+  // Each seat's own previous game (Git Gud, docs/phase7-wave7.md §4.1 Q48), as its holder's device said it; a seat
+  // whose holder said nothing did not win. Set for every seat, so the host's history never stands in for a guest's.
+  const facts = new Map(entries.map((entry) => [entry.seat, entry.wonPreviousGame === true] as const));
+  const outsideFacts: OutsideFacts[] = [];
   for (const seat of state.seats) {
     const deck = byseat.get(seat.id);
     // A check that passed a seat with no deck is a broken check, not a game to start.
     if (!deck) return { ok: false, reason: "check-failed" };
     players.push(playerOfRoomDeck(deck));
+    outsideFacts.push({ wonPreviousGame: facts.get(seat.id) === true });
   }
   const startRev = deps.mapSeats ? await deps.mapSeats(rev) : rev;
   if (startRev === null) return { ok: false, reason: "lobby-changed" };
-  const error = await deps.start({ ...base, players, roomLobbyRev: startRev });
+  const error = await deps.start({ ...base, players, outsideFacts, roomLobbyRev: startRev });
   return error === null ? { ok: true } : { ok: false, reason: "start-failed", error };
 }
