@@ -111,7 +111,8 @@ export function applyResourceIconCorrections(
         resource_physical: want.physical ?? null,
         resource_wild: want.wild ?? null,
       };
-      const same = (Object.keys(next) as (keyof typeof next)[]).every((k) => (r[k] ?? null) === next[k]);
+      // 0, null and absent all mean no icon (`resourceIcons()` in values.ts), so compare counts, not raw shapes.
+      const same = (Object.keys(next) as (keyof typeof next)[]).every((k) => (r[k] ?? 0) === (next[k] ?? 0));
       if (same) errors.push(`${r.code}: resource icon correction matches MarvelCDB already`);
       else out = { ...out, ...next };
     }

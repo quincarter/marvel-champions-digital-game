@@ -109,4 +109,11 @@ describe("applyResourceIconCorrections (Correction.resourceIcons)", () => {
     applyResourceIconCorrections([energy], [icons("61019", { energy: 1 })], errors);
     expect(errors).toEqual(["61019: resource icon correction matches MarvelCDB already"]);
   });
+
+  it("reads an explicit zero as no icon when checking for a fix upstream", () => {
+    const errors: string[] = [];
+    const fixed = { code: "61019", resource_energy: 0, resource_mental: 1 } as RawCard;
+    applyResourceIconCorrections([fixed], [icons("61019", { mental: 1 })], errors);
+    expect(errors).toEqual(["61019: resource icon correction matches MarvelCDB already"]);
+  });
 });
