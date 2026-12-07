@@ -1110,8 +1110,9 @@ export class BoardController {
       }
       return;
     }
-    if (this.#refuseUnverified(action)) return;
-    if (action.combos) {
+    // Narrowed by `combos`, or unverified (`costUnverified`: `example` may pay nothing, #1242): the engine builds the
+    // command for the picks, and a refusal shows its reason.
+    if (action.combos || action.costUnverified) {
       await this.#sendFree(action, id);
       return;
     }
@@ -1124,8 +1125,25 @@ export class BoardController {
    * picks ruled out. Refused, nothing is sent and the engine's reason goes on the banner.
    */
   async #sendFree(action: LegalAction, target: InstanceId | null): Promise<void> {
+    const built = this.#freeNarrowed(action, target, null, undefined);
+    if ("command" in built) {
+      await this.#send(built.command);
+      return;
+    }
+    this.#selection = { kind: "idle" };
+    appSession().store.advise(built.refused);
+    this.#host.redraw();
+  }
+
+  /** The command `#sendFree` sends, or why the engine refuses it; a targetless play builds it the same way. */
+  #freeNarrowed(
+    action: LegalAction,
+    target: InstanceId | null,
+    controllerId: PlayerId | null,
+    costChoices: CostChoices | undefined,
+  ): { readonly command: Command } | { readonly refused: string } {
     const { game, perspectiveId } = appSession().store.state;
-    if (!game || perspectiveId === null) return;
+    if (!game || perspectiveId === null) return { refused: "this cannot be played now" };
     const attempt = tryPayment(
       game,
       perspectiveId,
@@ -1133,18 +1151,17 @@ export class BoardController {
       [],
       {
         target,
+        ...(controllerId ? { controllerId } : {}),
         ...optionalSelection(withEntryPayers(action, mergedCostSelection(action))),
+        ...(costChoices ? { costChoices } : {}),
+        ...(action.example.type === "playCard" && action.example.abilityId
+          ? { abilityId: action.example.abilityId }
+          : {}),
         ...paymentIntoOf({ into: intoOf(action) ?? null }),
       },
       gameDeps(),
     );
-    if (attempt.ok) {
-      await this.#send(attempt.command);
-      return;
-    }
-    this.#selection = { kind: "idle" };
-    appSession().store.advise(attempt.message);
-    this.#host.redraw();
+    return attempt.ok ? { command: attempt.command } : { refused: attempt.message };
   }
 
   /**
@@ -1464,13 +1481,24 @@ export class BoardController {
     ) {
       return;
     }
-    if (target === null && this.#refuseUnverified(entry)) return;
     // `example` names no X of its own choosing: a cost with a choice of X asked above, else the engine's default stands.
     let aimed: Command = entry.example;
     if (target !== null && game) {
       const built = this.#freeAimed(game, entry, target, controllerId, aim.costChoices);
       // Refused with nothing paid: nothing is sent, and above all not `example` re-aimed with its payment. The engine's
       // reason goes on the advisory banner, as a refused command's would.
+      if ("refused" in built) {
+        this.#selection = { kind: "idle" };
+        appSession().store.advise(built.refused);
+        this.#host.redraw();
+        return;
+      }
+      aimed = built.command;
+    } else if (target === null && (entry.combos || entry.costUnverified)) {
+      // A pick or helper answer narrowed the branches: `example` may name one it ruled out, so the engine builds the
+      // command from the narrowed picks (#1242), as for a targeted play. So for an unverified cost, whose `example` may
+      // pay nothing (`costUnverified`): a refusal shows the engine's reason.
+      const built = this.#freeNarrowed(entry, null, controllerId, aim.costChoices);
       if ("refused" in built) {
         this.#selection = { kind: "idle" };
         appSession().store.advise(built.refused);
@@ -1598,11 +1626,11 @@ export class BoardController {
     if (this.#tryOpenCostChoice(entry, target, null)) return;
     if (this.#tryOpenInPlayCost(entry, target, null)) return;
     if (entry.needsPayment && this.#openPayment(entry, target)) return;
-    if (this.#refuseUnverified(entry)) return;
     // No X is named: the engine's default (the smallest payable X, `LegalAction.costX`) stands in, and a cost with
     // several payable Xs has already asked above. Narrowed by combos, `example` may name a target or a branch the picks
-    // ruled out (#1242), so the command is built for the target and the branch left (`#sendFree`).
-    if (entry.combos) {
+    // ruled out (#1242), so the command is built for the target and the branch left (`#sendFree`); so is an unverified
+    // cost's (`costUnverified`), whose `example` may pay nothing.
+    if (entry.combos || entry.costUnverified) {
       void this.#sendFree(entry, target);
       return;
     }
@@ -1698,19 +1726,6 @@ export class BoardController {
     const view = this.discardChoiceView();
     if (!view?.command) return;
     await this.#send(view.command);
-  }
-
-  /**
-   * An action whose cost legality could not settle (`LegalAction.costUnverified`, #1242) is paid through the payment
-   * step; when that step did not open, its `example` (which pays nothing and may be refused) is not sent: nothing is,
-   * and the banner says why. True when the action was such a one.
-   */
-  #refuseUnverified(entry: LegalAction): boolean {
-    if (!entry.costUnverified) return false;
-    this.#selection = { kind: "idle" };
-    appSession().store.advise("No payment for this cost could be found.");
-    this.#host.redraw();
-    return true;
   }
 
   /**

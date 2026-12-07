@@ -186,8 +186,8 @@ export interface LegalAction {
   readonly action: ActionRef;
   /**
    * A complete command the engine accepts right now: the first legal target,
-   * the smallest working payment found, and any cost picks filled in. Not so when `costUnverified` is set: then it
-   * pays nothing and may be refused, so a client opens the payment step for it and never sends it as it is.
+   * the smallest working payment found, and any cost picks filled in. Not to be sent as it is when `costUnverified` is
+   * set: it may pay nothing and be refused (see there).
    */
   readonly example: Command;
   /**
@@ -295,11 +295,14 @@ export interface LegalAction {
   /**
    * Legality could not settle whether the cost can be paid, so the action is offered rather than hidden: a cost with
    * each player discarding from hand beside a payment, whose search for a pick of discards that leaves the payment
-   * covered was cut short at its bound with no pick found (`eachPlayerDiscardSearch`, #1242). `example` is then not
-   * known to be accepted (it pays nothing; `targets`, `costBranches` and `controllers` list every one the cost could
-   * name, less those refused for anything but the payment), so the client opens the payment step rather than send it,
-   * and the engine refuses the command when it is sent if no pick pays. No official or built-in card reaches this.
-   * Absent for every action whose cost legality settled.
+   * covered was cut short at its bound (`eachPlayerDiscardSearch`, #1242). Either no pick was found, and `example` is
+   * not known to be accepted (it pays nothing; `targets`, `costBranches` and `controllers` list every one the cost
+   * could name, less those refused for anything but the payment); or some pick paid, `example` is that one, and the
+   * lists also hold the targets, branches, controllers and helpers no pick judged has paid yet (Codex review of PR
+   * #1285), with no `combos`. Either way a client never sends `example` as it is: it opens the payment step, or, with
+   * nothing to pay, has the engine build the command for the player's picks (`tryPayment`), and the engine refuses
+   * the command, saying why, if no pick pays. No official or built-in card reaches this. Absent for every action whose
+   * cost legality settled.
    */
   readonly costUnverified?: true;
   /**
@@ -1298,9 +1301,9 @@ const SPECIAL_ROLE: HandCardRole = { kind: "special" };
  *   (`discardPicks`, the cards worth the fewest resources) and not varied jointly with it, so a cost with both, where
  *   only other own picks leave the payment covered, can be hidden.
  * - A variant no trial can pay, refused for a short wallet, keeps the search going to its end (at most
- *   `EACH_PLAYER_DISCARD_JUDGE_CAP` judgements), and one only a trial past a cut-short search's cap pays is not offered.
- *   A search cut short with a variant still open drops `combos`, which may then be missing a pairing: the flat lists
- *   stand, and the engine judges the command it is sent.
+ *   `EACH_PLAYER_DISCARD_JUDGE_CAP` judgements). A search cut short with some trial legal but a variant still open
+ *   judges the widest wallet too, then offers the open variants beside the paid ones, unverified (`withOpenVariants`):
+ *   no `combos`, and the engine judges the command it is sent.
  * - The merged verdict's limits are on `mergeTrialVerdicts`.
  */
 export function firstLegalTrial(
@@ -1316,7 +1319,8 @@ export function firstLegalTrial(
   if (!search.more) return first;
   let merged = "legal" in first ? first.legal : undefined;
   const outcomes = new Map<string, VariantOutcome>();
-  const known = recordOutcomes(outcomes, first);
+  const judged = new Map<string, Variant>();
+  const known = recordOutcomes(outcomes, first, judged);
   // Settled when no variant could still pay under another trial (`VariantOutcome`); a judge that reports no variants
   // (`tried`, `failures`) is read from its lists: settled when no branch or target is left unpaid for a short wallet.
   const settled = (): boolean =>
@@ -1326,17 +1330,26 @@ export function firstLegalTrial(
   if (!more) return first;
   for (const held of more.trials) {
     const evaluated = judge(held);
-    if (known) recordOutcomes(outcomes, evaluated);
+    if (known) recordOutcomes(outcomes, evaluated, judged);
     if (!("legal" in evaluated)) continue;
     merged = merged ? mergeTrialVerdicts(merged, evaluated.legal) : evaluated.legal;
     if (settled()) break;
   }
-  // A search cut short with some variant still open may have missed a pairing that pays (A on branch 1 under a trial
-  // past the cap): the combos are not known to be complete, so none are given and the client narrows nothing; the
-  // flat lists stand, and the engine judges the command it is sent.
-  if (merged?.combos && !more.exhaustive && !settled()) {
-    const { combos: _unsettled, ...flat } = merged;
-    merged = flat;
+  // A search cut short with some variant still open may have missed a variant or a pairing that pays (target B, or A
+  // on branch 1, under a trial past the cap; Codex review of PR #1285): the open variants are offered unverified
+  // beside the paid ones (`withOpenVariants`), less those the widest wallet shows short, as the unverified verdict
+  // below keeps them, and the combos are dropped, not known to be complete.
+  if (merged && !more.exhaustive && !settled()) {
+    const widest = judge([]);
+    if ("legal" in widest) {
+      merged = mergeTrialVerdicts(merged, widest.legal);
+      if (known) recordOutcomes(outcomes, widest, judged);
+    }
+    const shortWidest = shortKeys(widest);
+    const open = [...outcomes].flatMap(([key, outcome]) =>
+      outcome === "open" && !shortWidest(key) ? [judged.get(key)!] : [],
+    );
+    if (!settled()) merged = withOpenVariants(merged, open);
   }
   if (merged) return { legal: merged };
   if (more.exhaustive || !unverified || !("illegal" in first)) return first;
@@ -1367,7 +1380,12 @@ const TRIAL_DEPENDENT: ReadonlySet<EngineErrorCode> = new Set<EngineErrorCode>([
  * Adds one trial's outcome for each variant to `outcomes`, by its choices (`variantKey`): paid stays paid, and a
  * refusal another trial can change stays open until one pays. False when the verdict names no variants.
  */
-function recordOutcomes(outcomes: Map<string, VariantOutcome>, evaluated: Evaluated): boolean {
+function recordOutcomes(
+  outcomes: Map<string, VariantOutcome>,
+  evaluated: Evaluated,
+  /** Each variant judged, by its key, so an open one can still be offered (`withOpenVariants`). */
+  judged: Map<string, Variant>,
+): boolean {
   const tried: readonly { readonly variant: Variant; readonly reason: EngineErrorCode | null }[] | undefined =
     "legal" in evaluated
       ? evaluated.tried?.map((t) => ({ variant: t.variant, reason: t.wallet ? null : (t.failure?.reason ?? SHORT) }))
@@ -1375,6 +1393,7 @@ function recordOutcomes(outcomes: Map<string, VariantOutcome>, evaluated: Evalua
   if (!tried) return false;
   for (const { variant, reason } of tried) {
     const key = variantKey(variant);
+    if (!judged.has(key)) judged.set(key, variant);
     const outcome: VariantOutcome = reason === null ? "paid" : TRIAL_DEPENDENT.has(reason) ? "open" : "refused";
     // Paid beats open, open beats refused: a variant is closed only when no trial could still pay it.
     const seen = outcomes.get(key);
@@ -1437,6 +1456,62 @@ function unverifiedVerdict(
       ...withCombos(overOfferedCombos(kept)),
       costUnverified: true,
     },
+  };
+}
+
+/**
+ * The keys (`variantKey`) a verdict refused for a short wallet, as a test: an illegal verdict's `failures`, every key
+ * when it names none and was refused so itself; a legal verdict's `tried` variants left with no wallet (`recordOutcomes`
+ * reads a missing failure as a short wallet too), nothing when it names none.
+ */
+function shortKeys(evaluated: Evaluated): (key: string) => boolean {
+  const refused: readonly { readonly variant: Variant; readonly reason: EngineErrorCode }[] | undefined =
+    "legal" in evaluated
+      ? evaluated.tried?.flatMap((t) => (t.wallet ? [] : [{ variant: t.variant, reason: t.failure?.reason ?? SHORT }]))
+      : evaluated.failures;
+  if (!refused) return () => "illegal" in evaluated && evaluated.illegal.reason === SHORT;
+  const keys = new Set(refused.flatMap((f) => (f.reason === SHORT ? [variantKey(f.variant)] : [])));
+  return (key) => keys.has(key);
+}
+
+/**
+ * A merged verdict from a search cut short with variants still open (`firstLegalTrial`): marked `costUnverified`, with
+ * no `combos` (not known to be complete), and the targets, controllers, branches and helpers the `open` variants name
+ * added to the lists, an added target no longer blocked, so the player can still pick a choice only a trial past the
+ * cap pays; the engine judges the command when it is sent. `example` stays the paid one. An open variant's X values
+ * are not known, so `costX` and `costXByBranch` list only the paid ones (no card reaches this). A judge that reports
+ * no variants (no `tried` or `failures`) leaves `open` empty and adds nothing: the lists stand as they are, unverified
+ * all the same.
+ */
+function withOpenVariants(legal: LegalAction, open: readonly Variant[]): LegalAction {
+  const { combos: _unsettled, ...flat } = legal;
+  const add = <T>(list: readonly T[] | undefined, pick: (v: Variant) => T | null | undefined): T[] | undefined => {
+    const values = open.flatMap((v) => {
+      const value = pick(v);
+      return value === null || value === undefined ? [] : [value];
+    });
+    return list || values.length > 0 ? [...new Set([...(list ?? []), ...values])] : undefined;
+  };
+  const targets = add(flat.targets, (v) => v.target) ?? [];
+  const controllers = add(flat.controllers, (v) => v.controllerId);
+  const costBranches = add(flat.costBranches, (v) => v.branch)?.sort((a, b) => a - b);
+  const parts = new Map<DelegableCostPart, PlayerId[]>(flat.costHelp?.map((h) => [h.part, [...h.payers]]));
+  for (const variant of open) {
+    for (const [part, payer] of Object.entries(variant.partPayers ?? {})) {
+      if (payer === undefined) continue;
+      const payers = parts.get(part as DelegableCostPart) ?? [];
+      if (!payers.includes(payer)) payers.push(payer);
+      parts.set(part as DelegableCostPart, payers);
+    }
+  }
+  return {
+    ...flat,
+    targets,
+    blockedTargets: flat.blockedTargets.filter((blocked) => !targets.includes(blocked.instanceId)),
+    ...(controllers ? { controllers } : {}),
+    ...(costBranches ? { costBranches } : {}),
+    ...(parts.size > 0 ? { costHelp: [...parts].map(([part, payers]) => ({ part, payers })) } : {}),
+    costUnverified: true,
   };
 }
 

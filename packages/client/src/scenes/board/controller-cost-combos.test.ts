@@ -119,7 +119,7 @@ function setup(): void {
 /** The store serves the engine's own entry for the ability on `card`, with `costHelp`, `combos` and `over` written in. */
 function install(
   costHelp: readonly CostHelp[] | undefined,
-  combos: readonly CostCombo[],
+  combos: readonly CostCombo[] | undefined,
   card: InstanceId,
   over: Partial<LegalAction> = {},
 ): void {
@@ -129,7 +129,7 @@ function install(
     ...listed,
     legal: listed.legal.map((entry): LegalAction =>
       entry.action.kind === "useAbility" && entry.action.instanceId === card
-        ? { ...entry, targets: [A, B], ...(costHelp ? { costHelp } : {}), combos, ...over }
+        ? { ...entry, targets: [A, B], ...(costHelp ? { costHelp } : {}), ...(combos ? { combos } : {}), ...over }
         : entry,
     ),
   };
@@ -272,5 +272,96 @@ describe("`LegalAction.combos` on the board (#1242)", () => {
     await vi.waitFor(() => expect(c.selection.kind).toBe("confirmingAllianceHelp"));
     expect(waiting(c).costChoices?.picked).toEqual([B]);
     expect(waiting(c).costSelection).toMatchObject({ branch: 1, paidBy: { damageSelf: YOU } });
+  });
+
+  test("a targetless play: the helper's answer leaves a branch other than the example's, and the command pays it", async () => {
+    // The hand's one playable card, made a free support (a hand card with a printed cost would ask for payment).
+    const first = legalActions(game, ME, held.deps);
+    if (first.kind !== "turn") throw new Error(first.kind);
+    const only = first.legal.find((e) => e.action.kind === "playCard");
+    if (!only || only.action.kind !== "playCard") throw new Error("no play");
+    const id = only.action.instanceId;
+    game = {
+      ...game,
+      instances: { ...game.instances, [id]: { ...game.instances[id]!, cardId: "branched-card" as never } },
+    };
+    const listed = legalActions(game, ME, held.deps);
+    if (listed.kind !== "turn") throw new Error(listed.kind);
+    const play = listed.legal.find((e) => e.action.kind === "playCard" && !e.needsPayment);
+    if (!play || play.action.kind !== "playCard" || play.example.type !== "playCard") throw new Error("no free play");
+    const card = play.action.instanceId;
+    const entry: LegalAction = {
+      ...play,
+      targets: [],
+      needsPayment: false,
+      costHelp: [{ part: "damageSelf", payers: [ME, YOU] }],
+      costBranches: [0, 1],
+      combos: [
+        { target: null, branch: 0, payers: { damageSelf: ME } },
+        { target: null, branch: 1, payers: { damageSelf: YOU } },
+      ],
+      example: { ...play.example, costSelection: { branch: 0 } },
+    };
+    dispatch = vi.fn(async () => {});
+    (appSession() as unknown as { store: unknown }).store = {
+      state: {
+        game,
+        legal: { actions: { ...listed, legal: [entry] } },
+        perspectiveId: ME,
+        peekSeat: null,
+        version: 0,
+      },
+      dispatch,
+      advise: (message: string) => {
+        throw new Error(`advised: ${message}`);
+      },
+    };
+    const c = new BoardController({
+      model: (): BoardModel | null => ({ hand: [] }) as unknown as BoardModel,
+      marks: (): Highlights | null => ({ playable: new Set([card]) }) as unknown as Highlights,
+      tabbed: (): boolean => false,
+      redraw: (): void => {},
+      inspect: vi.fn(),
+      confirmEndTurn: vi.fn(),
+      holdOn: vi.fn(),
+    } as never);
+    await c.playCard(card);
+    await c.chooseCostHelper(YOU);
+    await vi.waitFor(() => expect(c.selection.kind).toBe("confirmingAllianceHelp"));
+    const command = (c.selection as { readonly command?: Command }).command as Extract<Command, { type: "playCard" }>;
+    expect(command.costSelection).toMatchObject({ branch: 1, paidBy: { damageSelf: YOU } });
+  });
+  test("unverified, a free branch 0 paying and an open branch 1 past the cap: choosing branch 0 sends it", async () => {
+    // `costUnverified` with a paid example (Codex review of PR #1285): the free branch is sent, not refused.
+    install(undefined, undefined, other.branched.id, {
+      targets: [A],
+      costBranches: [0, 1],
+      needsPayment: false,
+      costUnverified: true,
+    });
+    const c = controllerOf();
+    c.useAbilityById(other.branched.id, other.branched.abilityId as never);
+    await vi.waitFor(() => expect(c.selection.kind).toBe("choosingCostSelection"));
+    await c.chooseCostBranch(0);
+    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
+    const command = dispatch.mock.calls[0]![0] as Extract<Command, { type: "useAbility" }>;
+    expect(command.costChoices?.picked).toEqual([A]);
+    expect(command.costSelection?.branch).toBe(0);
+  });
+
+  test("unverified, target B open past the cap: the free branch 0 is built for the target picked, not refused", async () => {
+    install(undefined, undefined, other.branched.id, {
+      costBranches: [0],
+      needsPayment: false,
+      costUnverified: true,
+    });
+    const c = controllerOf();
+    c.useAbilityById(other.branched.id, other.branched.abilityId as never);
+    expect(c.selection.kind).toBe("targeting");
+    c.tapInMode(B);
+    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
+    const command = dispatch.mock.calls[0]![0] as Extract<Command, { type: "useAbility" }>;
+    expect(command.costChoices?.picked).toEqual([B]);
+    expect(command.costSelection?.branch).toBe(0);
   });
 });

@@ -1336,7 +1336,7 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
       const shortButWidest = (held: readonly InstanceId[]) =>
         held.length > 0 ? short : { illegal: { ...short.illegal, reason: "card_not_in_zone" as const } };
 
-      it("cut short with a pairing still open: no combos, so the client narrows nothing", () => {
+      it("cut short with a pairing still open: no combos and unverified, so the client narrows nothing", () => {
         const [a, , b] = t.ids as [InstanceId, InstanceId, InstanceId];
         const [a0, a1, b0, b1] = [variant(a, 0), variant(a, 1), variant(b, 0), variant(b, 1)];
         const all = [a0, a1, b0, b1];
@@ -1356,6 +1356,87 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
         expect(merged.legal.targets).toEqual([a, b]);
         expect(merged.legal.costBranches).toEqual([0, 1]);
         expect(merged.legal.combos).toBeUndefined();
+        expect(merged.legal.costUnverified).toBe(true);
+      });
+
+      it("cut short, target A paying under the defaults and target B under no trial judged: B offered unverified", () => {
+        // Codex review of PR #1285: B's first paying pick lies past the cap, so dropping it would hide a legal choice.
+        const [a, , b] = t.ids as [InstanceId, InstanceId, InstanceId];
+        const [va, vb, vc] = [variant(a), variant(b), variant(t.ids[1]!)];
+        const all = [va, vb, vc];
+        const blockedB = { instanceId: b, reason: "insufficient_resources" as const, message: "short" };
+        const judge = vi.fn((held: readonly InstanceId[]) => {
+          // Nothing held back: B is refused for the discard (settling nothing), the third target for its wallet.
+          if (held.length === 0)
+            return {
+              illegal: { ...short.illegal, reason: "card_not_in_zone" as const },
+              failures: [
+                { variant: va, reason: "card_not_in_zone" as const },
+                { variant: vb, reason: "card_not_in_zone" as const },
+                { variant: vc, reason: "insufficient_resources" as const },
+              ],
+            };
+          if (judge.mock.calls.length > 1)
+            return { ...short, failures: all.map((v) => ({ variant: v, reason: "insufficient_resources" as const })) };
+          const { legal } = pays();
+          return { legal: { ...legal, targets: [a], blockedTargets: [blockedB] }, tried: triedOf(all, [va]) };
+        });
+        const merged = firstLegalTrial(cutShort(), judge, 0, unverified);
+        if (!("legal" in merged)) throw new Error("hidden");
+        // The defaults, every other pick up to the cap, then the widest wallet.
+        expect(judge).toHaveBeenCalledTimes(EACH_PLAYER_DISCARD_JUDGE_CAP + 1);
+        expect(judge).toHaveBeenLastCalledWith([]);
+        expect(merged.legal.targets).toEqual([a, b]);
+        expect(merged.legal.blockedTargets).toEqual([]);
+        expect(merged.legal.costUnverified).toBe(true);
+        expect(merged.legal.combos).toBeUndefined();
+      });
+
+      it("cut short, the widest wallet legal: a target it still leaves short is not offered", () => {
+        // Review of the fix above: the widest wallet pays A, refuses B for the discard (settling nothing) and C for its
+        // wallet. With nothing held back C is short, so every pick is too: offering it would only be refused.
+        const [a, c, b] = t.ids as [InstanceId, InstanceId, InstanceId];
+        const [va, vb, vc] = [variant(a), variant(b), variant(c)];
+        const all = [va, vb, vc];
+        const blockedC = { instanceId: c, reason: "insufficient_resources" as const, message: "short" };
+        const judge = vi.fn((held: readonly InstanceId[]) => {
+          const { legal } = pays();
+          if (held.length === 0)
+            return {
+              legal: { ...legal, targets: [a], blockedTargets: [blockedC] },
+              tried: [
+                ...triedOf([va], [va]),
+                ...triedOf([vb], [], "card_not_in_zone" as never),
+                { variant: vc, wallet: null, failure: null },
+              ],
+            };
+          if (judge.mock.calls.length > 1)
+            return { ...short, failures: all.map((v) => ({ variant: v, reason: "insufficient_resources" as const })) };
+          return { legal: { ...legal, targets: [a] }, tried: triedOf(all, [va]) };
+        });
+        const merged = firstLegalTrial(cutShort(), judge, 0, unverified);
+        if (!("legal" in merged)) throw new Error("hidden");
+        expect(judge).toHaveBeenLastCalledWith([]);
+        expect(merged.legal.targets).toEqual([a, b]);
+        expect(merged.legal.blockedTargets).toEqual([blockedC]);
+        expect(merged.legal.costUnverified).toBe(true);
+      });
+
+      it("a search that settles every variant before its cap: verified, B not added", () => {
+        const [a, , b] = t.ids as [InstanceId, InstanceId, InstanceId];
+        const [va, vb] = [variant(a), variant(b)];
+        const judge = vi.fn(() => {
+          const { legal } = pays();
+          return {
+            legal: { ...legal, targets: [a] },
+            tried: [...triedOf([va], [va]), ...triedOf([vb], [], "no_valid_target" as never)],
+          };
+        });
+        const merged = firstLegalTrial(cutShort(), judge, 0, unverified);
+        if (!("legal" in merged)) throw new Error("hidden");
+        expect(judge).toHaveBeenCalledTimes(1);
+        expect(merged.legal.targets).toEqual([a]);
+        expect(merged.legal.costUnverified).toBeUndefined();
       });
 
       it("a search cut short at its cap that finds nothing offers the action unverified rather than hide it", () => {
