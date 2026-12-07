@@ -1754,8 +1754,12 @@ function evaluatePlayOf(
   // A set whose reductions and the player's whole wallet cannot reach the card's cost is skipped (`cannotReach`).
   const discardShare = (reducer: (typeof reducers)[number]) =>
     !!deps.abilities[reducer.abilityId]?.cost?.eachPlayer?.discardFromHand;
-  const cannotReach = reachFilter(state, deps, playerId, id, picks, hosts);
-  const reducerSets = reducerSubsets(reducers, (set) => set.some(discardShare) && !cannotReach(set));
+  // Built on the first set that needs it: most unaffordable cards have no reducer that asks each player to discard.
+  let cannotReach: ((set: Parameters<ReturnType<typeof reachFilter>>[0]) => boolean) | undefined;
+  const reducerSets = reducerSubsets(
+    reducers,
+    (set) => set.some(discardShare) && !(cannotReach ??= reachFilter(state, deps, playerId, id, picks, hosts))(set),
+  );
   for (const set of reducerSets) {
     const reducedOver = (over: readonly (InstanceId | null)[]): Variant[] =>
       over.flatMap((host) => variantsOn(set, host));
