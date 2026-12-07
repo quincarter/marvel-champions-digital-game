@@ -1,6 +1,8 @@
 import {
   activeEncounterDeck,
+  activeEncounterDeckId,
   applyCommand,
+  displayNameOf,
   characterProfile,
   faceVisible,
   type GameState,
@@ -44,8 +46,9 @@ describe("Spider-Woman kit", () => {
     expect(playerOf(start, P1).deck.length).toBeGreaterThan(0);
   });
 
-  // "Any deck" (RRG 1.8 "Deck", p. 15): the encounter deck or a player's deck, chosen first; the look itself is a
-  // `lookAt` prompt that shows the card and asks for nothing (RRG 1.8 "Look, Looked-At", p. 27).
+  // "Any deck" (RRG 1.8 "Deck", p. 15; issue #1289): one flat list of every deck she may look into, chosen first
+  // (`chooseDeck`); the look itself is a `lookAt` prompt that shows the card and asks for nothing (RRG 1.8 "Look,
+  // Looked-At", p. 27).
   it("Jessica Drew: looks at the top card of the encounter deck; nothing moves; limit once per round", () => {
     const start = spiderWomanVsRhino();
     const identity = identityOf(start);
@@ -54,9 +57,9 @@ describe("Spider-Woman kit", () => {
 
     const asked = runWave2(start, use(P1, identity, "04031b.jessica-drew-action"));
     expect(asked.pendingChoice?.prompt.kind).toBe("chooseOption");
-    expect(asked.pendingChoice?.options.map((o) => o.label)).toEqual(["The encounter deck", "A player's deck"]);
+    expect(asked.pendingChoice?.options.map((o) => o.label)).toEqual(["The encounter deck", "Your deck"]);
 
-    const looking = answer(asked, ["0"], WAVE2_DEPS);
+    const looking = answer(asked, [asked.pendingChoice!.options[0]!.optionId], WAVE2_DEPS);
     expect(looking.pendingChoice?.prompt).toEqual({ kind: "lookAt" });
     expect(looking.pendingChoice?.maxSelections).toBe(0);
     expect(looking.pendingChoice?.options.map((o) => o.optionId)).toEqual([top]);
@@ -72,12 +75,12 @@ describe("Spider-Woman kit", () => {
     expect(again.ok).toBe(false);
   });
 
-  it("Jessica Drew: solo, 'a player's deck' is your own deck without asking which player", () => {
+  it("Jessica Drew: solo, 'Your deck' looks at the top of your own deck", () => {
     const start = spiderWomanVsRhino();
     const identity = identityOf(start);
     const top = playerOf(start, P1).deck[0]!;
     const asked = runWave2(start, use(P1, identity, "04031b.jessica-drew-action"));
-    const looking = answer(asked, ["1"], WAVE2_DEPS);
+    const looking = answer(asked, [asked.pendingChoice!.options[1]!.optionId], WAVE2_DEPS);
     expect(looking.pendingChoice?.prompt).toEqual({ kind: "lookAt" });
     expect(looking.pendingChoice?.options.map((o) => o.optionId)).toEqual([top]);
     const done = answer(looking, [], WAVE2_DEPS);
@@ -93,12 +96,65 @@ describe("Spider-Woman kit", () => {
     );
     const identity = identityOf(start, P1);
     const top = playerOf(start, P2).deck[0]!;
-    const asked = answer(runWave2(start, use(P1, identity, "04031b.jessica-drew-action")), ["1"], WAVE2_DEPS);
-    expect(asked.pendingChoice?.prompt.kind).toBe("choosePlayer");
-    const looking = answer(asked, [P2], WAVE2_DEPS);
+    const asked = runWave2(start, use(P1, identity, "04031b.jessica-drew-action"));
+    const hawkeye = displayNameOf(start, identityOf(start, P2));
+    expect(asked.pendingChoice?.options.map((o) => o.label)).toEqual([
+      "The encounter deck",
+      "Your deck",
+      `${hawkeye}'s deck`,
+    ]);
+    const looking = answer(asked, [asked.pendingChoice!.options[2]!.optionId], WAVE2_DEPS);
     expect(looking.pendingChoice?.prompt).toEqual({ kind: "lookAt" });
     expect(looking.pendingChoice?.playerId).toBe(P1);
     expect(looking.pendingChoice?.options.map((o) => o.optionId)).toEqual([top]);
+  });
+
+  // Issue #1289: Red Skull's side-scheme deck is a deck she may look at (FFG ruling on Cosmo, Boggs: "any non-villain
+  // or non-main scheme deck, such as Red Skull's side-scheme deck").
+  it("Jessica Drew: against Red Skull, she may look at the top card of the side-scheme deck; nothing moves", () => {
+    const start = startWave2Game(
+      wave2Scenario("red-skull", { players: [{ starterDeckId: "spider-woman-aggression-justice" }], seed: 11 }),
+    );
+    const identity = identityOf(start);
+    const sideSchemes = start.scenarioDecks["side-scheme deck"]!.deck;
+    expect(sideSchemes.length).toBeGreaterThan(0);
+    const asked = runWave2(start, use(P1, identity, "04031b.jessica-drew-action"));
+    const labels = asked.pendingChoice?.options.map((o) => o.label);
+    expect(labels).toEqual(["The encounter deck", "Your deck", "The side-scheme deck"]);
+
+    const looking = answer(asked, [asked.pendingChoice!.options[2]!.optionId], WAVE2_DEPS);
+    expect(looking.pendingChoice?.prompt).toEqual({ kind: "lookAt" });
+    expect(looking.pendingChoice?.options.map((o) => o.optionId)).toEqual([sideSchemes[0]]);
+    expect(faceVisible(looking, sideSchemes[0]!)).toBe(true);
+    const done = answer(looking, [], WAVE2_DEPS);
+    expect(done.pendingChoice).toBeNull();
+    expect(done.scenarioDecks["side-scheme deck"]!.deck).toEqual(sideSchemes);
+  });
+
+  it("Jessica Drew: an empty deck is not offered; with one deck left she looks at it without being asked", () => {
+    const start = spiderWomanVsRhino();
+    const identity = identityOf(start);
+    const noOwnDeck: GameState = {
+      ...start,
+      players: start.players.map((p) => (p.playerId === P1 ? { ...p, deck: [] } : p)),
+    };
+    const top = activeEncounterDeck(start).deck[0]!;
+    const looking = runWave2(noOwnDeck, use(P1, identity, "04031b.jessica-drew-action"));
+    expect(looking.pendingChoice?.prompt).toEqual({ kind: "lookAt" });
+    expect(looking.pendingChoice?.options.map((o) => o.optionId)).toEqual([top]);
+  });
+
+  it("Jessica Drew: with no deck to look at, the action cannot be used (and its limit is not spent)", () => {
+    const start = spiderWomanVsRhino();
+    const identity = identityOf(start);
+    const deckId = activeEncounterDeckId(start);
+    const empty: GameState = {
+      ...start,
+      players: start.players.map((p) => ({ ...p, deck: [] })),
+      encounterDecks: { ...start.encounterDecks, [deckId]: { ...start.encounterDecks[deckId]!, deck: [] } },
+    };
+    expect(applyCommand(empty, use(P1, identity, "04031b.jessica-drew-action"), WAVE2_DEPS).ok).toBe(false);
+    expect(applyCommand(start, use(P1, identity, "04031b.jessica-drew-action"), WAVE2_DEPS).ok).toBe(true);
   });
 
   it("Captain Marvel: after she uses a basic power, draw 1 card", () => {

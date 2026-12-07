@@ -143,6 +143,7 @@ import { alreadyDefeated, anyAlreadyDefeated } from "./defeat.js";
 import { threatRemovalBlocked, thwartForbiddenOn } from "./event.js";
 import { thwartCostPayable } from "../thwart-cost.js";
 import { isAttackInstruction } from "./attack-ability.js";
+import { decksToChoose } from "./deck-choice.js";
 
 /**
  * Whether this card can take damage from `source` (a `cannotTakeDamage` rule aside). `fromAttack`: the damage is an
@@ -869,6 +870,14 @@ function readsBindings(value: unknown): boolean {
 const isChoice = (effect: EffectSpec): effect is Choice =>
   effect.kind === "chooseTarget" || effect.kind === "chooseCards";
 
+/**
+ * A choice that opens an ability and binds what its effects act on: a target or card choice (`isChoice`), or the deck
+ * of "the top card of any deck" (`EffectSpec chooseDeck`), which binds that deck's top cards. Like a target choice, it
+ * is no part of its own: what it binds is.
+ */
+const isLeadingChoice = (effect: EffectSpec | undefined): boolean =>
+  effect !== undefined && (isChoice(effect) || effect.kind === "chooseDeck");
+
 /** What the judgment of an effect list reads: the game, and the context of the ability the list belongs to. */
 interface Judging {
   readonly state: GameState;
@@ -944,10 +953,24 @@ function lostParts(
   let leading = opening ? effects.length : 0;
   for (let index = 0; index < leading; index++) {
     const effect = effects[index];
-    if (effect?.kind !== "chooseTarget" && effect?.kind !== "chooseCards") {
+    if (!isLeadingChoice(effect)) {
       leading = index;
       break;
     }
+    // "The top card of any deck" with no deck that has a top card to offer (issue #1289): nothing to look at, so the
+    // ability has no target (RRG 1.8 "Target", p. 43; `decksToChoose`).
+    if (effect?.kind === "chooseDeck") {
+      const decks = decksToChoose(
+        state,
+        context.controllerId ?? null,
+        context.selfInstanceId,
+        effect.top,
+        effect.encounter,
+      );
+      if (decks.length === 0) dead.push(effect.slot);
+      continue;
+    }
+    if (effect?.kind !== "chooseTarget" && effect?.kind !== "chooseCards") continue;
     if (!isRequiredChoice(effect) || readsBindings(effect)) continue;
     const rest = effects.slice(index + 1);
     if (choiceCandidates(state, deps, effect, rest, context, judge).length === 0) dead.push(effect.slot);
@@ -1054,10 +1077,11 @@ function hasIndependentPart(
       return lost && effect.bind !== undefined ? [effect.bind] : [];
     }),
   ];
-  const firstOther = effects.findIndex((effect) => !isChoice(effect));
+  const firstOther = effects.findIndex((effect) => !isLeadingChoice(effect));
   return effects.some((effect, index) => {
     // Nor a var set for later effects (`setVar`): it changes no game element (#928 review).
-    if (effect.kind === "then" || effect.kind === "setVar" || isChoice(effect) || spent.includes(effect)) return false;
+    if (effect.kind === "then" || effect.kind === "setVar" || isLeadingChoice(effect) || spent.includes(effect))
+      return false;
     if (movesOnlyItself(effect)) return false;
     if (effect.kind === "if") {
       const { known, branches } = branchesThatCouldRun(judging, effect);

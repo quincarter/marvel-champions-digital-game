@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { hit } from "../tokens.js";
 import type { Rect } from "./layout.js";
-import { villainDefendLayout, villainDefendOptionParts, type DefendDockKind } from "./villain-defend-layout.js";
+import {
+  DEFEND_DAMAGE_FLOOR,
+  shrunkDamageSize,
+  villainDefendLayout,
+  villainDefendOptionParts,
+  type DefendDockKind,
+} from "./villain-defend-layout.js";
 
 const inside = (inner: Rect, outer: Rect): boolean =>
   inner.x >= outer.x - 0.5 &&
@@ -45,6 +51,21 @@ const CASES: readonly Case[] = [
     footer: { x: 0, y: 770, width: 390, height: 66 },
   },
 ];
+
+describe("shrunkDamageSize (#1251)", () => {
+  it("keeps the size when nothing overflows", () => {
+    expect(shrunkDamageSize(34, 40, 0)).toBe(34);
+  });
+  it("scales the size down by the height wanted back", () => {
+    expect(shrunkDamageSize(34, 40, 10)).toBe(25);
+  });
+  it("stops at the floor", () => {
+    expect(shrunkDamageSize(34, 40, 39)).toBe(DEFEND_DAMAGE_FLOOR);
+  });
+  it("never grows a headline already fitted below the floor", () => {
+    expect(shrunkDamageSize(15, 18, 6)).toBe(15);
+  });
+});
 
 describe("villainDefendLayout", () => {
   describe.each(CASES)("$name", ({ kind, panel, footer }) => {

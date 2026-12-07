@@ -19,6 +19,7 @@ import {
   remainingHitPoints,
   stackEntries,
   defendPreview,
+  getInstance,
   type DefendBand,
   type DefendOptionPreview,
   type EngineDeps,
@@ -45,9 +46,14 @@ export interface DefendOptionView {
   /** The card this option's thumbnail shows: the defender, or for "No defense" the character left to take the hit. */
   readonly pictureInstanceId: InstanceId;
   readonly title: string;
-  readonly exhaustsNames: readonly string[];
   readonly baseAtk: number;
   readonly defenseReduction: number;
+  /**
+   * What choosing this option costs, under its title: "Exhausts Spider-Woman · DEF 3." for a defender; for "No
+   * defense", "Stays ready." while the attacked character is ready, and "Already exhausted." once it is not (#1253: a
+   * Quickstrike attack after the hero exhausted to defend read "Stays ready" on an exhausted hero).
+   */
+  readonly costLine: string;
   /** "0 damage" / "3 damage" / "1–5 damage" — a single number exactly when the boost bound is a single number. */
   readonly damageHeadline: string;
   /**
@@ -300,6 +306,18 @@ function optionTitle(
   };
 }
 
+/** The line under an option's title: what it exhausts, or whether the attacked character is still ready. */
+export function defendCostLineOf(state: GameState, preview: DefendOptionPreview): string {
+  if (preview.defenderInstanceId === null)
+    return getInstance(state, preview.targetInstanceId)?.exhausted ? "Already exhausted." : "Stays ready.";
+  const def = preview.defenseReduction > 0 ? ` · DEF ${preview.defenseReduction}` : "";
+  // A defender that defends without exhausting (wave 9 §3.47, `defendsWithoutExhausting`) exhausts nobody, and may
+  // already be exhausted when it defends.
+  if (preview.exhausts.length === 0)
+    return `${getInstance(state, preview.defenderInstanceId)?.exhausted ? "Already exhausted" : "Stays ready"}${def}.`;
+  return `Exhausts ${preview.exhausts.map((id) => cardName(state, id)).join(", ")}${def}.`;
+}
+
 function optionViewOf(
   state: GameState,
   deps: EngineDeps,
@@ -316,9 +334,9 @@ function optionViewOf(
     defenderInstanceId: preview.defenderInstanceId,
     pictureInstanceId: preview.defenderInstanceId ?? preview.targetInstanceId,
     title,
-    exhaustsNames: preview.exhausts.map((id) => cardName(state, id)),
     baseAtk: preview.baseAtk,
     defenseReduction: preview.defenseReduction,
+    costLine: defendCostLineOf(state, preview),
     damageHeadline: damageHeadline(preview.bands),
     hpLine: hpLineOf(state, preview, deps),
     hpLineShort: hpLineOf(state, preview, deps, true),

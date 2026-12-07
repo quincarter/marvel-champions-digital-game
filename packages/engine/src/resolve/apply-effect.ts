@@ -5125,6 +5125,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     case "forEachCard":
     case "forEachCardPass":
     case "choosePlayer":
+    case "chooseDeck":
     case "chooseNumber":
     case "chooseCardType":
     case "accuse":

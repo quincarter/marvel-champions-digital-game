@@ -3704,6 +3704,34 @@ export type EffectSpec =
    */
   | { readonly kind: "choosePlayer"; readonly slot: string; readonly chooser: PlayerRef; readonly among?: PlayerRef }
   /**
+   * "… the top card of any deck" (Jessica Drew, `trors` 04031b; issue #1289): `chooser` picks one deck among every deck
+   * a card's ability may look into, and its top `top` cards (fewer if it holds fewer) are bound into `slot`; nothing
+   * moves, and nothing is looked at until a later effect does (`lookAt(cards(chosen(slot)))`). The decks offered, in
+   * this order (`decksToChoose`, `resolve/deck-choice.ts`):
+   *
+   * - the encounter deck: the active villain's (`encounter: "active"`, the default), or each villain's own encounter
+   *   deck (`"each"`);
+   * - each player's deck, the chooser's first;
+   * - each identity's separate deck (the Invocation, Ninja, Sense, Weather and Labor decks), any player's;
+   * - each scenario deck (the side-scheme deck, Experimental Weapons, the Infinity Stone deck, the trap deck).
+   *
+   * Never offered: the villain deck and the main scheme deck, which are not decks a card looks into (FFG ruling on
+   * Cosmo, Boggs: "any non-villain or non-main scheme deck, such as Red Skull's side-scheme deck"), a scenario deck
+   * whose top card is in play (the Holding Cell: its top card is in play, the rest out of play and facedown; RRG 1.8 "In
+   * Play and Out of Play", p. 23), a deck closed to player cards when the source is a player card (the show deck,
+   * MojoMania insert p. 11), and an empty deck. With one deck left it is bound without asking (like `choosePlayer`);
+   * with none, `slot` is bound empty, and an ability that opens with this choice cannot be initiated
+   * (`resolve/target-validity.ts`). Asked as a `chooseOption` whose option ids are the decks' places in that order;
+   * the deck chosen is logged as `optionChosen`.
+   */
+  | {
+      readonly kind: "chooseDeck";
+      readonly slot: string;
+      readonly chooser: PlayerRef;
+      readonly top: number;
+      readonly encounter?: "active" | "each";
+    }
+  /**
    * "Each player …": runs `effects` once per player, with `PlayerRef` `scoped` = that player.
    *
    * `order` (docs/phase7-wave11-scenarios.md §S7 E27): `"playerOrder"` (the default) runs the passes in player order,

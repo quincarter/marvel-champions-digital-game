@@ -612,6 +612,24 @@ export const choosePlayer = (
   ...(opts.among ? { among: opts.among } : {}),
 });
 /**
+ * "… the top card of any deck" (Jessica Drew, `trors` 04031b): `chooser` picks a deck among every deck a card may look
+ * into (the encounter deck, each player's deck, each identity's separate deck, each scenario deck; not the villain or
+ * main scheme deck, a deck whose top card is in play, the show deck, or an empty deck), and its top `top` cards are
+ * bound into `slot`, for `lookAt(cards(chosen(slot)))`. One deck is bound without asking; with none, an ability that
+ * opens with this choice is not offered. `encounter: "each"` offers every villain's own encounter deck instead of
+ * only the active villain's. `EffectSpec chooseDeck`.
+ */
+export const chooseDeck = (
+  slot = "deck",
+  opts: { readonly top?: number; readonly chooser?: PlayerRef; readonly encounter?: "active" | "each" } = {},
+): EffectSpec => ({
+  kind: "chooseDeck",
+  slot,
+  chooser: opts.chooser ?? you,
+  top: opts.top ?? 1,
+  ...(opts.encounter ? { encounter: opts.encounter } : {}),
+});
+/**
  * `forEachPlayer` / `forEachPlayerInChosenOrder`'s options, given anywhere among the effects. `bind`: what the passes
  * did comes back to the ability after the loop, each pass's own binds as `<bind>.<name>` (vars summed across the
  * players, slots joined), so one effect after the loop acts on them together. "Each player may spend up to 3
