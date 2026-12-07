@@ -2159,8 +2159,10 @@ export function villainLeavingSnapshot(ctx: Ctx, id: InstanceId): VillainLeaving
  * RRG v1.8 "Leaves Play" (p. 27) and "In Play and Out of Play" (pp. 23-24): a villain removed from the game (Defeat,
  * p. 15) or set aside (p. 39) leaves play, so every "after a card / enemy leaves play" response hears it. A stage replaced
  * by a same-title stage does not leave play (Villain Defeat, p. 47) and never comes here. Engine limit, not a rules
- * reading: this opens responses only, with no interrupt window for "when a villain would leave play" (no card needs one
- * yet).
+ * reading: this opens responses only, with no interrupt window for "when a villain would leave play". The one printed
+ * interrupt that could match a villain, MojoMania 1B (`mojo` 39025b, "when a character flips or leaves play, move all
+ * threat from that character"), does not reach it in play today: Mojo is that scenario's only villain, and his last
+ * stage's defeat ends the game.
  */
 export function recordVillainLeftPlay(
   ctx: Ctx,
