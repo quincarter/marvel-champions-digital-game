@@ -522,21 +522,30 @@ function drawDenseOption(
   }
   // On the cost line, whose right end is free (the title line holds the damage).
   pickHint?.(option.optionId, { x: text.x, y: cost.y, width: text.width, height: cost.height });
-  const defeat = option.defeatAt !== null ? [`DEFEATED AT ${option.defeatAt}+`] : [];
-  const full = [...(option.hpLine ? [option.hpLine.toUpperCase()] : []), ...defeat].join(" · ");
-  const short = [...(option.hpLineShort ? [option.hpLineShort.toUpperCase()] : []), ...defeat].join(" · ");
-  const hp = fitsAt(scene, full, text.width, { ...typeRole.label, size: 9 }) ? full : short;
+  // The defeat threshold is drawn on its own, after the HP: only the HP shrinks, so a long HP summary in a narrow column
+  // never cuts "DEFEATED AT n+" to an ellipsis.
+  const hpRole = { ...typeRole.label, size: 9 };
+  const hpY = cost.y + cost.height + 2;
+  const defeat =
+    option.defeatAt !== null
+      ? label(
+          scene,
+          text.x,
+          hpY,
+          `${option.hpLine ? " · " : ""}DEFEATED AT ${option.defeatAt}+`,
+          hpRole,
+          surface.ink.hex,
+          ink.secondary,
+        )
+      : null;
+  if (defeat) fitText(defeat, text.width, 9);
+  const room = text.width - (defeat?.width ?? 0);
+  const full = (option.hpLine ?? "").toUpperCase();
+  const hp = fitsAt(scene, full, room, hpRole) || !option.hpLineShort ? full : option.hpLineShort.toUpperCase();
   if (hp) {
-    const hpText = label(
-      scene,
-      text.x,
-      cost.y + cost.height + 2,
-      hp,
-      { ...typeRole.label, size: 9 },
-      surface.ink.hex,
-      ink.secondary,
-    );
-    fitText(hpText, text.width, 9);
+    const hpText = label(scene, text.x, hpY, hp, hpRole, surface.ink.hex, ink.secondary);
+    fitText(hpText, Math.max(1, room), 9);
+    defeat?.setX(hpText.x + hpText.width);
   }
 }
 
