@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Set up the table: a modular set''s card picture no longer covers the start of its name and count in the Recommended and Extras rows (#1299, reported by @zackburnley).'
+time: 2026-12-07T16:57:15.3564263-05:00
