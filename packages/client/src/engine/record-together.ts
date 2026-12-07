@@ -94,6 +94,27 @@ export interface TogetherFoldState {
   /** The players who have paid toward the payment in progress, in the order they paid; reset by the play. */
   readonly payers: readonly PlayerId[];
   /**
+   * The resource abilities used toward the payment in progress (`resourcesGenerated`), so that a use whose cost fails
+   * (`resourceCostNotPaid`) is mapped back to its player. Absent on an older record, and while empty.
+   */
+  readonly payerUses?: readonly { readonly playerId: PlayerId; readonly instanceId: InstanceId }[];
+  /**
+   * The payers of each card played this turn whose payment may still change (a resource ability's cost fails, a
+   * shortfall is covered: both are logged after the `cardPlayed`, #1235), by instance, until the payment settles
+   * (`playPaymentSettled`), the play is abandoned or the turn ends. Absent on an older record, and while empty.
+   */
+  readonly playPayers?: Readonly<
+    Record<
+      string,
+      {
+        readonly players: readonly PlayerId[];
+        readonly uses: readonly { readonly playerId: PlayerId; readonly instanceId: InstanceId }[];
+        /** A use's cost failed: the engine settles this payment (`playPaymentSettled` or `playCostNotPaid`) and a cover may join. */
+        readonly failed?: true;
+      }
+    >
+  >;
+  /**
    * The cards counted toward `multiPayerPlays` this turn, by instance, with the seats each counted for, so a play
    * abandoned because its cost was left unpaid (`playCostNotPaid`, #1235) takes the count back: it was not played. Its
    * abandonment can come after other cards were played (an interrupt to its cost), so every one is kept until the turn
@@ -178,6 +199,62 @@ const unbump = (state: TogetherFoldState, seat: PlayerId, key: TogetherCounter):
   return { ...state, counts: { ...state.counts, [seat]: count > 1 ? { ...others, [key]: count - 1 } : others } };
 };
 
+interface PayerUse {
+  readonly playerId: PlayerId;
+  readonly instanceId: InstanceId;
+}
+
+/** Closes a play's payment: later payment events naming the card are not part of it. */
+const closePlay = (state: TogetherFoldState, instanceId: string): TogetherFoldState => {
+  if (!state.playPayers?.[instanceId]) return state;
+  const { playPayers = {}, ...rest } = state;
+  const left = without(playPayers, instanceId);
+  return Object.keys(left).length > 0 ? { ...rest, playPayers: left } : rest;
+};
+
+const dropOne = (list: readonly PlayerId[], player: PlayerId): readonly PlayerId[] => {
+  const at = list.indexOf(player);
+  return at < 0 ? list : list.filter((_, index) => index !== at);
+};
+
+/**
+ * Sets who paid for the played card `instanceId` (kept in `playPayers` from its first failed use until its payment settles) and brings
+ * `multiPayerPlays` and `jointPlays` to it: two or more distinct payers count for each, fewer count for nobody. The
+ * payers change after the `cardPlayed` when a resource ability's cost fails or a shortfall is covered (#1235).
+ */
+function recount(
+  state: TogetherFoldState,
+  instanceId: string,
+  paying: { readonly players: readonly PlayerId[]; readonly uses: readonly PayerUse[]; readonly failed?: true },
+  /** True when the payment already open for the card changes (kept open); false for the card's `cardPlayed`. */
+  update: boolean,
+): TogetherFoldState {
+  const players = [...new Set(paying.players)];
+  // The payment stays open only while it can still change: a resource ability was used toward it, whose cost may fail
+  // and leave a shortfall (#1235). Any other payment is final at its `cardPlayed`.
+  let next = closePlay(state, instanceId);
+  if (update || paying.uses.length > 0)
+    next = {
+      ...next,
+      playPayers: {
+        ...next.playPayers,
+        [instanceId]: {
+          players: [...paying.players],
+          uses: [...paying.uses],
+          ...(paying.failed ? { failed: true as const } : {}),
+        },
+      },
+    };
+  const counted = next.jointPlays?.[instanceId] ?? [];
+  const now = players.length >= 2 ? players : [];
+  if (counted.length === now.length && counted.every((payer, index) => payer === now[index])) return next;
+  for (const payer of counted) next = unbump(next, payer, "multiPayerPlays");
+  for (const payer of now) next = bump(next, payer, "multiPayerPlays");
+  const { jointPlays = {}, ...rest } = next;
+  const left = now.length > 0 ? { ...jointPlays, [instanceId]: now } : without(jointPlays, instanceId);
+  return Object.keys(left).length > 0 ? { ...rest, jointPlays: left } : rest;
+}
+
 const without = <V>(map: Readonly<Record<string, V>>, key: string): Readonly<Record<string, V>> => {
   if (!(key in map)) return map;
   const { [key]: _gone, ...rest } = map;
@@ -238,20 +315,25 @@ function step(state: TogetherFoldState, event: GameEvent, ctx: RecordFoldContext
   switch (event.type) {
     case "stepChanged": {
       const drawsAreRules = event.to.phase === "setup" || event.to.kind === "endPhaseDraw";
-      return { ...disarm(state), drawsAreRules, payers: [] };
+      const { payerUses: _uses, ...rest } = disarm(state);
+      return { ...rest, drawsAreRules, payers: [] };
     }
     case "turnStarted": {
       // The candidates of the seat whose turn it now is have had their chance to attack.
       const oops = Object.fromEntries(Object.entries(state.oops).filter(([, entry]) => entry.by !== event.playerId));
-      return { ...disarm(state), oops, payers: [] };
+      const { payerUses: _uses, ...rest } = disarm(state);
+      return { ...rest, oops, payers: [] };
     }
     case "turnEnded":
     case "roundStarted": {
-      const { jointPlays: _ended, ...rest } = disarm(state);
+      const { jointPlays: _ended, playPayers: _open, payerUses: _uses, ...rest } = disarm(state);
       return { ...rest, payers: [], upgradePlayed: null };
     }
-    case "abilityResolved":
-      return event.controllerId === null ? state : { ...disarm(state), payers: [] };
+    case "abilityResolved": {
+      if (event.controllerId === null) return state;
+      const { payerUses: _uses, ...rest } = disarm(closePlay(state, event.instanceId));
+      return { ...rest, payers: [] };
+    }
 
     // Defending another player.
     case "enemyActivated":
@@ -280,28 +362,78 @@ function step(state: TogetherFoldState, event: GameEvent, ctx: RecordFoldContext
     }
 
     // Paying together, and upgrades given.
-    case "paymentCommitted":
-      return { ...state, payers: [...state.payers, ...event.fromHand.map((spent) => spent.spenderId)] };
+    case "paymentCommitted": {
+      const spenders = event.fromHand.map((spent) => spent.spenderId);
+      // The cover of a shortfall is logged after the `cardPlayed` it pays for (#1235): it joins that play's payers.
+      const settling = event.payingForInstanceId !== null ? state.playPayers?.[event.payingForInstanceId] : undefined;
+      // Only a payment a failed use left open takes a cover: any other payment naming the card is not the play's.
+      if (event.payingForInstanceId !== null && settling?.failed)
+        return recount(
+          state,
+          event.payingForInstanceId,
+          { ...settling, players: [...settling.players, ...spenders] },
+          true,
+        );
+      return { ...state, payers: [...state.payers, ...spenders] };
+    }
     case "resourcesGenerated":
-      return { ...state, payers: [...state.payers, event.playerId] };
+      return {
+        ...state,
+        payers: [...state.payers, event.playerId],
+        payerUses: [...(state.payerUses ?? []), { playerId: event.playerId, instanceId: event.instanceId }],
+      };
     case "costPartPaidBy":
       return { ...state, payers: [...state.payers, event.helperId] };
-    case "cardPlayed": {
-      const payers = [...new Set(state.payers)];
-      let next: TogetherFoldState = { ...disarm(state), payers: [], upgradePlayed: null };
-      if (payers.length >= 2) {
-        for (const payer of payers) next = bump(next, payer, "multiPayerPlays");
-        next = { ...next, jointPlays: { ...next.jointPlays, [event.instanceId]: payers } };
+    // A resource ability whose own cost failed generated nothing (#1235, owner ruling B): its player paid nothing
+    // through it, so it takes back the contribution logged when the use was made, on the play it paid for.
+    case "resourceCostNotPaid": {
+      const play = event.payingForInstanceId !== null ? state.playPayers?.[event.payingForInstanceId] : undefined;
+      const failed = (use: PayerUse) => use.playerId === event.playerId && use.instanceId === event.instanceId;
+      if (event.payingForInstanceId !== null && play) {
+        const at = play.uses.findIndex(failed);
+        if (at < 0) return state;
+        return recount(
+          state,
+          event.payingForInstanceId,
+          {
+            players: dropOne(play.players, event.playerId),
+            uses: play.uses.filter((_, index) => index !== at),
+            failed: true,
+          },
+          true,
+        );
       }
+      const at = (state.payerUses ?? []).findIndex(failed);
+      if (at < 0) return state;
+      return {
+        ...state,
+        payers: dropOne(state.payers, event.playerId),
+        payerUses: (state.payerUses ?? []).filter((_, index) => index !== at),
+      };
+    }
+    case "cardPlayed": {
+      const { payerUses = [], ...rest } = state;
+      let next: TogetherFoldState = { ...disarm(rest), payers: [], upgradePlayed: null };
+      // The same card played again (returned to hand, then replayed) is a new play: the earlier one's credit stands.
+      if (next.jointPlays?.[event.instanceId]) {
+        const { jointPlays = {}, ...others } = next;
+        const left = without(jointPlays, event.instanceId);
+        next = Object.keys(left).length > 0 ? { ...others, jointPlays: left } : others;
+      }
+      next = recount(next, event.instanceId, { players: state.payers, uses: payerUses }, false);
       if (typeOf(game, event.cardId) === "upgrade") {
         next = { ...next, upgradePlayed: { instanceId: event.instanceId, by: event.playerId } };
       }
       return next;
     }
+    // The payment of a played card is settled: nothing more joins it.
+    case "playPaymentSettled":
+      return closePlay(state, event.instanceId);
     // A play abandoned because its cost was left unpaid (#1235) was not played (RRG 1.8 "Initiating Abilities", p. 24):
     // its `cardPlayed`, logged as the play was committed, comes back off `multiPayerPlays`, and an upgrade never attaches.
     case "playCostNotPaid": {
       let next = state.upgradePlayed?.instanceId === event.instanceId ? { ...state, upgradePlayed: null } : state;
+      next = closePlay(next, event.instanceId);
       const payers = next.jointPlays?.[event.instanceId];
       if (!payers) return next;
       const { jointPlays = {}, ...rest } = next;
