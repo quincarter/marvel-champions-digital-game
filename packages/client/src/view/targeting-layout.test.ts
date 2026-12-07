@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { REFERENCE_VIEWPORTS, rectsOverlap } from "./layout.js";
-import { MIN_ROW_TILE_WIDTH, SCROLLBAR_ROOM, targetingLayout } from "./targeting-layout.js";
+import { MIN_ROW_ART, MIN_ROW_TILE_WIDTH, SCROLLBAR_ROOM, targetingLayout } from "./targeting-layout.js";
 
 const SIZES = [
   { name: "phone", ...REFERENCE_VIEWPORTS.phone },
@@ -167,6 +167,28 @@ describe("targetingLayout", () => {
       const boxed = targetingLayout(bounds, 40, TEXT, 44);
       expect(boxed.scrolls).toBe(true);
       expect(boxed.targets.y + boxed.targets.height).toBeLessThanOrEqual(boxed.excluded.y);
+    }
+  });
+
+  test("a wrapped grid's card-high tile gives up art before its text runs past the confirm line (Codex, PR #1280)", () => {
+    // A status row, a wrapped engagement line and an outcome: more than a card-high tile holds under its full art band.
+    const tall = { textHeight: 100, confirmReserve: 30 };
+    for (const viewport of [REFERENCE_VIEWPORTS.desktop, REFERENCE_VIEWPORTS.tabletLandscape]) {
+      const layout = targetingLayout({ x: 0, y: 0, ...viewport }, 16, tall, 44, true);
+      const tile = layout.tileSize;
+      expect(layout.artHeight + 6 + tall.textHeight + tall.confirmReserve + 16).toBeLessThanOrEqual(tile.height + 0.5);
+      // Never so little art that the tile goes artless and the pick glyph lands on the name.
+      const crowded = targetingLayout(
+        { x: 0, y: 0, ...viewport },
+        16,
+        { textHeight: 400, confirmReserve: 30 },
+        44,
+        true,
+      );
+      expect(crowded.artHeight).toBeGreaterThanOrEqual(MIN_ROW_ART);
+      // ...and the text still fits: the tile grows past a card's height and the rows scroll.
+      expect(crowded.artHeight + 6 + 400 + 30 + 16).toBeLessThanOrEqual(crowded.tileSize.height + 0.5);
+      expect(crowded.scrolls).toBe(true);
     }
   });
 
