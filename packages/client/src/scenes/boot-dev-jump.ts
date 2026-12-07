@@ -1290,6 +1290,14 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `?screen=board&fixture=work-life-flip`: Jessica in alter-ego form with Work-Life Balance in play, so changing form
+  // asks which hand card to discard (#1314).
+  if (screen === "board" && params.get("fixture") === "work-life-flip") {
+    const { startDevWorkLifeFlipGame } = await import("../store/dev-work-life-game.js");
+    await startDevWorkLifeFlipGame();
+    return { key: SCENES.board, data: {} };
+  }
+
   // `?screen=board&fixture=iron-lad`: Hulkling's Iron Lad attacks with no other Avenger ally out, so his interrupt is not
   // offered and the board says why (#431).
   // `&fixture=aneka`: the same with Black Panther's Aneka and no other Dora Milaje ally to choose.
