@@ -578,27 +578,65 @@ export const threatCannotBeRemoved = (
   removingCards: readonly InstanceId[] = [],
   abilityId: AbilityId | null = null,
 ): boolean =>
-  activeRules(state, deps, "threatCannotBeRemoved").some((active) => {
-    const { rule, context } = active;
-    if (rule.by === "thwart" && !byThwart) return false;
-    if (!matchesQuery(state, schemeId, rule.target, context)) return false;
-    if (rule.exceptBy && (characterId === null || matchesQuery(state, characterId, rule.exceptBy, context))) {
-      return false;
-    }
-    if (
-      rule.exceptThwartBy &&
-      byThwart &&
-      characterId !== null &&
-      matchesQuery(state, characterId, rule.exceptThwartBy, context)
-    ) {
-      return false;
-    }
-    const fromSource = rule.exceptFromSource;
-    if (fromSource && removingCards.some((id) => matchesQuery(state, id, fromSource, context))) return false;
-    if (rule.exceptAbility !== undefined && abilityId === rule.exceptAbility) return false;
-    if (!rule.player) return ruleBindsPlayer(active, removerId);
-    return removerId !== null && rulePlayers(state, { player: rule.player }, active).includes(removerId);
-  });
+  activeRules(state, deps, "threatCannotBeRemoved").some((active) =>
+    removalRuleBinds(state, active, schemeId, byThwart, removerId, characterId, removingCards, abilityId),
+  );
+
+/**
+ * The cards whose `threatCannotBeRemoved` rule stops this removal (Taunting Presence `sm` 27104 on Light at the End,
+ * #1295): `threatCannotBeRemoved`'s own reading, rule by rule, for saying which card kept the threat there.
+ */
+export const threatRemovalRuleSources = (
+  state: GameState,
+  deps: EngineDeps,
+  schemeId: InstanceId,
+  byThwart = false,
+  removerId: PlayerId | null = null,
+  characterId: InstanceId | null = null,
+  removingCards: readonly InstanceId[] = [],
+  abilityId: AbilityId | null = null,
+): readonly InstanceId[] => [
+  ...new Set(
+    activeRules(state, deps, "threatCannotBeRemoved").flatMap((active) =>
+      active.context.selfInstanceId !== null &&
+      removalRuleBinds(state, active, schemeId, byThwart, removerId, characterId, removingCards, abilityId)
+        ? [active.context.selfInstanceId]
+        : [],
+    ),
+  ),
+];
+
+/** Whether one `threatCannotBeRemoved` rule stops this removal (see `threatCannotBeRemoved`). */
+function removalRuleBinds(
+  state: GameState,
+  active: ActiveRule<"threatCannotBeRemoved">,
+  schemeId: InstanceId,
+  byThwart: boolean,
+  removerId: PlayerId | null,
+  characterId: InstanceId | null,
+  removingCards: readonly InstanceId[],
+  abilityId: AbilityId | null,
+): boolean {
+  const { rule, context } = active;
+  if (rule.by === "thwart" && !byThwart) return false;
+  if (!matchesQuery(state, schemeId, rule.target, context)) return false;
+  if (rule.exceptBy && (characterId === null || matchesQuery(state, characterId, rule.exceptBy, context))) {
+    return false;
+  }
+  if (
+    rule.exceptThwartBy &&
+    byThwart &&
+    characterId !== null &&
+    matchesQuery(state, characterId, rule.exceptThwartBy, context)
+  ) {
+    return false;
+  }
+  const fromSource = rule.exceptFromSource;
+  if (fromSource && removingCards.some((id) => matchesQuery(state, id, fromSource, context))) return false;
+  if (rule.exceptAbility !== undefined && abilityId === rule.exceptAbility) return false;
+  if (!rule.player) return ruleBindsPlayer(active, removerId);
+  return removerId !== null && rulePlayers(state, { player: rule.player }, active).includes(removerId);
+}
 
 /**
  * Whether a `threatCannotBeRemoved` rule keeps this character's basic thwart from removing threat from the scheme, so

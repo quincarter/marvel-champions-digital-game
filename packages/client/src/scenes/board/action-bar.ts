@@ -213,6 +213,19 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     const choosingSource = selection.kind === "choosingSource" && selection.power === action;
     const choosingForm = action === "changeForm" && selection.kind === "choosingForm";
     const choosingStat = action === "thwart" && selection.kind === "choosingThwartStat";
+    // A greyed Attack or Thwart says why on hover (pointer, focus) and on press (touch, Enter), as Undo does: "threat
+    // cannot be removed from … (crisis icon: Team Leader on Hobgoblin)" (#1298).
+    // The bar is rebuilt on every change, so which button shows its line is kept per scene (`basicWhyShown`).
+    const why = button?.reason ? button.reason.charAt(0).toUpperCase() + button.reason.slice(1) : null;
+    const whyLine =
+      power && button && !button.enabled && why
+        ? drawWhyLine(scene, rect, cell, why, basicWhyShown.get(scene) === action ? why : null)
+        : null;
+    const showWhy = (shown: boolean): void => {
+      if (shown) basicWhyShown.set(scene, action);
+      else if (basicWhyShown.get(scene) === action) basicWhyShown.delete(scene);
+      whyLine?.setVisible(shown);
+    };
     const basicButton = new McButton(scene, {
       kind: "onInk",
       label: cancelledBy && allCancelled ? `${labels[action]} ✕` : labels[action],
@@ -224,6 +237,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       selected: targeting || choosingSource || choosingForm || choosingStat,
       ...(cancelledBy ? { hatch: cancelledBy.hex } : {}),
       ...(button?.reason ? { reason: button.reason } : {}),
+      ...(whyLine ? { onHover: (over: boolean) => showWhy(over), onUnavailablePress: () => showWhy(true) } : {}),
       onClick: () => controller.chooseBasic(action),
     });
     ctx.frame.buttons.push(basicButton);
@@ -251,7 +265,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       ? { x: rect.x + 10, y: endTurnRect.y, width: undoWidth, height: endTurnRect.height }
       : { x: endTurnRect.x - undoGap - undoWidth, y: rect.y + 4, width: undoWidth, height: hit.target - 8 };
     ctx.frame.focusRects.set(focusKey({ kind: "undo" }), undoRect);
-    why = drawUndoWhy(scene, rect, undoRect, undo.kind === "unavailable" ? undo.reason : null, controller.undoWhy());
+    why = drawWhyLine(scene, rect, undoRect, undo.kind === "unavailable" ? undo.reason : null, controller.undoWhy());
     const undoButton = new McButton(scene, {
       kind: "onInk",
       // Taking the previous hero's End turn back (`view/end-turn-takeback.ts`) reads as what it is.
@@ -323,12 +337,16 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   }
 }
 
+/** The greyed Attack or Thwart whose why line is showing, per board scene: hover or a press shows it, leaving hides it. */
+const basicWhyShown = new WeakMap<Phaser.Scene, string>();
+
 /**
- * The line that says why Undo is greyed (or what it just undid), as a small caution-ruled plate just above the button,
- * clamped inside the bar's width. Always built when there is something to say, hidden until the pointer or focus is on
- * the button; a notice (a press, Z, an undo) shows at once. Returns the container so hover can toggle it.
+ * The line that says why a button is greyed (Undo, Attack, Thwart; or what Undo just did), as a small caution-ruled plate
+ * just above the button, clamped inside the bar's width. Always built when there is something to say, hidden until the
+ * pointer or focus is on the button; a notice (a press, Z, an undo) shows at once. Returns the container so hover can
+ * toggle it.
  */
-function drawUndoWhy(
+function drawWhyLine(
   scene: Phaser.Scene,
   bar: Rect,
   button: Rect,

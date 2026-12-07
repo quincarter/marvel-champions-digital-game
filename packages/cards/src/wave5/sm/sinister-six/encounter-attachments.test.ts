@@ -145,6 +145,17 @@ describe("Taunting Presence (27104, attachment)", () => {
     const withoutTheScript = thwart(depsWithout("27104.taunting-presence-constant-2"), attached, light);
     expect(inst(withoutTheScript, light).threat).toBeLessThan(threatBefore);
   });
+  it("defeating its own host still removes threat from Light at the End (FFG ruling, HoH #158)", () => {
+    const state = toHeroApplied(sinisterSixGame());
+    const light = instancesOf(state, "27102a")[0]!;
+    const withThreat = patchInstance(state, light, { threat: 8 });
+    const { state: attached, id: taunting } = revealCard(WAVE5_DEPS, withThreat, "27104");
+    const host = inst(attached, taunting).attachedTo!;
+    const ready = patchInstance(attached, identityOf(attached, P1), { exhausted: false });
+    const before = inst(ready, light).threat;
+    const after = defeatWithAttack(ready, host);
+    expect(inst(after, light).threat).toBe(before - 4);
+  });
 });
 
 describe("Team Leader (27105, attachment)", () => {
