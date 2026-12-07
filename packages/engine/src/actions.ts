@@ -7027,13 +7027,22 @@ function reductionCostsFault(
   payPayment(scratch, command.playerId, command.payment, command.cardInstanceId);
   const taken = new Set(reserved);
   const asks: EachPlayerDiscardAsk[] = [];
-  const ownAsk = askedEachPlayerDiscard(command.cardInstanceId, ownPlan.cost ?? playCost, ownPlan);
+  // The card's own random draw counts even when nobody is asked: it is drawn as the card's cost is paid, after the
+  // reductions' asked steps are pushed and before they are answered.
+  const ownAsk = eachPlayerDiscardAsk(
+    command.cardInstanceId,
+    command.playerId,
+    ownPlan.cost ?? playCost,
+    ownPlan,
+    true,
+  );
   if (ownAsk) asks.push(ownAsk);
   for (const { instanceId, abilityId } of reductions) {
     const cost = ctx.deps.abilities[abilityId]?.cost;
     const plan = planCost(scratch.state, ctx.deps, instanceId, command.playerId, cost, {}, taken);
     if (isFault(plan)) return plan;
-    const ask = askedEachPlayerDiscard(instanceId, cost, plan);
+    // A reduction nobody is asked for draws its random cards here, as `payCost` pays it.
+    const ask = eachPlayerDiscardAsk(instanceId, command.playerId, cost, plan, false);
     if (ask) {
       asks.push(ask);
       for (const id of ask.named) taken.add(id);
@@ -7060,21 +7069,35 @@ function reductionCostsFault(
 }
 
 /**
- * `plan`'s each-player hand discard when its players are asked as it is paid (`EACH_PLAYER_DISCARD_ASK_VAR`), for
- * `eachPlayerAsksShortFault`; null when it has none or names every pick.
+ * `plan`'s each-player hand discard when its players are asked as it is paid (`EACH_PLAYER_DISCARD_ASK_VAR`), with the
+ * same cost's random draw (`discardRandomFromHand`, drawn in the same step after the picks), for
+ * `eachPlayerAsksShortFault`. With `randomAlone`, a random draw whose cost asks nobody is an entry of its own (no share,
+ * nothing named). Null when there is nothing to count.
  */
-function askedEachPlayerDiscard(
+function eachPlayerDiscardAsk(
   sourceId: InstanceId,
+  playerId: PlayerId,
   cost: AbilityCost | undefined,
   plan: CostPlan,
+  randomAlone: boolean,
 ): EachPlayerDiscardAsk | null {
-  const count = cost?.eachPlayer?.discardFromHand;
-  if (!count || !plan.vars[EACH_PLAYER_DISCARD_ASK_VAR]) return null;
+  const asked = !!cost?.eachPlayer?.discardFromHand && !!plan.vars[EACH_PLAYER_DISCARD_ASK_VAR];
+  const drawn = cost?.discardRandomFromHand ?? 0;
+  if (!asked && !(randomAlone && drawn > 0)) return null;
   return {
     sourceId,
-    count,
-    named: plan.bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? [],
-    ...(cost.eachPlayer?.heroesOnly ? { heroesOnly: true } : {}),
+    count: asked ? (cost?.eachPlayer?.discardFromHand ?? 0) : 0,
+    named: asked ? (plan.bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? []) : [],
+    ...(cost?.eachPlayer?.heroesOnly ? { heroesOnly: true } : {}),
+    ...(drawn > 0
+      ? {
+          random: {
+            count: drawn,
+            playerId: plan.paidBy?.discardRandomFromHand ?? playerId,
+            ...(cost?.discardRandomFromHandFilter ? { filter: cost.discardRandomFromHandFilter } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -7422,7 +7445,8 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   );
   const playFrameId = ctx.state.stack[0]?.frameId ?? null;
   // Not the cards the card's own cost discards, which it pays below (#1235), nor the picks an earlier reduction's asked
-  // each-player discard names, which it discards as it is asked (planned as `reductionCostsFault` plans them).
+  // each-player discard names. Growing the reserve only mirrors `reductionCostsFault`'s dry run, which has refused any
+  // play these picks would leave short, so it changes no outcome: it keeps the plans here the ones checked there.
   const reductionReserve = new Set(reductionReserved(command, priced.plan));
   for (const { instanceId, abilityId } of reductions) {
     const definition = ctx.deps.abilities[abilityId];
@@ -7431,7 +7455,8 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     // A reduction whose cost an earlier one's payment left unpayable is not paid: the play is not paid in full.
     if (isFault(plan)) markCostNotPaid(ctx, playFrameId);
     else {
-      for (const id of askedEachPlayerDiscard(instanceId, definition.cost, plan)?.named ?? []) reductionReserve.add(id);
+      const ask = eachPlayerDiscardAsk(instanceId, command.playerId, definition.cost, plan, false);
+      for (const id of ask?.named ?? []) reductionReserve.add(id);
       payCost(
         ctx,
         instanceId,

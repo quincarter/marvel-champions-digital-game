@@ -220,26 +220,39 @@ export function planEachPlayerDiscard(
 }
 
 /**
- * One each-player hand discard of a play whose players are asked as it is paid (`EachPlayerDiscardAsked`): the card's
- * own cost or a play cost reduction's, `sourceId` the card it is on, `named` the picks its plan names already.
+ * One each-player hand discard of a play whose players are asked as it is paid (`EachPlayerDiscardAsk`): the card's
+ * own cost or a play cost reduction's, `sourceId` the card it is on, `count` each payer's share (0 for a random draw
+ * alone), `named` the picks its plan names already, and `random` the same cost's discard at random from one player's
+ * hand (`discardRandomFromHand`, its filter `discardRandomFromHandFilter`).
  */
 export interface EachPlayerDiscardAsk {
   readonly sourceId: InstanceId;
   readonly count: number;
   readonly heroesOnly?: boolean;
   readonly named: readonly InstanceId[];
+  readonly random?: { readonly count: number; readonly playerId: PlayerId; readonly filter?: TargetQuery };
 }
 
 /**
- * Why the each-player hand discards one play asks for (`asks`: its own cost's and its reductions') cannot all be paid
- * together, naming the first payer in player order left short, or null (#1235). Each is checked alone when it is
- * planned, but a share still to be asked takes no card until it is paid, so two asks could each count the same card.
- * RRG 1.8 "Cost" (pp. 13-14) has the costs of one play paid at once ("Initiating Abilities", step 5, p. 24), so each
- * payer must hold a card for every share asked of them: the shares asked of a payer are added up (an ask that names
- * their picks or takes their hand whole already holds those cards in `excluded`), against the candidates any of those
- * asks may take (`eachPlayerDiscardCandidates`, the cards in `excluded` left out: the payment's, every named pick,
- * the cards the play's other costs discard). A random draw beside an ask (`discardRandomFromHand`) is not counted here;
- * `planCost` checks it against its own ask.
+ * Why the hand discards one play asks for (`asks`: its own cost's and its reductions') cannot all be paid together,
+ * naming the first payer in player order left short, or null (#1235). Each is checked alone when it is planned, but a
+ * share still to be asked, or a card still to be drawn at random, takes no card until it is paid, so two of them could
+ * each count the same card. RRG 1.8 "Cost" (pp. 13-14) has the costs of one play paid at once ("Initiating Abilities",
+ * step 5, p. 24), so each payer must hold a card for every share and every draw. For each payer:
+ *
+ * - `owed`, the shares asked of them (an ask that names their picks or takes their hand whole holds those cards in
+ *   `excluded` already), from `cards`, the union of those asks' candidates (`eachPlayerDiscardCandidates`, without
+ *   `excluded`: the payment's, every named pick, the cards the play's other costs discard);
+ * - `drawn`, the cards drawn at random from their hand, from `pool`, the union of the draws' pools (`randomDiscardPool`
+ *   without `excluded`), each draw's own pool holding at least its count.
+ *
+ * As `planCost` checks one cost's draw: the picks take cards outside the pool first, so the draws are payable when the
+ * pool keeps `drawn` cards once the share those cannot cover is out of it. With more than one ask or draw on a payer, a
+ * draw may also be made before another ask's picks (the card's own cost's step is answered first, and a random draw
+ * whose cost asks nobody is made as it is paid), so the picks must still find `owed` candidates after a draw that takes
+ * as many candidates as it can. One ask with its own draw is checked as `planCost` checks it: its picks are made first.
+ * Engine reading: no official source covers the order of these draws against other costs' picks, so a play is refused
+ * when some draw could leave a payer short.
  */
 export function eachPlayerAsksShortFault(
   state: GameState,
@@ -249,21 +262,42 @@ export function eachPlayerAsksShortFault(
 ): { readonly code: "card_not_in_zone"; readonly message: string } | null {
   if (asks.length === 0) return null;
   for (const player of playerOrder(state)) {
+    const name = cardOf(state, player.identity.instanceId)?.name ?? player.playerId;
+    const short = {
+      code: "card_not_in_zone",
+      message: `${name} cannot discard enough cards from hand for this play's costs together, and each must`,
+    } as const;
     let owed = 0;
+    let drawn = 0;
+    let entries = 0;
     const cards = new Set<InstanceId>();
+    const pool = new Set<InstanceId>();
     for (const ask of asks) {
-      if (!eachPlayerCostPayers(state, ask.heroesOnly).some((p) => p.playerId === player.playerId)) continue;
-      if (player.hand.some((id) => ask.named.includes(id))) continue;
-      owed += ask.count;
-      for (const id of eachPlayerDiscardCandidates(state, deps, ask.sourceId, player.playerId, excluded)) cards.add(id);
+      let touches = false;
+      const pays = eachPlayerCostPayers(state, ask.heroesOnly).some((p) => p.playerId === player.playerId);
+      if (ask.count > 0 && pays && !player.hand.some((id) => ask.named.includes(id))) {
+        touches = true;
+        owed += ask.count;
+        for (const id of eachPlayerDiscardCandidates(state, deps, ask.sourceId, player.playerId, excluded))
+          cards.add(id);
+      }
+      if (ask.random && ask.random.playerId === player.playerId) {
+        touches = true;
+        const own = randomDiscardPool(state, deps, ask.sourceId, player.playerId, ask.random.filter, excluded);
+        if (own.length < ask.random.count) return short;
+        drawn += ask.random.count;
+        for (const id of own) pool.add(id);
+      }
+      if (touches) entries++;
     }
-    if (owed > cards.size) {
-      const name = cardOf(state, player.identity.instanceId)?.name ?? player.playerId;
-      return {
-        code: "card_not_in_zone",
-        message: `${name} cannot discard ${owed} card(s) from hand for this play's costs together, and each must`,
-      };
-    }
+    if (owed === 0 && drawn === 0) continue;
+    const outsidePool = [...cards].filter((id) => !pool.has(id)).length;
+    const inBoth = [...cards].filter((id) => pool.has(id)).length;
+    // The picks first, outside the pool where they can: what the draws have left.
+    if (drawn > pool.size - Math.max(0, owed - outsidePool)) return short;
+    // A draw before another ask's picks, taking candidates: what the picks have left.
+    const drawnFirst = entries > 1 ? Math.min(drawn, inBoth) : 0;
+    if (owed + drawnFirst > cards.size) return short;
   }
   return null;
 }

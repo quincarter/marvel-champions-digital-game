@@ -105,10 +105,10 @@ const CUT_REDUCTION = stubAbility("epd-cut.reduction", {
   effects: [],
 });
 const CUT = stubSupport({ id: "epd-cut", cost: 0, abilities: [CUT_REDUCTION.ref] });
-/** "Interrupt: When you play a card from your hand, [EACH] → reduce the cost to play that card by 1." */
+/** "Interrupt: When you play a card from your hand, [EACH] → reduce the cost to play that card by 3." */
 const SNIP_REDUCTION = stubAbility("epd-snip.reduction", {
   trigger: { kind: "interrupt", forced: false, on: { on: "cardBeingPlayed", playerIs: "controller" } },
-  playCostReduction: { amount: 1, fromHand: true },
+  playCostReduction: { amount: 3, fromHand: true },
   cost: EACH,
   effects: [],
 });
@@ -128,6 +128,13 @@ const ALMS_COST = stubAbility("epd-alms.constant", {
   effects: [],
 });
 const ALMS = stubAlly({ id: "epd-alms", cost: 3, atk: 1, thw: 1, hp: 2, abilities: [ALMS_COST.ref] });
+/** A cost-3 ally: "As an additional cost to play this card, [EACH] and you discard 1 card at random from your hand." */
+const LOTTO_COST = stubAbility("epd-lotto.constant", {
+  trigger: { kind: "constant", additionalCostToPlay: {} },
+  cost: { ...EACH, discardRandomFromHand: 1 },
+  effects: [],
+});
+const LOTTO = stubAlly({ id: "epd-lotto", cost: 3, atk: 1, thw: 1, hp: 2, abilities: [LOTTO_COST.ref] });
 const KNIGHT = stubAlly({ id: "epd-knight", cost: 3, atk: 1, thw: 1, hp: 2 });
 /** A cost-3 ally: "As an additional cost to play this card, discard 2 cards from your hand." */
 const TOLL_COST = stubAbility("epd-toll.constant", {
@@ -180,6 +187,7 @@ const deps: EngineDeps = depsOf(
   SNIP_REDUCTION,
   GRIND_REDUCTION,
   ALMS_COST,
+  LOTTO_COST,
   TOLL_COST,
   COMBO_ACTION,
   GEMMY_ACTION,
@@ -202,6 +210,7 @@ const PLAYER_CARDS = [
   SNIP,
   GRIND,
   ALMS,
+  LOTTO,
   KNIGHT,
   TOLL,
   COMBO,
@@ -537,6 +546,55 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
     expect(handOf(state, P2)).toEqual([]);
     for (const id of [t.gem, t.dud]) expect(mustPlayer(state, P1).discard).toContain(id);
     for (const id of t.theirs) expect(mustPlayer(state, P2).discard).toContain(id);
+  });
+
+  it("the card's own ask and random draw and a reduction's ask, P1 holding two cards: refused, and not offered", () => {
+    // P1 picks one card for the card's own ask, the draw takes the other, and the reduction's ask finds P1's hand empty.
+    const t = table([SNIP], [LOTTO]);
+    const lotto = t.extras[0]!;
+    const command = playReduced(lotto, [{ instanceId: t.placed[0]!, abilityId: SNIP_REDUCTION.ref.id }]);
+    const refused = applyCommand(t.state, command, deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+    expect(offersReducedPlay(t.state, lotto)).toBe(false);
+  });
+
+  it("the same play, P1 holding three cards: offered, accepted and paid", () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const t = table([SNIP], [LOTTO, DUD]);
+      const start: GameState = { ...t.state, rng: createRng(seed) };
+      const lotto = t.extras[0]!;
+      expect(offersReducedPlay(start, lotto)).toBe(true);
+      const command = playReduced(lotto, [{ instanceId: t.placed[0]!, abilityId: SNIP_REDUCTION.ref.id }]);
+      const { state, events } = run(start, command, defaultPick);
+      expect(stopped(events)).toEqual([]);
+      expect(cardsInPlay(state).includes(lotto)).toBe(true);
+      expect(handOf(state, P1)).toEqual([]);
+      expect(handOf(state, P2)).toEqual([]);
+    }
+  });
+
+  it("P1's own picks named up front, then a reduction asks P1 again on what is left: refused when short", () => {
+    const t = table([SNIP], [ALMS]);
+    const alms = t.extras[0]!;
+    const command = playReduced(alms, [{ instanceId: t.placed[0]!, abilityId: SNIP_REDUCTION.ref.id }], {
+      [EACH_PLAYER_DISCARD_SLOT]: [t.gem],
+    });
+    // Without the dud, the reduction has nothing of P1's left once the [gem] is named.
+    const short = {
+      ...t.state,
+      players: t.state.players.map((p) => (p.playerId === P1 ? { ...p, hand: [alms, t.gem] } : p)),
+    };
+    const refused = applyCommand(short, command, deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+    // With it, the [gem] pays the card's own ask and the dud the reduction's.
+    const { state, events } = run(t.state, command, defaultPick);
+    expect(stopped(events)).toEqual([]);
+    expect(cardsInPlay(state).includes(alms)).toBe(true);
+    expect(handOf(state, P1)).toEqual([]);
+    for (const id of [t.gem, t.dud]) expect(mustPlayer(state, P1).discard).toContain(id);
+    expect(handOf(state, P2)).toEqual([]);
   });
 
   it("two reductions that each ask, P2 holding one card: refused", () => {
