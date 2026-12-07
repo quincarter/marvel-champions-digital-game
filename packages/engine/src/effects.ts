@@ -2144,14 +2144,15 @@ const isPlayer = (id: PlayerId | null): id is PlayerId => id !== null;
  * `leavePlay` records any other card. Read while it is still in play, before its attachments are dealt with, so a
  * permanent attachment that stays (Frostbite, `iceman` 46002) still hears its host leave (#1297).
  *
- * Recorded only when an attachment is left stranded in play: those are the cards that outlive the leaving and must
- * answer it. A villain's own leaving is not announced to other listeners (engine interpretation; the villain card is not
- * moved by `leavePlay`, and `leaves-play-interrupt-timing.test.ts` counts "any card leaves play" responses without it).
+ * RRG v1.8 "Leaves Play" (p. 27) and "In Play and Out of Play" (pp. 23-24): a villain removed from the game (Defeat,
+ * p. 15) or set aside (p. 39) leaves play, so every "after a card / enemy leaves play" response hears it. A stage replaced
+ * by a same-title stage does not leave play (Villain Defeat, p. 47) and never comes here. Engine limit, not a rules
+ * reading: this opens responses only, with no interrupt window for "when a villain would leave play" (no card needs one
+ * yet).
  */
 export function recordVillainLeftPlay(ctx: Ctx, id: InstanceId, to: ZoneId["kind"]): void {
   if (!listensForLeavingPlay(ctx.deps)) return;
   const left = leavingSnapshot(ctx.state, ctx.deps, id);
-  if (left.strandedAttachments === undefined) return;
   ctx.state = { ...ctx.state, pendingLeftPlay: [...(ctx.state.pendingLeftPlay ?? []), { ...left, to }] };
 }
 

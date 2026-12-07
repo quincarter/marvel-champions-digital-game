@@ -42,7 +42,7 @@ describe("Frostbite on a villain that leaves play (#1297)", () => {
       instances: { ...start.instances, [villain]: { ...inst(start, villain), damage: 1_000 } },
     } as GameState;
     // Attach one copy by hand through Freeze!: damage is already lethal, so check the copy ends set aside, not in play.
-    const { state } = driveEventsPicking(
+    const { state, events } = driveEventsPicking(
       DEPS,
       staged,
       (s) => {
@@ -55,6 +55,11 @@ describe("Frostbite on a villain that leaves play (#1297)", () => {
       },
       { type: "basicAttack", playerId: P1, attackerInstanceId: identityOf(staged), targetInstanceId: villain },
     );
+    // Freeze! did attach a copy to the villain before the attack's damage defeated it.
+    const attached = events.filter(
+      (e) => e.type === "cardMoved" && e.cardId === cardId(FROSTBITE) && e.to.kind === "attachment",
+    );
+    expect(attached).toHaveLength(1);
     expect(undefeatedVillains(state)).not.toContain(villain);
     const copies = instancesOf(state, FROSTBITE);
     expect(copies).toHaveLength(6);

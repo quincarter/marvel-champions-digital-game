@@ -1022,7 +1022,11 @@ const NEXT_ACTIVE_SLOT = "_nextActiveVillain";
 function removeDefeatedVillain(ctx: Ctx, villainId: InstanceId): StackFrame | null {
   const villain = mustVillain(ctx.state, villainId);
   const instance = mustInstance(ctx.state, villainId);
-  recordVillainLeftPlay(ctx, villainId, "removedFromGame");
+  recordVillainLeftPlay(
+    ctx,
+    villainId,
+    ctx.state.victoryDisplay.includes(villainId) ? "victoryDisplay" : "removedFromGame",
+  );
   for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
   for (const boost of [...instance.boostCards]) moveCard(ctx, boost, discardZoneFor(ctx.state, boost), "top");
   for (const tucked of [...instance.tucked]) {

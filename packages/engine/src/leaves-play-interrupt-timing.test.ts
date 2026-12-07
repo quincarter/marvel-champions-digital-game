@@ -104,6 +104,24 @@ const GADGET_INTERRUPT = stubAbility("gadget.interrupt", {
     mark("gadgetOnVillain", gadgetOnVillain),
   ],
 });
+/**
+ * "Forced Response: After attached enemy leaves play, set this aside", on a permanent upgrade that stays in play when
+ * its host goes: Frostbite's shape (`iceman` 46002, issue #1297).
+ */
+const BACK_ASIDE = stubAbility("gadget.back-aside", {
+  trigger: { kind: "response", forced: true, on: { on: "cardLeavesPlay", targetIs: { hostOfSelf: true } } },
+  effects: [
+    mark("hostLeft", { kind: "const", value: 1 }),
+    { kind: "moveCards", cards: { kind: "ref", ref: { kind: "self" } }, to: "setAside" },
+  ],
+  staysWhenHostLeaves: "leaves",
+});
+const STAYING_GADGET = stubUpgrade({
+  id: "gadget",
+  cost: 0,
+  keywords: [{ name: "permanent" }],
+  abilities: [BACK_ASIDE.ref],
+});
 const LISTENING_GADGET = stubUpgrade({ id: "gadget", cost: 0, abilities: [GADGET_INTERRUPT.ref] });
 /** "Forced Interrupt: When [this upgrade] would leave play, return it to your hand instead." */
 const GADGET_SAVE = stubAbility("gadget.save", {
@@ -144,8 +162,9 @@ const SET_VILLAIN_ASIDE = event("set-villain-aside", [{ kind: "setVillainAside",
 const TAKE = event("take", [
   { kind: "takeIntoHand", cards: { kind: "ref", ref: hobieRef }, player: { kind: "controller" } },
 ]);
+const REMOVE_VILLAIN = event("remove-villain", [{ kind: "removeVillain", villain: { kind: "villain" } }]);
 /** Played events that do not send Hobie to the discard pile. */
-const OTHER_EVENTS = [TAKE, SET_VILLAIN_ASIDE];
+const OTHER_EVENTS = [TAKE, SET_VILLAIN_ASIDE, REMOVE_VILLAIN];
 const ALL_EVENTS = [...EVENTS, ...OTHER_EVENTS];
 
 function trackerWith(...abilities: readonly StubAbility[]) {
@@ -432,11 +451,12 @@ describe("§4.1 Q32 attachments leaving with their host get their interrupts in 
   it("a villain set aside: its attachment's interrupt resolves first, with the villain still in play", () => {
     const t = table(PLAIN, [ANY_RESPONSE], [GADGET_INTERRUPT], LISTENING_GADGET, true);
     const { state, events, session } = playFree(t.state, t.deps, SET_VILLAIN_ASIDE.card.id);
+    // Two leavings answered: the attachment's and the villain's own (RRG v1.8 "Leaves Play", p. 27; #1297).
     expect(marks(state, t)).toMatchObject({
       gadgetInterrupt: 1,
       gadgetSeesVillain: 1,
       gadgetOnVillain: 1,
-      anyResponse: 1,
+      anyResponse: 2,
     });
     const resolvedAt = index(events, (e) => e.type === "abilityResolved" && e.abilityId === GADGET_INTERRUPT.ref.id);
     const asideAt = index(events, (e) => e.type === "villainSetAside");
@@ -497,7 +517,8 @@ describe("§4.1 Q32 attachments leaving with their host get their interrupts in 
     };
     const { state, events, session } = playFree(table, deps, SLAY.card.id);
     const counters = mustInstance(state, tracker.id).counters;
-    expect(counters).toMatchObject({ gadgetInterrupt: 1, gadgetSeesVillain: 2, gadgetOnVillain: 1, anyResponse: 1 });
+    // Two leavings answered: the attachment's and the villain's own (RRG v1.8 "Leaves Play", p. 27; #1297).
+    expect(counters).toMatchObject({ gadgetInterrupt: 1, gadgetSeesVillain: 2, gadgetOnVillain: 1, anyResponse: 2 });
     // The gadget's interrupt is in the defeat's own window, before the villain falls.
     const interrupts = events.flatMap((e) =>
       e.type === "windowOpened" && e.timing === "interrupt" ? [e.event.kind] : [],
@@ -516,13 +537,21 @@ describe("§4.1 Q32 attachments leaving with their host get their interrupts in 
   it("an attachment's own leaving replaced: the villain is still set aside, the attachment goes where it was sent", () => {
     const t = table(PLAIN, [ANY_RESPONSE], [GADGET_SAVE], SAVING_GADGET, true);
     const { state, events, session } = playFree(t.state, t.deps, SET_VILLAIN_ASIDE.card.id);
-    expect(marks(state, t)).toMatchObject({ saved: 1, anyResponse: 1 });
+    // Two leavings answered: the attachment's and the villain's own (RRG v1.8 "Leaves Play", p. 27; #1297).
+    expect(marks(state, t)).toMatchObject({ saved: 1, anyResponse: 2 });
     expect(mustPlayer(state, P1).hand).toContain(t.gadget);
     expect(state.encounterSetAside).toContain(state.villains[0]!.instanceId);
     const leavings = events.flatMap((e) =>
       e.type === "triggerEvent" && e.event.kind === "cardLeavesPlay" ? [`${e.phase}:${e.event.to}`] : [],
     );
-    expect(leavings).toEqual(["initiated:discard", "cancelled:discard", "resolved:hand"]);
+    // The villain's own leaving is announced too (RRG v1.8 "Leaves Play", p. 27; #1297).
+    expect(leavings).toEqual([
+      "initiated:discard",
+      "cancelled:discard",
+      "initiated:setAside",
+      "resolved:setAside",
+      "resolved:hand",
+    ]);
     expect(state.stack).toEqual([]);
     expectReplays(session, t.deps);
   });
@@ -533,6 +562,23 @@ describe("§4.1 Q32 attachments leaving with their host get their interrupts in 
     expect(inDiscard(state, t.gadget)).toBe(true);
     expect(JSON.stringify(events)).not.toContain("cardLeavesPlay");
   });
+});
+
+describe("a villain leaving play is announced to a permanent attachment that stays (#1297)", () => {
+  for (const [how, played] of [
+    ["set aside", SET_VILLAIN_ASIDE],
+    ["removed from the game", REMOVE_VILLAIN],
+  ] as const) {
+    it(`a villain ${how}: the attachment hears its host leave and goes back to set aside`, () => {
+      const t = table(PLAIN, [], [BACK_ASIDE], STAYING_GADGET, true);
+      const { state, session } = playFree(t.state, t.deps, played.card.id);
+      expect(marks(state, t)["hostLeft"]).toBe(1);
+      expect(mustPlayer(state, P1).setAside).toContain(t.gadget);
+      expect(mustPlayer(state, P1).playArea).not.toContain(t.gadget);
+      expect(state.stack).toEqual([]);
+      expectReplays(session, t.deps);
+    });
+  }
 });
 
 describe("§4.1 Q33 cards leaving from one effect share one interrupt window", () => {
