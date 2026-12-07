@@ -28,11 +28,13 @@ import {
   basicPowerCost,
   cardOf,
   costAsDetermined,
+  formChangeCostsFor,
   getPlayer,
   handDiscardCandidates,
   type AbilityCost,
   type Command,
   type EngineDeps,
+  type FormChangeCost,
   type GameState,
   type InstanceId,
   type LegalAction,
@@ -71,6 +73,9 @@ function actionAbilityCost(
   playerId: PlayerId,
   action: LegalAction["action"],
 ): AbilityCost | undefined {
+  // An additional cost to change form (Work-Life Balance, 61030: "discard 1 card from your hand"; issue #1314). Which
+  // card is the player's choice (RRG 1.8 "Cost", p. 13), not the engine's placeholder pick.
+  if (action.kind === "changeForm") return formChangeDiscardCost(state, deps, playerId, action)?.cost;
   if (action.kind === "useAbility") {
     const written = deps.abilities[action.abilityId]?.cost;
     return costAsDetermined(state, deps, action.instanceId, playerId, written);
@@ -98,6 +103,39 @@ function actionAbilityCost(
     }
   }
   return undefined;
+}
+
+type ChangeFormRef = Extract<LegalAction["action"], { kind: "changeForm" }>;
+
+/**
+ * The additional cost of this change of form that discards from hand, with the card it is printed on: the first of
+ * `formChangeCostsFor`'s costs that has one. The engine's costs share one `discard` pick (`planFormChangeCosts`), and
+ * no two cards in the pool both add a discard to a change of form, so the first is the one.
+ */
+function formChangeDiscardCost(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  action: ChangeFormRef,
+): FormChangeCost | undefined {
+  const player = getPlayer(state, playerId);
+  if (!player) return undefined;
+  // Mirrors the engine's own `formChangeDestination` (legal.ts): no `to` is the other form of a two-faced identity.
+  const to = action.to === undefined ? (player.identity.form === "hero" ? "alterEgo" : "hero") : action.to;
+  const form = to === "alterEgo" ? "alterEgo" : "hero";
+  return formChangeCostsFor(state, deps, playerId, form).find((entry) => entry.cost.discardFromHand);
+}
+
+/** The card a cost is printed on: the ability's own card, or for a change of form the card that adds the cost. */
+function costSourceOf(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  action: LegalAction["action"],
+): InstanceId | null {
+  if (action.kind === "changeForm")
+    return formChangeDiscardCost(state, deps, playerId, action)?.sourceInstanceId ?? null;
+  return "instanceId" in action ? action.instanceId : null;
 }
 
 /** The `discardFromHand` cost this action would pay, or null when it has none. */
@@ -183,7 +221,7 @@ export interface DiscardChoiceState {
 }
 
 /**
- * Opens the picker for a `playCard`, `useAbility` or basic power action whose cost has a
+ * Opens the picker for a `playCard`, `useAbility`, basic power or `changeForm` action whose cost has a
  * real discard choice in it — more than one legal selection exists. Null
  * when there isn't one: no `discardFromHand` cost at all, or so few hand
  * cards that every candidate must be discarded regardless (a hand of exactly
@@ -197,15 +235,24 @@ export function beginDiscardChoice(
   deps: EngineDeps,
 ): DiscardChoiceState | null {
   const kind = action.action.kind;
-  if (kind !== "playCard" && kind !== "useAbility" && kind !== "basicAttack" && kind !== "basicThwart") return null;
+  if (
+    kind !== "playCard" &&
+    kind !== "useAbility" &&
+    kind !== "basicAttack" &&
+    kind !== "basicThwart" &&
+    kind !== "changeForm"
+  )
+    return null;
   const cost = discardCostOf(state, deps, playerId, action.action);
   if (!cost) return null;
-  const own = ownPayableCandidates(state, deps, playerId, action.action, action.action.instanceId);
+  const source = costSourceOf(state, deps, playerId, action.action);
+  if (source === null) return null;
+  const own = ownPayableCandidates(state, deps, playerId, action.action, source);
   const helpers = helperDiscardCandidates(state, deps, playerId, action, cost.min);
   const candidates = [...own, ...helpers];
   if (candidates.length <= cost.min) return null;
   const max = cost.max ?? candidates.length;
-  return { action, source: action.action.instanceId, min: cost.min, max, candidates, picked: [] };
+  return { action, source, min: cost.min, max, candidates, picked: [] };
 }
 
 /** Toggles one candidate. Adding past `max`, or a card not offered, is a no-op — the same "dim, don't hide" rule as everywhere else. */
@@ -253,7 +300,8 @@ export function discardChoiceView(state: GameState, choice: DiscardChoiceState, 
     base.type !== "playCard" &&
     base.type !== "useAbility" &&
     base.type !== "basicAttack" &&
-    base.type !== "basicThwart"
+    base.type !== "basicThwart" &&
+    base.type !== "changeForm"
   ) {
     return {
       source: choice.source,
