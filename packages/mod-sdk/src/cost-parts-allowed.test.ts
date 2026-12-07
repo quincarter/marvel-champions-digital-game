@@ -126,6 +126,14 @@ describe("a discard at random among the costs of one play (#1235)", () => {
       expect(await issuesWith(reduction(cost))).toContain("no-random-draw-on-reduction");
   });
 
+  it("is found in a branch nested inside another branch (Codex review of #1290)", async () => {
+    const nestedRandom = eitherCost(exhaustThis, costIf(youHaveTrait(ETERNAL), {}, random));
+    expect(await issuesWith(reduction(nestedRandom))).toContain("no-random-draw-on-reduction");
+    const nestedFiltered = costIf(youHaveTrait(ETERNAL), eitherCost(exhaustThis, { ...each, ...filtered }), {});
+    expect(await issuesWith(additionalCostToPlay(nestedFiltered), "ally")).toContain("unfiltered-random-draw-to-play");
+    expect(await issuesWith(action(nestedFiltered), "event")).toContain("unfiltered-random-draw-to-play");
+  });
+
   it("is allowed unfiltered in a card's own additional cost to play, beside an each-player discard", async () => {
     for (const type of ["event", "ally", "support", "upgrade"])
       for (const cost of [random, { ...each, ...random }])

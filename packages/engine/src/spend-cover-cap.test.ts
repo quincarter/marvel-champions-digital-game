@@ -14,9 +14,9 @@ import type { EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { runCommandsPicking } from "./testing/drive.js";
-import { stubEvent, stubResource, stubSupport } from "./testing/fixtures.js";
+import { stubAlly, stubEvent, stubResource, stubSupport } from "./testing/fixtures.js";
 import { defaultPick, giveCards } from "./testing/scenario.js";
-import { gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
+import { gameAtFirstTurn, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
 
 /** One printed [energy], and "Interrupt: When you spend this card → generate an [energy]": two options per card. */
 const SPARK_SPENT = stubAbility("cover-spark.spent", {
@@ -164,5 +164,139 @@ describe("a shortfall whose only cover lies past the search's caps (`Ledger.shor
     expect(ofType(events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: false })]);
     expect(ofType(events, "playCostNotPaid")).toEqual([expect.objectContaining({ instanceId: t.card })]);
     expect(resolved(state)).toBe(0);
+  });
+});
+
+describe("a shortfall's cover leaves a hand discard still owed its cards (#1290 review, Codex)", () => {
+  // "Resource: Exhaust this card and take 1 damage → generate a [wild]", prevented by the wall: the payment is 1 short.
+  const GRIM_RESOURCE = stubAbility("cover-grim.resource", {
+    trigger: { kind: "resource" },
+    cost: { exhaustSelf: true, damageSelf: 1 },
+    generates: { kind: "amount", resource: "wild", amount: { kind: "const", value: 1 } },
+    effects: [],
+  } as Omit<AbilityDefinition, "id">);
+  const GRIM = stubSupport({ id: "cover-grim", cost: 0, abilities: [GRIM_RESOURCE.ref] });
+  /** The same, generating 2 [wild], for a 2-cost play: 2 short. */
+  const GRIM_TWO_RESOURCE = stubAbility("cover-grim-two.resource", {
+    trigger: { kind: "resource" },
+    cost: { exhaustSelf: true, damageSelf: 1 },
+    generates: { kind: "amount", resource: "wild", amount: { kind: "const", value: 2 } },
+    effects: [],
+  } as Omit<AbilityDefinition, "id">);
+  const GRIM_TWO = stubSupport({ id: "cover-grim-two", cost: 0, abilities: [GRIM_TWO_RESOURCE.ref] });
+  /** A cost-1 ally: "As an additional cost to play this card, each player discards 1 card from hand." */
+  const TAXED_COST = stubAbility("cover-taxed.constant", {
+    trigger: { kind: "constant", additionalCostToPlay: {} },
+    cost: { eachPlayer: { discardFromHand: 1 } },
+    effects: [],
+  } as Omit<AbilityDefinition, "id">);
+  const TAXED = stubAlly({ id: "cover-taxed", cost: 1, atk: 1, thw: 1, hp: 2, abilities: [TAXED_COST.ref] });
+  /** "As an additional cost to play this card, each hero discards 1 card from hand" (heroes only; Atlantis, #1218). */
+  const HERO_TAX_COST = stubAbility("cover-hero-tax.constant", {
+    trigger: { kind: "constant", additionalCostToPlay: {} },
+    cost: { eachPlayer: { discardFromHand: 1, heroesOnly: true } },
+    effects: [],
+  } as Omit<AbilityDefinition, "id">);
+  const HERO_TAXED = stubAlly({
+    id: "cover-hero-taxed",
+    cost: 1,
+    atk: 1,
+    thw: 1,
+    hp: 2,
+    abilities: [HERO_TAX_COST.ref],
+  });
+  const TAXED_TWO = stubAlly({ id: "cover-taxed-two", cost: 2, atk: 1, thw: 1, hp: 2, abilities: [TAXED_COST.ref] });
+  const SPARE = stubResource({ id: "cover-spare", icons: 1, produces: { energy: 1 } });
+  const local: EngineDeps = depsOf(GRIM_RESOURCE, GRIM_TWO_RESOURCE, WALL_ABILITY, TAXED_COST, HERO_TAX_COST);
+
+  /** Two players: P1 holds the ally and `spares` Spares, P2 two Spares (a choice, so the discard is asked). */
+  function setUp(spares: number, two = false, heroesOnly = false) {
+    const cards = [GRIM, GRIM_TWO, WALL, TAXED, TAXED_TWO, HERO_TAXED, SPARE];
+    let state = gameAtFirstTurn({
+      cards,
+      deps: local,
+      players: 2,
+      deck: [...cards.map((c) => c.id), SPARE.id, SPARE.id, SPARE.id],
+    });
+    const grim = playerCardIntoPlay(state, (two ? GRIM_TWO : GRIM).id);
+    state = playerCardIntoPlay(grim.state, WALL.id).state;
+    const played = heroesOnly ? HERO_TAXED : two ? TAXED_TWO : TAXED;
+    const mine = giveCards(state, P1, played.id, ...Array.from({ length: spares }, () => SPARE.id));
+    const theirs = giveCards(mine.state, P2, SPARE.id, SPARE.id);
+    state = {
+      ...theirs.state,
+      players: theirs.state.players.map((p) =>
+        p.playerId === P1 ? { ...p, hand: [...mine.ids] } : p.playerId === P2 ? { ...p, hand: [...theirs.ids] } : p,
+      ),
+    };
+    const card = mine.ids[0]!;
+    const play: Command = {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: card,
+      payment: [{ ability: { instanceId: grim.id, abilityId: (two ? GRIM_TWO_RESOURCE : GRIM_RESOURCE).ref.id } }],
+      attachToInstanceId: null,
+    };
+    return { state, card, play, spares: mine.ids.slice(1) };
+  }
+  function run(spares: number, two = false, heroesOnly = false, edit: (state: GameState) => GameState = (x) => x) {
+    const set = setUp(spares, two, heroesOnly);
+    const t = { ...set, state: edit(set.state) };
+    const asked: string[] = [];
+    const pick = (current: GameState): readonly string[] => {
+      const choice = current.pendingChoice;
+      if (choice?.prompt.kind === "spendResources" && choice.prompt.shortfall) {
+        asked.push(choice.options.map((o) => o.optionId).join(","));
+        return choice.options.slice(0, 1).map((o) => o.optionId);
+      }
+      return defaultPick(current);
+    };
+    return { t, asked, ...runCommandsPicking(t.state, local, pick, t.play) };
+  }
+  const ofType = <T extends GameEvent["type"]>(events: readonly GameEvent[], type: T) =>
+    events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type);
+
+  it("P1's only Spare, the one card the discard can take: not offered as the cover, so the ally is not played", () => {
+    const { asked, events, t, state } = run(1);
+    expect(asked).toEqual([]);
+    expect(ofType(events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: false })]);
+    expect(ofType(events, "playCostNotPaid")).toEqual([expect.objectContaining({ instanceId: t.card })]);
+    // The Spare was not spent to cover the shortfall: nothing joined the payment.
+    expect(ofType(events, "playPaymentSettled")).toEqual([]);
+    expect(mustPlayer(state, P1).hand).not.toContain(t.card);
+  });
+
+  it("two Spares: one covers the shortfall, the other is discarded, and the ally is played", () => {
+    const { asked, events, t } = run(2);
+    expect(asked).toHaveLength(1);
+    expect(ofType(events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
+    expect(ofType(events, "playCostNotPaid")).toEqual([]);
+    expect(ofType(events, "cardPlayed")).toEqual([expect.objectContaining({ instanceId: t.card })]);
+  });
+
+  it("2 short with two Spares: covering takes both and leaves the discard none, so it is not offered", () => {
+    // P1 has a choice for the discard (two Spares), so nothing is named; the only cover spends both.
+    const { asked, events, t } = run(2, true);
+    expect(asked).toEqual([]);
+    expect(ofType(events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: false })]);
+    expect(ofType(events, "playCostNotPaid")).toEqual([expect.objectContaining({ instanceId: t.card })]);
+  });
+
+  it("an alter-ego payer beside an 'each hero discards' cost: the hero-only discard asks nothing of them, so the cover is taken", () => {
+    // P1 is in alter-ego form and pays; the discard asks only P2, a hero. P1's only Spare covers the shortfall.
+    const alterEgo = (state: GameState): GameState => ({
+      ...state,
+      players: state.players.map((p) => ({
+        ...p,
+        identity: { ...p.identity, form: p.playerId === P1 ? ("alterEgo" as const) : ("hero" as const) },
+      })),
+    });
+    const { asked, events, t, state } = run(1, false, true, alterEgo);
+    expect(asked).toHaveLength(1);
+    expect(ofType(events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
+    expect(ofType(events, "playCostNotPaid")).toEqual([]);
+    expect(mustPlayer(state, P1).hand).toEqual([]);
+    expect(mustPlayer(state, P2).hand).toHaveLength(1);
+    expect(ofType(events, "cardPlayed")).toEqual([expect.objectContaining({ instanceId: t.card })]);
   });
 });

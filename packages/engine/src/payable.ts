@@ -90,6 +90,12 @@ export function spendCover(
    * The options and their pricing read it alike, as the shortfall's prompt and answer do (`Ledger.playing`).
    */
   playing: InstanceId | null = null,
+  /**
+   * False when `judge` may turn down a larger payment it would accept smaller (a cover that must leave hand cards for
+   * a discard still owed; `resource-cost-settle.ts`, #1290 review): everything at once failing then proves nothing,
+   * and the smaller payments are searched.
+   */
+  judgeMonotone = true,
 ): "pays" | "none" | "cutShort" {
   const ctx = createCtx(state, deps);
   const requirement = combineRequirements(resources, 0);
@@ -112,7 +118,7 @@ export function spendCover(
   const mostPayment = mostFromEachHandCard(ctx, playerId, everything, playing, payingFor);
   const most = priceOrNull(ctx, playerId, mostPayment, playing, payingFor);
   if (most !== null && judges(most, mostPayment)) return "pays";
-  if (whole !== null && plain.length === everything.length) return "none";
+  if (whole !== null && plain.length === everything.length && judgeMonotone) return "none";
   // A judge's rule can need more sources than the count owed (three of one type, with a [physical] and a [mental]
   // left, needs two more [physical]: issue #1235), so with one every size is tried, the whole search still capped.
   const largest = needed === 0 || judge ? options.length : Math.min(needed, options.length);

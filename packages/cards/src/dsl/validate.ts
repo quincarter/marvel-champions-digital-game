@@ -110,9 +110,16 @@ export function validateDefinition(definition: AbilityDefinition): readonly stri
   return problems;
 }
 
-/** Every part a written cost may pay: the cost itself, each `either` branch and each `conditional` branch. */
+/**
+ * Every part a written cost may pay: the cost itself and, at every depth, each `either` branch and each `conditional`
+ * branch (a branch may hold branches of its own, and a draw inside one is paid as any other; Codex review of #1290).
+ */
 function costParts(cost: AbilityCost): readonly AbilityCost[] {
-  return [cost, ...(cost.either ?? []), ...(cost.conditional ? [cost.conditional.then, cost.conditional.else] : [])];
+  const branches = [
+    ...(cost.either ?? []),
+    ...(cost.conditional ? [cost.conditional.then, cost.conditional.else] : []),
+  ];
+  return [cost, ...branches.flatMap(costParts)];
 }
 
 /**

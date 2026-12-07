@@ -59,6 +59,7 @@ import {
 } from "./actions.js";
 import type { Payment } from "./commands.js";
 import { COST_NOT_PAID_VAR, markCostNotPaid } from "./cost-damage.js";
+import { EACH_PLAYER_DISCARD_SLOT, eachPlayerAsksShortFault, type EachPlayerDiscardAsk } from "./each-player-cost.js";
 import { type Ctx, emit, requestChoice, setFrame, updateFrame } from "./ctx.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { PAID_ONLY_KEYWORD_PREFIX, sourcesWithKeyword } from "./keyword-resources.js";
@@ -364,16 +365,30 @@ class Ledger {
     const { restrictedTo, reduced } = coverage;
     const standing = restrictedTo ? this.keywordStanding(restrictedTo.keyword, restrictedTo.pool) : this.standing();
     const owed = residualRequirement(standing, coverage.requirement);
-    const options = paymentOptions(this.ctx, playerId, this.playing(), coverage.payingFor);
+    // A hand card a hand discard still owed below needs (`pendingDiscards`) is not offered.
+    const { held } = this.pendingDiscards();
+    const options = paymentOptions(this.ctx, playerId, this.playing(), coverage.payingFor).filter(
+      (option) => !paymentsFromOptionIds([option.optionId]).some((p) => "fromHand" in p && held.has(p.fromHand)),
+    );
     // Asked only when something the payer holds covers it, judged as the answer will be (`holds`), or when the search
     // for one was cut short at its caps (`spendCover`): a cover past them may pay, so the payer is asked and the cost
-    // is left unpaid only if their answer does not cover it (owner ruling B, #1235).
+    // is left unpaid only if their answer does not cover it (owner ruling B, #1235). A cover that would leave a hand
+    // discard still owed short (`starvesDiscards`) does not cover.
     const covers = (pool: ResourcePool, payment: readonly Payment[]): boolean =>
-      this.holds(pool, this.byKeyword(playerId, payment));
+      !this.starvesDiscards(payment) && this.holds(pool, this.byKeyword(playerId, payment));
     if (
       options.length === 0 ||
-      spendCover(this.ctx.state, this.ctx.deps, playerId, owed, 0, coverage.payingFor, covers, this.playing()) ===
-        "none"
+      spendCover(
+        this.ctx.state,
+        this.ctx.deps,
+        playerId,
+        owed,
+        0,
+        coverage.payingFor,
+        covers,
+        this.playing(),
+        this.pendingDiscards().asks.length === 0,
+      ) === "none"
     ) {
       this.shortfallLogged(playerId, false, EMPTY_POOL);
       return this.complete(true);
@@ -412,6 +427,63 @@ class Ledger {
     });
   }
 
+  /**
+   * The hand discards still owed beneath this ledger (#1290 review, Codex): each `payEachPlayerDiscard` step not yet
+   * paid in a frame below it (an each-player discard of the same play, asked as it is paid), as the joint check reads
+   * them (`EachPlayerDiscardAsk`), and `held`, the hand cards they have already named or picked and the cards their
+   * random draws spare (`CostPlan.drawSpares`). All the costs of one play are paid together (RRG 1.8 "Cost", pp.
+   * 13-14), so a cover must leave them their cards, as the play's own costs hold back each other's picks.
+   */
+  private pendingDiscards(): {
+    readonly asks: readonly EachPlayerDiscardAsk[];
+    readonly held: ReadonlySet<InstanceId>;
+  } {
+    const asks: EachPlayerDiscardAsk[] = [];
+    const held = new Set<InstanceId>();
+    const at = this.ctx.state.stack.findIndex((frame) => frame.frameId === this.frame.frameId);
+    for (const frame of this.ctx.state.stack.slice(at + 1)) {
+      if (frame.kind !== "effects" || frame.selfInstanceId === null) continue;
+      frame.effects.forEach((effect, index) => {
+        if (index < frame.cursor || effect.kind !== "payEachPlayerDiscard") return;
+        // A step already asking holds the picks made so far on its frame.
+        const picked = index === frame.cursor ? (frame.bindings[EACH_PLAYER_DISCARD_SLOT] ?? []) : [];
+        for (const id of [...effect.named, ...picked, ...(effect.random?.spare ?? [])]) held.add(id);
+        asks.push({
+          sourceId: frame.selfInstanceId!,
+          count: effect.count,
+          // Only the players the step asks ("each hero discards" asks no alter ego; #1218).
+          payers: effect.players,
+          named: [...effect.named, ...picked],
+          ...(effect.random
+            ? {
+                random: {
+                  count: effect.random.count,
+                  playerId: effect.random.playerId,
+                  ...(effect.random.filter ? { filter: effect.random.filter } : {}),
+                },
+              }
+            : {}),
+        });
+      });
+    }
+    return { asks, held };
+  }
+
+  /**
+   * Whether a cover `payment` spends a hand card a discard still owed holds (`pendingDiscards`), or leaves one of them
+   * short where it was not short before (`eachPlayerAsksShortFault`, its spent cards taken out of the hands). A
+   * discard already short without it is not this cover's doing, and is settled as it is paid.
+   */
+  private starvesDiscards(payment: readonly Payment[]): boolean {
+    const { asks, held } = this.pendingDiscards();
+    if (asks.length === 0) return false;
+    const spent = payment.flatMap((p) => ("fromHand" in p ? [p.fromHand] : []));
+    if (spent.some((id) => held.has(id))) return true;
+    const { state, deps } = this.ctx;
+    if (eachPlayerAsksShortFault(state, deps, asks, held)) return false;
+    return eachPlayerAsksShortFault(state, deps, asks, new Set([...held, ...spent])) !== null;
+  }
+
   /** What a keyword cover owes toward `requirement`: 1 at least while no keyword resource is left paying. */
   private keywordResidual(
     keyword: KeywordName,
@@ -436,7 +508,7 @@ class Ledger {
     const pool =
       payment.length > 0 ? priceOrNull(this.ctx, playerId, payment, this.playing(), coverage.payingFor) : null;
     const byKeyword = pool ? this.byKeyword(playerId, payment) : {};
-    const covers = pool !== null && this.holds(pool, byKeyword);
+    const covers = pool !== null && !this.starvesDiscards(payment) && this.holds(pool, byKeyword);
     this.shortfallLogged(playerId, covers, covers && pool ? pool : EMPTY_POOL);
     if (!covers || !pool) return this.complete(true);
     const paid = this.coverPaidCards(playerId, payment, pool, byKeyword);

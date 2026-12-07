@@ -229,6 +229,11 @@ export interface EachPlayerDiscardAsk {
   readonly sourceId: InstanceId;
   readonly count: number;
   readonly heroesOnly?: boolean;
+  /**
+   * The players who owe `count`, when already fixed (a `payEachPlayerDiscard` step's `players`, chosen when the cost
+   * was paid); else the cost's payers now (`eachPlayerCostPayers`, `heroesOnly` read).
+   */
+  readonly payers?: readonly PlayerId[];
   readonly named: readonly InstanceId[];
   readonly random?: { readonly count: number; readonly playerId: PlayerId; readonly filter?: TargetQuery };
   /**
@@ -291,7 +296,9 @@ export function eachPlayerAsksShortFault(
     const cards = new Set<InstanceId>();
     const pool = new Set<InstanceId>();
     for (const ask of asks) {
-      const pays = eachPlayerCostPayers(state, ask.heroesOnly).some((p) => p.playerId === player.playerId);
+      const pays = ask.payers
+        ? ask.payers.includes(player.playerId)
+        : eachPlayerCostPayers(state, ask.heroesOnly).some((p) => p.playerId === player.playerId);
       if (ask.count > 0 && pays && !player.hand.some((id) => ask.named.includes(id))) {
         sharing.add(ask);
         owed += ask.count;
