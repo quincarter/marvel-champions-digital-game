@@ -210,6 +210,19 @@ describe("pack/cycle filter and sort", () => {
     });
     expect(hidden.length).toBeGreaterThan(0);
     expect(hidden.every((c) => aspectOf(c).startsWith("hero:"))).toBe(true);
+    // A card the deck already holds stays, so it can be removed.
+    const heldCard = all.find((c) => aspectOf(c) === "aggression")!;
+    const withHeld = browsablePool(
+      CORE_CARDS,
+      spiderMan,
+      ["aggression"],
+      { hideLocked: true, lockedPackCodes: ["core"] },
+      undefined,
+      [],
+      new Set([heldCard.id as string]),
+    );
+    expect(withHeld).toContain(heldCard);
+    expect(withHeld.filter((c) => !aspectOf(c).startsWith("hero:"))).toEqual([heldCard]);
   });
 
   test("sorts by name, cost, and pack (release order then numeric collector number)", () => {

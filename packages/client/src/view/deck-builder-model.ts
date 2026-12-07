@@ -350,9 +350,11 @@ function listedPool(
     const query = parsePoolQuery(filter.text);
     filter = { ...filter, text: query.text, clauses: [...(filter.clauses ?? []), ...query.clauses] };
   }
+  // A card the deck already holds stays listed under "My packs" (issue #1302), so it can still be removed.
+  const heldFilter: PoolFilter = filter.hideLocked ? { ...filter, hideLocked: false } : filter;
   const filtered = cardsOf(pool)
     .filter(keep)
-    .filter((card) => matchesFilter(card, filter, packs));
+    .filter((card) => matchesFilter(card, held.has(card.id as string) ? heldFilter : filter, packs));
 
   // Wave 1 reprints the same basic/aspect card (by title) across several packs
   // under a different card id each time — Energy, For Justice!, and so on —

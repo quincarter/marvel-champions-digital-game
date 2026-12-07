@@ -7,11 +7,11 @@
  *
  * With everything unlocked there is nothing to hide: the switch reads as off and its chip is dimmed with the reason.
  */
-import type { Scenario } from "@mc/content";
+import type { AnyCard, Scenario } from "@mc/content";
 import { currentHeroShelfPacks, currentPool, currentPoolKey, currentScenarios } from "../content/pool.js";
 import { t } from "../i18n/translate.js";
 import type { PoolFilter } from "../view/deck-builder-model.js";
-import { lockedPackCodes } from "./pack-locks.js";
+import { lockedPackCodes, type LockablePack } from "./pack-locks.js";
 import { unlocks } from "./progression.js";
 import type { Unlocks } from "./unlocks.js";
 
@@ -107,14 +107,34 @@ export function lockedPackCodesOfPool(): readonly string[] {
   const now = unlocks();
   const pool = currentPoolKey();
   if (lockedMemo?.unlocks !== now || lockedMemo.pool !== pool) {
-    const heroes = currentPool().filter((card) => card.type === "hero_identity");
+    const cards = currentPool();
+    const heroes = cards.filter((card) => card.type === "hero_identity");
+    const scenarios = currentScenarios();
     lockedMemo = {
       unlocks: now,
       pool,
-      codes: lockedPackCodes(now, currentHeroShelfPacks(), heroes, currentScenarios()),
+      codes: lockedPackCodes(now, lockablePacksOf(cards, scenarios), heroes, scenarios),
     };
   }
   return lockedMemo.codes;
+}
+
+/**
+ * Every pack the pool's cards and scenarios come from: the hero shelf's packs first, then any other pack a card or a
+ * scenario names (an installed pack with a scenario and player cards but no precon deck has no shelf entry).
+ */
+function lockablePacksOf(cards: readonly AnyCard[], scenarios: readonly Scenario[]): readonly LockablePack[] {
+  const packs = new Map<string, LockablePack>();
+  for (const pack of currentHeroShelfPacks()) packs.set(pack.code, pack);
+  for (const card of cards) {
+    const code = card.setCode as string;
+    if (code && !packs.has(code)) packs.set(code, { code, cycleId: (card.cycleId as string) ?? "" });
+  }
+  for (const scenario of scenarios) {
+    const code = scenario.packCode as string;
+    if (code && !packs.has(code)) packs.set(code, { code, cycleId: "" });
+  }
+  return [...packs.values()];
 }
 
 /** `filter` narrowed by the switch for a pool the worker lists: unchanged while it is off. */
