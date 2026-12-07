@@ -948,10 +948,18 @@ function evaluateChangeForm(
     };
   };
   // Each player's discard from hand in a cost (#1235): priced with each trial's picks held back from the payment, as a
-  // play's is, so the payment does not spend the cards the players discard.
-  const each = costed.costs.find(({ cost }) => cost.eachPlayer?.discardFromHand);
-  if (!each) return judge([]);
-  const trials = eachPlayerDiscardTrials(state, deps, playerId, each.sourceInstanceId, each.cost, [...costed.reserved]);
+  // play's is, so the payment does not spend the cards the players discard. With several such costs, every cost's
+  // trials in turn in the costs' order, none taking a card an earlier one holds back (`jointTrials`, capped as there).
+  const asking = costed.costs.filter(({ cost }) => cost.eachPlayer?.discardFromHand);
+  const [first, ...rest] = asking;
+  if (!first) return judge([]);
+  const trials = rest.reduce<Iterable<readonly InstanceId[]>>(
+    (before, { sourceInstanceId, cost }) =>
+      jointTrials(before, (held) =>
+        eachPlayerDiscardTrials(state, deps, playerId, sourceInstanceId, cost, [...costed.reserved, ...held]),
+      ),
+    eachPlayerDiscardTrials(state, deps, playerId, first.sourceInstanceId, first.cost, [...costed.reserved]),
+  );
   return firstLegalTrial(trials, judge, 0, inertHeld(state, deps));
 }
 
@@ -1356,7 +1364,9 @@ function handsFunding(
  * target dearer than the whole wallet) no trial pays.
  *
  * Known engine limits (no card combines these yet): with held cards that do pay, a branch or target no trial can pay
- * keeps the search going to the cap (32 judgements); the merged verdict's limits are on `mergeTrialVerdicts`.
+ * keeps the search going to the cap (32 judgements); the merged verdict's limits are on `mergeTrialVerdicts`. Nested
+ * `jointTrials` use up the cap on the last cost's trials first, so the earlier costs are tried only at their defaults
+ * once the last cost offers 32 or more.
  */
 export function firstLegalTrial(
   trials: Iterable<readonly InstanceId[]>,

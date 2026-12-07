@@ -59,6 +59,25 @@ const constant = (id: string, rules: readonly RuleSpec[]) =>
 /** "As an additional cost to change form, [HURT_EACH]." */
 const RITE_COST = constant("epd-rite.constant", [{ kind: "formChangeCost", player: you, cost: HURT_EACH }]);
 const RITE = stubSupport({ id: "epd-rite", cost: 0, abilities: [RITE_COST.ref] });
+/** "As an additional cost to change form, each player discards 2 cards from hand." Twice, as TWO_A and TWO_B. */
+const TWO: AbilityCost = { eachPlayer: { discardFromHand: 2 } };
+const TWO_A_COST = constant("epd-two-a.constant", [{ kind: "formChangeCost", player: you, cost: TWO }]);
+const TWO_A = stubSupport({ id: "epd-two-a", cost: 0, abilities: [TWO_A_COST.ref] });
+const TWO_B_COST = constant("epd-two-b.constant", [{ kind: "formChangeCost", player: you, cost: TWO }]);
+const TWO_B = stubSupport({ id: "epd-two-b", cost: 0, abilities: [TWO_B_COST.ref] });
+/** "As an additional cost to change form, discard 1 card at random from your hand." */
+const DRAW_COST = constant("epd-draw.constant", [
+  { kind: "formChangeCost", player: you, cost: { discardRandomFromHand: 1 } },
+]);
+const DRAW = stubSupport({ id: "epd-draw", cost: 0, abilities: [DRAW_COST.ref] });
+/** "As an additional cost to change form, discard 1 card from your hand." */
+const PICK_COST = constant("epd-pick.constant", [
+  { kind: "formChangeCost", player: you, cost: { discardFromHand: { min: 1, max: 1 } } },
+]);
+const PICK = stubSupport({ id: "epd-pick", cost: 0, abilities: [PICK_COST.ref] });
+/** A second "As an additional cost to change form, [EACH]." */
+const HYMN_COST = constant("epd-hymn.constant", [{ kind: "formChangeCost", player: you, cost: EACH }]);
+const HYMN = stubSupport({ id: "epd-hymn", cost: 0, abilities: [HYMN_COST.ref] });
 /** An ally: "As an additional cost for this ally to attack, [EACH]." */
 const BRUTE_COST = stubAbility("epd-brute.constant", {
   trigger: { kind: "constant", basicPowerCosts: [{ power: "attack", cost: EACH }] },
@@ -246,6 +265,11 @@ const THUG = stubMinion({ id: "epd-thug", atk: 1, sch: 1, hp: 9, boostIcons: 0 }
 
 const deps: EngineDeps = depsOf(
   RITE_COST,
+  HYMN_COST,
+  TWO_A_COST,
+  TWO_B_COST,
+  DRAW_COST,
+  PICK_COST,
   BRUTE_COST,
   OGRE_COST,
   SPARK_RESOURCE,
@@ -276,6 +300,11 @@ const PLAYER_CARDS = [
   GEM,
   DUD,
   RITE,
+  HYMN,
+  TWO_A,
+  TWO_B,
+  DRAW,
+  PICK,
   BRUTE,
   OGRE,
   SPARK,
@@ -467,6 +496,66 @@ describe("each player's discard as an additional cost to change form (#1235)", (
       expect(stopped(events)).toEqual(paid ? [] : ["changeForm"]);
     });
   }
+
+  it("two such costs: offered with both costs' discards held back from the payment, and the example is paid", () => {
+    // Each player discards 1 for each cost: P1's [gem] and dud and P2's two cards are all needed. Neither cost asks for
+    // resources, so there is no wallet to protect; but with nothing to pay the payment tried is P1's whole hand
+    // (overpaying is legal), and held back for one cost only it spends P1's other card, which the command's joint check
+    // (`planFormChangeCosts`) refuses. So this guards the legal.ts trials staying matched to the command; it passes
+    // without either change too, since without the joint check the overspending command is accepted.
+    const t = table([RITE, HYMN]);
+    const found = offered(t.state, (entry) => entry.action.kind === "changeForm");
+    expect((found.example as { payment?: readonly unknown[] }).payment ?? []).toEqual([]);
+    const { state, events } = run(t.state, found.example, defaultPick);
+    expect(stopped(events)).toEqual([]);
+    expect(identityOf(state).form).toBe("alterEgo");
+    expect(handOf(state, P1)).toEqual([]);
+    expect(handOf(state, P2)).toEqual([]);
+  });
+
+  it("two costs of 2 cards each, P2 holding 3: each fits alone, together P2 owes 4: refused", () => {
+    // P1 holds 4 (two extras, the [gem] and the dud), P2 their 2 duds and a [gem]. RRG 1.8 "Cost", p. 14: additional
+    // costs are paid together, so the shares asked of P2 are counted together (`eachPlayerAsksShortFault`).
+    const t = table([TWO_A, TWO_B], [GEM, DUD]);
+    const state = giveCard(t.state, P2, GEM.id, [...t.extras, t.gem]).state;
+    expect(handOf(state, P1)).toHaveLength(4);
+    expect(handOf(state, P2)).toHaveLength(3);
+    const refused = applyCommand(state, { type: "changeForm", playerId: P1 }, deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+  });
+
+  it("a random draw beside another cost's named pick: the draw spares the pick under every seed", () => {
+    // The draw's cost comes first, so it is paid before the pick is discarded; it spares the [gem] P1 named for the
+    // other cost (`CostPlan.drawSpares`), so it takes the dud, and both are discarded.
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const t = table([DRAW, PICK]);
+      const start: GameState = { ...t.state, rng: createRng(seed * 7919 + 1) };
+      const command = {
+        type: "changeForm",
+        playerId: P1,
+        payment: [],
+        costChoices: { discard: [t.gem] },
+      } as unknown as Command;
+      const { state, events } = run(start, command, defaultPick);
+      expect(stopped(events)).toEqual([]);
+      expect(identityOf(state).form).toBe("alterEgo");
+      // Had the draw taken the [gem], the named pick could not be paid: the change would stop and the dud stay in hand.
+      expect(handOf(state, P1)).toEqual([]);
+      for (const id of [t.gem, t.dud]) expect(mustPlayer(state, P1).discard).toContain(id);
+    }
+  });
+
+  it("two such costs, P2 holding one card: refused", () => {
+    const t = table([RITE, HYMN]);
+    const short = {
+      ...t.state,
+      players: t.state.players.map((p) => (p.playerId === P2 ? { ...p, hand: t.theirs.slice(0, 1) } : p)),
+    };
+    const refused = applyCommand(short, { type: "changeForm", playerId: P1 }, deps);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+  });
 });
 
 describe("each player's discard as a basic power's additional cost (#1235)", () => {

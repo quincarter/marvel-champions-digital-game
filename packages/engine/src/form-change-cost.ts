@@ -19,6 +19,10 @@
  *   cost's own shape ("of the same type") is judged against that total, not jointly with another cost's shape, and
  *   the costs share the command's `costChoices`: exact while at most one of the costs constrains the payment's shape
  *   or picks cards, which is every pairing the card pool prints.
+ * - **Hand discards across costs** (#1235): one card pays one cost (RRG 1.8 "Cost", p. 13), so each cost is planned
+ *   without the cards the costs before it picked, the shares each player is asked for as the costs are paid are
+ *   counted together (`eachPlayerAsksShortFault`), and a cost's random draw spares the other costs' picks
+ *   (`CostPlan.drawSpares`), as a play's costs are.
  */
 
 import { displayNameOf } from "./visibility.js";
@@ -27,6 +31,7 @@ import {
   announceResourcesSpent,
   coverageOfPricing,
   type CostPlan,
+  eachPlayerDiscardAsk,
   holdsResourceCosts,
   isPriceFault as isFault,
   isWhenSpentUse,
@@ -45,7 +50,13 @@ import {
 import type { CostChoices, Payment } from "./commands.js";
 import { type Ctx, createCtx, emit } from "./ctx.js";
 import type { FrameId, InstanceId, PlayerId } from "./ids.js";
-import { EACH_PLAYER_DISCARD_ASK_VAR } from "./each-player-cost.js";
+import {
+  EACH_PLAYER_DISCARD_ASK_VAR,
+  EACH_PLAYER_DISCARD_NAMED_SLOT,
+  EACH_PLAYER_DISCARD_SLOT,
+  type EachPlayerDiscardAsk,
+  eachPlayerAsksShortFault,
+} from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
 import { mergeCoverageRules, type PaymentCoverage } from "./payment-coverage.js";
 import {
@@ -87,14 +98,35 @@ export function planFormChangeCosts(
   costChoices: CostChoices,
 ): FormChangeCostPlan | PriceFault {
   const reserved = new Set(payment.flatMap((entry) => ("fromHand" in entry ? [entry.fromHand] : [])));
-  const plans: CostPlan[] = [];
+  const planned: CostPlan[] = [];
+  const picks: (readonly InstanceId[])[] = [];
+  const asks: EachPlayerDiscardAsk[] = [];
   let requirement: ResolvedRequirement = combineRequirements(0, 0);
   for (const { sourceInstanceId, cost } of costs) {
     const plan = planCost(ctx.state, ctx.deps, sourceInstanceId, playerId, cost, costChoices, reserved);
     if (isFault(plan)) return plan;
-    plans.push(plan);
+    planned.push(plan);
     requirement = combineRequirements(requirement, plan.requirement);
+    // The cards this cost discards from hand, kept from the costs after it.
+    const own = [
+      ...(plan.bindings.discard ?? []),
+      ...(plan.bindings[EACH_PLAYER_DISCARD_SLOT] ?? []),
+      ...(plan.bindings[EACH_PLAYER_DISCARD_NAMED_SLOT] ?? []),
+    ];
+    picks.push(own);
+    for (const id of own) reserved.add(id);
+    const ask = eachPlayerDiscardAsk(sourceInstanceId, playerId, plan.cost ?? cost, plan, true);
+    if (ask) asks.push(ask);
   }
+  // Every cost is planned before any is paid, so no draw comes before a later cost's picks are known.
+  const short = costs.length > 1 ? eachPlayerAsksShortFault(ctx.state, ctx.deps, asks, reserved) : null;
+  if (short) return short;
+  const plans = planned.map((plan, index) => {
+    const others = picks.flatMap((own, at) => (at === index ? [] : own));
+    return others.length > 0 && (plan.cost ?? costs[index]?.cost)?.discardRandomFromHand
+      ? { ...plan, drawSpares: others }
+      : plan;
+  });
   const pool = priceOf(ctx, playerId, payment, null, null);
   if (isFault(pool)) return pool;
   // The status cards every cost and the payment's resource abilities give, checked for room together (#1235).

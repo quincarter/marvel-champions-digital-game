@@ -7352,7 +7352,7 @@ function withoutRandomDraw(cost: AbilityCost): AbilityCost {
  * `eachPlayerAsksShortFault`. With `randomAlone`, a random draw whose cost asks nobody is an entry of its own (no share,
  * nothing named). Null when there is nothing to count.
  */
-function eachPlayerDiscardAsk(
+export function eachPlayerDiscardAsk(
   sourceId: InstanceId,
   playerId: PlayerId,
   cost: AbilityCost | undefined,
