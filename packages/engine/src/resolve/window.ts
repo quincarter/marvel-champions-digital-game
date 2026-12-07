@@ -4,7 +4,7 @@ import { pushUsingAfterWould } from "./villainous.js";
 import { displayNameOf } from "../visibility.js";
 import {
   announceResourcesSpent,
-  coverageOfPricing,
+  abilityCoverage,
   paymentCoverage,
   commitPlay,
   handCardsIn,
@@ -1678,6 +1678,18 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
     plan.cost ?? definition.cost,
   );
   if (isPriceFault(settled)) return;
+  // Read before paying, as the sources are: paying exhausts or discards them (issue #1235).
+  const coverage = abilityCoverage(
+    ctx,
+    controller,
+    payment,
+    payingFor,
+    pool,
+    plan.requirement,
+    plan.cost ?? definition.cost,
+    paidVars,
+    definition,
+  );
   const spent = payPayment(ctx, controller, payment, payingFor);
   pushFrames(ctx, [
     abilityFrame(ctx, candidate, on.event, on.eventFrameId, plan.bindings, settled.vars, settled.types?.undeclared),
@@ -1692,12 +1704,7 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
     spent,
     candidate.instanceId,
     "ability",
-    paymentCoverage(
-      abilityFrameId,
-      payingFor,
-      "ability",
-      coverageOfPricing(pool, plan.requirement, plan.cost ?? definition.cost, paidVars),
-    ),
+    paymentCoverage(abilityFrameId, payingFor, "ability", coverage),
   );
 }
 

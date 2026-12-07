@@ -152,6 +152,15 @@ const MORPH_ACTION = stubAbility("morph.action", {
   effects: [{ kind: "changeForm", player: { kind: "controller" } }],
 } as Omit<AbilityDefinition, "id">);
 const MORPH = stubSupport({ id: "morph", cost: 0, abilities: [MORPH_ACTION.ref] });
+/** "Action: Change your form. Then change your form again." Two form changes, two payments, one effects frame. */
+const MORPH_TWICE_ACTION = stubAbility("morph-twice.action", {
+  trigger: { kind: "action" },
+  effects: [
+    { kind: "changeForm", player: { kind: "controller" } },
+    { kind: "changeForm", player: { kind: "controller" } },
+  ],
+} as Omit<AbilityDefinition, "id">);
+const MORPH_TWICE = stubSupport({ id: "morph-twice", cost: 0, abilities: [MORPH_TWICE_ACTION.ref] });
 const AFTER_YOU_PLAY_AN_EVENT = {
   on: "cardPlayed",
   playerIs: "controller",
@@ -199,7 +208,44 @@ const FOCUS_SPARE = {
   keywords: [{ name: "focus" as const }],
 };
 
+/** A counter of `type` on your identity: marks that a resource ability's own effect resolved. */
+const markOf = (type: string): EffectSpec => ({ ...MARK, counterType: type });
+/** "Resource: Exhaust and take 1 damage → generate a [wild] resource and place a `fx` counter on your identity." */
+const GRIM_FX_RESOURCE = stubAbility("grim-fx.resource", {
+  trigger: { kind: "resource" },
+  cost: { exhaustSelf: true, damageSelf: 1 },
+  generates: ONE_WILD,
+  effects: [markOf("fx")],
+} as Omit<AbilityDefinition, "id">);
+const GRIM_FX = stubSupport({ id: "grim-fx", cost: 0, abilities: [GRIM_FX_RESOURCE.ref] });
+/** "Resource: Exhaust → generate a [wild] resource and place a `fxfree` counter on your identity." */
+const FREE_FX_RESOURCE = stubAbility("free-fx.resource", {
+  trigger: { kind: "resource" },
+  cost: { exhaustSelf: true },
+  generates: ONE_WILD,
+  effects: [markOf("fxfree")],
+} as Omit<AbilityDefinition, "id">);
+const FREE_FX = stubSupport({ id: "free-fx", cost: 0, abilities: [FREE_FX_RESOURCE.ref] });
+/** "Action: Spend 2 Focus resources → place a `resolved` counter on your identity." */
+const FOCUS_SPEND_ACTION = stubAbility("focus-spend.action", {
+  trigger: { kind: "action" },
+  cost: { resources: 2, resourcesWithKeyword: "focus" },
+  effects: [MARK],
+} as Omit<AbilityDefinition, "id">);
+const FOCUS_SPEND = stubSupport({ id: "focus-spend", cost: 0, abilities: [FOCUS_SPEND_ACTION.ref] });
+/** "Forced Response: After you spend one or more cards, place a `spent` counter on your identity." */
+const SPENT_WATCH_RESPONSE = stubAbility("spent-watch.response", {
+  trigger: { kind: "response", forced: true, on: { on: "resourcesSpent", playerIs: "controller" } },
+  effects: [markOf("spent")],
+} as Omit<AbilityDefinition, "id">);
+const SPENT_WATCH = stubSupport({ id: "spent-watch", cost: 0, abilities: [SPENT_WATCH_RESPONSE.ref] });
+
 const deps: EngineDeps = depsOf(
+  SPENT_WATCH_RESPONSE,
+  MORPH_TWICE_ACTION,
+  GRIM_FX_RESOURCE,
+  FREE_FX_RESOURCE,
+  FOCUS_SPEND_ACTION,
   TWICE_ACTION,
   XSPEND_ACTION,
   MORPH_ACTION,
@@ -219,6 +265,11 @@ const deps: EngineDeps = depsOf(
   COST_X_ACTION,
 );
 const ALL_CARDS = [
+  SPENT_WATCH,
+  MORPH_TWICE,
+  GRIM_FX,
+  FREE_FX,
+  FOCUS_SPEND,
   GRIM,
   CLARITY,
   WALL,
@@ -906,5 +957,145 @@ describe("Focus after a failed resource ability (#1235 B, reading A): the reduct
     expect(owed).toBe(1);
     expect(ofType(after.events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
     expect(resolvedCount(after.state)).toBe(1);
+  });
+});
+
+describe("the settlement of one payment (#1235 B): a use's effects and generation wait on its own cost", () => {
+  const countersOf = (state: GameState, type: string): number =>
+    mustInstance(state, identityOf(state)).counters[type] ?? 0;
+  const fxUse = (id: InstanceId): Payment => ({ ability: { instanceId: id, abilityId: GRIM_FX_RESOURCE.ref.id } });
+  const freeUse = (id: InstanceId): Payment => ({ ability: { instanceId: id, abilityId: FREE_FX_RESOURCE.ref.id } });
+  const fxTable = () => {
+    const table = placed(start(), [GRIM_FX.id, FREE_FX.id, WALL.id]);
+    const [grim, free] = table.ids as [InstanceId, InstanceId];
+    const card = inHand(table.state, TWO.id);
+    const spare = inHand(card.state, SPARE.id);
+    return { state: spare.state, play: playCard(card.id, [fxUse(grim), freeUse(free)]), spare: spare.id };
+  };
+
+  it("a covered play: the failed use's own effect never resolves, the other use's does", () => {
+    const t = fxTable();
+    const after = drive(t.state, t.play, { shortfall: () => [`hand:${t.spare}`] });
+    expect(ofType(after.events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
+    expect(resolvedCount(after.state)).toBe(1);
+    expect(countersOf(after.state, "fx")).toBe(0);
+    expect(countersOf(after.state, "fxfree")).toBe(1);
+  });
+
+  it("an abandoned play: the failed use's own effect never resolves; the paid use's still does", () => {
+    const t = fxTable();
+    const after = drive(t.state, t.play, { shortfall: DECLINE });
+    expect(ofType(after.events, "playCostNotPaid")).toHaveLength(1);
+    expect(resolvedCount(after.state)).toBe(0);
+    expect(countersOf(after.state, "fx")).toBe(0);
+    expect(countersOf(after.state, "fxfree")).toBe(1);
+  });
+});
+
+describe('"Spend 2 Focus resources →" after a failed Focus source (#1235 B): only Focus sources pay it', () => {
+  const focusSpend = (...hand: string[]) => {
+    const table = placed(start(), [FOCUS_GRIM.id, WALL.id, FOCUS_SPEND.id]);
+    const [grim, , spender] = table.ids as [InstanceId, InstanceId, InstanceId];
+    const cards = giveCards(table.state, P1, ...(hand as never[]));
+    return { state: cards.state, ids: cards.ids, grim, spender };
+  };
+  const use = (t: ReturnType<typeof focusSpend>, ...fromHand: InstanceId[]) => ({
+    ...useOn(t.spender, FOCUS_SPEND_ACTION.ref.id),
+    payment: [grimUse(t.grim), ...fromHand.map((id) => ({ fromHand: id }))],
+  });
+
+  it("too few Focus survive beside a non-Focus spare: short, though the spare makes up the count", () => {
+    const t = focusSpend(FOCUS_SPARE.id, SPARE.id);
+    const [focus, spare] = t.ids as [InstanceId, InstanceId];
+    const after = drive(t.state, use(t, focus, spare), { shortfall: DECLINE });
+    expect(ofType(after.events, "resourceCostNotPaid")).toEqual([expect.objectContaining({ stillCovered: false })]);
+    expect(resolvedCount(after.state)).toBe(0);
+  });
+
+  it("a non-Focus cover does not pay it", () => {
+    const t = focusSpend(FOCUS_SPARE.id, SPARE.id, SPARE.id);
+    const [focus, spare, spare2] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const after = drive(t.state, use(t, focus, spare), { shortfall: () => [`hand:${spare2}`] });
+    expect(ofType(after.events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: false })]);
+    expect(resolvedCount(after.state)).toBe(0);
+  });
+
+  it("a Focus cover pays it", () => {
+    const t = focusSpend(FOCUS_SPARE.id, SPARE.id, FOCUS_SPARE.id);
+    const [focus, spare, focus2] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const after = drive(t.state, use(t, focus, spare), { shortfall: () => [`hand:${focus2}`] });
+    expect(ofType(after.events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
+    expect(resolvedCount(after.state)).toBe(1);
+  });
+});
+
+describe("two form changes in one effects frame (#1235 B): each payment is settled on its own", () => {
+  const twice = () => {
+    const table = placed(start(), [GRIM.id, GRIM.id, WALL.id, FORM_TAX.id, MORPH_TWICE.id]);
+    const [grim1, grim2, , , morph] = table.ids as [InstanceId, InstanceId, InstanceId, InstanceId, InstanceId];
+    const spares = giveCards(table.state, P1, SPARE.id, SPARE.id);
+    const [spare1, spare2] = spares.ids as [InstanceId, InstanceId];
+    return { state: spares.state, grim1, grim2, spare1, spare2, use: useOn(morph, MORPH_TWICE_ACTION.ref.id) };
+  };
+  const formOf = (state: GameState) => mustPlayer(state, P1).identity.form;
+
+  it("the first payment's loss is not the second's: the second, still covered without its own lost source, is paid", () => {
+    const t = twice();
+    let payments = 0;
+    const after = drive(t.state, t.use, {
+      // First change: the Grim alone, lost and not covered. Second: the other Grim and a spare, the spare paying.
+      spendResources: () => (++payments === 1 ? [grimOption(t.grim1)] : [grimOption(t.grim2), `hand:${t.spare1}`]),
+      shortfall: DECLINE,
+    });
+    expect(ofType(after.events, "resourceCostNotPaid").map((e) => e.stillCovered)).toEqual([false, true]);
+    expect(after.asked.filter((kind) => kind === "shortfall")).toHaveLength(1);
+    // The first change did not happen and the second did.
+    expect(formOf(after.state)).not.toBe(formOf(t.state));
+  });
+
+  it("the first payment's cover is not the second's: the second, short of its own lost source, is asked", () => {
+    const t = twice();
+    let payments = 0;
+    let shortfalls = 0;
+    const after = drive(t.state, t.use, {
+      spendResources: () => (++payments === 1 ? [grimOption(t.grim1)] : [grimOption(t.grim2)]),
+      // The first change's shortfall covered with a spare; the second's declined.
+      shortfall: () => (++shortfalls === 1 ? [`hand:${t.spare1}`] : []),
+    });
+    expect(ofType(after.events, "paymentShortfallSettled").map((e) => e.covered)).toEqual([true, false]);
+    // The first change happened and the second did not.
+    expect(formOf(after.state)).not.toBe(formOf(t.state));
+  });
+});
+
+describe("one payment, one occurrence (#1235 B): a cover joins the payment's announcements", () => {
+  const countersOf = (state: GameState, type: string): number =>
+    mustInstance(state, identityOf(state)).counters[type] ?? 0;
+  const freeUse = (id: InstanceId): Payment => ({ ability: { instanceId: id, abilityId: FREE_FX_RESOURCE.ref.id } });
+
+  it('"after you spend one or more cards" answers a covered play once, the cover with the cards first spent', () => {
+    const table = placed(start(), [GRIM.id, WALL.id, SPENT_WATCH.id]);
+    const [grim] = table.ids as [InstanceId];
+    const card = inHand(table.state, TWO.id);
+    const spares = giveCards(card.state, P1, SPARE.id, SPARE.id);
+    const [spare1, spare2] = spares.ids as [InstanceId, InstanceId];
+    const after = drive(spares.state, playCard(card.id, [{ fromHand: spare1 }, grimUse(grim)]), {
+      shortfall: () => [`hand:${spare2}`],
+    });
+    expect(ofType(after.events, "paymentShortfallSettled")).toEqual([expect.objectContaining({ covered: true })]);
+    expect(resolvedCount(after.state)).toBe(1);
+    expect(countersOf(after.state, "spent")).toBe(1);
+  });
+
+  it('in order: a paid use\'s own effect, then the "after you spend" response, then the card paid for', () => {
+    const table = placed(start(), [GRIM.id, FREE_FX.id, WALL.id, SPENT_WATCH.id]);
+    const [grim, free] = table.ids as [InstanceId, InstanceId];
+    const card = inHand(table.state, TWO.id);
+    const spare = inHand(card.state, SPARE.id);
+    // The Grim's [wild] is lost; the spare's [energy] and the free use's [wild] still pay the 2.
+    const after = drive(spare.state, playCard(card.id, [{ fromHand: spare.id }, freeUse(free), grimUse(grim)]), {});
+    expect(after.asked).not.toContain("shortfall");
+    const placedCounters = ofType(after.events, "counterAdded").map((event) => event.counterType);
+    expect(placedCounters.filter((type) => type !== "damage")).toEqual(["fxfree", "spent", "resolved"]);
   });
 });

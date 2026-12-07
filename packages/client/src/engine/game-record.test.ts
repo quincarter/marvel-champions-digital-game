@@ -574,6 +574,32 @@ describe("game record: the stats screen's per-seat numbers (#529)", () => {
     expect(record.lastVillainDamage?.sourceCardId).toBe(state.instances[hero]!.cardId);
   });
 
+  test("a resource ability whose own cost was not paid generated nothing: its resources come off (#1235)", async () => {
+    const { state, me, support } = await table();
+    const pool = { physical: 0, mental: 0, energy: 0, wild: 1 };
+    const events: GameEvent[] = [
+      {
+        type: "resourcesGenerated",
+        playerId: me,
+        instanceId: support.instanceId,
+        abilityId: "grim" as never,
+        amount: 1,
+        pool,
+      },
+      {
+        type: "resourceCostNotPaid",
+        playerId: me,
+        instanceId: support.instanceId,
+        abilityId: "grim" as never,
+        lost: pool,
+        payingForInstanceId: null,
+        stillCovered: false,
+      },
+    ];
+    const seat = recordEvents(emptyRecord(), events, state).seats[0]!;
+    expect(seat.resources).toEqual({ physical: 0, mental: 0, energy: 0, wild: 0 });
+  });
+
   test("a counter spent as if it were a resource pays, but adds no resources", async () => {
     const { state, me, support } = await table();
     const deps = {

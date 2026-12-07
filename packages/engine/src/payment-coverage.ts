@@ -7,21 +7,23 @@
  * The same coverage rules as pricing: `satisfies` for an ordinary cost, `satisfiesPrinted` for a printed-resources one
  * (RRG 1.8 "Printed", p. 35), `payableWithOneType` for "N resources of the same type", `distinctTypeCount` for "N
  * different resources". The requirement is the one the cost took (`paidRequirementOf`): an X or a chosen size included,
- * a Focus reduction applied as priced. Plain data, kept on the stack in the settle step.
+ * a Focus reduction applied as priced. Plain data, kept on the stack in the payment's settlement ledger
+ * (`settlePayment`).
  */
 
-import type { KeywordName } from "@mc/content";
+import type { AbilityId, KeywordName } from "@mc/content";
 import type { FrameId, InstanceId, PlayerId } from "./ids.js";
 import {
-  addPools,
   distinctTypeCount,
   payableWithOneType,
-  RESOURCE_TYPES,
   satisfies,
   satisfiesPrinted,
   TYPED_RESOURCES,
+  type PaidTypesRead,
   type ResolvedRequirement,
   type ResourcePool,
+  type ResourceType,
+  type TypedResource,
 } from "./resources.js";
 
 /** The rule a cost's resources are judged by beyond `satisfies`, as `resourceVars` judges them when priced. */
@@ -53,24 +55,44 @@ export interface PaymentCoverage {
    */
   readonly onUnpaid?: Readonly<Record<string, number>>;
   /**
-   * The name the running tallies on the paid-for frame are kept under (`talliesOf`): a "spend resources" effect's bind,
-   * since its frame is an effects frame that can hold several spends (two in one text, a loop's passes), each with its
-   * own tallies, cleared when the next spend of that bind is made (`withoutTallies`). Absent: one payment per frame.
-   */
-  readonly tallyKey?: string;
-  /**
-   * A payment priced with a keyword's reduction ("If you pay for a card using only Focus resources, reduce its resource
-   * cost by 1"; the "reduced" allocation of `pricePlay`): `requirement` above is then the full one, which the whole
-   * payment may meet, and this is the reduced one, which only the sources with `keyword` (`pool`) may meet. A lost
-   * source named in `sources` (`<instanceId>:<abilityId>`) comes off this pool too, and a shortfall's cover with the
-   * keyword joins it (`Tallies.coveredKeyword`): the reduction is judged again on what finally pays
-   * (`resource-cost-settle.ts`, `reducedHolds`).
+   * A payment priced for a card a keyword could reduce ("If you pay for a card using only Focus resources, reduce its
+   * resource cost by 1"; `pricePlay`'s `withReduced`): `requirement` above is then the full one, which the whole
+   * payment may meet, and this is the reduced one, which only the sources with `keyword` (`pool`, empty when none paid)
+   * may meet. What finally pays decides (`resource-cost-settle.ts`, `reducedHolds`): a lost source with the keyword
+   * comes off this pool, and a shortfall's cover with it joins it.
    */
   readonly reduced?: {
     readonly keyword: KeywordName;
     readonly pool: ResourcePool;
     readonly requirement: ResolvedRequirement;
-    readonly sources: readonly string[];
+  };
+  /**
+   * "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`): only the sources with `keyword` pay the cost
+   * (`keywordCostFault`), so it holds while they (`pool`, as priced), less those lost and with a cover's sources with
+   * the keyword, meet `requirement` under `rule`. Anything else in the payment is overpaid.
+   */
+  readonly restrictedTo?: {
+    readonly keyword: KeywordName;
+    readonly pool: ResourcePool;
+  };
+  /**
+   * What the paid-for frame's own reading of its payment is worked out from (`resourceVars`, `settlePaidTypes`), so it
+   * is read again from the resources that finally pay once a source is lost or a shortfall covered
+   * (`resource-cost-settle.ts`, `repricedPaymentVars`): everything generated (`generated`, the overpay-only resources
+   * included), the types only this payment may be spent as (`only`), the readers of the paid types (`reads`), the
+   * wilds as the command declared them (`wildAs`), and the cards that paid as priced (`paidCards`, `paidInPlayCards`:
+   * `cardsThatPaid`, `cardsInPlayThatPaid`), absent where the frame does not read them; `readsSources` when the frame
+   * reads what each resource ability generated (`paid.ability.<id>`, `paymentSourceVars`). Absent for a payment whose
+   * frame reads none of it (a "spend resources" effect's, a basic power's, a form change's).
+   */
+  readonly repricing?: {
+    readonly generated: ResourcePool;
+    readonly only: readonly TypedResource[];
+    readonly reads: readonly PaidTypesRead[];
+    readonly wildAs?: readonly ResourceType[];
+    readonly paidCards?: readonly PaidCardRecord[];
+    readonly paidInPlayCards?: readonly InstanceId[];
+    readonly readsSources?: true;
   };
   /** Everything the payment generated that could pay (overpay-only resources left out), as priced. */
   readonly pool: ResourcePool;
@@ -80,67 +102,55 @@ export interface PaymentCoverage {
 }
 
 /**
- * The paid-for frame's running tallies, by resource type: `lost`, resources lost to unpaid resource-ability costs;
- * `lostKeyword`, the same for the keyword sources alone (`PaymentCoverage.reduced`); `covered`, those paid to cover a
- * shortfall; `coveredKeyword`, the part of those from sources with the reduction's keyword. `unpaid` is set on a frame
- * left unpaid through `PaymentCoverage.onUnpaid`, so a later failed source of the same payment does nothing more. Kept
- * under `PaymentCoverage.tallyKey` when it has one.
+ * One resource ability used in a payment, as its settlement ledger (`settlePayment`, `resource-cost-settle.ts`) keeps
+ * it: what it generated (`pool`), whether that counts as generated for "after you generate resources"
+ * (`resourcesGenerated`; a counter spent as if it were a resource does not), whether it has effects of its own to
+ * resolve once its cost is paid, and the keywords its card had when it was used (Focus).
  */
-export interface Tallies {
-  readonly lost: (type: string) => string;
-  readonly lostKeyword: (type: string) => string;
-  readonly covered: (type: string) => string;
-  readonly coveredKeyword: (type: string) => string;
-  readonly unpaid: string;
+export interface ResourceUseRecord {
+  readonly instanceId: InstanceId;
+  readonly abilityId: AbilityId;
+  readonly spender: PlayerId;
+  readonly pool: ResourcePool;
+  /** What the ability generated before any multiplier of the payment (`paid.ability.<abilityId>`). */
+  readonly abilityAmount: number;
+  readonly generates: boolean;
+  readonly hasEffects: boolean;
+  readonly keywords: readonly KeywordName[];
 }
 
-const TALLY_PREFIXES = ["cost.lost.", "cost.lostKeyword.", "cost.covered.", "cost.coveredKeyword."] as const;
-const UNPAID_TALLY = "cost.shortfallUnpaid";
-
-export function talliesOf(coverage: Pick<PaymentCoverage, "tallyKey">): Tallies {
-  const key = coverage.tallyKey === undefined ? "" : `${coverage.tallyKey}.`;
-  return {
-    lost: (type) => `${TALLY_PREFIXES[0]}${key}${type}`,
-    lostKeyword: (type) => `${TALLY_PREFIXES[1]}${key}${type}`,
-    covered: (type) => `${TALLY_PREFIXES[2]}${key}${type}`,
-    coveredKeyword: (type) => `${TALLY_PREFIXES[3]}${key}${type}`,
-    unpaid: coverage.tallyKey === undefined ? UNPAID_TALLY : `${UNPAID_TALLY}.${coverage.tallyKey}`,
-  };
+/** How many resources one player generated in a payment (`resourcesGenerated`; docs/phase7-wave5.md §3.25). */
+export interface GeneratedAmount {
+  readonly playerId: PlayerId;
+  readonly amount: number;
 }
 
 /**
- * `vars` without the tallies kept under `key`: a new spend of that bind starts its own (`PaymentCoverage.tallyKey`).
+ * A card spent from a hand (or as if from one) in a payment, as its ledger keeps it: what spending it generated by the
+ * rules of spending a card (its printed resources, any doubling; a "When you spend this card" use's resources are its
+ * `ResourceUseRecord`'s), and the keywords it had as it was spent (Focus). Read before the card left the hand.
  */
-export function withoutTallies(vars: Readonly<Record<string, number>>, key: string): Record<string, number> {
-  const tallies = talliesOf({ tallyKey: key });
-  const names = new Set([
-    tallies.unpaid,
-    ...RESOURCE_TYPES.flatMap((type) => [
-      tallies.lost(type),
-      tallies.lostKeyword(type),
-      tallies.covered(type),
-      tallies.coveredKeyword(type),
-    ]),
-  ]);
-  return Object.fromEntries(Object.entries(vars).filter(([name]) => !names.has(name)));
+export interface PaidCardSource {
+  readonly instanceId: InstanceId;
+  readonly pool: ResourcePool;
+  readonly keywords: readonly KeywordName[];
 }
 
-/** The key a resource ability use is named by in `PaymentCoverage.reduced.sources`. */
-export const resourceUseKey = (instanceId: string, abilityId: string): string => `${instanceId}:${abilityId}`;
+/** A card among the ones that paid (`paid.cards`, `cardsThatPaid`), with its card type as read in hand. */
+export interface PaidCardRecord {
+  readonly instanceId: InstanceId;
+  readonly type: string;
+}
 
-/** A pool read from a frame's tally vars (`Tallies`). */
-export const poolFromVars = (vars: Readonly<Record<string, number>>, name: (type: string) => string): ResourcePool => ({
-  physical: vars[name("physical")] ?? 0,
-  mental: vars[name("mental")] ?? 0,
-  energy: vars[name("energy")] ?? 0,
-  wild: vars[name("wild")] ?? 0,
-});
-
-/** A pool as tally vars, to add to a frame's (`addFrameVars` adds each as a delta). */
-export function poolAsVars(pool: ResourcePool, name: (type: string) => string): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const type of RESOURCE_TYPES) if (pool[type] > 0) out[name(type)] = pool[type];
-  return out;
+/**
+ * A shortfall's cover, as the ledger keeps it: what it generated, the part from sources with each keyword, and the
+ * cards of it that paid (`cardsThatPaid`, `cardsInPlayThatPaid`, judged against the payment with the cover in it).
+ */
+export interface CoverRecord {
+  readonly pool: ResourcePool;
+  readonly byKeyword: Readonly<Partial<Record<KeywordName, ResourcePool>>>;
+  readonly paidCards: readonly PaidCardRecord[];
+  readonly paidInPlayCards: readonly InstanceId[];
 }
 
 /**
@@ -158,13 +168,6 @@ export function withoutLost(pool: ResourcePool, lost: ResourcePool): ResourcePoo
   out.wild = Math.max(0, out.wild - lost.wild - fromWilds);
   return out;
 }
-
-/**
- * What the payment holds now: as priced plus what covered a shortfall, less what was lost (a covering source can be
- * lost in turn, so the loss comes off both).
- */
-export const poolNow = (coverage: PaymentCoverage, lost: ResourcePool, covered: ResourcePool): ResourcePool =>
-  withoutLost(addPools(coverage.pool, covered), lost);
 
 /** Whether `pool` still pays `coverage`'s requirement under its rule, as pricing judged it. */
 export function coverageHolds(pool: ResourcePool, coverage: Pick<PaymentCoverage, "requirement" | "rule">): boolean {

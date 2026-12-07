@@ -749,6 +749,18 @@ export function recordEvents(
         }));
         break;
       }
+      case "resourceCostNotPaid": {
+        // A resource ability whose own cost was not paid generated nothing (issue #1235): its resources, counted when
+        // it was used (`resourcesGenerated`), come back off. A counter spent as if it were a resource added none.
+        const trigger = deps?.abilities[event.abilityId]?.trigger;
+        if (trigger?.kind === "resource" && trigger.spentAsIfResource === true) break;
+        const { physical, mental, energy, wild } = event.lost;
+        onSeat(event.playerId, (seat) => ({
+          ...seat,
+          resources: addPool(seat.resources, { physical: -physical, mental: -mental, energy: -energy, wild: -wild }),
+        }));
+        break;
+      }
       case "defenderDeclared": {
         const allyCardId = isAlly(state, event.defenderInstanceId) ? cardIdAt(event.defenderInstanceId) : undefined;
         if (!allyCardId) break;

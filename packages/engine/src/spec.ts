@@ -74,8 +74,14 @@ import type { FrameId, GameAreaId, InstanceId, PlayerId } from "./ids.js";
 import type { GroupRef, SharedThreatCause } from "./pod.js";
 import type { GameMode } from "./game-mode.js";
 import type { ReportedFact, SetupOutsideFact } from "./outside-facts.js";
-import type { PaymentCoverage } from "./payment-coverage.js";
-import type { ResourcePool, ResourceRequirement, TypedResource } from "./resources.js";
+import type {
+  CoverRecord,
+  GeneratedAmount,
+  PaidCardSource,
+  PaymentCoverage,
+  ResourceUseRecord,
+} from "./payment-coverage.js";
+import type { ResourceRequirement, TypedResource } from "./resources.js";
 import type { FacedownRole, Form, GameStep, MainSchemeAdvancedBy } from "./state.js";
 import type { CollectionFilter } from "./campaign.js";
 // Type-only: `defeatedTogether` carries the defeats it resolves; `eventKindIs` names event kinds.
@@ -6449,20 +6455,41 @@ export type EffectSpec =
       readonly paidFor: FrameId | null;
     }
   /**
-   * **Engine-internal; no DSL builder.** Pushed beneath a resource ability's held cost steps (`announceResourcesSpent`),
-   * which mark it (`Frame<"effects">.costFor`, `COST_NOT_PAID_VAR`) if their cost is not paid: a "take N damage" cost an
-   * interrupt prevents, a status card a replacement keeps from being given, threat not removed (issue #1235,
-   * `resource-cost-settle.ts`). Unmarked, it does nothing. Marked, the resources the ability generated (`pool`) were
-   * not generated: they come off the payment for `coverage`'s frame, and if what is left no longer covers it the payer
-   * is asked to cover the shortfall from other sources, or the card or ability paid for is left unpaid. A frameless
-   * payment (`coverage` null) is only logged.
+   * **Engine-internal; no DSL builder.** Pushed beneath one resource ability's held cost steps
+   * (`announceResourcesSpent`), which mark it (`Frame<"effects">.costFor`, `COST_NOT_PAID_VAR`) if their cost is not
+   * paid: a "take N damage" cost an interrupt prevents, a status card a replacement keeps from being given, threat not
+   * removed (issue #1235, `resource-cost-settle.ts`). Marked, it records use `use` of the payment as failed on its
+   * settlement ledger (`ledger`, a `settlePayment` step); unmarked, it does nothing.
    */
   | {
       readonly kind: "settleResourceCost";
       readonly instanceId: InstanceId;
       readonly abilityId: AbilityId;
-      readonly pool: ResourcePool;
+      readonly use: number;
+      readonly ledger: FrameId | null;
+    }
+  /**
+   * **Engine-internal; no DSL builder.** The settlement of a payment that used a resource ability whose own cost is
+   * still to resolve (`announceResourcesSpent`; issue #1235): pushed beneath those costs and above the card or ability
+   * paid for, it holds everything that waits on them. Once they have resolved, it takes the resources of each use whose
+   * cost was not paid (`settleResourceCost`) off the payment, asks the payer to cover a shortfall or leaves the frame
+   * paid for unpaid, reads the payment's `paid.*` vars again from what finally paid, and only then pushes the effects
+   * of the uses whose costs were paid and the payment's announcements, built once from everything spent (`cards` with
+   * `cardSpenders`, `countersRemoved`, then a `resourcesGenerated` for what each player finally generated). Its `uses`,
+   * `cards`, `countersRemoved` and `covers` grow as a cover is paid.
+   */
+  | {
+      readonly kind: "settlePayment";
+      readonly playerId: PlayerId;
+      readonly payingFor: InstanceId | null;
+      readonly purpose: "playCard" | "ability" | "effect";
       readonly coverage: PaymentCoverage | null;
+      readonly uses: readonly ResourceUseRecord[];
+      readonly generated: readonly GeneratedAmount[];
+      readonly cards: readonly PaidCardSource[];
+      readonly cardSpenders?: Readonly<Record<string, PlayerId>>;
+      readonly countersRemoved: readonly TriggerEvent[];
+      readonly covers: readonly CoverRecord[];
     }
   /**
    * **Engine-internal; no DSL builder.** The last step of paying a picked "deal N damage to a [chosen] character →" cost

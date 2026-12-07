@@ -1,7 +1,6 @@
 /** Stepping through an effects frame, including the effects that stop for a player choice. */
 
-import { withoutTallies } from "../payment-coverage.js";
-import { executeSettleResourceCost } from "../resource-cost-settle.js";
+import { executeSettlePayment, executeSettleResourceCost } from "../resource-cost-settle.js";
 import { abilityCostChoiceSets, abilityUsableAsTheirMoment, costHelpFor, type LegalAction } from "../legal.js";
 import { displayNameOf } from "../visibility.js";
 import type { AbilityId } from "@mc/content";
@@ -487,6 +486,8 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   if (effect.kind === "giveCostStatuses") return executeGiveCostStatuses(ctx, frame, effect);
   // Issue #1235: a resource ability's own cost left unpaid takes its resources back out of the payment.
   if (effect.kind === "settleResourceCost") return executeSettleResourceCost(ctx, frame, effect);
+  // Issue #1235: the payment those costs were part of, settled once they have resolved.
+  if (effect.kind === "settlePayment") return executeSettlePayment(ctx, frame, effect);
   // docs/phase7-wave10-hero-packs.md H3.16: an additional cost to attack an enemy is paid as the attack is made.
   if (effect.kind === "payAttackCost") return executePayAttackCost(ctx, frame, effect);
   // docs/phase7-wave6.md §3.54: "look at the top 2 cards of the encounter deck, discard 1 of those cards →".
@@ -4009,8 +4010,7 @@ function executeSpendResources(
       ...frame,
       answer: null,
       cursor: frame.cursor + 1,
-      // A new spend of this bind starts its own shortfall tallies (`PaymentCoverage.tallyKey`, issue #1235).
-      vars: { ...withoutTallies(frame.vars, effect.bind), [`${effect.bind}.made`]: paid ? 1 : 0 },
+      vars: { ...frame.vars, [`${effect.bind}.made`]: paid ? 1 : 0 },
     });
   if (frame.answer === null) {
     const options = playerId ? paymentOptions(ctx, playerId, null) : [];
@@ -4059,7 +4059,6 @@ function executeSpendResources(
       requirement,
       ...(distinctTypes > 0 ? { rule: { distinctTypes } } : {}),
       onUnpaid: { [`${effect.bind}.made`]: -1 },
-      tallyKey: effect.bind,
     });
 }
 
@@ -4100,7 +4099,7 @@ function executeSpendXResources(
       answer: null,
       cursor: frame.cursor + 1,
       vars: {
-        ...withoutTallies(vars, effect.bind),
+        ...vars,
         [`${effect.bind}.amount`]: amount,
         [`${effect.bind}.made`]: amount > 0 ? 1 : 0,
       },
@@ -4122,7 +4121,6 @@ function executeSpendXResources(
         pool,
         requirement: combineRequirements(priceOfX(pending), 0),
         onUnpaid: { [`${effect.bind}.made`]: -1, [`${effect.bind}.amount`]: -pending },
-        tallyKey: effect.bind,
       });
     return;
   }
