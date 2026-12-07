@@ -1,0 +1,3059 @@
+{
+  "config": {
+    "scenarioId": "taskmaster",
+    "difficulty": "expert",
+    "modes": { "campaign": { "campaignId": "trors" }, "expert": true },
+    "players": [
+      {
+        "identityCardId": "04001a",
+        "deck": [
+          "04002",
+          "04003",
+          "04004",
+          "04005",
+          "04005",
+          "04006",
+          "04006",
+          "04007",
+          "04007",
+          "04008",
+          "04008",
+          "04009",
+          "04009",
+          "04010",
+          "04010",
+          "49022",
+          "25035",
+          "25035",
+          "27016",
+          "27016",
+          "27016",
+          "01091",
+          "08023",
+          "01081",
+          "56046",
+          "60038",
+          "38014",
+          "38014",
+          "64020",
+          "09020",
+          "09015",
+          "09015",
+          "09015",
+          "01088",
+          "01090",
+          "01089",
+          "60053",
+          "60048",
+          "60048",
+          "60048",
+          "04161a"
+        ],
+        "aspects": ["protection"]
+      },
+      {
+        "identityCardId": "04031a",
+        "deck": [
+          "12018",
+          "27023",
+          "30029",
+          "30029",
+          "40018",
+          "45015",
+          "45017",
+          "45017",
+          "52014",
+          "52018",
+          "52018",
+          "52018",
+          "52032",
+          "01072",
+          "01072",
+          "01074",
+          "01079",
+          "01079",
+          "01080",
+          "01080",
+          "01080",
+          "01088",
+          "01089",
+          "01090",
+          "04032",
+          "04033",
+          "04033",
+          "04034",
+          "04035",
+          "04035",
+          "04036",
+          "04036",
+          "04037",
+          "04037",
+          "04038",
+          "04038",
+          "04039",
+          "04039",
+          "04039",
+          "05017",
+          "05017",
+          "05017",
+          "01069",
+          "01069",
+          "01069",
+          "04157",
+          "04162a"
+        ],
+        "aspects": ["leadership", "protection"]
+      },
+      {
+        "identityCardId": "12001a",
+        "deck": [
+          "12002",
+          "12003",
+          "12003",
+          "12004",
+          "12005",
+          "12005",
+          "12006",
+          "12006",
+          "12007",
+          "12007",
+          "12007",
+          "12008",
+          "12009",
+          "12009",
+          "12010",
+          "13018",
+          "04049",
+          "04049",
+          "04049",
+          "01060",
+          "01060",
+          "01060",
+          "12031",
+          "12031",
+          "12031",
+          "22015",
+          "22015",
+          "12020",
+          "01088",
+          "01089",
+          "01090",
+          "01091",
+          "01092",
+          "58021",
+          "01065",
+          "14030",
+          "04047",
+          "08023",
+          "61036",
+          "06031",
+          "21022",
+          "21022",
+          "04156",
+          "04159a"
+        ],
+        "aspects": ["justice"]
+      }
+    ],
+    "seed": 3626660412,
+    "campaign": {
+      "campaignId": "trors",
+      "nodeId": "taskmaster",
+      "definitionVersion": "1",
+      "modes": { "campaign": { "campaignId": "trors" }, "expert": true },
+      "log": {
+        "shared": {
+          "experimental": { "kind": "cardList", "cardIds": ["04073", "04074", "04072"] },
+          "delayCounters": { "kind": "number", "value": 11 }
+        },
+        "perSeat": [
+          {
+            "seatNumber": 1,
+            "fields": {
+              "techUpgrade": { "kind": "cardRef", "cardId": "04155" },
+              "basicUpgrade": { "kind": "cardRef", "cardId": "04161a" }
+            }
+          },
+          {
+            "seatNumber": 2,
+            "fields": {
+              "techUpgrade": { "kind": "cardRef", "cardId": "04157" },
+              "basicUpgrade": { "kind": "cardRef", "cardId": "04162a" }
+            }
+          },
+          {
+            "seatNumber": 3,
+            "fields": {
+              "techUpgrade": { "kind": "cardRef", "cardId": "04156" },
+              "basicUpgrade": { "kind": "cardRef", "cardId": "04159a" }
+            }
+          }
+        ]
+      },
+      "instructions": [
+        {
+          "instructionId": "mc10.s3.setup.setup-keyword",
+          "text": "Each player searches their deck for all cards with the setup keyword and puts them into play.",
+          "citation": "MC10 p. 10",
+          "window": "afterScenarioSetup",
+          "effects": []
+        },
+        {
+          "instructionId": "mc10.s3.setup.experimental",
+          "text": "Shuffle each EXPERIMENTAL attachment recorded in the campaign log into the encounter deck.",
+          "citation": "MC10 p. 10",
+          "window": "afterScenarioSetup",
+          "effects": [
+            {
+              "kind": "moveCards",
+              "cards": { "kind": "campaignLog", "field": "experimental" },
+              "to": "encounterDeckShuffle"
+            }
+          ]
+        }
+      ],
+      "removedFromCampaign": [{ "cardId": "04155" }],
+      "seats": [
+        {
+          "seatNumber": 1,
+          "identityCardId": "04001a",
+          "deck": [
+            "04002",
+            "04003",
+            "04004",
+            "04005",
+            "04005",
+            "04006",
+            "04006",
+            "04007",
+            "04007",
+            "04008",
+            "04008",
+            "04009",
+            "04009",
+            "04010",
+            "04010",
+            "49022",
+            "25035",
+            "25035",
+            "27016",
+            "27016",
+            "27016",
+            "01091",
+            "08023",
+            "01081",
+            "56046",
+            "60038",
+            "38014",
+            "38014",
+            "64020",
+            "09020",
+            "09015",
+            "09015",
+            "09015",
+            "01088",
+            "01090",
+            "01089",
+            "60053",
+            "60048",
+            "60048",
+            "60048",
+            "04161a"
+          ],
+          "aspects": ["protection"],
+          "grantedCardIds": ["04161a"]
+        },
+        {
+          "seatNumber": 2,
+          "identityCardId": "04031a",
+          "deck": [
+            "12018",
+            "27023",
+            "30029",
+            "30029",
+            "40018",
+            "45015",
+            "45017",
+            "45017",
+            "52014",
+            "52018",
+            "52018",
+            "52018",
+            "52032",
+            "01072",
+            "01072",
+            "01074",
+            "01079",
+            "01079",
+            "01080",
+            "01080",
+            "01080",
+            "01088",
+            "01089",
+            "01090",
+            "04032",
+            "04033",
+            "04033",
+            "04034",
+            "04035",
+            "04035",
+            "04036",
+            "04036",
+            "04037",
+            "04037",
+            "04038",
+            "04038",
+            "04039",
+            "04039",
+            "04039",
+            "05017",
+            "05017",
+            "05017",
+            "01069",
+            "01069",
+            "01069",
+            "04157",
+            "04162a"
+          ],
+          "aspects": ["leadership", "protection"],
+          "grantedCardIds": ["04157", "04162a"]
+        },
+        {
+          "seatNumber": 3,
+          "identityCardId": "12001a",
+          "deck": [
+            "12002",
+            "12003",
+            "12003",
+            "12004",
+            "12005",
+            "12005",
+            "12006",
+            "12006",
+            "12007",
+            "12007",
+            "12007",
+            "12008",
+            "12009",
+            "12009",
+            "12010",
+            "13018",
+            "04049",
+            "04049",
+            "04049",
+            "01060",
+            "01060",
+            "01060",
+            "12031",
+            "12031",
+            "12031",
+            "22015",
+            "22015",
+            "12020",
+            "01088",
+            "01089",
+            "01090",
+            "01091",
+            "01092",
+            "58021",
+            "01065",
+            "14030",
+            "04047",
+            "08023",
+            "61036",
+            "06031",
+            "21022",
+            "21022",
+            "04156",
+            "04159a"
+          ],
+          "aspects": ["justice"],
+          "grantedCardIds": ["04156", "04159a"]
+        }
+      ],
+      "seed": 3626660412,
+      "setAsideCards": ["04072", "04073", "04074"]
+    },
+    "campaignEncounterSets": { "deck": [], "setAside": [] },
+    "campaignRemovedCards": ["04155"],
+    "tableRules": { "sameNameHeroAllyConflict": true },
+    "outsideFacts": [{ "wonPreviousGame": true }, { "wonPreviousGame": true }, { "wonPreviousGame": true }]
+  },
+  "commands": [
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c1",
+        "selectedOptionIds": ["p1", "p2", "p3"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c2", "selectedOptionIds": ["i29"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c3", "selectedOptionIds": ["i144"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c4",
+        "selectedOptionIds": ["i31", "i41", "i14"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c5",
+        "selectedOptionIds": ["i52", "i57", "i91", "i90"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c6",
+        "selectedOptionIds": ["i122", "i139", "i132", "i108", "i125"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i4",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i29",
+        "payment": [{ "fromHand": "i25" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i27",
+        "payment": [{ "fromHand": "i11" }],
+        "attachToInstanceId": null
+      }
+    },
+    { "playerId": "p1", "command": { "type": "changeForm", "playerId": "p1" } },
+    {
+      "playerId": "p1",
+      "command": { "type": "basicAttack", "playerId": "p1", "attackerInstanceId": "i3", "targetInstanceId": "i1" }
+    },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i58",
+        "payment": [{ "fromHand": "i66" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c7", "selectedOptionIds": ["i76"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c8", "selectedOptionIds": ["i54"] }
+    },
+    { "playerId": "p2", "command": { "type": "changeForm", "playerId": "p2" } },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i78",
+        "payment": [{ "fromHand": "i93" }, { "fromHand": "i59" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i54",
+        "payment": [{ "fromHand": "i68" }],
+        "attachToInstanceId": "i51"
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i51", "schemeInstanceId": "i176" }
+    },
+    { "playerId": "p2", "command": { "type": "endTurn", "playerId": "p2" } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i117",
+        "payment": [{ "fromHand": "i147" }, { "fromHand": "i115" }, { "fromHand": "i124" }],
+        "attachToInstanceId": null
+      }
+    },
+    { "playerId": "p3", "command": { "type": "changeForm", "playerId": "p3", "to": { "heroForm": 0 } } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c9",
+        "selectedOptionIds": ["i105:12001a.puny-pest", "i117:12008.ant-mans-helmet-hero-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c10", "selectedOptionIds": ["i176"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i144",
+        "payment": [{ "fromHand": "i111" }, { "fromHand": "i128" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicThwart", "playerId": "p3", "thwarterInstanceId": "i105", "schemeInstanceId": "i176" }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c11",
+        "selectedOptionIds": ["p1", "p2", "p3"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c12", "selectedOptionIds": ["i172"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c13", "selectedOptionIds": ["i171"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c14", "selectedOptionIds": ["i157"] }
+    },
+    { "playerId": "p3", "command": { "type": "endTurn", "playerId": "p3" } },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c15", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c16", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c17",
+        "selectedOptionIds": ["p3", "p2", "p1"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c18", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c19", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c20", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c21", "selectedOptionIds": ["i3"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c22",
+        "selectedOptionIds": ["i35:09015.desperate-defense-interrupt"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c23", "selectedOptionIds": ["hand:i6"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c24", "selectedOptionIds": ["decline"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c25", "selectedOptionIds": ["i51"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c26", "selectedOptionIds": ["decline"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c27", "selectedOptionIds": ["i105"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c28", "selectedOptionIds": ["decline"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c29", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c30", "selectedOptionIds": ["i137"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i76",
+        "payment": [{ "fromHand": "i84" }, { "fromHand": "i92" }, { "fromHand": "i69" }, { "fromHand": "i61" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicAttack", "playerId": "p2", "attackerInstanceId": "i76", "targetInstanceId": "i171" }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c31",
+        "selectedOptionIds": ["i76:04032.captain-marvel-response"]
+      }
+    },
+    { "playerId": "p2", "command": { "type": "endTurn", "playerId": "p2" } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i106",
+        "payment": [{ "fromHand": "i110" }, { "fromHand": "i146" }, { "fromHand": "i107" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c32",
+        "selectedOptionIds": ["i106:12002.wasp-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c33", "selectedOptionIds": ["i167"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicThwart", "playerId": "p3", "thwarterInstanceId": "i106", "schemeInstanceId": "i2" }
+    },
+    { "playerId": "p3", "command": { "type": "endTurn", "playerId": "p3" } },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i10",
+        "payment": [{ "fromHand": "i32" }],
+        "attachToInstanceId": null,
+        "costChoices": { "exhausted": ["i4"] }
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c34", "selectedOptionIds": ["p1"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "basicAttack", "playerId": "p1", "attackerInstanceId": "i3", "targetInstanceId": "i157" }
+    },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c35", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c36", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c37",
+        "selectedOptionIds": ["p3", "p2", "p1"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c38", "selectedOptionIds": ["0"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c39", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c40", "selectedOptionIds": ["0"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c41", "selectedOptionIds": ["i51"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c42", "selectedOptionIds": ["i80"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c43", "selectedOptionIds": ["i105"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c44", "selectedOptionIds": ["i143"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c45", "selectedOptionIds": ["i3"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c46", "selectedOptionIds": ["decline"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c47", "selectedOptionIds": ["i106"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c48", "selectedOptionIds": ["decline"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c49", "selectedOptionIds": ["i30"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i138",
+        "payment": [{ "fromHand": "i134" }, { "fromHand": "i120" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i138",
+        "abilityId": "01092.helicarrier-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c50", "selectedOptionIds": ["p3"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i119",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    { "playerId": "p3", "command": { "type": "changeForm", "playerId": "p3", "to": { "heroForm": 1 } } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c51",
+        "selectedOptionIds": [
+          "i105:12001c.giant-nuisance",
+          "i117:12008.ant-mans-helmet-response",
+          "i119:12009.giant-strength-response"
+        ]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c52", "selectedOptionIds": ["i173"] }
+    },
+    { "playerId": "p3", "command": { "type": "endTurn", "playerId": "p3" } },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i23",
+        "payment": [{ "fromHand": "i38" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i5",
+        "payment": [{ "fromHand": "i7" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i5",
+        "abilityId": "04003.hawkeyes-quiver-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c53", "selectedOptionIds": ["i8"] }
+    },
+    { "playerId": "p1", "command": { "type": "changeForm", "playerId": "p1" } },
+    { "playerId": "p1", "command": { "type": "basicRecover", "playerId": "p1" } },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i76", "schemeInstanceId": "i167" }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c54",
+        "selectedOptionIds": ["i76:04032.captain-marvel-response"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i87",
+        "payment": [{ "ability": { "instanceId": "i78", "abilityId": "04033.finesse-resource" } }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c55",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c56",
+        "selectedOptionIds": ["i167#1", "i2#1", "i2#2"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i194",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c57",
+        "selectedOptionIds": ["i194:04099.white-tiger-response"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c58", "selectedOptionIds": ["hand:i89"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c59", "selectedOptionIds": ["i170"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i83",
+        "payment": [{ "fromHand": "i88" }, { "fromHand": "i94" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c60",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c61", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i194", "schemeInstanceId": "i170" }
+    },
+    { "playerId": "p2", "command": { "type": "endTurn", "playerId": "p2" } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c62",
+        "selectedOptionIds": ["p3", "p1", "p2"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c63", "selectedOptionIds": ["0"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c64", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c65", "selectedOptionIds": ["decline"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c66", "selectedOptionIds": ["i76"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c67",
+        "selectedOptionIds": ["01191.when-revealed", "surge"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c68", "selectedOptionIds": ["i194"] }
+    },
+    { "playerId": "p1", "command": { "type": "changeForm", "playerId": "p1" } },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i5",
+        "abilityId": "04003.hawkeyes-quiver-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c69", "selectedOptionIds": ["i13"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i26",
+        "payment": [{ "fromHand": "i37" }, { "fromHand": "i34" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i13",
+        "payment": [{ "fromHand": "i24" }],
+        "attachToInstanceId": null,
+        "costChoices": { "exhausted": ["i4"] }
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c70", "selectedOptionIds": ["i169"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "basicAttack", "playerId": "p1", "attackerInstanceId": "i3", "targetInstanceId": "i175" }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i198",
+        "abilityId": "04074.power-gauntlets-action",
+        "payment": [
+          { "ability": { "instanceId": "i26", "abilityId": "08023.quincarrier-resource" } },
+          { "fromHand": "i33" }
+        ]
+      }
+    },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i77",
+        "payment": [{ "fromHand": "i67" }, { "fromHand": "i55" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i70",
+        "payment": [
+          { "ability": { "instanceId": "i78", "abilityId": "04033.finesse-resource" } },
+          { "ability": { "instanceId": "i77", "abilityId": "04033.finesse-resource" } },
+          { "fromHand": "i63" }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c71",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p2",
+        "cardInstanceId": "i70",
+        "abilityId": "01080.med-team-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c72", "selectedOptionIds": ["i51"] }
+    },
+    { "playerId": "p2", "command": { "type": "changeForm", "playerId": "p2" } },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p2",
+        "cardInstanceId": "i51",
+        "abilityId": "04031b.jessica-drew-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c73", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c74", "selectedOptionIds": ["p3"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c75", "selectedOptionIds": [] }
+    },
+    { "playerId": "p2", "command": { "type": "endTurn", "playerId": "p2" } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i131",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c76", "selectedOptionIds": ["i168"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i142",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicThwart", "playerId": "p3", "thwarterInstanceId": "i105", "schemeInstanceId": "i169" }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c77",
+        "selectedOptionIds": ["i142:04047.skilled-investigator-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i121",
+        "payment": [{ "fromHand": "i136" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c78",
+        "selectedOptionIds": ["i121:13018.ironheart-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicThwart", "playerId": "p3", "thwarterInstanceId": "i121", "schemeInstanceId": "i168" }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i126",
+        "payment": [{ "fromHand": "i130" }, { "fromHand": "i129" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c79", "selectedOptionIds": ["i168"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i193",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c80",
+        "selectedOptionIds": ["i193:04098.shang-chi-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c81", "selectedOptionIds": ["hand:i140"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c82", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicThwart", "playerId": "p3", "thwarterInstanceId": "i193", "schemeInstanceId": "i2" }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i138",
+        "abilityId": "01092.helicarrier-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c83", "selectedOptionIds": ["p3"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i141",
+        "payment": [{ "fromHand": "i192" }],
+        "attachToInstanceId": null
+      }
+    },
+    { "playerId": "p3", "command": { "type": "changeForm", "playerId": "p3", "to": "alterEgo" } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c84",
+        "selectedOptionIds": ["i105:12001b.time-to-unwind"]
+      }
+    },
+    { "playerId": "p3", "command": { "type": "endTurn", "playerId": "p3" } },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c85", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c86", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c87",
+        "selectedOptionIds": ["incite", "04106.when-revealed"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c88", "selectedOptionIds": ["i6"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c89", "selectedOptionIds": ["i3"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c90",
+        "selectedOptionIds": ["i36:09015.desperate-defense-interrupt"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c91", "selectedOptionIds": ["hand:i19"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c92", "selectedOptionIds": ["0"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i79",
+        "payment": [{ "fromHand": "i56" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p2",
+        "cardInstanceId": "i79",
+        "abilityId": "04034.jessica-drews-apartment-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c93", "selectedOptionIds": ["i82"] }
+    },
+    { "playerId": "p2", "command": { "type": "changeForm", "playerId": "p2" } },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i82",
+        "payment": [
+          { "ability": { "instanceId": "i78", "abilityId": "04033.finesse-resource" } },
+          { "ability": { "instanceId": "i77", "abilityId": "04033.finesse-resource" } }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c94",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c95", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i60",
+        "payment": [{ "fromHand": "i75" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c96",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i60", "schemeInstanceId": "i2" }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i86",
+        "payment": [{ "fromHand": "i96" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c97",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c98",
+        "selectedOptionIds": ["i2#1", "i2#2", "i2#3"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p2",
+        "cardInstanceId": "i70",
+        "abilityId": "01080.med-team-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c99", "selectedOptionIds": ["i51"] }
+    },
+    { "playerId": "p2", "command": { "type": "endTurn", "playerId": "p2" } },
+    { "playerId": "p3", "command": { "type": "basicRecover", "playerId": "p3" } },
+    { "playerId": "p3", "command": { "type": "changeForm", "playerId": "p3", "to": { "heroForm": 0 } } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c100",
+        "selectedOptionIds": ["i105:12001a.puny-pest", "i117:12008.ant-mans-helmet-hero-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c101", "selectedOptionIds": ["i2"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i114",
+        "payment": [{ "fromHand": "i112" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c102",
+        "selectedOptionIds": ["i112:12006.pym-particles-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i116",
+        "payment": [{ "fromHand": "i113" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c103",
+        "selectedOptionIds": ["i113:12006.pym-particles-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i138",
+        "abilityId": "01092.helicarrier-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c104", "selectedOptionIds": ["p3"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i127",
+        "payment": [{ "ability": { "instanceId": "i141", "abilityId": "14030.sense-of-justice-resource" } }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c105", "selectedOptionIds": ["i2"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i109",
+        "payment": [{ "fromHand": "i118" }, { "fromHand": "i133" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c106", "selectedOptionIds": ["i2"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i114",
+        "abilityId": "12007.army-of-ants-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c107", "selectedOptionIds": ["i173"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i116",
+        "abilityId": "12007.army-of-ants-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c108", "selectedOptionIds": ["i173"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i5",
+        "abilityId": "04003.hawkeyes-quiver-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicAttack", "playerId": "p3", "attackerInstanceId": "i193", "targetInstanceId": "i173" }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicAttack", "playerId": "p3", "attackerInstanceId": "i121", "targetInstanceId": "i46" }
+    },
+    { "playerId": "p3", "command": { "type": "endTurn", "playerId": "p3" } },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i18",
+        "payment": [{ "ability": { "instanceId": "i26", "abilityId": "08023.quincarrier-resource" } }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "basicAttack", "playerId": "p1", "attackerInstanceId": "i3", "targetInstanceId": "i46" }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i8",
+        "payment": [
+          { "ability": { "instanceId": "i18", "abilityId": "04010.expert-marksman-resource" } },
+          { "fromHand": "i15" }
+        ],
+        "attachToInstanceId": null,
+        "costChoices": { "exhausted": ["i4"] }
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c109", "selectedOptionIds": ["i1"] }
+    },
+    { "playerId": "p1", "command": { "type": "changeForm", "playerId": "p1" } },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c110", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c111",
+        "selectedOptionIds": ["p1", "p3", "p2"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c112", "selectedOptionIds": ["0"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c113", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c114", "selectedOptionIds": ["i193"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c115", "selectedOptionIds": ["i70"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i145",
+        "payment": [{ "fromHand": "i135" }],
+        "attachToInstanceId": "i2"
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i114",
+        "abilityId": "12007.army-of-ants-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c116", "selectedOptionIds": ["i175"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i116",
+        "abilityId": "12007.army-of-ants-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c117", "selectedOptionIds": ["i175"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i138",
+        "abilityId": "01092.helicarrier-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c118", "selectedOptionIds": ["p3"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i109",
+        "payment": [{ "fromHand": "i110" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c119", "selectedOptionIds": ["i176"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i123",
+        "payment": [{ "ability": { "instanceId": "i141", "abilityId": "14030.sense-of-justice-resource" } }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c120", "selectedOptionIds": ["i176"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c121",
+        "selectedOptionIds": ["p3", "p1", "p2"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c122", "selectedOptionIds": ["i171"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c123", "selectedOptionIds": ["i174"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c124", "selectedOptionIds": ["i172"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c125",
+        "selectedOptionIds": ["i142:04047.skilled-investigator-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i146",
+        "payment": [{ "fromHand": "i134" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicThwart", "playerId": "p3", "thwarterInstanceId": "i105", "schemeInstanceId": "i2" }
+    },
+    { "playerId": "p3", "command": { "type": "changeForm", "playerId": "p3", "to": "alterEgo" } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c126",
+        "selectedOptionIds": ["i105:12001b.time-to-unwind"]
+      }
+    },
+    { "playerId": "p3", "command": { "type": "endTurn", "playerId": "p3" } },
+    { "playerId": "p1", "command": { "type": "basicRecover", "playerId": "p1" } },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i40",
+        "payment": [{ "fromHand": "i21" }],
+        "attachToInstanceId": null
+      }
+    },
+    { "playerId": "p1", "command": { "type": "changeForm", "playerId": "p1" } },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i5",
+        "abilityId": "04003.hawkeyes-quiver-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c127", "selectedOptionIds": ["i9"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i9",
+        "payment": [{ "ability": { "instanceId": "i18", "abilityId": "04010.expert-marksman-resource" } }],
+        "attachToInstanceId": null,
+        "costChoices": { "exhausted": ["i4"] }
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c128", "selectedOptionIds": ["p3"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i43",
+        "payment": [{ "fromHand": "i20" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i3",
+        "abilityId": "04001a.quick-draw",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i16",
+        "payment": [{ "fromHand": "i39" }],
+        "attachToInstanceId": null,
+        "costChoices": { "exhausted": ["i4"] }
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c129", "selectedOptionIds": ["i174"] }
+    },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i64",
+        "payment": [
+          { "fromHand": "i73" },
+          { "ability": { "instanceId": "i77", "abilityId": "04033.finesse-resource" } },
+          { "ability": { "instanceId": "i78", "abilityId": "04033.finesse-resource" } }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c130",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i62",
+        "payment": [],
+        "attachToInstanceId": "i51"
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c131",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i64", "schemeInstanceId": "i2" }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c132",
+        "selectedOptionIds": ["i64:52032.spider-man-2099-response"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c133", "selectedOptionIds": ["i60"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c134",
+        "selectedOptionIds": ["i54:30029.warrior-of-the-great-web-response"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i60",
+        "payment": [{ "fromHand": "i81" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i60", "schemeInstanceId": "i2" }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i51", "schemeInstanceId": "i2" }
+    },
+    { "playerId": "p2", "command": { "type": "endTurn", "playerId": "p2" } },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c135", "selectedOptionIds": ["i71"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c136",
+        "selectedOptionIds": ["p3", "p1", "p2"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c137", "selectedOptionIds": ["0"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c138", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c139", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c140", "selectedOptionIds": ["i3"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c141", "selectedOptionIds": ["i51"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c142", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c143", "selectedOptionIds": ["decline"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c144", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c145",
+        "selectedOptionIds": ["surge", "01191.when-revealed"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c146",
+        "selectedOptionIds": ["incite", "04106.when-revealed"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c147", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c148",
+        "selectedOptionIds": ["01193.when-revealed", "surge"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c149", "selectedOptionIds": ["i60"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c150", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i17",
+        "payment": [{ "ability": { "instanceId": "i26", "abilityId": "08023.quincarrier-resource" } }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i5",
+        "abilityId": "04003.hawkeyes-quiver-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c151", "selectedOptionIds": ["i16"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i22",
+        "payment": [{ "fromHand": "i42" }, { "fromHand": "i9" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i16",
+        "payment": [
+          { "ability": { "instanceId": "i18", "abilityId": "04010.expert-marksman-resource" } },
+          { "ability": { "instanceId": "i17", "abilityId": "04010.expert-marksman-resource" } }
+        ],
+        "attachToInstanceId": null,
+        "costChoices": { "exhausted": ["i4"] }
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c152", "selectedOptionIds": ["i156"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "basicAttack", "playerId": "p1", "attackerInstanceId": "i3", "targetInstanceId": "i172" }
+    },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i85",
+        "payment": [
+          { "ability": { "instanceId": "i78", "abilityId": "04033.finesse-resource" } },
+          { "ability": { "instanceId": "i77", "abilityId": "04033.finesse-resource" } }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c153",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i64", "schemeInstanceId": "i2" }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c154",
+        "selectedOptionIds": ["i64:52032.spider-man-2099-response"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c155", "selectedOptionIds": ["i64"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c156",
+        "selectedOptionIds": ["i54:30029.warrior-of-the-great-web-response"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i64",
+        "payment": [{ "fromHand": "i65" }, { "fromHand": "i95" }, { "fromHand": "i72" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c157",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i64", "schemeInstanceId": "i2" }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c158", "selectedOptionIds": [] }
+    },
+    { "playerId": "p2", "command": { "type": "changeForm", "playerId": "p2" } },
+    { "playerId": "p2", "command": { "type": "endTurn", "playerId": "p2" } },
+    { "playerId": "p3", "command": { "type": "changeForm", "playerId": "p3", "to": { "heroForm": 0 } } },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c159", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i192",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c160",
+        "selectedOptionIds": ["i192:04097.moon-knight-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c161", "selectedOptionIds": ["hand:i113"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c162",
+        "selectedOptionIds": ["i113:12006.pym-particles-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i138",
+        "abilityId": "01092.helicarrier-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c163", "selectedOptionIds": ["p3"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i121",
+        "payment": [{ "fromHand": "i147" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c164",
+        "selectedOptionIds": ["i121:13018.ironheart-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i126",
+        "payment": [
+          { "ability": { "instanceId": "i141", "abilityId": "14030.sense-of-justice-resource" } },
+          { "fromHand": "i128" }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c165", "selectedOptionIds": ["i170"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i122",
+        "payment": [{ "fromHand": "i132" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c166", "selectedOptionIds": ["i170"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c167",
+        "selectedOptionIds": ["i142:04047.skilled-investigator-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i140",
+        "payment": [{ "fromHand": "i130" }, { "fromHand": "i129" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i114",
+        "abilityId": "12007.army-of-ants-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c168", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicAttack", "playerId": "p3", "attackerInstanceId": "i121", "targetInstanceId": "i1" }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicThwart", "playerId": "p3", "thwarterInstanceId": "i105", "schemeInstanceId": "i2" }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicThwart", "playerId": "p3", "thwarterInstanceId": "i192", "schemeInstanceId": "i2" }
+    },
+    { "playerId": "p3", "command": { "type": "endTurn", "playerId": "p3" } },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c169", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c170",
+        "selectedOptionIds": ["p2", "p1", "p3"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c171", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c172", "selectedOptionIds": ["0"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c173", "selectedOptionIds": ["i3"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c174", "selectedOptionIds": ["i192"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c175", "selectedOptionIds": ["i105"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c176", "selectedOptionIds": ["i133"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p2",
+        "cardInstanceId": "i79",
+        "abilityId": "04034.jessica-drews-apartment-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c177", "selectedOptionIds": ["i91"] }
+    },
+    { "playerId": "p2", "command": { "type": "basicRecover", "playerId": "p2" } },
+    { "playerId": "p2", "command": { "type": "changeForm", "playerId": "p2" } },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i82",
+        "payment": [
+          { "fromHand": "i55" },
+          { "ability": { "instanceId": "i77", "abilityId": "04033.finesse-resource" } }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c178",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c179", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i91",
+        "payment": [{ "fromHand": "i68" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c180",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i64", "schemeInstanceId": "i2" }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c181", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p2",
+        "cardInstanceId": "i178",
+        "abilityId": "04149.hydra-sidearm-action",
+        "payment": [{ "fromHand": "i74" }, { "fromHand": "i69" }]
+      }
+    },
+    { "playerId": "p2", "command": { "type": "endTurn", "playerId": "p2" } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i198",
+        "abilityId": "04074.power-gauntlets-action",
+        "payment": [{ "fromHand": "i112" }, { "fromHand": "i137" }]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c182",
+        "selectedOptionIds": ["i112:12006.pym-particles-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i138",
+        "abilityId": "01092.helicarrier-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c183", "selectedOptionIds": ["p3"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i127",
+        "payment": [{ "ability": { "instanceId": "i141", "abilityId": "14030.sense-of-justice-resource" } }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c184", "selectedOptionIds": ["i2"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i120",
+        "payment": [{ "fromHand": "i118" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i116",
+        "abilityId": "12007.army-of-ants-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c185", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i114",
+        "abilityId": "12007.army-of-ants-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c186", "selectedOptionIds": ["i1"] }
+    },
+    { "playerId": "p3", "command": { "type": "changeForm", "playerId": "p3", "to": "alterEgo" } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c187",
+        "selectedOptionIds": ["i105:12001b.time-to-unwind"]
+      }
+    },
+    { "playerId": "p3", "command": { "type": "endTurn", "playerId": "p3" } },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i5",
+        "abilityId": "04003.hawkeyes-quiver-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i25",
+        "payment": [
+          { "ability": { "instanceId": "i26", "abilityId": "08023.quincarrier-resource" } },
+          { "fromHand": "i10" },
+          { "fromHand": "i11" },
+          { "fromHand": "i7" }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i25",
+        "abilityId": "01091.avengers-mansion-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c188", "selectedOptionIds": ["p1"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i13",
+        "payment": [{ "ability": { "instanceId": "i17", "abilityId": "04010.expert-marksman-resource" } }],
+        "attachToInstanceId": null,
+        "costChoices": { "exhausted": ["i4"] }
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c189", "selectedOptionIds": ["i2"] }
+    },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c190", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c191", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c192",
+        "selectedOptionIds": ["p2", "p1", "p3"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c193", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c194",
+        "selectedOptionIds": ["i91:05017.energy-barrier-interrupt"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c195", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c196", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c197", "selectedOptionIds": ["i3"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c198",
+        "selectedOptionIds": ["i91:05017.energy-barrier-interrupt"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c199", "selectedOptionIds": ["i1"] }
+    },
+    { "playerId": "p3", "command": { "type": "basicRecover", "playerId": "p3" } },
+    { "playerId": "p3", "command": { "type": "changeForm", "playerId": "p3", "to": { "heroForm": 0 } } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c200",
+        "selectedOptionIds": [
+          "i105:12001a.puny-pest",
+          "i117:12008.ant-mans-helmet-hero-response",
+          "i146:21022.ready-to-rumble-response"
+        ]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c201", "selectedOptionIds": ["i2"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i115",
+        "payment": [{ "fromHand": "i143" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i138",
+        "abilityId": "01092.helicarrier-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c202", "selectedOptionIds": ["p3"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i125",
+        "payment": [{ "ability": { "instanceId": "i141", "abilityId": "14030.sense-of-justice-resource" } }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c203", "selectedOptionIds": ["i166"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i124",
+        "payment": [{ "fromHand": "i131" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c204", "selectedOptionIds": ["i166"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c205",
+        "selectedOptionIds": ["i142:04047.skilled-investigator-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i114",
+        "abilityId": "12007.army-of-ants-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c206", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i116",
+        "abilityId": "12007.army-of-ants-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c207", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p3",
+        "cardInstanceId": "i115",
+        "abilityId": "12007.army-of-ants-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c208", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i139",
+        "payment": [{ "fromHand": "i136" }, { "fromHand": "i108" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicThwart", "playerId": "p3", "thwarterInstanceId": "i105", "schemeInstanceId": "i2" }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i111",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c209",
+        "selectedOptionIds": [
+          "i117:12008.ant-mans-helmet-response",
+          "i119:12009.giant-strength-response",
+          "i105:12001c.giant-nuisance"
+        ]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c210", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "playCard",
+        "playerId": "p3",
+        "cardInstanceId": "i195",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c211",
+        "selectedOptionIds": ["i195:04100.elektra-response"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c212", "selectedOptionIds": ["hand:i106"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c213", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "basicThwart", "playerId": "p3", "thwarterInstanceId": "i195", "schemeInstanceId": "i2" }
+    },
+    { "playerId": "p3", "command": { "type": "endTurn", "playerId": "p3" } },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i23",
+        "payment": [
+          { "fromHand": "i30" },
+          { "ability": { "instanceId": "i26", "abilityId": "08023.quincarrier-resource" } }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i5",
+        "abilityId": "04003.hawkeyes-quiver-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i14",
+        "payment": [{ "ability": { "instanceId": "i17", "abilityId": "04010.expert-marksman-resource" } }],
+        "attachToInstanceId": null,
+        "costChoices": { "exhausted": ["i4"] }
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c214", "selectedOptionIds": ["i2"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i158",
+        "abilityId": "04102.taskmasters-sword-action",
+        "payment": [{ "fromHand": "i31" }, { "fromHand": "i33" }]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i25",
+        "abilityId": "01091.avengers-mansion-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c215", "selectedOptionIds": ["p2"] }
+    },
+    { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i53",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i64", "schemeInstanceId": "i2" }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c216",
+        "selectedOptionIds": ["i64:52032.spider-man-2099-response"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c217", "selectedOptionIds": ["i64"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c218",
+        "selectedOptionIds": [
+          "i54:30029.warrior-of-the-great-web-response",
+          "i53:27023.web-of-life-and-destiny-response"
+        ]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c219", "selectedOptionIds": ["p2"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i64",
+        "payment": [
+          { "ability": { "instanceId": "i78", "abilityId": "04033.finesse-resource" } },
+          { "ability": { "instanceId": "i77", "abilityId": "04033.finesse-resource" } },
+          { "fromHand": "i65" }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c220",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "basicThwart", "playerId": "p2", "thwarterInstanceId": "i64", "schemeInstanceId": "i2" }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c221", "selectedOptionIds": [] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "playCard",
+        "playerId": "p2",
+        "cardInstanceId": "i70",
+        "payment": [{ "fromHand": "i57" }, { "fromHand": "i75" }],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c222",
+        "selectedOptionIds": ["i51:04031a.superhuman-agility"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p2",
+        "cardInstanceId": "i159",
+        "abilityId": "04103.taskmasters-shield-action",
+        "payment": [{ "fromHand": "i89" }, { "fromHand": "i59" }]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "useAbility",
+        "playerId": "p2",
+        "cardInstanceId": "i70",
+        "abilityId": "01080.med-team-action",
+        "payment": []
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c223", "selectedOptionIds": ["i3"] }
+    },
+    { "playerId": "p2", "command": { "type": "endTurn", "playerId": "p2" } },
+    {
+      "playerId": "p3",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p3",
+        "choiceId": "c224",
+        "selectedOptionIds": ["p3", "p1", "p2"]
+      }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c225", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c226", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c227", "selectedOptionIds": ["1"] }
+    },
+    {
+      "playerId": "p2",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p2",
+        "choiceId": "c228",
+        "selectedOptionIds": ["i91:05017.energy-barrier-interrupt"]
+      }
+    },
+    {
+      "playerId": "p2",
+      "command": { "type": "resolveChoice", "playerId": "p2", "choiceId": "c229", "selectedOptionIds": ["i1"] }
+    },
+    {
+      "playerId": "p3",
+      "command": { "type": "resolveChoice", "playerId": "p3", "choiceId": "c230", "selectedOptionIds": ["i105"] }
+    },
+    {
+      "playerId": "p1",
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c231", "selectedOptionIds": ["i3"] }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c232",
+        "selectedOptionIds": ["i36:09015.desperate-defense-interrupt"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c233",
+        "selectedOptionIds": ["ability:i26:08023.quincarrier-resource"]
+      }
+    }
+  ]
+}

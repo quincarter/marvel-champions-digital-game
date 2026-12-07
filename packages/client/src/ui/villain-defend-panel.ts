@@ -18,7 +18,13 @@ import { faceOf } from "../view/board-model.js";
 import { boostLabelOf, type DefendChoiceView, type DefendOptionView } from "../view/defend-choice.js";
 import { defendMiddleLayout } from "../view/defend-choice-layout.js";
 import type { Rect } from "../view/layout.js";
-import { OPTION_PAD, villainDefendOptionParts, type VillainDefendLayout } from "../view/villain-defend-layout.js";
+import {
+  DEFEND_DAMAGE_FLOOR,
+  OPTION_PAD,
+  shrunkDamageSize,
+  villainDefendOptionParts,
+  type VillainDefendLayout,
+} from "../view/villain-defend-layout.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 import { McButton, fitText, label, paintPanel } from "./widgets.js";
@@ -388,12 +394,9 @@ function drawOption(
         }
       : null;
   fitText(title, pickHint && !besidePicture ? text.width - DEFEND_PICK_RESERVE : text.width, small ? 13 : 16);
-  pickHint?.(option.optionId, besidePicture ?? { x: text.x, y, width: text.width, height: title.height });
+  const titleHint = besidePicture ?? { x: text.x, y, width: text.width, height: title.height };
   y += title.height + 2;
-  const costLine =
-    option.kind === "decline"
-      ? "Stays ready."
-      : `Exhausts ${option.exhaustsNames.join(", ")}${option.defenseReduction > 0 ? ` · DEF ${option.defenseReduction}` : ""}.`;
+  const costLine = option.costLine;
   const cost = scene.add
     .text(text.x, y, costLine, textStyle({ ...typeRole.body, size: small ? 11 : 12 }, surface.ink.hex, ink.secondary))
     .setWordWrapWidth(text.width)
@@ -411,6 +414,7 @@ function drawOption(
     ...(option.hpLine ? [hpLineFitting(scene, option, text.width, { ...typeRole.label, size: small ? 9 : 10 })] : []),
     ...(option.defeatAt !== null ? [`DEFEATED AT ${option.defeatAt}+`] : []),
   ];
+  const hpTexts: Phaser.GameObjects.Text[] = [];
   for (const line of hpLines) {
     const hp = label(
       scene,
@@ -424,8 +428,19 @@ function drawOption(
     // Wrapped, never clipped: "NOW 3 OF 3 HP → 0–1 LEFT" is the health the player decides on (#298), and a narrow
     // option column used to cut it to "… 0–1 L…".
     hp.setWordWrapWidth(text.width).setMaxLines(2);
+    hpTexts.push(hp);
     y += hp.height + 2;
   }
+  y -= shrinkToFit(damage, y - 2 - (text.y + text.height), hpTexts);
+  // Still past the card's bottom with the headline at its floor (a short left row on a phone, a wrapped cost line and a
+  // defeat threshold): the dense shape, which puts the damage on the title's line and the HP and threshold on one, so
+  // nothing the player decides on is painted outside the card.
+  if (y - 2 > text.y + text.height + 0.5) {
+    for (const object of [title, cost, damage, ...hpTexts]) object.destroy();
+    drawDenseOption(scene, text, option, selected, pickHint);
+    return;
+  }
+  pickHint?.(option.optionId, titleHint);
   // Tough, Overkill and Retaliate, where the card still has a line to spare; the defeat threshold is said above.
   const rest = option.consequences.filter((line) => !line.endsWith(" is defeated."));
   const room = Math.floor((text.y + text.height - y) / 14);
@@ -435,6 +450,33 @@ function drawOption(
       .setWordWrapWidth(text.width)
       .setMaxLines(room);
   }
+}
+
+/**
+ * Shrinks the damage headline by `overflow` pixels of height and moves the lines under it up by what it gave, so the
+ * card's last line stays on the card; returns the height given back. #1251: a defender's cost line that wraps
+ * ("Exhausts Spider-Man 2099.") pushed "DEFEATED AT 3+" off the bottom of the card, and the headline is the one line
+ * with size to spare.
+ */
+function shrinkToFit(
+  damage: Phaser.GameObjects.Text,
+  overflow: number,
+  below: readonly Phaser.GameObjects.Text[],
+): number {
+  if (overflow <= 0) return 0;
+  const before = damage.height;
+  const size = Number.parseFloat(String(damage.style.fontSize));
+  let next = shrunkDamageSize(size, before, overflow);
+  if (next === size) return 0;
+  damage.setFontSize(next);
+  // One resize lands close; a second step covers rounding.
+  if (before - damage.height < overflow && next > DEFEND_DAMAGE_FLOOR) {
+    next = Math.max(DEFEND_DAMAGE_FLOOR, next - 2);
+    damage.setFontSize(next);
+  }
+  const given = Math.max(0, before - damage.height);
+  for (const line of below) line.y -= given;
+  return given;
 }
 
 /** The dense shape: the title and the damage on one line, what it exhausts and the HP left under it. */
@@ -461,37 +503,62 @@ function drawDenseOption(
     textStyle({ ...typeRole.rowTitle, size: 13 }, surface.ink.hex),
   );
   fitText(title, Math.max(1, text.width - damage.width - 8), 13);
+  // The DEF value is drawn on its own after the names, so a long name is what gets cut, never the defense the player
+  // compares options by ("Exhausts Spider-Man 2… · DEF 3.", not "Exhausts Spider-Man 2099 · D…").
+  const defPart = option.defenseReduction > 0 ? ` · DEF ${option.defenseReduction}.` : "";
   const costLine =
-    option.kind === "decline"
-      ? "Stays ready."
-      : `Exhausts ${option.exhaustsNames.join(", ")}${option.defenseReduction > 0 ? ` · DEF ${option.defenseReduction}` : ""}.`;
-  const cost = scene.add
-    .text(
-      text.x,
-      text.y + Math.max(title.height, damage.height) + 2,
-      costLine,
-      textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary),
-    )
-    .setWordWrapWidth(pickHint ? text.width - DEFEND_PICK_RESERVE : text.width)
-    .setMaxLines(1);
+    defPart && option.costLine.endsWith(defPart) ? option.costLine.slice(0, -defPart.length) : option.costLine;
+  const costY = text.y + Math.max(title.height, damage.height) + 2;
+  const costStyle = textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary);
+  const def = defPart && costLine !== option.costLine ? scene.add.text(text.x, costY, defPart, costStyle) : null;
+  const cost = scene.add.text(text.x, costY, costLine, costStyle);
+  const costRoom = (pickHint ? text.width - DEFEND_PICK_RESERVE : text.width) - (def?.width ?? 0);
+  // Shrunk to fit rather than wrapped to one line, which dropped the words past the edge ("Exhausts Hawkeye · DEF"
+  // without its 5).
+  fitText(cost, Math.max(1, costRoom), 11);
+  if (def) {
+    def.setFontSize(Number.parseFloat(String(cost.style.fontSize)));
+    def.setX(cost.x + cost.width);
+  }
   // On the cost line, whose right end is free (the title line holds the damage).
   pickHint?.(option.optionId, { x: text.x, y: cost.y, width: text.width, height: cost.height });
-  const defeat = option.defeatAt !== null ? [`DEFEATED AT ${option.defeatAt}+`] : [];
-  const full = [...(option.hpLine ? [option.hpLine.toUpperCase()] : []), ...defeat].join(" · ");
-  const short = [...(option.hpLineShort ? [option.hpLineShort.toUpperCase()] : []), ...defeat].join(" · ");
-  const hp = fitsAt(scene, full, text.width, { ...typeRole.label, size: 9 }) ? full : short;
-  if (hp) {
-    const hpText = label(
-      scene,
-      text.x,
-      cost.y + cost.height + 2,
-      hp,
-      { ...typeRole.label, size: 9 },
-      surface.ink.hex,
-      ink.secondary,
-    );
-    fitText(hpText, text.width, 9);
+  // The HP left and the defeat threshold are both what the player decides on, so neither is cut while the card has
+  // room: on one line when they fit, the threshold on a line of its own when the card has one to spare, and only on a
+  // card too short for two lines do they share one, where the HP drops to its outcome and the threshold stays whole.
+  const hpRole = { ...typeRole.label, size: 9 };
+  const hpY = cost.y + cost.height + 2;
+  const full = (option.hpLine ?? "").toUpperCase();
+  const fits = (line: string, width: number) => fitsAt(scene, line, width, hpRole);
+  const short = (option.hpLineShort ?? "").toUpperCase();
+  // The last resort before any letter is cut: the outcome alone ("0–1 LEFT"), what the player decides on.
+  const outcome = short.includes("→ ") ? short.slice(short.lastIndexOf("→ ") + 2) : short;
+  const hpFor = (width: number) =>
+    [full, short, outcome].find((line) => line && fits(line, width)) ?? (outcome || full);
+  const threshold = option.defeatAt !== null ? `DEFEATED AT ${option.defeatAt}+` : "";
+  const hpLabel = (y: number, line: string, width: number) => {
+    const made = label(scene, text.x, y, line, hpRole, surface.ink.hex, ink.secondary);
+    fitText(made, Math.max(1, width), 9);
+    return made;
+  };
+  if (!threshold || !full) {
+    if (threshold || full) hpLabel(hpY, threshold || hpFor(text.width), text.width);
+    return;
   }
+  const oneLine = `${hpFor(text.width)} · ${threshold}`;
+  if (fits(oneLine, text.width)) {
+    hpLabel(hpY, oneLine, text.width);
+    return;
+  }
+  const hp = hpLabel(hpY, hpFor(text.width), text.width);
+  if (hp.y + hp.height * 2 + 2 <= text.y + text.height + 0.5) {
+    hpLabel(hp.y + hp.height + 2, threshold, text.width);
+    return;
+  }
+  hp.destroy();
+  const defeat = hpLabel(hpY, ` · ${threshold}`, text.width);
+  const room = text.width - defeat.width;
+  const shared = hpLabel(hpY, hpFor(room), room);
+  defeat.setX(shared.x + shared.width);
 }
 
 /** "THE STACK · 2", the open window in yellow with "← here". */
