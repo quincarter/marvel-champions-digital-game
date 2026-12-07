@@ -94,7 +94,7 @@ test("Select picks two packs, a tap toggles instead of opening a page, and Insta
   const zips = await openStore(page);
   await expect(bar(page)).toContainText(`${packs().length} packs shown are not installed`);
   await key(page, "bulk-select").click();
-  await expect(bar(page)).toContainText("Tap the packs you want");
+  await expect(bar(page)).toContainText("Pick the packs you want");
   await expect(key(page, "bulk-install-selected")).toHaveAttribute("disabled", "");
   // A tap on a tile picks it (the grid stays: no pack page opens); a second tap puts it back.
   const first = tiles(page).nth(0);
@@ -175,9 +175,9 @@ test("Select opened from the keyboard keeps focus, on Select all (Install select
   test.setTimeout(300_000);
   const errors = trackPageErrors(page);
   await openStore(page);
-  await key(page, "bulk-select").focus();
+  await key(page, "bulk-select").locator("button").focus();
   await page.keyboard.press("Enter");
-  await expect(bar(page)).toContainText("Tap the packs you want");
+  await expect(bar(page)).toContainText("Pick the packs you want");
   await expect.poll(() => focusedKey(page), { timeout: 5_000 }).toBe("bulk-select-toggle");
   expect(errors).toEqual([]);
 });
@@ -198,12 +198,12 @@ test("a swipe of the grid that lifts over the bar, or over a tile in Select mode
   expect(zips).toEqual([]);
   // In Select mode, the lift over a tile picks nothing.
   await key(page, "bulk-select").click();
-  await expect(bar(page)).toContainText("Tap the packs you want");
+  await expect(bar(page)).toContainText("Pick the packs you want");
   const from = await centerOf(tiles(page).nth(1));
   await swipe(page, from, await centerOf(tiles(page).nth(0)));
   await page.waitForTimeout(500);
   await expect(sheet(page).locator('mc-pack-tile[aria-checked="true"]')).toHaveCount(0);
-  await expect(bar(page)).toContainText("Tap the packs you want");
+  await expect(bar(page)).toContainText("Pick the packs you want");
   expect(zips).toEqual([]);
   expect(errors).toEqual([]);
 });
