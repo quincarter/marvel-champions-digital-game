@@ -581,6 +581,76 @@ describe("a villain leaving play is announced to a permanent attachment that sta
   }
 });
 
+describe("which villain defeats announce leaving play (#1297)", () => {
+  /** Two villains, the tracker (any card leaves play) in play, and V1 taking 5 damage from a played event. */
+  function slayFirst(V1: ReturnType<typeof stubVillain>) {
+    const V2 = stubVillain({ id: "v2", stages: [{ hp: flat(5), atk: 0, sch: 0 }] });
+    const TRACKER = trackerWith(ANY_RESPONSE);
+    const SLAY = event("slay-villain", [
+      { kind: "dealDamage", target: { kind: "villain" }, amount: { kind: "const", value: 5 } },
+    ]);
+    const deps = depsOf(ANY_RESPONSE, SLAY.ability);
+    const identities = seatIdentities(HERO, 1);
+    const created = createGame(
+      {
+        seed: 3,
+        cards: [...DEFAULT_CARDS, ...identities, V1, V2, MAIN_SCHEME, TREACHERY, TRACKER, SLAY.card],
+        villainCardId: V1.id,
+        villains: [
+          { villainCardId: V1.id, encounterDeck: [] },
+          { villainCardId: V2.id, encounterDeck: [] },
+        ],
+        sharedEncounterDeck: true,
+        mainSchemeCardId: MAIN_SCHEME.id,
+        encounterDeck: copiesOf(TREACHERY.id, 20),
+        players: identities.map((identity) => ({
+          identityCardId: identity.id,
+          deck: [...DEFAULT_DECK, TRACKER.id, SLAY.card.id],
+        })),
+      },
+      deps,
+    );
+    if (!created.ok) throw new Error(created.error.message);
+    const start = driveSession(startSession(created.state), deps).session.state;
+    const tracker = playerCardIntoPlay(start, TRACKER.id);
+    const v1 = tracker.state.villains.find((v) => v.cardId === V1.id)!.instanceId;
+    const played = playFree({ ...tracker.state, activeVillainId: v1 }, deps, SLAY.card.id);
+    const leavings = played.events.flatMap((e) =>
+      e.type === "triggerEvent" && e.event.kind === "cardLeavesPlay" && e.event.instanceId === v1
+        ? [`${e.phase}:${e.event.to}`]
+        : [],
+    );
+    return { ...played, deps, v1, leavings, any: mustInstance(played.state, tracker.id).counters["anyResponse"] ?? 0 };
+  }
+
+  it("a stage defeated that is not the last: the villain stays in play, nothing leaves", () => {
+    const V1 = stubVillain({
+      id: "v1",
+      stages: [
+        { hp: flat(5), atk: 0, sch: 0 },
+        { hp: flat(5), atk: 0, sch: 0 },
+      ],
+    });
+    const { state, v1, leavings, any, session, deps } = slayFirst(V1);
+    expect(state.villains.find((v) => v.instanceId === v1)?.defeated).toBe(false);
+    expect(leavings).toEqual([]);
+    expect(any).toBe(0);
+    expectReplays(session, deps);
+  });
+
+  it("a Victory villain's last stage defeated while another remains: one leaving, to the victory display", () => {
+    const V1 = stubVillain({
+      id: "v1",
+      stages: [{ hp: flat(5), atk: 0, sch: 0, keywords: [{ name: "victory", value: 1 }] }],
+    });
+    const { state, v1, leavings, any, session, deps } = slayFirst(V1);
+    expect(state.victoryDisplay).toContain(v1);
+    expect(leavings).toEqual(["initiated:victoryDisplay", "resolved:victoryDisplay"]);
+    expect(any).toBe(1);
+    expectReplays(session, deps);
+  });
+});
+
 describe("§4.1 Q33 cards leaving from one effect share one interrupt window", () => {
   /** Two copies of Hobie in play, each with his forced interrupt, and the tracker. */
   function twoHobies(trackerAbilities: readonly StubAbility[]) {
