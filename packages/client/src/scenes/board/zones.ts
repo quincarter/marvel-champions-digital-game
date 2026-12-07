@@ -809,12 +809,11 @@ function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: Environ
     const top = layout.title.y + layout.title.height + 3;
     const bottom = (layout.counters[0]?.y ?? rect.y + rect.height - 3) - 3;
     const band: Rect = { x: inner.x, y: top, width: inner.width, height: bottom - top };
-    // Tucked cards and attachments both on a short tile: each gets its own slice, so neither covers the other's taps.
-    const rooms = compactTuckedAndAttachedRooms(band, environment.tuckedCount, environment.attachments.length);
-    const attached = layOutEnvironmentAttachments(ctx, rooms.attachments, environment, dim);
-    attached.draw();
-    const fanBottom = attached.top === null || rooms.fan !== band ? rooms.fan.y + rooms.fan.height : attached.top - 3;
-    drawTuckedFan(ctx, { ...rooms.fan, height: fanBottom - rooms.fan.y }, environment, dim);
+    // Tucked cards and attachments on a short tile: each gets its own part of the band, inside the tile, so neither
+    // covers the other's taps or runs off the tile (and out of a scrolling strip's mask).
+    const rooms = compactTuckedAndAttachedRooms(band, inner, environment.tuckedCount, environment.attachments.length);
+    layOutEnvironmentAttachments(ctx, rooms.attachments, environment, dim).draw();
+    drawTuckedFan(ctx, rooms.fan, environment, dim);
     return;
   }
 

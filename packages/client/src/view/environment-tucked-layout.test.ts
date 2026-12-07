@@ -7,7 +7,7 @@ import {
   isCompactEnvironment,
   tuckedFanLayout,
 } from "./environment-layout.js";
-import { CARD_ASPECT } from "./layout.js";
+import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
 
 const ROOM = { x: 100, y: 40, width: 150, height: 50 };
 
@@ -70,16 +70,47 @@ describe("tuckedFanLayout", () => {
     expect(fan.badge.y + fan.badge.height).toBeLessThanOrEqual(tile.y + tile.height);
   });
 
-  test("tucked cards and an attachment on a compact tile get separate slices (issue #1310 review)", () => {
-    for (const height of [10, 20, 30, 40]) {
-      const band = { x: 0, y: 100, width: 120, height };
-      const rooms = compactTuckedAndAttachedRooms(band, 2, 1);
-      const fan = tuckedFanLayout(rooms.fan, 2, CARD_ASPECT)!;
-      const strips = environmentAttachmentStrips(rooms.attachments, 1);
-      expect(fan.badge.y + fan.badge.height).toBeLessThanOrEqual(strips[0]!.y);
+  test("tucked cards and attachments on a compact tile stay inside it, apart (issue #1310 review)", () => {
+    const inside = (rect: Rect, box: Rect): boolean =>
+      rect.x >= box.x - 1e-6 &&
+      rect.y >= box.y - 1e-6 &&
+      rect.x + rect.width <= box.x + box.width + 1e-6 &&
+      rect.y + rect.height <= box.y + box.height + 1e-6;
+    for (const height of [60, 70, 80, 95]) {
+      for (const width of [110, 133, 170]) {
+        for (const counters of [[], ["INFAMY"], ["INFAMY", "MADNESS"]]) {
+          for (const [tucked, attached] of [
+            [2, 1],
+            [1, 0],
+            [0, 2],
+          ] as const) {
+            const tile: Rect = { x: 10, y: 0, width, height };
+            const inner: Rect = { x: tile.x + 3, y: tile.y + 3, width: tile.width - 6, height: tile.height - 6 };
+            // As `drawEnvironment` cuts the band on a compact tile.
+            const layout = environmentCompactLayout(tile, counters, true);
+            const top = layout.title.y + layout.title.height + 3;
+            const bottom = (layout.counters[0]?.y ?? tile.y + tile.height - 3) - 3;
+            const band: Rect = { x: inner.x, y: top, width: inner.width, height: bottom - top };
+            const rooms = compactTuckedAndAttachedRooms(band, inner, tucked, attached);
+            const fan = tuckedFanLayout(rooms.fan, tucked, CARD_ASPECT);
+            const strips = environmentAttachmentStrips(rooms.attachments, attached);
+            const what = `${width}x${height}, ${counters.length} counters, ${tucked} tucked, ${attached} attached`;
+            // At least one strip per environment with attachments: on a short band one strip stands for them all.
+            expect(strips.length > 0).toBe(attached > 0);
+            for (const strip of strips) {
+              expect(inside(strip, tile), what).toBe(true);
+              expect(strip.height, what).toBeGreaterThanOrEqual(14);
+            }
+            if (tucked > 0) {
+              expect(fan, what).not.toBeNull();
+              expect(inside(fan!.badge, tile), what).toBe(true);
+              expect(fan!.badge.height, what).toBeGreaterThanOrEqual(14);
+              for (const card of fan!.cards) expect(inside(card, tile), what).toBe(true);
+              for (const strip of strips) expect(rectsOverlap(fan!.badge, strip), what).toBe(false);
+            }
+          }
+        }
+      }
     }
-    const band = { x: 0, y: 100, width: 120, height: 40 };
-    expect(compactTuckedAndAttachedRooms(band, 2, 0)).toEqual({ fan: band, attachments: band });
-    expect(compactTuckedAndAttachedRooms(band, 0, 1)).toEqual({ fan: band, attachments: band });
   });
 });

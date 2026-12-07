@@ -213,25 +213,43 @@ export function environmentAttachmentStrips(room: Rect, count: number, max = 2):
 }
 
 /**
- * How a compact tile's free band (between its title and its counters) is shared when the environment has both tucked
- * cards and attachments. The fan's badge takes a slice at the top, at least `TUCKED_BADGE_MIN_HEIGHT` tall, and the
- * attachment strips get the rest under it, so the badge never paints over an attachment strip or takes its taps.
- * With only one of the two, it gets the whole band.
+ * How a compact tile's free band (between its title and its counters) is shared by its tucked cards and its
+ * attachments, so both stay inside the tile (`inner`, the tile less its border) and neither covers the other's taps.
+ * A band shorter than one readable strip (`ENVIRONMENT_ATTACHMENT_MIN`) first grows to that height, centred on the band
+ * and kept inside `inner`, overlapping the title or the counters rather than leaving the tile. With both, the badge
+ * takes a slice at the top and the attachment strips the rest when the band holds the two stacked; otherwise they sit
+ * side by side, the badge at the left. With only one of the two, it gets the whole band.
  */
 export function compactTuckedAndAttachedRooms(
   band: Rect,
+  inner: Rect,
   tucked: number,
   attached: number,
 ): { readonly fan: Rect; readonly attachments: Rect } {
-  if (tucked <= 0 || attached <= 0) return { fan: band, attachments: band };
-  const fanHeight = Math.max(
-    TUCKED_BADGE_MIN_HEIGHT,
-    Math.min(TUCKED_BADGE_HEIGHT, band.height - ENVIRONMENT_ATTACHMENT_MIN - ENVIRONMENT_ATTACHMENT_GAP),
-  );
-  const below = band.y + fanHeight + ENVIRONMENT_ATTACHMENT_GAP;
+  const height = Math.min(inner.height, Math.max(band.height, ENVIRONMENT_ATTACHMENT_MIN));
+  const centred = band.y + (band.height - height) / 2;
+  const y = Math.min(inner.y + inner.height - height, Math.max(inner.y, centred));
+  const room: Rect = { x: band.x, y, width: band.width, height };
+  if (tucked <= 0 || attached <= 0) return { fan: room, attachments: room };
+  if (room.height >= TUCKED_BADGE_MIN_HEIGHT + ENVIRONMENT_ATTACHMENT_GAP + ENVIRONMENT_ATTACHMENT_MIN) {
+    const fanHeight = Math.max(
+      TUCKED_BADGE_MIN_HEIGHT,
+      Math.min(TUCKED_BADGE_HEIGHT, room.height - ENVIRONMENT_ATTACHMENT_MIN - ENVIRONMENT_ATTACHMENT_GAP),
+    );
+    const below = room.y + fanHeight + ENVIRONMENT_ATTACHMENT_GAP;
+    return {
+      fan: { ...room, height: fanHeight },
+      attachments: { ...room, y: below, height: room.y + room.height - below },
+    };
+  }
+  const fanWidth = Math.min(TUCKED_BADGE_WIDTH, Math.floor((room.width - ENVIRONMENT_ATTACHMENT_GAP) / 2));
   return {
-    fan: { ...band, height: fanHeight },
-    attachments: { ...band, y: below, height: Math.max(0, band.y + band.height - below) },
+    fan: { ...room, width: fanWidth },
+    attachments: {
+      ...room,
+      x: room.x + fanWidth + ENVIRONMENT_ATTACHMENT_GAP,
+      width: room.width - fanWidth - ENVIRONMENT_ATTACHMENT_GAP,
+    },
   };
 }
 
