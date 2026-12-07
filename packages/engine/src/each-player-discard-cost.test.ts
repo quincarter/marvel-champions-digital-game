@@ -25,6 +25,7 @@ import {
   firstLegalTrial,
   handCardRoles,
   legalActions,
+  searchReasonOf,
   unverifiedVerdict,
   type IllegalAction,
   type LegalAction,
@@ -1176,6 +1177,36 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
       });
     });
 
+    describe("Codex review of PR #1285: no variant settled, no pick pruned, on what another trial could change", () => {
+      it("a variant's refusals across wallets: open when any wallet was only short or left without its discard", () => {
+        // The first wallet clashes with an exhaust cost (no trial changes that), the hand-only one is short: another
+        // pick of discards may cover the second, so the variant reads short (open), not refused.
+        expect(searchReasonOf(["already_exhausted", "insufficient_resources"])).toBe("insufficient_resources");
+        expect(searchReasonOf(["insufficient_resources", "card_not_in_zone"])).toBe("card_not_in_zone");
+        expect(searchReasonOf(["already_exhausted", "wrong_form"])).toBe("already_exhausted");
+        expect(searchReasonOf([])).toBe("insufficient_resources");
+      });
+
+      it("twin hand cards one variant names: each its own class, so holding back either is tried", () => {
+        // Distinct cards priced as twins: the first and the last both pay one [mental], the middle one [energy].
+        const t = holding(MENTAL.id, ENERGY.id, BLANK);
+        const [first, , twin] = t.ids as [InstanceId, InstanceId, InstanceId];
+        const mental = { kind: "pays" as const, pool: { physical: 0, mental: 1, energy: 0, wild: 0 } };
+        const energy = { kind: "pays" as const, pool: { physical: 0, mental: 0, energy: 1, wild: 0 } };
+        const roles = () => (id: InstanceId) => (id === t.ids[1] ? energy : mental);
+        const trialsOf = (named?: ReadonlySet<InstanceId>) => {
+          const search = eachPlayerDiscardSearch(t.state, allDeps, t.card, 1, new Set(), roles, undefined, named);
+          return { defaults: search.defaults, trials: [...(search.more?.().trials ?? [])] };
+        };
+        // Twins merged: holding back the first [mental] stands for holding back either, so the twin is never tried.
+        const merged = trialsOf();
+        expect(merged.defaults).toEqual([first]);
+        expect(merged.trials).not.toContainEqual([twin]);
+        // The twin named by a variant (picked by another cost choice, kept out of that variant's payment): tried alone.
+        expect(trialsOf(new Set([twin])).trials).toContainEqual([twin]);
+      });
+    });
+
     describe("how many trials are judged (`firstLegalTrial`)", () => {
       const t = holding(MENTAL.id, ENERGY.id, BLANK);
       const action: LegalAction["action"] = { kind: "useAbility", instanceId: t.card, abilityId: TYPED_ACTION.ref.id };
@@ -1540,6 +1571,35 @@ describe("legalActions finds a discard pick that leaves the resources the cost n
           expect(merged.legal.targets).toEqual([a]);
           expect(merged.legal.costUnverified).toBe(true);
         });
+      });
+
+      it("cut short, a target listed twice by the widest wallet, short in one area and left without its discard in the other: offered", () => {
+        // A play judged into its own area and into another (`judgePlay`) lists a variant once per area: it is short only
+        // when every listing together reads short (`searchReasonOf`).
+        const [a, , b] = t.ids as [InstanceId, InstanceId, InstanceId];
+        const [va, vb] = [variant(a), variant(b)];
+        const judge = vi.fn((held: readonly InstanceId[]) => {
+          const { legal } = pays();
+          if (held.length === 0)
+            return {
+              legal: { ...legal, targets: [a] },
+              tried: [
+                ...triedOf([va], [va]),
+                { variant: vb, wallet: null, failure: null, searchReason: "insufficient_resources" as const },
+                { variant: vb, wallet: null, failure: null, searchReason: "card_not_in_zone" as const },
+              ],
+            };
+          if (judge.mock.calls.length > 1)
+            return {
+              ...short,
+              failures: [va, vb].map((v) => ({ variant: v, reason: "insufficient_resources" as const })),
+            };
+          return { legal: { ...legal, targets: [a] }, tried: triedOf([va, vb], [va]) };
+        });
+        const merged = firstLegalTrial(cutShort(), judge, 0, unverified);
+        if (!("legal" in merged)) throw new Error("hidden");
+        expect(merged.legal.targets).toEqual([a, b]);
+        expect(merged.legal.costUnverified).toBe(true);
       });
 
       it("a search that settles every variant before its cap: verified, B not added", () => {

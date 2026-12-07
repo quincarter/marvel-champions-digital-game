@@ -503,17 +503,43 @@ type Evaluated =
   | { readonly legal: LegalAction; readonly tried?: readonly TriedVariant[] }
   | { readonly illegal: IllegalAction; readonly failures?: readonly VariantFailure[] };
 
-/** One variant as `evaluate` judged it: the wallet it paid with, else the first wallet's refusal. */
+/**
+ * One variant as `evaluate` judged it: the wallet it paid with, else the first wallet's refusal (`failure`, what a
+ * player is told) and the refusal the each-player discard search reads (`searchReason`, `searchReasonOf` over every
+ * wallet's). `searchReason` absent reads as `failure`'s.
+ */
 interface TriedVariant {
   readonly variant: Variant;
   readonly wallet: readonly Payment[] | null;
   readonly failure: { readonly reason: EngineErrorCode } | null;
+  readonly searchReason?: EngineErrorCode;
 }
 
-/** Why one variant of an action failed under every wallet tried: the first wallet's refusal (`evaluate`). */
+/**
+ * Why one variant of an action failed under every wallet tried, as the each-player discard search reads it
+ * (`searchReasonOf` over every wallet's refusal; `evaluate`). The verdict's own `reason` is the first wallet's.
+ */
 interface VariantFailure {
   readonly variant: Variant;
   readonly reason: EngineErrorCode;
+}
+
+/**
+ * One refusal for a variant from every wallet's (`evaluate`), as the each-player discard search reads it (Codex review
+ * of PR #1285): a refusal another trial's held cards can change other than a short wallet (`card_not_in_zone`) if any
+ * wallet gave one, so the variant stays open and is not taken as short; else a short wallet if any wallet was short, so
+ * it stays open; else the first refusal, which no trial changes. A short wallet with no refusal at all (no wallet to
+ * try). One wallet refused for a resource ability clashing with an exhaust cost and another short reads as short:
+ * another pick of discards may leave the second covered.
+ */
+export function searchReasonOf(reasons: readonly EngineErrorCode[]): EngineErrorCode {
+  const [first] = reasons;
+  if (first === undefined) return SHORT;
+  return (
+    reasons.find((reason) => reason !== SHORT && TRIAL_DEPENDENT.has(reason)) ??
+    reasons.find((reason) => reason === SHORT) ??
+    first
+  );
 }
 
 const resourceCount = (state: GameState, id: InstanceId): number => {
@@ -1224,7 +1250,8 @@ function resolveChoiceSets(
  *
  * What each hand card adds to the payment (`handCardRoles`) is worked out only once the defaults have fallen short.
  * `keyworded`: the payment is narrowed to the cards a "Spend N Focus resources" cost takes (`keywordCostSources`), as
- * `judgeAbility` narrows it.
+ * `judgeAbility` narrows it. Every card the `variants` name (a target, any cost pick) is searched as its own class
+ * (`eachPlayerDiscardSearch`'s `named`), since a variant keeps it out of its payment and its twin need not be.
  */
 function eachPlayerDiscardTrials(
   state: GameState,
@@ -1234,11 +1261,15 @@ function eachPlayerDiscardTrials(
   cost: AbilityCost | undefined,
   picks: readonly InstanceId[],
   keyworded: boolean,
+  variants: readonly Variant[],
 ): EachPlayerDiscardSearch {
   const count = cost?.eachPlayer?.discardFromHand;
   if (!count) return { defaults: [], more: null };
   const roles = () => handCardRoles(state, deps, playerId, source, cost, picks, keyworded);
-  return eachPlayerDiscardSearch(state, deps, source, count, new Set(picks), roles, cost.eachPlayer?.heroesOnly);
+  const named = new Set(
+    variants.flatMap((v) => [...(v.target === null ? [] : [v.target]), ...Object.values(v.costChoices ?? {}).flat()]),
+  );
+  return eachPlayerDiscardSearch(state, deps, source, count, new Set(picks), roles, cost.eachPlayer?.heroesOnly, named);
 }
 
 /**
@@ -1392,10 +1423,7 @@ function recordOutcomes(
   /** Each variant judged, by its key, so an open one can still be offered (`withOpenVariants`). */
   judged: Map<string, Variant>,
 ): boolean {
-  const tried: readonly { readonly variant: Variant; readonly reason: EngineErrorCode | null }[] | undefined =
-    "legal" in evaluated
-      ? evaluated.tried?.map((t) => ({ variant: t.variant, reason: t.wallet ? null : (t.failure?.reason ?? SHORT) }))
-      : evaluated.failures;
+  const tried = refusalsOf(evaluated);
   if (!tried) return false;
   for (const { variant, reason } of tried) {
     const key = variantKey(variant);
@@ -1407,6 +1435,22 @@ function recordOutcomes(
     outcomes.set(key, outcome);
   }
   return true;
+}
+
+/**
+ * Each variant's outcome in a verdict, as the search reads it: null when paid, else its `searchReason` (a legal
+ * verdict's `tried`, a missing refusal read as a short wallet) or its `failures` entry. Undefined when the verdict names
+ * no variants. A variant may appear more than once (a play judged into its own area and into another; `judgePlay`).
+ */
+function refusalsOf(
+  evaluated: Evaluated,
+): readonly { readonly variant: Variant; readonly reason: EngineErrorCode | null }[] | undefined {
+  return "legal" in evaluated
+    ? evaluated.tried?.map((t) => ({
+        variant: t.variant,
+        reason: t.wallet ? null : (t.searchReason ?? t.failure?.reason ?? SHORT),
+      }))
+    : evaluated.failures;
 }
 
 /**
@@ -1469,18 +1513,25 @@ export function unverifiedVerdict(
 }
 
 /**
- * The keys (`variantKey`) a verdict refused for a short wallet, as a test: an illegal verdict's `failures`, every key
- * when it names none and was refused so itself; a legal verdict's `tried` variants left with no wallet (`recordOutcomes`
- * reads a missing failure as a short wallet too), nothing when it names none.
+ * The keys (`variantKey`) a verdict leaves short and nothing else (`refusalsOf`), as a test: a variant listed more than
+ * once is short only when no entry pays it and its refusals together read as short (`searchReasonOf`). With no
+ * variants named, every key when the verdict was itself refused for a short wallet.
  */
 function shortKeys(evaluated: Evaluated): (key: string) => boolean {
-  const refused: readonly { readonly variant: Variant; readonly reason: EngineErrorCode }[] | undefined =
-    "legal" in evaluated
-      ? evaluated.tried?.flatMap((t) => (t.wallet ? [] : [{ variant: t.variant, reason: t.failure?.reason ?? SHORT }]))
-      : evaluated.failures;
-  if (!refused) return () => "illegal" in evaluated && evaluated.illegal.reason === SHORT;
-  const keys = new Set(refused.flatMap((f) => (f.reason === SHORT ? [variantKey(f.variant)] : [])));
-  return (key) => keys.has(key);
+  const refusals = refusalsOf(evaluated);
+  if (!refusals) return () => "illegal" in evaluated && evaluated.illegal.reason === SHORT;
+  const byKey = new Map<string, EngineErrorCode[] | null>();
+  for (const { variant, reason } of refusals) {
+    const key = variantKey(variant);
+    const seen = byKey.get(key);
+    if (seen === null) continue;
+    if (reason === null) byKey.set(key, null);
+    else byKey.set(key, [...(seen ?? []), reason]);
+  }
+  return (key) => {
+    const reasons = byKey.get(key);
+    return !!reasons && searchReasonOf(reasons) === SHORT;
+  };
 }
 
 /**
@@ -1524,10 +1575,13 @@ function withOpenVariants(legal: LegalAction, open: readonly Variant[]): LegalAc
   };
 }
 
-/** A legal verdict that another trial might add to: a branch left unpaid, or a target blocked by a short wallet. */
+/**
+ * A legal verdict that another trial might add to: a branch left unpaid, or a target blocked for a reason another
+ * trial could change (`TRIAL_DEPENDENT`). Read only for a judge that reports no variants.
+ */
 const mayGrow = (legal: LegalAction, branches: number): boolean =>
   (branches > 0 && (legal.costBranches?.length ?? 0) < branches) ||
-  legal.blockedTargets.some((blocked) => blocked.reason === "insufficient_resources");
+  legal.blockedTargets.some((blocked) => TRIAL_DEPENDENT.has(blocked.reason));
 
 /** The sorted union of two optional number lists, absent when both are. */
 function unionSorted(
@@ -1647,14 +1701,18 @@ function evaluate(
   variants: readonly Variant[],
   tryWallets: readonly (readonly Payment[])[],
 ): Evaluated {
-  const tried = variants.map((variant) => {
+  const tried = variants.map((variant): TriedVariant & { readonly failure: Extract<Probe, { ok: false }> | null } => {
     let failure: Extract<Probe, { ok: false }> | null = null;
+    // Every wallet's refusal, for the search (`searchReasonOf`): the first alone may be one no trial changes while
+    // another wallet was only short.
+    const reasons: EngineErrorCode[] = [];
     for (const wallet of tryWallets) {
       const result = probe(state, deps, variant.build(wallet));
       if (result.ok) return { variant, wallet, failure: null };
       failure ??= result;
+      reasons.push(result.reason);
     }
-    return { variant, wallet: null, failure };
+    return { variant, wallet: null, failure, searchReason: searchReasonOf(reasons) };
   });
   const blockedTargets: BlockedTarget[] = [];
   for (const { variant, wallet, failure } of tried) {
@@ -1674,7 +1732,9 @@ function evaluate(
         message: failure?.message ?? "nothing to aim this at",
         blockedTargets,
       },
-      failures: tried.flatMap(({ variant, failure: f }) => (f ? [{ variant, reason: f.reason }] : [])),
+      failures: tried.flatMap(({ variant, failure: f, searchReason }) =>
+        f ? [{ variant, reason: searchReason ?? f.reason }] : [],
+      ),
     };
   }
   const payment = smallestPayment(state, deps, first.variant.build, first.wallet);
@@ -1886,7 +1946,7 @@ function evaluatePlayOf(
     );
   // Priced with each each-player discard trial held back in turn (`eachPlayerDiscardTrials`), until one pays.
   return firstLegalTrial(
-    eachPlayerDiscardTrials(state, deps, playerId, id, cost, picks, false),
+    eachPlayerDiscardTrials(state, deps, playerId, id, cost, picks, false, variants),
     (held) =>
       judgePlay(held, { state, deps, playerId, id, cost, ability, action, variants, variantsOver, ranged, picks }),
     cost?.either?.length ?? 0,
@@ -1923,6 +1983,9 @@ function judgePlay(
   );
   const own = evaluate(state, deps, action, variants, tryWallets);
   if ("legal" in own) return withDestinations(state, deps, id, ranged(own));
+  // How each variant fared into every area judged so far, for the each-player discard search (`refusalsOf`): a variant
+  // refused in its own area for a reason no trial changes may be refused in another only for one a trial can change.
+  const refusals: VariantFailure[] = [...(own.failures ?? [])];
   // Not playable to the player's own area. A reduction that reads the destination may still pay for it there
   // (docs/phase7-wave8.md §3.35): the same variants, each naming the area. An upgrade with "attach to" text has other
   // hosts there (`hostsInArea`), so it may be playable into the area with no legal host anywhere else.
@@ -1938,9 +2001,22 @@ function judgePlay(
       },
     }));
     const evaluated = withDestinations(state, deps, id, ranged(evaluate(state, deps, action, there, tryWallets)));
-    if ("legal" in evaluated) return { ...evaluated, legal: { ...evaluated.legal, destinationOnly: true } };
+    if ("legal" in evaluated) {
+      const earlier = refusals.map((f) => ({
+        variant: f.variant,
+        wallet: null,
+        failure: null,
+        searchReason: f.reason,
+      }));
+      return {
+        ...evaluated,
+        legal: { ...evaluated.legal, destinationOnly: true },
+        ...(evaluated.tried ? { tried: [...evaluated.tried, ...earlier] } : {}),
+      };
+    }
+    refusals.push(...(evaluated.failures ?? []));
   }
-  return own;
+  return own.failures ? { ...own, failures: refusals } : own;
 }
 
 /**
@@ -2168,7 +2244,7 @@ function evaluateAbility(
   // in turn (`eachPlayerDiscardTrials`), until one leaves a wallet that pays (#1218 review).
   const variants = abilityVariants(state, deps, playerId, instanceId, abilityId, cost, picks);
   return firstLegalTrial(
-    eachPlayerDiscardTrials(state, deps, playerId, instanceId, cost, picks, true),
+    eachPlayerDiscardTrials(state, deps, playerId, instanceId, cost, picks, true, variants),
     (held) => judgeAbility(state, deps, playerId, instanceId, abilityId, cost, picks, held, variants),
     cost?.either?.length ?? 0,
     (illegal, keep) => unverifiedVerdict(illegal, variants, keep),

@@ -276,7 +276,10 @@ const HAND_PICKS_CAP = 256;
  * (`HandCardRole`). Then:
  *
  * 1. Each hand's candidates fall into classes: the inert ones, one class per `pays` pool, and each special card alone.
- *    Cards of one class are interchangeable, so a hand's pick is how many of each class it holds back.
+ *    Cards of one class are interchangeable, so a hand's pick is how many of each class it holds back. A card some
+ *    variant of the cost names (`named`: picked by another cost choice, or the target, and so kept out of that variant's
+ *    payment) is not interchangeable with its twin, since holding back one or the other leaves that variant different
+ *    wallets (Codex review of PR #1285): it is a class of its own, compared with no other, as a special card is.
  * 2. Class A sits below class B when A is inert and B is not, or both pay and A's pool is no larger in any type. A pick
  *    that holds back a B while an A stays in hand is never better than the same pick with the two swapped, so only the
  *    "closed" picks need judging: holding back a card of a class only once every class below it is held back whole.
@@ -303,6 +306,8 @@ export function eachPlayerDiscardSearch(
   excluded: ReadonlySet<InstanceId>,
   roleOf: () => (id: InstanceId) => HandCardRole,
   heroesOnly?: boolean,
+  /** Hand cards some variant of the cost names (step 1): each its own class. */
+  named: ReadonlySet<InstanceId> = new Set(),
 ): EachPlayerDiscardSearch {
   const hands = eachPlayerCostPayers(state, heroesOnly).map((player) =>
     eachPlayerDiscardCandidates(state, deps, sourceId, player.playerId, excluded),
@@ -310,7 +315,8 @@ export function eachPlayerDiscardSearch(
   if (hands.some((cards) => cards.length < count)) return { defaults: [], more: null };
   const defaults = hands.flatMap((cards) => cards.slice(0, count));
   const more = (): EachPlayerDiscardMore => {
-    const role = roleOf();
+    const priced = roleOf();
+    const role = (id: InstanceId): HandCardRole => (named.has(id) ? NAMED_ROLE : priced(id));
     const perHand = hands.map((cards) => handPicks(state, deps, cards, count, role));
     const sizes = perHand.map(({ picks }) => picks.length);
     const budget = EACH_PLAYER_DISCARD_JUDGE_CAP - 1;
@@ -336,6 +342,9 @@ export function eachPlayerDiscardSearch(
   };
   return { defaults, more };
 }
+
+/** A named card's role in the search (`eachPlayerDiscardSearch` step 1): special, so compared with no other card. */
+const NAMED_ROLE: HandCardRole = { kind: "special" };
 
 interface HandClass {
   readonly cards: readonly InstanceId[];
