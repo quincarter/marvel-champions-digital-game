@@ -1223,6 +1223,11 @@ export class BoardScene extends Phaser.Scene {
           scrollX: this.#playAreaScroll.row.scrollX,
           maxScroll: this.#playAreaScroll.row.maxScroll,
         }),
+        // The phone's environment strip's scroll position and how far it can go (dev e2e hook, issue #1310).
+        environmentScroll: () => ({
+          scrollX: this.#environmentScroll.row.scrollX,
+          maxScroll: this.#environmentScroll.row.maxScroll,
+        }),
         // Dev/QA only: pads the schemes column, the minion row, the environments or the play area to N by cloning
         // under fake ids (they render and scroll like real ones, but are not targetable: the engine knows nothing
         // of them).
