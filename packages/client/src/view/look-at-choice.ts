@@ -30,6 +30,10 @@ function deckOfOptions(
     } else if (zone?.kind === "separateDeck") {
       const deck = getPlayer(state, zone.playerId)?.separateDecks[zone.name]?.deck ?? [];
       here = { name: `the ${zone.name} deck`, order: deck };
+    } else if (zone?.kind === "scenarioDeck") {
+      // Red Skull's deck is named "side-scheme deck", Crossbones' "Experimental Weapons" (#1289).
+      const deckName = /\bdeck$/i.test(zone.name) ? zone.name : `${zone.name} deck`;
+      here = { name: `the ${deckName}`, order: state.scenarioDecks[zone.name]?.deck ?? [] };
     }
     if (!here || (name !== null && here.name !== name)) return null;
     name = here.name;

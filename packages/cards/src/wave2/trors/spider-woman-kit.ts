@@ -7,18 +7,14 @@ import {
   attack,
   cards,
   chooseCards,
-  chooseOne,
+  chooseDeck,
   chooseTarget,
-  choosePlayer,
   chosen,
-  chosenPlayer,
   confuse,
   coveredByEngineRule,
   defineAbilities,
   divide,
   draw,
-  eachPlayer,
-  encounterCards,
   exhaustThis,
   gainTraitUntil,
   hasStatus,
@@ -32,7 +28,6 @@ import {
   lookAt,
   modifyStat,
   moveCards,
-  option,
   perHero,
   query,
   ready,
@@ -77,20 +72,18 @@ export const SPIDER_WOMAN_KIT = defineAbilities({
   // Double Agent — Choose two aspects instead of one during deck-building (data, `deckbuilding`).
   "04031b.jessica-drew-constant": coveredByEngineRule(),
   // Jessica Drew — Action: Look at the top card of any deck. (Limit once per round.)
-  // "Any deck" is read as the encounter deck (the active villain's) or any player's deck. RRG 1.8 "Deck" (p. 15) also
-  // names the villain and main scheme decks, and "certain identities or scenarios may add other decks"; those aren't
-  // offered (open question, flagged). A player's deck is picked with `choosePlayer { among: each }`, so solo binds
-  // your own deck without asking. An empty deck has nothing to look at, and `lookAt` then simply shows nothing.
+  // "Any deck" (issue #1289): the encounter deck, each player's deck, each identity's separate deck (Invocation, ...)
+  // and each scenario deck (Red Skull's side-scheme deck, Experimental Weapons, ...). RRG 1.8 "Deck" (p. 15); FFG ruling
+  // on Cosmo (Boggs, docs/rulings/rrg-1-0-to-1-4/17-doctor-strange.md): "any non-villain or non-main scheme deck, such
+  // as Red Skull's side-scheme deck". Not the Holding Cell (its top card is in play; RRG 1.8 "In Play and Out of Play",
+  // p. 23, "Look", p. 27), the show deck (closed to player cards, MojoMania insert p. 11) or an empty deck. With several
+  // villains only the active villain's encounter deck is offered (FFG ruling, January 17, 2026 (5): "only the active
+  // villain's encounter deck can be interacted with"). With no deck to look at, the action is not offered and its limit
+  // is not used. `chooseDeck` (`resolve/deck-choice.ts`) lists the decks.
   "04031b.jessica-drew-action": action(
     { limit: { count: 1, period: "round" } },
-    chooseOne(
-      option("The encounter deck", lookAt(encounterCards(["deck"], undefined, 1))),
-      option(
-        "A player's deck",
-        choosePlayer("player", you, { among: eachPlayer }),
-        lookAt(zone("deck", chosenPlayer("player"), { top: 1 })),
-      ),
-    ),
+    chooseDeck("deck", { top: 1 }),
+    lookAt(cards(chosen("deck"))),
   ),
 
   // Captain Marvel — Response: After Captain Marvel uses a basic power, draw 1 card.

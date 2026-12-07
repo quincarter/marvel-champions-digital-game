@@ -1862,6 +1862,7 @@ function bindsOf(effect: EffectSpec, scope: Scope): void {
       scope.vars.add(UNRESOLVED_VAR);
       return;
     case "choosePlayer":
+    case "chooseDeck":
     case "bindTargets":
       scope.slots.add(effect.slot);
       return;

@@ -22,10 +22,10 @@ import { choiceHeaderText } from "./choice-source.js";
 import { seatFormName } from "./names.js";
 import { LOOK_AT_ADVISORY, lookAtAdvisoryOf, lookAtGateOf, lookAtTitleOf } from "./look-at-choice.js";
 
-async function jessicaDrewLooksAt(option: "0" | "1") {
+async function jessicaDrewLooksAt(option: string, scenarioId = "rhino") {
   const store = new SessionStore(new LocalEngineHost());
   await store.start({
-    scenarioId: "rhino",
+    scenarioId,
     difficulty: "standard",
     players: [{ starterDeckId: "spider-woman-aggression-justice" }],
     seed: 11,
@@ -41,14 +41,18 @@ async function jessicaDrewLooksAt(option: "0" | "1") {
   );
   if (!look) throw new Error("expected Jessica Drew's action to be usable");
   await store.dispatch(look.example);
-  await store.resolveChoice([option]);
+  const decks = store.state.game!.pendingChoice!;
+  // By the option's label ("The side-scheme deck").
+  const picked = decks.options.find((o) => o.label === option);
+  if (!picked) throw new Error(`no deck labelled ${option}`);
+  await store.resolveChoice([picked.optionId]);
   const choice = store.state.game!.pendingChoice!;
   return { store, choice };
 }
 
 describe("lookAt choice sheet: Jessica Drew", () => {
   test("names the encounter deck's top card, and the sheet is a single Done", async () => {
-    const { store, choice } = await jessicaDrewLooksAt("0");
+    const { store, choice } = await jessicaDrewLooksAt("The encounter deck");
     const state = store.state.game!;
     expect(choice.prompt.kind).toBe("lookAt");
     expect(choice.options).toHaveLength(1);
@@ -70,7 +74,7 @@ describe("lookAt choice sheet: Jessica Drew", () => {
   });
 
   test("solo, 'a player's deck' is your own, named as such", async () => {
-    const { store, choice } = await jessicaDrewLooksAt("1");
+    const { store, choice } = await jessicaDrewLooksAt("Your deck");
     expect(lookAtTitleOf(store.state.game!, choice, choice.playerId)).toBe("Look at the top card of your deck");
   });
 });
@@ -89,7 +93,7 @@ describe("choice sheet commit: a decision is unchanged", () => {
 
 describe("lookAt privacy gate (Q74)", () => {
   test("a one-seat game has no gate; with two seats the looking hero is named", async () => {
-    const { store, choice } = await jessicaDrewLooksAt("0");
+    const { store, choice } = await jessicaDrewLooksAt("The encounter deck");
     const solo = store.state.game!;
     expect(lookAtGateOf(solo, choice)).toBeNull();
 
@@ -107,7 +111,7 @@ describe("lookAt privacy gate (Q74)", () => {
   });
 
   test("a choice offering deck cards is gated whatever its prompt, and one offering none is not", async () => {
-    const { store, choice } = await jessicaDrewLooksAt("0");
+    const { store, choice } = await jessicaDrewLooksAt("The encounter deck");
     const seat = store.state.game!.players[0]!;
     const two = { ...store.state.game!, players: [seat, seat] } as unknown as GameState;
     // The same deck card on a plain card-choice sheet (a search, a look-and-discard cost) is as private as a look.
@@ -115,5 +119,14 @@ describe("lookAt privacy gate (Q74)", () => {
     // An ordinary choice has nothing hidden to cover.
     const ordinary = [{ optionId: "a", label: "a", ref: { kind: "none" } }] as unknown as PendingChoice["options"];
     expect(lookAtGateOf(two, { ...choice, options: ordinary, prompt: { kind: "chooseOption" } as never })).toBeNull();
+  });
+
+  test("names the side-scheme deck against Red Skull (#1289)", async () => {
+    const { store, choice } = await jessicaDrewLooksAt("The side-scheme deck", "red-skull");
+    const state = store.state.game!;
+    expect(choice.prompt.kind).toBe("lookAt");
+    expect(lookAtTitleOf(state, choice, store.state.perspectiveId ?? choice.playerId)).toBe(
+      "Look at the top card of the side-scheme deck",
+    );
   });
 });
