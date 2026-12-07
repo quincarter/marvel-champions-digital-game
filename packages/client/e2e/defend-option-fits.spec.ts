@@ -56,7 +56,12 @@ const dispatch = (page: Page, commands: readonly { readonly command: unknown }[]
     const { appSession } = (await import("/src/session.ts")) as unknown as {
       appSession: () => { store: { dispatch: (c: unknown) => Promise<unknown> } };
     };
-    for (const { command } of list) await appSession().store.dispatch(command);
+    // A refused command fails here, so an engine change that shifts the replay reads as one, not as a UI timeout.
+    for (const [i, { command }] of list.entries()) {
+      if ((await appSession().store.dispatch(command)) === false) {
+        throw new Error(`replay command ${i} was refused: ${JSON.stringify(command)}`);
+      }
+    }
   }, commands as never);
 
 test("issue #1251: every line of a defend option stays inside its card, at every size", async ({ page }) => {
@@ -79,7 +84,11 @@ test("issue #1251: every line of a defend option stays inside its card, at every
       };
       const store = appSession().store;
       await store.start(config);
-      for (const { command } of commands) await store.dispatch(command);
+      for (const [i, { command }] of commands.entries()) {
+        if ((await store.dispatch(command)) === false) {
+          throw new Error(`replay command ${i} was refused: ${JSON.stringify(command)}`);
+        }
+      }
       const scenes = (
         window as unknown as {
           __mcGame: {
