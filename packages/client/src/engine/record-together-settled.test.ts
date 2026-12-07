@@ -164,6 +164,77 @@ describe("multiPayerPlays reads the settled payment (#1235)", () => {
   });
 });
 
+describe("a shortfall's cover by resource abilities (#1290 review)", () => {
+  const shortfall = (state: GameState) => {
+    const choice = state.pendingChoice;
+    return choice?.prompt.kind === "spendResources" && choice.prompt.shortfall ? true : false;
+  };
+
+  test("a cover made only of another player's resource ability credits both players", () => {
+    // P1: a hand card and a Grim whose cost fails (short by 1). P2 covers with a resource ability alone, which logs
+    // `resourcesGenerated` but no `paymentCommitted`.
+    const t = board(kit.P1, true);
+    const own = kit.giveCard(t.state, kit.P1, IDS.spare);
+    const theirs = kit.playerCardIntoPlay(own.state, IDS.grim, kit.P2);
+    const pick = (current: GameState): readonly string[] =>
+      shortfall(current) ? [`ability:${theirs.id}:${GRIM_USE}`] : kit.defaultPick(current);
+    const { state, events } = kit.runCommandsPicking(
+      theirs.state,
+      deps,
+      pick,
+      play(t.card, [grimUse(t.grim), { fromHand: own.id }]),
+    );
+    expect(events).toContainEqual(expect.objectContaining({ type: "paymentShortfallSettled", covered: true }));
+    expect(multiPayerPlays(state, events)).toEqual({ p1: 1, p2: 1 });
+  });
+
+  test("a cover whose own cost fails is no payer; the cover that follows is", () => {
+    // P2's Grim (behind P2's wall) fails as the first cover; P1's second hand card then covers: P2 paid nothing.
+    const t = board(kit.P1, true);
+    const given = kit.giveCards(t.state, kit.P1, IDS.spare, IDS.spare);
+    const [first, second] = given.ids as [InstanceId, InstanceId];
+    const grim = kit.playerCardIntoPlay(given.state, IDS.grim, kit.P2);
+    const wall = kit.playerCardIntoPlay(grim.state, IDS.wall, kit.P2);
+    let asked = 0;
+    const pick = (current: GameState): readonly string[] => {
+      if (!shortfall(current)) return kit.defaultPick(current);
+      asked += 1;
+      return asked === 1 ? [`ability:${grim.id}:${GRIM_USE}`] : [`hand:${second}`];
+    };
+    const { state, events } = kit.runCommandsPicking(
+      wall.state,
+      deps,
+      pick,
+      play(t.card, [grimUse(t.grim), { fromHand: first }]),
+    );
+    expect(events.filter((e) => e.type === "resourceCostNotPaid")).toHaveLength(2);
+    expect(multiPayerPlays(state, events)).toEqual({ p1: 0, p2: 0 });
+  });
+
+  test("a failed cover followed by another player's resource ability cover credits only the one that paid", () => {
+    // P1 has the wall and two Grims; P1's first fails initially, the cover by P1's second fails too, and P2's
+    // (unwalled) Grim then covers.
+    const t = board(kit.P1, true);
+    const own = kit.giveCard(t.state, kit.P1, IDS.spare);
+    const second = kit.playerCardIntoPlay(own.state, IDS.grim, kit.P1);
+    const theirs = kit.playerCardIntoPlay(second.state, IDS.grim, kit.P2);
+    let asked = 0;
+    const pick = (current: GameState): readonly string[] => {
+      if (!shortfall(current)) return kit.defaultPick(current);
+      asked += 1;
+      return asked === 1 ? [`ability:${second.id}:${GRIM_USE}`] : [`ability:${theirs.id}:${GRIM_USE}`];
+    };
+    const { state, events } = kit.runCommandsPicking(
+      theirs.state,
+      deps,
+      pick,
+      play(t.card, [grimUse(t.grim), { fromHand: own.id }]),
+    );
+    expect(events.filter((e) => e.type === "resourceCostNotPaid")).toHaveLength(2);
+    expect(multiPayerPlays(state, events)).toEqual({ p1: 1, p2: 1 });
+  });
+});
+
 describe("a play's payment closes once settled (#1290 review)", () => {
   const spent = (spenderId: string, payingFor: string) =>
     ({
@@ -208,6 +279,42 @@ describe("a play's payment closes once settled (#1290 review)", () => {
       overpaid: {},
     } as unknown as GameEvent;
     expect(run([...joint, settled, ...joint])).toEqual({ p1: 2, p2: 2 });
+  });
+
+  test("a resource ability used for another play while a cover's costs resolve is not the covered play's", () => {
+    // Hand-built (the real engine's interrupt window here needs a card the test board lacks): P1 pays s1 with a hand
+    // card and a Grim whose cost fails, P2's Grim covers it, and an interrupt s2 is paid by P1's Grim and P2's hand.
+    const use = (playerId: string, instanceId: string, payingFor?: string) =>
+      ({ ...resourceUse, playerId, instanceId, ...(payingFor ? { payingForInstanceId: payingFor } : {}) }) as GameEvent;
+    const failed = {
+      type: "resourceCostNotPaid",
+      playerId: "p1",
+      instanceId: "g",
+      abilityId: "a",
+      lost: {},
+      payingForInstanceId: "s1",
+      stillCovered: false,
+      spentFromHand: false,
+    } as unknown as GameEvent;
+    const covered = {
+      type: "paymentShortfallSettled",
+      playerId: "p1",
+      payingForInstanceId: "s1",
+      covered: true,
+      pool: {},
+    } as unknown as GameEvent;
+    const events = [
+      use("p1", "g"),
+      spent("p1", "s1"),
+      played("s1"),
+      failed,
+      covered,
+      use("p2", "h", "s1"),
+      use("p1", "g2", "s2"),
+      spent("p2", "s2"),
+      played("s2"),
+    ];
+    expect(run(events)).toEqual({ p1: 2, p2: 2 });
   });
 
   test("a support paid with an ordinary resource ability, then used with another player's hand card, is no joint play", () => {

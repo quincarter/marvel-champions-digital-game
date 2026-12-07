@@ -3293,6 +3293,7 @@ export function payPayment(
           abilityId: use.abilityId,
           amount: poolTotal(generated),
           pool: generated,
+          ...(payingFor ? { payingForInstanceId: payingFor } : {}),
         });
         generatedBy = addGenerated(generatedBy, spenderOfCard, poolTotal(generated));
         if (definition.effects.length > 0)
@@ -3334,6 +3335,7 @@ export function payPayment(
       abilityId,
       amount: poolTotal(generated),
       pool: generated,
+      ...(payingFor ? { payingForInstanceId: payingFor } : {}),
     });
     // A counter spent as if it were a resource pays but generates nothing (docs/phase7-wave5.md §4.1 Q5; RRG 1.8 p. 13).
     const spentAsIf = definition.trigger.kind === "resource" && definition.trigger.spentAsIfResource === true;
