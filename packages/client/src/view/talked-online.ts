@@ -6,7 +6,7 @@
  * so the Board can answer "yes" itself. The room has no voice chat, so the open-microphone half of Q50 has nothing to
  * read and the player is asked.
  *
- * Pure: the room's state and the table's phase are passed in.
+ * Pure: the room's state, the table and the phase clock are passed in.
  */
 import { REPORT_YES, type PendingChoice } from "@mc/engine";
 
@@ -24,29 +24,61 @@ export interface TalkTracker {
   readonly talkedIn: string | null;
 }
 
+/** What this reads of the table: the step's phase, the round and, with two teams, the team whose phases run. */
+export interface TalkTable {
+  readonly step: { readonly phase: string };
+  readonly round: number;
+  readonly activeTeamId?: string;
+}
+
 /**
- * The player phase a line sent now belongs to, or null outside one: the game, then the round (one player phase a round).
- * The question itself comes once the phase has ended (the villain phase's first step, same round), so the answer reads
- * the round's key with `roundKey`.
+ * Counts the player phases this device has seen begin. A round can hold more than one (each team's in a Competitive
+ * game, MC56 p. 16; a player phase played in place of a villain phase), so a line is keyed by the phase it was sent in,
+ * not by the round: a new phase begins when the table enters the player phase, or when the team whose player phase it
+ * is changes.
+ */
+export interface PhaseClock {
+  readonly count: number;
+  /** The player phase being played (its team), or null outside one. */
+  readonly playing: string | null;
+}
+
+export const PHASE_CLOCK_START: PhaseClock = { count: 0, playing: null };
+
+/** The clock after seeing `game`; the same clock when nothing began. */
+export function tickPhaseClock(clock: PhaseClock, game: TalkTable | null | undefined): PhaseClock {
+  const playing = game?.step.phase === "player" ? (game.activeTeamId ?? "") : null;
+  if (playing === clock.playing) return clock;
+  return { count: playing === null ? clock.count : clock.count + 1, playing };
+}
+
+/**
+ * The player phase a line sent now belongs to, or null outside one: the game, the round and the phase's count. The
+ * question comes once that phase has ended, before another begins, so it reads the same key with `lastPhaseKey`.
  */
 export function playerPhaseKey(
   gameId: string | null,
-  game: { readonly step: { readonly phase: string }; readonly round: number } | null | undefined,
+  game: TalkTable | null | undefined,
+  clock: PhaseClock,
 ): string | null {
-  return game?.step.phase === "player" ? roundKey(gameId, game) : null;
+  return game?.step.phase === "player" ? lastPhaseKey(gameId, game, clock) : null;
 }
 
-/** The round's key, whatever the phase: what the question at the player phase's end compares with. */
-export function roundKey(gameId: string | null, game: { readonly round: number } | null | undefined): string | null {
-  return gameId !== null && game ? `${gameId}:${game.round}` : null;
+/** The key of the player phase last begun, whatever the phase now: what the question at its end compares with. */
+export function lastPhaseKey(
+  gameId: string | null,
+  game: TalkTable | null | undefined,
+  clock: PhaseClock,
+): string | null {
+  return gameId !== null && game ? `${gameId}:${game.round}:${clock.count}` : null;
 }
 
 const lineKey = (line: TalkLine): string => `${line.at}:${line.text}`;
 
 /**
  * The tracker after the room showed `lines`. A line of mine not seen before, arriving during a player phase (`key`),
- * marks that phase talked (`key` is read only then). The first call only learns the lines already there (a backlog, or lines from before a
- * reload): none of them counts, so a player whose talk the device lost is asked, the same as with no room.
+ * marks that phase talked (`key` is read only then). The first call only learns the lines already there (a backlog, or
+ * lines from before a reload): none of them counts, so a player whose talk the device lost is asked, as with no room.
  */
 export function noteChatLines(
   tracker: TalkTracker | null,
@@ -64,8 +96,9 @@ export function noteChatLines(
 
 /**
  * The answer the Board sends for a "did you talk this phase?" choice, or null to ask: "yes" when this device plays the
- * seat it is asked of (`local`), the game is a room's, and a line of mine arrived during this round's player phase
- * (`key`: the round's, `roundKey`).
+ * seat it is asked of (`local`), the game is a room's, and a line of mine arrived during the player phase that just
+ * ended (`key`, `lastPhaseKey`). Engine interpretation of "from that seat": a line from this device counts for every
+ * seat it plays, as one profile's history does for every local seat (Q48).
  */
 export function talkedAnswerOf(
   choice: PendingChoice,

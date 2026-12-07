@@ -82,7 +82,15 @@ import { boundUndoMatches } from "../view/undo-binding.js";
 import { keepHostSettings, keptFromRoom } from "../view/host-settings-memory.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
 import { onSaveDataChanged } from "../sync/save-data-changed.js";
-import { noteChatLines, playerPhaseKey, roundKey, talkedAnswerOf, type TalkTracker } from "../view/talked-online.js";
+import {
+  lastPhaseKey,
+  noteChatLines,
+  PHASE_CLOCK_START,
+  playerPhaseKey,
+  talkedAnswerOf,
+  tickPhaseClock,
+  type TalkTracker,
+} from "../view/talked-online.js";
 
 export type {
   CompetitiveState,
@@ -200,13 +208,28 @@ let resendPlan = false;
 
 /** The chat lines this device sent in the room, by the player phase they were sent in (Merc with the Mouth, Q50). */
 let talk: TalkTracker | null = null;
+/** The player phases seen begin (`tickPhaseClock`), so two in one round are told apart. */
+let phaseClock = PHASE_CLOCK_START;
+
+/** The table as it is now, after counting a player phase that began since it was last seen. */
+function seenTable() {
+  const game = appSession().store.state.game;
+  phaseClock = tickPhaseClock(phaseClock, game);
+  return game;
+}
+
+/** The Board shows each table state: a player phase that begins is counted then, chat or none (`tickPhaseClock`). */
+export function observeTablePhase(): void {
+  if (state.role !== "none") seenTable();
+}
 
 function trackTalk(next: RoomState): void {
   if (next.role === "none" || next.connection === "idle") {
     talk = null;
+    phaseClock = PHASE_CLOCK_START;
     return;
   }
-  talk = noteChatLines(talk, next.chat, () => playerPhaseKey(next.gid, appSession().store.state.game));
+  talk = noteChatLines(talk, next.chat, () => playerPhaseKey(next.gid, seenTable(), phaseClock));
 }
 
 /**
@@ -216,7 +239,7 @@ function trackTalk(next: RoomState): void {
  */
 export function talkedAnswer(choice: PendingChoice, local: boolean): string | null {
   const online = state.role !== "none" && state.connection === "connected" && state.started;
-  return talkedAnswerOf(choice, local, online, talk, roundKey(state.gid, appSession().store.state.game));
+  return talkedAnswerOf(choice, local, online, talk, lastPhaseKey(state.gid, seenTable(), phaseClock));
 }
 
 function publish(next: RoomState): void {
@@ -675,7 +698,10 @@ function scenarioName(id: string | undefined): string | undefined {
 // Git Gud (docs/phase7-wave7.md §4.1 Q48): a game this device finished or set aside changes its previous game, so the
 // room worker tells the seats this device holds again. The worker reads the history itself; this only says it changed.
 onSaveDataChanged((reason) => {
-  if (reason === "game" && state.connection !== "idle") postRoomCommand({ kind: "room-history-changed" });
+  // A game this device's own engine ends is saved as a "round" (`engine/save-reason.ts`); a guest's room row as a "game".
+  if ((reason === "game" || reason === "round") && state.connection !== "idle") {
+    postRoomCommand({ kind: "room-history-changed" });
+  }
 });
 
 /**

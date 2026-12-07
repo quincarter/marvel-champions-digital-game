@@ -479,6 +479,21 @@ describe("seat facts: the holder's previous game (Git Gud, wave 7 Q48)", () => {
     expect(h.last("seat-decks")!.decks).toEqual([{ seat: "s1", holder: b.id, preset: true, deck: deck() }]);
   });
 
+  it("keeps a word given while the game runs without moving the lobby's revision, for the next Start", async () => {
+    const { join, h, assign, setDeck, send } = await setup();
+    const a = await join("Ann");
+    await assign("s1", a);
+    await setDeck(a, "s1");
+    await send(h, { ch: "game", kind: "start", table: "t1", header: { h: 1 } });
+    const rev = h.last("lobby")!.rev;
+    await send(a, { ch: "room", kind: "seat-fact", seat: "s1", won: true });
+    expect(a.refusals).toEqual([]);
+    expect(h.last("lobby")!.rev).toBe(rev);
+    await send(h, { ch: "game", kind: "end", table: "t1", outcome: {} });
+    await send(h, { ch: "room", kind: "seat-decks-request" });
+    expect(h.last("seat-decks")!.decks[0]!.wonPreviousGame).toBe(true);
+  });
+
   it("parses only a seat and a yes or no", () => {
     const parse = (m: object) => parseClientMessage(JSON.stringify({ v: 1, ...m }));
     expect(parse({ ch: "room", kind: "seat-fact", seat: "s1", won: false })).not.toBeNull();

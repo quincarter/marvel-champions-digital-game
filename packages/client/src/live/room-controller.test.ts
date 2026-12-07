@@ -891,6 +891,23 @@ describe("seat decks in a room (each player brings their own deck)", () => {
     expect(facts().map((m) => m.seat)).toEqual(["s1", "s1", "s2"]);
   });
 
+  it("reads my history again only once my table's game is over, not after every save while it plays", async () => {
+    const reads = vi.fn(async () => true);
+    const { t, socket } = await inLobby("guest", [{ id: "s1", holder: "me", deck: SUMMARY }], {
+      previousGameWon: reads,
+    });
+    await flush();
+    expect(reads).toHaveBeenCalledTimes(1);
+    const table = { id: "t1", hostConnected: true, commands: 3, hasHeader: true };
+    socket.receive({ v: 1, ch: "room", kind: "table", table: { ...table, ended: false } });
+    for (let i = 0; i < 3; i++) t.controller.onRoomCommand({ kind: "room-history-changed" });
+    await flush();
+    expect(reads).toHaveBeenCalledTimes(1);
+    socket.receive({ v: 1, ch: "room", kind: "table", table: { ...table, ended: true } });
+    await flush();
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+
   it("puts the host's own history, read at Start, on the seats it holds", async () => {
     const { t, socket } = await inLobby(
       "host",

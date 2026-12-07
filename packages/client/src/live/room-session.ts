@@ -193,8 +193,9 @@ export class RoomSession {
   #pendingScenario: { team: TeamId; scenario: unknown } | null = null;
   /** Git Gud's fact as last read from this device's history; null until read, and again after `historyChanged`. */
   #factValue: boolean | null = null;
-  /** Bumped by each read of the fact, so an older read that returns late is not taken over a newer one. */
-  #factRead = 0;
+  /** Bumped by each history change, so a read that began before one is read again. */
+  #factEpoch = 0;
+  #factReading = false;
   /** What each seat I hold was last told (`seat-fact`) on this connection. */
   readonly #factsSent = new Map<string, boolean>();
 
@@ -923,6 +924,7 @@ export class RoomSession {
    */
   historyChanged(): void {
     this.#factValue = null;
+    this.#factEpoch++;
     void this.#syncFacts();
   }
 
@@ -936,7 +938,12 @@ export class RoomSession {
       : [];
   }
 
-  /** Tells each seat I hold whether I won my previous game, once per value per connection (the room keeps it). */
+  /**
+   * Tells each seat I hold whether I won my previous game, once per value per connection (the room keeps it). The
+   * history is read again only once it may have changed (`historyChanged`, a new connection) and never while this
+   * device's table plays, when every move is a save: the change it waits for is the game's end, and a Start reads the
+   * host's own seats fresh anyway (`#withOwnFacts`). One read at a time; a change during it reads again.
+   */
   async #syncFacts(): Promise<void> {
     const read = this.#deps.previousGameWon;
     if (!read) return;
@@ -945,14 +952,23 @@ export class RoomSession {
     for (const seat of [...this.#factsSent.keys()]) if (!held.includes(seat)) this.#factsSent.delete(seat);
     if (held.length === 0) return;
     if (this.#factValue === null) {
-      const generation = ++this.#factRead;
+      const room = this.#model.state();
+      if ((room.started && !room.gameOver) || this.#factReading) return;
+      const epoch = this.#factEpoch;
+      this.#factReading = true;
       let won: boolean;
       try {
         won = await read();
       } catch {
         return;
+      } finally {
+        this.#factReading = false;
       }
-      if (generation !== this.#factRead || this.#closed) return;
+      if (this.#closed) return;
+      if (epoch !== this.#factEpoch) {
+        void this.#syncFacts();
+        return;
+      }
       this.#factValue = won;
     }
     const won = this.#factValue;
@@ -1057,6 +1073,8 @@ export class RoomSession {
 
   #publish(): void {
     this.#deps.onState(this.#model.state());
+    // The table's game ended (or anything else moved): a history change held while it played is told now.
+    if (this.#factValue === null) void this.#syncFacts();
   }
 
   #fail(problem: RoomProblem): void {
@@ -1303,6 +1321,7 @@ export class RoomSession {
         // A new connection: the history is read again (games may have synced in) and every seat is told again.
         this.#factsSent.clear();
         this.#factValue = null;
+        this.#factEpoch++;
       }
       if (!this.#awaitingLobby) this.#syncView();
       this.#syncFollow();

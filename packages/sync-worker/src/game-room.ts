@@ -3283,6 +3283,9 @@ export class GameRoomLogic {
           return this.refuse(socket, "rate-limited");
         }
         seat.wonPreviousGame = message.won;
+        // While the seat's game runs nothing reads it until the next Start: kept in memory and stored with the lobby's
+        // next write, so the revision a running game was admitted at does not move (a Competitive start retry checks it).
+        if (await gameLive(seat)) return;
         persist = true;
         break;
       }
