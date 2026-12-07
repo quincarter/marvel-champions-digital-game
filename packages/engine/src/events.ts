@@ -2469,8 +2469,9 @@ export type GameEvent =
       readonly instanceId: InstanceId;
       readonly stopped: "basicAttack" | "basicThwart" | "changeForm" | "attack";
       /**
-       * With `stopped: "attack"`: the enemy an "(attack)" ability's instruction named that the attack is not made
-       * against (its additional cost to attack it was left unpaid); the rest of the attack goes on (#1235).
+       * With `stopped: "attack"`: the enemy an "(attack)" ability's instruction named, or a divided basic attack's
+       * share was on, that the attack is not made against (its additional cost to attack it was left unpaid); the
+       * rest of the attack goes on (#1235; owner ruling #1235 (2026-12-06), A).
        */
       readonly targetInstanceId?: InstanceId;
     }

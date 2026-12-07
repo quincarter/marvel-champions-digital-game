@@ -1819,9 +1819,10 @@ function executeDivide(
       noteAttackedByAbility(ctx, attack.waiting.frameId, attacked);
     }
     if (events.length === 0) return;
-    const group = damageGroupFrame(ctx, events, effect.bind ? { frameId: frame.frameId, prefix: effect.bind } : null);
-    // Marked as the attack's division, read when a cost to attack one of its enemies is left unpaid (`attack-cost.ts`).
-    pushFrames(ctx, [attacked.length > 0 && group.kind === "damageGroup" ? { ...group, division: true } : group]);
+    // A share whose enemy's additional cost to attack is left unpaid is skipped alone (`attackCostUnpaidStops`).
+    pushFrames(ctx, [
+      damageGroupFrame(ctx, events, effect.bind ? { frameId: frame.frameId, prefix: effect.bind } : null),
+    ]);
     return;
   }
   // A "(thwart)" ability's division (Inconspicuous, Heroic Intervention): each scheme's share is an instance of the

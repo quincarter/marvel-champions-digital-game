@@ -513,9 +513,16 @@ export type StackFrame =
        * With `attackOf`: the enemies an instruction of the ability named that this attack is not made against after
        * all, because an additional cost to attack one was left unpaid as it was paid (#1235; `attack-cost.ts`): the
        * attack's damage and defeat aimed at each is cancelled, and none is attacked. The events of one ability read
-       * each other's.
+       * each other's. On a divided basic attack's held `characterWouldAct`: the shares' enemies left unpaid, whose
+       * shares are not made (`markBasicShareUnpaid`; owner ruling #1235 (2026-12-06), A).
        */
       readonly attackCostsUnpaid?: readonly InstanceId[];
+      /**
+       * On a player's `attack` event: it was cancelled before its window because a cost to attack its enemy was left
+       * unpaid (`resolve/event.ts unpaidCostStops`; #1235), not by an interrupt. Only such a share of a divided basic
+       * attack passes its division on (`passDivisionOn`); a "would" cancel does not.
+       */
+      readonly attackCostUnpaid?: true;
       /**
        * With `attackOf`: this attack began as its ability began resolving, before the `attack` instruction that deals
        * its damage (RRG 1.8 "Labeled Ability", p. 26; owner decision, 2026-10-08, docs/phase7-wave8.md §4.1 row 73), and
@@ -598,12 +605,6 @@ export type StackFrame =
        * each member's overkill and reports a villain stage it made fall, as one attack's damage does (`applyDamage`).
        */
       readonly attackShares?: true;
-      /**
-       * The shares of one division of damage an "(attack)" ability's attack deals (`EffectSpec divide`, `what:
-       * "damage"`), read by `attackCostUnpaidStops` (`attack-cost.ts`, #1235) when an additional cost to attack one of
-       * its enemies is left unpaid: per share for now (`DIVISION_STOPS_WHOLE`, provisional).
-       */
-      readonly division?: true;
       /** Each member's response window joins this event frame's (`Frame<"event">.responsesWith`). */
       readonly responsesWith?: FrameId;
       readonly stage: "interrupts" | "apply" | "responses" | "done";
