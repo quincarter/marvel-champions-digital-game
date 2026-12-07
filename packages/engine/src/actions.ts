@@ -371,10 +371,13 @@ import { announceLabeledPowerCost, labeledPowerCostOf, withLabeledPowerCost } fr
 import {
   keywordCostFault,
   keywordReductionSources,
+  largestKeywordReduction,
   paidOnlyKeywordVars,
+  sourcesWithKeyword,
   type KeywordSubsetPays,
 } from "./keyword-resources.js";
 import { inactiveTeamMessage, teamOf } from "./team.js";
+import { type CoverageRule, type PaymentCoverage, resourceUseKey } from "./payment-coverage.js";
 import { entersPlayWhenPlayed, matchingCardInPlay, uniqueBlockedMessageIn } from "./unique.js";
 
 export function requireActivePlayer(state: GameState, playerId: PlayerId, command: Command): EngineError | null {
@@ -483,7 +486,7 @@ export function changeForm(ctx: Ctx, command: Command & { type: "changeForm" }):
   // Unpaid, `formChanging` is cancelled and `setForm` never runs, so `changedFormThisRound` stays unset: "the effect
   // associated with the costs does not occur" (RRG 1.8 "Cost", p. 14; FFG rulings October 21, 2024 #29 and October 12,
   // 2026 - Ruling 5). Whether the round's change is still used is with the owner (#1235); built as unused.
-  const hold = formChangeCostsHold(planned);
+  const hold = formChangeCostsHold(planned, spent);
   const changed = changeIdentityForm(ctx, command.playerId, to, true, heroForm, hold);
   const changeFrame = changed ? pushEvent(ctx, changed) : undefined;
   // Above the change on the stack, so the rest of the cost and "after you spend this card" resolve before "when you
@@ -1655,6 +1658,13 @@ const spentCardUse = (entry: Extract<Payment, { fromHand: InstanceId }>): Resour
         ...(entry.whenSpent.costSelection ? { costSelection: entry.whenSpent.costSelection } : {}),
       }
     : null;
+
+/** The keys (`resourceUseKey`) of the resource abilities `payment` uses, a hand card's `whenSpent` use included. */
+export const resourceUseKeysOf = (payment: readonly Payment[]): readonly string[] =>
+  payment.flatMap((entry) => {
+    const use = "ability" in entry ? entry.ability : spentCardUse(entry);
+    return use ? [resourceUseKey(use.instanceId, use.abilityId)] : [];
+  });
 
 /** The `whenSpent` abilities printed on a card ("Interrupt: When you spend this card, … → generate …"). */
 function whenSpentAbilitiesOf(state: GameState, deps: EngineDeps, id: InstanceId): readonly AbilityId[] {
@@ -2949,12 +2959,23 @@ export interface ResourceCostStep {
    * own additional cost, held until the power's `characterWouldAct` is on the stack, which it marks unpaid (#1235).
    */
   readonly costFor?: FrameId;
+  /**
+   * A step of a resource ability's own cost (`payPayment`): `announceResourcesSpent` points its `costFor` at that
+   * ability's `settle` step, pushed beneath it, which takes the ability's resources back out of the payment if the cost
+   * is not paid (issue #1235). Absent for any other held step.
+   */
+  readonly ofResourceAbility?: true;
+  /**
+   * The `settleResourceCost` step of one resource ability, after its cost steps in the list (`payPayment`): pushed
+   * beneath them, with the payment's `PaymentCoverage` filled in.
+   */
+  readonly settle?: true;
 }
 
 /**
  * A resource ability's threat cost as its held step: the threat comes off before the card or ability paid for. The
- * resources were generated from the planned amount; the removal does not report an unpaid cost to what it paid for
- * (a known limit of #1235: whether the rest of the payment still covers it is not tracked).
+ * resources were generated from the planned amount; threat not removed after all marks the ability's settle step
+ * (`ResourceCostStep.settle`), which takes them back out of the payment (issue #1235).
  */
 const threatCostStep = ({ instanceId, spender, fromId, amount }: ResourceThreatCost): ResourceCostStep => ({
   effects: removeThreatCostEffects({ fromId, min: amount, max: amount }, null),
@@ -2965,8 +2986,9 @@ const threatCostStep = ({ instanceId, spender, fromId, amount }: ResourceThreatC
 /**
  * A resource ability's damage cost as its held step (hero-packs H3.14): the spender's identity takes the damage, from
  * the ability's card. `planCost` let the amount through only where all of it could be taken, and the resources were
- * generated from it; damage an interrupt prevents as it is dealt is logged unpaid (`costDamageSettled`) and is not
- * reported to what it paid for (a known limit of #1235). None for an amount of 0.
+ * generated from it; damage an interrupt prevents as it is dealt is logged unpaid (`costDamageSettled`) and marks the
+ * ability's settle step (`ResourceCostStep.settle`), which takes its resources back out of the payment (issue #1235).
+ * None for an amount of 0.
  */
 const damageCostStep = ({ instanceId, spender, amount, unpreventable }: ResourceDamageCost): ResourceCostStep[] =>
   amount > 0
@@ -3018,12 +3040,23 @@ export interface SpentPayment {
    * - the other steps `payCost` would push (Clarity of Purpose's "deal 1 damage to attached character →", a
    *   `readyCards`, an `indirectDamage`; issue #813);
    * - a status card given as a cost (`givenStatusesStep`), through its "would be given" window.
-   * A step left unpaid does not yet leave the card or ability paid for unpaid: the resources were generated from the
-   * planned cost, and whether the rest of the payment still covers it is not tracked (a known limit of #1235, so
-   * packs may not give a status card on a resource ability).
+   * Each resource ability's steps are followed by its `settle` step (`settleResourceCost`, `resource-cost-settle.ts`):
+   * a step left unpaid marks it, and it takes that ability's resources back out of the payment (issue #1235).
    */
   readonly costSteps?: readonly ResourceCostStep[];
+  /**
+   * What the payment covered, for a payment whose frame is pushed after it is paid (a basic power's additional cost,
+   * held behind its `characterWouldAct`): bound to that frame by `heldSteps`, then read by `announceResourcesSpent`
+   * when its caller passes none (issue #1235).
+   */
+  readonly coverage?: PaymentCoverage;
+  /** `coverage` before the frame it pays for exists (`payBasicPowerCost`). */
+  readonly pendingCoverage?: Omit<PaymentCoverage, "frameId">;
 }
+
+/** Whether a payment holds a resource ability's cost that can still go unpaid as it resolves (issue #1235). */
+export const holdsResourceCosts = (spent: readonly SpentPayment[]): boolean =>
+  spent.some((paid) => (paid.costSteps ?? []).some((step) => step.ofResourceAbility === true));
 
 export const NOTHING_SPENT: SpentPayment = { cards: [], resourceAbilities: [], generated: [] };
 
@@ -3045,6 +3078,8 @@ export const joinSpent = (a: SpentPayment, b: SpentPayment): SpentPayment => ({
   ...(a.cardSpenders || b.cardSpenders ? { cardSpenders: { ...a.cardSpenders, ...b.cardSpenders } } : {}),
   countersRemoved: [...(a.countersRemoved ?? []), ...(b.countersRemoved ?? [])],
   ...(a.costSteps || b.costSteps ? { costSteps: [...(a.costSteps ?? []), ...(b.costSteps ?? [])] } : {}),
+  ...(a.coverage || b.coverage ? { coverage: (a.coverage ?? b.coverage)! } : {}),
+  ...(a.pendingCoverage || b.pendingCoverage ? { pendingCoverage: (a.pendingCoverage ?? b.pendingCoverage)! } : {}),
 });
 
 /**
@@ -3069,12 +3104,35 @@ export function payPayment(
   // counter cost) is applied here at once, so it lands before every held cost of the payment, even one paid earlier:
   // an engine choice, as RRG 1.8 "Cost" (p. 13) and "Initiating Abilities" (p. 24, steps 5-6) order a resource
   // ability's cost only before its own effect and the card paid for (resource-cost-payment-order.test.ts; PR #821).
-  const payHeldCost = (instanceId: InstanceId, spender: PlayerId, cost: AbilityCost | undefined, plan: CostPlan) => {
+  // Each ability's held costs are followed by its settle step, which a held cost left unpaid marks: the ability's
+  // resources (`generated`) are then taken back out of the payment (`settleResourceCost`, issue #1235).
+  const payHeldCost = (
+    use: { readonly instanceId: InstanceId; readonly abilityId: AbilityId },
+    spender: PlayerId,
+    cost: AbilityCost | undefined,
+    plan: CostPlan,
+    generated: ResourcePool,
+  ) => {
     const threats: ResourceThreatCost[] = [];
     const damages: ResourceDamageCost[] = [];
     const steps: ResourceCostStep[] = [];
-    payCost(ctx, instanceId, spender, cost, plan, countersRemoved, threats, damages, steps);
-    costSteps.push(...steps, ...damages.flatMap(damageCostStep), ...threats.map(threatCostStep));
+    payCost(ctx, use.instanceId, spender, cost, plan, countersRemoved, threats, damages, steps);
+    const held = [...steps, ...damages.flatMap(damageCostStep), ...threats.map(threatCostStep)];
+    if (held.length === 0) return;
+    costSteps.push(...held.map((step): ResourceCostStep => ({ ...step, ofResourceAbility: true })), {
+      effects: [
+        {
+          kind: "settleResourceCost",
+          instanceId: use.instanceId,
+          abilityId: use.abilityId,
+          pool: generated,
+          coverage: null,
+        },
+      ],
+      selfInstanceId: use.instanceId,
+      controllerId: spender,
+      settle: true,
+    });
   };
   let generatedBy: readonly GeneratedByPlayer[] = [];
   // Read before anything is discarded: the payment's resources are generated simultaneously (see `priceOf`).
@@ -3125,7 +3183,7 @@ export function payPayment(
           spenderOfCard,
         );
         const plan = resourceCostPlan(ctx.state, ctx.deps, use, spenderOfCard);
-        if (!isFault(plan)) payHeldCost(use.instanceId, spenderOfCard, definition.cost, plan);
+        if (!isFault(plan)) payHeldCost(use, spenderOfCard, definition.cost, plan, generated);
         recordAbilityUse(ctx, use.instanceId, use.abilityId, definition, null, spenderOfCard);
         emit(ctx, {
           type: "resourcesGenerated",
@@ -3169,7 +3227,7 @@ export function payPayment(
       spender,
     );
     const plan = resourceCostPlan(ctx.state, ctx.deps, entry.ability, spender);
-    if (!isFault(plan)) payHeldCost(instanceId, spender, definition.cost, plan);
+    if (!isFault(plan)) payHeldCost(entry.ability, spender, definition.cost, plan, generated);
     recordAbilityUse(ctx, instanceId, abilityId, definition, null, spender);
     emit(ctx, {
       type: "resourcesGenerated",
@@ -3226,6 +3284,12 @@ export function announceResourcesSpent(
   paid: SpentPayment,
   payingForInstanceId: InstanceId | null,
   purpose: "playCard" | "ability" | "effect",
+  /**
+   * What the payment covered and the frame it paid for, so a resource ability whose own cost is not paid takes its
+   * resources back out of it (`settleResourceCost`, issue #1235). Absent: tracked by nothing (a "spend resources"
+   * effect's payment, a form change's, a basic power's or a defense's additional cost), and only logged.
+   */
+  coverage: PaymentCoverage | undefined = paid.coverage,
 ): void {
   const spentEvents = cardsSpentEvents(ctx, playerId, paid.cards, payingForInstanceId, purpose, paid.cardSpenders);
   const events = [
@@ -3270,7 +3334,57 @@ export function announceResourcesSpent(
   // step 6; issue #813). Pushed in reverse, the first paid resolves first: one payment's held costs keep its order
   // (Clarity of Purpose's damage after a threat cost paid before it). Counter and other state-change costs were applied
   // when paid, ahead of all of these (`payPayment`).
-  for (const step of [...(paid.costSteps ?? [])].reverse()) pushEffects(ctx, step);
+  //
+  // A resource ability's own steps sit above its settle step, pushed first, and mark it if unpaid (`costFor`).
+  let settleFrame: FrameId | null = null;
+  for (const step of [...(paid.costSteps ?? [])].reverse()) {
+    const { ofResourceAbility, settle, ...spec } = step;
+    if (settle) {
+      pushEffects(ctx, {
+        ...spec,
+        effects: spec.effects.map((effect) =>
+          effect.kind === "settleResourceCost"
+            ? { ...effect, coverage: coverage ? { ...coverage, payer: playerId } : null }
+            : effect,
+        ),
+      });
+      settleFrame = ctx.state.stack[0]?.frameId ?? null;
+    } else if (ofResourceAbility && settleFrame !== null) pushEffects(ctx, { ...spec, costFor: settleFrame });
+    else pushEffects(ctx, spec);
+  }
+}
+
+/**
+ * The coverage of a payment priced for a frame (`PaymentCoverage`): the pool and the requirement as priced, the
+ * requirement being what the cost took (`paidRequirementOf`: an X or a chosen size included), and the cost's rule.
+ */
+export function paymentCoverage(
+  frameId: FrameId | null,
+  payingFor: InstanceId | null,
+  purpose: "playCard" | "ability",
+  priced: Pick<PaymentCoverage, "pool" | "requirement" | "rule" | "reduced"> | undefined,
+): PaymentCoverage | undefined {
+  if (frameId === null || !priced) return undefined;
+  return { frameId, payingFor, purpose, ...priced };
+}
+
+/** The pool, requirement and rule a payment is held to (`PaymentCoverage`), from its pricing. */
+export function coverageOfPricing(
+  pool: ResourcePool,
+  requirement: ResolvedRequirement,
+  cost: AbilityCost | undefined,
+  vars: Vars,
+): Pick<PaymentCoverage, "pool" | "requirement" | "rule"> {
+  const rule: CoverageRule = {
+    ...(cost?.printedResourcesOnly ? { printed: true as const } : {}),
+    ...(cost?.sameResourceType ? { sameType: requirementTotal(requirementOf(fixedResourcesOf(cost))) } : {}),
+    ...(cost?.distinctResourceTypes !== undefined ? { distinctTypes: cost.distinctResourceTypes } : {}),
+  };
+  return {
+    pool,
+    requirement: paidRequirementOf(pool, requirement, cost, vars),
+    ...(Object.keys(rule).length > 0 ? { rule } : {}),
+  };
 }
 
 /**
@@ -6161,6 +6275,8 @@ export interface PricedPlay {
    * (`playCard.keywordAllocation`).
    */
   readonly keywordAllocation?: { readonly chosen: KeywordAllocation; readonly choosable: boolean };
+  /** What the payment is held to (`PaymentCoverage`), for `announceResourcesSpent` (issue #1235). */
+  readonly coverage?: Pick<PaymentCoverage, "pool" | "requirement" | "rule" | "reduced">;
 }
 
 /**
@@ -6561,8 +6677,43 @@ export function pricePlay(
       pool: everything,
       plan,
       ...settled,
+      // The whole payment (less what can only be overpaid) against this allocation's requirement: a lost source the
+      // allocation called overpaid then costs nothing.
+      coverage: coverageOfPricing(payingPool(everything, overpayOnly), requirement, resourceCost, vars),
       ...(paidCards.length > 0 ? { paidCards } : {}),
       ...(paidInPlayCards.length > 0 ? { paidInPlayCards } : {}),
+    };
+  };
+  // Focus after a failed resource ability (#1235 B, reading A; `reducedHolds` in resource-cost-settle.ts): what finally
+  // pays decides the reduction, so every payment for a card a keyword could reduce is held to both, whichever
+  // allocation priced it (FFG ruling #187: paid vs overpaid is declared over the whole payment step). The full cost on
+  // the whole payment (`requirement`), or the reduced cost on the keyword sources alone (`reduced`, empty when none
+  // paid): a lost keyword source may leave the rest short, and a shortfall's keyword cover joins them.
+  const reductionOf = keywordReducing ?? largestKeywordReduction();
+  const reduction = reductionOf
+    ? listedRequirement.generic - reducedBy(Math.min(reductionOf.reduction, ownCost)).generic
+    : 0;
+  const withReduced = (priced: PricedPlay, reducedNow: boolean): PricedPlay => {
+    const { coverage } = priced;
+    if (!reductionOf || reduction <= 0 || !coverage) return priced;
+    const shifted = (by: number): ResolvedRequirement => ({
+      ...coverage.requirement,
+      generic: Math.max(0, coverage.requirement.generic + by),
+    });
+    const sources = sourcesWithKeyword(ctx.state, ctx.deps, payment, reductionOf.keyword);
+    const pool = sources.length > 0 ? priceOrNull(ctx, playerId, sources, cardInstanceId, payingFor) : null;
+    return {
+      ...priced,
+      coverage: {
+        ...coverage,
+        requirement: reducedNow ? shifted(reduction) : coverage.requirement,
+        reduced: {
+          keyword: reductionOf.keyword,
+          pool: pool ?? EMPTY_POOL,
+          requirement: reducedNow ? coverage.requirement : shifted(-reduction),
+          sources: resourceUseKeysOf(sources),
+        },
+      },
     };
   };
   const named = paidTypes.keywordAllocation;
@@ -6572,11 +6723,12 @@ export function pricePlay(
       return { code: "invalid_choice", message: "this payment earns no keyword cost reduction" };
     if (named === "full" && keywordReducing)
       return { code: "invalid_choice", message: "every resource of this payment pays the reduced cost" };
-    return priceAllocation(
+    const whole = priceAllocation(
       payment,
       reducedBy(Math.min(keywordReducing?.reduction ?? 0, ownCost)),
       paidOnlyKeywordVars(ctx.state, ctx.deps, payment, subsetPays),
     );
+    return isFault(whole) ? whole : withReduced(whole, keywordReducing !== null);
   }
   // Focus (community keyword, reminder text only; not in RRG v1.8). Keywords are mandatory (RRG v1.8 "Ability"), but
   // whether a payment is "only Focus resources" follows the player's paid/overpaid declaration (RRG v1.8 "Cost" p. 13;
@@ -6597,7 +6749,7 @@ export function pricePlay(
   );
   const full = priceAllocation(payment, listedRequirement, paidOnlyKeywordVars(ctx.state, ctx.deps, payment));
   const withChoice = (priced: PricedPlay, chosen: KeywordAllocation): PricedPlay => ({
-    ...priced,
+    ...withReduced(priced, chosen === "reduced"),
     keywordAllocation: { chosen, choosable: !isFault(reduced) && !isFault(full) },
   });
   if (named === "reduced") return isFault(reduced) ? reduced : withChoice(reduced, "reduced");
@@ -7227,7 +7379,14 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   );
   const unpayable = thwartCostUnpayableAfterPaying(ctx, card.type === "event" ? ability : undefined, command);
   if (unpayable) return unpayable;
-  announceResourcesSpent(ctx, command.playerId, spent, command.cardInstanceId, "playCard");
+  announceResourcesSpent(
+    ctx,
+    command.playerId,
+    spent,
+    command.cardInstanceId,
+    "playCard",
+    paymentCoverage(playFrameId, command.cardInstanceId, "playCard", priced.coverage),
+  );
   return null;
 }
 
@@ -7783,7 +7942,14 @@ export function playWithPayment(
   );
   const frameId = ctx.state.stack[0]?.frameId ?? null;
   payCost(ctx, id, playerId, playCost, priced.plan);
-  announceResourcesSpent(ctx, playerId, spent, id, "playCard");
+  announceResourcesSpent(
+    ctx,
+    playerId,
+    spent,
+    id,
+    "playCard",
+    paymentCoverage(frameId, id, "playCard", priced.coverage),
+  );
   return frameId;
 }
 
@@ -8099,12 +8265,25 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
     settled.vars,
     settled.types?.undeclared,
   );
+  const abilityFrameId = ctx.state.stack[0]?.frameId ?? null;
   logAbilityWildTypes(ctx, command.playerId, command.cardInstanceId, command.abilityId, settled.types);
   payCost(ctx, command.cardInstanceId, command.playerId, definition.cost, plan);
   announceLabeledPowerCost(ctx, command.playerId, taxed);
   const unpayable = thwartCostUnpayableAfterPaying(ctx, definition, command);
   if (unpayable) return unpayable;
-  announceResourcesSpent(ctx, command.playerId, spent, command.cardInstanceId, "ability");
+  announceResourcesSpent(
+    ctx,
+    command.playerId,
+    spent,
+    command.cardInstanceId,
+    "ability",
+    paymentCoverage(
+      abilityFrameId,
+      payingFor,
+      "ability",
+      coverageOfPricing(pool, plan.requirement, plan.cost ?? definition.cost, vars),
+    ),
+  );
   return null;
 }
 
@@ -8181,7 +8360,15 @@ function payBasicPowerCost(
       command,
     );
   }
-  spentOut.push(payPayment(ctx, command.playerId, payment));
+  // What the payment covers, bound to the power's `characterWouldAct` once it is pushed (`heldSteps`; issue #1235).
+  spentOut.push({
+    ...payPayment(ctx, command.playerId, payment),
+    pendingCoverage: {
+      payingFor: null,
+      purpose: "ability",
+      ...coverageOfPricing(pool, requirement, plan.cost ?? cost, {}),
+    },
+  });
   // The steps of the power's own cost that push frames (a status card's "would be given" window, a ready) are held and
   // pushed with the payment's announcement, above the power, so they resolve before it (issue #1235). The caller holds
   // the power back behind a `characterWouldAct` they mark unpaid (`heldSteps`). A `damageSelf` or `removeThreat` part
@@ -8583,7 +8770,8 @@ function basicAttackPaying(
   const stunned = statusActive(ctx.state, command.attackerInstanceId, "stunned", ctx.deps);
   const owesAttack =
     by.assumeCostPaid !== true && owesAttackCosts(ctx.state, ctx.deps, command.attackerInstanceId, targetIds);
-  const holds = held.length > 0 || owesAttack;
+  // A resource ability's cost in the payment holds it back too: unpaid, its resources come off the payment (#1235).
+  const holds = held.length > 0 || owesAttack || holdsResourceCosts(spent);
   if (stunned && !holds) {
     // RRG "Stun": the attack is cancelled but its costs (exhausting) are still paid (RRG 1.8 "Stun, Stunned", p. 41).
     announceStatusDiscarded(ctx, discardStatusCards(ctx, command.attackerInstanceId, "stunned", "cancelledAttack"));
@@ -8741,6 +8929,12 @@ function announcedWouldAct(
  * costs are still paid: RRG 1.8 "Stun, Stunned", p. 41), they mark nothing.
  */
 function heldSteps(spent: SpentPayment[], held: readonly ResourceCostStep[], costFor: FrameId | null): void {
+  // The payment's coverage is bound to the same frame, which a shortfall left uncovered marks unpaid (#1235).
+  for (const [index, paid] of spent.entries()) {
+    if (!paid.pendingCoverage) continue;
+    const { pendingCoverage, ...rest } = paid;
+    spent[index] = costFor === null ? rest : { ...rest, coverage: { ...pendingCoverage, frameId: costFor } };
+  }
   if (held.length === 0) return;
   const costSteps = costFor === null ? held : held.map((step) => ({ ...step, costFor }));
   spent.push({ ...NOTHING_SPENT, costSteps });
@@ -8974,7 +9168,8 @@ function basicThwartWith(
   };
   // As for the basic attack: a cost still to resolve holds the thwart back, and the confused status card replaces it
   // only once its costs are paid (step 6; FFG ruling April 30, 2026 - Ruling 5; RRG 1.8 "Confuse, Confused", p. 13).
-  if (confused && held.length === 0) {
+  const holds = held.length > 0 || holdsResourceCosts(spent);
+  if (confused && !holds) {
     // RRG "Confuse": the thwart is cancelled but its costs are still paid (with any additional cost, §4.1 Q40). It is
     // not considered to have thwarted, so an ally takes no consequential damage (RRG 1.8 "Ally", p. 7).
     announceStatusDiscarded(
@@ -9002,7 +9197,7 @@ function basicThwartWith(
     thwartCostPaid,
     ...(ignores ? { ignores } : {}),
   };
-  const wouldAct = announcedWouldAct(ctx, command.thwarterInstanceId, resume, held.length > 0);
+  const wouldAct = announcedWouldAct(ctx, command.thwarterInstanceId, resume, holds);
   heldSteps(spent, held, wouldAct);
   if (wouldAct !== null) return announceExhausted();
   makeBasicThwart(ctx, command, shares, useAtk, thwartCostPaid, ignores);

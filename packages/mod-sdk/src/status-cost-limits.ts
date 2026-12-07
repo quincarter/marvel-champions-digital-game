@@ -5,9 +5,8 @@
  * form-change cost (unpaid, the form does not change), a basic power's additional cost (unpaid, the power is not
  * made), an additional attack cost (unpaid, the attack is not made against that enemy) and a play cost reduction's
  * cost (unpaid, the card is not played and is discarded; several status costs in one payment are checked for room
- * together). Packs may not use them yet on a resource ability: the cards go through their "would be given" windows,
- * but one an interrupt replaces does not leave unpaid the card paid for, since the engine does not yet track whether
- * the rest of the payment still covers it.
+ * together) and a resource ability's cost (unpaid, its resources come off the payment, which the payer may cover from
+ * other sources or the card or ability paid for is left unpaid; owner ruling B, 2026-12-06).
  * The base game's own cards that give one status card as a cost (Gilgamesh, Neocarbon Scales, Hercules, Osborn Tech)
  * are not held to this: it is a limit on the published pack contract, not on the DSL, so it lives here and not in
  * `@mc/cards`' validator.
@@ -71,10 +70,7 @@ function holdsBoth(cost: unknown, each: boolean, random: boolean, eithers: reado
 
 const refusal = (what: string, where: string): string =>
   `${what} is not supported ${where} yet (#1235): it is supported as the cost of an action, interrupt or response ` +
-  `ability and a card's additional cost to play` +
-  (what === PARTS[0]!.what
-    ? ", a form-change cost, an additional attack cost, a basic power's additional cost and a play cost reduction's cost"
-    : "");
+  `ability and a card's additional cost to play`;
 
 /**
  * Where an ability of a pack gives a status card as a cost on a path the engine does not settle yet (#1235).
@@ -84,12 +80,10 @@ export function statusCostLimitProblems(definition: unknown): readonly string[] 
   const problems: string[] = [];
   const trigger = isObj(definition.trigger) ? definition.trigger : {};
   const reduction = definition.playCostReduction !== undefined || trigger.playCostReduction !== undefined;
-  // A status card on a resource ability's cost: one an interrupt replaces does not yet leave the payment short (#1235).
-  // A resource ability's each-player cost is refused by `@mc/cards`' validator; a reduction's is refused here, since its
-  // players are asked against the card played. A reduction's status card is settled: unpaid, the card is not played,
-  // and the payment's status costs are checked for room together (`statusCostsTogetherFault`).
-  if (trigger.kind === "resource" && costHas(PARTS[0]!, definition.cost))
-    problems.push(refusal(PARTS[0]!.what, "on a resource ability's cost"));
+  // A status card on a resource ability's cost is settled: one an interrupt replaces takes the ability's resources off
+  // the payment (`settleResourceCost`, #1235). A resource ability's each-player cost is refused by `@mc/cards`'
+  // validator; a reduction's is refused here, since its players are asked against the card played. A reduction's status
+  // card is settled: unpaid, the card is not played, and the payment's status costs are checked for room together.
   if (reduction && costHas(PARTS[1]!, definition.cost))
     problems.push(refusal(PARTS[1]!.what, "on a play cost reduction's cost"));
   let combined = false;

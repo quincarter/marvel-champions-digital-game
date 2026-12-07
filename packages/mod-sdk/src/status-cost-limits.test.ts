@@ -6,7 +6,6 @@ import { validatePack, type PackInput } from "./validate.js";
 const give: unknown = giveStatusCost(yourIdentity, "confused");
 const giveMany: unknown = giveStatusesCost(yourIdentity, ["tough", "stunned"]);
 const ID = "x.tiny-pack.02.test-rally-action";
-const refused = /a status card given as a cost is not supported .* \(#1235\).*action, interrupt or response ability/;
 
 /** The tiny pack with its event's ability replaced, and its card given another type when asked. */
 async function issuesWith(definition: unknown, cardType?: string): Promise<string> {
@@ -60,9 +59,9 @@ describe("a status card given as a cost (#1235)", () => {
     }
   });
 
-  it("is refused on a resource ability", async () => {
+  it("is allowed on a resource ability: one not given takes its resources off the payment (owner ruling B)", async () => {
     for (const cost of [give, giveMany])
-      expect(await issuesWith({ trigger: { kind: "resource" }, cost, effects: [] })).toMatch(refused);
+      expect(await issuesWith({ trigger: { kind: "resource" }, cost, effects: [] })).not.toMatch(/#1235/);
   });
 
   it("is allowed on a play cost reduction: unpaid, the card is not played; several are checked for room together", async () => {

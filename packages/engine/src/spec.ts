@@ -74,7 +74,8 @@ import type { FrameId, GameAreaId, InstanceId, PlayerId } from "./ids.js";
 import type { GroupRef, SharedThreatCause } from "./pod.js";
 import type { GameMode } from "./game-mode.js";
 import type { ReportedFact, SetupOutsideFact } from "./outside-facts.js";
-import type { ResourceRequirement, TypedResource } from "./resources.js";
+import type { PaymentCoverage } from "./payment-coverage.js";
+import type { ResourcePool, ResourceRequirement, TypedResource } from "./resources.js";
 import type { FacedownRole, Form, GameStep, MainSchemeAdvancedBy } from "./state.js";
 import type { CollectionFilter } from "./campaign.js";
 // Type-only: `defeatedTogether` carries the defeats it resolves; `eventKindIs` names event kinds.
@@ -6440,6 +6441,22 @@ export type EffectSpec =
       readonly sourceInstanceId: InstanceId;
       readonly playerId: PlayerId;
       readonly paidFor: FrameId | null;
+    }
+  /**
+   * **Engine-internal; no DSL builder.** Pushed beneath a resource ability's held cost steps (`announceResourcesSpent`),
+   * which mark it (`Frame<"effects">.costFor`, `COST_NOT_PAID_VAR`) if their cost is not paid: a "take N damage" cost an
+   * interrupt prevents, a status card a replacement keeps from being given, threat not removed (issue #1235,
+   * `resource-cost-settle.ts`). Unmarked, it does nothing. Marked, the resources the ability generated (`pool`) were
+   * not generated: they come off the payment for `coverage`'s frame, and if what is left no longer covers it the payer
+   * is asked to cover the shortfall from other sources, or the card or ability paid for is left unpaid. A frameless
+   * payment (`coverage` null) is only logged.
+   */
+  | {
+      readonly kind: "settleResourceCost";
+      readonly instanceId: InstanceId;
+      readonly abilityId: AbilityId;
+      readonly pool: ResourcePool;
+      readonly coverage: PaymentCoverage | null;
     }
   /**
    * **Engine-internal; no DSL builder.** The last step of paying a picked "deal N damage to a [chosen] character →" cost

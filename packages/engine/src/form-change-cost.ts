@@ -25,7 +25,9 @@ import { displayNameOf } from "./visibility.js";
 import type { AbilityCost, EngineDeps } from "./abilities.js";
 import {
   announceResourcesSpent,
+  coverageOfPricing,
   type CostPlan,
+  holdsResourceCosts,
   isPriceFault as isFault,
   isWhenSpentUse,
   mostFromEachHandCard,
@@ -44,7 +46,15 @@ import type { CostChoices, Payment } from "./commands.js";
 import { type Ctx, createCtx, emit } from "./ctx.js";
 import type { FrameId, InstanceId, PlayerId } from "./ids.js";
 import { chosenSizePayments } from "./payable.js";
-import { combineRequirements, poolTotal, requirementTotal, satisfies, type ResolvedRequirement } from "./resources.js";
+import type { PaymentCoverage } from "./payment-coverage.js";
+import {
+  combineRequirements,
+  poolTotal,
+  requirementTotal,
+  satisfies,
+  type ResolvedRequirement,
+  type ResourcePool,
+} from "./resources.js";
 import type { FormChangeCost } from "./rules.js";
 import type { Form, GameState } from "./state.js";
 
@@ -55,6 +65,8 @@ export interface FormChangeCostPlan {
   readonly plans: readonly CostPlan[];
   /** The resources the payment must cover: every cost's requirement added together. */
   readonly requirement: ResolvedRequirement;
+  /** What the payment generated, as priced (`PaymentCoverage.pool`; issue #1235). */
+  readonly pool: ResourcePool;
 }
 
 /** The cards the costs are printed on, in order, each once. */
@@ -107,7 +119,7 @@ export function planFormChangeCosts(
     const vars = resourceVars(pool, plan.cost ?? (costs[index]?.cost as AbilityCost), requirement);
     if (isFault(vars)) return vars;
   }
-  return { costs, plans, requirement };
+  return { costs, plans, requirement, pool };
 }
 
 /**
@@ -137,7 +149,9 @@ export function payFormChangeCosts(
  * be given" window an interrupt can replace it in, or damage taken, which one can prevent (#1235). The change then
  * waits behind a frame that step marks unpaid (`settleFormChangeCosts`' `holdingFrameId`).
  */
-export const formChangeCostsHold = (plan: FormChangeCostPlan): boolean =>
+export const formChangeCostsHold = (plan: FormChangeCostPlan, spent?: SpentPayment): boolean =>
+  // A resource ability's own cost in the payment can go unpaid as it resolves too (issue #1235).
+  (spent !== undefined && holdsResourceCosts([spent])) ||
   plan.costs.some(({ cost }, index) => {
     const planned = plan.plans[index]?.cost ?? cost;
     // Damage taken as the cost, which an interrupt can prevent: not all of it taken, the cost is not paid (RRG 1.8
@@ -166,7 +180,27 @@ export function settleFormChangeCosts(
     if (!planned) continue;
     payCost(ctx, entry.sourceInstanceId, playerId, entry.cost, planned, ...NO_COLLECTORS, holdingFrameId);
   }
-  announceResourcesSpent(ctx, playerId, spent, null, "effect");
+  announceResourcesSpent(ctx, playerId, spent, null, "effect", formChangeCoverage(plan, holdingFrameId));
+}
+
+/**
+ * The coverage of a form change's payment (issue #1235): the costs' total against the pool, under the first cost's
+ * resource rule ("of the same type"); one cost constrains the payment's shape in every pairing the pool prints. A
+ * shortfall left uncovered marks the frame holding the change back, which then does not happen.
+ */
+function formChangeCoverage(
+  plan: FormChangeCostPlan,
+  holdingFrameId: FrameId | undefined,
+): PaymentCoverage | undefined {
+  if (holdingFrameId === undefined) return undefined;
+  const costs = plan.costs.map((entry, index) => plan.plans[index]?.cost ?? entry.cost);
+  const ruled = costs.find((cost) => cost.sameResourceType || cost.printedResourcesOnly || cost.distinctResourceTypes);
+  return {
+    frameId: holdingFrameId,
+    payingFor: null,
+    purpose: "effect",
+    ...coverageOfPricing(plan.pool, plan.requirement, ruled, {}),
+  };
 }
 
 /** `payCost`'s four collectors, unused: the costs are paid onto the stack. */

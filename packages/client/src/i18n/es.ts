@@ -4009,4 +4009,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   // Each hero discards N cards from hand → (#1218): the sheet asking one player at a time.
   "eachPlayerDiscard.title_one": "{hero} descarta {count} carta de la mano",
   "eachPlayerDiscard.title_other": "{hero} descarta {count} cartas de la mano",
+  // Un coste propio de una habilidad de Recurso no se pagó y el pago se queda corto (#1235).
+  "shortfall.title_one": "Pago insuficiente. ¿Gastar {count} recurso más?",
+  "shortfall.title_other": "Pago insuficiente. ¿Gastar {count} recursos más?",
+  "shortfall.noteCard": "No se generó un recurso. Paga el resto de {card} o no se juega.",
+  "shortfall.noteAbility": "No se generó un recurso. Paga el resto o la habilidad no hace nada.",
+  "shortfall.declineCard": "No jugarla",
+  "shortfall.declineAbility": "No pagar",
+  "shortfall.pay": "Pagar {count}",
+  "shortfall.payMore": "Pagar {count} más",
 };

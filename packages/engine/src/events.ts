@@ -731,6 +731,33 @@ export type GameEvent =
       readonly outcome: "paid" | "declined" | "unpayable";
     }
   /**
+   * A resource ability's own cost was not paid (a "take N damage" cost an interrupt prevented, a status card not
+   * given): the resources it generated (`lost`) were not generated (RRG 1.8 "Cost", p. 14; issue #1235). `stillCovered`:
+   * the rest of the payment still covers what it paid for (true), or not (false), when what it paid for is tracked;
+   * null for a payment tracked by nothing (a "spend resources" effect's), where nothing more happens.
+   */
+  | {
+      readonly type: "resourceCostNotPaid";
+      readonly playerId: PlayerId;
+      readonly instanceId: InstanceId;
+      readonly abilityId: AbilityId;
+      readonly lost: ResourcePool;
+      readonly payingForInstanceId: InstanceId | null;
+      readonly stillCovered: boolean | null;
+    }
+  /**
+   * A payment left short by a resource ability's unpaid cost (`resourceCostNotPaid`) was settled: the payer covered the
+   * shortfall from other sources (`covered`, with `pool` what that generated), or did not (declined, or nothing could
+   * pay it), and the card or ability paid for is left unpaid (owner ruling B, 2026-12-06, issue #1235).
+   */
+  | {
+      readonly type: "paymentShortfallSettled";
+      readonly playerId: PlayerId;
+      readonly payingForInstanceId: InstanceId | null;
+      readonly covered: boolean;
+      readonly pool: ResourcePool;
+    }
+  /**
    * A "take N indirect damage →" cost has been paid or failed (`AbilityCost.indirectDamage`): `taken` is the damage the
    * payer's characters took of `amount`. Short of it, the cost was not paid (RRG 1.8 "Cost", p. 14) and the effects of
    * `instanceId`'s ability do not resolve; the damage taken stays taken.

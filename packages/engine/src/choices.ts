@@ -339,6 +339,14 @@ export type ChoicePrompt =
       readonly distinctTypes?: number;
       readonly required?: true;
       /**
+       * The payment covers a shortfall (issue #1235, owner ruling B): a resource ability's own cost was not paid, so the
+       * resources it generated (`lost`) were not, and the rest of the payment no longer covers the card or ability it
+       * paid for (`payingFor`, null for an ability with no card named). `requirement` is what is still owed. Selecting
+       * nothing (or too little) declines, and the card or ability is left unpaid: a card is not played, an ability's
+       * effects do not resolve, and nothing already spent comes back.
+       */
+      readonly shortfall?: { readonly payingFor: InstanceId | null; readonly lost: ResourcePool };
+      /**
        * The payment is an additional cost to change form, asked as a player card's effect changes the player's form
        * (`RuleSpec formChangeCost`; docs/phase7-wave8.md §3.63): the form being changed to and the cards the cost is
        * printed on. `sameType`: that many of the resources must be of one type, a wild being any type ("2 resources

@@ -19,6 +19,7 @@ import type { InstanceId, PlayerId } from "./ids.js";
 import {
   combineRequirements,
   distinctTypeCount,
+  EMPTY_POOL,
   poolTotal,
   requirementTotal,
   satisfies,
@@ -58,28 +59,43 @@ export function canPaySpend(
   playerId: PlayerId,
   resources: ResourceRequirement,
   distinctTypes = 0,
+  /**
+   * The card the payment is for (a shortfall's, issue #1235), which a "while paying for X" resource or an alliance
+   * card's other hands are priced against, as the payment itself is. Null: paying for no card.
+   */
+  payingFor: InstanceId | null = null,
+  /**
+   * Whether a priced payment pays, when `spendPays` is not the whole rule: a shortfall's payment joins what is left of
+   * the payment it covers and is judged by that cost's rule (`coverageHolds`; issue #1235). It must still hold of any
+   * larger pool when it holds of a smaller one, as every resource rule does (overpaying is legal). It is also given the
+   * payment priced, for a rule that reads its sources (a Focus cover keeps a reduced cost).
+   */
+  judge?: (pool: ResourcePool, payment: readonly Payment[]) => boolean,
 ): boolean {
   const ctx = createCtx(state, deps);
   const requirement = combineRequirements(resources, 0);
+  const judges = judge ?? ((pool: ResourcePool) => spendPays(pool, requirement, distinctTypes));
   const needed = Math.max(requirementTotal(requirement), distinctTypes);
-  const price = (ids: readonly string[]): ResourcePool | null =>
-    priceOrNull(ctx, playerId, paymentsFromOptionIds(ids), null, null);
   const pays = (ids: readonly string[]): boolean => {
-    const pool = price(ids);
-    return pool !== null && spendPays(pool, requirement, distinctTypes);
+    const payment = paymentsFromOptionIds(ids);
+    const pool = priceOrNull(ctx, playerId, payment, null, payingFor);
+    return pool !== null && judges(pool, payment);
   };
-  if (needed === 0) return true;
-  const options = paymentOptions(ctx, playerId, null).map((option) => option.optionId);
+  // Nothing owed still needs the judge's say: a same-type or different-types rule can leave a shortfall of no count.
+  if (needed === 0 && (!judge || judges(EMPTY_POOL, []))) return true;
+  const options = paymentOptions(ctx, playerId, payingFor).map((option) => option.optionId);
   if (options.length === 0) return false;
   // One card is spent once: `paymentOptions` lists a card's plain spending and its "When you spend this card" uses.
   const everything = paymentsFromOptionIds(options);
   const plain = everything.filter((payment) => !isWhenSpentUse(payment));
-  const whole = priceOrNull(ctx, playerId, plain, null, null);
-  if (whole !== null && spendPays(whole, requirement, distinctTypes)) return true;
-  const most = priceOrNull(ctx, playerId, mostFromEachHandCard(ctx, playerId, everything, null, null), null, null);
-  if (most !== null && spendPays(most, requirement, distinctTypes)) return true;
+  const whole = priceOrNull(ctx, playerId, plain, null, payingFor);
+  if (whole !== null && judges(whole, plain)) return true;
+  const mostPayment = mostFromEachHandCard(ctx, playerId, everything, null, payingFor);
+  const most = priceOrNull(ctx, playerId, mostPayment, null, payingFor);
+  if (most !== null && judges(most, mostPayment)) return true;
   if (whole !== null && plain.length === everything.length) return false;
-  for (let size = 1; size <= Math.min(needed, options.length); size++) {
+  const largest = needed === 0 ? options.length : Math.min(needed, options.length);
+  for (let size = 1; size <= largest; size++) {
     let tried = 0;
     for (const ids of subsets(options, size)) {
       if (pays(ids)) return true;

@@ -501,9 +501,12 @@ What this means in practice:
   cost, in a basic power's additional cost and on a play cost reduction (`playCostReduction`; unpaid, the card is not
   played and is discarded). The status cards several costs of one payment give (two resource abilities, a reduction
   and the card's own cost, an ability's own cost and a resource ability paying for it) are checked for room together,
-  so a payment they cannot all fit is refused before anything is spent (RRG 1.8 "Cost", p. 13). `mc-pack validate`
-  refuses a pack that uses either on a resource ability, where a card an interrupt replaces does not yet leave unpaid
-  the card paid for, naming #1235.
+  so a payment they cannot all fit is refused before anything is spent (RRG 1.8 "Cost", p. 13). On a resource ability
+  they are settled too: a card an interrupt replaces means the ability's resources were not generated, so they come off
+  the payment; if the rest no longer covers the cost, the player may pay the shortfall from other sources, or the card
+  is not played (the ability does nothing), and nothing already spent comes back. The same holds for a basic power's
+  or a form change's additional cost and a "spend resources" effect. When the payment is a defense's additional cost,
+  the loss is only logged for now: the defense goes ahead.
   The base game's own cards that give a status card as a cost are not held to this.
   **Limit (#1235), each player's discard (#1218):** `eachPlayer.discardFromHand` (and `heroesOnly`) is refused the same
   way in a play cost reduction, a form-change cost, an additional attack cost and a basic power's additional cost (and

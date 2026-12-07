@@ -1,5 +1,7 @@
 /** Stepping through an effects frame, including the effects that stop for a player choice. */
 
+import { withoutTallies } from "../payment-coverage.js";
+import { executeSettleResourceCost } from "../resource-cost-settle.js";
 import { abilityCostChoiceSets, abilityUsableAsTheirMoment, costHelpFor, type LegalAction } from "../legal.js";
 import { displayNameOf } from "../visibility.js";
 import type { AbilityId } from "@mc/content";
@@ -483,6 +485,8 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   if (effect.kind === "settleCostDamage") return executeSettleCostDamage(ctx, frame, effect);
   // Issue #1235: a held cost's status cards, given through their "would be given" windows.
   if (effect.kind === "giveCostStatuses") return executeGiveCostStatuses(ctx, frame, effect);
+  // Issue #1235: a resource ability's own cost left unpaid takes its resources back out of the payment.
+  if (effect.kind === "settleResourceCost") return executeSettleResourceCost(ctx, frame, effect);
   // docs/phase7-wave10-hero-packs.md H3.16: an additional cost to attack an enemy is paid as the attack is made.
   if (effect.kind === "payAttackCost") return executePayAttackCost(ctx, frame, effect);
   // docs/phase7-wave6.md §3.54: "look at the top 2 cards of the encounter deck, discard 1 of those cards →".
@@ -2280,10 +2284,11 @@ function executeChangeForm(
       unpaid("declined");
       continue;
     }
-    const hold = formChangeCostsHold(planned);
+    // Paid first: a resource ability's own cost in the payment holds the change too (issue #1235).
+    const spent = payFormChangeCosts(ctx, playerId, planned, to, payment);
+    const hold = formChangeCostsHold(planned, spent);
     vars[key] = hold ? FORM_COST_SETTLING : FORM_COST_PAID;
     setFrame(ctx, { ...frame, answer: null, vars });
-    const spent = payFormChangeCosts(ctx, playerId, planned, to, payment);
     settleFormChangeCosts(ctx, playerId, planned, spent, hold ? frame.frameId : undefined);
     return;
   }
@@ -4003,7 +4008,8 @@ function executeSpendResources(
       ...frame,
       answer: null,
       cursor: frame.cursor + 1,
-      vars: { ...frame.vars, [`${effect.bind}.made`]: paid ? 1 : 0 },
+      // A new spend of this bind starts its own shortfall tallies (`PaymentCoverage.tallyKey`, issue #1235).
+      vars: { ...withoutTallies(frame.vars, effect.bind), [`${effect.bind}.made`]: paid ? 1 : 0 },
     });
   if (frame.answer === null) {
     const options = playerId ? paymentOptions(ctx, playerId, null) : [];
@@ -4041,7 +4047,19 @@ function executeSpendResources(
   finish(paid);
   // Spent mid-effect: the event goes above this effects frame, so "after you spend this card" resolves before the
   // effects that follow the spend (RRG 1.8 "Cost Arrow Icon", p. 14; docs/phase7-wave2.md §12).
-  if (paid && playerId) announceResourcesSpent(ctx, playerId, payPayment(ctx, playerId, payment), null, "effect");
+  // A resource ability's own cost that fails takes its resources back out; short and not covered, the spend was not
+  // made (`<bind>.made` back to 0; issue #1235).
+  if (paid && playerId && pool)
+    announceResourcesSpent(ctx, playerId, payPayment(ctx, playerId, payment), null, "effect", {
+      frameId: frame.frameId,
+      payingFor: null,
+      purpose: "effect",
+      pool,
+      requirement,
+      ...(distinctTypes > 0 ? { rule: { distinctTypes } } : {}),
+      onUnpaid: { [`${effect.bind}.made`]: -1 },
+      tallyKey: effect.bind,
+    });
 }
 
 /** `resources` taken `times` times: the price of X when `resources` is the price of one (`spendResources.x`). */
@@ -4080,7 +4098,11 @@ function executeSpendXResources(
       ...frame,
       answer: null,
       cursor: frame.cursor + 1,
-      vars: { ...vars, [`${effect.bind}.amount`]: amount, [`${effect.bind}.made`]: amount > 0 ? 1 : 0 },
+      vars: {
+        ...withoutTallies(vars, effect.bind),
+        [`${effect.bind}.amount`]: amount,
+        [`${effect.bind}.made`]: amount > 0 ? 1 : 0,
+      },
     });
   if (!playerId) return finish(0);
   const priceOfX = (amount: number): ResourceRequirement => scaledRequirement(effect.resources, amount);
@@ -4091,7 +4113,16 @@ function executeSpendXResources(
     const pool = payment.length > 0 ? priceOrNull(ctx, playerId, payment, null, null) : null;
     const paid = pool !== null && spendPays(pool, combineRequirements(priceOfX(pending), 0), 0);
     finish(paid ? pending : 0);
-    if (paid) announceResourcesSpent(ctx, playerId, payPayment(ctx, playerId, payment), null, "effect");
+    if (paid && pool)
+      announceResourcesSpent(ctx, playerId, payPayment(ctx, playerId, payment), null, "effect", {
+        frameId: frame.frameId,
+        payingFor: null,
+        purpose: "effect",
+        pool,
+        requirement: combineRequirements(priceOfX(pending), 0),
+        onUnpaid: { [`${effect.bind}.made`]: -1, [`${effect.bind}.amount`]: -pending },
+        tallyKey: effect.bind,
+      });
     return;
   }
 

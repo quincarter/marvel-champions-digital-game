@@ -23,6 +23,7 @@ import {
   type ResourceRequirement,
 } from "@mc/engine";
 import { cardName } from "./names.js";
+import { t } from "../i18n/translate.js";
 
 export interface PaymentSheetView {
   /** What the prompt asks the player to pay. */
@@ -106,6 +107,22 @@ export function paymentSheetView(
   if (prompt.kind === "spendResources" && prompt.required === true) {
     return requiredPaymentView(state, choice, prompt.requirement, selected, deps);
   }
+  // Issue #1235 (owner ruling B): a resource ability's cost failed and the payment is short; pay the rest or decline.
+  if (prompt.kind === "spendResources" && prompt.shortfall) {
+    const { payingFor } = prompt.shortfall;
+    // Priced against the card paid for, as the engine prices the answer ("while paying for X" resources).
+    const view = requiredPaymentView(state, choice, prompt.requirement, selected, deps, payingFor);
+    const canConfirm = selected.length > 0 && coversShortfall(choice, selected, state, deps);
+    return {
+      ...view,
+      canConfirm,
+      confirmLabel: canConfirm
+        ? t("shortfall.pay", { count: view.cost })
+        : t("shortfall.payMore", { count: Math.max(1, view.cost - view.paid) }),
+      note: payingFor ? t("shortfall.noteCard", { card: cardName(state, payingFor) }) : t("shortfall.noteAbility"),
+      declineLabel: payingFor ? t("shortfall.declineCard") : t("shortfall.declineAbility"),
+    };
+  }
   if (prompt.kind === "spendResources") {
     const card = playedCardOf(state, choice);
     if (!card) return null;
@@ -172,9 +189,11 @@ function requiredPaymentView(
   requirement: ResourceRequirement,
   selected: readonly string[],
   deps: EngineDeps,
+  /** The card the payment is for, when the choice names it (a shortfall's) rather than its frame binding it. */
+  payingFor?: InstanceId | null,
 ): PaymentSheetView {
   const cost = requirementTotal(requirement);
-  const card = playedCardOf(state, choice);
+  const card = payingFor !== undefined ? payingFor : playedCardOf(state, choice);
   const pool = paymentOptionsPool(state, deps, choice.playerId, selected, card);
   const paid = pool ? poolTotal(pool) : selected.length;
   const canConfirm = selected.length > 0 && pays(state, choice, selected, deps, card);
@@ -186,6 +205,21 @@ function requiredPaymentView(
     confirmLabel: canConfirm ? `Pay ${cost}` : `Pay ${Math.max(1, cost - paid)} more`,
     declineLabel: "",
   };
+}
+
+/** The engine's own verdict on a shortfall payment: it covers when the engine says the shortfall was covered. */
+function coversShortfall(
+  choice: PendingChoice,
+  selected: readonly string[],
+  state: GameState,
+  deps: EngineDeps,
+): boolean {
+  const result = applyCommand(
+    state,
+    { type: "resolveChoice", playerId: choice.playerId, choiceId: choice.choiceId, selectedOptionIds: selected },
+    deps,
+  );
+  return result.ok && result.events.some((event) => event.type === "paymentShortfallSettled" && event.covered);
 }
 
 /**

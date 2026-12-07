@@ -4,8 +4,9 @@
  * now goes through its "would be given" window above what the cost pays for, so an interrupt can replace it (RRG 1.8
  * "Initiating Abilities", p. 24, step 5: interrupts to a cost resolve before it is paid). A reduction's card not given
  * leaves the play unpaid: the card is not played and is discarded (FFG ruling October 12, 2026 - Ruling 5; the owner's
- * decision on #1217). A basic power's leaves the power unmade (RRG 1.8 "Cost", p. 14). A resource ability's does not
- * yet (a known limit of #1235).
+ * decision on #1217). A basic power's leaves the power unmade (RRG 1.8 "Cost", p. 14). A resource ability's takes its
+ * resources back out of the payment, which, left short and not covered, leaves the play unpaid (owner ruling B,
+ * 2026-12-06; `resource-cost-shortfall.test.ts`).
  */
 
 import { describe, expect, it } from "vitest";
@@ -189,16 +190,15 @@ const playWith = (card: InstanceId, payment: readonly Payment[], extra: Partial<
   ({ type: "playCard", playerId: P1, cardInstanceId: card, payment, attachToInstanceId: null, ...extra }) as Command;
 
 describe("a resource ability whose cost gives a status card (#1235)", () => {
-  it("the card goes through its window before the card paid for; replaced, that card is still paid", () => {
+  it("the card goes through its window before the card paid for; replaced, the payment falls short", () => {
     for (const shielded of [true, false]) {
       const t = table(shielded, [SPARK], SQUIRE);
       const use: Payment = { ability: { instanceId: t.placed[0]!, abilityId: SPARK_RESOURCE.ref.id } };
       const after = run(t.state, playWith(t.card, [use]));
       expect(hero(after).statuses.confused).toBe(shielded ? 0 : 1);
       if (t.shield) expect(mustInstance(after, t.shield).counters["shield"]).toBe(1);
-      // A resource ability's failed cost does not yet unpay what it paid for: whether the rest of the payment still
-      // covers it is not tracked (a known limit of #1235; packs may not give a status card on a resource ability).
-      expect(cardsInPlay(after).includes(t.card)).toBe(true);
+      // Replaced, the ability's resource was not generated; nothing else pays, so the card is not played (#1235, B).
+      expect(cardsInPlay(after).includes(t.card)).toBe(!shielded);
     }
   });
 });
