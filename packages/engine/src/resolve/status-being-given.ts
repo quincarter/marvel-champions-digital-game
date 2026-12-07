@@ -82,8 +82,9 @@ export function giveStatusOrAnnounce(
  * resolve before it is paid; vulnerable's Forced Interrupt, p. 48, included). `costFor`: the ability's or card's frame
  * the cost pays for; a card not given after all (replaced in its window, or no room left for it) marks it unpaid
  * (`statusGiveNotMade`). The mark skips an ability's effects and abandons a card's play: an event or a non-event
- * card alike is not played and is discarded (`resolve/play-card.ts abandonUnpaidPlay`, #1235). Null: no frame to mark
- * (an additional attack cost, a form-change cost), and the windows open all the same (#1235).
+ * card alike is not played and is discarded (`resolve/play-card.ts abandonUnpaidPlay`, #1235); a held-back form
+ * change, basic power or attack is cancelled before its window (`resolve/event.ts unpaidCostStops`). Null: no frame to
+ * mark (a stunned attempt's additional attack cost), and the windows open all the same (#1235).
  */
 export function giveStatusesAsCost(
   ctx: Ctx,

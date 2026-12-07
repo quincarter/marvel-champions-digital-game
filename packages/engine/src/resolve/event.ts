@@ -1,8 +1,11 @@
 /** Event frames (interrupts → apply → responses) and the state change each event kind makes. */
 
 import { declareFriendlyDefender } from "./friendly-attack.js";
+import { COST_NOT_PAID_VAR } from "../cost-damage.js";
+import { attackCostUnpaidStops, everyBasicShareUnpaid } from "../attack-cost.js";
 import {
   holdDividedShare,
+  passDivisionOn,
   passFirstShareOn,
   resolveDividedShares,
   settleBasicAttackDivision,
@@ -20,7 +23,7 @@ import {
 import { resolveImminentAttach } from "./imminent-attach.js";
 import { applyCountersBeingPlaced } from "./counters-being-placed.js";
 import { applyWouldDiscard, wouldDiscardNotMade } from "./would-discard.js";
-import { resumeBasicPower } from "../actions.js";
+import { basicPowerStatusHeld, resumeBasicPower, statusReplacesBasicPower } from "../actions.js";
 import { type Ctx, emit, findFrame, popFrame, pushFrames, setFrame, updateFrame, updateInstance } from "../ctx.js";
 import { overkillRecipient } from "../defend-preview.js";
 import {
@@ -206,6 +209,54 @@ import { pushUsingAfterWould, startCharacterBoost } from "./villainous.js";
 import { firstPlayerOfCard } from "../team-phases.js";
 import { notePlayedEventDamage, notePlayedEventThreatRemoved } from "./played-event-results.js";
 
+/**
+ * Cancels an event its cost left unpaid (`COST_NOT_PAID_VAR`, set by `statusGiveNotMade` or a `payAttackCost` that
+ * could not be paid) before its window, logging `unpaidCostStopped`. Returns whether it did.
+ */
+function unpaidCostStops(ctx: Ctx, frame: Frame<"event">): boolean {
+  const event = frame.event;
+  // An "(attack)" ability's damage or defeat aimed at an enemy whose additional cost to attack was left unpaid
+  // (`attack-cost.ts`): logged with the payment (`unpaidCostStopped` naming the enemy). A divided basic attack whose
+  // every share's enemy was left unpaid is stopped whole; with some paid, it is made without the others' shares
+  // (`makeBasicAttack`; owner ruling #1235 (2026-12-06), A).
+  const unpaidVar = (frame.vars[COST_NOT_PAID_VAR] ?? 0) > 0;
+  if (!unpaidVar && !everyBasicShareUnpaid(frame)) {
+    if (!attackCostUnpaidStops(ctx, frame)) return false;
+    setFrame(ctx, { ...frame, stage: "apply", cancelled: true });
+    return true;
+  }
+  if (event.kind === "characterWouldAct") {
+    if (event.abilityFrameId || !event.basic) return false;
+    emit(ctx, {
+      type: "unpaidCostStopped",
+      playerId: event.playerId,
+      instanceId: event.characterInstanceId,
+      stopped: event.act === "attack" ? "basicAttack" : "basicThwart",
+    });
+  } else if (event.kind === "formChanging") {
+    emit(ctx, {
+      type: "unpaidCostStopped",
+      playerId: event.playerId,
+      instanceId: event.identityInstanceId,
+      stopped: "changeForm",
+    });
+  } else if (event.kind === "attack") {
+    // A divided basic attack's share names its enemy: the other shares are still made (#1235).
+    const share = frame.dividedAttackLeader !== undefined && event.targetInstanceId !== null;
+    emit(ctx, {
+      type: "unpaidCostStopped",
+      playerId: event.playerId,
+      instanceId: event.attackerInstanceId,
+      stopped: "attack",
+      ...(share && event.targetInstanceId !== null ? { targetInstanceId: event.targetInstanceId } : {}),
+    });
+    setFrame(ctx, { ...frame, stage: "apply", cancelled: true, attackCostUnpaid: true });
+    return true;
+  } else return false;
+  setFrame(ctx, { ...frame, stage: "apply", cancelled: true });
+  return true;
+}
+
 export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
   // The attack this `characterAttacked` belongs to ended with its player's elimination (RRG 1.8 p. 34): no retaliate,
   // no "after … is attacked" (`eliminated-attack.ts`).
@@ -217,6 +268,21 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
   if (endedEnemyAttackPart(ctx, frame)) return;
   switch (frame.stage) {
     case "interrupts": {
+      // What a cost paid for and held back behind this event (a basic power's `characterWouldAct`, a `formChanging`,
+      // an `attack`) when the cost was left unpaid as it was paid: an interrupt replaced a status card it gave (#1235).
+      // RRG 1.8 "Cost" (p. 14): "the effect associated with the costs does not occur"; what was paid stays paid. Not
+      // initiated, so no interrupt window and no responses, as a thwart whose additional cost was declined.
+      if (unpaidCostStops(ctx, frame)) return;
+      // A paid basic power whose character is stunned (confused): the status card replaces it before this window
+      // opens, the engine's status-first order (`statusReplacesBasicPower`; FFG ruling April 30, 2026 - Ruling 5).
+      if (frame.event.kind === "characterWouldAct" && frame.event.basic && !frame.event.abilityFrameId) {
+        const basic = frame.event.basic;
+        if (basicPowerStatusHeld(ctx.state, ctx.deps, basic)) {
+          popFrame(ctx);
+          statusReplacesBasicPower(ctx, basic);
+          return;
+        }
+      }
       // A standing "If …, discard this card" took the card out of play the moment it was in play (`fromEntering`,
       // `resolve/state-checks.ts`; RRG 1.8 "Ability", p. 4): nothing is offered for its entering play.
       if (
@@ -475,6 +541,10 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         if (stepDeferredResponses(ctx, frame)) return;
         // A cancelled share of a divided basic attack: the next share is heard by "after you attack" in its place, and
         // a cancelled last share still names the enemies the earlier shares attacked.
+        // A share cancelled for an unpaid cost to attack its enemy that still held the division passes it on, its damage
+        // withheld (#1235). Not a "would" cancel: the power stays unannounced and the other shares deal what was declared
+        // (`resolve/villainous.ts` `deferUsingAfterWould`).
+        if (frame.attackCostUnpaid) passDivisionOn(ctx, frame);
         if (passFirstShareOn(ctx, frame)) return;
         if (resolveDividedShares(ctx, frame, false)) return;
         // Earlier conditions of the same occurrence did happen: their shared window still opens (RRG 1.8 p. 45).
@@ -1309,7 +1379,7 @@ function applyEvent(ctx: Ctx, frame: Frame<"event">): boolean | void {
     case "characterWouldAct":
       // Nothing replaced the basic power: it is made now (docs/phase7-wave10.md §3.21). A labeled ability resolves
       // from its own frame, beneath this one.
-      if (event.basic) resumeBasicPower(ctx, event.basic);
+      if (event.basic) resumeBasicPower(ctx, event.basic, frame.attackCostsUnpaid);
       return;
     case "cardEntersPlay":
       // The keywords that resolve as a card enters play are this event's change, so an "Interrupt: when X enters

@@ -26,6 +26,12 @@ import { type EffectContext, isAlly, resolveValue } from "./select.js";
 import type { EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 
+/**
+ * The frame a cost's damage pays for, marked unpaid if not all of it is taken: an ability's or a played card's, or the
+ * event or effects frame holding back a form change (issue #1235).
+ */
+type PaidForFrame = { readonly frameId: FrameId } | null;
+
 /** The ability-frame var marking a cost that was not paid in full, so its effects do not resolve (`resolve/ability.ts`). */
 export const COST_NOT_PAID_VAR = "cost.notPaid";
 
@@ -74,7 +80,7 @@ export function indirectDamageCapacity(
 }
 
 /** The effects `payCost` pushes for a "take N indirect damage →" cost: the damage, then `settleCostDamage`. */
-export function costDamageEffects(amount: number, paidFor: Frame<"ability"> | Frame<"playCard"> | null): EffectSpec[] {
+export function costDamageEffects(amount: number, paidFor: PaidForFrame): EffectSpec[] {
   const bind = "costDamage";
   return [
     {
@@ -206,11 +212,7 @@ export function executeReportCostDamage(
  * Not to be confused with `AbilityCost.dealDamage` (`attach-cost.ts`, Energy Transfer): "If dealing damage is a cost,
  * that cost is considered paid even if some or all of that damage is prevented" (same page), so it is never settled.
  */
-export function selfCostDamageEffects(
-  amount: number,
-  paidFor: Frame<"ability"> | Frame<"playCard"> | null,
-  unpreventable = false,
-): EffectSpec[] {
+export function selfCostDamageEffects(amount: number, paidFor: PaidForFrame, unpreventable = false): EffectSpec[] {
   const bind = "costDamage";
   return [
     {
@@ -268,11 +270,7 @@ export function damageSelfChoiceRange(
  * deals it (none at all for 0: no damage event, so nothing to prevent and no tough status card discarded), then
  * `settleCostDamage`, which records the pick on the frame being paid for as `cost.damageSelf`.
  */
-export function chosenSelfCostDamageEffects(
-  min: number,
-  max: number,
-  paidFor: Frame<"ability"> | Frame<"playCard"> | null,
-): EffectSpec[] {
+export function chosenSelfCostDamageEffects(min: number, max: number, paidFor: PaidForFrame): EffectSpec[] {
   const bind = "costDamage";
   const chosen = "costDamageChoice";
   return [

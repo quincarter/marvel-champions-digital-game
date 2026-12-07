@@ -1479,8 +1479,19 @@ export function pushAttackedByAbility(ctx: Ctx, frame: Frame<"event">): boolean 
   // An attack no instruction of its own made: a label-only attack, or one begun with its ability that no `attack`
   // instruction took over (`attackBegun`). It attacked the enemies the ability's damage instructions named.
   const labelMade = frame.event.labeled === true || frame.attackBegun === true;
+  // An enemy whose additional cost to attack was left unpaid is not attacked (`attackCostsUnpaid`, #1235).
+  const unpaid = new Set(
+    ctx.state.stack.flatMap((other) =>
+      other.kind === "event" &&
+      (other.frameId === frame.frameId || (frame.attackOf !== undefined && other.attackOf === frame.attackOf))
+        ? (other.attackCostsUnpaid ?? [])
+        : [],
+    ),
+  );
   const once = (frame.attacked ?? []).filter(
-    (event, index, all) => all.findIndex((other) => other.targetInstanceId === event.targetInstanceId) === index,
+    (event, index, all) =>
+      !unpaid.has(event.targetInstanceId) &&
+      all.findIndex((other) => other.targetInstanceId === event.targetInstanceId) === index,
   );
   const ids = once.map((event) => event.targetInstanceId);
   const { attacked: _named, attackWaiting: _waited, ...rest } = frame;

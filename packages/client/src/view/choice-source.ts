@@ -291,6 +291,17 @@ export function spendResourcesTitleOf(
   return `Spend ${total} ${noun}, at least ${distinctTypes} different?`;
 }
 
+/** "Payment short. Spend 1 more resource?" (#1235): a resource ability's own cost failed and the payment is short. */
+export function shortfallTitleOf(requirement: ResourceRequirement): string {
+  const total =
+    (requirement.generic ?? 0) +
+    (requirement.physical ?? 0) +
+    (requirement.mental ?? 0) +
+    (requirement.energy ?? 0) +
+    (requirement.wild ?? 0);
+  return tPlural("shortfall.title", total, { count: total });
+}
+
 /**
  * "Spend 2 resources of the same type to change to hero form?" (`RuleSpec formChangeCost`, docs/phase7-wave8.md
  * §3.63): the additional cost to change form, asked as a card's effect changes the player's form. Selecting nothing
@@ -467,6 +478,7 @@ export function promptTitleOf(
       : `Choose a number from ${prompt.min} to ${prompt.max}`;
   }
   if (kind === "spendResources") {
+    if (prompt.shortfall) return shortfallTitleOf(prompt.requirement);
     return prompt.formChangeCost
       ? formChangeCostTitleOf(prompt.requirement, prompt.formChangeCost)
       : spendResourcesTitleOf(prompt.requirement, prompt.distinctTypes, prompt.required === true);

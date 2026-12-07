@@ -1,5 +1,6 @@
 /** Stepping through an effects frame, including the effects that stop for a player choice. */
 
+import { executeSettlePayment, executeSettleResourceCost } from "../resource-cost-settle.js";
 import { abilityCostChoiceSets, abilityUsableAsTheirMoment, costHelpFor, type LegalAction } from "../legal.js";
 import { displayNameOf } from "../visibility.js";
 import type { AbilityId } from "@mc/content";
@@ -46,6 +47,7 @@ import {
 import {
   canPayFormChangeCosts,
   formChangeCostSources,
+  formChangeCostsHold,
   payFormChangeCosts,
   planFormChangeCosts,
   settleFormChangeCosts,
@@ -182,7 +184,7 @@ import type { EffectSpec, PlayerRef, StatusName, TargetQuery, TargetRef, ValueSp
 import type { Bindings, ResolvedCountVar, StackFrame, TriggerCandidate } from "../stack.js";
 import { executeSettleBasicThwartCost } from "../thwart-cost.js";
 import { executePayAttackCost } from "../attack-cost.js";
-import { executeReportCostDamage, executeSettleCostDamage } from "../cost-damage.js";
+import { COST_NOT_PAID_VAR, executeReportCostDamage, executeSettleCostDamage } from "../cost-damage.js";
 import { executeGiveCostStatuses } from "../given-statuses-cost.js";
 import { executePayEncounterLookDiscard } from "../encounter-look-cost.js";
 import { executeSettleEnemyAttackCost } from "../enemy-attack-cost.js";
@@ -200,7 +202,7 @@ import { announceAbilityResolved, labelCancels } from "./ability.js";
 import { releaseSentenceResponses } from "./sentence-hold.js";
 import { resumeWaitingAbilities } from "./suspend.js";
 import { noteDeckDiscardsTaken } from "./deck-discard.js";
-import { settleDeclaredDefenderCost } from "./enemy-activation.js";
+import { heldDeclaredDefender, holdDeclaredDefense, settleDeclaredDefenderCost } from "./enemy-activation.js";
 import { executeAccuse } from "./accusation.js";
 import { executeReportFact } from "./report-fact.js";
 import { executeBasicPowerBy } from "./basic-power-by.js";
@@ -485,6 +487,10 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   if (effect.kind === "settleCostDamage") return executeSettleCostDamage(ctx, frame, effect);
   // Issue #1235: a held cost's status cards, given through their "would be given" windows.
   if (effect.kind === "giveCostStatuses") return executeGiveCostStatuses(ctx, frame, effect);
+  // Issue #1235: a resource ability's own cost left unpaid takes its resources back out of the payment.
+  if (effect.kind === "settleResourceCost") return executeSettleResourceCost(ctx, frame, effect);
+  // Issue #1235: the payment those costs were part of, settled once they have resolved.
+  if (effect.kind === "settlePayment") return executeSettlePayment(ctx, frame, effect);
   // docs/phase7-wave10-hero-packs.md H3.16: an additional cost to attack an enemy is paid as the attack is made.
   if (effect.kind === "payAttackCost") return executePayAttackCost(ctx, frame, effect);
   // docs/phase7-wave6.md §3.54: "look at the top 2 cards of the encounter deck, discard 1 of those cards →".
@@ -554,6 +560,14 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
 
   // docs/phase7-wave9.md §4.1 Q48 = B: a rule's additional cost to defend with the character being declared.
   if (effect.kind === "declareDefender") {
+    // A declaration held for its payment's settlement (`holdDeclaredDefense`, issue #1235): made now if it was paid.
+    const held = heldDeclaredDefender(ctx, frame);
+    if (held) {
+      const current = ctx.state.stack.find((entry) => entry.frameId === frame.frameId) as Frame<"effects">;
+      setFrame(ctx, { ...current, answer: null, cursor: current.cursor + 1 });
+      if (held.outcome === "declare") applyEffect(ctx, effect, context, current);
+      return;
+    }
     const inPlay = cardsInPlay(ctx.state);
     const [defender] = resolveRef(ctx.state, effect.character, context).filter(
       (id) => inPlay.includes(id) && categoriesOf(ctx.state, id).includes("character"),
@@ -561,10 +575,14 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
     const settled = defender === undefined ? "notOwed" : settleDeclaredDefenderCost(ctx, frame, defender);
     if (settled === "asked") return;
     if (settled !== "notOwed") {
+      // A resource ability's own cost in the payment can still fail: the declaration waits for the payment's ledger,
+      // which asks for a cover if it ends up short (issue #1235).
+      if (settled !== "unpaid" && defender !== undefined && holdDeclaredDefense(ctx, frame, defender, settled)) return;
       setFrame(ctx, { ...frame, answer: null, cursor: frame.cursor + 1 });
       if (settled === "unpaid" || defender === undefined) return;
       applyEffect(ctx, effect, context, frame);
-      // Announced on top, so "after you spend this card" resolves first, as the Declare Defender step's payment is.
+      // Announced on top, so "after you spend this card" resolves first, as the Declare Defender step's payment is. A
+      // payment held for a resource ability's own cost was announced by `holdDeclaredDefense`, before the declaration.
       const payer = controllerOf(ctx.state, defender);
       if (payer) announceResourcesSpent(ctx, payer, settled, defender, "ability");
       return;
@@ -1817,6 +1835,7 @@ function executeDivide(
       noteAttackedByAbility(ctx, attack.waiting.frameId, attacked);
     }
     if (events.length === 0) return;
+    // A share whose enemy's additional cost to attack is left unpaid is skipped alone (`attackCostUnpaidStops`).
     pushFrames(ctx, [
       damageGroupFrame(ctx, events, effect.bind ? { frameId: frame.frameId, prefix: effect.bind } : null),
     ]);
@@ -2114,6 +2133,11 @@ const ALTER_EGO_ANSWER = -1;
 const FORM_COST = "_formCost.";
 const FORM_COST_PAID = 1;
 const FORM_COST_UNPAID = 0;
+/**
+ * Paid, with steps still resolving above this frame (a status card's "would be given" window, #1235): read as paid or
+ * unpaid when the frame comes back, by whether a step marked it `COST_NOT_PAID_VAR`.
+ */
+const FORM_COST_SETTLING = 2;
 
 /**
  * The faces a player choosing a form may change to, as options: every hero face from alter-ego form; from a hero face,
@@ -2210,6 +2234,27 @@ function executeChangeForm(
   const byAction = (frame.abilityId ? ctx.deps.abilities[frame.abilityId] : undefined)?.trigger.kind === "action";
   // The answer on the frame is a payment only if no form choice took it above.
   let answer = frame.answer !== null && !answeredForm ? frame.answer : null;
+  // A cost settled with steps above this frame (one player's at a time): unpaid if a step marked the frame. RRG 1.8
+  // "Cost" (p. 14): that player's change does not occur; what was paid stays paid (#1235).
+  const settling = Object.keys(vars).some((key) => key.startsWith(FORM_COST) && vars[key] === FORM_COST_SETTLING);
+  // Read and cleared only while one of this frame's changes is settling: the mark is then that cost's. With none
+  // settling it is left on the frame, where it belongs to whatever else marked it (no cost of a change set it), and
+  // clearing it here could lose another reader's mark.
+  const notPaid = settling && (vars[COST_NOT_PAID_VAR] ?? 0) > 0;
+  if (settling) delete vars[COST_NOT_PAID_VAR];
+  for (const key of Object.keys(vars)) {
+    if (!key.startsWith(FORM_COST) || vars[key] !== FORM_COST_SETTLING) continue;
+    vars[key] = notPaid ? FORM_COST_UNPAID : FORM_COST_PAID;
+    const identity = notPaid ? getPlayer(ctx.state, asPlayerId(key.slice(FORM_COST.length)))?.identity : undefined;
+    if (identity) {
+      emit(ctx, {
+        type: "unpaidCostStopped",
+        playerId: asPlayerId(key.slice(FORM_COST.length)),
+        instanceId: identity.instanceId,
+        stopped: "changeForm",
+      });
+    }
+  }
   for (const { playerId, to } of changes) {
     const key = `${FORM_COST}${playerId}`;
     if (vars[key] !== undefined || !(byPlayerCard || byAction) || context.controllerId !== playerId) continue;
@@ -2256,9 +2301,12 @@ function executeChangeForm(
       unpaid("declined");
       continue;
     }
-    vars[key] = FORM_COST_PAID;
+    // Paid first: a resource ability's own cost in the payment holds the change too (issue #1235).
+    const spent = payFormChangeCosts(ctx, playerId, planned, to, payment);
+    const hold = formChangeCostsHold(planned, spent);
+    vars[key] = hold ? FORM_COST_SETTLING : FORM_COST_PAID;
     setFrame(ctx, { ...frame, answer: null, vars });
-    settleFormChangeCosts(ctx, playerId, planned, payFormChangeCosts(ctx, playerId, planned, to, payment));
+    settleFormChangeCosts(ctx, playerId, planned, spent, hold ? frame.frameId : undefined);
     return;
   }
   const cleaned = Object.fromEntries(
@@ -4059,7 +4107,18 @@ function executeSpendResources(
   finish(paid);
   // Spent mid-effect: the event goes above this effects frame, so "after you spend this card" resolves before the
   // effects that follow the spend (RRG 1.8 "Cost Arrow Icon", p. 14; docs/phase7-wave2.md §12).
-  if (paid && playerId) announceResourcesSpent(ctx, playerId, payPayment(ctx, playerId, payment), null, "effect");
+  // A resource ability's own cost that fails takes its resources back out; short and not covered, the spend was not
+  // made (`<bind>.made` back to 0; issue #1235).
+  if (paid && playerId && pool)
+    announceResourcesSpent(ctx, playerId, payPayment(ctx, playerId, payment), null, "effect", {
+      frameId: frame.frameId,
+      payingFor: null,
+      purpose: "effect",
+      pool,
+      requirement,
+      ...(distinctTypes > 0 ? { rule: { distinctTypes } } : {}),
+      onUnpaid: { [`${effect.bind}.made`]: -1 },
+    });
 }
 
 /** `resources` taken `times` times: the price of X when `resources` is the price of one (`spendResources.x`). */
@@ -4098,7 +4157,11 @@ function executeSpendXResources(
       ...frame,
       answer: null,
       cursor: frame.cursor + 1,
-      vars: { ...vars, [`${effect.bind}.amount`]: amount, [`${effect.bind}.made`]: amount > 0 ? 1 : 0 },
+      vars: {
+        ...vars,
+        [`${effect.bind}.amount`]: amount,
+        [`${effect.bind}.made`]: amount > 0 ? 1 : 0,
+      },
     });
   if (!playerId) return finish(0);
   const priceOfX = (amount: number): ResourceRequirement => scaledRequirement(effect.resources, amount);
@@ -4109,7 +4172,15 @@ function executeSpendXResources(
     const pool = payment.length > 0 ? priceOrNull(ctx, playerId, payment, null, null) : null;
     const paid = pool !== null && spendPays(pool, combineRequirements(priceOfX(pending), 0), 0);
     finish(paid ? pending : 0);
-    if (paid) announceResourcesSpent(ctx, playerId, payPayment(ctx, playerId, payment), null, "effect");
+    if (paid && pool)
+      announceResourcesSpent(ctx, playerId, payPayment(ctx, playerId, payment), null, "effect", {
+        frameId: frame.frameId,
+        payingFor: null,
+        purpose: "effect",
+        pool,
+        requirement: combineRequirements(priceOfX(pending), 0),
+        onUnpaid: { [`${effect.bind}.made`]: -1, [`${effect.bind}.amount`]: -pending },
+      });
     return;
   }
 

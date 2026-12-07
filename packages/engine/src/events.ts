@@ -61,6 +61,11 @@ export type PreThenFailure =
    * logged as `attackTargetSkipped` (RRG 1.8 "Guard", p. 21). `instanceId`: the first enemy it named.
    */
   | "attackNotMade"
+  /**
+   * An "(attack)" ability's attack was not made against an enemy an instruction named: an additional cost to attack it
+   * was left unpaid (`attack-cost.ts`, #1235). `instanceId`: that enemy.
+   */
+  | "attackCostNotPaid"
   | "activationDidNotHappen"
   /** A swap that could not be completed (`swapRefused`, docs/phase7-wave6.md §3.47). */
   | "swapNotCompleted"
@@ -724,6 +729,52 @@ export type GameEvent =
       readonly to: Form;
       readonly sourceInstanceIds: readonly InstanceId[];
       readonly outcome: "paid" | "declined" | "unpayable";
+    }
+  /**
+   * A resource ability's own cost was not paid (a "take N damage" cost an interrupt prevented, a status card not
+   * given): the resources it generated (`lost`) were not generated (RRG 1.8 "Cost", p. 14; issue #1235). `stillCovered`:
+   * the rest of the payment still covers what it paid for (true), or not (false), when what it paid for is tracked;
+   * null for a payment tracked by nothing (a "spend resources" effect's), where nothing more happens.
+   */
+  | {
+      readonly type: "resourceCostNotPaid";
+      readonly playerId: PlayerId;
+      readonly instanceId: InstanceId;
+      readonly abilityId: AbilityId;
+      readonly lost: ResourcePool;
+      readonly payingForInstanceId: InstanceId | null;
+      readonly stillCovered: boolean | null;
+      /**
+       * The failed use was a card's "When you spend this card" use, on a card spent from hand: the card itself still
+       * paid by being spent; only the use's own resources were lost. False for a card in play's resource ability.
+       */
+      readonly spentFromHand: boolean;
+    }
+  /**
+   * The payment for a played card was settled after a resource ability's unpaid cost or a shortfall's cover (issue
+   * #1235, owner ruling B): `paid`, what pays the card's cost now (the failed uses' resources gone, a cover's joined),
+   * and `overpaid`, everything else generated for it (overpay-only resources included). The play's `cardPlayed` logged
+   * the payment as priced, before any of this; a reader of what a play cost (a stat, a debrief) reads this instead
+   * when it follows. Logged even when the play is then abandoned (`playCostNotPaid`).
+   */
+  | {
+      readonly type: "playPaymentSettled";
+      readonly playerId: PlayerId;
+      readonly instanceId: InstanceId;
+      readonly paid: ResourcePool;
+      readonly overpaid: ResourcePool;
+    }
+  /**
+   * A payment left short by a resource ability's unpaid cost (`resourceCostNotPaid`) was settled: the payer covered the
+   * shortfall from other sources (`covered`, with `pool` what that generated), or did not (declined, or nothing could
+   * pay it), and the card or ability paid for is left unpaid (owner ruling B, 2026-12-06, issue #1235).
+   */
+  | {
+      readonly type: "paymentShortfallSettled";
+      readonly playerId: PlayerId;
+      readonly payingForInstanceId: InstanceId | null;
+      readonly covered: boolean;
+      readonly pool: ResourcePool;
     }
   /**
    * A "take N indirect damage →" cost has been paid or failed (`AbilityCost.indirectDamage`): `taken` is the damage the
@@ -1999,6 +2050,16 @@ export type GameEvent =
       readonly abilityId: AbilityId;
       readonly uses: number;
     }
+  /**
+   * A recorded use is taken back off its limit (`revertAbilityUse`): a resource ability whose cost was not paid (issue
+   * #1235) was never used, so it does not count toward "Limit" (RRG 1.8 p. 26). `uses` is the count left.
+   */
+  | {
+      readonly type: "abilityUseReverted";
+      readonly instanceId: InstanceId;
+      readonly abilityId: AbilityId;
+      readonly uses: number;
+    }
   | { readonly type: "targetChosen"; readonly slot: string; readonly instanceIds: readonly InstanceId[] }
   /** `EffectSpec lookAt`: `playerId` looked at these cards (RRG 1.8 "Look, Looked-At", p. 27); nothing moved. */
   | { readonly type: "cardsLookedAt"; readonly playerId: PlayerId; readonly instanceIds: readonly InstanceId[] }
@@ -2096,6 +2157,8 @@ export type GameEvent =
       readonly abilityId: AbilityId;
       readonly amount: number;
       readonly pool: ResourcePool;
+      /** The card the payment this use was made in paid for, when it read one (absent in older logs and for no card). */
+      readonly payingForInstanceId?: InstanceId;
     }
   | {
       readonly type: "counterAdded";
@@ -2432,9 +2495,29 @@ export type GameEvent =
   /**
    * A card whose cost was left unpaid as it was paid (an interrupt replaced a status card the cost gave, or prevented
    * damage it took; issue #1235): it was not played and went from the table to its owner's discard pile. What was paid
-   * stays paid (FFG ruling October 12, 2026 - Ruling 5; `resolve/play-card.ts abandonUnpaidPlay`).
+   * stays paid (FFG ruling October 12, 2026 - Ruling 5; `resolve/play-card.ts abandonUnpaidPlay`). Its `cardPlayed`,
+   * logged when the play was committed (ahead of the cost events readers attribute to it), stays in the log as the
+   * attempt; a reader counting plays drops it (`withoutAbandonedPlays`) or takes its count back here.
    */
   | { readonly type: "playCostNotPaid"; readonly instanceId: InstanceId; readonly playerId: PlayerId }
+  /**
+   * A cost left unpaid as it was paid (an interrupt replaced a status card it gave, or an additional cost to attack
+   * could no longer be paid; issue #1235) stopped what it paid for before it began: a basic attack or thwart, a change
+   * of form, or an attack. `instanceId`: the character or identity that would have acted. What was paid stays paid
+   * (RRG 1.8 "Cost", p. 14; `resolve/event.ts unpaidCostStops`).
+   */
+  | {
+      readonly type: "unpaidCostStopped";
+      readonly playerId: PlayerId;
+      readonly instanceId: InstanceId;
+      readonly stopped: "basicAttack" | "basicThwart" | "changeForm" | "attack";
+      /**
+       * With `stopped: "attack"`: the enemy an "(attack)" ability's instruction named, or a divided basic attack's
+       * share was on, that the attack is not made against (its additional cost to attack it was left unpaid); the
+       * rest of the attack goes on (#1235; owner ruling #1235 (2026-12-06), A).
+       */
+      readonly targetInstanceId?: InstanceId;
+    }
   | { readonly type: "lastingEffectAdded"; readonly effect: LastingEffect }
   /**
    * A simultaneous `damageGroup` (indirect damage, a divided basic attack's shares, damage to several characters at

@@ -335,13 +335,42 @@ export function recordAbilityUse(
   event: TriggerEvent | null = null,
   playerId: PlayerId | null = null,
 ): void {
-  if (!definition.limit) return;
   // A limit for each card paid for is the payment's own count: nothing is kept between payments (wave 9 §3.46 (a)).
-  if (definition.limit.per === "paidCard") return;
-  const key = limitKeyOf(ctx.state, instanceId, abilityId, definition, event, playerId);
+  const key = recordedUseKey(ctx.state, instanceId, abilityId, definition, event, playerId);
+  if (key === null) return;
   const uses = (ctx.state.abilityUses[key] ?? 0) + 1;
   ctx.state = { ...ctx.state, abilityUses: { ...ctx.state.abilityUses, [key]: uses } };
   emit(ctx, { type: "abilityUseRecorded", instanceId, abilityId, uses });
+}
+
+/**
+ * The `abilityUses` key a use recorded by `recordAbilityUse` counts against, or null when it keeps none (no limit, or
+ * one counted within a payment). Read when the use is recorded, so a later reversal (`revertAbilityUse`) takes back the
+ * same count whatever has moved since.
+ */
+export function recordedUseKey(
+  state: GameState,
+  instanceId: InstanceId,
+  abilityId: AbilityId,
+  definition: AbilityDefinition,
+  event: TriggerEvent | null = null,
+  playerId: PlayerId | null = null,
+): string | null {
+  if (!definition.limit || definition.limit.per === "paidCard") return null;
+  return limitKeyOf(state, instanceId, abilityId, definition, event, playerId);
+}
+
+/**
+ * Takes back one use recorded under `key` (`recordedUseKey`): the use was never made, as its cost was not paid. Nothing
+ * happens if the count is already gone (cleared at a boundary).
+ */
+export function revertAbilityUse(ctx: Ctx, key: string, instanceId: InstanceId, abilityId: AbilityId): void {
+  const recorded = ctx.state.abilityUses[key] ?? 0;
+  if (recorded <= 0) return;
+  const { [key]: _gone, ...rest } = ctx.state.abilityUses;
+  const uses = recorded - 1;
+  ctx.state = { ...ctx.state, abilityUses: uses > 0 ? { ...rest, [key]: uses } : rest };
+  emit(ctx, { type: "abilityUseReverted", instanceId, abilityId, uses });
 }
 
 /** RRG "Limit": counters reset at the boundary of the named period. */

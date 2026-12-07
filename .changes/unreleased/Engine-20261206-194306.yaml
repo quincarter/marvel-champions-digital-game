@@ -1,0 +1,3 @@
+kind: Engine
+body: A resource ability whose own cost fails mid-payment no longer generates its resources; the player may cover the shortfall from other sources or the card is not played (#1235).
+time: 2026-12-06T19:43:06.9543431-05:00

@@ -26,9 +26,13 @@ import {
   additionalAttackCost,
   constant,
   discardFromHandCost,
+  eachPlayerCost,
   exhaustThis,
+  giveStatusCost,
+  giveStatusesCost,
   query,
   validateDefinition,
+  yourIdentity,
 } from "./index.js";
 import {
   P1,
@@ -194,6 +198,24 @@ describe("H3.16 the builder", () => {
     expect(refusals(constant(additionalAttackCost(GRIM, discardFromHandCost(1, 1, "n"))))).toContain(
       "additionalAttackCost: the discard has no bind",
     );
+    expect(refusals(constant(additionalAttackCost(GRIM, eachPlayerCost({ exhaustIdentity: true }))))).toContain(
+      notADiscard,
+    );
+    expect(
+      refusals(constant(additionalAttackCost(GRIM, { ...giveStatusCost(yourIdentity, "confused"), resources: 1 }))),
+    ).toContain(notADiscard);
+  });
+
+  it("accepts each player's discard from hand and status cards given, alone or with a discard (#1235)", () => {
+    // The engine pays both as the attack is made, each player picking their own; unpaid, that enemy is not attacked.
+    for (const cost of [
+      eachPlayerCost({ discardFromHand: 1 }),
+      eachPlayerCost({ discardFromHand: 2, heroesOnly: true }),
+      giveStatusCost(yourIdentity, "confused"),
+      giveStatusesCost(yourIdentity, ["tough", "stunned"]),
+      { ...discardFromHandCost(1, 1), ...giveStatusCost(yourIdentity, "confused") },
+    ])
+      expect(validateDefinition(constant(additionalAttackCost(GRIM, cost)))).toEqual([]);
   });
 });
 

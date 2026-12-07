@@ -61,7 +61,10 @@ import {
   playableFromDiscard,
   playCostReductionFault,
   playRequirement,
+  paymentMayGiveStatus,
+  paymentStatusPayers,
 } from "./actions.js";
+import { statusCostDemands } from "./given-statuses-cost.js";
 import {
   comboOf,
   combosIfOverOffered,
@@ -71,7 +74,14 @@ import {
   variantKey,
   type CostCombo,
 } from "./cost-combos.js";
-import { eachPlayerDiscardSearch, type EachPlayerDiscardSearch, type HandCardRole } from "./each-player-cost.js";
+import {
+  EACH_PLAYER_DISCARD_JUDGE_CAP,
+  eachPlayerDiscardSearch,
+  randomDiscardPool,
+  type EachPlayerDiscardMore,
+  type EachPlayerDiscardSearch,
+  type HandCardRole,
+} from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
 import type { PendingChoice } from "./choices.js";
 import {
@@ -604,11 +614,128 @@ function spendOrder(
  * (a resource ability can conflict with the action's own cost, e.g. both
  * exhausting the same card).
  */
-function wallets(spend: readonly Payment[]): readonly (readonly Payment[])[] {
+function wallets(
+  ctx: Ctx,
+  playerId: PlayerId,
+  payingFor: InstanceId | null,
+  spend: readonly Payment[],
+): readonly (readonly Payment[])[] {
   const handOnly = spend.filter((p) => "fromHand" in p);
   if (handOnly.length === spend.length) return [spend];
-  return [spend, ...onePerCard(spend), handOnly];
+  return [spend, ...onePerCard(spend), ...statusGiverWallets(ctx, playerId, payingFor, spend), handOnly];
 }
+
+/**
+ * For a wallet holding several sources whose costs give status cards (two "Resource: give your hero a tough status card
+ * → …"), the wallets holding fewer of them, with every other source: their status cards are checked for room together
+ * (`statusCostsTogetherFault`, issue #1235), so everything at once may be refused while some of them pay (two stunned
+ * cards to a steady ally, but not a third). Every smaller set of them, the largest first, up to `MAX_STATUS_GIVERS`
+ * sources. Past that (#1290 review: seven sources tried only all, one each and none, so two that paid together read
+ * as unaffordable): first the sources that fit, each recipient keeping as many givers as it has room for, the most
+ * resources first (`fittingStatusGivers`); then sets of every size from the largest down to 2, the most resources
+ * first, a share of `STATUS_GIVER_WALLET_CAP` per size; then one of them each and none. When a size holds more sets than
+ * its share, the wallets are a sample: each is marked (`SAMPLED_STATUS_WALLETS`), so a verdict no wallet pays is
+ * offered unverified rather than hidden (`evaluate`, `LegalAction.costUnverified`).
+ */
+function statusGiverWallets(
+  ctx: Ctx,
+  playerId: PlayerId,
+  payingFor: InstanceId | null,
+  spend: readonly Payment[],
+): readonly (readonly Payment[])[] {
+  const givers = spend.filter((p) => paymentMayGiveStatus(ctx.deps, p));
+  if (givers.length < 2) return [];
+  const keeping = (kept: readonly Payment[]) => spend.filter((p) => kept.includes(p) || !givers.includes(p));
+  if (givers.length <= MAX_STATUS_GIVERS) {
+    return Array.from({ length: (1 << givers.length) - 1 }, (_, mask) => givers.filter((_, i) => (mask >> i) & 1))
+      .sort((a, b) => b.length - a.length)
+      .map(keeping);
+  }
+  const total = (p: Payment): number => {
+    const pool = priceOrNull(ctx, playerId, [p], null, payingFor);
+    return pool ? poolTotal(pool) : 0;
+  };
+  const ranked = givers
+    .map((p, order) => ({ p, order, total: total(p) }))
+    .sort((a, b) => b.total - a.total || a.order - b.order)
+    .map(({ p }) => p);
+  const sizes = givers.length - 2;
+  const perSize = Math.max(1, Math.floor((STATUS_GIVER_WALLET_CAP - givers.length - 2) / sizes));
+  const keptSets: (readonly Payment[])[] = [fittingStatusGivers(ctx, playerId, ranked)];
+  for (let size = givers.length - 1; size >= 2; size--) keptSets.push(...combinations(ranked, size, perSize));
+  keptSets.push(...ranked.map((kept) => [kept]), []);
+  let sampled = false;
+  for (let size = givers.length - 1; size >= 2; size--) if (binomial(givers.length, size) > perSize) sampled = true;
+  const seen = new Set<string>();
+  const walletList = keptSets.flatMap((kept) => {
+    const key = kept.map((p) => ranked.indexOf(p)).join(",");
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [keeping(kept)];
+  });
+  if (sampled) for (const wallet of walletList) SAMPLED_STATUS_WALLETS.set(wallet, spend);
+  return walletList;
+}
+
+/**
+ * The wallets `statusGiverWallets` built from a sample of the sets of status-giving sources (#1290 review, Codex): a
+ * set left out may be the one that pays. Each maps to the wallet of every source it was sampled from (`spend`, which
+ * `wallets` lists first). Keyed by identity, as each wallet is passed on whole into the lists the judges try
+ * (`wallets`, `walletsWithWhenSpent`); `evaluate` reads it to offer, unverified, a verdict that no wallet paid. Weak,
+ * so it holds no wallet past the legality pass that built it.
+ */
+const SAMPLED_STATUS_WALLETS = new WeakMap<readonly Payment[], readonly Payment[]>();
+
+/** n choose k, saturating far above any wallet cap. */
+function binomial(n: number, k: number): number {
+  let out = 1;
+  for (let i = 1; i <= k; i++) out = (out * (n - k + i)) / i;
+  return Math.round(out);
+}
+
+/**
+ * The status-giving sources (`ranked`, the most resources first) that fit together: each taken while every recipient
+ * of its status cards still has room for them (`statusCostDemands`), counted against what the sources taken before it
+ * give. A source whose planned cost gives no status card is always taken. A first guess only: the wallet is still
+ * judged by `statusCostsTogetherFault`.
+ */
+function fittingStatusGivers(ctx: Ctx, playerId: PlayerId, ranked: readonly Payment[]): readonly Payment[] {
+  const left = new Map<string, number>();
+  return ranked.filter((p) => {
+    const demands = paymentStatusPayers(ctx.state, ctx.deps, playerId, [p]).flatMap((payer) =>
+      statusCostDemands(ctx.state, ctx.deps, payer),
+    );
+    const need = new Map<string, number>();
+    for (const { instanceId, status, room } of demands) {
+      const key = `${instanceId}:${status}`;
+      if (!left.has(key)) left.set(key, room);
+      need.set(key, (need.get(key) ?? 0) + 1);
+    }
+    if ([...need].some(([key, n]) => n > left.get(key)!)) return false;
+    for (const [key, n] of need) left.set(key, left.get(key)! - n);
+    return true;
+  });
+}
+
+/** Up to `limit` sets of `size` of `items`, in lexicographic order of their positions (so the first items first). */
+function combinations<T>(items: readonly T[], size: number, limit: number): readonly (readonly T[])[] {
+  const out: T[][] = [];
+  const at = Array.from({ length: size }, (_, i) => i);
+  while (out.length < limit) {
+    out.push(at.map((i) => items[i]!));
+    let i = size - 1;
+    while (i >= 0 && at[i] === items.length - size + i) i--;
+    if (i < 0) break;
+    at[i]! += 1;
+    for (let j = i + 1; j < size; j++) at[j] = at[j - 1]! + 1;
+  }
+  return out;
+}
+
+/** Most status-giving sources in one wallet whose every smaller set is tried (`statusGiverWallets`): 2^6 wallets. */
+const MAX_STATUS_GIVERS = 6;
+/** About how many status-giver wallets are tried past `MAX_STATUS_GIVERS` sources (`statusGiverWallets`). */
+const STATUS_GIVER_WALLET_CAP = 200;
 
 /**
  * `spend` with each resource ability that may be used for a chosen amount (a "take 1 to 3 damage → 1 [energy] per
@@ -670,7 +797,7 @@ function walletsWithWhenSpent(
   const listed = paymentsFromOptionIds(paymentOptions(ctx, playerId, null, payingFor).map((o) => o.optionId));
   const largest = withLargestAmounts(spend, listed);
   const plain = withPaymentOnlyWallets(ctx, playerId, payingFor, [
-    ...wallets(spend),
+    ...wallets(ctx, playerId, payingFor, spend),
     ...(largest === spend ? [] : [largest]),
   ]);
   const uses = listed.filter((p) => "fromHand" in p && isWhenSpentUse(p) && !reserved.has(p.fromHand));
@@ -689,7 +816,7 @@ function walletsWithWhenSpent(
         ctx,
         playerId,
         payingFor,
-        wallets([...most.filter((p) => "ability" in p), ...hand]),
+        wallets(ctx, playerId, payingFor, [...most.filter((p) => "ability" in p), ...hand]),
       );
     }),
   ];
@@ -808,6 +935,8 @@ function formChangeWithCost(
   playerId: PlayerId,
   to: ChangeFormTo | undefined,
   given?: CostChoices,
+  /** Cards an each-player discard trial holds back from the payment (`eachPlayerDiscardTrials`; #1235). */
+  held: readonly InstanceId[] = [],
 ): {
   readonly costs: readonly FormChangeCost[];
   readonly costChoices: CostChoices | undefined;
@@ -823,7 +952,7 @@ function formChangeWithCost(
     given?.discard ??
     costs.flatMap(({ sourceInstanceId, cost }) => discardPicks(state, deps, playerId, sourceInstanceId, cost));
   const costChoices = mergeChoices(picks.length > 0 ? { discard: picks } : undefined, given);
-  const reserved = new Set(picks);
+  const reserved = new Set([...picks, ...held]);
   const spend = spendOrder(state, deps, playerId, reserved, null);
   let requirement: ResolvedRequirement | null = combineRequirements(0, 0);
   for (const { sourceInstanceId, cost } of costs) {
@@ -918,9 +1047,30 @@ function evaluateChangeForm(
 ): Evaluated {
   const costed = formChangeWithCost(state, deps, playerId, action.to);
   if (!costed) return simple(state, deps, playerId, action);
-  const evaluated = evaluate(state, deps, action, [{ target: null, build: costed.build }], costed.tryWallets);
-  if (!("legal" in evaluated)) return evaluated;
-  return { legal: { ...evaluated.legal, formChangeCost: { sourceInstanceIds: formChangeCostSources(costed.costs) } } };
+  const withSources = (evaluated: Evaluated): Evaluated =>
+    "legal" in evaluated
+      ? { legal: { ...evaluated.legal, formChangeCost: { sourceInstanceIds: formChangeCostSources(costed.costs) } } }
+      : evaluated;
+  const judge = (held: readonly InstanceId[]): Evaluated => {
+    const trial =
+      held.length > 0 ? (formChangeWithCost(state, deps, playerId, action.to, undefined, held) ?? costed) : costed;
+    return withSources(evaluate(state, deps, action, [{ target: null, build: trial.build }], trial.tryWallets));
+  };
+  // Each player's discard from hand in a cost (#1235): priced with each trial's picks held back from the payment, as a
+  // play's is, so the payment does not spend the cards the players discard. With several such costs, every cost's
+  // trials in turn in the costs' order, none taking a card an earlier one holds back (`jointSearch`, capped as there);
+  // a search cut short at its cap offers the change unverified (`firstLegalTrial`).
+  const variants: readonly Variant[] = [{ target: null, build: costed.build }];
+  const asking = costed.costs.filter(({ cost }) => cost.eachPlayer?.discardFromHand);
+  const [first, ...rest] = asking;
+  if (!first) return judge([]);
+  const trialsOf = (source: InstanceId, cost: AbilityCost, held: readonly InstanceId[]): EachPlayerDiscardSearch =>
+    eachPlayerDiscardTrials(state, deps, playerId, source, cost, [...costed.reserved, ...held], false, variants);
+  const search = rest.reduce<EachPlayerDiscardSearch>(
+    (before, { sourceInstanceId, cost }) => jointSearch(before, (held) => trialsOf(sourceInstanceId, cost, held)),
+    trialsOf(first.sourceInstanceId, first.cost, []),
+  );
+  return firstLegalTrial(search, judge, 0, (illegal, keep) => withSources(unverifiedVerdict(illegal, variants, keep)));
 }
 
 /**
@@ -952,18 +1102,48 @@ function withThwartCostWallets(
 /**
  * "Discard N cards at random from your hand →" needs N cards the payment leaves in hand, so each wallet is also tried
  * with its last N hand cards kept back. The unchanged wallet is tried first; costs without the component are untouched.
+ *
+ * Then the first wallet tried (the widest the caller lists) with fewer hand cards, its resource abilities kept: every
+ * shorter run of its hand cards, the longest first, the cards the draw can take (`discardRandomFromHandFilter`, read
+ * from `playerId`'s hand) spent last (#1235). Keeping back only N cards is not enough when other cards must stay in hand
+ * too: an each-player discard's picks the draw must not take, or a [gem] draw whose only [gem] the plain order spends
+ * while a card of the same value is left. Overpaying is legal (RRG 1.8 "Cost", p. 13), but it can spend the cards
+ * these discards need, so the payments spending fewer cards are tried as well.
  */
 function leavingCardsToDiscard(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  source: InstanceId,
   tryWallets: readonly (readonly Payment[])[],
   cost: AbilityCost | undefined,
 ): readonly (readonly Payment[])[] {
   const keep = cost?.discardRandomFromHand ?? 0;
   if (keep <= 0) return tryWallets;
-  return tryWallets.flatMap((wallet) => {
+  const keptBack = tryWallets.flatMap((wallet) => {
     const handIndexes = wallet.flatMap((entry, index) => ("fromHand" in entry ? [index] : []));
-    const keptBack = new Set(handIndexes.slice(-keep));
-    return [wallet, wallet.filter((_, index) => !keptBack.has(index))];
+    const last = new Set(handIndexes.slice(-keep));
+    return [wallet, wallet.filter((_, index) => !last.has(index))];
   });
+  const [first] = tryWallets;
+  if (!first) return keptBack;
+  const drawable = new Set(
+    randomDiscardPool(state, deps, source, playerId, cost?.discardRandomFromHandFilter, new Set()),
+  );
+  const drawn = (p: Payment): boolean => "fromHand" in p && drawable.has(p.fromHand);
+  const handCards = first.filter((p) => "fromHand" in p);
+  const spareLast = [...handCards.filter((p) => !drawn(p)), ...handCards.filter(drawn)];
+  const abilities = first.filter((p) => !("fromHand" in p));
+  const seen = new Set(keptBack.map((wallet) => JSON.stringify(wallet)));
+  const shorter: (readonly Payment[])[] = [];
+  for (let size = spareLast.length - 1; size >= 0; size--) {
+    const wallet = [...abilities, ...spareLast.slice(0, size)];
+    const key = JSON.stringify(wallet);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    shorter.push(wallet);
+  }
+  return [...keptBack, ...shorter];
 }
 
 /**
@@ -1273,6 +1453,69 @@ function eachPlayerDiscardTrials(
 }
 
 /**
+ * One search over each-player hand discards paid together (a card's own and its play cost reductions', or a form
+ * change's costs; #1235), as `firstLegalTrial` takes it: `first`'s trials, each with each of the trials `then` gives
+ * for it (its search with that trial's cards held back, so none takes a card an earlier cost holds back), the cards of
+ * both held back. The defaults are `first`'s defaults with `then`'s for them. The other trials list `first`'s trials in
+ * turn (its defaults first), each with `then`'s defaults and then its own other trials, at most
+ * `EACH_PLAYER_DISCARD_JUDGE_CAP - 1` in all; nested for more than two costs. `exhaustive` once listed to the end: every
+ * search it asked was exhaustive and the cap cut nothing, so with no legal trial the action is rightly hidden; else
+ * `firstLegalTrial` offers it unverified (`LegalAction.costUnverified`).
+ */
+export function jointSearch(
+  first: EachPlayerDiscardSearch,
+  then: (held: readonly InstanceId[]) => EachPlayerDiscardSearch,
+): EachPlayerDiscardSearch {
+  const second = then(first.defaults);
+  const defaults = [...first.defaults, ...second.defaults];
+  if (!first.more && !second.more) return { defaults, more: null };
+  return {
+    defaults,
+    more: (): EachPlayerDiscardMore => {
+      const listing = { complete: true };
+      // A search's own trials past its defaults, listed lazily; its `exhaustive` is read only once they have all been
+      // listed, since a nested joint search knows it only then.
+      function* moreOf(search: EachPlayerDiscardSearch): Generator<readonly InstanceId[], void, undefined> {
+        if (!search.more) return;
+        const more = search.more();
+        yield* more.trials;
+        if (!more.exhaustive) listing.complete = false;
+      }
+      function* firstTrials(): Generator<readonly InstanceId[], void, undefined> {
+        yield first.defaults;
+        yield* moreOf(first);
+      }
+      function* ownTrials(after: EachPlayerDiscardSearch): Generator<readonly InstanceId[], void, undefined> {
+        yield after.defaults;
+        yield* moreOf(after);
+      }
+      function* trials(): Generator<readonly InstanceId[], void, undefined> {
+        let offered = 0;
+        const budget = EACH_PLAYER_DISCARD_JUDGE_CAP - 1;
+        for (const held of firstTrials()) {
+          // The defaults' pairing is the joint defaults, judged already: only `second`'s other trials go with them.
+          const own = held === first.defaults ? moreOf(second) : ownTrials(then(held));
+          for (const more of own) {
+            if (offered++ >= budget) {
+              listing.complete = false;
+              return;
+            }
+            yield [...held, ...more];
+          }
+        }
+      }
+      return {
+        trials: trials(),
+        // Read once the trials are listed as far as the caller went (`firstLegalTrial`).
+        get exhaustive() {
+          return listing.complete;
+        },
+      };
+    },
+  };
+}
+
+/**
  * What each hand card adds to a payment for `source`'s cost (`HandCardRole`), priced as the wallets `judgeAbility` and
  * `judgePlay` try price it: a card with a "When you spend this card" use is special; one that is no payment source for
  * this cost (another player's hand under no "any player may help pay" rule, a card a Focus cost does not take) is
@@ -1339,6 +1582,8 @@ const SPECIAL_ROLE: HandCardRole = { kind: "special" };
  *   `EACH_PLAYER_DISCARD_JUDGE_CAP` judgements). A search cut short with some trial legal but a variant still open
  *   judges the widest wallet too, then offers the open variants beside the paid ones, unverified (`withOpenVariants`):
  *   no `combos`, and the engine judges the command it is sent.
+ * - Joint searches (`jointSearch`) use up the cap on the last cost's trials first, so the earlier costs are tried only
+ *   at their defaults once the last cost offers the whole cap.
  * - The merged verdict's limits are on `mergeTrialVerdicts`.
  */
 export function firstLegalTrial(
@@ -1462,6 +1707,21 @@ const anyOpen = (evaluated: Evaluated): boolean =>
   (evaluated.failures
     ? evaluated.failures.some((failure) => TRIAL_DEPENDENT.has(failure.reason))
     : TRIAL_DEPENDENT.has(evaluated.illegal.reason));
+
+/**
+ * The variants (by `variantKey`) an illegal verdict refuses only for a reason another trial or a play cost reduction
+ * could change (`TRIAL_DEPENDENT`), as a test; with no variants named, every one when the verdict's own reason is such.
+ */
+function openIn(evaluated: Evaluated): (key: string) => boolean {
+  if (!("illegal" in evaluated)) return () => false;
+  const failures = evaluated.failures;
+  if (!failures) return () => anyOpen(evaluated);
+  // Open beats refused, as in `recordOutcomes`: a variant listed twice (into two areas) is open if either listing is.
+  const open = new Set(
+    failures.flatMap(({ variant, reason }) => (TRIAL_DEPENDENT.has(reason) ? [variantKey(variant)] : [])),
+  );
+  return (key) => open.has(key);
+}
 
 /**
  * `firstLegalTrial`'s `unverified`: the action offered with `costUnverified`, `example` the first kept variant paying
@@ -1701,11 +1961,14 @@ function evaluate(
   variants: readonly Variant[],
   tryWallets: readonly (readonly Payment[])[],
 ): Evaluated {
+  // Each variant's refusal by each wallet, in `tryWallets`' order, when none paid it (read for sampled wallets below).
+  const refusedBy = new Map<Variant, readonly EngineErrorCode[]>();
   const tried = variants.map((variant): TriedVariant & { readonly failure: Extract<Probe, { ok: false }> | null } => {
     let failure: Extract<Probe, { ok: false }> | null = null;
     // Every wallet's refusal, for the search (`searchReasonOf`): the first alone may be one no trial changes while
     // another wallet was only short.
     const reasons: EngineErrorCode[] = [];
+    refusedBy.set(variant, reasons);
     for (const wallet of tryWallets) {
       const result = probe(state, deps, variant.build(wallet));
       if (result.ok) return { variant, wallet, failure: null };
@@ -1725,17 +1988,41 @@ function evaluate(
   const [first] = working;
   if (!first?.wallet) {
     const failure = tried[0]?.failure;
-    return {
-      illegal: {
-        action,
-        reason: failure?.reason ?? "no_valid_target",
-        message: failure?.message ?? "nothing to aim this at",
-        blockedTargets,
-      },
-      failures: tried.flatMap(({ variant, failure: f, searchReason }) =>
-        f ? [{ variant, reason: searchReason ?? f.reason }] : [],
-      ),
+    const illegal: IllegalAction = {
+      action,
+      reason: failure?.reason ?? "no_valid_target",
+      message: failure?.message ?? "nothing to aim this at",
+      blockedTargets,
     };
+    const failures = tried.flatMap(({ variant, failure: f, searchReason }) =>
+      f ? [{ variant, reason: searchReason ?? f.reason }] : [],
+    );
+    // The status-giver wallets were a sample (`SAMPLED_STATUS_WALLETS`): a set of sources left out may pay, so a
+    // variant refused only for a short wallet (or a hand discard without its cards) is offered unverified, as a cut-short
+    // each-player discard search is (`unverifiedVerdict`), unless the wallet the sample was drawn from, every source at
+    // once, was itself refused as short: then no smaller set pays either (overpaying is legal, RRG 1.8 "Cost", p. 13).
+    // That wallet is found by identity, not position: some lists put exact or chosen-size wallets first
+    // (`formChangeWithCost`, `basicPowerWithCost`, `evaluateAbility`). One refused for anything else stays hidden.
+    // Known limit: every source at once refused for room reads as not short (the room is checked before the price),
+    // so a cost no set covers is offered unverified too, and the engine refuses the command.
+    const sources = new Set<readonly Payment[]>();
+    for (const wallet of tryWallets) {
+      const from = SAMPLED_STATUS_WALLETS.get(wallet);
+      if (from) sources.add(from);
+    }
+    if (sources.size > 0) {
+      const at = tryWallets.flatMap((wallet, index) => (sources.has(wallet) ? [index] : []));
+      const wholeShort = (variant: Variant): boolean =>
+        at.length > 0 && at.every((index) => refusedBy.get(variant)?.[index] === SHORT);
+      const open = new Set(
+        tried.flatMap(({ variant, failure: f, searchReason }) =>
+          f && !wholeShort(variant) && TRIAL_DEPENDENT.has(searchReason ?? f.reason) ? [variantKey(variant)] : [],
+        ),
+      );
+      const verdict = unverifiedVerdict(illegal, variants, (variant) => open.has(variantKey(variant)));
+      if ("legal" in verdict) return verdict;
+    }
+    return { illegal, failures };
   }
   const payment = smallestPayment(state, deps, first.variant.build, first.wallet);
   const example = first.variant.build(payment);
@@ -1945,13 +2232,211 @@ function evaluatePlayOf(
       encounterDiscardRange(state, cost),
     );
   // Priced with each each-player discard trial held back in turn (`eachPlayerDiscardTrials`), until one pays.
-  return firstLegalTrial(
+  const played = firstLegalTrial(
     eachPlayerDiscardTrials(state, deps, playerId, id, cost, picks, false, variants),
     (held) =>
       judgePlay(held, { state, deps, playerId, id, cost, ability, action, variants, variantsOver, ranged, picks }),
     cost?.either?.length ?? 0,
     (illegal, keep) => unverifiedVerdict(illegal, variants, keep),
   );
+  // Paid as it is: offered. Offered unverified (its own discard search cut short), it is held like an unverified set
+  // below, so a set of reductions that does pay wins.
+  if ("legal" in played && !played.legal.costUnverified) return played;
+  // Reductions whose own costs have each player discard from hand (#1235): the variants naming a set of them, priced
+  // with each one's discard trials held back from the payment beside the card's own each-player discard's, since all
+  // are paid together (RRG 1.8 "Cost", pp. 13-14); none takes the card played, its own picks or an earlier trial's
+  // cards (`jointSearch`). Sets of every size with at least one such reduction, smallest first, the largest total
+  // reduction first within a size, ties in the order `playCostReducers` lists them (`reducerSubsetSearch`), so a play
+  // only several reductions pay for together is offered. A set whose reductions and the player's whole wallet cannot
+  // reach the card's cost is skipped (`cannotReach`) and does not count toward the search's cap.
+  const discardShare = (reducer: (typeof reducers)[number]) =>
+    !!deps.abilities[reducer.abilityId]?.cost?.eachPlayer?.discardFromHand;
+  // Built on the first set that needs it: most unaffordable cards have no reducer that asks each player to discard.
+  let cannotReach: ((set: Parameters<ReturnType<typeof reachFilter>>[0]) => boolean) | undefined;
+  const search = reducerSubsetSearch(
+    reducers,
+    (reducer) => deps.abilities[reducer.abilityId]?.playCostReduction?.amount ?? 0,
+    (set) => set.some(discardShare) && !(cannotReach ??= reachFilter(state, deps, playerId, id, picks, hosts))(set),
+  );
+  // The first verdict offered unverified (the card's own, or a set's whose joint search was cut short at its cap), kept
+  // while a later set may yet pay.
+  let unsure: Evaluated | undefined = "legal" in played ? played : undefined;
+  for (const set of search.sets) {
+    const reducedOver = (over: readonly (InstanceId | null)[]): Variant[] =>
+      over.flatMap((host) => variantsOn(set, host));
+    const reducedVariants = reducedOver(hosts);
+    // The card's own search, then each reduction's in turn, none taking a card an earlier one holds back.
+    const joint = set.reduce<EachPlayerDiscardSearch>(
+      (before, reducer) =>
+        jointSearch(before, (held) =>
+          eachPlayerDiscardTrials(
+            state,
+            deps,
+            playerId,
+            reducer.instanceId,
+            deps.abilities[reducer.abilityId]?.cost,
+            [id, ...picks, ...held],
+            false,
+            reducedVariants,
+          ),
+        ),
+      eachPlayerDiscardTrials(state, deps, playerId, id, cost, picks, false, reducedVariants),
+    );
+    const reduced = firstLegalTrial(
+      joint,
+      (held) =>
+        judgePlay(held, {
+          state,
+          deps,
+          playerId,
+          id,
+          cost,
+          ability,
+          action,
+          variants: reducedVariants,
+          variantsOver: reducedOver,
+          ranged,
+          picks,
+        }),
+      0,
+      (illegal, keep) => unverifiedVerdict(illegal, reducedVariants, keep),
+    );
+    if (!("legal" in reduced)) continue;
+    if (!reduced.legal.costUnverified) return reduced;
+    unsure ??= reduced;
+  }
+  if (unsure) return unsure;
+  // Some sets of reductions went unjudged (`search.cutShort`) and none judged paid, so "not offered" is not known: the
+  // play is offered unverified (`LegalAction.costUnverified`, as `firstLegalTrial` offers a cut-short discard search)
+  // with the variants its own verdict left open, those refused only for a reason a reduction or another trial could
+  // change (a short wallet, or a hand discard without its cards). The player names the reductions as they pay, and the
+  // engine judges the command when it is sent.
+  if (search.cutShort && "illegal" in played) {
+    const open = openIn(played);
+    const verdict = unverifiedVerdict(played.illegal, variants, (variant) => open(variantKey(variant)));
+    if ("legal" in verdict) return verdict;
+  }
+  return played;
+}
+
+/**
+ * How many sets of play cost reductions `reducerSubsetSearch` hands out to be judged for one play. Only judged sets
+ * count (a set `keep` turns down costs nothing to skip); each is judged over up to `EACH_PLAYER_DISCARD_JUDGE_CAP`
+ * trials and `legalActions` is hot, so a board with more candidate sets than this (none in the card pool comes near)
+ * has the rest left unjudged, and a play none of the judged sets pays is offered unverified (`costUnverified`); the
+ * command still accepts any set the player names.
+ */
+export const REDUCER_SUBSET_CAP = 64;
+
+/**
+ * How many sets `reducerSubsetSearch` looks at in all, the ones `keep` turns down included: a bound on the work of
+ * listing them (every non-empty set of twelve reductions), past which the search is cut short too.
+ */
+const REDUCER_SUBSET_LOOK_CAP = 4095;
+
+/** `reducerSubsetSearch`'s answer: the sets to judge, and whether a cap stopped it with sets left over. */
+export interface ReducerSubsetSearch<T> {
+  readonly sets: Iterable<readonly T[]>;
+  /**
+   * Read after `sets` has been iterated as far as the caller went: true when a cap stopped the listing with a set
+   * still to judge (or unlisted), so a "not offered" verdict was not checked against every set: the play is then offered
+   * unverified (`LegalAction.costUnverified`).
+   */
+  readonly cutShort: boolean;
+}
+
+/**
+ * The non-empty subsets of `reducers` that `keep` accepts, smallest first; within a size, the largest total reduction
+ * (`amountOf`) first, so the sets likeliest to reach the cost are judged first, ties in lexicographic order of their
+ * positions in `reducers` (each subset keeps that order, as the command names them). At most `REDUCER_SUBSET_CAP` sets
+ * are handed out, and at most `REDUCER_SUBSET_LOOK_CAP` looked at; `cutShort` says whether either stopped it early.
+ */
+export function reducerSubsetSearch<T>(
+  reducers: readonly T[],
+  amountOf: (reducer: T) => number,
+  keep: (set: readonly T[]) => boolean,
+): ReducerSubsetSearch<T> {
+  const search = { cutShort: false };
+  function* sets(): Generator<readonly T[], void, undefined> {
+    let looked = 0;
+    let judged = 0;
+    for (let size = 1; size <= reducers.length; size++) {
+      const kept: { readonly set: readonly T[]; readonly total: number }[] = [];
+      for (const set of combinationsOf(reducers, size)) {
+        if (looked++ >= REDUCER_SUBSET_LOOK_CAP) {
+          search.cutShort = true;
+          break;
+        }
+        if (keep(set)) kept.push({ set, total: set.reduce((sum, reducer) => sum + amountOf(reducer), 0) });
+      }
+      // `Array.prototype.sort` is stable: ties keep the lexicographic order they were listed in.
+      kept.sort((a, b) => b.total - a.total);
+      for (const { set } of kept) {
+        if (judged++ >= REDUCER_SUBSET_CAP) {
+          search.cutShort = true;
+          return;
+        }
+        yield set;
+      }
+      if (search.cutShort) return;
+    }
+  }
+  return {
+    sets: sets(),
+    get cutShort() {
+      return search.cutShort;
+    },
+  };
+}
+
+/** The `size`-element subsets of `items`, in lexicographic order of position, each in `items`' order. */
+function* combinationsOf<T>(items: readonly T[], size: number): Generator<readonly T[], void, undefined> {
+  const at = Array.from({ length: size }, (_, i) => i);
+  for (;;) {
+    yield at.map((i) => items[i] as T);
+    let i = size - 1;
+    while (i >= 0 && at[i] === items.length - size + i) i--;
+    if (i < 0) return;
+    at[i] = (at[i] as number) + 1;
+    for (let j = i + 1; j < size; j++) at[j] = (at[j - 1] as number) + 1;
+  }
+}
+
+/**
+ * A test for `reducerSubsetSearch`: true when a set of play cost reductions cannot pay for the card however the player pays,
+ * because their amounts and the most the player's whole wallet is worth fall short of the least the card can cost (its
+ * play requirement over every host, X at 0, the largest scenario-area reduction taken). Both bounds lean toward
+ * keeping a set: the wallet is every payment source at its largest amount, and a wallet that cannot be priced whole or
+ * holds a "When you spend this card" use (worth more than its printed resources) prunes nothing.
+ */
+function reachFilter(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  id: InstanceId,
+  picks: readonly InstanceId[],
+  hosts: readonly (InstanceId | null)[],
+): (set: readonly { readonly abilityId: AbilityId }[]) => boolean {
+  const ctx = createCtx(state, deps);
+  const listed = paymentsFromOptionIds(paymentOptions(ctx, playerId, null, id).map((o) => o.optionId));
+  const spend = spendOrder(state, deps, playerId, new Set([id, ...picks]), id);
+  const pool = listed.some(isWhenSpentUse)
+    ? null
+    : priceOrNull(ctx, playerId, withLargestAmounts(spend, listed), null, id);
+  if (!pool) return () => false;
+  const wallet = poolTotal(pool);
+  const area = Math.max(
+    0,
+    ...playDestinationsOf(state, deps, id).map((into) => areaCostReductionFor(state, deps, playerId, id, into)),
+  );
+  const least = Math.min(
+    ...hosts.map((host) =>
+      requirementTotal(playRequirement(state, playerId, id, combineRequirements(0, 0), deps, host, 0, area)),
+    ),
+  );
+  return (set) =>
+    set.reduce((sum, { abilityId }) => sum + (deps.abilities[abilityId]?.playCostReduction?.amount ?? 0), 0) + wallet <
+    least;
 }
 
 /** `evaluatePlayOf`'s verdict with `held` (one each-player discard trial's picks) kept out of the payment. */
@@ -1979,7 +2464,14 @@ function judgePlay(
     state,
     deps,
     ability,
-    leavingCardsToDiscard(walletsWithWhenSpent(state, deps, playerId, reserved, id, spend), cost),
+    leavingCardsToDiscard(
+      state,
+      deps,
+      playerId,
+      id,
+      walletsWithWhenSpent(state, deps, playerId, reserved, id, spend),
+      cost,
+    ),
   );
   const own = evaluate(state, deps, action, variants, tryWallets);
   if ("legal" in own) return withDestinations(state, deps, id, ranged(own));
@@ -2327,6 +2819,10 @@ function judgeAbility(
       deps,
       deps.abilities[abilityId],
       leavingCardsToDiscard(
+        state,
+        deps,
+        playerId,
+        instanceId,
         [
           ...chosenSizeWallets(state, deps, playerId, spend, chosenSize, instanceId),
           ...walletsWithWhenSpent(state, deps, playerId, reserved, payingFor, spend),
