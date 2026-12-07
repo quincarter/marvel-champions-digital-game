@@ -1523,8 +1523,8 @@ export const DEFENSE_COST_NOT_PAID_VAR = "defense.costNotPaid";
 
 /**
  * What follows a declared defense whose additional cost went unpaid once its payment settled (issue #1235): `true`,
- * the Declare Defender step stays open without the character (reading A, owner call pending); `false`, the attack is
- * left undefended at once (reading B).
+ * the Declare Defender step stays open without the character (reading A, the owner's call on PR #1290, 2026-12-07);
+ * `false`, the attack is left undefended at once (reading B).
  */
 const DECLARE_AGAIN_AFTER_FAILED_DEFENSE = true;
 
@@ -1546,7 +1546,7 @@ function heldDefenseCostPaid(ctx: Ctx, frame: Frame<"enemyAttack">, defenderId: 
   // ruling #1235 B). Exhausting to defend is the cost the additional cost adds to (RRG 1.8 "Cost", p. 14; "Stun,
   // Stunned", p. 41); what was paid stays paid, the exhaust included (owner #1217 A; FFG Jan 25, 2024 #143; FFG Oct 12,
   // 2026 R5). Declare Defender stays open after a failed declaration: no defender ever existed (RRG p.9 step 2, p.15) —
-  // owner call pending, A.
+  // owner call A (PR #1290, 2026-12-07).
   const { defenderCostFor: _asked, defenseCostHeld: _held, ...rest } = frame;
   if (DECLARE_AGAIN_AFTER_FAILED_DEFENSE) {
     setFrame(ctx, { ...rest, answer: null, defendersNotPaidFor: [...(frame.defendersNotPaidFor ?? []), defenderId] });
