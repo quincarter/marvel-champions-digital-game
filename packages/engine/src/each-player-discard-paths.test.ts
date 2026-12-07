@@ -866,10 +866,16 @@ describe("two each-player discards on one play, asked together (#1235)", () => {
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
     expect(offersReducedPlay(short.state, dice)).toBe(false);
+    // Offered with a payment that spends none of the four cards (#1235), and its example, reduction included, is accepted.
+    const roomy = table([GRIND], [DICE, STUCK, GEM, DUD]);
+    const reduced = offered(
+      roomy.state,
+      (entry) => entry.action.kind === "playCard" && entry.action.instanceId === roomy.extras[0],
+    );
+    expect(JSON.stringify(reduced.example)).toContain(GRIND_REDUCTION.ref.id);
     for (const seed of [1, 2, 3, 4]) {
       const t = table([GRIND], [DICE, STUCK, GEM, DUD]);
       const start: GameState = { ...t.state, rng: createRng(seed) };
-      // Not asked of `legalActions`, which does not offer it: its trial wallet spends cards the draw needs.
       const { state, events } = run(start, grind(t), defaultPick);
       expect(stopped(events)).toEqual([]);
       expect(cardsInPlay(state).includes(t.extras[0]!)).toBe(true);
@@ -1217,6 +1223,17 @@ describe("each player's discard beside a discard at random in one cost (#1235)",
     const refused = applyCommand(short, useAction(t.placed[0]!, COMBO_ACTION), deps);
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.error.code).toBe("card_not_in_zone");
+  });
+
+  // With P1 holding [dud, gem, coin] (the gem and the coin print 1 resource each), the plain wallet holds back the dud
+  // and spends the gem, leaving nothing for the [gem] draw. The cost is payable: the coin pays, P1 discards the dud, and
+  // the draw takes the gem, so a shorter wallet spending the drawable cards last finds it (#1235).
+  it("legalActions offers a payable filtered random-plus-each-player cost whatever the hand order", () => {
+    const t = table([DEARGEM], [COIN]);
+    const coin = t.extras[0]!;
+    const players = t.state.players.map((p) => (p.playerId === P1 ? { ...p, hand: [t.dud, t.gem, coin] } : p));
+    const state = { ...t.state, players };
+    offered(state, (entry) => entry.action.kind === "useAbility" && entry.action.instanceId === t.placed[0]);
   });
 
   it("a filtered random draw: payable while the payer can pick a card the draw cannot take, and that card is theirs", () => {

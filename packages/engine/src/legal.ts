@@ -77,6 +77,7 @@ import {
 import {
   EACH_PLAYER_DISCARD_JUDGE_CAP,
   eachPlayerDiscardSearch,
+  randomDiscardPool,
   type EachPlayerDiscardMore,
   type EachPlayerDiscardSearch,
   type HandCardRole,
@@ -1101,18 +1102,48 @@ function withThwartCostWallets(
 /**
  * "Discard N cards at random from your hand →" needs N cards the payment leaves in hand, so each wallet is also tried
  * with its last N hand cards kept back. The unchanged wallet is tried first; costs without the component are untouched.
+ *
+ * Then the first wallet tried (the widest the caller lists) with fewer hand cards, its resource abilities kept: every
+ * shorter run of its hand cards, the longest first, the cards the draw can take (`discardRandomFromHandFilter`, read
+ * from `playerId`'s hand) spent last (#1235). Keeping back only N cards is not enough when other cards must stay in hand
+ * too: an each-player discard's picks the draw must not take, or a [gem] draw whose only [gem] the plain order spends
+ * while a card of the same value is left. Overpaying is legal (RRG 1.8 "Cost", p. 13), but it can spend the cards
+ * these discards need, so the payments spending fewer cards are tried as well.
  */
 function leavingCardsToDiscard(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  source: InstanceId,
   tryWallets: readonly (readonly Payment[])[],
   cost: AbilityCost | undefined,
 ): readonly (readonly Payment[])[] {
   const keep = cost?.discardRandomFromHand ?? 0;
   if (keep <= 0) return tryWallets;
-  return tryWallets.flatMap((wallet) => {
+  const keptBack = tryWallets.flatMap((wallet) => {
     const handIndexes = wallet.flatMap((entry, index) => ("fromHand" in entry ? [index] : []));
-    const keptBack = new Set(handIndexes.slice(-keep));
-    return [wallet, wallet.filter((_, index) => !keptBack.has(index))];
+    const last = new Set(handIndexes.slice(-keep));
+    return [wallet, wallet.filter((_, index) => !last.has(index))];
   });
+  const [first] = tryWallets;
+  if (!first) return keptBack;
+  const drawable = new Set(
+    randomDiscardPool(state, deps, source, playerId, cost?.discardRandomFromHandFilter, new Set()),
+  );
+  const drawn = (p: Payment): boolean => "fromHand" in p && drawable.has(p.fromHand);
+  const handCards = first.filter((p) => "fromHand" in p);
+  const spareLast = [...handCards.filter((p) => !drawn(p)), ...handCards.filter(drawn)];
+  const abilities = first.filter((p) => !("fromHand" in p));
+  const seen = new Set(keptBack.map((wallet) => JSON.stringify(wallet)));
+  const shorter: (readonly Payment[])[] = [];
+  for (let size = spareLast.length - 1; size >= 0; size--) {
+    const wallet = [...abilities, ...spareLast.slice(0, size)];
+    const key = JSON.stringify(wallet);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    shorter.push(wallet);
+  }
+  return [...keptBack, ...shorter];
 }
 
 /**
@@ -2433,7 +2464,14 @@ function judgePlay(
     state,
     deps,
     ability,
-    leavingCardsToDiscard(walletsWithWhenSpent(state, deps, playerId, reserved, id, spend), cost),
+    leavingCardsToDiscard(
+      state,
+      deps,
+      playerId,
+      id,
+      walletsWithWhenSpent(state, deps, playerId, reserved, id, spend),
+      cost,
+    ),
   );
   const own = evaluate(state, deps, action, variants, tryWallets);
   if ("legal" in own) return withDestinations(state, deps, id, ranged(own));
@@ -2781,6 +2819,10 @@ function judgeAbility(
       deps,
       deps.abilities[abilityId],
       leavingCardsToDiscard(
+        state,
+        deps,
+        playerId,
+        instanceId,
         [
           ...chosenSizeWallets(state, deps, playerId, spend, chosenSize, instanceId),
           ...walletsWithWhenSpent(state, deps, playerId, reserved, payingFor, spend),
