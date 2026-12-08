@@ -151,6 +151,7 @@ import {
 import { actionAbilityCost } from "../../view/cost-choice-model.js";
 import { narrowedByCombos, narrowedHelpPrompt, soleNarrowedTarget } from "../../view/cost-combos.js";
 import { refusedAbilityLine } from "../../view/ability-refusal.js";
+import { formLockedAbility, formLockedLine } from "../../view/form-locked-ability.js";
 import {
   consentHelpersOf,
   costHelpPromptsFor,
@@ -1666,6 +1667,21 @@ export class BoardController {
         ? (abilityShortLabelOf(game, instanceId, abilities[0]!.action.abilityId, gameDeps()) ?? "use")
         : `${abilities.length} abilities — tap to see`;
     return `▶ ${text}`;
+  }
+
+  /**
+   * The line a scheme draws in place of its ability line when the player's form rules the ability out (issue #1339:
+   * The Grand Collection's Hero Action as an alter-ego), so the way to use it is on the table and not only in Inspect.
+   * Null whenever `abilityLine` would draw, mid-decision, or with nothing refused for form.
+   */
+  formLockedAbilityLine(instanceId: InstanceId): string | null {
+    if (this.#readOnly || this.#selection.kind !== "idle") return null;
+    const { game, legal, perspectiveId } = appSession().store.state;
+    if (!game || !legal || perspectiveId === null) return null;
+    const locked = formLockedAbility(game, legal.actions, perspectiveId, instanceId);
+    if (!locked) return null;
+    const what = abilityShortLabelOf(game, instanceId, locked.abilityId, gameDeps()) ?? t("refusal.thisAbility");
+    return formLockedLine(locked.needs, what);
   }
 
   /**

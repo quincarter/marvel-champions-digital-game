@@ -113,6 +113,7 @@ export default defineConfig({
       // tips.spec.ts only click focus-rect actions that exist on the phone board's default tab, so those two run
       // here unchanged.
       testMatch: [
+        "loss-callout.spec.ts",
         "settings-lit-panel.spec.ts",
         "inspect-over-routed-page.spec.ts",
         "pause-lit-panel.spec.ts",
@@ -138,6 +139,7 @@ export default defineConfig({
         "miles-morales-alter-ego-shuffle.spec.ts",
         "holdon.spec.ts",
         "campaign-deck-edit-parity.spec.ts",
+        "grand-collection-hero-form.spec.ts",
         "campaign-load-deck.spec.ts",
         "saga-phone-page.spec.ts",
         "campaign-cover-lit-panel.spec.ts",

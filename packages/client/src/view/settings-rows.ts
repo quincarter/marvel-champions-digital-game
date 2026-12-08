@@ -91,6 +91,7 @@ export type SettingsRowId =
   | "large-card-text"
   | "dark-mode"
   | "not-offered-notices"
+  | "loss-callouts"
   | "sound"
   | "music-shuffle"
   | "confirm-end-turn"
@@ -172,6 +173,12 @@ export function settingsRowInfoOf(settings: Settings, powerSaving = false): read
       title: t("settings.notOffered.title"),
       detail: t("settings.notOffered.detail"),
       on: settings.notOfferedNotices,
+    },
+    {
+      id: "loss-callouts",
+      title: t("settings.lossCallouts.title"),
+      detail: t("settings.lossCallouts.detail"),
+      on: settings.lossCallouts,
     },
     {
       id: "same-name-conflict",
@@ -437,6 +444,8 @@ export function nextSettingsAfterToggle(settings: Settings, id: SettingsRowId, d
       return { ...settings, showPreconDecks: !settings.showPreconDecks };
     case "not-offered-notices":
       return { ...settings, notOfferedNotices: !settings.notOfferedNotices };
+    case "loss-callouts":
+      return { ...settings, lossCallouts: !settings.lossCallouts };
     case "same-name-conflict":
       return { ...settings, sameNameHeroAllyConflict: !settings.sameNameHeroAllyConflict };
     case "deck-counts-hero":

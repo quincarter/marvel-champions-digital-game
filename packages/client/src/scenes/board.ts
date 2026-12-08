@@ -1125,6 +1125,9 @@ export class BoardScene extends Phaser.Scene {
           this.#draw();
           return picked.length;
         },
+        // Issue #1343: the loss callouts queued so far, as their lines read, and what the one on screen hovers by.
+        lossCalloutLog: () => this.#motion.lossCallouts.debugLog(),
+        lossCalloutHovers: () => this.#motion.lossCallouts.debugHovers(),
         // Dev/QA only: opens the "Choose X" stepper on the cost-choice bar over 0..`max` (no card's cost reaches it yet), by
         // listing those X values on the first usable ability's or playable card's legal entry; nothing is sent until Confirm.
         costStepper: (max: number) => {
@@ -1317,6 +1320,8 @@ export class BoardScene extends Phaser.Scene {
       // `view/end-turn-takeback.ts`): no hero-down, avatar or level-up banner, campaign beat, team-up splash, band or
       // tab count may carry over onto the restored turn.
       this.#motion.reset();
+      // The loss callouts compare the next command against the restored turn, not against nothing.
+      if (state.game) this.#motion.lossCallouts.rebase(state.game);
       this.#pendingCampaignBeat = null;
       this.#pendingSplashes = [];
       this.#tabChanged.clear();
@@ -1374,7 +1379,7 @@ export class BoardScene extends Phaser.Scene {
       // engine's lines about it stay out of Pause and the report.
       appSession().gameLog = this.#log;
       this.#noteTabChanges(state);
-      this.#motion.land(state.lastEvents);
+      this.#motion.land(state.lastEvents, state.game);
       // A hero going down is the one change nobody may miss. The last one
       // standing falling is the game ending instead, and Game Over says that.
       if (!state.game.outcome) {

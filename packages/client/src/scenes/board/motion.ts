@@ -8,7 +8,15 @@
  */
 
 import type Phaser from "phaser";
-import { cardOf, getPlayer, type GameEvent, type InstanceId, type PlayerId, type ZoneId } from "@mc/engine";
+import {
+  cardOf,
+  getPlayer,
+  type GameEvent,
+  type GameState,
+  type InstanceId,
+  type PlayerId,
+  type ZoneId,
+} from "@mc/engine";
 import { artFor, CARD_BACKS, defaultFaceFor, type ArtSource } from "../../art/art-source.js";
 import { cardArt, drawArt } from "../../art/card-art.js";
 import { t } from "../../i18n/translate.js";
@@ -105,6 +113,7 @@ import { statusGhostsFrom, statusStampsFrom, type StatusName } from "../../view/
 import { threatTicksFrom, type ThreatTick } from "../../view/threat-motion.js";
 import { DRAW_SPREAD_MAX_MS, handArrivalsFrom, travelsFrom, type Travel } from "../../view/travel.js";
 import { pileKey, type BoardFrame } from "./context.js";
+import { LossCalloutStrip } from "./loss-callout.js";
 
 /** A status pip/tag just stamped on or fading off — `character-panel.ts` reads this to animate in place. */
 export interface StatusStampState {
@@ -204,6 +213,8 @@ export class BoardMotion {
   /** The strip's own card hover (desktop), over the pictures drawn in it; made with the first strip, gone with the last. */
   #millHover: HoverPreview | null = null;
   #millHits: HoverCardHit[] = [];
+  /** Cards going toward a loss (issue #1343, `./loss-callout.ts`): drawn in the mill strip's place, after any mill. */
+  readonly #loss: LossCalloutStrip;
 
   /** The phase/round band, and the round-chip pop / toggle fade it also drives (`drawPhaseWipe`, `roundChipScale`, `toggleFadeAlpha`). */
   #phaseTransition: (WipeEntry & { readonly transition: PhaseTransition }) | null = null;
@@ -234,6 +245,12 @@ export class BoardMotion {
 
   constructor(scene: Phaser.Scene) {
     this.#scene = scene;
+    this.#loss = new LossCalloutStrip(scene);
+  }
+
+  /** The loss-pile callouts, for the board's debug hooks (`__mcBoardDebug.lossCallout`). */
+  get lossCallouts(): LossCalloutStrip {
+    return this.#loss;
   }
 
   /**
@@ -298,6 +315,7 @@ export class BoardMotion {
     this.#millHits = [];
     this.#millHover?.destroy();
     this.#millHover = null;
+    this.#loss.reset();
     this.#phaseTransition = null;
     this.#landed = false;
     this.#wipeStart?.remove();
@@ -325,7 +343,9 @@ export class BoardMotion {
   drawBanners(area: Rect, visible: boolean, redraw: () => void): void {
     const scene = this.#scene;
     const now = scene.time.now;
-    this.#drawMills(area, visible, redraw);
+    // One strip under the title bar at a time: a loss callout waits for the mill reveal before it.
+    if (this.#drawMills(area, visible, redraw)) this.#loss.yieldSlot();
+    else this.#loss.draw(area, visible, redraw);
     this.#banners = this.#banners.filter((banner) => banner.shownAt === null || now - banner.shownAt < BANNER_MS);
     const banner = this.#banners[0];
     if (!banner) return;
@@ -400,7 +420,7 @@ export class BoardMotion {
    * The oldest mill reveal as a strip under the title bar (and a phone's tab rail): the cards discarded from the deck, and
    * the ones that went to hand. Held while a sheet covers the table, closed by a tap or after `MILL_REVEAL_HOLD_MS`.
    */
-  #drawMills(area: Rect, visible: boolean, redraw: () => void): void {
+  #drawMills(area: Rect, visible: boolean, redraw: () => void): boolean {
     const scene = this.#scene;
     const now = scene.time.now;
     this.#mills = this.#mills.filter((mill) => mill.shownAt === null || now - mill.shownAt < MILL_REVEAL_HOLD_MS);
@@ -411,7 +431,7 @@ export class BoardMotion {
       this.#millHover?.destroy();
       this.#millHover = null;
       if (!game) this.#mills = [];
-      return;
+      return false;
     }
     if (!visible) {
       this.#millHits = [];
@@ -420,7 +440,7 @@ export class BoardMotion {
           this.#millPoll = null;
           redraw();
         });
-      return;
+      return true;
     }
     if (entry.shownAt === null) {
       entry.shownAt = now;
@@ -564,6 +584,7 @@ export class BoardMotion {
       area: (pointer) => screenHoverArea(scene, pointer),
     });
     this.#millHover.onDraw();
+    return true;
   }
 
   /**
@@ -584,8 +605,9 @@ export class BoardMotion {
    * carries: the phase/round band, a status stamp or ghost, an exhaust turn,
    * an HP or threat count, a defeat flash.
    */
-  land(events: readonly GameEvent[]): void {
+  land(events: readonly GameEvent[], game?: GameState): void {
     const now = this.#scene.time.now;
+    if (game) this.#loss.land(events, game);
     this.#beats = beatsFrom(events).map((beat) => ({ beat, startedAt: now }));
     this.#pendingMoves = events;
     this.#holdDrawnCards(events, now);

@@ -130,6 +130,7 @@ export const UNDO_EVENT_VERDICTS: Readonly<Record<GameEvent["type"], readonly [V
   cardsRearranged: [STOPS, "a deck was reordered after a look"],
   cardsSetAside: [STOPS, "cards leave for out of play"],
   setAsideRedirected: [STOPS, "a set-aside card goes to a scenario area instead, out of play"],
+  discardRedirected: [ALLOWED, "a discarded card goes faceup to a scenario area instead, all visible"],
   cardsSwapped: [STOPS, "cards swapped after a look or reveal"],
   characterDefeated: [ALLOWED, "combat, all face up"],
   choiceFoundNothing: [CHECKED, "a target in play found none; a card choice may have read a hand"],

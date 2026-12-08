@@ -1649,6 +1649,17 @@ export type GameEvent =
       readonly area: string;
       readonly sourceInstanceId: InstanceId | null;
     }
+  /**
+   * A card in play that would have been placed in a discard pile went, faceup, to scenario area `area` instead, by the
+   * `discardFromPlayDestination` rule of `sourceInstanceId` (Collector, "put it faceup into The Collection instead",
+   * `gmw` 16070-16072). Logged after its `cardMoved`, so the table can name the card that sent it there (issue #1343).
+   */
+  | {
+      readonly type: "discardRedirected";
+      readonly instanceId: InstanceId;
+      readonly area: string;
+      readonly sourceInstanceId: InstanceId | null;
+    }
   /** An ally started (`as: "minion"`) or stopped (`as: null`) being treated as a minion (docs/phase7-wave4.md §3.9). */
   /** A resource ability used in a payment put its own effects on the stack (docs/phase7-wave4.md §3.30). */
   | {

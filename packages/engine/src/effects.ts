@@ -2728,6 +2728,14 @@ function leaveNow(
       pendingLeftPlay: [...(ctx.state.pendingLeftPlay ?? []), { ...left, to: to.kind }],
     };
   }
+  // Logged before any loss the move sets off, so the log reads the redirect and then the game's end (#1343).
+  if (redirect !== null)
+    emit(ctx, {
+      type: "discardRedirected",
+      instanceId: id,
+      area: redirect.area,
+      sourceInstanceId: redirect.sourceInstanceId,
+    });
   // The outcome names the card whose text lost it, and the card that left when that is another card (Robert Kelly
   // under Stalked by Sabretooth; Odin's own rule names only Odin).
   if (losesBy !== null) {
