@@ -39,6 +39,7 @@ import type {
   PlayerId,
 } from "@mc/engine";
 import { facedownUntilLater } from "./facedown-history.js";
+import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
 import { beatTextWithStatus, keepsDealtBefore, logLine, type DealtBefore } from "./log-lines.js";
 import { cardName, numberWord, optionLabelOf, playerName, shortSeatName } from "./names.js";
 import { activationCountFromOf, triggerChoiceHeadlineOf } from "./trigger-window-context.js";
@@ -233,6 +234,8 @@ export interface WalkthroughBeat {
   readonly retaliate?: true;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
   readonly seatId?: PlayerId | null;
+  /** The card names `text` prints, for the log opened inside the phase to link (`log-card-mentions.ts`, issue #1340). */
+  readonly cards?: readonly LogCardMention[];
 }
 
 /** The seat an event names itself as belonging to, if it does. */
@@ -456,7 +459,7 @@ export function appendWalkthrough(
     else tables.push({ atBeat, game });
   };
 
-  const push = (text: string, pause: Pause | null, event?: GameEvent): void => {
+  const push = (text: string, pause: Pause | null, event?: GameEvent, cards: readonly LogCardMention[] = []): void => {
     if (!inPhase()) return;
     const revealing = activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") ? revealed.at(-1) : undefined;
     beats[activeIndex]!.push({
@@ -471,6 +474,7 @@ export function appendWalkthrough(
       ...(event?.type === "activeVillainChanged"
         ? { activeChange: { from: event.from, to: event.to, reason: event.reason, via: revealing?.instanceId ?? null } }
         : {}),
+      ...(cards.length > 0 ? { cards } : {}),
     });
   };
 
@@ -742,7 +746,8 @@ export function appendWalkthrough(
       surgeDealt: surgeRevealed && event.type === "encounterCardRevealed" ? [event.instanceId] : surgeDealt,
     });
     if (described) {
-      push(beatTextWithStatus(described), null, event);
+      const text = beatTextWithStatus(described);
+      push(text, null, event, inPhase() ? cardMentionsOf(text, state, events, at) : []);
       startsActivation = false;
     }
   }

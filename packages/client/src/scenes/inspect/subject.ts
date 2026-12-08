@@ -11,6 +11,7 @@ import { currentCardsById } from "../../content/pool.js";
 import { gameDeps } from "../../content/game-deps.js";
 import { appSession } from "../../session.js";
 import { emptyCardHistoryLog, type CardHistoryLog } from "../../view/card-history.js";
+import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { faceOf } from "../../view/board-model.js";
 import { cardSideToggle, printedIdentitySide, type CardSideToggle } from "../../view/card-side-toggle.js";
 import {
@@ -30,7 +31,7 @@ export const cardById = (id: string): AnyCard | undefined => currentCardsById().
 /** What the scene was opened on, and how far its side toggle has been pressed. */
 export interface Subject {
   readonly instanceId: InstanceId | null;
-  readonly card: { readonly cardId: CardId; readonly face: CardFace } | undefined;
+  readonly card: { readonly cardId: CardId; readonly face: CardFace; readonly fromGame?: true } | undefined;
   readonly reference: { readonly title: string; readonly text: string; readonly art: ArtSource | null } | undefined;
   readonly sideStep: number;
 }
@@ -71,7 +72,11 @@ export function modelOf(subject: Subject, board: BoardReads | null): InspectMode
   if (subject.reference) return referenceInspectModel(subject.reference);
   if (subject.card) {
     const face = sideToggleOf(subject)?.face ?? subject.card.face;
-    return cardInspectModel(cardById(subject.card.cardId as string), face);
+    // Opened from a game played blind (a game log name), the stages not yet reached stay masked. Only then: the store
+    // keeps the last game's config after it ends, and a builder's picker must not read it.
+    const { state } = appSession().store;
+    const blind = subject.card.fromGame ? blindRevealOf(state.config, state.game) : null;
+    return cardInspectModel(cardById(subject.card.cardId as string), face, blind);
   }
   const { store } = appSession();
   const state = store.state;

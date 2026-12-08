@@ -14,7 +14,7 @@ import { McConfirmPromptStyles } from "./mc-confirm-prompt.styles.js";
  * @element mc-confirm-prompt
  * @prop heading - The title.
  * @prop body - The sentence.
- * @prop buttons - `PopupButton`s.
+ * @prop buttons - `PopupButton`s. Three or more answers stack one under another on a screen 600px wide or less.
  * @prop glyphs - `ControlGlyphs` by button key.
  * @prop width - The box's widest, px (560; Pause's ink confirm sets 420).
  * @prop tone - paper (default) | ink: the destructive confirm over Pause. An ink box with a bold sentence and Bangers
@@ -99,7 +99,9 @@ export class McConfirmPrompt extends LitElement {
     >
       <p class="sentence">${this.body}</p>
       ${this.tag ? html`<span slot="heading-end" class="tag">${this.tag}</span>` : nothing}
-      <div slot="footer" class="footer">${row(answers)} ${small.length ? row(small, " small") : nothing}</div>
+      <div slot="footer" class="footer">
+        ${row(answers, answers.length > 2 ? " many" : "")} ${small.length ? row(small, " small") : nothing}
+      </div>
     </mc-dialog>`;
   }
 }

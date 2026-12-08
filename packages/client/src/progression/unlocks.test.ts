@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CAMPAIGNS as CONTENT_CAMPAIGNS } from "@mc/content";
 import { POOL_SCENARIOS, POOL_STARTER_DECKS } from "../content/pool.js";
 import {
   DEFAULT_UNLOCK_PREFS,
@@ -46,6 +47,21 @@ describe("the unlock path", () => {
     const listed = new Set(UNLOCK_WAVES.map((w) => w.cycleId));
     for (const s of POOL_SCENARIOS) expect(listed, `${s.id as string}`).toContain(scenarioCycleOf(s));
     for (const d of POOL_STARTER_DECKS) expect(listed, d.name).toContain(heroCycleOf(d.identityCardId as string));
+  });
+
+  it("gives every campaign box's scenarios the box's own pack code, which the box prompt reads (#1336)", () => {
+    for (const campaign of UNLOCK_CAMPAIGNS) {
+      const inBox = POOL_SCENARIOS.filter((s) => (s.packCode as string) === campaign.campaignId);
+      expect(inBox.length, campaign.campaignId).toBeGreaterThan(0);
+      for (const s of inBox) expect(scenarioCycleOf(s), s.id as string).toBe(campaign.cycleId);
+      // Every scenario the campaign itself names is in the box: one misfiled under another pack would drop out of
+      // the prompt's "whole campaign" without the filter above noticing.
+      const record = CONTENT_CAMPAIGNS.find((c) => (c.id as string) === campaign.campaignId);
+      if (record) {
+        const ids = inBox.map((s) => s.id as string);
+        for (const id of record.scenarioIds) expect(ids, `${campaign.campaignId}: ${id as string}`).toContain(id);
+      }
+    }
   });
 
   it("gives every hero outside the Core Set exactly one way in: its box's cast or one villain", () => {

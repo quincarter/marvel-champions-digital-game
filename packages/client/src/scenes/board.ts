@@ -250,7 +250,7 @@ import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
 import { focusKey } from "./board/selection.js";
 import { addTapTarget } from "./board/tap-target.js";
-import { LogPanel } from "./board/log.js";
+import { LogPanel, logCardInspect } from "./board/log.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
 import { setAsideFooterHeight, setAsideLines, splitSetAside } from "../view/encounter-pile-layout.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
@@ -553,6 +553,7 @@ export class BoardScene extends Phaser.Scene {
   readonly #logPanel = new LogPanel(() => this.#draw(), {
     shownUnder: [SCENES.replayTransport],
     hoverRect: () => this.#hover?.shownRect ?? null,
+    onInspectCard: (cardId, face) => this.scene.launch(SCENES.inspect, logCardInspect(cardId, face)),
   });
   readonly #motion = new BoardMotion(this);
   readonly #firstPlayerToken = new BoardFirstPlayerToken();
@@ -794,6 +795,8 @@ export class BoardScene extends Phaser.Scene {
       cards: () => this.#frame.hitRects,
       sizeRects: () => this.#frame.hoverSizeRects,
       facedown: () => this.#frame.facedownHovers,
+      // A card name in the game log (issue #1340).
+      cardIds: () => this.#logPanel.hoveredCards(),
       area: (pointer) => this.#hoverArea(isMousePointer(pointer)),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
@@ -2680,7 +2683,10 @@ export class BoardScene extends Phaser.Scene {
       case "right":
         // The guide surface is a short list of its own controls: the arrows step it like Tab does.
         if (this.#focusRegion === "guide") this.#moveGuideFocus(linearIntent(intent) === "next" ? 1 : -1);
-        else this.#moveFocusToward(intent);
+        // With the log focused, left and right step the marked card name (issue #1340); past either end they leave.
+        else if (this.#logFocused && (intent === "left" || intent === "right")) {
+          if (!this.#logPanel.moveCue(intent === "left" ? -1 : 1)) this.#moveFocusToward(intent);
+        } else this.#moveFocusToward(intent);
         break;
       case "activate":
         if (this.#focusRegion === "guide") this.#activateGuideFocus();
@@ -2688,11 +2694,15 @@ export class BoardScene extends Phaser.Scene {
         else if (this.#replay && this.#focus?.kind === "discard" && !this.#logFocused) this.#openMyDiscard();
         else if (this.#focus && !this.#logFocused) this.#controller.activate(this.#focus);
         else if (this.#focus === null && !this.#logFocused) this.#focusPrimary();
-        // The log has no stop of its own: with its ring up, the press takes the "newer" chip when it is showing.
-        else if (this.#logFocused) this.#logPanel.jumpToLatest();
+        // The log has no stop of its own: with its ring up, the press takes the "newer" chip when it is showing, else
+        // opens the card name marked in view (issue #1340).
+        else if (this.#logFocused) {
+          if (!this.#logPanel.jumpToLatest()) this.#logPanel.inspectCued();
+        }
         break;
       case "inspect":
-        if (this.#focus?.kind === "card" && !this.#logFocused) this.#inspect(this.#focus.instanceId);
+        if (this.#logFocused) this.#logPanel.inspectCued();
+        else if (this.#focus?.kind === "card") this.#inspect(this.#focus.instanceId);
         break;
       case "undo":
         // The Undo button's own press (and Z): greyed with a reason, or a no-op, exactly as there.

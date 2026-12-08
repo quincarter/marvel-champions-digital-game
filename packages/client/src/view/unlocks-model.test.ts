@@ -8,6 +8,7 @@ import {
   UNLOCK_WAVES,
   Unlocks,
   gateHintOf,
+  unlockBoxByHand,
   unlockByHand,
   type UnlockPrefs,
 } from "../progression/unlocks.js";
@@ -232,9 +233,136 @@ describe("scenario rows", () => {
       state: "off",
       detail: "Beat Rhino to unlock The Rise of Red Skull",
     });
+    // Red Skull ships in The Rise of Red Skull's box, so its switch asks which (issue #1336).
     expect(rowTapOf(rich(), rowOf(rows, "scenario:red-skull"))).toMatchObject({
       kind: "confirm",
-      confirm: { title: "Unlock Red Skull by hand?", confirmLabel: "Spend 100" },
+      confirm: { title: "Red Skull is part of The Rise of Red Skull", confirmLabel: "Just this: 100" },
+    });
+  });
+});
+
+describe("scenario switches under Free picks (issue #1336)", () => {
+  const free: UnlockPrefs = { ...DEFAULT_UNLOCK_PREFS, freePicks: true };
+
+  it("opens a scenario pack's scenario for free on a tap, and closes it again", () => {
+    // The reporter's examples: Norman Osborn (Green Goblin) and The Wrecking Crew, scenario packs in no campaign box.
+    for (const id of ["risky-business", "breakout"]) {
+      const row = rowOf(unlockListRowsOf(make(free)), `scenario:${id}`);
+      expect(row).toMatchObject({ state: "off", detail: "Beat Rhino to unlock Wave 1" });
+      const tap = rowTapOf(make(free), row);
+      expect(tap?.kind).toBe("apply");
+      const opened = tap?.kind === "apply" ? tap.prefs : DEFAULT_UNLOCK_PREFS;
+      expect(opened.scenarioIds).toEqual([id]);
+      expect(opened.charges).toEqual([]);
+      const reopened = rowOf(unlockListRowsOf(make(opened)), `scenario:${id}`);
+      expect(reopened).toMatchObject({ state: "on", detail: "Unlocked by hand" });
+      expect(rowTapOf(make(opened), reopened)).toEqual({ kind: "apply", prefs: { ...opened, scenarioIds: [] } });
+    }
+  });
+});
+
+describe("a scenario from a campaign box asks: just this one, or the whole campaign (issue #1336)", () => {
+  const free: UnlockPrefs = { ...DEFAULT_UNLOCK_PREFS, freePicks: true };
+  const gmwScenarios = [
+    "brotherhood-of-badoon",
+    "escape-the-museum",
+    "infiltrate-the-museum",
+    "nebula",
+    "ronan-the-accuser",
+  ];
+
+  it("asks under Free picks, with both ways free", () => {
+    const tap = rowTapOf(make(free), rowOf(unlockListRowsOf(make(free)), "scenario:nebula"));
+    expect(tap).toEqual({
+      kind: "confirm",
+      confirm: {
+        target: { kind: "scenario", scenarioId: "nebula" },
+        title: "Nebula is part of The Galaxy's Most Wanted",
+        body:
+          "Open just Nebula, or the whole campaign: the campaign, its cast (Groot and Rocket Raccoon) and all 5 of " +
+          "its scenarios. Each scenario keeps its own switch either way. Free picks is on, so either costs nothing.",
+        affordable: true,
+        confirmLabel: "Just this scenario",
+        box: { campaignId: "gmw", label: "Whole campaign" },
+      },
+    });
+  });
+
+  it("opens just the scenario, or the campaign and every scenario, each on its own switch afterwards", () => {
+    const one = unlockByHand(make(free), { kind: "scenario", scenarioId: "nebula" });
+    expect(one).toMatchObject({ scenarioIds: ["nebula"], campaignIds: [], charges: [] });
+    const all = unlockBoxByHand(make(free), "gmw");
+    expect(all).toMatchObject({ scenarioIds: gmwScenarios, campaignIds: ["gmw"], charges: [] });
+    const rows = unlockListRowsOf(make(all));
+    for (const id of gmwScenarios) expect(rowOf(rows, `scenario:${id}`)).toMatchObject({ state: "on" });
+    // One scenario switched back off: the rest of the box stays open.
+    const tap = rowTapOf(make(all), rowOf(rows, "scenario:nebula"));
+    expect(tap).toMatchObject({ kind: "apply", prefs: { scenarioIds: gmwScenarios.filter((id) => id !== "nebula") } });
+  });
+
+  it("with points, shows both costs and drops the whole-campaign way when it can't be afforded", () => {
+    // 750 points: Nebula's 100 is affordable, the campaign's 300 and its five scenarios' 500 are not.
+    const confirm = confirmOf(rich(), { kind: "scenario", scenarioId: "nebula" });
+    expect(confirm).toMatchObject({ affordable: true, confirmLabel: "Just this: 100" });
+    expect(confirm.body).toContain("Just this scenario costs 100 points; the whole campaign costs 800. You have 750.");
+    expect(confirm.box).toBeUndefined();
+    expect(confirmOf(make(), { kind: "scenario", scenarioId: "nebula" })).toMatchObject({
+      affordable: false,
+      title: "Not enough champion points",
+    });
+  });
+
+  it("with enough points, charges the campaign and each scenario once", () => {
+    const wealthy = new Unlocks({ progress: NO_PROGRESS, prefs: DEFAULT_UNLOCK_PREFS, achievementPoints: 1000 });
+    expect(confirmOf(wealthy, { kind: "scenario", scenarioId: "nebula" }).box).toEqual({
+      campaignId: "gmw",
+      label: "Whole campaign: 800",
+    });
+    const all = unlockBoxByHand(wealthy, "gmw");
+    expect(all.charges.reduce((sum, c) => sum + c.points, 0)).toBe(800);
+    expect(new Set(all.charges.map((c) => c.id)).size).toBe(6);
+    // Short of points: nothing changes.
+    const short = rich();
+    expect(unlockBoxByHand(short, "gmw")).toBe(short.prefs);
+  });
+
+  it("doesn't charge again for a campaign already open by hand", () => {
+    const wealthy = new Unlocks({
+      progress: NO_PROGRESS,
+      prefs: { ...DEFAULT_UNLOCK_PREFS, campaignIds: ["gmw"] },
+      achievementPoints: 1000,
+    });
+    expect(confirmOf(wealthy, { kind: "scenario", scenarioId: "nebula" }).box?.label).toBe("Whole campaign: 500");
+    expect(unlockBoxByHand(wealthy, "gmw").charges.map((c) => c.points)).toEqual([100, 100, 100, 100, 100]);
+  });
+
+  it("reopens a scenario paid for once even below zero points, without the whole campaign (synced spends)", () => {
+    // Two devices spent the same points offline; the merged charges leave the balance below zero. Nebula was paid
+    // for and switched off, so it reopens free; the rest of the box still costs points the player doesn't have.
+    const charges = [
+      { id: "scenario:nebula", points: 100 },
+      { id: "hero:spent-elsewhere", points: 300 },
+    ];
+    const overdrawn = make({ ...DEFAULT_UNLOCK_PREFS, charges });
+    expect(overdrawn.points().total).toBeLessThan(0);
+    const confirm = confirmOf(overdrawn, { kind: "scenario", scenarioId: "nebula" });
+    expect(confirm).toMatchObject({ affordable: true, title: "Nebula is part of The Galaxy's Most Wanted" });
+    expect(confirm.box).toBeUndefined();
+    expect(unlockByHand(overdrawn, { kind: "scenario", scenarioId: "nebula" }).scenarioIds).toEqual(["nebula"]);
+    expect(unlockBoxByHand(overdrawn, "gmw")).toBe(overdrawn.prefs);
+  });
+
+  it("says a free way in when there is one", () => {
+    expect(confirmOf(rich(), { kind: "scenario", scenarioId: "nebula" }).body).toContain(
+      "Or complete The Rise of Red Skull campaign",
+    );
+  });
+
+  it("asks nothing for a box with nothing left to open", () => {
+    const opened = make({ ...free, campaignIds: ["gmw"], scenarioIds: gmwScenarios.filter((id) => id !== "nebula") });
+    expect(rowTapOf(opened, rowOf(unlockListRowsOf(opened), "scenario:nebula"))).toEqual({
+      kind: "apply",
+      prefs: { ...opened.prefs, scenarioIds: gmwScenarios },
     });
   });
 });

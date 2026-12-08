@@ -28,4 +28,11 @@ export const McUnlocksPageStyles = css`
     flex: 1 1 0;
     min-height: 0;
   }
+  /* On a short screen the shell's body scrolls instead (issue #1336): the list and the guide take their full height. */
+  @media (max-height: 560px) {
+    mc-unlocks-list,
+    mc-unlocks-guide {
+      flex: none;
+    }
+  }
 `;

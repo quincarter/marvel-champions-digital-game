@@ -20,7 +20,7 @@ import { settingsShellBack } from "./mc-settings-shell.types.js";
  * @prop backGlyph - Back's key or pad glyph, or null.
  * @attr compact - A phone's bar and gutters.
  * @attr max - The panel's widest, px (640).
- * @attr fixed - The body does not scroll: the content fills it and scrolls itself.
+ * @attr fixed - The body does not scroll: the content fills it and scrolls itself. Under 560px tall the body scrolls after all.
  * @attr body-key - The body's `data-key` (the scene's scroll-position key).
  * @slot end - What sits at the bar's right end.
  * @slot tabs - What sits between the bar and the body.

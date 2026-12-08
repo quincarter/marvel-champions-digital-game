@@ -179,6 +179,7 @@ export default defineConfig({
         "undo.spec.ts",
         "pause-undo-moment.spec.ts",
         "game-log-title-bar.spec.ts",
+        "game-log-card-links.spec.ts",
         "wave10-discard-sheet.spec.ts",
         "wave10-hunted-sheet.spec.ts",
         "make-the-call-sheet.spec.ts",
