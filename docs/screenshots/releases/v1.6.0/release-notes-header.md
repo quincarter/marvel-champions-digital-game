@@ -22,4 +22,4 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 ![Thank you to @GarethMagi, @ZanVanSer and @cornelius-tyranade](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-08-thank-you.jpg)
 
-![Code shipped since v1.5.0: 11 pull requests, 452 files, 7,465 lines added and 194 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-code-shipped.jpg)
+![Code shipped since v1.5.0: 12 pull requests, 464 files, 7,755 lines added and 239 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-code-shipped.jpg)

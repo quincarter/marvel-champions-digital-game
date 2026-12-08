@@ -22,7 +22,7 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 ![Thank you to @GarethMagi, @ZanVanSer and @cornelius-tyranade](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-08-thank-you.jpg)
 
-![Code shipped since v1.5.0: 11 pull requests, 452 files, 7,465 lines added and 194 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-code-shipped.jpg)
+![Code shipped since v1.5.0: 12 pull requests, 464 files, 7,755 lines added and 239 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-code-shipped.jpg)
 
 ---
 
@@ -46,6 +46,7 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 - The either/or cost bar (The Grand Collection's "exhaust your hero or spend 2") points at its choices, and a press on its title blinks them instead of doing nothing (#1339, reported by @GarethMagi).
 - Decks & Collection: Back from a deck keeps the list you had open (Yours, Precons, Community), the search and the filter chips (#1348, reported by @cornelius-tyranade)
 - A card opened in Inspect from a loss callout keeps a blind scenario's unreached stages masked.
+- In Spanish, the Aftermath comic's page counter, log tags and villain name, and the Market's card names, text and rule now read in Spanish (#1134).
 
 ### Docs
 
