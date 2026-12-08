@@ -5,7 +5,11 @@ import {
   deckListGroupOf,
   deckListShows,
   displayedDeckIds,
+  forgetDecksView,
   freshDeckVisit,
+  keepDecksView,
+  takeDecksView,
+  type DecksListView,
   nextDeckList,
   openingDeckList,
   readLastDeckList,
@@ -152,7 +156,13 @@ describe("freshDeckVisit", () => {
   it("pins a requested deck on every visit, whatever an earlier visit's chip tap did", () => {
     // Visit 1 ends with a chip tap (the scene sets its pin false); visit 2 asks for a hidden precon by id.
     const visit = freshDeckVisit("precon-1", "last", "build", false);
-    expect(visit).toEqual({ deckList: null, focusPinned: true, fallbackSelection: false });
+    expect(visit).toEqual({
+      deckList: null,
+      focusPinned: true,
+      fallbackSelection: false,
+      filter: { text: "" },
+      filtersExpanded: false,
+    });
     const options = [
       { id: "precon-1", group: "precon" as const },
       { id: "mine", group: "build" as const },
@@ -164,5 +174,50 @@ describe("freshDeckVisit", () => {
 
   it("opens on the setting's list when no deck is asked for", () => {
     expect(freshDeckVisit(null, "build", null, true).deckList).toBe("build");
+  });
+});
+
+describe("coming back to the Decks screen (#1348)", () => {
+  const kept: DecksListView = {
+    deckList: "build",
+    filter: { text: "spider", aspect: "justice" },
+    filtersExpanded: true,
+    selectedDeckId: "mine",
+  };
+
+  it("puts the list, search and chips back after Back from the deck that was open", () => {
+    // The reporter's steps: "Deck list on open: Yours", open a deck, Back (which asks for that deck by id).
+    expect(freshDeckVisit("mine", "build", null, true, kept)).toEqual({
+      deckList: "build",
+      focusPinned: true,
+      fallbackSelection: false,
+      filter: { text: "spider", aspect: "justice" },
+      filtersExpanded: true,
+    });
+    // A list picked by hand, with the setting at All, comes back the same way.
+    expect(freshDeckVisit("mine", "all", null, true, kept).deckList).toBe("build");
+    // Back without a deck asked for (Player stats, a builder left unsaved).
+    expect(freshDeckVisit(null, "all", null, true, kept).deckList).toBe("build");
+  });
+
+  it("opens every list for a deck saved as new, keeping the search and chips", () => {
+    const visit = freshDeckVisit("new-copy", "all", null, true, { ...kept, deckList: "precon" });
+    expect(visit.deckList).toBeNull();
+    expect(visit.filter).toEqual(kept.filter);
+  });
+
+  it("never comes back to Preconstructed while the precons are hidden", () => {
+    expect(
+      freshDeckVisit("p1", "all", null, false, { ...kept, deckList: "precon", selectedDeckId: "p1" }).deckList,
+    ).toBeNull();
+  });
+
+  it("keeps a view for one visit, and the title screen forgets it", () => {
+    keepDecksView(kept);
+    expect(takeDecksView()).toBe(kept);
+    expect(takeDecksView()).toBeNull();
+    keepDecksView(kept);
+    forgetDecksView();
+    expect(takeDecksView()).toBeNull();
   });
 });
