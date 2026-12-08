@@ -4,9 +4,11 @@ import "../mc-button/mc-button.js";
 import "../controls/mc-glyph-hint/mc-glyph-hint.js";
 import { glyphLabelShift } from "../controls/mc-glyph-hint/mc-glyph-hint.types.js";
 import type { ControlGlyph } from "../../shared/popup.types.js";
+import type { CardRef } from "../../shared/card-events.js";
 import { tapped } from "../../shared/tapped.js";
+import { watchedCard } from "../../shared/watched-card.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
-import type { GameLogLine } from "./mc-game-log.types.js";
+import type { GameLogCard, GameLogLine } from "./mc-game-log.types.js";
 import { McGameLogStyles } from "./mc-game-log.styles.js";
 
 /** How near the bottom counts as at the bottom: sub-pixel scroll positions and the scrollbar's rounding. */
@@ -18,13 +20,19 @@ const BOTTOM_SLACK_PX = 6;
  * title and a quiet close button, then every line of the log in a natively scrolling list. It follows the newest line
  * while the reader is at the bottom; scrolled up, an ink "N newer" chip at the foot says how much is below and a tap
  * on it goes back down. Lines far from the screen are skipped by the browser (`content-visibility`), so a log of a few
- * hundred lines stays cheap. Nothing but the close button and the chip is a control, and both take a tap only (press
- * and release on them, nothing scrolled between), so a swipe that lifts over them fires nothing.
+ * hundred lines stays cheap. The close button, the chip and the card names in the lines are the only controls, and all
+ * take a tap only (press and release on them, nothing scrolled between), so a swipe that lifts over them fires nothing.
+ *
+ * A card name a line prints (`GameLogLine.cards`, issue #1340) is drawn as a link: the mouse over it raises the card
+ * hover events, and a tap, a click, a right-click or a hold raises Inspect for it (`shared/card-events.ts`).
  *
  * Every word comes in as a property, already translated.
  *
  * @element mc-game-log
  * @fires mc-activate - `detail.key` is "close": the close button was tapped.
+ * @fires mc-card-hover - The mouse moved onto a card name in a line.
+ * @fires mc-card-hover-end - The mouse left it.
+ * @fires mc-card-inspect - A card name was tapped, clicked, right-clicked or held.
  */
 export class McGameLog extends LitElement {
   static override styles = [ThemeStyles, McGameLogStyles];
@@ -298,10 +306,40 @@ export class McGameLog extends LitElement {
     </div>`;
   }
 
+  /** A line's words, with each card name it prints as a link (out-of-range or overlapping spans are left as text). */
+  #text(line: GameLogLine) {
+    const cards = line.cards;
+    if (!cards || cards.length === 0) return line.text;
+    const parts: unknown[] = [];
+    let at = 0;
+    for (const card of cards) {
+      if (card.start < at || card.end <= card.start || card.end > line.text.length) continue;
+      if (card.start > at) parts.push(line.text.slice(at, card.start));
+      parts.push(this.#cardLink(card, line.text.slice(card.start, card.end)));
+      at = card.end;
+    }
+    if (at < line.text.length) parts.push(line.text.slice(at));
+    return parts;
+  }
+
+  #cardLink(card: GameLogCard, name: string) {
+    const ref: CardRef = card.face === undefined ? { cardId: card.cardId } : { cardId: card.cardId, face: card.face };
+    const inspect = (): void => {
+      this.dispatchEvent(new CustomEvent("mc-card-inspect", { detail: ref, bubbles: true, composed: true }));
+    };
+    return html`<span
+      class="card"
+      data-card=${card.cardId}
+      ${watchedCard(() => ref, { inspect: false })}
+      ${tapped(inspect, inspect, { click: true })}
+      >${name}</span
+    >`;
+  }
+
   #line(line: GameLogLine) {
     return html`<article class="line" data-id=${line.id} data-voice=${line.voice}>
       <div class="ref">${line.ref}</div>
-      <p class="text">${line.text}</p>
+      <p class="text">${this.#text(line)}</p>
       ${
         line.tags.length > 0
           ? html`<div class="tags">

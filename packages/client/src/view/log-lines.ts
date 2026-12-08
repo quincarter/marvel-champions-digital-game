@@ -39,6 +39,7 @@ import { heroFaceNameAt } from "./hero-names.js";
 import { cardName, faceUpName, formWords, optionLabelOf, playerName, seatName } from "./names.js";
 import { faceVisible } from "./visibility.js";
 import { adjustmentText } from "./manual-adjust-model.js";
+import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
 
 /** A line that opens with a card named only as far as the table may see it ("a facedown card") starts with a capital. */
 const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -63,6 +64,8 @@ export interface LogLine {
   readonly text: string;
   readonly tags: readonly LogTag[];
   readonly voice: LogVoice;
+  /** The card names `text` prints, which the log draws as links to the card (issue #1340); absent when it names none. */
+  readonly cards?: readonly LogCardMention[];
 }
 
 export interface LogState {
@@ -140,6 +143,8 @@ export function appendEvents(
   deps: EngineDeps,
   /** Caps the retained lines so the list never grows without bound. */
   limit = 400,
+  /** Find the card names each line prints (`LogLine.cards`); off for a log no one clicks (the exported text). */
+  links = true,
 ): LogState {
   let round = log.round;
   let beat = log.beat;
@@ -190,13 +195,16 @@ export function appendEvents(
     if (event.type === "encounterCardRevealed") unmark(event.instanceId);
     if (!described) continue;
     beat += 1;
+    const text = lowerMidSentenceYou(described.text);
+    const cards = links ? cardMentionsOf(text, state, events, at) : [];
     lines.push({
       id: `line-${nextId++}`,
       ref: `R${round}.${beat}`,
       round,
-      text: lowerMidSentenceYou(described.text),
+      text,
       tags: described.tags ?? [],
       voice: described.voice,
+      ...(cards.length > 0 ? { cards } : {}),
     });
   }
 

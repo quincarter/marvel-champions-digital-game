@@ -24,7 +24,7 @@ export const ADJUSTED_LOG_LINE =
 
 /** Every log line of a game: its history folded in one pass with no cap, names read from `state`'s card pool. */
 export function fullLogLines(history: readonly GameEvent[], state: GameState, deps: EngineDeps): readonly LogLine[] {
-  return appendEvents(emptyLog(), history, state, null, deps, Number.POSITIVE_INFINITY).lines;
+  return appendEvents(emptyLog(), history, state, null, deps, Number.POSITIVE_INFINITY, false).lines;
 }
 
 /** The file's text: the heading, a blank line, then one line per beat as `R3.5  text`. */

@@ -14,6 +14,8 @@
  */
 
 import type Phaser from "phaser";
+import type { CardId } from "@mc/content";
+import type { CardFace } from "../../art/art-source.js";
 import "@mc/ui";
 import type { McGameLog } from "@mc/ui";
 import { ControlGlyphs } from "../../dom/control-glyphs.js";
@@ -22,8 +24,10 @@ import { domFocusRing } from "../../dom/dom-ring.js";
 import { mountElement } from "../../dom/element-region.js";
 import { t } from "../../i18n/translate.js";
 import { onLanguageChange } from "../../language-change.js";
+import { CardEvents } from "../../dom/card-events.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { paintPanel } from "../../ui/widgets.js";
+import type { HoverCardIdRect } from "../../view/card-hover.js";
 import type { Rect } from "../../view/layout.js";
 import type { ShortcutId } from "../../view/input-shortcuts.js";
 import type { LogType } from "../../view/log-dock.js";
@@ -52,6 +56,21 @@ export interface LogPanelConfig {
    * cut out of the panel (`DomRegion#setHoles`), as `scenes/rules.ts` does.
    */
   readonly hoverRect?: () => Rect | null;
+  /**
+   * A card name in a line was tapped, clicked, right-clicked or held (issue #1340): the scene opens Inspect for it. Its
+   * hover goes to the scene's popover through `hoveredCards`.
+   */
+  readonly onInspectCard?: (cardId: string, face: unknown) => void;
+}
+
+const NO_CARDS: ReadonlyMap<string, HoverCardIdRect> = new Map();
+
+/** What Inspect opens for a card name in the log (`LogPanelConfig.onInspectCard`): the card, on the face the line linked. */
+export function logCardInspect(
+  cardId: string,
+  face: unknown,
+): { readonly card: { readonly cardId: CardId; readonly face: CardFace } } {
+  return { card: { cardId: cardId as CardId, face: (face as CardFace | undefined) ?? { kind: "front" } } };
 }
 
 /**
@@ -69,10 +88,24 @@ function sameLines(a: readonly LogLine[], b: readonly LogLine[]): boolean {
         line.ref === other.ref &&
         line.text === other.text &&
         line.voice === other.voice &&
+        sameCards(line.cards, other.cards) &&
         line.tags.length === other.tags.length &&
         line.tags.every((tag, at) => tag.status === other.tags[at]!.status && tag.spent === other.tags[at]!.spent))
     );
   });
+}
+
+/** Whether two lines link the same card names (`LogLine.cards`). */
+function sameCards(a: LogLine["cards"], b: LogLine["cards"]): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return (a?.length ?? 0) === 0 && (b?.length ?? 0) === 0;
+  return a.every(
+    (card, at) =>
+      card.start === b[at]!.start &&
+      card.end === b[at]!.end &&
+      card.cardId === b[at]!.cardId &&
+      JSON.stringify(card.face) === JSON.stringify(b[at]!.face),
+  );
 }
 
 export class LogPanel {
@@ -81,6 +114,7 @@ export class LogPanel {
   #region: DomRegion<McGameLog> | null = null;
   #glyphs: ControlGlyphs | null = null;
   #ring: FocusRing | null = null;
+  #cards: CardEvents | null = null;
   #scene: Phaser.Scene | null = null;
   #offLanguage: (() => void) | null = null;
   /** Where the panel was drawn last, or null while it isn't on screen (another phone tab). */
@@ -93,6 +127,14 @@ export class LogPanel {
   constructor(redraw: () => void, config: LogPanelConfig = {}) {
     this.#redraw = redraw;
     this.#config = config;
+  }
+
+  /**
+   * The card name the mouse rests on, for the scene's `HoverPreview` (`cardIds`); empty while the panel is not shown or
+   * the mouse is on no card name.
+   */
+  hoveredCards(): ReadonlyMap<string, HoverCardIdRect> {
+    return this.#rect && this.#cards ? this.#cards.hovered() : NO_CARDS;
   }
 
   /** A new game: back to following the newest line. */
@@ -222,6 +264,8 @@ export class LogPanel {
       });
     // Phaser hears the mouse on the canvas only, which the panel covers: the card hover popover needs the moves.
     region.forwardMouseMoves();
+    this.#cards = new CardEvents(region);
+    this.#cards.onInspect = (cardId, face) => this.#config.onInspectCard?.(cardId, face);
     region.element.addEventListener("mc-activate", (event) => {
       if (event.detail.key === "close") this.#onClose();
     });
@@ -241,6 +285,8 @@ export class LogPanel {
     this.#glyphs = null;
     this.#ring?.destroy();
     this.#ring = null;
+    this.#cards?.destroy();
+    this.#cards = null;
     this.#region?.destroy();
     this.#region = null;
     this.#scene = null;

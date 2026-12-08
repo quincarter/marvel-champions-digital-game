@@ -370,4 +370,76 @@ describe("mc-game-log", () => {
     expect(log.renderRoot.querySelector("mc-glyph-hint")!.glyph).toBe(glyph);
     expect(log.closeButton!.style.getPropertyValue("--mc-label-shift")).not.toBe("0px");
   });
+
+  describe("card names (issue #1340)", () => {
+    const named = (): GameLogLine =>
+      line(1, {
+        text: "Rhino attacks Spider-Man.",
+        cards: [
+          { start: 0, end: 5, cardId: "01094", face: { kind: "villainStage", sideIndex: 0, stageIndex: 0 } },
+          { start: 14, end: 24, cardId: "01001" },
+        ],
+      });
+    const links = (log: Log): HTMLElement[] => [...log.shadowRoot!.querySelectorAll<HTMLElement>(".text .card")];
+
+    it("draws each card name as a link among the line's own words", async () => {
+      const log = await mounted([named()]);
+      expect(links(log).map((el) => [el.textContent, el.dataset.card])).toEqual([
+        ["Rhino", "01094"],
+        ["Spider-Man", "01001"],
+      ]);
+      expect(log.shadowRoot!.querySelector(".text")!.textContent!.replace(/\s+/g, " ").trim()).toBe(
+        "Rhino attacks Spider-Man.",
+      );
+      log.remove();
+    });
+
+    it("leaves a span that does not fit the text as plain words", async () => {
+      const log = await mounted([line(1, { text: "Short.", cards: [{ start: 2, end: 40, cardId: "x" }] })]);
+      expect(links(log)).toEqual([]);
+      expect(log.shadowRoot!.querySelector(".text")!.textContent!.trim()).toBe("Short.");
+      log.remove();
+    });
+
+    it("a tap or a right-click on a name inspects that card, on the face the line linked", async () => {
+      const log = await mounted([named()]);
+      const inspected: unknown[] = [];
+      log.addEventListener("mc-card-inspect", (event) => inspected.push(event.detail));
+      const [rhino, hero] = links(log);
+      rhino!.dispatchEvent(pointer("pointerdown"));
+      rhino!.dispatchEvent(pointer("pointerup"));
+      hero!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, composed: true, cancelable: true }));
+      expect(inspected).toEqual([
+        { cardId: "01094", face: { kind: "villainStage", sideIndex: 0, stageIndex: 0 } },
+        { cardId: "01001" },
+      ]);
+      log.remove();
+    });
+
+    it("a mouse over a name raises the card hover, and leaving ends it; a finger raises none", async () => {
+      const log = await mounted([named()]);
+      const seen: string[] = [];
+      log.addEventListener("mc-card-hover", (event) => seen.push(`hover ${event.detail.cardId}`));
+      log.addEventListener("mc-card-hover-end", (event) => seen.push(`end ${event.detail.cardId}`));
+      const [rhino] = links(log);
+      rhino!.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "touch" }));
+      rhino!.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+      rhino!.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+      expect(seen).toEqual(["hover 01094", "end 01094"]);
+      log.remove();
+    });
+
+    it("does not inspect when the finger lifts over a name at the end of a swipe", async () => {
+      const log = await mounted([named()]);
+      const inspected: unknown[] = [];
+      log.addEventListener("mc-card-inspect", (event) => inspected.push(event.detail));
+      const [rhino] = links(log);
+      rhino!.dispatchEvent(pointer("pointerup"));
+      rhino!.dispatchEvent(pointer("pointerdown"));
+      window.dispatchEvent(new Event("scroll"));
+      rhino!.dispatchEvent(pointer("pointerup"));
+      expect(inspected).toEqual([]);
+      log.remove();
+    });
+  });
 });
