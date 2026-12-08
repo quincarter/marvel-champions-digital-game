@@ -19,7 +19,7 @@ import { neutralNotes } from "./neutral-notes.js";
 import { forcedAbilitiesOf, owedForcedActions } from "./forced-actions.js";
 import { otherFaceVisible, reverseHiddenNote } from "./hidden-reverse.js";
 import { breakPointOf } from "./break-point.js";
-import { flipWhen, formLockedSentence, neededForm } from "./form-locked-ability.js";
+import { formLockedSentence, neededForm } from "./form-locked-ability.js";
 import { perPlayerCostOf, type PerPlayerCost } from "./per-player-cost.js";
 import type { AbilityId, AnyCard, KeywordInstance, ResourceIconType } from "@mc/content";
 import { keywordLabel, keywordNameOf } from "./keyword-label.js";
@@ -1233,7 +1233,7 @@ function statusOf(
       if (needs)
         return {
           playable: false,
-          message: formLockedSentence(needs, flipWhen(state, perspectiveId, legal.kind === "turn")),
+          message: formLockedSentence(needs),
           targets: [],
         };
     }

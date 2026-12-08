@@ -6,7 +6,7 @@
  */
 import type { Form, GameState, InstanceId, LegalActions, PlayerId } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
-import { t, type MessageKey } from "../i18n/translate.js";
+import { t } from "../i18n/translate.js";
 
 export interface FormLockedAbility {
   readonly abilityId: AbilityId;
@@ -45,33 +45,12 @@ export function neededForm(state: GameState, playerId: PlayerId): Form | null {
 }
 
 /**
- * When the player can flip to the form an ability needs: now; on their own turn (one person playing every seat, looking
- * at the other seat's turn); or next round, having flipped once this round already (RRG v1.8 "Changing Form": once per
- * round, on their turn).
+ * Inspect's "Right now" line for a form-locked ability: the form it needs and the one the player is in, no more. It does
+ * not say to flip: the engine checks form before the ability's limit, so a flip may not make it usable (Grand Collection
+ * already used this round), and a player may have no flip left this round (RRG v1.8 "Changing Form").
  */
-export type FlipWhen = "now" | "yourTurn" | "nextRound";
-
-export function flipWhen(state: GameState, playerId: PlayerId, ownTurn: boolean): FlipWhen {
-  if (state.players.find((player) => player.playerId === playerId)?.identity.changedFormThisRound) return "nextRound";
-  return ownTurn ? "now" : "yourTurn";
-}
-
-const SENTENCE: Record<Form, Record<FlipWhen, MessageKey>> = {
-  hero: {
-    now: "refusal.needsHeroForm",
-    yourTurn: "refusal.needsHeroFormOnYourTurn",
-    nextRound: "refusal.needsHeroFormNextRound",
-  },
-  alterEgo: {
-    now: "refusal.needsAlterEgoForm",
-    yourTurn: "refusal.needsAlterEgoFormOnYourTurn",
-    nextRound: "refusal.needsAlterEgoFormNextRound",
-  },
-};
-
-/** Inspect's "Right now" line for a form-locked ability: what to do about it, and when it can be done. */
-export function formLockedSentence(needs: Form, when: FlipWhen = "now"): string {
-  return t(SENTENCE[needs][when]);
+export function formLockedSentence(needs: Form): string {
+  return t(needs === "hero" ? "refusal.needsHeroForm" : "refusal.needsAlterEgoForm");
 }
 
 /** The short line a scheme row draws under its name, with the ability's cost after it. */

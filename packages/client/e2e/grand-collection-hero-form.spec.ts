@@ -112,7 +112,7 @@ test("issue #1339: The Grand Collection's Hero Action says to flip while an alte
   );
   await settle(page, { quietMs: 500, maxMs: 3000 });
   await waitFor(
-    async () => (await findText(page, "Only in hero form", "InspectOverlay"))[0] ?? null,
+    async () => (await findText(page, "Only usable in hero form", "InspectOverlay"))[0] ?? null,
     "Inspect's flip-to-hero line",
   );
   expect(await findText(page, "16073b", "InspectOverlay")).toEqual([]);

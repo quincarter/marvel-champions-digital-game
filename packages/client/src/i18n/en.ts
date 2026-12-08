@@ -1354,14 +1354,8 @@ export const en = {
   "refusal.deck.Gift": "Gift",
   "refusal.thisAbility": "This ability",
   "refusal.cantUse": "Can't use: {why}",
-  "refusal.needsHeroForm": "Only in hero form: flip to your hero to use it.",
-  "refusal.needsAlterEgoForm": "Only in alter-ego form: flip to your alter-ego to use it.",
-  "refusal.needsHeroFormOnYourTurn": "Only in hero form: flip to your hero on your turn to use it.",
-  "refusal.needsAlterEgoFormOnYourTurn": "Only in alter-ego form: flip to your alter-ego on your turn to use it.",
-  "refusal.needsHeroFormNextRound":
-    "Only in hero form: you have changed form this round, so flip next round to use it.",
-  "refusal.needsAlterEgoFormNextRound":
-    "Only in alter-ego form: you have changed form this round, so flip next round to use it.",
+  "refusal.needsHeroForm": "Only usable in hero form. You are in alter-ego form.",
+  "refusal.needsAlterEgoForm": "Only usable in alter-ego form. You are in hero form.",
   "refusal.heroFormOnly": "Hero form only: {what}",
   "refusal.alterEgoFormOnly": "Alter-ego form only: {what}",
   "refusal.noAttached": "no card is attached here",

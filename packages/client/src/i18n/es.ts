@@ -1373,14 +1373,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "refusal.deck.Gift": "Dones",
   "refusal.thisAbility": "Esta habilidad",
   "refusal.cantUse": "No se puede usar: {why}",
-  "refusal.needsHeroForm": "Solo en forma de héroe: cambia a tu héroe para usarla.",
-  "refusal.needsAlterEgoForm": "Solo en forma de alter ego: cambia a tu alter ego para usarla.",
-  "refusal.needsHeroFormOnYourTurn": "Solo en forma de héroe: cambia a tu héroe en tu turno para usarla.",
-  "refusal.needsAlterEgoFormOnYourTurn": "Solo en forma de alter ego: cambia a tu alter ego en tu turno para usarla.",
-  "refusal.needsHeroFormNextRound":
-    "Solo en forma de héroe: ya cambiaste de forma esta ronda, así que cambia en la siguiente para usarla.",
-  "refusal.needsAlterEgoFormNextRound":
-    "Solo en forma de alter ego: ya cambiaste de forma esta ronda, así que cambia en la siguiente para usarla.",
+  "refusal.needsHeroForm": "Solo se puede usar en forma de héroe. Estás en forma de alter ego.",
+  "refusal.needsAlterEgoForm": "Solo se puede usar en forma de alter ego. Estás en forma de héroe.",
   "refusal.heroFormOnly": "Solo en forma de héroe: {what}",
   "refusal.alterEgoFormOnly": "Solo en forma de alter ego: {what}",
   "refusal.noAttached": "no hay ninguna carta vinculada aquí",
