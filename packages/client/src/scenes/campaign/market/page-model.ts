@@ -13,10 +13,12 @@ import type {
   MarketStallModel,
 } from "../../../components/market/market.types.js";
 import { storyFor } from "../../../campaign/story.js";
+import { citationIn } from "../../../campaign/briefing-text.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
+import { cardNameIn, marketCardWordsIn } from "../../../view/market-card-text.js";
 import { appSession } from "../../../session.js";
 import { artboardPicture, campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
@@ -74,8 +76,17 @@ export function afterIssueOf(state: MarketState): { readonly number: number; rea
   return { number, previousNodeId: state.nodeIds[number - 1] ?? null };
 }
 
+/** The Market's printed rule (MC16 p. 5) in the player's language; another box's own Market sentence stays as printed. */
+const marketPromptIn = (text: string): string =>
+  text === t("market.prompt.gmw", undefined, "en") ? t("market.prompt.gmw") : text;
+
 function cellOf(card: MarketShelfCard, leases: PictureLeases, stop: string): MarketCellModel {
   const { state } = card;
+  const words = marketCardWordsIn(cardOf(card.cardId as string), {
+    name: card.name,
+    detail: card.detail,
+    kindLabel: card.kindLabel,
+  });
   const tag =
     state.kind === "inCart"
       ? t("market.tag.inCart")
@@ -92,9 +103,9 @@ function cellOf(card: MarketShelfCard, leases: PictureLeases, stop: string): Mar
     picture: cardPicture(leases, card.cardId as string, t("inspect.noScan")),
     price: card.price,
     priceLabel: `${card.price}U`,
-    kind: card.kindLabel,
-    name: card.name,
-    detail: card.detail,
+    kind: words.kindLabel,
+    name: words.name,
+    detail: words.detail,
     tag,
     state: state.kind === "live" ? "live" : state.kind === "inCart" ? "inCart" : "dim",
   };
@@ -153,7 +164,7 @@ function receiptOf(view: MarketView): MarketReceiptModel {
     title: t("market.receipt"),
     none: view.receipt.length === 0 ? t("market.nothingInCart") : null,
     lines: view.receipt.map((line) => ({
-      text: `${line.heroName} · ${line.cardName}`,
+      text: `${line.heroName} · ${cardNameIn(line.cardId, line.cardName)}`,
       amount: `−${line.price}U`,
       inCart: line.inCart ? t("market.inCartParen") : null,
     })),
@@ -180,7 +191,11 @@ function barOf(view: MarketView, state: MarketState, layout: MarketLayout, glyph
             lines:
               cart.length === 0
                 ? t("market.nothingYet")
-                : cart.map((item) => `${cardOf(item.cardId)?.name ?? item.cardId} −${item.price}U`).join(" · "),
+                : cart
+                    .map(
+                      (item) => `${cardNameIn(item.cardId, cardOf(item.cardId)?.name ?? item.cardId)} −${item.price}U`,
+                    )
+                    .join(" · "),
             keptLabel: t("market.keptForLater"),
             kept,
           }
@@ -203,7 +218,10 @@ function shelfOf(
   return {
     header: headerOf(view, state, layout),
     stall: stallOf(view, state, leases, layout, legend),
-    prompt: { citation: `${t("market.theMarket")} · ${view.citation}`, text: view.promptText },
+    prompt: {
+      citation: `${t("market.theMarket")} · ${citationIn(view.citation)}`,
+      text: marketPromptIn(view.promptText),
+    },
     receipt: receiptOf(view),
     notes: [
       { icon: "✓", tone: "heal", title: t("market.note.recorded"), detail: t("market.note.recordedDetail") },

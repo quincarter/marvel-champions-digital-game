@@ -168,6 +168,7 @@ export interface MarketShelfCard {
 
 export interface MarketReceiptLine {
   readonly heroName: string;
+  readonly cardId: string;
   readonly cardName: string;
   readonly price: number;
   /** Still in the active seat's cart — "Done shopping" hasn't turned it into a real grant yet. */
@@ -291,12 +292,14 @@ export function marketViewOf(
   const receipt: MarketReceiptLine[] = [
     ...purchases.map((purchase) => ({
       heroName: heroNameOf(purchase.seatNumber),
+      cardId: purchase.cardId,
       cardName: cardOf(purchase.cardId)?.name ?? purchase.cardId,
       price: purchase.price,
       inCart: false,
     })),
     ...cart.map((item) => ({
       heroName: heroNameOf(activeSeatNumber),
+      cardId: item.cardId as string,
       cardName: cardOf(item.cardId)?.name ?? item.cardId,
       price: item.price,
       inCart: true,

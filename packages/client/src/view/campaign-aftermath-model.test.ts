@@ -182,6 +182,10 @@ describe("campaign-aftermath-model", () => {
     const stamp = aftermathStamp(record, "absorbing-man", issueNumberOf);
     expect(stamp.issueNumber).toBe(2);
     expect(stamp.loggedTag).toMatch(/^LOGGED · \d+ DELAY COUNTERS$/);
+    // #1134: Spanish takes the field's i18n words.
+    expect(aftermathStamp(record, "absorbing-man", issueNumberOf, "es").loggedTag).toMatch(
+      /^REGISTRADO · \d+ CONTADOR(ES)? DE DEMORA$/,
+    );
   });
 
   test("aftermathStamp on issue #1 (no shared numeric victory write) has no tag", async () => {
@@ -527,6 +531,12 @@ describe("aftermathLogTags", () => {
       { text: "LOGGED · POWER STONE: GROOT", kind: "logged" },
       { text: "LOGGED · 1 EVASION COUNTER", kind: "logged" },
       { text: "+1 UNIT EACH", kind: "each" },
+    ]);
+    // #1134: the same tags in Spanish, from the i18n tables.
+    expect(aftermathLogTags(log, "nebula", fields, CARDS_BY_ID, new Set(), "es")).toEqual([
+      { text: "REGISTRADO · GEMA DEL PODER: GROOT", kind: "logged" },
+      { text: "REGISTRADO · 1 CONTADOR DE EVASIÓN", kind: "logged" },
+      { text: "+1 UNIDAD POR HÉROE", kind: "each" },
     ]);
   });
 
