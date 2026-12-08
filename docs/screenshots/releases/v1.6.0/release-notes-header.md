@@ -1,0 +1,25 @@
+## Inevitable, Now With a Warning
+
+Losses no longer sneak up on you: when a card goes toward a loss its own text sets, a callout shows what went, the card that loses the game and how close it is, from Operation Zero Tolerance to Morlock Siege (#1343). The villain phase stops on each boost card before it hits, shows what a hit did and puts the card that made an attack on the defend prompt (#1342), and every card name in the game log opens the card (#1340). Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks whether to open just it or the whole campaign (#1336). The Grand Collection says when it needs hero form (#1339), Back from a deck keeps your search and filters (#1348), and pack heroes follow the Hero art setting. Thanks to @GarethMagi (#1339, #1340, #1342, #1343), @ZanVanSer (#1336) and @cornelius-tyranade (#1348) for their reports.
+
+**[Read the full v1.6.0 report on the site ↗](https://champions-digital-game.com/releases/v1.6.0/)**: loss callouts, the villain phase holds, log links, scenario unlocks, your reports, and who helped.
+
+**[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.6.0/index.es.html)**
+
+![The numbers: a callout for every scenario's loss countdown, 6 reports answered and 3 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA_PLACEHOLDER_0000000000000000000000000/docs/screenshots/releases/v1.6.0/v1-6-0-release-01-the-numbers.jpg)
+
+![See the loss coming: the callout when allies go under Operation Zero Tolerance, on desktop and phone, and what it watches](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA_PLACEHOLDER_0000000000000000000000000/docs/screenshots/releases/v1.6.0/v1-6-0-release-02-see-the-loss-coming.jpg)
+
+![The villain phase waits for you: held on Tiger Shark's boost, the defend prompt showing Stampede, and what a hit did](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA_PLACEHOLDER_0000000000000000000000000/docs/screenshots/releases/v1.6.0/v1-6-0-release-03-the-villain-phase-waits-for-you.jpg)
+
+![The game log opens the cards: hovering Rhino's name in the log shows the card](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA_PLACEHOLDER_0000000000000000000000000/docs/screenshots/releases/v1.6.0/v1-6-0-release-04-the-game-log-opens-the-cards.jpg)
+
+![Unlock one scenario, or the whole box: Nebula asks Just this scenario or Whole campaign, and the scenario switches work again](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA_PLACEHOLDER_0000000000000000000000000/docs/screenshots/releases/v1.6.0/v1-6-0-release-05-unlock-one-scenario-or-the-whole-box.jpg)
+
+![You asked, we fixed: The Grand Collection's cost bar, Back from a deck keeping its search and filters, and pack heroes following Hero art](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA_PLACEHOLDER_0000000000000000000000000/docs/screenshots/releases/v1.6.0/v1-6-0-release-06-you-asked-we-fixed.jpg)
+
+![Also in v1.6.0: where each app keeps save data, and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA_PLACEHOLDER_0000000000000000000000000/docs/screenshots/releases/v1.6.0/v1-6-0-release-07-also-in-v1-6-0.jpg)
+
+![Thank you to @GarethMagi, @ZanVanSer and @cornelius-tyranade](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA_PLACEHOLDER_0000000000000000000000000/docs/screenshots/releases/v1.6.0/v1-6-0-release-08-thank-you.jpg)
+
+![Code shipped since v1.5.0: 11 pull requests, 452 files, 7,465 lines added and 194 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA_PLACEHOLDER_0000000000000000000000000/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-code-shipped.jpg)

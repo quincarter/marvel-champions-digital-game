@@ -1,0 +1,59 @@
+# v1.6.0: Inevitable, Now With a Warning
+
+Losses no longer sneak up on you.
+
+## See the loss coming
+
+When a card goes toward a loss its own text sets, a callout shows what went, the card that loses the game and how close it is, with a red "One more and you lose!" near the end. Operation Zero Tolerance, The Collection, Mansion Attack, Avengers Tower, Morlock Siege and every other countdown. Rather be surprised? There's a switch in Settings.
+
+## The villain phase waits for you
+
+It stops on each boost card before it hits, shows what a hit did (like a stun), and the defend prompt shows the encounter card that made the attack.
+
+## The game log opens the cards
+
+Every card name in the log is a link: hover for the card, or click, tap, right-click or hold to open it in Inspect.
+
+## And more
+
+Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks: just this one, or the whole campaign. The Grand Collection says when it needs hero form, Back from a deck keeps your search and filters, and pack heroes follow the Hero art setting.
+
+## Links
+
+Full report: https://champions-digital-game.com/releases/v1.6.0/
+Downloads: https://champions-digital-game.com/#download
+
+## Thank you
+
+@GarethMagi (#1339, #1340, #1342, #1343), @ZanVanSer (#1336) and @cornelius-tyranade (#1348) for their reports.
+
+---
+
+# v1.6.0: Inevitable, ahora con aviso
+
+Las derrotas ya no te pillan por sorpresa.
+
+## Ve venir la derrota
+
+Cuando una carta avanza hacia una derrota que fija su propio texto, un aviso muestra qué se fue, la carta que hace perder la partida y lo cerca que está, con un "One more and you lose!" en rojo cerca del final. Operation Zero Tolerance, The Collection, Mansion Attack, Avengers Tower, Morlock Siege y todas las demás cuentas atrás. ¿Prefieres la sorpresa? Hay un interruptor en Opciones.
+
+## La fase de villano te espera
+
+Se detiene en cada carta de aumento antes de golpear, muestra qué hizo un golpe (como aturdir), y el aviso de defensa muestra la carta de encuentro que hizo el ataque.
+
+## El registro abre las cartas
+
+Cada nombre de carta del registro es un enlace: pasa el ratón para ver la carta, o haz clic, tócalo, haz clic derecho o mantenlo pulsado para abrirla en Inspeccionar.
+
+## Y más
+
+Los interruptores de escenario de Opciones ▸ Desbloqueos vuelven a funcionar, y un escenario de una caja de campaña pregunta: solo este, o la campaña entera. The Grand Collection dice cuándo necesita la forma de héroe, Atrás desde un mazo conserva tu búsqueda y tus filtros, y los héroes de packs siguen la opción de arte de héroe.
+
+## Enlaces
+
+Informe completo: https://champions-digital-game.com/releases/v1.6.0/index.es.html
+Descargas: https://champions-digital-game.com/#download
+
+## Gracias
+
+A @GarethMagi (#1339, #1340, #1342, #1343), @ZanVanSer (#1336) y @cornelius-tyranade (#1348) por sus reportes.
