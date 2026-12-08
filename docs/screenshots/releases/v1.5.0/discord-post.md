@@ -1,4 +1,4 @@
-# v1.5.0: The First Family Moves In
+# v1.5.0: Flame On, Pay Up
 
 v1.4.0 built the Baxter Building. Now the Fantastic Four live there.
 
@@ -33,7 +33,7 @@ Downloads: https://champions-digital-game.com/#download
 
 ---
 
-# v1.5.0: La Primera Familia se muda
+# v1.5.0: ¡Llamas a mí! Y a pagar
 
 v1.4.0 construyó el Baxter Building. Ahora los Fantastic Four viven allí.
 
