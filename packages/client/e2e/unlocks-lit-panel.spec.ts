@@ -63,23 +63,18 @@ test("a swipe that lifts over a campaign's switch only scrolls the list", async 
   await expect(page.locator('#mc-ui [data-scene="UnlockConfirmOverlay"]')).toHaveCount(0);
 });
 
-test("under Free picks a scenario's switch opens it, and a campaign brings its scenarios (#1336)", async ({ page }) => {
+test("under Free picks each scenario's switch opens it, a campaign box's included (#1336)", async ({ page }) => {
   const errors = trackPageErrors(page);
   await openApp(page, "screen=unlocks", { landing: "UnlocksOverlay" });
   await key(page, "row:free").click();
-  const goblin = key(page, "row:scenario:risky-business");
-  await goblin.scrollIntoViewIfNeeded();
-  await expect(goblin).toContainText("Beat Rhino");
-  await goblin.click();
-  await expect(goblin).toContainText("Unlocked by hand");
+  for (const id of ["risky-business", "nebula"]) {
+    const row = key(page, `row:scenario:${id}`);
+    await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(row).not.toContainText("Unlocked by hand");
+    await row.click();
+    await expect(row).toContainText("Unlocked by hand");
+  }
   // No confirm: Free picks costs nothing.
   await expect(page.locator('#mc-ui [data-scene="UnlockConfirmOverlay"]')).toHaveCount(0);
-
-  const gmw = key(page, "row:campaign:gmw");
-  await gmw.scrollIntoViewIfNeeded();
-  await gmw.click();
-  const nebula = key(page, "row:scenario:nebula");
-  await nebula.scrollIntoViewIfNeeded();
-  await expect(nebula).toContainText("Comes with its campaign");
   expect(errors).toEqual([]);
 });

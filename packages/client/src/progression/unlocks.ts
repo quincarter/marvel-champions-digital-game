@@ -700,7 +700,7 @@ export class Unlocks {
 
   /** Null when the scenario may be played: its wave is open, or it was opened on its own. */
   scenarioLock(scenario: Pick<Scenario, "id" | "packCode">, lang: CardLanguage = artLanguageNow()): string | null {
-    if (this.prefs.scenarioIds.includes(scenario.id as string) || this.scenarioViaCampaign(scenario)) return null;
+    if (this.prefs.scenarioIds.includes(scenario.id as string)) return null;
     // A custom pack's scenario follows its pack's unlock (issue #734): open unless the player chose otherwise.
     const custom = customScenarioMode(scenario.id as string);
     if (custom !== null) {
@@ -708,16 +708,6 @@ export class Unlocks {
       return customLockText(custom, this.progress.wonScenarioIds.length, lang);
     }
     return this.waveLock(scenarioCycleOf(scenario), lang);
-  }
-
-  /**
-   * The scenario ships in a campaign box the player opened by hand (issue #1336): the box brings its scenarios to
-   * standalone play, as it brings its cast. A campaign box's scenarios carry the box's pack code, which is its campaign
-   * id (`unlocks.test.ts` keeps that true); a scenario pack (The Wrecking Crew, Green Goblin) belongs to no campaign.
-   */
-  scenarioViaCampaign(scenario: Pick<Scenario, "packCode">): boolean {
-    const box = scenario.packCode as string;
-    return this.prefs.campaignIds.includes(box) && UNLOCK_CAMPAIGNS.some((c) => c.campaignId === box);
   }
 
   /** `scenarioLock` in few words, for a locked tile ("Beat Rhino", "Finish Age of Apocalypse"); null when playable. */

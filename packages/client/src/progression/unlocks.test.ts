@@ -48,14 +48,6 @@ describe("the unlock path", () => {
     for (const d of POOL_STARTER_DECKS) expect(listed, d.name).toContain(heroCycleOf(d.identityCardId as string));
   });
 
-  it("gives every campaign box's scenarios the box's own pack code, which a hand-opened campaign reads (#1336)", () => {
-    for (const campaign of UNLOCK_CAMPAIGNS) {
-      const inBox = POOL_SCENARIOS.filter((s) => (s.packCode as string) === campaign.campaignId);
-      expect(inBox.length, campaign.campaignId).toBeGreaterThan(0);
-      for (const s of inBox) expect(scenarioCycleOf(s), s.id as string).toBe(campaign.cycleId);
-    }
-  });
-
   it("gives every hero outside the Core Set exactly one way in: its box's cast or one villain", () => {
     for (const hero of UNLOCK_HEROES) {
       const wave = UNLOCK_WAVES.find((w) => w.cycleId === hero.cycleId)!;

@@ -123,7 +123,7 @@ describe("taps", () => {
         "This is for Thor's precon: a Thor deck you import or build plays already.",
     );
     const campaign = confirmOf(rich(), { kind: "campaign", campaignId: "gmw" });
-    expect(campaign.body).toContain("Its cast (Groot and Rocket Raccoon) and its scenarios come with it.");
+    expect(campaign.body).toContain("Its cast (Groot and Rocket Raccoon) comes with it.");
   });
 
   describe("in Spanish", () => {
@@ -242,11 +242,15 @@ describe("scenario rows", () => {
 describe("scenario switches under Free picks (issue #1336)", () => {
   const free: UnlockPrefs = { ...DEFAULT_UNLOCK_PREFS, freePicks: true };
 
-  it("opens a scenario pack's scenario for free on a tap, and closes it again", () => {
-    // The reporter's example: Norman Osborn (Green Goblin) and The Wrecking Crew, both behind "Beat Rhino".
-    for (const id of ["risky-business", "breakout"]) {
+  it("opens a scenario for free on a tap, and closes it again", () => {
+    // The reporter's examples (Norman Osborn, The Wrecking Crew) and a campaign box's scenario, each on its own switch.
+    for (const [id, lock] of [
+      ["risky-business", "Beat Rhino to unlock Wave 1"],
+      ["breakout", "Beat Rhino to unlock Wave 1"],
+      ["nebula", "Complete The Rise of Red Skull campaign to unlock The Galaxy's Most Wanted"],
+    ] as const) {
       const row = rowOf(unlockListRowsOf(make(free)), `scenario:${id}`);
-      expect(row).toMatchObject({ state: "off", detail: "Beat Rhino to unlock Wave 1" });
+      expect(row).toMatchObject({ state: "off", detail: lock });
       const tap = rowTapOf(make(free), row);
       expect(tap?.kind).toBe("apply");
       const opened = tap?.kind === "apply" ? tap.prefs : DEFAULT_UNLOCK_PREFS;
@@ -256,52 +260,6 @@ describe("scenario switches under Free picks (issue #1336)", () => {
       expect(reopened).toMatchObject({ state: "on", detail: "Unlocked by hand" });
       expect(rowTapOf(make(opened), reopened)).toEqual({ kind: "apply", prefs: { ...opened, scenarioIds: [] } });
     }
-  });
-});
-
-describe("a campaign opened by hand brings its scenarios (issue #1336)", () => {
-  const gmw: UnlockPrefs = { ...DEFAULT_UNLOCK_PREFS, freePicks: true, campaignIds: ["gmw"] };
-
-  it("opens every scenario in the box, with no switch of its own to press", () => {
-    const unlocks = make(gmw);
-    const rows = unlockListRowsOf(unlocks);
-    for (const id of [
-      "brotherhood-of-badoon",
-      "infiltrate-the-museum",
-      "escape-the-museum",
-      "nebula",
-      "ronan-the-accuser",
-    ]) {
-      expect(rowOf(rows, `scenario:${id}`)).toMatchObject({ state: "all", detail: "Comes with its campaign" });
-      expect(rowTapOf(unlocks, rowOf(rows, `scenario:${id}`))).toBeNull();
-    }
-    expect(unlocks.scenarioLock({ id: "nebula", packCode: "gmw" } as never)).toBeNull();
-  });
-
-  it("leaves scenarios outside the box locked, and a scenario pack belongs to no campaign", () => {
-    const rows = unlockListRowsOf(make(gmw));
-    expect(rowOf(rows, "scenario:ebony-maw")).toMatchObject({ state: "off" });
-    expect(rowOf(rows, "scenario:breakout")).toMatchObject({ state: "off" });
-    expect(
-      make({ ...gmw, campaignIds: ["twc"] }).scenarioLock({ id: "breakout", packCode: "twc" } as never),
-    ).not.toBeNull();
-  });
-
-  it("locks the box's scenarios again when the campaign is closed", () => {
-    const closed = { ...gmw, campaignIds: [] };
-    expect(rowOf(unlockListRowsOf(make(closed)), "scenario:nebula")).toMatchObject({ state: "off" });
-  });
-
-  it("names the cast only on a box that has one", () => {
-    const rows = unlockListRowsOf(make({ ...gmw, campaignIds: ["gmw", "mojo"] }));
-    expect(rowOf(rows, "campaign:gmw").detail).toBe("Unlocked by hand, with its cast and scenarios");
-    expect(rowOf(rows, "campaign:mojo").detail).toBe("Unlocked by hand, with its scenarios");
-  });
-
-  it("says so in the campaign's confirm", () => {
-    expect(confirmOf(rich(), { kind: "campaign", campaignId: "mts" }).body).toContain(
-      "Its cast (Spectrum and Adam Warlock) and its scenarios come with it.",
-    );
   });
 });
 
