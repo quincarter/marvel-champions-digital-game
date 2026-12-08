@@ -19,8 +19,8 @@ test("a card going under Operation Zero Tolerance draws a callout with the count
   const errors = trackErrors(page);
   await installPageHelpers(page);
   await page.goto("/?screen=board&scenario=project-wideawake&seed=3");
-  await waitFor(async () => ((await findText(page, "DECLINE", "Board")).length > 0 ? true : null), "mulligan", 120_000);
-  await clickText(page, "DECLINE", { sceneKey: "Board" });
+  // Keep the opening hand: the mulligan sits over the table, and the callout waits for the table to be uncovered.
+  await clickText(page, "Decline", { sceneKey: "ChoiceOverlay", timeoutMs: 120_000 });
   await settle(page, { quietMs: 600, maxMs: 6000 });
 
   const lines = await hook<readonly Line[]>(page, "__mcBoardDebug", "lossCallout", 1, 3);
