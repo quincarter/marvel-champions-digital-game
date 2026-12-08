@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { emptyEncounterTracking, type Walkthrough, type WalkthroughBeat } from "./villain-walkthrough.js";
 import {
+  boostHoldAt,
+  boostHoldKey,
+  boostOfHoldKey,
+  boostParagraphFirst,
+  railBodyTells,
   encounterHoldAt,
   flipFrameAt,
   flipGateAt,
@@ -240,6 +245,55 @@ describe("encounterHoldAt", () => {
   });
 });
 
+describe("boostHoldAt (#1342)", () => {
+  const beat = (id: string, boostInstanceId?: string): WalkthroughBeat =>
+    ({
+      id,
+      text: id,
+      pause: null,
+      activation: null,
+      ...(boostInstanceId ? { boostInstanceId } : {}),
+    }) as WalkthroughBeat;
+  // Tiger Shark prints "[star] Boost: Give the villain a tough status card."; Hydra Mercenary's boost is icons only.
+  const printsBoost = (id: string): boolean => id === "tiger-shark";
+  const beats = [
+    beat("activates"),
+    beat("flip-shark", "tiger-shark"),
+    beat("tough"),
+    beat("flip-merc", "hydra-mercenary"),
+    beat("hit"),
+  ];
+
+  test("stops on the flip of a boost card with a Boost ability, before its effects", () => {
+    expect(boostHoldAt(beats, 1, new Set(), printsBoost)).toBeNull();
+    expect(boostHoldAt(beats, 2, new Set(), printsBoost)).toBe("tiger-shark");
+    expect(boostHoldAt(beats, 3, new Set(), printsBoost)).toBeNull();
+  });
+
+  test("never stops on a boost card with icons only", () => {
+    expect(boostHoldAt(beats, 4, new Set(), printsBoost)).toBeNull();
+  });
+
+  test("lets the cursor move once released, and waits for a following beat before holding", () => {
+    expect(boostHoldAt(beats, 2, new Set([boostHoldKey("tiger-shark", 2)]), printsBoost)).toBeNull();
+    // An encounter card released under the same id is not this boost card.
+    expect(boostHoldAt(beats, 2, new Set(["tiger-shark"]), printsBoost)).toBe("tiger-shark");
+    expect(boostHoldAt(beats.slice(0, 2), 2, new Set(), printsBoost)).toBeNull();
+  });
+
+  test("stops again when the same card is flipped as a boost a second time (a reshuffle mid-phase)", () => {
+    const twice = [...beats, beat("flip-shark-again", "tiger-shark"), beat("tough-again")];
+    const released = new Set([boostHoldKey("tiger-shark", 2)]);
+    expect(boostHoldAt(twice, 2, released, printsBoost)).toBeNull();
+    expect(boostHoldAt(twice, 6, released, printsBoost)).toBe("tiger-shark");
+  });
+
+  test("reads the card back out of its key, and nothing out of an encounter card's", () => {
+    expect(boostOfHoldKey(boostHoldKey("tiger-shark", 6))).toBe("tiger-shark");
+    expect(boostOfHoldKey("stampede")).toBeNull();
+  });
+});
+
 describe("flipGateAt", () => {
   const beat = (id: string, encounterInstanceId: string | null): WalkthroughBeat =>
     ({ id, text: id, pause: null, activation: null, encounterInstanceId }) as WalkthroughBeat;
@@ -313,5 +367,44 @@ describe("flipTurningAt", () => {
   // panel keeps the facedown text with no Next card button and the phase never moves on.
   test("a flip whose end timer fired is done even when the clock is a few ms short", () => {
     expect(flipTurningAt({ ...flip, settled: true }, 1497, 500)).toBeNull();
+  });
+});
+
+describe("railBodyTells (#1342)", () => {
+  const at = (text: string, extra: Partial<WalkthroughBeat> = {}): WalkthroughBeat =>
+    ({ id: text, text, pause: null, activation: null, ...extra }) as WalkthroughBeat;
+  const happening = { kind: "happening" as const, headline: "Rhino attacks you", text: "Base 2 + boost 0 = damage 2" };
+
+  test("an activation's body does not say what came after the hit, so the log does", () => {
+    expect(railBodyTells(happening, at("Spider-Man is stunned."))).toBe(false);
+    expect(railBodyTells(happening, at("Rhino attacks you"))).toBe(true);
+    expect(railBodyTells(happening, at("Base 2 + boost 0 = damage 2"))).toBe(true);
+  });
+
+  test("a card's picture says its own reveal or flip, not the effects after it", () => {
+    const reveal = { kind: "reveal" as const };
+    expect(railBodyTells(reveal, at("You revealed Stampede.", { eventType: "encounterCardRevealed" }))).toBe(true);
+    expect(railBodyTells(reveal, at("Boost: Tiger Shark.", { eventType: "boostCardFlipped" }))).toBe(true);
+    expect(railBodyTells(reveal, at("1 threat placed on The Break-In!", { eventType: "threatPlaced" }))).toBe(false);
+  });
+
+  test("nothing on screen yet, or a pause the subtitle says", () => {
+    expect(railBodyTells(happening, null)).toBe(true);
+    expect(railBodyTells(happening, at("Declare your defender", { pause: {} as never }))).toBe(true);
+  });
+});
+
+describe("boostParagraphFirst (#1342)", () => {
+  const NL = "\n";
+  const shark = "★ Forced Response: After Tiger Shark attacks, give him a tough status card.";
+  const boost = "★ Boost: Give the villain a tough status card.";
+
+  test("moves a minion's Boost line ahead of its own abilities", () => {
+    expect(boostParagraphFirst([shark, boost].join(NL))).toBe([boost, shark].join(NL));
+  });
+
+  test("leaves the text as printed when the Boost line already leads, or is missing", () => {
+    expect(boostParagraphFirst([boost, "Surge."].join(NL))).toBe([boost, "Surge."].join(NL));
+    expect(boostParagraphFirst(["Guard.", "Toughness."].join(NL))).toBe(["Guard.", "Toughness."].join(NL));
   });
 });

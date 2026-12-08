@@ -232,6 +232,8 @@ export interface WalkthroughBeat {
   readonly activeChange?: ActiveVillainChange;
   /** The beat narrates retaliate damage dealt back to an attacker, which the recap lists on the attack's row. */
   readonly retaliate?: true;
+  /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
+  readonly boostInstanceId?: InstanceId;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
   readonly seatId?: PlayerId | null;
   /** The card names `text` prints, for the log opened inside the phase to link (`log-card-mentions.ts`, issue #1340). */
@@ -471,6 +473,7 @@ export function appendWalkthrough(
       ...(event ? { eventType: event.type, seatId: seatOfEvent(event) } : {}),
       ...(startsActivation ? { startsActivation: true as const } : {}),
       ...(event?.type === "damageDealt" && event.retaliate ? { retaliate: true as const } : {}),
+      ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "activeVillainChanged"
         ? { activeChange: { from: event.from, to: event.to, reason: event.reason, via: revealing?.instanceId ?? null } }
         : {}),
