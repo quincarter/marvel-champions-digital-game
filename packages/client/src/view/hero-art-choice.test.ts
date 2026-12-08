@@ -2,7 +2,14 @@ import { afterEach, describe, expect, test } from "vitest";
 import { setShownPromos } from "../art/art-source.js";
 import { PROMO_SETS, promoArtByScan } from "../art/promo-art.js";
 import { CARDS_BY_ID } from "../content/pool.js";
-import { heroArtChoicesOf, heroArtInForce, heroPromoShown, heroTilePicture, nextHeroArt } from "./hero-art-choice.js";
+import {
+  customHeroTilePicture,
+  heroArtChoicesOf,
+  heroArtInForce,
+  heroPromoShown,
+  heroTilePicture,
+  nextHeroArt,
+} from "./hero-art-choice.js";
 
 const set = (id: string) => PROMO_SETS.find((one) => one.id === id)!;
 const cable = CARDS_BY_ID.get("40001a");
@@ -52,5 +59,33 @@ describe("the hero art choice (#192)", () => {
     expect(heroTilePicture("promo", cable, earned, ["cable-2"])?.url).toContain("promos/40001a-2");
     expect(heroTilePicture("promo", cable, earned, [])?.url).toContain("promos/40001a-1");
     expect(heroTilePicture("promo", cable, [set("thor")], [])).toBeNull();
+  });
+});
+
+describe("a custom hero's tile follows the art choice too", () => {
+  const card = { key: "art:pack:x.carnage@1.0.0:cards/en/x.carnage01a.webp", url: "blob:card" };
+  const picture = { key: "art:pack:x.carnage@1.0.0:pictures/hero.webp", url: "blob:picture" };
+  const pack = (over: Partial<{ card: typeof card | null; ships: boolean; picture: typeof picture | null }> = {}) => ({
+    card: () => ("card" in over ? over.card! : card),
+    shipsCard: () => over.ships ?? true,
+    picture: () => ("picture" in over ? over.picture! : picture),
+  });
+
+  test("Card art shows the pack's identity card under its own pack key, so the tile leases it", () => {
+    expect(customHeroTilePicture("card", pack())).toEqual(card);
+  });
+
+  test("Game and Promo art show the pack's hero picture", () => {
+    expect(customHeroTilePicture("game", pack())).toEqual(picture);
+    expect(customHeroTilePicture("promo", pack())).toEqual(picture);
+  });
+
+  test("a card still being read is waited on, not replaced by the full picture for a moment", () => {
+    expect(customHeroTilePicture("card", pack({ card: null, ships: true }))).toBeNull();
+  });
+
+  test("a pack with no card file keeps its hero picture under Card art", () => {
+    expect(customHeroTilePicture("card", pack({ card: null, ships: false }))).toEqual(picture);
+    expect(customHeroTilePicture("card", pack({ card: null, ships: false, picture: null }))).toBeNull();
   });
 });

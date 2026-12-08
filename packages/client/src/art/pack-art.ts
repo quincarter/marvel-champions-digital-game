@@ -251,6 +251,18 @@ export function packHasPicture(role: string, code: string): boolean {
 }
 
 /**
+ * Whether a loaded pack ships card `code`'s face (`cards/<lang>/<code>.webp`, in `lang` or the pack's base language),
+ * read or not, so a caller can wait on a face still being read rather than fall back from it (`packArtFor`).
+ */
+export function packShipsCardImage(code: string, lang: string): boolean {
+  const id = packIdOfCardCode(code);
+  const pack = id === undefined ? undefined : packs.get(id);
+  return (
+    !!pack && resolvePackCardImage(pack.languages, code, lang, (candidate) => pack.files.has(candidate)) !== undefined
+  );
+}
+
+/**
  * A file of pack `id` as a picture (a pack campaign's cover, `PackCampaign.art.cover`, or a story comic page), or null
  * when the pack is not loaded, does not list the file, or its URL is still being read (an art change is announced when
  * it lands).
