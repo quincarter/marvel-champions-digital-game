@@ -21,6 +21,7 @@ import {
   controllerOf,
   currentName,
   getInstance,
+  lossCountdowns,
   isOwnedEncounterCard,
   locateCard,
   separateDeckDefinition,
@@ -1969,6 +1970,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
       ...schemeTuckFields(
         state,
         id,
+        deps,
         stage.dashedValues?.includes("targetThreat") ? null : mainSchemeValue(state, "targetThreat", deps, scheme),
       ),
       art: artFor(card, faceOf(state, id)),
@@ -2007,7 +2009,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     crisis,
     accelerationTokens: 0,
     tuckedCount: instance.tucked.length,
-    ...schemeTuckFields(state, id, null),
+    ...schemeTuckFields(state, id, deps, null),
     art: artFor(card, { kind: "front" }),
     attachments: attachmentChipsOf(state, instance, deps),
     counters: countersOf(state, id),
@@ -2018,16 +2020,22 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
 function schemeTuckFields(
   state: GameState,
   id: InstanceId,
+  deps: EngineDeps,
   target: number | null,
 ): Pick<SchemePanel, "tucked" | "tuckedLabel" | "targetNote"> {
   const tucked = tuckedCardsUnder(state, id);
   if (tucked.length === 0) return { tucked, tuckedLabel: null, targetNote: null };
   const facedown = tucked.filter((card) => !card.faceup).length;
   const allAllies = tucked.every((card) => cardOf(state, card.instanceId)?.type === "ally");
+  // The count this scheme's own text loses the game at (Operation Zero Tolerance; issue #1343), beside the count.
+  const loss = lossCountdowns(state, deps).find(
+    (countdown) => countdown.pile.kind === "tucked" && countdown.pile.hostInstanceId === id,
+  );
+  const loseAt = loss ? ` · ${t("lossCallout.loseAt", { count: loss.threshold })}` : "";
   const tuckedLabel =
-    facedown === tucked.length && allAllies
+    (facedown === tucked.length && allAllies
       ? `Defeated allies, facedown: ${facedown}`
-      : `Under this scheme: ${tucked.length}${facedown > 0 ? `, ${facedown} facedown` : ""}`;
+      : `Under this scheme: ${tucked.length}${facedown > 0 ? `, ${facedown} facedown` : ""}`) + loseAt;
   return { tucked, tuckedLabel, targetNote: target === null ? null : `Target ${target}, ${tucked.length} under it` };
 }
 
@@ -2236,7 +2244,7 @@ function neutralCard(state: GameState, id: InstanceId, deps: EngineDeps): Scenar
       crisis: false,
       accelerationTokens: 0,
       tuckedCount: instance?.tucked.length ?? 0,
-      ...schemeTuckFields(state, id, null),
+      ...schemeTuckFields(state, id, deps, null),
       art: artFor(card, faceOf(state, id)),
       attachments: instance ? attachmentChipsOf(state, instance, deps) : [],
       counters: countersOf(state, id),

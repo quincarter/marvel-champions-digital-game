@@ -85,6 +85,7 @@ const BASE: Settings = {
   randomHeroFrom: "any",
   showPreconDecks: true,
   notOfferedNotices: true,
+  lossCallouts: true,
   sameNameHeroAllyConflict: true,
   deckCountsHero: true,
   deckCountsEncounter: false,
@@ -159,6 +160,7 @@ describe("settingsRowInfoOf", () => {
       randomHeroFrom: "any",
       showPreconDecks: true,
       notOfferedNotices: false,
+      lossCallouts: false,
       sameNameHeroAllyConflict: false,
       deckCountsHero: false,
       deckCountsEncounter: true,
@@ -426,6 +428,12 @@ describe("nextSettingsAfterToggle", () => {
     expect(
       nextSettingsAfterToggle({ ...BASE, notOfferedNotices: false }, "not-offered-notices", 1).notOfferedNotices,
     ).toBe(true);
+  });
+
+  test("loss-callouts (#1343) defaults on and toggles between on and off", () => {
+    expect(defaultSettings().lossCallouts).toBe(true);
+    expect(nextSettingsAfterToggle(BASE, "loss-callouts", 1).lossCallouts).toBe(false);
+    expect(nextSettingsAfterToggle({ ...BASE, lossCallouts: false }, "loss-callouts", 1).lossCallouts).toBe(true);
   });
 
   test("the three Cards left rows each flip their own setting, and only the hero deck's starts on", () => {
