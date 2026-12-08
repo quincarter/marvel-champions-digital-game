@@ -1317,6 +1317,8 @@ export class BoardScene extends Phaser.Scene {
       // `view/end-turn-takeback.ts`): no hero-down, avatar or level-up banner, campaign beat, team-up splash, band or
       // tab count may carry over onto the restored turn.
       this.#motion.reset();
+      // The loss callouts compare the next command against the restored turn, not against nothing.
+      if (state.game) this.#motion.lossCallouts.rebase(state.game);
       this.#pendingCampaignBeat = null;
       this.#pendingSplashes = [];
       this.#tabChanged.clear();

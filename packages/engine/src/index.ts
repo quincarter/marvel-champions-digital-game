@@ -843,4 +843,4 @@ export { EACH_PLAYER_DISCARD_SLOT, eachPlayerCostPayers, eachPlayerDiscardCandid
 
 /** Loss countdowns: piles a card's own text loses the game on once they grow to a size (issue #1343). */
 export type { LossCountdown, LossPile } from "./loss-countdowns.js";
-export { lossCountdowns } from "./loss-countdowns.js";
+export { isLossCountdownCondition, lossConditionsOf, lossCountdownLeft, lossCountdowns } from "./loss-countdowns.js";

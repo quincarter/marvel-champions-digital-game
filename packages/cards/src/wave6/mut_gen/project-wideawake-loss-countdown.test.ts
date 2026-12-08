@@ -12,10 +12,20 @@ describe("lossCountdowns: Operation Zero Tolerance (32104)", () => {
     const state = wideawakeGame();
     const ozt = inPlay(state, "32104")[0]!;
     expect(lossCountdowns(state, WAVE6_DEPS)).toEqual([
-      { instanceId: ozt, cardId: "32104", pile: { kind: "tucked", hostInstanceId: ozt }, current: 0, threshold: 4 },
+      {
+        instanceId: ozt,
+        cardId: "32104",
+        abilityId: "32104.operation-zero-tolerance-constant",
+        pile: { kind: "tucked", hostInstanceId: ozt },
+        direction: "up",
+        current: 0,
+        threshold: 4,
+        members: [],
+      },
     ]);
     const two = tuckBySurgery(state, ozt, playerOf(state, P1).deck.slice(0, 2));
-    expect(lossCountdowns(two, WAVE6_DEPS)[0]).toMatchObject({ current: 2, threshold: 4 });
+    const under = playerOf(state, P1).deck.slice(0, 2);
+    expect(lossCountdowns(two, WAVE6_DEPS)[0]).toMatchObject({ current: 2, threshold: 4, members: under });
   });
 
   /**

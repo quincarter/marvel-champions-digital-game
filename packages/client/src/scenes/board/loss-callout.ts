@@ -1,8 +1,9 @@
 /**
- * Draws the loss-pile callouts (`view/loss-callout.ts`, issue #1343): a strip under the title bar, like the mill reveal's,
- * with the cards that went toward a loss, the card whose text loses the game, how many cards are left and, one or two
- * cards from the loss, a warning in the danger color. Not modal: a tap closes it, and it closes itself after its hold.
- * Held while a sheet or the villain-phase walkthrough covers the table, so it is seen when the table is.
+ * Draws the loss countdown callouts (`view/loss-callout.ts`, issue #1343): a strip under the title bar, like the
+ * mill reveal's, with the cards that moved toward a loss (or how much was added), the card whose text loses the game,
+ * how far the loss is and, one or two from it, a warning in the danger color. Not modal: a tap closes it, and it closes
+ * itself after its hold. Held while a sheet or the villain-phase walkthrough covers the table, so it is seen when the
+ * table is.
  */
 import type Phaser from "phaser";
 import {
@@ -29,11 +30,13 @@ import { faceOf } from "../../view/board-model.js";
 import { formFactorFor, type Rect } from "../../view/layout.js";
 import {
   lossCalloutHoldMs,
+  lossCalloutHost,
   lossCalloutLayout,
   lossCalloutLines,
   lossCalloutHovers,
   lossCalloutsFrom,
   lossCalloutsWanted,
+  mergeLossCallouts,
   reconcileLossCallout,
   type LossCallout,
   type LossCalloutCard,
@@ -49,7 +52,21 @@ const wordsNow = (): LossCalloutWords => ({
   underMany: t("lossCallout.underMany"),
   intoOne: t("lossCallout.intoOne"),
   intoMany: t("lossCallout.intoMany"),
+  victoryOne: t("lossCallout.victoryOne"),
+  victoryMany: t("lossCallout.victoryMany"),
+  inPlayOne: t("lossCallout.inPlayOne"),
+  inPlayMany: t("lossCallout.inPlayMany"),
+  leftPlayOne: t("lossCallout.leftPlayOne"),
+  leftPlayMany: t("lossCallout.leftPlayMany"),
+  countersOnOne: t("lossCallout.countersOnOne"),
+  countersOnMany: t("lossCallout.countersOnMany"),
+  countersOffOne: t("lossCallout.countersOffOne"),
+  countersOffMany: t("lossCallout.countersOffMany"),
+  damage: t("lossCallout.damage"),
+  threat: t("lossCallout.threat"),
   count: t("lossCallout.count"),
+  countDown: t("lossCallout.countDown"),
+  countDownNone: t("lossCallout.countDownNone"),
   lastOne: t("lossCallout.lastOne"),
   lastFew: t("lossCallout.lastFew"),
   sentBy: t("lossCallout.sentBy"),
@@ -57,8 +74,13 @@ const wordsNow = (): LossCalloutWords => ({
 
 export class LossCalloutStrip {
   readonly #scene: Phaser.Scene;
-  /** Oldest first; a callout's clock starts once it is on screen. At most the last three wait. */
+  /**
+   * Oldest first; a callout's clock starts once it is on screen, and starts again if something covers it. One entry per
+   * countdown: a later step of the same countdown joins its entry, so none is lost however many come at once.
+   */
   #queue: { callout: LossCallout; shownAt: number | null }[] = [];
+  /** The countdowns as the last state had them, to compare the next against; null until a state has been seen. */
+  #before: readonly LossCountdown[] | null = null;
   #poll: Phaser.Time.TimerEvent | null = null;
   #hover: HoverPreview | null = null;
   #hits: HoverCardHit[] = [];
@@ -74,6 +96,7 @@ export class LossCalloutStrip {
   reset(): void {
     this.#log.length = 0;
     this.#queue = [];
+    this.#before = null;
     this.#poll?.remove();
     this.#poll = null;
     this.#hits = [];
@@ -118,25 +141,36 @@ export class LossCalloutStrip {
   }
 
   /**
-   * A fresh state landed: queues a callout for each loss pile its events grew. The countdowns are only worked out when a
-   * card went under another card or into a scenario area, so an ordinary command costs one scan of its events.
+   * A fresh state landed: compares its countdowns with the last state's and queues a callout for each that moved toward
+   * the loss. The countdowns are kept either way, so a switch turned back on compares against the game as it is.
    */
   land(events: readonly GameEvent[], game: GameState): void {
-    if (!lossCalloutsWanted(appSession().settings.lossCallouts, game.outcome !== null, events)) return;
-    this.queue(events, lossCountdowns(game, gameDeps()), game);
+    const after = game.outcome !== null ? [] : lossCountdowns(game, gameDeps());
+    const before = this.#before;
+    this.#before = after;
+    if (!lossCalloutsWanted(appSession().settings.lossCallouts, game.outcome !== null)) return;
+    this.queue(lossCalloutsFrom(events, before, after), game);
   }
 
-  /** Queues the callouts `events` make against `countdowns` (`land`, and the e2e hook with a pile's count set). */
-  queue(events: readonly GameEvent[], countdowns: readonly LossCountdown[], game: GameState): void {
-    if (!appSession().settings.lossCallouts) return;
-    const callouts = lossCalloutsFrom(events, countdowns);
+  /** Takes `game`'s countdowns as the ones the next command is compared against, queueing nothing (an undo). */
+  rebase(game: GameState): void {
+    this.#before = game.outcome !== null ? [] : lossCountdowns(game, gameDeps());
+  }
+
+  /** Queues `callouts`, each joining a waiting callout about the same countdown when there is one. */
+  queue(callouts: readonly LossCallout[], game: GameState): void {
     if (callouts.length === 0) return;
     const words = wordsNow();
     for (const callout of callouts) {
       const lines = lossCalloutLines(callout, (id) => this.#nameOf(game, id, callout), words);
       this.#log.push({ ...lines, near: callout.near });
+      const waiting = this.#queue.find((entry) => entry.callout.key === callout.key && entry.shownAt !== -Infinity);
+      if (waiting) {
+        waiting.callout = mergeLossCallouts(waiting.callout, callout);
+        // Its text changed: one on screen holds its full time again.
+        if (waiting.shownAt !== null) waiting.shownAt = null;
+      } else this.#queue.push({ callout, shownAt: null });
     }
-    this.#queue = [...this.#queue, ...callouts.map((callout) => ({ callout, shownAt: null }))].slice(-3);
   }
 
   /** A moved card's name, or "a facedown card" for one nobody saw face up. */
@@ -179,6 +213,8 @@ export class LossCalloutStrip {
     if (!visible) {
       this.#hits = [];
       this.#plain = new Map();
+      // Covered after it showed: its hold starts again once the table is back, so a sheet cannot use it up (#1346).
+      if (entry.shownAt !== null && entry.shownAt !== -Infinity) entry.shownAt = null;
       if (this.#poll === null)
         this.#poll = scene.time.delayedCall(400, () => {
           this.#poll = null;
@@ -193,9 +229,14 @@ export class LossCalloutStrip {
     }
     const formFactor = formFactorFor(area.width, area.height);
     const phone = formFactor === "phone" || formFactor === "phoneLandscape";
-    const why = callout.causeInstanceId
-      ? [callout.countdownInstanceId, callout.causeInstanceId]
-      : [callout.countdownInstanceId];
+    // The card whose text loses, then the card that sent the cards (Collector), then the card an amount is kept on
+    // when that is another card (the growth counters on Atlas, for Grow Invulnerable).
+    const host = lossCalloutHost(callout);
+    const why = [
+      callout.countdownInstanceId,
+      ...(callout.causeInstanceId ? [callout.causeInstanceId] : []),
+      ...(host !== null && callout.pile.kind !== "tucked" && host !== callout.countdownInstanceId ? [host] : []),
+    ];
     const layout = lossCalloutLayout(area, peekTopClear(formFactor), callout.moved.length, why.length, phone);
     const dismiss = (): void => {
       entry.shownAt = -Infinity;
@@ -265,10 +306,13 @@ export class LossCalloutStrip {
         .setDepth(1003);
       fitText(text, layout.more.width, typeRole.label.size);
     }
-    // The arrow: the moved cards go to the card that counts them.
+    // The arrow: the moved cards go to the card that counts them. No moved cards, no arrow.
     const arrow = layout.arrow;
     const midY = arrow.y + arrow.height / 2;
-    const arrows = scene.add.graphics().setDepth(1002);
+    const arrows = scene.add
+      .graphics()
+      .setDepth(1002)
+      .setVisible(arrow.width > 0);
     arrows.lineStyle(3, tone, 1).lineBetween(arrow.x + 4, midY, arrow.x + arrow.width - 6, midY);
     arrows
       .fillStyle(tone, 1)

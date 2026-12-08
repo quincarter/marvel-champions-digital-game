@@ -1,19 +1,29 @@
 /**
- * Issue #1343: a card that goes toward a loss must not slip by. Some cards lose the game once a pile grows to a size:
- * the allies Operation Zero Tolerance tucks facedown under itself (Project Wideawake), the cards Collector sends to The
- * Collection (Infiltrate the Museum). The table only showed the card sliding away, so a player could be one card from
- * losing before noticing. This turns a command's moves into a callout per pile: the cards that went in, the card whose
- * text loses the game (and the card that sent them there, when that is another card), and how many cards are left.
+ * Issue #1343: a step toward a loss must not slip by. Many cards lose the game once something they count reaches a
+ * number: the allies Operation Zero Tolerance tucks facedown under itself (Project Wideawake), the cards Collector
+ * sends to The Collection (Infiltrate the Museum), main schemes in the victory display (Mansion Attack), ratings
+ * counters on The Champion, the damage on Avengers Tower, or, counting down, the Morlock allies left in play. The table
+ * only showed the change itself, so a player could be one step from losing before noticing. This compares the
+ * countdowns before and after a command and makes a callout for each that moved toward the loss: the cards that joined
+ * or left the count (or how much was added), the card whose text loses the game (and the card that sent them, when
+ * another card did), and how far the loss still is.
  *
- * Nothing here names a card: the piles come from the engine's `lossCountdowns` (read off each card's own "the players
- * lose" state check), the moves from `cardMoved`, and the card that sent a discard elsewhere from `discardRedirected`.
- * Pure: `scenes/board/loss-callout.ts` draws the callout and times it.
+ * Nothing here names a card: the countdowns come from the engine's `lossCountdowns` (read off each card's own "the
+ * players lose" condition), the moves from `cardMoved`, and the card that sent a discard elsewhere from
+ * `discardRedirected`. Pure: `scenes/board/loss-callout.ts` draws the callout and times it.
  */
 import type { CardId } from "@mc/content";
-import type { GameEvent, InstanceId, LossCountdown, LossPile, ZoneId } from "@mc/engine";
+import {
+  lossCountdownLeft,
+  type GameEvent,
+  type InstanceId,
+  type LossCountdown,
+  type LossPile,
+  type ZoneId,
+} from "@mc/engine";
 import type { Rect } from "./layout.js";
 
-/** One card that went into a pile. */
+/** One card that joined a count (or left one counting down). */
 export interface LossCalloutCard {
   readonly instanceId: InstanceId;
   readonly cardId: CardId;
@@ -39,24 +49,29 @@ const PUBLIC_ZONES: ReadonlySet<ZoneId["kind"]> = new Set([
   "victoryDisplay",
 ]);
 
-/** One pile's growth in one command. */
+/** One countdown's step toward the loss in one command. */
 export interface LossCallout {
-  /** The card whose text loses the game when the pile reaches `threshold`. */
+  /** The countdown it is about (`lossCountdownKey`): two callouts with one key are one callout. */
+  readonly key: string;
+  /** The card whose text loses the game when the count reaches `threshold`. */
   readonly countdownInstanceId: InstanceId;
   readonly pile: LossPile;
-  /** The cards that went in, in the order they went. */
+  readonly direction: LossCountdown["direction"];
+  /** The cards that joined the count (or, counting down, left it), in the order they moved; none for an amount. */
   readonly moved: readonly LossCalloutCard[];
+  /** How far the count moved toward the loss: cards, counters, damage or threat. */
+  readonly amount: number;
   /** The card whose rule sent them there, when it is not the countdown card itself (Collector, for The Collection). */
   readonly causeInstanceId: InstanceId | null;
   readonly current: number;
   readonly threshold: number;
-  /** Cards still to go before the loss (at least 1: at 0 the game is already over). */
+  /** How far the loss still is (at least 1: at 0 the game is already over). */
   readonly left: number;
-  /** One or two cards from the loss: the callout says so loudly and holds longer. */
+  /** One or two from the loss: the callout says so loudly and holds longer. */
   readonly near: boolean;
 }
 
-/** How many cards from the loss counts as near: the reporter asked to hear it before the last card, not at it. */
+/** How close to the loss counts as near: the reporter asked to hear it before the last card, not at it. */
 export const NEAR_LOSS_CARDS = 2;
 /** How long a callout holds on the table; a tap closes it sooner. Near the loss it holds longer. */
 export const LOSS_CALLOUT_HOLD_MS = 7000;
@@ -65,56 +80,88 @@ export const LOSS_CALLOUT_NEAR_HOLD_MS = 11000;
 export const lossCalloutHoldMs = (callout: LossCallout): number =>
   callout.near ? LOSS_CALLOUT_NEAR_HOLD_MS : LOSS_CALLOUT_HOLD_MS;
 
-const samePile = (zone: ZoneId, pile: LossPile): boolean =>
-  pile.kind === "tucked"
-    ? zone.kind === "tucked" && zone.hostInstanceId === pile.hostInstanceId
-    : zone.kind === "scenarioArea" && zone.name === pile.name;
-
 /**
- * Whether a command's events could feed a callout at all: a card moved under another card or into a scenario area.
- * The board asks this before it works out the countdowns, so an ordinary command costs no more than this scan.
+ * Which countdown this is, the same from one state to the next. A pile of cards is keyed by the pile, so a scheme
+ * that advances to its next stage keeps counting the same victory display; any other by its card and ability.
  */
-export function mayGrowLossPile(events: readonly GameEvent[]): boolean {
-  return events.some(
-    (event) => event.type === "cardMoved" && (event.to.kind === "tucked" || event.to.kind === "scenarioArea"),
-  );
+export function lossCountdownKey(
+  countdown: Pick<LossCountdown, "instanceId" | "abilityId" | "pile" | "direction">,
+): string {
+  const { pile } = countdown;
+  switch (pile.kind) {
+    case "tucked":
+      return `tucked:${pile.hostInstanceId}`;
+    case "scenarioArea":
+      return `area:${pile.name}`;
+    case "victoryDisplay":
+      return `victory:${countdown.direction}`;
+    case "inPlay":
+      return `inPlay:${countdown.instanceId}:${countdown.abilityId}`;
+    default:
+      return `${pile.kind}:${pile.instanceId}:${pile.kind === "counters" ? pile.counterType : ""}`;
+  }
 }
 
 /**
- * The callouts one command's events make, given the countdowns as they stand after it. A setup's moves make none (the
- * game is only starting, and the scenario's own intro says what its piles do), nor does a move within a pile.
+ * The callouts one command makes: each countdown live both before and after it that moved toward the loss and is not
+ * yet lost. A countdown that only now came into play makes none (its card just showed up, its text says what it
+ * counts), and nothing is made with no earlier countdowns to compare against (the game just loaded) or in a setup.
  */
 export function lossCalloutsFrom(
   events: readonly GameEvent[],
-  countdowns: readonly LossCountdown[],
+  before: readonly LossCountdown[] | null,
+  after: readonly LossCountdown[],
 ): readonly LossCallout[] {
-  if (countdowns.length === 0 || events.some((event) => event.type === "gameCreated")) return [];
+  if (before === null || after.length === 0 || events.some((event) => event.type === "gameCreated")) return [];
+  const earlier = new Map(before.map((countdown) => [lossCountdownKey(countdown), countdown]));
   const causes = new Map<InstanceId, InstanceId>();
   for (const event of events)
     if (event.type === "discardRedirected" && event.sourceInstanceId !== null)
       causes.set(event.instanceId, event.sourceInstanceId);
   // A card that left a public zone anywhere in the batch (play, then a discard pile, then the pile) was seen.
   const seen = new Set<InstanceId>();
+  const movedCardId = new Map<InstanceId, CardId>();
   for (const event of events)
-    if (event.type === "cardMoved" && PUBLIC_ZONES.has(event.from.kind)) seen.add(event.instanceId);
+    if (event.type === "cardMoved") {
+      if (PUBLIC_ZONES.has(event.from.kind)) seen.add(event.instanceId);
+      movedCardId.set(event.instanceId, event.cardId);
+    }
   const callouts: LossCallout[] = [];
-  for (const countdown of countdowns) {
-    const moved: LossCalloutCard[] = [];
+  for (const countdown of after) {
+    const key = lossCountdownKey(countdown);
+    const was = earlier.get(key);
+    if (!was || was.direction !== countdown.direction) continue;
+    const left = lossCountdownLeft(countdown);
+    // How far the count itself moved toward the loss: a threshold that changed alone is no step by the players' cards.
+    const amount = countdown.direction === "up" ? countdown.current - was.current : was.current - countdown.current;
+    if (amount <= 0 || left <= 0) continue;
+    const [from, to] =
+      countdown.direction === "up" ? [was.members, countdown.members] : [countdown.members, was.members];
+    const already = new Set(from);
+    // A card's id is the one its own move carried (the move is public even where the card now lies facedown); a
+    // card that joined without moving (a card that gained the counted trait) is named by the table.
+    const moved: LossCalloutCard[] = to
+      .filter((id) => !already.has(id))
+      .map((instanceId) => ({
+        instanceId,
+        cardId: movedCardId.get(instanceId) ?? ("" as CardId),
+        seen: seen.has(instanceId),
+      }));
+    // A count of cards steps only with a card: no card joined or left, no callout.
+    const amountOnCard = ["counters", "damage", "threat"].includes(countdown.pile.kind);
+    if (!amountOnCard && moved.length === 0) continue;
     let cause: InstanceId | null = null;
-    for (const event of events) {
-      if (event.type !== "cardMoved" || !samePile(event.to, countdown.pile) || samePile(event.from, countdown.pile))
-        continue;
-      if (moved.some((card) => card.instanceId === event.instanceId)) continue;
-      moved.push({ instanceId: event.instanceId, cardId: event.cardId, seen: seen.has(event.instanceId) });
-      const source = causes.get(event.instanceId);
+    for (const card of moved) {
+      const source = causes.get(card.instanceId);
       if (source !== undefined && source !== countdown.instanceId) cause ??= source;
     }
-    const left = countdown.threshold - countdown.current;
-    if (moved.length === 0 || left <= 0) continue;
     callouts.push({
+      key,
       countdownInstanceId: countdown.instanceId,
       pile: countdown.pile,
+      direction: countdown.direction,
       moved,
+      amount,
       causeInstanceId: cause,
       current: countdown.current,
       threshold: countdown.threshold,
@@ -125,6 +172,20 @@ export function lossCalloutsFrom(
   return callouts;
 }
 
+/**
+ * Two callouts about one countdown made before the first was seen out, as one: the cards of both, the amounts added,
+ * the count of the later.
+ */
+export function mergeLossCallouts(first: LossCallout, later: LossCallout): LossCallout {
+  const ids = new Set(first.moved.map((card) => card.instanceId));
+  return {
+    ...later,
+    moved: [...first.moved, ...later.moved.filter((card) => !ids.has(card.instanceId))],
+    amount: first.amount + later.amount,
+    causeInstanceId: first.causeInstanceId ?? later.causeInstanceId,
+  };
+}
+
 /** The words a callout is written in, one language's. */
 export interface LossCalloutWords {
   /** "{card} went under {host}" / "{count} cards went under {host}". */
@@ -133,8 +194,30 @@ export interface LossCalloutWords {
   /** "{card} went into {area}" / "{count} cards went into {area}". */
   readonly intoOne: string;
   readonly intoMany: string;
+  /** "{card} went to the victory display" / "{count} cards went to the victory display". */
+  readonly victoryOne: string;
+  readonly victoryMany: string;
+  /** "{card} came into play" / "{count} cards came into play". */
+  readonly inPlayOne: string;
+  readonly inPlayMany: string;
+  /** "{card} left play" / "{count} cards left play" (counting down). */
+  readonly leftPlayOne: string;
+  readonly leftPlayMany: string;
+  /** "1 counter placed on {host}" / "{count} counters placed on {host}". */
+  readonly countersOnOne: string;
+  readonly countersOnMany: string;
+  /** "1 counter removed from {host}" / "{count} counters removed from {host}" (counting down). */
+  readonly countersOffOne: string;
+  readonly countersOffMany: string;
+  /** "{host} took {count} damage". */
+  readonly damage: string;
+  /** "{count} threat placed on {host}". */
+  readonly threat: string;
   /** "{current} of {threshold}: the players lose at {threshold}". */
   readonly count: string;
+  /** Counting down: "{current} left: the players lose at {threshold}" / "{current} left: the players lose at 0". */
+  readonly countDown: string;
+  readonly countDownNone: string;
   /** "One more and you lose!" / "{left} more and you lose!". */
   readonly lastOne: string;
   readonly lastFew: string;
@@ -145,19 +228,69 @@ export interface LossCalloutWords {
 const fill = (template: string, values: Readonly<Record<string, string | number>>): string =>
   template.replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? String(values[key]) : whole));
 
-/** The callout's two lines: what went where, then the count and, near the loss, the warning. */
+/** The headline's template, and the card or area it names as the host. */
+function headlineOf(
+  callout: LossCallout,
+  words: LossCalloutWords,
+): { readonly template: string; readonly cards: boolean } {
+  const one = callout.moved.length === 1;
+  const up = callout.direction === "up";
+  const pick = (single: string, many: string) => ({ template: one ? single : many, cards: true });
+  switch (callout.pile.kind) {
+    case "tucked":
+      return pick(words.underOne, words.underMany);
+    case "scenarioArea":
+      return pick(words.intoOne, words.intoMany);
+    case "victoryDisplay":
+      return pick(words.victoryOne, words.victoryMany);
+    case "inPlay":
+      return up ? pick(words.inPlayOne, words.inPlayMany) : pick(words.leftPlayOne, words.leftPlayMany);
+    case "counters": {
+      const single = callout.amount === 1;
+      const template = up
+        ? single
+          ? words.countersOnOne
+          : words.countersOnMany
+        : single
+          ? words.countersOffOne
+          : words.countersOffMany;
+      return { template, cards: false };
+    }
+    case "damage":
+      return { template: words.damage, cards: false };
+    case "threat":
+      return { template: words.threat, cards: false };
+  }
+}
+
+/** The card a callout names as the place its count is kept: the host of a tucked pile, the card holding an amount. */
+export function lossCalloutHost(callout: LossCallout): InstanceId | null {
+  const { pile } = callout;
+  if (pile.kind === "tucked") return pile.hostInstanceId;
+  if (pile.kind === "counters" || pile.kind === "damage" || pile.kind === "threat") return pile.instanceId;
+  return null;
+}
+
+/** The callout's two lines: what changed, then the count and, near the loss, the warning. */
 export function lossCalloutLines(
   callout: LossCallout,
   nameOf: (instanceId: InstanceId) => string,
   words: LossCalloutWords,
 ): { readonly headline: string; readonly detail: string } {
-  const one = callout.moved.length === 1;
-  const card = one ? nameOf(callout.moved[0]!.instanceId) : "";
-  const where = callout.pile.kind === "tucked" ? nameOf(callout.pile.hostInstanceId) : callout.pile.name;
-  const template =
-    callout.pile.kind === "tucked" ? (one ? words.underOne : words.underMany) : one ? words.intoOne : words.intoMany;
-  const headline = fill(template, { card, count: callout.moved.length, host: where, area: where });
-  const parts = [fill(words.count, { current: callout.current, threshold: callout.threshold })];
+  const { template, cards } = headlineOf(callout, words);
+  const card = cards && callout.moved.length === 1 ? nameOf(callout.moved[0]!.instanceId) : "";
+  const host = lossCalloutHost(callout);
+  const where = host !== null ? nameOf(host) : callout.pile.kind === "scenarioArea" ? callout.pile.name : "";
+  const count = cards ? callout.moved.length : callout.amount;
+  const headline = fill(template, { card, count, host: where, area: where });
+  const counted =
+    callout.direction === "up"
+      ? fill(words.count, { current: callout.current, threshold: callout.threshold })
+      : fill(callout.threshold === 0 ? words.countDownNone : words.countDown, {
+          current: callout.current,
+          threshold: callout.threshold,
+        });
+  const parts = [counted];
   if (callout.near) parts.push(callout.left === 1 ? words.lastOne : fill(words.lastFew, { left: callout.left }));
   if (callout.causeInstanceId !== null) parts.push(fill(words.sentBy, { card: nameOf(callout.causeInstanceId) }));
   return { headline, detail: parts.join(" · ") };
@@ -180,7 +313,7 @@ export interface LossCalloutLayout {
   readonly moreCount: number;
   /** Where the "+N" count sits after the moved cards, when some did not fit. */
   readonly more: Rect | null;
-  /** The arrow between the moved cards and the countdown card. */
+  /** The arrow between the moved cards and the countdown card (no width with no moved cards). */
   readonly arrow: Rect;
   /** The countdown card, then the cause card when there is one. */
   readonly why: readonly Rect[];
@@ -203,23 +336,24 @@ export function lossCalloutLayout(
   const budget = panelWidth - 2 * PAD;
   const baseHeight = phone ? 60 : 96;
   const baseWidth = Math.round(baseHeight * CARD_ASPECT);
-  const moved = Math.max(1, movedCount);
-  const total = moved + whyCount;
-  const room = budget - GROUP_GAP - (total - 2) * CARD_GAP;
+  const moved = movedCount;
+  const gap = moved > 0 ? GROUP_GAP : 0;
+  const total = Math.max(1, moved + whyCount);
+  const room = budget - gap - Math.max(0, total - 2) * CARD_GAP;
   let cardWidth = Math.min(baseWidth, Math.floor(room / total));
   let shown = moved;
   const moreWidth = 30;
   if (cardWidth < MIN_CARD_W) {
     cardWidth = MIN_CARD_W;
     const whyWidth = whyCount * cardWidth + Math.max(0, whyCount - 1) * CARD_GAP;
-    const left = budget - GROUP_GAP - whyWidth - moreWidth - CARD_GAP;
-    shown = Math.max(1, Math.min(moved, Math.floor((left + CARD_GAP) / (cardWidth + CARD_GAP))));
+    const left = budget - gap - whyWidth - moreWidth - CARD_GAP;
+    shown = Math.min(moved, Math.max(1, Math.floor((left + CARD_GAP) / (cardWidth + CARD_GAP))));
   }
   const moreCount = moved - shown;
   const cardHeight = Math.round(cardWidth / CARD_ASPECT);
   const groupWidth = (count: number): number => count * cardWidth + Math.max(0, count - 1) * CARD_GAP;
   const movedWidth = groupWidth(shown) + (moreCount > 0 ? CARD_GAP + moreWidth : 0);
-  const content = movedWidth + GROUP_GAP + groupWidth(whyCount);
+  const content = movedWidth + gap + groupWidth(whyCount);
   const panelHeight = PAD * 3 + LINE_H * 2 + cardHeight;
   const panelX = Math.round(area.x + (area.width - panelWidth) / 2);
   const panelY = Math.round(area.y + topClear);
@@ -232,50 +366,48 @@ export function lossCalloutLayout(
       width: cardWidth,
       height: cardHeight,
     }));
-  const whyX = startX + movedWidth + GROUP_GAP;
+  const whyX = startX + movedWidth + gap;
   return {
     panel: { x: panelX, y: panelY, width: panelWidth, height: panelHeight },
     headline: { x: panelX + PAD, y: panelY + PAD, width: budget, height: LINE_H },
     detail: { x: panelX + PAD, y: panelY + PAD + LINE_H, width: budget, height: LINE_H },
-    moved: row(movedCount > 0 ? shown : 0, startX),
+    moved: row(shown, startX),
     moreCount,
     more:
       moreCount > 0
         ? { x: startX + groupWidth(shown) + CARD_GAP, y: cardsY, width: moreWidth, height: cardHeight }
         : null,
-    arrow: { x: startX + movedWidth, y: cardsY, width: GROUP_GAP, height: cardHeight },
+    arrow: { x: startX + movedWidth, y: cardsY, width: gap, height: cardHeight },
     why: row(whyCount, whyX),
   };
 }
 
-/**
- * Whether a command's events should be turned into callouts: the setting is on (`Settings.lossCallouts`), the game
- * is not over, and a card went under another card or into a scenario area.
- */
-export function lossCalloutsWanted(on: boolean, gameOver: boolean, events: readonly GameEvent[]): boolean {
-  return on && !gameOver && mayGrowLossPile(events);
+/** Whether a command's countdowns should be turned into callouts: the setting is on and the game is not over. */
+export function lossCalloutsWanted(on: boolean, gameOver: boolean): boolean {
+  return on && !gameOver;
 }
 
 /**
- * A queued callout brought up to date with the countdowns as they stand when it is shown: another card may have gone
- * in or come out of the pile since it was queued (Collector's next discard, The Grand Collection's own action), or
- * its loss condition may have stopped (the stage moved on, the scheme left play). Null when the callout no longer
- * applies: no countdown on that card and pile, or the pile already at its count.
+ * A queued callout brought up to date with the countdowns as they stand when it is shown: the count may have moved
+ * since it was queued (Collector's next discard, The Grand Collection's own action), or its loss condition may have
+ * stopped (the stage moved on, the scheme left play). Null when the callout no longer applies: no such countdown, or
+ * the loss already reached.
  */
 export function reconcileLossCallout(callout: LossCallout, countdowns: readonly LossCountdown[]): LossCallout | null {
-  const countdown = countdowns.find(
-    (each) =>
-      each.instanceId === callout.countdownInstanceId &&
-      (each.pile.kind === "tucked"
-        ? callout.pile.kind === "tucked" && each.pile.hostInstanceId === callout.pile.hostInstanceId
-        : callout.pile.kind === "scenarioArea" && each.pile.name === callout.pile.name),
-  );
-  if (!countdown) return null;
-  const left = countdown.threshold - countdown.current;
+  const countdown = countdowns.find((each) => lossCountdownKey(each) === callout.key);
+  if (!countdown || countdown.direction !== callout.direction) return null;
+  const left = lossCountdownLeft(countdown);
   if (left <= 0) return null;
-  if (countdown.current === callout.current && countdown.threshold === callout.threshold) return callout;
+  if (
+    countdown.current === callout.current &&
+    countdown.threshold === callout.threshold &&
+    countdown.instanceId === callout.countdownInstanceId
+  )
+    return callout;
   return {
     ...callout,
+    countdownInstanceId: countdown.instanceId,
+    pile: countdown.pile,
     current: countdown.current,
     threshold: countdown.threshold,
     left,
