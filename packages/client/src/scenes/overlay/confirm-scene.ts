@@ -22,6 +22,8 @@ export interface ConfirmContent {
   readonly cancelLabel: string;
   /** The confirming button's words; null when there is nothing to confirm (only the way back is offered). */
   readonly confirmLabel: string | null;
+  /** A second way to say yes, between the two (Unlock's "Whole campaign", issue #1336); absent for a plain yes/no. */
+  readonly altLabel?: string;
 }
 
 export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
@@ -29,6 +31,8 @@ export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
   protected abstract content(): ConfirmContent;
   /** The player answered: `true` for the confirming button. */
   protected abstract answer(confirmed: boolean): void;
+  /** The player pressed the second way to say yes (`ConfirmContent.altLabel`). */
+  protected answerAlt(): void {}
   /** Whether Start answers yes from anywhere (End turn). */
   protected startConfirms = false;
   /** Whether the confirming button wears a glyph (End turn: A on it, Start otherwise). */
@@ -44,6 +48,7 @@ export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
       redraw: () => this.#draw(),
       onPress: (key) => {
         if (key === "ok") this.answer(true);
+        else if (key === "alt") this.answerAlt();
         else if (key === "cancel") this.answer(false);
       },
       onDismiss: () => this.answer(false),
@@ -86,9 +91,11 @@ export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
   #draw(): void {
     const glyphs = this.glyphs;
     if (!this.overlay || !glyphs) return;
-    const { heading, body, cancelLabel, confirmLabel } = this.content();
+    const { heading, body, cancelLabel, confirmLabel, altLabel } = this.content();
+    const alt = confirmLabel && altLabel ? altLabel : null;
     const buttons: PopupButton[] = [
       { key: "cancel", label: cancelLabel, kind: confirmLabel ? "secondary" : "primary" },
+      ...(alt ? [{ key: "alt", label: alt, kind: "secondary" as const }] : []),
       ...(confirmLabel ? [{ key: "ok", label: confirmLabel, kind: "primary" as const }] : []),
     ];
     this.present(
@@ -98,7 +105,7 @@ export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
         element.buttons = buttons;
         element.glyphs = this.#glyphsOf(glyphs, confirmLabel);
       },
-      { order: confirmLabel ? ["cancel", "ok"] : ["cancel"], then: () => this.afterDraw() },
+      { order: confirmLabel ? ["cancel", ...(alt ? ["alt"] : []), "ok"] : ["cancel"], then: () => this.afterDraw() },
     );
   }
 

@@ -11,7 +11,7 @@
  */
 import { t } from "../i18n/translate.js";
 import { confirmOf } from "../view/unlocks-model.js";
-import { unlockByHand, type UnlockTarget } from "../progression/unlocks.js";
+import { unlockBoxByHand, unlockByHand, type UnlockTarget } from "../progression/unlocks.js";
 import { setUnlockPrefs, unlocks } from "../progression/progression.js";
 import { ConfirmScene, type ConfirmContent } from "./overlay/confirm-scene.js";
 import { SCENES } from "./keys.js";
@@ -45,7 +45,22 @@ export class UnlockConfirmOverlay extends ConfirmScene {
       body: confirm.body,
       cancelLabel: t("unlock.keepPlaying"),
       confirmLabel: confirm.affordable ? confirm.confirmLabel : null,
+      ...(confirm.affordable && confirm.box ? { altLabel: confirm.box.label } : {}),
     };
+  }
+
+  /** "Whole campaign" (issue #1336): the scenario's campaign box, its cast and every scenario in it. */
+  protected override answerAlt(): void {
+    const { target, onUnlocked } = this.#data;
+    const box = confirmOf(unlocks(), target).box;
+    const before = unlocks().prefs;
+    // Re-checked at the moment of paying, as `answer` does: an unaffordable box leaves the prefs as they were.
+    const after = box ? unlockBoxByHand(unlocks(), box.campaignId) : before;
+    const paid = after !== before;
+    if (paid) setUnlockPrefs(after);
+    this.close(() => {
+      if (paid) onUnlocked?.();
+    });
   }
 
   protected answer(confirmed: boolean): void {

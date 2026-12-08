@@ -9,8 +9,8 @@ import { McUnlocksListStyles } from "./mc-unlocks-list.styles.js";
 /**
  * # Unlocks list
  * The scrolling list of every campaign and wave (with what opens it) and every hero in it: a section title, a wave line
- * with its status, or an `mc-switch-row` per campaign, scenario or hero. A campaign's or hero's switch is a focus stop
- * `row:<id>`; a wave and a scenario are in view only. Native scrolling.
+ * with its status, or an `mc-switch-row` per campaign, scenario or hero. Each switch is a focus stop `row:<id>`; a wave
+ * line is in view only. Native scrolling.
  *
  * @element mc-unlocks-list
  * @prop rows - `UnlocksListRow[]`.
