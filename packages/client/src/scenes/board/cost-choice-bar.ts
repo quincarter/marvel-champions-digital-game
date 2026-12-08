@@ -18,6 +18,8 @@ import type { CostHelpPrompt } from "../../view/cost-help-model.js";
 import { costCountsLayout, costStepperLayout, type BarBox } from "../../view/cost-choice-layout.js";
 import type { Rect } from "../../view/layout.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
+import { onTap } from "../../ui/tap.js";
+import { appSession } from "../../session.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
 import type { BoardDrawContext } from "./context.js";
 
@@ -75,15 +77,30 @@ function drawBranches(
         }));
   const count = Math.max(1, options.length);
   const width = Math.max(60, (right - left - gap * (count - 1)) / count);
-  options.forEach((option, index) => {
+  const buttons = options.map((option, index) =>
     addBarButton(ctx, {
       kind: "secondary",
       label: option.label,
       type: typeRole.label,
       rect: { x: left + index * (width + gap), y: rect.y + 4, width, height: rect.height - 8 },
       onClick: () => void option.pick(),
-    });
-  });
+    }),
+  );
+  // The red title reads as a button, and a press on it used to do nothing, so the cost seemed stuck (#1339): a press
+  // there points at the choices instead, blinking them (held still under reduced motion, where the arrow says it).
+  const titleZone = scene.add.zone(rect.x, rect.y, titleWidth, rect.height).setOrigin(0, 0).setInteractive();
+  onTap(
+    titleZone,
+    () => {
+      if (appSession().settings.reducedMotion) return;
+      for (const button of buttons) {
+        scene.tweens.killTweensOf(button.container);
+        button.container.setAlpha(1);
+        scene.tweens.add({ targets: button.container, alpha: 0.35, duration: 140, yoyo: true, repeat: 2 });
+      }
+    },
+    "cost-choice:title",
+  );
   addBarCancel(ctx, {
     kind: "quiet",
     label: "Cancel",

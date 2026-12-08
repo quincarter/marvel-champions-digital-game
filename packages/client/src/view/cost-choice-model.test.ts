@@ -131,7 +131,7 @@ describe("cost-choice mode: an 'up to N' counter cost (We Are Groot)", () => {
   test("the bar asks what the number is for", () => {
     expect(costChoiceTitle({ kind: "counters", min: 1, max: 2, label: "chi" })).toBe("Remove how many chi counters?");
     expect(costChoiceTitle({ kind: "counters", min: 1, max: 4, label: "counters" })).toBe("Remove how many counters?");
-    expect(costChoiceTitle({ kind: "branch", options: [] })).toBe("Choose how to pay");
+    expect(costChoiceTitle({ kind: "branch", options: [] })).toBe("Pick how to pay →");
   });
 
   test("a fixed count (min === max) is not a real choice, and prompts nothing", () => {

@@ -139,6 +139,7 @@ export default defineConfig({
         "miles-morales-alter-ego-shuffle.spec.ts",
         "holdon.spec.ts",
         "campaign-deck-edit-parity.spec.ts",
+        "grand-collection-hero-form.spec.ts",
         "campaign-load-deck.spec.ts",
         "saga-phone-page.spec.ts",
         "campaign-cover-lit-panel.spec.ts",

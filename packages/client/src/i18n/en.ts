@@ -1365,6 +1365,10 @@ export const en = {
   "refusal.deck.Gift": "Gift",
   "refusal.thisAbility": "This ability",
   "refusal.cantUse": "Can't use: {why}",
+  "refusal.needsHeroForm": "Only usable in hero form. You are in alter-ego form.",
+  "refusal.needsAlterEgoForm": "Only usable in alter-ego form. You are in hero form.",
+  "refusal.heroFormOnly": "Hero form only: {what}",
+  "refusal.alterEgoFormOnly": "Alter-ego form only: {what}",
   "refusal.noAttached": "no card is attached here",
   "refusal.notInPlay": "{name} is not in play",
   "threatBlock.clause": "threat cannot be removed from {schemes}",
@@ -4148,6 +4152,7 @@ export const en = {
   "mill.more": "+{count} more",
   "mill.viewAll": "View all",
   // Review of #1172: which counters an "any type" counter cost takes (Energy Surge).
+  "costChoice.branch.title": "Pick how to pay →",
   "costChoice.counterTypes.title": "Remove which counters?",
   "costChoice.counterTypes.allPurpose": "all-purpose",
   "costChoice.counterTypes.option": "{count} {type}",

@@ -1384,6 +1384,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "refusal.deck.Gift": "Dones",
   "refusal.thisAbility": "Esta habilidad",
   "refusal.cantUse": "No se puede usar: {why}",
+  "refusal.needsHeroForm": "Solo se puede usar en forma de héroe. Estás en forma de alter ego.",
+  "refusal.needsAlterEgoForm": "Solo se puede usar en forma de alter ego. Estás en forma de héroe.",
+  "refusal.heroFormOnly": "Solo en forma de héroe: {what}",
+  "refusal.alterEgoFormOnly": "Solo en forma de alter ego: {what}",
   "refusal.noAttached": "no hay ninguna carta vinculada aquí",
   "refusal.notInPlay": "{name} no está en juego",
   "threatBlock.clause": "no se puede quitar Amenaza de {schemes}",
@@ -4221,6 +4225,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "mill.more": "+{count} más",
   "mill.viewAll": "Ver todo",
   // The guide's "contador genérico" (all-purpose counter, guide line 795).
+  "costChoice.branch.title": "Elige cómo pagar →",
   "costChoice.counterTypes.title": "¿Qué contadores quitas?",
   "costChoice.counterTypes.allPurpose": "genérico",
   "costChoice.counterTypes.option": "{count} {type}",

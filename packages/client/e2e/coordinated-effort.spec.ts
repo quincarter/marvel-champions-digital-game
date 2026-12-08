@@ -185,7 +185,7 @@ test("Coordinated Effort: the helper pays a resource, agrees in turn, and the lo
   await settle(page);
 
   // The cost is either/or, and the branch is asked first: spend [mental][mental], with Wonder Man's Genius to pay it.
-  await waitForBoardText(page, /^Choose how to pay$/i, "the either/or cost branch is asked");
+  await waitForBoardText(page, /^Pick how to pay →$/i, "the either/or cost branch is asked");
   await clickText(page, "Spend 2 mental", { sceneKey: "Board" });
   await settle(page);
   await waitForBoardText(page, /^PAYING/i, "the payment bar opens");
