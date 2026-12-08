@@ -11,6 +11,7 @@ import {
   packArtKey,
   packFileArt,
   packHasPicture,
+  packShipsCardImage,
   packPictureFor,
   releasePackArt,
   resetPackArt,
@@ -440,5 +441,62 @@ describe("pack card art", () => {
     expect(currentPackArt(held)).toBeNull();
     const plain = { key: "art:01001", url: "/card-art/01001.png" };
     expect(currentPackArt(plain)).toBe(plain);
+  });
+
+  it("packShipsCardImage stops vouching for a card face whose read fails, and a re-read it asks for brings it back", async () => {
+    const seen = vi.fn();
+    const off = onArtChange(seen);
+    let broken = true;
+    const store: PackArtStore = {
+      objectUrl: async (_id, path) => {
+        if (broken && path === "cards/en/x.demo.01a.webp") throw new Error("read failed");
+        return `blob:test/${path}`;
+      },
+      revoke: () => undefined,
+    };
+    setPackArt([manifest()], store);
+    expect(packShipsCardImage("x.demo.01a", "en")).toBe(true);
+    await flush();
+    // The failure is announced, and nothing asked after the face since: no re-read runs on its own.
+    expect(seen).toHaveBeenCalled();
+    const reads = vi.spyOn(store, "objectUrl");
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(reads).not.toHaveBeenCalled();
+    // A Card art tile asks: not vouched for (it shows the pack's picture), and one spaced re-read is scheduled.
+    expect(packShipsCardImage("x.demo.01a", "en")).toBe(false);
+    expect(packShipsCardImage("x.demo.01a", "en")).toBe(false);
+    broken = false;
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(packShipsCardImage("x.demo.01a", "en")).toBe(true);
+    expect(packArtFor("x.demo.01a", "en")?.url).toBe("blob:test/cards/en/x.demo.01a.webp");
+    // A face the pack does not ship is never vouched for.
+    expect(packShipsCardImage("x.demo.09", "en")).toBe(false);
+    off();
+  });
+
+  it("a re-read is not spent on an ask's read still out: it waits, and a later one lands", async () => {
+    let mode: "fail" | "hang" | "ok" = "fail";
+    let release: (() => void) | undefined;
+    const store: PackArtStore = {
+      objectUrl: (_id, path) => {
+        if (path !== "cards/en/x.demo.01a.webp" || mode === "ok") return Promise.resolve(`blob:test/${path}`);
+        if (mode === "fail") return Promise.reject(new Error("read failed"));
+        // A slow read that fails only once let go.
+        return new Promise((_resolve, reject) => (release = () => reject(new Error("read failed"))));
+      },
+      revoke: () => undefined,
+    };
+    setPackArt([manifest()], store);
+    await flush();
+    expect(packShipsCardImage("x.demo.01a", "en")).toBe(false); // arms a re-read in 2 s
+    mode = "hang";
+    expect(packArtFor("x.demo.01a", "en")).toBeNull(); // an ask's read, still out when the timer fires
+    await vi.advanceTimersByTimeAsync(2_100);
+    release?.();
+    mode = "ok";
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(packShipsCardImage("x.demo.01a", "en")).toBe(true);
+    expect(packArtFor("x.demo.01a", "en")?.url).toBe("blob:test/cards/en/x.demo.01a.webp");
   });
 });

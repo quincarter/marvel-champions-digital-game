@@ -60,3 +60,29 @@ export function heroTilePicture(
   const set = own.find((one) => inUse.includes(one.id)) ?? own[0];
   return set ? tilePicture(promoFaceArt(set, set.faces[0]!)) : null;
 }
+
+/** What a custom hero's installed pack has for its tile: the identity card's file, and the pack's own hero picture. */
+export interface CustomHeroArt {
+  /** The identity card's file, or null when the pack has none or its URL is still being read. */
+  readonly card: () => ArtSource | null;
+  /** Whether the pack ships the identity card's file, read or not. */
+  readonly shipsCard: () => boolean;
+  /** The pack's own hero picture (`pictures.hero`), or null. */
+  readonly picture: () => ArtSource | null;
+}
+
+/**
+ * A custom (installed pack) hero's tile picture under the same choice the official heroes follow. Card art is the
+ * pack's identity card, kept under its pack key so the tile leases its URL (`dom/hero-picture.ts`); while that file is
+ * still being read the tile waits on it (null: the scan, when it lands) rather than flash the full picture first; a pack
+ * that ships no card keeps its hero picture, as an official hero with no scan keeps the game art. Game art is the
+ * pack's hero picture, and so is Promo art, as a custom hero has no promo.
+ */
+export function customHeroTilePicture(choice: HeroArt, pack: CustomHeroArt): Picture | null {
+  if (choice === "card") {
+    const card = pack.card();
+    if (card) return card;
+    if (pack.shipsCard()) return null;
+  }
+  return pack.picture();
+}

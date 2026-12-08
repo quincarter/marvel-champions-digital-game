@@ -8,7 +8,8 @@ import { deckDisplayName, identityLabelOf } from "../../view/deck-names.js";
 import { heroHiddenNow, onlyMyPacks } from "../../progression/my-packs.js";
 import type { AnyCard, Deck } from "@mc/content";
 import { HERO_ART, heroArtForIdentity } from "../../art/hero-art.js";
-import { packPictureFor } from "../../art/pack-art.js";
+import { artFor, artLanguageNow } from "../../art/art-source.js";
+import { packPictureFor, packShipsCardImage } from "../../art/pack-art.js";
 import type { Picture } from "../../art/pictures.js";
 import type { PromoSet } from "../../art/promo-art.js";
 import {
@@ -24,7 +25,7 @@ import { isCustomCard } from "../../view/custom-content.js";
 import { cachedDeckOption, deckOptionOf, type DeckOption } from "../../view/deck-list-model.js";
 import { rankShelvesByScore } from "../../view/deck-search.js";
 import { groupShelvesByHero, heroGroupKeyOf, heroPacksOf, type HeroDeckGroup } from "../../view/hero-deck-groups.js";
-import { heroTilePicture } from "../../view/hero-art-choice.js";
+import { customHeroTilePicture, heroTilePicture } from "../../view/hero-art-choice.js";
 import {
   heroPassesChips,
   randomHeroCandidatesOf,
@@ -291,11 +292,18 @@ export class SeatsBook {
 
   /**
    * The hero's own artwork, picked once per visit so a redraw does not reshuffle a hero with several pictures. Card or
-   * Promo art (`Settings.heroArt`) goes first.
+   * Promo art (`Settings.heroArt`) goes first. An installed pack's hero follows the same choice (`customHeroTilePicture`).
    */
   heroPictureFor(identityId: string): Picture | null {
-    if (isCustomCard(identityId)) return packPictureFor("hero", identityId);
     const { choice, earned } = this.tileArt;
+    if (isCustomCard(identityId)) {
+      const identity = currentCardsById().get(identityId);
+      return customHeroTilePicture(choice, {
+        card: () => artFor(identity, { kind: "hero" }),
+        shipsCard: () => packShipsCardImage(identityId, artLanguageNow()),
+        picture: () => packPictureFor("hero", identityId),
+      });
+    }
     const chosen = heroTilePicture(choice, currentCardsById().get(identityId), earned, appSession().settings.promoArt);
     if (chosen) return chosen;
     if (!this.#heroArtCache.has(identityId)) {
