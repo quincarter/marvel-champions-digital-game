@@ -21,6 +21,7 @@ describe("lossCountdowns: Operation Zero Tolerance (32104)", () => {
         current: 0,
         threshold: 4,
         members: [],
+        measure: expect.any(String),
       },
     ]);
     const two = tuckBySurgery(state, ozt, playerOf(state, P1).deck.slice(0, 2));

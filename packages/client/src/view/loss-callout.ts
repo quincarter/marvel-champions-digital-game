@@ -85,7 +85,7 @@ export const lossCalloutHoldMs = (callout: LossCallout): number =>
  * that advances to its next stage keeps counting the same victory display; any other by its card and ability.
  */
 export function lossCountdownKey(
-  countdown: Pick<LossCountdown, "instanceId" | "abilityId" | "pile" | "direction">,
+  countdown: Pick<LossCountdown, "instanceId" | "abilityId" | "pile" | "direction" | "measure" | "threshold">,
 ): string {
   const { pile } = countdown;
   switch (pile.kind) {
@@ -96,7 +96,9 @@ export function lossCountdownKey(
     case "victoryDisplay":
       return `victory:${countdown.direction}`;
     case "inPlay":
-      return `inPlay:${countdown.instanceId}:${countdown.abilityId}`;
+      // Keyed by what is counted and the number that loses, not by the card: several cards can share one count (the
+      // three Manhattan schemes of Venom Goblin), and they make one callout.
+      return `inPlay:${countdown.direction}:${countdown.threshold}:${countdown.measure}`;
     default:
       return `${pile.kind}:${pile.instanceId}:${pile.kind === "counters" ? pile.counterType : ""}`;
   }
@@ -127,10 +129,22 @@ export function lossCalloutsFrom(
       movedCardId.set(event.instanceId, event.cardId);
     }
   const callouts: LossCallout[] = [];
+  // Every card an event of this command names: a countdown that only now became active counts only these.
+  const touched = new Set<InstanceId>();
+  for (const event of events)
+    if ("instanceId" in event && typeof event.instanceId === "string") touched.add(event.instanceId);
+  const done = new Set<string>();
   for (const countdown of after) {
     const key = lossCountdownKey(countdown);
-    const was = earlier.get(key);
+    if (done.has(key)) continue;
+    done.add(key);
+    // A countdown that only now became active (a Board Member flipped into an attachment, Executive Board) is
+    // compared against nothing counted yet, and counts only the cards this command moved or turned: one that showed
+    // up with its count already standing says so in its own text.
+    const was: LossCountdown | undefined =
+      earlier.get(key) ?? (countdown.direction === "up" ? newlyActiveBaseline(countdown, touched) : undefined);
     if (!was || was.direction !== countdown.direction) continue;
+    if (!earlier.has(key) && was.members.length === countdown.members.length) continue;
     const left = lossCountdownLeft(countdown);
     // How far the count itself moved toward the loss: a threshold that changed alone is no step by the players' cards.
     const amount = countdown.direction === "up" ? countdown.current - was.current : was.current - countdown.current;
@@ -170,6 +184,12 @@ export function lossCalloutsFrom(
     });
   }
   return callouts;
+}
+
+/** A countdown that just became active, as if it had counted every card but the ones this command touched. */
+function newlyActiveBaseline(countdown: LossCountdown, touched: ReadonlySet<InstanceId>): LossCountdown {
+  const members = countdown.members.filter((id) => !touched.has(id));
+  return { ...countdown, members, current: countdown.current - (countdown.members.length - members.length) };
 }
 
 /**

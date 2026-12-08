@@ -36,6 +36,7 @@ const tucked = (members: readonly InstanceId[], threshold = 4): LossCountdown =>
   current: members.length,
   threshold,
   members,
+  measure: "m",
 });
 const collection = (members: readonly InstanceId[]): LossCountdown => ({
   instanceId: SCHEME,
@@ -46,6 +47,7 @@ const collection = (members: readonly InstanceId[]): LossCountdown => ({
   current: members.length,
   threshold: 5,
   members,
+  measure: "m",
 });
 const ratings = (current: number): LossCountdown => ({
   instanceId: CHAMPION,
@@ -56,6 +58,7 @@ const ratings = (current: number): LossCountdown => ({
   current,
   threshold: 10,
   members: [],
+  measure: "m",
 });
 const growth = (current: number): LossCountdown => ({
   instanceId: GROW,
@@ -66,6 +69,7 @@ const growth = (current: number): LossCountdown => ({
   current,
   threshold: 10,
   members: [],
+  measure: "m",
 });
 const morlocks = (members: readonly InstanceId[]): LossCountdown => ({
   instanceId: SCHEME,
@@ -76,6 +80,7 @@ const morlocks = (members: readonly InstanceId[]): LossCountdown => ({
   current: members.length,
   threshold: 0,
   members,
+  measure: "m",
 });
 const victory = (stage: InstanceId, members: readonly InstanceId[]): LossCountdown => ({
   instanceId: stage,
@@ -86,6 +91,7 @@ const victory = (stage: InstanceId, members: readonly InstanceId[]): LossCountdo
   current: members.length,
   threshold: 3,
   members,
+  measure: "m",
 });
 
 const toOzt = (id: InstanceId): GameEvent => ({
@@ -393,5 +399,44 @@ describe("lossCalloutHovers", () => {
     const hovers = lossCalloutHovers(callout!, [rect, { ...rect, x: 50 }], [], (id) => id === STORM);
     expect(hovers.hits).toEqual([{ id: STORM, rect }]);
     expect(hovers.plain.size).toBe(0);
+  });
+});
+
+describe("lossCalloutsFrom: shared and newly active countdowns (#1346 Codex)", () => {
+  const ENV = instanceId("env");
+  const BOARD = instanceId("board");
+  const manhattan = (host: InstanceId, members: readonly InstanceId[]): LossCountdown => ({
+    instanceId: host,
+    cardId: cardId("27117b"),
+    abilityId: abilityId(`${host}.manhattan-constant`),
+    pile: { kind: "inPlay" },
+    direction: "up",
+    current: members.length,
+    threshold: 2,
+    members,
+    measure: '{"kind":"count","query":{"trait":"SYMBIOTE"}}',
+  });
+  const enters: GameEvent = {
+    type: "cardMoved",
+    instanceId: ENV,
+    cardId: cardId("27120"),
+    from: { kind: "encounterDeck", deckId: encounterDeckId("main") } as never,
+    to: { kind: "villainArea" },
+  };
+
+  it("makes one callout for several cards that count the same thing against the same number", () => {
+    const before = [manhattan(OZT, []), manhattan(SCHEME, []), manhattan(COLLECTOR, [])];
+    const after = [manhattan(OZT, [ENV]), manhattan(SCHEME, [ENV]), manhattan(COLLECTOR, [ENV])];
+    expect(lossCalloutsFrom([enters], before, after)).toHaveLength(1);
+  });
+
+  it("warns when a countdown becomes active with the card this command turned (a Board Member flipping)", () => {
+    const flipped: GameEvent = { type: "cardFlipped", instanceId: BOARD, flipped: true };
+    const [callout] = lossCalloutsFrom([flipped], [], [{ ...manhattan(BOARD, [BOARD]), threshold: 3 }]);
+    expect(callout).toMatchObject({ moved: [{ instanceId: BOARD }], amount: 1, current: 1, left: 2 });
+  });
+
+  it("stays quiet for a countdown that showed up with its count already standing", () => {
+    expect(lossCalloutsFrom([], [], [manhattan(OZT, [ENV])])).toEqual([]);
   });
 });

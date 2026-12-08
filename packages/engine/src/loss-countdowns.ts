@@ -53,6 +53,11 @@ export interface LossCountdown {
   readonly threshold: number;
   /** The cards counted, for a card count; empty for an amount on a card. */
   readonly members: readonly InstanceId[];
+  /**
+   * What is measured, as data: two cards that count the same thing against the same number are one countdown (the
+   * three Manhattan schemes of Venom Goblin each lose at 2 Symbiote environments in play).
+   */
+  readonly measure: string;
 }
 
 /** How far a loss countdown still is from losing; 0 or less is lost. */
@@ -138,12 +143,19 @@ function collectLossConditions(effects: readonly EffectSpec[], into: Predicate[]
   }
 }
 
-type Meter = Pick<LossCountdown, "pile" | "direction" | "current" | "threshold" | "members">;
+type Meter = Pick<LossCountdown, "pile" | "direction" | "current" | "threshold" | "members" | "measure">;
 
 function meterOf(state: GameState, condition: Predicate, context: EffectContext, deps: EngineDeps): Meter | null {
   if (condition.kind === "not" && condition.of.kind === "exists") {
     const members = selectTargets(state, condition.of.query, context);
-    return { pile: { kind: "inPlay" }, direction: "down", current: members.length, threshold: 0, members };
+    return {
+      pile: { kind: "inPlay" },
+      direction: "down",
+      current: members.length,
+      threshold: 0,
+      members,
+      measure: JSON.stringify(condition.of.query),
+    };
   }
   if (condition.kind !== "compare" || condition.op === "equalTo") return null;
   const measured = measureOf(state, condition.left, context);
@@ -151,6 +163,7 @@ function meterOf(state: GameState, condition: Predicate, context: EffectContext,
   return {
     ...measured,
     direction: condition.op === "atLeast" ? "up" : "down",
+    measure: JSON.stringify(condition.left),
     current: resolveValue(state, condition.left, context, deps),
     threshold: resolveValue(state, condition.right, context, deps),
   };
