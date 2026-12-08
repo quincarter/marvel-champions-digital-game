@@ -168,7 +168,8 @@ test("issue #1339: The Grand Collection's Hero Action names the form it needs as
   await settle(page, { quietMs: 400, maxMs: 3000 });
   if (SHOT) await page.screenshot({ path: `${SHOT}/grand-collection-pay-${info.project.name}.png` });
   const exhaust = await waitFor(
-    async () => (await findText(page, "EXHAUST YOUR HERO", "Board"))[0] ?? null,
+    // A phone's bar shortens the label ("EXHAUST YOU…").
+    async () => (await findText(page, "EXHAUST YOU", "Board"))[0] ?? null,
     "the exhaust-your-hero choice, still up after a press on the title",
   );
   await press(page, phone, exhaust.x, exhaust.y);
