@@ -145,10 +145,13 @@ test("a defeated ally tucked under Operation Zero Tolerance draws a callout that
   expect(ally, "the defeated ally's picture is hoverable").toBeDefined();
   if (!phone) {
     const { rect } = ally!;
-    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    const at = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    await page.mouse.move(at.x - 4, at.y - 4);
+    await page.mouse.move(at.x, at.y, { steps: 4 });
+    // The popover's key is the slot's, prefixed as a card-id hover (`hoverKeyOfCardId`).
     await waitFor(
       async () =>
-        (await hook<Hovers>(page, "__mcBoardDebug", "lossCalloutHovers"))?.shown === ally!.key ? true : null,
+        (await hook<Hovers>(page, "__mcBoardDebug", "lossCalloutHovers"))?.shown?.endsWith(ally!.key) ? true : null,
       "the popover on the defeated ally",
       10_000,
     );
