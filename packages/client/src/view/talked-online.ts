@@ -2,7 +2,7 @@
  * Deadpool's The Merc with the Mouth (44032) asks its player, as the player phase ends, whether they talked during it.
  * The owner's definition (docs/phase7-wave7.md §4.1 Q50): in an online game a text message sent from that seat during
  * the player phase counts as talking, and with none the player is asked; on one device or in solo play the player is
- * always asked. This keeps track of the chat lines this device sent in a room and which player phase each was sent in
+ * always asked. A line counts for every seat the device that sent it plays (#1320, option A; `talkedAnswerOf`). This keeps track of the chat lines this device sent in a room and which player phase each was sent in
  * (at the moment of sending, not when the room's echo arrives; the echo is matched to its send by the line's id, `cid`),
  * so the Board can answer "yes" itself. The room has no voice chat, so the open-microphone half of Q50 has nothing to
  * read and the player is asked.
@@ -128,8 +128,15 @@ export function noteChatLines(tracker: TalkTracker | null, lines: readonly TalkL
 /**
  * The answer the Board sends for a "did you talk this phase?" choice, or null to ask: "yes" when this device plays the
  * seat it is asked of (`local`), the game is a room's, and a line of mine arrived during the player phase that just
- * ended (`key`, `lastPhaseKey`). Engine interpretation of "from that seat": a line from this device counts for every
- * seat it plays, as one profile's history does for every local seat (Q48).
+ * ended (`key`, `lastPhaseKey`).
+ *
+ * Which seats a line counts for (the owner's call on issue #1320, option A; docs/phase7-wave7.md §4.1 Q50): a chat line
+ * belongs to a device, not to a seat, so a line from this device counts as talking for every seat this device plays
+ * when the question comes, as one profile's history does for every local seat (Q48), and never for a seat another
+ * device plays. `local` carries that: the Board passes true for any seat this device holds (`heldElsewhere` false), so
+ * with two or more seats on one device a single line answers for each of them. Only this device's own lines are
+ * tracked, so another device's line never answers for a seat here, and a line this device sent never answers for a
+ * seat held elsewhere (that device asks its own player).
  */
 export function talkedAnswerOf(
   choice: PendingChoice,

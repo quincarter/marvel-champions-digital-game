@@ -241,7 +241,8 @@ function trackTalk(next: RoomState): void {
 /**
  * The Merc with the Mouth's "did you talk this phase?" answered for the player (docs/phase7-wave7.md §4.1 Q50): "yes"
  * when this device plays the seat asked (`local`) in a room's game and sent a chat line during this round's player
- * phase, else null (the player is asked).
+ * phase, else null (the player is asked). With several seats on this device, one line answers for each of them
+ * (#1320, option A).
  */
 export function talkedAnswer(choice: PendingChoice, local: boolean): string | null {
   const online = state.role !== "none" && state.connection === "connected" && state.started;
