@@ -10,7 +10,15 @@ export interface InspectData {
    * A card with no game behind it: the Title screen's pickers. The face is explicit because a villain's picture and text
    * live on its stage and a hero's on its hero side.
    */
-  readonly card?: { readonly cardId: CardId; readonly face: CardFace };
+  readonly card?: {
+    readonly cardId: CardId;
+    readonly face: CardFace;
+    /**
+     * Opened from the game on the table (a card name in its log, issue #1340): the game's own protections apply, so a
+     * scenario played blind masks the stages not yet reached. Absent for a card with no game behind it.
+     */
+    readonly fromGame?: true;
+  };
   /** Copies of `card` in the deck being built, when the deck builder opened the sheet; shown as "In this deck". */
   readonly deckCopies?: number;
   /** Only the deck builder sets this: show "About this card" (search tags, often played with, copies in the deck). */

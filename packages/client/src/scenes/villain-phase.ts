@@ -265,7 +265,7 @@ import type { VillainSeatNote } from "../view/villain-seat-note.js";
 import { villainDefendLayout } from "../view/villain-defend-layout.js";
 import { drawVillainDefendPanel } from "../ui/villain-defend-panel.js";
 import { logTypeFor, logWithShownBeats, shownBeatsOf } from "../view/log-dock.js";
-import { LogPanel } from "./board/log.js";
+import { LogPanel, logCardInspect } from "./board/log.js";
 import { splitFocusRing } from "./focus-ring-split.js";
 import { villainBandLayout, villainRailLayout, villainTabLayout } from "../view/villain-rail-layout.js";
 import { encounterStripOf, type EncounterStrip } from "../view/villain-encounter-strip.js";
@@ -444,7 +444,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    * they toggle back, so nothing plays past them unread. Any decision they left stays open, tucked away.
    */
   #logView = false;
-  readonly #logPanel = new LogPanel(() => this.#draw(), { hoverRect: () => this.#hover?.shownRect ?? null });
+  readonly #logPanel = new LogPanel(() => this.#draw(), {
+    hoverRect: () => this.#hover?.shownRect ?? null,
+    onInspectCard: (cardId, face) => this.scene.launch(SCENES.inspect, logCardInspect(cardId, face)),
+  });
   /** Stops listening to the room (the host's cursor, for a following guest's screen). */
   #roomOff: (() => void) | null = null;
   /** The host's heartbeat of its cursor, so a room that woke and forgot it hears it again. */
@@ -557,6 +560,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       },
       onView: () => this.padPeek(),
       onLog: () => this.toggleLog(),
+      // Y / the Inspect key in the log view opens the card name the log marks (#1340), wherever the focus is.
+      onInspect: () => this.#logView && this.#logPanel.inspectCued(),
+      // Left and right step the marked name.
+      onSideways: (step) => this.#logView && this.#logPanel.moveCue(step),
       onExpand: () => this.padExpand(),
       onScroll: (_dx, dy) => this.#logPanel.onPadScroll(dy),
     });
@@ -617,6 +624,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#hover = new HoverPreview(this, {
       // One entry per picture: the recap shows the villain once per attack, and its steps scroll without a redraw.
       hits: () => hoverCardHitsOf(this),
+      // A card name in the game log opened inside the phase (issue #1340).
+      cardIds: () => this.#logPanel.hoveredCards(),
       skipLarge: false,
       area: (pointer) => {
         const { width, height } = this.scale.gameSize;
@@ -881,7 +890,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (this.#logView) {
       this.#hidden = false;
       this.#leavePeek();
-    } else this.#logPanel.hide();
+    } else {
+      this.#logPanel.cueCards(false);
+      this.#logPanel.hide();
+    }
     this.#orderAgainstChoice();
     this.#syncTiming();
     this.#draw();
@@ -3818,7 +3830,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const beats = board.logHeldBehindPhase()
       ? shownBeatsOf(
           revealOf(this.#walkthrough, this.#revealed).steps.flatMap((step) =>
-            step.beats.map((beat) => ({ step: step.number, text: beat.text })),
+            step.beats.map((beat) => ({
+              step: step.number,
+              text: beat.text,
+              ...(beat.cards ? { cards: beat.cards } : {}),
+            })),
           ),
           (this.#flipGate() ?? this.#flipTurning()) !== null,
         )
@@ -3838,6 +3854,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         ["back"],
         new Map([["back", { rect: backRect, activate: () => (this.#logPanel.jumpToLatest() ? undefined : back()) }]]),
       );
+    // The controller drives this view's log, so the card name Inspect opens is marked while it is up.
+    this.#logPanel.cueCards(true);
     if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => null,

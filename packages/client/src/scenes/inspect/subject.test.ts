@@ -1,0 +1,52 @@
+/**
+ * Issue #1340: a card opened from the game log is a printed card, not the instance on the table, so the game's own
+ * protections must reach it too: in a scenario played blind, a main scheme stage not yet reached stays masked.
+ */
+
+import { describe, expect, test, vi } from "vitest";
+import type { CardId } from "@mc/content";
+import { currentCardsById } from "../../content/pool.js";
+import { hiddenStageName, hiddenStageText } from "../../view/civil-war-blind.js";
+
+const session = { store: { state: { config: null as unknown, game: null as unknown } } };
+vi.mock("../../session.js", () => ({ appSession: () => session }));
+
+const { modelOf } = await import("./subject.js");
+
+describe("Inspect's printed-card subject", () => {
+  const scheme = [...currentCardsById().values()].find(
+    (card) => card.type === "main_scheme" && card.stages.some((stage) => stage.stageNumber >= 2),
+  )!;
+  const stageTwo = scheme.type === "main_scheme" ? scheme.stages.findIndex((stage) => stage.stageNumber >= 2) : -1;
+  const subject = {
+    instanceId: null,
+    card: {
+      cardId: scheme.id as CardId,
+      face: { kind: "mainSchemeStage", stageIndex: stageTwo, side: "B" } as const,
+      fromGame: true as const,
+    },
+    reference: undefined,
+    sideStep: 0,
+  };
+
+  test("masks a stage not yet reached in a game played blind", () => {
+    session.store.state = { config: { blind: true, modularSetIds: [] }, game: null };
+    const masked = modelOf(subject, null)!;
+    expect(masked.name).toBe(hiddenStageName());
+    expect(masked.art).toBeNull();
+    expect(masked.rulesText).toBe(hiddenStageText());
+    // And on its other side too.
+    expect(modelOf({ ...subject, sideStep: 1 }, null)?.name).toBe(hiddenStageName());
+  });
+
+  test("a blind game's config left in the store masks nothing opened without a game behind it", () => {
+    session.store.state = { config: { blind: true, modularSetIds: [] }, game: null };
+    const { fromGame: _, ...picked } = subject.card;
+    expect(modelOf({ ...subject, card: picked }, null)?.name).not.toBe(hiddenStageName());
+  });
+
+  test("shows it in a game not played blind", () => {
+    session.store.state = { config: null, game: null };
+    expect(modelOf(subject, null)?.name).not.toBe(hiddenStageName());
+  });
+});
