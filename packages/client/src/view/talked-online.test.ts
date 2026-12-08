@@ -220,7 +220,11 @@ describe("The Merc with the Mouth online (#1320): one line counts for every seat
     ],
   };
   const askOf = (playerId: string): PendingChoice => ({ ...talk, playerId: playerId as PlayerId });
-  /** The Board's answer for the question asked of `playerId`, in `inRoom` (a seat game), as `scenes/board.ts` composes it. */
+  /**
+   * Whether the line answers the question if it is asked of `playerId`, in `inRoom` (a seat game), as `scenes/board.ts`
+   * composes `local`. Each call is a separate world where that seat plays Wade Wilson and is asked: it stops before
+   * `answerTalkOnce` (platform/room.ts), which the last test here covers for two questions in one phase.
+   */
   const answerFor = (inRoom: RoomState, playerId: string, tracker: TalkTracker, key: string | null) =>
     talkedAnswerOf(askOf(playerId), !heldElsewhere(inRoom, playerId, true), true, tracker, key);
 
@@ -233,8 +237,9 @@ describe("The Merc with the Mouth online (#1320): one line counts for every seat
     return noteChatLines(sent, [mine(5, "c1")]);
   };
 
-  test("a single line answers yes for each seat this device holds, whichever plays Wade Wilson", () => {
+  test("whichever of this device's seats plays Wade Wilson and is asked, the line answers yes for it", () => {
     const tracker = oneLine();
+    // Alternatives, not two questions in one phase: the printed obligation asks its one Wade Wilson player.
     expect(answerFor(room, "p1", tracker, key)).toBe("yes");
     expect(answerFor(room, "p2", tracker, key)).toBe("yes");
   });
@@ -269,5 +274,17 @@ describe("The Merc with the Mouth online (#1320): one line counts for every seat
     };
     expect(answerFor(leftRoom, "p1", tracker, key)).toBeNull();
     expect(answerFor(leftRoom, "p2", tracker, key)).toBe("yes");
+  });
+
+  test("two distinct questions in one phase: only the first is answered, the second is asked (answerTalkOnce kept)", () => {
+    // Not from the printed card (one Wade Wilson player, one question a phase), but a mod could ask two seats: the
+    // wrapper the Board uses answers the first and asks the second rather than reuse one line for a phase it may have
+    // missed, even though both seats are this device's.
+    const tracker = oneLine();
+    const first = askOf("p1");
+    const second = { ...askOf("p2"), choiceId: "c2" as ChoiceId };
+    const once = answerTalkOnce(null, first, key, answerFor(room, "p1", tracker, key));
+    expect(once.answer).toBe("yes");
+    expect(answerTalkOnce(once.answered, second, key, answerFor(room, "p2", tracker, key)).answer).toBeNull();
   });
 });
