@@ -114,6 +114,8 @@ export class LossCalloutStrip {
     this.#plain = new Map();
     this.#hover?.destroy();
     this.#hover = null;
+    // Turned off in Settings while the mill had the slot: what waits goes all the same.
+    if (!appSession().settings.lossCallouts) this.#queue = [];
     const entry = this.#queue[0];
     if (entry && entry.shownAt !== null && entry.shownAt !== -Infinity) entry.shownAt = null;
   }
