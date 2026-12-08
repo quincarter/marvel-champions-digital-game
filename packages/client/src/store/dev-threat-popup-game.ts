@@ -127,3 +127,56 @@ export async function startEnemyPopupGame(store: SessionStore): Promise<void> {
     await store.dispatch(end.example);
   }
 }
+
+export const SECOND_CHANCE = "61028";
+export const LAY_DOWN_THE_LAW = "12031";
+
+export function playerSchemePopupConfig(): SessionConfig {
+  const base = threatPopupConfig();
+  const deck = SPIDER_MAN_DECK.cards.flatMap((entry) => Array<string>(entry.quantity).fill(entry.cardId as string));
+  return {
+    ...base,
+    // The precon's last two cards make room for this pair, so the deck keeps its size.
+    players: [
+      {
+        identityCardId: SPIDER_MAN_DECK.identityCardId as string,
+        deck: [...deck.slice(0, -2), SECOND_CHANCE, LAY_DOWN_THE_LAW],
+        aspects: ["justice" as const],
+      },
+    ],
+    // No crisis scheme (Crowd Control) this time: it would keep the main scheme out of the pick.
+    stack: {
+      players: { 0: ids(SECOND_CHANCE, LAY_DOWN_THE_LAW, "01083", "01084", "01085", "01086") },
+      encounter: ids(BOOST_FILLER, BOOST_FILLER),
+    },
+  };
+}
+
+/**
+ * Issue #1327: Peter Parker puts Second Chance (a player side scheme) into play, then changes to Spider-Man and uses
+ * Lay Down the Law ("after you change form, remove 3 threat from a scheme"), so the "choose a scheme" sheet offers
+ * the main scheme and the player side scheme side by side. Peter ends his first turn so the villain phase puts
+ * threat on the main scheme, then changes form on the next. Stops on that pick.
+ */
+export async function startPlayerSchemePopupGame(store: SessionStore): Promise<void> {
+  await store.start(playerSchemePopupConfig());
+  const turn = await nextTurn(store);
+  const game = store.state.game;
+  if (!turn || !game) return;
+  const play = turn.legal.find(
+    (e) => e.action.kind === "playCard" && codeOf(game, e.action.instanceId) === SECOND_CHANCE,
+  );
+  if (play) await store.dispatch(play.example);
+  // End the turn so the villain phase puts threat on the main scheme, and change form on the next.
+  const end = (await nextTurn(store))?.legal.find((e) => e.action.kind === "endTurn");
+  if (end) await store.dispatch(end.example);
+  const after = await nextTurn(store);
+  const flip = after?.legal.find((e) => e.action.kind === "changeForm");
+  if (flip) await store.dispatch(flip.example);
+  // The response window after the change: use Lay Down the Law.
+  const use = store.state.game?.pendingChoice?.options.find((o) => o.optionId.endsWith("lay-down-the-law-response"));
+  if (use) await store.resolveChoice([use.optionId]);
+  // Pay its 1 with the first card in hand; the scheme pick follows.
+  const pay = store.state.game?.pendingChoice;
+  if (pay?.prompt.kind === "payForCard" && pay.options[0]) await store.resolveChoice([pay.options[0].optionId]);
+}
