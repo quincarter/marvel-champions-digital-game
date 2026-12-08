@@ -88,6 +88,8 @@ const SILENT: ReadonlySet<string> = new Set([
   "scenarioDeckTopLeft",
   "scenarioSetupInstructionResolved",
   "separatedCardFlipped",
+  // The `cardMoved` before it already says where the card went; this names the card whose rule sent it (#1343).
+  "discardRedirected",
   "setAsideRedirected",
   "sharedStateChanged",
   "podEventEmitted",

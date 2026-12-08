@@ -2411,6 +2411,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.notOffered.title": "Explicar habilidades no ofrecidas",
   "settings.notOffered.detail":
     "La primera vez que no se pueda usar la interrupción o respuesta de una carta (sin objetivo, o con un coste que no puedes pagar), explica por qué. El registro siempre lo dice.",
+  "settings.lossCallouts.title": "Avisar de cartas que acercan la derrota",
+  "settings.lossCallouts.detail":
+    "Cuando una carta va debajo de un plan o a una pila que hace perder la partida al llenarse (Operación Tolerancia Cero, La Colección), muestra la carta, por qué fue allí y cuántas cartas faltan.",
   "settings.sameName.title": "Héroe y aliado con el mismo nombre",
   "settings.sameName.detail":
     "Un héroe y un aliado con el mismo nombre no pueden estar en juego a la vez. Se aplica a partidas nuevas; el aliado se puede seguir gastando como recurso.",
@@ -4140,6 +4143,17 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "trigger.boostCount.counted": "{name} (ya contada)",
   "trigger.boostCount.soFar_one": "Contado hasta ahora: {count} icono de Aumento",
   "trigger.boostCount.soFar_other": "Contado hasta ahora: {count} iconos de Aumento",
+  // Issue #1343: cards going toward a loss (Operation Zero Tolerance, The Collection).
+  "lossCallout.underOne": "{card} fue debajo de {host}",
+  "lossCallout.underMany": "{count} cartas fueron debajo de {host}",
+  "lossCallout.intoOne": "{card} fue a {area}",
+  "lossCallout.intoMany": "{count} cartas fueron a {area}",
+  "lossCallout.count": "{current} de {threshold}: los jugadores pierden con {threshold}",
+  "lossCallout.lastOne": "¡Una más y perdéis!",
+  "lossCallout.lastFew": "¡{left} más y perdéis!",
+  "lossCallout.sentBy": "Enviada allí por {card}",
+  "lossCallout.loseAt": "se pierde con {count}",
+  "lossCallout.facedownCard": "Una carta boca abajo",
   "mill.discarded": "Descartadas",
   "mill.toHand": "A la mano",
   "mill.none": "ninguna",

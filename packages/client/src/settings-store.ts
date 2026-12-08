@@ -67,6 +67,7 @@ const BOOLEAN_FIELDS = [
   "allowExtraModularSets",
   "allowManualAdjust",
   "notOfferedNotices",
+  "lossCallouts",
   "deckCountsHero",
   "deckCountsEncounter",
   "deckBoostAverage",

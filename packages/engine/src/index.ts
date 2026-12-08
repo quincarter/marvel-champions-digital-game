@@ -840,3 +840,7 @@ export { searchFindableIfSpent, type SearchFindableIfSpent } from "./search-find
 // "Each hero discards 2 cards from hand →" (#1218): the slot a client prompt fills and the cards each player may pick.
 // `eachPlayerCostPayers`: who is asked (with `heroesOnly`, only players in hero form).
 export { EACH_PLAYER_DISCARD_SLOT, eachPlayerCostPayers, eachPlayerDiscardCandidates } from "./each-player-cost.js";
+
+/** Loss countdowns: piles a card's own text loses the game on once they grow to a size (issue #1343). */
+export type { LossCountdown, LossPile } from "./loss-countdowns.js";
+export { lossCountdowns } from "./loss-countdowns.js";

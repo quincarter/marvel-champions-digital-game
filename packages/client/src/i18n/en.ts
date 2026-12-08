@@ -2374,6 +2374,9 @@ export const en = {
   "settings.notOffered.title": "Explain abilities not offered",
   "settings.notOffered.detail":
     "The first time a card's interrupt or response can't be used (no target, or a cost you can't pay), say why. The log always says it.",
+  "settings.lossCallouts.title": "Warn about cards going toward a loss",
+  "settings.lossCallouts.detail":
+    "When a card goes under a scheme or into a pile that loses the game once it fills (Operation Zero Tolerance, The Collection), show the card, why it went, and how many cards are left.",
   "settings.sameName.title": "Same-name hero and ally",
   "settings.sameName.detail":
     "A hero and an ally with the same name can't both be in play. Applies to new games; the ally can still be spent as a resource.",
@@ -4067,6 +4070,17 @@ export const en = {
   "trigger.boostCount.counted": "{name} (counted)",
   "trigger.boostCount.soFar_one": "Counted so far: {count} boost icon",
   "trigger.boostCount.soFar_other": "Counted so far: {count} boost icons",
+  // Issue #1343: cards going toward a loss (Operation Zero Tolerance, The Collection).
+  "lossCallout.underOne": "{card} went under {host}",
+  "lossCallout.underMany": "{count} cards went under {host}",
+  "lossCallout.intoOne": "{card} went into {area}",
+  "lossCallout.intoMany": "{count} cards went into {area}",
+  "lossCallout.count": "{current} of {threshold}: the players lose at {threshold}",
+  "lossCallout.lastOne": "One more and you lose!",
+  "lossCallout.lastFew": "{left} more and you lose!",
+  "lossCallout.sentBy": "Sent there by {card}",
+  "lossCallout.loseAt": "lose at {count}",
+  "lossCallout.facedownCard": "A facedown card",
   "mill.discarded": "Discarded",
   "mill.toHand": "To hand",
   "mill.none": "none",

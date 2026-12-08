@@ -1,0 +1,3 @@
+kind: Added
+body: Cards going toward a loss (the allies under Operation Zero Tolerance, the cards in The Collection) now get a callout with the card, the card that loses the game, how many are left and a warning one or two from the loss; Operation Zero Tolerance's strip says the count it loses at, and Settings can turn the callouts off (#1343, thanks @GarethMagi)
+time: 2026-12-08T11:02:38.4024466-05:00

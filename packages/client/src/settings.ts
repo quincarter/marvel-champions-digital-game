@@ -151,6 +151,12 @@ export interface Settings {
    * notice's "Don't show again" turns it off. The game log and Inspect say it either way. Defaults on.
    */
   readonly notOfferedNotices: boolean;
+  /**
+   * Issue #1343: a callout when cards go toward a loss a card's own text sets (the allies under Operation Zero
+   * Tolerance, the cards in The Collection): the cards that went, the card that loses the game, and how many are left,
+   * in red one or two cards from the loss. Defaults on; for players who know their scenario.
+   */
+  readonly lossCallouts: boolean;
   /** Tap your deck for the cards left in it, with counts and never in order (`scenes/deck-left.ts`). Defaults on: you built it. */
   readonly deckCountsHero: boolean;
   /** The same for the encounter deck. Defaults off: it can name cards of a scenario you have not met yet. */
@@ -586,6 +592,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     randomHeroFrom: "any",
     showPreconDecks: true,
     notOfferedNotices: true,
+    lossCallouts: true,
     deckCountsHero: true,
     deckCountsEncounter: false,
     deckBoostAverage: false,

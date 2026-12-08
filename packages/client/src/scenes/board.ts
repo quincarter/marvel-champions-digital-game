@@ -33,6 +33,8 @@ import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
 import {
   cardOf,
+  getPlayer,
+  lossCountdowns,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -1122,6 +1124,36 @@ export class BoardScene extends Phaser.Scene {
           this.#draw();
           return picked.length;
         },
+        // Issue #1343: `moved` real cards from the first seat's play area going into the first loss pile in play (the
+        // cards under Operation Zero Tolerance, The Collection), the pile then holding `current`; draws the callout.
+        // Returns the callouts queued so far, as their lines read.
+        lossCallout: (moved: number, current: number) => {
+          const game = appSession().store.state.game;
+          const playerId = game?.players[0]?.playerId;
+          const strip = this.#motion.lossCallouts;
+          if (!game || !playerId) return strip.debugLog();
+          const countdowns = lossCountdowns(game, gameDeps()).map((countdown) => ({ ...countdown, current }));
+          const pile = countdowns[0]?.pile;
+          if (!pile) return strip.debugLog();
+          const to = (pile.kind === "tucked" ? pile : { kind: "scenarioArea", name: pile.name }) as ZoneId;
+          // Cards in play first (an ally an enemy defeated), then cards in hand.
+          const seat = getPlayer(game, playerId);
+          const cards = [
+            ...(seat?.playArea ?? []).map((id) => ({ id, from: { kind: "playArea", playerId } as ZoneId })),
+            ...(seat?.hand ?? []).map((id) => ({ id, from: { kind: "hand", playerId } as ZoneId })),
+          ].slice(0, moved);
+          strip.queue(
+            cards.map(
+              ({ id, from }) =>
+                ({ type: "cardMoved", instanceId: id, cardId: game.instances[id]!.cardId, from, to }) as GameEvent,
+            ),
+            countdowns,
+            game,
+          );
+          this.#draw();
+          return strip.debugLog();
+        },
+        lossCalloutLog: () => this.#motion.lossCallouts.debugLog(),
         // Dev/QA only: opens the "Choose X" stepper on the cost-choice bar over 0..`max` (no card's cost reaches it yet), by
         // listing those X values on the first usable ability's or playable card's legal entry; nothing is sent until Confirm.
         costStepper: (max: number) => {
@@ -1371,7 +1403,7 @@ export class BoardScene extends Phaser.Scene {
       // engine's lines about it stay out of Pause and the report.
       appSession().gameLog = this.#log;
       this.#noteTabChanges(state);
-      this.#motion.land(state.lastEvents);
+      this.#motion.land(state.lastEvents, state.game);
       // A hero going down is the one change nobody may miss. The last one
       // standing falling is the game ending instead, and Game Over says that.
       if (!state.game.outcome) {

@@ -128,6 +128,7 @@ export function settingsSectionsOf(input: {
       items: [
         "confirm-end-turn",
         "not-offered-notices",
+        "loss-callouts",
         "same-name-conflict",
         "deck-signature",
         "deck-copy-limits",
