@@ -1,0 +1,1149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>v1.5.0 · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="What's new in v1.5.0 of the fan-made Marvel Champions digital game: the batch 3 Fantastic Four packs in the Mod Store with box sets, Install all and a My packs switch, costs that go unpaid now play by the rules, Sinister Six says why threat stays, and fixes from your reports."
+    />
+    <meta property="og:title" content="Marvel Champions: Digital Edition v1.5.0" />
+    <meta
+      property="og:description"
+      content="The First Family Moves In: batch 3 in the Mod Store, box sets, My packs, and unpaid costs played by the rules."
+    />
+    <meta property="og:image" content="https://champions-digital-game.com/releases/v1.5.0/img/og.jpg" />
+    <style>
+      @font-face {
+        font-family: "Bangers";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/bangers-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 800;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+      html {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #15110e;
+      }
+      body {
+        margin: 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      /* Layout: the v1.5.0 release report, a comic page in the game's own house style. Self-contained like
+   sync-info.html: no scripts and no outside hosts, the game's own fonts from public/fonts/. Ink pages in dark, paper pages in light,
+   red and gold bands per feature, screenshots framed like panels. */
+      :root {
+        --bg: #15110e;
+        --bg2: #211b17;
+        --fg: #f2ede1;
+        --muted: #b9b0a2;
+        --line: #3a322b;
+        --panel: #f2ede1;
+        --panel-fg: #15110e;
+        --panel-muted: #4a423b;
+        --shadow: #3a322b;
+        --gold: #f0b42a;
+        --gold-ink: #15110e;
+        --red: #c8102e;
+        --red-fg: #f2ede1;
+        --blue: #6f9cf0;
+        --green: #4fbf73;
+        --frame: #f2ede1;
+        color-scheme: dark;
+        --d: "Bangers", Impact, "Arial Black", sans-serif;
+        --b: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 17px/1.6 var(--b);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding-block: 48px 64px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      b,
+      strong {
+        font-weight: 700;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .kick {
+        font: 700 12px var(--b);
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        font: 400 clamp(54px, 9vw, 112px)/0.92 var(--d);
+        margin: 14px 0 0;
+        letter-spacing: 0.01em;
+        text-wrap: balance;
+      }
+      h1 .g {
+        color: var(--gold);
+      }
+      h1 .g.sub {
+        display: block;
+        margin-top: 8px;
+        font-size: 0.5em;
+        line-height: 1;
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 3px solid var(--fg);
+        padding-bottom: 26px;
+      }
+      .top > div {
+        min-width: 0;
+      }
+      .meta {
+        font: 13px/2 var(--m);
+        color: var(--muted);
+      }
+      .meta .v {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .notice {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        border: 2px dashed var(--gold);
+        padding: 14px 18px;
+        margin: 28px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .notice .tag {
+        flex: none;
+        background: var(--gold);
+        color: var(--gold-ink);
+        font: 700 11px var(--b);
+        letter-spacing: 0.2em;
+        padding: 4px 8px;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 34px;
+        align-items: center;
+        margin: 36px 0 40px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border: 3px solid var(--gold);
+        border-radius: 60px;
+        padding: 16px 22px;
+        background: var(--bg2);
+      }
+      .star {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--gold);
+        color: var(--gold-ink);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        flex: none;
+      }
+      .pill.feat {
+        display: inline-flex;
+        border-width: 2px;
+        padding: 10px 18px 10px 12px;
+        margin: 0 0 24px;
+        max-width: 100%;
+      }
+      .pill.feat .star {
+        width: 34px;
+        height: 34px;
+        font-size: 16px;
+      }
+      .pill.feat span {
+        font-size: 18px;
+      }
+      .pill small {
+        display: block;
+        font: 700 11px var(--b);
+        letter-spacing: 0.24em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+      .pill span {
+        font: 700 22px/1.2 var(--b);
+      }
+      .intro p {
+        font-size: 19px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+        max-width: 66ch;
+      }
+      .intro p b {
+        color: var(--fg);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .tile {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 22px 24px;
+        box-shadow: 8px 8px 0 var(--shadow);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .tile h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .tile .n {
+        font: 400 58px/1 var(--d);
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile p {
+        margin: 0;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--panel-muted);
+      }
+      .tile.big {
+        grid-column: span 2;
+        background: var(--red);
+        color: var(--red-fg);
+        box-shadow: 8px 8px 0 var(--gold);
+      }
+      .tile.big p {
+        color: var(--red-fg);
+      }
+      .tile.big .n {
+        font-size: 96px;
+      }
+      .c-red {
+        color: #c8102e;
+      }
+      .c-blue {
+        color: #1d4fb0;
+      }
+      .c-green {
+        color: #1f7a3b;
+      }
+      .band {
+        background: var(--red);
+        color: var(--red-fg);
+        padding: 18px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin: 64px 0 24px;
+      }
+      .band h2 {
+        font: 400 clamp(38px, 5.4vw, 62px)/1 var(--d);
+        margin: 0;
+        text-wrap: balance;
+      }
+      .band .lab {
+        font: 700 12px/1.6 var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .band.gold {
+        background: var(--gold);
+        color: var(--gold-ink);
+      }
+      .lead {
+        font-size: 20px;
+        line-height: 1.65;
+        color: var(--muted);
+        max-width: 68ch;
+        margin: 0 0 26px;
+      }
+      .lead b {
+        color: var(--fg);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .box {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 24px 26px;
+        min-width: 0;
+      }
+      .box h3 {
+        font: 400 30px/1.05 var(--d);
+        color: var(--gold);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .box p {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .box p b,
+      ul.ck b {
+        color: var(--fg);
+      }
+      ul.ck {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.ck li {
+        color: var(--muted);
+        padding-left: 26px;
+        position: relative;
+        line-height: 1.5;
+      }
+      ul.ck li:before {
+        content: "✔";
+        color: var(--gold);
+        position: absolute;
+        left: 0;
+      }
+      .shots {
+        display: grid;
+        gap: 20px;
+        margin: 0 0 26px;
+      }
+      .s2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .s-phone {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+        align-items: start;
+      }
+      .tracks {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .tracks li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 2px 14px;
+        border-bottom: 1px dashed var(--line);
+        padding-bottom: 7px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .tracks li span {
+        font: 12px/1.6 var(--m);
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .s-cards {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+        align-items: start;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--frame);
+        background: #000;
+      }
+      figure.a img {
+        border-color: var(--gold);
+      }
+      figcaption {
+        font: 700 12px/1.5 var(--b);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      figure.a figcaption {
+        color: var(--gold);
+      }
+      .ico {
+        display: inline-block;
+        width: 1.45em;
+        height: 1.45em;
+        vertical-align: -0.38em;
+        margin: 0 0.15em;
+      }
+      .rep {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--gold);
+        border-radius: 40px;
+        padding: 5px 14px 5px 6px;
+        font: 700 14px var(--b);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .rep .star {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+      }
+      .paper {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 24px 26px;
+        box-shadow: 8px 8px 0 var(--red);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .paper .eb {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #c8102e;
+      }
+      .paper h3 {
+        font: 400 34px/1.05 var(--d);
+        margin: 6px 0 12px;
+        text-wrap: balance;
+      }
+      .paper p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--panel-muted);
+        margin: 10px 0;
+      }
+      .paper b {
+        color: var(--panel-fg);
+      }
+      .src {
+        font: 12.5px/1.6 var(--m);
+        color: #6f6558;
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .cards3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .paper.wide {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      .cols3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .person.wide {
+        grid-column: 1/-1;
+      }
+      .thanks {
+        background: var(--gold);
+        color: var(--gold-ink);
+        padding: 44px 40px;
+        box-shadow: 12px 12px 0 var(--red);
+        display: grid;
+        grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+        gap: 36px;
+        margin-top: 64px;
+      }
+      .thanks h2 {
+        font: 400 clamp(70px, 10vw, 130px)/0.85 var(--d);
+        margin: 0;
+      }
+      .thanks .side p {
+        font: 600 18px/1.6 var(--b);
+        margin: 24px 0 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .person {
+        background: #15110e;
+        color: #f2ede1;
+        padding: 20px 22px;
+        min-width: 0;
+      }
+      .person h3 {
+        font: 400 30px/1.1 var(--d);
+        color: #f0b42a;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .person p {
+        margin: 8px 0 0;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: #b9b0a2;
+      }
+      .person p b {
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .credits {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 16px 22px;
+        margin-top: 24px;
+        font-size: 15.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        justify-content: space-between;
+        border-top: 2px solid var(--line);
+        margin-top: 56px;
+        padding-top: 22px;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        .grid,
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .intro,
+        .thanks {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cards3,
+        .cols3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .paper.wide {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+        .cols,
+        .cards,
+        .s2,
+        .s-phone,
+        .s-cards,
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .s-phone figure:last-child {
+          max-width: 280px;
+        }
+        .tile.big .n {
+          font-size: 72px;
+        }
+        .tile .n {
+          font-size: 46px;
+        }
+        .thanks {
+          padding: 32px 22px;
+        }
+        .lead,
+        .intro p {
+          font-size: 17.5px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .moon {
+          transition: transform 0.4s;
+        }
+        .pill:hover .moon {
+          transform: rotate(-25deg);
+        }
+      }
+      code {
+        font: 14px var(--m);
+        color: var(--gold);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div>
+          <div class="kick">Marvel Champions: Digital Edition · Release report</div>
+          <h1>
+            The First Family Moves In<span class="g sub"
+              >Batch 3 in the Mod Store, and costs that go unpaid play by the rules</span
+            >
+          </h1>
+        </div>
+        <div class="meta">
+          <span class="v">v1.5.0</span> · release PR
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/1272">#1272</a><br />after v1.4.1
+          (Dec 6)<br />Android · iOS · Web · Windows · macOS · Linux<br />Dec 8, 2026<span data-history-link
+            ><br /><a href="../index.html#v1.5.0">All releases</a> · <a href="index.es.html" lang="es">Español</a></span
+          >
+        </div>
+      </header>
+
+      <section class="intro">
+        <div class="pill">
+          <div class="star">★</div>
+          <div><small>Achievement unlocked</small><span>Housewarming</span></div>
+        </div>
+        <p>
+          <b>v1.4.0 built the Baxter Building. Now the Fantastic Four live there.</b> The batch 3 packs are in the Mod
+          Store, and the store learned box sets, Install all and picking packs to install together. A My packs switch
+          shows only what you have unlocked, and Free picks lets you open the game your own way. On the table, a cost an
+          interrupt stops is no longer treated as paid, Sinister Six says why threat stays on a scheme, and 22 of your
+          reports are answered.
+        </p>
+      </section>
+
+      <section class="grid" aria-label="This release in numbers">
+        <div class="tile big">
+          <h4>Batch 3 packs</h4>
+          <div class="n">17</div>
+          <p>in the Mod Store now: ten heroes, five campaign scenarios and two packs of player cards.</p>
+        </div>
+        <div class="tile">
+          <h4>Reports answered</h4>
+          <div class="n c-blue">22</div>
+          <p>issues from players, fixed in this release.</p>
+        </div>
+        <div class="tile">
+          <h4>Reporters</h4>
+          <div class="n">5</div>
+          <p>players whose reports shaped this release.</p>
+        </div>
+      </section>
+
+      <!-- ============ FIRST FAMILY ============ -->
+      <div class="band">
+        <h2>The First Family moves in</h2>
+        <div class="lab">Issues #1274, #1275 · PRs #1267, #1269, #1284, #1288, #1292</div>
+      </div>
+      <p class="lead">
+        <b>The batch 3 packs are in the Mod Store:</b> Mister Fantastic, Invisible Woman, Human Torch, The Thing,
+        Brainstorm, Powerhouse, Silver Surfer, Namor, Alicia Masters and Infamous Iron Man, the five scenarios of the
+        fan-made Fantastic Four campaign, from Namor to Doctor Doom, and their player cards. Curated by @bluefireF5ran,
+        designed by DesignHacker, Odysseus, Estwald and AquaTama. They need v1.4.0 or newer, so this release is a good
+        time to update.
+      </p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/batch3-store.webp"
+            alt="The landing page's Mod Store section on its Batch 3 tab: 18 packs, 513 cards, the ten hero packs, the Fantastic Four campaign and the player cards"
+            width="1280"
+            height="784"
+            loading="lazy"
+          />
+          <figcaption>Batch 3, The First Family, on the website's Mod Store tab</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/install-select.webp"
+            alt="The Mod Store in Select mode with Carnage and Don't Make Me Angry! selected and an Install selected (2) button"
+            width="1280"
+            height="676"
+            loading="lazy"
+          />
+          <figcaption>Select packs, then install them together</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/box-set.webp"
+            alt="The Mod Store's All tab with a featured box set banner, Fantastic Four Campaign (Box Set), 10 packs in one install"
+            width="1280"
+            height="800"
+            loading="lazy"
+          />
+          <figcaption>
+            A box set as the banner on the All tab. This one is a test stand-in: the real Fantastic Four box comes to
+            the store after this release.
+          </figcaption>
+        </figure>
+        <div class="box">
+          <h3>A smarter Mod Store</h3>
+          <ul class="ck">
+            <li>
+              <b>Box sets:</b> a pack can include other packs, so one Install brings a campaign's scenarios and heroes
+              along. Any pack's Install also fetches the packs it requires.
+            </li>
+            <li>
+              <b>Install all</b> installs every pack the list shows that isn't installed yet, and <b>Select</b> lets you
+              pick packs and install them together. Asked for by @VladsEpitaph (#1274).
+            </li>
+            <li>
+              The Saga shows a box set you only have part of as an incomplete volume, and its button opens the box in
+              the Mod Store.
+            </li>
+            <li>A pack scenario played on its own opens on the comic pages its campaign shows before that issue.</li>
+            <li>
+              A pack campaign's story can carry Spanish (#1275), and Spanish players see a pack's Mod Store page in
+              Spanish too.
+            </li>
+            <li>The website's Mod Store section has a Batch 3 tab, with each batch's packs on shelves.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ MY PACKS ============ -->
+      <div class="band gold">
+        <h2>My packs and Free picks</h2>
+        <div class="lab">Issue #1302 · PR #1306</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/my-packs.webp"
+            alt="The deck builder's hero picker with the Locked heroes switch off, showing only the five unlocked heroes"
+            width="1280"
+            height="338"
+            loading="lazy"
+          />
+          <figcaption>The deck builder with Locked heroes off: only the heroes you have</figcaption>
+        </figure>
+        <div class="box">
+          <h3>Your collection, your way</h3>
+          <p>
+            <b>A My packs switch shows only what you have unlocked</b> in Decks &amp; Collection, Scenario select, Take
+            your seats and the deck builder (its Locked packs and Locked heroes switches).
+            <b>Settings ▸ Unlocks ▸ Free picks</b> opens campaigns, heroes and scenarios without spending points, so you
+            choose the order. Points still count up while it's on, and what you opened stays open. Asked for by
+            @ZanVanSer (#1302).
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ COSTS ============ -->
+      <div class="band">
+        <h2>When a cost doesn't get paid</h2>
+        <div class="lab">Issues #1235, #1242, #1293, #1296 · PRs #1285, #1290</div>
+      </div>
+      <p class="lead">
+        <b>A cost an interrupt stops is no longer treated as paid.</b> When a damage prevention or another interrupt
+        keeps part of a cost from being paid, the game now settles it the way the rules do, everywhere a cost is paid.
+      </p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/shortfall.webp"
+            alt="Starstruck: payment short. Spend 1 more resource? With five resource cards to choose from and Pay 1 more or Don't play it"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>
+            Grim Resolve's damage was prevented, so it made no resources: cover the shortfall or don't play
+          </figcaption>
+        </figure>
+        <div class="box">
+          <h3>What changes</h3>
+          <ul class="ck">
+            <li>
+              A resource ability whose own cost fails makes no resources. You may cover the shortfall from other
+              sources, or the card is not played (#1235).
+            </li>
+            <li>
+              A defense paid that way asks the defender to cover the shortfall. If it isn't covered, the character
+              doesn't defend and another may (#1296).
+            </li>
+            <li>A form change, basic power or attack whose status card cost is replaced is stopped.</li>
+            <li>
+              A divided attack whose extra cost for one enemy goes unpaid skips only that enemy's share, and the skipped
+              damage isn't moved elsewhere.
+            </li>
+            <li>A limited ability whose cost was prevented doesn't use up its limit.</li>
+            <li>
+              Paying with only a take-damage resource ability (Symbiotic Bond for Excelsior) no longer sticks at "Pay 1
+              more", reported by @frostysnow (#1293).
+            </li>
+            <li>
+              Costs where each player discards find every payable pick, and the board offers only pairings the engine
+              accepts (#1242).
+            </li>
+            <li>Stats, achievements and the round debrief skip a play that was abandoned this way.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ SINISTER SIX ============ -->
+      <div class="band gold">
+        <h2>Sinister Six says why</h2>
+        <div class="lab">Issues #1295, #1297, #1298 · PRs #1303, #1311, #1324</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/thwart-reason.webp"
+            alt="A Thwart reason over the hand: threat cannot be removed from Sinister Synchronization (crisis icon: Team Leader on Hobgoblin) or Light at the End (Taunting Presence on Kraven the Hunter)"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>The Thwart button says why there's no scheme to thwart</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/defeat-log.webp"
+            alt="The game log: Hobgoblin, no threat removed, threat cannot be removed from Light at the End (Taunting Presence on Kraven the Hunter)"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>The log says why a When Defeated removed no threat</figcaption>
+        </figure>
+      </div>
+      <div class="box">
+        <h3>The Sinister Six, by the book</h3>
+        <ul class="ck">
+          <li>
+            <b>The log, the Thwart button and the villain's panel say when</b> Team Leader's crisis icon or Taunting
+            Presence keeps threat on a scheme, so Vulture's When Defeated, Agent 13 and a thwart with no scheme say why.
+            Reported by @frostysnow (#1295, #1298).
+          </li>
+          <li>
+            A defeated villain stays in play with its attachments until its When Defeated abilities resolve, as the
+            Rules Reference says, so Taunting Presence now stops a villain's When Defeated from removing threat from
+            Light at the End.
+          </li>
+          <li>
+            Iceman's Frostbite goes back to set aside when its villain leaves play, so Freeze! keeps working. Reported
+            by @frostysnow (#1297).
+          </li>
+        </ul>
+      </div>
+
+      <!-- ============ ONLINE ============ -->
+      <div class="band">
+        <h2>Deadpool, online</h2>
+        <div class="lab">Issues #1304, #1320 · PRs #1305, #1321, #1325, #1331</div>
+      </div>
+      <div class="box">
+        <h3>Each player's own facts</h3>
+        <ul class="ck">
+          <li>
+            <b>Git Gud</b> in an online room checks each player's own previous game, read from their own device, instead
+            of the host's for every seat.
+          </li>
+          <li>
+            <b>The Merc with the Mouth</b> counts a chat message you sent during the player phase as talking, so you are
+            only asked when you sent none. A device that plays several seats counts its line for each of them.
+          </li>
+        </ul>
+      </div>
+
+      <!-- ============ YOU ASKED ============ -->
+      <div class="band gold">
+        <h2>You asked, we fixed</h2>
+        <div class="lab">
+          Issues #1251, #1253, #1262, #1264, #1265, #1270, #1277, #1278, #1281, #1289, #1291, #1299, #1300, #1310,
+          #1314, #1327
+        </div>
+      </div>
+      <div class="shots s-phone">
+        <div class="cards">
+          <div class="paper">
+            <div class="eb">#1310 · reported by @zackburnley</div>
+            <h3>Every environment, on a phone</h3>
+            <p>
+              On a phone held upright, the Enemies tab shows every environment in play (Mole Man on Standard III starts
+              with six). When they don't fit, <b>they sit in one row that scrolls sideways</b>.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1314 · reported by @zackburnley</div>
+            <h3>Work-Life Balance, your pick</h3>
+            <p>
+              Changing form with Work-Life Balance <b>lets you pick the card to discard</b> instead of picking for you.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1300 · reported by @zackburnley</div>
+            <h3>Strategy Session thinks</h3>
+            <p>Strategy Session <b>pays a mental resource</b>, as printed, instead of energy.</p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1299 · reported by @zackburnley</div>
+            <h3>Modular names, in the clear</h3>
+            <p>
+              On Set the table, a modular set's picture <b>no longer covers its name and count</b> in the Recommended
+              and Extras rows.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1327 · reported by @zackburnley</div>
+            <h3>Side scheme threat, when you choose</h3>
+            <p>
+              When an effect asks which scheme to thwart (Lay Down the Law and others), a player side scheme
+              <b>shows its threat on its tile</b>.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1277 · reported by @FirePenguin17</div>
+            <h3>Statuses on the target picker</h3>
+            <p>
+              A basic attack's or an ability's target picker
+              <b>shows each enemy's Tough, Stunned, Confused and Exposed</b>
+              statuses, as choice sheets do.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1289 · reported by @FirePenguin17</div>
+            <h3>Jessica Drew looks anywhere</h3>
+            <p>
+              Jessica Drew can look at the top card of <b>any deck</b>: Red Skull's side scheme deck, other scenario
+              decks and identity decks too.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1262 · reported by @FirePenguin17</div>
+            <h3>Counters in the interrupt window</h3>
+            <p>
+              The villain phase's interrupt window <b>shows how many counters each card holds</b>, so you can tell which
+              Energy Barrier is on its last use.
+            </p>
+          </div>
+        </div>
+        <figure class="a">
+          <img
+            src="img/environments-phone.webp"
+            alt="The Enemies tab on an iPhone SE-size screen with Mole Man and his environments in one row that scrolls sideways"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>Mole Man's environments, scrolling sideways</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/setup-modulars.webp"
+            alt="Set the table with Cops and The Owl recommended and the Core Set modular sets, each name clear of its picture"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Set the table, with every modular set's name in view</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/work-life-balance.webp"
+            alt="Jessica Jones changing form with Work-Life Balance: Discarding 1, pick a card from the hand"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Work-Life Balance asks which card to discard</figcaption>
+        </figure>
+      </div>
+      <div class="box">
+        <h3>And more from your reports</h3>
+        <ul class="ck">
+          <li>
+            Defend picker: "Defeated at" stays on a card whose cost line wraps, and No defense says "Already exhausted."
+            for a hero who already exhausted (#1251, #1253, @FirePenguin17).
+          </li>
+          <li>
+            The mulligan note says the discarded cards stay in your discard pile, as the rules say (#1270,
+            @FirePenguin17), and a tablet held sideways shows each opening hand's pictures (#1265, @zackburnley).
+          </li>
+          <li>Shoulder Cannon no longer offers to ready itself with no ammo counters left (#1264, @frostysnow).</li>
+          <li>
+            Wolverine's precon shows the basic Colossus, and Ironheart's Agent 13 its own picture (#1281, @zackburnley).
+            The Improved Thwart Upgrade shows its own picture too (#1291, @FirePenguin17).
+          </li>
+          <li>
+            <code>mc-pack validate</code> rejects a scheme picture stored on its side (#1278, @zackburnley), and packs
+            built with mod SDK 1.3.0 or earlier that use a while or when condition load again (#1259).
+          </li>
+        </ul>
+      </div>
+
+      <!-- ============ ALSO ============ -->
+      <div class="band">
+        <h2>Also in v1.5.0</h2>
+        <div class="lab">PRs #1266, #1282, #1301, #1308, #1309, #1315, #1318, #1319, #1322, #1323, #1326, #1330</div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>The mod SDK's version bump regenerates its DSL builder index for pack authors (#1257).</li>
+          <li>The pack template's SDK is bumped with the registry's, so game, registry and template stay in step.</li>
+          <li>The release bundles carry the newest music and pictures.</li>
+          <li>
+            Pull request previews build once per label, and CI skips unit tests on docs-only changes, which saves build
+            minutes.
+          </li>
+          <li>Steadier e2e specs, and the README's downloads point at v1.4.1.</li>
+          <li>This report, in English and Spanish.</li>
+        </ul>
+      </div>
+
+      <!-- ============ THANKS ============ -->
+      <section class="thanks">
+        <div class="side">
+          <h2>Thank you!</h2>
+          <p>
+            Keep the ideas and reports coming from Pause ▸ Report a problem, a GitHub issue or the community Discord.
+          </p>
+        </div>
+        <div class="people" style="align-items: start">
+          <div class="person wide">
+            <h3>@zackburnley</h3>
+            <p>
+              Reported <b>#1265</b>, <b>#1278</b>, <b>#1281</b>, <b>#1299</b>, <b>#1300</b>, <b>#1310</b>,
+              <b>#1314</b> and <b>#1327</b>.
+            </p>
+          </div>
+          <div class="person wide">
+            <h3>@FirePenguin17</h3>
+            <p>
+              Reported <b>#1251</b>, <b>#1253</b>, <b>#1262</b>, <b>#1270</b>, <b>#1277</b>, <b>#1289</b> and
+              <b>#1291</b>.
+            </p>
+          </div>
+          <div class="person wide">
+            <h3>@frostysnow</h3>
+            <p>Reported <b>#1264</b>, <b>#1293</b>, <b>#1295</b>, <b>#1297</b> and <b>#1298</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@VladsEpitaph</h3>
+            <p>Asked to install many packs at once, <b>#1274</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@ZanVanSer</h3>
+            <p>Asked for My packs and Free picks, <b>#1302</b>.</p>
+          </div>
+          <div class="person wide">
+            <h3>@bluefireF5ran</h3>
+            <p>Curated batch 3, with its designers DesignHacker, Odysseus, Estwald and AquaTama.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CODE ============ -->
+      <div class="band">
+        <h2>Code shipped</h2>
+        <div class="lab">Since v1.4.1</div>
+      </div>
+      <section class="stats" aria-label="Code shipped since v1.4.1">
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">41</div>
+          <p>merged into main.</p>
+        </div>
+        <div class="tile">
+          <h4>Files changed</h4>
+          <div class="n">549</div>
+          <p>across the client, the engine, the cards and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines added</h4>
+          <div class="n c-green">35,237</div>
+          <p>the Mod Store, the cost rules, their tests and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines removed</h4>
+          <div class="n c-red">1,953</div>
+          <p>across the same pull requests.</p>
+        </div>
+      </section>
+      <div class="credits">
+        The soundtrack is AI-generated with Gemini. The sound effects are royalty-free sounds from assorted websites.
+        Controller art: Xbox One controller by Akshay Kumar (ArtStation), PlayStation controller by Uttam Das
+        (Vecteezy), Switch icon by Sweet Farm (Noun Project).
+      </div>
+
+      <footer class="foot">
+        <span
+          >Marvel Champions: Digital Edition is a fan-made, non-commercial project. Marvel Champions, its card text,
+          artwork and characters belong to Fantasy Flight Games and Marvel.</span
+        >
+        <span
+          ><a href="../../">Play in your browser ↗</a> ·
+          <a data-history-link href="../index.html#v1.5.0">All releases</a><span data-history-link> ·</span>
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/tag/v1.5.0"
+            >Downloads ↗</a
+          ></span
+        >
+      </footer>
+    </div>
+  </body>
+</html>
