@@ -305,6 +305,9 @@ describe("the deck list kept for Back (#1348)", () => {
     h.taken = kept;
     const { route } = await mount(new FocusService(new FocusRingView()), phaser);
     expect(h.visits[0]?.[4]).toBe(kept);
+    // No deck asked for (Back from Player stats): the kept selection is asked for, so it survives the saved decks
+    // arriving after the first draw (Codex on #1349).
+    expect(h.visits[0]?.[0]).toBe("mine");
     route.remove();
     expect(h.kept).toEqual([{ deckList: null, filter: { text: "" }, filtersExpanded: false, selectedDeckId: "mine" }]);
   });

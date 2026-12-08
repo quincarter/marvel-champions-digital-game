@@ -158,12 +158,14 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     const store = new DecksStore();
     this.#store = store;
     const st = store.st;
-    st.data = data;
+    // Back from one of this screen's own screens: the list as the player left it (#1348), taken once. With no deck
+    // asked for (Player stats, a builder left unsaved), the deck that was selected is asked for, so it is selected
+    // again once the saved decks load rather than replaced by the first row of the first draw (Codex on #1349).
+    const kept = takeDecksView();
+    st.data = !data.focusDeckId && kept?.selectedDeckId ? { ...data, focusDeckId: kept.selectedDeckId } : data;
     // Title only sends a message here when a deck could not be seated.
     st.status = data.message ? { text: data.message, tone: "error" } : null;
-    // Back from one of this screen's own screens: the list as the player left it (#1348), taken once.
-    const kept = takeDecksView();
-    st.selectedDeckId = data.focusDeckId ?? kept?.selectedDeckId ?? null;
+    st.selectedDeckId = st.data.focusDeckId ?? null;
     // One worker holds the pool and the search documents: the card search ranks in it, and the pool, verdicts and
     // suggestions come from it.
     const poolWorker = new DeckSearchClient(undefined, POOL_WORKER_IDLE_MS);
@@ -192,7 +194,7 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     // away; coming back from one of this screen's own screens puts the list, search and chips back (#1348).
     const settings = appSession().settings;
     const open = freshDeckVisit(
-      data.focusDeckId,
+      st.data.focusDeckId,
       settings.deckListOnOpen,
       readLastDeckList(),
       settings.showPreconDecks,
