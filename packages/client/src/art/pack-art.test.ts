@@ -11,6 +11,7 @@ import {
   packArtKey,
   packFileArt,
   packHasPicture,
+  packShipsCardImage,
   packPictureFor,
   releasePackArt,
   resetPackArt,
@@ -440,5 +441,33 @@ describe("pack card art", () => {
     expect(currentPackArt(held)).toBeNull();
     const plain = { key: "art:01001", url: "/card-art/01001.png" };
     expect(currentPackArt(plain)).toBe(plain);
+  });
+
+  it("packShipsCardImage stops vouching for a card face whose read fails, and a timed re-read brings it back", async () => {
+    const seen = vi.fn();
+    const off = onArtChange(seen);
+    let broken = true;
+    const store: PackArtStore = {
+      objectUrl: async (_id, path) => {
+        if (broken && path === "cards/en/x.demo.01a.webp") throw new Error("read failed");
+        return `blob:test/${path}`;
+      },
+      revoke: () => undefined,
+    };
+    setPackArt([manifest()], store);
+    expect(packShipsCardImage("x.demo.01a", "en")).toBe(true);
+    await flush();
+    // Failed: not vouched for (a Card art tile shows the pack's picture instead), announced, and nothing to show.
+    expect(packShipsCardImage("x.demo.01a", "en")).toBe(false);
+    expect(seen).toHaveBeenCalled();
+    expect(packArtFor("x.demo.01a", "en")).toBeNull();
+    // The store recovers: the spaced re-read lands without a new pack load.
+    broken = false;
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(packShipsCardImage("x.demo.01a", "en")).toBe(true);
+    expect(packArtFor("x.demo.01a", "en")?.url).toBe("blob:test/cards/en/x.demo.01a.webp");
+    // A face the pack does not ship is never vouched for.
+    expect(packShipsCardImage("x.demo.09", "en")).toBe(false);
+    off();
   });
 });

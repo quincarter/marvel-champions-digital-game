@@ -65,8 +65,19 @@ const resolving = new Set<string>();
  * and a read that succeeds takes the key off.
  */
 const unreadable = new Map<string, number>();
-/** A failed role picture is read again on its own after these delays (ms), then every minute while its pack is loaded. */
+/**
+ * A failed role picture (or card face, `failedFaces`) is read again on its own after these delays (ms), then every
+ * minute while its pack is loaded.
+ */
 const UNREADABLE_RETRY_MS = [2_000, 10_000, 60_000] as const;
+/**
+ * Card faces whose last read found no file or failed, with their failure count: `packShipsCardImage` stops vouching for
+ * them, so a custom hero's Card art tile shows the pack's picture instead of waiting on a face that will not come. Unlike
+ * `unreadable`, an ask still reads one again; timed re-reads bring it back without one.
+ */
+const failedFaces = new Map<string, number>();
+/** The failed card faces with a re-read already scheduled, so a failure from an ask does not stack another timer. */
+const faceRetries = new Set<string>();
 let announcedSignature = "";
 let announceTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -142,6 +153,7 @@ export function setPackArt(
     fileOfKey.delete(key);
     resolving.delete(key);
     unreadable.delete(key);
+    failedFaces.delete(key);
   }
   // Every picture's URL is read ahead (a blob URL is a reference, not a decode), so a screen that builds its view model
   // once, such as the table, finds it on its first ask. Only a change in what is loaded is announced.
@@ -252,14 +264,18 @@ export function packHasPicture(role: string, code: string): boolean {
 
 /**
  * Whether a loaded pack ships card `code`'s face (`cards/<lang>/<code>.webp`, in `lang` or the pack's base language),
- * read or not, so a caller can wait on a face still being read rather than fall back from it (`packArtFor`).
+ * read or not, so a caller can wait on a face still being read rather than fall back from it (`packArtFor`). A face
+ * whose read found no file or failed is not vouched for (the change is announced, and it is read again on a spaced
+ * timer), so the caller falls back until a re-read lands, as `packHasPicture` does.
  */
 export function packShipsCardImage(code: string, lang: string): boolean {
   const id = packIdOfCardCode(code);
   const pack = id === undefined ? undefined : packs.get(id);
-  return (
-    !!pack && resolvePackCardImage(pack.languages, code, lang, (candidate) => pack.files.has(candidate)) !== undefined
-  );
+  const path =
+    pack === undefined
+      ? undefined
+      : resolvePackCardImage(pack.languages, code, lang, (candidate) => pack.files.has(candidate));
+  return pack !== undefined && path !== undefined && !failedFaces.has(packArtKey(pack.id, pack.version, path));
 }
 
 /**
@@ -291,6 +307,9 @@ function ensure(pack: PackArtPack, path: string, retry = false): void {
   if (store && !urls.has(key) && !resolving.has(key) && (retry || !unreadable.has(key))) {
     // Only a role picture (`pack.json` `pictures`) has a fallback to steer, so only its failure is remembered.
     const rolePicture = Object.values(pack.pictures ?? {}).some((byCode) => Object.values(byCode).includes(path));
+    // A card face's failure is noted too (a custom hero's Card art tile falls back from it, `packShipsCardImage`), but
+    // an ask still reads it again, as before.
+    const cardFace = !rolePicture && parsePackCardImagePath(path) !== undefined;
     resolving.add(key);
     fileOfKey.set(key, { id: pack.id, path });
     store
@@ -301,11 +320,15 @@ function ensure(pack: PackArtPack, path: string, retry = false): void {
         if (resolved !== undefined) {
           urls.set(key, resolved);
           unreadable.delete(key);
+          failedFaces.delete(key);
           announceSoon();
         } else if (rolePicture) markUnreadable(key, pack, path);
+        else if (cardFace) markFaceFailed(key, pack, path);
       })
       .catch(() => {
-        if (rolePicture && resolving.has(key)) markUnreadable(key, pack, path);
+        if (!resolving.has(key)) return;
+        if (rolePicture) markUnreadable(key, pack, path);
+        else if (cardFace) markFaceFailed(key, pack, path);
       })
       .finally(() => resolving.delete(key));
   }
@@ -325,6 +348,25 @@ function markUnreadable(key: string, pack: PackArtPack, path: string): void {
     // picture is still unread.
     const current = packs.get(pack.id);
     if (unreadable.has(key) && current && packArtKey(current.id, current.version, path) === key)
+      ensure(current, path, true);
+  }, delay);
+}
+
+/**
+ * Notes a card face's failed read, announcing only the first (so a Card art tile falls back to the pack's picture), and
+ * schedules the next spaced re-read, as `markUnreadable` does, so a store that recovers shows the face again.
+ */
+function markFaceFailed(key: string, pack: PackArtPack, path: string): void {
+  const failures = failedFaces.get(key);
+  failedFaces.set(key, (failures ?? 0) + 1);
+  if (failures === undefined) announceSoon();
+  if (faceRetries.has(key)) return;
+  faceRetries.add(key);
+  const delay = UNREADABLE_RETRY_MS[Math.min(failures ?? 0, UNREADABLE_RETRY_MS.length - 1)]!;
+  setTimeout(() => {
+    faceRetries.delete(key);
+    const current = packs.get(pack.id);
+    if (failedFaces.has(key) && current && packArtKey(current.id, current.version, path) === key)
       ensure(current, path, true);
   }, delay);
 }
@@ -516,6 +558,8 @@ export function resetPackArt(): void {
   fileOfKey.clear();
   resolving.clear();
   unreadable.clear();
+  failedFaces.clear();
+  faceRetries.clear();
   if (announceTimer !== undefined) clearTimeout(announceTimer);
   announceTimer = undefined;
   announcedSignature = "";

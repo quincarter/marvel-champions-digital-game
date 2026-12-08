@@ -16,7 +16,10 @@ const PACK = "carnage-nep";
 const packFile = (path: string): number =>
   readFileSync(fileURLToPath(new URL(`../../../content-packs/community/${PACK}/${path}`, import.meta.url))).byteLength;
 
-/** The size of the picture the hero tile `key` shows now (its blob URL read back), or null while it has none. */
+/**
+ * The size of the picture the hero tile `key` shows now (its blob URL read back), or null while it has none or the
+ * tile's image has not decoded it yet (an `<img>` with that URL and a natural width).
+ */
 const tilePictureBytes = (page: Page, key: string): Promise<number | null> =>
   page.evaluate(async (key) => {
     const find = (root: ParentNode): Element | null => {
@@ -34,6 +37,17 @@ const tilePictureBytes = (page: Page, key: string): Promise<number | null> =>
     const tile = find(document) as unknown as { model?: { picture?: { src?: string | null } } } | null;
     const src = tile?.model?.picture?.src;
     if (!src) return null;
+    const shown = (root: ParentNode): boolean =>
+      [...root.querySelectorAll("*")].some(
+        (element) =>
+          (element instanceof HTMLImageElement &&
+            element.src === src &&
+            element.complete &&
+            element.naturalWidth > 0) ||
+          (element.shadowRoot !== null && shown(element.shadowRoot)),
+      );
+    const root = (tile as unknown as Element).shadowRoot;
+    if (!root || !shown(root)) return null;
     return (await (await fetch(src)).arrayBuffer()).byteLength;
   }, key);
 
@@ -96,6 +110,10 @@ test("an installed pack's hero tile follows Game and Card art", async ({ page, b
   await clickStop(page, "hero-art", "Seats");
   await settle(page);
   await waitFor(async () => ((await tilePictureBytes(page, tile)) === card ? true : null), "Card art", 20_000);
+  // And back to Game art (no promo is earned, so the button steps straight back).
+  await clickStop(page, "hero-art", "Seats");
+  await settle(page);
+  await waitFor(async () => ((await tilePictureBytes(page, tile)) === picture ? true : null), "Game art again", 20_000);
   expect(errors).toEqual([]);
   staged.dispose();
 });
