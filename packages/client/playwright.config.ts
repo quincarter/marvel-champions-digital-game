@@ -113,6 +113,7 @@ export default defineConfig({
       // tips.spec.ts only click focus-rect actions that exist on the phone board's default tab, so those two run
       // here unchanged.
       testMatch: [
+        "loss-callout.spec.ts",
         "settings-lit-panel.spec.ts",
         "inspect-over-routed-page.spec.ts",
         "pause-lit-panel.spec.ts",

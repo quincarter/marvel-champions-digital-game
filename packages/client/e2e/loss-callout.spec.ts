@@ -13,7 +13,8 @@ import { SHOT } from "./x-men-helpers.js";
  * Played through real commands: Black Panther in hero form, a Captive ally (32090) in play with 2 damage, and 2 cards
  * already facedown under the scheme. The turn ends, the ally defends Klaw's attack and is defeated, and the scheme's
  * Forced Response tucks it facedown: the third card of four. The ally was seen face up, so the callout names it and
- * its picture opens the hover popover, by its card id, though it now lies facedown.
+ * its picture opens the hover popover, by its card id, though it now lies facedown; a click or a long press on it opens
+ * Inspect on it.
  */
 type Line = { readonly headline: string; readonly detail: string; readonly near: boolean };
 type Hovers = {
@@ -21,6 +22,12 @@ type Hovers = {
   readonly plain: readonly { readonly key: string; readonly cardId: string; readonly rect: Rect }[];
   readonly shown: string | null;
 };
+
+/** Closes Inspect: Escape on desktop, its CLOSE button on a phone's sheet. */
+async function closeInspect(page: Page, phone: boolean): Promise<void> {
+  if (!phone) return page.keyboard.press("Escape");
+  await clickText(page, "CLOSE", { sceneKey: "InspectOverlay" });
+}
 
 async function defeatAllyUnderTheScheme(page: Page, settings: Record<string, unknown>): Promise<void> {
   await page.addInitScript((extra) => {
@@ -159,6 +166,52 @@ test("a defeated ally tucked under Operation Zero Tolerance draws a callout that
   const name = `loss-callout-${phone ? "phone" : "desktop"}.png`;
   await page.screenshot({ path: info.outputPath(name) });
   if (SHOT) await page.screenshot({ path: `${SHOT}/${name}` });
+  if (!phone) await page.mouse.move(5, 5);
+
+  // A click (a tap on a phone) on the ally's picture opens Inspect on it, and so does a long press.
+  const inspectOpen = async (): Promise<boolean> =>
+    (await activeScenes(page)).includes("InspectOverlay") &&
+    (await findText(page, "Boom Boom", "InspectOverlay")).length +
+      (await findText(page, "BOOM BOOM", "InspectOverlay")).length >
+      0;
+  const center = { x: ally!.rect.x + ally!.rect.width / 2, y: ally!.rect.y + ally!.rect.height / 2 };
+  if (phone) await page.touchscreen.tap(center.x, center.y);
+  else await pressAt(page, center.x, center.y);
+  await waitFor(async () => ((await inspectOpen()) ? true : null), "a click opens Inspect on the ally", 10_000);
+  await settle(page, { quietMs: 400, maxMs: 4000 });
+  const inspectShot = `loss-callout-inspect-${phone ? "phone" : "desktop"}.png`;
+  await page.screenshot({ path: info.outputPath(inspectShot) });
+  if (SHOT) await page.screenshot({ path: `${SHOT}/${inspectShot}` });
+  await closeInspect(page, phone);
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("InspectOverlay") ? null : true),
+    "Inspect closes",
+    10_000,
+  );
+  await waitFor(async () => (await findText(page, "One more and you lose!", "Board"))[0] ?? null, "back", 10_000);
+  // Let the strip's redraw on the table's return land first: a press that goes down in the frame its zones are
+  // rebuilt in is judged by the tap router, which never arms a hold.
+  await settle(page, { quietMs: 600, maxMs: 4000 });
+  if (phone) {
+    // A finger held still on the picture, over CDP (the touchscreen API only taps).
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...center, id: 1 }] });
+    await page.waitForTimeout(900);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.mouse.move(center.x, center.y);
+    await page.mouse.down();
+    await page.waitForTimeout(900);
+    await page.mouse.up();
+  }
+  await waitFor(async () => ((await inspectOpen()) ? true : null), "a long press opens Inspect on the ally", 10_000);
+  await closeInspect(page, phone);
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("InspectOverlay") ? null : true),
+    "Inspect closes again",
+    10_000,
+  );
   if (!phone) await page.mouse.move(5, 5);
 
   // A tap closes it.
