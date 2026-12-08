@@ -4,12 +4,16 @@ import "../mc-button/mc-button.js";
 import "../controls/mc-glyph-hint/mc-glyph-hint.js";
 import { glyphLabelShift } from "../controls/mc-glyph-hint/mc-glyph-hint.types.js";
 import type { ControlGlyph } from "../../shared/popup.types.js";
+import type { CardRef } from "../../shared/card-events.js";
 import { tapped } from "../../shared/tapped.js";
+import { watchedCard } from "../../shared/watched-card.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
-import type { GameLogLine } from "./mc-game-log.types.js";
+import type { GameLogCard, GameLogLine } from "./mc-game-log.types.js";
 import { McGameLogStyles } from "./mc-game-log.styles.js";
 
 /** How near the bottom counts as at the bottom: sub-pixel scroll positions and the scrollbar's rounding. */
+/** How far past the list's edge a card name may sit and still count as in view (`#markCue`). */
+const CUE_SLACK_PX = 1;
 const BOTTOM_SLACK_PX = 6;
 
 /**
@@ -18,13 +22,19 @@ const BOTTOM_SLACK_PX = 6;
  * title and a quiet close button, then every line of the log in a natively scrolling list. It follows the newest line
  * while the reader is at the bottom; scrolled up, an ink "N newer" chip at the foot says how much is below and a tap
  * on it goes back down. Lines far from the screen are skipped by the browser (`content-visibility`), so a log of a few
- * hundred lines stays cheap. Nothing but the close button and the chip is a control, and both take a tap only (press
- * and release on them, nothing scrolled between), so a swipe that lifts over them fires nothing.
+ * hundred lines stays cheap. The close button, the chip and the card names in the lines are the only controls, and all
+ * take a tap only (press and release on them, nothing scrolled between), so a swipe that lifts over them fires nothing.
+ *
+ * A card name a line prints (`GameLogLine.cards`, issue #1340) is drawn as a link: the mouse over it raises the card
+ * hover events, and a tap, a click, a right-click or a hold raises Inspect for it (`shared/card-events.ts`).
  *
  * Every word comes in as a property, already translated.
  *
  * @element mc-game-log
  * @fires mc-activate - `detail.key` is "close": the close button was tapped.
+ * @fires mc-card-hover - The mouse moved onto a card name in a line.
+ * @fires mc-card-hover-end - The mouse left it.
+ * @fires mc-card-inspect - A card name was tapped, clicked, right-clicked or held.
  */
 export class McGameLog extends LitElement {
   static override styles = [ThemeStyles, McGameLogStyles];
@@ -40,6 +50,7 @@ export class McGameLog extends LitElement {
     refSize: { type: Number },
     bodySize: { type: Number },
     closeGlyph: { attribute: false },
+    cue: { type: Boolean },
     _behind: { state: true },
     _newer: { state: true },
   };
@@ -60,6 +71,11 @@ export class McGameLog extends LitElement {
   declare bodySize: number;
   /** The key or pad glyph hung on the close button while a keyboard or pad is in use (`dom/control-glyphs.ts`). */
   declare closeGlyph: ControlGlyph | null;
+  /**
+   * The log has the controller's focus: the newest card name in view is marked (`data-cued`), `moveCue` steps the mark
+   * through the names (left and right) and `inspectCued` opens it, so a pad reaches every name.
+   */
+  declare cue: boolean;
   declare _behind: boolean;
   declare _newer: number;
   #following = true;
@@ -79,6 +95,7 @@ export class McGameLog extends LitElement {
     this.refSize = 13;
     this.bodySize = 18;
     this.closeGlyph = null;
+    this.cue = false;
     this._behind = false;
     this._newer = 0;
   }
@@ -173,6 +190,7 @@ export class McGameLog extends LitElement {
 
   override updated(changed: PropertyValues): void {
     this.#fitTitle();
+    this.#markCue();
     if (!changed.has("lines")) return;
     if (this.#following) {
       this.scrollToLatest();
@@ -212,7 +230,71 @@ export class McGameLog extends LitElement {
     }
   }
 
-  readonly #onScroll = (): void => this.#measure();
+  readonly #onScroll = (): void => {
+    this.#measure();
+    this.#markCue();
+  };
+
+  /** The card name `inspectCued` opens: the one stepped to while in view, else the last wholly in view, or null. */
+  get cuedCard(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".card[data-cued]");
+  }
+
+  /** The controller's Inspect with the log focused: opens the marked card name (true), or nothing is marked (false). */
+  inspectCued(): boolean {
+    const link = this.cuedCard;
+    if (!link) return false;
+    link.click();
+    return true;
+  }
+
+  /**
+   * Steps the mark to the card name before (-1) or after (1) the marked one, scrolling it into view: a controller
+   * reaches every name, not only the last in view. False when there is no name that way (or the mark is off).
+   */
+  moveCue(step: 1 | -1): boolean {
+    const scroller = this.scroller;
+    if (!scroller || !this.cue) return false;
+    const links = [...scroller.querySelectorAll<HTMLElement>(".card")];
+    const view = scroller.getBoundingClientRect();
+    const cued = this.cuedCard;
+    // Nothing marked (no name in view): the nearest name that way, not one at the far end of the log.
+    const next = cued
+      ? links[links.indexOf(cued) + step]
+      : step < 0
+        ? links.filter((link) => link.getBoundingClientRect().top < view.top).at(-1)
+        : links.find((link) => link.getBoundingClientRect().bottom > view.bottom);
+    if (!next) return false;
+    this.#chosen = next;
+    // Scrolled by the list's own offset rather than `scrollIntoView`, which could shift the layer over the canvas.
+    const box = next.getBoundingClientRect();
+    if (box.top < view.top) scroller.scrollTop -= view.top - box.top;
+    else if (box.bottom > view.bottom) scroller.scrollTop += box.bottom - view.bottom;
+    this.#markCue();
+    return true;
+  }
+
+  /** The name a step chose: kept marked while it stays in view, dropped once a scroll takes it out. */
+  #chosen: HTMLElement | null = null;
+
+  #markCue(): void {
+    const scroller = this.scroller;
+    if (!scroller) return;
+    const links = [...scroller.querySelectorAll<HTMLElement>(".card")];
+    for (const link of links) link.removeAttribute("data-cued");
+    if (!this.cue) {
+      this.#chosen = null;
+      return;
+    }
+    const view = scroller.getBoundingClientRect();
+    // A pixel of slack: a name scrolled to the edge can land a fraction past it at a fractional zoom.
+    const inView = links.filter((link) => {
+      const box = link.getBoundingClientRect();
+      return box.top >= view.top - CUE_SLACK_PX && box.bottom <= view.bottom + CUE_SLACK_PX;
+    });
+    if (this.#chosen && !inView.includes(this.#chosen)) this.#chosen = null;
+    (this.#chosen ?? inView.at(-1))?.setAttribute("data-cued", "");
+  }
 
   /** Reads where the reader is: at the bottom follows the newest line; above it shows the chip and how much is below. */
   #measure(): void {
@@ -298,10 +380,46 @@ export class McGameLog extends LitElement {
     </div>`;
   }
 
+  /** A line's words, with each card name it prints as a link (out-of-range or overlapping spans are left as text). */
+  #text(line: GameLogLine) {
+    const cards = line.cards;
+    if (!cards || cards.length === 0) return line.text;
+    const parts: unknown[] = [];
+    let at = 0;
+    for (const card of cards) {
+      if (card.start < at || card.end <= card.start || card.end > line.text.length) continue;
+      if (card.start > at) parts.push(line.text.slice(at, card.start));
+      parts.push(this.#cardLink(card, line.text.slice(card.start, card.end)));
+      at = card.end;
+    }
+    if (at < line.text.length) parts.push(line.text.slice(at));
+    return parts;
+  }
+
+  #cardLink(card: GameLogCard, name: string) {
+    const ref: CardRef = card.face === undefined ? { cardId: card.cardId } : { cardId: card.cardId, face: card.face };
+    const inspect = (): void => {
+      this.dispatchEvent(new CustomEvent("mc-card-inspect", { detail: ref, bubbles: true, composed: true }));
+    };
+    // A button in running text: a span (a <button> is laid out as a box, and a long name would jump whole to the next
+    // line) that Tab reaches, Enter and Space press and a screen reader names as a control. No white space round the
+    // name: it would show before a full stop.
+    // prettier-ignore
+    return html`<span
+      class="card"
+      role="button"
+      tabindex="0"
+      aria-haspopup="dialog"
+      data-card=${card.cardId}
+      ${watchedCard(() => ref, { inspect: false })}
+      ${tapped(inspect, inspect, { click: true, keyboard: true })}
+    >${name}</span>`;
+  }
+
   #line(line: GameLogLine) {
     return html`<article class="line" data-id=${line.id} data-voice=${line.voice}>
       <div class="ref">${line.ref}</div>
-      <p class="text">${line.text}</p>
+      <p class="text">${this.#text(line)}</p>
       ${
         line.tags.length > 0
           ? html`<div class="tags">

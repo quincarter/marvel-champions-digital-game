@@ -6,6 +6,7 @@
  */
 import type { BoardLayout, FormFactor, Rect } from "./layout.js";
 import type { LogLine, LogState } from "./log-lines.js";
+import type { LogCardMention } from "./log-card-mentions.js";
 
 /** The docked log's width: a bit more than a third of the screen, within readable bounds. */
 export function logDockWidthFor(viewportWidth: number): number {
@@ -65,6 +66,8 @@ export function logTickerOf(
 export interface ShownBeat {
   readonly step: number;
   readonly text: string;
+  /** The card names `text` prints (`log-card-mentions.ts`). */
+  readonly cards?: readonly LogCardMention[];
 }
 
 /**
@@ -88,6 +91,7 @@ export function logWithShownBeats(log: LogState, round: number, beats: readonly 
     text: beat.text,
     tags: [],
     voice: "villain",
+    ...(beat.cards && beat.cards.length > 0 ? { cards: beat.cards } : {}),
   }));
   return { ...log, lines: [...log.lines, ...shown] };
 }

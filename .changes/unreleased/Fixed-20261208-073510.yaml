@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Settings ▸ Unlocks: each scenario''s own switch opens it again (it did nothing, so Free picks could not open scenarios such as Norman Osborn or The Wrecking Crew). A scenario from a campaign box asks whether to open just that scenario or the whole campaign, and on a phone held sideways the list scrolls into view instead of having no room (#1336).'
+time: 2026-12-08T07:35:10.3386335-05:00

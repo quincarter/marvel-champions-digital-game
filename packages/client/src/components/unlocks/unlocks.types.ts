@@ -55,7 +55,7 @@ export type UnlocksListRow =
       /** The switch's word (ON, OFF, Open, Earned). */
       readonly state: string;
       readonly on: boolean;
-      /** Only a hero's or campaign's own switch has a focus stop (`row:<id>`). */
+      /** The row's switch is a focus stop (`row:<id>`) and answers a tap; false draws it in view only. */
       readonly stop: boolean;
       /** Nothing to switch: dimmed, a tap does nothing. */
       readonly unavailable: boolean;

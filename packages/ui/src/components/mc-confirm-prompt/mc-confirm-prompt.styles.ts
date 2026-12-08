@@ -17,6 +17,16 @@ export const McConfirmPromptStyles = css`
     --button-row-gap: 12px;
     --button-row-height: 48px;
   }
+  /* Three answers (Unlock's Keep playing, Whole campaign, Just this scenario) don't fit side by side on a phone: one
+     under another there, each at the row's height. */
+  @media (max-width: 600px) {
+    .buttons.many {
+      grid-auto-flow: row;
+      grid-auto-columns: auto;
+      grid-auto-rows: var(--button-row-height, 48px);
+      height: auto;
+    }
+  }
   .footer {
     display: grid;
     gap: 10px;

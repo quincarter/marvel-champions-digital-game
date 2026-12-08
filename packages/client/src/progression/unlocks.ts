@@ -573,6 +573,19 @@ export const UNLOCK_CAMPAIGNS: readonly UnlockCampaign[] = UNLOCK_WAVES.flatMap(
   }),
 );
 
+/**
+ * The campaign box a scenario ships in, or undefined for a scenario pack (Green Goblin, The Wrecking Crew). A box's
+ * scenarios carry its campaign id as their pack code (`unlocks.test.ts` keeps that true).
+ */
+export const boxOfScenario = (scenarioId: string): UnlockCampaign | undefined => {
+  const scenario = POOL_SCENARIOS.find((s) => (s.id as string) === scenarioId);
+  return scenario ? UNLOCK_CAMPAIGNS.find((c) => c.campaignId === (scenario.packCode as string)) : undefined;
+};
+
+/** Every scenario in a campaign box, in pool order. */
+export const boxScenarioIds = (campaignId: string): readonly string[] =>
+  POOL_SCENARIOS.filter((s) => (s.packCode as string) === campaignId).map((s) => s.id as string);
+
 const waveOfCampaign = (campaignId: string): UnlockWave | undefined =>
   UNLOCK_WAVES.find((w) => w.campaignId === campaignId || w.alsoCampaignIds?.includes(campaignId));
 
@@ -886,6 +899,41 @@ export class Unlocks {
     }
   }
 
+  /**
+   * The charges opening a whole campaign box by hand would add (issue #1336): the campaign and each of its scenarios,
+   * less what is already open or paid for. A scenario stays on its own switch; this is the prompt's "whole campaign".
+   */
+  chargesForBox(campaignId: string): readonly UnlockCharge[] {
+    const targets: UnlockTarget[] = [
+      // Already open by hand (by a free pick, say): nothing to charge for it again.
+      ...(this.prefs.campaignIds.includes(campaignId) ? [] : [{ kind: "campaign", campaignId } as const]),
+      ...boxScenarioIds(campaignId)
+        .filter((id) => !this.prefs.scenarioIds.includes(id))
+        .map((scenarioId): UnlockTarget => ({ kind: "scenario", scenarioId })),
+    ];
+    const charges = new Map<string, UnlockCharge>();
+    for (const target of targets) for (const charge of this.chargesFor(target)) charges.set(charge.id, charge);
+    return [...charges.values()];
+  }
+
+  /** Whether the player has the points the whole box costs; nothing left to pay is always affordable. */
+  canAffordBox(campaignId: string): boolean {
+    const cost = this.chargesForBox(campaignId).reduce((sum, charge) => sum + charge.points, 0);
+    return cost === 0 || cost <= this.points().total;
+  }
+
+  /** Whether opening the whole box would open anything a scenario's own switch doesn't: the campaign or another scenario. */
+  boxAddsMore(campaignId: string, scenarioId: string): boolean {
+    if (this.everything) return false;
+    const campaignShut = !this.campaignEarned(campaignId) && !this.prefs.campaignIds.includes(campaignId);
+    return (
+      campaignShut ||
+      boxScenarioIds(campaignId).some(
+        (id) => id !== scenarioId && !this.scenarioEarned(id) && !this.prefs.scenarioIds.includes(id),
+      )
+    );
+  }
+
   #waveOfHero(identityCardId: string): UnlockWave | undefined {
     const cycleId = heroCycleOf(identityCardId);
     return UNLOCK_WAVES.find((w) => w.cycleId === cycleId);
@@ -908,6 +956,22 @@ export function unlockByHand(unlocks: Unlocks, target: UnlockTarget): UnlockPref
     case "everything":
       return { ...prefs, charges, unlockAll: true };
   }
+}
+
+/**
+ * `prefs` with a whole campaign box opened by hand (issue #1336): the campaign, with its cast, and every one of its
+ * scenarios on its own switch, charged once for each; unchanged if it can't be afforded.
+ */
+export function unlockBoxByHand(unlocks: Unlocks, campaignId: string): UnlockPrefs {
+  const prefs = unlocks.prefs;
+  if (!unlocks.canAffordBox(campaignId)) return prefs;
+  const charges = unlocks.chargesForBox(campaignId);
+  return {
+    ...prefs,
+    charges: [...prefs.charges, ...charges],
+    campaignIds: unique([...prefs.campaignIds, campaignId]),
+    scenarioIds: unique([...prefs.scenarioIds, ...boxScenarioIds(campaignId)]),
+  };
 }
 
 /** `prefs` with `target` switched off. Nothing is refunded. */

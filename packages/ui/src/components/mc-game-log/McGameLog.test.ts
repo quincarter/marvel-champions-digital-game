@@ -370,4 +370,137 @@ describe("mc-game-log", () => {
     expect(log.renderRoot.querySelector("mc-glyph-hint")!.glyph).toBe(glyph);
     expect(log.closeButton!.style.getPropertyValue("--mc-label-shift")).not.toBe("0px");
   });
+
+  describe("card names (issue #1340)", () => {
+    const named = (): GameLogLine =>
+      line(1, {
+        text: "Rhino attacks Spider-Man.",
+        cards: [
+          { start: 0, end: 5, cardId: "01094", face: { kind: "villainStage", sideIndex: 0, stageIndex: 0 } },
+          { start: 14, end: 24, cardId: "01001" },
+        ],
+      });
+    const links = (log: Log): HTMLElement[] => [...log.shadowRoot!.querySelectorAll<HTMLElement>(".text .card")];
+
+    it("draws each card name as a control among the line's own words", async () => {
+      const log = await mounted([named()]);
+      expect(
+        links(log).every((el) => el.getAttribute("role") === "button" && el.tabIndex === 0),
+        "each name is a focusable control",
+      ).toBe(true);
+      expect(links(log).map((el) => [el.textContent, el.dataset.card])).toEqual([
+        ["Rhino", "01094"],
+        ["Spider-Man", "01001"],
+      ]);
+      expect(log.shadowRoot!.querySelector(".text")!.textContent!.replace(/\s+/g, " ").trim()).toBe(
+        "Rhino attacks Spider-Man.",
+      );
+      log.remove();
+    });
+
+    it("leaves a span that does not fit the text as plain words", async () => {
+      const log = await mounted([line(1, { text: "Short.", cards: [{ start: 2, end: 40, cardId: "x" }] })]);
+      expect(links(log)).toEqual([]);
+      expect(log.shadowRoot!.querySelector(".text")!.textContent!.trim()).toBe("Short.");
+      log.remove();
+    });
+
+    it("a tap or a right-click on a name inspects that card, on the face the line linked", async () => {
+      const log = await mounted([named()]);
+      const inspected: unknown[] = [];
+      log.addEventListener("mc-card-inspect", (event) => inspected.push(event.detail));
+      const [rhino, hero] = links(log);
+      rhino!.dispatchEvent(pointer("pointerdown"));
+      rhino!.dispatchEvent(pointer("pointerup"));
+      hero!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, composed: true, cancelable: true }));
+      expect(inspected).toEqual([
+        { cardId: "01094", face: { kind: "villainStage", sideIndex: 0, stageIndex: 0 } },
+        { cardId: "01001" },
+      ]);
+      log.remove();
+    });
+
+    it("a mouse over a name raises the card hover, and leaving ends it; a finger raises none", async () => {
+      const log = await mounted([named()]);
+      const seen: string[] = [];
+      log.addEventListener("mc-card-hover", (event) => seen.push(`hover ${event.detail.cardId}`));
+      log.addEventListener("mc-card-hover-end", (event) => seen.push(`end ${event.detail.cardId}`));
+      const [rhino] = links(log);
+      rhino!.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "touch" }));
+      rhino!.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+      rhino!.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+      expect(seen).toEqual(["hover 01094", "end 01094"]);
+      log.remove();
+    });
+
+    it("Enter or Space on a focused name inspects it", async () => {
+      const log = await mounted([named()]);
+      const inspected: string[] = [];
+      log.addEventListener("mc-card-inspect", (event) => inspected.push(event.detail.cardId));
+      const [, hero] = links(log);
+      hero!.focus();
+      expect(log.shadowRoot!.activeElement).toBe(hero);
+      hero!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+      hero!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, composed: true }));
+      expect(inspected).toEqual(["01001", "01001"]);
+      log.remove();
+    });
+
+    it("with the controller on the log, the newest name in view is marked and its Inspect opens it", async () => {
+      const log = await mounted([
+        named(),
+        line(2, { text: "Klaw schemes.", cards: [{ start: 0, end: 4, cardId: "k" }] }),
+      ]);
+      expect(log.cuedCard).toBeNull();
+      expect(log.inspectCued()).toBe(false);
+      log.cue = true;
+      await log.updateComplete;
+      expect(log.cuedCard?.dataset.card).toBe("k");
+      const inspected: string[] = [];
+      log.addEventListener("mc-card-inspect", (event) => inspected.push(event.detail.cardId));
+      expect(log.inspectCued()).toBe(true);
+      expect(inspected).toEqual(["k"]);
+      log.cue = false;
+      await log.updateComplete;
+      expect(log.cuedCard).toBeNull();
+      log.remove();
+    });
+
+    it("left and right step the mark through every name, and Inspect opens the one marked", async () => {
+      const log = await mounted([
+        named(),
+        line(2, { text: "Klaw schemes.", cards: [{ start: 0, end: 4, cardId: "k" }] }),
+      ]);
+      expect(log.moveCue(-1), "nothing is marked with the controller elsewhere").toBe(false);
+      log.cue = true;
+      await log.updateComplete;
+      const ids = links(log).map((link) => link.dataset.card);
+      expect(log.cuedCard?.dataset.card).toBe(ids.at(-1));
+      for (let i = ids.length - 2; i >= 0; i--) {
+        expect(log.moveCue(-1)).toBe(true);
+        expect(log.cuedCard?.dataset.card).toBe(ids[i]);
+      }
+      expect(log.moveCue(-1), "no name before the first").toBe(false);
+      const inspected: string[] = [];
+      log.addEventListener("mc-card-inspect", (event) => inspected.push(event.detail.cardId));
+      log.inspectCued();
+      expect(inspected).toEqual([ids[0]]);
+      expect(log.moveCue(1)).toBe(true);
+      expect(log.cuedCard?.dataset.card).toBe(ids[1]);
+      log.remove();
+    });
+
+    it("does not inspect when the finger lifts over a name at the end of a swipe", async () => {
+      const log = await mounted([named()]);
+      const inspected: unknown[] = [];
+      log.addEventListener("mc-card-inspect", (event) => inspected.push(event.detail));
+      const [rhino] = links(log);
+      rhino!.dispatchEvent(pointer("pointerup"));
+      rhino!.dispatchEvent(pointer("pointerdown"));
+      window.dispatchEvent(new Event("scroll"));
+      rhino!.dispatchEvent(pointer("pointerup"));
+      expect(inspected).toEqual([]);
+      log.remove();
+    });
+  });
 });
