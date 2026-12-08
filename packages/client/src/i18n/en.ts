@@ -1459,6 +1459,10 @@ export const en = {
   "villain.follow.waitText":
     "The host starts the villain phase. Your screen follows theirs, and a choice for your hero comes up at once.",
   "villain.follow.subtitle": "Following the host · Skip to look at the table.",
+  "villain.boostHold.tag": "Boost card",
+  "villain.boostHold.footnote": "Turned up as a boost card",
+  "villain.boostHold.footnoteFor": "Turned up for {enemy}",
+  "villain.boostHold.continue": "Continue ▸",
   "villain.follow.footerTitle": "The host leads",
   "villain.follow.footerLine": "Your screen follows the host's.",
   "villain.follow.recapNote": "The host starts the player phase. This closes when they do.",
@@ -2479,7 +2483,7 @@ export const en = {
   "settings.villainAuto.onDetail": "Straight to your turn, no recap",
   "settings.villainHold.title": "Hold each encounter card",
   "settings.villainHold.detail":
-    "Keep every revealed card on screen until you tap past it, even when you have no answer to it.",
+    "Keep every revealed card on screen until you tap past it, even when you have no answer to it. Also stops on each boost card with a Boost ability before showing what it does.",
   "settings.villainFlip.title": "Flip each encounter card",
   "settings.villainFlip.detail": "Stop on each facedown encounter card until you press Flip Encounter Card.",
   "settings.flipSpeed.title": "Flip animation",

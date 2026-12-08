@@ -10,7 +10,7 @@ import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import { cardOf } from "@mc/engine";
 import { artFor, CARD_BACKS, isHiddenArt, type ArtSource, type CardFace } from "../art/art-source.js";
 import { cardArt, drawArt } from "../art/card-art.js";
-import { flipLabel } from "../view/villain-phase-reveal.js";
+import { boostParagraphFirst, flipLabel } from "../view/villain-phase-reveal.js";
 import { drawFlipCard } from "./flip-card.js";
 import { gameDeps } from "../content/game-deps.js";
 import type { FocusStop } from "../scenes/focus-route.js";
@@ -54,6 +54,11 @@ export type RailBody =
       readonly instanceId: InstanceId;
       /** "BOOST 1 · DEALT TO YOU". */
       readonly footnote: string;
+      /**
+       * A boost card held before its Boost ability resolves (#1342): this tag goes first, in the caution color, and the
+       * card's Boost paragraph leads its rules text. Absent for an encounter card.
+       */
+      readonly tag?: string;
       /**
        * A card the player was dealt facedown (#287): its back where the face goes and no name or rules yet, waiting on
        * Flip Encounter Card (`elapsedMs` null) or turning over (`elapsedMs` since the press).
@@ -160,6 +165,8 @@ export interface RailPanelArgs {
   readonly log: readonly { readonly step: number | string; readonly text: string }[];
   /** Next card, while the reveal is held on an encounter card ("Hold encounter cards"); null otherwise. */
   readonly onNext: (() => void) | null;
+  /** The held card's button label when it is not "Next card ▸" (a boost card's Continue, #1342). */
+  readonly nextLabel?: string;
   /** Flip Encounter Card, while the reveal waits on a facedown card (#287); null otherwise. */
   readonly onFlip?: (() => void) | null;
   readonly autoAdvance: VillainAutoAdvance;
@@ -591,46 +598,69 @@ function drawReveal(
     .setOrigin(0, 0);
   fitText(name, width, 34);
   let cursor = y + name.height + 6;
-  let tx = x;
-  for (const [i, part] of model.typeLine.split(" · ").slice(0, 2).entries()) {
-    tx += tag(scene, tx, cursor, part, i === 0, surface.paper.hex) + 6;
-  }
-  cursor += 28;
   const next = args.onNext;
   const nextHeight = next ? hit.target : 0;
-  const footnoteHeight = 18 + (next ? nextHeight + 8 : 0);
+  const buttonRoom = next ? nextHeight + 8 : 0;
+  const rulesText = body.tag ? boostParagraphFirst(model.rulesText) : model.rulesText;
   const rules = scene.add
-    .text(x, cursor, model.rulesText, textStyle({ ...typeRole.body, size: 14 }, surface.paper.hex))
+    .text(x, cursor, rulesText, textStyle({ ...typeRole.body, size: 14 }, surface.paper.hex))
     .setOrigin(0, 0)
     .setWordWrapWidth(width);
-  const lineHeight = rules.height / Math.max(1, rules.getWrappedText(model.rulesText).length);
-  const lines = Math.max(1, Math.floor((y + height - footnoteHeight - 8 - cursor) / lineHeight));
-  if (rules.getWrappedText(model.rulesText).length > lines) {
-    rules.setMaxLines(Math.max(1, lines - 1));
+  const wrapped = rules.getWrappedText(rulesText).length;
+  const lineHeight = rules.height / Math.max(1, wrapped);
+  // A held boost card on a short body (an SE phone during the reveal step) keeps its Boost line over the tag row:
+  // the caution-tinted Continue button already marks it as a boost card.
+  const tagRow = !body.tag || y + height - buttonRoom - 8 - (cursor + 28) >= lineHeight * 2;
+  if (tagRow) {
+    let tx = x;
+    if (body.tag) tx += tag(scene, tx, cursor, body.tag, true, signal.caution.hex) + 6;
+    for (const [i, part] of model.typeLine
+      .split(" · ")
+      .slice(0, body.tag ? 1 : 2)
+      .entries()) {
+      tx += tag(scene, tx, cursor, part, i === 0 && !body.tag, surface.paper.hex) + 6;
+    }
+    cursor += 28;
+    rules.setY(cursor);
+  }
+  // On a short body (an SE phone) the card's own text matters more than the footnote: drop the footnote first, so
+  // the rules never run under it.
+  const roomFor = (footnote: boolean) => y + height - buttonRoom - (footnote ? 18 : 0) - 8 - cursor;
+  const showFootnote = wrapped <= 1 ? roomFor(true) >= lineHeight : roomFor(true) >= lineHeight * 2;
+  const lines = Math.floor(roomFor(showFootnote) / lineHeight);
+  if (lines < 1) rules.destroy();
+  else if (wrapped > lines) {
+    // Keep a line for the hint where there are two or more; on one line the card still opens Inspect when tapped.
+    rules.setMaxLines(lines >= 2 ? lines - 1 : 1);
+    if (lines >= 2) {
+      label(
+        scene,
+        x,
+        cursor + (lines - 1) * lineHeight,
+        "Tap the card to read it all",
+        typeRole.label,
+        surface.paper.hex,
+        ink.label,
+      );
+    }
+  }
+  if (showFootnote) {
     label(
       scene,
       x,
-      cursor + Math.max(1, lines - 1) * lineHeight,
-      "Tap the card to read it all",
-      typeRole.label,
+      y + height - buttonRoom - 18,
+      body.footnote,
+      { ...typeRole.label, size: 10 },
       surface.paper.hex,
       ink.label,
     );
   }
-  label(
-    scene,
-    x,
-    y + height - footnoteHeight,
-    body.footnote,
-    { ...typeRole.label, size: 10 },
-    surface.paper.hex,
-    ink.label,
-  );
   if (next) {
     const rect: Rect = { x, y: y + height - nextHeight, width: Math.min(width, 200), height: nextHeight };
     const nextButton = new McButton(scene, {
-      kind: "onInk",
-      label: "Next card ▸",
+      kind: body.tag ? "primary" : "onInk",
+      label: args.nextLabel ?? "Next card ▸",
+      ...(body.tag ? { tint: { fill: signal.caution.hex, ink: surface.ink.hex } } : {}),
       type: typeRole.label,
       rect,
       onClick: next,

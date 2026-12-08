@@ -66,6 +66,12 @@ describe("villainRailLayout", () => {
     expect(overlaps(layout.title, layout.skip)).toBe(false);
   });
 
+  it("gives a held boost card the revealed card's room on the rail (#1342)", () => {
+    const held = layoutOf(TALL, { cardBody: true });
+    expect(held.body.height).toBe(layoutOf(TALL, { revealing: true }).body.height);
+    expect(held.bodyArt.height).toBe(held.body.height);
+  });
+
   it("lists the steps vertically on a tall rail (D1) and as chips while revealing (D2)", () => {
     expect(layoutOf(TALL, { interruptOptions: 1 }).stepMode).toBe("list");
     expect(layoutOf(TALL, { revealing: true }).stepMode).toBe("chips");
@@ -200,6 +206,13 @@ describe("villainTabLayout", () => {
   it("gives the revealed card most of the body on a phone (#128)", () => {
     const layout = villainTabLayout({ ...PHONE, revealing: true, interruptOptions: 0 });
     expect(layout.bodyArt.width).toBeGreaterThanOrEqual(150);
+  });
+
+  it("sizes a held boost card like a revealed one, without the encounter strip (#1342)", () => {
+    const held = villainTabLayout({ ...PHONE, revealing: false, cardBody: true, interruptOptions: 0 });
+    const revealed = villainTabLayout({ ...PHONE, revealing: true, interruptOptions: 0 });
+    expect(held.body.height).toBe(revealed.body.height);
+    expect(held.bodyArt.width).toBeGreaterThanOrEqual(150);
   });
 });
 

@@ -269,3 +269,25 @@ describe("defendOptionFit (issue #125)", () => {
     expect(212 * fit.scale).toBeCloseTo(190);
   });
 });
+
+describe("defendChoiceLayout: the card that made the attack (#1342)", () => {
+  test("a wide sheet puts it at the top of the rail, over the stack", () => {
+    const layout = defendChoiceLayout({ x: 0, y: 0, width: 1440, height: 980 }, 2, true);
+    expect(layout.source).not.toBeNull();
+    expect(layout.source!.x).toBe(layout.stack.x);
+    expect(layout.source!.y + layout.source!.height).toBeLessThan(layout.stack.y);
+    expect(layout.stack.height).toBeGreaterThan(80);
+  });
+
+  test("a narrow sheet with room puts it between the header and the summary", () => {
+    const layout = defendChoiceLayout({ x: 0, y: 0, width: 412, height: 924 }, 2, true);
+    expect(layout.source).not.toBeNull();
+    expect(layout.source!.y).toBeGreaterThanOrEqual(layout.header.y + layout.header.height);
+    expect(layout.source!.y + layout.source!.height).toBeLessThan(layout.summary.y);
+  });
+
+  test("none without a source card, and none where the options would lose their floor", () => {
+    expect(defendChoiceLayout({ x: 0, y: 0, width: 1440, height: 980 }, 2).source).toBeNull();
+    expect(defendChoiceLayout({ x: 0, y: 0, width: 375, height: 667 }, 4, true).source).toBeNull();
+  });
+});

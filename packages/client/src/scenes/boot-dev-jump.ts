@@ -1541,6 +1541,18 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `?screen=villain-card-attack`: a real Spider-Man game whose round-one villain phase turns up a boost card with a
+  // Boost ability, then reveals Stampede, whose attack opens the defend panel (#1342).
+  if (screen === "villain-card-attack") {
+    const { store } = appSession();
+    const { startCardAttackDevGame } = await import("../store/dev-card-attack-game.js");
+    if (!gameRunning(store)) {
+      const finish = await startCardAttackDevGame(store);
+      window.setTimeout(() => void finish(), 1500);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `?screen=defend-allies`: a real Iron Man game on Rhino's attack with War Machine and Mockingbird ready to defend and
   // one of them already hurt, for each defender's health in the defend panel (#298).
   if (screen === "defend-allies") {

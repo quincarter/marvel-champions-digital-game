@@ -15,6 +15,8 @@ import { noteHoverCard, type HoverHpPreview } from "./card-hover-preview.js";
 import { bindHoldTarget } from "./hold-target.js";
 import { accent, border, ink, signal, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { faceOf } from "../view/board-model.js";
+import type { ChoiceSourcePanel } from "../view/choice-source-panel.js";
+import { sourceStripPlacement } from "../view/choice-source-panel-layout.js";
 import { boostLabelOf, type DefendChoiceView, type DefendOptionView } from "../view/defend-choice.js";
 import { defendMiddleLayout } from "../view/defend-choice-layout.js";
 import type { Rect } from "../view/layout.js";
@@ -25,6 +27,7 @@ import {
   villainDefendOptionParts,
   type VillainDefendLayout,
 } from "../view/villain-defend-layout.js";
+import { drawSourceCardPanel } from "./source-card-panel.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 import { McButton, fitText, label, paintPanel } from "./widgets.js";
@@ -33,6 +36,11 @@ export interface DefendPanelArgs {
   readonly layout: VillainDefendLayout;
   readonly view: DefendChoiceView;
   readonly game: GameState;
+  /**
+   * The card whose effect made this attack (Stampede, Infinite Power), for its strip under the header (#1342); null for
+   * an ordinary activation. Drawn where `layout.source` left room.
+   */
+  readonly source?: ChoiceSourcePanel | null;
   /** The option picked so far, or null. */
   readonly selected: string | null;
   readonly onSelect: (optionId: string) => void;
@@ -123,6 +131,15 @@ export function drawVillainDefendPanel(scene: Phaser.Scene, args: DefendPanelArg
   args.buttons.push(expand);
   args.hint?.(expand, ["expand"], null, false);
   stops.set("expand", { rect: layout.expand, activate: args.onExpand });
+
+  const source = args.source ?? null;
+  if (source && layout.source) {
+    // The card that made the attack, with its text, so the player reads it before choosing (#1342). Tapping it opens
+    // Inspect, as anywhere else a card is shown.
+    drawSourceCardPanel(scene, sourceStripPlacement(layout.source), source, () =>
+      scene.scene.launch(SCENES.inspect, { instanceId: source.instanceId }),
+    );
+  }
 
   if (layout.matchup.height > 0) drawMatchup(scene, layout, view, game);
 

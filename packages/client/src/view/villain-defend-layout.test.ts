@@ -186,3 +186,45 @@ describe("villainDefendLayout: HIDE or PEEK AT TABLE (#231)", () => {
     });
   }
 });
+
+describe("the card that made the attack (#1342)", () => {
+  for (const c of CASES) {
+    it(`${c.name}: a source strip under the header, clear of everything else, when the attack has one`, () => {
+      const layout = villainDefendLayout({
+        panel: c.panel,
+        kind: c.kind,
+        optionCount: 2,
+        footer: c.footer ?? null,
+        source: true,
+      });
+      expect(layout.fits).toBe(true);
+      const source = layout.source;
+      expect(source).not.toBeNull();
+      expect(inside(source!, c.panel)).toBe(true);
+      expect(source!.y).toBeGreaterThanOrEqual(layout.title.y + layout.title.height);
+      for (const rect of [layout.matchup, layout.optionsLabel, layout.stack, ...layout.options]) {
+        expect(overlaps(source!, rect)).toBe(false);
+      }
+      if (!layout.confirmInFooter) expect(overlaps(source!, layout.confirm)).toBe(false);
+    });
+
+    it(`${c.name}: no strip for an ordinary activation`, () => {
+      expect(
+        villainDefendLayout({ panel: c.panel, kind: c.kind, optionCount: 2, footer: c.footer ?? null }).source,
+      ).toBeNull();
+    });
+  }
+
+  it("an iPhone SE keeps the card's strip and lets the matchup go", () => {
+    const layout = villainDefendLayout({
+      panel: { x: 0, y: 64, width: 375, height: 376 },
+      kind: "tab",
+      optionCount: 2,
+      footer: { x: 0, y: 590, width: 375, height: 66 },
+      source: true,
+    });
+    expect(layout.fits).toBe(true);
+    expect(layout.source).not.toBeNull();
+    expect(layout.matchup.height).toBe(0);
+  });
+});
