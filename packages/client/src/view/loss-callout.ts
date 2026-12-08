@@ -247,3 +247,69 @@ export function lossCalloutLayout(
     why: row(whyCount, whyX),
   };
 }
+
+/**
+ * Whether a command's events should be turned into callouts: the setting is on (`Settings.lossCallouts`), the game
+ * is not over, and a card went under another card or into a scenario area.
+ */
+export function lossCalloutsWanted(on: boolean, gameOver: boolean, events: readonly GameEvent[]): boolean {
+  return on && !gameOver && mayGrowLossPile(events);
+}
+
+/**
+ * A queued callout brought up to date with the countdowns as they stand when it is shown: another card may have gone
+ * in or come out of the pile since it was queued (Collector's next discard, The Grand Collection's own action), or
+ * its loss condition may have stopped (the stage moved on, the scheme left play). Null when the callout no longer
+ * applies: no countdown on that card and pile, or the pile already at its count.
+ */
+export function reconcileLossCallout(callout: LossCallout, countdowns: readonly LossCountdown[]): LossCallout | null {
+  const countdown = countdowns.find(
+    (each) =>
+      each.instanceId === callout.countdownInstanceId &&
+      (each.pile.kind === "tucked"
+        ? callout.pile.kind === "tucked" && each.pile.hostInstanceId === callout.pile.hostInstanceId
+        : callout.pile.kind === "scenarioArea" && each.pile.name === callout.pile.name),
+  );
+  if (!countdown) return null;
+  const left = countdown.threshold - countdown.current;
+  if (left <= 0) return null;
+  if (countdown.current === callout.current && countdown.threshold === callout.threshold) return callout;
+  return {
+    ...callout,
+    current: countdown.current,
+    threshold: countdown.threshold,
+    left,
+    near: left <= NEAR_LOSS_CARDS,
+  };
+}
+
+/** A picture in the callout the popover may show by card id rather than by the card in the game. */
+export interface LossCalloutPlainHover extends Rect {
+  readonly cardId: CardId;
+}
+
+/**
+ * What the callout's pictures hover as: a card the game shows now hovers as itself (`hits`); a moved card every
+ * player saw but that now lies facedown (an ally tucked under Operation Zero Tolerance) hovers by the card id its
+ * move named (`plain`), since the game's own popover keeps a facedown card hidden; a card nobody saw does not hover.
+ */
+export function lossCalloutHovers(
+  callout: LossCallout,
+  movedRects: readonly Rect[],
+  whyRects: readonly (Rect & { readonly id: InstanceId })[],
+  visible: (id: InstanceId) => boolean,
+): {
+  readonly hits: readonly { readonly id: InstanceId; readonly rect: Rect }[];
+  readonly plain: ReadonlyMap<string, LossCalloutPlainHover>;
+} {
+  const hits: { readonly id: InstanceId; readonly rect: Rect }[] = [];
+  const plain = new Map<string, LossCalloutPlainHover>();
+  callout.moved.forEach((card, index) => {
+    const rect = movedRects[index];
+    if (!rect) return;
+    if (visible(card.instanceId)) hits.push({ id: card.instanceId, rect });
+    else if (card.seen) plain.set(`${card.cardId}@loss-callout-${index}`, { ...rect, cardId: card.cardId });
+  });
+  for (const { id, ...rect } of whyRects) hits.push({ id, rect });
+  return { hits, plain };
+}

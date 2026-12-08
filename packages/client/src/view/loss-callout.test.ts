@@ -2,7 +2,10 @@ import { cardId } from "@mc/content";
 import { encounterDeckId, instanceId, playerId, type GameEvent, type LossCountdown } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import {
+  lossCalloutHovers,
   lossCalloutLayout,
+  lossCalloutsWanted,
+  reconcileLossCallout,
   lossCalloutLines,
   lossCalloutsFrom,
   mayGrowLossPile,
@@ -187,5 +190,65 @@ describe("lossCalloutLayout", () => {
     expect(layout.moved.length + layout.moreCount).toBe(12);
     expect(layout.moreCount).toBeGreaterThan(0);
     expect(layout.more!.x + layout.more!.width).toBeLessThanOrEqual(layout.why[0]!.x);
+  });
+});
+
+describe("lossCalloutsWanted", () => {
+  it("is off when the setting is off or the game is over", () => {
+    expect(lossCalloutsWanted(true, false, [toOzt(STORM)])).toBe(true);
+    expect(lossCalloutsWanted(false, false, [toOzt(STORM)])).toBe(false);
+    expect(lossCalloutsWanted(true, true, [toOzt(STORM)])).toBe(false);
+  });
+});
+
+describe("reconcileLossCallout", () => {
+  const [queued] = lossCalloutsFrom(
+    [
+      toCollection(STORM),
+      { type: "discardRedirected", instanceId: STORM, area: "The Collection", sourceInstanceId: COLLECTOR },
+    ],
+    [collection],
+  );
+  it("keeps a callout whose pile is unchanged", () => {
+    expect(reconcileLossCallout(queued!, [collection])).toBe(queued);
+  });
+  it("reads the count again when a card came out before it showed (no longer near)", () => {
+    expect(reconcileLossCallout(queued!, [{ ...collection, current: 2 }])).toMatchObject({
+      current: 2,
+      left: 3,
+      near: false,
+    });
+  });
+  it("drops a callout whose loss condition stopped, or whose pile is already full", () => {
+    expect(reconcileLossCallout(queued!, [])).toBeNull();
+    expect(reconcileLossCallout(queued!, [tucked])).toBeNull();
+    expect(reconcileLossCallout(queued!, [{ ...collection, current: 5 }])).toBeNull();
+  });
+});
+
+describe("lossCalloutHovers", () => {
+  const rect = { x: 0, y: 0, width: 40, height: 56 };
+  const [callout] = lossCalloutsFrom(
+    [
+      toOzt(STORM),
+      {
+        type: "cardMoved",
+        instanceId: ROGUE,
+        cardId: cardId("01070"),
+        from: { kind: "deck", playerId: P1 },
+        to: { kind: "tucked", hostInstanceId: OZT },
+      },
+    ],
+    [tucked],
+  );
+  it("hovers a seen card that now lies facedown by its card id, and never a card nobody saw", () => {
+    const hovers = lossCalloutHovers(callout!, [rect, { ...rect, x: 50 }], [{ ...rect, x: 120, id: OZT }], () => false);
+    expect([...hovers.plain.values()]).toEqual([{ ...rect, cardId: "32090" }]);
+    expect(hovers.hits).toEqual([{ id: OZT, rect: { ...rect, x: 120 } }]);
+  });
+  it("hovers a card the game shows as itself", () => {
+    const hovers = lossCalloutHovers(callout!, [rect, { ...rect, x: 50 }], [], (id) => id === STORM);
+    expect(hovers.hits).toEqual([{ id: STORM, rect }]);
+    expect(hovers.plain.size).toBe(0);
   });
 });

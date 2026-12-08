@@ -1,43 +1,162 @@
-import { expect, test } from "@playwright/test";
-import { clickText, findText, installPageHelpers, isPhonePage, settle, waitFor } from "./helpers.js";
-import { trackErrors } from "./wave6-helpers-a.js";
-import { hook } from "./wave6-helpers-b.js";
+import { expect, test, type Page } from "@playwright/test";
+import { activeScenes, clickText, findText, pressAt, settle, waitFor } from "./helpers.js";
+import { continueRect, villainDebugRect } from "./overlay-helpers.js";
+import { answerChoiceSheet, installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
+import { hook, openApp, type Rect } from "./wave6-helpers-b.js";
 import { SHOT } from "./x-men-helpers.js";
 
 /**
  * Issue #1343 (GarethMagi): cards going under Operation Zero Tolerance (Project Wideawake) slid away with an animation
  * easy to miss, until the players were one card from losing. A callout now says which card went, the card that loses
- * the game, how many are left, and warns one or two cards from the loss. The move is fed through
- * `__mcBoardDebug.lossCallout` as real cards of a real Project Wideawake game going into the scheme's real pile.
+ * the game, how many are left, and warns one or two cards from the loss.
+ *
+ * Played through real commands: Black Panther in hero form, a Captive ally (32090) in play with 2 damage, and 2 cards
+ * already facedown under the scheme. The turn ends, the ally defends Klaw's attack and is defeated, and the scheme's
+ * Forced Response tucks it facedown: the third card of four. The ally was seen face up, so the callout names it and
+ * its picture opens the hover popover, by its card id, though it now lies facedown.
  */
 type Line = { readonly headline: string; readonly detail: string; readonly near: boolean };
+type Hovers = {
+  readonly hits: readonly { readonly id: string; readonly rect: Rect }[];
+  readonly plain: readonly { readonly key: string; readonly cardId: string; readonly rect: Rect }[];
+  readonly shown: string | null;
+};
 
-test("a card going under Operation Zero Tolerance draws a callout with the count and the warning", async ({
+async function defeatAllyUnderTheScheme(page: Page, settings: Record<string, unknown>): Promise<void> {
+  await page.addInitScript((extra) => {
+    localStorage.setItem(
+      "mc-settings",
+      JSON.stringify({ version: 1, villainAutoAdvance: "on", flipEncounterCards: false, ...extra }),
+    );
+  }, settings);
+  await installWave6Helpers(page);
+  await openApp(page);
+  await page.evaluate(async () => {
+    const session = (await import("/src/session.ts")) as any;
+    const { DevStateHost } = (await import("/src/engine/dev-state-host.ts")) as any;
+    const { POOL_DEPS } = (await import("/src/content/pool.ts")) as any;
+    const config = {
+      scenarioId: "project-wideawake",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-black-panther-protection" }],
+      seed: 3,
+    };
+    const { store } = session.appSession();
+    await store.start(config);
+    const answerFirst = async () => {
+      for (let guard = 0; guard < 20 && store.state.legal?.actions.kind === "choice"; guard++) {
+        const choice = store.state.legal.actions.choice;
+        await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((o: any) => o.optionId));
+      }
+    };
+    await answerFirst(); // keep the opening hand
+    const flip = store.state.legal?.actions.legal?.find((e: any) => e.action.kind === "changeForm");
+    if (flip) await store.dispatch(flip.example); // to hero, so the villain attacks
+    await answerFirst();
+    const game = store.state.game;
+    const me = game.players[0].playerId;
+    const ids = Object.keys(game.instances);
+    const ozt = ids.find((id) => game.instances[id].cardId === "32104");
+    const ally = game.encounterSetAside.find((id: string) => game.instances[id].cardId === "32090");
+    const under = game.players[0].deck.slice(0, 2);
+    const staged = {
+      ...game,
+      encounterSetAside: game.encounterSetAside.filter((id: string) => id !== ally),
+      players: game.players.map((seat: any) =>
+        seat.playerId === me
+          ? { ...seat, playArea: [...seat.playArea, ally], deck: seat.deck.filter((id: string) => !under.includes(id)) }
+          : seat,
+      ),
+      instances: {
+        ...game.instances,
+        [ozt]: { ...game.instances[ozt], tucked: [...(game.instances[ozt].tucked ?? []), ...under] },
+        [ally]: { ...game.instances[ally], faceup: true, controllerId: me, damage: 2 },
+        ...Object.fromEntries(under.map((id: string) => [id, { ...game.instances[id], faceup: false }])),
+      },
+    };
+    (window as any).__lossAlly = ally;
+    session.useDevHost(new DevStateHost(staged, POOL_DEPS));
+    await session.appSession().store.start(config);
+    const scenes = (window as any).__mcGame.scene;
+    for (const s of scenes.getScenes(true)) scenes.stop(s.sys.settings.key);
+    scenes.start("Board");
+  });
+  await waitFor(async () => ((await activeScenes(page)).includes("Board") ? true : null), "Board is up", 20_000);
+  await settle(page);
+  // End the turn and answer every prompt through the store: the ally defends, everything else takes its first options.
+  await page.evaluate(async () => {
+    const { store } = ((await import("/src/session.ts")) as any).appSession();
+    const ally = (window as any).__lossAlly;
+    const end = store.state.legal?.actions.legal?.find((e: any) => e.action.kind === "endTurn");
+    await store.dispatch(end.example);
+    for (let guard = 0; guard < 60 && store.state.legal?.actions.kind === "choice"; guard++) {
+      const choice = store.state.legal.actions.choice;
+      const defend = choice.prompt?.kind === "declareDefender" && choice.options.some((o: any) => o.optionId === ally);
+      await store.resolveChoice(
+        defend ? [ally] : choice.options.slice(0, choice.minSelections).map((o: any) => o.optionId),
+      );
+    }
+  });
+  // Walk the villain phase recap off the table, so nothing covers it.
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    const scenes = await activeScenes(page);
+    if (!scenes.includes("VillainPhaseOverlay") && !scenes.includes("ChoiceOverlay")) break;
+    let pressed = false;
+    for (const name of ["startRect", "answerRect", "nextRect", "flipRect"]) {
+      const rect = await villainDebugRect(page, name);
+      if (rect) {
+        await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
+        pressed = true;
+        break;
+      }
+    }
+    const done = pressed ? null : await continueRect(page);
+    if (done) await pressAt(page, done.x + done.width / 2, done.y + done.height / 2);
+    else if (!pressed && scenes.includes("ChoiceOverlay")) await answerChoiceSheet(page);
+    await page.waitForTimeout(200);
+  }
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+}
+
+test("a defeated ally tucked under Operation Zero Tolerance draws a callout that names it and hovers it", async ({
   page,
 }, info) => {
   test.setTimeout(240_000);
+  const phone = info.project.name === "phone";
   const errors = trackErrors(page);
-  await installPageHelpers(page);
-  await page.goto("/?screen=board&scenario=project-wideawake&seed=3");
-  // Keep the opening hand: the mulligan sits over the table, and the callout waits for the table to be uncovered.
-  await clickText(page, "Decline", { sceneKey: "ChoiceOverlay", timeoutMs: 120_000 });
-  await settle(page, { quietMs: 600, maxMs: 6000 });
+  await defeatAllyUnderTheScheme(page, {});
 
-  const lines = await hook<readonly Line[]>(page, "__mcBoardDebug", "lossCallout", 1, 3);
+  const lines = await hook<readonly Line[]>(page, "__mcBoardDebug", "lossCalloutLog");
   expect(lines).toHaveLength(1);
   expect(lines![0]!.headline).toMatch(/went under Operation Zero Tolerance$/);
+  expect(lines![0]!.headline).not.toMatch(/facedown card/i);
   expect(lines![0]!.detail).toBe("3 of 4: the players lose at 4 · One more and you lose!");
   expect(lines![0]!.near).toBe(true);
-  const drawn = await waitFor(
+  await waitFor(
     async () => (await findText(page, "One more and you lose!", "Board"))[0] ?? null,
     "the callout is drawn",
     10_000,
   );
-  expect(drawn).not.toBeNull();
 
-  const name = `loss-callout-${isPhonePage(page) ? "phone" : "desktop"}.png`;
+  // The ally lies facedown now, so it is hovered by the card id its move named, not as a game card.
+  const hovers = (await hook<Hovers>(page, "__mcBoardDebug", "lossCalloutHovers"))!;
+  const ally = hovers.plain.find((entry) => entry.cardId === "32090");
+  expect(ally, "the defeated ally's picture is hoverable").toBeDefined();
+  if (!phone) {
+    const { rect } = ally!;
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await waitFor(
+      async () =>
+        (await hook<Hovers>(page, "__mcBoardDebug", "lossCalloutHovers"))?.shown === ally!.key ? true : null,
+      "the popover on the defeated ally",
+      10_000,
+    );
+  }
+  const name = `loss-callout-${phone ? "phone" : "desktop"}.png`;
   await page.screenshot({ path: info.outputPath(name) });
   if (SHOT) await page.screenshot({ path: `${SHOT}/${name}` });
+  if (!phone) await page.mouse.move(5, 5);
 
   // A tap closes it.
   await clickText(page, "One more and you lose!", { sceneKey: "Board" });
@@ -46,5 +165,22 @@ test("a card going under Operation Zero Tolerance draws a callout with the count
     "the callout closes on a tap",
     10_000,
   );
+  expect(errors).toEqual([]);
+});
+
+test("with loss callouts off in Settings, the same defeat draws no callout", async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  await defeatAllyUnderTheScheme(page, { lossCallouts: false });
+  // The ally did go under the scheme: the scheme's strip counts it.
+  const count = await page.evaluate(async () => {
+    const { store } = ((await import("/src/session.ts")) as any).appSession();
+    const game = store.state.game;
+    const ozt = Object.keys(game.instances).find((id) => game.instances[id].cardId === "32104")!;
+    return game.instances[ozt].tucked.length;
+  });
+  expect(count).toBe(3);
+  expect(await hook<readonly Line[]>(page, "__mcBoardDebug", "lossCalloutLog")).toEqual([]);
+  expect(await findText(page, "One more and you lose!", "Board")).toEqual([]);
   expect(errors).toEqual([]);
 });

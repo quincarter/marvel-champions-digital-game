@@ -23,6 +23,7 @@ import { accent, signal, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
 import { HoverPreview, screenHoverArea, type HoverCardHit } from "../../ui/card-hover-preview.js";
+import type { HoverCardIdRect } from "../../view/card-hover.js";
 import { fitText } from "../../ui/widgets.js";
 import { faceOf } from "../../view/board-model.js";
 import { formFactorFor, type Rect } from "../../view/layout.js";
@@ -30,8 +31,10 @@ import {
   lossCalloutHoldMs,
   lossCalloutLayout,
   lossCalloutLines,
+  lossCalloutHovers,
   lossCalloutsFrom,
-  mayGrowLossPile,
+  lossCalloutsWanted,
+  reconcileLossCallout,
   type LossCallout,
   type LossCalloutCard,
   type LossCalloutWords,
@@ -55,10 +58,12 @@ const wordsNow = (): LossCalloutWords => ({
 export class LossCalloutStrip {
   readonly #scene: Phaser.Scene;
   /** Oldest first; a callout's clock starts once it is on screen. At most the last three wait. */
-  #queue: { readonly callout: LossCallout; shownAt: number | null }[] = [];
+  #queue: { callout: LossCallout; shownAt: number | null }[] = [];
   #poll: Phaser.Time.TimerEvent | null = null;
   #hover: HoverPreview | null = null;
   #hits: HoverCardHit[] = [];
+  /** Seen cards now lying facedown, hovered by the card id their move named (`lossCalloutHovers`). */
+  #plain: ReadonlyMap<string, HoverCardIdRect> = new Map();
   /** Every callout queued, for the e2e: a callout is on screen for a moment, a record is not. */
   readonly #log: { readonly headline: string; readonly detail: string; readonly near: boolean }[] = [];
 
@@ -72,6 +77,7 @@ export class LossCalloutStrip {
     this.#poll?.remove();
     this.#poll = null;
     this.#hits = [];
+    this.#plain = new Map();
     this.#hover?.destroy();
     this.#hover = null;
   }
@@ -82,6 +88,7 @@ export class LossCalloutStrip {
    */
   yieldSlot(): void {
     this.#hits = [];
+    this.#plain = new Map();
     this.#hover?.destroy();
     this.#hover = null;
     const entry = this.#queue[0];
@@ -94,16 +101,34 @@ export class LossCalloutStrip {
   }
 
   /**
+   * Debug-only (e2e): what the callout on screen can be hovered by, the game cards (`hits`, by instance) and the seen
+   * cards now facedown (`plain`, by the card id their move named), and the key of the popover showing.
+   */
+  debugHovers(): {
+    readonly hits: readonly { readonly id: string; readonly rect: Rect }[];
+    readonly plain: readonly { readonly key: string; readonly cardId: string; readonly rect: Rect }[];
+    readonly shown: string | null;
+  } {
+    const rectOf = (r: Rect): Rect => ({ x: r.x, y: r.y, width: r.width, height: r.height });
+    return {
+      hits: this.#hits.map((hit) => ({ id: hit.id, rect: rectOf(hit.rect) })),
+      plain: [...this.#plain].map(([key, entry]) => ({ key, cardId: entry.cardId, rect: rectOf(entry) })),
+      shown: this.#hover?.shownKey ?? null,
+    };
+  }
+
+  /**
    * A fresh state landed: queues a callout for each loss pile its events grew. The countdowns are only worked out when a
    * card went under another card or into a scenario area, so an ordinary command costs one scan of its events.
    */
   land(events: readonly GameEvent[], game: GameState): void {
-    if (!appSession().settings.lossCallouts || game.outcome || !mayGrowLossPile(events)) return;
+    if (!lossCalloutsWanted(appSession().settings.lossCallouts, game.outcome !== null, events)) return;
     this.queue(events, lossCountdowns(game, gameDeps()), game);
   }
 
   /** Queues the callouts `events` make against `countdowns` (`land`, and the e2e hook with a pile's count set). */
   queue(events: readonly GameEvent[], countdowns: readonly LossCountdown[], game: GameState): void {
+    if (!appSession().settings.lossCallouts) return;
     const callouts = lossCalloutsFrom(events, countdowns);
     if (callouts.length === 0) return;
     const words = wordsNow();
@@ -118,6 +143,8 @@ export class LossCalloutStrip {
   #nameOf(game: GameState, id: InstanceId, callout: LossCallout): string {
     const moved = callout.moved.find((card) => card.instanceId === id);
     if (moved && !moved.seen && !faceVisible(game, id)) return t("lossCallout.facedownCard");
+    // A seen card is named by the id its own move carried while it was face up, not by what the table now shows.
+    if (moved?.seen) return game.cardPool[moved.cardId]?.name ?? cardOf(game, id)?.name ?? "?";
     return cardOf(game, id)?.name ?? "?";
   }
 
@@ -128,9 +155,21 @@ export class LossCalloutStrip {
     this.#queue = this.#queue.filter(
       (entry) => entry.shownAt === null || now - entry.shownAt < lossCalloutHoldMs(entry.callout),
     );
-    const entry = this.#queue[0];
     const game = appSession().store.state.game;
+    // The count as it stands now, not as it stood when the callout was queued: a card may have gone in or come out
+    // since, or the loss condition stopped. A callout that no longer applies is dropped (#1346 review).
+    if (game && this.#queue.length > 0) {
+      const countdowns = lossCountdowns(game, gameDeps());
+      this.#queue = this.#queue.flatMap((queued) => {
+        const callout = reconcileLossCallout(queued.callout, countdowns);
+        if (callout === null) return [];
+        queued.callout = callout;
+        return [queued];
+      });
+    }
+    const entry = this.#queue[0];
     if (!entry || !game) {
+      this.#plain = new Map();
       this.#hits = [];
       this.#hover?.destroy();
       this.#hover = null;
@@ -139,6 +178,7 @@ export class LossCalloutStrip {
     }
     if (!visible) {
       this.#hits = [];
+      this.#plain = new Map();
       if (this.#poll === null)
         this.#poll = scene.time.delayedCall(400, () => {
           this.#poll = null;
@@ -184,7 +224,6 @@ export class LossCalloutStrip {
       .setDepth(1002);
     fitText(detail, layout.detail.width, typeRole.label.size);
 
-    const hits: HoverCardHit[] = [];
     const art = cardArt(scene);
     const drawCard = (instanceId: InstanceId, rect: Rect, outline: number, moved?: LossCalloutCard): void => {
       const card = cardOf(game, instanceId);
@@ -211,7 +250,6 @@ export class LossCalloutStrip {
         .setInteractive();
       onTap(zone, dismiss, `loss-callout-card:${instanceId}`);
       // The hover shows a card's face only where the callout does.
-      if (moved === undefined || moved.seen || faceVisible(game, instanceId)) hits.push({ id: instanceId, rect });
     };
     callout.moved.forEach((card, index) => {
       const rect = layout.moved[index];
@@ -247,9 +285,18 @@ export class LossCalloutStrip {
       if (rect) drawCard(id, rect, index === 0 ? tone : surface.paper.hex);
     });
 
-    this.#hits = hits;
+    // A seen card now lying facedown hovers by its card id; the game's own popover would keep it hidden.
+    const hovers = lossCalloutHovers(
+      callout,
+      layout.moved,
+      why.flatMap((id, index) => (layout.why[index] ? [{ ...layout.why[index]!, id }] : [])),
+      (id) => faceVisible(game, id),
+    );
+    this.#hits = [...hovers.hits];
+    this.#plain = hovers.plain;
     this.#hover ??= new HoverPreview(scene, {
       hits: () => this.#hits,
+      cardIds: () => this.#plain,
       area: (pointer) => screenHoverArea(scene, pointer),
     });
     this.#hover.onDraw();
