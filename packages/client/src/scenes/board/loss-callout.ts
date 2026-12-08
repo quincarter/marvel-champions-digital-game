@@ -311,9 +311,12 @@ export class LossCalloutStrip {
         .setInteractive({ useHandCursor: true });
       // A click, tap, long press or right-click opens Inspect, showing a card's face only where the callout does: a
       // seen card now facedown by the id its move carried, any other as the table has it (one nobody saw stays hidden).
+      // Opened by id, it is marked as from the game, so a scenario played blind masks its unreached stages (#1344).
       const openInspect = (): void => {
         if (moved?.seen && !faceVisible(game, instanceId) && moved.cardId)
-          scene.scene.launch(SCENES.inspect, { card: { cardId: moved.cardId, face: defaultFaceFor(card) } });
+          scene.scene.launch(SCENES.inspect, {
+            card: { cardId: moved.cardId, face: defaultFaceFor(card), fromGame: true },
+          });
         else scene.scene.launch(SCENES.inspect, { instanceId });
       };
       bindHoldTarget(scene, zone, {
