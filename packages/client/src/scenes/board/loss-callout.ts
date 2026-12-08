@@ -186,6 +186,8 @@ export class LossCalloutStrip {
   draw(area: Rect, visible: boolean, redraw: () => void): void {
     const scene = this.#scene;
     const now = scene.time.now;
+    // Turned off in Settings: what waits goes too, and nothing shows (#1346 review).
+    if (!appSession().settings.lossCallouts) this.#queue = [];
     this.#queue = this.#queue.filter(
       (entry) => entry.shownAt === null || now - entry.shownAt < lossCalloutHoldMs(entry.callout),
     );

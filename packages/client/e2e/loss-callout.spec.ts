@@ -187,3 +187,30 @@ test("with loss callouts off in Settings, the same defeat draws no callout", asy
   expect(await findText(page, "One more and you lose!", "Board")).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("turning loss callouts off in Settings removes one on screen, and it does not come back", async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  await defeatAllyUnderTheScheme(page, {});
+  const shown = async () => (await findText(page, "One more and you lose!", "Board")).length > 0;
+  await waitFor(async () => ((await shown()) ? true : null), "the callout is drawn", 10_000);
+  const setCallouts = (on: boolean) =>
+    page.evaluate(async (value) => {
+      const session = ((await import("/src/session.ts")) as any).appSession();
+      session.settings = { ...session.settings, lossCallouts: value };
+    }, on);
+  // Coming back from Settings redraws the table; a resize does the same here.
+  const redraw = async () => {
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: size.width - 1, height: size.height });
+    await page.setViewportSize(size);
+    await settle(page, { quietMs: 400, maxMs: 4000 });
+  };
+  await setCallouts(false);
+  await redraw();
+  expect(await shown(), "gone once the setting is off").toBe(false);
+  await setCallouts(true);
+  await redraw();
+  expect(await shown(), "not back when the setting is on again").toBe(false);
+  expect(errors).toEqual([]);
+});
