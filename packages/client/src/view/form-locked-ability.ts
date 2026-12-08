@@ -6,7 +6,7 @@
  */
 import type { Form, GameState, InstanceId, LegalActions, PlayerId } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
-import { t } from "../i18n/translate.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 
 export interface FormLockedAbility {
   readonly abilityId: AbilityId;
@@ -45,12 +45,33 @@ export function neededForm(state: GameState, playerId: PlayerId): Form | null {
 }
 
 /**
- * Inspect's "Right now" line for a form-locked ability: what to do about it. Off their turn (one person playing every
- * seat, looking at the other seat's turn) a player cannot flip yet, so the line says when (RRG v1.8 "Changing Form").
+ * When the player can flip to the form an ability needs: now; on their own turn (one person playing every seat, looking
+ * at the other seat's turn); or next round, having flipped once this round already (RRG v1.8 "Changing Form": once per
+ * round, on their turn).
  */
-export function formLockedSentence(needs: Form, ownTurn = true): string {
-  if (needs === "hero") return t(ownTurn ? "refusal.needsHeroForm" : "refusal.needsHeroFormOnYourTurn");
-  return t(ownTurn ? "refusal.needsAlterEgoForm" : "refusal.needsAlterEgoFormOnYourTurn");
+export type FlipWhen = "now" | "yourTurn" | "nextRound";
+
+export function flipWhen(state: GameState, playerId: PlayerId, ownTurn: boolean): FlipWhen {
+  if (state.players.find((player) => player.playerId === playerId)?.identity.changedFormThisRound) return "nextRound";
+  return ownTurn ? "now" : "yourTurn";
+}
+
+const SENTENCE: Record<Form, Record<FlipWhen, MessageKey>> = {
+  hero: {
+    now: "refusal.needsHeroForm",
+    yourTurn: "refusal.needsHeroFormOnYourTurn",
+    nextRound: "refusal.needsHeroFormNextRound",
+  },
+  alterEgo: {
+    now: "refusal.needsAlterEgoForm",
+    yourTurn: "refusal.needsAlterEgoFormOnYourTurn",
+    nextRound: "refusal.needsAlterEgoFormNextRound",
+  },
+};
+
+/** Inspect's "Right now" line for a form-locked ability: what to do about it, and when it can be done. */
+export function formLockedSentence(needs: Form, when: FlipWhen = "now"): string {
+  return t(SENTENCE[needs][when]);
 }
 
 /** The short line a scheme row draws under its name, with the ability's cost after it. */

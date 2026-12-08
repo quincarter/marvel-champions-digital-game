@@ -19,7 +19,7 @@ import { neutralNotes } from "./neutral-notes.js";
 import { forcedAbilitiesOf, owedForcedActions } from "./forced-actions.js";
 import { otherFaceVisible, reverseHiddenNote } from "./hidden-reverse.js";
 import { breakPointOf } from "./break-point.js";
-import { formLockedSentence, neededForm } from "./form-locked-ability.js";
+import { flipWhen, formLockedSentence, neededForm } from "./form-locked-ability.js";
 import { perPlayerCostOf, type PerPlayerCost } from "./per-player-cost.js";
 import type { AbilityId, AnyCard, KeywordInstance, ResourceIconType } from "@mc/content";
 import { keywordLabel, keywordNameOf } from "./keyword-label.js";
@@ -1230,7 +1230,12 @@ function statusOf(
     // not the engine's log sentence with the ability's id in it.
     if (illegal.action.kind === "useAbility" && illegal.reason === "wrong_form") {
       const needs = neededForm(state, perspectiveId);
-      if (needs) return { playable: false, message: formLockedSentence(needs, legal.kind === "turn"), targets: [] };
+      if (needs)
+        return {
+          playable: false,
+          message: formLockedSentence(needs, flipWhen(state, perspectiveId, legal.kind === "turn")),
+          targets: [],
+        };
     }
     const message = missing ? `${illegal.message}: ${missing}` : teamUpWhyNot(state, instanceId, illegal.message);
     return { playable: false, message, targets: [] };

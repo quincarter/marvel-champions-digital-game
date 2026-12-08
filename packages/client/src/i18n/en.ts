@@ -1358,6 +1358,10 @@ export const en = {
   "refusal.needsAlterEgoForm": "Only in alter-ego form: flip to your alter-ego to use it.",
   "refusal.needsHeroFormOnYourTurn": "Only in hero form: flip to your hero on your turn to use it.",
   "refusal.needsAlterEgoFormOnYourTurn": "Only in alter-ego form: flip to your alter-ego on your turn to use it.",
+  "refusal.needsHeroFormNextRound":
+    "Only in hero form: you have changed form this round, so flip next round to use it.",
+  "refusal.needsAlterEgoFormNextRound":
+    "Only in alter-ego form: you have changed form this round, so flip next round to use it.",
   "refusal.heroFormOnly": "Hero form only: {what}",
   "refusal.alterEgoFormOnly": "Alter-ego form only: {what}",
   "refusal.noAttached": "no card is attached here",

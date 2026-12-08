@@ -10,7 +10,7 @@ import { SessionStore } from "../store/session-store.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { t } from "../i18n/translate.js";
 import { boardModel } from "./board-model.js";
-import { formLockedAbility, formLockedLine, formLockedSentence } from "./form-locked-ability.js";
+import { flipWhen, formLockedAbility, formLockedLine, formLockedSentence } from "./form-locked-ability.js";
 import { inspectModel } from "./inspect-model.js";
 
 const MUSEUM: SessionConfig = {
@@ -56,6 +56,7 @@ describe("an ability the player's form rules out (#1339)", () => {
     expect(inspect?.status.playable).toBe(false);
     expect(inspect?.status.message).toBe("Only in hero form: flip to your hero to use it.");
     expect(inspect?.status.message).not.toContain("16073b");
+    expect(flipWhen(game, perspectiveId, false)).toBe("yourTurn");
   });
 
   test("in hero form the ability is usable, so nothing is locked", async () => {
@@ -65,11 +66,16 @@ describe("an ability the player's form rules out (#1339)", () => {
     expect(game.players[0]!.identity.form).toBe("hero");
     const scheme = boardModel(game, perspectiveId, POOL_DEPS).mainScheme.instanceId;
     expect(formLockedAbility(game, legal.actions, perspectiveId, scheme)).toBeNull();
+    // Having flipped this round, a player waits for the next one to flip again.
+    expect(flipWhen(game, perspectiveId, true)).toBe("nextRound");
   });
 
   test("the alter-ego direction, and off the player's turn", () => {
     expect(formLockedSentence("alterEgo")).toBe("Only in alter-ego form: flip to your alter-ego to use it.");
-    expect(formLockedSentence("hero", false)).toBe("Only in hero form: flip to your hero on your turn to use it.");
+    expect(formLockedSentence("hero", "yourTurn")).toBe("Only in hero form: flip to your hero on your turn to use it.");
+    expect(formLockedSentence("hero", "nextRound")).toBe(
+      "Only in hero form: you have changed form this round, so flip next round to use it.",
+    );
     expect(formLockedLine("alterEgo", "spend 1")).toBe("Alter-ego form only: spend 1");
   });
 
