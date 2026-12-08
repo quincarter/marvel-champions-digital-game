@@ -143,6 +143,22 @@ describe("log card mentions", () => {
     expect(cardMentionsOf(text, state, [moved, advanced], 0)).toEqual([]);
   });
 
+  test("a long history rebuilt at once finds names for the kept lines only, in about linear time", () => {
+    // Codex on #1344: a resumed game words its whole saved history in one call.
+    const formChange = { type: "formChanged", playerId: p1, to: "hero" } as unknown as GameEvent;
+    const events = Array.from({ length: 5_000 }, (_, i) => (i % 40 === 39 ? formChange : attack()));
+    const plainStarted = performance.now();
+    appendEvents(emptyLog(), events, state, p1, POOL_DEPS, 400, false);
+    const plain = performance.now() - plainStarted;
+    const started = performance.now();
+    const log = appendEvents(emptyLog(), events, state, p1, POOL_DEPS);
+    const took = performance.now() - started;
+    expect(log.lines.length).toBe(400);
+    expect(log.lines.some((line) => (line.cards?.length ?? 0) > 0)).toBe(true);
+    // Finding names for 400 kept lines costs little next to wording 5,000 events; quadratic work cost many times it.
+    expect(took).toBeLessThan(plain * 2 + 1_000);
+  });
+
   test("a name two different cards answer to stays plain", () => {
     const byName = new Map<string, string[]>();
     for (const card of Object.values(state.cardPool)) {

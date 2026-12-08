@@ -107,6 +107,7 @@ function faceAtLine(
   let sideDone = false;
   let flipDone = false;
   let formDone = false;
+  // Only the types in `FACE_CHANGES` ever reach this loop: keep the two in step.
   const seat = state.players.find((player) => player.identity.instanceId === id);
   for (const event of later) {
     switch (event.type) {
@@ -264,6 +265,45 @@ function pick(name: string, own: readonly Candidate[], near: readonly Candidate[
   return tier.find((c) => c.current) ?? tier.find((c) => c.face) ?? tier[0]!;
 }
 
+/** The event types `faceAtLine` undoes: a case added to its switch must be added here too, or it never sees one. */
+const FACE_CHANGES: ReadonlySet<GameEvent["type"]> = new Set<GameEvent["type"]>([
+  "cardFlippedToOtherFace",
+  "villainStageAdvanced",
+  "villainStageRevealed",
+  "villainFlipped",
+  "cardFlipped",
+  "mainSchemeAdvanced",
+  "mainSchemeFlippedToOtherFace",
+  "formChanged",
+]);
+
+/**
+ * Where each list's face changes sit, found once per list: a resumed game words its whole history from one list, line
+ * by line, and each line looks only at the few changes after it rather than at every event left.
+ */
+const faceChangeIndexes = new WeakMap<readonly GameEvent[], readonly number[]>();
+
+function faceChangesAfter(events: readonly GameEvent[], at: number): readonly GameEvent[] {
+  let indexes = faceChangeIndexes.get(events);
+  if (!indexes) {
+    const found: number[] = [];
+    events.forEach((event, i) => {
+      if (FACE_CHANGES.has(event.type)) found.push(i);
+    });
+    indexes = found;
+    faceChangeIndexes.set(events, indexes);
+  }
+  // The first change after `at`, by binary search.
+  let lo = 0;
+  let hi = indexes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (indexes[mid]! <= at) lo = mid + 1;
+    else hi = mid;
+  }
+  return indexes.slice(lo).map((i) => events[i]!);
+}
+
 /**
  * The card names in `text`, the line `events[at]` was worded into, as links. `state` is the state after the command and
  * `events` the command's events, so a card that changed face after the line is pictured as it was then.
@@ -276,8 +316,8 @@ export function cardMentionsOf(
 ): readonly LogCardMention[] {
   const event = events[at];
   if (!event || text.length === 0) return [];
-  // Faces are read as they were when the line happened: the events after it in the command undo any change since.
-  const later = events.slice(at + 1);
+  // Faces are read as they were when the line happened: the face changes after it undo any change since.
+  const later = faceChangesAfter(events, at);
   const own: Candidate[] = [];
   candidatesOfEvent(state, event, later, own);
   const near: Candidate[] = [];

@@ -2678,7 +2678,10 @@ export class BoardScene extends Phaser.Scene {
       case "right":
         // The guide surface is a short list of its own controls: the arrows step it like Tab does.
         if (this.#focusRegion === "guide") this.#moveGuideFocus(linearIntent(intent) === "next" ? 1 : -1);
-        else this.#moveFocusToward(intent);
+        // With the log focused, left and right step the marked card name (issue #1340); past either end they leave.
+        else if (this.#logFocused && (intent === "left" || intent === "right")) {
+          if (!this.#logPanel.moveCue(intent === "left" ? -1 : 1)) this.#moveFocusToward(intent);
+        } else this.#moveFocusToward(intent);
         break;
       case "activate":
         if (this.#focusRegion === "guide") this.#activateGuideFocus();

@@ -12,6 +12,8 @@ import type { GameLogCard, GameLogLine } from "./mc-game-log.types.js";
 import { McGameLogStyles } from "./mc-game-log.styles.js";
 
 /** How near the bottom counts as at the bottom: sub-pixel scroll positions and the scrollbar's rounding. */
+/** How far past the list's edge a card name may sit and still count as in view (`#markCue`). */
+const CUE_SLACK_PX = 1;
 const BOTTOM_SLACK_PX = 6;
 
 /**
@@ -70,8 +72,8 @@ export class McGameLog extends LitElement {
   /** The key or pad glyph hung on the close button while a keyboard or pad is in use (`dom/control-glyphs.ts`). */
   declare closeGlyph: ControlGlyph | null;
   /**
-   * The log has the controller's focus: the newest card name in view is marked (`data-cued`), and `inspectCued` opens
-   * it, so a pad reaches the names too (the right stick scrolls the list and the mark follows).
+   * The log has the controller's focus: the newest card name in view is marked (`data-cued`), `moveCue` steps the mark
+   * through the names (left and right) and `inspectCued` opens it, so a pad reaches every name.
    */
   declare cue: boolean;
   declare _behind: boolean;
@@ -233,7 +235,7 @@ export class McGameLog extends LitElement {
     this.#markCue();
   };
 
-  /** The card name `inspectCued` opens: the last one wholly in the list's view, or null (`cue` off, none in view). */
+  /** The card name `inspectCued` opens: the one stepped to while in view, else the last wholly in view, or null. */
   get cuedCard(): HTMLElement | null {
     return this.renderRoot.querySelector<HTMLElement>(".card[data-cued]");
   }
@@ -246,18 +248,52 @@ export class McGameLog extends LitElement {
     return true;
   }
 
+  /**
+   * Steps the mark to the card name before (-1) or after (1) the marked one, scrolling it into view: a controller
+   * reaches every name, not only the last in view. False when there is no name that way (or the mark is off).
+   */
+  moveCue(step: 1 | -1): boolean {
+    const scroller = this.scroller;
+    if (!scroller || !this.cue) return false;
+    const links = [...scroller.querySelectorAll<HTMLElement>(".card")];
+    const view = scroller.getBoundingClientRect();
+    const cued = this.cuedCard;
+    // Nothing marked (no name in view): the nearest name that way, not one at the far end of the log.
+    const next = cued
+      ? links[links.indexOf(cued) + step]
+      : step < 0
+        ? links.filter((link) => link.getBoundingClientRect().top < view.top).at(-1)
+        : links.find((link) => link.getBoundingClientRect().bottom > view.bottom);
+    if (!next) return false;
+    this.#chosen = next;
+    // Scrolled by the list's own offset rather than `scrollIntoView`, which could shift the layer over the canvas.
+    const box = next.getBoundingClientRect();
+    if (box.top < view.top) scroller.scrollTop -= view.top - box.top;
+    else if (box.bottom > view.bottom) scroller.scrollTop += box.bottom - view.bottom;
+    this.#markCue();
+    return true;
+  }
+
+  /** The name a step chose: kept marked while it stays in view, dropped once a scroll takes it out. */
+  #chosen: HTMLElement | null = null;
+
   #markCue(): void {
     const scroller = this.scroller;
     if (!scroller) return;
     const links = [...scroller.querySelectorAll<HTMLElement>(".card")];
     for (const link of links) link.removeAttribute("data-cued");
-    if (!this.cue) return;
+    if (!this.cue) {
+      this.#chosen = null;
+      return;
+    }
     const view = scroller.getBoundingClientRect();
+    // A pixel of slack: a name scrolled to the edge can land a fraction past it at a fractional zoom.
     const inView = links.filter((link) => {
       const box = link.getBoundingClientRect();
-      return box.top >= view.top && box.bottom <= view.bottom;
+      return box.top >= view.top - CUE_SLACK_PX && box.bottom <= view.bottom + CUE_SLACK_PX;
     });
-    inView.at(-1)?.setAttribute("data-cued", "");
+    if (this.#chosen && !inView.includes(this.#chosen)) this.#chosen = null;
+    (this.#chosen ?? inView.at(-1))?.setAttribute("data-cued", "");
   }
 
   /** Reads where the reader is: at the bottom follows the newest line; above it shows the chip and how much is below. */

@@ -52,6 +52,12 @@ const villainLogView = (page: Page): Promise<boolean> =>
       ).__mcVillainPhaseDebug?.logView?.() ?? false,
   );
 
+/** Which of a log's card names is marked for the controller, by its place among them (-1: none). */
+const cuedIndex = (page: Page, scene: "Board" | "VillainPhaseOverlay"): Promise<number> =>
+  page
+    .locator(`#mc-ui [data-scene=${scene}] mc-game-log .text .card`)
+    .evaluateAll((all) => all.findIndex((link) => link.hasAttribute("data-cued")));
+
 const links = (page: Page) => page.locator("#mc-ui [data-scene=Board] mc-game-log .text .card");
 
 async function openLog(page: Page, phone: boolean): Promise<void> {
@@ -147,6 +153,13 @@ test("issue #1340: the keyboard and the controller reach the log's card names", 
   await settle(page);
   expect(await activeScenes(page)).not.toContain("InspectOverlay");
 
+  // Left steps the mark to the name before; Right steps back.
+  const newest = await cuedIndex(page, "Board");
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => cuedIndex(page, "Board"), { message: "Left marks the name before" }).toBe(newest - 1);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => cuedIndex(page, "Board"), { message: "Right marks the next one" }).toBe(newest);
+
   // Activate (Enter) opens it too while no "newer" chip is showing.
   await page.keyboard.press("Enter");
   await settle(page);
@@ -236,6 +249,14 @@ test("issue #1340: the villain phase's log takes the controller to its card name
   await expect.poll(() => villainLogView(page), { message: "the log opens in the phase" }).toBe(true);
   const cued = page.locator("#mc-ui [data-scene=VillainPhaseOverlay] mc-game-log .text .card[data-cued]");
   await expect(cued, "one card name is marked").toHaveCount(1);
+  // Left steps the mark to an earlier name when there is one.
+  const newest = await cuedIndex(page, "VillainPhaseOverlay");
+  if (newest > 0) {
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(() => cuedIndex(page, "VillainPhaseOverlay"), { message: "Left marks the name before" })
+      .toBe(newest - 1);
+  }
   await page.keyboard.press("e");
   await expect.poll(() => activeScenes(page), { message: "Inspect opens the marked name" }).toContain("InspectOverlay");
   expect(errors).toEqual([]);

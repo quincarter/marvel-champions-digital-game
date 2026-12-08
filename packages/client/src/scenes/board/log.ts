@@ -161,6 +161,11 @@ export class LogPanel {
     return this.#rect !== null && (this.#region?.element.inspectCued() ?? false);
   }
 
+  /** Left / right with the log focused: the mark steps to the card name before or after it (true when it moved). */
+  moveCue(step: 1 | -1): boolean {
+    return this.#rect !== null && (this.#region?.element.moveCue(step) ?? false);
+  }
+
   /** The controller's activate press on the log: down to the newest line if the chip is showing; false if not. */
   jumpToLatest(): boolean {
     return this.#rect !== null && (this.#region?.element.jumpToLatest() ?? false);

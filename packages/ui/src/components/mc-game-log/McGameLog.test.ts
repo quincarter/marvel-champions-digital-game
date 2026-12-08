@@ -466,6 +466,30 @@ describe("mc-game-log", () => {
       log.remove();
     });
 
+    it("left and right step the mark through every name, and Inspect opens the one marked", async () => {
+      const log = await mounted([
+        named(),
+        line(2, { text: "Klaw schemes.", cards: [{ start: 0, end: 4, cardId: "k" }] }),
+      ]);
+      expect(log.moveCue(-1), "nothing is marked with the controller elsewhere").toBe(false);
+      log.cue = true;
+      await log.updateComplete;
+      const ids = links(log).map((link) => link.dataset.card);
+      expect(log.cuedCard?.dataset.card).toBe(ids.at(-1));
+      for (let i = ids.length - 2; i >= 0; i--) {
+        expect(log.moveCue(-1)).toBe(true);
+        expect(log.cuedCard?.dataset.card).toBe(ids[i]);
+      }
+      expect(log.moveCue(-1), "no name before the first").toBe(false);
+      const inspected: string[] = [];
+      log.addEventListener("mc-card-inspect", (event) => inspected.push(event.detail.cardId));
+      log.inspectCued();
+      expect(inspected).toEqual([ids[0]]);
+      expect(log.moveCue(1)).toBe(true);
+      expect(log.cuedCard?.dataset.card).toBe(ids[1]);
+      log.remove();
+    });
+
     it("does not inspect when the finger lifts over a name at the end of a swipe", async () => {
       const log = await mounted([named()]);
       const inspected: unknown[] = [];

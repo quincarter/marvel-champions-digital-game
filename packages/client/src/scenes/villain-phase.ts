@@ -562,6 +562,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onLog: () => this.toggleLog(),
       // Y / the Inspect key in the log view opens the card name the log marks (#1340), wherever the focus is.
       onInspect: () => this.#logView && this.#logPanel.inspectCued(),
+      // Left and right step the marked name.
+      onSideways: (step) => this.#logView && this.#logPanel.moveCue(step),
       onExpand: () => this.padExpand(),
       onScroll: (_dx, dy) => this.#logPanel.onPadScroll(dy),
     });

@@ -150,6 +150,8 @@ export function appendEvents(
   let beat = log.beat;
   let nextId = log.nextId;
   const lines = [...log.lines];
+  /** The new lines whose card names are found once the loop is done: where each sits in `lines`, and its event. */
+  const linked: { index: number; at: number }[] = [];
   let previous: GameEvent | undefined;
   // Cards a surge dealt that have not been revealed since, kept in event order as the loop runs: a deal from any other
   // source clears the mark (encounter instance ids survive the deck reset), and a reveal uses it up.
@@ -196,7 +198,7 @@ export function appendEvents(
     if (!described) continue;
     beat += 1;
     const text = lowerMidSentenceYou(described.text);
-    const cards = links ? cardMentionsOf(text, state, events, at) : [];
+    if (links) linked.push({ index: lines.length, at });
     lines.push({
       id: `line-${nextId++}`,
       ref: `R${round}.${beat}`,
@@ -204,12 +206,20 @@ export function appendEvents(
       text,
       tags: described.tags ?? [],
       voice: described.voice,
-      ...(cards.length > 0 ? { cards } : {}),
     });
   }
 
+  // Card names are found only for the lines kept: a resumed game rebuilds its whole history here.
+  const kept = Math.max(0, lines.length - limit);
+  for (const { index, at } of linked) {
+    if (index < kept) continue;
+    const line = lines[index]!;
+    const cards = cardMentionsOf(line.text, state, events, at);
+    if (cards.length > 0) lines[index] = { ...line, cards };
+  }
+
   return {
-    lines: lines.length > limit ? lines.slice(lines.length - limit) : lines,
+    lines: kept > 0 ? lines.slice(kept) : lines,
     round,
     beat,
     nextId,
