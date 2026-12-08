@@ -823,7 +823,8 @@ export const en = {
   "unlock.freeCampaign": "{hint} to open it for free",
   "unlock.freeScenario": "{lock}, for free",
   "unlock.noteHero": "This is for {name}'s precon: a {name} deck you import or build plays already.",
-  "unlock.noteCast": "Its cast ({cast}) comes with it.",
+  "unlock.noteCast": "Its cast ({cast}) and its scenarios come with it.",
+  "unlock.noteBox": "Its scenarios come with it.",
   "unlock.castJoin": " and ",
   "unlock.noteScenario": "This opens {name} on its own, not the rest of {wave}.",
   // Mod Store (scenes/mod-store.ts, view/mod-store-browse.ts; issue #734)
@@ -3221,7 +3222,8 @@ export const en = {
   "unlocks.campaignRow": "Vol. {volume} · {name}",
   "unlocks.state.earned": "Earned",
   "unlocks.state.locked": "Locked",
-  "unlocks.state.handCast": "Unlocked by hand, with its cast",
+  "unlocks.state.handCast": "Unlocked by hand, with its cast and scenarios",
+  "unlocks.state.handBox": "Unlocked by hand, with its scenarios",
   "unlocks.state.everything": "Unlocked by Unlock everything",
   "unlocks.section.waves": "By wave · scenarios and precon heroes · your own decks always play",
   "unlocks.state.always": "Always open",
@@ -3277,7 +3279,7 @@ export const en = {
   "guide.b.friends":
     "First win with friends: {two} for your first room win at a table of 2 seats, {three} at 3 and {four} at 4. Each table size pays once.",
   "guide.b.unlockHero": "A hero's precon: {points} points.",
-  "guide.b.unlockCampaign": "A campaign: {points} points. Its cast comes with it.",
+  "guide.b.unlockCampaign": "A campaign: {points} points. Its cast and its scenarios come with it.",
   "guide.b.unlockScenario": "A scenario, on its own: {points} points.",
   "guide.wave.always": "{name}: always open, every hero and every villain.",
   "guide.wave.cast": "{heroes} join at once.",

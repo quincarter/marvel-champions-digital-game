@@ -76,7 +76,9 @@ const rowOf = (row: UnlockListRow): UnlocksListRow =>
         detail: row.detail,
         state: switchLabel(row.state),
         on: row.state === "on",
-        stop: row.kind === "hero" || row.kind === "campaign",
+        // Every campaign, scenario and hero switch is a stop and answers a tap (issue #1336: scenario switches looked
+        // live but were drawn with no action, so a tap did nothing).
+        stop: true,
         unavailable: !switchToggleable(row.state),
       };
 
@@ -152,7 +154,7 @@ export class UnlocksOverlay extends Phaser.Scene {
     return this.#mounted?.element.scroller ?? null;
   }
 
-  /** Brings a row into view and puts the ring on it (a Settings search result). A scenario row has no stop: in view only. */
+  /** Brings a row into view and puts the ring on it (a Settings search result). */
   #showRow(id: string): void {
     this.#mounted?.element.showRow(id);
     this.#route?.focusKey(`row:${id}`);
@@ -244,7 +246,7 @@ export class UnlocksOverlay extends Phaser.Scene {
       const order = ["back", "guide"];
       if (!this.#guide) {
         order.push("row:all", "row:free", "row:pnp");
-        for (const row of list) if (row.kind === "hero" || row.kind === "campaign") order.push(`row:${row.id}`);
+        for (const row of list) if (row.kind !== "section" && row.kind !== "wave") order.push(`row:${row.id}`);
       }
       this.#route?.set(
         order.filter((key) => stops.has(key)),

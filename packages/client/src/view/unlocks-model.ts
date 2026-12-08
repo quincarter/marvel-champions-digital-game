@@ -143,6 +143,10 @@ export function printAndPlayTapOf(unlocks: Unlocks): UnlockPrefs {
   return unlocks.officialPrintAndPlay ? rest : { ...rest, officialPrintAndPlay: true };
 }
 
+/** A wave's own campaign box seats its cast; a second box in the same wave (MojoMania, Shadowland) brings none. */
+const hasCast = (campaignId: string): boolean =>
+  UNLOCK_WAVES.some((w) => w.campaignId === campaignId && w.starterHeroIds !== "all" && w.starterHeroIds.length > 0);
+
 export function unlockListRowsOf(
   unlocks: Unlocks,
   heroes: readonly UnlockHero[] = UNLOCK_HEROES,
@@ -165,7 +169,7 @@ export function unlockListRowsOf(
           : state === "off"
             ? (lock ?? t("unlocks.state.locked"))
             : state === "on"
-              ? t("unlocks.state.handCast")
+              ? t(hasCast(campaign.campaignId) ? "unlocks.state.handCast" : "unlocks.state.handBox")
               : t("unlocks.state.everything"),
       state,
     });
@@ -197,22 +201,26 @@ export function unlockListRowsOf(
       const state: UnlockSwitchState = always
         ? "always"
         : switchStateOf(unlocks, unlocks.scenarioEarned(id), (u) => u.prefs.scenarioIds.includes(id));
+      // A campaign box opened by hand brings its scenarios (issue #1336), as it brings its cast.
+      const shownState: UnlockSwitchState = state === "off" && unlocks.scenarioViaCampaign(scenario) ? "all" : state;
       rows.push({
         kind: "scenario",
         id: `scenario:${id}`,
         target: { kind: "scenario", scenarioId: id },
         title: t("unlocks.scenarioRow", { name: scenarioNameOf(id) }),
         detail:
-          state === "always"
+          shownState === "always"
             ? t("unlocks.state.core")
-            : state === "earned"
+            : shownState === "earned"
               ? t("unlocks.state.earned")
-              : state === "off"
+              : shownState === "off"
                 ? (unlocks.scenarioLock(scenario) ?? t("unlocks.state.locked"))
-                : state === "on"
+                : shownState === "on"
                   ? t("unlocks.state.hand")
-                  : t("unlocks.state.everything"),
-        state,
+                  : unlocks.everything
+                    ? t("unlocks.state.everything")
+                    : t("unlocks.state.campaign"),
+        state: shownState,
       });
     }
     for (const hero of heroes.filter((h) => h.cycleId === status.wave.cycleId)) {
@@ -339,7 +347,7 @@ function subjectOf(
         name,
         title: t("unlock.openByHand", { name }),
         free: wave?.gate ? t("unlock.freeCampaign", { hint: lowerFirst(gateHintOf(wave.gate)) }) : null,
-        note: cast.length > 0 ? ` ${t("unlock.noteCast", { cast: cast.join(t("unlock.castJoin")) })}` : "",
+        note: ` ${cast.length > 0 ? t("unlock.noteCast", { cast: cast.join(t("unlock.castJoin")) }) : t("unlock.noteBox")}`,
       };
     }
     case "scenario": {

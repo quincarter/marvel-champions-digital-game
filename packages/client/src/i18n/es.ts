@@ -838,7 +838,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "unlock.freeScenario": "{lock}, gratis",
   "unlock.noteHero":
     "Esto es para el mazo preconstruido de {name}: si importas o creas un mazo de {name}, ya puedes jugarlo.",
-  "unlock.noteCast": "También incluye a {cast}.",
+  "unlock.noteCast": "También incluye a {cast} y sus escenarios.",
+  "unlock.noteBox": "También incluye sus escenarios.",
   "unlock.castJoin": " y ",
   "unlock.noteScenario": "Esto solo abre {name}, no el resto de {wave}.",
   "title.modStore": "Tienda de mods",
@@ -3284,7 +3285,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "unlocks.campaignRow": "Vol. {volume} · {name}",
   "unlocks.state.earned": "Ganado",
   "unlocks.state.locked": "Bloqueado",
-  "unlocks.state.handCast": "Desbloqueado con puntos, con su reparto",
+  "unlocks.state.handCast": "Desbloqueado con puntos, con su reparto y sus escenarios",
+  "unlocks.state.handBox": "Desbloqueado con puntos, con sus escenarios",
   "unlocks.state.everything": "Desbloqueado por Desbloquear todo",
   "unlocks.section.waves":
     "Por ciclo · escenarios y héroes de mazos preconstruidos · tus propios mazos siempre se pueden jugar",
@@ -3342,7 +3344,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "guide.b.friends":
     "Primera victoria con amigos: {two} por tu primera victoria en una sala con una mesa de 2 asientos, {three} con 3 y {four} con 4. Cada tamaño de mesa paga una vez.",
   "guide.b.unlockHero": "El mazo preconstruido de un héroe: {points} puntos.",
-  "guide.b.unlockCampaign": "Una campaña: {points} puntos. Su reparto viene con ella.",
+  "guide.b.unlockCampaign": "Una campaña: {points} puntos. Su reparto y sus escenarios vienen con ella.",
   "guide.b.unlockScenario": "Un escenario, por sí solo: {points} puntos.",
   "guide.wave.always": "{name}: siempre abierto, con todos los héroes y todos los villanos.",
   "guide.wave.cast": "{heroes} se unen de inmediato.",
