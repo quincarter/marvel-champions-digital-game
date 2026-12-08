@@ -19,7 +19,10 @@ const shot = async (page: Page, name: string): Promise<void> => {
 const sheetTexts = async (page: Page): Promise<string[]> =>
   (await visibleTexts(page)).filter((t) => t.scene === "ChoiceOverlay").map((t) => t.text.trim());
 
-async function startGame(page: Page, start: "startThreatPopupGame" | "startEnemyPopupGame"): Promise<void> {
+async function startGame(
+  page: Page,
+  start: "startThreatPopupGame" | "startEnemyPopupGame" | "startPlayerSchemePopupGame",
+): Promise<void> {
   await installWave6Helpers(page);
   await openApp(page);
   await page.evaluate(async (name) => {
@@ -148,4 +151,42 @@ test("Daredevil's popup shows each enemy's hit points and previews the damage on
     "the pick previews its hit points",
   ).toBe(true);
   await shot(page, `threat-popup-${info.project.name}-enemy-selected`);
+});
+
+test("Lay Down the Law's popup shows a player side scheme's threat beside the main scheme's (#1327)", async ({
+  page,
+}, info) => {
+  test.setTimeout(240_000);
+  await startGame(page, "startPlayerSchemePopupGame");
+  await waitFor(async () => ((await activeScenes(page)).includes("ChoiceOverlay") ? true : null), "the sheet", 15000);
+  await settle(page, { quietMs: 600, maxMs: 3000 });
+  const schemes = await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: any } };
+    const game = appSession().store.state.game;
+    const second = Object.keys(game.instances).find((id) => game.instances[id].cardId === "61028")!;
+    const main = game.mainScheme.instanceId as string;
+    return {
+      second: { id: second, threat: game.instances[second].threat as number },
+      main: { id: main, threat: game.instances[main].threat as number },
+    };
+  });
+  const plain = await sheetTexts(page);
+  expect(plain, "Second Chance's tile reads its threat").toContain(`${schemes.second.threat} THREAT`);
+  expect(
+    plain.filter((text) => text.endsWith("THREAT")).length,
+    "both the main scheme and the player side scheme carry a threat bar",
+  ).toBeGreaterThanOrEqual(2);
+  await shot(page, `threat-popup-${info.project.name}-player-scheme-none`);
+
+  // Pick the main scheme: its bar previews Lay Down the Law's 3, and Second Chance keeps its own reading.
+  await tapOption(page, schemes.main.id);
+  await settle(page, { quietMs: 500, maxMs: 3000 });
+  const after = await sheetTexts(page);
+  expect(after, "the picked main scheme shows what Lay Down the Law leaves").toEqual(
+    expect.arrayContaining([
+      expect.stringContaining(`${schemes.main.threat} → ${Math.max(0, schemes.main.threat - 3)}`),
+    ]),
+  );
+  expect(after, "Second Chance still reads its threat").toContain(`${schemes.second.threat} THREAT`);
+  await shot(page, `threat-popup-${info.project.name}-player-scheme-selected`);
 });
