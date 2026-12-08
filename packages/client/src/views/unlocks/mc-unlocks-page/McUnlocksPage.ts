@@ -6,6 +6,7 @@ import "../../../components/unlocks/mc-unlocks-guide/mc-unlocks-guide.js";
 import "../../../components/unlocks/mc-unlocks-list/mc-unlocks-list.js";
 import "../../../components/unlocks/mc-unlocks-points/mc-unlocks-points.js";
 import "../../../components/unlocks/mc-unlocks-switches/mc-unlocks-switches.js";
+import type { McSettingsShell } from "../../../components/settings-shell/mc-settings-shell/McSettingsShell.js";
 import type { McUnlocksGuide } from "../../../components/unlocks/mc-unlocks-guide/McUnlocksGuide.js";
 import type { McUnlocksList } from "../../../components/unlocks/mc-unlocks-list/McUnlocksList.js";
 import {
@@ -51,9 +52,14 @@ export class McUnlocksPage extends LitElement {
     this.phone = this.model?.phone ?? false;
   }
 
-  /** The scrolling element on show: the list's, or the guide's. */
+  /**
+   * The scrolling element on show: the list's, or the guide's; on a short screen, where the shell's body scrolls in
+   * their place (issue #1336), the body.
+   */
   get scroller(): HTMLElement | null {
-    return this.#guide?.scroller ?? this.#list?.scroller ?? null;
+    const inner = this.#guide?.scroller ?? this.#list?.scroller ?? null;
+    if (inner && inner.scrollHeight > inner.clientHeight) return inner;
+    return this.renderRoot.querySelector<McSettingsShell>("mc-settings-shell")?.scroller ?? inner;
   }
 
   /** Scrolls a guide section to the top (a Settings search result). */
