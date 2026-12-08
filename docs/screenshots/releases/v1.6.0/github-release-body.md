@@ -6,13 +6,13 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.6.0/index.es.html)**
 
-![The numbers: a callout for every scenario's loss countdown, 6 reports answered and 3 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-01-the-numbers.jpg)
+![The numbers: a callout for every scenario's loss countdown, 6 reports answered and 3 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5efcf204c0ada0e2d6376e2b2c5d33852ea63272/docs/screenshots/releases/v1.6.0/v1-6-0-release-01-the-numbers.jpg)
 
-![See the loss coming: the callout when allies go under Operation Zero Tolerance, on desktop and phone, and what it watches](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-02-see-the-loss-coming.jpg)
+![See the loss coming: the callout when allies go under Operation Zero Tolerance, on desktop and phone, and what it watches](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5efcf204c0ada0e2d6376e2b2c5d33852ea63272/docs/screenshots/releases/v1.6.0/v1-6-0-release-02-see-the-loss-coming.jpg)
 
 ![The villain phase waits for you: held on Tiger Shark's boost, the defend prompt showing Stampede, and what a hit did](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-03-the-villain-phase-waits-for-you.jpg)
 
-![The game log opens the cards: hovering Rhino's name in the log shows the card](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-04-the-game-log-opens-the-cards.jpg)
+![The game log opens the cards: hovering Rhino's name in the log shows the card](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5efcf204c0ada0e2d6376e2b2c5d33852ea63272/docs/screenshots/releases/v1.6.0/v1-6-0-release-04-the-game-log-opens-the-cards.jpg)
 
 ![Unlock one scenario, or the whole box: Nebula asks Just this scenario or Whole campaign, and the scenario switches work again](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-05-unlock-one-scenario-or-the-whole-box.jpg)
 
