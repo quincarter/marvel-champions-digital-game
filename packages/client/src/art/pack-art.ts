@@ -73,7 +73,7 @@ const UNREADABLE_RETRY_MS = [2_000, 10_000, 60_000] as const;
 /**
  * Card faces whose last read found no file or failed, with their failure count: `packShipsCardImage` stops vouching for
  * them, so a custom hero's Card art tile shows the pack's picture instead of waiting on a face that will not come. Unlike
- * `unreadable`, an ask still reads one again; timed re-reads bring it back without one.
+ * `unreadable`, an ask still reads one again; a face `packShipsCardImage` is asked about is also re-read on a timer.
  */
 const failedFaces = new Map<string, number>();
 /** The failed card faces with a re-read already scheduled, so a failure from an ask does not stack another timer. */
@@ -265,8 +265,8 @@ export function packHasPicture(role: string, code: string): boolean {
 /**
  * Whether a loaded pack ships card `code`'s face (`cards/<lang>/<code>.webp`, in `lang` or the pack's base language),
  * read or not, so a caller can wait on a face still being read rather than fall back from it (`packArtFor`). A face
- * whose read found no file or failed is not vouched for (the change is announced, and it is read again on a spaced
- * timer), so the caller falls back until a re-read lands, as `packHasPicture` does.
+ * whose read found no file or failed is not vouched for (the change is announced), so the caller falls back, as
+ * `packHasPicture` does; asking after it schedules a spaced re-read, which brings it back once the store answers.
  */
 export function packShipsCardImage(code: string, lang: string): boolean {
   const id = packIdOfCardCode(code);
@@ -275,7 +275,12 @@ export function packShipsCardImage(code: string, lang: string): boolean {
     pack === undefined
       ? undefined
       : resolvePackCardImage(pack.languages, code, lang, (candidate) => pack.files.has(candidate));
-  return pack !== undefined && path !== undefined && !failedFaces.has(packArtKey(pack.id, pack.version, path));
+  if (pack === undefined || path === undefined) return false;
+  const key = packArtKey(pack.id, pack.version, path);
+  if (!failedFaces.has(key)) return true;
+  // A caller still wants this face: read it again on a spaced timer (only faces someone asks after are retried).
+  scheduleFaceRetry(key, pack, path);
+  return false;
 }
 
 /**
@@ -323,12 +328,12 @@ function ensure(pack: PackArtPack, path: string, retry = false): void {
           failedFaces.delete(key);
           announceSoon();
         } else if (rolePicture) markUnreadable(key, pack, path);
-        else if (cardFace) markFaceFailed(key, pack, path);
+        else if (cardFace) markFaceFailed(key, retry);
       })
       .catch(() => {
         if (!resolving.has(key)) return;
         if (rolePicture) markUnreadable(key, pack, path);
-        else if (cardFace) markFaceFailed(key, pack, path);
+        else if (cardFace) markFaceFailed(key, retry);
       })
       .finally(() => resolving.delete(key));
   }
@@ -353,16 +358,22 @@ function markUnreadable(key: string, pack: PackArtPack, path: string): void {
 }
 
 /**
- * Notes a card face's failed read, announcing only the first (so a Card art tile falls back to the pack's picture), and
- * schedules the next spaced re-read, as `markUnreadable` does, so a store that recovers shows the face again.
+ * Notes a card face's failed read. The first failure is announced, so a Card art tile falls back to the pack's picture;
+ * so is a failed timed re-read, so a tile still on screen asks again and arms the next one (`packShipsCardImage`). No
+ * re-read is scheduled here: only a face someone still asks after is read again on its own.
  */
-function markFaceFailed(key: string, pack: PackArtPack, path: string): void {
+function markFaceFailed(key: string, retried: boolean): void {
   const failures = failedFaces.get(key);
   failedFaces.set(key, (failures ?? 0) + 1);
-  if (failures === undefined) announceSoon();
+  if (failures === undefined || retried) announceSoon();
+}
+
+/** Schedules one spaced re-read of failed card face `path` (none while one is pending), as `markUnreadable` does. */
+function scheduleFaceRetry(key: string, pack: PackArtPack, path: string): void {
   if (faceRetries.has(key)) return;
   faceRetries.add(key);
-  const delay = UNREADABLE_RETRY_MS[Math.min(failures ?? 0, UNREADABLE_RETRY_MS.length - 1)]!;
+  const failures = failedFaces.get(key) ?? 1;
+  const delay = UNREADABLE_RETRY_MS[Math.min(failures - 1, UNREADABLE_RETRY_MS.length - 1)]!;
   setTimeout(() => {
     faceRetries.delete(key);
     const current = packs.get(pack.id);

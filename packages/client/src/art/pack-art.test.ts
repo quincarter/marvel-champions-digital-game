@@ -443,7 +443,7 @@ describe("pack card art", () => {
     expect(currentPackArt(plain)).toBe(plain);
   });
 
-  it("packShipsCardImage stops vouching for a card face whose read fails, and a timed re-read brings it back", async () => {
+  it("packShipsCardImage stops vouching for a card face whose read fails, and a re-read it asks for brings it back", async () => {
     const seen = vi.fn();
     const off = onArtChange(seen);
     let broken = true;
@@ -457,13 +457,17 @@ describe("pack card art", () => {
     setPackArt([manifest()], store);
     expect(packShipsCardImage("x.demo.01a", "en")).toBe(true);
     await flush();
-    // Failed: not vouched for (a Card art tile shows the pack's picture instead), announced, and nothing to show.
-    expect(packShipsCardImage("x.demo.01a", "en")).toBe(false);
+    // The failure is announced, and nothing asked after the face since: no re-read runs on its own.
     expect(seen).toHaveBeenCalled();
-    expect(packArtFor("x.demo.01a", "en")).toBeNull();
-    // The store recovers: the spaced re-read lands without a new pack load.
+    const reads = vi.spyOn(store, "objectUrl");
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(reads).not.toHaveBeenCalled();
+    // A Card art tile asks: not vouched for (it shows the pack's picture), and one spaced re-read is scheduled.
+    expect(packShipsCardImage("x.demo.01a", "en")).toBe(false);
+    expect(packShipsCardImage("x.demo.01a", "en")).toBe(false);
     broken = false;
     await vi.advanceTimersByTimeAsync(2_100);
+    expect(reads).toHaveBeenCalledTimes(1);
     expect(packShipsCardImage("x.demo.01a", "en")).toBe(true);
     expect(packArtFor("x.demo.01a", "en")?.url).toBe("blob:test/cards/en/x.demo.01a.webp");
     // A face the pack does not ship is never vouched for.
