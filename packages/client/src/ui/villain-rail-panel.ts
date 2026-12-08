@@ -598,46 +598,63 @@ function drawReveal(
     .setOrigin(0, 0);
   fitText(name, width, 34);
   let cursor = y + name.height + 6;
-  let tx = x;
-  if (body.tag) tx += tag(scene, tx, cursor, body.tag, true, signal.caution.hex) + 6;
-  for (const [i, part] of model.typeLine
-    .split(" · ")
-    .slice(0, body.tag ? 1 : 2)
-    .entries()) {
-    tx += tag(scene, tx, cursor, part, i === 0 && !body.tag, surface.paper.hex) + 6;
-  }
-  cursor += 28;
   const next = args.onNext;
   const nextHeight = next ? hit.target : 0;
-  const footnoteHeight = 18 + (next ? nextHeight + 8 : 0);
+  const buttonRoom = next ? nextHeight + 8 : 0;
   const rulesText = body.tag ? boostParagraphFirst(model.rulesText) : model.rulesText;
   const rules = scene.add
     .text(x, cursor, rulesText, textStyle({ ...typeRole.body, size: 14 }, surface.paper.hex))
     .setOrigin(0, 0)
     .setWordWrapWidth(width);
-  const lineHeight = rules.height / Math.max(1, rules.getWrappedText(rulesText).length);
-  const lines = Math.max(1, Math.floor((y + height - footnoteHeight - 8 - cursor) / lineHeight));
-  if (rules.getWrappedText(rulesText).length > lines) {
-    rules.setMaxLines(Math.max(1, lines - 1));
+  const wrapped = rules.getWrappedText(rulesText).length;
+  const lineHeight = rules.height / Math.max(1, wrapped);
+  // A held boost card on a short body (an SE phone during the reveal step) keeps its Boost line over the tag row:
+  // the caution-tinted Continue button already marks it as a boost card.
+  const tagRow = !body.tag || y + height - buttonRoom - 8 - (cursor + 28) >= lineHeight * 2;
+  if (tagRow) {
+    let tx = x;
+    if (body.tag) tx += tag(scene, tx, cursor, body.tag, true, signal.caution.hex) + 6;
+    for (const [i, part] of model.typeLine
+      .split(" · ")
+      .slice(0, body.tag ? 1 : 2)
+      .entries()) {
+      tx += tag(scene, tx, cursor, part, i === 0 && !body.tag, surface.paper.hex) + 6;
+    }
+    cursor += 28;
+    rules.setY(cursor);
+  }
+  // On a short body (an SE phone) the card's own text matters more than the footnote: drop the footnote first, so
+  // the rules never run under it.
+  const roomFor = (footnote: boolean) => y + height - buttonRoom - (footnote ? 18 : 0) - 8 - cursor;
+  const showFootnote = wrapped <= 1 ? roomFor(true) >= lineHeight : roomFor(true) >= lineHeight * 2;
+  const lines = Math.floor(roomFor(showFootnote) / lineHeight);
+  if (lines < 1) rules.destroy();
+  else if (wrapped > lines) {
+    // Keep a line for the hint where there are two or more; on one line the card still opens Inspect when tapped.
+    rules.setMaxLines(lines >= 2 ? lines - 1 : 1);
+    if (lines >= 2) {
+      label(
+        scene,
+        x,
+        cursor + (lines - 1) * lineHeight,
+        "Tap the card to read it all",
+        typeRole.label,
+        surface.paper.hex,
+        ink.label,
+      );
+    }
+  }
+  if (showFootnote) {
     label(
       scene,
       x,
-      cursor + Math.max(1, lines - 1) * lineHeight,
-      "Tap the card to read it all",
-      typeRole.label,
+      y + height - buttonRoom - 18,
+      body.footnote,
+      { ...typeRole.label, size: 10 },
       surface.paper.hex,
       ink.label,
     );
   }
-  label(
-    scene,
-    x,
-    y + height - footnoteHeight,
-    body.footnote,
-    { ...typeRole.label, size: 10 },
-    surface.paper.hex,
-    ink.label,
-  );
   if (next) {
     const rect: Rect = { x, y: y + height - nextHeight, width: Math.min(width, 200), height: nextHeight };
     const nextButton = new McButton(scene, {
