@@ -12,10 +12,23 @@ import { openApp } from "./wave6-helpers-b.js";
 const PANEL = `[data-scene="Decks"]`;
 const search = (page: Page) => page.locator(`${PANEL} [data-stop="deck-search"] input`);
 const rows = (page: Page) => page.locator(`${PANEL} [data-stop^="deck:"]`);
-const preconChip = (page: Page) => page.locator(`${PANEL} [data-stop="deck-chip:list:precon"] [aria-pressed]`);
+const preconChip = (page: Page) => page.locator(`${PANEL} [data-stop="deck-chip:list:precon"] [aria-pressed]`).first();
 
 const waitForScene = (page: Page, scene: string): Promise<true> =>
   waitFor(async () => ((await activeScenes(page)).includes(scene) ? true : null), `scene ${scene}`, 30_000);
+
+/** The row count once it has held for a second. */
+async function stableCount(page: Page): Promise<number> {
+  let last = -1;
+  let since = Date.now();
+  for (const end = Date.now() + 15_000; Date.now() < end;) {
+    const now = await rows(page).count();
+    if (now !== last) [last, since] = [now, Date.now()];
+    else if (Date.now() - since >= 1000) return now;
+    await page.waitForTimeout(150);
+  }
+  return last;
+}
 
 async function openDecks(page: Page): Promise<void> {
   await clickText(page, "Decks", { sceneKey: "Title" });
@@ -37,7 +50,7 @@ test("Back from Deck check keeps the deck list, search and chips; Title forgets 
   await expect(preconChip(page)).toHaveAttribute("aria-pressed", "true");
   await search(page).click();
   await search(page).pressSequentially("spider");
-  const narrowed = await waitFor(
+  await waitFor(
     async () => {
       const now = await rows(page).count();
       return now > 0 && now < all ? now : null;
@@ -45,6 +58,8 @@ test("Back from Deck check keeps the deck list, search and chips; Title forgets 
     "the search narrows the list",
     15_000,
   );
+  // The worker's ranking can answer more than once: read the rows once they hold still.
+  const narrowed = await stableCount(page);
   const first = await rows(page).first().getAttribute("data-stop");
 
   // Open the first deck, then Back.
@@ -57,7 +72,7 @@ test("Back from Deck check keeps the deck list, search and chips; Title forgets 
 
   await expect(search(page)).toHaveValue("spider");
   await expect(preconChip(page)).toHaveAttribute("aria-pressed", "true");
-  await waitFor(async () => ((await rows(page).count()) === narrowed ? true : null), "the same rows as before", 15_000);
+  expect(await stableCount(page), "the same rows as before").toBe(narrowed);
   expect(await rows(page).first().getAttribute("data-stop")).toBe(first);
 
   // Back to Title and in again: a fresh visit, as the setting (All) says.
