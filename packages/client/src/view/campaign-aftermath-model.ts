@@ -15,6 +15,10 @@
  * caller surfaces the mismatch instead of sending it — this module only ever proposes what `answerFor` derives
  * from a seat's own recorded decision, never a synthesized one.
  */
+import { artLanguageNow } from "../art/art-source.js";
+import { BASE_CARD_LANGUAGE, type CardLanguage } from "../art/card-language.js";
+import { t, tPlural, type MessageKey, type PluralBase } from "../i18n/translate.js";
+import { cardNameIn } from "./market-card-text.js";
 import { missionResultWordsOf } from "./campaign-mission-model.js";
 import type { AnyCard, CardId } from "@mc/content";
 import type {
@@ -521,6 +525,7 @@ export function aftermathStamp(
   log: CampaignLog,
   nodeId: string,
   issueNumberOf: (nodeId: string) => number,
+  lang: CardLanguage = artLanguageNow(),
 ): AftermathStamp {
   const entries = log.history.filter((entry) => entry.nodeId === nodeId);
   const entry: CampaignHistoryEntry | undefined = entries.at(-1);
@@ -530,7 +535,13 @@ export function aftermathStamp(
       if (step.skipped) continue;
       const write = step.writes.find((candidate) => candidate.seatNumber === null && candidate.value.kind === "number");
       if (write && write.value.kind === "number") {
-        loggedTag = `LOGGED · ${write.value.value} ${shoutLabel(write.field)}`;
+        // English keeps the field id read back as words ("3 DELAY COUNTERS"), as it always has; another language
+        // takes the field's i18n words where it has them (#1134).
+        const words = lang === BASE_CARD_LANGUAGE ? undefined : LOG_TAG_WORDS[write.field];
+        const what = words
+          ? tPlural(words.counted, write.value.value, undefined, lang)
+          : `${write.value.value} ${shoutLabel(write.field)}`;
+        loggedTag = t("aftermath.tag.logged", { what }, lang).toLocaleUpperCase(lang);
         break;
       }
     }
@@ -552,29 +563,39 @@ export interface AftermathLogTag {
 }
 
 /**
- * A field's own short tag label. `Power Stone Control` reads as `POWER STONE` and `Unspent Units` as `UNIT` on the
+ * A field's own short tag words. `Power Stone Control` reads as `POWER STONE` and `Unspent Units` as `UNIT` on the
  * printed tile — a shortened *display* label for the tag, hand-written per field the same way `aftermathOptionOf`'s
- * `AFTERMATH_EFFECT_OVERRIDES` hand-writes an option's effect line, never invented from the write's own value. A
- * field with no override falls back to its own printed `label`, so a future box's field still tags, just with its
- * full log-sheet name instead of a shortened one.
+ * `AFTERMATH_EFFECT_OVERRIDES` hand-writes an option's effect line, never invented from the write's own value. Each is
+ * an i18n entry (#1134): `label` the bare word ("Power Stone: Groot"), `counted` the plural pair ("3 units"). A field
+ * with no entry falls back to its own printed `label` with an English plural, so a future box's field still tags, just
+ * with its full log-sheet name instead of a shortened one.
  */
-const LOG_TAG_LABEL_OVERRIDES: Readonly<Record<string, string>> = {
-  powerStoneControl: "Power Stone",
-  evasionCounters: "Evasion Counter",
-  units: "Unit",
-  futurePast: "Future Past Card",
-  captives: "Captive",
+const LOG_TAG_WORDS: Readonly<Record<string, { readonly label: MessageKey; readonly counted: PluralBase }>> = {
+  powerStoneControl: { label: "aftermath.tag.powerStone", counted: "aftermath.tag.powerStones" },
+  evasionCounters: { label: "aftermath.tag.evasionCounter", counted: "aftermath.tag.evasionCounters" },
+  units: { label: "aftermath.tag.unit", counted: "aftermath.tag.units" },
+  futurePast: { label: "aftermath.tag.futurePastCard", counted: "aftermath.tag.futurePastCards" },
+  captives: { label: "aftermath.tag.captive", counted: "aftermath.tag.captives" },
+  delayCounters: { label: "aftermath.tag.delayCounter", counted: "aftermath.tag.delayCounters" },
 };
 
-function tagLabel(field: Pick<LogFieldDef, "id" | "label">): string {
-  return (LOG_TAG_LABEL_OVERRIDES[field.id] ?? field.label).toUpperCase();
+/** The field's bare tag word: "Power Stone". */
+function tagLabel(field: Pick<LogFieldDef, "id" | "label">, lang: CardLanguage): string {
+  const words = LOG_TAG_WORDS[field.id];
+  return words ? t(words.label, undefined, lang) : field.label;
 }
 
-/** `count === 1` singularizes a label that ends in "S" (the printed sheet's plural); otherwise pluralizes it. */
-function countedLabel(label: string, count: number): string {
-  const bare = label.endsWith("S") ? label.slice(0, -1) : label;
-  return count === 1 ? bare : `${bare}S`;
+/** "3 units": the count with the field's word, singular at one. A field with no entry takes an English plural. */
+function countedTag(field: Pick<LogFieldDef, "id" | "label">, count: number, lang: CardLanguage): string {
+  const words = LOG_TAG_WORDS[field.id];
+  if (words) return tPlural(words.counted, count, undefined, lang);
+  const bare = /s$/i.test(field.label) ? field.label.slice(0, -1) : field.label;
+  return `${count} ${count === 1 ? bare : `${bare}s`}`;
 }
+
+/** "LOGGED · …" in the player's language, upper case as the tile prints it. */
+const loggedText = (what: string, lang: CardLanguage): string =>
+  t("aftermath.tag.logged", { what }, lang).toLocaleUpperCase(lang);
 
 /** One shared-field write (`write.seatNumber === null`) as a "LOGGED · …" tag, or null for a value kind this tag
  * stack doesn't have a plain-English rendering for yet (`strikeList`/`cardState`/`instructionList`/
@@ -583,31 +604,38 @@ function loggedTagFor(
   field: LogFieldDef,
   value: LogWrite["value"],
   cardsById: ReadonlyMap<string, AnyCard>,
+  lang: CardLanguage,
 ): string | null {
-  const label = tagLabel(field);
   if (value.kind === "number") {
     // Zero is deliberately skipped here (unlike `aftermathStamp`'s single tag, which keeps it): a boolean-ish
     // shared tally like `headhunterDefeated` writes 0 on every issue where the box wasn't in play, and a page
     // already showing "the log is stamped onto the panels as you read" (the design's own phone caption) should
     // not tag a fact that didn't happen.
-    return value.value === 0 ? null : `LOGGED · ${value.value} ${countedLabel(label, value.value)}`;
+    return value.value === 0 ? null : loggedText(countedTag(field, value.value, lang), lang);
   }
   if (value.kind === "cardRef") {
     const name = cardsById.get(value.cardId as string)?.name;
-    return name ? `LOGGED · ${label}: ${name.toUpperCase()}` : null;
+    return name
+      ? loggedText(`${tagLabel(field, lang)}: ${cardNameIn(value.cardId as string, name, lang)}`, lang)
+      : null;
   }
-  if (value.kind === "flag") return value.value ? `LOGGED · ${label}` : null;
+  if (value.kind === "flag") return value.value ? loggedText(tagLabel(field, lang), lang) : null;
   if (value.kind === "choice") {
     // MC45 p. 24: a mission row's result reads "NOT DEFEATED", not the stored option id.
     const mission = missionResultWordsOf(field.id, value.option);
-    if (mission) return `LOGGED · ${mission.name.toUpperCase()}: ${mission.result.toUpperCase()}`;
-    return `LOGGED · ${label}: ${value.option.toUpperCase()}`;
+    if (mission) {
+      const result = t(
+        mission.result === "defeated" ? "aftermath.tag.defeated" : "aftermath.tag.notDefeated",
+        undefined,
+        lang,
+      );
+      return loggedText(`${cardNameIn(mission.cardId, mission.name, lang)}: ${result}`, lang);
+    }
+    return loggedText(`${tagLabel(field, lang)}: ${value.option}`, lang);
   }
   // A card list reads as its count ("LOGGED · 2 FUTURE PAST CARDS"); the cards themselves are in the Dossier's Log.
   if (value.kind === "cardList") {
-    return value.cardIds.length === 0
-      ? null
-      : `LOGGED · ${value.cardIds.length} ${countedLabel(label, value.cardIds.length)}`;
+    return value.cardIds.length === 0 ? null : loggedText(countedTag(field, value.cardIds.length, lang), lang);
   }
   return null;
 }
@@ -616,11 +644,11 @@ function loggedTagFor(
  * came out the same positive number — the shape every GMW per-seat write takes today, since none of its component
  * queries (`keywordValueSum`, `threatOn`) currently vary by seat. A future write that *does* end up different per
  * seat simply doesn't produce this tag (there is no single number left to print). */
-function eachTagFor(field: LogFieldDef, deltasBySeat: ReadonlyMap<number, number>): string | null {
+function eachTagFor(field: LogFieldDef, deltasBySeat: ReadonlyMap<number, number>, lang: CardLanguage): string | null {
   const deltas = [...deltasBySeat.values()];
   const first = deltas[0];
   if (first === undefined || first <= 0 || !deltas.every((delta) => delta === first)) return null;
-  return `+${first} ${countedLabel(tagLabel(field), first)} EACH`;
+  return t("aftermath.tag.each", { counted: countedTag(field, first, lang) }, lang).toLocaleUpperCase(lang);
 }
 
 /**
@@ -637,6 +665,7 @@ export function aftermathLogTags(
   cardsById: ReadonlyMap<string, AnyCard>,
   /** Fields that only stage cards for a removal (`removalStagingFieldIds`): the removal is tagged, not the staging. */
   stagedFieldIds: ReadonlySet<string> = new Set(),
+  lang: CardLanguage = artLanguageNow(),
 ): readonly AftermathLogTag[] {
   const entry = log.history.filter((candidate) => candidate.nodeId === nodeId).at(-1);
   if (!entry) return [];
@@ -652,7 +681,7 @@ export function aftermathLogTags(
   for (const group of groups) {
     const field = fieldsById.get(group.field)!;
     if (group.seatNumber === null) {
-      const text = loggedTagFor(field, group.value, cardsById);
+      const text = loggedTagFor(field, group.value, cardsById, lang);
       if (text) logged.push({ text, kind: "logged" });
     } else if (group.value.kind === "number") {
       const bySeat = perSeatDeltas.get(group.field) ?? new Map<number, number>();
@@ -665,7 +694,7 @@ export function aftermathLogTags(
   for (const [fieldId, deltas] of perSeatDeltas) {
     const field = fieldsById.get(fieldId);
     if (!field || field.hidden) continue;
-    const text = eachTagFor(field, deltas);
+    const text = eachTagFor(field, deltas, lang);
     if (text) each.push({ text, kind: "each" });
   }
   // Cards this issue's win struck from the campaign (MC32's Future Past cards in the victory display, spent role
@@ -673,7 +702,7 @@ export function aftermathLogTags(
   const removed = entry.steps.reduce((total, step) => total + (step.skipped ? 0 : step.removedFromCampaign.length), 0);
   const removal: AftermathLogTag[] =
     removed > 0
-      ? [{ text: `REMOVED · ${removed} ${removed === 1 ? "CARD" : "CARDS"} FROM THE CAMPAIGN`, kind: "logged" }]
+      ? [{ text: tPlural("aftermath.tag.removed", removed, undefined, lang).toLocaleUpperCase(lang), kind: "logged" }]
       : [];
   return [...logged, ...each, ...removal];
 }
