@@ -72,6 +72,15 @@ const boostedBeat = (page: Page): Promise<BoostedBeat | null> =>
       ).__mcVillainPhaseDebug?.boostedBeat?.() ?? null,
   );
 
+/** The boost card the phase is held on (#1342), or null. */
+const heldBoostId = (page: Page): Promise<string | null> =>
+  page.evaluate(
+    () =>
+      (
+        window as unknown as { __mcVillainPhaseDebug?: { heldBoostId?: () => string | null } }
+      ).__mcVillainPhaseDebug?.heldBoostId?.() ?? null,
+  );
+
 /**
  * The one recorded command the Board now answers itself: "c2" picks Rhino, the only enemy, a mandatory pick with one
  * candidate that the Board sends the moment it opens (`view/sole-target-answer.ts`, #1135). Every other command still
@@ -153,9 +162,16 @@ test("issue #370: a treachery's scheme shows its boost card and breakdown, not t
   }
 
   // Flip Encounter Card, then held on Dark Designs (Next card): the body is Rhino's scheme with its one boost card.
+  // The scheme's boost card stops the phase first (#1342): Continue past it to reach the breakdown.
   await waitFor(
     async () => {
       const next = await villainDebugRect(page, "nextRect");
+      if (next && (await heldBoostId(page)) !== null) {
+        if (phone) await page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2);
+        else await pressAt(page, next.x + next.width / 2, next.y + next.height / 2);
+        await settle(page);
+        return null;
+      }
       if (next) return next;
       const flip = await villainDebugRect(page, "flipRect");
       if (flip) {
