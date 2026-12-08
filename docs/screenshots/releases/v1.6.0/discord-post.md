@@ -18,7 +18,7 @@ Card names in the log are links: hover for the card, or click, tap, right-click 
 
 ## And more
 
-Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks: just this one, or the whole campaign. The Grand Collection says when it needs hero form, Back from a deck keeps your search and filters, and pack heroes follow the Hero art setting.
+Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks: just this one, or the whole campaign. The Grand Collection says when it needs hero form, Back from a deck keeps your search and filters, and pack heroes follow the Hero art setting. In the Mod Store, DesignHacker's Fantastic Four packs gain 50 achievements: update them and look in Trophy Room ▸ Mods.
 
 ## Links
 
@@ -49,7 +49,7 @@ Los nombres de carta del registro son enlaces: pasa el ratón para ver la carta,
 
 ## Y más
 
-Los interruptores de escenario de Opciones ▸ Desbloqueos vuelven a funcionar, y un escenario de una caja de campaña pregunta: solo este, o la campaña entera. The Grand Collection dice cuándo necesita la forma de héroe, Atrás desde un mazo conserva tu búsqueda y tus filtros, y los héroes de packs siguen la opción de arte de héroe.
+Los interruptores de escenario de Opciones ▸ Desbloqueos vuelven a funcionar, y un escenario de una caja de campaña pregunta: solo este, o la campaña entera. The Grand Collection dice cuándo necesita la forma de héroe, Atrás desde un mazo conserva tu búsqueda y tus filtros, y los héroes de packs siguen la opción de arte de héroe. En la Tienda de mods, los packs de los Cuatro Fantásticos de DesignHacker suman 50 logros: actualízalos y mira en Sala de logros ▸ Mods.
 
 ## Enlaces
 
