@@ -139,7 +139,9 @@ describe("marketViewOf", () => {
     expect(row?.state).toEqual({ kind: "inCart" });
     const wallet = view.wallets.find((candidate) => candidate.active)!;
     expect(wallet.after).toBe(before - price);
-    expect(view.receipt).toEqual([{ heroName: wallet.heroName, cardName: cardOf(oneUnit)!.name, price, inCart: true }]);
+    expect(view.receipt).toEqual([
+      { heroName: wallet.heroName, cardId: oneUnit, cardName: cardOf(oneUnit)!.name, price, inCart: true },
+    ]);
   });
 
   test("a card priced above the running balance (before minus the cart) reads `unaffordable` with `need` the shortfall", async () => {
