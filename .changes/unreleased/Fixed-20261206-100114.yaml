@@ -1,3 +1,0 @@
-kind: Fixed
-body: A basic attack's or an ability's target picker now shows each enemy's Tough, Stunned, Confused and Exposed statuses on its tiles, as choice sheets do (#1277, reported by @FirePenguin17).
-time: 2026-12-06T10:01:14.4006083-05:00

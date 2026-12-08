@@ -1,3 +1,0 @@
-kind: Docs
-body: The registry's SDK bump pull request now regenerates the mod DSL builder index for the new SDK, so its script tests pass without a hand fix (#1257).
-time: 2026-12-06T16:43:31.2518407-05:00

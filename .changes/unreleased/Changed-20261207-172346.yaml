@@ -1,3 +1,0 @@
-kind: Changed
-body: CI's unit-test planner has its own tests, so a docs folder the packages read can't fall into the docs-only skip unnoticed
-time: 2026-12-07T17:23:46.5362332-05:00

@@ -1,3 +1,0 @@
-kind: Engine
-body: 'A resource ability whose own cost fails now adds nothing to the payment: its extra effects don''t resolve, it no longer counts toward keyword-only payments or ''when resources are generated'' responses such as M.O.R.B.I.U.S., and the cards and abilities that paid are re-read once the shortfall is covered.'
-time: 2026-12-06T21:18:35.3071351-05:00

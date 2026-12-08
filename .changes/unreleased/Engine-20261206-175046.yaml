@@ -1,3 +1,0 @@
-kind: Engine
-body: An enemy whose additional cost to attack an "(attack)" ability can't pay is skipped while the rest of the ability goes on, damage taken as a form-change cost that is prevented stops the change, and an eliminated player no longer flips form (#1235).
-time: 2026-12-06T17:50:46.5050888-05:00

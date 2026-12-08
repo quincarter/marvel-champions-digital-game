@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The #1251 defend picker e2e spec names a refused replay command instead of timing out'
-time: 2026-12-07T17:22:10.115803-05:00
