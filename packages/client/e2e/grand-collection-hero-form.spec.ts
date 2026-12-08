@@ -1,0 +1,124 @@
+import { expect, test, type Page } from "@playwright/test";
+import { findText, settle, waitFor } from "./helpers.js";
+import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
+import { inspectAt, openApp, startGame } from "./wave6-helpers-b.js";
+import { press, SHOT } from "./x-men-helpers.js";
+
+/**
+ * Issue #1339: The Grand Collection's "Hero Action: … → discard 1 card from The Collection" as an alter-ego. The
+ * engine refuses it for form (a Hero Action), and the table used to show nothing on the scheme and the engine's log
+ * sentence in Inspect ("16073b.the-grand-collection-action requires hero form"), so it read as a dead button. The
+ * scheme now says "Hero form only", Inspect says to flip, and once the player flips the usable line is back.
+ */
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Past setup's prompts (the mulligan and any other) with their least answer, the way the store tests do. */
+const answerSetup = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        store: {
+          state: {
+            legal?: { actions: { kind: string; choice?: { minSelections: number; options: { optionId: string }[] } } };
+          };
+          resolveChoice(ids: string[]): Promise<void>;
+        };
+      };
+    };
+    const { store } = appSession();
+    for (let guard = 0; guard < 20 && store.state.legal?.actions.kind === "choice"; guard++) {
+      const choice = store.state.legal.actions.choice!;
+      await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((o) => o.optionId));
+    }
+  });
+
+const flipForm = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        store: {
+          state: { legal?: { actions: { kind: string; legal?: { action: { kind: string }; example: unknown }[] } } };
+          dispatch(command: unknown): Promise<void>;
+        };
+      };
+    };
+    const { store } = appSession();
+    const flip = store.state.legal?.actions.legal?.find((entry) => entry.action.kind === "changeForm");
+    if (!flip) throw new Error("no change-form action");
+    await store.dispatch(flip.example);
+  });
+
+const mainSchemeRect = (page: Page): Promise<Box> =>
+  waitFor(
+    () =>
+      page.evaluate(async () => {
+        const { appSession } = (await import("/src/session.ts")) as unknown as {
+          appSession: () => { store: { state: { game?: { mainScheme: { instanceId: string } } } } };
+        };
+        const id = appSession().store.state.game!.mainScheme.instanceId;
+        return (
+          (window as unknown as { __mcBoardDebug?: { hitRect(i: string): Box | null } }).__mcBoardDebug?.hitRect(id) ??
+          null
+        );
+      }),
+    "the main scheme on the table",
+    15_000,
+  );
+
+test("issue #1339: The Grand Collection's Hero Action says to flip while an alter-ego", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const phone = info.project.name !== "desktop";
+  const errors = trackErrors(page);
+  await installWave6Helpers(page);
+  await openApp(page);
+  await startGame(page, { scenarioId: "infiltrate-the-museum", decks: ["groot-protection"], seed: 2026 });
+  await answerSetup(page);
+  await settle(page);
+
+  // A phone shows one tab of the board at a time: the scheme is on the Threat tab.
+  if (phone) {
+    const tab = await waitFor(
+      async () => (await findText(page, "THREAT")).find((t) => t.text.trim().toUpperCase() === "THREAT") ?? null,
+      "the Threat tab",
+      15_000,
+    );
+    await press(page, phone, tab.x, tab.y);
+    await settle(page, { quietMs: 400, maxMs: 3000 });
+  }
+
+  // The scheme names the ability and the form it needs, where the usable line would be.
+  await waitFor(async () => (await findText(page, "Hero form only", "Board"))[0] ?? null, "the Hero form only line");
+  if (SHOT) await page.screenshot({ path: `${SHOT}/grand-collection-alter-ego-${info.project.name}.png` });
+
+  await inspectAt(page, await mainSchemeRect(page), phone ? "hold" : "right");
+  await settle(page, { quietMs: 500, maxMs: 3000 });
+  await waitFor(
+    async () => (await findText(page, "Only in hero form", "InspectOverlay"))[0] ?? null,
+    "Inspect's flip-to-hero line",
+  );
+  expect(await findText(page, "16073b", "InspectOverlay")).toEqual([]);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/grand-collection-alter-ego-inspect-${info.project.name}.png` });
+  await page.keyboard.press("Escape");
+  await settle(page, { quietMs: 400, maxMs: 3000 });
+
+  // As a hero the ability is offered again, and the note is gone.
+  await flipForm(page);
+  await settle(page, { quietMs: 500, maxMs: 4000 });
+  await waitFor(
+    async () => ((await findText(page, "Hero form only", "Board")).length === 0 ? true : null),
+    "the note leaves once the player is a hero",
+  );
+  // The scheme's own line ("▶ exhaust your identity or spend 2"), not any other card's usable ability.
+  await waitFor(
+    async () => (await findText(page, "▶", "Board")).find((t) => /exhaust[\s\S]*spend 2/i.test(t.text)) ?? null,
+    "the scheme's usable ability line",
+  );
+  if (SHOT) await page.screenshot({ path: `${SHOT}/grand-collection-hero-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});

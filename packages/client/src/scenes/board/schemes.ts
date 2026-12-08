@@ -108,7 +108,8 @@ function largeInfoExtra(ctx: BoardDrawContext, scheme: SchemePanel): number {
   for (const token of schemeTokenStrips(scheme)) extra += footStripLayout(token.text, 160).height + 3;
   extra += (scheme.areaNotes?.length ?? 0) * (FOOT_STRIP_HEIGHT + 3);
   if (scheme.tuckedCount > 0 && scheme.tuckedLabel) extra += (scheme.targetNote ? 14 : 0) + FOOT_STRIP_HEIGHT + 3;
-  if (ctx.controller.abilityLine(scheme.instanceId)) extra += FOOT_STRIP_HEIGHT + 2;
+  if (ctx.controller.abilityLine(scheme.instanceId) ?? ctx.controller.formLockedAbilityLine(scheme.instanceId))
+    extra += FOOT_STRIP_HEIGHT + 2;
   return extra;
 }
 
@@ -473,7 +474,10 @@ export function drawScheme(
   // exhaust-to-remove-threat abilities printed on several cycle 2 schemes) —
   // the same `▶` affordance a character panel's foot strip gives its own
   // usable ability, drawn only where it fits above the threat meter.
-  const abilityLine = ctx.controller.abilityLine(scheme.instanceId);
+  const usableLine = ctx.controller.abilityLine(scheme.instanceId);
+  // An ability the player's form rules out (The Grand Collection's Hero Action as an alter-ego, #1339) is named the
+  // same place, as a note saying which form it needs, so it does not look gone.
+  const abilityLine = usableLine ?? ctx.controller.formLockedAbilityLine(scheme.instanceId);
   // Counters the scheme itself holds (En Sabah Nur's Pyramid: "place 1 power counter here") get their own line, so
   // the tally that drives the scenario is on the table and not only in Inspect.
   let abilityTop = Math.max(text.y + (geometry.above ? 0 : 48), subtitleTop + Math.ceil(subtitleText.height) + 2);
@@ -535,7 +539,7 @@ export function drawScheme(
       scene,
       { x: textLeft, y: abilityTop, width: textWidth, height: abilityHeight },
       abilityLine,
-      "ability",
+      usableLine ? "ability" : "note",
       dim,
     );
     textBottom = Math.max(textBottom, abilityTop + abilityHeight);
