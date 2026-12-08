@@ -137,6 +137,12 @@ const WORDS: LossCalloutWords = {
   countDownNone: "{current} left: the players lose at 0",
   lastOne: "One more and you lose!",
   lastFew: "{left} more and you lose!",
+  leftPlayLastOne: "If one more leaves play, you lose!",
+  leftPlayLastFew: "If {left} more leave play, you lose!",
+  countersOffLastOne: "If one more counter comes off, you lose!",
+  countersOffLastFew: "If {left} more counters come off, you lose!",
+  fewerLastOne: "One fewer and you lose!",
+  fewerLastFew: "{left} fewer and you lose!",
   sentBy: "Sent there by {card}",
 };
 const NAMES: Record<string, string> = {
@@ -176,7 +182,12 @@ describe("lossCalloutsFrom (#1343)", () => {
   });
 
   it("makes one callout for the cards that joined a countdown's pile", () => {
-    const [callout, ...rest] = lossCalloutsFrom([toOzt(STORM), toOzt(ROGUE)], [tucked([])], [tucked([STORM, ROGUE])]);
+    const [callout, ...rest] = lossCalloutsFrom(
+      [toOzt(STORM), toOzt(ROGUE)],
+      [tucked([])],
+      [tucked([STORM, ROGUE])],
+      () => true,
+    );
     expect(rest).toEqual([]);
     expect(callout).toMatchObject({
       countdownInstanceId: OZT,
@@ -207,6 +218,25 @@ describe("lossCalloutsFrom (#1343)", () => {
     expect(lossCalloutsFrom([toOzt(STORM)], [tucked([ROGUE])], [tucked([ROGUE, STORM], 2)])).toEqual([]);
     // A countdown that only now came into play: its card's own text says what it counts.
     expect(lossCalloutsFrom([], [], [ratings(2)])).toEqual([]);
+  });
+
+  it("never names a facedown card that left play for a facedown pile: being in play is not being seen", () => {
+    // A facedown minion or attachment is in play too (engine visibility.ts, "playArea" and "attachment" arms).
+    const facedownOut: GameEvent = {
+      type: "cardMoved",
+      instanceId: STORM,
+      cardId: cardId("32090"),
+      from: { kind: "playArea", playerId: P1 },
+      to: { kind: "tucked", hostInstanceId: OZT },
+    };
+    const shownBefore = (id: InstanceId): boolean => id !== STORM;
+    expect(lossCalloutsFrom([facedownOut], [tucked([])], [tucked([STORM])], shownBefore)[0]!.moved).toEqual([
+      { instanceId: STORM, cardId: "32090", seen: false },
+    ]);
+    // The same move of a card whose face showed in play names it.
+    expect(lossCalloutsFrom([facedownOut], [tucked([])], [tucked([STORM])], () => true)[0]!.moved).toEqual([
+      { instanceId: STORM, cardId: "32090", seen: true },
+    ]);
   });
 
   it("marks a card off the top of a deck as not seen in play", () => {
@@ -303,8 +333,26 @@ describe("lossCalloutLines", () => {
     const [callout] = lossCalloutsFrom([], [morlocks([MORLOCK_A, MORLOCK_B])], [morlocks([MORLOCK_B])]);
     expect(lossCalloutLines(callout!, nameOf, WORDS)).toEqual({
       headline: "Leech left play",
-      detail: "1 left: the players lose at 0 · One more and you lose!",
+      detail: "1 left: the players lose at 0 · If one more leaves play, you lose!",
     });
+  });
+
+  it("warns, counting down, about what has to go: counters off, or any card fewer", () => {
+    const passage = (current: number): LossCountdown => ({ ...growth(current), direction: "down", threshold: 0 });
+    const [counters] = lossCalloutsFrom([], [passage(3)], [passage(2)]);
+    expect(lossCalloutLines(counters!, nameOf, WORDS).detail).toBe(
+      "2 left: the players lose at 0 · If 2 more counters come off, you lose!",
+    );
+    const [single] = lossCalloutsFrom([], [passage(2)], [passage(1)]);
+    expect(lossCalloutLines(single!, nameOf, WORDS).detail).toContain("If one more counter comes off, you lose!");
+    const fewer = (current: number): LossCountdown => ({
+      ...growth(current),
+      pile: { kind: "damage", instanceId: ATLAS },
+      direction: "down",
+      threshold: 0,
+    });
+    const [other] = lossCalloutsFrom([], [fewer(2)], [fewer(1)]);
+    expect(lossCalloutLines(other!, nameOf, WORDS).detail).toContain("One fewer and you lose!");
   });
 
   it("names a main scheme going to the victory display", () => {
@@ -389,6 +437,7 @@ describe("lossCalloutHovers", () => {
     ],
     [tucked([])],
     [tucked([STORM, ROGUE])],
+    (id) => id === STORM,
   );
   it("hovers a seen card that now lies facedown by its card id, and never a card nobody saw", () => {
     const hovers = lossCalloutHovers(callout!, [rect, { ...rect, x: 50 }], [{ ...rect, x: 120, id: OZT }], () => false);

@@ -28,20 +28,20 @@ export interface LossCalloutCard {
   readonly instanceId: InstanceId;
   readonly cardId: CardId;
   /**
-   * Every player saw its face on its way (an ally an enemy defeated goes from play to a discard pile, and Operation
-   * Zero Tolerance tucks it from there), so the callout may show it even when it now lies facedown. A card off the
-   * top of a deck shows only what the pile shows.
+   * Every player saw its face on its way, so the callout may show it even when it now lies facedown: its face showed
+   * to this player before the command (an ally in play, read off the state, not off its zone: a facedown minion or
+   * attachment is in play too), or it passed through a discard pile or the victory display, which always show faces
+   * (an ally an enemy defeated goes to a discard pile, and Operation Zero Tolerance tucks it from there). A card off
+   * the top of a deck shows only what the pile shows.
    */
   readonly seen: boolean;
 }
 
-/** Zones a card shows its face in to every player: in play, and the faceup piles. */
-const PUBLIC_ZONES: ReadonlySet<ZoneId["kind"]> = new Set([
-  "playArea",
-  "villainArea",
-  "attachment",
-  "identity",
-  "scenarioPlayArea",
+/**
+ * Piles that show every card's face to every player (RRG 1.8 "Discard Pile" and "Victory Display"): a card that
+ * arrived in one was seen there. In play is not one of them: a card can be in play facedown.
+ */
+const FACEUP_PILES: ReadonlySet<ZoneId["kind"]> = new Set([
   "discard",
   "encounterDiscard",
   "separateDiscard",
@@ -113,6 +113,7 @@ export function lossCalloutsFrom(
   events: readonly GameEvent[],
   before: readonly LossCountdown[] | null,
   after: readonly LossCountdown[],
+  faceShownBefore: (instanceId: InstanceId) => boolean = () => false,
 ): readonly LossCallout[] {
   if (before === null || after.length === 0 || events.some((event) => event.type === "gameCreated")) return [];
   const earlier = new Map(before.map((countdown) => [lossCountdownKey(countdown), countdown]));
@@ -120,12 +121,13 @@ export function lossCalloutsFrom(
   for (const event of events)
     if (event.type === "discardRedirected" && event.sourceInstanceId !== null)
       causes.set(event.instanceId, event.sourceInstanceId);
-  // A card that left a public zone anywhere in the batch (play, then a discard pile, then the pile) was seen.
+  // A card whose face showed before the command, or that went through a faceup pile in it (play, then a discard pile,
+  // then the countdown's pile), was seen. Never inferred from a zone a card can lie facedown in (Codex, PR #1346).
   const seen = new Set<InstanceId>();
   const movedCardId = new Map<InstanceId, CardId>();
   for (const event of events)
     if (event.type === "cardMoved") {
-      if (PUBLIC_ZONES.has(event.from.kind)) seen.add(event.instanceId);
+      if (FACEUP_PILES.has(event.to.kind) || faceShownBefore(event.instanceId)) seen.add(event.instanceId);
       movedCardId.set(event.instanceId, event.cardId);
     }
   const callouts: LossCallout[] = [];
@@ -241,6 +243,16 @@ export interface LossCalloutWords {
   /** "One more and you lose!" / "{left} more and you lose!". */
   readonly lastOne: string;
   readonly lastFew: string;
+  /**
+   * Counting down, the warning says what has to go: "If one more leaves play, you lose!" (Morlock allies), "If one more
+   * counter comes off, you lose!" (passage counters), "One fewer and you lose!" (any other count down).
+   */
+  readonly leftPlayLastOne: string;
+  readonly leftPlayLastFew: string;
+  readonly countersOffLastOne: string;
+  readonly countersOffLastFew: string;
+  readonly fewerLastOne: string;
+  readonly fewerLastFew: string;
   /** "Sent there by {card}". */
   readonly sentBy: string;
 }
@@ -291,6 +303,14 @@ export function lossCalloutHost(callout: LossCallout): InstanceId | null {
   return null;
 }
 
+/** The near-loss warning's one- and many-left templates: "one more" means more of what moves the count. */
+function nearWarningOf(callout: LossCallout, words: LossCalloutWords): readonly [string, string] {
+  if (callout.direction === "up") return [words.lastOne, words.lastFew];
+  if (callout.pile.kind === "inPlay") return [words.leftPlayLastOne, words.leftPlayLastFew];
+  if (callout.pile.kind === "counters") return [words.countersOffLastOne, words.countersOffLastFew];
+  return [words.fewerLastOne, words.fewerLastFew];
+}
+
 /** The callout's two lines: what changed, then the count and, near the loss, the warning. */
 export function lossCalloutLines(
   callout: LossCallout,
@@ -311,7 +331,10 @@ export function lossCalloutLines(
           threshold: callout.threshold,
         });
   const parts = [counted];
-  if (callout.near) parts.push(callout.left === 1 ? words.lastOne : fill(words.lastFew, { left: callout.left }));
+  if (callout.near) {
+    const [one, few] = nearWarningOf(callout, words);
+    parts.push(callout.left === 1 ? one : fill(few, { left: callout.left }));
+  }
   if (callout.causeInstanceId !== null) parts.push(fill(words.sentBy, { card: nameOf(callout.causeInstanceId) }));
   return { headline, detail: parts.join(" · ") };
 }

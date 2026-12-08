@@ -1,9 +1,9 @@
 /**
  * Draws the loss countdown callouts (`view/loss-callout.ts`, issue #1343): a strip under the title bar, like the
  * mill reveal's, with the cards that moved toward a loss (or how much was added), the card whose text loses the game,
- * how far the loss is and, one or two from it, a warning in the danger color. Not modal: a tap closes it, and it closes
- * itself after its hold. Held while a sheet or the villain-phase walkthrough covers the table, so it is seen when the
- * table is.
+ * how far the loss is and, one or two from it, a warning in the danger color. Not modal: a tap on the strip closes it,
+ * a tap, click or long press on a card opens Inspect on it, and it closes itself after its hold. Held while a sheet or
+ * the villain-phase walkthrough covers the table, so it is seen when the table is.
  */
 import type Phaser from "phaser";
 import {
@@ -23,6 +23,8 @@ import { appSession } from "../../session.js";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
+import { bindHoldTarget } from "../../ui/hold-target.js";
+import { SCENES } from "../keys.js";
 import { HoverPreview, screenHoverArea, type HoverCardHit } from "../../ui/card-hover-preview.js";
 import type { HoverCardIdRect } from "../../view/card-hover.js";
 import { fitText } from "../../ui/widgets.js";
@@ -69,6 +71,12 @@ const wordsNow = (): LossCalloutWords => ({
   countDownNone: t("lossCallout.countDownNone"),
   lastOne: t("lossCallout.lastOne"),
   lastFew: t("lossCallout.lastFew"),
+  leftPlayLastOne: t("lossCallout.leftPlayLastOne"),
+  leftPlayLastFew: t("lossCallout.leftPlayLastFew"),
+  countersOffLastOne: t("lossCallout.countersOffLastOne"),
+  countersOffLastFew: t("lossCallout.countersOffLastFew"),
+  fewerLastOne: t("lossCallout.fewerLastOne"),
+  fewerLastFew: t("lossCallout.fewerLastFew"),
   sentBy: t("lossCallout.sentBy"),
 });
 
@@ -81,6 +89,8 @@ export class LossCalloutStrip {
   #queue: { callout: LossCallout; shownAt: number | null }[] = [];
   /** The countdowns as the last state had them, to compare the next against; null until a state has been seen. */
   #before: readonly LossCountdown[] | null = null;
+  /** The state `#before` was read from: whose faces the player could see before the next command. */
+  #beforeGame: GameState | null = null;
   #poll: Phaser.Time.TimerEvent | null = null;
   #hover: HoverPreview | null = null;
   #hits: HoverCardHit[] = [];
@@ -97,6 +107,7 @@ export class LossCalloutStrip {
     this.#log.length = 0;
     this.#queue = [];
     this.#before = null;
+    this.#beforeGame = null;
     this.#poll?.remove();
     this.#poll = null;
     this.#hits = [];
@@ -149,14 +160,19 @@ export class LossCalloutStrip {
   land(events: readonly GameEvent[], game: GameState): void {
     const after = game.outcome !== null ? [] : lossCountdowns(game, gameDeps());
     const before = this.#before;
+    const beforeGame = this.#beforeGame;
     this.#before = after;
+    this.#beforeGame = game;
     if (!lossCalloutsWanted(appSession().settings.lossCallouts, game.outcome !== null)) return;
-    this.queue(lossCalloutsFrom(events, before, after), game);
+    const shownBefore = (id: InstanceId): boolean =>
+      beforeGame !== null && beforeGame.instances[id] !== undefined && faceVisible(beforeGame, id);
+    this.queue(lossCalloutsFrom(events, before, after, shownBefore), game);
   }
 
   /** Takes `game`'s countdowns as the ones the next command is compared against, queueing nothing (an undo). */
   rebase(game: GameState): void {
     this.#before = game.outcome !== null ? [] : lossCountdowns(game, gameDeps());
+    this.#beforeGame = game;
   }
 
   /** Queues `callouts`, each joining a waiting callout about the same countdown when there is one. */
@@ -292,9 +308,19 @@ export class LossCalloutStrip {
         .zone(rect.x, rect.y, rect.width, rect.height)
         .setOrigin(0, 0)
         .setDepth(1004)
-        .setInteractive();
-      onTap(zone, dismiss, `loss-callout-card:${instanceId}`);
-      // The hover shows a card's face only where the callout does.
+        .setInteractive({ useHandCursor: true });
+      // A click, tap, long press or right-click opens Inspect, showing a card's face only where the callout does: a
+      // seen card now facedown by the id its move carried, any other as the table has it (one nobody saw stays hidden).
+      const openInspect = (): void => {
+        if (moved?.seen && !faceVisible(game, instanceId) && moved.cardId)
+          scene.scene.launch(SCENES.inspect, { card: { cardId: moved.cardId, face: defaultFaceFor(card) } });
+        else scene.scene.launch(SCENES.inspect, { instanceId });
+      };
+      bindHoldTarget(scene, zone, {
+        key: `loss-callout-card:${instanceId}`,
+        onTap: openInspect,
+        onInspect: openInspect,
+      });
     };
     callout.moved.forEach((card, index) => {
       const rect = layout.moved[index];
