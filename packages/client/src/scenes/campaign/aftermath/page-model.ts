@@ -13,6 +13,7 @@ import type {
 } from "../../../components/aftermath/aftermath.types.js";
 import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
 import { issueNumberOf, issueStoryFor } from "../../../campaign/story.js";
+import { villainIn } from "../../../campaign/campaign-text.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
@@ -205,7 +206,7 @@ function storyOf(state: AftermathState, leases: PictureLeases, phone: boolean): 
     note = art.text;
   } else {
     picture = sourcePicture(leases, villainPicture(nodeId), { x: 0.5, y: 0.25, centered: true });
-    note = t("aftermath.panelArt", { villain: story.villain ?? "" });
+    note = t("aftermath.panelArt", { villain: villainIn(story.villain ?? "") });
   }
   if (phone && !art && !story.villain) return null;
   return {
@@ -283,11 +284,11 @@ function comicOf(state: AftermathState, leases: PictureLeases, glyph: HintGlyph 
   );
   return {
     kicker: t("aftermath.after", { number }),
-    title: issueStoryFor(record.campaignId as string, nodeId)?.villain ?? "",
-    counter: `${step.pageLabel} · ${step.beatLabel}`,
+    title: villainIn(issueStoryFor(record.campaignId as string, nodeId)?.villain ?? ""),
+    counter: step.counterLabel,
     credit: step.credit,
     hasCaption: step.caption !== null,
-    stageLabel: step.caption ?? issueStoryFor(record.campaignId as string, nodeId)?.villain ?? "",
+    stageLabel: step.caption ?? villainIn(issueStoryFor(record.campaignId as string, nodeId)?.villain ?? ""),
     tags: tags.map((tag) => ({ text: tag.text, each: tag.kind === "each" })),
     won: t("aftermath.won", { number }),
     dots: { total: state.comicSteps.length, current: state.comicCurrent },

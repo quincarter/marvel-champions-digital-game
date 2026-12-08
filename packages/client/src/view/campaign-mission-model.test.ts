@@ -262,6 +262,7 @@ describe("a mission result in words", () => {
   it("reads defeated and not defeated as the sheet does, and ignores every other field", () => {
     expect(missionResultWordsOf("resultEvacuate", "notDefeated")).toEqual({
       name: "Evacuate Survivors",
+      cardId: "45167a",
       result: "not defeated",
       detail: "Panicked Refugees in every deck.",
     });

@@ -68,13 +68,20 @@ const SETUP_WORDS: Readonly<Record<string, string>> = {
 export function missionResultWordsOf(
   field: string,
   option: string,
-): { readonly name: string; readonly result: "defeated" | "not defeated"; readonly detail: string } | null {
+): {
+  readonly name: string;
+  /** The mission's a face, whose localized title a Spanish screen shows. */
+  readonly cardId: string;
+  readonly result: "defeated" | "not defeated";
+  readonly detail: string;
+} | null {
   const row = AOA_MISSIONS.find((candidate) => candidate.resultField === field);
   if (!row || (option !== AOA_DEFEATED && option !== AOA_NOT_DEFEATED)) return null;
   const defeated = option === AOA_DEFEATED;
   const words = CELL_WORDS[row.id]!;
   return {
     name: row.name,
+    cardId: row.cardId as string,
     result: defeated ? "defeated" : "not defeated",
     detail: defeated ? words.defeated : words.notDefeated,
   };
