@@ -39,6 +39,7 @@ import { heroFaceNameAt } from "./hero-names.js";
 import { cardName, faceUpName, formWords, optionLabelOf, playerName, seatName } from "./names.js";
 import { faceVisible } from "./visibility.js";
 import { adjustmentText } from "./manual-adjust-model.js";
+import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
 
 /** A line that opens with a card named only as far as the table may see it ("a facedown card") starts with a capital. */
 const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -63,6 +64,8 @@ export interface LogLine {
   readonly text: string;
   readonly tags: readonly LogTag[];
   readonly voice: LogVoice;
+  /** The card names `text` prints, which the log draws as links to the card (issue #1340); absent when it names none. */
+  readonly cards?: readonly LogCardMention[];
 }
 
 export interface LogState {
@@ -140,11 +143,15 @@ export function appendEvents(
   deps: EngineDeps,
   /** Caps the retained lines so the list never grows without bound. */
   limit = 400,
+  /** Find the card names each line prints (`LogLine.cards`); off for a log no one clicks (the exported text). */
+  links = true,
 ): LogState {
   let round = log.round;
   let beat = log.beat;
   let nextId = log.nextId;
   const lines = [...log.lines];
+  /** The new lines whose card names are found once the loop is done: where each sits in `lines`, and its event. */
+  const linked: { index: number; at: number }[] = [];
   let previous: GameEvent | undefined;
   // Cards a surge dealt that have not been revealed since, kept in event order as the loop runs: a deal from any other
   // source clears the mark (encounter instance ids survive the deck reset), and a reveal uses it up.
@@ -190,18 +197,29 @@ export function appendEvents(
     if (event.type === "encounterCardRevealed") unmark(event.instanceId);
     if (!described) continue;
     beat += 1;
+    const text = lowerMidSentenceYou(described.text);
+    if (links) linked.push({ index: lines.length, at });
     lines.push({
       id: `line-${nextId++}`,
       ref: `R${round}.${beat}`,
       round,
-      text: lowerMidSentenceYou(described.text),
+      text,
       tags: described.tags ?? [],
       voice: described.voice,
     });
   }
 
+  // Card names are found only for the lines kept: a resumed game rebuilds its whole history here.
+  const kept = Math.max(0, lines.length - limit);
+  for (const { index, at } of linked) {
+    if (index < kept) continue;
+    const line = lines[index]!;
+    const cards = cardMentionsOf(line.text, state, events, at);
+    if (cards.length > 0) lines[index] = { ...line, cards };
+  }
+
   return {
-    lines: lines.length > limit ? lines.slice(lines.length - limit) : lines,
+    lines: kept > 0 ? lines.slice(kept) : lines,
     round,
     beat,
     nextId,

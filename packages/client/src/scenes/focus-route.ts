@@ -180,6 +180,11 @@ export interface FocusRouteOptions {
    */
   readonly onInspect?: (source?: "key") => boolean;
   /**
+   * Left or right, ahead of moving between stops. Return true when the screen took it (the Villain phase's log steps
+   * the marked card name, issue #1340).
+   */
+  readonly onSideways?: (step: 1 | -1) => boolean;
+  /**
    * LT or RT pulled (a trigger alone has no meaning on most screens; the Board uses them as hold layers): a screen
    * whose rows page sideways pages the focused one. Called once per pull, not while the trigger stays down.
    */
@@ -238,6 +243,7 @@ export class FocusRoute {
   readonly #onTab: ((direction: 1 | -1) => void) | undefined;
   readonly #onToggle: (() => void) | undefined;
   readonly #onInspect: ((source?: "key") => boolean) | undefined;
+  readonly #onSideways: ((step: 1 | -1) => boolean) | undefined;
   readonly #reachAcross: () => boolean;
   readonly #topRow: boolean;
   /** The ring is hidden after the mouse takes over, until the next pad or keyboard input. */
@@ -281,6 +287,7 @@ export class FocusRoute {
     this.#onTab = options.onTab;
     this.#onToggle = options.onToggle;
     this.#onInspect = options.onInspect;
+    this.#onSideways = options.onSideways;
     const reachAcross = options.reachAcross ?? false;
     this.#reachAcross = typeof reachAcross === "function" ? reachAcross : () => reachAcross;
     this.#topRow = options.topRow ?? false;
@@ -608,6 +615,7 @@ export class FocusRoute {
       case "down":
       case "left":
       case "right": {
+        if ((intent === "left" || intent === "right") && this.#onSideways?.(intent === "left" ? -1 : 1)) break;
         const adjust =
           this.#focus !== null && (intent === "left" || intent === "right")
             ? this.#stopOf(this.#focus)?.adjust
