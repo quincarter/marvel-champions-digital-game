@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Mod SDK: `mc-pack validate` rejects a main or side scheme picture stored on its side (taller than wide), which drew the scheme as a portrait card (#1278)'
-time: 2026-12-06T10:05:26.7268033-05:00

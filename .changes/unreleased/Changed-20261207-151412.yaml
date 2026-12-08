@@ -1,3 +1,0 @@
-kind: Changed
-body: CI skips the unit tests on pull requests that change only docs, Markdown or .claude/, and Release on Merge runs the tests only before tagging a release, since CI already tests every push to main
-time: 2026-12-07T15:14:12.6391684-05:00

@@ -1,3 +1,0 @@
-kind: Fixed
-body: Player stats, achievements and the round debrief no longer count a card whose play was abandoned because an interrupt left its cost unpaid (#1235).
-time: 2026-12-06T18:03:34.3482674-05:00

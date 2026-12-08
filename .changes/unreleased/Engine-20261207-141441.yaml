@@ -1,3 +1,0 @@
-kind: Engine
-body: A limited resource ability whose cost was prevented no longer uses up its limit, so it can be used again in the same period (#1235)
-time: 2026-12-07T14:14:41.4211221-05:00

@@ -1,3 +1,0 @@
-kind: Engine
-body: Status cards given by several costs in one payment are checked for room together, and an interrupt or response event's additional cost to play is now priced and paid when it is played in a window (#1235).
-time: 2026-12-06T18:31:35.0721391-05:00

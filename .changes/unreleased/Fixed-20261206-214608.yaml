@@ -1,3 +1,0 @@
-kind: Fixed
-body: A defense's additional cost paid with a resource ability whose own cost fails (Grim Resolve with its damage prevented) now asks the defending player to cover the shortfall; if it is not covered, the character does not defend (it stays exhausted) and another character may defend instead (#1296).
-time: 2026-12-06T21:46:08.074379-05:00

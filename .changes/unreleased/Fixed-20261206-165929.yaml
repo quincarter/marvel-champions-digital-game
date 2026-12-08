@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Defend picker: a defender whose cost line wraps (Spider-Man 2099) no longer pushes "Defeated at" off its card, and No defense says "Already exhausted." for a hero who already exhausted instead of "Stays ready." (#1251, #1253)'
-time: 2026-12-06T16:59:29.169485-05:00
