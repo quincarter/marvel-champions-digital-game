@@ -60,6 +60,9 @@ describe("an activation an encounter card starts", () => {
     const flipped = beats.find((beat) => beat.eventType === "boostCardFlipped")!;
     expect(flipped.startsActivation).toBe(true);
     expect(flipped.activation).toMatchObject({ kind: "scheme", provisional: true, resolved: null });
+    // The flip beat names its boost card, so "Hold each encounter card" can stop on a Boost ability (#1342).
+    expect(flipped.boostInstanceId).toBe(boost);
+    expect(beats.filter((beat) => beat.boostInstanceId !== undefined)).toHaveLength(1);
     const settled = beats.find((beat) => beat.eventType === "schemeResolved")!;
     expect(settled.startsActivation).toBeUndefined();
     expect(settled.activation).toMatchObject({ kind: "scheme", resolved: { baseSch: 2, threatPlaced: 3 } });

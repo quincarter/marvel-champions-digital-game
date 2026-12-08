@@ -1475,6 +1475,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villain.follow.waitText":
     "El anfitrión inicia la fase del villano. Tu pantalla sigue la suya, y una decisión para tu héroe aparece de inmediato.",
   "villain.follow.subtitle": "Siguiendo al anfitrión · Omitir para ver la mesa.",
+  "villain.boostHold.tag": "Carta de Aumento",
+  "villain.boostHold.footnote": "Puesta boca arriba como carta de Aumento",
+  "villain.boostHold.footnoteFor": "Puesta boca arriba para {enemy}",
+  "villain.boostHold.continue": "Continuar ▸",
   "villain.follow.footerTitle": "Guía el anfitrión",
   "villain.follow.footerLine": "Tu pantalla sigue la del anfitrión.",
   "villain.follow.recapNote": "El anfitrión inicia la fase de los jugadores. Esto se cierra cuando él lo haga.",
@@ -2514,7 +2518,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.villainAuto.onDetail": "Directo a tu turno, sin resumen",
   "settings.villainHold.title": "Detener cada carta de encuentro",
   "settings.villainHold.detail":
-    "Mantiene en pantalla cada carta revelada hasta que la pases con un toque, aunque no tengas respuesta para ella.",
+    "Mantiene en pantalla cada carta revelada hasta que la pases con un toque, aunque no tengas respuesta para ella. También se detiene en cada carta de Aumento con capacidad de Aumento antes de mostrar lo que hace.",
   "settings.villainFlip.title": "Poner boca arriba cada carta de encuentro",
   "settings.villainFlip.detail": "Se detiene en cada carta de encuentro boca abajo hasta que pulses Poner boca arriba.",
   "settings.flipSpeed.title": "Animación al ponerla boca arriba",

@@ -130,7 +130,7 @@ import { isSamePress } from "../view/press-settle.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import Phaser from "phaser";
 import { addPressShield } from "../ui/press-shield.js";
-import { cardOf, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { cardOf, printsBoostAbility, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { artFor, CARD_BACKS } from "../art/art-source.js";
 import { drawFlipCard } from "../ui/flip-card.js";
 import { cardArt, drawArt } from "../art/card-art.js";
@@ -152,8 +152,12 @@ import { triggerLabel } from "../view/inspect-model.js";
 import { SOURCE_STRIP_HEIGHT, sourceStripPlacement } from "../view/choice-source-panel-layout.js";
 import { drawSourceCardPanel } from "../ui/source-card-panel.js";
 import {
+  boostHoldAt,
+  boostHoldKey,
+  boostOfHoldKey,
   encounterCardActivates,
   encounterHoldAt,
+  railBodyTells,
   flipGateAt,
   flipLabel,
   flipTurningAt,
@@ -1565,7 +1569,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   }
 
   /**
-   * The encounter card the reveal cursor is held on ("Hold encounter cards", S1), or null. Only where the phase is
+   * The encounter card the reveal cursor is held on ("Hold encounter cards", S1), or a boost card with a Boost ability
+   * under its `boostHoldKey` (#1342), or null. Only where the phase is
    * docked, which is where its Next card button is drawn, and never while a decision is open, which the panel shows
    * whatever the cursor says. Reduced motion keeps the stop (`reducedMotionRevealTo`, #342). `revealed` lets that
    * catch-up ask about a cursor position before moving there.
@@ -1578,7 +1583,18 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const shape = this.#shaped ? this.#presentation : this.#dockedShape();
     if (shape === "full" || shape === "hidden") return null;
     const beats = this.#walkthrough.steps.flatMap((step) => step.beats);
+    const game = this.#latest?.game;
+    const boost = game
+      ? boostHoldAt(beats, revealed, this.#released, (id) => printsBoostAbility(game, id as InstanceId))
+      : null;
+    if (boost !== null) return boostHoldKey(boost, revealed);
     return encounterHoldAt(beats, revealed, this.#released);
+  }
+
+  /** The boost card the hold is on (a Boost ability about to resolve, #1342), or null when it holds an encounter card. */
+  #heldBoost(): InstanceId | null {
+    const held = this.#heldCard();
+    return held === null ? null : (boostOfHoldKey(held) as InstanceId | null);
   }
 
   /**
@@ -2358,7 +2374,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (this.#heldChoice()) return false;
     const picked = this.#defendPick?.choiceId === choice.choiceId ? this.#defendPick.optionId : null;
     const view = defendChoiceViewOf(game, choice, gameDeps(), viewer, picked ? [picked] : []);
-    const layout = view ? villainDefendLayout({ panel, kind, optionCount: view.options.length, footer }) : null;
+    // An attack a card's effect made (Stampede, Infinite Power): that card goes on the panel with its text (#1342).
+    const causeCard =
+      view && view.summary.cause.sourceInstanceId !== view.summary.attackerInstanceId
+        ? view.summary.cause.sourceInstanceId
+        : null;
+    const source = causeCard ? sourceCardPanelFor(game, causeCard, viewer ?? choice.playerId, gameDeps()) : null;
+    const layout = view
+      ? villainDefendLayout({ panel, kind, optionCount: view.options.length, footer, source: source !== null })
+      : null;
     if (view && layout?.fits) this.#unfitSince = null;
     else {
       if (view && this.#dockStillGrowing(panel)) return true;
@@ -2377,6 +2401,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       layout,
       view,
       game,
+      source,
       selected: picked,
       onSelect: (optionId) => this.#pickDefender(choiceId, optionId),
       onConfirm: () => this.#confirmDefender(choiceId),
@@ -2409,6 +2434,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         tuckRect: () => layout.tuck,
         defendOptionRect: (optionId: string) => stops.get(`option:${optionId}`)?.rect ?? null,
         defendOptionIds: () => view.options.map((option) => option.optionId),
+        defendSourceRect: () => (source ? layout.source : null),
+        defendSourceId: () => source?.instanceId ?? null,
       };
     }
     this.#motion.enter(this, { scrim: [], panels: [] });
@@ -3408,11 +3435,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // Before START, even the player's own interrupt waits: the gate takes the window's place.
     const gate = this.#gate(game, viewer, subject);
     if (gate?.kind === "start") inline = null;
+    // Held on a boost card with a Boost ability (#1342): the card itself, at the size a revealed card gets.
+    const heldBoost = inline === null && gate === null ? this.#heldBoost() : null;
     // What the first option on offer would prevent of the damage about to be dealt (#394).
     const prevention = inline?.[0] ? preventionPreviewOf(game, gameDeps(), inline[0]) : null;
     const input = {
       panel,
       revealing,
+      cardBody: revealing || heldBoost !== null,
       interruptOptions: inline?.length ?? (gate ? 1 : 0),
       interruptHpLine: prevention?.hp != null,
       cardScale: cardSizeFactor(appSession().settings.cardSize),
@@ -3448,22 +3478,36 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // A card that makes an enemy activate hands the body to that activation (#370); the strip above still names the card.
     const cardActivates = flipping === null && encounterCardActivates(reveal.current, strip?.current ?? null);
     const current = revealing && (!moved || flipping !== null) && !cardActivates ? strip.current : null;
-    const body: RailBody = current
+    const boostActivation = heldBoost ? (reveal.current?.activation ?? null) : null;
+    const body: RailBody = heldBoost
       ? {
           kind: "reveal",
-          instanceId: current,
-          footnote: `Dealt to ${strip!.tiles.find((tile) => tile.instanceId === current)?.seat ?? "you"}`,
-          ...(flipping
-            ? { flip: { elapsedMs: flipping.elapsedMs, waiting: flipping.waiting, durationMs: this.#flipMs() } }
-            : {}),
+          instanceId: heldBoost,
+          // The enemy, not the activation's headline: an attack a card started reads as a scheme until it resolves.
+          footnote: boostActivation
+            ? t("villain.boostHold.footnoteFor", { enemy: cardName(game, boostActivation.enemyInstanceId) })
+            : t("villain.boostHold.footnote"),
+          tag: t("villain.boostHold.tag"),
         }
-      : this.#happeningBody(reveal, game, viewer, inline !== null);
+      : current
+        ? {
+            kind: "reveal",
+            instanceId: current,
+            footnote: `Dealt to ${strip!.tiles.find((tile) => tile.instanceId === current)?.seat ?? "you"}`,
+            ...(flipping
+              ? { flip: { elapsedMs: flipping.elapsedMs, waiting: flipping.waiting, durationMs: this.#flipMs() } }
+              : {}),
+          }
+        : this.#happeningBody(reveal, game, viewer, inline !== null);
 
     const all = reveal.steps.flatMap((step) => step.beats.map((beat) => ({ step: step.number, text: beat.text })));
     const draws = this.#endOfTurnText(game, viewer);
+    // The beat on screen goes in the log too when the body does not say it (#1342): an activation's body shows its
+    // breakdown, so "Spider-Man is stunned" after the hit was said nowhere until the next beat came.
+    const shownInLog = railBodyTells(body, reveal.current) ? all.length - 1 : all.length;
     // The draw that ended the player phase is the log's first line, so it is said even with Auto-advance on.
     const log: { step: number | string; text: string }[] = [
-      ...all.slice(0, Math.max(0, all.length - 1)).reverse(),
+      ...all.slice(0, Math.max(0, shownInLog)).reverse(),
       ...(draws ? [{ step: "Draw ·", text: draws }] : []),
     ];
 
@@ -3493,6 +3537,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onGateDrawn: (objects) => this.#slideNotice(objects, panel),
       log,
       onNext: this.#heldCard() !== null ? () => this.#nextCard() : null,
+      ...(heldBoost ? { nextLabel: t("villain.boostHold.continue") } : {}),
       onFlip: this.#flipGate() !== null ? () => this.#pressFlip() : null,
       autoAdvance: this.#autoAdvance(),
       ...(this.#following()
@@ -3523,6 +3568,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         presentation: () => this.#presentation,
         useRect: () => layout.interrupt?.use ?? null,
         nextRect: () => stops.get("next")?.rect ?? null,
+        heldBoostId: () => heldBoost,
+        logTexts: () => log.map((line) => line.text),
         flipRect: () => stops.get("flip")?.rect ?? null,
         resolveRect: () => (inline ? (layout.interrupt?.resolve ?? null) : null),
         startRect: () => stops.get("start")?.rect ?? null,
