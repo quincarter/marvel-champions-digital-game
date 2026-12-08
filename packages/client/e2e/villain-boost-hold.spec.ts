@@ -118,8 +118,17 @@ test("issue #1342: a Boost ability gets its own stop, and the defend panel shows
       const game = appSession().store.state.game!;
       return (game.instances[game.villains[0]!.instanceId]?.statuses.tough ?? 0) > 0;
     });
-  // The engine already resolved it (the whole phase is one burst); the screen is what waits.
+  // The table's game: the replay's beat while the walkthrough is behind the engine (`__mcBoardDebug.tableGame`).
+  const tableTough = (): Promise<boolean> =>
+    page.evaluate(() => {
+      type Game = { villains: { instanceId: string }[]; instances: Record<string, { statuses: { tough: number } }> };
+      const game = (window as unknown as { __mcBoardDebug: { tableGame(): Game | null } }).__mcBoardDebug.tableGame();
+      return game ? (game.instances[game.villains[0]!.instanceId]?.statuses.tough ?? 0) > 0 : false;
+    });
+  // The engine already resolved it (the whole phase is one burst); the screen is what waits: the table still draws
+  // Rhino without Tough while the boost card is held.
   expect(await villainTough()).toBe(true);
+  expect(await tableTough(), "the table shows Tough before Continue").toBe(false);
   const log = (await debug<string[]>(page, "logTexts")) ?? [];
   expect(
     log.some((line) => /tough/i.test(line)),
@@ -129,6 +138,8 @@ test("issue #1342: a Boost ability gets its own stop, and the defend panel shows
   const next = await villainDebugRect(page, "nextRect");
   expect(next, "Continue on the held boost card").not.toBeNull();
   await press(page, next!);
+  // Past the hold, the table catches up to the boost's effect.
+  await waitFor(async () => ((await tableTough()) ? true : null), "Rhino tough on the table after Continue", 30_000);
 
   // Stampede's attack: the defend panel carries Stampede itself.
   await playUntil(page, "Stampede's attack", async () => (await debug<string>(page, "defendSourceId")) !== null);
