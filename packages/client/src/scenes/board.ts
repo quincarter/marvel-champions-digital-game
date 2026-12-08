@@ -1976,7 +1976,8 @@ export class BoardScene extends Phaser.Scene {
         replay: this.#replay !== null,
         villainPhaseOpen: this.#villainPhaseOpen,
         local,
-        // The Merc with the Mouth: a seat that talked in the room's chat this player phase did talk (Q50).
+        // The Merc with the Mouth: a seat that talked in the room's chat this player phase did talk (Q50). A line from
+        // this device counts for every seat it plays (`local` for any of them), never for another device's (#1320, A).
         knownAnswer: talkedAnswer(choice, local),
       },
       appSession().store,

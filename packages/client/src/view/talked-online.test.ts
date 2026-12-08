@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { ChoiceId, FrameId, PendingChoice, PlayerId } from "@mc/engine";
+import { NO_ROOM, type RoomSeat, type RoomState } from "../live/room-state.js";
+import { heldElsewhere } from "./seat-gate.js";
 import {
   answerTalkOnce,
   lastPhaseKey,
@@ -180,5 +182,92 @@ describe("The Merc with the Mouth online (wave 7 Q50): a chat line I sent this p
     expect(answerTalkOnce(first.answered, later, "g:4:1", "yes").answer).toBeNull();
     // The next phase, keyed apart, is answered as usual.
     expect(answerTalkOnce(first.answered, later, "g:5:2", "yes").answer).toBe("yes");
+  });
+});
+
+/**
+ * Issue #1320, the owner's call (option A): a chat line belongs to a device, not a seat, so it counts as talking for every
+ * seat that device plays, and for no seat another device plays. The Board's `local` is `heldElsewhere` false for the
+ * seat asked, so these compose the two as the Board does.
+ */
+describe("The Merc with the Mouth online (#1320): one line counts for every seat this device plays", () => {
+  const seat = (over: Partial<RoomSeat>): RoomSeat => ({
+    id: "s1",
+    label: "Deadpool (Pool) - Deadpool deck",
+    holder: "me",
+    holderName: "Ava",
+    holderConnected: true,
+    mismatch: false,
+    mine: false,
+    player: "p1",
+    takenOver: false,
+    away: false,
+    requests: [],
+    requestedByMe: false,
+    deck: null,
+    deckProblem: null,
+    ...over,
+  });
+  // This device (a guest) holds two seats, p1 and p2; Bea holds p3 on another device.
+  const room: RoomState = {
+    ...NO_ROOM,
+    role: "guest",
+    connection: "connected",
+    seats: [
+      seat({ id: "s1", player: "p1", mine: true }),
+      seat({ id: "s2", player: "p2", mine: true }),
+      seat({ id: "s3", player: "p3", holder: "bea", holderName: "Bea" }),
+    ],
+  };
+  const askOf = (playerId: string): PendingChoice => ({ ...talk, playerId: playerId as PlayerId });
+  /** The Board's answer for the question asked of `playerId`, in `inRoom` (a seat game), as `scenes/board.ts` composes it. */
+  const answerFor = (inRoom: RoomState, playerId: string, tracker: TalkTracker, key: string | null) =>
+    talkedAnswerOf(askOf(playerId), !heldElsewhere(inRoom, playerId, true), true, tracker, key);
+
+  const end = walk([player(2), villain(2)]);
+  const key = lastPhaseKey("g", end.table, end.clock);
+  /** One line this device sent during round 2's player phase, echoed by the room. */
+  const oneLine = (): TalkTracker => {
+    const during = walk([player(2)]);
+    const sent = noteChatSent(noteChatLines(null, []), "c1", playerPhaseKey("g", during.table, during.clock));
+    return noteChatLines(sent, [mine(5, "c1")]);
+  };
+
+  test("a single line answers yes for each seat this device holds, whichever plays Wade Wilson", () => {
+    const tracker = oneLine();
+    expect(answerFor(room, "p1", tracker, key)).toBe("yes");
+    expect(answerFor(room, "p2", tracker, key)).toBe("yes");
+  });
+
+  test("this device's line never answers for a seat another device plays: that device asks its own player", () => {
+    expect(answerFor(room, "p3", oneLine(), key)).toBeNull();
+  });
+
+  test("another device's line never answers for a seat here", () => {
+    const tracker = noteChatLines(noteChatLines(null, []), [theirs(5)]);
+    expect(answerFor(room, "p1", tracker, key)).toBeNull();
+    expect(answerFor(room, "p2", tracker, key)).toBeNull();
+  });
+
+  test("the seats are read when the question comes: one taken over counts, one left does not", () => {
+    const tracker = oneLine();
+    // The host took over Bea's seat after she dropped: the host plays it now, so its line counts for it too.
+    const hostRoom: RoomState = {
+      ...room,
+      role: "host",
+      seats: [
+        seat({ id: "s1", player: "p1", mine: true }),
+        seat({ id: "s3", player: "p3", holder: "bea", takenOver: true }),
+      ],
+    };
+    expect(answerFor(hostRoom, "p1", tracker, key)).toBe("yes");
+    expect(answerFor(hostRoom, "p3", tracker, key)).toBe("yes");
+    // A seat this device left (away) is not one it plays until it takes it up again: that seat is asked.
+    const leftRoom: RoomState = {
+      ...room,
+      seats: [seat({ id: "s1", player: "p1", mine: true, away: true }), ...room.seats.slice(1)],
+    };
+    expect(answerFor(leftRoom, "p1", tracker, key)).toBeNull();
+    expect(answerFor(leftRoom, "p2", tracker, key)).toBe("yes");
   });
 });
