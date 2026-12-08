@@ -1,6 +1,6 @@
 # Architecture
 
-[README](../../README.md) · [Current status](current-status.md) · [Architecture](architecture.md) · [Downloads](downloads.md) · [Contributing](../../CONTRIBUTING.md)
+[README](../../README.md) · [Current status](current-status.md) · [Architecture](architecture.md) · [Downloads](downloads.md) · [Save data](save-data.md) · [Contributing](../../CONTRIBUTING.md)
 
 This monorepo is organized with **pnpm workspaces** under `packages/`. The dependency graph is strictly
 `client → cards → engine → content`, and the client also draws its panel screens with `@mc/ui`, which imports none of

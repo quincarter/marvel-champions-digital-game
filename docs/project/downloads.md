@@ -1,6 +1,6 @@
 # Downloads
 
-[README](../../README.md) · [Current status](current-status.md) · [Architecture](architecture.md) · [Downloads](downloads.md) · [Contributing](../../CONTRIBUTING.md)
+[README](../../README.md) · [Current status](current-status.md) · [Architecture](architecture.md) · [Downloads](downloads.md) · [Save data](save-data.md) · [Contributing](../../CONTRIBUTING.md)
 
 Every merge of a release pull request publishes a
 [GitHub release](https://github.com/quincarter/marvel-champions-digital-game/releases/latest) with installers. Each
@@ -16,6 +16,8 @@ latest version and link straight to its installers; they move to a release once 
 - **Android**: `-Android.apk`.
 - **iPhone and iPad**: `-iOS-unsigned.ipa`, sideloaded with a free Apple ID through SideStore, AltStore or
   Sideloadly. Step by step: [Install the game on an iPhone or iPad](ios-install.md) ([en español](ios-install.es.md)).
+
+Where each app keeps your saves, and how to back them up: [Save data](save-data.md).
 
 The desktop, Android and iOS apps check GitHub for a newer release on launch and show an "Update available" banner on
 the Title screen when one exists (on iOS it links the release page: a sideloaded app is updated with the tool that
