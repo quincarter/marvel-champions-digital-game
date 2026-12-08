@@ -108,6 +108,8 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
         empty: t("chat.empty"),
         toEnd: this.#toEnd,
         label: t("chat.title"),
+        copy: t("chat.copy"),
+        cancel: t("chat.cancel"),
       },
       value: this.#value,
       placeholder: t("chat.placeholder"),

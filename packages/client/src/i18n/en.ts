@@ -1309,6 +1309,8 @@ export const en = {
   "chat.pauseDetail": "Write to the people in this room.",
   "chat.send": "Send",
   "chat.close": "Close",
+  "chat.copy": "Copy",
+  "chat.cancel": "Cancel",
   "chat.placeholder": "Write something",
   "chat.empty": "No messages yet.",
   "chat.stillThere": "Are you still there?",
