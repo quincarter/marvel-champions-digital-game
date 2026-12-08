@@ -1,18 +1,20 @@
+<!-- Message 1 of 2: English. Post as its own Discord message. -->
+
 # v1.6.0: Inevitable, Now With a Warning
 
 Losses no longer sneak up on you.
 
 ## See the loss coming
 
-When a card goes toward a loss its own text sets, a callout shows what went, the card that loses the game and how close it is, with a red "One more and you lose!" near the end. Operation Zero Tolerance, The Collection, Mansion Attack, Avengers Tower, Morlock Siege and every other countdown. Rather be surprised? There's a switch in Settings.
+When a card goes toward a loss its own text sets, a callout shows what went, the card that loses the game and how close it is, with a red warning near the end ("One more and you lose!", or "One fewer" when a count runs down). Operation Zero Tolerance, The Collection, Mansion Attack, Avengers Tower, Morlock Siege and every other countdown. Rather be surprised? There's a switch in Settings.
 
 ## The villain phase waits for you
 
-It stops on each boost card before it hits, shows what a hit did (like a stun), and the defend prompt shows the encounter card that made the attack.
+With Hold each encounter card on (the default), it pauses on boost cards that have a Boost ability before their effect shows, shows what a hit did (like a stun), and the defend prompt shows the encounter card that made the attack.
 
 ## The game log opens the cards
 
-Every card name in the log is a link: hover for the card, or click, tap, right-click or hold to open it in Inspect.
+Card names in the log are links: hover for the card, or click, tap, right-click or hold to open it in Inspect.
 
 ## And more
 
@@ -27,23 +29,23 @@ Downloads: https://champions-digital-game.com/#download
 
 @GarethMagi (#1339, #1340, #1342, #1343), @ZanVanSer (#1336) and @cornelius-tyranade (#1348) for their reports.
 
----
+<!-- Message 2 of 2: Spanish. Post as a second Discord message. -->
 
 # v1.6.0: Inevitable, ahora con aviso
 
 Las derrotas ya no te pillan por sorpresa.
 
-## Ve venir la derrota
+## Anticípate a la derrota
 
-Cuando una carta avanza hacia una derrota que fija su propio texto, un aviso muestra qué se fue, la carta que hace perder la partida y lo cerca que está, con un "One more and you lose!" en rojo cerca del final. Operation Zero Tolerance, The Collection, Mansion Attack, Avengers Tower, Morlock Siege y todas las demás cuentas atrás. ¿Prefieres la sorpresa? Hay un interruptor en Opciones.
+Cuando una carta avanza hacia una derrota que fija su propio texto, un aviso muestra qué se fue, la carta que hace perder la partida y lo cerca que está, con un aviso en rojo cerca del final ("¡Una más y perdéis!", o "¡Una menos y perdéis!" cuando una cuenta baja). Operation Zero Tolerance, The Collection, Mansion Attack, Avengers Tower, Morlock Siege y todas las demás cuentas atrás. ¿Prefieres la sorpresa? Hay un interruptor en Opciones.
 
 ## La fase de villano te espera
 
-Se detiene en cada carta de aumento antes de golpear, muestra qué hizo un golpe (como aturdir), y el aviso de defensa muestra la carta de encuentro que hizo el ataque.
+Con Detener cada carta de encuentro activado (lo predeterminado), se para en las cartas de aumento con una habilidad de Aumento antes de que se vea su efecto, muestra qué hizo un golpe (como aturdir), y el aviso de defensa muestra la carta de encuentro que hizo el ataque.
 
 ## El registro abre las cartas
 
-Cada nombre de carta del registro es un enlace: pasa el ratón para ver la carta, o haz clic, tócalo, haz clic derecho o mantenlo pulsado para abrirla en Inspeccionar.
+Los nombres de carta del registro son enlaces: pasa el ratón para ver la carta, o haz clic, tócalo, haz clic derecho o mantenlo pulsado para abrirla en Inspeccionar.
 
 ## Y más
 
