@@ -432,7 +432,9 @@ function boxConfirmOf(
   }
   const have = unlocks.points().total;
   const costs = t("unlock.boxCosts", { one: formatPoints(one), all: formatPoints(all), have: formatPoints(have) });
-  if (one > have) {
+  // A scenario paid for once and switched off reopens free, even below zero: two devices' offline spends can merge
+  // to a negative balance (sync-merge unions the charges), and canAfford lets a zero cost through.
+  if (!unlocks.canAfford(target)) {
     return {
       target,
       title: t("unlock.notEnough"),
@@ -447,7 +449,7 @@ function boxConfirmOf(
     body: `${lead} ${costs} ${t("unlock.noRefund", { free: freeWayOf(unlocks, target), note: "" })}`,
     affordable: true,
     confirmLabel: t("unlock.boxJustCost", { cost: formatPoints(one) }),
-    ...(all <= have
+    ...(unlocks.canAffordBox(box.campaignId)
       ? { box: { campaignId: box.campaignId, label: t("unlock.boxWholeCost", { cost: formatPoints(all) }) } }
       : {}),
   };

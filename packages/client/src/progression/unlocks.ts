@@ -916,6 +916,12 @@ export class Unlocks {
     return [...charges.values()];
   }
 
+  /** Whether the player has the points the whole box costs; nothing left to pay is always affordable. */
+  canAffordBox(campaignId: string): boolean {
+    const cost = this.chargesForBox(campaignId).reduce((sum, charge) => sum + charge.points, 0);
+    return cost === 0 || cost <= this.points().total;
+  }
+
   /** Whether opening the whole box would open anything a scenario's own switch doesn't: the campaign or another scenario. */
   boxAddsMore(campaignId: string, scenarioId: string): boolean {
     if (this.everything) return false;
@@ -958,9 +964,8 @@ export function unlockByHand(unlocks: Unlocks, target: UnlockTarget): UnlockPref
  */
 export function unlockBoxByHand(unlocks: Unlocks, campaignId: string): UnlockPrefs {
   const prefs = unlocks.prefs;
+  if (!unlocks.canAffordBox(campaignId)) return prefs;
   const charges = unlocks.chargesForBox(campaignId);
-  const cost = charges.reduce((sum, charge) => sum + charge.points, 0);
-  if (cost > 0 && cost > unlocks.points().total) return prefs;
   return {
     ...prefs,
     charges: [...prefs.charges, ...charges],

@@ -336,6 +336,22 @@ describe("a scenario from a campaign box asks: just this one, or the whole campa
     expect(unlockBoxByHand(wealthy, "gmw").charges.map((c) => c.points)).toEqual([100, 100, 100, 100, 100]);
   });
 
+  it("reopens a scenario paid for once even below zero points, without the whole campaign (synced spends)", () => {
+    // Two devices spent the same points offline; the merged charges leave the balance below zero. Nebula was paid
+    // for and switched off, so it reopens free; the rest of the box still costs points the player doesn't have.
+    const charges = [
+      { id: "scenario:nebula", points: 100 },
+      { id: "hero:spent-elsewhere", points: 300 },
+    ];
+    const overdrawn = make({ ...DEFAULT_UNLOCK_PREFS, charges });
+    expect(overdrawn.points().total).toBeLessThan(0);
+    const confirm = confirmOf(overdrawn, { kind: "scenario", scenarioId: "nebula" });
+    expect(confirm).toMatchObject({ affordable: true, title: "Nebula is part of The Galaxy's Most Wanted" });
+    expect(confirm.box).toBeUndefined();
+    expect(unlockByHand(overdrawn, { kind: "scenario", scenarioId: "nebula" }).scenarioIds).toEqual(["nebula"]);
+    expect(unlockBoxByHand(overdrawn, "gmw")).toBe(overdrawn.prefs);
+  });
+
   it("says a free way in when there is one", () => {
     expect(confirmOf(rich(), { kind: "scenario", scenarioId: "nebula" }).body).toContain(
       "Or complete The Rise of Red Skull campaign",

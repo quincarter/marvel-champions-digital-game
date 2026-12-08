@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CAMPAIGNS as CONTENT_CAMPAIGNS } from "@mc/content";
 import { POOL_SCENARIOS, POOL_STARTER_DECKS } from "../content/pool.js";
 import {
   DEFAULT_UNLOCK_PREFS,
@@ -53,6 +54,13 @@ describe("the unlock path", () => {
       const inBox = POOL_SCENARIOS.filter((s) => (s.packCode as string) === campaign.campaignId);
       expect(inBox.length, campaign.campaignId).toBeGreaterThan(0);
       for (const s of inBox) expect(scenarioCycleOf(s), s.id as string).toBe(campaign.cycleId);
+      // Every scenario the campaign itself names is in the box: one misfiled under another pack would drop out of
+      // the prompt's "whole campaign" without the filter above noticing.
+      const record = CONTENT_CAMPAIGNS.find((c) => (c.id as string) === campaign.campaignId);
+      if (record) {
+        const ids = inBox.map((s) => s.id as string);
+        for (const id of record.scenarioIds) expect(ids, `${campaign.campaignId}: ${id as string}`).toContain(id);
+      }
     }
   });
 
