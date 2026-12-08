@@ -117,8 +117,18 @@ export function encounterHoldAt(
   return released.has(card) ? null : card;
 }
 
-/** The key a boost card is released under in the same set as encounter cards, so the two can never collide. */
-export const boostHoldKey = (instanceId: string): string => `boost:${instanceId}`;
+/**
+ * The key a boost card's flip is released under, in the same set as encounter cards so the two never collide. It names
+ * the flip's beat as well as the card: a card dealt as a boost again after the encounter deck reshuffles mid-phase is a
+ * new flip and stops again.
+ */
+export const boostHoldKey = (instanceId: string, beat: number): string => `boost:${beat}:${instanceId}`;
+
+/** The boost card a `boostHoldKey` names, or null for an encounter card's key. */
+export function boostOfHoldKey(key: string): string | null {
+  const match = /^boost:\d+:(.+)$/.exec(key);
+  return match ? match[1]! : null;
+}
 
 /**
  * "Hold each encounter card" also stops on a boost card with a Boost ability (#1342): the cursor waits on the beat that
@@ -135,7 +145,7 @@ export function boostHoldAt(
 ): string | null {
   const card = beats[revealed - 1]?.boostInstanceId;
   if (!card || !beats[revealed]) return null;
-  if (released.has(boostHoldKey(card))) return null;
+  if (released.has(boostHoldKey(card, revealed))) return null;
   return printsBoost(card) ? card : null;
 }
 

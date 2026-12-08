@@ -2468,7 +2468,7 @@ export const en = {
   "settings.villainAuto.onDetail": "Straight to your turn, no recap",
   "settings.villainHold.title": "Hold each encounter card",
   "settings.villainHold.detail":
-    "Keep every revealed card on screen until you tap past it, even when you have no answer to it. Also stops on each boost card with a Boost ability before it resolves.",
+    "Keep every revealed card on screen until you tap past it, even when you have no answer to it. Also stops on each boost card with a Boost ability before showing what it does.",
   "settings.villainFlip.title": "Flip each encounter card",
   "settings.villainFlip.detail": "Stop on each facedown encounter card until you press Flip Encounter Card.",
   "settings.flipSpeed.title": "Flip animation",

@@ -154,6 +154,7 @@ import { drawSourceCardPanel } from "../ui/source-card-panel.js";
 import {
   boostHoldAt,
   boostHoldKey,
+  boostOfHoldKey,
   encounterCardActivates,
   encounterHoldAt,
   railBodyTells,
@@ -1574,16 +1575,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const boost = game
       ? boostHoldAt(beats, revealed, this.#released, (id) => printsBoostAbility(game, id as InstanceId))
       : null;
-    if (boost !== null) return boostHoldKey(boost);
+    if (boost !== null) return boostHoldKey(boost, revealed);
     return encounterHoldAt(beats, revealed, this.#released);
   }
 
   /** The boost card the hold is on (a Boost ability about to resolve, #1342), or null when it holds an encounter card. */
   #heldBoost(): InstanceId | null {
     const held = this.#heldCard();
-    return held !== null && held.startsWith(boostHoldKey(""))
-      ? (held.slice(boostHoldKey("").length) as InstanceId)
-      : null;
+    return held === null ? null : (boostOfHoldKey(held) as InstanceId | null);
   }
 
   /**

@@ -3,6 +3,7 @@ import { emptyEncounterTracking, type Walkthrough, type WalkthroughBeat } from "
 import {
   boostHoldAt,
   boostHoldKey,
+  boostOfHoldKey,
   boostParagraphFirst,
   railBodyTells,
   encounterHoldAt,
@@ -274,10 +275,22 @@ describe("boostHoldAt (#1342)", () => {
   });
 
   test("lets the cursor move once released, and waits for a following beat before holding", () => {
-    expect(boostHoldAt(beats, 2, new Set([boostHoldKey("tiger-shark")]), printsBoost)).toBeNull();
+    expect(boostHoldAt(beats, 2, new Set([boostHoldKey("tiger-shark", 2)]), printsBoost)).toBeNull();
     // An encounter card released under the same id is not this boost card.
     expect(boostHoldAt(beats, 2, new Set(["tiger-shark"]), printsBoost)).toBe("tiger-shark");
     expect(boostHoldAt(beats.slice(0, 2), 2, new Set(), printsBoost)).toBeNull();
+  });
+
+  test("stops again when the same card is flipped as a boost a second time (a reshuffle mid-phase)", () => {
+    const twice = [...beats, beat("flip-shark-again", "tiger-shark"), beat("tough-again")];
+    const released = new Set([boostHoldKey("tiger-shark", 2)]);
+    expect(boostHoldAt(twice, 2, released, printsBoost)).toBeNull();
+    expect(boostHoldAt(twice, 6, released, printsBoost)).toBe("tiger-shark");
+  });
+
+  test("reads the card back out of its key, and nothing out of an encounter card's", () => {
+    expect(boostOfHoldKey(boostHoldKey("tiger-shark", 6))).toBe("tiger-shark");
+    expect(boostOfHoldKey("stampede")).toBeNull();
   });
 });
 

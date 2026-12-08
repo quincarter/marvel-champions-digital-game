@@ -1,3 +1,3 @@
 kind: Changed
-body: The villain phase now stops on each boost card with a Boost ability before it resolves, shows what happened after a hit (such as a stun), and shows the encounter card that made an attack on the defend prompt (#1342, thanks @GarethMagi).
+body: The villain phase now stops on each boost card with a Boost ability before showing what it does, shows what happened after a hit (such as a stun), and shows the encounter card that made an attack on the defend prompt (#1342, thanks @GarethMagi).
 time: 2026-12-08T10:56:53.1089907-05:00

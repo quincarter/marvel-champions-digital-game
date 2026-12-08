@@ -2507,7 +2507,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.villainAuto.onDetail": "Directo a tu turno, sin resumen",
   "settings.villainHold.title": "Detener cada carta de encuentro",
   "settings.villainHold.detail":
-    "Mantiene en pantalla cada carta revelada hasta que la pases con un toque, aunque no tengas respuesta para ella. También se detiene en cada carta de Aumento con capacidad de Aumento antes de que se resuelva.",
+    "Mantiene en pantalla cada carta revelada hasta que la pases con un toque, aunque no tengas respuesta para ella. También se detiene en cada carta de Aumento con capacidad de Aumento antes de mostrar lo que hace.",
   "settings.villainFlip.title": "Poner boca arriba cada carta de encuentro",
   "settings.villainFlip.detail": "Se detiene en cada carta de encuentro boca abajo hasta que pulses Poner boca arriba.",
   "settings.flipSpeed.title": "Animación al ponerla boca arriba",
