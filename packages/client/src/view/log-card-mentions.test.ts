@@ -159,6 +159,12 @@ describe("log card mentions", () => {
     expect(took).toBeLessThan(plain * 2 + 1_000);
   });
 
+  test("a bare id of a card with stages (a replaced villain's old card) stays plain: it says no face", () => {
+    const rhino = cardOf(state, villain)!;
+    const replaced = { type: "villainReplaced", fromCardId: rhino.id, toCardId: rhino.id } as unknown as GameEvent;
+    expect(cardMentionsOf("Rhino is replaced.", state, [replaced], 0)).toEqual([]);
+  });
+
   test("a name two different cards answer to stays plain", () => {
     const byName = new Map<string, string[]>();
     for (const card of Object.values(state.cardPool)) {

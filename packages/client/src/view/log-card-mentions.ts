@@ -14,6 +14,7 @@ import type { AnyCard, HeroIdentityCard } from "@mc/content";
 import { cardOf, getCard, getInstance, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import type { CardFace } from "../art/art-source.js";
 import { faceOf } from "./board-model.js";
+import { otherFaceVisible } from "./hidden-reverse.js";
 import { heroFaceNameAt } from "./hero-names.js";
 import { cardName } from "./names.js";
 
@@ -140,7 +141,8 @@ function faceAtLine(
       case "cardFlipped":
         if (event.instanceId !== id || flipDone || (face.kind !== "front" && face.kind !== "flipSide")) break;
         flipDone = true;
-        face = event.flipped ? { kind: "front" } : { kind: "flipSide" };
+        // The reverse it turned from shows only if the table may see it (a stand-in's reverse stays hidden).
+        face = event.flipped || !otherFaceVisible(state, id) ? { kind: "front" } : { kind: "flipSide" };
         break;
       case "mainSchemeAdvanced":
         // An advance can name its stage and skip a group of alternatives (Kang's stage 3), and the event doesn't say
@@ -218,8 +220,7 @@ function candidatesOfInstance(
 
 /**
  * The cards one event names: instances (and the identity of a seat it names), then bare card ids. A bare card id of a
- * card with another face is left out when the event's own instance of it is hidden: events carry a moved card's `cardId`
- * beside its `instanceId`, and the id must not open the other face of a facedown card.
+ * card with another face is left out: it says no face, and beside a facedown instance it must not open its other one.
  */
 function candidatesOfEvent(state: GameState, event: GameEvent, later: readonly GameEvent[], out: Candidate[]): void {
   const strings: string[] = [];
@@ -240,10 +241,11 @@ function candidatesOfEvent(state: GameState, event: GameEvent, later: readonly G
   }
   for (const value of bare) {
     const card = getCard(state, value as never);
-    if (!card) continue;
-    if (hidden.has(card.id)) {
-      if (singleFaced(card)) out.push({ name: card.name, cardId: card.id, hiddenNow: true });
-    } else out.push({ name: card.name, cardId: card.id });
+    // A bare id says no face: a card with more than one (a villain's stages, a scheme's, a flip side) is linked only
+    // through an instance that says which (a replaced villain's old card stays plain).
+    if (!card || !singleFaced(card)) continue;
+    if (hidden.has(card.id)) out.push({ name: card.name, cardId: card.id, hiddenNow: true });
+    else out.push({ name: card.name, cardId: card.id });
   }
 }
 

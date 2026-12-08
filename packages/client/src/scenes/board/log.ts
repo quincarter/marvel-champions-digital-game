@@ -69,8 +69,10 @@ const NO_CARDS: ReadonlyMap<string, HoverCardIdRect> = new Map();
 export function logCardInspect(
   cardId: string,
   face: unknown,
-): { readonly card: { readonly cardId: CardId; readonly face: CardFace } } {
-  return { card: { cardId: cardId as CardId, face: (face as CardFace | undefined) ?? { kind: "front" } } };
+): { readonly card: { readonly cardId: CardId; readonly face: CardFace; readonly fromGame: true } } {
+  return {
+    card: { cardId: cardId as CardId, face: (face as CardFace | undefined) ?? { kind: "front" }, fromGame: true },
+  };
 }
 
 /**
