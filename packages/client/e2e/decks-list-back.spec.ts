@@ -57,7 +57,12 @@ async function expectKept(page: Page, narrowed: number, deckKey: string): Promis
   await expect(search(page)).toHaveValue("spider");
   await expect(preconChip(page)).toHaveAttribute("aria-pressed", "true");
   expect(await stableCount(page), "the same rows as before").toBe(narrowed);
-  await expect(page.locator(`${PANEL} [data-stop="${deckKey}"] [aria-pressed="true"]`).first()).toBeVisible();
+  const selected = page.locator(`${PANEL} [data-stop="${deckKey}"] mc-media-row`).first();
+  await waitFor(
+    async () => ((await selected.evaluate((el) => (el as unknown as { selected: boolean }).selected)) ? true : null),
+    `${deckKey} selected again`,
+    15_000,
+  );
 }
 
 test("Back from Deck check and Player stats keeps the list, search, chips and deck; Title forgets them (#1348)", async ({

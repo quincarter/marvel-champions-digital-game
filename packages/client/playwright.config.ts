@@ -203,6 +203,7 @@ export default defineConfig({
         "campaign-balanced.spec.ts",
         "briefing-deck-row-tap.spec.ts",
         "deck-tap-options.spec.ts",
+        "decks-list-back.spec.ts",
         "discard-stale-pick.spec.ts",
         "villain-review-handle.spec.ts",
         "live-host.spec.ts",
