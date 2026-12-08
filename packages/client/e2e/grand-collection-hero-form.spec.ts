@@ -71,7 +71,7 @@ const mainSchemeRect = (page: Page): Promise<Box> =>
     15_000,
   );
 
-test("issue #1339: The Grand Collection's Hero Action says to flip while an alter-ego", async ({ page }, info) => {
+test("issue #1339: The Grand Collection's Hero Action names the form it needs while an alter-ego", async ({ page }, info) => {
   test.setTimeout(180_000);
   const phone = info.project.name !== "desktop";
   const errors = trackErrors(page);
