@@ -4187,6 +4187,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "mill.more": "+{count} más",
   "mill.viewAll": "Ver todo",
   // The guide's "contador genérico" (all-purpose counter, guide line 795).
+  "costChoice.branch.title": "Elige cómo pagar →",
   "costChoice.counterTypes.title": "¿Qué contadores quitas?",
   "costChoice.counterTypes.allPurpose": "genérico",
   "costChoice.counterTypes.option": "{count} {type}",

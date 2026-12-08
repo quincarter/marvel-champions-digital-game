@@ -4114,6 +4114,7 @@ export const en = {
   "mill.more": "+{count} more",
   "mill.viewAll": "View all",
   // Review of #1172: which counters an "any type" counter cost takes (Energy Surge).
+  "costChoice.branch.title": "Pick how to pay →",
   "costChoice.counterTypes.title": "Remove which counters?",
   "costChoice.counterTypes.allPurpose": "all-purpose",
   "costChoice.counterTypes.option": "{count} {type}",

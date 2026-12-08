@@ -81,7 +81,8 @@ export function stepperMove(index: number, delta: number, count: number): number
  * "How many chi?" alone read as a caption, and the numbers beside it went unpressed (issue #856).
  */
 export function costChoiceTitle(prompt: CostChoicePrompt): string {
-  if (prompt.kind === "branch") return "Choose how to pay";
+  // The arrow points at the choices: the bar's red title read as the button to press (#1339).
+  if (prompt.kind === "branch") return t("costChoice.branch.title");
   if (prompt.kind === "counterTypes") return t("costChoice.counterTypes.title");
   if (prompt.selects === "x") return "Choose X";
   const noun = prompt.label === "counters" ? "counters" : `${prompt.label} counters`;
