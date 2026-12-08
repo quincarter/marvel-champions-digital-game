@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, pressAt, settle, waitFor } from "./helpers.js";
-import { trackErrors, installWave6Helpers } from "./wave6-helpers-a.js";
+import { activeScenes, clickFocus, pressAt, settle, waitFor } from "./helpers.js";
+import { villainDebugRect } from "./overlay-helpers.js";
+import { answerChoiceSheet, trackErrors, installWave6Helpers } from "./wave6-helpers-a.js";
 import { declineMulligans, hook, openApp, startGame, type Rect } from "./wave6-helpers-b.js";
 import { SHOT } from "./x-men-helpers.js";
 
@@ -42,6 +43,14 @@ const attackVillain = (page: Page): Promise<unknown> =>
       targetInstanceId: game.villains[0]!.instanceId,
     });
   });
+
+const villainLogView = (page: Page): Promise<boolean> =>
+  page.evaluate(
+    () =>
+      (
+        window as unknown as { __mcVillainPhaseDebug?: { logView?: () => boolean } }
+      ).__mcVillainPhaseDebug?.logView?.() ?? false,
+  );
 
 const links = (page: Page) => page.locator("#mc-ui [data-scene=Board] mc-game-log .text .card");
 
@@ -133,8 +142,7 @@ test("issue #1340: the keyboard and the controller reach the log's card names", 
   await expect(cued, "one card name is marked").toHaveCount(1);
   // The Inspect key opens it.
   await page.keyboard.press("e");
-  await settle(page);
-  expect(await activeScenes(page), "Inspect opens the marked name").toContain("InspectOverlay");
+  await expect.poll(() => activeScenes(page), { message: "Inspect opens the marked name" }).toContain("InspectOverlay");
   await page.keyboard.press("Escape");
   await settle(page);
   expect(await activeScenes(page)).not.toContain("InspectOverlay");
@@ -154,6 +162,82 @@ test("issue #1340: the keyboard and the controller reach the log's card names", 
   await page.keyboard.press("Enter");
   await settle(page);
   expect(await activeScenes(page), "Enter on a focused name opens Inspect").toContain("InspectOverlay");
+  expect(errors).toEqual([]);
+});
+
+test("issue #1340: the villain phase's log takes the controller to its card names", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "keys");
+  test.setTimeout(150_000);
+  const errors = trackErrors(page);
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "mc-settings",
+      JSON.stringify({ version: 1, villainAutoAdvance: "off", flipEncounterCards: false, holdEncounterCards: false }),
+    ),
+  );
+  await installWave6Helpers(page);
+  await openApp(page);
+  // In alter ego form (no Spider-Sense held open under the phase's START gate), seed 7: play Interrogation Room, paid
+  // for with Webbed Up, for a line that names a card.
+  await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
+  await declineMulligans(page);
+  const played = await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        store: {
+          state: {
+            game: {
+              players: { hand: string[] }[];
+              instances: Record<string, { cardId: string }>;
+              cardPool: Record<string, { name: string }>;
+            };
+          };
+          dispatch: (c: unknown) => Promise<boolean>;
+        };
+      };
+    };
+    const { store } = appSession();
+    const game = store.state.game;
+    const named = (name: string) =>
+      game.players[0]!.hand.find((id) => game.cardPool[game.instances[id]!.cardId]?.name === name)!;
+    return store.dispatch({
+      type: "playCard",
+      playerId: "p1",
+      cardInstanceId: named("Interrogation Room"),
+      payment: [{ fromHand: named("Webbed Up") }],
+      attachToInstanceId: null,
+    });
+  });
+  expect(played, "Interrogation Room is played").toBe(true);
+  await settle(page);
+  await clickFocus(page, "basic:endTurn");
+  await waitFor(
+    async () => {
+      const scenes = await activeScenes(page);
+      // The end of turn's optional discard.
+      if (scenes.includes("ChoiceOverlay") && !(await villainDebugRect(page, "startRect"))) {
+        await answerChoiceSheet(page);
+        return null;
+      }
+      if (scenes.includes("EndTurnConfirmOverlay")) {
+        const rect = await hook<Rect>(page, "__mcEndTurnConfirmDebug", "endRect");
+        if (rect) await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return null;
+      }
+      return villainDebugRect(page, "startRect");
+    },
+    "the villain phase",
+    30_000,
+  );
+  expect(await activeScenes(page), "no choice waits under the phase").not.toContain("ChoiceOverlay");
+
+  // The phase's log has only its Back for a stop: the newest name in view is marked, and the Inspect key opens it.
+  await page.keyboard.press("Shift+B");
+  await expect.poll(() => villainLogView(page), { message: "the log opens in the phase" }).toBe(true);
+  const cued = page.locator("#mc-ui [data-scene=VillainPhaseOverlay] mc-game-log .text .card[data-cued]");
+  await expect(cued, "one card name is marked").toHaveCount(1);
+  await page.keyboard.press("e");
+  await expect.poll(() => activeScenes(page), { message: "Inspect opens the marked name" }).toContain("InspectOverlay");
   expect(errors).toEqual([]);
 });
 

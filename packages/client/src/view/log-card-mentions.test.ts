@@ -114,6 +114,35 @@ describe("log card mentions", () => {
     expect(cardMentionsOf(text, state, [moved], 0)).toMatchObject([{ cardId: hero.id, face: { kind: "alterEgo" } }]);
   });
 
+  test("a villain defeated and advanced in the same command links the stage the line names", () => {
+    // Codex on #1344: the attack and defeat lines are worded from the state after the advance.
+    const rhino = cardOf(state, villain)!;
+    const at = activeVillain(state).stageIndex;
+    const advanced = {
+      ...state,
+      villains: state.villains.map((v) => (v.instanceId === villain ? { ...v, stageIndex: at + 1 } : v)),
+    } as GameState;
+    const events = [
+      { type: "characterDefeated", instanceId: villain, cardId: rhino.id },
+      { type: "villainStageAdvanced", stageIndex: at + 1, instanceId: villain },
+      { type: "cardMoved", instanceId: villain },
+    ] as unknown as GameEvent[];
+    const [before] = cardMentionsOf("Rhino is defeated.", advanced, events, 0);
+    expect(before).toMatchObject({ cardId: rhino.id, face: { kind: "villainStage", stageIndex: at } });
+    const [after] = cardMentionsOf("Rhino moves.", advanced, events, 2);
+    expect(after).toMatchObject({ cardId: rhino.id, face: { kind: "villainStage", stageIndex: at + 1 } });
+  });
+
+  test("a main scheme that advanced later in the command stays plain: the stage it left can't be told", () => {
+    const scheme = state.mainScheme.instanceId;
+    const card = cardOf(state, scheme)!;
+    const moved = { type: "cardMoved", instanceId: scheme, cardId: card.id } as unknown as GameEvent;
+    const text = `${card.name} gains threat.`;
+    expect(cardMentionsOf(text, state, [moved], 0)).toMatchObject([{ cardId: card.id }]);
+    const advanced = { type: "mainSchemeAdvanced", stageIndex: 1 } as unknown as GameEvent;
+    expect(cardMentionsOf(text, state, [moved, advanced], 0)).toEqual([]);
+  });
+
   test("a name two different cards answer to stays plain", () => {
     const byName = new Map<string, string[]>();
     for (const card of Object.values(state.cardPool)) {

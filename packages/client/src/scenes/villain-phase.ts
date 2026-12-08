@@ -560,6 +560,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       },
       onView: () => this.padPeek(),
       onLog: () => this.toggleLog(),
+      // Y / the Inspect key in the log view opens the card name the log marks (#1340), wherever the focus is.
+      onInspect: () => this.#logView && this.#logPanel.inspectCued(),
       onExpand: () => this.padExpand(),
       onScroll: (_dx, dy) => this.#logPanel.onPadScroll(dy),
     });
@@ -886,7 +888,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (this.#logView) {
       this.#hidden = false;
       this.#leavePeek();
-    } else this.#logPanel.hide();
+    } else {
+      this.#logPanel.cueCards(false);
+      this.#logPanel.hide();
+    }
     this.#orderAgainstChoice();
     this.#syncTiming();
     this.#draw();
@@ -3847,6 +3852,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         ["back"],
         new Map([["back", { rect: backRect, activate: () => (this.#logPanel.jumpToLatest() ? undefined : back()) }]]),
       );
+    // The controller drives this view's log, so the card name Inspect opens is marked while it is up.
+    this.#logPanel.cueCards(true);
     if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => null,

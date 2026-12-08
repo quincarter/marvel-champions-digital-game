@@ -180,10 +180,18 @@ export class LogPanel {
     return read && read.width > 0 ? read : this.#closeRectOf(rect);
   }
 
+  /**
+   * Mark the card name Inspect opens (the newest one in view), for a screen where the log has the controller without
+   * a ring round it: the Villain phase's log view, whose only stop is its close button.
+   */
+  cueCards(on: boolean): void {
+    if (this.#region) this.#region.element.cue = on;
+  }
+
   /** The focus ring round the whole panel (the log has no stop to ring), or none for `null`. */
   showRing(rect: Rect | null): void {
     // The ring means the log has the controller: mark the card name its Inspect opens.
-    if (this.#region) this.#region.element.cue = rect !== null;
+    this.cueCards(rect !== null);
     const scene = this.#scene;
     if (!rect || !scene) {
       this.#ring?.hide();

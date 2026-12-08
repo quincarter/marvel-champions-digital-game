@@ -90,27 +90,129 @@ function identityCandidates(card: HeroIdentityCard, now: CardFace, out: Candidat
 }
 
 /**
+ * The card and face an instance showed when the line happened, from its face now and the events after the line in the
+ * same command: an attack that defeats a villain stage and reveals the next one is worded after the advance, but its
+ * line names the stage that was attacked. Each later change is undone from the first one, which says what came before
+ * it. Null when the earlier face can't be told (a main scheme that advanced), so the name stays plain.
+ */
+function faceAtLine(
+  state: GameState,
+  id: InstanceId,
+  card: AnyCard,
+  now: CardFace,
+  later: readonly GameEvent[],
+): { card: AnyCard; face: CardFace } | null {
+  let face = now;
+  let stageDone = false;
+  let sideDone = false;
+  let flipDone = false;
+  let formDone = false;
+  const seat = state.players.find((player) => player.identity.instanceId === id);
+  for (const event of later) {
+    switch (event.type) {
+      case "cardFlippedToOtherFace":
+        if (event.instanceId !== id) break;
+        {
+          const before = getCard(state, event.from);
+          if (!before) return null;
+          return { card: before, face: { kind: "front" } };
+        }
+      case "villainStageAdvanced":
+      case "villainStageRevealed":
+        // Both move the villain on exactly one stage (`stageIndex` is the new one).
+        if (event.instanceId !== id || stageDone || face.kind !== "villainStage") break;
+        stageDone = true;
+        face = { ...face, stageIndex: event.stageIndex - 1 };
+        if (face.stageIndex < 0) return null;
+        break;
+      case "villainFlipped":
+        if (event.instanceId !== id || sideDone || face.kind !== "villainStage" || card.type !== "villain") break;
+        sideDone = true;
+        face = {
+          ...face,
+          sideIndex: Math.max(
+            0,
+            card.sides.findIndex((side) => side.side === event.from),
+          ),
+        };
+        break;
+      case "cardFlipped":
+        if (event.instanceId !== id || flipDone || (face.kind !== "front" && face.kind !== "flipSide")) break;
+        flipDone = true;
+        face = event.flipped ? { kind: "front" } : { kind: "flipSide" };
+        break;
+      case "mainSchemeAdvanced":
+        // An advance can name its stage and skip a group of alternatives (Kang's stage 3), and the event doesn't say
+        // the stage it left: a stage the table never saw must not be guessed, so the name stays plain.
+        if ((event.schemeInstanceId ?? state.mainScheme.instanceId) === id) return null;
+        break;
+      case "mainSchemeFlippedToOtherFace":
+        if (event.instanceId !== id) break;
+        {
+          const before = getCard(state, event.from);
+          if (!before) return null;
+          return { card: before, face: { kind: "mainSchemeStage", stageIndex: event.stageIndex, side: "B" } };
+        }
+      case "formChanged": {
+        if (!seat || event.playerId !== seat.playerId || formDone) break;
+        formDone = true;
+        const printing = face.kind === "hero" || face.kind === "alterEgo" ? face.printing : undefined;
+        const withPrinting = printing ? { printing } : {};
+        // `fromHeroFormIndex` names the face before for an identity with more than one hero face (null: its alter
+        // ego); without it the only other face is the other form.
+        const from = event.fromHeroFormIndex !== undefined ? event.fromHeroFormIndex : event.to === "hero" ? null : 0;
+        face =
+          from === null
+            ? { kind: "alterEgo", ...withPrinting }
+            : from > 0
+              ? { kind: "heroForm", index: from }
+              : { kind: "hero", ...withPrinting };
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return { card, face };
+}
+
+/**
  * The names a card goes by in a line, each with the card and face a link to it shows. A card whose face the table may
  * not see now still counts by its printed name if it has no other face: the line printed that name because the card
  * was public when it happened (a boost card turned faceup, then shuffled back into the deck in the same command).
  */
-function candidatesOfInstance(state: GameState, id: InstanceId, out: Candidate[], hidden: Set<string>): void {
+function candidatesOfInstance(
+  state: GameState,
+  id: InstanceId,
+  later: readonly GameEvent[],
+  out: Candidate[],
+  hidden: Set<string>,
+): void {
   const card = cardOf(state, id);
   if (!card) return;
-  const face = faceOf(state, id);
-  if (face.kind === "back") {
+  const now = faceOf(state, id);
+  if (now.kind === "back") {
     hidden.add(card.id);
     if (singleFaced(card)) out.push({ name: card.name, cardId: card.id, hiddenNow: true });
     return;
   }
-  if (card.type === "hero_identity") {
-    identityCandidates(card, face, out);
+  const then = faceAtLine(state, id, card, now, later);
+  if (!then) {
+    // The face the line meant can't be told: the card's own id must not open another face either.
+    hidden.add(card.id);
     return;
   }
+  if (then.card.type === "hero_identity") {
+    identityCandidates(then.card, then.face, out);
+    return;
+  }
+  const face = then.face;
   const current = face.kind === "front" ? { current: true as const } : { face, current: true as const };
-  out.push({ name: cardName(state, id), cardId: card.id, ...current });
+  // A face changed since the line is named by its printed title; the name shown now is the new face's.
+  if (then.card === card && face === now) out.push({ name: cardName(state, id), cardId: card.id, ...current });
+  else if (then.card !== card) hidden.add(card.id);
   // The printed title is the front's, so a flipped card's front name links its front.
-  out.push({ name: card.name, cardId: card.id, ...(face.kind === "flipSide" ? {} : current) });
+  out.push({ name: then.card.name, cardId: then.card.id, ...(face.kind === "flipSide" ? {} : current) });
 }
 
 /**
@@ -118,19 +220,19 @@ function candidatesOfInstance(state: GameState, id: InstanceId, out: Candidate[]
  * card with another face is left out when the event's own instance of it is hidden: events carry a moved card's `cardId`
  * beside its `instanceId`, and the id must not open the other face of a facedown card.
  */
-function candidatesOfEvent(state: GameState, event: GameEvent, out: Candidate[]): void {
+function candidatesOfEvent(state: GameState, event: GameEvent, later: readonly GameEvent[], out: Candidate[]): void {
   const strings: string[] = [];
   stringsOf(event, strings);
   const hidden = new Set<string>();
   const bare: string[] = [];
   for (const value of strings) {
     if (getInstance(state, value as InstanceId)) {
-      candidatesOfInstance(state, value as InstanceId, out, hidden);
+      candidatesOfInstance(state, value as InstanceId, later, out, hidden);
       continue;
     }
     const seat = state.players.find((player) => player.playerId === value);
     if (seat) {
-      candidatesOfInstance(state, seat.identity.instanceId, out, hidden);
+      candidatesOfInstance(state, seat.identity.instanceId, later, out, hidden);
       continue;
     }
     bare.push(value);
@@ -163,8 +265,8 @@ function pick(name: string, own: readonly Candidate[], near: readonly Candidate[
 }
 
 /**
- * The card names in `text`, the line `events[at]` was worded into, as links. `state` is the state the line was worded
- * from (after the command), so a card is named and pictured as the line names it.
+ * The card names in `text`, the line `events[at]` was worded into, as links. `state` is the state after the command and
+ * `events` the command's events, so a card that changed face after the line is pictured as it was then.
  */
 export function cardMentionsOf(
   text: string,
@@ -174,11 +276,13 @@ export function cardMentionsOf(
 ): readonly LogCardMention[] {
   const event = events[at];
   if (!event || text.length === 0) return [];
+  // Faces are read as they were when the line happened: the events after it in the command undo any change since.
+  const later = events.slice(at + 1);
   const own: Candidate[] = [];
-  candidatesOfEvent(state, event, own);
+  candidatesOfEvent(state, event, later, own);
   const near: Candidate[] = [];
   for (let i = Math.max(0, at - NEAR_BEFORE); i <= Math.min(events.length - 1, at + NEAR_AFTER); i++) {
-    if (i !== at) candidatesOfEvent(state, events[i]!, near);
+    if (i !== at) candidatesOfEvent(state, events[i]!, later, near);
   }
   // A card hidden now counts only for its own line: one dealt facedown nearby and never shown must not link a title
   // a neighbouring line happens to print.
