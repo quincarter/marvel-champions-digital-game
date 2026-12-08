@@ -63,18 +63,38 @@ test("a swipe that lifts over a campaign's switch only scrolls the list", async 
   await expect(page.locator('#mc-ui [data-scene="UnlockConfirmOverlay"]')).toHaveCount(0);
 });
 
-test("under Free picks each scenario's switch opens it, a campaign box's included (#1336)", async ({ page }) => {
+test("under Free picks a scenario's switch opens it, and a box's scenario asks: just this or the whole campaign (#1336)", async ({
+  page,
+}) => {
   const errors = trackPageErrors(page);
+  const prompt = page.locator('#mc-ui [data-scene="UnlockConfirmOverlay"] mc-confirm-prompt');
+  const row = async (id: string) => {
+    const el = key(page, `row:scenario:${id}`);
+    await el.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    return el;
+  };
   await openApp(page, "screen=unlocks", { landing: "UnlocksOverlay" });
   await key(page, "row:free").click();
-  for (const id of ["risky-business", "nebula"]) {
-    const row = key(page, `row:scenario:${id}`);
-    await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await expect(row).not.toContainText("Unlocked by hand");
-    await row.click();
-    await expect(row).toContainText("Unlocked by hand");
-  }
-  // No confirm: Free picks costs nothing.
-  await expect(page.locator('#mc-ui [data-scene="UnlockConfirmOverlay"]')).toHaveCount(0);
+
+  // A scenario pack's scenario (Norman Osborn) opens straight away: no box, nothing to ask.
+  const goblin = await row("risky-business");
+  await goblin.click();
+  await expect(goblin).toContainText("Unlocked by hand");
+  await expect(prompt).toHaveCount(0);
+
+  // A box's scenario asks. Just this one opens Nebula alone.
+  await (await row("nebula")).click();
+  await expect(prompt).toContainText("Nebula is part of The Galaxy's Most Wanted");
+  await prompt.locator('[data-stop="ok"]').click();
+  await expect(prompt).toHaveCount(0, { timeout: 10000 });
+  await expect(await row("nebula")).toContainText("Unlocked by hand");
+  await expect(await row("ronan-the-accuser")).not.toContainText("Unlocked by hand");
+
+  // Whole campaign opens the rest of the box too.
+  await (await row("ronan-the-accuser")).click();
+  await prompt.locator('[data-stop="alt"]').click();
+  await expect(prompt).toHaveCount(0, { timeout: 10000 });
+  await expect(await row("ronan-the-accuser")).toContainText("Unlocked by hand");
+  await expect(await row("brotherhood-of-badoon")).toContainText("Unlocked by hand");
   expect(errors).toEqual([]);
 });

@@ -5,6 +5,8 @@
  * anything costs points, and saves what a tap changes.
  */
 import {
+  boxOfScenario,
+  boxScenarioIds,
   UNLOCK_CAMPAIGNS,
   UNLOCK_HEROES,
   UNLOCK_WAVES,
@@ -278,6 +280,11 @@ export interface UnlockConfirm {
   readonly affordable: boolean;
   /** The confirm button's label. Empty when `affordable` is false. */
   readonly confirmLabel: string;
+  /**
+   * A scenario from a campaign box (issue #1336): a second way in, opening the whole campaign and every scenario in it.
+   * Absent when the box would add nothing, or can't be afforded.
+   */
+  readonly box?: { readonly campaignId: string; readonly label: string };
 }
 
 /** What a tap does: saves new prefs straight away, asks first, or nothing. */
@@ -293,6 +300,9 @@ export type UnlockTap =
 export function tapOf(unlocks: Unlocks, target: UnlockTarget, currentlyOn: boolean): UnlockTap {
   if (currentlyOn) return { kind: "apply", prefs: relock(unlocks.prefs, target) };
   const charges = unlocks.chargesFor(target);
+  // A scenario from a campaign box asks, even when free: just this one, or the whole campaign (issue #1336).
+  if (target.kind === "scenario" && boxPromptOf(unlocks, target.scenarioId))
+    return { kind: "confirm", confirm: confirmOf(unlocks, target) };
   if (charges.length === 0 && target.kind !== "everything")
     return { kind: "apply", prefs: unlockByHand(unlocks, target) };
   return { kind: "confirm", confirm: confirmOf(unlocks, target) };
@@ -377,7 +387,83 @@ function customSubjectOf(
   };
 }
 
+/** The campaign box whose prompt a scenario's switch asks (issue #1336), or undefined for a plain confirm. */
+function boxPromptOf(unlocks: Unlocks, scenarioId: string) {
+  const box = boxOfScenario(scenarioId);
+  return box && unlocks.boxAddsMore(box.campaignId, scenarioId) ? box : undefined;
+}
+
+/**
+ * "Nebula is part of The Galaxy's Most Wanted": open just this scenario, or the whole campaign, its cast and every
+ * scenario in it, each still on its own switch afterwards. Free picks says either is free; otherwise both costs show.
+ */
+function boxConfirmOf(
+  unlocks: Unlocks,
+  target: Extract<UnlockTarget, { kind: "scenario" }>,
+  box: UnlockCampaign,
+): UnlockConfirm {
+  const name = scenarioNameOf(target.scenarioId);
+  const wave = UNLOCK_WAVES.find((w) => w.campaignId === box.campaignId);
+  // The box's full name, as its wave reads it ("The Galaxy's Most Wanted"); a wave's second box goes by its own.
+  const campaign = localName(wave ? wave.name : box.name);
+  const cast =
+    wave && wave.starterHeroIds !== "all"
+      ? wave.starterHeroIds.map((id) => UNLOCK_HEROES.find((h) => h.identityCardId === id)?.name ?? id)
+      : [];
+  const count = boxScenarioIds(box.campaignId).length;
+  const what = t(cast.length > 0 ? "unlock.boxWhatCast" : "unlock.boxWhat", {
+    count,
+    cast: cast.join(t("unlock.castJoin")),
+  });
+  const title = t("unlock.boxTitle", { name, campaign });
+  const lead = t("unlock.boxBody", { name, what });
+  const one = unlocks.chargesFor(target).reduce((sum, c) => sum + c.points, 0);
+  const all = unlocks.chargesForBox(box.campaignId).reduce((sum, c) => sum + c.points, 0);
+  // Free picks, or nothing left to pay for (each paid once already): both ways are free.
+  if (unlocks.freePicks || all === 0) {
+    return {
+      target,
+      title,
+      body: `${lead} ${t(unlocks.freePicks ? "unlock.boxFree" : "unlock.boxPaid")}`,
+      affordable: true,
+      confirmLabel: t("unlock.boxJust"),
+      box: { campaignId: box.campaignId, label: t("unlock.boxWhole") },
+    };
+  }
+  const have = unlocks.points().total;
+  const costs = t("unlock.boxCosts", { one: formatPoints(one), all: formatPoints(all), have: formatPoints(have) });
+  if (one > have) {
+    return {
+      target,
+      title: t("unlock.notEnough"),
+      body: `${lead} ${costs} ${t("unlock.winMore", { free: freeWayOf(unlocks, target) })} ${t("unlock.orEverything")}`,
+      affordable: false,
+      confirmLabel: "",
+    };
+  }
+  return {
+    target,
+    title,
+    body: `${lead} ${costs} ${t("unlock.noRefund", { free: freeWayOf(unlocks, target), note: "" })}`,
+    affordable: true,
+    confirmLabel: t("unlock.boxJustCost", { cost: formatPoints(one) }),
+    ...(all <= have
+      ? { box: { campaignId: box.campaignId, label: t("unlock.boxWholeCost", { cost: formatPoints(all) }) } }
+      : {}),
+  };
+}
+
+/** " Or complete … to open it for free…", as the plain scenario confirm says it; empty when there's no free way. */
+function freeWayOf(unlocks: Unlocks, target: Exclude<UnlockTarget, { kind: "everything" }>): string {
+  const free = subjectOf(unlocks, target).free;
+  return free ? ` ${t("unlock.orFree", { free })}` : "";
+}
+
 export function confirmOf(unlocks: Unlocks, target: UnlockTarget): UnlockConfirm {
+  if (target.kind === "scenario") {
+    const box = boxPromptOf(unlocks, target.scenarioId);
+    if (box) return boxConfirmOf(unlocks, target, box);
+  }
   if (target.kind === "everything") {
     return {
       target,
