@@ -1,0 +1,3 @@
+kind: Fixed
+body: Filters-button e2e spec on Scenario select skips the My packs chip, which is dimmed with every pack unlocked
+time: 2026-12-07T19:45:26.8776332-05:00
