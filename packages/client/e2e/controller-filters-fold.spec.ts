@@ -410,8 +410,11 @@ for (const view of [
         const openTile = (await stopsOf(page, screen.scene)).find((s) => s.key.startsWith(screen.tile))!;
         expect(openTile.y, "the list gives room to the chips while they are open").toBeGreaterThan(shutTile.y);
 
-        // Set a filter, shut the chips: the button carries the count.
-        const chip = (await stopsOf(page, screen.scene)).find((s) => s.key.startsWith(screen.chips))!;
+        // Set a filter, shut the chips: the button carries the count. Skip the My packs chip (#1302): with every pack
+        // unlocked it is dimmed and a press sets nothing.
+        const chip = (await stopsOf(page, screen.scene)).find(
+          (s) => s.key.startsWith(screen.chips) && s.key !== `${screen.chips}my-packs`,
+        )!;
         await tapStop(chip.key);
         await page.waitForTimeout(500);
         await tapStop("filters-toggle");
