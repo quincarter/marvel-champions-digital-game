@@ -92,11 +92,24 @@ test("issue #1339: The Grand Collection's Hero Action says to flip while an alte
     await settle(page, { quietMs: 400, maxMs: 3000 });
   }
 
-  // The scheme names the ability and the form it needs, where the usable line would be.
-  await waitFor(async () => (await findText(page, "Hero form only", "Board"))[0] ?? null, "the Hero form only line");
+  // The scheme names the ability and the form it needs, where the usable line would be. A phone's scheme row has no room
+  // under The Collection's count for either line (the usable one gives way there too), so there Inspect carries it.
+  if (!phone)
+    await waitFor(async () => (await findText(page, "Hero form only", "Board"))[0] ?? null, "the Hero form only line");
   if (SHOT) await page.screenshot({ path: `${SHOT}/grand-collection-alter-ego-${info.project.name}.png` });
 
-  await inspectAt(page, await mainSchemeRect(page), phone ? "hold" : "right");
+  // Opened the way a player does: a right-click on the scheme, or a press-and-hold on its name on a phone.
+  const name = await waitFor(
+    async () => (await findText(page, "The Grand Collection", "Board"))[0] ?? null,
+    "the scheme's name",
+  );
+  await inspectAt(
+    page,
+    phone
+      ? { x: name.x - name.w / 2, y: name.y - name.h / 2, width: name.w, height: name.h }
+      : await mainSchemeRect(page),
+    phone ? "hold" : "right",
+  );
   await settle(page, { quietMs: 500, maxMs: 3000 });
   await waitFor(
     async () => (await findText(page, "Only in hero form", "InspectOverlay"))[0] ?? null,
@@ -110,15 +123,17 @@ test("issue #1339: The Grand Collection's Hero Action says to flip while an alte
   // As a hero the ability is offered again, and the note is gone.
   await flipForm(page);
   await settle(page, { quietMs: 500, maxMs: 4000 });
-  await waitFor(
-    async () => ((await findText(page, "Hero form only", "Board")).length === 0 ? true : null),
-    "the note leaves once the player is a hero",
-  );
-  // The scheme's own line ("▶ exhaust your identity or spend 2"), not any other card's usable ability.
-  await waitFor(
-    async () => (await findText(page, "▶", "Board")).find((t) => /exhaust[\s\S]*spend 2/i.test(t.text)) ?? null,
-    "the scheme's usable ability line",
-  );
+  if (!phone) {
+    await waitFor(
+      async () => ((await findText(page, "Hero form only", "Board")).length === 0 ? true : null),
+      "the note leaves once the player is a hero",
+    );
+    // The scheme's own line ("▶ exhaust your identity or spend 2"), not any other card's usable ability.
+    await waitFor(
+      async () => (await findText(page, "▶", "Board")).find((t) => /exhaust[\s\S]*spend 2/i.test(t.text)) ?? null,
+      "the scheme's usable ability line",
+    );
+  }
   if (SHOT) await page.screenshot({ path: `${SHOT}/grand-collection-hero-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
