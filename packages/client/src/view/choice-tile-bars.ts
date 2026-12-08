@@ -43,7 +43,9 @@ const refInstanceId = (ref: ChoiceRef): InstanceId | null =>
 /** The bar for one card at rest, or null for a card with neither threat nor hit points to show. */
 function barOf(state: GameState, id: InstanceId, deps: EngineDeps): TileBar | null {
   const type = cardOf(state, id)?.type;
-  if (type === "main_scheme" || type === "side_scheme") {
+  // A player side scheme (Second Chance, Defend Our City, …) is thwarted like any side scheme, so its tile carries
+  // the same threat bar the board draws for it (issue #1327: Lay Down the Law's picker drew it bare).
+  if (type === "main_scheme" || type === "side_scheme" || type === "player_side_scheme") {
     const panel = schemePanel(state, id, deps, type === "main_scheme");
     return {
       kind: "threat",
