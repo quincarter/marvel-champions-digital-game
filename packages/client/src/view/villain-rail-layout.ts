@@ -57,6 +57,11 @@ export interface VillainRailInput {
   readonly panel: Rect;
   /** True while encounter cards are being revealed: chips instead of the step list, and the encounter strip. */
   readonly revealing: boolean;
+  /**
+   * The body shows a card at reveal size (its picture and rules text) rather than "happening now". Defaults to
+   * `revealing`; also true for a boost card held before its Boost ability resolves (#1342), which has no strip.
+   */
+  readonly cardBody?: boolean;
   /** How many options the inline interrupt window offers; 0 when there is no window. */
   readonly interruptOptions: number;
   /** The window says the hit points now and if it resolves (#394): it grows by that line. */
@@ -289,7 +294,8 @@ export function villainRailLayout(input: VillainRailInput): VillainRailLayout {
 
   // The body takes its full height first while the log still gets its floor; short of that the log goes, then the
   // interrupt window gives back down to its floor, then the body shrinks.
-  const bodyMax = Math.round((revealing ? REVEAL_BODY_MAX : HAPPENING_BODY_MAX) * scale);
+  const cardBody = input.cardBody ?? revealing;
+  const bodyMax = Math.round((cardBody ? REVEAL_BODY_MAX : HAPPENING_BODY_MAX) * scale);
   let interruptHeight = interruptPreferred;
   let bodyHeight: number;
   if (room - interruptHeight - bodyMax - SECTION_GAP >= LOG_MIN) bodyHeight = bodyMax;
@@ -303,8 +309,8 @@ export function villainRailLayout(input: VillainRailInput): VillainRailLayout {
   const body: Rect = { x, y: cursor, width, height: Math.max(0, bodyHeight) };
   cursor = body.y + body.height + SECTION_GAP;
 
-  const artHeight = revealing ? body.height : Math.min(body.height, Math.round(170 * scale));
-  const artShare = revealing ? scaledShare(0.44, scale, 0.6) : scaledShare(0.28, scale, 0.4);
+  const artHeight = cardBody ? body.height : Math.min(body.height, Math.round(170 * scale));
+  const artShare = cardBody ? scaledShare(0.44, scale, 0.6) : scaledShare(0.28, scale, 0.4);
   const artWidth = Math.min(Math.round(artHeight * CARD_RATIO), Math.round(width * artShare));
   const bodyArt: Rect = { x, y: body.y, width: artWidth, height: Math.round(artWidth / CARD_RATIO) };
   const bodyText: Rect = {
@@ -517,13 +523,14 @@ export function villainTabLayout(input: VillainRailInput & { readonly footer: Re
   const interruptHeight = input.interruptOptions > 0 ? 220 + extras * hit.target + hpRoom : 0;
   const room = Math.max(0, bottom - cursor - (interruptHeight > 0 ? interruptHeight + 10 : 0));
   const scale = input.cardScale ?? 1;
-  const bodyMax = Math.round((revealing ? (narrow ? 250 : 380) : narrow ? PHONE_HAPPENING_MAX : 230) * scale);
-  const bodyFloor = revealing || !narrow ? bodyMax : Math.round(PHONE_HAPPENING_FLOOR * scale);
+  const cardBody = input.cardBody ?? revealing;
+  const bodyMax = Math.round((cardBody ? (narrow ? 250 : 380) : narrow ? PHONE_HAPPENING_MAX : 230) * scale);
+  const bodyFloor = cardBody || !narrow ? bodyMax : Math.round(PHONE_HAPPENING_FLOOR * scale);
   // On a phone "happening now" grows past its floor out of the log's spare room: a headline that wraps, the
   // breakdown and a boost card's row don't fit the floor together (#285).
   const bodyHeight = Math.min(room, Math.max(bodyFloor, Math.min(bodyMax, room - 10 - LOG_MIN)));
   const body: Rect = { x, y: cursor, width, height: bodyHeight };
-  const artShare = revealing ? scaledShare(0.42, scale, 0.58) : scaledShare(0.3, scale, 0.42);
+  const artShare = cardBody ? scaledShare(0.42, scale, 0.58) : scaledShare(0.3, scale, 0.42);
   const artWidth = Math.min(Math.round((body.height - 16) * CARD_RATIO), Math.round(width * artShare));
   const bodyArt: Rect = { x: x + 8, y: body.y + 8, width: artWidth, height: Math.round(artWidth / CARD_RATIO) };
   const bodyText: Rect = {

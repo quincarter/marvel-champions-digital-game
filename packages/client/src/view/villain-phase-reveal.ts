@@ -117,6 +117,28 @@ export function encounterHoldAt(
   return released.has(card) ? null : card;
 }
 
+/** The key a boost card is released under in the same set as encounter cards, so the two can never collide. */
+export const boostHoldKey = (instanceId: string): string => `boost:${instanceId}`;
+
+/**
+ * "Hold each encounter card" also stops on a boost card with a Boost ability (#1342): the cursor waits on the beat that
+ * turned it faceup, before its ability's effects are shown, until the player presses Continue. A boost card with only
+ * icons never stops the phase (the reporter's own ask). `printsBoost` says whether a card prints a Boost ability
+ * (`@mc/engine`'s `printsBoostAbility`). Returns the boost card being held at `revealed` beats shown, or null: the beat
+ * on screen turned no boost card faceup, the card has no Boost ability, nothing follows it yet, or the player released it.
+ */
+export function boostHoldAt(
+  beats: readonly WalkthroughBeat[],
+  revealed: number,
+  released: ReadonlySet<string>,
+  printsBoost: (instanceId: string) => boolean,
+): string | null {
+  const card = beats[revealed - 1]?.boostInstanceId;
+  if (!card || !beats[revealed]) return null;
+  if (released.has(boostHoldKey(card))) return null;
+  return printsBoost(card) ? card : null;
+}
+
 /**
  * "Flip each encounter card" (`settings.flipEncounterCards`, #287): the reveal cursor stops on the first beat of each
  * encounter card a player was dealt facedown, before the card's face is shown, until the player presses Flip
@@ -193,4 +215,34 @@ export interface FlipFrame {
 export function flipFrameAt(elapsedMs: number, durationMs: number = FLIP_MS): FlipFrame {
   const progress = durationMs <= 0 ? 1 : Math.min(1, Math.max(0, elapsedMs / durationMs));
   return progress < 0.5 ? { side: "back", scaleX: 1 - progress * 2 } : { side: "face", scaleX: progress * 2 - 1 };
+}
+
+/** What `railBodyTells` reads of the docked rail's body (`ui/villain-rail-panel.ts`'s `RailBody`). */
+export type RailBodyWords =
+  | { readonly kind: "reveal" }
+  | { readonly kind: "happening"; readonly headline: string; readonly text: string; readonly cutText?: string };
+
+/**
+ * Whether the docked rail's body already says the beat on screen, so its phase log can leave that beat out (#1342). A
+ * card's picture says its own reveal (or a boost card's flip); an activation's body says its headline and breakdown, not
+ * what came after the hit, so "Spider-Man is stunned" went unsaid until the next beat. A pause is in the subtitle.
+ */
+export function railBodyTells(body: RailBodyWords, beat: WalkthroughBeat | null): boolean {
+  if (!beat || beat.pause) return true;
+  if (body.kind === "reveal")
+    return beat.eventType === "encounterCardRevealed" || beat.eventType === "boostCardFlipped";
+  if (beat.text === body.headline) return true;
+  return body.text.includes(beat.text) || (body.cutText?.includes(beat.text) ?? false);
+}
+
+/**
+ * A boost card's rules text with its Boost ability first (#1342): a minion's Boost line is printed last, under its own
+ * abilities, and the held card is there for that line. Left as printed unless exactly one paragraph is a Boost ability.
+ */
+export function boostParagraphFirst(rulesText: string): string {
+  const paragraphs = rulesText.split("\n");
+  const boosts = paragraphs.flatMap((paragraph, index) => (/(^|\s)Boost\s*:/.test(paragraph) ? [index] : []));
+  const [only] = boosts;
+  if (boosts.length !== 1 || only === undefined || only === 0) return rulesText;
+  return [paragraphs[only]!, ...paragraphs.filter((_, index) => index !== only)].join("\n");
 }

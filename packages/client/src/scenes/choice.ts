@@ -132,7 +132,7 @@ import {
   stuckSheetShouldRecover,
 } from "../view/choice-sheet-sync.js";
 import { keywordOrderTilesOf } from "../view/keyword-order-choice.js";
-import { choiceSourcePanelOf } from "../view/choice-source-panel.js";
+import { choiceSourcePanelOf, sourceCardPanelFor } from "../view/choice-source-panel.js";
 import {
   railReserve,
   SOURCE_STRIP_GAP,
@@ -2063,6 +2063,14 @@ export class ChoiceOverlay extends Phaser.Scene {
 
     // Clear of the top bar the chrome buttons stay on (#514), as the generic sheet is.
     const barBottom = this.#chromeBarBottom();
+    // An attack a card's effect made (Stampede, Infinite Power): that card, with its text, beside the choice (#1342).
+    const causeCard =
+      view.summary.cause.sourceInstanceId !== view.summary.attackerInstanceId
+        ? view.summary.cause.sourceInstanceId
+        : null;
+    const sourcePanel = causeCard
+      ? sourceCardPanelFor(game, causeCard, this.#sessionState().perspectiveId ?? choice.playerId, gameDeps())
+      : null;
     const layout = defendChoiceLayout(
       {
         x: guideRailWidth,
@@ -2071,7 +2079,13 @@ export class ChoiceOverlay extends Phaser.Scene {
         height: height - stripHeight - barBottom,
       },
       view.options.length,
+      sourcePanel !== null,
     );
+    if (sourcePanel && layout.source) {
+      drawSourceCardPanel(this, sourceStripPlacement(layout.source), sourcePanel, () =>
+        this.scene.launch(SCENES.inspect, { instanceId: sourcePanel.instanceId }),
+      );
+    }
 
     // Header: an ink bar naming the attack, same ground as the generic sheet's own title bar.
     const headerG = this.add.graphics();

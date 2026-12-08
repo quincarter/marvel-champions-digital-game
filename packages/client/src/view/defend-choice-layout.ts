@@ -24,6 +24,12 @@ export interface DefendChoiceLayout {
   /** The panel itself. Leaves a margin on every side so the dimmed board stays visible around it (tablet L02's rule). */
   readonly sheet: Rect;
   readonly header: Rect;
+  /**
+   * The card whose effect made the attack (Stampede, Infinite Power), its picture and rules text (#1342): at the top of
+   * the right-hand rail on a wide sheet, between the header and the summary on a narrow one. Null when the attack has no
+   * such card or the sheet has no room for it.
+   */
+  readonly source: Rect | null;
   readonly summary: Rect;
   /** Where the option cards/rows go — `defendOptionSlots` splits this further, once the count is known. */
   readonly options: Rect;
@@ -47,6 +53,10 @@ const SHEET_MARGIN_NARROW = 8;
  * section that never gets crushed to make room for the others.
  */
 const OPTION_MIN_HEIGHT_NARROW = 92;
+/** The source card on a wide sheet's rail: the rail is narrow, so its text wraps to more lines than the strip's. */
+const SOURCE_HEIGHT_WIDE = 132;
+/** The source card's strip on a narrow sheet (`SOURCE_STRIP_HEIGHT`'s shape). */
+const SOURCE_HEIGHT_NARROW = 84;
 // Hard floors, not the usual comfortable minimums — these only bind in the rare "many defenders, short viewport"
 // case where there truly isn't room for everything at once, and the options list is the section that must not
 // give any more up past this (`OPTION_MIN_HEIGHT_NARROW`'s own comment): a plain "one line of stack, one line
@@ -63,7 +73,7 @@ function isWide(formFactor: FormFactor): boolean {
 /** `optionCount` defaults to 2 (the usual "No defense" plus one defender) for any caller that doesn't know the
  * real count yet — `defendOptionSlots` is the one place that actually needs it right, so a stale default here
  * only ever makes a first, throwaway layout call slightly too generous, never wrong once the real count is known. */
-export function defendChoiceLayout(viewport: Rect, optionCount = 2): DefendChoiceLayout {
+export function defendChoiceLayout(viewport: Rect, optionCount = 2, withSource = false): DefendChoiceLayout {
   const formFactor = formFactorFor(viewport.width, viewport.height);
   const wide = isWide(formFactor);
   const margin = wide ? SHEET_MARGIN_WIDE : SHEET_MARGIN_NARROW;
@@ -95,11 +105,17 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2): DefendChoic
       width: railWidth,
       height: WAITING_HEIGHT,
     };
+    // The source card takes the rail's top while the stack keeps at least a few rows under it.
+    const sourceFits = withSource && waitingOn.y - SECTION_GAP - bodyTop - SOURCE_HEIGHT_WIDE - SECTION_GAP >= 80;
+    const source: Rect | null = sourceFits
+      ? { x: railX, y: bodyTop, width: railWidth, height: SOURCE_HEIGHT_WIDE }
+      : null;
+    const stackTop = source ? source.y + source.height + SECTION_GAP : bodyTop;
     const stack: Rect = {
       x: railX,
-      y: bodyTop,
+      y: stackTop,
       width: railWidth,
-      height: Math.max(0, waitingOn.y - SECTION_GAP - bodyTop),
+      height: Math.max(0, waitingOn.y - SECTION_GAP - stackTop),
     };
 
     const summaryHeight = Math.min(250, Math.round((sheet.y + sheet.height - bodyTop) * 0.45));
@@ -111,7 +127,7 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2): DefendChoic
       height: Math.max(0, sheet.y + sheet.height - SECTION_GAP - (summary.y + summary.height + SECTION_GAP)),
     };
 
-    return { formFactor, sheet, header, summary, options, stack, waitingOn, commit };
+    return { formFactor, sheet, header, source, summary, options, stack, waitingOn, commit };
   }
 
   // Narrow: one column, stacked top to bottom, Confirm full-width at the thumb.
@@ -128,13 +144,23 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2): DefendChoic
     height: WAITING_HEIGHT,
   };
   const bodyBottomForStack = waitingOn.y - SECTION_GAP;
-  const contentHeight = bodyBottomForStack - bodyTop;
+  const count = Math.max(1, optionCount);
+  const requiredOptionsHeight = count * OPTION_MIN_HEIGHT_NARROW + OPTION_GAP * (count - 1);
+  // The source card's strip goes under the header only where the summary and the stack keep their floors beside it.
+  const sourceRoom = SOURCE_HEIGHT_NARROW + SECTION_GAP;
+  const sourceFits =
+    withSource &&
+    bodyBottomForStack - bodyTop - sourceRoom - requiredOptionsHeight - SECTION_GAP * 2 >=
+      SUMMARY_MIN_NARROW + STACK_MIN_NARROW;
+  const source: Rect | null = sourceFits
+    ? { x: sheet.x, y: bodyTop, width: sheet.width, height: SOURCE_HEIGHT_NARROW }
+    : null;
+  const contentTop = bodyTop + (source ? sourceRoom : 0);
+  const contentHeight = bodyBottomForStack - contentTop;
 
   // The options list is sized first, against its own floor, and the summary/stack split whatever it leaves —
   // the opposite order from the old "options get whatever's left" split, which is what let a cramped viewport
   // crush option rows below their own readable minimum (this file's own `OPTION_MIN_HEIGHT_NARROW` comment).
-  const count = Math.max(1, optionCount);
-  const requiredOptionsHeight = count * OPTION_MIN_HEIGHT_NARROW + OPTION_GAP * (count - 1);
   const summaryStackFloor = SUMMARY_MIN_NARROW + STACK_MIN_NARROW;
   const summaryStackBudget = contentHeight - requiredOptionsHeight - SECTION_GAP * 2;
   // Only when even the summary/stack floors can't be met does the options list give any of its own floor back —
@@ -150,7 +176,7 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2): DefendChoic
   const stack: Rect = { x: sheet.x, y: bodyBottomForStack - stackHeight, width: sheet.width, height: stackHeight };
 
   const summaryHeight = Math.min(SUMMARY_MAX_NARROW, Math.max(SUMMARY_MIN_NARROW, summaryStackHeight - stackHeight));
-  const summary: Rect = { x: sheet.x, y: bodyTop, width: sheet.width, height: summaryHeight };
+  const summary: Rect = { x: sheet.x, y: contentTop, width: sheet.width, height: summaryHeight };
   const options: Rect = {
     x: sheet.x,
     y: summary.y + summary.height + SECTION_GAP,
@@ -158,7 +184,7 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2): DefendChoic
     height: Math.max(0, stack.y - SECTION_GAP - (summary.y + summary.height + SECTION_GAP)),
   };
 
-  return { formFactor, sheet, header, summary, options, stack, waitingOn, commit };
+  return { formFactor, sheet, header, source, summary, options, stack, waitingOn, commit };
 }
 
 const OPTION_GAP = 8;

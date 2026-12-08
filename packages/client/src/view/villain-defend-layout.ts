@@ -7,6 +7,7 @@
  * on the full-screen sheet. Top to bottom:
  *  - the header: the eyebrow ("VILLAIN PHASE · STEP 2 · …"), the title ("RHINO ATTACKS YOU") and EXPAND, which opens
  *    the full-screen sheet instead;
+ *  - for an attack a card made (Stampede, Infinite Power), that card: its picture and rules text in a strip (#1342);
  *  - the matchup: the attacker's scan, BASE ATK and the arrow, the defender's scan, the facedown boost, a note;
  *  - "DECLARE A DEFENDER" and the options, as cards side by side where the width allows (the picture over the text) or
  *    as rows (the picture beside the text), wrapping to more rows rather than squeezing;
@@ -32,6 +33,8 @@ export interface VillainDefendInput {
   readonly optionCount: number;
   /** The action bar's rectangle on a tabbed layout: CONFIRM sits there. */
   readonly footer?: Rect | null;
+  /** The attack comes from a card's effect, whose card the panel shows in a strip under the header (#1342). */
+  readonly source?: boolean;
 }
 
 export interface VillainDefendLayout {
@@ -47,6 +50,8 @@ export interface VillainDefendLayout {
    * or beside CONFIRM in a phone's thumb strip, clear of the Now playing toast that slides in under the chrome.
    */
   readonly tuck: Rect;
+  /** The card that made the attack, in a strip under the header; null when there is none or no room for it. */
+  readonly source: Rect | null;
   readonly matchup: Rect;
   readonly matchupParts: DefendMatchupLayout;
   readonly optionsLabel: Rect;
@@ -74,6 +79,8 @@ const CARD_RATIO = 63 / 88;
 const GAP = 10;
 const LABEL_HEIGHT = 20;
 const STACK_HEIGHT = 60;
+/** The source card's strip: a thumbnail and three lines of rules text (`SOURCE_STRIP_HEIGHT`'s shape). */
+export const DEFEND_SOURCE_HEIGHT = 84;
 /** The matchup chrome around its scans: the padding and the two caption lines (`defendMatchupLayout`). */
 const MATCHUP_CHROME = 12 * 2 + 16 * 2;
 const MATCHUP_CARD_PREF = { rail: 150, band: 96, tab: 130 } as const;
@@ -115,11 +122,18 @@ export function villainDefendLayout(input: VillainDefendInput): VillainDefendLay
   const confirmWidth = clamp(Math.round(width * 0.46), Math.min(width, 240), 430);
   const bottomRowFor = (withStack: boolean): number =>
     confirmInFooter ? (withStack ? STACK_HEIGHT : 0) : Math.max(confirmHeight, withStack ? STACK_HEIGHT : 0);
-  const optionsTop0 = headerBottom + 10;
+  const sourceRoom = DEFEND_SOURCE_HEIGHT + 10;
 
   // How many options go across, and which way each card reads, depends on what fits: the picture over the text where
   // the width allows several across and the height allows their taller card, else rows with the picture beside the text.
-  const plan = (orientation: "top" | "left", withStack: boolean, dense = false, noMatchup = false) => {
+  const plan = (
+    orientation: "top" | "left",
+    withStack: boolean,
+    dense = false,
+    noMatchup = false,
+    withSource = false,
+  ) => {
+    const optionsTop0 = headerBottom + 10 + (withSource ? sourceRoom : 0);
     const across =
       orientation === "top"
         ? clamp(Math.floor((width + GAP) / (TOP_CELL_MIN + GAP)), 1, count)
@@ -135,20 +149,42 @@ export function villainDefendLayout(input: VillainDefendInput): VillainDefendLay
     const matchupHeight = clamp(room - fixed - rowsHeight(spec.pref), matchupMin, matchupPref);
     const optionHeight = clamp((room - fixed - matchupHeight - (rows - 1) * GAP) / rows, spec.min, spec.pref);
     const used = matchupHeight + fixed + rowsHeight(optionHeight);
-    return { orientation, across, matchupHeight, optionHeight, fits: used <= room + 0.5, withStack, dense };
+    return {
+      orientation,
+      across,
+      matchupHeight,
+      optionHeight,
+      fits: used <= room + 0.5,
+      withStack,
+      dense,
+      withSource,
+      optionsTop0,
+    };
   };
+  // The source card goes before the stack does: it is what the player asked to read before choosing (#1342).
+  const shapes = (withSource: boolean) => [
+    plan("top", true, false, false, withSource),
+    plan("left", true, false, false, withSource),
+    plan("top", false, false, false, withSource),
+    plan("left", false, false, false, withSource),
+  ];
+  // On a phone the card's text says more than the matchup's pictures (the title names both, the options the damage), so
+  // the matchup gives way to it before the card goes.
   const candidates = [
-    plan("top", true),
-    plan("left", true),
-    plan("top", false),
-    plan("left", false),
+    ...(input.source
+      ? [...shapes(true), plan("left", false, false, true, true), plan("left", false, true, true, true)]
+      : []),
+    ...shapes(false),
     plan("left", false, true),
     plan("left", false, true, true),
   ];
   // The first that fits; short of that, the densest rows, which give back the most.
   const chosen = candidates.find((candidate) => candidate.fits) ?? candidates[candidates.length - 1]!;
-  const { orientation, across, withStack } = chosen;
+  const { orientation, across, withStack, optionsTop0 } = chosen;
   const fit = chosen;
+  const source: Rect | null = chosen.withSource
+    ? { x, y: headerBottom + 10, width, height: DEFEND_SOURCE_HEIGHT }
+    : null;
 
   const matchup: Rect = { x, y: optionsTop0, width, height: Math.round(fit.matchupHeight) };
   // The sheet's own matchup geometry, always in its wide shape: notes beside the scans, or none when there is no room.
@@ -200,6 +236,7 @@ export function villainDefendLayout(input: VillainDefendInput): VillainDefendLay
     title,
     expand,
     tuck,
+    source,
     matchup,
     matchupParts,
     optionsLabel,
