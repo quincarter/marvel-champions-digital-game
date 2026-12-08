@@ -5,6 +5,7 @@
  * seats, which must always have a deck to pick.
  */
 import type { DeckListOnOpen } from "../settings.js";
+import type { RosterFilter } from "./roster-filter.js";
 
 export type DeckListId = "precon" | "build" | "community";
 
@@ -27,21 +28,80 @@ export function openingDeckList(
 }
 
 /**
+ * How the deck list stood when the player left the Decks screen for one of its own screens (Deck check, the
+ * deck builder, Player stats): the list chip, the search and the quick-filter chips, and the deck that was
+ * selected. Coming back puts them back (issue #1348); going back to the title screen forgets them, so the next
+ * visit opens as the setting says.
+ */
+export interface DecksListView {
+  readonly deckList: DeckListId | null;
+  readonly filter: RosterFilter;
+  readonly filtersExpanded: boolean;
+  readonly selectedDeckId: string | null;
+}
+
+/** The view kept for the next visit, for this app session only (`keepDecksView` / `takeDecksView`). */
+let keptView: DecksListView | null = null;
+
+/** Keeps the list as it stands for the next visit to the Decks screen. */
+export function keepDecksView(view: DecksListView): void {
+  keptView = view;
+}
+
+/** The kept view, once: the visit that takes it is the one it was kept for. */
+export function takeDecksView(): DecksListView | null {
+  const view = keptView;
+  keptView = null;
+  return view;
+}
+
+/** The title screen is a fresh start: the next visit to the Decks screen opens as the setting says. */
+export function forgetDecksView(): void {
+  keptView = null;
+}
+
+/**
  * The list state a visit to the Decks screen starts with. A scene instance is reused between visits, so `create()`
  * sets every field from this, the pin included: a tap on a list chip in an earlier visit un-pins the requested deck,
  * and that must not carry into the next visit's `focusDeckId` (Codex on #778). A deck asked for by id opens on every
  * list and is pinned; otherwise the setting decides the list.
+ *
+ * Coming back from one of the Decks screen's own screens (`kept`, #1348) puts the list, the search and the
+ * chips back as they were. The list chip stays only when the deck asked for is the one that was selected (or
+ * none is asked for): a deck saved as new (a copy, an edit of a precon) may be on another list, so that visit
+ * opens on every list as before. The search and the chips stay either way; the selected deck is pinned into
+ * view past them (`DecksBook.buildRows`).
  */
 export function freshDeckVisit(
   focusDeckId: string | null | undefined,
   setting: DeckListOnOpen,
   last: DeckListId | null,
   showPrecon: boolean,
-): { readonly deckList: DeckListId | null; readonly focusPinned: boolean; readonly fallbackSelection: boolean } {
+  kept: DecksListView | null = null,
+): {
+  readonly deckList: DeckListId | null;
+  readonly focusPinned: boolean;
+  readonly fallbackSelection: boolean;
+  readonly filter: RosterFilter;
+  readonly filtersExpanded: boolean;
+} {
+  if (kept) {
+    const sameDeck = !focusDeckId || focusDeckId === kept.selectedDeckId;
+    const list = sameDeck && !(kept.deckList === "precon" && !showPrecon) ? kept.deckList : null;
+    return {
+      deckList: list,
+      focusPinned: true,
+      fallbackSelection: false,
+      filter: kept.filter,
+      filtersExpanded: kept.filtersExpanded,
+    };
+  }
   return {
     deckList: focusDeckId ? null : openingDeckList(setting, last, showPrecon),
     focusPinned: true,
     fallbackSelection: false,
+    filter: { text: "" },
+    filtersExpanded: false,
   };
 }
 

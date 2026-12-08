@@ -29,7 +29,7 @@ import { appSession, deckStorage } from "../../../session.js";
 import { DecksStore } from "../../../shared/stores/decks.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
 import { CardPoolSearch } from "../../../view/card-pool-search.js";
-import { freshDeckVisit, readLastDeckList } from "../../../view/deck-list-open.js";
+import { freshDeckVisit, keepDecksView, readLastDeckList, takeDecksView } from "../../../view/deck-list-open.js";
 import { DeckSearchClient, POOL_WORKER_IDLE_MS } from "../../../view/deck-search-client.js";
 import { PoolClient } from "../../../view/pool-client.js";
 import { loadDeckInsights } from "../../../view/player-stats-client.js";
@@ -107,6 +107,14 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     this.#rebuildQueued = false;
     const st = this.#store?.st;
     if (st) {
+      // The list as the player left it: Back from Deck check, the builder or Player stats puts it back (#1348).
+      // The title screen forgets it, so a visit from there opens as the "Deck list on open" setting says.
+      keepDecksView({
+        deckList: st.deckList,
+        filter: st.filter,
+        filtersExpanded: st.filtersExpanded,
+        selectedDeckId: st.selectedDeckId,
+      });
       st.deckSearch.destroy();
       st.poolClient?.destroy();
       st.poolSearch.destroy();
@@ -150,10 +158,14 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     const store = new DecksStore();
     this.#store = store;
     const st = store.st;
-    st.data = data;
+    // Back from one of this screen's own screens: the list as the player left it (#1348), taken once. With no deck
+    // asked for (Player stats, a builder left unsaved), the deck that was selected is asked for, so it is selected
+    // again once the saved decks load rather than replaced by the first row of the first draw (Codex on #1349).
+    const kept = takeDecksView();
+    st.data = !data.focusDeckId && kept?.selectedDeckId ? { ...data, focusDeckId: kept.selectedDeckId } : data;
     // Title only sends a message here when a deck could not be seated.
     st.status = data.message ? { text: data.message, tone: "error" } : null;
-    st.selectedDeckId = data.focusDeckId ?? null;
+    st.selectedDeckId = st.data.focusDeckId ?? null;
     // One worker holds the pool and the search documents: the card search ranks in it, and the pool, verdicts and
     // suggestions come from it.
     const poolWorker = new DeckSearchClient(undefined, POOL_WORKER_IDLE_MS);
@@ -178,15 +190,19 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       },
     );
     st.poolClient.start();
-    // A deck asked for by id (just saved, or sent here) is looked for in every list, so it is never filtered away.
+    // A deck asked for by id (just saved, or sent here) is looked for in every list, so it is never filtered
+    // away; coming back from one of this screen's own screens puts the list, search and chips back (#1348).
     const settings = appSession().settings;
     const open = freshDeckVisit(
-      data.focusDeckId,
+      st.data.focusDeckId,
       settings.deckListOnOpen,
       readLastDeckList(),
       settings.showPreconDecks,
+      kept,
     );
     st.deckList = open.deckList;
+    st.filter = open.filter;
+    st.filtersExpanded = open.filtersExpanded;
     st.focusPinned = open.focusPinned;
     st.fallbackSelection = open.fallbackSelection;
     this.#book = new DecksBook(st, { queueRebuild, rebuild, isActive: alive });

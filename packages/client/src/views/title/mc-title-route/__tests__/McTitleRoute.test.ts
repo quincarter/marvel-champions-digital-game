@@ -232,6 +232,13 @@ afterEach(() => {
 });
 
 describe("mc-title-route across a restart", () => {
+  it("forgets the Decks list kept for Back, so Decks from Title opens as its setting says (#1348)", async () => {
+    const { keepDecksView, takeDecksView } = await import("../../../../view/deck-list-open.js");
+    keepDecksView({ deckList: "build", filter: { text: "spider" }, filtersExpanded: true, selectedDeckId: "mine" });
+    await visitTitle();
+    expect(takeDecksView()).toBeNull();
+  });
+
   it("draws once its visit's scene is handed over", async () => {
     const before = h.deps.length;
     await visitTitle();

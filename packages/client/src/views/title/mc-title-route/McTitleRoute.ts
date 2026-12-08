@@ -46,6 +46,7 @@ import { watchSyncChip, type SyncChipWatch } from "../../../sync/sync-chip-watch
 import { setChromeDrawnByDom } from "../../../ui/dom-chrome.js";
 import { PageFade } from "../../../ui/page-fade.js";
 import { motion } from "../../../tokens.js";
+import { forgetDecksView } from "../../../view/deck-list-open.js";
 import { artPanelOf } from "../../../view/title-art-panel.js";
 import { titlePageInputOf } from "../../../view/title-page-model.js";
 import { rankUpAnnouncementOf } from "../../../view/title-rank-badge.js";
@@ -143,6 +144,8 @@ export class McTitleRoute extends SignalWatcher(McRoutePage) {
     super.connectedCallback();
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.title;
+    // Back on the title screen: the next Decks & Collection visit opens as its setting says (#1348).
+    forgetDecksView();
     // Each connect is a new visit: what the last one left (a Continue it was starting when it ended, its reveal) is not this
     // one's.
     this.starting = false;

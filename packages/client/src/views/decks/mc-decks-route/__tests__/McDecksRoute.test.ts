@@ -19,6 +19,9 @@ const h = vi.hoisted(() => ({
     showPaneCard: ReturnType<typeof import("vitest").vi.fn>;
   }[],
   builds: 0,
+  kept: [] as unknown[],
+  taken: null as unknown,
+  visits: [] as unknown[][],
 }));
 
 vi.mock("../../../../scenes/board/input.js", () => ({ currentKeyboardHand: () => "right" }));
@@ -52,8 +55,19 @@ vi.mock("../../../../session.js", () => ({
 vi.mock("../../../../progression/progression.js", () => ({ refreshUnlocks: () => Promise.resolve(false) }));
 vi.mock("../../../../view/player-stats-client.js", () => ({ loadDeckInsights: () => Promise.resolve(null) }));
 vi.mock("../../../../view/deck-list-open.js", () => ({
-  freshDeckVisit: () => ({ deckList: null, focusPinned: false, fallbackSelection: null }),
+  freshDeckVisit: (...args: unknown[]) => (
+    h.visits.push(args),
+    {
+      deckList: null,
+      focusPinned: false,
+      fallbackSelection: null,
+      filter: { text: "" },
+      filtersExpanded: false,
+    }
+  ),
   readLastDeckList: () => null,
+  keepDecksView: (view: unknown) => void h.kept.push(view),
+  takeDecksView: () => h.taken,
 }));
 vi.mock("../../../../packs/pack-registry.js", () => ({ onLoadedPacksChange: () => () => undefined }));
 vi.mock("../../../../content/pool-spec.js", () => ({ poolSourceOf: () => null, poolSpecOf: () => null }));
@@ -149,6 +163,8 @@ afterEach(() => {
   document.body.replaceChildren();
   h.waiting.length = h.lists.length = h.actions.length = 0;
   h.builds = 0;
+  h.kept.length = h.visits.length = 0;
+  h.taken = null;
   observers.length = 0;
 });
 
@@ -279,5 +295,20 @@ describe("McDecksRoute", () => {
     expect(h.lists).toEqual([]);
     expect(h.builds).toBe(0);
     expect(observers).toEqual([]);
+  });
+});
+
+describe("the deck list kept for Back (#1348)", () => {
+  it("keeps the list as it stands when the page goes, and opens the next visit on the kept one", async () => {
+    const { phaser } = fakeScene();
+    const kept = { deckList: "build", filter: { text: "spider" }, filtersExpanded: true, selectedDeckId: "mine" };
+    h.taken = kept;
+    const { route } = await mount(new FocusService(new FocusRingView()), phaser);
+    expect(h.visits[0]?.[4]).toBe(kept);
+    // No deck asked for (Back from Player stats): the kept selection is asked for, so it survives the saved decks
+    // arriving after the first draw (Codex on #1349).
+    expect(h.visits[0]?.[0]).toBe("mine");
+    route.remove();
+    expect(h.kept).toEqual([{ deckList: null, filter: { text: "" }, filtersExpanded: false, selectedDeckId: "mine" }]);
   });
 });
