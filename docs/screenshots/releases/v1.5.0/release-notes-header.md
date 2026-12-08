@@ -1,4 +1,4 @@
-## Flame On, Pay Up
+## It's Clobberin' Time
 
 v1.4.0 built the Baxter Building, and now the Fantastic Four live there: the batch 3 packs are in the Mod Store, ten heroes, the five scenario Fantastic Four campaign and its player cards, curated by @bluefireF5ran and designed by DesignHacker, Odysseus, Estwald and AquaTama. The store learned box sets, Install all and picking packs to install together (#1274), a My packs switch shows only what you have unlocked, and Free picks lets you open the game in your own order (#1302). On the table, a cost an interrupt stops is no longer treated as paid (#1235, #1293, #1296), Sinister Six says why threat stays on a scheme (#1295, #1298), and a defeated villain's When Defeated resolves before it leaves play. Git Gud and The Merc with the Mouth read each online player's own facts. Thanks to @zackburnley (#1265, #1278, #1281, #1299, #1300, #1310, #1314, #1327), @FirePenguin17 (#1251, #1253, #1262, #1270, #1277, #1289, #1291), @frostysnow (#1264, #1293, #1295, #1297, #1298), @VladsEpitaph (#1274) and @ZanVanSer (#1302) for their reports.
 
