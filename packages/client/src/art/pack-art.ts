@@ -368,7 +368,10 @@ function markFaceFailed(key: string, retried: boolean): void {
   if (failures === undefined || retried) announceSoon();
 }
 
-/** Schedules one spaced re-read of failed card face `path` (none while one is pending), as `markUnreadable` does. */
+/**
+ * Schedules one spaced re-read of failed card face `path` (none while one is pending), as `markUnreadable` does. A read
+ * still out when it fires keeps the re-read armed, so a slow read that then fails cannot leave the face unretried.
+ */
 function scheduleFaceRetry(key: string, pack: PackArtPack, path: string): void {
   if (faceRetries.has(key)) return;
   faceRetries.add(key);
@@ -377,8 +380,10 @@ function scheduleFaceRetry(key: string, pack: PackArtPack, path: string): void {
   setTimeout(() => {
     faceRetries.delete(key);
     const current = packs.get(pack.id);
-    if (failedFaces.has(key) && current && packArtKey(current.id, current.version, path) === key)
-      ensure(current, path, true);
+    if (!failedFaces.has(key) || !current || packArtKey(current.id, current.version, path) !== key) return;
+    // An ask's read is still out: wait it out rather than spend this re-read on nothing (a slow store).
+    if (resolving.has(key)) scheduleFaceRetry(key, current, path);
+    else ensure(current, path, true);
   }, delay);
 }
 
