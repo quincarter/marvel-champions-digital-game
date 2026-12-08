@@ -156,6 +156,11 @@ export class LogPanel {
     this.#region?.element.scroller?.scrollBy({ top: dy });
   }
 
+  /** The controller's Inspect on the focused log: opens the marked card name (true), or there is none in view (false). */
+  inspectCued(): boolean {
+    return this.#rect !== null && (this.#region?.element.inspectCued() ?? false);
+  }
+
   /** The controller's activate press on the log: down to the newest line if the chip is showing; false if not. */
   jumpToLatest(): boolean {
     return this.#rect !== null && (this.#region?.element.jumpToLatest() ?? false);
@@ -177,6 +182,8 @@ export class LogPanel {
 
   /** The focus ring round the whole panel (the log has no stop to ring), or none for `null`. */
   showRing(rect: Rect | null): void {
+    // The ring means the log has the controller: mark the card name its Inspect opens.
+    if (this.#region) this.#region.element.cue = rect !== null;
     const scene = this.#scene;
     if (!rect || !scene) {
       this.#ring?.hide();

@@ -5,13 +5,16 @@
  * A line is worded by `log-lines.ts` from many builders, so rather than thread a span through each of them the names are
  * found afterwards: the cards the line's event names (its instance ids, card ids and seats), then the cards the events
  * just around it name (a boost line names the enemy from the event before it), are looked for in the finished text,
- * longest name first, as whole words. Only text the line already prints is ever linked, and a card whose face the table
- * may not see is never a candidate, so a link can't say more than the sentence does.
+ * longest name first, as whole words. Only text the line already prints is ever linked, a card hidden now counts only
+ * by its printed name and only if it has no other face, and a name two cards could answer to stays plain, so a link
+ * can't say more than the sentence does or open the wrong card.
  */
 
+import type { AnyCard, HeroIdentityCard } from "@mc/content";
 import { cardOf, getCard, getInstance, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import type { CardFace } from "../art/art-source.js";
 import { faceOf } from "./board-model.js";
+import { heroFaceNameAt } from "./hero-names.js";
 import { cardName } from "./names.js";
 
 /** A card name inside a line's text: `text.slice(start, end)` names `cardId`, shown as `face` when not its default. */
@@ -26,6 +29,10 @@ interface Candidate {
   readonly name: string;
   readonly cardId: string;
   readonly face?: CardFace;
+  /** The card's face is hidden now (sent back into a deck later in the same command); only its printed name counts. */
+  readonly hiddenNow?: true;
+  /** The face is the one the card shows now: of two faces answering to one name (Ant-Man's Tiny and Giant), this one. */
+  readonly current?: true;
 }
 
 /** How many events before and after a line's own are looked for cards it names (a boost's enemy, an ability's source). */
@@ -49,27 +56,67 @@ function stringsOf(value: unknown, out: string[], depth = 0): void {
 }
 
 /**
- * The names a card the table can see goes by in a line, each with the card and face a link to it shows. A hidden card
- * adds its card id to `hidden` instead.
+ * A card with one face only: naming it gives nothing else away. A villain, a main scheme, an identity or a card with a
+ * `flipSide` has another face Inspect could turn to.
+ */
+function singleFaced(card: AnyCard): boolean {
+  return (
+    card.type !== "hero_identity" && card.type !== "villain" && card.type !== "main_scheme" && !("flipSide" in card)
+  );
+}
+
+/** An identity's names, each with its own face: a line written before a flip names the face that was up then. */
+function identityCandidates(card: HeroIdentityCard, now: CardFace, out: Candidate[]): void {
+  const printing = now.kind === "hero" || now.kind === "alterEgo" ? now.printing : undefined;
+  const withPrinting = printing ? { printing } : {};
+  const at = out.length;
+  const hero: CardFace = { kind: "hero", ...withPrinting };
+  out.push({ name: heroFaceNameAt(card, 0) ?? card.hero.faceName, cardId: card.id, face: hero });
+  out.push({ name: card.hero.faceName, cardId: card.id, face: hero });
+  out.push({ name: card.alterEgo.faceName, cardId: card.id, face: { kind: "alterEgo", ...withPrinting } });
+  (card.additionalHeroForms ?? []).forEach((form, i) => {
+    const face: CardFace = { kind: "heroForm", index: i + 1 };
+    const qualified = heroFaceNameAt(card, i + 1);
+    if (qualified) out.push({ name: qualified, cardId: card.id, face });
+    out.push({ name: form.faceName, cardId: card.id, face });
+  });
+  const nowIndex = now.kind === "heroForm" ? now.index : -1;
+  for (let i = at; i < out.length; i++) {
+    const face = out[i]!.face;
+    const same =
+      face?.kind === now.kind && (face.kind !== "heroForm" || (face as { index: number }).index === nowIndex);
+    if (same) out[i] = { ...out[i]!, current: true };
+  }
+}
+
+/**
+ * The names a card goes by in a line, each with the card and face a link to it shows. A card whose face the table may
+ * not see now still counts by its printed name if it has no other face: the line printed that name because the card
+ * was public when it happened (a boost card turned faceup, then shuffled back into the deck in the same command).
  */
 function candidatesOfInstance(state: GameState, id: InstanceId, out: Candidate[], hidden: Set<string>): void {
   const card = cardOf(state, id);
   if (!card) return;
   const face = faceOf(state, id);
-  // A facedown card links nothing: its face is not the table's to see, whatever the line calls it.
   if (face.kind === "back") {
     hidden.add(card.id);
+    if (singleFaced(card)) out.push({ name: card.name, cardId: card.id, hiddenNow: true });
     return;
   }
-  const withFace = face.kind === "front" ? {} : { face };
-  const names = new Set([cardName(state, id), card.name]);
-  for (const name of names) out.push({ name, cardId: card.id, ...withFace });
+  if (card.type === "hero_identity") {
+    identityCandidates(card, face, out);
+    return;
+  }
+  const current = face.kind === "front" ? { current: true as const } : { face, current: true as const };
+  out.push({ name: cardName(state, id), cardId: card.id, ...current });
+  // The printed title is the front's, so a flipped card's front name links its front.
+  out.push({ name: card.name, cardId: card.id, ...(face.kind === "flipSide" ? {} : current) });
 }
 
 /**
- * The cards one event names: instances (and the identity of a seat it names), then bare card ids. A bare card id is
- * left out when the event's own instance of that card is hidden: events carry a moved card's `cardId` beside its
- * `instanceId`, and the id must not link the front of the facedown card.
+ * The cards one event names: instances (and the identity of a seat it names), then bare card ids. A bare card id of a
+ * card with another face is left out when the event's own instance of it is hidden: events carry a moved card's `cardId`
+ * beside its `instanceId`, and the id must not open the other face of a facedown card.
  */
 function candidatesOfEvent(state: GameState, event: GameEvent, out: Candidate[]): void {
   const strings: string[] = [];
@@ -89,9 +136,30 @@ function candidatesOfEvent(state: GameState, event: GameEvent, out: Candidate[])
     bare.push(value);
   }
   for (const value of bare) {
-    const card = hidden.has(value) ? undefined : getCard(state, value as never);
-    if (card) out.push({ name: card.name, cardId: card.id });
+    const card = getCard(state, value as never);
+    if (!card) continue;
+    if (hidden.has(card.id)) {
+      if (singleFaced(card)) out.push({ name: card.name, cardId: card.id, hiddenNow: true });
+    } else out.push({ name: card.name, cardId: card.id });
   }
+}
+
+/**
+ * Which card a name links, or null to leave it plain. The line's own event is asked first, then the events around it;
+ * within each, a card the table sees now comes before one only its printed name stands for. Two different cards in the
+ * same tier answering to one name are ambiguous, and the name stays plain rather than open the wrong one. One card
+ * answering several ways (its instance and its bare id, two faces sharing a name) is not: the face it shows now wins,
+ * then any named face, then the bare card.
+ */
+function pick(name: string, own: readonly Candidate[], near: readonly Candidate[]): Candidate | null {
+  const tiers = [own, near].flatMap((list) => [
+    list.filter((c) => c.name === name && !c.hiddenNow),
+    list.filter((c) => c.name === name && c.hiddenNow),
+  ]);
+  const tier = tiers.find((list) => list.length > 0);
+  if (!tier) return null;
+  if (new Set(tier.map((c) => c.cardId)).size > 1) return null;
+  return tier.find((c) => c.current) ?? tier.find((c) => c.face) ?? tier[0]!;
 }
 
 /**
@@ -112,27 +180,28 @@ export function cardMentionsOf(
   for (let i = Math.max(0, at - NEAR_BEFORE); i <= Math.min(events.length - 1, at + NEAR_AFTER); i++) {
     if (i !== at) candidatesOfEvent(state, events[i]!, near);
   }
-  // The line's own cards win a name two cards share; then the longest name first, so "Spider-Man (Miles Morales)"
-  // is one link and not "Spider-Man" with a tail.
-  const ranked = [...own.map((c) => ({ c, own: 0 })), ...near.map((c) => ({ c, own: 1 }))]
-    .filter(({ c }) => c.name.length >= MIN_NAME_LENGTH)
-    .sort((a, b) => b.c.name.length - a.c.name.length || a.own - b.own)
-    .map(({ c }) => c);
+  // A card hidden now counts only for its own line: one dealt facedown nearby and never shown must not link a title
+  // a neighbouring line happens to print.
+  const nearShown = near.filter((c) => !c.hiddenNow);
+  // The longest name first, so "Spider-Man (Miles Morales)" is one link and not "Spider-Man" with a tail.
+  const names = [...new Set([...own, ...nearShown].map((c) => c.name))]
+    .filter((name) => name.length >= MIN_NAME_LENGTH)
+    .sort((a, b) => b.length - a.length);
 
   const taken: LogCardMention[] = [];
-  const seen = new Set<string>();
-  for (const candidate of ranked) {
-    if (seen.has(candidate.name)) continue;
-    seen.add(candidate.name);
+  for (const name of names) {
     let from = 0;
+    let chosen: Candidate | null | undefined;
     for (;;) {
-      const start = text.indexOf(candidate.name, from);
+      const start = text.indexOf(name, from);
       if (start < 0) break;
-      const end = start + candidate.name.length;
+      const end = start + name.length;
       from = end;
       if (isWordChar(text[start - 1]) || isWordChar(text[end])) continue;
       if (taken.some((m) => start < m.end && end > m.start)) continue;
-      taken.push({ start, end, cardId: candidate.cardId, ...(candidate.face ? { face: candidate.face } : {}) });
+      if (chosen === undefined) chosen = pick(name, own, nearShown);
+      if (!chosen) break;
+      taken.push({ start, end, cardId: chosen.cardId, ...(chosen.face ? { face: chosen.face } : {}) });
     }
   }
   return taken.sort((a, b) => a.start - b.start);

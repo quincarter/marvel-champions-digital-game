@@ -116,7 +116,7 @@ export const McGameLogStyles = css`
     line-height: 1.35;
     overflow-wrap: anywhere;
   }
-  /* A card name: blue ink and a dotted underline, the pointer over it (issue #1340). */
+  /* A card name: blue ink and a dotted underline, the pointer over it (issue #1340). It wraps with the text. */
   .card {
     color: var(--mc-text-link);
     text-decoration: underline dotted 1.5px;
@@ -127,6 +127,12 @@ export const McGameLogStyles = css`
     user-select: none;
   }
   .card:hover {
+    text-decoration-style: solid;
+  }
+  .card:focus-visible,
+  .card[data-cued] {
+    outline: 2px solid var(--mc-text-link);
+    outline-offset: 2px;
     text-decoration-style: solid;
   }
   .tags {

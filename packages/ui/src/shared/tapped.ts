@@ -6,6 +6,8 @@ import { bindActivation, type Activation } from "./press/activation.js";
 export interface TappedOptions {
   /** Also press on a click with no pointer behind it (`detail` 0: the focus route's `click()`, assistive technology). */
   readonly click?: boolean;
+  /** Also press on Enter or Space while the element has focus (a `role="button"` span in running text). */
+  readonly keyboard?: boolean;
   /** Whether the part takes a press now; read at the event. Default: always. */
   readonly enabled?: () => boolean;
 }
@@ -55,6 +57,7 @@ class TappedDirective extends AsyncDirective {
       onHold: () => this.#hold?.(),
       wantsHold: () => this.#hold !== undefined,
       clicks: this.#options.click === true,
+      keyboard: this.#options.keyboard === true,
     });
     this.#activation.sync();
   }

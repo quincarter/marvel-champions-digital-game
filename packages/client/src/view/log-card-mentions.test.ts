@@ -64,13 +64,67 @@ describe("log card mentions", () => {
     expect(linked("Rhino charges.", cardMentionsOf("Rhino charges.", state, [attack()], 0))).toEqual(["Rhino"]);
   });
 
-  test("a card the table may not see links nothing, even where its name is printed", () => {
-    const hidden = Object.keys(state.instances).find((id) => !faceVisible(state, id as InstanceId)) as InstanceId;
+  test("a card hidden again by the end of the command keeps its printed name's link, on its one face", () => {
+    // A boost card turned faceup, then shuffled back into the deck in the same command: the line printed its name.
+    const hidden = Object.keys(state.instances).find((id) => {
+      const card = cardOf(state, id as InstanceId);
+      return !faceVisible(state, id as InstanceId) && card?.type === "minion" && !("flipSide" in card);
+    }) as InstanceId;
     expect(hidden).toBeDefined();
-    const name = cardOf(state, hidden)!.name;
-    // Events carry the moved card's id beside its instance: that must not link the hidden front either.
-    const event = { type: "cardMoved", instanceId: hidden, cardId: cardOf(state, hidden)!.id } as unknown as GameEvent;
-    expect(cardMentionsOf(`${name} moves.`, state, [event], 0)).toEqual([]);
+    const card = cardOf(state, hidden)!;
+    const event = { type: "cardMoved", instanceId: hidden, cardId: card.id } as unknown as GameEvent;
+    expect(cardMentionsOf(`${card.name} goes back into the deck.`, state, [event], 0)).toEqual([
+      { start: 0, end: card.name.length, cardId: card.id },
+    ]);
+    // A line that does not print the name links nothing.
+    expect(cardMentionsOf("A facedown card goes back into the deck.", state, [event], 0)).toEqual([]);
+  });
+
+  test("a hidden card with another face links nothing, even where its name is printed", () => {
+    // A facedown card in the encounter deck, made a villain card (it has stages): its name may not open its faces.
+    const hidden = Object.keys(state.instances).find((id) => !faceVisible(state, id as InstanceId)) as InstanceId;
+    const villainCard = cardOf(state, villain)!;
+    const instance = state.instances[hidden]!;
+    const twoFaced = { ...state, instances: { ...state.instances, [hidden]: { ...instance, cardId: villainCard.id } } };
+    expect(faceVisible(twoFaced, hidden)).toBe(false);
+    // The event carries the card id beside the instance: that must not open the hidden card's faces either.
+    const event = { type: "cardMoved", instanceId: hidden, cardId: villainCard.id } as unknown as GameEvent;
+    expect(cardMentionsOf(`${villainCard.name} moves.`, twoFaced, [event], 0)).toEqual([]);
+  });
+
+  test("an identity links the face a line names, whichever is up now", () => {
+    const identity = cardOf(state, identity1)! as { hero: { faceName: string }; alterEgo: { faceName: string } };
+    const event = { type: "cardMoved", instanceId: identity1 } as unknown as GameEvent;
+    const text = `${identity.alterEgo.faceName} becomes ${identity.hero.faceName}.`;
+    const mentions = cardMentionsOf(text, state, [event], 0);
+    expect(mentions.map((m) => [text.slice(m.start, m.end), (m.face as { kind: string }).kind])).toEqual([
+      [identity.alterEgo.faceName, "alterEgo"],
+      [identity.hero.faceName, "hero"],
+    ]);
+  });
+
+  test("an event that carries a card's id beside its instance still links it, on the face it shows", () => {
+    const rhino = cardOf(state, villain)!;
+    const defeated = { type: "characterDefeated", instanceId: villain, cardId: rhino.id } as unknown as GameEvent;
+    const [link] = cardMentionsOf("Rhino is defeated.", state, [defeated], 0);
+    expect(link).toMatchObject({ start: 0, end: 5, cardId: rhino.id, face: { kind: "villainStage" } });
+    const hero = cardOf(state, identity1)! as { id: string; alterEgo: { faceName: string } };
+    const moved = { type: "cardMoved", instanceId: identity1, cardId: hero.id } as unknown as GameEvent;
+    const text = `${hero.alterEgo.faceName} moves.`;
+    expect(cardMentionsOf(text, state, [moved], 0)).toMatchObject([{ cardId: hero.id, face: { kind: "alterEgo" } }]);
+  });
+
+  test("a name two different cards answer to stays plain", () => {
+    const byName = new Map<string, string[]>();
+    for (const card of Object.values(state.cardPool)) {
+      if (card.type === "hero_identity" || card.type === "villain" || card.type === "main_scheme") continue;
+      byName.set(card.name, [...(byName.get(card.name) ?? []), card.id]);
+    }
+    const [name, ids] = [...byName].find(([n, list]) => n.length >= 3 && new Set(list).size > 1) ?? [];
+    expect(name).toBeDefined();
+    if (!name || !ids) return;
+    const event = { type: "x", a: ids[0], b: ids.find((id) => id !== ids[0]) } as unknown as GameEvent;
+    expect(cardMentionsOf(`${name} is here.`, state, [event], 0)).toEqual([]);
   });
 
   test("the cards of the events just before a line are linked too, the line's own first", () => {

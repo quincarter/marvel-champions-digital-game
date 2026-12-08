@@ -2686,11 +2686,15 @@ export class BoardScene extends Phaser.Scene {
         else if (this.#replay && this.#focus?.kind === "discard" && !this.#logFocused) this.#openMyDiscard();
         else if (this.#focus && !this.#logFocused) this.#controller.activate(this.#focus);
         else if (this.#focus === null && !this.#logFocused) this.#focusPrimary();
-        // The log has no stop of its own: with its ring up, the press takes the "newer" chip when it is showing.
-        else if (this.#logFocused) this.#logPanel.jumpToLatest();
+        // The log has no stop of its own: with its ring up, the press takes the "newer" chip when it is showing, else
+        // opens the card name marked in view (issue #1340).
+        else if (this.#logFocused) {
+          if (!this.#logPanel.jumpToLatest()) this.#logPanel.inspectCued();
+        }
         break;
       case "inspect":
-        if (this.#focus?.kind === "card" && !this.#logFocused) this.#inspect(this.#focus.instanceId);
+        if (this.#logFocused) this.#logPanel.inspectCued();
+        else if (this.#focus?.kind === "card") this.#inspect(this.#focus.instanceId);
         break;
       case "undo":
         // The Undo button's own press (and Z): greyed with a reason, or a no-op, exactly as there.

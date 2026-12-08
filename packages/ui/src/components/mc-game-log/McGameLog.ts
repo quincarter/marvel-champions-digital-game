@@ -48,6 +48,7 @@ export class McGameLog extends LitElement {
     refSize: { type: Number },
     bodySize: { type: Number },
     closeGlyph: { attribute: false },
+    cue: { type: Boolean },
     _behind: { state: true },
     _newer: { state: true },
   };
@@ -68,6 +69,11 @@ export class McGameLog extends LitElement {
   declare bodySize: number;
   /** The key or pad glyph hung on the close button while a keyboard or pad is in use (`dom/control-glyphs.ts`). */
   declare closeGlyph: ControlGlyph | null;
+  /**
+   * The log has the controller's focus: the newest card name in view is marked (`data-cued`), and `inspectCued` opens
+   * it, so a pad reaches the names too (the right stick scrolls the list and the mark follows).
+   */
+  declare cue: boolean;
   declare _behind: boolean;
   declare _newer: number;
   #following = true;
@@ -87,6 +93,7 @@ export class McGameLog extends LitElement {
     this.refSize = 13;
     this.bodySize = 18;
     this.closeGlyph = null;
+    this.cue = false;
     this._behind = false;
     this._newer = 0;
   }
@@ -181,6 +188,7 @@ export class McGameLog extends LitElement {
 
   override updated(changed: PropertyValues): void {
     this.#fitTitle();
+    this.#markCue();
     if (!changed.has("lines")) return;
     if (this.#following) {
       this.scrollToLatest();
@@ -220,7 +228,37 @@ export class McGameLog extends LitElement {
     }
   }
 
-  readonly #onScroll = (): void => this.#measure();
+  readonly #onScroll = (): void => {
+    this.#measure();
+    this.#markCue();
+  };
+
+  /** The card name `inspectCued` opens: the last one wholly in the list's view, or null (`cue` off, none in view). */
+  get cuedCard(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".card[data-cued]");
+  }
+
+  /** The controller's Inspect with the log focused: opens the marked card name (true), or nothing is marked (false). */
+  inspectCued(): boolean {
+    const link = this.cuedCard;
+    if (!link) return false;
+    link.click();
+    return true;
+  }
+
+  #markCue(): void {
+    const scroller = this.scroller;
+    if (!scroller) return;
+    const links = [...scroller.querySelectorAll<HTMLElement>(".card")];
+    for (const link of links) link.removeAttribute("data-cued");
+    if (!this.cue) return;
+    const view = scroller.getBoundingClientRect();
+    const inView = links.filter((link) => {
+      const box = link.getBoundingClientRect();
+      return box.top >= view.top && box.bottom <= view.bottom;
+    });
+    inView.at(-1)?.setAttribute("data-cued", "");
+  }
 
   /** Reads where the reader is: at the bottom follows the newest line; above it shows the chip and how much is below. */
   #measure(): void {
@@ -327,13 +365,19 @@ export class McGameLog extends LitElement {
     const inspect = (): void => {
       this.dispatchEvent(new CustomEvent("mc-card-inspect", { detail: ref, bubbles: true, composed: true }));
     };
+    // A button in running text: a span (a <button> is laid out as a box, and a long name would jump whole to the next
+    // line) that Tab reaches, Enter and Space press and a screen reader names as a control. No white space round the
+    // name: it would show before a full stop.
+    // prettier-ignore
     return html`<span
       class="card"
+      role="button"
+      tabindex="0"
+      aria-haspopup="dialog"
       data-card=${card.cardId}
       ${watchedCard(() => ref, { inspect: false })}
-      ${tapped(inspect, inspect, { click: true })}
-      >${name}</span
-    >`;
+      ${tapped(inspect, inspect, { click: true, keyboard: true })}
+    >${name}</span>`;
   }
 
   #line(line: GameLogLine) {

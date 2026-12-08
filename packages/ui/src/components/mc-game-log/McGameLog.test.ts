@@ -382,8 +382,12 @@ describe("mc-game-log", () => {
       });
     const links = (log: Log): HTMLElement[] => [...log.shadowRoot!.querySelectorAll<HTMLElement>(".text .card")];
 
-    it("draws each card name as a link among the line's own words", async () => {
+    it("draws each card name as a control among the line's own words", async () => {
       const log = await mounted([named()]);
+      expect(
+        links(log).every((el) => el.getAttribute("role") === "button" && el.tabIndex === 0),
+        "each name is a focusable control",
+      ).toBe(true);
       expect(links(log).map((el) => [el.textContent, el.dataset.card])).toEqual([
         ["Rhino", "01094"],
         ["Spider-Man", "01001"],
@@ -426,6 +430,39 @@ describe("mc-game-log", () => {
       rhino!.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
       rhino!.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
       expect(seen).toEqual(["hover 01094", "end 01094"]);
+      log.remove();
+    });
+
+    it("Enter or Space on a focused name inspects it", async () => {
+      const log = await mounted([named()]);
+      const inspected: string[] = [];
+      log.addEventListener("mc-card-inspect", (event) => inspected.push(event.detail.cardId));
+      const [, hero] = links(log);
+      hero!.focus();
+      expect(log.shadowRoot!.activeElement).toBe(hero);
+      hero!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+      hero!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, composed: true }));
+      expect(inspected).toEqual(["01001", "01001"]);
+      log.remove();
+    });
+
+    it("with the controller on the log, the newest name in view is marked and its Inspect opens it", async () => {
+      const log = await mounted([
+        named(),
+        line(2, { text: "Klaw schemes.", cards: [{ start: 0, end: 4, cardId: "k" }] }),
+      ]);
+      expect(log.cuedCard).toBeNull();
+      expect(log.inspectCued()).toBe(false);
+      log.cue = true;
+      await log.updateComplete;
+      expect(log.cuedCard?.dataset.card).toBe("k");
+      const inspected: string[] = [];
+      log.addEventListener("mc-card-inspect", (event) => inspected.push(event.detail.cardId));
+      expect(log.inspectCued()).toBe(true);
+      expect(inspected).toEqual(["k"]);
+      log.cue = false;
+      await log.updateComplete;
+      expect(log.cuedCard).toBeNull();
       log.remove();
     });
 

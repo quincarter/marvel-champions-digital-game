@@ -112,6 +112,51 @@ test("issue #1340: a card name in the log is a link to the card", async ({ page 
   expect(errors).toEqual([]);
 });
 
+test("issue #1340: the keyboard and the controller reach the log's card names", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "keys");
+  test.setTimeout(150_000);
+  const errors = trackErrors(page);
+  await installWave6Helpers(page);
+  await openApp(page);
+  await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 3 });
+  await declineMulligans(page);
+  await dispatch(page, { type: "changeForm", playerId: "p1" });
+  await settle(page);
+  await attackVillain(page);
+  await settle(page);
+
+  // The log's key opens it with the controller's focus on it: the newest name in view is marked.
+  await page.keyboard.press("Shift+B");
+  await settle(page);
+  expect(await logOpen(page)).toBe(true);
+  const cued = page.locator("#mc-ui [data-scene=Board] mc-game-log .text .card[data-cued]");
+  await expect(cued, "one card name is marked").toHaveCount(1);
+  // The Inspect key opens it.
+  await page.keyboard.press("e");
+  await settle(page);
+  expect(await activeScenes(page), "Inspect opens the marked name").toContain("InspectOverlay");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  expect(await activeScenes(page)).not.toContain("InspectOverlay");
+
+  // Activate (Enter) opens it too while no "newer" chip is showing.
+  await page.keyboard.press("Enter");
+  await settle(page);
+  expect(await activeScenes(page), "Activate opens the marked name").toContain("InspectOverlay");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  expect(await activeScenes(page)).not.toContain("InspectOverlay");
+
+  // A name is a control: focused (Tab, a screen reader), Enter presses it.
+  const link = links(page).filter({ hasText: "Rhino" }).last();
+  expect(await link.getAttribute("role")).toBe("button");
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await settle(page);
+  expect(await activeScenes(page), "Enter on a focused name opens Inspect").toContain("InspectOverlay");
+  expect(errors).toEqual([]);
+});
+
 test("issue #1340: the end of a swipe through the log never opens a card", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "a touch swipe");
   test.setTimeout(150_000);
