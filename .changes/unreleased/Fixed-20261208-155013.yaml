@@ -1,0 +1,3 @@
+kind: Fixed
+body: A card opened in Inspect from a loss callout keeps a blind scenario's unreached stages masked.
+time: 2026-12-08T15:50:13.0298488-05:00
