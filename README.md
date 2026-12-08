@@ -85,6 +85,7 @@ La versión web incluye los dos idiomas: empieza en el idioma de tu navegador y 
   <a href="docs/project/current-status.md">Current status</a> ·
   <a href="docs/project/architecture.md">Architecture</a> ·
   <a href="docs/project/downloads.md">Downloads</a> ·
+  <a href="docs/project/save-data.md">Save data</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="#special-thanks">Special thanks</a>
 </p>
