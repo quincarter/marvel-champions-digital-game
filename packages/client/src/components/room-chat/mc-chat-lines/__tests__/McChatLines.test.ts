@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HOLD_MS } from "@mc/ui/tap";
 import "../mc-chat-lines.js";
 import type { McChatLines } from "../McChatLines.js";
 import type { ChatLinesModel } from "../mc-chat-lines.types.js";
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 async function mount(model: ChatLinesModel): Promise<McChatLines> {
   const el = document.createElement("mc-chat-lines") as McChatLines;
@@ -74,5 +79,194 @@ describe("mc-chat-lines", () => {
     const rows = [...el.scroller!.querySelectorAll(".line")];
     expect(rows.slice(0, 2)).toEqual([two, three]);
     expect(rows.map((row) => row.textContent!.trim())).toEqual(["Ava: line 2", "Ava: line 3", "Ava: line 4"]);
+  });
+
+  describe("context menu", () => {
+    const lines = [{ id: "0", who: "Ava", text: "hello there", mine: false }];
+    const withCopy = (): ChatLinesModel => ({ lines, empty: "", toEnd: 0, copy: "Copy", cancel: "Cancel" });
+    const menuOf = (el: McChatLines) =>
+      el.shadowRoot!.querySelector("mc-context-menu") as HTMLElement & {
+        model: { x: number; y: number; sheet?: boolean; items: { key: string; label: string }[] } | null;
+        updateComplete: Promise<boolean>;
+      };
+    const rightClick = (el: McChatLines) => {
+      const event = new MouseEvent("contextmenu", {
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        clientX: 30,
+        clientY: 40,
+      });
+      el.shadowRoot!.querySelector(".line")!.dispatchEvent(event);
+      return event;
+    };
+
+    it("opens an anchored menu with Copy on a right-click and cancels the browser's", async () => {
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
+      const el = await mount(withCopy());
+      const event = rightClick(el);
+      await el.updateComplete;
+      expect(event.defaultPrevented).toBe(true);
+      expect(menuOf(el).model).toMatchObject({ x: 30, y: 40, sheet: false, items: [{ key: "copy", label: "Copy" }] });
+    });
+
+    it("opens no menu without the label", async () => {
+      const el = await mount({ lines, empty: "", toEnd: 0 });
+      rightClick(el);
+      await el.updateComplete;
+      expect(menuOf(el).model).toBeNull();
+    });
+
+    it("Copy writes the line's text without the name, and closes the menu", async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      vi.stubGlobal("navigator", { clipboard: { writeText } });
+      const el = await mount(withCopy());
+      rightClick(el);
+      await el.updateComplete;
+      menuOf(el).dispatchEvent(
+        new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+      );
+      await el.updateComplete;
+      expect(writeText).toHaveBeenCalledWith("hello there");
+      expect(menuOf(el).model).toBeNull();
+    });
+
+    it("a dismissal copies nothing", async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      vi.stubGlobal("navigator", { clipboard: { writeText } });
+      const el = await mount(withCopy());
+      rightClick(el);
+      await el.updateComplete;
+      menuOf(el).dispatchEvent(
+        new CustomEvent("mc-activate", { detail: { key: "outside" }, bubbles: true, composed: true }),
+      );
+      await el.updateComplete;
+      expect(writeText).not.toHaveBeenCalled();
+      expect(menuOf(el).model).toBeNull();
+    });
+
+    it("a touch hold on a line opens the sheet, and a scrolled column does not", async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
+      const el = await mount(withCopy());
+      const line = el.shadowRoot!.querySelector(".line")!;
+      const down = (id: number) =>
+        line.dispatchEvent(
+          new PointerEvent("pointerdown", {
+            bubbles: true,
+            composed: true,
+            pointerId: id,
+            pointerType: "touch",
+            button: 0,
+            clientX: 20,
+            clientY: 20,
+          }),
+        );
+      down(1);
+      vi.advanceTimersByTime(HOLD_MS + 10);
+      await el.updateComplete;
+      expect(menuOf(el).model).toMatchObject({ sheet: true });
+      el.menu = null;
+      await el.updateComplete;
+      down(2);
+      el.scroller!.scrollTop = 50;
+      vi.advanceTimersByTime(HOLD_MS + 10);
+      await el.updateComplete;
+      expect(menuOf(el).model).toBeNull();
+    });
+
+    it("leaves the browser's menu alone when no menu would open (no label, or off a line)", async () => {
+      const el = await mount({ lines, empty: "", toEnd: 0 });
+      expect(rightClick(el).defaultPrevented).toBe(false);
+      el.model = withCopy();
+      await el.updateComplete;
+      const off = new MouseEvent("contextmenu", { bubbles: true, composed: true, cancelable: true });
+      el.scroller!.dispatchEvent(off);
+      expect(off.defaultPrevented).toBe(false);
+    });
+
+    it("a held left mouse button does not open the menu", async () => {
+      vi.useFakeTimers();
+      const el = await mount(withCopy());
+      el.shadowRoot!.querySelector(".line")!.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          composed: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          button: 0,
+        }),
+      );
+      vi.advanceTimersByTime(HOLD_MS + 10);
+      await el.updateComplete;
+      expect(menuOf(el).model).toBeNull();
+    });
+
+    describe("Copy with a selection", () => {
+      const two = [
+        { id: "0", who: "Ava", text: "hello there", mine: false },
+        { id: "1", who: "Bo", text: "general kenobi", mine: false },
+      ];
+      async function copyWith(
+        text: string,
+        ranges: (el: McChatLines) => { startContainer: Node; endContainer: Node }[],
+      ) {
+        const writeText = vi.fn(() => Promise.resolve());
+        vi.stubGlobal("navigator", { clipboard: { writeText } });
+        const el = await mount({ lines: two, empty: "", toEnd: 0, copy: "Copy" });
+        vi.spyOn(window, "getSelection").mockReturnValue({
+          toString: () => text,
+          getComposedRanges: () => ranges(el),
+        } as unknown as Selection);
+        rightClick(el);
+        await el.updateComplete;
+        menuOf(el).dispatchEvent(
+          new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+        );
+        return writeText;
+      }
+      const textOf = (el: McChatLines, n: number) =>
+        el.shadowRoot!.querySelectorAll(".line")[n]!.querySelector("span")!.firstChild!;
+
+      it("copies a selection that lies inside the line", async () => {
+        const write = await copyWith("there", (el) => [{ startContainer: textOf(el, 0), endContainer: textOf(el, 0) }]);
+        expect(write).toHaveBeenCalledWith("there");
+      });
+
+      it("copies the line's text when the selection spans two lines", async () => {
+        const write = await copyWith("there Bo: general", (el) => [
+          { startContainer: textOf(el, 0), endContainer: textOf(el, 1) },
+        ]);
+        expect(write).toHaveBeenCalledWith("hello there");
+      });
+    });
+
+    it("hands focus back to the real control that had it, through nested shadow roots", async () => {
+      const host = document.createElement("div");
+      const inner = host.attachShadow({ mode: "open" });
+      const button = document.createElement("button");
+      inner.append(button);
+      document.body.append(host);
+      button.focus();
+      const el = await mount(withCopy());
+      rightClick(el);
+      await el.updateComplete;
+      button.blur();
+      const spy = vi.spyOn(button, "focus");
+      menuOf(el).dispatchEvent(
+        new CustomEvent("mc-activate", { detail: { key: "outside" }, bubbles: true, composed: true }),
+      );
+      expect(spy).toHaveBeenCalled();
+    });
+
+    it("keeps opening the menu after being moved (disconnect and reconnect)", async () => {
+      const el = await mount(withCopy());
+      el.remove();
+      document.body.append(el);
+      await el.updateComplete;
+      expect(rightClick(el).defaultPrevented).toBe(true);
+      await el.updateComplete;
+      expect(menuOf(el).model).not.toBeNull();
+    });
   });
 });
