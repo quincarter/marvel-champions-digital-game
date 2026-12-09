@@ -1311,6 +1311,8 @@ export const en = {
   "chat.close": "Close",
   "chat.copy": "Copy",
   "chat.cancel": "Cancel",
+  "chat.copied": "Copied",
+  "chat.copyFailed": "Couldn't copy",
   "chat.placeholder": "Write something",
   "chat.empty": "No messages yet.",
   "chat.stillThere": "Are you still there?",

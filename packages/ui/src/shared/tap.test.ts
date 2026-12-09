@@ -81,9 +81,18 @@ describe("onTap", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("taps a fixed control even where its clipping ancestor's box does not reach it (a top-layer menu)", () => {
+  it("does not exempt a merely fixed control from its clipping ancestor", () => {
     const { button, scroller, handler } = setup();
     button.style.position = "fixed";
+    scroller.getBoundingClientRect = () => rect(0, 0, 100, 30);
+    fire(button, "pointerdown", 50, 25);
+    fire(button, "pointerup", 50, 32);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("taps a control inside a data-tap-unclipped box even where its clipping ancestor's box does not reach it", () => {
+    const { button, scroller, handler } = setup();
+    button.setAttribute("data-tap-unclipped", "");
     scroller.getBoundingClientRect = () => rect(0, 0, 100, 30);
     fire(button, "pointerdown", 50, 25);
     fire(button, "pointerup", 50, 25);

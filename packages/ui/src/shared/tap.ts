@@ -20,13 +20,25 @@ function contains(rect: DOMRect, x: number, y: number): boolean {
 }
 
 /**
+ * Whether the element is drawn in the top layer, which its DOM ancestors' overflow does not clip: inside an open popover,
+ * or inside a box that says so with `data-tap-unclipped` (the same menu where `showPopover` is missing).
+ */
+function unclipped(element: Element): boolean {
+  if (element.closest("[data-tap-unclipped]")) return true;
+  try {
+    return element.closest("[popover]")?.matches(":popover-open") ?? false;
+  } catch {
+    return false; // an engine without `:popover-open`
+  }
+}
+
+/**
  * The clipping ancestors (scroll viewports) among a press's path: a point outside one is not on the control. Only the
  * nodes above the control count: a part inside it that clips its own text (a line truncated with `overflow: hidden`) is
  * not a viewport, and a press on the control just past that line's edge is still on the control.
  */
 function clippingAncestors(path: readonly Element[], element: Element): readonly Element[] {
-  // A fixed box (a top-layer popover, a sheet) is not clipped by its DOM ancestors' overflow.
-  if (getComputedStyle(element).position === "fixed") return [];
+  if (unclipped(element)) return [];
   const at = path.indexOf(element);
   return path.filter((node, index) => {
     if (index <= at) return false;

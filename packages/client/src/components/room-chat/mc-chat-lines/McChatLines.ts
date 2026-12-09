@@ -6,6 +6,9 @@ import { repeat } from "lit/directives/repeat.js";
 import { McChatLinesStyles } from "./mc-chat-lines.styles.js";
 import type { ChatLinesModel } from "./mc-chat-lines.types.js";
 
+/** How long the Copied / Couldn't copy line stays up. */
+const STATUS_MS = 2000;
+
 /** The control that really holds focus, through nested shadow roots. */
 function deepActiveElement(): HTMLElement | null {
   let active: Element | null = document.activeElement;
@@ -33,11 +36,16 @@ export class McChatLines extends LitElement {
     model: { attribute: false },
     listKey: { type: String, attribute: "list-key" },
     menu: { state: true },
+    status: { state: true },
   };
 
   declare model: ChatLinesModel;
   declare listKey: string;
-  declare menu: (ContextMenuModel & { lineId: string }) | null;
+  /** The open menu, with the text its Copy writes (the selection or the line, taken when it opened). */
+  declare menu: (ContextMenuModel & { text: string }) | null;
+  /** The brief "Copied" / "Couldn't copy" the polite status line says, `""` when quiet. */
+  declare status: string;
+  #statusTimer: ReturnType<typeof setTimeout> | null = null;
   #stopHold: (() => void) | null = null;
   /** The last press on a line: a hold's own event has no path left once it is dispatched. */
   #down: { lineId: string | null; x: number; y: number; touch: boolean } | null = null;
@@ -48,6 +56,7 @@ export class McChatLines extends LitElement {
     this.model = { lines: [], empty: "", toEnd: 0 };
     this.listKey = "list:chat";
     this.menu = null;
+    this.status = "";
   }
 
   /** The scrolling column. */
@@ -65,6 +74,8 @@ export class McChatLines extends LitElement {
     super.disconnectedCallback();
     this.#stopHold?.();
     this.#stopHold = null;
+    if (this.#statusTimer) clearTimeout(this.#statusTimer);
+    this.#statusTimer = null;
     this.scroller?.removeEventListener("pointerdown", this.#onDown, true);
   }
 
@@ -111,7 +122,7 @@ export class McChatLines extends LitElement {
     this.#returnFocus = deepActiveElement();
     const at = event.type === "contextmenu" ? pointer : (down ?? { x: 0, y: 0 });
     this.menu = {
-      lineId,
+      text: this.#copyText(lineId),
       x: "clientX" in at ? at.clientX : at.x,
       y: "clientY" in at ? at.clientY : at.y,
       items: [{ key: "copy", label: copy }],
@@ -158,15 +169,60 @@ export class McChatLines extends LitElement {
 
   #onMenu(event: CustomEvent<{ key: string }>): void {
     event.stopPropagation();
-    const lineId = this.menu?.lineId;
+    const text = this.menu?.text ?? "";
     this.menu = null;
-    if (event.detail.key === "copy" && lineId !== undefined) {
-      const text = this.#copyText(lineId);
-      if (text) void navigator.clipboard?.writeText(text).catch(() => undefined);
-    }
     const back = this.#returnFocus;
     this.#returnFocus = null;
-    if (back?.isConnected) back.focus({ preventScroll: true });
+    const refocus = (): void => {
+      if (back?.isConnected) back.focus({ preventScroll: true });
+    };
+    refocus();
+    if (event.detail.key !== "copy" || !text) return;
+    void this.#write(text).then((ok) => {
+      refocus(); // the fallback's scratch field took focus for a moment
+      this.#say(ok ? this.model.copied : this.model.copyFailed);
+    });
+  }
+
+  /** The clipboard API, else the old `execCommand("copy")` on a scratch field; false when both fail. */
+  async #write(text: string): Promise<boolean> {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Fall through to the old route. After the await, Firefox refuses `execCommand("copy")` (no user gesture left),
+      // so there a rejected write honestly says it couldn't copy.
+    }
+    const scratch = document.createElement("textarea");
+    scratch.className = "scratch";
+    scratch.value = text;
+    scratch.setAttribute("readonly", "");
+    scratch.setAttribute("aria-hidden", "true");
+    scratch.tabIndex = -1;
+    this.renderRoot.append(scratch);
+    try {
+      scratch.select();
+      return document.execCommand?.("copy") === true;
+    } catch {
+      return false;
+    } finally {
+      scratch.remove();
+    }
+  }
+
+  /** A few seconds of polite status, then quiet. */
+  #say(words: string | undefined): void {
+    if (!words) return;
+    // Cleared first and set a moment later, so a second Copy is announced again.
+    this.status = "";
+    setTimeout(() => (this.status = words), 30);
+    if (this.#statusTimer) clearTimeout(this.#statusTimer);
+    this.#statusTimer = setTimeout(() => {
+      this.status = "";
+      this.#statusTimer = null;
+    }, STATUS_MS);
   }
 
   protected override firstUpdated(): void {
@@ -204,6 +260,7 @@ export class McChatLines extends LitElement {
               )
         }
       </div>
+      <div class="status" role="status" aria-live="polite" ?data-show=${this.status !== ""}>${this.status}</div>
       <mc-context-menu .model=${this.menu} @mc-activate=${(e: CustomEvent<{ key: string }>) => this.#onMenu(e)}>
       </mc-context-menu>`;
   }
