@@ -197,6 +197,7 @@ export default defineConfig({
         "card-size-scroll.spec.ts",
         "campaign-market-scroll.spec.ts",
         "title-short-landscape.spec.ts",
+        "setup-landscape-seats.spec.ts",
         "title-lit-panel.spec.ts",
         "title-icon-popups.spec.ts",
         "campaign-aftermath-scroll.spec.ts",
