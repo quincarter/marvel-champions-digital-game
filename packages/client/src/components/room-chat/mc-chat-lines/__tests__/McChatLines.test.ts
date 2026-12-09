@@ -9,6 +9,7 @@ afterEach(() => {
   document.body.replaceChildren();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  delete (document as unknown as { execCommand?: unknown }).execCommand;
 });
 
 async function mount(model: ChatLinesModel): Promise<McChatLines> {
@@ -267,6 +268,217 @@ describe("mc-chat-lines", () => {
       expect(rightClick(el).defaultPrevented).toBe(true);
       await el.updateComplete;
       expect(menuOf(el).model).not.toBeNull();
+    });
+
+    describe("copy feedback and fallback", () => {
+      const model = (): ChatLinesModel => ({ ...withCopy(), copied: "Copied", copyFailed: "Couldn't copy" });
+      const status = (el: McChatLines) => el.shadowRoot!.querySelector(".status")!;
+      async function press(el: McChatLines): Promise<void> {
+        rightClick(el);
+        await el.updateComplete;
+        menuOf(el).dispatchEvent(
+          new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+        );
+        await vi.waitFor(() => expect(status(el).textContent).not.toBe(""));
+        await el.updateComplete;
+      }
+
+      it("says Copied after a successful write, then goes quiet", async () => {
+        vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(() => Promise.resolve()) } });
+        const el = await mount(model());
+        await press(el);
+        expect(status(el).textContent).toBe("Copied");
+        expect(status(el).getAttribute("role")).toBe("status");
+        expect(status(el).hasAttribute("data-show")).toBe(true);
+        await vi.waitFor(() => expect(status(el).textContent).toBe(""), { timeout: 3000 });
+      });
+
+      it("falls back to execCommand when the write is rejected", async () => {
+        vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(() => Promise.reject(new Error("no"))) } });
+        const exec = vi.fn(() => true);
+        (document as unknown as { execCommand: unknown }).execCommand = exec;
+        const el = await mount(model());
+        await press(el);
+        expect(exec).toHaveBeenCalledWith("copy");
+        expect(status(el).textContent).toBe("Copied");
+        expect(el.shadowRoot!.querySelector(".scratch")).toBeNull();
+      });
+
+      it("leaves focus where the player moved it while a slow write was pending", async () => {
+        let settle!: () => void;
+        vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(() => new Promise<void>((r) => (settle = r))) } });
+        const first = document.createElement("button");
+        const other = document.createElement("input");
+        document.body.append(first, other);
+        first.focus();
+        const el = await mount(model());
+        rightClick(el);
+        await el.updateComplete;
+        menuOf(el).dispatchEvent(
+          new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+        );
+        // The player moves on before the clipboard answers.
+        other.focus();
+        settle();
+        await vi.waitFor(() => expect(status(el).textContent).toBe("Copied"));
+        expect(document.activeElement).toBe(other);
+        first.remove();
+        other.remove();
+      });
+
+      it("a slow refused write that falls back hands focus back to where the player moved it", async () => {
+        let refuse!: () => void;
+        vi.stubGlobal("navigator", {
+          clipboard: { writeText: vi.fn(() => new Promise<void>((_, no) => (refuse = () => no(new Error("no"))))) },
+        });
+        (document as unknown as { execCommand: unknown }).execCommand = vi.fn(() => true);
+        const first = document.createElement("button");
+        const other = document.createElement("input");
+        document.body.append(first, other);
+        first.focus();
+        const el = await mount(model());
+        rightClick(el);
+        await el.updateComplete;
+        menuOf(el).dispatchEvent(
+          new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+        );
+        other.focus();
+        refuse();
+        await vi.waitFor(() => expect(status(el).textContent).toBe("Copied"));
+        expect(document.activeElement).toBe(other);
+        first.remove();
+        other.remove();
+      });
+
+      it("an older copy that settles last does not overwrite the newer copy's answer", async () => {
+        const answers: { ok: () => void; no: () => void }[] = [];
+        vi.stubGlobal("navigator", {
+          clipboard: {
+            writeText: vi.fn(
+              () => new Promise<void>((ok, no) => answers.push({ ok: () => ok(), no: () => no(new Error("no")) })),
+            ),
+          },
+        });
+        (document as unknown as { execCommand: unknown }).execCommand = vi.fn(() => false);
+        const el = await mount(model());
+        const copy = async (): Promise<void> => {
+          rightClick(el);
+          await el.updateComplete;
+          menuOf(el).dispatchEvent(
+            new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+          );
+        };
+        await copy();
+        await copy();
+        answers[1]!.ok();
+        await vi.waitFor(() => expect(status(el).textContent).toBe("Copied"));
+        answers[0]!.no();
+        await new Promise((r) => setTimeout(r, 80));
+        await el.updateComplete;
+        expect(status(el).textContent).toBe("Copied");
+      });
+
+      it("an older copy refused after a newer one copied runs no fallback, so the clipboard keeps the newer text", async () => {
+        const answers: { ok: () => void; no: () => void }[] = [];
+        const writeText = vi.fn(
+          (_: string) => new Promise<void>((ok, no) => answers.push({ ok: () => ok(), no: () => no(new Error("no")) })),
+        );
+        vi.stubGlobal("navigator", { clipboard: { writeText } });
+        const exec = vi.fn(() => true);
+        (document as unknown as { execCommand: unknown }).execCommand = exec;
+        const el = await mount({
+          ...model(),
+          lines: [
+            { id: "0", who: "Ava", text: "first message", mine: false },
+            { id: "1", who: "Ben", text: "second message", mine: false },
+          ],
+        });
+        const copyLine = async (index: number): Promise<void> => {
+          const line = el.shadowRoot!.querySelectorAll(".line")[index]!;
+          line.dispatchEvent(
+            new PointerEvent("pointerdown", { bubbles: true, composed: true, clientX: 5, clientY: 5 }),
+          );
+          line.dispatchEvent(
+            new MouseEvent("contextmenu", { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }),
+          );
+          await el.updateComplete;
+          menuOf(el).dispatchEvent(
+            new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+          );
+        };
+        await copyLine(0);
+        await copyLine(1);
+        expect(writeText.mock.calls.map((call) => call[0])).toEqual(["first message", "second message"]);
+        answers[1]!.ok();
+        await vi.waitFor(() => expect(status(el).textContent).toBe("Copied"));
+        answers[0]!.no();
+        await new Promise((r) => setTimeout(r, 80));
+        expect(exec).not.toHaveBeenCalled();
+        expect(el.shadowRoot!.querySelector(".scratch")).toBeNull();
+        expect(status(el).textContent).toBe("Copied");
+      });
+
+      it("a shown status is cleared when the chat closes, so it is not stuck there when put back", async () => {
+        vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(() => Promise.resolve()) } });
+        const el = await mount(model());
+        await press(el);
+        expect(status(el).textContent).toBe("Copied");
+        el.remove();
+        document.body.append(el);
+        await el.updateComplete;
+        expect(status(el).textContent).toBe("");
+      });
+
+      it("a copy still pending when the chat closes says nothing and sets no timer", async () => {
+        let settle!: () => void;
+        vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(() => new Promise<void>((r) => (settle = r))) } });
+        const el = await mount(model());
+        rightClick(el);
+        await el.updateComplete;
+        menuOf(el).dispatchEvent(
+          new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+        );
+        el.remove();
+        const timers = vi.spyOn(globalThis, "setTimeout");
+        settle();
+        await new Promise((r) => queueMicrotask(() => r(undefined)));
+        await Promise.resolve();
+        expect(timers).not.toHaveBeenCalled();
+        timers.mockRestore();
+        expect(el.status).toBe("");
+      });
+
+      it("falls back when there is no clipboard API, and says it failed only when both fail", async () => {
+        vi.stubGlobal("navigator", {});
+        const exec = vi.fn(() => false);
+        (document as unknown as { execCommand: unknown }).execCommand = exec;
+        const el = await mount(model());
+        await press(el);
+        expect(exec).toHaveBeenCalledWith("copy");
+        expect(status(el).textContent).toBe("Couldn't copy");
+      });
+    });
+
+    it("writes the text taken when the menu opened, not a later selection", async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      vi.stubGlobal("navigator", { clipboard: { writeText } });
+      const el = await mount(withCopy());
+      vi.spyOn(window, "getSelection").mockReturnValue({ toString: () => "" } as unknown as Selection);
+      rightClick(el);
+      await el.updateComplete;
+      vi.spyOn(window, "getSelection").mockReturnValue({
+        toString: () => "late",
+        getComposedRanges: () => [
+          {
+            startContainer: el.shadowRoot!.querySelector(".line span")!.firstChild!,
+            endContainer: el.shadowRoot!.querySelector(".line span")!.firstChild!,
+          },
+        ],
+      } as unknown as Selection);
+      menuOf(el).dispatchEvent(
+        new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+      );
+      expect(writeText).toHaveBeenCalledWith("hello there");
     });
   });
 });

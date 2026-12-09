@@ -6,6 +6,9 @@ import { repeat } from "lit/directives/repeat.js";
 import { McChatLinesStyles } from "./mc-chat-lines.styles.js";
 import type { ChatLinesModel } from "./mc-chat-lines.types.js";
 
+/** How long the Copied / Couldn't copy line stays up. */
+const STATUS_MS = 2000;
+
 /** The control that really holds focus, through nested shadow roots. */
 function deepActiveElement(): HTMLElement | null {
   let active: Element | null = document.activeElement;
@@ -33,11 +36,19 @@ export class McChatLines extends LitElement {
     model: { attribute: false },
     listKey: { type: String, attribute: "list-key" },
     menu: { state: true },
+    status: { state: true },
   };
 
   declare model: ChatLinesModel;
   declare listKey: string;
-  declare menu: (ContextMenuModel & { lineId: string }) | null;
+  /** The open menu, with the text its Copy writes (the selection or the line, taken when it opened). */
+  declare menu: (ContextMenuModel & { text: string }) | null;
+  /** The brief "Copied" / "Couldn't copy" the polite status line says, `""` when quiet. */
+  declare status: string;
+  #statusTimer: ReturnType<typeof setTimeout> | null = null;
+  #statusSet: ReturnType<typeof setTimeout> | null = null;
+  /** The latest copy attempt: an older one that settles later, or one still pending at disconnect, says nothing. */
+  #copyAttempt = 0;
   #stopHold: (() => void) | null = null;
   /** The last press on a line: a hold's own event has no path left once it is dispatched. */
   #down: { lineId: string | null; x: number; y: number; touch: boolean } | null = null;
@@ -48,6 +59,7 @@ export class McChatLines extends LitElement {
     this.model = { lines: [], empty: "", toEnd: 0 };
     this.listKey = "list:chat";
     this.menu = null;
+    this.status = "";
   }
 
   /** The scrolling column. */
@@ -65,6 +77,13 @@ export class McChatLines extends LitElement {
     super.disconnectedCallback();
     this.#stopHold?.();
     this.#stopHold = null;
+    this.#copyAttempt += 1;
+    if (this.#statusTimer) clearTimeout(this.#statusTimer);
+    if (this.#statusSet) clearTimeout(this.#statusSet);
+    this.#statusTimer = null;
+    this.#statusSet = null;
+    // With its fade cancelled, a shown status would otherwise stay up for good if this element is put back.
+    this.status = "";
     this.scroller?.removeEventListener("pointerdown", this.#onDown, true);
   }
 
@@ -111,7 +130,7 @@ export class McChatLines extends LitElement {
     this.#returnFocus = deepActiveElement();
     const at = event.type === "contextmenu" ? pointer : (down ?? { x: 0, y: 0 });
     this.menu = {
-      lineId,
+      text: this.#copyText(lineId),
       x: "clientX" in at ? at.clientX : at.x,
       y: "clientY" in at ? at.clientY : at.y,
       items: [{ key: "copy", label: copy }],
@@ -158,15 +177,73 @@ export class McChatLines extends LitElement {
 
   #onMenu(event: CustomEvent<{ key: string }>): void {
     event.stopPropagation();
-    const lineId = this.menu?.lineId;
+    const text = this.menu?.text ?? "";
     this.menu = null;
-    if (event.detail.key === "copy" && lineId !== undefined) {
-      const text = this.#copyText(lineId);
-      if (text) void navigator.clipboard?.writeText(text).catch(() => undefined);
-    }
     const back = this.#returnFocus;
     this.#returnFocus = null;
-    if (back?.isConnected) back.focus({ preventScroll: true });
+    const refocus = (): void => {
+      if (back?.isConnected) back.focus({ preventScroll: true });
+    };
+    refocus();
+    if (event.detail.key !== "copy" || !text) return;
+    // No refocus when the write settles: the player may have moved on by then (#1362 review). The fallback puts back
+    // only the focus its own scratch field took.
+    const attempt = ++this.#copyAttempt;
+    void this.#write(text, attempt).then((ok) => {
+      if (attempt !== this.#copyAttempt || !this.isConnected) return;
+      this.#say(ok ? this.model.copied : this.model.copyFailed);
+    });
+  }
+
+  /** The clipboard API, else the old `execCommand("copy")` on a scratch field; false when both fail. */
+  async #write(text: string, attempt: number): Promise<boolean> {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Fall through to the old route. After the await, Firefox refuses `execCommand("copy")` (no user gesture left),
+      // so there a rejected write honestly says it couldn't copy.
+    }
+    // A newer copy (or the chat closing) since this one began: its late fallback must not put older text on the clipboard.
+    if (attempt !== this.#copyAttempt || !this.isConnected) return false;
+    const scratch = document.createElement("textarea");
+    scratch.className = "scratch";
+    scratch.value = text;
+    scratch.setAttribute("readonly", "");
+    scratch.setAttribute("aria-hidden", "true");
+    scratch.tabIndex = -1;
+    // Whatever has focus now (the player may have moved on while the clipboard API was refusing) gets it back.
+    const before = deepActiveElement();
+    this.renderRoot.append(scratch);
+    try {
+      scratch.select();
+      return document.execCommand?.("copy") === true;
+    } catch {
+      return false;
+    } finally {
+      const took = deepActiveElement() === scratch;
+      scratch.remove();
+      if (took && before?.isConnected) before.focus({ preventScroll: true });
+    }
+  }
+
+  /** A few seconds of polite status, then quiet. */
+  #say(words: string | undefined): void {
+    if (!words) return;
+    // Cleared first and set a moment later, so a second Copy is announced again.
+    this.status = "";
+    if (this.#statusSet) clearTimeout(this.#statusSet);
+    this.#statusSet = setTimeout(() => {
+      this.status = words;
+      this.#statusSet = null;
+    }, 30);
+    if (this.#statusTimer) clearTimeout(this.#statusTimer);
+    this.#statusTimer = setTimeout(() => {
+      this.status = "";
+      this.#statusTimer = null;
+    }, STATUS_MS);
   }
 
   protected override firstUpdated(): void {
@@ -204,6 +281,7 @@ export class McChatLines extends LitElement {
               )
         }
       </div>
+      <div class="status" role="status" aria-live="polite" ?data-show=${this.status !== ""}>${this.status}</div>
       <mc-context-menu .model=${this.menu} @mc-activate=${(e: CustomEvent<{ key: string }>) => this.#onMenu(e)}>
       </mc-context-menu>`;
   }

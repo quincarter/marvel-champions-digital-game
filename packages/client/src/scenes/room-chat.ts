@@ -110,6 +110,8 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
         label: t("chat.title"),
         copy: t("chat.copy"),
         cancel: t("chat.cancel"),
+        copied: t("chat.copied"),
+        copyFailed: t("chat.copyFailed"),
       },
       value: this.#value,
       placeholder: t("chat.placeholder"),

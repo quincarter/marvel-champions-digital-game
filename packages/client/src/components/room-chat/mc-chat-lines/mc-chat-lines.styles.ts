@@ -2,6 +2,7 @@ import { css } from "lit";
 
 export const McChatLinesStyles = css`
   :host {
+    position: relative;
     display: block;
     min-height: 0;
   }
@@ -25,6 +26,33 @@ export const McChatLinesStyles = css`
   .line[data-mine] {
     border: 2px solid var(--mc-line-ink);
     font-weight: 700;
+  }
+  .status {
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    transform: translateX(-50%);
+    padding: 4px 12px;
+    background: var(--mc-fill-ink);
+    color: var(--mc-text-paper);
+    font-size: 13px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms ease;
+  }
+  .status[data-show] {
+    opacity: 1;
+  }
+  .scratch {
+    position: fixed;
+    left: -9999px;
+    top: 0;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .status {
+      transition: none;
+    }
   }
   .empty {
     padding: 4px 2px;
