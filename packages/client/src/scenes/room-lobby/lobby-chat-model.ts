@@ -61,6 +61,8 @@ export function chatModel(ctx: ModelCtx, mode: LobbyLayoutMode, titled: boolean)
       label: t("room.tab.chat"),
       copy: t("chat.copy"),
       cancel: t("chat.cancel"),
+      copied: t("chat.copied"),
+      copyFailed: t("chat.copyFailed"),
     },
     compose: {
       value: st.draft,

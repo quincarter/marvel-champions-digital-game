@@ -1332,6 +1332,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "chat.close": "Cerrar",
   "chat.copy": "Copiar",
   "chat.cancel": "Cancelar",
+  "chat.copied": "Copiado",
+  "chat.copyFailed": "No se pudo copiar",
   "chat.placeholder": "Escribe algo",
   "chat.empty": "Aún no hay mensajes.",
   "chat.stillThere": "¿Sigues ahí?",
