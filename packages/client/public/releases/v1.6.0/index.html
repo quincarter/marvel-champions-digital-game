@@ -668,26 +668,27 @@
           what went, the card that loses the game and how close it is. With Hold each encounter card on, the villain
           phase pauses on boost cards that have a Boost ability before their effect shows, the defend prompt shows the
           card that made the attack, and card names in the game log open the card. Scenario unlock switches work again,
-          and eight of your reports are answered, seven of them from one very busy player.
+          and ten of your reports are answered, eight of them from one very busy player.
         </p>
       </section>
 
       <section class="grid" aria-label="This release in numbers">
         <div class="tile big">
           <h4>Loss countdowns</h4>
-          <div class="n">Every</div>
+          <div class="n">20</div>
           <p>
-            scenario's card-text count toward a loss now gets a callout, from Operation Zero Tolerance to Morlock Siege.
+            cards whose own text counts toward a loss now get a callout, from Operation Zero Tolerance to Shifting
+            Corridors.
           </p>
         </div>
         <div class="tile">
           <h4>Reports answered</h4>
-          <div class="n c-blue">8</div>
+          <div class="n c-blue">10</div>
           <p>issues from players, fixed or built in this release.</p>
         </div>
         <div class="tile">
           <h4>Reporters</h4>
-          <div class="n">3</div>
+          <div class="n">4</div>
           <p>players whose reports shaped this release.</p>
         </div>
       </section>
@@ -917,7 +918,7 @@
       <!-- ============ ALSO ============ -->
       <div class="band gold">
         <h2>Also in v1.6.0</h2>
-        <div class="lab">PRs #1333, #1337, #1352, #1355, #1356, #1360, #1361, #1366, #1367 · mods #135</div>
+        <div class="lab">PRs #1333, #1337, #1352, #1355, #1356, #1360, #1361, #1366 to #1370 · mods #135</div>
       </div>
       <div class="box">
         <ul class="ck">
@@ -928,6 +929,15 @@
               >mods #135</a
             >).
           </li>
+          <li>
+            In the Mod Store, an update no longer greys out every other Update button for 30 seconds, and Update all
+            downloads the next packs while one installs. Reported by firedudeman750 on Discord (#1363).
+          </li>
+          <li>
+            In online rooms, the opening hand screen shows how many cards every seat mulliganed, not only the host's.
+            Reported by @GarethMagi (#1358).
+          </li>
+          <li>The engine works out the legal moves on a crowded board about seven times faster (#1365).</li>
           <li>
             A new guide says where each app (Windows, macOS, Linux, Android, iOS) keeps your save data, and how export
             and sync keep a copy.
@@ -977,8 +987,8 @@
           <div class="person wide">
             <h3>@GarethMagi</h3>
             <p>
-              Reported <b>#1339</b>, <b>#1340</b>, <b>#1342</b>, <b>#1343</b>, <b>#1357</b> and <b>#1359</b>: the loss
-              callouts, the villain phase holds and the log links all started with these reports.
+              Reported <b>#1339</b>, <b>#1340</b>, <b>#1342</b>, <b>#1343</b>, <b>#1357</b>, <b>#1358</b> and
+              <b>#1359</b>: the loss callouts, the villain phase holds and the log links all started with these reports.
             </p>
           </div>
           <div class="person">
@@ -988,6 +998,10 @@
           <div class="person">
             <h3>@cornelius-tyranade</h3>
             <p>Caught the filters going missing on Back, <b>#1348</b>.</p>
+          </div>
+          <div class="person wide">
+            <h3>firedudeman750</h3>
+            <p>On Discord, caught the Mod Store's Update buttons greying out for 30 seconds, <b>#1363</b>.</p>
           </div>
         </div>
       </section>
@@ -1000,22 +1014,22 @@
       <section class="stats" aria-label="Code shipped since v1.5.0">
         <div class="tile">
           <h4>Pull requests</h4>
-          <div class="n">18</div>
+          <div class="n">21</div>
           <p>merged into main.</p>
         </div>
         <div class="tile">
           <h4>Files changed</h4>
-          <div class="n">520</div>
+          <div class="n">549</div>
           <p>across the client, the engine, the UI and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">10,729</div>
+          <div class="n c-green">12,763</div>
           <p>the callouts, the villain phase holds, the log links, their tests and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines removed</h4>
-          <div class="n c-red">363</div>
+          <div class="n c-red">499</div>
           <p>across the same pull requests.</p>
         </div>
       </section>
