@@ -8,7 +8,7 @@ import { modifiersFor } from "./modifiers.js";
 import { activeRules, cardsInPlay } from "./select.js";
 import { DEFAULT_DEPS } from "./abilities.js";
 import type { GameState } from "./state.js";
-import { holdStateMemos, releaseStateMemos, stateMemo } from "./state-memo.js";
+import { holdStateMemos, releaseStateMemos, setStateMemosEnabled, stateMemo } from "./state-memo.js";
 import { newGame } from "./testing/scenario.js";
 
 const fakeState = (): GameState => ({}) as GameState;
@@ -77,6 +77,23 @@ describe("stateMemo", () => {
     } finally {
       releaseStateMemos();
     }
+  });
+
+  it("turned off, no memo reads or fills, structural ones included", () => {
+    const memo = stateMemo<string, number>({ structural: true });
+    const state = fakeState();
+    let runs = 0;
+    const compute = () => ++runs;
+    expect(memo.read(state, state, "a", compute)).toBe(1);
+    setStateMemosEnabled(false);
+    try {
+      expect(memo.read(state, state, "a", compute)).toBe(2);
+      expect(memo.read(state, state, "b", compute)).toBe(3);
+    } finally {
+      setStateMemosEnabled(true);
+    }
+    expect(memo.read(state, state, "a", compute)).toBe(1);
+    expect(memo.read(state, state, "b", compute)).toBe(4);
   });
 });
 

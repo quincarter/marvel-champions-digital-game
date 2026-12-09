@@ -24,6 +24,16 @@ import type { GameState } from "./state.js";
  */
 
 let guards = 0;
+/** Off only for the tests and benchmarks that compare against the engine with no memo at all (`setStateMemosEnabled`). */
+let enabled = true;
+
+/**
+ * Turn every state memo, structural ones too, off or back on. For tests and benchmarks only: a whole game played with
+ * them off is the engine as it was before them, to compare a game played with them on against.
+ */
+export function setStateMemosEnabled(on: boolean): void {
+  enabled = on;
+}
 
 /**
  * Pause every state memo for a re-entrancy guard's whole extent (see above): call it where the guard goes up, and
@@ -63,7 +73,7 @@ export function stateMemo<K, V>(options: StateMemoOptions = {}): StateMemo<K, V>
   let lastByKey: Map<K, V> | null = null;
   return {
     read(state, scope, key, compute) {
-      if (pausable && guards > 0) return compute();
+      if (!enabled || (pausable && guards > 0)) return compute();
       let byKey: Map<K, V> | undefined;
       if (state === lastState && scope === lastScope) byKey = lastByKey!;
       else {
