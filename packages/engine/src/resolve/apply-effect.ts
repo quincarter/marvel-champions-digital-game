@@ -484,17 +484,19 @@ function admitUniqueEntry(
  * no player's. Returns the ids that may proceed, and logs every refusal.
  */
 function admitUnderPlayerMax(ctx: Ctx, ids: readonly InstanceId[], forPlayer: PlayerId): readonly InstanceId[] {
-  // Each card is read against the state before any of the batch enters: no printed effect puts two copies (or two
-  // TEAM cards) into play under one player at once, so the batch is not counted against itself.
   const inPlay = cardsInPlay(ctx.state);
+  // A support or ally admitted earlier in the same batch counts as controlled by `forPlayer`, so one effect putting two
+  // copies (or two TEAM cards) into play under one player admits only the first.
+  const entering: InstanceId[] = [];
   return ids.filter((id) => {
     if (inPlay.includes(id)) return true;
-    const refused =
-      cardOf(ctx.state, id)?.type === "upgrade"
-        ? upgradeHostCandidates(ctx.state, ctx.deps, id, forPlayer).length > 0 &&
-          putIntoPlayHostCandidates(ctx.state, ctx.deps, id, forPlayer).length === 0
-        : playerControlLimitFault(ctx.state, ctx.deps, id, forPlayer) !== null;
+    const upgrade = cardOf(ctx.state, id)?.type === "upgrade";
+    const refused = upgrade
+      ? upgradeHostCandidates(ctx.state, ctx.deps, id, forPlayer).length > 0 &&
+        putIntoPlayHostCandidates(ctx.state, ctx.deps, id, forPlayer).length === 0
+      : playerControlLimitFault(ctx.state, ctx.deps, id, forPlayer, entering) !== null;
     if (refused) emit(ctx, { type: "putIntoPlayRefused", instanceId: id, playerId: forPlayer, reason: "maxPerPlayer" });
+    else if (!upgrade) entering.push(id);
     return !refused;
   });
 }

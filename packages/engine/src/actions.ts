@@ -8022,6 +8022,30 @@ export function tuckedPlayUnavailable(
 }
 
 /**
+ * The players a card an effect plays could go under, the player making the play first: for a support or ally printed
+ * "Play under any player's control" (`anyPlayerControl`) every player still in the game, as the play command offers
+ * them; for any other card the player making the play. Only those whose "Max N per player" and "Max 1 TEAM card per
+ * player" allow it are kept (RRG 1.8 "Max, Maximum", p. 28: a limit on what each player may control, so a copy its
+ * player is at the maximum for may still be played under a teammate). An upgrade goes by its host (p. 31), and is read
+ * under the player making the play as before.
+ */
+export function effectPlayControllers(ctx: Ctx, playerId: PlayerId, id: InstanceId): readonly PlayerId[] {
+  const card = cardOf(ctx.state, id);
+  const anyPlayer =
+    card !== undefined &&
+    card.type !== "upgrade" &&
+    "playRestrictions" in card &&
+    card.playRestrictions?.anyPlayerControl === true;
+  const under = anyPlayer
+    ? [
+        playerId,
+        ...playerOrder(ctx.state).flatMap((p) => (p.playerId === playerId || p.eliminated ? [] : [p.playerId])),
+      ]
+    : [playerId];
+  return under.filter((player) => playerControlLimitFault(ctx.state, ctx.deps, id, player) === null);
+}
+
+/**
  * The play restrictions every "play a card from your hand" effect checks, whatever it does about the cost. RRG 1.8
  * "Play, Put Into Play" (p. 32) and "Play Restrictions and Permissions" (p. 33): playing a card through an effect is
  * still *playing* it, so form, "max per", the unique rule and `cannotPlay` all apply. Restricted is a limit on what is
@@ -8042,9 +8066,7 @@ function playFromEffectRestrictionFault(
   if (neverPlayed) return neverPlayed;
   const restrictions = "playRestrictions" in card ? card.playRestrictions : undefined;
   if (restrictions?.form && player.identity.form !== restrictions.form) return "wrong form";
-  // Read under the player making the play: an effect play asks nobody who controls a "Play under any player's control"
-  // card, so one such card at that player's maximum is refused here rather than offered to another player.
-  if (playerControlLimitFault(ctx.state, ctx.deps, id, playerId)) return "a max per player";
+  if (effectPlayControllers(ctx, playerId, id).length === 0) return "a max per player";
   if (
     playRestrictionFault(ctx.state, ctx.deps, playerId, card, id) ||
     cannotPlayCard(ctx.state, ctx.deps, playerId, id)
@@ -8320,7 +8342,10 @@ export function playWithPayment(
    * price and is used up, as for a `playCard` command with `into`.
    */
   into: string | null = null,
+  /** The player who controls the card once played (`effectPlayControllers`); the player making the play by default. */
+  controllerId: PlayerId = playerId,
 ): FrameId | null {
+  if (!effectPlayControllers(ctx, playerId, id).includes(controllerId)) return null;
   const chosen = eventActionToPlay(ctx, mustCardOf(ctx.state, id), id, playerId, abilityId);
   if (chosen && isFault(chosen)) return null;
   const ability = chosen?.definition;
@@ -8348,7 +8373,7 @@ export function playWithPayment(
     fromCost === undefined ? attachTo : fromCost,
     triggeredAction(chosen),
     playFrameCost(priced, bindings),
-    playerId,
+    controllerId,
     into ?? undefined,
     playOriginOf(asIfInHand, from),
   );
@@ -8386,8 +8411,11 @@ export function playIgnoringCost(
    * that is not a legal host plays nothing, and so does none when it has several.
    */
   host?: InstanceId,
+  /** The player who controls the card once played (`effectPlayControllers`); the player making the play by default. */
+  controllerId: PlayerId = playerId,
 ): FrameId | null {
   if (playIgnoringCostFault(ctx, playerId, id, from, abilityId, timing)) return null;
+  if (!effectPlayControllers(ctx, playerId, id).includes(controllerId)) return null;
   const printed = mustCardOf(ctx.state, id);
   const hosts =
     printed.type === "upgrade" && printed.attachesTo ? upgradeHostCandidates(ctx.state, ctx.deps, id, playerId) : [];
@@ -8436,7 +8464,7 @@ export function playIgnoringCost(
     attachTo,
     triggered,
     { bindings: { ...plan.bindings, ...extraBindings, ...asIfInHandViaBindings(asIfInHand) }, vars },
-    playerId,
+    controllerId,
     into ?? undefined,
     playOriginOf(asIfInHand, from),
   );

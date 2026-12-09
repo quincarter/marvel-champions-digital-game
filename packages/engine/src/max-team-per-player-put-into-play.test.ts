@@ -41,6 +41,11 @@ const team = (id: string): SupportCard => ({
 });
 const GUARDIANS = team("guardians");
 const X_FORCE = team("x-force");
+/** "Play under any player's control. Max 1 per player." (Boot Camp's shape, `wsp` 13016). */
+const CAMP: SupportCard = {
+  ...stubSupport({ id: "camp", cost: 0 }),
+  playRestrictions: { anyPlayerControl: true, maxPerPlayer: 1 },
+};
 /** A support printed "Max 1 per player." only, played under its player's own control. */
 const DEN: SupportCard = { ...stubSupport({ id: "den", cost: 0 }), playRestrictions: { maxPerPlayer: 1 } };
 
@@ -68,14 +73,51 @@ const PLAY_ONE = (() => {
   const ability = stubAbility("play-one.action", { trigger: { kind: "action" }, effects });
   return { card: stubEvent({ id: "play-one", cost: 0, abilities: [ability.ref] }), ability };
 })();
-const deps: EngineDeps = depsOf(FETCH_GUARDIANS.ability, FETCH_X_FORCE.ability, PLAY_ONE.ability);
+/** "Play [name] from your hand, ignoring its resource cost." (Chaos Magic's shape.) */
+const playFree = (card: AnyCard) => {
+  const effects: EffectSpec[] = [
+    { kind: "playFromHand", player: you, filter: { name: card.name }, optional: true, ignoreCost: true },
+  ];
+  const ability = stubAbility(`free-${card.id}.action`, { trigger: { kind: "action" }, effects });
+  return { card: stubEvent({ id: `free-${card.id}`, cost: 0, abilities: [ability.ref] }), ability };
+};
+const FREE_CAMP = playFree(CAMP);
+const FREE_X_FORCE = playFree(X_FORCE);
+/** "Search for two TEAM cards and put them into play." (no printed card does: the batch case.) */
+const FETCH_TWO = (() => {
+  const effects: EffectSpec[] = [
+    {
+      kind: "chooseCards",
+      slot: "found",
+      from: { kind: "zone", zone: ["deck", "discard", "hand"], player: you, filter: { trait: TEAM } },
+      chooser: you,
+      min: 2,
+      max: 2,
+    },
+    { kind: "putIntoPlay", card: slot("found"), controller: you, controllerStated: true },
+  ];
+  const ability = stubAbility("fetch-two.action", { trigger: { kind: "action" }, effects });
+  return { card: stubEvent({ id: "fetch-two", cost: 0, abilities: [ability.ref] }), ability };
+})();
+const deps: EngineDeps = depsOf(
+  FETCH_GUARDIANS.ability,
+  FETCH_X_FORCE.ability,
+  PLAY_ONE.ability,
+  FREE_CAMP.ability,
+  FREE_X_FORCE.ability,
+  FETCH_TWO.ability,
+);
 const PLAYER_CARDS: readonly AnyCard[] = [
   GUARDIANS,
   X_FORCE,
   DEN,
+  CAMP,
   FETCH_GUARDIANS.card,
   FETCH_X_FORCE.card,
   PLAY_ONE.card,
+  FREE_CAMP.card,
+  FREE_X_FORCE.card,
+  FETCH_TWO.card,
 ];
 
 function start(players: 1 | 2 | 3 = 1): GameState {
@@ -84,7 +126,8 @@ function start(players: 1 | 2 | 3 = 1): GameState {
     cards: PLAYER_CARDS,
     deps,
     deck: [
-      ...[1, 2, 3].flatMap(() => [GUARDIANS.id, X_FORCE.id]),
+      ...[1, 2, 3].flatMap(() => [GUARDIANS.id, X_FORCE.id, CAMP.id]),
+      ...[1, 2].flatMap(() => [FREE_CAMP.card.id, FREE_X_FORCE.card.id, FETCH_TWO.card.id]),
       ...[1, 2, 3].flatMap(() => [FETCH_GUARDIANS.card.id, FETCH_X_FORCE.card.id, DEN.id, PLAY_ONE.card.id]),
     ],
   });
@@ -255,5 +298,68 @@ describe("'Max 1 TEAM card per player' limits control: an effect that puts a TEA
     const dens = mustPlayer(tried.state, P1).playArea.filter((id) => mustInstance(tried.state, id).cardId === DEN.id);
     expect(dens).toEqual([first.id]);
     expect(mustPlayer(tried.state, P1).hand).toContain(second.id);
+  });
+
+  it("an effect play of a 'Play under any player's control' card goes to a player its maximum allows", () => {
+    // RRG 1.8 p. 28 and p. 32: P1 controls a Guardians, so Chaos Magic plays X-Force under P2, the only one who can take
+    // it, without asking.
+    const { state } = withGuardians(2);
+    const xForce = giveCard(state, P1, X_FORCE.id);
+    const tried = play(xForce.state, FREE_X_FORCE.card, { found: xForce.id, controlTo: P1 });
+    expect(tried.asked).toEqual([]);
+    expect(teamIn(tried.state, P2)).toEqual([xForce.id]);
+    expect(mustInstance(tried.state, xForce.id).controllerId).toBe(P2);
+
+    // "Max 1 per player" by title the same way: a second Boot Camp shaped card goes to P2.
+    const first = giveCard(state, P1, CAMP.id);
+    const placed = applyCommand(
+      first.state,
+      { type: "playCard", playerId: P1, cardInstanceId: first.id, payment: [], attachToInstanceId: null },
+      deps,
+    );
+    if (!placed.ok) throw new Error(placed.error.message);
+    const second = giveCard(placed.state, P1, CAMP.id);
+    const camp = play(second.state, FREE_CAMP.card, { found: second.id, controlTo: P1 });
+    expect(camp.asked).toEqual([]);
+    expect(mustInstance(camp.state, second.id).controllerId).toBe(P2);
+    expect(mustPlayer(camp.state, P2).playArea).toContain(second.id);
+  });
+
+  it("an effect play asks who controls it when several players can take it, and plays it under the answer", () => {
+    const { state } = withGuardians(3);
+    const P3 = state.players[2]!.playerId;
+    const xForce = giveCard(state, P1, X_FORCE.id);
+    const tried = play(xForce.state, FREE_X_FORCE.card, { found: xForce.id, controlTo: P3 });
+    expect(tried.asked).toEqual([[P2, P3]]);
+    expect(teamIn(tried.state, P3)).toEqual([xForce.id]);
+    expect(mustInstance(tried.state, xForce.id).controllerId).toBe(P3);
+  });
+
+  it("an effect play with every player at the limit offers nothing and plays nothing", () => {
+    const { state } = withGuardians(2);
+    const theirs = play(state, FETCH_GUARDIANS.card, { found: copyOf(state, GUARDIANS, P2), player: P2 }).state;
+    const xForce = giveCard(theirs, P1, X_FORCE.id);
+    const tried = play(xForce.state, FREE_X_FORCE.card, { found: xForce.id });
+    expect(tried.offered).toEqual([]);
+    expect(mustPlayer(tried.state, P1).hand).toContain(xForce.id);
+  });
+
+  it("one effect putting two TEAM cards into play under one player admits only the first", () => {
+    const base = start(1);
+    const guardians = copyOf(base, GUARDIANS);
+    const xForce = copyOf(base, X_FORCE);
+    const given = giveCard(base, P1, FETCH_TWO.card.id);
+    const pick = (current: GameState): readonly string[] =>
+      current.pendingChoice?.prompt.kind === "chooseCards" ? [guardians, xForce] : defaultPick(current);
+    const command: Command = {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: given.id,
+      payment: [],
+      attachToInstanceId: null,
+    };
+    const { session, events } = driveSession(startSession(given.state), deps, [command], pick);
+    expect(teamIn(session.state, P1)).toHaveLength(1);
+    expect(refusals(events as readonly GameEvent[])).toHaveLength(1);
   });
 });

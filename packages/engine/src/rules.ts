@@ -938,13 +938,21 @@ export function formOnlyFault(state: GameState, id: InstanceId, playerId: Player
  * Put into Play" (p. 32) lets a put into play bypass "any restrictions or prohibitions regarding playing that card",
  * which this is not.
  */
-export function maxPerPlayerReached(state: GameState, id: InstanceId, controllerId: PlayerId): number | null {
+export function maxPerPlayerReached(
+  state: GameState,
+  id: InstanceId,
+  controllerId: PlayerId,
+  /** Cards entering play under `controllerId` alongside this one, counted as if already in play (`playerControlLimitFault`). */
+  entering: readonly InstanceId[] = [],
+): number | null {
   const card = cardOf(state, id);
   const max = card && "playRestrictions" in card ? card.playRestrictions?.maxPerPlayer : undefined;
   if (!card || max === undefined) return null;
-  const held = cardsInPlay(state).filter(
-    (other) => other !== id && controllerOf(state, other) === controllerId && cardOf(state, other)?.name === card.name,
-  ).length;
+  const held =
+    cardsInPlay(state).filter(
+      (other) =>
+        other !== id && controllerOf(state, other) === controllerId && cardOf(state, other)?.name === card.name,
+    ).length + entering.filter((other) => other !== id && cardOf(state, other)?.name === card.name).length;
   return held >= max ? max : null;
 }
 
@@ -993,12 +1001,13 @@ export function playerTraitLimitFault(
   controllerId: PlayerId,
   card: AnyCard,
   instanceId: InstanceId,
+  /** Cards entering play under `controllerId` alongside this one, counted as if already in play (`playerControlLimitFault`). */
+  entering: readonly InstanceId[] = [],
 ): string | null {
   const limit = "playRestrictions" in card ? card.playRestrictions?.maxWithTrait : undefined;
   if (limit?.per !== "player") return null;
-  const held = cardsInPlay(state).filter(
-    (id) =>
-      id !== instanceId && controllerOf(state, id) === controllerId && traitsOf(state, id, deps).includes(limit.trait),
+  const held = [...cardsInPlay(state).filter((id) => controllerOf(state, id) === controllerId), ...entering].filter(
+    (id) => id !== instanceId && traitsOf(state, id, deps).includes(limit.trait),
   ).length;
   return held >= limit.max ? `max ${limit.max} ${limit.trait} card per player` : null;
 }
@@ -1015,11 +1024,16 @@ export function playerControlLimitFault(
   deps: EngineDeps,
   id: InstanceId,
   controllerId: PlayerId,
+  /**
+   * Other cards one effect puts into play under `controllerId` at the same time, admitted ahead of this one: they count
+   * as controlled, so a batch cannot take a player past the maximum either.
+   */
+  entering: readonly InstanceId[] = [],
 ): string | null {
-  const max = maxPerPlayerReached(state, id, controllerId);
+  const max = maxPerPlayerReached(state, id, controllerId, entering);
   if (max !== null) return `max ${max} per player`;
   const card = cardOf(state, id);
-  return card ? playerTraitLimitFault(state, deps, controllerId, card, id) : null;
+  return card ? playerTraitLimitFault(state, deps, controllerId, card, id, entering) : null;
 }
 
 /**
