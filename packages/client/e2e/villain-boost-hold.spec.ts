@@ -79,6 +79,13 @@ async function playUntil(page: Page, label: string, until: () => Promise<boolean
   throw new Error(`timed out waiting for ${label}`);
 }
 
+/** A boost card's spotlight (#1388) plays over the panel first: the hold's Continue is the next press once it ends. */
+async function spotlightPlayed(page: Page): Promise<void> {
+  const playing = (): Promise<boolean> =>
+    page.evaluate(() => (window as { __mcBoostSpotlightDebug?: unknown }).__mcBoostSpotlightDebug != null);
+  await waitFor(async () => ((await playing()) ? null : true), "the boost spotlight has played", 15_000);
+}
+
 test("issue #1342: a Boost ability gets its own stop, and the defend panel shows the card that made the attack", async ({
   page,
 }) => {
@@ -134,6 +141,7 @@ test("issue #1342: a Boost ability gets its own stop, and the defend panel shows
     log.some((line) => /tough/i.test(line)),
     "the tough status is not told before Continue",
   ).toBe(false);
+  await spotlightPlayed(page);
   if (SHOT) await page.screenshot({ path: `${SHOT}/villain-boost-hold-${test.info().project.name}.png` });
   const next = await villainDebugRect(page, "nextRect");
   expect(next, "Continue on the held boost card").not.toBeNull();
@@ -155,6 +163,7 @@ test("issue #1342: a Boost ability gets its own stop, and the defend panel shows
   // Melter is this attack's boost card (Boost: exhaust each ally): another stop, then the hit and its stun.
   const melter = await waitFor(() => debug<string>(page, "heldBoostId"), "Melter held", 30_000);
   expect(await cardCode(page, melter)).toBe("01132");
+  await spotlightPlayed(page);
   await press(page, (await villainDebugRect(page, "nextRect"))!);
 
   // Held at Stampede's end: the stun is the beat on screen, and the log says it.
