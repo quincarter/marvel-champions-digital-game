@@ -69,19 +69,25 @@ describe("ZipPrefetch (issue #1363)", () => {
     expect(net.asked).toEqual(["a", "a", "other"]);
   });
 
-  it("holds no more than its byte cap ahead (one big pack still goes when nothing is held)", async () => {
+  it("holds no more than its byte cap ahead, and never downloads a zip bigger than the cap ahead (PR #1368 review)", async () => {
     const net = gatedFetch();
     const prefetch = new ZipPrefetch(net.fetch, 3, 10);
+    // The first install is still going (it took nothing from here); a later pack is bigger than the cap.
     prefetch.want([
+      { url: "small-1", bytes: 6 },
       { url: "big", bytes: 20 },
-      { url: "small", bytes: 5 },
+      { url: "small-2", bytes: 6 },
     ]);
-    expect(net.asked).toEqual(["big"]);
-    net.release("big");
+    expect(net.asked).toEqual(["small-1"]);
+    net.release("small-1");
     await tick();
-    expect(net.asked).toEqual(["big"]);
-    await prefetch.fetch("big");
-    expect(net.asked).toEqual(["big", "small"]);
+    expect(net.asked).toEqual(["small-1"]);
+    expect(prefetch.buffered).toBeLessThanOrEqual(10);
+    await prefetch.fetch("small-1");
+    expect(net.asked).toEqual(["small-1", "small-2"]);
+    // The big one is fetched by its own install, at its turn.
+    void prefetch.fetch("big");
+    expect(net.asked).toEqual(["small-1", "small-2", "big"]);
   });
 
   it("starts a queued pack the install reaches first itself, not twice, and nothing after close", async () => {
@@ -174,6 +180,50 @@ describe("ZipPrefetch: downloads that fail part way (PR #1368 review)", () => {
     const prefetch = new ZipPrefetch(async () => new Response(new Uint8Array(8), { status: 500 }));
     prefetch.want([{ url: "a", bytes: 8 }]);
     for (let i = 0; i < 5; i++) await tick();
+    expect(prefetch.buffered).toBe(0);
+  });
+});
+
+describe("ZipPrefetch: a platform fetch that ignores the abort (PR #1368 review)", () => {
+  it("keeps nothing that arrives after the run closed, and reads no further", async () => {
+    let push: (chunk: Uint8Array) => void = () => {};
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        push = (chunk) => controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    let answer: (response: Response) => void = () => {};
+    const late = new Promise<Response>((resolve) => (answer = resolve));
+    const prefetch = new ZipPrefetch((url) => (url === "streaming" ? Promise.resolve(new Response(body)) : late));
+    prefetch.want([
+      { url: "streaming", bytes: 4 },
+      { url: "late", bytes: 4 },
+    ]);
+    push(new Uint8Array([1]));
+    await tick();
+    prefetch.close();
+    push(new Uint8Array([2]));
+    await tick();
+    await tick();
+    expect(cancelled).toBe(true);
+    // The other answers only after the close: its body is cancelled, not read.
+    let lateCancelled = false;
+    answer(
+      new Response(
+        new ReadableStream({
+          cancel() {
+            lateCancelled = true;
+          },
+        }),
+      ),
+    );
+    await tick();
+    await tick();
+    expect(lateCancelled).toBe(true);
     expect(prefetch.buffered).toBe(0);
   });
 });

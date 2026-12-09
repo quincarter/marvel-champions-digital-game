@@ -6,7 +6,12 @@
  * `fetch` hands a prefetched zip over once, as a fresh response that streams: the bytes already in, then the rest as they
  * arrive, so an install that reaches a download still going shows its progress (#860). Anything not prefetched (or whose
  * prefetch failed) is fetched as usual. The install still checks the bytes' size and checksum against the catalog, so a prefetched zip is
- * trusted no more than a fetched one. Downloads ahead are capped by count and by bytes held.
+ * trusted no more than a fetched one. Downloads ahead are capped by count and by bytes held: a zip bigger than the byte
+ * cap is never downloaded ahead (its install fetches it at its turn), so what is held ahead never passes the cap.
+ *
+ * `close` stops every download still going: by the signal where the platform's fetch takes one (web, desktop), and on
+ * every platform by dropping what it has and reading no further (Android's native request finishes on its own, and its
+ * bytes are thrown away as they land).
  */
 import type { FetchLike } from "./catalog.js";
 
@@ -54,6 +59,7 @@ export class ZipPrefetch {
   /** Queues downloads, in the order the run will install them. A url already queued or held is not queued twice. */
   want(items: readonly PrefetchItem[]): void {
     for (const item of items) {
+      if (item.bytes > this.#maxBytes) continue;
       if (this.#held.has(item.url) || this.#waiting.some((one) => one.url === item.url)) continue;
       this.#waiting.push(item);
     }
@@ -130,11 +136,15 @@ export class ZipPrefetch {
     });
   }
 
+  /** The run closed and no install took this download: nothing more of it is wanted. */
+  #orphaned(held: Held): boolean {
+    return this.#closed && !held.taken;
+  }
+
   #pump(): void {
     while (!this.#closed && this.#running < this.#parallel && this.#waiting.length > 0) {
       const next = this.#waiting[0]!;
-      // One download bigger than the cap still runs when nothing else is held, so a big pack is not left out for good.
-      if (this.#heldBytes > 0 && this.#heldBytes + next.bytes > this.#maxBytes) return;
+      if (this.#heldBytes + next.bytes > this.#maxBytes) return;
       this.#waiting.shift();
       this.#start(next);
     }
@@ -156,6 +166,11 @@ export class ZipPrefetch {
     void (async () => {
       try {
         const response = await this.#base(item.url, { maxBytes: item.bytes, signal: this.#abort.signal });
+        // Closed while the request was going (a platform that ignores the signal): nothing is kept or read.
+        if (this.#orphaned(held)) {
+          void response.body?.cancel().catch(() => undefined);
+          throw new Error("The run ended");
+        }
         // An error answer's body is never kept: the install fetches it again itself.
         if (response.status < 200 || response.status >= 300) {
           void response.body?.cancel().catch(() => undefined);
@@ -165,11 +180,17 @@ export class ZipPrefetch {
         this.#signal(held);
         const reader = response.body?.getReader();
         if (!reader) {
-          held.chunks.push(new Uint8Array(await response.arrayBuffer()));
+          const data = new Uint8Array(await response.arrayBuffer());
+          if (this.#orphaned(held)) throw new Error("The run ended");
+          held.chunks.push(data);
         } else {
           for (;;) {
             const { done, value } = await reader.read();
             if (done) break;
+            if (this.#orphaned(held)) {
+              void reader.cancel().catch(() => undefined);
+              throw new Error("The run ended");
+            }
             held.chunks.push(value);
             this.#signal(held);
           }
