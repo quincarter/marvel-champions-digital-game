@@ -92,6 +92,7 @@ import {
 } from "../ui/card-hover-preview.js";
 import { villainHoverArea } from "../view/card-hover.js";
 import { formFactorFor } from "../view/layout.js";
+import { floatingThemeSlot } from "../view/theme-button.js";
 import { McScrollRegion } from "../ui/scroll-region.js";
 import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { setupDecisionDock } from "../view/setup-decision-dock.js";
@@ -184,6 +185,12 @@ const OTHER_SEAT_SLOT_HEIGHT = 22;
 /** Below this card width a seat column (tablet landscape) lists its hand as name-and-cost rows instead (#1265). */
 const MIN_SEAT_CARD_WIDTH = 44;
 
+/** A wheel that reads as up/down: more vertical than sideways, and not Shift held (Shift turns a wheel sideways). */
+function isVerticalWheel(event: Event | undefined): boolean {
+  if (!(event instanceof WheelEvent)) return false;
+  return !event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX);
+}
+
 /** "She-Hulk" → "SH", "Ms. Marvel" → "MM", "Captain Marvel" → "CM": first letter of each of the first two words, or the first two letters of one. */
 function initialsOf(name: string): string {
   const words = name.split(/\s+/).filter(Boolean);
@@ -220,7 +227,7 @@ export class SetupDealScene extends Phaser.Scene {
    * does (`scenes/board/hand.ts`): the gesture survives the redraw because `ui/hold-target.ts` keeps the press per
    * pointer, not per zone.
    */
-  #hand = new HandScroll(() => this.#draw());
+  #hand = new HandScroll(() => this.#draw(), { wheelWithinX: true });
   /** The strip's clip shape — off the display list, so `children.removeAll` never reaches it and `#draw` destroys it by hand. */
   #stripMask: Phaser.GameObjects.Graphics | null = null;
   /** The body's vertical scroll while enlarged cards make it taller than the screen; kept across redraws. */
@@ -231,6 +238,12 @@ export class SetupDealScene extends Phaser.Scene {
   #hover: HoverPreview | null = null;
   /** How far the body is scrolled, for the hover rects noted in content space; 0 when it is not in a scroll region. */
   #bodyShift = 0;
+  /** Whether this draw drew the opening hand as a scrolling strip (and measured it). */
+  #stripMeasured = false;
+  /** The last draw's layout. */
+  #layout: SetupWalkthroughLayout | null = null;
+  /** This draw's body scroll region, when the body scrolls: a sideways drag on the hand strip holds it. */
+  #bodyRegion: McScrollRegion | null = null;
 
   get #art(): CardArt {
     return cardArt(this);
@@ -263,10 +276,22 @@ export class SetupDealScene extends Phaser.Scene {
         selected: () => this.#selected,
         choiceId: () => this.#choiceId,
         rects: () => [...this.#focusRects],
+        // How far the body and the hand strip are scrolled, and the other seats as on screen (#1371).
+        bodyOffset: () => (this.#bodyShift > 0 ? this.#bodyScroll.offsetPx : 0),
+        handScroll: () => this.#hand.scrollX,
+        otherSeats: () => {
+          const shift = this.#bodyShift > 0 ? this.#bodyScroll.offsetPx : 0;
+          return (this.#layout?.otherSeats ?? []).map((rect) => ({ ...rect, y: rect.y - shift }));
+        },
+        handRow: () => {
+          const shift = this.#bodyShift > 0 ? this.#bodyScroll.offsetPx : 0;
+          const rect = this.#layout?.handRow;
+          return rect ? { ...rect, y: rect.y - shift } : null;
+        },
       };
     }
     this.#hints = new GlyphHints(this, () => [...this.#focusRects.values()]);
-    this.#hand = new HandScroll(() => this.#draw());
+    this.#hand = new HandScroll(() => this.#draw(), { wheelWithinX: true });
     this.#bodyScroll = new VariableListScroll();
     resetHoverCards(this);
     this.#hover = new HoverPreview(this, {
@@ -321,11 +346,11 @@ export class SetupDealScene extends Phaser.Scene {
     bindGamepad(this, binding);
     // A wheel/trackpad gesture over the hand strip scrolls it; a no-op wherever the hand fits in one row
     // (`HandScroll#measure` is only ever called for a strip, so `maxScroll` stays 0 otherwise).
-    this.input.on("wheel", this.#hand.onWheel, this.#hand);
+    this.input.on("wheel", this.#onHandWheel, this);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off("resize", onResize, this);
-      this.input.off("wheel", this.#hand.onWheel, this.#hand);
+      this.input.off("wheel", this.#onHandWheel, this);
       this.#stripMask?.destroy();
       this.#stripMask = null;
       this.#artUnsubscribe?.();
@@ -345,6 +370,23 @@ export class SetupDealScene extends Phaser.Scene {
     // `store.subscribe` above delivers the current state synchronously, so the first `#draw()` has
     // already happened by the time we get here.
     fadeScreenIn(this);
+  }
+
+  /**
+   * The hand strip's wheel. While the body scrolls too (a phone held sideways, enlarged cards), the strip takes only
+   * the sideways part of a gesture: a vertical wheel over it scrolls the body, so the other seats and the log under
+   * the hand stay in reach (#1371). Where the body fits, every wheel over the strip is still the strip's.
+   */
+  #onHandWheel(pointer: Phaser.Input.Pointer, objects: unknown, deltaX: number, deltaY: number): void {
+    if (this.#bodyShift > 0) {
+      if (isVerticalWheel(pointer.event)) return;
+      // Only the part of the strip the body shows: over the header or the pinned buttons the clipped hand is not there.
+      const viewport = this.#layout?.body?.viewport;
+      if (!viewport || pointer.y < viewport.y || pointer.y > viewport.y + viewport.height) return;
+    }
+    // The strip was measured in the body's content space: a scrolled body moved it up by the offset.
+    const shift = this.#bodyShift > 0 ? this.#bodyScroll.offsetPx : 0;
+    this.#hand.onWheel({ x: pointer.x, y: pointer.y + shift }, objects, deltaX, deltaY);
   }
 
   /** The words that say who the setup waits for, when the pending choice is another seat's (#881); null otherwise. */
@@ -418,6 +460,8 @@ export class SetupDealScene extends Phaser.Scene {
     this.#stripMask = null;
     resetHoverCards(this);
     this.#bodyShift = 0;
+    this.#bodyRegion = null;
+    this.#stripMeasured = false;
 
     const { width, height } = this.scale.gameSize;
     this.#cardScale = Math.max(1, cardSizeFactor(appSession().settings.cardSize, width, height));
@@ -443,6 +487,7 @@ export class SetupDealScene extends Phaser.Scene {
       ...(mulliganHandCount === null ? {} : { handCount: mulliganHandCount }),
     });
 
+    this.#layout = layout;
     paintDotGrid(this, { x: 0, y: 0, width, height }, "ink", dotGrid.onInk);
 
     this.#drawHeader(layout, view);
@@ -467,6 +512,9 @@ export class SetupDealScene extends Phaser.Scene {
     if (layout.mode === "allSeats") this.#drawAllSeats(layout, view, mulliganChoice);
     else this.#drawFocusScrolled(layout, view, mulliganChoice);
 
+    // No strip this draw (a rotation to a size where the hand fits, a hidden hand, a decision instead): forget the last
+    // one's measurements, so no wheel or pad scrolls a hand that is not there (#1371).
+    if (!this.#stripMeasured) this.#hand.release();
     this.#drawFocusRing();
     this.#hover?.onDraw();
   }
@@ -494,6 +542,27 @@ export class SetupDealScene extends Phaser.Scene {
         textStyle(typeRole.screenTitle, surface.paper.hex),
       )
       .setOrigin(0, 0.5);
+    if (layout.compactHeader) {
+      // Phone landscape's one-line header (#1371): the row is level with the dark mode tab floating at the top centre,
+      // so the title keeps left of it and the step caption sits right-aligned past it.
+      const tab = floatingThemeSlot({ width: this.scale.gameSize.width });
+      const titleSize = Math.min(typeRole.screenTitle.size, Math.round(titleRow.height * 0.95));
+      fitText(title, Math.min(titleRow.width * 0.62, tab.x - 12 - titleRow.x), titleSize);
+      const captionLeft = Math.max(titleRow.x + title.width, tab.x + tab.width) + 12;
+      const captionRight = titleRow.x + titleRow.width;
+      if (captionRight - captionLeft > 40) {
+        const caption = this.add
+          .text(
+            captionRight,
+            titleRow.y + titleRow.height / 2,
+            view.stepLabel,
+            textStyle(STEP_CAPTION_TYPE, surface.paper.hex, ink.secondary),
+          )
+          .setOrigin(1, 0.5);
+        fitText(caption, captionRight - captionLeft, STEP_CAPTION_TYPE.size);
+      }
+      return;
+    }
     fitText(title, titleRow.width * 0.62, typeRole.screenTitle.size);
 
     const captionX = titleRow.x + title.width + 16;
@@ -531,6 +600,8 @@ export class SetupDealScene extends Phaser.Scene {
       readonly item: { readonly state: "done" | "current" | "pending"; readonly label: string };
     }[])[],
   ): void {
+    // Phone landscape drops the strip (#1371): the step caption in the header says the same thing in one line.
+    if (layout.checklist.height <= 0) return;
     rows.forEach((row, rowIndex) => {
       const rowY = layout.checklist.y + rowIndex * (CHECKLIST_HEIGHT + 6);
       const cellWidth = (layout.checklist.width - (row.length - 1) * 8) / row.length;
@@ -580,21 +651,30 @@ export class SetupDealScene extends Phaser.Scene {
       return;
     }
     const heights = [body.contentHeight];
+    /** Over the part of a scrolling hand strip the body shows. */
+    const overStrip = (x: number, y: number): boolean => {
+      if (!this.#hand.canScroll) return false;
+      const hand = layout.handRow;
+      const top = Math.max(hand.y - this.#bodyScroll.offsetPx, body.viewport.y);
+      const bottom = Math.min(hand.y - this.#bodyScroll.offsetPx + hand.height, body.viewport.y + body.viewport.height);
+      return x >= hand.x && x <= hand.x + hand.width && y >= top && y <= bottom;
+    };
     const region = new McScrollRegion(this, {
       rect: body.viewport,
       heights,
       scroll: this.#bodyScroll,
       onScroll: (offset) => this.#stripMask?.setY(-offset),
-      // The wheel over a scrolling hand strip belongs to the strip.
+      // Over a scrolling hand strip the body takes only vertical gestures (#1371): a sideways wheel is the strip's
+      // (`#onHandWheel`), and a press is locked to the axis it shows (`lockAxisAt` below).
       enabled: () => {
         const pointer = this.input.activePointer;
-        const hand = layout.handRow;
-        const top = hand.y - this.#bodyScroll.offsetPx;
-        const over =
-          pointer.x >= hand.x && pointer.x <= hand.x + hand.width && pointer.y >= top && pointer.y <= top + hand.height;
-        return !(over && this.#hand.canScroll);
+        if (!overStrip(pointer.x, pointer.y)) return true;
+        return !(pointer.event instanceof WheelEvent) || isVerticalWheel(pointer.event);
       },
+      // A press on the strip waits until it shows its axis: up/down is the body's, sideways the strip's.
+      lockAxisAt: (x, y) => overStrip(x, y),
     });
+    this.#bodyRegion = region;
     const before = this.children.list.length;
     // A phone's commit row is pinned under the body, so it is drawn after the region, outside its clip.
     this.#bodyShift = 1;
@@ -625,7 +705,7 @@ export class SetupDealScene extends Phaser.Scene {
         `Your opening hand — ${decider.name}`,
       );
       this.#drawOpeningHand(layout.handRow, decider);
-      if (withCommit) this.#drawCommit(layout.commitRow, decider, mulliganChoice, layout.formFactor === "phone");
+      if (withCommit) this.#drawCommit(layout.commitRow, decider, mulliganChoice, layout.commitSticky);
     } else {
       this.#sectionHeader(
         layout.handLabel.x,
@@ -834,8 +914,41 @@ export class SetupDealScene extends Phaser.Scene {
     }
 
     this.#hand.measure(layout.viewport, layout.viewport.x + layout.contentWidth);
+    this.#stripMeasured = true;
     const scrollX = this.#hand.scrollX;
-    const onDrag = this.#hand.drag;
+    // One press scrolls one way (#1371): the body locks a press on the strip to its axis (`lockAxisAt`, the same rule
+    // as the card's own hold gesture), so a press the body took as vertical never also slides the strip.
+    const ownsPress = (): boolean => this.#bodyRegion?.dragAxis !== "y";
+    // The cards scrolled out of the strip are masked, not gone: without a clip a hidden card past the strip's right
+    // edge took presses meant for the other seats beside it, and one scrolled up under the header took a press there
+    // (#1371). Read at each press, so it follows the body's scroll without a redraw.
+    const stripRect = layout.viewport;
+    const clip: Rect = {
+      x: stripRect.x,
+      width: stripRect.width,
+      get y(): number {
+        return visibleBand().top;
+      },
+      get height(): number {
+        const band = visibleBand();
+        return Math.max(0, band.bottom - band.top);
+      },
+    };
+    const visibleBand = (): { top: number; bottom: number } => {
+      const shift = this.#bodyShift > 0 ? this.#bodyScroll.offsetPx : 0;
+      const body = this.#bodyShift > 0 ? this.#layout?.body?.viewport : undefined;
+      const top = stripRect.y - shift;
+      const bottom = top + stripRect.height;
+      return body ? { top: Math.max(top, body.y), bottom: Math.min(bottom, body.y + body.height) } : { top, bottom };
+    };
+    const onDrag: RowDrag = {
+      onDrag: (deltaX) => {
+        if (ownsPress()) this.#hand.drag.onDrag(deltaX);
+      },
+      onDragEnd: (velocity) => {
+        if (ownsPress()) this.#hand.drag.onDragEnd(velocity);
+      },
+    };
 
     const strip = this.add.container(0, 0);
     const mask = this.make.graphics({}, false);
@@ -848,7 +961,7 @@ export class SetupDealScene extends Phaser.Scene {
     const before = this.children.list.length;
     decider.hand.forEach((card, index) => {
       const slot = layout.slots[index];
-      if (slot) this.#drawMulliganCard({ ...slot, x: slot.x - scrollX }, card, onDrag);
+      if (slot) this.#drawMulliganCard({ ...slot, x: slot.x - scrollX }, card, onDrag, clip);
     });
     const drawn = this.children.list.slice(before);
     if (drawn.length > 0) strip.add(drawn);
@@ -868,7 +981,7 @@ export class SetupDealScene extends Phaser.Scene {
    * already draws that), and a red "MULLIGAN" tag near the bottom — D06's "DOWNTIME" card. `onDrag` is given only
    * inside the scrolling strip, where a sideways drag on a card scrolls the hand instead of toggling the card.
    */
-  #drawMulliganCard(slot: Rect, card: HandCardView, drag?: RowDrag): void {
+  #drawMulliganCard(slot: Rect, card: HandCardView, drag?: RowDrag, clip?: Rect): void {
     const picked = this.#selected.includes(card.instanceId);
     this.#focusRects.set(`option:${card.instanceId}`, slot);
     noteHoverCard(this, card.instanceId, slot);
@@ -921,6 +1034,7 @@ export class SetupDealScene extends Phaser.Scene {
       onInspect: () => this.#inspect(card.instanceId, picked),
       onDrag: drag?.onDrag,
       onDragEnd: drag?.onDragEnd,
+      clip,
       // Stable across the redraw every scrolled pixel causes, so a press that began on this card is still a tap
       // on it when it ends (`ui/hold-target.ts`'s own doc comment).
       key: card.instanceId as unknown as string,
