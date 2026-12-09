@@ -8,10 +8,11 @@
  */
 
 import { withLoadedPacks } from "../packs/game-packs.js";
-import type { Command, LegalActions, PlayerId } from "@mc/engine";
+import type { BasicPowerRef, Command, LegalActions, PlayerId } from "@mc/engine";
 import type { SaveMeta } from "./game-storage.js";
 import type { RoomPlayRecord } from "./room-play.js";
 import type {
+  FilledTargets,
   CardPool,
   DispatchResult,
   EngineHost,
@@ -92,6 +93,12 @@ export class WorkerEngineHost implements EngineHost {
     const response = await this.#request({ kind: "legalActions", id: this.#id(), playerId });
     if (response.kind !== "legalActions") throw new Error(`unexpected reply ${response.kind}`);
     return response.actions;
+  }
+
+  async legalTargets(playerId: PlayerId, actions: readonly BasicPowerRef[]): Promise<FilledTargets> {
+    const response = await this.#request({ kind: "legalTargets", id: this.#id(), playerId, actions });
+    if (response.kind !== "legalTargets") throw new Error(`unexpected reply ${response.kind}`);
+    return response.filled;
   }
 
   async judgePayment(playerId: PlayerId, payment: PaymentState): Promise<JudgedPayment> {

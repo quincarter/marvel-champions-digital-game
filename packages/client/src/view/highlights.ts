@@ -24,6 +24,7 @@ import {
   type LegalActions,
   type PlayerId,
 } from "@mc/engine";
+import { settledActions } from "./pending-targets.js";
 
 /** The five buttons in the design's action bar. */
 export type BasicAction = "attack" | "thwart" | "recover" | "changeForm" | "endTurn";
@@ -36,6 +37,11 @@ export interface BasicButtonState {
   readonly code: EngineErrorCode | null;
   /** Legal targets, so tapping the button enters target-select mode. */
   readonly targets: readonly InstanceId[];
+  /**
+   * Legal, but its targets are still being worked out (`view/pending-targets.ts`, #1365): drawn as loading and not
+   * pressable until they arrive. Absent otherwise.
+   */
+  readonly loading?: true;
 }
 
 /** Why something can't be done, in the engine's own words plus its code. */
@@ -164,9 +170,16 @@ export function highlights(actions: LegalActions): Highlights {
   const refusedAbilities = new Map<InstanceId, AbilityId[]>();
 
   const illegalEntries = actions.kind === "turn" || actions.kind === "notYourTurn" ? actions.illegal : [];
+  // Targets and blocks are read only from kinds with nothing pending (`view/pending-targets.ts`).
+  const settled = settledActions(actions);
+  const annotated = new Set<object>([
+    ...legalEntriesOf(settled),
+    ...(settled.kind === "turn" || settled.kind === "notYourTurn" ? settled.illegal : []),
+  ]);
   for (const entry of legalEntriesOf(actions)) {
     if (entry.action.kind === "playCard") playable.add(entry.action.instanceId);
     if (entry.action.kind === "useAbility") usableAbilities.add(entry.action.instanceId);
+    if (!annotated.has(entry)) continue;
     for (const target of entry.targets) anyTarget.add(target);
     for (const target of entry.blockedTargets) blocked.set(target.instanceId, target.message);
   }
@@ -182,6 +195,7 @@ export function highlights(actions: LegalActions): Highlights {
         entry.action.abilityId,
       ]);
     }
+    if (!annotated.has(entry)) continue;
     for (const target of entry.blockedTargets) {
       // A target legal for one action wins over a block from another.
       if (!anyTarget.has(target.instanceId)) blocked.set(target.instanceId, target.message);
@@ -195,6 +209,10 @@ export function highlights(actions: LegalActions): Highlights {
       return { action, enabled: false, reason: "their turn", code: null, targets: [] };
     }
     const legal = legalEntriesOf(actions).find((entry) => entry.action.kind === kind);
+    // Any of its characters still waiting on targets (`view/pending-targets.ts`) holds the button: they all arrive at once.
+    if (legalEntriesOf(actions).some((entry) => entry.action.kind === kind && entry.targetsPending)) {
+      return { action, enabled: false, reason: null, code: null, targets: [], loading: true };
+    }
     if (legal) {
       return { action, enabled: true, reason: null, code: null, targets: legal.targets };
     }

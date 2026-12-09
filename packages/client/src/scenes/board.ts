@@ -86,7 +86,8 @@ import { cssOf, textStyle } from "../ui/theme.js";
 import { McSelectionRing, McTabs, fitText, paintDotGrid } from "../ui/widgets.js";
 import { boardModel, type BoardModel, type SchemePanel } from "../view/board-model.js";
 import { boardReadOnly } from "../view/board-read-only.js";
-import { highlights, type Highlights } from "../view/highlights.js";
+import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
+import { settledActions } from "../view/pending-targets.js";
 import { withAttackBarWording } from "../view/attack-bar.js";
 import { withThwartBarWording } from "../view/thwart-bar.js";
 import { withForcedActions } from "../view/forced-actions.js";
@@ -469,12 +470,16 @@ export class BoardScene extends Phaser.Scene {
   /** Whose turn (and which round) focus was last put at the start of the hand for (`turnStartFocus`). */
   #turnFocusKey: string | null = null;
 
+  /** True while an overlay or another scene owns the board's input (`create()` sets it from the input binding). */
+  #inputBlocked: () => boolean = () => false;
+
   readonly #controller = new BoardController({
     model: () => this.#model,
     marks: () => (this.#controller.readOnly ? null : this.#marks),
     tabbed: () => this.#layout?.tabbed ?? false,
     redraw: () => this.#draw(),
     inspect: (id) => this.#inspect(id),
+    inputBlocked: () => this.#inputBlocked(),
     cardActivate: (id) => this.#frame.cardActivate.get(id),
     hasTile: (id) => this.#frame.focusRects.has(focusKey({ kind: "card", instanceId: id })),
     tableCards: () => {
@@ -992,6 +997,7 @@ export class BoardScene extends Phaser.Scene {
         if (shortcut) this.#pressSeatShortcut(shortcut);
       },
     };
+    this.#inputBlocked = () => binding.blocked() || inputOwnedElsewhere(this);
     bindKeyboard(this, binding);
     this.#bindBoardShortcuts(binding);
     bindGamepad(this, binding);
@@ -1153,6 +1159,33 @@ export class BoardScene extends Phaser.Scene {
           return this.#controller.costStepValue() !== null;
         },
         stepCostX: (delta: number) => this.#controller.stepCostX(delta),
+        // Puts every basic attack and thwart back to waiting on its targets (#1365), as the engine lists them for a
+        // moment after each update, and fills them in for real after `delayMs` (failing the first `failures` tries), so
+        // the loading spinner can be looked at and pressed. From a fresh board it first passes the open choices (the
+        // mulligan) and changes to hero form, so there are powers to hold. Without a delay they stay held for a minute.
+        holdTargets: async (options: { delayMs?: number; failures?: number } = {}) => {
+          const { store } = appSession();
+          const settle = async () => {
+            for (let guard = 0; guard < 20 && store.state.legal?.actions.kind === "choice"; guard++) {
+              const { choice } = store.state.legal.actions;
+              await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((o) => o.optionId));
+            }
+          };
+          await settle();
+          const toHero = store.state.legal ? legalEntriesOf(store.state.legal.actions) : [];
+          const change = toHero.find((e) => e.action.kind === "changeForm");
+          const me = store.state.game?.players.find((p) => p.playerId === store.state.legal?.playerId);
+          if (change && me?.identity.form === "alterEgo") {
+            await store.dispatch(change.example);
+            await settle();
+          }
+          return store.holdTargetsForTest({ delayMs: options.delayMs ?? 60_000, failures: options.failures ?? 0 });
+        },
+        // The action bar's state for one basic action, and the board's selection kind (#1365's e2e).
+        basicButton: (action: string) => this.#marks?.basics.find((basic) => basic.action === action) ?? null,
+        selectionKind: () => this.#controller.selection.kind,
+        /** True while an Attack or Thwart press waits for its targets (#1365). */
+        queuedPress: () => this.#controller.hasQueuedPress(),
         allFocusRects: () => [...this.#frame.focusRects.entries()],
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
@@ -1420,9 +1453,15 @@ export class BoardScene extends Phaser.Scene {
       state.legal && state.peekSeat === null
         ? withDefenseLockout(
             withForcedActions(
+              // The bars' wording reads targets and blocks, so only from kinds with nothing pending (#1365).
               withThwartBarWording(
-                withAttackBarWording(highlights(state.legal.actions), state.legal.actions, state.game, gameDeps()),
-                state.legal.actions,
+                withAttackBarWording(
+                  highlights(state.legal.actions),
+                  settledActions(state.legal.actions),
+                  state.game,
+                  gameDeps(),
+                ),
+                settledActions(state.legal.actions),
                 state.game,
                 gameDeps(),
               ),
@@ -2772,6 +2811,8 @@ export class BoardScene extends Phaser.Scene {
         // open"). `binding.blocked()` already keeps this from firing while an
         // overlay owns input, so reaching here means the board itself is idle.
         if (this.#controller.selection.kind !== "idle") this.#controller.cancel();
+        // An Attack or Thwart pressed while its targets load is a mode too: Escape takes it back (#1365).
+        else if (this.#controller.dropQueuedPress()) this.#draw();
         // Looking at a teammate's side (the team rail's View): back to the seat that acts.
         else if (appSession().store.state.peekSeat !== null) appSession().store.endSeatPeek();
         else this.#openPause();
@@ -3529,6 +3570,8 @@ export class BoardScene extends Phaser.Scene {
       return;
     }
     if (this.scene.isActive(SCENES.pause)) return;
+    // A press waiting for its targets never goes ahead behind Pause.
+    this.#controller.dropQueuedPress();
     this.scene.launch(SCENES.pause);
   }
 
@@ -3892,7 +3935,7 @@ export class BoardScene extends Phaser.Scene {
       guideStepActive: this.#guide?.escapeActs() ?? false,
       logFocused: this.#logOpen,
       tipShown: this.#tip?.escapeActs() ?? false,
-      selectionIdle: this.#controller.selection.kind === "idle",
+      selectionIdle: this.#controller.selection.kind === "idle" && !this.#controller.hasQueuedPress(),
       seatPeek: appSession().store.state.peekSeat !== null,
     });
   }
