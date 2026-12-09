@@ -67,9 +67,10 @@ export const packInfos = (): readonly PackInfo[] => {
   if (packs.length === 0) return BASE_PACK_INFOS;
   return [
     ...BASE_PACK_INFOS,
-    // A house rule has no cards of its own to filter by.
+    // A house rule with no cards of its own has nothing to filter by; one that brings cards (Don't Make Me Angry!'s
+    // identity-specific upgrades) is listed like any other custom pack, or its cards drop out under a wave pick.
     ...packs
-      .filter((pack) => !isHouseRulePack(pack))
+      .filter((pack) => !isHouseRulePack(pack) || pack.cards.length > 0)
       .map((pack) => ({
         code: pack.id,
         name: pack.name,
