@@ -4,6 +4,7 @@ import {
   applyCommand,
   cardsInPlay,
   characterProfile as characterProfileOf,
+  legalActions,
   type GameState,
   type InstanceId,
   type Payment,
@@ -101,6 +102,50 @@ describe("VEN#m (ally, 31003)", () => {
       WAVE5_DEPS,
     );
     expect(inst(settled, card).counters.sym ?? 0).toBe(0);
+  });
+
+  it("reads as affordable when only Sync Ratio's uses on several Interface upgrades cover her cost (#1377)", () => {
+    // Host Spider ([wild]), Web-Fluid Compressor ([energy]) and SP//dr itself ([wild]) are three ready Interface
+    // upgrades, so Sync Ratio can trigger three times in one payment (RRG 1.8 "Resource Ability", p. 37): with one
+    // hand card that is her printed cost of 4. Only one use was counted, and she read as "can't afford".
+    const hero = toHero_(spdrVsRhino(1));
+    const padding = moveToHand(hero, P1, "31004", "31004", "31016", "31016", "31023", "31023");
+    const withHost = playFromHand(padding.state, "31010", 3).state;
+    const withCompressor = playFromHand(withHost, "31013", 2).state;
+    const given = moveToHand(withCompressor, P1, "31003");
+    const [venm] = given.ids as [InstanceId];
+    // A padded card still in hand after the two plays, pinned so the arithmetic above holds.
+    const spares = padding.ids.filter((id) => playerOf(given.state, P1).hand.includes(id));
+    const spare = spares[0]!;
+    const keep = (hand: readonly InstanceId[]): GameState => ({
+      ...given.state,
+      players: given.state.players.map((p) => (p.playerId === P1 ? { ...p, hand } : p)),
+    });
+    const playOf = (state: GameState) => {
+      const actions = legalActions(state, P1, WAVE5_DEPS);
+      if (actions.kind !== "turn") throw new Error(`expected P1's turn, got ${actions.kind}`);
+      const isVenm = (a: { readonly action: { readonly kind: string } }) =>
+        a.action.kind === "playCard" && "instanceId" in a.action && a.action.instanceId === venm;
+      return { legal: actions.legal.find(isVenm), illegal: actions.illegal.find(isVenm) };
+    };
+
+    const affordable = playOf(keep([venm, spare]));
+    expect(affordable.illegal).toBeUndefined();
+    const played = applyCommand(keep([venm, spare]), affordable.legal!.example, WAVE5_DEPS);
+    expect(played.ok).toBe(true);
+    if (played.ok) expect(cardsInPlay(played.state)).toContain(venm);
+
+    // Three Interface upgrades alone are one short of 4.
+    expect(playOf(keep([venm])).illegal?.reason).toBe("insufficient_resources");
+
+    // A hand that pays with one Sync Ratio use, as before, is still offered with only that one: the further uses
+    // come after the hand cards, so no more Interface upgrades are exhausted than the payment needs.
+    const others = playerOf(given.state, P1).hand.filter((id) => id !== venm);
+    expect(others.length).toBeGreaterThanOrEqual(3);
+    const fromHand = playOf(keep([venm, ...others])).legal!.example;
+    if (fromHand.type !== "playCard") throw new Error(`expected a play, got ${fromHand.type}`);
+    const syncUses = fromHand.payment.filter((p) => "ability" in p && p.ability.abilityId === SYNC);
+    expect(syncUses.length).toBeLessThanOrEqual(1);
   });
 });
 

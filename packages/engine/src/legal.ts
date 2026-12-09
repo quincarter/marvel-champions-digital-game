@@ -63,6 +63,7 @@ import {
   playRequirement,
   paymentMayGiveStatus,
   paymentStatusPayers,
+  repeatsWithNewPicks,
 } from "./actions.js";
 import { statusCostDemands } from "./given-statuses-cost.js";
 import {
@@ -606,7 +607,34 @@ function spendOrder(
   hand.sort(
     (a, b) => resourceCount(state, b) - resourceCount(state, a) || isResourceCard(state, b) - isResourceCard(state, a),
   );
-  return [...abilities, ...hand.map((fromHand) => ({ fromHand }))];
+  return [...abilities, ...hand.map((fromHand) => ({ fromHand })), ...repeatUses(deps, payments, abilities)];
+}
+
+/**
+ * The further uses of a resource ability that may trigger again in the same payment with new picks
+ * (`repeatsWithNewPicks`: SP//dr's Sync Ratio, "Exhaust an Interface upgrade you control → generate that upgrade's
+ * resources", once per ready Interface upgrade; RRG 1.8 "Resource Ability", p. 37): each listed option whose picked
+ * cards no use kept so far picks. `spendOrder` keeps one option per ability, so with several Interface upgrades ready
+ * only one of them counted and a card they could pay for together read as unaffordable (#1377). They come after the
+ * hand cards, so a payment the hand already covers spends no more of them than before.
+ */
+function repeatUses(deps: EngineDeps, payments: readonly Payment[], kept: readonly Payment[]): readonly Payment[] {
+  const picked = new Map<string, Set<InstanceId>>();
+  for (const p of kept) {
+    if (!("ability" in p) || !p.ability.costChoices) continue;
+    picked.set(`${p.ability.instanceId}:${p.ability.abilityId}`, new Set(Object.values(p.ability.costChoices).flat()));
+  }
+  const more: Payment[] = [];
+  for (const p of payments) {
+    if (!("ability" in p) || !p.ability.costChoices || kept.includes(p)) continue;
+    const taken = picked.get(`${p.ability.instanceId}:${p.ability.abilityId}`);
+    if (!taken || !repeatsWithNewPicks(deps, p.ability.abilityId)) continue;
+    const cards = Object.values(p.ability.costChoices).flat();
+    if (cards.length === 0 || cards.some((id) => taken.has(id))) continue;
+    for (const id of cards) taken.add(id);
+    more.push(p);
+  }
+  return more;
 }
 
 /**
