@@ -20,13 +20,14 @@ function contains(rect: DOMRect, x: number, y: number): boolean {
 }
 
 /**
- * Whether the element is drawn in the top layer, which its DOM ancestors' overflow does not clip: inside an open popover,
- * or inside a box that says so with `data-tap-unclipped` (the same menu where `showPopover` is missing).
+ * Whether this node starts a box drawn in the top layer, which the overflow of its DOM ancestors does not clip: an open
+ * popover, or a box that says so with `data-tap-unclipped` (the same menu where `showPopover` is missing).
  */
-function unclipped(element: Element): boolean {
-  if (element.closest("[data-tap-unclipped]")) return true;
+function topLayerRoot(node: Element): boolean {
+  if (node.hasAttribute("data-tap-unclipped")) return true;
+  if (!node.hasAttribute("popover")) return false;
   try {
-    return element.closest("[popover]")?.matches(":popover-open") ?? false;
+    return node.matches(":popover-open");
   } catch {
     return false; // an engine without `:popover-open`
   }
@@ -35,13 +36,16 @@ function unclipped(element: Element): boolean {
 /**
  * The clipping ancestors (scroll viewports) among a press's path: a point outside one is not on the control. Only the
  * nodes above the control count: a part inside it that clips its own text (a line truncated with `overflow: hidden`) is
- * not a viewport, and a press on the control just past that line's edge is still on the control.
+ * not a viewport, and a press on the control just past that line's edge is still on the control. The walk stops at a
+ * top-layer box (`topLayerRoot`, through shadow roots since the path is composed): scrollers inside it still clip, the
+ * ones outside it do not.
  */
 function clippingAncestors(path: readonly Element[], element: Element): readonly Element[] {
-  if (unclipped(element)) return [];
   const at = path.indexOf(element);
+  const top = path.findIndex((node, index) => index >= at && topLayerRoot(node));
+  const end = top === -1 ? path.length : top + 1;
   return path.filter((node, index) => {
-    if (index <= at) return false;
+    if (index <= at || index >= end) return false;
     const { overflowX, overflowY } = getComputedStyle(node);
     return [overflowX, overflowY].some((value) => value !== "visible" && value !== "");
   });

@@ -46,6 +46,9 @@ export class McChatLines extends LitElement {
   /** The brief "Copied" / "Couldn't copy" the polite status line says, `""` when quiet. */
   declare status: string;
   #statusTimer: ReturnType<typeof setTimeout> | null = null;
+  #statusSet: ReturnType<typeof setTimeout> | null = null;
+  /** The latest copy attempt: an older one that settles later, or one still pending at disconnect, says nothing. */
+  #copyAttempt = 0;
   #stopHold: (() => void) | null = null;
   /** The last press on a line: a hold's own event has no path left once it is dispatched. */
   #down: { lineId: string | null; x: number; y: number; touch: boolean } | null = null;
@@ -74,8 +77,11 @@ export class McChatLines extends LitElement {
     super.disconnectedCallback();
     this.#stopHold?.();
     this.#stopHold = null;
+    this.#copyAttempt += 1;
     if (this.#statusTimer) clearTimeout(this.#statusTimer);
+    if (this.#statusSet) clearTimeout(this.#statusSet);
     this.#statusTimer = null;
+    this.#statusSet = null;
     this.scroller?.removeEventListener("pointerdown", this.#onDown, true);
   }
 
@@ -180,7 +186,9 @@ export class McChatLines extends LitElement {
     if (event.detail.key !== "copy" || !text) return;
     // No refocus when the write settles: the player may have moved on by then (#1362 review). The fallback puts back
     // only the focus its own scratch field took.
+    const attempt = ++this.#copyAttempt;
     void this.#write(text).then((ok) => {
+      if (attempt !== this.#copyAttempt || !this.isConnected) return;
       this.#say(ok ? this.model.copied : this.model.copyFailed);
     });
   }
@@ -222,7 +230,11 @@ export class McChatLines extends LitElement {
     if (!words) return;
     // Cleared first and set a moment later, so a second Copy is announced again.
     this.status = "";
-    setTimeout(() => (this.status = words), 30);
+    if (this.#statusSet) clearTimeout(this.#statusSet);
+    this.#statusSet = setTimeout(() => {
+      this.status = words;
+      this.#statusSet = null;
+    }, 30);
     if (this.#statusTimer) clearTimeout(this.#statusTimer);
     this.#statusTimer = setTimeout(() => {
       this.status = "";

@@ -350,6 +350,53 @@ describe("mc-chat-lines", () => {
         other.remove();
       });
 
+      it("an older copy that settles last does not overwrite the newer copy's answer", async () => {
+        const answers: { ok: () => void; no: () => void }[] = [];
+        vi.stubGlobal("navigator", {
+          clipboard: {
+            writeText: vi.fn(
+              () => new Promise<void>((ok, no) => answers.push({ ok: () => ok(), no: () => no(new Error("no")) })),
+            ),
+          },
+        });
+        (document as unknown as { execCommand: unknown }).execCommand = vi.fn(() => false);
+        const el = await mount(model());
+        const copy = async (): Promise<void> => {
+          rightClick(el);
+          await el.updateComplete;
+          menuOf(el).dispatchEvent(
+            new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+          );
+        };
+        await copy();
+        await copy();
+        answers[1]!.ok();
+        await vi.waitFor(() => expect(status(el).textContent).toBe("Copied"));
+        answers[0]!.no();
+        await new Promise((r) => setTimeout(r, 80));
+        await el.updateComplete;
+        expect(status(el).textContent).toBe("Copied");
+      });
+
+      it("a copy still pending when the chat closes says nothing and sets no timer", async () => {
+        let settle!: () => void;
+        vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(() => new Promise<void>((r) => (settle = r))) } });
+        const el = await mount(model());
+        rightClick(el);
+        await el.updateComplete;
+        menuOf(el).dispatchEvent(
+          new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+        );
+        el.remove();
+        const timers = vi.spyOn(globalThis, "setTimeout");
+        settle();
+        await new Promise((r) => queueMicrotask(() => r(undefined)));
+        await Promise.resolve();
+        expect(timers).not.toHaveBeenCalled();
+        timers.mockRestore();
+        expect(el.status).toBe("");
+      });
+
       it("falls back when there is no clipboard API, and says it failed only when both fail", async () => {
         vi.stubGlobal("navigator", {});
         const exec = vi.fn(() => false);
