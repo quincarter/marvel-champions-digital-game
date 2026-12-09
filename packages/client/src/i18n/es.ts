@@ -99,6 +99,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "pastGames.title": "Partidas jugadas",
   "choicePrompt.reassignmentFrom": "¿DESDE qué apoyo S.H.I.E.L.D. mueves un contador?",
   "choicePrompt.reassignmentTo": "¿HACIA qué apoyo S.H.I.E.L.D. mueves el contador?",
+  "choicePrompt.discardYourUpgradeOrSupport": "¿Qué mejora o apoyo tuyo descartas?",
+  "choicePrompt.discardYourUpgradeOrSupport.forOther": "Jugador inicial: ¿qué mejora o apoyo de {owner} se descarta?",
   "pastGames.openFile": "Abrir una repetición",
   "pastGames.openFileShort": "Abrir archivo",
   "pastGames.filter.all": "Todas",
