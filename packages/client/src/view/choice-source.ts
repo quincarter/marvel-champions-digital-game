@@ -62,11 +62,18 @@ import type {
   GameState,
   InstanceId,
   PendingChoice,
+  PlayerId,
   ResourceRequirement,
   SetupInstructionSource,
   StackFrame,
 } from "@mc/engine";
-import { activeAbilityRefs, EACH_PLAYER_DISCARD_SLOT, locateCard, playDestinationOfOption } from "@mc/engine";
+import {
+  activeAbilityRefs,
+  EACH_PLAYER_DISCARD_SLOT,
+  getInstance,
+  locateCard,
+  playDestinationOfOption,
+} from "@mc/engine";
 import { setupCallCopyFor } from "../campaign/story.js";
 import { abilityLabelOf } from "./ability-label.js";
 import { cardName, formWords, numberWord, seatFormName, shortFaceUpName } from "./names.js";
@@ -417,6 +424,26 @@ export const FORCED_ACTION_TITLE = "Forced Action: you must use one";
 export const CHOOSE_ACTIVE_VILLAIN_TITLE = "Choose the new active villain";
 
 /**
+ * The one player who controls every card `options` offers, when that is not `chooser`; null when an option is not a
+ * card in play, the cards have different controllers, or they are the chooser's own.
+ */
+function otherControllerOf(
+  state: GameState,
+  options: PendingChoice["options"] | undefined,
+  chooser: PlayerId,
+): PlayerId | null {
+  if (!options || options.length === 0) return null;
+  let found: PlayerId | null = null;
+  for (const option of options) {
+    if (option.ref.kind !== "card") return null;
+    const controller = getInstance(state, option.ref.instanceId)?.controllerId ?? null;
+    if (controller === null || (found !== null && controller !== found)) return null;
+    found = controller;
+  }
+  return found === chooser ? null : found;
+}
+
+/**
  * The design's overlay titles for every `PendingChoice.prompt` kind (`scenes/choice.ts`'s own overlay header, moved
  * here so it can be unit tested the way every other view model in this file is). `orderCards`/`chooseBottomCards`
  * (`reorderCards`'s three-step split, `packages/engine/src/resolve/effects-frame.ts`) share one kind family across
@@ -521,6 +548,13 @@ export function promptTitleOf(
   // A pick the card itself words, so its role is clear ("Move a counter FROM which ...?", issue #911).
   // A card's own question: a message key the app translates, else text shown as it is (a mod pack's own wording).
   if (kind === "chooseTarget" && prompt.title) {
+    // A pick among another player's cards (the first player choosing for an encounter card that targets, RRG 1.8
+    // "First Player", p. 19; #1357): the card's `<key>.forOther` wording says who picks and whose cards they are.
+    const owner = state && counts?.playerId ? otherControllerOf(state, counts.options, counts.playerId) : null;
+    const forOther = `${prompt.title}.forOther`;
+    if (owner !== null && Object.hasOwn(en, forOther)) {
+      return t(forOther as MessageKey, { owner: seatFormName(state!, owner) });
+    }
     return Object.hasOwn(en, prompt.title) ? t(prompt.title as MessageKey) : prompt.title;
   }
   if (kind === "divideEvenlyRemainder") return "Place the leftover damage";
