@@ -19,6 +19,8 @@ export interface PageState {
   readonly starting: boolean;
   readonly status: string;
   readonly openGroups: ReadonlyMap<string, boolean>;
+  /** What the last saved-combination save or load did, or empty. */
+  readonly comboNotice: string;
 }
 
 /** The Back and Deal buttons' control heights, for the glyphs hung on them. */
@@ -57,6 +59,8 @@ export function pageInputOf(
       randomSets: m.randomSets,
       right: m.modularRight,
       openGroups: s.openGroups,
+      combos: m.combos,
+      notice: s.comboNotice || null,
       pictures: setPicturesOf(m.modularOptions, leases),
     },
     seating: { seats: m.seats, room, pictures: seatPicturesOf(m.seats, leases) },

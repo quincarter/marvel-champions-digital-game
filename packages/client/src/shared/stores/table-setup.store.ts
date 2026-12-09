@@ -22,6 +22,8 @@ export class TableSetupState {
   leaving = false;
   /** The line under Deal (a seed error, a refusal), or empty. */
   status = "";
+  /** What the last saved-combination save or load did (#1383), or empty; a change to the sets clears it. */
+  comboNotice = "";
   /** The caret is in the seed field. */
   seedFocused = false;
   /** Which of the phone's groups are open, by group. */
