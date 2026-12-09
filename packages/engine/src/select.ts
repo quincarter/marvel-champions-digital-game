@@ -135,7 +135,7 @@ import {
   cannotEnterPlay,
   damageUsedStat,
   formOnlyFault,
-  maxPerPlayerReached,
+  playerControlLimitFault,
   cannotFlip,
   canTakePlayerAttack,
   iconsInPlay,
@@ -5282,9 +5282,10 @@ export function canBePutIntoPlay(
 
 /**
  * The per-player half of `canBePutIntoPlay`: whether `id`, entering play from out of play, could enter under `player`'s
- * control. The unique rule (RRG 1.8 "Unique Icon", pp. 45-46), no `RuleSpec cannotEnterPlay`, "Max N per player" (RRG
- * 1.8 "Max, Maximum", p. 28) and, for an upgrade, a legal host under that player (`putIntoPlayHostCandidates`). The
- * "[type] form only" check reads the player putting it in and is the caller's (`formOnlyFault`).
+ * control. The unique rule (RRG 1.8 "Unique Icon", pp. 45-46), no `RuleSpec cannotEnterPlay`, "Max N per player" and
+ * "Max 1 TEAM card per player" (RRG 1.8 "Max, Maximum", p. 28; `playerControlLimitFault`) and, for an upgrade, a legal
+ * host under that player (`putIntoPlayHostCandidates`). The "[type] form only" check reads the player putting it in and
+ * is the caller's (`formOnlyFault`).
  */
 export function canEnterPlayUnder(
   state: GameState,
@@ -5295,7 +5296,7 @@ export function canEnterPlayUnder(
 ): boolean {
   if (uniqueEntryBlocker(state, deps, id, player, bringer)) return false;
   if (cannotEnterPlay(state, deps, id, player)) return false;
-  if (cardOf(state, id)?.type !== "upgrade") return maxPerPlayerReached(state, id, player) === null;
+  if (cardOf(state, id)?.type !== "upgrade") return playerControlLimitFault(state, deps, id, player) === null;
   if (putIntoPlayHostCandidates(state, deps, id, player).length > 0) return true;
   // No host the maximum leaves it (`admitUnderPlayerMax` refuses it), or none at all (`noLegalHost`).
   return attachedOnlyWhileInPlay(state, id, deps) && upgradeHostCandidates(state, deps, id, player).length === 0;

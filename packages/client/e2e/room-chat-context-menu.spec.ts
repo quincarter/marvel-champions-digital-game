@@ -36,6 +36,7 @@ test("a right-click on a chat line opens the game's menu, and Copy copies the me
 
   await copy.click();
   await expect(copy).toHaveCount(0);
+  await expect(page.getByText("Copied", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(MESSAGE);
   expect(errors).toEqual([]);
 });
@@ -44,6 +45,15 @@ test("a long press on a chat line opens the menu as a bottom sheet on a phone", 
   test.skip((page.viewportSize()?.width ?? 0) >= 600, "the sheet is the touch layout");
   test.setTimeout(120_000);
   const errors = trackErrors(page);
+  // Headless touch Chromium may not let the page read the clipboard back: record what is written instead.
+  await page.addInitScript(() => {
+    const written: string[] = [];
+    (window as unknown as { __copied: string[] }).__copied = written;
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: (text: string) => (written.push(text), Promise.resolve()) },
+    });
+  });
   await openChatWithLine(page);
 
   const box = (await page.locator("mc-chat-lines .line", { hasText: MESSAGE }).boundingBox())!;
@@ -64,5 +74,17 @@ test("a long press on a chat line opens the menu as a bottom sheet on a phone", 
 
   await cancel.tap();
   await expect(cancel).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual([]);
+
+  // Press and hold again, and this time tap Copy: the message goes to the clipboard and "Copied" shows.
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await page.waitForTimeout(800);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  const copy = page.getByRole("menuitem", { name: "Copy" });
+  await expect(copy).toBeVisible();
+  await copy.tap();
+  await expect(copy).toHaveCount(0);
+  await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual([MESSAGE]);
   expect(errors).toEqual([]);
 });

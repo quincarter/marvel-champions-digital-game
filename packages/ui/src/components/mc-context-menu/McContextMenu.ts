@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { bindActivation, type Activation } from "../../shared/press/activation.js";
 import { onTap } from "../../shared/tap.js";
 import type { ActivateDetail } from "../../shared/popup.types.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
@@ -39,6 +40,8 @@ export class McContextMenu extends LitElement {
 
   declare model: ContextMenuModel | null;
   #stopTap: (() => void) | null = null;
+  /** Each entry's activation: a tap, a synthesized click (assistive technology), never the same press twice. */
+  #items = new Map<HTMLElement, Activation>();
   #listening = false;
   #popover = false;
 
@@ -65,6 +68,7 @@ export class McContextMenu extends LitElement {
     // A reconnect re-arms what disconnect took down.
     if (this.hasUpdated) {
       this.#bindTap();
+      this.#bindItems();
       if (this.model) this.#listen();
     }
   }
@@ -76,19 +80,36 @@ export class McContextMenu extends LitElement {
   #bindTap(): void {
     const layer = this.#layer;
     if (!layer || this.#stopTap) return;
-    // The tap rule: press and release both on the entry (or the scrim), never a bare pointerup.
+    // The scrim (a sheet's dim area) is pressed like any control: press and release both on it, never a bare pointerup.
+    // The entries have their own activation (`#bindItems`).
     this.#stopTap = onTap(layer, (event) => {
-      const path = event.composedPath();
-      const button = path.find(
-        (node): node is HTMLButtonElement => node instanceof HTMLButtonElement && node.dataset.key !== undefined,
-      );
-      if (button) {
-        if (!button.disabled) this.#fire(button.dataset.key!);
-      } else if (!path.includes(this.#menu as EventTarget)) this.#fire("outside");
+      if (!event.composedPath().includes(this.#menu as EventTarget)) this.#fire("outside");
     });
   }
 
+  /** Binds each entry once: taps, and a click with no pointer behind it (a screen reader's), through the shared path. */
+  #bindItems(): void {
+    for (const [button, activation] of this.#items) {
+      if (button.isConnected) continue;
+      activation.dispose();
+      this.#items.delete(button);
+    }
+    for (const button of this.renderRoot.querySelectorAll<HTMLButtonElement>(".item")) {
+      if (this.#items.has(button)) continue;
+      this.#items.set(
+        button,
+        bindActivation(button, {
+          enabled: () => !button.disabled,
+          // Enter / Space are handled here and cancelled, so the screen's focus route never hears them too.
+          keyboard: true,
+          onPress: () => this.#fire(button.dataset.key ?? "outside"),
+        }),
+      );
+    }
+  }
+
   override updated(changed: PropertyValues): void {
+    this.#bindItems();
     const menu = this.#menu;
     const layer = this.#layer;
     if (!menu || !layer || !changed.has("model")) return;
@@ -122,6 +143,8 @@ export class McContextMenu extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#unlisten();
+    for (const activation of this.#items.values()) activation.dispose();
+    this.#items.clear();
     this.#stopTap?.();
     this.#stopTap = null;
   }
@@ -193,19 +216,12 @@ export class McContextMenu extends LitElement {
       case "Tab":
         event.preventDefault();
         return this.#fire("outside");
-      case "Enter":
-      case " ": {
-        const key = (event.target as HTMLElement | null)?.dataset?.key;
-        if (key === undefined) return;
-        event.preventDefault();
-        return this.#fire(key);
-      }
     }
   }
 
   override render() {
     const m = this.model;
-    return html`<div class="layer" popover="manual">
+    return html`<div class="layer" popover="manual" data-tap-unclipped>
       <div
         class="menu"
         role="menu"

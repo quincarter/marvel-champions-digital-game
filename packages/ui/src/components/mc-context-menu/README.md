@@ -20,7 +20,7 @@ The game's own small right-click menu: a few entries at the press, in the top la
 
 ## Behaviour
 
-Clamped inside the viewport. The first enabled entry takes focus on open; ArrowUp/ArrowDown/Home/End move it, Enter/Space press it. Presses go through `onTap` (no press on finger lift). A `contextmenu` on the menu is cancelled.
+Clamped inside the viewport. The first enabled entry takes focus on open; ArrowUp/ArrowDown/Home/End move it, Enter/Space press it. Entries are pressed through the shared activation helper (`shared/press/activation.ts`): a tap (no press on finger lift), a click that assistive technology synthesizes, or Enter/Space, each once, and the key is cancelled so the screen behind never hears it. The layer carries `data-tap-unclipped`, so a tap on an entry is not refused for lying outside a scroll box it sits in (the no-popover fallback depends on this). A `contextmenu` on the menu is cancelled.
 
 ## Files
 
