@@ -176,6 +176,9 @@ export function syncFailureStatusOf(failure: SyncServiceFailure): SaveDataStatus
       return error(linkFailureText(failure.failure));
     case "not-on":
       return error(t("sync.notOn"));
+    case "cancelled":
+      // The player said no to the join prompt: nothing went wrong, so nothing is said.
+      return NO_STATUS;
     case "error":
       // The detail is for the log, never for the player.
       console.warn("device sync:", failure.message);

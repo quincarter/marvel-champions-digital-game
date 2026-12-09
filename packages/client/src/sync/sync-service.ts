@@ -15,6 +15,7 @@
 import { parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
 import type { TransferFailure } from "../save-data/transfer-client.js";
+import { hasDeviceSaves, isSyncedKey, joinPreviewOf, type JoinPreview } from "./join-preview.js";
 import { onSaveDataChanged, type SaveDataChangeReason } from "./save-data-changed.js";
 import * as syncApi from "./sync-api.js";
 import type { SyncFailure, SyncResult } from "./sync-api.js";
@@ -105,7 +106,25 @@ export type SyncServiceFailure =
   /** This browser can't keep the code (storage refused) or can't encrypt. */
   | { readonly kind: "storage" }
   | { readonly kind: "not-on" }
+  /** The player chose not to join when asked what to do with this device's saves (`JoinOptions.onExisting`). */
+  | { readonly kind: "cancelled" }
   | { readonly kind: "error"; readonly message: string };
+
+/**
+ * What to do with this device's saves when the space being joined already holds saves too (issue #1159):
+ *  - "merge" keeps both: the first sync pulls the space's records and pushes this device's.
+ *  - "replace" deletes this device's synced records first (never the game open on it), so the space's arrive alone.
+ *  - "cancel" joins nothing and changes nothing.
+ */
+export type JoinChoice = "merge" | "replace" | "cancel";
+
+export interface JoinOptions {
+  /**
+   * Asked only when both this device has synced saves and the space is not empty, after the space is found and before
+   * anything changes (a current sync is still running). Without it a join merges, as before.
+   */
+  readonly onExisting?: (preview: JoinPreview) => Promise<JoinChoice>;
+}
 
 export type ServiceResult<T = object> =
   | ({ readonly ok: true } & T)
@@ -194,7 +213,7 @@ export class SyncService {
   }
 
   /** Joins the space a typed recovery code belongs to. A code no space belongs to is `wrong-code`: nothing is created. */
-  async join(recoveryCode: string): Promise<ServiceResult> {
+  async join(recoveryCode: string, options: JoinOptions = {}): Promise<ServiceResult> {
     const code = parseRecoveryCode(recoveryCode);
     if (!code) return { ok: false, failure: { kind: "invalid-code" } };
     if (this.#code === code) return { ok: true };
@@ -208,7 +227,25 @@ export class SyncService {
     // quietly start an empty space and the player would believe they had joined theirs.
     const found = await this.#api.spaceInfo(creds);
     if (!found.ok) return found.failure.kind === "not-found" ? { ok: false, failure: { kind: "wrong-code" } } : found;
+    let choice: JoinChoice = "merge";
+    if (options.onExisting && found.info.cursor > 0) {
+      try {
+        const records = await this.#d.local.snapshot();
+        const preview = joinPreviewOf(records, found.info);
+        if (hasDeviceSaves(preview.device)) choice = await options.onExisting(preview);
+      } catch (error) {
+        return {
+          ok: false,
+          failure: { kind: "error", message: error instanceof Error ? error.message : String(error) },
+        };
+      }
+    }
+    if (choice === "cancel") return { ok: false, failure: { kind: "cancelled" } };
     if (this.#code !== null) await this.#stopSyncing();
+    if (choice === "replace") {
+      const cleared = await this.#clearLocalSaves();
+      if (!cleared.ok) return cleared;
+    }
     return (await this.#adopt(creds)) ? { ok: true } : STORAGE_FAILURE;
   }
 
@@ -228,7 +265,7 @@ export class SyncService {
   }
 
   /** Join's one field: a typed link code (16 characters) or a 25-character recovery code, in that order. */
-  async joinWithInput(input: string): Promise<ServiceResult> {
+  async joinWithInput(input: string, options: JoinOptions = {}): Promise<ServiceResult> {
     const code = parseLinkCode(input);
     if (code) {
       let got: ReceiveLinkResult;
@@ -240,13 +277,15 @@ export class SyncService {
           failure: { kind: "error", message: error instanceof Error ? error.message : String(error) },
         };
       }
-      return got.ok ? this.join(got.recoveryCode) : { ok: false, failure: { kind: "link", failure: got.failure } };
+      return got.ok
+        ? this.join(got.recoveryCode, options)
+        : { ok: false, failure: { kind: "link", failure: got.failure } };
     }
-    return this.join(input);
+    return this.join(input, options);
   }
 
   /** Scanned a link: fetches the recovery code from its room and joins. The caller has asked the player first. */
-  async joinFromLink(link: SyncLinkAddress): Promise<ServiceResult> {
+  async joinFromLink(link: SyncLinkAddress, options: JoinOptions = {}): Promise<ServiceResult> {
     let got: ReceiveLinkResult;
     try {
       got = await (this.#d.receiveLink ?? receiveSyncLink)(link);
@@ -254,7 +293,7 @@ export class SyncService {
       return { ok: false, failure: { kind: "error", message: error instanceof Error ? error.message : String(error) } };
     }
     if (!got.ok) return { ok: false, failure: { kind: "link", failure: got.failure } };
-    return this.join(got.recoveryCode);
+    return this.join(got.recoveryCode, options);
   }
 
   /** The Sync now button. Resolves when the run ends; null when sync is off. */
@@ -358,6 +397,27 @@ export class SyncService {
     // The first sync: pulls what the space holds and pushes this device's saves. Not awaited, the status shows it.
     void this.#scheduler.syncNow();
     return true;
+  }
+
+  /**
+   * A join's "replace": deletes every synced record on this device except the open game's, once sync is off. The sync
+   * state is cleared first, so the first sync of the new space starts with no entries and a record gone here is not
+   * pushed as a deletion (the engine tombstones only keys it has an entry for): it only pulls.
+   */
+  async #clearLocalSaves(): Promise<ServiceResult> {
+    try {
+      await this.#d.state.clear();
+      const open = this.#d.local.openGameId();
+      const keys = (await this.#d.local.snapshot())
+        .map((record) => record.key)
+        .filter((key) => isSyncedKey(key) && (open === null || !key.startsWith(`game:${open}:`)));
+      if (keys.length === 0) return { ok: true };
+      await this.#d.local.apply([], keys);
+    } catch (error) {
+      return { ok: false, failure: { kind: "error", message: error instanceof Error ? error.message : String(error) } };
+    }
+    for (const listener of [...this.#appliedListeners]) listener();
+    return { ok: true };
   }
 
   async #engageWith(code: string): Promise<void> {

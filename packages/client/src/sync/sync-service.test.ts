@@ -3,7 +3,8 @@ import type { SyncFailure } from "./sync-api.js";
 import { loadSyncCode, saveSyncCode, type SyncCredentials } from "./sync-credentials.js";
 import { FakeLocal, FakeServer, FakeState } from "./sync-fakes.js";
 import type { Timers } from "./sync-scheduler.js";
-import { SyncService, type SyncServiceApi } from "./sync-service.js";
+import type { JoinPreview } from "./join-preview.js";
+import { SyncService, type JoinChoice, type SyncServiceApi } from "./sync-service.js";
 
 const CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23";
 const OTHER = "23456789ABCDEFGHJKMNPQRST";
@@ -163,6 +164,143 @@ describe("join", () => {
   test("a malformed code is invalid-code", async () => {
     const d = make();
     expect(await d.service.join("ABC")).toEqual({ ok: false, failure: { kind: "invalid-code" } });
+  });
+});
+
+describe("join when both sides hold saves (issue #1159)", () => {
+  /** A space holding Deck A, made by another device. */
+  async function spaceWithDeckA() {
+    const server = new FakeServer();
+    const a = make(server);
+    a.local.setDeck("a", "Deck A", 5);
+    await a.service.setUp();
+    await settle();
+    return server;
+  }
+
+  const asking = (choice: JoinChoice) => {
+    const previews: JoinPreview[] = [];
+    return {
+      previews,
+      onExisting: async (preview: JoinPreview) => {
+        previews.push(preview);
+        return choice;
+      },
+    };
+  };
+
+  test("no question when the space is empty: this device's saves go up", async () => {
+    const server = new FakeServer();
+    const a = make(server);
+    await a.service.setUp();
+    await settle();
+    const b = make(server);
+    b.local.setDeck("b", "Deck B", 6);
+    const ask = asking("cancel");
+    expect(await b.service.join(CODE, { onExisting: ask.onExisting })).toEqual({ ok: true });
+    await settle();
+    expect(ask.previews).toEqual([]);
+    expect(server.liveCount()).toBe(1);
+  });
+
+  test("no question when this device has no saves", async () => {
+    const server = await spaceWithDeckA();
+    const b = make(server);
+    const ask = asking("cancel");
+    expect(await b.service.join(CODE, { onExisting: ask.onExisting })).toEqual({ ok: true });
+    await settle();
+    expect(ask.previews).toEqual([]);
+    expect(b.local.values.has("db:mc-decks:decks:a")).toBe(true);
+  });
+
+  test("cancel joins nothing: the old code, the sync state and the saves are untouched", async () => {
+    const server = await spaceWithDeckA();
+    const b = make(server, { code: OTHER });
+    b.local.setDeck("b", "Deck B", 6);
+    await b.local.setGame("g1", 3, { updatedAt: 50 });
+    const meta = { cursor: 7, lastSyncedAt: 40, spaceId: "other-space", epoch: 3 };
+    b.state.metaValue = meta;
+    const before = new Map(b.local.values);
+    const ask = asking("cancel");
+    expect(await b.service.join(CODE, { onExisting: ask.onExisting })).toEqual({
+      ok: false,
+      failure: { kind: "cancelled" },
+    });
+    expect(ask.previews).toEqual([
+      {
+        device: { games: 1, finishedGames: 0, gamesInProgress: 1, campaigns: 0, decks: 1, other: 0 },
+        spaceBytes: 0,
+      },
+    ]);
+    expect(loadSyncCode(b.storage)).toBe(OTHER);
+    expect(b.service.recoveryCode()).toBe(OTHER);
+    expect(b.state.metaValue).toBe(meta);
+    expect(b.local.values).toEqual(before);
+    expect(b.local.applied).toEqual([]);
+  });
+
+  test("replace drops this device's saves and the space's arrive, with nothing deleted in the space", async () => {
+    const server = await spaceWithDeckA();
+    const b = make(server);
+    b.local.setDeck("b", "Deck B", 6);
+    await b.local.setGame("g1", 3, { updatedAt: 50 });
+    let applied = 0;
+    b.service.onApplied(() => applied++);
+    expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: true });
+    await settle();
+    expect([...b.local.values.keys()]).toEqual(["db:mc-decks:decks:a"]);
+    expect(server.liveCount()).toBe(1);
+    expect([...server.records.values()].some((r) => r.deleted)).toBe(false);
+    expect(applied).toBeGreaterThan(0);
+    expect(loadSyncCode(b.storage)).toBe(CODE);
+  });
+
+  test("replace keeps the game open on this device", async () => {
+    const server = await spaceWithDeckA();
+    const b = make(server);
+    b.local.setDeck("b", "Deck B", 6);
+    await b.local.setGame("open", 3, { updatedAt: 50 });
+    b.local.open = "open";
+    expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: true });
+    await settle();
+    expect(b.local.values.has("db:mc-decks:decks:b")).toBe(false);
+    expect(b.local.values.has("db:mc-decks:decks:a")).toBe(true);
+    expect(b.local.gameCommands("open")).toEqual(["c0", "c1", "c2"]);
+    expect(b.local.values.has("game:open:meta")).toBe(true);
+  });
+
+  test("merge keeps both devices' saves, as a join without the question does", async () => {
+    const server = await spaceWithDeckA();
+    const b = make(server);
+    b.local.setDeck("b", "Deck B", 6);
+    const ask = asking("merge");
+    expect(await b.service.join(CODE, { onExisting: ask.onExisting })).toEqual({ ok: true });
+    await settle();
+    expect(ask.previews).toHaveLength(1);
+    expect(b.local.values.has("db:mc-decks:decks:a")).toBe(true);
+    expect(b.local.values.has("db:mc-decks:decks:b")).toBe(true);
+    expect(server.liveCount()).toBe(2);
+  });
+
+  test("joinWithInput and joinFromLink pass the question on", async () => {
+    const server = await spaceWithDeckA();
+    const local = new FakeLocal();
+    local.setDeck("b", "Deck B", 6);
+    const b = new SyncService({
+      storage: new MapStorage(),
+      local,
+      state: new FakeState(),
+      api: serviceApi(server),
+      engineApi: server.api,
+      onSaveDataChanged: () => () => {},
+      receiveLink: async () => ({ ok: true, recoveryCode: CODE }),
+    });
+    const ask = asking("cancel");
+    const cancelled = { ok: false, failure: { kind: "cancelled" } };
+    expect(await b.joinWithInput(CODE, { onExisting: ask.onExisting })).toEqual(cancelled);
+    expect(await b.joinFromLink({ room: "ABCDEFGH", key: KEY }, { onExisting: ask.onExisting })).toEqual(cancelled);
+    expect(ask.previews).toHaveLength(2);
+    expect(b.isOn()).toBe(false);
   });
 });
 

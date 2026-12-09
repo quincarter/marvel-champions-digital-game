@@ -1,0 +1,56 @@
+import { describe, expect, test } from "vitest";
+import { countDeviceSaves, hasDeviceSaves, isSyncedKey, joinPreviewOf } from "./join-preview.js";
+
+const game = (id: string, status: string) => [
+  { key: `game:${id}:meta`, value: { id, status } },
+  { key: `game:${id}:baseline`, value: { gameId: id } },
+  { key: `game:${id}:log:0`, value: { commands: [] } },
+  { key: `game:${id}:log:1`, value: { commands: [] } },
+];
+
+describe("countDeviceSaves", () => {
+  test("counts each game once by its meta, finished apart from in progress", () => {
+    const counts = countDeviceSaves([
+      ...game("a", "active"),
+      ...game("b", "won"),
+      ...game("c", "lost"),
+      ...game("d", "tie"),
+      ...game("e", "abandoned"),
+      ...game("f", "incompatible"),
+    ]);
+    expect(counts).toEqual({ games: 6, finishedGames: 4, gamesInProgress: 2, campaigns: 0, decks: 0, other: 0 });
+  });
+
+  test("counts campaigns, decks and other records; skips per-device settings", () => {
+    const counts = countDeviceSaves([
+      { key: "db:mc-campaigns:campaigns:c1", value: {} },
+      { key: "db:mc-decks:decks:d1", value: {} },
+      { key: "db:mc-decks:decks:d2", value: {} },
+      { key: "db:mc-future:things:x", value: {} },
+      { key: "ls:mc-unlocks", value: "[]" },
+      { key: "ls:mc-settings", value: "{}" },
+      { key: "ls:mc-break-time-start", value: "1" },
+    ]);
+    expect(counts).toEqual({ games: 0, finishedGames: 0, gamesInProgress: 0, campaigns: 1, decks: 2, other: 2 });
+  });
+
+  test("an empty device has no saves; settings alone don't ask, a deck does", () => {
+    expect(hasDeviceSaves(countDeviceSaves([]))).toBe(false);
+    expect(hasDeviceSaves(countDeviceSaves([{ key: "ls:mc-settings", value: "{}" }]))).toBe(false);
+    expect(hasDeviceSaves(countDeviceSaves([{ key: "ls:mc-guide", value: "{}" }]))).toBe(false);
+    expect(hasDeviceSaves(countDeviceSaves([{ key: "db:mc-decks:decks:d1", value: {} }]))).toBe(true);
+  });
+});
+
+test("isSyncedKey leaves out only the per-device localStorage entries", () => {
+  expect(isSyncedKey("ls:mc-settings")).toBe(false);
+  expect(isSyncedKey("ls:mc-unlocks")).toBe(true);
+  expect(isSyncedKey("game:g:meta")).toBe(true);
+});
+
+test("joinPreviewOf pairs the device's counts with the space's bytes", () => {
+  expect(joinPreviewOf(game("a", "won"), { bytes: 2048 })).toEqual({
+    device: { games: 1, finishedGames: 1, gamesInProgress: 0, campaigns: 0, decks: 0, other: 0 },
+    spaceBytes: 2048,
+  });
+});
