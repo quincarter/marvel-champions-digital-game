@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineHost, SessionConfig } from "../engine/host.js";
 import { SAVE_SCHEMA, type SaveMeta } from "../engine/game-storage.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
+import { TOGETHER_COUNTERS } from "../engine/record-together.js";
 import { SessionStore } from "../store/session-store.js";
 import { DEFAULT_MERGERS, mergeRetainedProgress } from "../sync/sync-merge.js";
 import { SYNC_EXCLUDED_KEYS } from "../sync/sync-local.js";
@@ -10,6 +11,8 @@ import { NO_DECK_FEATS } from "./deck-feats.js";
 import { computeProgress, type ProgressInputs, type ProgressSaves } from "./progress-compute.js";
 import {
   RETAINED_PROGRESS_KEY,
+  RETAINED_PROGRESS_MAX_BYTES,
+  parseRetainedGames,
   readRetainedGames,
   retainedGameOf,
   retainProgressOf,
@@ -202,13 +205,10 @@ describe("progress kept from games removed from history (#1159, the owner 2026-1
       identityCardId: SPIDER_MAN,
       aspects: ["justice"],
       deck: ["01001"],
-      plays: { "01001": 2 },
-      damage: 14,
-      thwart: 6,
       defeated: false,
     });
-    expect(row.summary).not.toHaveProperty("encounterRevealed");
-    expect(row.summary).not.toHaveProperty("hurtBy");
+    for (const field of ["encounterRevealed", "hurtBy", "villains"]) expect(row.summary).not.toHaveProperty(field);
+    expect(row.config).not.toHaveProperty("seed");
     expect(row).not.toHaveProperty("commandCount");
     // A house-rule pack stays a house rule (`isCustomSave` reads only whether `houseRule` is there).
     const house = retainedGameOf(
@@ -221,13 +221,157 @@ describe("progress kept from games removed from history (#1159, the owner 2026-1
     expect(retainedGameOf(meta({ guided: { kind: "aspect" } as NonNullable<SaveMeta["guided"]> }))).toBeNull();
   });
 
-  it("counts a game both saved and kept once, and keeps a game's first row", () => {
+  it("counts a game both saved and kept once; a save's newer row replaces the one kept before", () => {
     const win = meta();
-    expect(retainProgressOf([win])).toBe(true);
-    expect(retainProgressOf([{ ...win, round: 99 }])).toBe(true);
-    expect(readRetainedGames().get(win.id)?.round).toBe(5);
+    expect(retainProgressOf([win])).toBe("kept");
+    // Still a save (the first removal's delete failed), since given a backfilled summary: the save is the newer reading.
+    const backfilled = { ...win, summary: { ...summary, teamUpsPlayed: 2 } as GameSummary };
+    expect(retainProgressOf([backfilled])).toBe("kept");
+    expect(readRetainedGames().get(win.id)?.summary?.teamUpsPlayed).toBe(2);
     expect(withRetainedGames([win]).map((s) => s.id)).toEqual([win.id]);
     expect(withRetainedGames([]).map((s) => s.id)).toEqual([win.id]);
+  });
+
+  it("never overwrites a record it cannot parse, and writes back rows it cannot read as they were", async () => {
+    data.set(RETAINED_PROGRESS_KEY, "{not json");
+    const saves = [meta()];
+    expect(retainProgressOf(saves)).toBe("failed");
+    await expect(new SessionStore(hostOf(saves)).deleteSaves([saves[0]!.id])).rejects.toThrow();
+    expect(saves).toHaveLength(1);
+    expect(data.get(RETAINED_PROGRESS_KEY)).toBe("{not json");
+    data.set(RETAINED_PROGRESS_KEY, "[1]");
+    expect(retainProgressOf(saves)).toBe("failed");
+
+    // A row from a newer build (or a hand edit) this one cannot read survives this one's removal unchanged.
+    const odd = { id: "odd", shape: "from a newer build" };
+    data.set(RETAINED_PROGRESS_KEY, JSON.stringify({ odd, n: 7 }));
+    expect(retainProgressOf(saves)).toBe("kept");
+    const stored = JSON.parse(data.get(RETAINED_PROGRESS_KEY)!) as Record<string, unknown>;
+    expect(stored.odd).toEqual(odd);
+    expect(stored.n).toBe(7);
+    expect(parseRetainedGames(data.get(RETAINED_PROGRESS_KEY)).has(saves[0]!.id)).toBe(true);
+  });
+
+  it("keeps a four-seat win in under 5 KB, every counter set; refuses a removal past sync's limit", async () => {
+    const codes = (seat: number): string[] =>
+      Array.from(
+        { length: 40 },
+        (_, i) => `${String(10 + seat).padStart(2, "0")}${String(1 + (i % 25)).padStart(3, "0")}`,
+      );
+    const counts = (seat: number): Record<string, number> =>
+      Object.fromEntries(
+        codes(seat)
+          .slice(0, 20)
+          .map((code, i) => [code, 1 + (i % 3)]),
+      );
+    const players = [0, 1, 2, 3].map((n) => ({
+      identityCardId: `${n}1001a`,
+      aspects: ["justice"],
+      deck: codes(n),
+      deckName: `Deck ${n}`,
+    }));
+    const seats: SeatSummary[] = players.map((player, n) => ({
+      identityCardId: player.identityCardId,
+      aspects: ["justice"],
+      deck: codes(n),
+      plays: counts(n),
+      activations: counts(n),
+      entered: counts(n),
+      damage: 30,
+      thwart: 12,
+      defeated: n === 3,
+      drawn: 30,
+      resources: { energy: 3, mental: 4, physical: 2, wild: 1 } as never,
+      paidWith: counts(n),
+      discardedToPay: 4,
+      bestTurn: { damage: 9, thwart: 5 },
+      allyDamage: { [`${n}1010`]: 6, [`${n}1011`]: 2 },
+      allyBlocks: { [`${n}1010`]: 2 },
+      drawnCards: counts(n),
+      starterDeckId: `deck-${n}`,
+      deckId: `built-${n}`,
+      deckName: `Deck ${n}`,
+    }));
+    const ids = ["p1", "p2", "p3", "p4"];
+    const full = {
+      ...summary,
+      seats,
+      villains: ["Rhino", "Rhino II"],
+      sideSchemes: { seen: counts(5), defeated: counts(6) },
+      defeatedBy: "villainAttack",
+      defeatedByCardId: "01094",
+      encounterRevealed: counts(7),
+      hurtBy: counts(8),
+      finalBlowBy: `01001a`,
+      finalBlowCardId: "01001",
+      teamUpsPlayed: 2,
+      together: Object.fromEntries(ids.map((id) => [id, Object.fromEntries(TOGETHER_COUNTERS.map((c) => [c, 12]))])),
+      feats: Object.fromEntries(
+        ids.map((id) => [
+          id,
+          {
+            minionsDefeated: 15,
+            maxEngagedMinions: 3,
+            maxExcess: 14,
+            deckResets: 1,
+            stunDefeats: 10,
+            maxPaidForOneCard: 6,
+            fellBelowHalf: true,
+            ownObligationRemoved: false,
+            maxSurgeChain: 2,
+          },
+        ]),
+      ),
+      boosts: {
+        seats: Object.fromEntries(ids.map((id) => [id, { luckyStreakMax: 3, bigBoosts: 2, remoteDefeats: [] }])),
+        leaderRedirects: {},
+      },
+      endState: {
+        winners: [],
+        seats: ids.map((playerId, n) => ({
+          playerId,
+          identityCardId: `${n}1001a`,
+          usesSupports: 1,
+          fullUsesSupports: 0,
+        })),
+        minionsInPlayAtEnd: 0,
+        sideSchemesInPlayAtEnd: 1,
+        victoryDisplayCount: 3,
+        endPhase: "player",
+        groupId: null,
+        lokiDefeatedByGroup: null,
+      },
+    } as unknown as GameSummary;
+    const big = meta({ config: { ...CONFIG, players, modularSetIds: ["bomb-scare"] } as SessionConfig, summary: full });
+    const row = retainedGameOf(big)!;
+    const sizeOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+    const bytes = sizeOf(row);
+    // Every seat with every together, feat and boost counter set: the most a four-seat game's row holds, about 4.3 KB
+    // (the summary seats' decks are some 0.8 KB of it). Some 95 such games fit the record; a solo win is about 1.2 KB.
+    expect(bytes).toBeLessThan(5 * 1024);
+    const lossOf = meta({
+      ...big,
+      id: "loss",
+      status: "lost",
+      outcome: { result: "loss", reason: "allPlayersDefeated" },
+    });
+    const loss = retainedGameOf(lossOf)!;
+    expect(sizeOf(loss)).toBeLessThan(bytes - 512);
+    // No reader reads a lost game's decks (the card wins count wins only).
+    expect(loss.summary?.seats?.[0]?.deck).toEqual([]);
+    // The deck a seat played stays, once per card: the Extras card wins read it.
+    expect(row.summary?.seats?.[0]?.deck).toHaveLength(25);
+    expect(row.summary?.seats?.[0]?.allyDamage).toEqual({ "01010": 6, "01011": 2 });
+    expect(row.summary?.seats?.[0]?.starterDeckId).toBe("deck-0");
+
+    // A record one game short of the limit refuses the next removal, and nothing is deleted.
+    const filler = JSON.stringify({ pad: "x".repeat(RETAINED_PROGRESS_MAX_BYTES - bytes / 2) });
+    data.set(RETAINED_PROGRESS_KEY, filler);
+    const saves = [big];
+    expect(retainProgressOf(saves)).toBe("full");
+    await expect(new SessionStore(hostOf(saves)).deleteSaves([big.id])).rejects.toThrow(/size limit/);
+    expect(saves).toHaveLength(1);
+    expect(data.get(RETAINED_PROGRESS_KEY)).toBe(filler);
   });
 
   it("ignores a bad record or row instead of breaking progress", () => {

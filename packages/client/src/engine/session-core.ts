@@ -83,7 +83,7 @@ import { buildCommit } from "../view/app-version.js";
 import { emptyRecord, recordEvents, type GameRecord } from "./game-record.js";
 import { summarizeGame } from "./game-summary.js";
 import type { CampaignRecord, CampaignStorage } from "./campaign-storage.js";
-import { foldedGameIdsOf, isUnfoldedCampaignGame } from "../campaign/unfolded-game.js";
+import { isUnfoldedCampaignGame, settledGameIdsOf } from "../campaign/unfolded-game.js";
 import { isRoomGuestSave, type RoomPlayRecord } from "./room-play.js";
 import { seatResultOfState } from "../view/team-outcome.js";
 import { BACKFILL_BUSY, backfillSummaries } from "./summary-backfill.js";
@@ -1035,13 +1035,14 @@ export class EngineSessionCore {
 
   /**
    * Deletes finished games from this device's history ("Remove from history", #1159): the summary row, baseline and
-   * log of each, so the game leaves Past games and Your stats, and device sync sends the delete on. Progress it already
-   * earned stays (the owner, 2026-12-09): before this runs, the main thread's `SessionStore.deleteSaves` copies what
-   * progression reads of each game into `mc-retained-progress` (`progression/retained-progress.ts`), and unlocks,
-   * champion points and achievements read the saves plus that record. A game still in progress, the one being played and an id not stored are left
-   * alone. A campaign game whose result no campaign log holds yet (the player left Game over by "Back to title") is kept
-   * too, since `unfoldedGameOf` finds that result only by the save; with no readable campaign record it is kept as well.
-   * Resolves to how many were deleted.
+   * log of each, so the game leaves Past games and Your stats, and device sync sends the delete on. Progress it
+   * already earned stays (the owner, 2026-12-09): before this runs, the main thread's `SessionStore.deleteSaves` copies
+   * what progression reads of each game into `mc-retained-progress` (`progression/retained-progress.ts`), and unlocks,
+   * champion points and achievements read the saves plus that record. A game still in progress, the one being played
+   * and an id not stored are left alone. A campaign game whose result no campaign log holds yet (the player left Game
+   * over by "Back to title") is kept too, since `unfoldedGameOf` finds that result only by the save; while the campaign
+   * records cannot be read, every finished campaign game is kept. A game of a box no stored record runs (the run was
+   * deleted) is only history, and goes. Resolves to how many were deleted.
    */
   async deleteSaves(gameIds: readonly string[]): Promise<number> {
     const storage = this.#storage;
@@ -1054,10 +1055,10 @@ export class EngineSessionCore {
         finished.set(meta.id, meta);
       }
     }
-    const folded = await this.#foldedGameIds([...finished.values()]);
+    const settled = await this.#settledGameIds([...finished.values()]);
     let deleted = 0;
     for (const [id, meta] of finished) {
-      if (folded === null ? meta.campaignId != null && meta.outcome !== null : isUnfoldedCampaignGame(meta, folded)) {
+      if (settled === null ? meta.campaignId != null && meta.outcome !== null : isUnfoldedCampaignGame(meta, settled)) {
         continue;
       }
       await storage.delete(id);
@@ -1066,20 +1067,21 @@ export class EngineSessionCore {
     return deleted;
   }
 
-  /** The game ids the campaign logs of `saves` hold; null when a campaign record cannot be read. */
-  async #foldedGameIds(saves: readonly SaveMeta[]): Promise<Set<string> | null> {
-    const ids = new Set(saves.flatMap((save) => (save.campaignId != null ? [save.campaignId] : [])));
-    if (ids.size === 0) return new Set();
+  /**
+   * The campaign games of `saves` a removal cannot lose a result of (`settledGameIdsOf`); null when the campaign
+   * records cannot be read. Every record is read, as the Past games page does: a save names its box, not its run.
+   */
+  async #settledGameIds(saves: readonly SaveMeta[]): Promise<Set<string> | null> {
+    if (!saves.some((save) => save.campaignId != null)) return new Set();
     const campaigns = this.#campaigns;
     if (!campaigns) return null;
     try {
       const records: CampaignRecord[] = [];
-      for (const id of ids) {
-        // A campaign no longer stored has no log to fold into: its games are only history.
-        const record = await campaigns.load(id);
+      for (const summary of await campaigns.list()) {
+        const record = await campaigns.load(summary.id);
         if (record) records.push(record);
       }
-      return foldedGameIdsOf(records);
+      return settledGameIdsOf(records, saves);
     } catch {
       return null;
     }

@@ -338,10 +338,12 @@ describe.each<[string, () => GameStorage]>([
       await storage.setStatus(id, "won");
     }
     const campaigns = new MemoryCampaignStorage();
+    // A run's record id is its own, never the box's: the delete matches a save to its run by box.
     const record = {
       campaignId: "c1",
-      id: "c1",
+      id: "campaign-run-1",
       recordSchema: 1,
+      seats: [],
       history: [{ nodeId: "n1", at: 9, gameId: "folded" }],
     } as unknown as CampaignRecord;
     await campaigns.create(record);
@@ -352,6 +354,11 @@ describe.each<[string, () => GameStorage]>([
     await storage.create(meta("again", 6, { campaignId: "c1", campaignNodeId: "n1", outcome: WIN }), BASELINE);
     await storage.setStatus("again", "won");
     await expect(new EngineSessionCore({ storage }).deleteSaves(["again", "unfolded"])).resolves.toBe(0);
+    // The run deleted: its box has no record left to fold into, so its games are only history and go.
+    const none = new MemoryCampaignStorage();
+    await expect(new EngineSessionCore({ storage, campaigns: none }).deleteSaves(["again", "unfolded"])).resolves.toBe(
+      2,
+    );
   });
 
   test("deleteSaves leaves an incompatible game alone", async () => {

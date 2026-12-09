@@ -40,7 +40,7 @@ import {
   type ProgressSaves,
 } from "./progress-compute.js";
 import { progressOffMain } from "./progress-client.js";
-import { withRetainedGames } from "./retained-progress.js";
+import { parseRetainedGames, readRetainedRaw, withRetainedGames } from "./retained-progress.js";
 import { earnedItemIdsOf, shownStandInsOf, type EarnedItemId } from "./earned-items.js";
 import { Extras, NO_EXTRAS_PROGRESS, type ExtrasProgress } from "./extras.js";
 import {
@@ -186,9 +186,10 @@ function modInstalls(): Promise<InstalledPack[]> {
 export async function refreshUnlocks(): Promise<boolean> {
   const refresh = ++refreshesStarted;
   const versionAtStart = unlocksVersion;
-  // The saves plus what games removed from history earned (`retained-progress.ts`): removing a game never takes
-  // progress back (#1159, the owner 2026-12-09).
-  const saves = withRetainedGames(await appSession().store.listSaves()) as ProgressSaves;
+  const saves = (await appSession().store.listSaves()) as ProgressSaves;
+  // What games removed from history earned (`retained-progress.ts`): removing a game never takes progress back (#1159,
+  // the owner 2026-12-09). Only the raw text is read here; whoever computes parses it and adds its rows to the saves.
+  const retained = readRetainedRaw();
   // Mods (docs/custom-content-packs.md section 11.12): every installed pack is noted once, for good, so removing a mod
   // never takes its install achievements back. The achievements of the packs loaded now come from the loaded runtimes.
   const installedPacks = await modInstalls().catch((): InstalledPack[] => []);
@@ -221,7 +222,7 @@ export async function refreshUnlocks(): Promise<boolean> {
     },
   };
   // The campaign and deck reads and the math run in the progress worker (issue #722); here only where it can't.
-  const result = (await progressOffMain(inputs, saves)) ?? (await progressOnMain(inputs, saves));
+  const result = (await progressOffMain(inputs, saves, retained)) ?? (await progressOnMain(inputs, saves, retained));
   // A refresh started earlier but finished later (two in flight: Title's and a pack change's) never rolls back a newer one.
   if (refresh < refreshApplied) return unlocksVersion !== versionAtStart;
   refreshApplied = refresh;
@@ -251,7 +252,11 @@ export async function refreshUnlocks(): Promise<boolean> {
 }
 
 /** The fallback: the same reads and math as the progress worker, on the main thread. */
-async function progressOnMain(inputs: ProgressInputs, saves: ProgressSaves): Promise<ProgressResult> {
+async function progressOnMain(
+  inputs: ProgressInputs,
+  saves: ProgressSaves,
+  retained: string | null,
+): Promise<ProgressResult> {
   const [campaigns, savedDecks] = await Promise.all([
     campaignService()
       .storage.list()
@@ -261,7 +266,7 @@ async function progressOnMain(inputs: ProgressInputs, saves: ProgressSaves): Pro
       .catch(() => []),
   ]);
   return computeProgress(inputs, {
-    saves,
+    saves: withRetainedGames(saves, parseRetainedGames(retained)) as ProgressSaves,
     campaigns: campaigns as unknown as ProgressCampaigns,
     decksBuilt: savedDecks.some((deck) => deck.source.kind === "userBuilt"),
   });

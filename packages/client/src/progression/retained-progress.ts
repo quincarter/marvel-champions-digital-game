@@ -9,15 +9,28 @@
  * progress keys, and sync merges two devices' values by game id (`sync/sync-merge.ts#mergeRetainedProgress`), so two
  * devices that each removed games keep both sets. Nothing ever removes an entry.
  *
- * A row is a save's summary row (`SaveMeta`) with the parts progression never reads left out, so it stays small: no
- * log, no baseline, no pack cards or scripts (a pack keeps only the ids, names and achievements the mod achievements
- * read), no deck lists in the seats' config, and none of the summary's per-card counters only the stats read. A new
- * achievement that reads one of those fields must stop this module dropping it (see `DROPPED_SEAT_FIELDS`).
+ * A row is a save's summary row (`SaveMeta`) with the parts progression never reads left out, so it stays small (a
+ * four-seat win with every counter set is under 5 KB, `retained-progress.test.ts`): no log, no baseline, no pack cards
+ * or scripts (a pack keeps only the ids, names and achievements the mod achievements read), no deck lists, seed or
+ * modular sets in the config, none of the summary's counters only the stats and per-card insights read, and a summary seat's deck only
+ * for a win, once per card (the Extras card wins count a card once a won game). A new reader of one of those fields
+ * must stop this module dropping it (see `DROPPED_SEAT_FIELDS`). The record syncs as one record, so a removal that
+ * would take it past `RETAINED_PROGRESS_MAX_BYTES` is refused rather than kept on this device alone.
  */
 import { isAdjustedSave, isLessonSave, type SaveMeta } from "../engine/game-storage.js";
 import { notifySaveDataChanged } from "../sync/save-data-changed.js";
 
 export const RETAINED_PROGRESS_KEY = "mc-retained-progress";
+
+/**
+ * The most the record may hold, in UTF-8 bytes: sync refuses a record over 512 KiB once sealed
+ * (`MAX_RECORD_BYTES`, `sync-worker/src/sync-protocol.ts`), and sealing adds to it. Some 95 four-seat wins with every
+ * counter set fit, or some 330 solo wins.
+ */
+export const RETAINED_PROGRESS_MAX_BYTES = 400 * 1024;
+
+/** How keeping a removal's progress went: kept (or nothing to keep), not written, or refused for size. */
+export type RetainResult = "kept" | "failed" | "full";
 
 /** What progression reads of a removed game: a `SaveMeta` row, trimmed (see the module comment). */
 export type RetainedGame = Pick<SaveMeta, "id" | "status" | "round" | "updatedAt" | "outcome" | "config"> &
@@ -25,8 +38,17 @@ export type RetainedGame = Pick<SaveMeta, "id" | "status" | "round" | "updatedAt
 
 const FINISHED: ReadonlySet<string> = new Set(["won", "lost", "tie", "abandoned"]);
 
-/** A seat summary's per-card and per-ally counters that only the stats and per-card insights read. */
+/**
+ * A seat summary's per-card and per-ally counters that only the stats and per-card insights read. Kept: the identity,
+ * aspects, deck (Extras card wins), `defeated`, `satOut`, `allyDamage` and `starterDeckId`.
+ */
 const DROPPED_SEAT_FIELDS = [
+  "plays",
+  "damage",
+  "thwart",
+  "drawn",
+  "resources",
+  "deckId",
   "activations",
   "entered",
   "drawnCards",
@@ -38,9 +60,18 @@ const DROPPED_SEAT_FIELDS = [
   "deckName",
 ] as const;
 /** The summary's own counters only the stats read. */
-const DROPPED_SUMMARY_FIELDS = ["encounterRevealed", "hurtBy"] as const;
+const DROPPED_SUMMARY_FIELDS = [
+  "encounterRevealed",
+  "hurtBy",
+  "villains",
+  "sideSchemes",
+  "defeatedBy",
+  "defeatedByCardId",
+] as const;
 /** A config seat's fields no progression reader reads (the deck list is the big one). */
 const DROPPED_PLAYER_FIELDS = ["deck", "deckName", "identityPrinting"] as const;
+/** The config's own fields no progression reader reads. */
+const DROPPED_CONFIG_FIELDS = ["modularSetIds", "seed"] as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -72,7 +103,7 @@ function slimPack(pack: unknown): unknown {
 export function retainedGameOf(meta: SaveMeta): RetainedGame | null {
   if (!FINISHED.has(meta.status) || isLessonSave(meta) || isAdjustedSave(meta)) return null;
   const config = {
-    ...meta.config,
+    ...(without(meta.config, DROPPED_CONFIG_FIELDS) as SaveMeta["config"]),
     players: meta.config.players.map((seat) => without(seat, DROPPED_PLAYER_FIELDS)),
     ...(meta.config.packs ? { packs: meta.config.packs.map(slimPack) } : {}),
   } as SaveMeta["config"];
@@ -80,7 +111,13 @@ export function retainedGameOf(meta: SaveMeta): RetainedGame | null {
     ? (() => {
         const trimmed = without(meta.summary, DROPPED_SUMMARY_FIELDS) as Record<string, unknown>;
         if (Array.isArray(meta.summary.seats)) {
-          trimmed.seats = meta.summary.seats.map((seat) => without(seat, DROPPED_SEAT_FIELDS));
+          // The Extras card wins read a won game's decks, a card once a game; no reader reads another game's.
+          const won = meta.status === "won";
+          trimmed.seats = meta.summary.seats.map((seat) => {
+            const kept = without(seat, DROPPED_SEAT_FIELDS);
+            if (!isRecord(kept) || !Array.isArray(kept.deck)) return kept;
+            return { ...kept, deck: won ? [...new Set(kept.deck)] : [] };
+          });
         }
         return trimmed as unknown as SaveMeta["summary"];
       })()
@@ -109,11 +146,20 @@ const isRetainedGame = (value: unknown): value is RetainedGame =>
   typeof value.config.scenarioId === "string" &&
   Array.isArray(value.config.players);
 
-/** The kept rows by game id; empty when storage is unreadable or the record is not the expected shape. */
-export function readRetainedGames(): ReadonlyMap<string, RetainedGame> {
+/** The record's raw text, for the progress worker (it has no `localStorage`); null when absent or unreadable. */
+export function readRetainedRaw(): string | null {
   try {
-    const raw = globalThis.localStorage?.getItem(RETAINED_PROGRESS_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return globalThis.localStorage?.getItem(RETAINED_PROGRESS_KEY) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The kept rows by game id in the record's text; empty when it is absent or not the expected shape. */
+export function parseRetainedGames(raw: string | null | undefined): ReadonlyMap<string, RetainedGame> {
+  if (!raw) return new Map();
+  try {
+    const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return new Map();
     const out = new Map<string, RetainedGame>();
     for (const [id, game] of Object.entries(parsed)) {
@@ -125,37 +171,71 @@ export function readRetainedGames(): ReadonlyMap<string, RetainedGame> {
   }
 }
 
+/** The kept rows by game id; empty when storage is unreadable or the record is not the expected shape. */
+export function readRetainedGames(): ReadonlyMap<string, RetainedGame> {
+  return parseRetainedGames(readRetainedRaw());
+}
+
+const utf8Bytes = (text: string): number => new TextEncoder().encode(text).length;
+
 /**
- * Keeps what `metas` earned, before they are deleted. True when the record holds them (or none of them earns
- * anything); false when it could not be written (private mode, a full quota), and then nothing should be deleted. A
- * game already kept keeps its first row.
+ * Keeps what `metas` earned, before they are deleted. `kept` when the record holds them (or none of them earns
+ * anything); `failed` when it could not be read or written (private mode, a full quota, a record that does not parse),
+ * and `full` when it would grow past `RETAINED_PROGRESS_MAX_BYTES`: in both, nothing should be deleted.
+ *
+ * Every game passed here is still a save, so its row replaces one kept before (a removal whose delete failed, then a
+ * summary backfilled since): the save is the newer reading. A row of a game no longer saved is never touched here, and
+ * sync keeps the first row of each (`mergeRetainedProgress`). A stored row this module cannot read is written back
+ * as it was, so a newer build's row survives an older one's removal.
  */
-export function retainProgressOf(metas: readonly SaveMeta[]): boolean {
-  const have = readRetainedGames();
-  const fresh = metas.flatMap((meta) => {
-    if (have.has(meta.id)) return [];
-    const row = retainedGameOf(meta);
-    return row ? [row] : [];
-  });
-  if (fresh.length === 0) return true;
+export function retainProgressOf(metas: readonly SaveMeta[]): RetainResult {
+  let storage: Storage | undefined;
+  let raw: string | null;
   try {
-    const storage = globalThis.localStorage;
-    if (!storage) return false;
-    const next: Record<string, RetainedGame> = Object.fromEntries(have);
-    for (const row of fresh) next[row.id] = row;
-    storage.setItem(RETAINED_PROGRESS_KEY, JSON.stringify(next));
+    storage = globalThis.localStorage;
+    if (!storage) return "failed";
+    raw = storage.getItem(RETAINED_PROGRESS_KEY);
   } catch {
-    return false;
+    return "failed";
+  }
+  let stored: Record<string, unknown> = {};
+  if (raw) {
+    // A record that does not parse is not overwritten: it may be progress a fix can still read.
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!isRecord(parsed)) return "failed";
+      stored = parsed;
+    } catch {
+      return "failed";
+    }
+  }
+  const next: Record<string, unknown> = { ...stored };
+  let changed = false;
+  for (const meta of metas) {
+    const row = retainedGameOf(meta);
+    if (!row) continue;
+    const had = stored[meta.id];
+    if (had !== undefined && JSON.stringify(had) === JSON.stringify(row)) continue;
+    next[meta.id] = row;
+    changed = true;
+  }
+  if (!changed) return "kept";
+  const text = JSON.stringify(next);
+  if (utf8Bytes(text) > RETAINED_PROGRESS_MAX_BYTES) return "full";
+  try {
+    storage.setItem(RETAINED_PROGRESS_KEY, text);
+  } catch {
+    return "failed";
   }
   notifySaveDataChanged("progress");
-  return true;
+  return "kept";
 }
 
 /**
  * The saves plus the kept rows of games no longer saved, for the progression readers. A game both saved and kept (a
  * removal whose delete then kept it, or a sync that brought it back) counts once, as its save.
  */
-export function withRetainedGames<T extends { readonly id: string }>(
+export function withRetainedGames<T extends { readonly id?: string }>(
   saves: readonly T[],
   retained: ReadonlyMap<string, RetainedGame> = readRetainedGames(),
 ): (T | RetainedGame)[] {

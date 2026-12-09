@@ -26,7 +26,7 @@ import { HOVER_LARGE_ATTRIBUTE, setHoverSource } from "../../../services/hover/h
 import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost } from "../../../services/screen-host.js";
 import { appSession } from "../../../session.js";
-import { foldedGameIdsOf } from "../../../campaign/unfolded-game.js";
+import { settledGameIdsOf } from "../../../campaign/unfolded-game.js";
 import { IdbCampaignStorage } from "../../../engine/idb-campaign-storage.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { PastGamesState, PastGamesStore } from "../../../shared/stores/past-games.store.js";
@@ -157,7 +157,8 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
             const record = await storage.load(summary.id);
             if (record) records.push(record);
           }
-          return foldedGameIdsOf(records);
+          // The same reading as the engine core's delete (`settledGameIdsOf`), so what is offered is what goes.
+          return settledGameIdsOf(records, await appSession().store.listSaves());
         },
       },
     });

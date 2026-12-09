@@ -1,4 +1,6 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { RETAINED_PROGRESS_KEY } from "./retained-progress.js";
+import { UNLOCK_HEROES } from "./unlocks.js";
 
 // Each `listSaves` call hands back a promise this test settles itself, so it decides which read lands first.
 const reads: Array<(saves: unknown[]) => void> = [];
@@ -45,5 +47,34 @@ describe("a progress read that lands after Boot went on without it (issue #871)"
     reads[1]!(won);
     // The screen drew before either landed, so it must still be told to redraw.
     await expect(screen).resolves.toBe(true);
+  });
+});
+
+describe("progress kept from games removed from history (#1159)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Beating Rhino opens Wave 1, Captain America with it (`unlocks.test.ts`).
+  const CAP = UNLOCK_HEROES.find((h) => h.name === "Captain America")!.identityCardId;
+
+  test("a kept Rhino win counts with no saves at all", async () => {
+    const won = { id: "gone", status: "won", round: 4, updatedAt: 1, outcome: null };
+    const row = { ...won, config: { scenarioId: "rhino", difficulty: "standard", players: [] } };
+    const data = new Map([[RETAINED_PROGRESS_KEY, JSON.stringify({ gone: row })]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => void data.set(key, value),
+      removeItem: (key: string) => void data.delete(key),
+    });
+    // A fresh module: the reads above already applied a Rhino win to this one.
+    vi.resetModules();
+    const fresh = await import("./progression.js");
+    expect(fresh.unlocks().heroLock(CAP)).not.toBeNull();
+    reads.length = 0;
+    const refresh = fresh.refreshUnlocks();
+    await flush();
+    reads[0]!([]);
+    await refresh;
+    expect(fresh.unlocks().heroLock(CAP)).toBeNull();
+    expect(fresh.unlocks().scenarioEarned("rhino")).toBe(true);
   });
 });

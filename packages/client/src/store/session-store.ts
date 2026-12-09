@@ -332,12 +332,14 @@ export class SessionStore {
    * Deletes finished games from the history for good (Past games' "Remove from history", #1159). Resolves to how many
    * went; rejects when the write fails. What the games earned is kept first (`progression/retained-progress.ts`; the
    * owner, 2026-12-09): they leave the history and the stats, never the unlocks, champion points or achievements. When
-   * that record cannot be written, nothing is deleted.
+   * that record cannot be written, or would grow past what sync carries, nothing is deleted.
    */
   async deleteSaves(gameIds: readonly string[]): Promise<number> {
     const wanted = new Set(gameIds);
     const doomed = (await this.#host.listSaves()).filter((meta) => wanted.has(meta.id));
-    if (!retainProgressOf(doomed)) throw new Error(t("pastGames.remove.keepFailed"));
+    const kept = retainProgressOf(doomed);
+    if (kept === "full") throw new Error(t("pastGames.remove.keepFull"));
+    if (kept !== "kept") throw new Error(t("pastGames.remove.keepFailed"));
     return this.#host.deleteSaves(gameIds);
   }
 
