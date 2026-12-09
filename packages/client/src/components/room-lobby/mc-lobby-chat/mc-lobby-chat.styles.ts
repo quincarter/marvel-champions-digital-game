@@ -34,10 +34,10 @@ export const McLobbyChatStyles = css`
   }
   .window {
     flex: none;
-    /* At least 92px, and as wide as its word needs ("Abrir aparte") rather than cutting it. */
+    /* At least 92px, and as wide as its word needs ("Abrir aparte") rather than cutting it. Its full height (the button's
+       44px touch floor) is the header row's, so Pop out and Close sit beside the title and never hang over the lines. */
     width: auto;
     min-width: 92px;
-    --mc-lobby-button-height: 30px;
   }
   .blocked {
     flex: none;
