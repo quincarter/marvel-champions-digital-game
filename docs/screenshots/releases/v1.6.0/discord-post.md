@@ -26,7 +26,7 @@ Card names in the log are links: hover for the card, or click, tap, right-click 
 
 ## And more
 
-Scenario unlock switches work again, Back from a deck keeps your filters, the apps drop the browser's right-click menu, chat gets a Copy menu, rooms show every seat's mulligan, Build Support can't hand out a second TEAM card, and Mod Store updates no longer stall.
+Scenario unlock switches work again, Back from a deck keeps your filters, the apps drop the browser's right-click menu, chat gets a Copy menu, rooms show every seat's mulligan, the opening hand fits a sideways phone, Build Support can't hand out a second TEAM card, and Mod Store updates no longer stall.
 
 ## Links
 
@@ -65,7 +65,7 @@ Los nombres de carta del registro son enlaces: pasa el ratón para verla, o haz 
 
 ## Y más
 
-Los desbloqueos de escenarios vuelven a funcionar, Atrás desde un mazo conserva tus filtros, las apps quitan el menú del navegador, el chat tiene un menú Copiar, las salas muestran el mulligan de cada asiento, Build Support no da una segunda carta EQUIPO y la Tienda de mods ya no se para al actualizar.
+Los desbloqueos de escenarios vuelven a funcionar, Atrás desde un mazo conserva tus filtros, las apps quitan el menú del navegador, el chat tiene un menú Copiar, las salas muestran el mulligan de cada asiento, la mano inicial cabe en un móvil en horizontal, Build Support no da una segunda carta EQUIPO y la Tienda de mods ya no se para al actualizar.
 
 ## Enlaces
 

@@ -1,6 +1,6 @@
 ## Inevitable, Now With a Warning
 
-Losses no longer sneak up on you: when a card goes toward a loss its own text sets, a callout shows what went, the card that loses the game and how close it is, from Operation Zero Tolerance to Morlock Siege (#1343). With Hold each encounter card on, the villain phase pauses on boost cards that have a Boost ability before their effect shows, shows what a hit did and puts the card that made an attack on the defend prompt (#1342), and card names in the game log open the card (#1340). Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks whether to open just it or the whole campaign (#1336). The Grand Collection says when it needs hero form (#1339), Back from a deck keeps your search and filters (#1348), pack heroes follow the Hero art setting, and right-click in the desktop and mobile apps no longer opens the browser's menu (#1351), while a room's chat messages get the game's own menu with Copy (#1354). Caught Off Guard's pick says who chooses (#1357), Build Support no longer hands a player a second TEAM card (#1359), room games show every seat's mulligan (#1358), and Mod Store updates no longer stall for 30 seconds (#1363). Thanks to @GarethMagi (#1339, #1340, #1342, #1343, #1357, #1358, #1359, #1364), @ZanVanSer (#1336), @cornelius-tyranade (#1348) and firedudeman750 on Discord (#1363) for their reports.
+Losses no longer sneak up on you: when a card goes toward a loss its own text sets, a callout shows what went, the card that loses the game and how close it is, from Operation Zero Tolerance to Morlock Siege (#1343). With Hold each encounter card on, the villain phase pauses on boost cards that have a Boost ability before their effect shows, shows what a hit did and puts the card that made an attack on the defend prompt (#1342), and card names in the game log open the card (#1340). Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks whether to open just it or the whole campaign (#1336). The Grand Collection says when it needs hero form (#1339), Back from a deck keeps your search and filters (#1348), pack heroes follow the Hero art setting, and right-click in the desktop and mobile apps no longer opens the browser's menu (#1351), while a room's chat messages get the game's own menu with Copy (#1354). Caught Off Guard's pick says who chooses (#1357), Build Support no longer hands a player a second TEAM card (#1359), room games show every seat's mulligan (#1358), the opening hand fits a phone held sideways (#1371), and Mod Store updates no longer stall for 30 seconds (#1363). Thanks to @GarethMagi (#1339, #1340, #1342, #1343, #1357, #1358, #1359, #1364), @ZanVanSer (#1336), @cornelius-tyranade (#1348) and firedudeman750 on Discord (#1363) for their reports.
 
 **Fifty ways to be Fantastic:** DesignHacker's Fantastic Four packs in the Mod Store now carry 50 achievements between them, from Flame On! and It's Clobberin' Time! to Doom Denied and First Family, in Trophy Room ▸ Mods. Update the packs to get them ([mods #135](https://github.com/quincarter/marvel-champions-mods/pull/135)).
 
@@ -30,7 +30,7 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 ![Thank you to @GarethMagi, @ZanVanSer, @cornelius-tyranade and firedudeman750](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c7dc89b60c15a4aed3f4fc1119903684a416a4db/docs/screenshots/releases/v1.6.0/v1-6-0-release-10-thank-you.jpg)
 
-![Code shipped since v1.5.0: 21 pull requests, 549 files, 12,763 lines added and 499 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c7dc89b60c15a4aed3f4fc1119903684a416a4db/docs/screenshots/releases/v1.6.0/v1-6-0-release-11-code-shipped.jpg)
+![Code shipped since v1.5.0: 22 pull requests, 561 files, 13,578 lines added and 538 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c7dc89b60c15a4aed3f4fc1119903684a416a4db/docs/screenshots/releases/v1.6.0/v1-6-0-release-11-code-shipped.jpg)
 
 ---
 
@@ -63,6 +63,7 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 - Mod Store: an update no longer greys out every other Update button for about 30 seconds, and Update all downloads the next packs while one installs (#1363)
 - Room chat menu: Copy says Copied or Couldn't copy and falls back when the clipboard is blocked, works with screen readers, and copies the text selected when the menu opened (#1362)
 - Online rooms: the opening hand screen shows how many cards every seat mulliganed, not only the host's (#1358)
+- Opening hand on a phone held sideways: the other seats and the Mulligan / Keep buttons show without scrolling, and an up/down swipe or wheel over the hand scrolls the page instead of the hand (#1371).
 
 ### Engine
 
