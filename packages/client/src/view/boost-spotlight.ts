@@ -28,7 +28,7 @@ export interface BoostSpotlight {
   /** The flip's `boostHoldKey`: a card dealt as a boost again after a reshuffle is a new flip and plays again. */
   readonly key: string;
   readonly card: InstanceId;
-  /** The big number on the card: "+2", or "+0" for a card with no icons (or icons that no longer count). */
+  /** The big number on the card: its boost icons as the flip shows them ("2"), "0" for none or icons that no longer count. The count is not final: a later effect can change it, and the breakdown shows what was added. */
   readonly amount: string;
   /** Whether the number goes anywhere: false for no icons, icons cancelled, or nowhere known yet, so nothing flies. */
   readonly adds: boolean;
@@ -118,7 +118,7 @@ export function boostSpotlightOf(
   return {
     key: boostHoldKey(card, revealed),
     card,
-    amount: `+${icons}`,
+    amount: `${icons}`,
     adds: icons > 0 && target.kind !== "unknown",
     line,
     abilityLine: ability ? t("villain.boostSpotlight.ability") : null,

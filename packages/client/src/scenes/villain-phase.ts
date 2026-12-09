@@ -447,8 +447,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** Boost card flips already spotlit this phase, by `boostHoldKey` (#1388), so each plays once. */
   #spotlit = new Set<string>();
   /** The boost card spotlight playing now and when it began, so a redraw mid-way recreates it where it had got to. */
-  #spotlight: { readonly spot: BoostSpotlight; readonly startedAt: number; readonly timing: SpotlightTiming } | null =
-    null;
+  /** `at` is the reveal cursor the flip came up on: the panel under the spotlight is drawn one beat before it. */
+  #spotlight: {
+    readonly spot: BoostSpotlight;
+    readonly at: number;
+    readonly startedAt: number;
+    readonly timing: SpotlightTiming;
+  } | null = null;
   #spotlightTimer: Phaser.Time.TimerEvent | null = null;
   /** The main scheme callout this draw put up, if any: where a scheme's boost number lands under a full-screen phase. */
   #mainSchemeRect: Rect | null = null;
@@ -1108,6 +1113,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           this.#revealed = 0;
           this.#released = new Set();
           this.#spotlit = new Set();
+          // A spotlight from the phase before does not play over this one.
+          this.#spotlightTimer?.remove();
+          this.#spotlightTimer = null;
+          this.#spotlight = null;
           this.#recapExpanded = false;
           if (command.phaseBefore) this.#before = command.phaseBefore;
         }
@@ -1753,7 +1762,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** Starts the spotlight on the boost card just turned faceup, if one is due and none is playing. */
   #startSpotlight(): void {
-    if (this.#spotlight !== null || !this.#spotlightOn()) return;
+    if (this.#spotlight !== null || this.#motion.leaving || !this.#spotlightOn()) return;
     const game = this.#latest?.game;
     if (!game) return;
     const beats = this.#walkthrough.steps.flatMap((step) => step.beats);
@@ -1775,7 +1784,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           : null,
       releaseMs: null,
     };
-    this.#spotlight = { spot, startedAt: this.time.now, timing };
+    this.#spotlight = { spot, at: this.#revealed, startedAt: this.time.now, timing };
     // Whatever path drew this beat, the phase does not close under the spotlight: `#endSpotlight` syncs it again.
     this.#closeTimer?.remove();
     this.#closeTimer = null;
@@ -1857,7 +1866,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           (spot.target.kind === "scheme" && spot.target.instanceId === state.game.mainScheme.instanceId
             ? this.#mainSchemeRect
             : null));
-    debug({ ...spot, targetRect: target });
+    debug({ ...spot, name: cardName(state.game, spot.card), targetRect: target });
     // The wash covers the panel's cards: their hover rects go, and the spotlit card registers its own.
     resetHoverCards(this);
     drawBoostSpotlight(this, {
@@ -1932,10 +1941,23 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       this.#decisionDock = null;
       // The log is a DOM panel the redraw does not sweep away: it is shown again only by a draw that reaches it.
       this.#logPanel.hide();
-      this.#drawNow();
+      // A spotlight due on this beat starts before the panel is drawn, and the panel under it (the boost row, the log,
+      // happening now, the table's hold) stays one beat before the flip until it has played: the card turns over in
+      // the spotlight first, then settles in the row (#1388).
+      this.#startSpotlight();
+      const under = this.#spotlight;
+      this.#drawPanel();
       this.#drawSpotlight();
+      // One that could only start once the panel was drawn (it brought a hidden rail back for a decision): the panel
+      // goes again, a beat behind like the rest.
+      if (under === null && this.#spotlight !== null) {
+        this.#drawPanel();
+        this.#drawSpotlight();
+      }
       if (this.#latest?.game) this.#shaped = true;
-      this.#publishDecisionDock();
+      // The dock the decision sheet has stays put under a spotlight: the panel a beat behind has no decision to dock
+      // yet, and the sheet would jump to full screen and back. The redraw that ends the spotlight publishes it.
+      if (this.#spotlight === null) this.#publishDecisionDock();
       this.#publishSheetHost();
       this.#hover?.onDraw();
       this.#publishCursor(false);
@@ -1948,6 +1970,18 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (appSession().settings.reducedMotion && this.#presentation !== presentationBefore) {
       this.#syncTiming();
       if (this.#revealed !== revealedBefore) this.#draw();
+    }
+  }
+
+  /** The panel, a beat before the boost card in the spotlight while one plays (`#draw`). */
+  #drawPanel(): void {
+    const shown = this.#revealed;
+    const under = this.#spotlight;
+    if (under !== null) this.#revealed = Math.min(shown, under.at - 1);
+    try {
+      this.#drawNow();
+    } finally {
+      this.#revealed = shown;
     }
   }
 

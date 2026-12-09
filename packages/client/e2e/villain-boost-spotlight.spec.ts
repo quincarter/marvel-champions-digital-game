@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pressAt, settle, waitFor } from "./helpers.js";
+import { activeScenes, pressAt, settle, waitFor } from "./helpers.js";
 import { villainDebugRect } from "./overlay-helpers.js";
-import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
-import type { Rect } from "./wave6-helpers-b.js";
-import { SHOT } from "./x-men-helpers.js";
+import { installWave6Helpers, trackErrors, visibleTexts } from "./wave6-helpers-a.js";
+import { openApp, type Rect } from "./wave6-helpers-b.js";
+import { SHOT, facts } from "./x-men-helpers.js";
 
 /**
  * Issue #1388: a boost card with only icons slid into the boost row too fast to read. With "Spotlight boost cards" on
@@ -17,6 +17,7 @@ test.use({ reducedMotion: "no-preference" });
 
 interface SpotlightDebug {
   readonly card: string;
+  readonly name: string;
   readonly amount: string;
   readonly line: string;
   readonly target: { readonly kind: string };
@@ -132,26 +133,66 @@ async function tapPad(page: Page, index: number): Promise<void> {
 
 type Mode = "off" | "click" | "auto";
 
-async function open(page: Page, mode: Mode, screen = "villain-boost-spotlight"): Promise<void> {
+function settingsFor(mode: Mode, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    version: 1,
+    villainAutoAdvance: "off",
+    holdEncounterCards: true,
+    flipEncounterCards: true,
+    boostSpotlight: mode,
+    boostSpotlightTime: "2s",
+    villainBeatSpeed: "slow",
+    ...extra,
+  };
+}
+
+async function open(
+  page: Page,
+  mode: Mode,
+  screen = "villain-boost-spotlight",
+  extra: Record<string, unknown> = {},
+): Promise<void> {
   await page.addInitScript(
-    (on) =>
-      localStorage.setItem(
-        "mc-settings",
-        JSON.stringify({
-          version: 1,
-          villainAutoAdvance: "off",
-          holdEncounterCards: true,
-          flipEncounterCards: true,
-          boostSpotlight: on,
-          boostSpotlightTime: "2s",
-          villainBeatSpeed: "slow",
-        }),
-      ),
-    mode,
+    (settings) => localStorage.setItem("mc-settings", JSON.stringify(settings)),
+    settingsFor(mode, extra),
   );
   await installWave6Helpers(page);
   await page.goto(`/?screen=${screen}`);
 }
+
+/** What the villain phase draws in text, the spotlight's own lines left out. */
+async function panelTexts(page: Page, spot: SpotlightDebug): Promise<string[]> {
+  // Its own lines, and the card's name it draws on a blank while the scan has not arrived.
+  const own = new Set([
+    spot.name,
+    spot.amount,
+    spot.line,
+    "BOOST CARD",
+    "Boost card",
+    "Tap or click to continue",
+    "Tap to continue",
+  ]);
+  return (await visibleTexts(page))
+    .filter((t) => t.scene === "VillainPhaseOverlay" && !own.has(t.text))
+    .map((t) => t.text);
+}
+
+/** The scenes' order, bottom to top, for the phase and a decision sheet. */
+const sceneOrder = (page: Page): Promise<{ phase: number; choice: number | null }> =>
+  page.evaluate(() => {
+    const scenes = (
+      window as unknown as {
+        __mcGame: { scene: { getIndex: (key: string) => number; isActive: (key: string) => boolean } };
+      }
+    ).__mcGame.scene;
+    return {
+      phase: scenes.getIndex("VillainPhaseOverlay"),
+      choice: scenes.isActive("ChoiceOverlay") ? scenes.getIndex("ChoiceOverlay") : null,
+    };
+  });
+
+const pendingChoiceId = (page: Page): Promise<string | null> =>
+  facts(page, (game) => (game?.pendingChoice?.choiceId as string | undefined) ?? null);
 
 test("issue #1388: each boost card opens in the spotlight, says what it adds, and points at the enemy's ATK", async ({
   page,
@@ -163,8 +204,8 @@ test("issue #1388: each boost card opens in the spotlight, says what it adds, an
 
   await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
   const shocker = (await spotlight(page))!;
-  expect(shocker.amount).toBe("+2");
-  expect(shocker.line).toBe("Added to Rhino's attack");
+  expect(shocker.amount).toBe("2");
+  expect(shocker.line).toBe("Boost icons for Rhino's attack");
   expect(shocker.target.kind).toBe("attack");
   // Desktop docks the phase beside the table: the number flies to Rhino's ATK badge, not the whole card.
   if (test.info().project.name.includes("desktop")) {
@@ -180,7 +221,7 @@ test("issue #1388: each boost card opens in the spotlight, says what it adds, an
   await playUntil(page, "Sandman's spotlight", async () => (await spotlight(page)) !== null);
   const sandman = (await spotlight(page))!;
   expect(sandman.card).not.toBe(shocker.card);
-  expect(sandman.line).toBe("Added to Rhino's attack");
+  expect(sandman.line).toBe("Boost icons for Rhino's attack");
 
   // A tap skips it at once.
   const viewport = page.viewportSize()!;
@@ -211,7 +252,8 @@ test("issue #1388: Escape and Enter skip a held ★ card's spotlight, and only t
   await open(page, "click", "villain-card-attack");
   await playUntil(page, "Tiger Shark's spotlight", async () => (await spotlight(page)) !== null);
   const shark = (await spotlight(page))!.card;
-  expect(await phaseDebug<string>(page, "heldBoostId")).toBe(shark);
+  // The panel under it (and its debug hooks, published with it) is still a beat behind: Tiger Shark is not shown there, held or otherwise, until it has played.
+  expect(await phaseDebug<string>(page, "heldBoostId")).toBeNull();
 
   // Esc skips the spotlight, not the phase, and leaves the cursor on the held card.
   await page.keyboard.press("Escape");
@@ -260,7 +302,7 @@ test("issue #1388: a scheme's boost card names the scheme its threat went on", a
   await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
   const shocker = (await spotlight(page))!;
   expect(shocker.target.kind).toBe("scheme");
-  expect(shocker.line).toBe("Added to Rhino's scheme: more threat on The Break-In!");
+  expect(shocker.line).toBe("Boost icons for Rhino's scheme, on The Break-In!");
   expect(errors).toEqual([]);
 });
 
@@ -299,5 +341,157 @@ test("issue #1388: with Spotlight boost cards off, no boost card is spotlit", as
     return log.some((line) => /stampede/i.test(line));
   });
   expect(seen).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("issue #1388: the panel under the spotlight keeps the flipped card hidden until it has played", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await open(page, "click");
+  await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
+  const spot = (await spotlight(page))!;
+  // The first frame and mid-turn: nothing in the panel (the boost row, happening now, the log) names the card yet.
+  const first = await panelTexts(page, spot);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/villain-boost-spotlight-under-${test.info().project.name}.png` });
+  await page.waitForTimeout(400);
+  const turning = await panelTexts(page, spot);
+  for (const texts of [first, turning]) {
+    expect(texts.filter((text) => /shocker|BOOST CARD 1/i.test(text))).toEqual([]);
+  }
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await spotlight(page)) === null ? true : null), "the spotlight ends", 3_000);
+  // Then it settles in the panel.
+  await waitFor(
+    async () =>
+      (await visibleTexts(page)).some((t) => t.scene === "VillainPhaseOverlay" && /shocker/i.test(t.text))
+        ? true
+        : null,
+    "Shocker shows in the panel once the spotlight has played",
+    5_000,
+  );
+  expect(errors).toEqual([]);
+});
+
+test("issue #1388: with auto-advance on, the phase does not close under the last boost card's spotlight", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await open(page, "click", "villain-boost-spotlight", {
+    villainAutoAdvance: "on",
+    holdEncounterCards: false,
+    flipEncounterCards: false,
+  });
+  await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await spotlight(page)) === null ? true : null), "Shocker's spotlight ends", 3_000);
+  // Sandman, on Stampede's attack, is the phase's last boost card: everything after it closes on its own.
+  await playUntil(page, "Sandman's spotlight", async () => (await spotlight(page)) !== null);
+  await page.waitForTimeout(5_000);
+  expect(await phaseOpen(page), "the phase waits for the spotlight").toBe(true);
+  expect(await spotlight(page), "still waiting for the player").not.toBeNull();
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await phaseOpen(page)) ? null : true), "the phase closes on its own after it", 30_000);
+  expect(errors).toEqual([]);
+});
+
+test("issue #1388: a decision opened right after the flip waits under the spotlight, then takes the keys", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  // Rhino's attack with its boost card, then Backflip's window on the damage: a decision the flip comes right before.
+  await page.addInitScript(
+    (settings) => localStorage.setItem("mc-settings", JSON.stringify(settings)),
+    settingsFor("click", { villainAutoAdvance: "on", holdEncounterCards: false, flipEncounterCards: false }),
+  );
+  await installWave6Helpers(page);
+  await page.goto("/?screen=villain-damage-interrupt");
+  const deadline = Date.now() + 60_000;
+  while ((await spotlight(page)) === null) {
+    if (Date.now() > deadline) throw new Error("no spotlight on Rhino's boost card");
+    const start = await villainDebugRect(page, "startRect");
+    if (start) await press(page, start);
+    else await page.waitForTimeout(100);
+  }
+  const opened = await pendingChoiceId(page);
+  expect(opened, "Backflip's window is open in the game").not.toBeNull();
+  // Under the spotlight the window cannot be answered: the phase is on top of any sheet and draws no resolve button.
+  const order = await sceneOrder(page);
+  if (order.choice !== null) expect(order.phase).toBeGreaterThan(order.choice);
+  expect(await villainDebugRect(page, "resolveRect")).toBeNull();
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await spotlight(page)) === null ? true : null), "Enter ends the spotlight", 3_000);
+  // Enter sent the spotlight on and answered nothing.
+  expect(await pendingChoiceId(page)).toBe(opened);
+  // The window comes up: inline in the phase, or its sheet on top.
+  await waitFor(
+    async () => {
+      if (await villainDebugRect(page, "resolveRect")) return true;
+      const now = await sceneOrder(page);
+      return now.choice !== null && now.choice > now.phase ? true : null;
+    },
+    "Backflip's window takes the player's input",
+    10_000,
+  );
+  expect(errors).toEqual([]);
+});
+
+test("issue #1388: a game lost on the boost card's attack waits for its spotlight before it ends", async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  await page.addInitScript(
+    (settings) => localStorage.setItem("mc-settings", JSON.stringify(settings)),
+    settingsFor("click", { villainAutoAdvance: "on" }),
+  );
+  await installWave6Helpers(page);
+  await openApp(page);
+  // The spotlight game, with Spider-Man on 1 hit point: Rhino's attack with Shocker undefended ends it.
+  await page.evaluate(async () => {
+    const session = (await import("/src/session.ts")) as any;
+    const { DevStateHost } = (await import("/src/engine/dev-state-host.ts")) as any;
+    const { POOL_DEPS } = (await import("/src/content/pool.ts")) as any;
+    const dev = (await import("/src/store/dev-card-attack-game.ts")) as any;
+    const config = dev.BOOST_SPOTLIGHT_DEV_CONFIG;
+    const { store } = session.appSession();
+    await dev.startCardAttackDevGame(store, config, true);
+    const game = store.state.game;
+    const hero = game.players[0].identity.instanceId;
+    const staged = { ...game, instances: { ...game.instances, [hero]: { ...game.instances[hero], damage: 9 } } };
+    session.useDevHost(new DevStateHost(staged, POOL_DEPS));
+    await session.appSession().store.start(config);
+    const scenes = (window as any).__mcGame.scene;
+    for (const s of scenes.getScenes(true)) scenes.stop(s.sys.settings.key);
+    scenes.start("Board");
+  });
+  await waitFor(async () => ((await activeScenes(page)).includes("Board") ? true : null), "Board is up", 20_000);
+  await settle(page);
+  // End the turn through the store (the hand-size discard too); the phase's own decisions are the player's, below.
+  await page.evaluate(async () => {
+    const { store } = ((await import("/src/session.ts")) as any).appSession();
+    const end = store.state.legal?.actions.legal?.find((e: any) => e.action.kind === "endTurn");
+    await store.dispatch(end.example);
+    for (let guard = 0; guard < 5 && store.state.legal?.actions.kind === "choice"; guard++) {
+      if (store.state.game?.step.phase === "villain") break;
+      const choice = store.state.legal.actions.choice;
+      await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((o: any) => o.optionId));
+    }
+  });
+  // No defense: Rhino's attack with Shocker ends the game.
+  await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
+  expect(await facts(page, (game) => game?.outcome?.result ?? null), "the game is lost").toBe("loss");
+  await page.waitForTimeout(4_000);
+  expect(await spotlight(page), "the spotlight waits for the player").not.toBeNull();
+  expect(await phaseOpen(page), "the phase is still up").toBe(true);
+  expect(await activeScenes(page)).not.toContain("GameOver");
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await spotlight(page)) === null ? true : null), "Enter ends the spotlight", 3_000);
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("GameOver") ? true : null),
+    "the game over screen after the spotlight",
+    60_000,
+  );
   expect(errors).toEqual([]);
 });

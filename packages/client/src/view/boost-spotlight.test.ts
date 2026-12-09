@@ -74,9 +74,9 @@ const plain = (text: string): WalkthroughBeat => ({ id: text, text, pause: null,
 describe("boostSpotlightOf (#1388)", () => {
   test("an attack's boost card says what it adds to the enemy's attack and points at the enemy", () => {
     const spot = boostSpotlightOf(flip("goon", attack([boost("goon", 2)])), 3, names)!;
-    expect(spot.amount).toBe("+2");
+    expect(spot.amount).toBe("2");
     expect(spot.adds).toBe(true);
-    expect(spot.line).toBe("Added to Rhino's attack");
+    expect(spot.line).toBe("Boost icons for Rhino's attack");
     expect(spot.abilityLine).toBeNull();
     expect(spot.target).toEqual({ kind: "attack", instanceId: "rhino" });
   });
@@ -85,7 +85,7 @@ describe("boostSpotlightOf (#1388)", () => {
     const boosts = [boost("goon", 1)];
     const later = [plain("threat"), { ...plain("resolved"), activation: resolvedOn(scheme(boosts), "main-scheme") }];
     const spot = boostSpotlightOf(flip("goon", scheme(boosts)), 3, names, later)!;
-    expect(spot.line).toBe("Added to Rhino's scheme: more threat on The Break-In!");
+    expect(spot.line).toBe("Boost icons for Rhino's scheme, on The Break-In!");
     expect(spot.target).toEqual({ kind: "scheme", instanceId: "main-scheme" });
   });
 
@@ -93,13 +93,13 @@ describe("boostSpotlightOf (#1388)", () => {
     const boosts = [boost("goon", 1)];
     const later = [{ ...plain("resolved"), activation: resolvedOn(scheme(boosts), "side-scheme") }];
     const spot = boostSpotlightOf(flip("goon", scheme(boosts)), 3, names, later)!;
-    expect(spot.line).toBe("Added to Rhino's scheme: more threat on Breakout");
+    expect(spot.line).toBe("Boost icons for Rhino's scheme, on Breakout");
     expect(spot.target).toEqual({ kind: "scheme", instanceId: "side-scheme" });
   });
 
   test("a scheme whose resolution is not known yet names no scheme and sends the number nowhere", () => {
     const spot = boostSpotlightOf(flip("goon", scheme([boost("goon", 1)])), 3, names)!;
-    expect(spot).toMatchObject({ line: "Added to Rhino's scheme", adds: false, amount: "+1" });
+    expect(spot).toMatchObject({ line: "Boost icons for Rhino's scheme", adds: false, amount: "1" });
     expect(spot.target.kind).toBe("unknown");
   });
 
@@ -116,9 +116,9 @@ describe("boostSpotlightOf (#1388)", () => {
 
   test("a card with no icons, or icons that no longer count, adds nothing and does not fly", () => {
     const none = boostSpotlightOf(flip("goon", attack([boost("goon", 0)])), 3, names)!;
-    expect(none).toMatchObject({ amount: "+0", adds: false, line: "No boost icons: adds nothing" });
+    expect(none).toMatchObject({ amount: "0", adds: false, line: "No boost icons" });
     const cancelled = boostSpotlightOf(flip("goon", attack([boost("goon", 2, "icons")])), 3, names)!;
-    expect(cancelled).toMatchObject({ amount: "+0", adds: false, line: "Its boost icons don't count" });
+    expect(cancelled).toMatchObject({ amount: "0", adds: false, line: "Its boost icons don't count" });
   });
 
   test("a card with a Boost ability says the ability resolves next, unless it was cancelled", () => {
@@ -238,14 +238,14 @@ describe("an activation an effect started (Stampede: 'Rhino attacks you')", () =
     ];
     const spot = boostSpotlightAt(beats, 2, new Set(), names)!;
     expect(spot.target).toEqual({ kind: "attack", instanceId: "rhino" });
-    expect(spot.line).toBe("Added to Rhino's attack");
+    expect(spot.line).toBe("Boost icons for Rhino's attack");
     expect(spot.adds).toBe(true);
   });
 
   test("with no resolution known yet, says only whose activation and sends the number nowhere", () => {
     const spot = boostSpotlightAt([flip("sandman", provisional([boost("sandman", 2)]))], 1, new Set(), names)!;
     expect(spot.target.kind).toBe("unknown");
-    expect(spot.line).toBe("Added to Rhino's activation");
+    expect(spot.line).toBe("Boost icons for Rhino's activation");
     expect(spot.adds).toBe(false);
   });
 });
