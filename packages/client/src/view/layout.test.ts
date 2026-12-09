@@ -159,6 +159,50 @@ describe("boardLayout", () => {
     }
   });
 
+  test("issue #1375: with the review handle showing, no tab's content beside it runs under it", () => {
+    const viewports = [
+      REFERENCE_VIEWPORTS.phone,
+      { width: 375, height: 667 },
+      { width: 768, height: 1024 },
+      { width: 844, height: 390 },
+    ];
+    for (const viewport of viewports) {
+      const view = rectOf(viewport);
+      for (const activeTab of ["threat", "enemies", "team"] as const) {
+        const zones = boardLayout(view, { playerCount: 2, activeTab, reviewHandle: REVIEW_HANDLE_WIDTH }).zones;
+        // The handle's widest reach: anywhere between the chrome and the hand.
+        const handle = reviewHandleRect(view, zones.chrome!.y + zones.chrome!.height, zones.hand!.y);
+        for (const key of ["threat", "enemies", "team", "encounter"] as const) {
+          const rect = zones[key];
+          if (rect)
+            expect(rect.x + rect.width, `${viewport.width}x${viewport.height} ${key}`).toBeLessThanOrEqual(handle.x);
+        }
+      }
+      // The log hides the handle, so it keeps the full width.
+      const log = (reviewHandle?: number) =>
+        boardLayout(view, { playerCount: 1, activeTab: "log", ...(reviewHandle ? { reviewHandle } : {}) }).zones.log;
+      expect(log(REVIEW_HANDLE_WIDTH)).toEqual(log());
+    }
+  });
+
+  test("issue #1375: on the long table the player band stops short of the review handle", () => {
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 1024, height: 768 },
+    ]) {
+      const view = rectOf(viewport);
+      for (const playerCount of [1, 3]) {
+        const zones = boardLayout(view, { playerCount, reviewHandle: REVIEW_HANDLE_WIDTH }).zones;
+        const play = zones.playArea!;
+        const handle = reviewHandleRect(view, play.y, play.y + play.height);
+        const right = zones.team ?? play;
+        expect(right.x + right.width, `${viewport.width}x${viewport.height}, ${playerCount}p`).toBeLessThanOrEqual(
+          handle.x,
+        );
+      }
+    }
+  });
+
   test("the Enemies tab carries the encounter piles above the enemies", () => {
     const layout = boardLayout(rectOf(REFERENCE_VIEWPORTS.phone), { playerCount: 1, activeTab: "enemies" });
     const piles = layout.zones.encounter!;

@@ -142,7 +142,7 @@ import { villainDockRects, type VillainDockRects, type VillainDockRequest } from
 import { sameSeatNote, type VillainSeatNote } from "../view/villain-seat-note.js";
 import { drawCompactIdentity } from "./board/compact-identity.js";
 import { sameHandTags, type VillainHandTag } from "../view/villain-hand-tags.js";
-import { REVIEW_HANDLE_WIDTH, reviewHandleRect, showReviewHandle } from "../view/villain-review.js";
+import { REVIEW_HANDLE_WIDTH, reviewHandleBand, reviewHandleRect, showReviewHandle } from "../view/villain-review.js";
 import { sameFacedown, withFacedownHeld, type TableHold } from "../view/villain-replay.js";
 import { holdTableGame, tableGame } from "../view/table-game.js";
 import type { SessionState } from "../store/session-store.js";
@@ -4352,11 +4352,10 @@ export class BoardScene extends Phaser.Scene {
   #drawVillainReviewHandle(layout: BoardLayout, viewport: Rect): void {
     if (!this.#reviewHandleShown()) return;
     const review = appSession().villainReview;
-    // Level with the play area (the owner, 2026-10-14), else between the chrome and the hand.
-    const chrome = layout.zones.chrome;
-    const play = layout.zones.playArea;
-    const top = play ? play.y : chrome ? chrome.y + chrome.height : viewport.y;
-    const bottom = play ? play.y + play.height : (layout.zones.hand?.y ?? viewport.y + viewport.height);
+    // Level with the play area in view, else the table window: never over the pinned chrome or hand (#1375).
+    const band = reviewHandleBand(layout.zones.playArea, layout.tableWindow);
+    if (!band) return;
+    const { top, bottom } = band;
     // Beside the docked log, not under it: the handle keeps to the table's own right edge.
     const docked = this.#logRect && !layout.tabbed ? { ...viewport, width: this.#logRect.x } : viewport;
     const rect = reviewHandleRect(docked, top, bottom);
