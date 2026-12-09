@@ -1831,7 +1831,7 @@ function cardsSpentByResourceCost(deps: EngineDeps, use: ResourceAbilityUse, pla
  * limit it may trigger once per set of cards that can pay its cost (Sync Ratio with two ready Interface upgrades). One
  * card still pays one cost (`priceOf`'s check, RRG 1.8 "Cost", p. 13).
  */
-function repeatsWithNewPicks(deps: EngineDeps, abilityId: string): boolean {
+export function repeatsWithNewPicks(deps: EngineDeps, abilityId: string): boolean {
   const definition = deps.abilities[abilityId];
   const cost = definition?.cost;
   if (definition?.trigger.kind !== "resource" || definition.limit || !cost) return false;
