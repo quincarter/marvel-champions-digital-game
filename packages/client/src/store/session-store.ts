@@ -465,6 +465,8 @@ export class SessionStore {
    * new game, a resume or an Undo, so a late answer is matched to the update it was asked under by this instead.
    */
   #updateEpoch = 0;
+  /** Counts every change of the seat shown (a peek, an off-turn take, the turn passing): `seatChanges`. */
+  #seatChanges = 0;
   /** `holdTargetsForTest`'s delay and failures, for `#fetchFilled`; dropped with the update it was set on. */
   #testFill: { delayMs: number; failures: number } | null = null;
   /** The "try again" message `#tryFills` put up, while it is still owed a clearing. */
@@ -748,6 +750,14 @@ export class SessionStore {
    * the one still running, or a fresh try on the same state when the last one failed. True once the list on show is
    * filled in; false when it could not be, or the game moved on first.
    */
+  /**
+   * How many times the seat shown has changed (a peek at a teammate, an off-turn take or leave, the acting seat moving
+   * on). A press kept while targets load is dropped if this moved, even when the same seat is shown again (#1365).
+   */
+  get seatChanges(): number {
+    return this.#seatChanges;
+  }
+
   pendingTargets(): Promise<boolean> {
     const fill = this.#fill;
     const shown = this.#state.legal;
@@ -853,6 +863,14 @@ export class SessionStore {
   }
 
   #set(next: SessionState): void {
+    const before = this.#state;
+    if (
+      next.perspectiveId !== before.perspectiveId ||
+      next.offTurnSeat !== before.offTurnSeat ||
+      next.peekSeat !== before.peekSeat
+    ) {
+      this.#seatChanges++;
+    }
     this.#state = next;
     // The game on the table's own packs, which every in-game screen reads its deps and cards through (`content/game-deps.ts`).
     setGamePacks(next.config?.packs);

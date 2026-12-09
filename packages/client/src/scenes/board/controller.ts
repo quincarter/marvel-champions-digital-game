@@ -524,9 +524,8 @@ export class BoardController {
   #queuedBasic: {
     readonly action: "attack" | "thwart";
     readonly version: number;
-    readonly perspectiveId: string | null;
-    readonly offTurnSeat: string | null;
-    readonly peekSeat: string | null;
+    /** `SessionStore.seatChanges` at the press. */
+    readonly seats: number;
     /** The wait that owns this press (`#queuedToken` when it began). */
     readonly token: number;
   } | null = null;
@@ -872,16 +871,11 @@ export class BoardController {
       // moved on by then: another command, another seat shown, or anything else begun on the board. Each wait owns
       // the press it was started for (`token`): an older wait answering late never takes a newer press.
       const { store } = appSession();
-      const { version, perspectiveId, offTurnSeat, peekSeat } = store.state;
-      const press = { action, version, perspectiveId, offTurnSeat, peekSeat };
+      const { version } = store.state;
+      const seats = store.seatChanges;
+      const press = { action, version, seats };
       const waiting = this.#queuedBasic;
-      if (
-        waiting &&
-        waiting.version === version &&
-        waiting.perspectiveId === perspectiveId &&
-        waiting.offTurnSeat === offTurnSeat &&
-        waiting.peekSeat === peekSeat
-      ) {
+      if (waiting && waiting.version === version && waiting.seats === seats) {
         // The same wait is still running for this state: the latest press replaces the one it keeps.
         this.#queuedBasic = { ...press, token: waiting.token };
         return;
@@ -894,11 +888,10 @@ export class BoardController {
         this.#queuedBasic = null;
         if (!ready || this.#selection.kind !== "idle" || this.#host.inputBlocked?.()) return;
         const now = store.state;
+        // Any seat change since the press drops it, even one that came back to the same seat.
         if (
           now.version !== queued.version ||
-          now.perspectiveId !== queued.perspectiveId ||
-          now.offTurnSeat !== queued.offTurnSeat ||
-          now.peekSeat !== queued.peekSeat ||
+          store.seatChanges !== queued.seats ||
           this.#targetsLoading(queued.action)
         ) {
           return;

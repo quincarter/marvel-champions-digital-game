@@ -192,3 +192,16 @@ test("a press is dropped when an overlay owns the board's input as the targets c
   expect(controller.selection.kind).toBe("idle");
   expect(controller.hasQueuedPress()).toBe(false);
 });
+
+test("a press is dropped when the player looks at another seat and comes back before the targets come", async () => {
+  const controller = new BoardController(boardHost());
+  controller.chooseBasic("attack");
+  const other = store.state.game!.players.find((player) => player.playerId !== store.state.legal!.playerId)!;
+  expect(store.peekAtSeat(other.playerId)).toBe(true);
+  store.endSeatPeek();
+  expect(store.state.peekSeat).toBeNull(); // the same seat is shown again
+  host.release();
+  await flush();
+  expect(pendingBasicPowers(store.state.legal!.actions)).toEqual([]);
+  expect(controller.selection.kind).toBe("idle");
+});
