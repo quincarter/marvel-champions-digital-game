@@ -206,7 +206,8 @@ describe("ZipPrefetch: a platform fetch that ignores the abort (PR #1368 review)
     push(new Uint8Array([1]));
     await tick();
     prefetch.close();
-    push(new Uint8Array([2]));
+    // Cancelled by the close itself: the body takes no more chunks.
+    expect(() => push(new Uint8Array([2]))).toThrow();
     await tick();
     await tick();
     expect(cancelled).toBe(true);
@@ -225,5 +226,29 @@ describe("ZipPrefetch: a platform fetch that ignores the abort (PR #1368 review)
     await tick();
     expect(lateCancelled).toBe(true);
     expect(prefetch.buffered).toBe(0);
+  });
+});
+
+describe("ZipPrefetch: a stalled download when the run closes (PR #1368 review)", () => {
+  it("drops its bytes and cancels its body at once, without waiting for another chunk", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(6));
+        // Then nothing more ever arrives, and the signal is ignored.
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const prefetch = new ZipPrefetch(async () => new Response(body));
+    prefetch.want([{ url: "stalled", bytes: 10 }]);
+    await tick();
+    await tick();
+    expect(prefetch.buffered).toBe(6);
+    prefetch.close();
+    expect(prefetch.buffered).toBe(0);
+    await tick();
+    expect(cancelled).toBe(true);
   });
 });

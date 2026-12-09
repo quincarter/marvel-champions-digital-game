@@ -37,6 +37,8 @@ interface Held {
   wake: (() => void) | null;
   /** Taken by an install: its bytes no longer count against the cap. */
   taken: boolean;
+  /** The body's reader while it streams, so a close can cancel it at once. */
+  reader: ReadableStreamDefaultReader<Uint8Array> | null;
 }
 
 export class ZipPrefetch {
@@ -97,6 +99,15 @@ export class ZipPrefetch {
     // The run has ended, so no install is still reading a zip it took: every download still going is stopped (where the
     // platform's fetch takes a signal; Android's native one finishes and is dropped).
     this.#abort.abort();
+    // And at once on every platform: what a download no install took has kept is dropped now, and its body is cancelled,
+    // rather than when (if ever) a stalled stream that ignores the signal sends its next chunk.
+    for (const held of this.#held.values()) {
+      if (held.taken) continue;
+      held.failed = true;
+      held.chunks.length = 0;
+      void held.reader?.cancel().catch(() => undefined);
+      this.#signal(held);
+    }
     this.#held.clear();
     this.#heldBytes = 0;
   }
@@ -161,6 +172,7 @@ export class ZipPrefetch {
       failed: false,
       wake: null,
       taken: false,
+      reader: null,
     };
     this.#held.set(item.url, held);
     void (async () => {
@@ -179,6 +191,7 @@ export class ZipPrefetch {
         held.status = response.status;
         this.#signal(held);
         const reader = response.body?.getReader();
+        held.reader = reader ?? null;
         if (!reader) {
           const data = new Uint8Array(await response.arrayBuffer());
           if (this.#orphaned(held)) throw new Error("The run ended");
