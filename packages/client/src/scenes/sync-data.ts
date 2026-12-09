@@ -27,6 +27,11 @@ import {
   deleteBody,
   deleteTitle,
   DELETED_STATUS,
+  joinExistingBackupLabel,
+  joinExistingButtons,
+  joinExistingDeviceLine,
+  joinExistingSpaceLine,
+  joinExistingTitle,
   joinHelp,
   joinLinkBody,
   joinLinkTitle,
@@ -56,6 +61,11 @@ import {
 import type { SaveDataStatus } from "../view/save-data-model.js";
 import type { SyncLinkAddress } from "../sync/sync-link.js";
 import { syncService } from "../sync/sync-wiring.js";
+import type { JoinChoice } from "../sync/sync-service.js";
+import type { JoinPreview } from "../sync/join-preview.js";
+import { deliverSaveFile } from "../save-data/file-transfer.js";
+import { exportSaveData } from "../save-data/save-data.js";
+import { exportStatusOf } from "../view/save-data-model.js";
 import { lastSyncNowPress, pressSyncNow } from "../sync/sync-chip-watch.js";
 import { syncNowAvailableAt } from "../view/sync-chip-model.js";
 import { drawBetaTagBeside } from "../ui/beta-tag.js";
@@ -90,6 +100,8 @@ interface ButtonSpec {
   readonly enabled?: boolean;
   /** The attack red the board uses for damage: destructive, and the label says so too. */
   readonly destructive?: boolean;
+  /** The screen's one forward action (the join prompt's default). */
+  readonly primary?: boolean;
 }
 
 export class SyncDataOverlay extends Phaser.Scene {
@@ -132,7 +144,14 @@ export class SyncDataOverlay extends Phaser.Scene {
       blocked: () => (this.#field?.focused ?? false) || !this.#guard.armed,
       onCancel: () => this.#cancel(),
       // Start is "forward" on the steps that have one main button.
-      primary: () => (this.#step.kind === "join" ? "join-go" : this.#step.kind === "join-link" ? "join-link" : null),
+      primary: () =>
+        this.#step.kind === "join"
+          ? "join-go"
+          : this.#step.kind === "join-link"
+            ? "join-link"
+            : this.#step.kind === "join-existing"
+              ? "use-synced"
+              : null,
     });
     let subscribed = false;
     const stopStatus = service.status.subscribe(() => {
@@ -147,6 +166,8 @@ export class SyncDataOverlay extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off("resize", onResize, this);
       this.#hints.dispose();
+      // A join waiting on its prompt is told no, so the service call ends instead of hanging.
+      if (this.#step.kind === "join-existing") this.#step.resolve("cancel");
       stopStatus();
       stopLink();
       this.#clearControls();
@@ -158,6 +179,7 @@ export class SyncDataOverlay extends Phaser.Scene {
   // ---- navigation ------------------------------------------------------------------------------------------------
 
   #close(): void {
+    if (this.#step.kind === "join-existing") return this.#cancel();
     if (syncStepMustAcknowledge(this.#step)) return;
     this.#motion.exit(this, () => this.scene.stop());
   }
@@ -165,7 +187,8 @@ export class SyncDataOverlay extends Phaser.Scene {
   /** Escape: backs out one step, then closes; ignored while something is in flight or a code is unacknowledged. */
   #cancel(): void {
     if (syncStepWorking(this.#step) || syncStepMustAcknowledge(this.#step)) return;
-    if (this.#step.kind === "home") this.#close();
+    if (this.#step.kind === "join-existing") this.#decide("cancel");
+    else if (this.#step.kind === "home") this.#close();
     else this.#set({ kind: "home" }, NO_STATUS);
   }
 
@@ -200,7 +223,9 @@ export class SyncDataOverlay extends Phaser.Scene {
     const step = this.#step;
     if (step.kind !== "join" || step.phase !== "typing") return;
     this.#set({ kind: "join", phase: "working", input: step.input }, NO_STATUS);
-    const result = await syncService().joinWithInput(step.input);
+    const result = await syncService().joinWithInput(step.input, {
+      onExisting: (preview) => this.#askExisting({ kind: "join", input: step.input }, preview),
+    });
     if (!this.sys.isActive()) return;
     if (result.ok) this.#set({ kind: "home" }, JOINED_STATUS);
     else this.#set({ kind: "join", phase: "typing", input: step.input }, syncFailureStatusOf(result.failure));
@@ -210,9 +235,57 @@ export class SyncDataOverlay extends Phaser.Scene {
     const step = this.#step;
     if (step.kind !== "join-link" || step.phase !== "asking") return;
     this.#set({ kind: "join-link", link: step.link, phase: "working" }, NO_STATUS);
-    const result = await syncService().joinFromLink(step.link);
+    const result = await syncService().joinFromLink(step.link, {
+      onExisting: (preview) => this.#askExisting({ kind: "join-link", link: step.link }, preview),
+    });
     if (!this.sys.isActive()) return;
+    // A cancelled prompt goes back to the question the link came with; any other outcome ends on home.
+    if (!result.ok && result.failure.kind === "cancelled") {
+      this.#set({ kind: "join-link", link: step.link, phase: "asking" }, NO_STATUS);
+      return;
+    }
     this.#set({ kind: "home" }, result.ok ? JOINED_STATUS : syncFailureStatusOf(result.failure));
+  }
+
+  /** The service's `onExisting`: shows the join prompt and waits for the player's choice (issue #1159). */
+  #askExisting(
+    origin: Extract<SyncStep, { kind: "join-existing" }>["origin"],
+    preview: JoinPreview,
+  ): Promise<JoinChoice> {
+    return new Promise<JoinChoice>((resolve) => {
+      if (!this.sys.isActive()) return resolve("cancel");
+      this.#set({ kind: "join-existing", origin, preview, resolve, backingUp: false }, NO_STATUS);
+    });
+  }
+
+  /** Answers the join prompt; merge and replace go back to the join step's working state while the service runs. */
+  #decide(choice: JoinChoice): void {
+    const step = this.#step;
+    if (step.kind !== "join-existing" || step.backingUp) return;
+    if (choice !== "cancel") {
+      this.#set(
+        step.origin.kind === "join"
+          ? { kind: "join", phase: "working", input: step.origin.input }
+          : { kind: "join-link", link: step.origin.link, phase: "working" },
+        NO_STATUS,
+      );
+    }
+    step.resolve(choice);
+  }
+
+  /** The Save data screen's Export, as it runs there (`deliverSaveFile` of `exportSaveData`); the step stays up. */
+  async #backup(): Promise<void> {
+    const step = this.#step;
+    if (step.kind !== "join-existing" || step.backingUp) return;
+    this.#set({ ...step, backingUp: true }, NO_STATUS);
+    let error: unknown;
+    try {
+      await deliverSaveFile(await exportSaveData());
+    } catch (caught) {
+      error = caught ?? new Error("unknown error");
+    }
+    if (!this.sys.isActive() || this.#step.kind !== "join-existing") return;
+    this.#set({ ...this.#step, backingUp: false }, exportStatusOf(error));
   }
 
   async #link(): Promise<void> {
@@ -477,6 +550,9 @@ export class SyncDataOverlay extends Phaser.Scene {
           order,
         );
         break;
+      case "join-existing":
+        y = this.#drawExisting(step, x, top, rowWidth, stops, order);
+        break;
       case "unlink":
         y = this.#drawConfirm(
           unlinkTitle(),
@@ -555,7 +631,7 @@ export class SyncDataOverlay extends Phaser.Scene {
         const enabled = spec.enabled !== false && !this.#working;
         this.#buttons.push(
           new McButton(this, {
-            kind: "secondary",
+            kind: spec.primary ? "primary" : "secondary",
             label: spec.label,
             type: buttonType,
             rect,
@@ -780,6 +856,39 @@ export class SyncDataOverlay extends Phaser.Scene {
     else buttons.push({ id: "copy", label: t("saveData.copyCode"), onClick: () => this.#copy(phase.typed) });
     buttons.push({ id: "back-menu", label: t("saveData.back"), onClick: () => this.#set({ kind: "home" }, NO_STATUS) });
     return Math.max(qrBottom, this.#drawButtons(buttons, x, y, column, stops, order));
+  }
+
+  /** The join prompt: counts on both sides, what each choice does, then the choices and the backup. */
+  #drawExisting(
+    step: Extract<SyncStep, { kind: "join-existing" }>,
+    x: number,
+    top: number,
+    width: number,
+    stops: Map<string, FocusStop>,
+    order: string[],
+  ): number {
+    const heading = this.#heading(joinExistingTitle(), x, top, width);
+    const [replace, merge, cancel] = joinExistingButtons();
+    const text = [
+      joinExistingDeviceLine(step.preview),
+      joinExistingSpaceLine(step.preview),
+      `${replace!.label}: ${replace!.detail}`,
+      `${merge!.label}: ${merge!.detail}`,
+    ].join("\n");
+    const body = this.#paragraph(text, x, heading.y + heading.height + 8, width);
+    return this.#drawButtons(
+      [
+        { id: "use-synced", label: replace!.label, primary: true, onClick: () => this.#decide("replace") },
+        { id: "add-mine", label: merge!.label, onClick: () => this.#decide("merge") },
+        { id: "backup", label: joinExistingBackupLabel(), onClick: () => void this.#backup() },
+        { id: "cancel", label: cancel!.label, onClick: () => this.#decide("cancel") },
+      ],
+      x,
+      body.y + body.height + 12,
+      width,
+      stops,
+      order,
+    );
   }
 
   #drawConfirm(

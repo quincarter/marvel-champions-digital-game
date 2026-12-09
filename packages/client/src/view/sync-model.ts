@@ -4,7 +4,10 @@
  * prompt's text and buttons. `scenes/sync-data.ts` and `scenes/sync-conflict.ts` draw these; `sync/sync-service.ts`
  * does the work.
  */
-import { t } from "../i18n/translate.js";
+import { t, tPlural } from "../i18n/translate.js";
+import { formatBytes } from "../packs/pack-state.js";
+import type { JoinPreview } from "../sync/join-preview.js";
+import type { JoinChoice } from "../sync/sync-service.js";
 import { formatRecoveryCode, parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { TransferFailure } from "../save-data/transfer-client.js";
 import { linkFragmentOf, type SyncLinkAddress } from "../sync/sync-link.js";
@@ -38,6 +41,20 @@ export type SyncStep =
     }
   | { readonly kind: "join-link"; readonly link: SyncLinkAddress; readonly phase: "asking" | "working" }
   | { readonly kind: "delete"; readonly phase: "asking" | "working" }
+  /**
+   * Joining found saves on both sides (issue #1159): the service waits on `resolve` for merge, replace or cancel.
+   * `origin` is the join step it came from, so a cancel (or a failure) lands back on it. `backingUp` is the save-file
+   * export running from this step.
+   */
+  | {
+      readonly kind: "join-existing";
+      readonly origin:
+        | { readonly kind: "join"; readonly input: string }
+        | { readonly kind: "join-link"; readonly link: SyncLinkAddress };
+      readonly preview: JoinPreview;
+      readonly resolve: (choice: JoinChoice) => void;
+      readonly backingUp: boolean;
+    }
   /** Unlink asks first: the recovery code is the way back, so it suggests looking at it. */
   | { readonly kind: "unlink" };
 
@@ -53,6 +70,8 @@ export function syncStepWorking(step: SyncStep): boolean {
     case "join-link":
     case "delete":
       return step.phase === "working";
+    case "join-existing":
+      return step.backingUp;
     default:
       return false;
   }
@@ -218,6 +237,53 @@ export const DELETED_STATUS: SaveDataStatus = {
 };
 
 export { NO_STATUS };
+
+// ---- the join prompt (issue #1159) ---------------------------------------------------------------------------------
+
+/** "42 games (3 in progress), 4 campaigns, 12 decks": what this device holds, leaving out a kind it has none of. */
+export function deviceSavesText(device: JoinPreview["device"]): string {
+  const parts: string[] = [];
+  if (device.games > 0) {
+    const games = tPlural("sync.joinExisting.games", device.games);
+    parts.push(
+      device.gamesInProgress > 0
+        ? t("sync.joinExisting.withInProgress", {
+            games,
+            count: device.gamesInProgress,
+          })
+        : games,
+    );
+  }
+  if (device.campaigns > 0) parts.push(tPlural("sync.joinExisting.campaigns", device.campaigns));
+  if (device.decks > 0) parts.push(tPlural("sync.joinExisting.decks", device.decks));
+  return parts.join(", ");
+}
+
+/** "This device: 42 games (3 in progress), 4 campaigns, 12 decks." */
+export const joinExistingDeviceLine = (preview: JoinPreview): string =>
+  t("sync.joinExisting.device", { saves: deviceSavesText(preview.device) });
+
+/** "The synced space already holds saves (about 1.2 MB)." */
+export const joinExistingSpaceLine = (preview: JoinPreview): string =>
+  t("sync.joinExisting.space", { size: formatBytes(preview.spaceBytes) });
+
+export interface JoinExistingButton {
+  readonly choice: JoinChoice;
+  readonly label: string;
+  readonly detail: string;
+}
+
+/** The prompt's three choices in order; the first is the default (replace: the synced saves are the ones to keep). */
+export function joinExistingButtons(): readonly JoinExistingButton[] {
+  return [
+    { choice: "replace", label: t("sync.joinExisting.replace"), detail: t("sync.joinExisting.replaceDetail") },
+    { choice: "merge", label: t("sync.joinExisting.merge"), detail: t("sync.joinExisting.mergeDetail") },
+    { choice: "cancel", label: t("saveData.cancel"), detail: "" },
+  ];
+}
+
+export const joinExistingTitle = (): string => t("sync.joinExisting.title");
+export const joinExistingBackupLabel = (): string => t("sync.joinExisting.backup");
 
 // ---- the conflict prompt ---------------------------------------------------------------------------------------------
 

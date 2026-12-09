@@ -3122,12 +3122,28 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "En el otro dispositivo, escanea este código QR con su cámara. El enlace funciona una sola vez y caduca en 15 minutos.",
   "sync.linkTypeHelp": "O escribe este código en el otro dispositivo. Tu código de recuperación también funciona allí.",
   "sync.joinHelp":
-    "Escribe el código del enlace o el código de recuperación de 25 caracteres que muestra un dispositivo ya sincronizado. Los datos de este dispositivo y los de ese se combinan; no se borra nada.",
+    "Escribe el código del enlace o el código de recuperación de 25 caracteres que muestra un dispositivo ya sincronizado. Si los dos dispositivos ya tienen datos, se te preguntará si usar los datos sincronizados o añadir los de este dispositivo.",
   "sync.joinLinkTitle": "¿Unir este dispositivo a tus datos sincronizados?",
   "sync.joinLinkBody":
-    "Este dispositivo se enlazó desde otro. Unirse combina los datos de ambos; no se borra nada. Una partida que ambos dispositivos hayan cambiado te preguntará qué copia conservar.",
+    "Este dispositivo se enlazó desde otro. Si este dispositivo ya tiene datos, se te preguntará si usar los datos sincronizados o añadir los de este dispositivo. Una partida que ambos dispositivos hayan cambiado te preguntará qué copia conservar.",
   "sync.joinLinkSwitchBody":
-    "Este dispositivo ya está sincronizado con otro espacio. Unirse lo cambia al espacio al que pertenece este enlace y olvida el código de recuperación anterior (anótalo antes si quieres volver). Los datos de este dispositivo se conservan y se combinan; no se borra nada. Una partida que ambos dispositivos hayan cambiado te preguntará qué copia conservar.",
+    "Este dispositivo ya está sincronizado con otro espacio. Unirse lo cambia al espacio al que pertenece este enlace y olvida el código de recuperación anterior (anótalo antes si quieres volver). Si este dispositivo tiene datos, se te preguntará si usar los datos sincronizados o añadir los de este dispositivo. Una partida que ambos dispositivos hayan cambiado te preguntará qué copia conservar.",
+  "sync.joinExisting.title": "Este dispositivo ya tiene datos guardados",
+  "sync.joinExisting.device": "Este dispositivo: {saves}.",
+  "sync.joinExisting.games_one": "{count} partida",
+  "sync.joinExisting.games_other": "{count} partidas",
+  "sync.joinExisting.withInProgress": "{games} ({count} en curso)",
+  "sync.joinExisting.campaigns_one": "{count} campaña",
+  "sync.joinExisting.campaigns_other": "{count} campañas",
+  "sync.joinExisting.decks_one": "{count} mazo",
+  "sync.joinExisting.decks_other": "{count} mazos",
+  "sync.joinExisting.space": "El espacio sincronizado ya contiene datos (unos {size}).",
+  "sync.joinExisting.replace": "Usar los datos sincronizados",
+  "sync.joinExisting.replaceDetail":
+    "Las partidas, campañas y mazos de este dispositivo se borran y se sustituyen por los sincronizados.",
+  "sync.joinExisting.merge": "Añadir los datos de este dispositivo",
+  "sync.joinExisting.mergeDetail": "Se añaden al espacio y todos los dispositivos enlazados los reciben.",
+  "sync.joinExisting.backup": "Guardar antes una copia en un archivo",
   "sync.unlinkTitle": "¿Desvincular este dispositivo?",
   "sync.unlinkBody":
     "Este dispositivo deja de sincronizarse. Sus datos se quedan en él, y tu copia en la nube se queda para tus otros dispositivos. Para volver a sincronizarlo necesitarás tu código de recuperación, así que míralo antes si no lo has anotado.",

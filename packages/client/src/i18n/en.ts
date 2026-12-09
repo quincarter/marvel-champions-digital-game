@@ -3070,12 +3070,28 @@ export const en = {
     "On the other device, scan this QR code with its camera. The link works once and expires in 15 minutes.",
   "sync.linkTypeHelp": "Or type this code on the other device. Your recovery code works there too.",
   "sync.joinHelp":
-    "Type the link code or the 25-character recovery code shown on a device that is already synced. This device's saves and that device's saves are merged; nothing is deleted.",
+    "Type the link code or the 25-character recovery code shown on a device that is already synced. If both devices already have saves, you'll be asked whether to use the synced saves or add this device's.",
   "sync.joinLinkTitle": "Join this device to your synced saves?",
   "sync.joinLinkBody":
-    "This device was linked from another one. Joining merges the saves on both; nothing is deleted. A game both devices changed will ask you which copy to keep.",
+    "This device was linked from another one. If this device already has saves, you'll be asked whether to use the synced saves or add this device's. A game both devices changed will ask you which copy to keep.",
   "sync.joinLinkSwitchBody":
-    "This device is already synced to another space. Joining switches it to the one this link belongs to and forgets the old recovery code (write it down first if you want to come back). The saves on this device are kept and merged; nothing is deleted. A game both devices changed will ask you which copy to keep.",
+    "This device is already synced to another space. Joining switches it to the one this link belongs to and forgets the old recovery code (write it down first if you want to come back). If this device has saves, you'll be asked whether to use the synced saves or add this device's. A game both devices changed will ask you which copy to keep.",
+  "sync.joinExisting.title": "This device already has saves",
+  "sync.joinExisting.device": "This device: {saves}.",
+  "sync.joinExisting.games_one": "{count} game",
+  "sync.joinExisting.games_other": "{count} games",
+  "sync.joinExisting.withInProgress": "{games} ({count} in progress)",
+  "sync.joinExisting.campaigns_one": "{count} campaign",
+  "sync.joinExisting.campaigns_other": "{count} campaigns",
+  "sync.joinExisting.decks_one": "{count} deck",
+  "sync.joinExisting.decks_other": "{count} decks",
+  "sync.joinExisting.space": "The synced space already holds saves (about {size}).",
+  "sync.joinExisting.replace": "Use the synced saves",
+  "sync.joinExisting.replaceDetail":
+    "This device's games, campaigns and decks are removed and replaced by the synced ones.",
+  "sync.joinExisting.merge": "Add this device's saves",
+  "sync.joinExisting.mergeDetail": "They're added to the space, and every linked device gets them.",
+  "sync.joinExisting.backup": "Save a backup file first",
   "sync.unlinkTitle": "Unlink this device?",
   "sync.unlinkBody":
     "This device stops syncing. Its saves stay on it, and your cloud copy stays for your other devices. To sync it again you will need your recovery code, so look at it first if you have not written it down.",
