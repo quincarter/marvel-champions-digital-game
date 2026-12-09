@@ -18,7 +18,7 @@ Card names in the log are links: hover for the card, or click, tap, right-click 
 
 ## And more
 
-Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks: just this one, or the whole campaign. The Grand Collection says when it needs hero form, Back from a deck keeps your search and filters, pack heroes follow the Hero art setting, and right-click in the desktop and mobile apps no longer opens the browser's menu, while chat messages get the game's own menu with Copy. In the Mod Store, DesignHacker's Fantastic Four packs gain 50 achievements: update them and look in Trophy Room ▸ Mods.
+Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks: just this one, or the whole campaign. The Grand Collection says when it needs hero form, Back from a deck keeps your search and filters, pack heroes follow the Hero art setting, and right-click in the desktop and mobile apps no longer opens the browser's menu, while chat messages get the game's own menu with Copy. Caught Off Guard says who picks, and room games stay quick for guests. In the Mod Store, DesignHacker's Fantastic Four packs gain 50 achievements: update them and look in Trophy Room ▸ Mods.
 
 ## Links
 
@@ -27,7 +27,7 @@ Downloads: https://champions-digital-game.com/#download
 
 ## Thank you
 
-@GarethMagi (#1339, #1340, #1342, #1343), @ZanVanSer (#1336) and @cornelius-tyranade (#1348) for their reports.
+@GarethMagi (#1339, #1340, #1342, #1343, #1357), @ZanVanSer (#1336) and @cornelius-tyranade (#1348) for their reports.
 
 <!-- Message 2 of 2: Spanish. Post as a second Discord message. -->
 
@@ -37,11 +37,11 @@ Las derrotas ya no te pillan por sorpresa.
 
 ## Anticípate a la derrota
 
-Cuando una carta avanza hacia una derrota que fija su propio texto, un aviso muestra qué se fue, la carta que hace perder la partida y lo cerca que está, con un aviso en rojo cerca del final ("¡Una más y perdéis!", o "¡Una menos y perdéis!" cuando una cuenta baja). Operation Zero Tolerance, The Collection, Mansion Attack, Avengers Tower, Morlock Siege y todas las demás cuentas atrás. ¿Prefieres la sorpresa? Hay un interruptor en Opciones.
+Cuando una carta avanza hacia una derrota que fija su propio texto, un aviso muestra qué se fue, la carta que hace perder la partida y lo cerca que está, en rojo cerca del final ("¡Una más y perdéis!", o "¡Una menos y perdéis!" cuando una cuenta baja). Operation Zero Tolerance, The Collection, Mansion Attack, Avengers Tower, Morlock Siege y todas las demás cuentas atrás. ¿Prefieres la sorpresa? Hay un interruptor en Opciones.
 
 ## La fase de villano te espera
 
-Con Detener cada carta de encuentro activado, se para en las cartas de aumento con una habilidad de Aumento antes de que se vea su efecto, muestra qué hizo un golpe, y el aviso de defensa muestra la carta de encuentro que hizo el ataque.
+Con Detener cada carta de encuentro activado, se para en las cartas de aumento con una habilidad de Aumento antes de que se vea su efecto, muestra qué hizo un golpe, y el aviso de defensa muestra la carta que atacó.
 
 ## El registro abre las cartas
 
@@ -49,7 +49,7 @@ Los nombres de carta del registro son enlaces: pasa el ratón para ver la carta,
 
 ## Y más
 
-Los interruptores de escenario de Opciones ▸ Desbloqueos vuelven a funcionar, y un escenario de una caja de campaña pregunta: solo este, o la campaña entera. The Grand Collection dice cuándo necesita la forma de héroe, Atrás desde un mazo conserva tu búsqueda y tus filtros, los héroes de packs siguen la opción de arte de héroe, y el clic derecho en las apps de escritorio y móvil ya no abre el menú del navegador y el chat tiene su propio menú con Copiar. En la Tienda de mods, los packs de los Cuatro Fantásticos de DesignHacker suman 50 logros: actualízalos y mira en Sala de logros ▸ Mods.
+Los interruptores de escenario de Opciones ▸ Desbloqueos vuelven a funcionar, y un escenario de una caja de campaña pregunta: solo este, o la campaña entera. The Grand Collection dice cuándo necesita la forma de héroe, Atrás desde un mazo conserva tu búsqueda y tus filtros, los héroes de packs siguen la opción de arte de héroe, y el clic derecho en las apps de escritorio y móvil ya no abre el menú del navegador, y el chat tiene su propio menú con Copiar. Caught Off Guard dice quién elige, y las salas van fluidas. En la Tienda de mods, los packs de los Cuatro Fantásticos de DesignHacker suman 50 logros: actualízalos y mira en Sala de logros ▸ Mods.
 
 ## Enlaces
 
@@ -58,4 +58,4 @@ Descargas: https://champions-digital-game.com/#download
 
 ## Gracias
 
-A @GarethMagi (#1339, #1340, #1342, #1343), @ZanVanSer (#1336) y @cornelius-tyranade (#1348) por sus reportes.
+A @GarethMagi (#1339, #1340, #1342, #1343, #1357), @ZanVanSer (#1336) y @cornelius-tyranade (#1348) por sus reportes.
