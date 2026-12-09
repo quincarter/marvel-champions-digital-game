@@ -12,6 +12,8 @@ import { loadCatalog } from "../../packs/catalog.js";
 import { notePackUpdates } from "../../packs/pack-updates.js";
 import { refreshUnlocks } from "../../progression/progression.js";
 import { installPack, type InstallProgress } from "../../packs/install-pack.js";
+import { packFetchFor } from "../../packs/pack-fetch.js";
+import { ZipPrefetch, type PrefetchItem } from "../../packs/zip-prefetch.js";
 import {
   activePackStatuses,
   refreshActivePacks,
@@ -153,6 +155,8 @@ export class ModStoreController {
    */
   readonly #installedReads = new LatestRead();
   #hooks: ModStoreHooks = NO_PAGE;
+  /** A bulk run's downloads ahead (issue #1363): the next packs download while one installs. */
+  #prefetch: ZipPrefetch | null = null;
 
   /**
    * A visit's page takes over the hooks; the returned function gives them up (a visit that has ended draws, asks and leaves
@@ -586,6 +590,7 @@ export class ModStoreController {
         entry,
         {
           store: this.store,
+          ...(this.#prefetch ? { fetch: this.#prefetch.fetch } : {}),
           onProgress: (progress) => {
             if (token !== this.#installToken) return;
             this.install = { id: pageId, progress, error: null, ...(step ? { step } : {}) };
@@ -653,15 +658,18 @@ export class ModStoreController {
       return;
     }
     this.updateResult = null;
-    this.updateResult = await runQueue({
-      queue,
-      get: () => this.updateRun,
-      set: (run) => (this.updateRun = run),
-      // Through the plan, so a new version that needs another pack brings it along. Why it failed is kept with the result:
-      // the next pack's install replaces `install`. A box set that updated but left part of its set out counts as failed.
-      work: (item) => this.#work(item),
-      changed: () => this.#hooks.drawSoon(),
-    });
+    this.updateResult = await this.#withPrefetch(queue, () =>
+      runQueue({
+        queue,
+        get: () => this.updateRun,
+        set: (run) => (this.updateRun = run),
+        // Through the plan, so a new version that needs another pack brings it along. Why it failed is kept with the
+        // result: the next pack's install replaces `install`. A box set that updated but left part of its set out counts
+        // as failed.
+        work: (item) => this.#work(item),
+        changed: () => this.#hooks.drawSoon(),
+      }),
+    );
     this.#hooks.drawSoon();
   }
 
@@ -670,6 +678,34 @@ export class ModStoreController {
     const installed = await this.#installWithPlan(item);
     const error = this.install?.id === item.id ? this.install.error : null;
     return { ok: installed && error === null, error };
+  }
+
+  /**
+   * Runs a bulk run with its downloads going ahead (issue #1363): every zip the run's later plans fetch, in run order, a
+   * few at a time, so the run is not one download after another. The installs themselves stay one at a time.
+   */
+  async #withPrefetch<T>(queue: readonly { readonly id: string }[], run: () => Promise<T>): Promise<T> {
+    const index = this.index;
+    const prefetch = new ZipPrefetch(packFetchFor());
+    if (index) {
+      const context = this.context();
+      const wanted: PrefetchItem[] = [];
+      // The first pack is left to its own install, which streams it and so shows its download's progress (#860).
+      for (const { id } of queue.slice(1)) {
+        for (const item of this.#fetchItems(this.#planOf(id, index, context), context)) {
+          const info = item.entry.versions[item.version];
+          if (info && !item.entry.withdrawn) wanted.push({ url: info.zip, bytes: info.zipBytes });
+        }
+      }
+      prefetch.want(wanted);
+    }
+    this.#prefetch = prefetch;
+    try {
+      return await run();
+    } finally {
+      if (this.#prefetch === prefetch) this.#prefetch = null;
+      prefetch.close();
+    }
   }
 
   stopUpdateAll(): void {
@@ -764,14 +800,16 @@ export class ModStoreController {
     }
     this.#picks.clear();
     this.installResult = null;
-    this.installResult = await runQueue({
-      queue,
-      get: () => this.installRun,
-      set: (run) => (this.installRun = run),
-      check: (item) => this.#checkInstall(item.id),
-      work: (item) => this.#work(item),
-      changed: () => this.#hooks.drawSoon(),
-    });
+    this.installResult = await this.#withPrefetch(queue, () =>
+      runQueue({
+        queue,
+        get: () => this.installRun,
+        set: (run) => (this.installRun = run),
+        check: (item) => this.#checkInstall(item.id),
+        work: (item) => this.#work(item),
+        changed: () => this.#hooks.drawSoon(),
+      }),
+    );
     this.#hooks.drawSoon();
   }
 

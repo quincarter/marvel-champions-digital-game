@@ -50,9 +50,10 @@ export async function nativeGet(
  * A GET through Tauri's HTTP plugin, with its body still streaming (the Mod Store reads it chunk by chunk to show
  * download progress). Scoped to MarvelCDB and the Mod Store pack hosts by src-tauri/capabilities/default.json.
  */
-export async function tauriFetch(url: string): Promise<Response> {
+export async function tauriFetch(url: string, signal?: AbortSignal): Promise<Response> {
   const { fetch } = await import("@tauri-apps/plugin-http");
-  return fetch(url);
+  // The plugin cancels its request on the signal (a Mod Store bulk run's downloads ahead are stopped when it ends).
+  return signal ? fetch(url, { signal }) : fetch(url);
 }
 
 async function tauriGet(url: string, maxBytes: number): Promise<NativeResponse> {
