@@ -94,22 +94,39 @@ test("the opening hand on a phone held sideways: other seats and the buttons sho
 
   const hand = (await setup(page, (d) => d.handRow()))!;
   const onHand = { x: hand.x + hand.width / 2, y: hand.y + hand.height / 2 };
+  const seat = seats[1]!;
+  const onSeat = { x: seat.x + seat.width / 2, y: seat.y + seat.height / 2 };
 
-  // Up/down over the hand strip scrolls the page, not the hand, and marks no card.
-  // As far as it goes, so the sideways gesture below lands on a strip the page has moved (the wheel's hit test).
-  await gesture(page, phone, onHand, 0, phone ? 90 : 400);
+  // A sideways wheel or swipe over the other seats, beside the strip, leaves the hand alone.
+  await gesture(page, phone, onSeat, 120, phone ? 10 : 0);
+  expect(await setup(page, (d) => d.handScroll()), "the seats are not the hand").toBe(0);
+  // Nor does a tap there mark the hand card masked out under the seats.
+  if (phone) await page.touchscreen.tap(onSeat.x, onSeat.y);
+  else await page.mouse.click(onSeat.x, onSeat.y);
+  await settle(page, { quietMs: 200, maxMs: 1500 });
+  expect(await setup(page, (d) => d.selected().length), "a tap on a seat marks no card").toBe(0);
+
+  // A mostly up/down swipe (with a thumb's sideways drift) or wheel over the strip scrolls the page, not the hand,
+  // and marks no card. As far as it goes, so the sideways gestures below land on a strip the page has moved.
+  await gesture(page, phone, onHand, phone ? 25 : 0, phone ? 90 : 400);
   expect(await setup(page, (d) => d.bodyOffset()), "the page scrolled").toBeGreaterThan(0);
   expect(await setup(page, (d) => d.handScroll()), "the hand stayed put").toBe(0);
   expect(await setup(page, (d) => d.selected().length)).toBe(0);
   if (SHOT) await page.screenshot({ path: `${SHOT}/setup-landscape-seats-${info.project.name}-scrolled.png` });
 
-  // Sideways over the hand strip scrolls the hand, not the page, and marks no card.
   const offset = (await setup(page, (d) => d.bodyOffset()))!;
   const moved = (await setup(page, (d) => d.handRow()))!;
-  // The part of the strip still on screen under the compact header.
+  if (!phone) {
+    // Over the fixed header, where the scrolled strip's hidden top would be, a sideways wheel scrolls nothing.
+    await gesture(page, phone, { x: moved.x + moved.width / 2, y: 20 }, 120, 0);
+    expect(await setup(page, (d) => d.handScroll()), "the header is not the hand").toBe(0);
+  }
+
+  // A mostly sideways swipe (with some vertical drift) or wheel over the part of the strip still on screen scrolls
+  // the hand, not the page, and marks no card.
   const top = Math.max(moved.y, 60);
   const bottom = moved.y + moved.height;
-  await gesture(page, phone, { x: moved.x + moved.width / 2, y: (top + bottom) / 2 }, 120, 0);
+  await gesture(page, phone, { x: moved.x + moved.width / 2, y: (top + bottom) / 2 }, 120, 30);
   expect(await setup(page, (d) => d.handScroll()), "the hand scrolled").toBeGreaterThan(0);
   expect(await setup(page, (d) => d.bodyOffset()), "the page stayed put").toBe(offset);
   expect(await setup(page, (d) => d.selected().length)).toBe(0);

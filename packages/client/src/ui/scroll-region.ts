@@ -20,6 +20,7 @@
  */
 import Phaser from "phaser";
 import { DragGesture, Momentum, pointInRect } from "../view/drag-gesture.js";
+import { dragAxisOf, type DragAxis } from "../view/drag-axis.js";
 import type { Rect } from "../view/layout.js";
 import { VariableListScroll, variableThumbOf } from "../view/variable-list-scroll.js";
 import { surface } from "../tokens.js";
@@ -43,6 +44,13 @@ export interface McScrollRegionOptions {
   readonly clipInteractive?: boolean;
   /** False while something drawn above the region (a sheet) owns the wheel and the drag. Default: always on. */
   readonly enabled?: () => boolean;
+  /**
+   * True for a press (at its down point) that lands on something that scrolls sideways inside the region, such as a
+   * card strip. Such a press scrolls nothing until it has travelled far enough to show its axis (`view/drag-axis.ts`,
+   * the strip's own rule): vertical scrolls the region, sideways leaves the press to the strip, so a diagonal swipe
+   * never moves both (#1371). Default: never; every press scrolls the region from its first move, as before.
+   */
+  readonly lockAxisAt?: (x: number, y: number) => boolean;
 }
 
 const SCROLLBAR_WIDTH = 4;
@@ -66,6 +74,11 @@ export class McScrollRegion {
   #rect: Rect;
   /** True once the current body drag has passed the tap threshold — every row's own interactivity is held disabled for the duration, so the release that ends the drag can't also activate whatever it lands on (`ui/scroll-clip.ts`'s own doc comment; `McVirtualList`/`McVariableList` do the same). */
   #dragSuppressed = false;
+  readonly #lockAxisAt: ((x: number, y: number) => boolean) | null;
+  /** The current press's down point while its axis is still undecided (`lockAxisAt`); null once decided or unlocked. */
+  #axisFrom: { readonly id: number; readonly x: number; readonly y: number } | null = null;
+  /** The current press's decided axis under `lockAxisAt`; null before then, and for an unlocked press. */
+  #axis: DragAxis | null = null;
 
   constructor(scene: Phaser.Scene, options: McScrollRegionOptions) {
     this.#scene = scene;
@@ -75,6 +88,7 @@ export class McScrollRegion {
     this.#onScroll = options.onScroll;
     this.#clipInteractive = options.clipInteractive ?? false;
     this.#enabled = options.enabled ?? (() => true);
+    this.#lockAxisAt = options.lockAxisAt ?? null;
 
     this.content = scene.add.container(0, 0);
     this.#maskShape = scene.make.graphics({}, false);
@@ -98,6 +112,11 @@ export class McScrollRegion {
 
     this.#layoutMask();
     this.#applyOffset();
+  }
+
+  /** The axis the current press settled on, when it started where `lockAxisAt` locks it; null otherwise. */
+  get dragAxis(): DragAxis | null {
+    return this.#axis;
   }
 
   get rect(): Rect {
@@ -199,10 +218,23 @@ export class McScrollRegion {
     this.#momentum.stop();
     this.#drag.start(pointer.id, pointer.y, pointer.downTime);
     this.#dragSuppressed = false;
+    this.#axis = null;
+    this.#axisFrom = this.#lockAxisAt?.(pointer.x, pointer.y) ? { id: pointer.id, x: pointer.x, y: pointer.y } : null;
   }
 
   #onPointerMove(pointer: Phaser.Input.Pointer): void {
     if (!pointer.isDown) return;
+    if (this.#axisFrom && this.#axisFrom.id === pointer.id) {
+      const axis = dragAxisOf(pointer.x - this.#axisFrom.x, pointer.y - this.#axisFrom.y);
+      if (axis === null) return;
+      this.#axisFrom = null;
+      this.#axis = axis;
+      if (axis === "x") {
+        this.#drag.hold();
+        return;
+      }
+      // Vertical: the content catches up with the finger from the down point and follows it from here.
+    }
     const delta = this.#drag.move(pointer.id, pointer.y, this.#scene.time.now);
     if (delta === null) return;
     // Disabled the instant the drag passes the tap threshold — *before* the eventual release, so
