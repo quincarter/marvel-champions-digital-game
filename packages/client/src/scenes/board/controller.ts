@@ -510,7 +510,11 @@ export class BoardController {
     readonly perspectiveId: string | null;
     readonly offTurnSeat: string | null;
     readonly peekSeat: string | null;
+    /** The wait that owns this press (`#queuedToken` when it began). */
+    readonly token: number;
   } | null = null;
+  /** Numbers each wait `chooseBasic` starts for a press while targets load. */
+  #queuedToken = 0;
 
   /** A new game: every guard minion warns again. */
   resetGuardWarnings(): void {
@@ -848,17 +852,30 @@ export class BoardController {
       // Its targets are still being worked out (`view/pending-targets.ts`, #1365): the press, a key, the pad or a hint's
       // safe action, goes ahead once they are in, or retries a fill that failed. Nothing is aimed at a partial list.
       // One press is kept, the latest: a double click or a held key goes ahead once. It is dropped if the player has
-      // moved on by then: another command, another seat shown, or anything else begun on the board.
+      // moved on by then: another command, another seat shown, or anything else begun on the board. Each wait owns
+      // the press it was started for (`token`): an older wait answering late never takes a newer press.
       const { store } = appSession();
       const { version, perspectiveId, offTurnSeat, peekSeat } = store.state;
       const press = { action, version, perspectiveId, offTurnSeat, peekSeat };
-      const waiting = this.#queuedBasic !== null;
-      this.#queuedBasic = press;
-      if (waiting) return;
+      const waiting = this.#queuedBasic;
+      if (
+        waiting &&
+        waiting.version === version &&
+        waiting.perspectiveId === perspectiveId &&
+        waiting.offTurnSeat === offTurnSeat &&
+        waiting.peekSeat === peekSeat
+      ) {
+        // The same wait is still running for this state: the latest press replaces the one it keeps.
+        this.#queuedBasic = { ...press, token: waiting.token };
+        return;
+      }
+      const token = ++this.#queuedToken;
+      this.#queuedBasic = { ...press, token };
       void store.pendingTargets().then((ready) => {
         const queued = this.#queuedBasic;
+        if (!queued || queued.token !== token) return;
         this.#queuedBasic = null;
-        if (!ready || !queued || this.#selection.kind !== "idle") return;
+        if (!ready || this.#selection.kind !== "idle") return;
         const now = store.state;
         if (
           now.version !== queued.version ||

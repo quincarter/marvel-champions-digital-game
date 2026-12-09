@@ -119,3 +119,76 @@ test("a fill that keeps failing says so, and a press tries again", async ({ page
   ).toBeNull();
   expect(errors).toEqual([]);
 });
+
+test("with several characters, a press during loading opens Who attacks? once the targets are in", async ({ page }) => {
+  test.skip(isPhonePage(page), "the keyboard press is the desktop's; the phone's tap is covered above");
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  await installPageHelpers(page);
+  // Captain Marvel and three allies: four characters could attack.
+  await page.goto("/?screen=board&fixture=attackers");
+  await page.waitForFunction(() => !!(window as any).__mcBoardDebug, undefined, { timeout: 120_000 });
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+  expect(await page.evaluate(() => (window as any).__mcBoardDebug.holdTargets({ delayMs: 2500 }))).toBe(true);
+  await waitFor(async () => ((await attackButton(page))?.loading ? true : null), "Attack shows as loading", 5000);
+  await page.keyboard.press("KeyZ");
+  await page.waitForTimeout(400);
+  expect(await selection(page), "no choice while loading").toBe("idle");
+  await waitFor(
+    async () => ((await selection(page)) === "choosingSource" ? true : null),
+    "Who attacks? opens once the targets are in",
+    10_000,
+  );
+  expect(errors).toEqual([]);
+});
+
+test("a gamepad press during loading goes ahead once the targets are in", async ({ page }) => {
+  test.skip(isPhonePage(page), "the pad is a desktop input here");
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  await page.addInitScript(() => {
+    const button = () => ({ pressed: false, touched: false, value: 0 });
+    const pad = {
+      connected: true,
+      id: "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)",
+      index: 0,
+      mapping: "standard",
+      timestamp: 0,
+      buttons: Array.from({ length: 17 }, button),
+      axes: [0, 0, 0, 0],
+    };
+    (window as any).__fakePad = pad;
+    Object.defineProperty(navigator, "getGamepads", {
+      value: () => {
+        pad.timestamp = performance.now();
+        return [pad];
+      },
+      configurable: true,
+    });
+  });
+  await openBoard(page);
+  const setButton = (index: number, down: boolean) =>
+    page.evaluate(
+      ([i, on]) => {
+        (window as any).__fakePad.buttons[i as number] = { pressed: on, touched: on, value: on ? 1 : 0 };
+      },
+      [index, down] as const,
+    );
+  expect(await page.evaluate(() => (window as any).__mcBoardDebug.holdTargets({ delayMs: 2500 }))).toBe(true);
+  await waitFor(async () => ((await attackButton(page))?.loading ? true : null), "Attack shows as loading", 5000);
+  // LT + A is Attack on a standard pad: hold the trigger, press A for a few frames, release both.
+  await setButton(6, true);
+  await page.waitForTimeout(150);
+  await setButton(0, true);
+  await page.waitForTimeout(200);
+  await setButton(0, false);
+  await setButton(6, false);
+  await page.waitForTimeout(300);
+  expect(await selection(page), "no target choice while loading").toBe("idle");
+  await waitFor(
+    async () => ((await selection(page)) === "targeting" ? true : null),
+    "the pad press goes ahead",
+    10_000,
+  );
+  expect(errors).toEqual([]);
+});

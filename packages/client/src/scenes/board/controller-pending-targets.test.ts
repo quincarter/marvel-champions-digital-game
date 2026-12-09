@@ -129,3 +129,42 @@ test("a press when the game moved on before the targets came is dropped", async 
   await flush();
   expect(controller.selection.kind).toBe("idle");
 });
+
+/**
+ * Plays card 01028 from She-Hulk's opening hand (seed 77), which touches no enemy, so the next state's attack still has
+ * all three targets to fill in.
+ */
+async function playACard(): Promise<void> {
+  const game = store.state.game!;
+  const entry = legalEntriesOf(store.state.legal!.actions).find(
+    (e) => e.action.kind === "playCard" && game.instances[e.action.instanceId]?.cardId === "01028",
+  )!;
+  expect(await store.dispatch(entry.example)).toBe(true);
+  await settleChoices();
+}
+
+test("an older wait answering after a newer press never takes it (out-of-order fills)", async () => {
+  const controller = new BoardController(boardHost());
+  const firstFill = host.releases.length; // the fill the first press waits on is the next one released
+  controller.chooseBasic("attack"); // waits on the held fill for this state
+  await playACard(); // the game moves on: a new update, its own fill held too
+  expect(pendingBasicPowers(store.state.legal!.actions).some((ref) => ref.kind === "basicAttack")).toBe(true);
+  controller.chooseBasic("attack"); // the newer press, on the newer state
+  // The older fill answers first, then the newer one.
+  host.releases[firstFill - 1]!();
+  await flush();
+  expect(controller.selection.kind).toBe("idle");
+  host.release();
+  await flush();
+  expect(controller.selection.kind).toBe("targeting");
+});
+
+test("a press is dropped when another seat is shown before the targets come", async () => {
+  const controller = new BoardController(boardHost());
+  controller.chooseBasic("attack");
+  const other = store.state.game!.players.find((player) => player.playerId !== store.state.legal!.playerId)!;
+  expect(store.peekAtSeat(other.playerId)).toBe(true);
+  host.release();
+  await flush();
+  expect(controller.selection.kind).toBe("idle");
+});
