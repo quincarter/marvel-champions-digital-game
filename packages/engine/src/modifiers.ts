@@ -1,5 +1,5 @@
 import type { AbilityId } from "@mc/content";
-import type { EngineDeps } from "./abilities.js";
+import type { AbilityDefinition, AbilityTriggerSpec, EngineDeps } from "./abilities.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { cardOf, identityFace, isMinion, mainSchemeStageMatches, mainSchemeStateOf } from "./query.js";
 import { grantedIcons, iconLossTest, printedAmplifyOn, statUsedInPlaceOf } from "./rules.js";
@@ -22,6 +22,7 @@ import {
 } from "./select.js";
 import type { SchemeValueName, StatName, ValueSpec } from "./spec.js";
 import type { GameState } from "./state.js";
+import { stateMemo } from "./state-memo.js";
 
 /**
  * `consequentialAttack` / `consequentialThwart`: "takes +1 consequential damage after it attacks" (Enraged), the
@@ -110,6 +111,20 @@ export function modifiersFor(
   targetId: InstanceId,
   stat?: ModifiedStat,
 ): readonly ActiveModifier[] {
+  return MODIFIERS_FOR.read(state, deps, stat === undefined ? targetId : `${targetId}|${stat}`, () =>
+    readModifiersFor(state, deps, targetId, stat),
+  );
+}
+
+/** Per state and registry, by card and stat: `modifiersFor` (`state-memo.ts`). */
+const MODIFIERS_FOR = stateMemo<string, readonly ActiveModifier[]>();
+
+function readModifiersFor(
+  state: GameState,
+  deps: EngineDeps,
+  targetId: InstanceId,
+  stat: ModifiedStat | undefined,
+): readonly ActiveModifier[] {
   const found: ActiveModifier[] = [];
   const wanted = (s: ModifiedStat) => stat === undefined || stat === s;
 
@@ -147,45 +162,31 @@ export function modifiersFor(
     }
   }
 
-  for (const sourceId of constantSources(state, deps)) {
-    for (const ref of constantAbilityRefs(state, sourceId, deps)) {
-      const definition = deps.abilities[ref.id];
-      if (!definition || definition.trigger.kind !== "constant") continue;
-      // A `TargetQuery.rankedBy` of this card's own is ranking: its stats are read without this card's ranked
-      // constants (the others still count).
-      if (constantLeftOutOfRanking(sourceId, definition)) continue;
-      // "You" is the card's speaker (`constantYouOf`): "Your hero gets -1 THW" on an obligation speaks for the player
-      // whose play area holds it (RRG 1.8 "Obligation", p. 30), an engaged minion's "you" is its engaged player.
-      const context: EffectContext = {
-        selfInstanceId: sourceId,
-        controllerId: constantYouOf(state, sourceId),
-        event: null,
-        bindings: {},
-        deps,
-        ...reachOf(definition),
-      };
-      for (const modifier of definition.trigger.modifiers ?? []) {
-        if (!wanted(modifier.stat)) continue;
-        if (!matchesQuery(state, targetId, modifier.target, context)) continue;
-        // The card being read is bound (`AFFECTED_SLOT`), as a lasting modifier binds it below: "each [X-Men]
-        // character gets +1 THW while making a basic thwart against this scheme" holds for the one making it.
-        const reading =
-          modifier.while || typeof modifier.amount !== "number"
-            ? { ...context, bindings: { ...context.bindings, [AFFECTED_SLOT]: [targetId] } }
-            : context;
-        if (modifier.while && !evaluate(state, modifier.while, reading)) continue;
-        const amount =
-          typeof modifier.amount === "number" ? modifier.amount : resolveValue(state, modifier.amount, reading, deps);
-        found.push({
-          sourceInstanceId: sourceId,
-          stat: modifier.stat,
-          amount,
-          origin: "constant",
-          ...(modifier.setBase ? { setBase: true } : {}),
-          abilityId: ref.id,
-          ...(typeof modifier.amount === "number" ? {} : { amountSpec: modifier.amount }),
-        });
-      }
+  for (const { sourceId, abilityId, definition, modifiers, context } of constantModifierSources(state, deps)) {
+    // A `TargetQuery.rankedBy` of this card's own is ranking: its stats are read without this card's ranked
+    // constants (the others still count).
+    if (constantLeftOutOfRanking(sourceId, definition)) continue;
+    for (const modifier of modifiers) {
+      if (!wanted(modifier.stat)) continue;
+      if (!matchesQuery(state, targetId, modifier.target, context)) continue;
+      // The card being read is bound (`AFFECTED_SLOT`), as a lasting modifier binds it below: "each [X-Men]
+      // character gets +1 THW while making a basic thwart against this scheme" holds for the one making it.
+      const reading =
+        modifier.while || typeof modifier.amount !== "number"
+          ? { ...context, bindings: { ...context.bindings, [AFFECTED_SLOT]: [targetId] } }
+          : context;
+      if (modifier.while && !evaluate(state, modifier.while, reading)) continue;
+      const amount =
+        typeof modifier.amount === "number" ? modifier.amount : resolveValue(state, modifier.amount, reading, deps);
+      found.push({
+        sourceInstanceId: sourceId,
+        stat: modifier.stat,
+        amount,
+        origin: "constant",
+        ...(modifier.setBase ? { setBase: true } : {}),
+        abilityId,
+        ...(typeof modifier.amount === "number" ? {} : { amountSpec: modifier.amount }),
+      });
     }
   }
 
@@ -204,7 +205,50 @@ export function modifiersFor(
       ...(effect.amount.kind === "const" ? {} : { amountSpec: effect.amount }),
     });
   }
-  return found;
+  return Object.freeze(found);
+}
+
+/** A live constant ability that prints stat modifiers, and the context they are read in. */
+interface ConstantModifierSource {
+  readonly sourceId: InstanceId;
+  readonly abilityId: AbilityId;
+  readonly definition: AbilityDefinition;
+  readonly modifiers: NonNullable<Extract<AbilityTriggerSpec, { kind: "constant" }>["modifiers"]>;
+  readonly context: EffectContext;
+}
+
+/** Per state and registry: `constantModifierSources` (`state-memo.ts`). */
+const CONSTANT_MODIFIER_SOURCES = stateMemo<null, readonly ConstantModifierSource[]>();
+
+/**
+ * Every live constant ability that prints stat modifiers (`modifiersFor`), in the order the constant scan reads them:
+ * the same for every card whose stats are read in one state, so it is worked out once per state.
+ */
+function constantModifierSources(state: GameState, deps: EngineDeps): readonly ConstantModifierSource[] {
+  return CONSTANT_MODIFIER_SOURCES.read(state, deps, null, () => {
+    const found: ConstantModifierSource[] = [];
+    for (const sourceId of constantSources(state, deps)) {
+      for (const ref of constantAbilityRefs(state, sourceId, deps)) {
+        const definition = deps.abilities[ref.id];
+        if (!definition || definition.trigger.kind !== "constant") continue;
+        const modifiers = definition.trigger.modifiers;
+        if (!modifiers || modifiers.length === 0) continue;
+        // "You" is the card's speaker (`constantYouOf`): "Your hero gets -1 THW" on an obligation speaks for the
+        // player whose play area holds it (RRG 1.8 "Obligation", p. 30), an engaged minion's "you" is its engaged
+        // player.
+        const context: EffectContext = Object.freeze({
+          selfInstanceId: sourceId,
+          controllerId: constantYouOf(state, sourceId),
+          event: null,
+          bindings: {},
+          deps,
+          ...reachOf(definition),
+        });
+        found.push({ sourceId, abilityId: ref.id, definition, modifiers, context });
+      }
+    }
+    return Object.freeze(found);
+  });
 }
 
 export function statBonus(state: GameState, deps: EngineDeps, targetId: InstanceId, stat: ModifiedStat): number {

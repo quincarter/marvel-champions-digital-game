@@ -750,6 +750,8 @@ export type {
   SessionResult,
 } from "./engine.js";
 export { appendCommand, applyCommand, applyCommands, createLog, replay, sessionApply, startSession } from "./engine.js";
+/** Per-state selector memos (#1365): pausing them, for tests and benchmarks that compare against uncached reads. */
+export { holdStateMemos, releaseStateMemos, setStateMemosEnabled } from "./state-memo.js";
 
 export type { CharacterKind, CharacterProfile, HeroFaceWithTraits } from "./query.js";
 export {

@@ -35,6 +35,7 @@ import {
 } from "./select.js";
 import type { AttackKeyword, StatusName } from "./spec.js";
 import type { GameState } from "./state.js";
+import { holdStateMemos, releaseStateMemos, stateMemo } from "./state-memo.js";
 
 /**
  * Keyword semantics are engine behavior keyed off the `KeywordInstance` list on
@@ -134,13 +135,20 @@ function grantedKeywords(
   notFrom: InstanceId | null = null,
 ): KeywordChanges {
   if (readingKeywordGrants) return scanGrantedKeywords(state, deps, id, notFrom);
-  readingKeywordGrants = true;
-  try {
-    return scanGrantedKeywords(state, deps, id, notFrom);
-  } finally {
-    readingKeywordGrants = false;
-  }
+  return GRANTED_KEYWORDS.read(state, deps, notFrom === null ? id : `${id}|${notFrom}`, () => {
+    readingKeywordGrants = true;
+    holdStateMemos();
+    try {
+      return scanGrantedKeywords(state, deps, id, notFrom);
+    } finally {
+      readingKeywordGrants = false;
+      releaseStateMemos();
+    }
+  });
 }
+
+/** Per state and registry, by card (and `notFrom`): a whole `grantedKeywords` scan (`state-memo.ts`). */
+const GRANTED_KEYWORDS = stateMemo<string, KeywordChanges>();
 
 /**
  * Set while `grantedKeywords` is scanning: a re-entrancy guard, not game state. While it is set, a `TargetQuery`
@@ -160,7 +168,7 @@ function scanGrantedKeywords(
 ): KeywordChanges {
   const granted: KeywordInstance[] = [];
   let lost: Set<KeywordName> | null = null;
-  const changes = (): KeywordChanges => ({ granted, lost: lost ?? NO_LOSSES });
+  const changes = (): KeywordChanges => ({ granted: Object.freeze(granted), lost: lost ?? NO_LOSSES });
   // "She gains retaliate 1 until the end of the phase" (`grantKeywordUntil`, docs/phase7-wave4.md §3.39).
   for (const effect of state.lastingEffects) {
     if (effect.kind !== "keywordGrant" || !lastingReaches(state, effect, id, deps)) continue;
@@ -214,11 +222,13 @@ function scanGrantedKeywords(
         // live-valued grants are skipped, so an X that asks about keywords cannot re-enter this scan.
         if (readingGrantValue) continue;
         readingGrantValue = true;
+        holdStateMemos();
         let value: number;
         try {
           value = resolveValue(state, grant.value, context, deps);
         } finally {
           readingGrantValue = false;
+          releaseStateMemos();
         }
         if (value > 0 && "value" in grant.keyword) granted.push({ ...grant.keyword, value });
       }
@@ -252,10 +262,12 @@ let readingGrantedPermanent = false;
 export function hasGrantedPermanent(state: GameState, id: InstanceId, deps: EngineDeps = DEFAULT_DEPS): boolean {
   if (readingGrantedPermanent) return false;
   readingGrantedPermanent = true;
+  holdStateMemos();
   try {
     return permanentChangeReaches(state, id, deps, false);
   } finally {
     readingGrantedPermanent = false;
+    releaseStateMemos();
   }
 }
 
@@ -272,10 +284,12 @@ let readingLostPermanent = false;
 export function hasLostPermanent(state: GameState, id: InstanceId, deps: EngineDeps = DEFAULT_DEPS): boolean {
   if (readingLostPermanent) return false;
   readingLostPermanent = true;
+  holdStateMemos();
   try {
     return permanentChangeReaches(state, id, deps, true);
   } finally {
     readingLostPermanent = false;
+    releaseStateMemos();
   }
 }
 
@@ -390,12 +404,14 @@ export function queryHasKeyword(
     // from inside that level reads printed keywords only, as any other query inside a grant does.
     if (notFrom !== null && !readingNotFromScan && name !== "permanent") {
       readingNotFromScan = true;
+      holdStateMemos();
       try {
         const { granted, lost } = scanGrantedKeywords(state, deps, id, notFrom);
         if (lost.has(name)) return false;
         return [...printedKeywordsOf(state, id, deps), ...granted].some((keyword) => keyword.name === name);
       } finally {
         readingNotFromScan = false;
+        releaseStateMemos();
       }
     }
     return printedKeywordsOf(state, id, deps).some((keyword) => keyword.name === name);

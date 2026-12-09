@@ -153,6 +153,7 @@ import {
   type Vars,
 } from "./stack.js";
 import { PAID_ONLY_KEYWORD_PREFIX } from "./keyword-resources.js";
+import { holdStateMemos, releaseStateMemos, stateMemo } from "./state-memo.js";
 import {
   type AttachmentBound,
   lastingEffectWaiting,
@@ -1263,9 +1264,11 @@ function cardsOnTable(state: GameState, withFacedownAttachments: boolean): reado
   return ids;
 }
 
-/** Every card in play. A facedown attachment is not (`isFacedownAttachment`, RRG 1.8 p. 23). */
+const CARDS_IN_PLAY = stateMemo<null, readonly InstanceId[]>({ structural: true });
+
+/** Every card in play. A facedown attachment is not (`isFacedownAttachment`, RRG 1.8 p. 23). Memoized per state. */
 export function cardsInPlay(state: GameState): readonly InstanceId[] {
-  return cardsOnTable(state, false);
+  return CARDS_IN_PLAY.read(state, state, null, () => Object.freeze(cardsOnTable(state, false)));
 }
 
 /** The facedown cards attached to cards in play: out of play, on their hosts (`isFacedownAttachment`). */
@@ -2088,7 +2091,9 @@ export function explainQuery(
 /**
  * The cards whose constant modifiers a `rankedBy` read is leaving out, outermost first (`rankedFirst`). Module-level
  * for the reason `highestStatReaders` is: the candidate's stat is read through `characterStat` → `modifiersFor`, which
- * builds a fresh context per constant source. Only non-empty during that one synchronous read; never game state.
+ * reads each constant source in a context of its own made from the state alone, never the caller's. Only non-empty
+ * during that one synchronous read; never game state. While it is, the state memos are held (`state-memo.ts`): a stat
+ * read with a card left out is not that stat's answer for the state.
  */
 const rankingWithout: InstanceId[] = [];
 
@@ -2167,7 +2172,10 @@ export function rankedTiedBest(
   const self = context.selfInstanceId;
   const deps = context.deps ?? DEFAULT_DEPS;
   // Pushed before the pool is read: a filter of the rest of the query may read stats too.
-  if (self) rankingWithout.push(self);
+  if (self) {
+    rankingWithout.push(self);
+    holdStateMemos();
+  }
   try {
     let best: InstanceId[] = [];
     let bestValue = 0;
@@ -2185,7 +2193,10 @@ export function rankedTiedBest(
     }
     return best;
   } finally {
-    if (self) rankingWithout.pop();
+    if (self) {
+      rankingWithout.pop();
+      releaseStateMemos();
+    }
   }
 }
 
@@ -2394,6 +2405,19 @@ export function activeRules<K extends RuleSpec["kind"]>(
    */
   only?: (rule: Extract<RuleSpec, { kind: K }>) => boolean,
 ): readonly ActiveRule<K>[] {
+  if (only) return readActiveRules(state, deps, kind, only);
+  return ACTIVE_RULES.read(state, deps, kind, () => readActiveRules(state, deps, kind)) as readonly ActiveRule<K>[];
+}
+
+/** Per state and registry, by rule kind: `activeRules` with no `only` filter (`state-memo.ts`). */
+const ACTIVE_RULES = stateMemo<RuleSpec["kind"], readonly unknown[]>();
+
+function readActiveRules<K extends RuleSpec["kind"]>(
+  state: GameState,
+  deps: EngineDeps,
+  kind: K,
+  only?: (rule: Extract<RuleSpec, { kind: K }>) => boolean,
+): readonly ActiveRule<K>[] {
   const found: ActiveRule<K>[] = [];
   const record = (
     rule: RuleSpec,
@@ -2448,7 +2472,7 @@ export function activeRules<K extends RuleSpec["kind"]>(
     if ("while" in rule && rule.while && !evaluate(state, rule.while, context)) continue;
     record(rule, context);
   }
-  return found;
+  return Object.freeze(found);
 }
 
 /**
@@ -2589,6 +2613,7 @@ const readingFloorOf = new Set<InstanceId>();
 export function hitPointFloor(state: GameState, id: InstanceId, deps: EngineDeps): number | undefined {
   if (readingFloorOf.has(id)) return undefined;
   readingFloorOf.add(id);
+  holdStateMemos();
   try {
     let floor: number | undefined;
     for (const { rule, context } of activeRules(state, deps, "consideredRemainingHp")) {
@@ -2598,6 +2623,7 @@ export function hitPointFloor(state: GameState, id: InstanceId, deps: EngineDeps
     return floor;
   } finally {
     readingFloorOf.delete(id);
+    releaseStateMemos();
   }
 }
 
@@ -3435,10 +3461,10 @@ function eventAmount(state: GameState, deps: EngineDeps, event: TriggerEvent | n
 /**
  * The cards a `highestStat` read is measuring for, outermost first, so a card it measures that reads the same way
  * skips them (`ValueSpec highestStat`). Module-level because nothing else reaches the inner read: measuring a
- * candidate goes `characterStat` → `modifiedStat` → `modifiersFor`, and `modifiersFor` builds a fresh `EffectContext`
- * for each constant source from the state alone, so a guard carried on the caller's context is gone by then. Only ever
- * non-empty during that one synchronous read, and emptied by its `finally`: never part of the game state, and no
- * read's result depends on anything but the state read.
+ * candidate goes `characterStat` → `modifiedStat` → `modifiersFor`, and `modifiersFor` reads each constant source in a
+ * context of its own made from the state alone, so a guard carried on the caller's context is gone by then. Only ever
+ * non-empty during that one synchronous read, and emptied by its `finally`: never part of the game state. While it is,
+ * the state memos are held (`state-memo.ts`), so a stat measured with a reader skipped is never kept as the stat.
  */
 const highestStatReaders: InstanceId[] = [];
 
@@ -3456,7 +3482,10 @@ function highestStatAmong(
   const candidates = resolveRef(state, value.among, context).filter(
     (id) => !skipped.has(id) && !categoriesOf(state, id).includes("alterEgo"),
   );
-  if (reader) highestStatReaders.push(reader);
+  if (reader) {
+    highestStatReaders.push(reader);
+    holdStateMemos();
+  }
   try {
     let best = 0;
     for (const id of candidates) {
@@ -3468,7 +3497,10 @@ function highestStatAmong(
     }
     return best;
   } finally {
-    if (reader) highestStatReaders.pop();
+    if (reader) {
+      highestStatReaders.pop();
+      releaseStateMemos();
+    }
   }
 }
 
@@ -4808,6 +4840,13 @@ export function activeAbilityRefs(
   id: InstanceId,
   deps: EngineDeps = DEFAULT_DEPS,
 ): readonly AbilityReference[] {
+  return ACTIVE_ABILITY_REFS.read(state, deps, id, () => readActiveAbilityRefs(state, id, deps));
+}
+
+/** Per state and registry, by card: `activeAbilityRefs` (`state-memo.ts`). */
+const ACTIVE_ABILITY_REFS = stateMemo<InstanceId, readonly AbilityReference[]>();
+
+function readActiveAbilityRefs(state: GameState, id: InstanceId, deps: EngineDeps): readonly AbilityReference[] {
   const printed = activePrintedAbilityRefs(state, id, deps);
   // "This card gains: 'Response: …'" (`RuleSpec gainsAbility`): gained abilities join the printed ones. Not printed,
   // so the card's own blank does not reach them (RRG 1.8 "'Gains'", p. 21); an `ignoreAbilities` rule does.
@@ -4820,7 +4859,7 @@ export function activeAbilityRefs(
       !printed.some((ref) => ref.id === grant.abilityId) &&
       gained.findIndex((other) => other.abilityId === grant.abilityId) === index,
   );
-  return extra.length === 0 ? printed : [...printed, ...extra.map((grant) => ({ id: grant.abilityId }))];
+  return extra.length === 0 ? printed : Object.freeze([...printed, ...extra.map((grant) => ({ id: grant.abilityId }))]);
 }
 
 /**
@@ -4842,16 +4881,23 @@ export function activePrintedAbilityRefs(
   id: InstanceId,
   deps: EngineDeps,
 ): readonly AbilityReference[] {
+  return ACTIVE_PRINTED_ABILITY_REFS.read(state, deps, id, () => readActivePrintedAbilityRefs(state, id, deps));
+}
+
+/** Per state and registry, by card: `activePrintedAbilityRefs` (`state-memo.ts`). */
+const ACTIVE_PRINTED_ABILITY_REFS = stateMemo<InstanceId, readonly AbilityReference[]>();
+
+function readActivePrintedAbilityRefs(state: GameState, id: InstanceId, deps: EngineDeps): readonly AbilityReference[] {
   const printed = unblankedAbilityRefs(state, id);
   if (printed.length === 0) return printed;
   if (textBoxBlankFor(state, id, deps)) return [];
   // "Ignore the Forced Interrupt on the main scheme" (`RuleSpec ignoreAbilities`, docs/phase7-wave8.md §3.21).
   const ignored = ignoredAbilities(state, deps).get(id);
-  const refs = ignored ? printed.filter((ref) => !ignored.has(ref.id)) : printed;
+  const refs = ignored ? Object.freeze(printed.filter((ref) => !ignored.has(ref.id))) : printed;
   // An ability that works only from the victory display is off everywhere else (docs/phase7-wave7.md §3.50).
   const marked = victoryDisplayAbilityIds(deps);
   if (marked.size === 0 || state.victoryDisplay.includes(id) || !refs.some((ref) => marked.has(ref.id))) return refs;
-  return refs.filter((ref) => !marked.has(ref.id));
+  return Object.freeze(refs.filter((ref) => !marked.has(ref.id)));
 }
 
 /** One ability a card gains from a rule in effect, and the card whose constant gives it (null: a scenario rule). */
@@ -4914,6 +4960,8 @@ export function gainedAbilities(
   const cached = perDeps.get(deps);
   if (cached !== undefined) return cached ?? NO_GAINED_ABILITIES;
   perDeps.set(deps, null);
+  // While the answer is being built a card's abilities are its printed ones (above): a guard for the state memos.
+  holdStateMemos();
   try {
     const found = new Map<InstanceId, GrantedAbility[]>();
     const inPlay = cardsInPlay(state);
@@ -4937,6 +4985,8 @@ export function gainedAbilities(
   } catch (error) {
     perDeps.delete(deps);
     throw error;
+  } finally {
+    releaseStateMemos();
   }
 }
 
