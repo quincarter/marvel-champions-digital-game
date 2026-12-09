@@ -25,6 +25,8 @@ function contains(rect: DOMRect, x: number, y: number): boolean {
  * not a viewport, and a press on the control just past that line's edge is still on the control.
  */
 function clippingAncestors(path: readonly Element[], element: Element): readonly Element[] {
+  // A fixed box (a top-layer popover, a sheet) is not clipped by its DOM ancestors' overflow.
+  if (getComputedStyle(element).position === "fixed") return [];
   const at = path.indexOf(element);
   return path.filter((node, index) => {
     if (index <= at) return false;

@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Desktop and mobile apps: right-click no longer opens the browser''s menu (Back, Refresh, Print) over the menus and lobby; text fields keep Cut, Copy and Paste (#1351)'
+time: 2026-12-08T17:28:25.0194897-05:00
