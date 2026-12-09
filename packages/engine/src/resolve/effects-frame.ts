@@ -23,6 +23,7 @@ import {
   costAsDetermined,
   defaultInPlayPicks,
   discardCombinedValue,
+  effectPlayControllers,
   eventActionsForEffectPlay,
   hostChoicesForEffectPlay,
   hostForEffectPlay,
@@ -931,7 +932,11 @@ function playFromHandOptions(ctx: Ctx, effect: Extract<EffectSpec, { kind: "play
       effect.ownAreaOnly !== true && (type === "ally" || type === "support")
         ? playDestinationsOf(ctx.state, ctx.deps, id)
         : [];
-    return [null, ...areas].filter((into) => !faultAt(id, player, into));
+    // The player's own area needs a player its maximum allows (`effectPlayControllers`, maybe a teammate); a scenario
+    // area is under no player's control, so the maximum does not bar it (RRG 1.8 p. 28; owner answer Q32).
+    return [null, ...areas].filter(
+      (into) => !faultAt(id, player, into) && (into !== null || effectPlayControllers(ctx, player, id).length > 0),
+    );
   };
   // A card picked already (`card`, the cost's pick: docs/phase7-wave6.md §3.42) is the only candidate, if still legal.
   const named = effect.card ? resolveRef(ctx.state, effect.card, context) : null;
@@ -1567,6 +1572,35 @@ function executePlayFromHand(
   const into = places[(frame.vars["_play.into"] ?? 1) - 1] ?? null;
   const reductionHere = reductionAt(card, playerId, into);
 
+  // "Play under any player's control": the player making the play chooses who controls the card, as the play command
+  // lets them (RRG 1.8 "Play, Put into Play", p. 32: playing through an effect is still playing), among the players
+  // whose "Max N per player" and "Max 1 TEAM card per player" allow it (p. 28; `effectPlayControllers`). Asked after
+  // the place, and only for the player's own area: a card played into a scenario area is under no player's control.
+  // `_play.controller` is the answer's place among them, from 1. One player is no question.
+  const controllers = into === null ? effectPlayControllers(ctx, playerId, card) : [playerId];
+  if (step === 1 && controllers.length > 1 && frame.vars["_play.controller"] === undefined) {
+    if (frame.answer === null) {
+      requestChoice(ctx, {
+        playerId,
+        prompt: { kind: "choosePlayer", slot: "putIntoPlayController", cardInstanceId: card },
+        options: controllers.map((player) => ({
+          optionId: player,
+          label: player,
+          ref: { kind: "player", playerId: player } as const,
+        })),
+        minSelections: 1,
+        maxSelections: 1,
+        frameId: frame.frameId,
+      });
+      return;
+    }
+    const at = controllers.findIndex((player) => player === frame.answer?.[0]);
+    if (at < 0) return finish();
+    setFrame(ctx, { ...frame, answer: null, vars: { ...frame.vars, "_play.controller": at + 1 } });
+    return;
+  }
+  const controller = controllers[(frame.vars["_play.controller"] ?? 1) - 1] ?? playerId;
+
   // RRG 1.8 "Event" (p. 18): "If an event has more than one triggered ability on it, the player playing it chooses one
   // of those abilities to trigger". Asked only among the Action abilities this effect could play now, and before the
   // host and the payment, since each ability has its own cost (RRG 1.8 "Initiating Abilities", p. 24, steps 2–3).
@@ -1599,7 +1633,10 @@ function executePlayFromHand(
     const choices = hostChoicesForEffectPlay(ctx, playerId, card);
     if (!paying && choices.length <= 1) {
       finish();
-      reportPlay(playIgnoringCost(ctx, playerId, card, from, playBindings, chosen, timing, into), card);
+      reportPlay(
+        playIgnoringCost(ctx, playerId, card, from, playBindings, chosen, timing, into, undefined, controller),
+        card,
+      );
       return;
     }
     setFrame(ctx, {
@@ -1642,10 +1679,14 @@ function executePlayFromHand(
   const [chosenHost] = frame.bindings["_play.host"] ?? [];
   if (!paying) {
     finish();
-    reportPlay(playIgnoringCost(ctx, playerId, card, from, playBindings, action, timing, into, chosenHost), card);
+    reportPlay(
+      playIgnoringCost(ctx, playerId, card, from, playBindings, action, timing, into, chosenHost, controller),
+      card,
+    );
     return;
   }
-  const attachTo = chosenHost ?? hostForEffectPlay(ctx, playerId, card) ?? null;
+  // An upgrade with no "attach to" text goes on its controller's identity (`effectPlayControllers`).
+  const attachTo = chosenHost ?? hostForEffectPlay(ctx, controller, card) ?? null;
   const requirement = playFromEffectRequirement(ctx, playerId, card, attachTo, reductionHere, action, from);
   if (requirement === null) return finish();
 
@@ -1681,7 +1722,20 @@ function executePlayFromHand(
   finish();
   // `playWithPayment` adds the destination's reduction to the effect's own, and uses it up.
   reportPlay(
-    playWithPayment(ctx, playerId, card, payment, attachTo, reduction, playBindings, action, from, undefined, into),
+    playWithPayment(
+      ctx,
+      playerId,
+      card,
+      payment,
+      attachTo,
+      reduction,
+      playBindings,
+      action,
+      from,
+      undefined,
+      into,
+      controller,
+    ),
     card,
   );
 }

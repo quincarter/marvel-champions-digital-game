@@ -12,7 +12,7 @@ import {
   validateScenario,
 } from "./index.js";
 import type { AnyCard, Campaign, CampaignRole, CardId, Scenario } from "./index.js";
-import { WAVE6_CARDS } from "../data/index.js";
+import { PLAYABLE_CARDS, WAVE6_CARDS } from "../data/index.js";
 
 /**
  * docs/phase7-wave6.md §1: the schema additions the Mutant Genesis box (MC32) needs. Fixtures are trimmed to what each
@@ -184,6 +184,15 @@ describe("§3.28 PlayRestrictions.maxWithTrait", () => {
       expect(card.playRestrictions, code).toEqual({ maxWithTrait: { trait: trait("TRAINING"), per: "host", max: 1 } });
       expect(card.abilities, code).toHaveLength(1);
       expect(validateCard(card).errors, code).toEqual([]);
+    }
+  });
+
+  it('is on every card printed "Max 1 TEAM (card) per player", per player (#1359: Mighty Avengers lacked it)', () => {
+    const printed = PLAYABLE_CARDS.filter((c) => "text" in c && /Max 1 TEAM (card )?per player/i.test(c.text.printed));
+    expect(printed.map((c) => c.id)).toContain(cardId("21015"));
+    for (const card of printed) {
+      const restrictions = "playRestrictions" in card ? card.playRestrictions : undefined;
+      expect(restrictions?.maxWithTrait, card.id).toEqual({ trait: trait("TEAM"), per: "player", max: 1 });
     }
   });
 

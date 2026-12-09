@@ -29,7 +29,7 @@ import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
 import { stubAlly, stubEvent, stubSupport, stubUpgrade } from "./testing/fixtures.js";
-import { defaultPick, giveCard } from "./testing/scenario.js";
+import { defaultPick, giveCard, RESOURCE } from "./testing/scenario.js";
 import { gameAtFirstTurn, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
 
 const you = { kind: "controller" } as const;
@@ -84,7 +84,16 @@ const HIDE_STANCE = event("hide-stance", [
   { kind: "putIntoPlay", card: slot("found"), controller: you, facedown: true },
   { kind: "turnFacedown", target: slot("found") },
 ]);
-const EVENTS = [FETCH_STANCE, FETCH_BADGE, FETCH_DEN, FETCH_STANCE_AND_GEAR, HIDE_STANCE];
+/** "Play an upgrade from your hand, ignoring its resource cost." (an effect play, Chaos Magic's shape). */
+const FREE_BADGE = event("free-badge", [
+  { kind: "playFromHand", player: you, ignoreCost: true, filter: { name: BADGE.name }, optional: true },
+]);
+/** "Attach [Stance] from your deck, discard pile or hand to your identity." (an attach, not a play or a put into play). */
+const ATTACH_STANCE = event("attach-stance", [
+  find("found", STANCE),
+  { kind: "attach", card: slot("found"), to: { kind: "identityOf", player: you } as TargetRef },
+]);
+const EVENTS = [FETCH_STANCE, FETCH_BADGE, FETCH_DEN, FETCH_STANCE_AND_GEAR, HIDE_STANCE, FREE_BADGE, ATTACH_STANCE];
 const deps: EngineDeps = depsOf(...EVENTS.map((e) => e.ability));
 const PLAYER_CARDS: readonly AnyCard[] = [STANCE, BADGE, DEN, GEAR, SCOUT, ...EVENTS.map((e) => e.card)];
 
@@ -250,5 +259,54 @@ describe("'Max 1 per player' limits control: a second copy an effect puts into p
     );
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.message).toBe("max 1 per player");
+  });
+
+  it("an effect play of an upgrade goes only onto a host whose controller is under the maximum (#1359)", () => {
+    // RRG 1.8 p. 28 with p. 31: the upgrade is controlled by its host's controller.
+    const scout = playerCardIntoPlay(start(2), SCOUT.id);
+    const one = play(scout.state, FETCH_BADGE.card);
+    const other = playerCardIntoPlay(one.state, SCOUT.id, P2);
+    const second = giveCard(other.state, P1, BADGE.id);
+    const placed = play(second.state, FREE_BADGE.card, [second.id]);
+    expect(mustInstance(placed.state, second.id)).toMatchObject({ attachedTo: other.id, controllerId: P2 });
+    expect(copiesOn(placed.state, scout.id, BADGE)).toHaveLength(1);
+  });
+
+  it("the play command reads an upgrade's maximum under its host's controller (#1359)", () => {
+    const scout = playerCardIntoPlay(start(2), SCOUT.id);
+    const one = play(scout.state, FETCH_BADGE.card);
+    const other = playerCardIntoPlay(one.state, SCOUT.id, P2);
+    /** P1 plays a Badge from hand onto `host`, paying with a resource card. */
+    const onto = (host: InstanceId) => {
+      const player = P1;
+      const badge = giveCard(other.state, player, BADGE.id);
+      const resource = giveCard(badge.state, player, RESOURCE.id);
+      return applyCommand(
+        resource.state,
+        {
+          type: "playCard",
+          playerId: player,
+          cardInstanceId: badge.id,
+          payment: [{ fromHand: resource.id }],
+          attachToInstanceId: host,
+        },
+        deps,
+      );
+    };
+    // P1 controls a Badge: not onto their own ally, but onto P2's, which P2 would control.
+    const own = onto(scout.id);
+    expect(own.ok).toBe(false);
+    if (!own.ok) expect(own.error.message).toBe("max 1 per player");
+    const theirs = onto(other.id);
+    if (!theirs.ok) throw new Error(theirs.error.message);
+  });
+
+  it("an effect that attaches a second copy from out of play leaves it where it was (#1359)", () => {
+    const one = play(start(), FETCH_STANCE.card);
+    const second = copyOf(one.state, STANCE);
+    const before = locateCard(one.state, second);
+    const two = play(one.state, ATTACH_STANCE.card, [second]);
+    expect(copiesOn(two.state, identityOf(two.state), STANCE)).toHaveLength(1);
+    expect(locateCard(two.state, second)).toEqual(before);
   });
 });
