@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Lobby chat: Pop out sits in the Chat header beside the title instead of hanging over the first message and the scrollbar (#1374).'
+time: 2026-12-08T23:50:07.5617456-05:00
