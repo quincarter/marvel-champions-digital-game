@@ -7,7 +7,7 @@
  */
 import type { Command } from "@mc/engine";
 import type { LiveControlMessage } from "../live/live-room-protocol.js";
-import type { EngineSessionCore, Snapshot } from "./session-core.js";
+import type { AppliedCommand, EngineSessionCore, Snapshot } from "./session-core.js";
 
 export interface PodInboundDeps {
   readonly core: Pick<EngineSessionCore, "liveGameKey" | "dispatch" | "podInboundCommand" | "podReleaseCommand">;
@@ -17,7 +17,9 @@ export interface PodInboundDeps {
   readonly later: (run: () => void) => void;
   /** The applied command, for the host's own table (`remoteDispatched`). */
   readonly remote: (command: Command, snapshot: Snapshot) => void;
-  /** What follows an applied command, as after a host dispatch: saving, presence, the live stream. Each may throw. */
+  /** The live stream, told as soon as the command is applied, ahead of the snapshot (#1364). */
+  readonly stream: (applied: AppliedCommand) => void;
+  /** What follows an applied command, as after a host dispatch: saving and presence. Each may throw. */
   readonly after: readonly ((command: Command, snapshot: Snapshot) => void)[];
 }
 
@@ -37,7 +39,7 @@ export function handlePodRelease(
   const command = deps.core.podReleaseCommand();
   if (!command) return;
   try {
-    const result = deps.core.dispatch(command);
+    const result = deps.core.dispatch(command, deps.stream);
     if (!result.ok) return;
     deps.remote(command, result.snapshot);
     for (const after of deps.after) {
@@ -66,7 +68,7 @@ export function handlePodInbound(
   if (!command) return;
   let result: ReturnType<PodInboundDeps["core"]["dispatch"]>;
   try {
-    result = deps.core.dispatch(command);
+    result = deps.core.dispatch(command, deps.stream);
   } catch {
     return;
   }
