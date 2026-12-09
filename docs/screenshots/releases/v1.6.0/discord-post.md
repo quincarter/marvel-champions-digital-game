@@ -8,13 +8,17 @@ Losses no longer sneak up on you.
 
 DesignHacker's Fantastic Four packs in the Mod Store now carry 50 achievements, from Flame On! to Doom Denied. Update the packs and look in Trophy Room ▸ Mods.
 
+## Rooms keep up
+
+Long room games no longer lag as the board fills: the host sends each move before working out its own table, and the engine finds legal moves about seven times faster. Guests no longer wait 10 seconds at the end.
+
 ## See the loss coming
 
 When a card goes toward a loss its own text sets, a callout shows what went, the card that loses the game and how close it is, with a red warning near the end. 20 cards in all, from Operation Zero Tolerance to Morlock Siege. Rather be surprised? There's a switch in Settings.
 
 ## The villain phase waits for you
 
-With Hold each encounter card on (the default), it pauses on boost cards that have a Boost ability before their effect shows, shows what a hit did (like a stun), and the defend prompt shows the encounter card that made the attack.
+With Hold each encounter card on, it pauses on boost cards with a Boost ability before their effect shows, says what a hit did, and the defend prompt shows the attacking card.
 
 ## The game log opens the cards
 
@@ -22,7 +26,7 @@ Card names in the log are links: hover for the card, or click, tap, right-click 
 
 ## And more
 
-Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks: just this one, or the whole campaign. The Grand Collection says when it needs hero form, Back from a deck keeps your search and filters, pack heroes follow the Hero art setting, and right-click in the desktop and mobile apps no longer opens the browser's menu, while chat messages get the game's own menu with Copy. Caught Off Guard says who picks, Build Support can't hand out a second TEAM card, room games stay quick and show every seat's mulligan, and Mod Store updates no longer stall.
+Scenario unlock switches work again, Back from a deck keeps your filters, the apps drop the browser's right-click menu, chat gets a Copy menu, rooms show every seat's mulligan, Build Support can't hand out a second TEAM card, and Mod Store updates no longer stall.
 
 ## Links
 
@@ -31,7 +35,7 @@ Downloads: https://champions-digital-game.com/#download
 
 ## Thank you
 
-@GarethMagi (#1339, #1340, #1342, #1343, #1357, #1358, #1359), @ZanVanSer (#1336), @cornelius-tyranade (#1348) and firedudeman750 on Discord (#1363) for their reports.
+@GarethMagi (8 reports!), @ZanVanSer, @cornelius-tyranade and firedudeman750 on Discord for their reports.
 
 <!-- Message 2 of 2: Spanish. Post as a second Discord message. -->
 
@@ -43,13 +47,17 @@ Las derrotas ya no te pillan por sorpresa.
 
 Los packs de los Cuatro Fantásticos de DesignHacker en la Tienda de mods traen 50 logros, de Flame On! a Doom Denied. Actualízalos y mira en Sala de logros ▸ Mods.
 
+## Las salas no se quedan atrás
+
+Las partidas largas en sala ya no se retrasan: el anfitrión envía cada jugada antes de calcular su mesa, y el motor halla las jugadas legales unas siete veces más rápido. Los invitados ya no esperan 10 segundos al final.
+
 ## Anticípate a la derrota
 
 Cuando una carta avanza hacia una derrota que fija su propio texto, un aviso muestra qué se fue, la carta que hace perder la partida y lo cerca que está, en rojo cerca del final. 20 cartas en total, de Operation Zero Tolerance a Morlock Siege; se pueden desactivar en Opciones.
 
 ## La fase de villano te espera
 
-Con Detener cada carta de encuentro activado, se para en las cartas de aumento con una habilidad de Aumento antes de que se vea su efecto, muestra qué hizo un golpe, y el aviso de defensa muestra la carta que atacó.
+Con Detener cada carta de encuentro activado, se para en las cartas de aumento con habilidad de Aumento antes de su efecto, dice qué hizo un golpe y muestra la carta que atacó.
 
 ## El registro abre las cartas
 
@@ -57,7 +65,7 @@ Los nombres de carta del registro son enlaces: pasa el ratón para verla, o haz 
 
 ## Y más
 
-Los interruptores de escenario de Opciones ▸ Desbloqueos vuelven a funcionar, y un escenario de campaña pregunta si abrir solo ese o la campaña entera. The Grand Collection dice cuándo necesita la forma de héroe, Atrás desde un mazo conserva tu búsqueda y tus filtros, los héroes de packs siguen la opción de arte de héroe, y el clic derecho en las apps de escritorio y móvil ya no abre el menú del navegador, y el chat tiene su propio menú con Copiar. Caught Off Guard dice quién elige, Build Support no da una segunda carta EQUIPO, las salas van fluidas y la Tienda de mods ya no se para.
+Los desbloqueos de escenarios vuelven a funcionar, Atrás desde un mazo conserva tus filtros, las apps quitan el menú del navegador, el chat tiene un menú Copiar, las salas muestran el mulligan de cada asiento, Build Support no da una segunda carta EQUIPO y la Tienda de mods ya no se para al actualizar.
 
 ## Enlaces
 
@@ -66,4 +74,4 @@ Descargas: https://champions-digital-game.com/#download
 
 ## Gracias
 
-A @GarethMagi (#1339, #1340, #1342, #1343, #1357, #1358, #1359), @ZanVanSer (#1336), @cornelius-tyranade (#1348) y firedudeman750 en Discord (#1363) por sus reportes.
+A @GarethMagi (¡8 reportes!), @ZanVanSer, @cornelius-tyranade y firedudeman750 en Discord por sus reportes.

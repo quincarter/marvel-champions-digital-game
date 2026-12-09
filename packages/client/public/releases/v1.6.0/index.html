@@ -668,7 +668,7 @@
           what went, the card that loses the game and how close it is. With Hold each encounter card on, the villain
           phase pauses on boost cards that have a Boost ability before their effect shows, the defend prompt shows the
           card that made the attack, and card names in the game log open the card. Scenario unlock switches work again,
-          and ten of your reports are answered, eight of them from one very busy player.
+          and eleven of your reports are answered, eight of them from one very busy player.
         </p>
       </section>
 
@@ -683,7 +683,7 @@
         </div>
         <div class="tile">
           <h4>Reports answered</h4>
-          <div class="n c-blue">10</div>
+          <div class="n c-blue">11</div>
           <p>issues from players, fixed or built in this release.</p>
         </div>
         <div class="tile">
@@ -901,6 +901,47 @@
         </div>
       </div>
 
+      <!-- ============ ROOMS ============ -->
+      <div class="band gold">
+        <h2>Rooms keep up</h2>
+        <div class="lab">Issues #1364, #1365 · PRs #1367, #1370</div>
+      </div>
+      <p class="lead">
+        <b>Room games no longer fall behind as the board fills.</b> In long three-player games, the wait between a move
+        and seeing it grew to several seconds, and when a game ended, guests took up to 10 seconds to catch up. Reported
+        by @GarethMagi (#1364).
+      </p>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">What was slow</div>
+          <h3>Not the network</h3>
+          <p>
+            Each move is one message of about 180 bytes however long the game runs, and guests stayed within about 150
+            ms of the host. What grew was the engine's work after each move: to list the next player's legal moves, it
+            plays every basic attack and thwart out against every target, and on a full board that took
+            <b>most of a second</b>.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1364 · PR #1367</div>
+          <h3>The host sends first</h3>
+          <p>
+            The host now <b>streams each move to the room the moment it applies</b>, before working out its own table. A
+            guest's finished game is saved from the table it already holds, instead of
+            <b>replaying the whole log</b> when the game ends.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1365 · PR #1370</div>
+          <h3>Seven times faster</h3>
+          <p>
+            The engine now keeps each board's active abilities, rules, keyword grants and stat modifiers instead of
+            working them out again for every attack and thwart it tries, so a crowded board's legal moves come
+            <b>about seven times faster</b>, in rooms and solo.
+          </p>
+        </div>
+      </div>
+
       <!-- ============ YOU ASKED ============ -->
       <div class="band">
         <h2>You asked, we fixed</h2>
@@ -959,7 +1000,7 @@
       <!-- ============ ALSO ============ -->
       <div class="band gold">
         <h2>Also in v1.6.0</h2>
-        <div class="lab">PRs #1333, #1337, #1352, #1355, #1356, #1360, #1361, #1366 to #1370</div>
+        <div class="lab">PRs #1333, #1337, #1352, #1355, #1356, #1360, #1361, #1366, #1368, #1369</div>
       </div>
       <div class="box">
         <ul class="ck">
@@ -971,7 +1012,6 @@
             In online rooms, the opening hand screen shows how many cards every seat mulliganed, not only the host's.
             Reported by @GarethMagi (#1358).
           </li>
-          <li>The engine works out the legal moves on a crowded board about seven times faster (#1365).</li>
           <li>
             A new guide says where each app (Windows, macOS, Linux, Android, iOS) keeps your save data, and how export
             and sync keep a copy.
@@ -987,10 +1027,6 @@
           <li>
             Caught Off Guard's pick now says the first player chooses, and whose upgrades or supports they are. Reported
             by @GarethMagi (#1357).
-          </li>
-          <li>
-            Room games no longer slow down for guests as the board fills, and a guest saves a finished game without
-            replaying the whole log (#1364).
           </li>
           <li>
             In a room's chat, right-click a message (or long-press it on a phone) for the game's own menu with Copy
@@ -1021,8 +1057,9 @@
           <div class="person wide">
             <h3>@GarethMagi</h3>
             <p>
-              Reported <b>#1339</b>, <b>#1340</b>, <b>#1342</b>, <b>#1343</b>, <b>#1357</b>, <b>#1358</b> and
-              <b>#1359</b>: the loss callouts, the villain phase holds and the log links all started with these reports.
+              Reported <b>#1339</b>, <b>#1340</b>, <b>#1342</b>, <b>#1343</b>, <b>#1357</b>, <b>#1358</b>,
+              <b>#1359</b> and <b>#1364</b>: the loss callouts, the villain phase holds and the log links all started
+              with these reports.
             </p>
           </div>
           <div class="person">
