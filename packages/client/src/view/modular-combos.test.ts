@@ -1,8 +1,16 @@
 import { describe, expect, test } from "vitest";
 import { CARDS_BY_ID, POOL_SCENARIOS } from "../content/pool.js";
+import {
+  effectiveIncludedSetIds,
+  hasSetAsideModularChoice,
+  includedCountFor,
+  setAsideCandidateIdsFor,
+  toggleHoodIncludedSet,
+} from "./hood-modular-sets.js";
 import { houseModularSetIdsOf } from "./house-modular-sets.js";
 import {
   cleanModularComboName,
+  comboSetNameOf,
   defaultModularComboName,
   loadModularCombo,
   MODULAR_COMBO_NAME_MAX,
@@ -13,7 +21,7 @@ import {
   type ModularCombo,
 } from "./modular-combos.js";
 import { effectiveModularSetIds, modularPickRangeFor, modularSetOptionsFor } from "./modular-sets.js";
-import { initialSetupDraft } from "./setup-draft.js";
+import { initialSetupDraft, setModularSetIds } from "./setup-draft.js";
 
 const scenarioOf = (id: string) => POOL_SCENARIOS.find((s) => (s.id as string) === id)!;
 const draftFor = (id: string) =>
@@ -61,6 +69,29 @@ describe("the saved list", () => {
     expect(second.endsWith(" (2)")).toBe(true);
     expect(second.length).toBeLessThanOrEqual(MODULAR_COMBO_NAME_MAX);
     expect(second.slice(0, -4)).toBe(first.slice(0, second.length - 4).trim());
+  });
+});
+
+describe("a set from a mod pack that is gone", () => {
+  const saved: ModularCombo = {
+    id: "1",
+    name: "Pack night",
+    setIds: ["legions_of_hydra", "mephisto-nep-blackheart"],
+    setNames: ["Legions of Hydra (old)", "Blackheart"],
+    savedAt: 1,
+  };
+
+  test("keeps the name it was saved with; a set the game still has takes its name now", () => {
+    const now = (id: string) => (id === "legions_of_hydra" ? "Legions of Hydra" : null);
+    expect(comboSetNameOf(saved, "mephisto-nep-blackheart", now)).toBe("Blackheart");
+    expect(comboSetNameOf(saved, "legions_of_hydra", now)).toBe("Legions of Hydra");
+    expect(comboSetNameOf(saved, "unknown", now)).toBe("unknown");
+  });
+
+  test("loads the rest and lists it as not available, never as an error", () => {
+    const load = loadModularCombo(draftFor("rhino"), scenarioOf("rhino"), CARDS_BY_ID, saved.setIds);
+    expect(load.unavailable).toEqual(["mephisto-nep-blackheart"]);
+    expect(load.loaded).toEqual(["legions_of_hydra"]);
   });
 });
 
@@ -176,7 +207,9 @@ describe("loadModularCombo", () => {
   });
 
   test("a scenario that takes no modular set still saves and loads an extra set (Longshot)", () => {
-    const scenario = POOL_SCENARIOS.find((s) => modularPickRangeFor(s, 1).max === 0 && !s.modularSetPool)!;
+    const scenario = POOL_SCENARIOS.find(
+      (s) => modularPickRangeFor(s, 1).max === 0 && !s.modularSetPool && !hasSetAsideModularChoice(s),
+    )!;
     const id = scenario.id as string;
     const extra = modularSetOptionsFor(draftFor(id), scenario, CARDS_BY_ID).find(
       (o) => o.kind === "extra" && o.disabledReason === null,
@@ -186,5 +219,71 @@ describe("loadModularCombo", () => {
     expect(load.draft.extraModularSetIds).toEqual([extra.id]);
     expect(modularComboSetIdsOf(load.draft, scenario, false)).toEqual([extra.id]);
     expect(load.counted).toBe(0);
+  });
+
+  test("loading the combination already chosen keeps the Gene Pool threat (Infinites is in the whole time)", () => {
+    const rhino = scenarioOf("rhino");
+    const draft = { ...setModularSetIds(draftFor("rhino"), ["infinites"]), genePoolThreatPerPlayer: 2 };
+    const saved = modularComboSetIdsOf(draft, rhino, false);
+    expect(saved).toEqual(["infinites"]);
+    const load = loadModularCombo(draft, rhino, CARDS_BY_ID, saved);
+    expect(load.loaded).toEqual(["infinites"]);
+    expect(load.draft.genePoolThreatPerPlayer).toBe(2);
+    // A combination without Infinites still drops the threat, once the selection is complete.
+    const other = pickable("rhino", 3).find((id) => id !== "infinites")!;
+    expect(loadModularCombo(draft, rhino, CARDS_BY_ID, [other]).draft.genePoolThreatPerPlayer).toBe(0);
+  });
+});
+
+describe("The Hood's sets", () => {
+  const hood = scenarioOf("the-hood");
+  const candidates = setAsideCandidateIdsFor(hood);
+  const cap = includedCountFor(hood, candidates.length);
+
+  test("the sets it keeps in are saved, and loading them puts the same sets back in", () => {
+    expect(cap).toBeGreaterThan(0);
+    // Pick the first `cap` candidates (the default keeps the last ones), so the choice differs from the default.
+    let draft = draftFor("the-hood");
+    for (const id of effectiveIncludedSetIds(draft, hood)) draft = toggleHoodIncludedSet(draft, hood, id);
+    for (const id of candidates.slice(0, cap)) draft = toggleHoodIncludedSet(draft, hood, id);
+    const chosen = [...effectiveIncludedSetIds(draft, hood)];
+    expect(chosen).toEqual(candidates.slice(0, cap));
+    const saved = modularComboSetIdsOf(draft, hood, false);
+    expect(saved).toEqual(chosen);
+
+    const load = loadModularCombo(draftFor("the-hood"), hood, CARDS_BY_ID, saved);
+    expect([...effectiveIncludedSetIds(load.draft, hood)].sort()).toEqual([...chosen].sort());
+    expect(load.draft.setAsideModularSetIds).toHaveLength(candidates.length - cap);
+    expect(load.loaded).toEqual(chosen);
+    expect(load.unavailable).toEqual([]);
+    expect(load.leftOver).toEqual([]);
+    expect(load.counted).toBe(cap);
+    expect(load.range).toEqual({ min: cap, max: cap });
+  });
+
+  test("more of its sets than it keeps: the first go in, the rest are left over", () => {
+    const saved = candidates.slice(0, cap + 1);
+    const load = loadModularCombo(draftFor("the-hood"), hood, CARDS_BY_ID, saved);
+    expect(load.loaded).toEqual(saved.slice(0, cap));
+    expect(load.leftOver).toEqual(saved.slice(cap));
+    expect([...effectiveIncludedSetIds(load.draft, hood)].sort()).toEqual(saved.slice(0, cap).sort());
+  });
+
+  test("fewer than it keeps: the open places keep the player's own sets, so the game never starts short", () => {
+    const before = effectiveIncludedSetIds(draftFor("the-hood"), hood);
+    const fresh = candidates.find((id) => !before.includes(id))!;
+    const load = loadModularCombo(draftFor("the-hood"), hood, CARDS_BY_ID, [fresh]);
+    const after = effectiveIncludedSetIds(load.draft, hood);
+    expect(after).toHaveLength(cap);
+    expect(after).toContain(fresh);
+    expect(load.counted).toBe(cap);
+  });
+
+  test("a combination with none of its sets leaves its choice alone, and its sets load on another villain", () => {
+    const load = loadModularCombo(draftFor("the-hood"), hood, CARDS_BY_ID, ["legions_of_hydra"]);
+    expect(load.draft.setAsideModularSetIds).toBeNull();
+    expect(load.loaded).toEqual([]);
+    const rhino = loadModularCombo(draftFor("rhino"), scenarioOf("rhino"), CARDS_BY_ID, candidates.slice(0, 1));
+    expect(rhino.unavailable.length + rhino.loaded.length).toBe(1);
   });
 });

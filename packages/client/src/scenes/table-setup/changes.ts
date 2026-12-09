@@ -78,6 +78,7 @@ export function applySetupEvent(h: ChangeHost, event: SetupEventDetail): void {
     case "modular-cards":
       return h.openSetCards(event.id);
     case "hood-toggle":
+      h.clearComboNotice();
       return change((d) => toggleHoodIncludedSet(d, h.scenario(), event.id));
     case "edit-scenario":
       return h.editScenario();

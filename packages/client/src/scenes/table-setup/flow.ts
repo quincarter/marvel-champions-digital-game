@@ -17,7 +17,12 @@ import { houseModularSetIdsOf, withHouseModularSetIds } from "../../view/house-m
 import { leaveRoomSetup, roomSetupActive } from "../../view/room-table-setup.js";
 import type { SeatableStatuses } from "../../view/seatable-statuses.js";
 import { parseSeed } from "../../view/seed.js";
-import { defaultModularComboName, loadModularCombo, modularComboSetIdsOf } from "../../view/modular-combos.js";
+import {
+  comboSetNameOf,
+  defaultModularComboName,
+  loadModularCombo,
+  modularComboSetIdsOf,
+} from "../../view/modular-combos.js";
 import { saveModularCombo, savedModularCombos } from "../../platform/modular-combos.js";
 import { progressionScope } from "../../progression/progression-scope.js";
 import type { ModularCombosData } from "../modular-combos.js";
@@ -121,7 +126,10 @@ export class TableSetupFlow {
   #setNameOf(setId: string): string | null {
     const m = this.#deps.store.st.model;
     return (
-      m?.modularOptions.find((o) => o.id === setId)?.name ?? m?.requiredSets.find((s) => s.id === setId)?.name ?? null
+      m?.modularOptions.find((o) => o.id === setId)?.name ??
+      m?.hoodOptions.find((o) => o.id === setId)?.name ??
+      m?.requiredSets.find((s) => s.id === setId)?.name ??
+      null
     );
   }
 
@@ -161,10 +169,9 @@ export class TableSetupFlow {
           allowMore: appSession().settings.allowExtraModularSets,
         });
         st.draft = load.draft;
-        st.comboNotice = comboLoadNotice(combo.name, load, (id) => {
-          const saved = combo.setNames[combo.setIds.indexOf(id)];
-          return this.#setNameOf(id) ?? saved ?? id;
-        });
+        st.comboNotice = comboLoadNotice(combo.name, load, (id) =>
+          comboSetNameOf(combo, id, (set) => this.#setNameOf(set)),
+        );
         this.#changed();
         reportRoomSetup("modular", st.draft.scenarioId as string);
       },

@@ -119,6 +119,7 @@ export class McModularCombosDialog extends LitElement {
   #load(m: ModularCombosDialogModel) {
     if (m.rows.length === 0) return html`<p class="empty">${m.empty}</p>`;
     return html`<p class="body">${m.body}</p>
+      ${m.problem ? html`<p class="problem" role="alert">${m.problem}</p>` : nothing}
       <ul class="rows">
         ${repeat(
           m.rows,

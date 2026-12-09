@@ -91,6 +91,12 @@ describe("mc-modular-combos-dialog", () => {
     ]);
   });
 
+  it("Load shows the problem line above the list (a delete that failed)", async () => {
+    const { el } = await mount(model({ mode: "load", rows, problem: "This device couldn't delete it. Try again." }));
+    expect(el.shadowRoot!.querySelector(".problem")!.textContent).toBe("This device couldn't delete it. Try again.");
+    expect(collectStops(el).map((s) => s.key)).toContain("confirm:b");
+  });
+
   it("Load with nothing saved says so and offers only Close", async () => {
     const { el } = await mount(model({ mode: "load", cancelLabel: "Close" }));
     expect(el.shadowRoot!.querySelector(".empty")!.textContent).toBe("Nothing saved yet.");

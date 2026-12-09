@@ -3746,6 +3746,7 @@ export const en = {
   "tableSetup.comboPlaceholder": "Combination name",
   "tableSetup.comboNameEmpty": "Type a name to save it.",
   "tableSetup.comboSaveFailed": "This device couldn't save it. Free some storage and try again.",
+  "tableSetup.comboDeleteFailed": "This device couldn't delete it. Try again.",
   "tableSetup.comboSaveButton": "Save",
   "tableSetup.comboReplaceAsk": "“{name}” is already saved. Press Save again to replace it, or change the name.",
   "tableSetup.comboFull": "You have {max} saved, the most it keeps. Delete one under Saved sets first.",

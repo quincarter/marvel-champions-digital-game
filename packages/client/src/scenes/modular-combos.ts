@@ -12,6 +12,7 @@ import { t, tPlural } from "../i18n/translate.js";
 import { deleteModularCombo, savedModularCombos, type ModularComboSave } from "../platform/modular-combos.js";
 import {
   cleanModularComboName,
+  comboSetNameOf,
   MODULAR_COMBO_NAME_MAX,
   MODULAR_COMBOS_MAX,
   modularComboNamed,
@@ -44,7 +45,7 @@ const BUTTON_HEIGHT = 48;
 
 /** "3 sets · Bomb Scare, Masters of Evil, Legions of Hydra". */
 export function comboMetaOf(combo: ModularCombo, nameOf: (setId: string) => string | null): string {
-  const names = combo.setIds.map((id, i) => nameOf(id) ?? combo.setNames[i] ?? id);
+  const names = combo.setIds.map((id) => comboSetNameOf(combo, id, nameOf));
   return `${tPlural("tableSetup.sets", combo.setIds.length)} · ${names.join(", ")}`;
 }
 
@@ -105,17 +106,29 @@ export class ModularCombosOverlay extends OverlayScene<"mc-modular-combos-dialog
         return this.#load(detail.id);
       case "delete":
         this.#confirming = detail.id;
+        this.#problem = null;
         return this.#draw();
       case "keep":
         this.#confirming = null;
+        this.#problem = null;
         return this.#draw();
       case "confirm":
-        deleteModularCombo(detail.id);
-        this.#confirming = null;
-        return this.#draw();
+        return this.#delete(detail.id);
       case "cancel":
         return this.#cancel();
     }
+  }
+
+  /** Delete, once asked: a list that could not be written keeps the row asking, so Delete can be pressed again. */
+  #delete(id: string): void {
+    if (deleteModularCombo(id)) {
+      this.#confirming = null;
+      this.#problem = null;
+    } else {
+      this.#confirming = id;
+      this.#problem = t("tableSetup.comboDeleteFailed");
+    }
+    this.#draw();
   }
 
   #cancel(): void {

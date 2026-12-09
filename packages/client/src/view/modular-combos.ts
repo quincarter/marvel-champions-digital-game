@@ -6,6 +6,12 @@
  * compares with the scenario's.
  */
 import type { AnyCard, Scenario } from "@mc/content";
+import {
+  effectiveIncludedSetIds,
+  hasSetAsideModularChoice,
+  includedCountFor,
+  setAsideCandidateIdsFor,
+} from "./hood-modular-sets.js";
 import { houseModularAllowed, houseModularSetIdsOf, withHouseModularSetIds } from "./house-modular-sets.js";
 import {
   effectiveModularSetIds,
@@ -98,16 +104,30 @@ export function withModularCombo(list: readonly ModularCombo[], combo: ModularCo
   );
 }
 
+/**
+ * A saved set's name: its name now when the game still has it, else the name it was saved with (a mod pack removed
+ * since), else its id.
+ */
+export function comboSetNameOf(
+  combo: ModularCombo,
+  setId: string,
+  current: (setId: string) => string | null | undefined,
+): string {
+  const at = combo.setIds.indexOf(setId);
+  return current(setId) ?? (at >= 0 ? combo.setNames[at] : undefined) ?? setId;
+}
+
 export const withoutModularCombo = (list: readonly ModularCombo[], id: string): ModularCombo[] =>
   list.filter((c) => c.id !== id);
 
 /**
- * The sets a combination saved from this draft records: the scenario's picks (Mojo's set-aside picks), the sets chosen
- * beyond the count under the house rule, and extra sets such as Longshot.
+ * The sets a combination saved from this draft records: the scenario's picks (Mojo's set-aside picks, the sets The Hood
+ * keeps in the game), the sets chosen beyond the count under the house rule, and extra sets such as Longshot.
  */
 export function modularComboSetIdsOf(draft: SetupDraft, scenario: Scenario, allowMore: boolean): string[] {
   const house = allowMore && houseModularAllowed(scenario) ? houseModularSetIdsOf(draft) : [];
-  return [...new Set([...effectiveModularSetIds(draft, scenario), ...house, ...draft.extraModularSetIds])];
+  const hood = hasSetAsideModularChoice(scenario) ? effectiveIncludedSetIds(draft, scenario) : [];
+  return [...new Set([...effectiveModularSetIds(draft, scenario), ...hood, ...house, ...draft.extraModularSetIds])];
 }
 
 /** What loading a combination did. */
@@ -136,6 +156,45 @@ function clearedOf(draft: SetupDraft, scenario: Scenario): SetupDraft {
 }
 
 /**
+ * `draft` with only its modular choice taken from `built`, settled against the scenario's offer once. The sets are
+ * added one at a time on a scratch draft, and each step there settles the other setup choices against a selection
+ * that is not complete yet (a Gene Pool amount would go to 0 while Infinites is not added back); the player's other
+ * choices are judged against the finished selection only.
+ */
+function withModularChoiceOf(draft: SetupDraft, built: SetupDraft): SetupDraft {
+  const merged = withHouseModularSetIds(
+    { ...draft, setAsideModularSetIds: built.setAsideModularSetIds, extraModularSetIds: built.extraModularSetIds },
+    houseModularSetIdsOf(built),
+  );
+  return setModularSetIds(merged, built.modularSetIds);
+}
+
+/**
+ * The Hood keeps a fixed number of its own sets in the game and sets the rest aside: the saved sets among its
+ * candidates go in first, up to that number (the rest are left over), and any place still open keeps the set the
+ * player had in, so the game never starts short.
+ */
+function loadHoodSets(
+  draft: SetupDraft,
+  scenario: Scenario,
+  saved: readonly string[],
+): { draft: SetupDraft; loaded: string[]; leftOver: string[]; cap: number } {
+  const candidates = setAsideCandidateIdsFor(scenario);
+  const cap = includedCountFor(scenario, candidates.length);
+  const loaded: string[] = [];
+  const leftOver: string[] = [];
+  for (const id of saved) (loaded.length < cap ? loaded : leftOver).push(id);
+  if (loaded.length === 0) return { draft, loaded, leftOver, cap };
+  const kept = effectiveIncludedSetIds(draft, scenario).filter((id) => !loaded.includes(id));
+  const included = [...loaded, ...kept.slice(kept.length - (cap - loaded.length))].slice(0, cap);
+  const next = setSetAsideModularSetIds(
+    draft,
+    candidates.filter((id) => !included.includes(id)),
+  );
+  return { draft: next, loaded, leftOver, cap };
+}
+
+/**
  * The draft with its modular sets replaced by `setIds`, each added as a tap on its tile would add it. A fixed count
  * that is already full takes no more (a tap there would swap out an earlier set) unless the house rule lets it add
  * them beyond the count.
@@ -148,14 +207,30 @@ export function loadModularCombo(
   context: ModularPickerContext = {},
 ): ModularComboLoad {
   const allowMore = context.allowMore === true;
-  const range = modularPickRangeFor(scenario, draft.seats.length);
+  let range = modularPickRangeFor(scenario, draft.seats.length);
   let next = clearedOf(draft, scenario);
   const offered = new Map(modularSetOptionsFor(next, scenario, cardsById, context).map((o) => [o.id, o]));
   const loaded: string[] = [];
   const unavailable: string[] = [];
   const leftOver: string[] = [];
   let counted = 0;
-  for (const id of new Set(setIds)) {
+  let rest = [...new Set(setIds)];
+  if (hasSetAsideModularChoice(scenario)) {
+    const candidates = new Set(setAsideCandidateIdsFor(scenario));
+    const hood = loadHoodSets(
+      next,
+      scenario,
+      rest.filter((id) => candidates.has(id)),
+    );
+    next = hood.draft;
+    loaded.push(...hood.loaded);
+    leftOver.push(...hood.leftOver);
+    // The Hood's count is the sets it keeps in, and a load that names none keeps the player's own.
+    counted = hood.loaded.length > 0 ? hood.cap : effectiveIncludedSetIds(next, scenario).length;
+    range = { min: hood.cap, max: hood.cap };
+    rest = rest.filter((id) => !candidates.has(id));
+  }
+  for (const id of rest) {
     const option = offered.get(id);
     if (!option || option.kind === "random" || option.disabledReason !== null) {
       unavailable.push(id);
@@ -176,7 +251,7 @@ export function loadModularCombo(
     if (counts) counted += 1;
   }
   return {
-    draft: next,
+    draft: withModularChoiceOf(draft, next),
     loaded,
     unavailable,
     leftOver,

@@ -246,8 +246,9 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
     pickedCount: cw ? cw.setCount : pickedSetCount(modularOptions),
     randomSets: !cw && offersRandomModularSets(scenario, draft.seats.length),
     combos:
-      // Offered wherever the picker shows a set or an extra set (Longshot) to choose, even at a count of zero.
-      cw || !modularOptions.some((o) => o.kind !== "random")
+      // Offered wherever the picker shows a set or an extra set (Longshot) to choose, even at a count of zero, and for
+      // The Hood's own sets.
+      cw || (!modularOptions.some((o) => o.kind !== "random") && hoodOptions.length === 0)
         ? null
         : {
             canSave: modularComboSetIdsOf(draft, scenario, settings.allowExtraModularSets).length > 0,

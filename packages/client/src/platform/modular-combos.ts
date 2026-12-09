@@ -52,6 +52,7 @@ export function saveModularCombo(
   return write(withModularCombo(list, { id, name: clean, setIds, setNames, savedAt: now })) ? "saved" : "failed";
 }
 
-export function deleteModularCombo(id: string): void {
-  write(withoutModularCombo(savedModularCombos(), id));
+/** False when the list could not be written (storage full or blocked): the combination is still saved. */
+export function deleteModularCombo(id: string): boolean {
+  return write(withoutModularCombo(savedModularCombos(), id));
 }

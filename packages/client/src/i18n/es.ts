@@ -3818,6 +3818,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableSetup.comboPlaceholder": "Nombre de la combinación",
   "tableSetup.comboNameEmpty": "Escribe un nombre para guardarla.",
   "tableSetup.comboSaveFailed": "Este dispositivo no pudo guardarla. Libera espacio y vuelve a intentarlo.",
+  "tableSetup.comboDeleteFailed": "Este dispositivo no pudo borrarla. Vuelve a intentarlo.",
   "tableSetup.comboSaveButton": "Guardar",
   "tableSetup.comboReplaceAsk":
     "«{name}» ya está guardada. Pulsa Guardar otra vez para reemplazarla, o cambia el nombre.",
