@@ -1,0 +1,1365 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>v1.6.0 · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="What's new in v1.6.0 of the fan-made Marvel Champions digital game: callouts for every step toward a loss, a villain phase that can pause on Boost abilities and shows the attack's card, card names in the game log that open the card, scenario unlock switches that work, and fixes from your reports."
+    />
+    <meta property="og:title" content="Marvel Champions: Digital Edition v1.6.0" />
+    <meta
+      property="og:description"
+      content="Inevitable, Now With a Warning: loss countdown callouts, villain phase boost holds and a game log that opens the cards."
+    />
+    <meta property="og:image" content="https://champions-digital-game.com/releases/v1.6.0/img/og.jpg" />
+    <style>
+      @font-face {
+        font-family: "Bangers";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/bangers-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 800;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+      html {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #15110e;
+      }
+      body {
+        margin: 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      /* Layout: the v1.6.0 release report, a comic page in the game's own house style. Self-contained like
+   sync-info.html: no scripts and no outside hosts, the game's own fonts from public/fonts/. Ink pages in dark, paper pages in light,
+   red and gold bands per feature, screenshots framed like panels. */
+      :root {
+        --bg: #15110e;
+        --bg2: #211b17;
+        --fg: #f2ede1;
+        --muted: #b9b0a2;
+        --line: #3a322b;
+        --panel: #f2ede1;
+        --panel-fg: #15110e;
+        --panel-muted: #4a423b;
+        --shadow: #3a322b;
+        --gold: #f0b42a;
+        --gold-ink: #15110e;
+        --red: #c8102e;
+        --red-fg: #f2ede1;
+        --blue: #6f9cf0;
+        --green: #4fbf73;
+        --frame: #f2ede1;
+        color-scheme: dark;
+        --d: "Bangers", Impact, "Arial Black", sans-serif;
+        --b: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 17px/1.6 var(--b);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding-block: 48px 64px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      b,
+      strong {
+        font-weight: 700;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .kick {
+        font: 700 12px var(--b);
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        font: 400 clamp(54px, 9vw, 112px)/0.92 var(--d);
+        margin: 14px 0 0;
+        letter-spacing: 0.01em;
+        text-wrap: balance;
+      }
+      h1 .g {
+        color: var(--gold);
+      }
+      h1 .g.sub {
+        display: block;
+        margin-top: 8px;
+        font-size: 0.5em;
+        line-height: 1;
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 3px solid var(--fg);
+        padding-bottom: 26px;
+      }
+      .top > div {
+        min-width: 0;
+      }
+      .meta {
+        font: 13px/2 var(--m);
+        color: var(--muted);
+      }
+      .meta .v {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .notice {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        border: 2px dashed var(--gold);
+        padding: 14px 18px;
+        margin: 28px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .notice .tag {
+        flex: none;
+        background: var(--gold);
+        color: var(--gold-ink);
+        font: 700 11px var(--b);
+        letter-spacing: 0.2em;
+        padding: 4px 8px;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 34px;
+        align-items: center;
+        margin: 36px 0 40px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border: 3px solid var(--gold);
+        border-radius: 60px;
+        padding: 16px 22px;
+        background: var(--bg2);
+      }
+      .star {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--gold);
+        color: var(--gold-ink);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        flex: none;
+      }
+      .pill.feat {
+        display: inline-flex;
+        border-width: 2px;
+        padding: 10px 18px 10px 12px;
+        margin: 0 0 24px;
+        max-width: 100%;
+      }
+      .pill.feat .star {
+        width: 34px;
+        height: 34px;
+        font-size: 16px;
+      }
+      .pill.feat span {
+        font-size: 18px;
+      }
+      .pill small {
+        display: block;
+        font: 700 11px var(--b);
+        letter-spacing: 0.24em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+      .pill span {
+        font: 700 22px/1.2 var(--b);
+      }
+      .intro p {
+        font-size: 19px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+        max-width: 66ch;
+      }
+      .intro p b {
+        color: var(--fg);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .tile {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 22px 24px;
+        box-shadow: 8px 8px 0 var(--shadow);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .tile h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .tile .n {
+        font: 400 58px/1 var(--d);
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile p {
+        margin: 0;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--panel-muted);
+      }
+      .tile.big {
+        grid-column: span 2;
+        background: var(--red);
+        color: var(--red-fg);
+        box-shadow: 8px 8px 0 var(--gold);
+      }
+      .tile.big p {
+        color: var(--red-fg);
+      }
+      .tile.big .n {
+        font-size: 96px;
+      }
+      .c-red {
+        color: #c8102e;
+      }
+      .c-blue {
+        color: #1d4fb0;
+      }
+      .c-green {
+        color: #1f7a3b;
+      }
+      .band {
+        background: var(--red);
+        color: var(--red-fg);
+        padding: 18px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin: 64px 0 24px;
+      }
+      .band h2 {
+        font: 400 clamp(38px, 5.4vw, 62px)/1 var(--d);
+        margin: 0;
+        text-wrap: balance;
+      }
+      .band .lab {
+        font: 700 12px/1.6 var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .band.gold {
+        background: var(--gold);
+        color: var(--gold-ink);
+      }
+      .lead {
+        font-size: 20px;
+        line-height: 1.65;
+        color: var(--muted);
+        max-width: 68ch;
+        margin: 0 0 26px;
+      }
+      .lead b {
+        color: var(--fg);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .box {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 24px 26px;
+        min-width: 0;
+      }
+      .box h3 {
+        font: 400 30px/1.05 var(--d);
+        color: var(--gold);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .box p {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .box p b,
+      ul.ck b {
+        color: var(--fg);
+      }
+      ul.ck {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.ck li {
+        color: var(--muted);
+        padding-left: 26px;
+        position: relative;
+        line-height: 1.5;
+      }
+      ul.ck li:before {
+        content: "✔";
+        color: var(--gold);
+        position: absolute;
+        left: 0;
+      }
+      .shots {
+        display: grid;
+        gap: 20px;
+        margin: 0 0 26px;
+      }
+      .s2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .s-phone {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+        align-items: start;
+      }
+      .tracks {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .tracks li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 2px 14px;
+        border-bottom: 1px dashed var(--line);
+        padding-bottom: 7px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .tracks li span {
+        font: 12px/1.6 var(--m);
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .s-cards {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+        align-items: start;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--frame);
+        background: #000;
+      }
+      figure.a img {
+        border-color: var(--gold);
+      }
+      figcaption {
+        font: 700 12px/1.5 var(--b);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      figure.a figcaption {
+        color: var(--gold);
+      }
+      .ico {
+        display: inline-block;
+        width: 1.45em;
+        height: 1.45em;
+        vertical-align: -0.38em;
+        margin: 0 0.15em;
+      }
+      .rep {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--gold);
+        border-radius: 40px;
+        padding: 5px 14px 5px 6px;
+        font: 700 14px var(--b);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .rep .star {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+      }
+      .paper {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 24px 26px;
+        box-shadow: 8px 8px 0 var(--red);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .paper .eb {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #c8102e;
+      }
+      .paper h3 {
+        font: 400 34px/1.05 var(--d);
+        margin: 6px 0 12px;
+        text-wrap: balance;
+      }
+      .paper p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--panel-muted);
+        margin: 10px 0;
+      }
+      .paper b {
+        color: var(--panel-fg);
+      }
+      .speed {
+        margin-top: 28px;
+      }
+      .speed-key {
+        list-style: none;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 22px;
+        padding: 0;
+        margin: 6px 0 14px;
+        font: 600 14.5px/1.4 var(--b);
+      }
+      .speed-key i,
+      .sb-t i {
+        display: inline-block;
+        border-radius: 4px;
+      }
+      .speed-key i {
+        width: 22px;
+        height: 4px;
+        vertical-align: 0.25em;
+        margin-right: 8px;
+      }
+      .speed-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+        gap: 28px;
+        align-items: start;
+      }
+      .speed-line {
+        margin: 0;
+      }
+      .speed-ax,
+      .speed-line figcaption {
+        font: 12.5px var(--m);
+        color: #6f6558;
+      }
+      .speed-line figcaption {
+        text-align: center;
+      }
+      .speed-svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .speed-svg text {
+        font: 12.5px var(--m);
+        fill: #6f6558;
+      }
+      .speed-svg text.pk {
+        font-weight: 700;
+        fill: var(--panel-fg);
+      }
+      .speed-svg .g {
+        stroke: #d8cfbf;
+        stroke-width: 1;
+      }
+      .speed-svg .g.b {
+        stroke: #8f8577;
+      }
+      .speed-bars h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--panel-muted);
+        margin: 4px 0 8px;
+      }
+      .speed-bars h4 + .sb {
+        margin-top: 0;
+      }
+      .sb {
+        display: grid;
+        grid-template-columns: 4.2em minmax(0, 1fr) 4.6em;
+        gap: 10px;
+        align-items: center;
+        font: 600 14px var(--b);
+        margin: 6px 0;
+      }
+      .sb + h4 {
+        margin-top: 18px;
+      }
+      .sb-t i {
+        height: 14px;
+        display: block;
+      }
+      .sb-v {
+        font: 600 13.5px var(--m);
+        text-align: right;
+      }
+      .speed-sum {
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+      }
+      @media (max-width: 900px) {
+        .speed-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        .speed-svg text {
+          font-size: 24px;
+        }
+        .speed-svg polyline {
+          stroke-width: 4;
+        }
+      }
+      .src {
+        font: 12.5px/1.6 var(--m);
+        color: #6f6558;
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .cards3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .paper.wide {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      .cols3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .person.wide {
+        grid-column: 1/-1;
+      }
+      .thanks {
+        background: var(--gold);
+        color: var(--gold-ink);
+        padding: 44px 40px;
+        box-shadow: 12px 12px 0 var(--red);
+        display: grid;
+        grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+        gap: 36px;
+        margin-top: 64px;
+      }
+      .thanks h2 {
+        font: 400 clamp(70px, 10vw, 130px)/0.85 var(--d);
+        margin: 0;
+      }
+      .thanks .side p {
+        font: 600 18px/1.6 var(--b);
+        margin: 24px 0 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .person {
+        background: #15110e;
+        color: #f2ede1;
+        padding: 20px 22px;
+        min-width: 0;
+      }
+      .person h3 {
+        font: 400 30px/1.1 var(--d);
+        color: #f0b42a;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .person p {
+        margin: 8px 0 0;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: #b9b0a2;
+      }
+      .person p b {
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .credits {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 16px 22px;
+        margin-top: 24px;
+        font-size: 15.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        justify-content: space-between;
+        border-top: 2px solid var(--line);
+        margin-top: 56px;
+        padding-top: 22px;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        .grid,
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .intro,
+        .thanks {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cards3,
+        .cols3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .paper.wide {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+        .cols,
+        .cards,
+        .s2,
+        .s-phone,
+        .s-cards,
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .s-phone figure:last-child {
+          max-width: 280px;
+        }
+        .tile.big .n {
+          font-size: 72px;
+        }
+        .tile .n {
+          font-size: 46px;
+        }
+        .thanks {
+          padding: 32px 22px;
+        }
+        .lead,
+        .intro p {
+          font-size: 17.5px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .moon {
+          transition: transform 0.4s;
+        }
+        .pill:hover .moon {
+          transform: rotate(-25deg);
+        }
+      }
+      code {
+        font: 14px var(--m);
+        color: var(--gold);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div>
+          <div class="kick">Marvel Champions: Digital Edition · Release report</div>
+          <h1>
+            Inevitable, Now With a Warning<span class="g sub"
+              >Loss countdowns, a villain phase that waits for you, and a game log that opens the cards</span
+            >
+          </h1>
+        </div>
+        <div class="meta">
+          <span class="v">v1.6.0</span> · release PR
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/1335">#1335</a><br />after v1.5.0
+          (Dec 8)<br />Android · iOS · Web · Windows · macOS · Linux<br />Dec 9, 2026<span data-history-link
+            ><br /><a href="../index.html#v1.6.0">All releases</a> · <a href="index.es.html" lang="es">Español</a></span
+          >
+        </div>
+      </header>
+
+      <section class="intro">
+        <div class="pill">
+          <div class="star">★</div>
+          <div><small>Achievement unlocked</small><span>Early Warning System</span></div>
+        </div>
+        <p>
+          <b>Losses no longer sneak up on you.</b> When a card goes toward a loss its own text sets, a callout shows
+          what went, the card that loses the game and how close it is. With Hold each encounter card on, the villain
+          phase pauses on boost cards that have a Boost ability before their effect shows, the defend prompt shows the
+          card that made the attack, and card names in the game log open the card. Scenario unlock switches work again,
+          and thirteen of your reports are answered, eight of them from one very busy player.
+        </p>
+      </section>
+
+      <section class="grid" aria-label="This release in numbers">
+        <div class="tile big">
+          <h4>Loss countdowns</h4>
+          <div class="n">20</div>
+          <p>
+            cards whose own text counts toward a loss now get a callout, from Operation Zero Tolerance to Shifting
+            Corridors.
+          </p>
+        </div>
+        <div class="tile">
+          <h4>Reports answered</h4>
+          <div class="n c-blue">13</div>
+          <p>issues from players, fixed or built in this release.</p>
+        </div>
+        <div class="tile">
+          <h4>Reporters</h4>
+          <div class="n">6</div>
+          <p>players whose reports shaped this release.</p>
+        </div>
+      </section>
+
+      <!-- ============ LOSS CALLOUTS ============ -->
+      <div class="band">
+        <h2>See the loss coming</h2>
+        <div class="lab">Issue #1343 · PRs #1346, #1350</div>
+      </div>
+      <p class="lead">
+        <b>A callout for every step toward a loss.</b> When a card's own text counts the players down to a loss, the
+        table now says so the moment it moves: the cards that went, an arrow to the card that loses the game, how far
+        the loss is, and a red warning one or two steps from it ("One more and you lose!", or "One fewer" when a count
+        runs down). Asked for by @GarethMagi (#1343).
+      </p>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/loss-callout.webp"
+            alt="A callout over the table: 2 cards went under Operation Zero Tolerance, 3 of 4: the players lose at 4, One more and you lose!, with the two cards and an arrow to Operation Zero Tolerance"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Two allies under Operation Zero Tolerance, one from the loss</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/loss-callout-phone.webp"
+            alt="The same loss callout on an iPhone SE-size screen"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>The same callout on a phone</figcaption>
+        </figure>
+      </div>
+      <div class="box">
+        <h3>What it watches</h3>
+        <ul class="ck">
+          <li>
+            Allies under Operation Zero Tolerance, cards in The Collection, main schemes in Mansion Attack's victory
+            display, ratings and growth counters, damage on Avengers Tower, threat on Consume the World, and counts
+            running down, such as Morlock allies or passage counters.
+          </li>
+          <li>Every card in a callout has the hover popover, so its text is one mouseover away.</li>
+          <li>Operation Zero Tolerance's strip on the scheme now says the count it loses at.</li>
+          <li>
+            A card nobody saw stays a card back, and a card opened in Inspect from a callout keeps a blind scenario's
+            unreached stages masked.
+          </li>
+          <li>Rather be surprised? Settings has a switch, Warn about cards going toward a loss.</li>
+        </ul>
+      </div>
+
+      <!-- ============ VILLAIN PHASE ============ -->
+      <div class="band gold">
+        <h2>The villain phase waits for you</h2>
+        <div class="lab">Issue #1342 · PR #1347</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/boost-hold.webp"
+            alt="The villain phase rail held on Tiger Shark, tagged Boost card, with its Boost line, Turned up for Rhino and a Continue button"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Held on Tiger Shark's boost before Rhino gets tough</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/defend-source.webp"
+            alt="The defend prompt for Rhino attacks you, with Stampede, the card that made the attack, shown above the choices"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>The defend prompt shows the card behind the attack, Stampede</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/after-hit.webp"
+            alt="The villain phase after Rhino's attack: the phase log says Spider-Man is stunned"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>After the hit, the log says what it did</figcaption>
+        </figure>
+        <div class="box">
+          <h3>Slower, on purpose</h3>
+          <ul class="ck">
+            <li>
+              With <b>Hold each encounter card</b> on (the default), the phase <b>stops on each boost card</b> with a
+              Boost ability, before its effect shows, with a Continue button. Boost cards that only add icons keep the
+              old pace.
+            </li>
+            <li>What a hit did, such as a stun, is now on screen after the attack.</li>
+            <li>
+              When an encounter card makes the attack (Stampede, I Have You Now and others), the defend prompt shows
+              that card. Tap it to Inspect it, or hover it on desktop.
+            </li>
+            <li>Asked for by @GarethMagi (#1342).</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ LOG ============ -->
+      <div class="band">
+        <h2>The game log opens the cards</h2>
+        <div class="lab">Issue #1340 · PR #1344</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/log-hover.webp"
+            alt="The game log with Rhino's name as a blue dotted link and the Rhino card popover open over it"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Hover a name in the log to see the card</figcaption>
+        </figure>
+        <div class="box">
+          <h3>Names you can press</h3>
+          <p>
+            <b>Card names in the game log are links.</b> Hover one for the card popover, or click, tap, right-click or
+            hold it to open the card in Inspect. Keyboard and controller reach them too, and the villain phase's own log
+            works the same way. A name opens the face the line was about, so a line from before a flip opens the face it
+            names. A name the game can't tie to one card stays plain text. Asked for by @GarethMagi (#1340).
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ UNLOCKS ============ -->
+      <div class="band gold">
+        <h2>Unlock one scenario, or the whole box</h2>
+        <div class="lab">Issue #1336 · PR #1338</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/unlock-prompt.webp"
+            alt="Settings, Unlocks with Free picks on: Nebula is part of The Galaxy's Most Wanted, with Keep playing, Whole campaign and Just this scenario"
+            width="1280"
+            height="800"
+            loading="lazy"
+          />
+          <figcaption>A box's scenario asks: just this one, or the whole campaign</figcaption>
+        </figure>
+        <div class="box">
+          <h3>Every switch works</h3>
+          <ul class="ck">
+            <li>
+              In <b>Settings ▸ Unlocks</b>, each scenario's own switch opens it again. It did nothing before, so Free
+              picks could not open scenarios such as Norman Osborn or The Wrecking Crew. Reported by @ZanVanSer (#1336).
+            </li>
+            <li>
+              A scenario from a campaign box asks whether to open <b>just that scenario</b> or the
+              <b>whole campaign</b>: the campaign, its cast and every scenario in the box. Each scenario keeps its own
+              switch either way.
+            </li>
+            <li>On a phone held sideways, the list scrolls into view instead of having no room.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ FANTASTIC ACHIEVEMENTS ============ -->
+      <div class="band">
+        <h2>Fifty ways to be Fantastic</h2>
+        <div class="lab"><a href="https://github.com/quincarter/marvel-champions-mods/pull/135">mods #135</a></div>
+      </div>
+      <p class="lead">
+        <b>The Fantastic Four packs in the Mod Store now carry 50 achievements.</b> DesignHacker's heroes, villains and
+        campaign box each bring their own, in <b>Trophy Room ▸ Mods</b>: win with a hero, beat a villain on Expert,
+        finish the campaign. They're worth no points, so they never move your rank. Update the packs from the Mod Store
+        to get them.
+      </p>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">5 achievements each</div>
+          <h3>The family</h3>
+          <p>Mister Fantastic, Invisible Woman, Human Torch and The Thing.</p>
+          <p>
+            <b>Stretch Goal</b>, <b>Wait, Where Did She Go?</b>, <b>Flame On!</b>, <b>Mind the Curtains</b>,
+            <b>It's Clobberin' Time!</b>, <b>Aunt Petunia Would Be Proud</b> and more.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">5 achievements each</div>
+          <h3>Friends of the family</h3>
+          <p>Silver Surfer, Powerhouse and Brainstorm.</p>
+          <p>
+            <b>The Power Cosmic</b>, <b>Surf's Up</b>, <b>What's in My Pocket?</b>, <b>Past Bedtime</b>,
+            <b>Smarter Than Dad</b>, <b>Show Your Work</b> and more.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">3 to 6 achievements each</div>
+          <h3>Villains and the campaign</h3>
+          <p>Namor, Mole Man, Annihilus, Super-Skrull, Doctor Doom and the campaign box.</p>
+          <p>
+            <b>Bring a Towel</b>, <b>Monster Island Realty</b>, <b>Bug Spray</b>, <b>Was That Really You?</b>,
+            <b>Doom Denied</b>, <b>A Strongly Worded Letter</b>, <b>First Family</b> and <b>Longest-Running Title</b>.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ ROOMS ============ -->
+      <div class="band gold">
+        <h2>Rooms keep up</h2>
+        <div class="lab">Issues #1364, #1365 · PRs #1367, #1370, #1372</div>
+      </div>
+      <p class="lead">
+        <b>Room games no longer fall behind as the board fills.</b> In long three-player games, the wait between a move
+        and seeing it grew to several seconds, and when a game ended, guests took up to 10 seconds to catch up. Reported
+        by @GarethMagi (#1364).
+      </p>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">What was slow</div>
+          <h3>Not the network</h3>
+          <p>
+            Each move is one message of about 180 bytes however long the game runs, and guests stayed within about 150
+            ms of the host. What grew was the engine's work after each move: to list the next player's legal moves, it
+            plays every basic attack and thwart out against every target, and on a full board that took
+            <b>most of a second</b>.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1364 · PR #1367</div>
+          <h3>The host sends first</h3>
+          <p>
+            The host now <b>streams each move to the room the moment it applies</b>, before working out its own table. A
+            guest's finished game is saved from the table it already holds, instead of
+            <b>replaying the whole log</b> when the game ends.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1365 · PRs #1370, #1372</div>
+          <h3>Twenty times faster</h3>
+          <p>
+            The engine now keeps each board's active abilities, rules, keyword grants and stat modifiers instead of
+            working them out again for every attack and thwart it tries. It also shows the new turn once each attack and
+            thwart has one legal target, and checks the rest in the background while the buttons show a small spinner. A
+            crowded board's legal moves now come <b>over twenty times faster</b>, in rooms and solo.
+          </p>
+        </div>
+      </div>
+
+      <div class="paper speed">
+        <div class="eb">Same game, same machine</div>
+        <h3 id="speed-h">Legal moves, before and after</h3>
+        <p>
+          How long the engine takes to list a player's legal moves after each move, on one recorded game (Core Ultron,
+          three heroes, 207 moves), with the v1.5.0 engine and with each part of the fix. The line follows the slowest
+          player, worst of the last five moves.
+        </p>
+        <ul class="speed-key">
+          <li><i style="background: #c8102e"></i>v1.5.0</li>
+          <li><i style="background: #b8860b"></i>Part 1: each board remembers its lookups (#1370)</li>
+          <li><i style="background: #1f6fb8"></i>Part 2: one target first, the rest in the background (#1372)</li>
+        </ul>
+        <div class="speed-grid">
+          <figure class="speed-line">
+            <div class="speed-ax">ms</div>
+            <svg class="speed-svg" viewBox="-26 0 666 300" role="img" aria-labelledby="speed-h">
+              <line x1="44" x2="628" y1="266.0" y2="266.0" class="g b" />
+              <text x="36" y="270.0" text-anchor="end">0</text>
+              <line x1="44" x2="628" y1="203.0" y2="203.0" class="g" />
+              <text x="36" y="207.0" text-anchor="end">200</text>
+              <line x1="44" x2="628" y1="140.0" y2="140.0" class="g" />
+              <text x="36" y="144.0" text-anchor="end">400</text>
+              <line x1="44" x2="628" y1="77.0" y2="77.0" class="g" />
+              <text x="36" y="81.0" text-anchor="end">600</text>
+              <line x1="44" x2="628" y1="14.0" y2="14.0" class="g" />
+              <text x="36" y="18.0" text-anchor="end">800</text>
+              <text x="44.0" y="288" text-anchor="middle">0</text>
+              <text x="185.7" y="288" text-anchor="middle">50</text>
+              <text x="327.5" y="288" text-anchor="middle">100</text>
+              <text x="469.2" y="288" text-anchor="middle">150</text>
+              <text x="611.0" y="288" text-anchor="middle">200</text>
+              <polyline
+                points="44.0,266.0 46.8,266.0 49.7,266.0 52.5,266.0 55.3,257.5 58.2,250.4 61.0,250.4 63.8,250.4 66.7,250.4 69.5,250.4 72.3,253.5 75.2,257.6 78.0,258.3 80.9,258.3 83.7,253.5 86.5,248.3 89.4,248.3 92.2,248.3 95.0,248.3 97.9,248.3 100.7,252.1 103.5,258.7 106.4,254.7 109.2,254.0 112.0,254.0 114.9,254.0 117.7,254.0 120.5,254.0 123.4,258.4 126.2,265.1 129.0,266.0 131.9,266.0 134.7,266.0 137.6,266.0 140.4,266.0 143.2,266.0 146.1,266.0 148.9,266.0 151.7,266.0 154.6,260.1 157.4,255.9 160.2,255.9 163.1,253.2 165.9,253.2 168.7,253.2 171.6,253.2 174.4,253.2 177.2,256.6 180.1,256.6 182.9,258.5 185.7,257.2 188.6,247.6 191.4,247.6 194.3,247.6 197.1,239.4 199.9,239.4 202.8,239.4 205.6,239.4 208.4,239.4 211.3,245.1 214.1,245.1 216.9,244.7 219.8,244.7 222.6,244.7 225.4,244.7 228.3,244.7 231.1,246.7 233.9,265.3 236.8,266.0 239.6,266.0 242.4,121.8 245.3,120.8 248.1,120.8 251.0,120.8 253.8,120.8 256.6,120.8 259.5,129.4 262.3,129.4 265.1,178.5 268.0,185.3 270.8,185.3 273.6,189.7 276.5,189.7 279.3,203.8 282.1,240.9 285.0,240.9 287.8,240.9 290.6,240.9 293.5,244.5 296.3,256.6 299.1,257.9 302.0,257.9 304.8,260.7 307.7,263.6 310.5,263.6 313.3,264.4 316.2,264.4 319.0,266.0 321.8,266.0 324.7,266.0 327.5,266.0 330.3,266.0 333.2,266.0 336.0,266.0 338.8,266.0 341.7,266.0 344.5,266.0 347.3,266.0 350.2,266.0 353.0,266.0 355.8,266.0 358.7,266.0 361.5,266.0 364.3,266.0 367.2,266.0 370.0,266.0 372.9,266.0 375.7,266.0 378.5,266.0 381.4,266.0 384.2,266.0 387.0,266.0 389.9,266.0 392.7,238.2 395.5,238.2 398.4,117.6 401.2,117.6 404.0,117.6 406.9,117.6 409.7,117.6 412.5,121.7 415.4,223.9 418.2,223.9 421.0,223.9 423.9,223.9 426.7,223.9 429.6,241.8 432.4,241.8 435.2,256.8 438.1,256.8 440.9,257.5 443.7,257.5 446.6,259.7 449.4,245.1 452.2,245.1 455.1,245.1 457.9,245.1 460.7,245.1 463.6,245.6 466.4,262.6 469.2,264.0 472.1,264.0 474.9,264.4 477.7,264.4 480.6,266.0 483.4,266.0 486.3,266.0 489.1,266.0 491.9,266.0 494.8,266.0 497.6,266.0 500.4,266.0 503.3,266.0 506.1,266.0 508.9,266.0 511.8,266.0 514.6,266.0 517.4,266.0 520.3,266.0 523.1,266.0 525.9,266.0 528.8,266.0 531.6,266.0 534.4,266.0 537.3,266.0 540.1,266.0 543.0,266.0 545.8,266.0 548.6,229.1 551.5,229.1 554.3,229.1 557.1,229.1 560.0,229.1 562.8,215.4 565.6,215.4 568.5,215.4 571.3,40.1 574.1,40.1 577.0,40.1 579.8,40.1 582.6,25.2 585.5,25.2 588.3,25.2 591.1,25.2 594.0,25.2 596.8,236.5 599.7,236.5 602.5,236.5 605.3,236.5 608.2,259.4 611.0,261.2 613.8,261.2 616.7,263.5 619.5,263.5 622.3,266.0 625.2,266.0 628.0,266.0"
+                fill="none"
+                stroke="#c8102e"
+                stroke-width="2.5"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+              <polyline
+                points="44.0,266.0 46.8,266.0 49.7,266.0 52.5,266.0 55.3,264.3 58.2,263.4 61.0,263.1 63.8,263.1 66.7,263.1 69.5,263.1 72.3,263.1 75.2,263.9 78.0,263.9 80.9,263.9 83.7,261.6 86.5,260.0 89.4,260.0 92.2,260.0 95.0,260.0 97.9,260.0 100.7,261.9 103.5,264.2 106.4,261.6 109.2,261.6 112.0,261.6 114.9,261.6 117.7,261.6 120.5,262.9 123.4,262.9 126.2,265.8 129.0,266.0 131.9,266.0 134.7,266.0 137.6,266.0 140.4,266.0 143.2,266.0 146.1,266.0 148.9,266.0 151.7,266.0 154.6,264.7 157.4,263.6 160.2,263.6 163.1,263.4 165.9,263.4 168.7,263.4 171.6,263.4 174.4,263.4 177.2,263.9 180.1,263.9 182.9,264.2 185.7,264.0 188.6,261.4 191.4,261.4 194.3,261.4 197.1,260.6 199.9,260.6 202.8,260.6 205.6,260.6 208.4,260.6 211.3,261.4 214.1,261.4 216.9,261.4 219.8,261.4 222.6,262.3 225.4,262.3 228.3,262.3 231.1,262.8 233.9,265.8 236.8,266.0 239.6,266.0 242.4,239.1 245.3,239.1 248.1,239.1 251.0,239.1 253.8,239.1 256.6,241.8 259.5,244.0 262.3,244.0 265.1,250.8 268.0,250.8 270.8,250.8 273.6,252.8 276.5,252.8 279.3,254.4 282.1,259.9 285.0,259.9 287.8,259.9 290.6,259.9 293.5,261.5 296.3,264.1 299.1,264.4 302.0,264.4 304.8,265.3 307.7,265.4 310.5,265.4 313.3,265.7 316.2,265.7 319.0,266.0 321.8,266.0 324.7,266.0 327.5,266.0 330.3,266.0 333.2,266.0 336.0,266.0 338.8,266.0 341.7,266.0 344.5,266.0 347.3,266.0 350.2,266.0 353.0,266.0 355.8,266.0 358.7,266.0 361.5,266.0 364.3,266.0 367.2,266.0 370.0,266.0 372.9,266.0 375.7,266.0 378.5,266.0 381.4,266.0 384.2,266.0 387.0,266.0 389.9,266.0 392.7,260.5 395.5,260.5 398.4,244.1 401.2,244.1 404.0,244.1 406.9,244.1 409.7,244.1 412.5,246.2 415.4,258.8 418.2,258.8 421.0,258.8 423.9,258.8 426.7,258.8 429.6,262.5 432.4,262.5 435.2,264.5 438.1,264.5 440.9,264.5 443.7,264.5 446.6,264.7 449.4,260.7 452.2,260.7 455.1,260.7 457.9,260.7 460.7,260.7 463.6,261.3 466.4,265.1 469.2,265.5 472.1,265.5 474.9,265.8 477.7,265.8 480.6,266.0 483.4,266.0 486.3,266.0 489.1,266.0 491.9,266.0 494.8,266.0 497.6,266.0 500.4,266.0 503.3,266.0 506.1,266.0 508.9,266.0 511.8,266.0 514.6,266.0 517.4,266.0 520.3,266.0 523.1,266.0 525.9,266.0 528.8,266.0 531.6,266.0 534.4,266.0 537.3,266.0 540.1,266.0 543.0,266.0 545.8,266.0 548.6,259.0 551.5,259.0 554.3,259.0 557.1,259.0 560.0,259.0 562.8,255.5 565.6,255.5 568.5,255.5 571.3,235.4 574.1,235.4 577.0,235.4 579.8,235.4 582.6,235.4 585.5,237.3 588.3,237.3 591.1,237.5 594.0,237.5 596.8,260.7 599.7,260.7 602.5,260.7 605.3,261.6 608.2,264.6 611.0,265.0 613.8,265.0 616.7,265.5 619.5,265.5 622.3,266.0 625.2,266.0 628.0,266.0"
+                fill="none"
+                stroke="#b8860b"
+                stroke-width="2.5"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+              <polyline
+                points="44.0,266.0 46.8,266.0 49.7,266.0 52.5,266.0 55.3,264.1 58.2,264.1 61.0,264.1 63.8,264.1 66.7,264.1 69.5,264.4 72.3,264.4 75.2,265.2 78.0,265.2 80.9,265.2 83.7,262.5 86.5,262.3 89.4,262.3 92.2,262.3 95.0,262.3 97.9,262.3 100.7,263.2 103.5,264.9 106.4,264.5 109.2,264.5 112.0,264.5 114.9,264.5 117.7,264.5 120.5,265.1 123.4,265.6 126.2,265.9 129.0,266.0 131.9,266.0 134.7,266.0 137.6,266.0 140.4,266.0 143.2,266.0 146.1,266.0 148.9,266.0 151.7,266.0 154.6,264.6 157.4,264.5 160.2,264.5 163.1,264.2 165.9,264.2 168.7,263.3 171.6,263.3 174.4,263.3 177.2,263.3 180.1,263.3 182.9,264.4 185.7,264.2 188.6,263.3 191.4,263.3 194.3,263.3 197.1,263.3 199.9,263.3 202.8,264.1 205.6,261.8 208.4,261.2 211.3,261.2 214.1,261.2 216.9,261.2 219.8,261.2 222.6,264.5 225.4,264.5 228.3,264.5 231.1,264.8 233.9,265.8 236.8,266.0 239.6,266.0 242.4,260.9 245.3,260.9 248.1,260.9 251.0,260.9 253.8,260.9 256.6,263.1 259.5,259.7 262.3,259.7 265.1,259.7 268.0,259.7 270.8,259.7 273.6,260.5 276.5,260.5 279.3,260.0 282.1,260.0 285.0,260.0 287.8,260.0 290.6,260.0 293.5,261.1 296.3,264.2 299.1,264.5 302.0,264.5 304.8,265.3 307.7,265.5 310.5,265.5 313.3,265.7 316.2,265.7 319.0,266.0 321.8,266.0 324.7,266.0 327.5,266.0 330.3,266.0 333.2,266.0 336.0,266.0 338.8,266.0 341.7,266.0 344.5,266.0 347.3,266.0 350.2,266.0 353.0,266.0 355.8,266.0 358.7,266.0 361.5,266.0 364.3,266.0 367.2,266.0 370.0,266.0 372.9,266.0 375.7,266.0 378.5,266.0 381.4,266.0 384.2,266.0 387.0,266.0 389.9,266.0 392.7,260.5 395.5,260.5 398.4,260.5 401.2,260.3 404.0,260.3 406.9,260.3 409.7,260.3 412.5,260.3 415.4,258.0 418.2,258.0 421.0,258.0 423.9,258.0 426.7,258.0 429.6,262.2 432.4,262.2 435.2,264.1 438.1,264.1 440.9,264.6 443.7,264.6 446.6,264.6 449.4,261.3 452.2,260.3 455.1,260.3 457.9,260.3 460.7,260.3 463.6,260.3 466.4,265.0 469.2,265.3 472.1,265.3 474.9,265.7 477.7,265.7 480.6,266.0 483.4,266.0 486.3,266.0 489.1,266.0 491.9,266.0 494.8,266.0 497.6,266.0 500.4,266.0 503.3,266.0 506.1,266.0 508.9,266.0 511.8,266.0 514.6,266.0 517.4,266.0 520.3,266.0 523.1,266.0 525.9,266.0 528.8,266.0 531.6,266.0 534.4,266.0 537.3,266.0 540.1,266.0 543.0,266.0 545.8,266.0 548.6,258.8 551.5,258.8 554.3,258.8 557.1,258.8 560.0,258.8 562.8,255.3 565.6,255.3 568.5,255.3 571.3,255.3 574.1,255.3 577.0,262.0 579.8,262.0 582.6,262.0 585.5,262.1 588.3,262.1 591.1,260.8 594.0,260.8 596.8,260.8 599.7,260.8 602.5,260.8 605.3,261.3 608.2,264.7 611.0,265.0 613.8,265.0 616.7,265.5 619.5,265.5 622.3,266.0 625.2,266.0 628.0,266.0"
+                fill="none"
+                stroke="#1f6fb8"
+                stroke-width="2.5"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+              <circle cx="582.6" cy="25.2" r="5" fill="#c8102e" stroke="#f2ede1" stroke-width="2" />
+              <text x="572.6" y="30.2" text-anchor="end" class="pk">764</text>
+            </svg>
+            <figcaption>Move in the game</figcaption>
+          </figure>
+          <div class="speed-bars">
+            <h4>Busiest board</h4>
+            <div class="sb">
+              <span class="sb-l">v1.5.0</span><span class="sb-t"><i style="width: 100%; background: #c8102e"></i></span
+              ><span class="sb-v">764 ms</span>
+            </div>
+            <div class="sb">
+              <span class="sb-l">Part 1</span><span class="sb-t"><i style="width: 12.7%; background: #b8860b"></i></span
+              ><span class="sb-v">97 ms</span>
+            </div>
+            <div class="sb">
+              <span class="sb-l">Part 2</span><span class="sb-t"><i style="width: 4.5%; background: #1f6fb8"></i></span
+              ><span class="sb-v">34 ms</span>
+            </div>
+            <h4>Whole game, every player</h4>
+            <div class="sb">
+              <span class="sb-l">v1.5.0</span><span class="sb-t"><i style="width: 100%; background: #c8102e"></i></span
+              ><span class="sb-v">9.8 s</span>
+            </div>
+            <div class="sb">
+              <span class="sb-l">Part 1</span><span class="sb-t"><i style="width: 18%; background: #b8860b"></i></span
+              ><span class="sb-v">1.8 s</span>
+            </div>
+            <div class="sb">
+              <span class="sb-l">Part 2</span><span class="sb-t"><i style="width: 9.8%; background: #1f6fb8"></i></span
+              ><span class="sb-v">1.0 s</span>
+            </div>
+            <p class="speed-sum">
+              <b>22 times faster</b> on the busiest board, and about 10 times over the whole game.
+            </p>
+          </div>
+        </div>
+        <p>
+          In rooms, guests also see each move as soon as the host applies it instead of after the host's own list
+          (#1367), and a guest's finished game saves at once instead of replaying the log, which took up to 10 seconds.
+        </p>
+        <div class="src">
+          Node 24 on a Windows desktop, each time the middle of three runs. Part 2 lists every attack and thwart with
+          its first legal target; the rest come about 100 ms later in a background worker while Attack and Thwart show a
+          spinner.
+        </div>
+      </div>
+
+      <!-- ============ YOU ASKED ============ -->
+      <div class="band">
+        <h2>You asked, we fixed</h2>
+        <div class="lab">Issues #1339, #1348 · PRs #1334, #1345, #1349</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/pay-bar.webp"
+            alt="Groot paying for The Grand Collection: a Pick how to pay bar with Exhaust your hero and Spend 2 resources of any type"
+            width="1280"
+            height="800"
+            loading="lazy"
+          />
+          <figcaption>The Grand Collection's cost bar points at its two choices</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/deck-back.webp"
+            alt="Decks and Collection after Back from a deck: the spider search, the Preconstructed list and Spider-Man still selected"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Back from a deck keeps your search, list and filters</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#1339 · reported by @GarethMagi</div>
+          <h3>The Grand Collection explains itself</h3>
+          <p>
+            Its discard action <b>says it needs hero form</b> while you are an alter-ego, on the scheme and in Inspect,
+            instead of looking like a button that does nothing. Its either/or cost bar now reads
+            <b>Pick how to pay →</b>, and a press on that title blinks the choices.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1348 · reported by @cornelius-tyranade</div>
+          <h3>Back means back</h3>
+          <p>
+            On Decks &amp; Collection, Back from a deck <b>comes back to the list as you left it</b>: the list you had
+            open, the search text and the filter chips.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Take your seats</div>
+          <h3>Pack heroes follow Hero art</h3>
+          <p>
+            An installed pack's hero tile now follows the Hero art setting like the official heroes, showing its
+            <b>identity card under Card art</b> (its own picture if the pack ships no card).
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ ALSO ============ -->
+      <div class="band gold">
+        <h2>Also in v1.6.0</h2>
+        <div class="lab">
+          PRs #1333, #1337, #1352, #1355, #1356, #1360, #1361, #1366, #1368, #1369, #1373, #1376, #1378, #1379
+        </div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>
+            In the Mod Store, an update no longer greys out every other Update button for 30 seconds, and Update all
+            downloads the next packs while one installs. Reported by firedudeman750 on Discord (#1363).
+          </li>
+          <li>
+            In online rooms, the opening hand screen shows how many cards every seat mulliganed, not only the host's.
+            Reported by @GarethMagi (#1358).
+          </li>
+          <li>
+            On a phone held sideways, the opening hand screen shows the other seats and the Mulligan and Keep buttons
+            without scrolling, and a swipe or wheel over the hand scrolls the page (#1371).
+          </li>
+          <li>
+            A new guide says where each app (Windows, macOS, Linux, Android, iOS) keeps your save data, and how export
+            and sync keep a copy.
+          </li>
+          <li>
+            In Spanish, the Aftermath comic's page counter, log tags and villain name, and the Market's card names, text
+            and rule now read in Spanish (#1134).
+          </li>
+          <li>
+            Build Support and other put-into-play effects no longer let a player take a second TEAM card, such as
+            Guardians of the Galaxy. Reported by @GarethMagi (#1359).
+          </li>
+          <li>
+            Caught Off Guard's pick now says the first player chooses, and whose upgrades or supports they are. Reported
+            by @GarethMagi (#1357).
+          </li>
+          <li>
+            In a room's chat, right-click a message (or long-press it on a phone) for the game's own menu with Copy
+            (#1354).
+          </li>
+          <li>
+            The chat menu's Copy says Copied or Couldn't copy, works when the clipboard is blocked and with screen
+            readers (#1362).
+          </li>
+          <li>
+            In the lobby, the chat's Pop out button sits in the Chat header beside the title instead of covering the
+            first message and the scrollbar (#1374).
+          </li>
+          <li>
+            On a phone, the villain phase recap handle no longer covers the encounter discard count or anything else on
+            the Enemies, Threat and Team tabs. Reported by @zackburnley (#1375).
+          </li>
+          <li>
+            SP//dr: a card her Interface upgrades can pay for with Sync Ratio no longer reads as "can't afford" when
+            more than one of them is needed. Reported by @javgoro (#1377).
+          </li>
+          <li>
+            In the desktop and mobile apps, right-click no longer opens the browser's menu (Back, Refresh, Print) over
+            the menus and lobby, and text fields keep Cut, Copy and Paste (#1351).
+          </li>
+          <li>The README's downloads point at v1.5.0.</li>
+          <li>This report, in English and Spanish.</li>
+        </ul>
+      </div>
+
+      <!-- ============ THANKS ============ -->
+      <section class="thanks">
+        <div class="side">
+          <h2>Thank you!</h2>
+          <p>
+            Keep the ideas and reports coming from Pause ▸ Report a problem, a GitHub issue or the community Discord.
+          </p>
+        </div>
+        <div class="people" style="align-items: start">
+          <div class="person wide">
+            <h3>@GarethMagi</h3>
+            <p>
+              Reported <b>#1339</b>, <b>#1340</b>, <b>#1342</b>, <b>#1343</b>, <b>#1357</b>, <b>#1358</b>,
+              <b>#1359</b> and <b>#1364</b>: the loss callouts, the villain phase holds and the log links all started
+              with these reports.
+            </p>
+          </div>
+          <div class="person">
+            <h3>@ZanVanSer</h3>
+            <p>Found the scenario switches that did nothing, <b>#1336</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@cornelius-tyranade</h3>
+            <p>Caught the filters going missing on Back, <b>#1348</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@zackburnley</h3>
+            <p>Spotted the villain recap handle sitting on the encounter discard count, <b>#1375</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@javgoro</h3>
+            <p>Caught SP//dr's cards reading as too dear with more than one Interface upgrade to pay, <b>#1377</b>.</p>
+          </div>
+          <div class="person wide">
+            <h3>firedudeman750</h3>
+            <p>On Discord, caught the Mod Store's Update buttons greying out for 30 seconds, <b>#1363</b>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CODE ============ -->
+      <div class="band">
+        <h2>Code shipped</h2>
+        <div class="lab">Since v1.5.0</div>
+      </div>
+      <section class="stats" aria-label="Code shipped since v1.5.0">
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">26</div>
+          <p>merged into main.</p>
+        </div>
+        <div class="tile">
+          <h4>Files changed</h4>
+          <div class="n">587</div>
+          <p>across the client, the engine, the UI and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines added</h4>
+          <div class="n c-green">15,678</div>
+          <p>the callouts, the villain phase holds, the log links, their tests and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines removed</h4>
+          <div class="n c-red">624</div>
+          <p>across the same pull requests.</p>
+        </div>
+      </section>
+      <div class="credits">
+        The soundtrack is AI-generated with Gemini. The sound effects are royalty-free sounds from assorted websites.
+        Controller art: Xbox One controller by Akshay Kumar (ArtStation), PlayStation controller by Uttam Das
+        (Vecteezy), Switch icon by Sweet Farm (Noun Project).
+      </div>
+
+      <footer class="foot">
+        <span
+          >Marvel Champions: Digital Edition is a fan-made, non-commercial project. Marvel Champions, its card text,
+          artwork and characters belong to Fantasy Flight Games and Marvel.</span
+        >
+        <span
+          ><a href="../../">Play in your browser ↗</a> ·
+          <a data-history-link href="../index.html#v1.6.0">All releases</a><span data-history-link> ·</span>
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/tag/v1.6.0"
+            >Downloads ↗</a
+          ></span
+        >
+      </footer>
+    </div>
+  </body>
+</html>
