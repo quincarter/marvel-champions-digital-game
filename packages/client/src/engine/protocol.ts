@@ -7,10 +7,18 @@
  * picking a game back up and starting one look the same.
  */
 
-import type { Command, EngineError, EngineErrorCode, IllegalDeck, LegalActions, PlayerId } from "@mc/engine";
+import type {
+  BasicPowerRef,
+  Command,
+  EngineError,
+  EngineErrorCode,
+  IllegalDeck,
+  LegalActions,
+  PlayerId,
+} from "@mc/engine";
 import type { SaveMeta } from "./game-storage.js";
 import type { RoomPlayRecord } from "./room-play.js";
-import type { CardPool, RewindOptions, SessionConfig, StateWithoutPool } from "./host.js";
+import type { CardPool, FilledTargets, RewindOptions, SessionConfig, StateWithoutPool } from "./host.js";
 import type { Snapshot } from "./session-core.js";
 import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
@@ -26,6 +34,12 @@ export type HostRequest =
       readonly options?: RewindOptions;
     }
   | { readonly kind: "legalActions"; readonly id: number; readonly playerId: PlayerId }
+  | {
+      readonly kind: "legalTargets";
+      readonly id: number;
+      readonly playerId: PlayerId;
+      readonly actions: readonly BasicPowerRef[];
+    }
   | { readonly kind: "judgePayment"; readonly id: number; readonly playerId: PlayerId; readonly payment: PaymentState }
   | { readonly kind: "save"; readonly id: number }
   | { readonly kind: "latestSave"; readonly id: number }
@@ -56,6 +70,7 @@ export type HostResponse =
     }
   | { readonly kind: "rewound"; readonly id: number; readonly snapshot: Snapshot }
   | { readonly kind: "legalActions"; readonly id: number; readonly actions: LegalActions }
+  | { readonly kind: "legalTargets"; readonly id: number; readonly filled: FilledTargets }
   | { readonly kind: "paymentJudged"; readonly id: number; readonly judged: JudgedPayment }
   | { readonly kind: "save"; readonly id: number; readonly save: SerializedSave }
   | { readonly kind: "latestSave"; readonly id: number; readonly meta: SaveMeta | null }

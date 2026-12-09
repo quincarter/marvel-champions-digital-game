@@ -56,9 +56,35 @@ export function slideOffset(edge: SlideEdge, rect: Rect, viewport: Rect): { read
 /** How wide the drawer handle is; a phone's play area stops this far short of the edge while it shows (#227). */
 export const REVIEW_HANDLE_WIDTH = 36;
 
-/** The drawer handle at the table's right edge, centered on the height between the chrome and the hand. */
+/**
+ * The drawer handle at the table's right edge, centered on the height from `top` to `bottom`. Up to 260 tall, 150 where
+ * there is room, and never taller than the band itself: on a short screen a 150 minimum ran over the chrome and the hand
+ * pinned above and below the table (#1375).
+ */
 export function reviewHandleRect(viewport: Rect, top: number, bottom: number): Rect {
   const width = REVIEW_HANDLE_WIDTH;
-  const height = Math.min(260, Math.max(150, (bottom - top) * 0.8));
+  const room = Math.max(0, bottom - top);
+  const height = Math.round(Math.min(room, Math.min(260, Math.max(150, room * 0.8))));
   return { x: viewport.x + viewport.width - width, y: Math.round((top + bottom - height) / 2), width, height };
+}
+
+/** Below this much of the play area in view, the handle hides until the table scrolls back to it. */
+const MIN_PLAY_BAND = 80;
+
+/**
+ * The height the handle centers on: level with the play area (the owner, 2026-10-14), but only the part of it inside
+ * the table window, since the play area scrolls with an enlarged card size while the chrome and the hand stay pinned
+ * (#1375). With too little of the play area in view the handle hides (null) rather than sit over the zones beside it,
+ * which are not kept clear of it; B / N and View still reopen the recap. With no play area on this tab (another phone
+ * tab, whose content is all kept clear of it), the whole table window.
+ */
+export function reviewHandleBand(
+  playArea: Rect | null,
+  tableWindow: Rect,
+): { readonly top: number; readonly bottom: number } | null {
+  const windowBottom = tableWindow.y + tableWindow.height;
+  if (!playArea) return { top: tableWindow.y, bottom: windowBottom };
+  const top = Math.max(playArea.y, tableWindow.y);
+  const bottom = Math.min(playArea.y + playArea.height, windowBottom);
+  return bottom - top >= MIN_PLAY_BAND ? { top, bottom } : null;
 }

@@ -63,6 +63,7 @@ import {
   playRequirement,
   paymentMayGiveStatus,
   paymentStatusPayers,
+  repeatsWithNewPicks,
 } from "./actions.js";
 import { statusCostDemands } from "./given-statuses-cost.js";
 import {
@@ -156,7 +157,7 @@ import {
   triggeringPlayers,
   type EffectContext,
 } from "./select.js";
-import type { Form, GameState } from "./state.js";
+import type { PlayerState, Form, GameState } from "./state.js";
 import { displayNameOf } from "./visibility.js";
 import { healCostChoices } from "./heal-cost.js";
 import { anyThwartCost } from "./thwart-cost.js";
@@ -208,6 +209,14 @@ export interface LegalAction {
   readonly targets: readonly InstanceId[];
   /** Targets that exist but are illegal right now ("Why can't I attack Klaw?"). */
   readonly blockedTargets: readonly BlockedTarget[];
+  /**
+   * Set on a basic attack or thwart listed by `legalActions` with `basicPowerTargets: "first"` (#1365): the action is
+   * legal, but only the targets checked up to the first legal one are listed, so `targets` and `blockedTargets` are
+   * not complete and a client must not aim it on its own while it is set (`targets` holds that one, and
+   * `blockedTargets` the ones refused before it), and so is everything else read from the working targets (`example`
+   * aims at that one). `legalTargets` gives the whole entry, as a full `legalActions` lists it.
+   */
+  readonly targetsPending?: true;
   /** Players who may control the card, for "play under any player's control" cards. */
   readonly controllers?: readonly PlayerId[];
   /**
@@ -606,7 +615,34 @@ function spendOrder(
   hand.sort(
     (a, b) => resourceCount(state, b) - resourceCount(state, a) || isResourceCard(state, b) - isResourceCard(state, a),
   );
-  return [...abilities, ...hand.map((fromHand) => ({ fromHand }))];
+  return [...abilities, ...hand.map((fromHand) => ({ fromHand })), ...repeatUses(deps, payments, abilities)];
+}
+
+/**
+ * The further uses of a resource ability that may trigger again in the same payment with new picks
+ * (`repeatsWithNewPicks`: SP//dr's Sync Ratio, "Exhaust an Interface upgrade you control → generate that upgrade's
+ * resources", once per ready Interface upgrade; RRG 1.8 "Resource Ability", p. 37): each listed option whose picked
+ * cards no use kept so far picks. `spendOrder` keeps one option per ability, so with several Interface upgrades ready
+ * only one of them counted and a card they could pay for together read as unaffordable (#1377). They come after the
+ * hand cards, so a payment the hand already covers spends no more of them than before.
+ */
+function repeatUses(deps: EngineDeps, payments: readonly Payment[], kept: readonly Payment[]): readonly Payment[] {
+  const picked = new Map<string, Set<InstanceId>>();
+  for (const p of kept) {
+    if (!("ability" in p) || !p.ability.costChoices) continue;
+    picked.set(`${p.ability.instanceId}:${p.ability.abilityId}`, new Set(Object.values(p.ability.costChoices).flat()));
+  }
+  const more: Payment[] = [];
+  for (const p of payments) {
+    if (!("ability" in p) || !p.ability.costChoices || kept.includes(p)) continue;
+    const taken = picked.get(`${p.ability.instanceId}:${p.ability.abilityId}`);
+    if (!taken || !repeatsWithNewPicks(deps, p.ability.abilityId)) continue;
+    const cards = Object.values(p.ability.costChoices).flat();
+    if (cards.length === 0 || cards.some((id) => taken.has(id))) continue;
+    for (const id of cards) taken.add(id);
+    more.push(p);
+  }
+  return more;
 }
 
 /**
@@ -981,7 +1017,8 @@ function formChangeWithCost(
   };
 }
 
-type BasicPowerRef = Extract<ActionRef, { kind: "basicAttack" | "basicThwart" }>;
+/** A basic attack or thwart, as an `ActionRef`. */
+export type BasicPowerRef = Extract<ActionRef, { kind: "basicAttack" | "basicThwart" }>;
 
 /**
  * A basic attack or thwart whose additional costs ask for resources: the power's own (`basicPowerCosts`, "that hero
@@ -1960,10 +1997,12 @@ function evaluate(
   action: ActionRef,
   variants: readonly Variant[],
   tryWallets: readonly (readonly Payment[])[],
+  /** Stop at the first variant that works (`LegalAction.targetsPending`); when none does, every variant is tried. */
+  firstLegalOnly = false,
 ): Evaluated {
   // Each variant's refusal by each wallet, in `tryWallets`' order, when none paid it (read for sampled wallets below).
   const refusedBy = new Map<Variant, readonly EngineErrorCode[]>();
-  const tried = variants.map((variant): TriedVariant & { readonly failure: Extract<Probe, { ok: false }> | null } => {
+  const tryVariant = (variant: Variant): TriedVariant & { readonly failure: Extract<Probe, { ok: false }> | null } => {
     let failure: Extract<Probe, { ok: false }> | null = null;
     // Every wallet's refusal, for the search (`searchReasonOf`): the first alone may be one no trial changes while
     // another wallet was only short.
@@ -1976,7 +2015,17 @@ function evaluate(
       reasons.push(result.reason);
     }
     return { variant, wallet: null, failure, searchReason: searchReasonOf(reasons) };
-  });
+  };
+  const tried: ReturnType<typeof tryVariant>[] = [];
+  let pending = false;
+  for (const [index, variant] of variants.entries()) {
+    const result = tryVariant(variant);
+    tried.push(result);
+    if (firstLegalOnly && result.wallet && index < variants.length - 1) {
+      pending = true;
+      break;
+    }
+  }
   const blockedTargets: BlockedTarget[] = [];
   for (const { variant, wallet, failure } of tried) {
     if (wallet || !failure || variant.target === null) continue;
@@ -2056,6 +2105,7 @@ function evaluate(
       ...(costBranches ? { costBranches } : {}),
       ...(costHelp.length > 0 ? { costHelp } : {}),
       ...withCombos(overOfferedCombos(working.map((t) => t.variant))),
+      ...(pending ? { targetsPending: true as const } : {}),
     },
     tried,
   };
@@ -3015,13 +3065,106 @@ function mustBasicCommand(playerId: PlayerId, action: ActionRef, target: Instanc
 const simple = (state: GameState, deps: EngineDeps, playerId: PlayerId, action: ActionRef): Evaluated =>
   evaluate(state, deps, action, [{ target: null, build: () => mustBasicCommand(playerId, action, null) }], NO_PAYMENT);
 
+/** The characters that may use a basic power on their controller's turn: the hero (or alter-ego) and their allies. */
+const basicPowerCharacters = (state: GameState, player: PlayerState): readonly InstanceId[] => [
+  player.identity.instanceId,
+  ...player.playArea.filter((id) => isAlly(state, id)),
+];
+
+/** What a basic attack may be aimed at, before any rule narrows it (`legalActions` probes each). */
+function basicAttackTargets(state: GameState, deps: EngineDeps): readonly InstanceId[] {
+  return [
+    // Any undefeated villain, not only the active one (The Wrecking Crew insert: "Players may attack any villain").
+    ...undefeatedVillains(state).map((villain) => villain.instanceId),
+    // Not a minion in a closed in-play scenario area (the mission area): `inClosedScenarioPlayArea`.
+    ...cardsInPlay(state).filter((id) => isMinion(state, id) && !inClosedScenarioPlayArea(state, id)),
+    // A card any player can attack "as if it were a minion" (`RuleSpec attackableAsMinion`, wave 9 §3.50).
+    ...cardsInPlay(state).filter((id) => !isMinion(state, id) && attackableAsMinion(state, id, deps)),
+  ];
+}
+
+/** What a basic thwart may be aimed at, before any rule narrows it: every main scheme and side scheme. */
+function basicThwartTargets(state: GameState): readonly InstanceId[] {
+  return [
+    ...mainSchemeStates(state).map((scheme) => scheme.instanceId),
+    ...state.villainArea.filter((id) => {
+      const type = cardOf(state, id)?.type;
+      return type === "side_scheme" || type === "player_side_scheme";
+    }),
+  ];
+}
+
+/**
+ * One basic attack or thwart, probed against each target in turn (or up to the first legal one, `firstOnly`). A basic
+ * power with an additional "discard N cards" cost gets the cheapest picks filled in (`basicPowerCosts`); one whose
+ * additional costs ask for resources is tried with a payment (`basicPowerWithCost`).
+ */
+function evaluateBasicPower(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  action: BasicPowerRef,
+  targets: readonly InstanceId[],
+  firstOnly: boolean,
+): Evaluated {
+  const character = action.instanceId;
+  const power = action.kind === "basicAttack" ? "attack" : "thwart";
+  const costed = basicPowerWithCost(state, deps, playerId, action);
+  const picks = discardPicks(state, deps, playerId, character, basicPowerCost(state, deps, character, power));
+  const costChoices = costed?.costChoices ?? (picks.length > 0 ? { discard: picks } : undefined);
+  const variants: Variant[] = targets.map((target) => ({
+    target,
+    build: (payment) => basicPowerCommandWith(playerId, action, target, costChoices, costed ? payment : []),
+  }));
+  return evaluate(state, deps, action, variants, costed?.tryWallets ?? NO_PAYMENT, firstOnly);
+}
+
+/**
+ * The whole `legalActions` entry for one basic attack or thwart (#1365): what a full list (`basicPowerTargets:
+ * "all"`) gives for it, every target checked, so a client that listed the actions with `"first"` can fill in an entry
+ * marked `targetsPending`. Null when the action is not one of this player's to list right now: not their turn (or the
+ * turn has ended, or a choice is open), or the character is not their hero or one of their allies.
+ */
+export function legalTargets(
+  state: GameState,
+  playerId: PlayerId,
+  action: BasicPowerRef,
+  deps: EngineDeps = DEFAULT_DEPS,
+): LegalAction | IllegalAction | null {
+  // The checks `legalActions` makes before it lists any basic power.
+  const step = state.step;
+  if (state.outcome || state.pendingChoice || step.phase !== "player" || step.kind !== "turn" || step.ended)
+    return null;
+  if (step.activePlayerId !== playerId || onInactiveTeam(state, playerId)) return null;
+  const player = getPlayer(state, playerId);
+  if (!player || player.eliminated || !basicPowerCharacters(state, player).includes(action.instanceId)) return null;
+  const targets = action.kind === "basicAttack" ? basicAttackTargets(state, deps) : basicThwartTargets(state);
+  const evaluated = evaluateBasicPower(state, deps, playerId, action, targets, false);
+  return "legal" in evaluated ? evaluated.legal : evaluated.illegal;
+}
+
+export interface LegalActionsOptions {
+  /**
+   * `"first"`: a basic attack or thwart is checked only up to its first legal target, and listed with
+   * `targetsPending` when more targets were left unchecked (#1365): the probes behind each target are most of the cost
+   * of the list on a crowded board. `legalTargets` then gives the whole entry for one action. Everything else, and
+   * every action with no legal target, is listed exactly as with `"all"`, the default.
+   */
+  readonly basicPowerTargets?: "all" | "first";
+}
+
 /**
  * Every action `playerId` could take right now, split into legal (with an
  * example command and legal targets) and illegal (with the engine's reason).
  * Outside the player's own turn it says what the game is waiting on instead, with the Action abilities the player
- * may still offer during another player's turn.
+ * may still offer during another player's turn. `options.basicPowerTargets` may leave basic powers' targets pending.
  */
-export function legalActions(state: GameState, playerId: PlayerId, deps: EngineDeps = DEFAULT_DEPS): LegalActions {
+export function legalActions(
+  state: GameState,
+  playerId: PlayerId,
+  deps: EngineDeps = DEFAULT_DEPS,
+  options: LegalActionsOptions = {},
+): LegalActions {
   if (state.outcome) return { kind: "gameOver" };
   if (state.pendingChoice) return { kind: "choice", choice: state.pendingChoice };
   const step = state.step;
@@ -3071,38 +3214,18 @@ export function legalActions(state: GameState, playerId: PlayerId, deps: EngineD
     };
   }
 
-  const characters = [player.identity.instanceId, ...player.playArea.filter((id) => isAlly(state, id))];
-  const enemies = [
-    // Any undefeated villain, not only the active one (The Wrecking Crew insert: "Players may attack any villain").
-    ...undefeatedVillains(state).map((villain) => villain.instanceId),
-    // Not a minion in a closed in-play scenario area (the mission area): `inClosedScenarioPlayArea`.
-    ...cardsInPlay(state).filter((id) => isMinion(state, id) && !inClosedScenarioPlayArea(state, id)),
-    // A card any player can attack "as if it were a minion" (`RuleSpec attackableAsMinion`, wave 9 §3.50).
-    ...cardsInPlay(state).filter((id) => !isMinion(state, id) && attackableAsMinion(state, id, deps)),
-  ];
-  const schemes = [
-    ...mainSchemeStates(state).map((scheme) => scheme.instanceId),
-    ...state.villainArea.filter((id) => {
-      const type = cardOf(state, id)?.type;
-      return type === "side_scheme" || type === "player_side_scheme";
-    }),
-  ];
-  // A basic power with an additional "discard N cards" cost gets the cheapest picks filled in (`basicPowerCosts`);
-  // one whose additional costs ask for resources is tried with a payment (`basicPowerWithCost`).
-  const powerOf = (action: BasicPowerRef, targets: readonly InstanceId[]): Evaluated => {
-    const character = action.instanceId;
-    const power = action.kind === "basicAttack" ? "attack" : "thwart";
-    const costed = basicPowerWithCost(state, deps, playerId, action);
-    const picks = discardPicks(state, deps, playerId, character, basicPowerCost(state, deps, character, power));
-    const costChoices = costed?.costChoices ?? (picks.length > 0 ? { discard: picks } : undefined);
-    const variants: Variant[] = targets.map((target) => ({
-      target,
-      build: (payment) => basicPowerCommandWith(playerId, action, target, costChoices, costed ? payment : []),
-    }));
-    return evaluate(state, deps, action, variants, costed?.tryWallets ?? NO_PAYMENT);
-  };
-  for (const attacker of characters) results.push(powerOf({ kind: "basicAttack", instanceId: attacker }, enemies));
-  for (const thwarter of characters) results.push(powerOf({ kind: "basicThwart", instanceId: thwarter }, schemes));
+  const characters = basicPowerCharacters(state, player);
+  const enemies = basicAttackTargets(state, deps);
+  const schemes = basicThwartTargets(state);
+  const firstOnly = options.basicPowerTargets === "first";
+  for (const attacker of characters) {
+    const action: BasicPowerRef = { kind: "basicAttack", instanceId: attacker };
+    results.push(evaluateBasicPower(state, deps, playerId, action, enemies, firstOnly));
+  }
+  for (const thwarter of characters) {
+    const action: BasicPowerRef = { kind: "basicThwart", instanceId: thwarter };
+    results.push(evaluateBasicPower(state, deps, playerId, action, schemes, firstOnly));
+  }
   results.push(simple(state, deps, playerId, { kind: "basicRecover" }));
   const identityCard = cardOf(state, player.identity.instanceId);
   const faces = identityCard?.type === "hero_identity" ? heroFacesOf(identityCard).length : 1;

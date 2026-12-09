@@ -45,6 +45,8 @@ import {
   inboundCommand,
   podOutboundOf,
   legalActions as queryLegalActions,
+  legalTargets as queryLegalTargets,
+  type BasicPowerRef,
   sessionApply,
   startSession,
   type Command,
@@ -100,6 +102,7 @@ import {
   type SaveStatus,
 } from "./game-storage.js";
 import type {
+  FilledTargets,
   CardPool,
   EpicGroupPlacement,
   LegalActionsFor,
@@ -954,6 +957,16 @@ export class EngineSessionCore {
     return queryLegalActions(this.#require().state, playerId, depsOf(this.#config));
   }
 
+  /** `EngineHost.legalTargets`: every target of each basic power a snapshot's `legal` left pending (#1365). */
+  legalTargets(playerId: PlayerId, actions: readonly BasicPowerRef[]): FilledTargets {
+    const { state } = this.#require();
+    const deps = depsOf(this.#config);
+    return {
+      version: this.#version,
+      entries: actions.map((action) => queryLegalTargets(state, playerId, action, deps)),
+    };
+  }
+
   /**
    * Judges a pay step's picks against the full state (issue #258): the table only holds the sealed one, and this is
    * the costly half of paying, so it runs here, off the main thread, tagged with the version it was judged at.
@@ -1170,7 +1183,14 @@ export class EngineSessionCore {
       // the full state, here.
       state: stripSealedPool(sealed),
       events,
-      legal: toAct ? { playerId: toAct, actions: queryLegalActions(state, toAct, depsOf(this.#config)) } : null,
+      // Each basic attack and thwart is checked up to its first legal target (#1365): the rest is most of the list's cost
+      // on a crowded board, and the board asks for it with `legalTargets` once the update is drawn.
+      legal: toAct
+        ? {
+            playerId: toAct,
+            actions: queryLegalActions(state, toAct, depsOf(this.#config), { basicPowerTargets: "first" }),
+          }
+        : null,
       record: this.#record,
       saveError: this.#saveError,
       config: this.#config,

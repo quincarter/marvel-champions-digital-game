@@ -11,9 +11,10 @@
  */
 
 import { withLoadedPacks } from "../packs/game-packs.js";
-import type { Command, LegalActions, PlayerId } from "@mc/engine";
+import type { BasicPowerRef, Command, LegalActions, PlayerId } from "@mc/engine";
 import { MemoryGameStorage, type GameStorage, type SaveMeta } from "./game-storage.js";
 import type {
+  FilledTargets,
   CardPool,
   DispatchResult,
   EngineHost,
@@ -62,6 +63,10 @@ export class LocalEngineHost implements EngineHost {
 
   async legalActions(playerId: PlayerId): Promise<LegalActions> {
     return this.#core.legalActions(playerId);
+  }
+
+  async legalTargets(playerId: PlayerId, actions: readonly BasicPowerRef[]): Promise<FilledTargets> {
+    return this.#core.legalTargets(playerId, actions);
   }
 
   async judgePayment(playerId: PlayerId, payment: PaymentState): Promise<JudgedPayment> {

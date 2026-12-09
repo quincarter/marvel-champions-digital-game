@@ -24,6 +24,7 @@ import {
 import { sourceCardsOf, type PaymentView } from "../../view/payment-model.js";
 import { tableGame } from "../../view/table-game.js";
 import type { ArtSource } from "../../art/art-source.js";
+import { settledActions } from "../../view/pending-targets.js";
 
 /** Every card by id (the installed packs' included), for the sheets opened before a game exists. */
 export const cardById = (id: string): AnyCard | undefined => currentCardsById().get(id);
@@ -88,7 +89,9 @@ export function modelOf(subject: Subject, board: BoardReads | null): InspectMode
   const printedSide = printedIdentitySide(card, faceOf(game, subject.instanceId), subject.sideStep);
   if (printedSide) return cardInspectModel(card, printedSide);
   const toggle = subject.sideStep > 0 ? sideToggleOf(subject) : null;
-  return inspectModel(game, subject.instanceId, state.legal?.actions ?? null, state.perspectiveId, gameDeps(), {
+  // "A legal target for" reads targets, so only from kinds with nothing pending (#1365).
+  const legal = state.legal ? settledActions(state.legal.actions) : null;
+  return inspectModel(game, subject.instanceId, legal, state.perspectiveId, gameDeps(), {
     history: board?.cardHistory() ?? emptyCardHistoryLog(),
     payment: paymentOf(board?.paymentView() ?? null),
     ...(toggle ? { face: toggle.face } : {}),

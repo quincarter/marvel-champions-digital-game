@@ -120,6 +120,7 @@ import {
   type Highlights,
   type UsableAbilityAction,
 } from "../../view/highlights.js";
+import { readyEntries } from "../../view/pending-targets.js";
 import { cardName, seatIdentityName } from "../../view/names.js";
 import { thwartStatOptions, type ThwartStatOption } from "../../view/thwart-stat-choice.js";
 import {
@@ -215,6 +216,11 @@ export interface BoardControllerHost {
    * that action, or neither on Escape/an outside click — the player just returns to their turn with nothing sent.
    */
   holdOn(hint: Hint, actions: { onSafe: () => void; onAnyway: () => void }): void;
+  /**
+   * True while something over the board owns input (Pause, Inspect, a decision sheet, a room sheet): an Attack or
+   * Thwart press kept while its targets load is dropped rather than going ahead behind it (#1365).
+   */
+  inputBlocked?(): boolean;
   /** The Team-Up pairs whose ring is on the table now (each a stop at the end of the idle focus route), and what Enter on one does. */
   teamUpKeys?(): readonly string[];
   /** True when the card has a tile or chip on screen right now (it has a focus rect). */
@@ -496,7 +502,35 @@ export class BoardController {
    */
   reset(): void {
     this.#selection = { kind: "idle" };
+    this.#queuedBasic = null;
   }
+
+  /** True while an Attack or Thwart press waits for its targets (`chooseBasic`): Escape / B then drops it. */
+  hasQueuedPress(): boolean {
+    return this.#queuedBasic !== null;
+  }
+
+  /** Drops the press waiting for its targets, if any (Escape / B, Pause opening). True when there was one. */
+  dropQueuedPress(): boolean {
+    const had = this.#queuedBasic !== null;
+    this.#queuedBasic = null;
+    return had;
+  }
+
+  /**
+   * An Attack or Thwart pressed while its targets load (`chooseBasic`, #1365): it goes ahead once they are in, if the
+   * player has not moved on. Null when none is waiting.
+   */
+  #queuedBasic: {
+    readonly action: "attack" | "thwart";
+    readonly version: number;
+    /** `SessionStore.seatChanges` at the press. */
+    readonly seats: number;
+    /** The wait that owns this press (`#queuedToken` when it began). */
+    readonly token: number;
+  } | null = null;
+  /** Numbers each wait `chooseBasic` starts for a press while targets load. */
+  #queuedToken = 0;
 
   /** A new game: every guard minion warns again. */
   resetGuardWarnings(): void {
@@ -506,6 +540,7 @@ export class BoardController {
   /** Backs out of whatever mode is open, and redraws. */
   cancel(): void {
     this.#selection = { kind: "idle" };
+    this.#queuedBasic = null;
     this.#host.redraw();
   }
 
@@ -827,6 +862,42 @@ export class BoardController {
     if (this.#readOnly) return;
     if (!this.#guideGate.allowsAction(action)) {
       this.#guideGate.noteInertClick();
+      return;
+    }
+    if ((action === "attack" || action === "thwart") && this.#targetsLoading(action)) {
+      // Its targets are still being worked out (`view/pending-targets.ts`, #1365): the press, a key, the pad or a hint's
+      // safe action, goes ahead once they are in, or retries a fill that failed. Nothing is aimed at a partial list.
+      // One press is kept, the latest: a double click or a held key goes ahead once. It is dropped if the player has
+      // moved on by then: another command, another seat shown, or anything else begun on the board. Each wait owns
+      // the press it was started for (`token`): an older wait answering late never takes a newer press.
+      const { store } = appSession();
+      const { version } = store.state;
+      const seats = store.seatChanges;
+      const press = { action, version, seats };
+      const waiting = this.#queuedBasic;
+      if (waiting && waiting.version === version && waiting.seats === seats) {
+        // The same wait is still running for this state: the latest press replaces the one it keeps.
+        this.#queuedBasic = { ...press, token: waiting.token };
+        return;
+      }
+      const token = ++this.#queuedToken;
+      this.#queuedBasic = { ...press, token };
+      void store.pendingTargets().then((ready) => {
+        const queued = this.#queuedBasic;
+        if (!queued || queued.token !== token) return;
+        this.#queuedBasic = null;
+        if (!ready || this.#selection.kind !== "idle" || this.#host.inputBlocked?.()) return;
+        const now = store.state;
+        // Any seat change since the press drops it, even one that came back to the same seat.
+        if (
+          now.version !== queued.version ||
+          store.seatChanges !== queued.seats ||
+          this.#targetsLoading(queued.action)
+        ) {
+          return;
+        }
+        this.chooseBasic(queued.action);
+      });
       return;
     }
     if (action === "attack" || action === "thwart") {
@@ -2760,11 +2831,23 @@ export class BoardController {
     });
   }
 
+  /** True while some character's `action` is still waiting on its targets (`view/pending-targets.ts`). */
+  #targetsLoading(action: "attack" | "thwart"): boolean {
+    const kind = BASIC_TO_KIND[action];
+    const { store } = appSession();
+    const actions = store.state.peekSeat === null ? store.state.legal?.actions : undefined;
+    return actions
+      ? legalEntriesOf(actions).some((entry) => entry.action.kind === kind && entry.targetsPending)
+      : false;
+  }
+
   #legalEntries(): readonly LegalAction[] {
     const { store } = appSession();
     // While a teammate's side is only being looked at (`peekSeat`), the table offers nothing to do.
     const actions = store.state.peekSeat === null ? store.state.legal?.actions : undefined;
-    return actions ? legalEntriesOf(actions) : [];
+    // A basic power whose targets are still being worked out is not offered yet (`view/pending-targets.ts`, #1365):
+    // its one listed target is not a decision, and aiming at it would skip the choice among the others.
+    return actions ? readyEntries(legalEntriesOf(actions)) : [];
   }
 
   #legalFor(action: BasicAction): LegalAction | undefined {

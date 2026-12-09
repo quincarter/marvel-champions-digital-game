@@ -1418,6 +1418,7 @@ export const en = {
   "seat.refusal.stale":
     "The table moved on before your move arrived. Look at it and try again. If it keeps happening, your game and the host's may be different builds: update both to the same version and rejoin.",
   "seat.refusal.notYourTurn": "It is not your turn to act.",
+  "board.targetsFailed": "Couldn't work out the targets for Attack and Thwart. Press one of them to try again.",
   "seat.refusal.illegal": "The host did not accept that move.",
   "seat.refusal.strict": "The host's rules do not allow that.",
   "seat.refusal.buildMismatch": "Your game version is not the host's, so you cannot act.",
