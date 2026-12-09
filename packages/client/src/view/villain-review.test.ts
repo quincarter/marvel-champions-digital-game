@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameState } from "@mc/engine";
 import {
+  reviewHandleBand,
   reviewHandleRect,
   showReviewHandle,
   slideOffset,
@@ -48,5 +49,26 @@ describe("villain review", () => {
     expect(rect.y).toBeGreaterThanOrEqual(64);
     expect(rect.y + rect.height).toBeLessThanOrEqual(620);
     expect(rect.height).toBeGreaterThanOrEqual(120);
+  });
+
+  it("issue #1375: on a short band the handle shrinks to it rather than running over the chrome and the hand", () => {
+    // A phone held sideways at 800x320: about 128px between the chrome and the hand.
+    const rect = reviewHandleRect({ x: 0, y: 0, width: 800, height: 320 }, 40, 168);
+    expect(rect.y).toBeGreaterThanOrEqual(40);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(168);
+  });
+
+  it("issue #1375: the handle centers on the part of the play area in the table window", () => {
+    const window = { x: 0, y: 100, width: 390, height: 500 };
+    // Wholly inside: the play area itself.
+    expect(reviewHandleBand({ x: 8, y: 300, width: 340, height: 200 }, window)).toEqual({ top: 300, bottom: 500 });
+    // Scrolled half out under the hand: only the part in view.
+    expect(reviewHandleBand({ x: 8, y: 450, width: 340, height: 300 }, window)).toEqual({ top: 450, bottom: 600 });
+    // Scrolled up past the tabs: only the part in view.
+    expect(reviewHandleBand({ x: 8, y: 0, width: 340, height: 200 }, window)).toEqual({ top: 100, bottom: 200 });
+    // Barely in view: hidden until the table scrolls back, not over the zones beside it.
+    expect(reviewHandleBand({ x: 8, y: 560, width: 340, height: 300 }, window)).toBeNull();
+    // No play area on this tab: the whole window, whose content is all kept clear of the handle.
+    expect(reviewHandleBand(null, window)).toEqual({ top: 100, bottom: 600 });
   });
 });
