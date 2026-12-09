@@ -1,0 +1,3 @@
+kind: Engine
+body: 'Reading a crowded board''s legal actions is about seven times faster: the engine keeps each board''s active abilities, rules, keyword grants and stat modifiers instead of working them out again for every attack and thwart it tries (#1365).'
+time: 2026-12-08T21:17:32.5039148-05:00

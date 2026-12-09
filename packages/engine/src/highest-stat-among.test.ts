@@ -17,6 +17,7 @@ import type { StatModifierSpec } from "./abilities.js";
 import type { InstanceId } from "./ids.js";
 import { characterStat } from "./query.js";
 import { resolveValue } from "./select.js";
+import { holdStateMemos, releaseStateMemos } from "./state-memo.js";
 import type { StatName, TargetRef, ValueSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
@@ -151,5 +152,24 @@ describe("H3.10 a stat equal to the highest among the other characters", () => {
     const second = engaged(first.state, LILAC);
     expect(stats(second.state, first.id)).toEqual([3, 3]);
     expect(stats(second.state, second.id)).toEqual([3, 3]);
+  });
+
+  it("two such cards give the same SCH whichever is read first in one state (#1365)", () => {
+    const bannered = playerCardIntoPlay(heroForm(start()), BANNER.id).state;
+    const first = engaged(bannered, PURPLE);
+    const second = engaged(first.state, LILAC);
+    const read = (state: GameState, ids: readonly InstanceId[]) =>
+      ids.map((id) => characterStat(state, id, "sch", deps));
+    holdStateMemos();
+    let unmemoized: ReturnType<typeof read>;
+    try {
+      unmemoized = read(structuredClone(second.state), [first.id, second.id]);
+    } finally {
+      releaseStateMemos();
+    }
+    expect(read(structuredClone(second.state), [first.id, second.id])).toEqual(unmemoized);
+    expect(read(structuredClone(second.state), [second.id, first.id])).toEqual([...unmemoized].reverse());
+    // Each measures the other with Banner's +1 and adds its own: the order of the reads changes nothing.
+    expect(unmemoized[0]).toBe(unmemoized[1]);
   });
 });
