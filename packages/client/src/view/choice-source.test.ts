@@ -616,6 +616,46 @@ describe("promptTitleOf", () => {
   });
 });
 
+describe("promptTitleOf: the first player picks among another player's cards (Caught Off Guard, #1357)", () => {
+  test("names the first player and whose cards they are, and stays plain when they are the chooser's own", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }, { starterDeckId: "core-she-hulk-aggression" }],
+      seed: 1,
+    });
+    const state = store.state.game!;
+    const [first, second] = state.players;
+    const prompt = {
+      kind: "chooseTarget",
+      slot: "card",
+      abilityId: null,
+      title: "choicePrompt.discardYourUpgradeOrSupport",
+    } as const;
+    const offering = (owner: typeof first) => ({
+      minSelections: 1,
+      playerId: first!.playerId,
+      options: [{ optionId: "a", ref: { kind: "card", instanceId: owner!.identity.instanceId } }] as never,
+    });
+    const owner = seatFormName(state, second!.playerId);
+    expect(promptTitleOf(prompt, POOL_DEPS, offering(second), state)).toBe(
+      `First player: discard which of ${owner}'s upgrades or supports?`,
+    );
+    expect(promptTitleOf(prompt, POOL_DEPS, offering(first), state)).toBe(
+      "Discard which of your upgrades or supports?",
+    );
+    useSpanish();
+    try {
+      expect(promptTitleOf(prompt, POOL_DEPS, offering(second), state)).toBe(
+        `Jugador inicial: ¿qué mejora o apoyo de ${seatFormName(state, second!.playerId)} se descarta?`,
+      );
+    } finally {
+      useEnglish();
+    }
+  });
+});
+
 /**
  * Reported: Sinister Motives seeded at `afterIssue3`, issue #4 (The Sinister Six) opened on an anonymous "Choose cards"
  * offering two Life-Size Decoys. It is MC27 p. 22's reputation node 9 penalty ("Setup: In player order, each player

@@ -1083,6 +1083,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=caught-off-guard`: She-Hulk and Spider-Man, on Caught Off Guard's pick after Spider-Man reveals it, so
+  // the first player is asked which of Spider-Man's cards goes (`store/dev-caught-off-guard-game.ts`, issue #1357).
+  if (screen === "board" && params.get("fixture") === "caught-off-guard") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startCaughtOffGuardGame } = await import("../store/dev-caught-off-guard-game.js");
+      await startCaughtOffGuardGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=engaged-target`: Iron Man and Spider-Man against Ultron, each with a facedown Drone, on Repulsor Blast's
   // choose-an-enemy, so each Drone tile says who it is engaged with (`store/dev-engaged-target-game.ts`, issue #1001).
   if (screen === "board" && params.get("fixture") === "engaged-target") {
