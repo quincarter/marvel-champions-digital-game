@@ -10,7 +10,7 @@ DesignHacker's Fantastic Four packs in the Mod Store now carry 50 achievements, 
 
 ## Rooms keep up
 
-Long room games no longer lag as the board fills: the host sends each move before working out its own table, and the engine finds legal moves about seven times faster. Guests no longer wait 10 seconds at the end.
+Long room games no longer lag as the board fills: the host sends each move before working out its own table, and the engine finds legal moves over 20 times faster (764 ms down to 34 on a busy board). Guests no longer wait 10 seconds at the end.
 
 ## See the loss coming
 
@@ -26,7 +26,7 @@ Card names in the log are links: hover for the card, or click, tap, right-click 
 
 ## And more
 
-Scenario unlock switches work again, Back from a deck keeps your filters, the apps drop the browser's right-click menu, chat gets a Copy menu and keeps Pop out off the messages, rooms show every seat's mulligan, the opening hand fits a sideways phone, Build Support can't hand out a second TEAM card, and Mod Store updates no longer stall.
+Scenario unlock switches work again, Back from a deck keeps your filters, the apps drop the browser's right-click menu, chat gets a Copy menu and keeps Pop out off the messages, rooms show every seat's mulligan, the opening hand fits a sideways phone, Build Support can't hand out a second TEAM card, SP//dr's Interface upgrades count toward paying, and Mod Store updates no longer stall.
 
 ## Links
 
@@ -35,7 +35,7 @@ Downloads: https://champions-digital-game.com/#download
 
 ## Thank you
 
-@GarethMagi (8 reports!), @ZanVanSer, @cornelius-tyranade and firedudeman750 on Discord for their reports.
+@GarethMagi (8 reports!), @ZanVanSer, @cornelius-tyranade, @zackburnley, @javgoro and firedudeman750 on Discord for their reports.
 
 <!-- Message 2 of 2: Spanish. Post as a second Discord message. -->
 
@@ -49,7 +49,7 @@ Los packs de los Cuatro Fantásticos de DesignHacker en la Tienda de mods traen 
 
 ## Las salas no se quedan atrás
 
-Las partidas largas en sala ya no se retrasan: el anfitrión envía cada jugada antes de calcular su mesa, y el motor halla las jugadas legales unas siete veces más rápido. Los invitados ya no esperan 10 segundos al final.
+Las partidas largas en sala ya no se retrasan: el anfitrión envía cada jugada antes de calcular su mesa, y el motor halla las jugadas legales más de 20 veces más rápido (de 764 ms a 34 en una mesa llena). Y ya no hay que esperar 10 segundos al final.
 
 ## Anticípate a la derrota
 
@@ -65,7 +65,7 @@ Los nombres de carta del registro son enlaces: pasa el ratón para verla, o haz 
 
 ## Y más
 
-Los desbloqueos de escenarios vuelven a funcionar, Atrás desde un mazo conserva tus filtros, las apps quitan el menú del navegador, el chat tiene un menú Copiar y Separar ya no tapa los mensajes, las salas muestran el mulligan de cada asiento, la mano inicial cabe en un móvil en horizontal, Build Support no da una segunda carta EQUIPO y la Tienda de mods ya no se para al actualizar.
+Los desbloqueos de escenarios vuelven a funcionar, Atrás desde un mazo conserva tus filtros, las apps quitan el menú del navegador, el chat tiene un menú Copiar y Separar ya no tapa los mensajes, las salas muestran el mulligan de cada asiento, la mano inicial cabe en un móvil en horizontal, Build Support no da una segunda carta EQUIPO, SP//dr paga con varias mejoras Interfaz y la Tienda de mods ya no se para al actualizar.
 
 ## Enlaces
 
@@ -74,4 +74,4 @@ Descargas: https://champions-digital-game.com/#download
 
 ## Gracias
 
-A @GarethMagi (¡8 reportes!), @ZanVanSer, @cornelius-tyranade y firedudeman750 en Discord por sus reportes.
+A @GarethMagi (¡8 reportes!), @ZanVanSer, @cornelius-tyranade, @zackburnley, @javgoro y firedudeman750 en Discord por sus reportes.
