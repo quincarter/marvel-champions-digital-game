@@ -22,6 +22,15 @@ const mocks = vi.hoisted(() => ({
   reloadFails: false,
   statuses: [] as { id: string; version: string; name: string; loaded: boolean; reason?: string }[],
 }));
+// A bulk run's downloads ahead (issue #1363) never reach the network here: each prefetch is answered "not found", so
+// the (mocked) install fetches as usual.
+vi.mock("../../packs/pack-fetch.js", () => ({
+  packFetchFor: () => async (url: string) => {
+    prefetched.push(url);
+    return new Response(null, { status: 404 });
+  },
+}));
+const prefetched = vi.hoisted(() => [] as string[]);
 vi.mock("../../packs/catalog.js", () => ({ loadCatalog: vi.fn() }));
 vi.mock("../../packs/pack-updates.js", () => ({ notePackUpdates: vi.fn() }));
 vi.mock("../../progression/progression.js", () => ({ refreshUnlocks: vi.fn(async () => false) }));

@@ -13,6 +13,15 @@ const mocks = vi.hoisted(() => ({
   unloaded: new Set<string>(),
   fetched: new Set<string>(),
 }));
+// A bulk run's downloads ahead (issue #1363) never reach the network here: each prefetch is answered "not found", so
+// the (mocked) install fetches as usual.
+vi.mock("../../packs/pack-fetch.js", () => ({
+  packFetchFor: () => async (url: string) => {
+    prefetched.push(url);
+    return new Response(null, { status: 404 });
+  },
+}));
+const prefetched = vi.hoisted(() => [] as string[]);
 vi.mock("../../packs/catalog.js", () => ({ loadCatalog: vi.fn() }));
 vi.mock("../../packs/pack-updates.js", () => ({ notePackUpdates: vi.fn() }));
 vi.mock("../../progression/progression.js", () => ({ refreshUnlocks: vi.fn(async () => false) }));
@@ -70,7 +79,7 @@ const entry = (
     "1.0.0": {
       manifest: "m",
       base: "b/",
-      zip: "z",
+      zip: `z/${id}`,
       zipBytes: more.bytes ?? 1000,
       zipSha256: "0".repeat(64),
       requires: { app: ">=0.0.1", packs: more.requires ?? [] },
@@ -125,6 +134,19 @@ describe("ModStoreController: Install all", () => {
     expect([...mocks.order].sort()).toEqual(["box", "hero-a", "hero-b", "hero-c"]);
     expect(ctl.installResult?.failed).toEqual([]);
     expect(ctl.storeBar()?.bulk ?? []).toEqual([]);
+  });
+
+  it("downloads the later packs ahead while the first installs, and hands each install the run's fetch (issue #1363)", async () => {
+    prefetched.length = 0;
+    const ctl = controller();
+    ctl.tab = "heroes";
+    const { installPack } = await import("../../packs/install-pack.js");
+    vi.mocked(installPack).mockClear();
+    await ctl.installAll();
+    // The first pack streams through its own install (its progress shows); the rest were asked for ahead.
+    expect(prefetched).toEqual(["z/hero-b", "z/hero-c"]);
+    expect(vi.mocked(installPack).mock.calls).toHaveLength(3);
+    for (const call of vi.mocked(installPack).mock.calls) expect(call[1].fetch).toBeTypeOf("function");
   });
 
   it("goes on past a pack that fails, marks it and keeps why for its page", async () => {

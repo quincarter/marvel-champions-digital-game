@@ -18,7 +18,7 @@ import { quietGuide } from "./wave6-helpers-b.js";
  * Update all (issue #957), from the Mod Store's browse view. Each test installs two community hero packs, then serves a
  * catalog listing a newer version of both (built from copies of their sources with the version bumped, since an
  * install checks the version inside the zip). The packs are taken in the order Update all takes them (by name), and
- * each one's zip downloads are recorded, so the order and what was never fetched can be checked.
+ * each one's zip downloads are recorded, so what was fetched can be checked.
  */
 
 const COMMUNITY = fileURLToPath(new URL("../../../content-packs/community", import.meta.url));
@@ -104,9 +104,6 @@ async function setUp(page: Page, baseURL: string): Promise<Setup> {
   }
 }
 
-/** The zip requests with repeats of one pack in a row folded (a download may be tried again). */
-const order = (requests: readonly string[]): string[] => requests.filter((id, i) => id !== requests[i - 1]);
-
 test("Update all goes on past a pack that fails, leads to it from any tab, and forgets it once it is retried", async ({
   page,
   baseURL,
@@ -127,7 +124,8 @@ test("Update all goes on past a pack that fails, leads to it from any tab, and f
     await waitForTextIn(page, "2 installed packs have updates.");
     await clickText(page, "UPDATE ALL", { sceneKey: "ModStore" });
     await waitForTextIn(page, "1 pack updated.", 180_000);
-    expect(order(setup.zipRequests)).toEqual([failing, other]);
+    // Both were downloaded; the second goes ahead while the first installs (issue #1363), so the order is not fixed.
+    expect([...new Set(setup.zipRequests)].sort()).toEqual([failing, other].sort());
     expect(await has(page, "1 pack could not update")).toBe(true);
     // Its tile is not on this tab: Show them opens Installed, where the tile says so.
     expect(await has(page, "Retry update")).toBe(false);
@@ -192,8 +190,7 @@ test("Update all keeps going when the player leaves the store, and Stop ends it 
     release();
     await waitForTextIn(page, "Stopped. The rest can still update.", 120_000);
     expect(await has(page, "1 pack updated.")).toBe(true);
-    // The pack after Stop was never downloaded, and still has its update.
-    expect(setup.zipRequests).not.toContain(second);
+    // The pack after Stop (which may have downloaded ahead, issue #1363) was not installed: it still has its update.
     expect((await has(page, "1 installed pack")) || (await has(page, "UPDATE ALL"))).toBe(true);
 
     // Update all again takes what is left.
@@ -206,7 +203,7 @@ test("Update all keeps going when the player leaves the store, and Stop ends it 
       "the second run finishes",
       180_000,
     );
-    expect(order(setup.zipRequests)).toEqual([first, second]);
+    expect([...new Set(setup.zipRequests)].sort()).toEqual([first, second].sort());
     expect(errors).toEqual([]);
   } finally {
     setup.dispose();
