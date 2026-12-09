@@ -90,10 +90,11 @@ const searchAndPutAlly = (): EffectSpec =>
   );
 
 /**
- * An upgrade put into play is attached to a character of its controller's choice (RRG 1.8 "Upgrade", p. 45), the way
- * Superpower Training attaches the one it finds (`precon-domino-deck.ts`): `putIntoPlay` leaves an upgrade unattached.
+ * "Searches ... for 1 upgrade with a printed cost of 2 or less and puts it into play": as playing it would (RRG 1.8
+ * "Play, Put into Play", p. 32), by its controller's identity or where its own "attach to" text allows (RRG 1.8
+ * "Upgrade", p. 46; "Attach To", p. 8), never on an ally its text does not name.
  */
-const searchAndAttachUpgrade = (): EffectSpec =>
+const searchAndPutUpgradeIntoPlay = (): EffectSpec =>
   forEachPlayer(
     eachPlayer,
     chooseCards("found", zone(["deck", "discard"], thatPlayer, { filter: query("upgrade", { maxPrintedCost: 2 }) }), {
@@ -101,10 +102,7 @@ const searchAndAttachUpgrade = (): EffectSpec =>
       max: 1,
       chooser: thatPlayer,
     }),
-    ifThen(refMatches(chosen("found"), query("upgrade"), { anywhere: true }), [
-      chooseTarget("newHost", query(["identity", "ally"], { controlledBy: thatPlayer }), { chooser: thatPlayer }),
-      attachCard(chosen("found"), chosen("newHost")),
-    ]),
+    putIntoPlay(chosen("found"), thatPlayer),
     shuffleDeck(thatPlayer),
   );
 
@@ -215,7 +213,7 @@ export const NEXT_EVOL_CAMPAIGN_CARDS: AbilityRegistry = defineAbilities({
   "40193a.mission-prep-constant": outOfTheSideSchemeLimit(),
   "40193a.when-defeated": flipsToEnvironment(),
   "40193b.mission-prepped-constant": entersWithCounter("prep"),
-  "40193b.mission-prepped-action": action({ cost: removeCounter("prep") }, searchAndAttachUpgrade()),
+  "40193b.mission-prepped-action": action({ cost: removeCounter("prep") }, searchAndPutUpgradeIntoPlay()),
 
   "40194a.practice-maneuvers-constant": outOfTheSideSchemeLimit(),
   "40194a.when-defeated": flipsToEnvironment(),

@@ -38,6 +38,7 @@ import { t, type MessageKey } from "../i18n/translate.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { localizedFaceOf } from "./card-text.js";
 import { cardName } from "./names-shown.js";
+import { playerName } from "./names.js";
 import { threatBlockedClause, type SchemeBlock } from "./threat-block.js";
 import { localizedTraitOf } from "./trait-names.js";
 
@@ -385,7 +386,18 @@ function optionAt(node: unknown, index: number, label: string): ChooseOneOption 
  * An option's own unmet condition, in words, for the shapes printed conditions use; null for any other. "Remove 2 threat
  * from a scheme" while no scheme holds threat (Nick Fury `core` 01084) is "no scheme has threat on it".
  */
-function conditionClause(state: GameState, condition: Predicate | undefined): string | null {
+function conditionClause(
+  state: GameState,
+  condition: Predicate | undefined,
+  chooserId: PlayerId | null = null,
+): string | null {
+  // "Each player chooses to either place 2 threat here or deal 3 damage to their hero" (Under Attack 01151): the form of
+  // the player choosing (`thatPlayer`, who is the chooser of a per-player choice), named so a second player's log line
+  // says why only one option was left for them.
+  if (condition?.kind === "form" && condition.player.kind === "scoped" && chooserId !== null)
+    return t(condition.form === "hero" ? "refusal.notInHeroForm" : "refusal.notInAlterEgoForm", {
+      name: playerName(state, chooserId),
+    });
   // "At least 1 card attached here" (Plot Convenience `deadpool` 44050: "Add 1 card attached here to your hand").
   if (
     condition?.kind === "compare" &&
@@ -439,7 +451,11 @@ export function unavailableOptionReasons(
     // A condition is worded from its own shape; a missing target from what the engine recorded when it barred the
     // option. Neither is re-judged against the state now, which a resumed game's log may read long after (#414 review).
     if (reason === "condition") {
-      why = conditionClause(state, definition ? optionAt(definition.effects, index, label)?.condition : undefined);
+      why = conditionClause(
+        state,
+        definition ? optionAt(definition.effects, index, label)?.condition : undefined,
+        unavailable.chooserId,
+      );
     }
     if (reason === "noTarget" && missing?.blocked) {
       const { instanceId, status, cause } = missing.blocked;

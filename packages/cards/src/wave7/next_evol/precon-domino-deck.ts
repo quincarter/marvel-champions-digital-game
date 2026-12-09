@@ -3,7 +3,6 @@ import type { AbilityRegistry, EffectSpec } from "@mc/engine";
 import {
   action,
   after,
-  attachCard,
   chooseCards,
   chooseOne,
   choosePlayer,
@@ -113,7 +112,8 @@ const wolfsbaneDiscard = (type: ReturnType<typeof query>): EffectSpec[] => [
  * - **Team Investigation (40053)**: Alliance and `costPerPlayer` are data; plain removal of threat, not a thwart.
  * - **Take Out the Guards (40054), Superpower Training (40059)**: player side schemes, Victory 0 is data. When Defeated,
  *   each player (in player order) may act: discard a non-ELITE minion in play (a discard, not a defeat); search the deck
- *   and discard pile for an upgrade of their own identity set, attach it to their identity, then shuffle.
+ *   and discard pile for an upgrade of their own identity set and put it into play as playing it would (by their
+ *   identity, or where its own "attach to" text allows), then shuffle.
  * - **Atlas Bear (40056)**: any player's top card is looked at; an event may be added to its owner's hand for 1 damage
  *   to her.
  * - **White Fox (40057), Digging Deep (40060)**: responses from the discard pile after being discarded from the top of
@@ -183,10 +183,10 @@ export const NEXT_EVOL_PRECON_DOMINO_DECK: AbilityRegistry = defineAbilities({
       zone(["deck", "discard"], thatPlayer, { filter: query("upgrade", { identitySetOf: thatPlayer }) }),
       { min: 0, max: 1, chooser: thatPlayer },
     ),
-    ifThen(refMatches(chosen("found"), query("upgrade"), { anywhere: true }), [
-      chooseTarget("newHost", query(["identity", "ally"], { controlledBy: thatPlayer }), { chooser: thatPlayer }),
-      attachCard(chosen("found"), chosen("newHost")),
-    ]),
+    // "Put it into play": as playing it would (RRG 1.8 "Play, Put into Play", p. 32), so an upgrade with no "attach to"
+    // text enters play by its identity and one with that text goes only where the text allows (RRG 1.8 "Upgrade",
+    // p. 46; "Attach To", p. 8). Never on an ally its text does not name (Cable's Plasma Rifle, #1401).
+    putIntoPlay(chosen("found"), thatPlayer),
     shuffleDeck(thatPlayer),
   ),
 

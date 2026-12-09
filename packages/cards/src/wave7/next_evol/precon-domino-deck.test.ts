@@ -735,6 +735,24 @@ describe("Superpower Training (40059): When Defeated each player may fetch an id
     expect(events(log, "deckShuffled").some((e) => e.zone.kind === "deck")).toBe(true);
     expect(state.victoryDisplay).toContain(scheme);
   });
+
+  it("puts the upgrade into play by the identity, never offering an ally it cannot go on (Plasma Rifle on an ally)", () => {
+    // An upgrade with no "attach to" text enters play by its controller's identity (RRG 1.8 "Upgrade", p. 46; "Play,
+    // Put into Play", p. 32): an ally in play is no host for it.
+    const { state: withScheme, scheme } = inPlay();
+    const { state: staged, id: ally } = put(withScheme, FERAL, 4);
+    const offeredAlly: string[] = [];
+    const pick: Picker = (s) => {
+      if (s.pendingChoice?.options.some((o) => o.optionId === ally || JSON.stringify(o.ref).includes(`"${ally}"`)))
+        offeredAlly.push(s.pendingChoice.prompt.kind);
+      return choosing(PISTOL)(s);
+    };
+    const { state } = defeat(staged, scheme, pick);
+    expect(offeredAlly).toEqual([]);
+    const host = identityOf(state);
+    expect(instancesOf(state, PISTOL).filter((i) => inst(state, i).attachedTo === host)).toHaveLength(1);
+    expect(inst(state, ally).attachments.some((a) => codeOf(state, a) === PISTOL)).toBe(false);
+  });
 });
 
 describe("Overwatch (40055): discard it when a thwart removes threat from the attached scheme", () => {

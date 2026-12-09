@@ -1377,6 +1377,8 @@ export const en = {
   "refusal.alterEgoFormOnly": "Alter-ego form only: {what}",
   "refusal.noAttached": "no card is attached here",
   "refusal.notInPlay": "{name} is not in play",
+  "refusal.notInHeroForm": "{name} is not in hero form",
+  "refusal.notInAlterEgoForm": "{name} is not in alter-ego form",
   "threatBlock.clause": "threat cannot be removed from {schemes}",
   "threatBlock.scheme": "{scheme} ({cause})",
   "threatBlock.or": " or ",
