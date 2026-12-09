@@ -78,10 +78,9 @@ import {
   characterCannotRemoveThreat,
   triggeredAbilityForbidden,
   iconsInPlay,
-  maxPerPlayerReached,
   mayThwartWithAtk,
   patrolledBy,
-  playerTraitLimitFault,
+  playerControlLimitFault,
   attachmentReachOf,
   playDestinationsOf,
   tuckedSpender,
@@ -7539,12 +7538,10 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   if (restrictions?.form && player.identity.form !== restrictions.form) {
     return engineError("wrong_form", `this card can only be played in ${restrictions.form} form`, command);
   }
-  // "Max N per player": copies (same title) already in play under that player's control.
-  const maxReached = maxPerPlayerReached(ctx.state, command.cardInstanceId, controllerId);
-  if (maxReached !== null) return engineError("no_valid_target", `max ${maxReached} per player`, command);
-  // "Max 1 TEAM card per player" (docs/phase7-wave6.md §3.28): counted under the player who would control it.
-  const overTraitLimit = playerTraitLimitFault(ctx.state, ctx.deps, controllerId, card, command.cardInstanceId);
-  if (overTraitLimit) return engineError("no_valid_target", overTraitLimit, command);
+  // "Max N per player" (copies by title) and "Max 1 TEAM card per player" (docs/phase7-wave6.md §3.28): counted under
+  // the player who would control it.
+  const overPlayerMax = playerControlLimitFault(ctx.state, ctx.deps, command.cardInstanceId, controllerId);
+  if (overPlayerMax) return engineError("no_valid_target", overPlayerMax, command);
   const restricted = playRestrictionFault(ctx.state, ctx.deps, command.playerId, card, command.cardInstanceId);
   if (restricted) return engineError(restricted.code, restricted.message, command);
   // "You cannot play hero-specific cards." (Depowered; `cannotPlay`, docs/phase7-wave2.md §3.11).
@@ -8045,7 +8042,9 @@ function playFromEffectRestrictionFault(
   if (neverPlayed) return neverPlayed;
   const restrictions = "playRestrictions" in card ? card.playRestrictions : undefined;
   if (restrictions?.form && player.identity.form !== restrictions.form) return "wrong form";
-  if (playerTraitLimitFault(ctx.state, ctx.deps, playerId, card, id)) return "a max per player";
+  // Read under the player making the play: an effect play asks nobody who controls a "Play under any player's control"
+  // card, so one such card at that player's maximum is refused here rather than offered to another player.
+  if (playerControlLimitFault(ctx.state, ctx.deps, id, playerId)) return "a max per player";
   if (
     playRestrictionFault(ctx.state, ctx.deps, playerId, card, id) ||
     cannotPlayCard(ctx.state, ctx.deps, playerId, id)

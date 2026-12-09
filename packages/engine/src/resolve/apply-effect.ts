@@ -202,7 +202,7 @@ import {
   cannotChangeForm,
   enterPlayRefusal,
   formOnlyFault,
-  maxPerPlayerReached,
+  playerControlLimitFault,
   cannotFlip,
   perAttackDamageFloor,
   cannotThwart,
@@ -474,7 +474,8 @@ function admitUniqueEntry(
  * RRG 1.8 "Max, Maximum" (p. 28): "'Max 1 per player' … restricts the number of copies of that card that each player
  * may control in play at a given time. A player cannot take control of another copy of a 'Max 1 per player' card they
  * already control." A limit on control, so an effect that puts the card into play under a player who already controls
- * a copy has no effect for that card, which stays where it was (owner decision, docs/phase7-wave9.md §4.1 Q37 = A;
+ * a copy, or already controls a TEAM card when the card is "Max 1 TEAM card per player" (`playerControlLimitFault`;
+ * #1359), has no effect for that card, which stays where it was (owner decision, docs/phase7-wave9.md §4.1 Q37 = A;
  * "Play, Put into Play", p. 32, lifts only "restrictions or prohibitions regarding playing that card").
  *
  * An upgrade is controlled by its host's controller (p. 31), so it is refused only when the maximum leaves it no host
@@ -483,6 +484,8 @@ function admitUniqueEntry(
  * no player's. Returns the ids that may proceed, and logs every refusal.
  */
 function admitUnderPlayerMax(ctx: Ctx, ids: readonly InstanceId[], forPlayer: PlayerId): readonly InstanceId[] {
+  // Each card is read against the state before any of the batch enters: no printed effect puts two copies (or two
+  // TEAM cards) into play under one player at once, so the batch is not counted against itself.
   const inPlay = cardsInPlay(ctx.state);
   return ids.filter((id) => {
     if (inPlay.includes(id)) return true;
@@ -490,7 +493,7 @@ function admitUnderPlayerMax(ctx: Ctx, ids: readonly InstanceId[], forPlayer: Pl
       cardOf(ctx.state, id)?.type === "upgrade"
         ? upgradeHostCandidates(ctx.state, ctx.deps, id, forPlayer).length > 0 &&
           putIntoPlayHostCandidates(ctx.state, ctx.deps, id, forPlayer).length === 0
-        : maxPerPlayerReached(ctx.state, id, forPlayer) !== null;
+        : playerControlLimitFault(ctx.state, ctx.deps, id, forPlayer) !== null;
     if (refused) emit(ctx, { type: "putIntoPlayRefused", instanceId: id, playerId: forPlayer, reason: "maxPerPlayer" });
     return !refused;
   });

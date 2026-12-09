@@ -1004,6 +1004,25 @@ export function playerTraitLimitFault(
 }
 
 /**
+ * Why `id` cannot enter play under `controllerId`'s control because of a printed per-player maximum, or null: "Max N
+ * per player" by title (`maxPerPlayerReached`) or "Max 1 TEAM card per player" by trait (`playerTraitLimitFault`). RRG
+ * 1.8 "Max, Maximum" (p. 28): both are limits on what a player may control in play, so every way a card enters play
+ * under a player reads this one check: the play command, an effect that plays it, and an effect that puts it into play
+ * (Build Support finding a second Guardians of the Galaxy, #1359), under whichever player would control it.
+ */
+export function playerControlLimitFault(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  controllerId: PlayerId,
+): string | null {
+  const max = maxPerPlayerReached(state, id, controllerId);
+  if (max !== null) return `max ${max} per player`;
+  const card = cardOf(state, id);
+  return card ? playerTraitLimitFault(state, deps, controllerId, card, id) : null;
+}
+
+/**
  * Whether `hostId` may take `attachmentId` as an attachment (`cannotHaveAttachments`, docs/phase7-wave4.md §3.8). An
  * attachment is an encounter card when no player owns it, a player card when one does (RRG 1.8 "Player Card", p. 33;
  * an upgrade, or an event a card attaches), and an upgrade by its card type.

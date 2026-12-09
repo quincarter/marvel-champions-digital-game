@@ -813,6 +813,65 @@ describe("When Defeated: each player may search their deck and discard pile", ()
     expect(offered).not.toContain("13016");
     expect(offered).toContain("40007");
   });
+
+  // #1359 (GarethMagis): Build Support found a second Guardians of the Galaxy for a player who controlled one. "Max 1
+  // TEAM card per player" limits control like "Max 1 per player" (RRG 1.8 "Max, Maximum", p. 28), so the TEAM card is
+  // offered and placed only under a player who controls no TEAM card. Uncanny X-Force (40022) is Cable's own TEAM card.
+  /** One Uncanny X-Force moved from P1's deck into each of `inPlayOf`'s play areas; the next copy in P1's deck. */
+  function withXForceInPlay(state: GameState, inPlayOf: readonly PlayerId[]): { state: GameState; found: InstanceId } {
+    const copies = playerOf(state, P1).deck.filter((id) => codeOf(state, id) === "40022");
+    const placed = new Map(inPlayOf.map((player, n) => [player, copies[n]!]));
+    let s: GameState = {
+      ...state,
+      players: state.players.map((p) => {
+        const deck = p.playerId === P1 ? p.deck.filter((id) => !copies.slice(0, inPlayOf.length).includes(id)) : p.deck;
+        const mine = placed.get(p.playerId);
+        return { ...p, deck, playArea: mine ? [...p.playArea, mine] : p.playArea };
+      }),
+    };
+    for (const [player, id] of placed) s = patchInstance(s, id, { controllerId: player });
+    return { state: s, found: copies[inPlayOf.length]! };
+  }
+  it("Build Support leaves out Uncanny X-Force when its only player already controls a TEAM card", () => {
+    const { state: base, scheme } = inPlayScheme([CABLE], "40027");
+    const { state: staged } = withXForceInPlay(base, [P1]);
+    const offered = offeredCards(
+      patchInstance(staged, scheme, { threat: 2 }),
+      declineCard,
+      basicThwart(P1, cableOf(staged), scheme),
+    );
+    expect(offered).not.toContain("40022");
+    expect(offered).toContain("40007");
+  });
+  it("Build Support puts a second Uncanny X-Force under the player who controls no TEAM card, asking nobody", () => {
+    const { state: base, scheme } = inPlayScheme([CABLE, SPIDER_MAN], "40027");
+    const { state: staged, found } = withXForceInPlay(base, [P1]);
+    const controlAsked: string[][] = [];
+    const pick: Picker = (s) => {
+      const c = s.pendingChoice;
+      if (c?.prompt.kind === "choosePlayer" && c.prompt.slot === "putIntoPlayController") {
+        controlAsked.push(c.options.map((o) => o.optionId));
+      }
+      if (c?.prompt.kind === "chooseCards") return c.playerId === P1 ? [found] : [];
+      return firstLegal(s);
+    };
+    const { state, events } = defeat(staged, scheme, pick);
+    expect(controlAsked).toEqual([]);
+    expect(inPlay(state, P1).filter((id) => codeOf(state, id) === "40022")).toHaveLength(1);
+    expect(inPlay(state, P2)).toContain(found);
+    expect(inst(state, found)).toMatchObject({ controllerId: P2, ownerId: P1 });
+    expect(events.some((e) => e.type === "putIntoPlayRefused")).toBe(false);
+  });
+  it("Build Support leaves out Uncanny X-Force when every player already controls a TEAM card", () => {
+    const { state: base, scheme } = inPlayScheme([CABLE, SPIDER_MAN], "40027");
+    const { state: staged } = withXForceInPlay(base, [P1, P2]);
+    const offered = offeredCards(
+      patchInstance(staged, scheme, { threat: 2 }),
+      declineCard,
+      basicThwart(P1, cableOf(staged), scheme),
+    );
+    expect(offered).not.toContain("40022");
+  });
   it("Establish Perimeter gives each identity a tough status card (two players: both)", () => {
     const one = inPlayScheme([CABLE], "40020");
     const done = defeat(one.state, one.scheme, firstLegal);
