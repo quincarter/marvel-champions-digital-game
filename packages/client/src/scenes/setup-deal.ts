@@ -97,7 +97,7 @@ import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { setupDecisionDock } from "../view/setup-decision-dock.js";
 import { setupWalkthroughFocusOrder } from "../view/screen-focus.js";
 import {
-  advanceSetupWalkthroughLog,
+  advanceSetupWalkthroughForUpdate,
   emptySetupWalkthroughLog,
   setupWalkthroughViewOf,
   type SetupSeatStatus,
@@ -368,10 +368,8 @@ export class SetupDealScene extends Phaser.Scene {
     if (!state.game || this.#handedOff) return;
 
     const fresh = state.version !== this.#version;
-    if (fresh) {
-      this.#log = advanceSetupWalkthroughLog(this.#log, state.lastEvents, state.game, state.perspectiveId, gameDeps());
-      this.#version = state.version;
-    }
+    this.#log = advanceSetupWalkthroughForUpdate(this.#log, state, fresh, state.game, state.perspectiveId, gameDeps());
+    this.#version = state.version;
 
     // Setup is over: hand off to the Board, exactly as `TableSetupScene#start` used to do directly.
     if (state.game.step.phase !== "setup") {
