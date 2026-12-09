@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Room chat menu: Copy says Copied or Couldn''t copy and falls back when the clipboard is blocked, works with screen readers, and copies the text selected when the menu opened (#1362)'
+time: 2026-12-08T20:40:12.0570604-05:00

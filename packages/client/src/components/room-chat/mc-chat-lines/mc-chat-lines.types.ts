@@ -18,4 +18,7 @@ export interface ChatLinesModel {
   /** The context menu's "Copy" and its sheet's "Cancel", already translated; no menu when `copy` is absent. */
   readonly copy?: string;
   readonly cancel?: string;
+  /** The status line after Copy: it worked, or it did not, already translated. */
+  readonly copied?: string;
+  readonly copyFailed?: string;
 }

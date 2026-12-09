@@ -81,12 +81,49 @@ describe("onTap", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("taps a fixed control even where its clipping ancestor's box does not reach it (a top-layer menu)", () => {
+  it("does not exempt a merely fixed control from its clipping ancestor", () => {
     const { button, scroller, handler } = setup();
     button.style.position = "fixed";
     scroller.getBoundingClientRect = () => rect(0, 0, 100, 30);
     fire(button, "pointerdown", 50, 25);
+    fire(button, "pointerup", 50, 32);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("taps a control inside a data-tap-unclipped box even where its clipping ancestor's box does not reach it", () => {
+    const { button, scroller, handler } = setup();
+    button.setAttribute("data-tap-unclipped", "");
+    scroller.getBoundingClientRect = () => rect(0, 0, 100, 30);
+    fire(button, "pointerdown", 50, 25);
     fire(button, "pointerup", 50, 25);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("still clips a control by a scroller inside its top-layer box, but not by one outside it", () => {
+    const outer = document.createElement("div");
+    outer.style.overflowY = "auto";
+    const layer = document.createElement("div");
+    layer.setAttribute("data-tap-unclipped", "");
+    const inner = document.createElement("div");
+    inner.style.overflowY = "auto";
+    const button = document.createElement("button");
+    inner.append(button);
+    layer.append(inner);
+    outer.append(layer);
+    document.body.append(outer);
+    button.getBoundingClientRect = () => rect(0, 0, 100, 40);
+    layer.getBoundingClientRect = () => rect(0, 0, 100, 40);
+    outer.getBoundingClientRect = () => rect(0, 0, 100, 10);
+    inner.getBoundingClientRect = () => rect(0, 0, 100, 30);
+    const handler = vi.fn();
+    onTap(button, handler);
+    // Outside the outer scroller (which does not clip the top layer) but inside the inner one: a tap.
+    fire(button, "pointerdown", 50, 20);
+    fire(button, "pointerup", 50, 20);
+    expect(handler).toHaveBeenCalledTimes(1);
+    // Released past the inner scroller's edge, still on the control: not a tap.
+    fire(button, "pointerdown", 50, 25);
+    fire(button, "pointerup", 50, 35);
     expect(handler).toHaveBeenCalledTimes(1);
   });
 

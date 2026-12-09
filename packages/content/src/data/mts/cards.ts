@@ -385,7 +385,10 @@ export const MTS_CARDS: readonly AnyCard[] = [
     traits: [trait("TEAM")],
     keywords: [],
     deckLimit: 3,
-    playRestrictions: { anyPlayerControl: true },
+    playRestrictions: {
+      anyPlayerControl: true,
+      maxWithTrait: { trait: trait("TEAM"), per: "player", max: 1 },
+    },
     text: {
       printed: "Play under any player's control. Max 1 Team per player.\nIf each of your characters has the Avenger trait, each ally you control gets +1 THW and +1 ATK.",
       current: "Play under any player's control. Max 1 Team per player.\nIf each of your characters has the Avenger trait, each ally you control gets +1 THW and +1 ATK.",

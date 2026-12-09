@@ -78,12 +78,36 @@ describe("mc-context-menu", () => {
     expect(focused()).toBe(items(el)[2]);
   });
 
-  it("presses an entry with Enter or Space", async () => {
+  it("presses an entry once on a click with no pointer behind it (assistive technology, Enter, Space)", async () => {
     const el = await open();
     const keys = activations(el);
-    items(el)[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
-    items(el)[2]!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, composed: true }));
+    items(el)[1]!.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 0 }));
+    items(el)[2]!.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 0 }));
     expect(keys).toEqual(["b", "c"]);
+  });
+
+  it("presses an entry once on Enter or Space, and keeps the key from the screen behind", async () => {
+    const el = await open();
+    const keys = activations(el);
+    let heard = 0;
+    const listen = (): void => void (heard += 1);
+    window.addEventListener("keydown", listen);
+    for (const name of ["Enter", " "]) {
+      const event = new KeyboardEvent("keydown", { key: name, bubbles: true, composed: true, cancelable: true });
+      items(el)[1]!.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+    window.removeEventListener("keydown", listen);
+    expect(keys).toEqual(["b", "b"]);
+    expect(heard).toBe(0);
+  });
+
+  it("a pointer tap and its own click press once", async () => {
+    const el = await open();
+    const keys = activations(el);
+    tap(items(el)[2]!);
+    items(el)[2]!.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }));
+    expect(keys).toEqual(["c"]);
   });
 
   it("presses an entry with a tap, and ignores a disabled one", async () => {
