@@ -644,6 +644,7 @@ export const flipEncounterSpeedOptions = (): readonly VillainOption<FlipEncounte
 export type VillainRowId =
   | "villain-auto"
   | "villain-hold"
+  | "villain-spotlight"
   | "villain-flip"
   | "villain-flip-speed"
   | "villain-speed"
@@ -658,6 +659,7 @@ export interface VillainRowsInfo {
     readonly selected: VillainAutoAdvance;
   };
   readonly hold: { readonly title: string; readonly detail: string; readonly on: boolean };
+  readonly spotlight: { readonly title: string; readonly detail: string; readonly on: boolean };
   readonly flip: { readonly title: string; readonly detail: string; readonly on: boolean };
   readonly flipSpeed: {
     readonly title: string;
@@ -687,6 +689,11 @@ export function villainRowInfoOf(settings: Settings): VillainRowsInfo {
       title: t("settings.villainHold.title"),
       detail: t("settings.villainHold.detail"),
       on: settings.holdEncounterCards,
+    },
+    spotlight: {
+      title: t("settings.villainSpotlight.title"),
+      detail: t("settings.villainSpotlight.detail"),
+      on: settings.spotlightBoostCards,
     },
     flip: {
       title: t("settings.villainFlip.title"),
@@ -739,6 +746,8 @@ export function nextSettingsAfterVillainRow(
         : settings;
     case "villain-hold":
       return { ...settings, holdEncounterCards: !settings.holdEncounterCards };
+    case "villain-spotlight":
+      return { ...settings, spotlightBoostCards: !settings.spotlightBoostCards };
     case "villain-flip":
       return { ...settings, flipEncounterCards: !settings.flipEncounterCards };
     case "villain-dock":

@@ -2633,6 +2633,17 @@ export class BoardScene extends Phaser.Scene {
     return this.#frame.hitRects.get(id) ?? this.#frame.focusRects.get(focusKey({ kind: "card", instanceId: id }));
   }
 
+  /**
+   * Where a table card is on screen this draw, for a scene over the Board to point at (the boost spotlight's flight to
+   * the enemy's ATK or the main scheme, #1388): its `stat` badge when one is asked for and drawn. Null when the card is not drawn (another tab on a phone) or is scrolled
+   * out of the table's window.
+   */
+  tableCardRect(id: InstanceId, stat?: "ATK" | "SCH"): Rect | null {
+    const rect = this.#cardRect(id);
+    if (!rect || this.#hiddenByScroll(id, rect)) return null;
+    return (stat ? this.#frame.statRects.get(`${id}:${stat}`) : undefined) ?? rect;
+  }
+
   #drawTargetRings(): void {
     for (const ring of this.#targetRings) {
       ring.destroy();

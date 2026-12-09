@@ -92,6 +92,7 @@ const BASE: Settings = {
   deckBoostAverage: false,
   villainAutoAdvance: "off",
   holdEncounterCards: true,
+  spotlightBoostCards: true,
   flipEncounterCards: true,
   flipEncounterSpeed: "normal",
   villainBeatSpeed: "normal",
@@ -167,6 +168,7 @@ describe("settingsRowInfoOf", () => {
       deckBoostAverage: true,
       villainAutoAdvance: "off",
       holdEncounterCards: true,
+      spotlightBoostCards: false,
       flipEncounterCards: true,
       flipEncounterSpeed: "normal",
       villainBeatSpeed: "normal",
@@ -487,6 +489,7 @@ describe("villain phase rows", () => {
 
   test("toggles flip, choices set, and a bad value changes nothing", () => {
     expect(nextSettingsAfterVillainRow(BASE, "villain-hold").holdEncounterCards).toBe(false);
+    expect(nextSettingsAfterVillainRow(BASE, "villain-spotlight").spotlightBoostCards).toBe(false);
     expect(nextSettingsAfterVillainRow(BASE, "villain-flip").flipEncounterCards).toBe(false);
     expect(nextSettingsAfterVillainRow(BASE, "villain-flip-speed", "off").flipEncounterSpeed).toBe("off");
     expect(nextSettingsAfterVillainRow(BASE, "villain-flip-speed", "fast")).toBe(BASE);

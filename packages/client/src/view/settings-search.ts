@@ -109,6 +109,7 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   "villain-speed": ["fast", "slow", "animation speed", "villain turn"],
   "villain-flip-speed": ["fast", "slow", "encounter cards", "reveal"],
   "villain-hold": ["pause", "wait", "encounter cards", "read"],
+  "villain-spotlight": ["boost", "animation", "attack", "scheme", "icons"],
   "villain-flip": ["reveal", "encounter cards", "animation"],
   "villain-dock": ["villain turn", "panel", "window", "table"],
   "villain-peril": ["peril", "hand", "hidden", "table talk", "other heroes"],

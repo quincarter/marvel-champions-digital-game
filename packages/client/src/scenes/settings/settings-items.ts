@@ -380,6 +380,7 @@ export class SettingsItems {
     choice("villain-speed", villain.beatSpeed, (v) => this.#setVillain("villain-speed", v));
     for (const [id, row] of [
       ["villain-hold", villain.hold],
+      ["villain-spotlight", villain.spotlight],
       ["villain-flip", villain.flip],
       ["villain-dock", villain.dock],
       ["villain-peril", villain.peril],

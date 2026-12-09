@@ -1,0 +1,184 @@
+import type { InstanceId } from "@mc/engine";
+import { describe, expect, test } from "vitest";
+import {
+  boostSpotlightAt,
+  boostSpotlightOf,
+  flightPointAt,
+  spotlightCardRect,
+  spotlightDurationMs,
+  spotlightFrameAt,
+  type SpotlightNames,
+} from "./boost-spotlight.js";
+import type { ActivationBeat, BoostCardBeat, WalkthroughBeat } from "./villain-walkthrough.js";
+
+const id = (value: string): InstanceId => value as InstanceId;
+
+const names: SpotlightNames = {
+  nameOf: (card) =>
+    ({ rhino: "Rhino", "main-scheme": "The Break-In!", "hydra-goon": "Hydra Mercenary" } as Record<string, string>)[
+      card
+    ] ?? card,
+  mainScheme: id("main-scheme"),
+  // Tiger Shark prints "[star] Boost: Give the villain a tough status card."; the others are icons only.
+  printsBoost: (card) => card === "tiger-shark",
+};
+
+const boost = (
+  instanceId: string,
+  boostIcons: number,
+  cancelled: BoostCardBeat["cancelled"] = null,
+): BoostCardBeat => ({
+  instanceId: id(instanceId),
+  boostIcons,
+  cancelled,
+});
+
+const attack = (boosts: BoostCardBeat[]): ActivationBeat =>
+  ({
+    kind: "attack",
+    enemyInstanceId: id("rhino"),
+    attackedPlayerId: "p1",
+    boosts,
+    defender: { instanceId: null, declined: false },
+    resolved: null,
+  }) as unknown as ActivationBeat;
+
+const scheme = (boosts: BoostCardBeat[]): ActivationBeat =>
+  ({
+    kind: "scheme",
+    enemyInstanceId: id("rhino"),
+    playerId: "p1",
+    boosts,
+    resolved: null,
+  }) as unknown as ActivationBeat;
+
+const flip = (card: string, activation: ActivationBeat): WalkthroughBeat =>
+  ({ id: `flip-${card}`, text: "", pause: null, activation, boostInstanceId: id(card) }) as WalkthroughBeat;
+
+const plain = (text: string): WalkthroughBeat => ({ id: text, text, pause: null, activation: null });
+
+describe("boostSpotlightOf (#1388)", () => {
+  test("an attack's boost card says what it adds to the enemy's attack and points at the enemy", () => {
+    const spot = boostSpotlightOf(flip("goon", attack([boost("goon", 2)])), 3, names)!;
+    expect(spot.amount).toBe("+2");
+    expect(spot.adds).toBe(true);
+    expect(spot.line).toBe("Added to Rhino's attack");
+    expect(spot.abilityLine).toBeNull();
+    expect(spot.target).toEqual({ kind: "attack", instanceId: "rhino" });
+  });
+
+  test("a scheme's boost card points at the main scheme and names it", () => {
+    const spot = boostSpotlightOf(flip("goon", scheme([boost("goon", 1)])), 3, names)!;
+    expect(spot.line).toBe("Added to Rhino's scheme: more threat on The Break-In!");
+    expect(spot.target).toEqual({ kind: "scheme", instanceId: "main-scheme" });
+  });
+
+  test("a card with no icons, or icons that no longer count, adds nothing and does not fly", () => {
+    const none = boostSpotlightOf(flip("goon", attack([boost("goon", 0)])), 3, names)!;
+    expect(none).toMatchObject({ amount: "+0", adds: false, line: "No boost icons: adds nothing" });
+    const cancelled = boostSpotlightOf(flip("goon", attack([boost("goon", 2, "icons")])), 3, names)!;
+    expect(cancelled).toMatchObject({ amount: "+0", adds: false, line: "Its boost icons don't count" });
+  });
+
+  test("a card with a Boost ability says the ability resolves next, unless it was cancelled", () => {
+    expect(boostSpotlightOf(flip("tiger-shark", attack([boost("tiger-shark", 1)])), 3, names)!.abilityLine).toBe(
+      "★ Its Boost ability resolves next",
+    );
+    const cancelled = attack([boost("tiger-shark", 1, "ability")]);
+    expect(boostSpotlightOf(flip("tiger-shark", cancelled), 3, names)!.abilityLine).toBeNull();
+  });
+
+  test("a beat that turned no boost card faceup has no spotlight", () => {
+    expect(boostSpotlightOf(plain("Rhino attacks"), 1, names)).toBeNull();
+  });
+});
+
+describe("boostSpotlightAt (#1388)", () => {
+  const beats = [plain("activates"), flip("goon", attack([boost("goon", 2)])), plain("hit")];
+
+  test("plays on the flip's beat, once", () => {
+    expect(boostSpotlightAt(beats, 1, new Set(), names)).toBeNull();
+    const spot = boostSpotlightAt(beats, 2, new Set(), names)!;
+    expect(spot.card).toBe("goon");
+    expect(boostSpotlightAt(beats, 2, new Set([spot.key]), names)).toBeNull();
+    expect(boostSpotlightAt(beats, 3, new Set(), names)).toBeNull();
+  });
+
+  test("plays on the last beat known too, unlike the hold", () => {
+    expect(boostSpotlightAt(beats.slice(0, 2), 2, new Set(), names)).not.toBeNull();
+  });
+
+  test("the same card flipped again later in the phase is a new flip", () => {
+    const again = [...beats, flip("goon", attack([boost("goon", 1)]))];
+    const first = boostSpotlightAt(again, 2, new Set(), names)!;
+    expect(boostSpotlightAt(again, 4, new Set([first.key]), names)).not.toBeNull();
+  });
+});
+
+describe("spotlightFrameAt", () => {
+  test("opens, holds at full size, then flies the number and rings the target", () => {
+    const start = spotlightFrameAt(0, 1000, true);
+    expect(start).toMatchObject({ cardAlpha: 0, fly: null, land: null });
+    const held = spotlightFrameAt(500, 1000, true);
+    expect(held.cardScale).toBeCloseTo(1);
+    expect(held.cardAlpha).toBeCloseTo(1);
+    expect(held.textAlpha).toBeCloseTo(1);
+    expect(held.fly).toBeNull();
+    const flying = spotlightFrameAt(800, 1000, true);
+    expect(flying.fly).toBeGreaterThan(0);
+    expect(flying.fly).toBeLessThan(1);
+    const end = spotlightFrameAt(1000, 1000, true);
+    expect(end).toMatchObject({ fly: 1, land: 1, cardAlpha: 0, backdrop: 0 });
+  });
+
+  test("a number with nowhere to go never flies", () => {
+    expect(spotlightFrameAt(900, 1000, false)).toMatchObject({ fly: null, land: null });
+  });
+
+  test("slower phase speeds hold the spotlight longer", () => {
+    expect(spotlightDurationMs("slow")).toBeGreaterThan(spotlightDurationMs("normal"));
+    expect(spotlightDurationMs("normal")).toBeGreaterThan(spotlightDurationMs("fast"));
+  });
+});
+
+describe("spotlight geometry", () => {
+  test("the flight starts on the card, ends on the target and bows upward between", () => {
+    const from = { x: 0, y: 400, width: 0, height: 0 };
+    const to = { x: 380, y: 380, width: 40, height: 40 };
+    expect(flightPointAt(from, to, 0)).toEqual({ x: 0, y: 400 });
+    expect(flightPointAt(from, to, 1)).toEqual({ x: 400, y: 400 });
+    expect(flightPointAt(from, to, 0.5).y).toBeLessThan(400);
+  });
+
+  test("the card is centred at the card shape and fits a phone", () => {
+    const view = { x: 0, y: 0, width: 375, height: 667 };
+    const rect = spotlightCardRect(view, 96);
+    expect(rect.x + rect.width / 2).toBeCloseTo(187.5);
+    expect(rect.width / rect.height).toBeCloseTo(63 / 88);
+    expect(rect.y + rect.height + 96).toBeLessThanOrEqual(667);
+  });
+});
+
+describe("an activation an effect started (Stampede: 'Rhino attacks you')", () => {
+  const provisional = (boosts: BoostCardBeat[]): ActivationBeat =>
+    ({ ...scheme(boosts), provisional: true }) as unknown as ActivationBeat;
+
+  test("takes its kind from the resolution further on, not the provisional scheme", () => {
+    const beats = [
+      plain("Stampede"),
+      flip("sandman", provisional([boost("sandman", 2)])),
+      { ...plain("Rhino attacks you"), activation: attack([boost("sandman", 2)]) },
+    ];
+    const spot = boostSpotlightAt(beats, 2, new Set(), names)!;
+    expect(spot.target).toEqual({ kind: "attack", instanceId: "rhino" });
+    expect(spot.line).toBe("Added to Rhino's attack");
+    expect(spot.adds).toBe(true);
+  });
+
+  test("with no resolution known yet, says only whose activation and sends the number nowhere", () => {
+    const spot = boostSpotlightAt([flip("sandman", provisional([boost("sandman", 2)]))], 1, new Set(), names)!;
+    expect(spot.target.kind).toBe("unknown");
+    expect(spot.line).toBe("Added to Rhino's activation");
+    expect(spot.adds).toBe(false);
+  });
+});

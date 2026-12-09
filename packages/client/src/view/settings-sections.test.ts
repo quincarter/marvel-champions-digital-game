@@ -35,6 +35,7 @@ describe("settingsSectionsOf", () => {
       "fade-color",
       "villain-auto",
       "villain-hold",
+      "villain-spotlight",
       "villain-flip",
       "villain-flip-speed",
       "villain-speed",

@@ -226,6 +226,8 @@ import {
 import { villainDefendFocusOrder, villainPhaseFocusOrder, villainRailFocusOrder } from "../view/screen-focus.js";
 import { appSession } from "../session.js";
 import { activeReplay } from "../replay/replay-mode.js";
+import { drawBoostSpotlight } from "../ui/boost-spotlight.js";
+import { boostSpotlightAt, spotlightDurationMs, type BoostSpotlight } from "../view/boost-spotlight.js";
 import type { SessionState } from "../store/session-store.js";
 import { openPauseOverBoard } from "./extra-input.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
@@ -428,6 +430,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #released = new Set<string>();
   /** Facedown encounter cards the player has flipped (`#flipGate`, #287). */
   #flipped = new Set<string>();
+  /** Boost card flips already spotlit this phase, by `boostHoldKey` (#1388), so each plays once. */
+  #spotlit = new Set<string>();
+  /** The boost card spotlight playing now and when it began, so a redraw mid-way recreates it where it had got to. */
+  #spotlight: { readonly spot: BoostSpotlight; readonly startedAt: number } | null = null;
+  #spotlightTimer: Phaser.Time.TimerEvent | null = null;
   /** The flip in progress: its card and when it began, so a redraw mid-turn recreates the card where it had got to. */
   #flip: FlipInProgress | null = null;
   #flipTimer: Phaser.Time.TimerEvent | null = null;
@@ -480,6 +487,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#shaped = false;
     this.#released = new Set();
     this.#flipped = new Set();
+    this.#spotlit = new Set();
+    this.#spotlight = null;
+    this.#spotlightTimer = null;
     this.#flip = null;
     this.#flipTimer = null;
     this.#expanded = new Set();
@@ -1070,6 +1080,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         if (totalBeatsOf(this.#walkthrough) < before || this.#walkthrough.round !== round) {
           this.#revealed = 0;
           this.#released = new Set();
+          this.#spotlit = new Set();
           this.#recapExpanded = false;
           if (command.phaseBefore) this.#before = command.phaseBefore;
         }
@@ -1508,6 +1519,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           if (this.#heldCard() !== null) return;
           // Waiting on Flip Encounter Card, or the card is turning over.
           if (this.#flipGate() !== null || this.#flipTurning() !== null) return;
+          // A boost card is in the spotlight (#1388): the phase carries on once it has played.
+          if (this.#spotlight !== null) return;
           this.#revealed = advanceReveal(this.#revealed, currentTotal);
           this.#draw();
           if (this.#revealed >= currentTotal) {
@@ -1688,6 +1701,84 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     return { card, elapsedMs: gate !== null ? null : this.time.now - this.#flip!.startedAt, waiting };
   }
 
+  /**
+   * Whether a boost card flip gets the spotlight (#1388): the setting is on, there is motion to show, and the player is
+   * watching the phase play (not a review, a replay, a following guest's screen, the log, or a hidden panel).
+   */
+  #spotlightOn(): boolean {
+    const settings = appSession().settings;
+    if (!settings.spotlightBoostCards || settings.reducedMotion) return false;
+    if (this.#review || activeReplay() || this.#following() || this.#logView || this.#hidden) return false;
+    return !this.#waitingToStart();
+  }
+
+  /** Starts the spotlight on the boost card just turned faceup, if one is due and none is playing. */
+  #startSpotlight(): void {
+    if (this.#spotlight !== null || !this.#spotlightOn()) return;
+    const game = this.#latest?.game;
+    if (!game) return;
+    const beats = this.#walkthrough.steps.flatMap((step) => step.beats);
+    const spot = boostSpotlightAt(beats, this.#revealed, this.#spotlit, {
+      nameOf: (id) => cardName(game, id),
+      mainScheme: game.mainScheme.instanceId,
+      printsBoost: (id) => printsBoostAbility(game, id),
+    });
+    if (spot === null) return;
+    this.#spotlit.add(spot.key);
+    // A window open on this very flip (Preemptive Strike) is the player's to answer first: the spotlight stands down.
+    if (this.#shownPause()) return;
+    this.#spotlight = { spot, startedAt: this.time.now };
+    this.#spotlightTimer = this.time.delayedCall(spotlightDurationMs(appSession().settings.villainBeatSpeed), () =>
+      this.#endSpotlight(),
+    );
+  }
+
+  /** The spotlight has played (or the player tapped past it): the phase carries on from the boost card's beat. */
+  #endSpotlight(): void {
+    this.#spotlightTimer?.remove();
+    this.#spotlightTimer = null;
+    if (this.#spotlight === null) return;
+    this.#spotlight = null;
+    this.#syncTiming();
+    this.#draw();
+  }
+
+  /** Draws the spotlight over everything else this draw put up, pointing at the enemy or scheme on the table. */
+  #drawSpotlight(): void {
+    this.#startSpotlight();
+    const playing = this.#spotlight;
+    const state = this.#latest;
+    const debug = (value: unknown): void => {
+      if (__MC_TEST_HOOKS__)
+        (window as unknown as { __mcBoostSpotlightDebug?: unknown }).__mcBoostSpotlightDebug = value;
+    };
+    if (!playing || !state?.game || this.#motion.leaving) {
+      debug(null);
+      return;
+    }
+    const { spot, startedAt } = playing;
+    const { width, height } = this.scale.gameSize;
+    // Only where the table is beside the phase: a full-screen phase covers it.
+    const target =
+      this.#presentation === "full"
+        ? null
+        : (this.#boardScene()?.tableCardRect(
+            spot.target.instanceId,
+            spot.target.kind === "attack" ? "ATK" : undefined,
+          ) ?? null);
+    debug({ ...spot, targetRect: target });
+    drawBoostSpotlight(this, {
+      spotlight: spot,
+      art: artFor(cardOf(state.game, spot.card), { kind: "front" }),
+      name: cardName(state.game, spot.card),
+      view: { x: 0, y: 0, width, height },
+      target,
+      elapsedMs: this.time.now - startedAt,
+      durationMs: spotlightDurationMs(appSession().settings.villainBeatSpeed),
+      onSkip: () => this.#endSpotlight(),
+    });
+  }
+
   /** Next card: release the held card and show the next beat at once. */
   #nextCard(): void {
     const held = this.#heldCard();
@@ -1739,6 +1830,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // The log is a DOM panel the redraw does not sweep away: it is shown again only by a draw that reaches it.
       this.#logPanel.hide();
       this.#drawNow();
+      this.#drawSpotlight();
       if (this.#latest?.game) this.#shaped = true;
       this.#publishDecisionDock();
       this.#publishSheetHost();

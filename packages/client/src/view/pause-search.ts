@@ -203,6 +203,7 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("villain-speed", villain.beatSpeed, villainNext("villain-speed"));
   for (const [id, row] of [
     ["villain-hold", villain.hold],
+    ["villain-spotlight", villain.spotlight],
     ["villain-flip", villain.flip],
     ["villain-dock", villain.dock],
     ["villain-peril", villain.peril],

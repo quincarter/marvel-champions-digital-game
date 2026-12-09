@@ -73,6 +73,7 @@ const BOOLEAN_FIELDS = [
   "deckBoostAverage",
   "sameNameHeroAllyConflict",
   "holdEncounterCards",
+  "spotlightBoostCards",
   "flipEncounterCards",
   "villainDockTable",
   "perilHidesHands",

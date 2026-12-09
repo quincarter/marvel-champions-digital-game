@@ -173,6 +173,11 @@ export interface Settings {
   readonly villainAutoAdvance: VillainAutoAdvance;
   /** Keep every revealed encounter card on screen until the player taps past it, even one with no answer to give. Defaults on. */
   readonly holdEncounterCards: boolean;
+  /**
+   * Open each boost card the villain or a minion is dealt in the middle of the screen, say what its icons add and send
+   * that number to the enemy's ATK or the main scheme before the card settles in the boost row (issue #1388). Defaults on.
+   */
+  readonly spotlightBoostCards: boolean;
   /** Desktop app only: show what you are playing on your Discord profile while Discord is open (`platform/discord-presence.ts`). Defaults on. */
   readonly discordPresence: boolean;
   /** "Always allow people to watch my games" (issue #876): pre-ticks "Let people watch this game" in setup (`liveWatchDefault()`). A game streams to a live room only when its setup is `watchable`. Defaults off. */
@@ -599,6 +604,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     sameNameHeroAllyConflict: true,
     villainAutoAdvance: "off",
     holdEncounterCards: true,
+    spotlightBoostCards: true,
     discordPresence: true,
     liveWatch: false,
     onlineName: "",
