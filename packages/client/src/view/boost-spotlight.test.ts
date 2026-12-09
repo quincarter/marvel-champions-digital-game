@@ -15,10 +15,14 @@ const id = (value: string): InstanceId => value as InstanceId;
 
 const names: SpotlightNames = {
   nameOf: (card) =>
-    ({ rhino: "Rhino", "main-scheme": "The Break-In!", "hydra-goon": "Hydra Mercenary" } as Record<string, string>)[
-      card
-    ] ?? card,
-  mainScheme: id("main-scheme"),
+    (
+      {
+        rhino: "Rhino",
+        "main-scheme": "The Break-In!",
+        "side-scheme": "Breakout",
+        "hydra-goon": "Hydra Mercenary",
+      } as Record<string, string>
+    )[card] ?? card,
   // Tiger Shark prints "[star] Boost: Give the villain a tough status card."; the others are icons only.
   printsBoost: (card) => card === "tiger-shark",
 };
@@ -52,6 +56,12 @@ const scheme = (boosts: BoostCardBeat[]): ActivationBeat =>
     resolved: null,
   }) as unknown as ActivationBeat;
 
+const resolvedOn = (activation: ActivationBeat, schemeInstanceId: string): ActivationBeat =>
+  ({
+    ...activation,
+    resolved: { schemeInstanceId: id(schemeInstanceId), baseSch: 1, boostIcons: 1, threatBonus: 0, threatPlaced: 2 },
+  }) as unknown as ActivationBeat;
+
 const flip = (card: string, activation: ActivationBeat): WalkthroughBeat =>
   ({ id: `flip-${card}`, text: "", pause: null, activation, boostInstanceId: id(card) }) as WalkthroughBeat;
 
@@ -67,10 +77,37 @@ describe("boostSpotlightOf (#1388)", () => {
     expect(spot.target).toEqual({ kind: "attack", instanceId: "rhino" });
   });
 
-  test("a scheme's boost card points at the main scheme and names it", () => {
-    const spot = boostSpotlightOf(flip("goon", scheme([boost("goon", 1)])), 3, names)!;
+  test("a scheme's boost card points at the scheme its resolution put the threat on, and names it", () => {
+    const boosts = [boost("goon", 1)];
+    const later = [plain("threat"), { ...plain("resolved"), activation: resolvedOn(scheme(boosts), "main-scheme") }];
+    const spot = boostSpotlightOf(flip("goon", scheme(boosts)), 3, names, later)!;
     expect(spot.line).toBe("Added to Rhino's scheme: more threat on The Break-In!");
     expect(spot.target).toEqual({ kind: "scheme", instanceId: "main-scheme" });
+  });
+
+  test("a scheme redirected to another scheme names that scheme, not the main scheme (Wrecking Crew, several main schemes)", () => {
+    const boosts = [boost("goon", 1)];
+    const later = [{ ...plain("resolved"), activation: resolvedOn(scheme(boosts), "side-scheme") }];
+    const spot = boostSpotlightOf(flip("goon", scheme(boosts)), 3, names, later)!;
+    expect(spot.line).toBe("Added to Rhino's scheme: more threat on Breakout");
+    expect(spot.target).toEqual({ kind: "scheme", instanceId: "side-scheme" });
+  });
+
+  test("a scheme whose resolution is not known yet names no scheme and sends the number nowhere", () => {
+    const spot = boostSpotlightOf(flip("goon", scheme([boost("goon", 1)])), 3, names)!;
+    expect(spot).toMatchObject({ line: "Added to Rhino's scheme", adds: false, amount: "+1" });
+    expect(spot.target.kind).toBe("unknown");
+  });
+
+  test("only this activation's own beats say where: a later activation, or the card dealt again, is not read", () => {
+    const boosts = [boost("goon", 1)];
+    const nextActivation = { ...plain("next"), activation: resolvedOn(scheme([boost("other", 1)]), "main-scheme") };
+    const after = { ...plain("after"), activation: resolvedOn(scheme(boosts), "side-scheme") };
+    expect(boostSpotlightOf(flip("goon", scheme(boosts)), 3, names, [nextActivation, after])!.target.kind).toBe(
+      "unknown",
+    );
+    const dealtAgain = flip("goon", scheme(boosts));
+    expect(boostSpotlightOf(flip("goon", scheme(boosts)), 3, names, [dealtAgain, after])!.target.kind).toBe("unknown");
   });
 
   test("a card with no icons, or icons that no longer count, adds nothing and does not fly", () => {

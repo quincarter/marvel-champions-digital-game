@@ -528,8 +528,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // The choice sheet collects answers over this screen, and Inspect can open
     // over both; while either is up it owns input — Escape used to skip the
     // walkthrough from under an open decision.
+    // A boost card spotlight (#1388) is on top of the choice sheet while it plays, so it keeps the keys and the pad.
     const blocked = (): boolean =>
-      (this.scene.isActive(SCENES.choice) && !this.#placement().recapOnTop) ||
+      (this.scene.isActive(SCENES.choice) && !this.#placement().recapOnTop && this.#spotlight === null) ||
       this.scene.isActive(SCENES.inspect) ||
       this.scene.isActive(SCENES.pause) ||
       // The only-option notice (#412) owns Escape: closing it must not also skip the walkthrough.
@@ -542,6 +543,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       blocked,
       // Esc / B on the START gate is Nevermind when End turn can still be taken back; otherwise it hides the phase.
       onCancel: () => {
+        // Esc / B over a boost card spotlight (#1388) skips the spotlight only, never the whole phase.
+        if (this.#spotlight !== null) return this.#endSpotlight();
         // Looking at a teammate's side from the docked table's View (#1237): Esc / B goes back to the deciding seat first.
         if (appSession().store.state.peekSeat !== null && !this.#peeking) appSession().store.endSeatPeek();
         else if (this.#logView) this.toggleLog();
@@ -550,7 +553,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       },
       primary: () => this.#primaryStop,
       onToggle: () => {
-        if (this.#secondaryStop !== null) this.#route?.pressStop(this.#secondaryStop);
+        if (this.#spotlight === null && this.#secondaryStop !== null) this.#route?.pressStop(this.#secondaryStop);
       },
       onFocusChange: () => this.#hints.refresh(),
       // The log's close button is in the DOM, over the canvas: its ring is too.
@@ -558,11 +561,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // The docked defend's options each wear a combo (RT + A ...): hold a trigger or a bumper and press a face button.
       picks: {
         onLayer: (layer) => this.#hints.setLayer(layer),
-        onLayerPress: (layer, index) => this.#pickTaps.get(padPickSlotOf(layer, index) ?? -1)?.(),
+        onLayerPress: (layer, index) =>
+          this.#spotlight === null && this.#pickTaps.get(padPickSlotOf(layer, index) ?? -1)?.(),
         // The docked table's team rail keeps its View (#1237): LB + a face button views that seat, as on the table.
         active: () => this.#pickTaps.size > 0 || (this.#boardScene()?.hasSeatViews() ?? false),
         onBumper: (bumper) => this.#hints.setBumper(bumper),
         onBumperPick: (bumper, index) => {
+          if (this.#spotlight !== null) return;
           const tap = this.#pickTaps.get(padPickSlotOf(bumper, index) ?? -1);
           if (tap) return tap();
           const shortcut = seatShortcutOfPad(bumper, index);
@@ -578,16 +583,18 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onView: () => this.padPeek(),
       onLog: () => this.toggleLog(),
       // Y / the Inspect key in the log view opens the card name the log marks (#1340), wherever the focus is.
-      onInspect: () => this.#logView && this.#logPanel.inspectCued(),
+      onInspect: () => this.#spotlight === null && this.#logView && this.#logPanel.inspectCued(),
       // Left and right step the marked name.
-      onSideways: (step) => this.#logView && this.#logPanel.moveCue(step),
+      onSideways: (step) => this.#spotlight === null && this.#logView && this.#logPanel.moveCue(step),
       onExpand: () => this.padExpand(),
-      onScroll: (_dx, dy) => this.#logPanel.onPadScroll(dy),
+      onScroll: (_dx, dy) => {
+        if (this.#spotlight === null) this.#logPanel.onPadScroll(dy);
+      },
     });
     // F1-F4, the docked table's team rail View (#1237): the table's own keys are held while this phase is up.
     const firstDelivery = eventOnce();
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
-      if (!firstDelivery(event) || blocked() || typingInTextField(event)) return;
+      if (!firstDelivery(event) || blocked() || typingInTextField(event) || this.#spotlight !== null) return;
       const shortcut = boardKeyActionOf(event, currentKeyboardHand());
       if (shortcut?.kind === "seatView" && this.#boardScene()?.pressSeatView(shortcut.seat)) event.preventDefault();
     });
@@ -719,11 +726,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       this.#revealTimer = null;
       this.#closeTimer?.remove();
       this.#closeTimer = null;
+      this.#spotlightTimer?.remove();
+      this.#spotlightTimer = null;
       // Clear the headless click-through hook with the scene — otherwise a script that polls
       // `__mcVillainPhaseDebug` after this overlay closes would keep reading the last frame's rects.
       if (__MC_TEST_HOOKS__) {
         delete (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug;
         delete (window as unknown as { __mcVillainHoverDebug?: unknown }).__mcVillainHoverDebug;
+        delete (window as unknown as { __mcBoostSpotlightDebug?: unknown }).__mcBoostSpotlightDebug;
       }
     });
   }
@@ -902,7 +912,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** LOG, the log's key, a hold of View or the title bar's line: the game log in this panel, or back to the phase. */
   toggleLog(): void {
-    if (this.#motion.leaving || (!this.#logView && this.#logLocked())) return;
+    if (this.#motion.leaving || this.#spotlight !== null || (!this.#logView && this.#logLocked())) return;
     this.#logView = !this.#logView;
     if (this.#logView) {
       this.#hidden = false;
@@ -958,13 +968,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    * sheet forwards its own View here when the decision is docked, because it owns the pad while it is up.
    */
   padPeek(): void {
-    if (this.#sameToggle()) return;
+    if (this.#spotlight !== null || this.#sameToggle()) return;
     this.#padPeek?.();
   }
 
   /** The pad's R3 (or X): EXPAND on the docked decision, recap or defend, the same call its control makes. */
   padExpand(): void {
-    if (this.#sameToggle()) return;
+    if (this.#spotlight !== null || this.#sameToggle()) return;
     this.#padExpand?.();
   }
 
@@ -1141,7 +1151,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    */
   #autoAnswerSole(): void {
     const choice = this.#latest?.game?.pendingChoice;
-    if (!choice || this.#review || this.#logView || this.#soleAnswered.has(choice.choiceId)) return;
+    if (!choice || this.#review || this.#logView || this.#spotlight !== null || this.#soleAnswered.has(choice.choiceId))
+      return;
     if (this.#waitingToStart() || !this.#decisionDue() || this.#guideActive()) return;
     const game = this.#latest?.game;
     if (!game) return;
@@ -1733,7 +1744,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const beats = this.#walkthrough.steps.flatMap((step) => step.beats);
     const spot = boostSpotlightAt(beats, this.#revealed, this.#spotlit, {
       nameOf: (id) => cardName(game, id),
-      mainScheme: game.mainScheme.instanceId,
       printsBoost: (id) => printsBoostAbility(game, id),
     });
     if (spot === null) return;
@@ -1743,6 +1753,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // due after the flip (a damage window, a defend) waits under it until it has played (`#orderAgainstChoice`).
     if (this.#shownPause()?.countedBoost?.instanceId === spot.card) return;
     this.#spotlight = { spot, startedAt: this.time.now };
+    // Whatever path drew this beat, the phase does not close under the spotlight: `#endSpotlight` syncs it again.
+    this.#closeTimer?.remove();
+    this.#closeTimer = null;
     // On top of a decision sheet opened by the same update, from this frame on (`update` keeps it so).
     this.#orderAgainstChoice();
     this.#spotlightTimer = this.time.delayedCall(spotlightDurationMs(appSession().settings.villainBeatSpeed), () =>
@@ -1778,17 +1791,22 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const { width, height } = this.scale.gameSize;
     // The card on the table where the table is beside the phase; under a full-screen phase (a phone), the same card as
     // this panel draws it (the activation's enemy, the main scheme callout), if it draws it.
+    // Nowhere known yet (a scheme still on its way): nothing to point at.
     const onTable =
-      this.#presentation === "full"
+      spot.target.kind === "unknown" || this.#presentation === "full"
         ? null
         : (this.#boardScene()?.tableCardRect(
             spot.target.instanceId,
             spot.target.kind === "attack" ? "ATK" : undefined,
           ) ?? null);
     const target =
-      onTable ??
-      hoverCardsOf(this).get(spot.target.instanceId) ??
-      (spot.target.kind === "scheme" ? this.#mainSchemeRect : null);
+      spot.target.kind === "unknown"
+        ? null
+        : (onTable ??
+          hoverCardsOf(this).get(spot.target.instanceId) ??
+          (spot.target.kind === "scheme" && spot.target.instanceId === state.game.mainScheme.instanceId
+            ? this.#mainSchemeRect
+            : null));
     debug({ ...spot, targetRect: target });
     // The wash covers the panel's cards: their hover rects go, and the spotlit card registers its own.
     resetHoverCards(this);
@@ -1802,10 +1820,20 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       durationMs: spotlightDurationMs(appSession().settings.villainBeatSpeed),
       onSkip: () => this.#endSpotlight(),
     });
+    // The keys and the pad reach only the spotlight while it plays: Enter / A / Start (its one stop, the primary) and
+    // Esc / B skip it. The panel's own stops, picks and toggles come back with the redraw that ends it.
+    this.#pickTaps.clear();
+    this.#secondaryStop = null;
+    this.#primaryStop = "spotlight";
+    this.#route?.set(
+      ["spotlight"],
+      new Map([["spotlight", { rect: { x: 0, y: 0, width, height }, activate: () => this.#endSpotlight() }]]),
+    );
   }
 
   /** Next card: release the held card and show the next beat at once. */
   #nextCard(): void {
+    if (this.#spotlight !== null) return;
     const held = this.#heldCard();
     if (held === null) return;
     this.#released.add(held);

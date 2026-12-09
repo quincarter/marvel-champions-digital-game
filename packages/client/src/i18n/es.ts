@@ -1495,6 +1495,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villain.boostSpotlight.attack": "Se suma al ataque de {enemy}",
   "villain.boostSpotlight.scheme": "Se suma al plan de {enemy}: más Amenaza en {scheme}",
   "villain.boostSpotlight.activation": "Se suma a la activación de {enemy}",
+  "villain.boostSpotlight.schemeUnnamed": "Se suma al plan de {enemy}",
   "villain.boostSpotlight.none": "Sin iconos de Aumento: no suma nada",
   "villain.boostSpotlight.cancelled": "Sus iconos de Aumento no cuentan",
   "villain.boostSpotlight.ability": "★ Su capacidad de Aumento se resuelve a continuación",

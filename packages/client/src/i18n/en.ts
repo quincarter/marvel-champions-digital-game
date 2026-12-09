@@ -1474,6 +1474,7 @@ export const en = {
   "villain.boostSpotlight.attack": "Added to {enemy}'s attack",
   "villain.boostSpotlight.scheme": "Added to {enemy}'s scheme: more threat on {scheme}",
   "villain.boostSpotlight.activation": "Added to {enemy}'s activation",
+  "villain.boostSpotlight.schemeUnnamed": "Added to {enemy}'s scheme",
   "villain.boostSpotlight.none": "No boost icons: adds nothing",
   "villain.boostSpotlight.cancelled": "Its boost icons don't count",
   "villain.boostSpotlight.ability": "★ Its Boost ability resolves next",

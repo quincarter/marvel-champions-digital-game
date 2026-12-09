@@ -1,7 +1,7 @@
 /**
  * "Spotlight boost cards" (`settings.spotlightBoostCards`, issue #1388): each boost card an enemy is dealt opens in the
  * middle of the screen, says what its icons add to the activation, and sends that number to where it lands (the
- * enemy's ATK for an attack, the main scheme for a scheme) before the card settles into the boost row. A card with only
+ * enemy's ATK for an attack, the scheme its activation put threat on for a scheme) before the card settles into the boost row. A card with only
  * boost icons used to slide into the row faster than it could be read.
  *
  * Plain data, no Phaser: what the spotlight says (`boostSpotlightOf`), when the reveal cursor waits on one
@@ -15,7 +15,11 @@ import type { Rect } from "./layout.js";
 import { boostHoldKey } from "./villain-phase-reveal.js";
 import type { ActivationBeat, WalkthroughBeat } from "./villain-walkthrough.js";
 
-/** Where the boost card's icons land: the enemy's ATK, the scheme its activation puts threat on, or not known yet. */
+/**
+ * Where the boost card's icons land: the enemy's ATK, the scheme its activation puts threat on, or not known yet (the
+ * enemy's, for the record). A scheme activation whose resolution the beats have not reached yet is "unknown" too: its
+ * destination can be a side scheme or another player's main scheme, so nothing is named and nothing flies.
+ */
 export type SpotlightTarget =
   | { readonly kind: "attack"; readonly instanceId: InstanceId }
   | { readonly kind: "scheme"; readonly instanceId: InstanceId }
@@ -39,16 +43,17 @@ export interface BoostSpotlight {
 export interface SpotlightNames {
   /** A card's name as the screen prints it (`view/names.ts` `cardName`). */
   readonly nameOf: (id: InstanceId) => string;
-  /** The main scheme a scheme activation places threat on when its resolution has not said yet. */
-  readonly mainScheme: InstanceId;
   /** Whether a card prints a Boost ability (`@mc/engine`'s `printsBoostAbility`). */
   readonly printsBoost: (id: InstanceId) => boolean;
 }
 
 /**
- * The activation the boost card on `beat` is for. One an effect started ("Rhino attacks you" on Stampede) has no
- * `enemyActivated`, so the walkthrough files it as a provisional scheme until its resolution says which it was: the
- * beats after it, which the walkthrough already holds when the phase came in one burst, say. Null while nothing does.
+ * The activation the boost card on `beat` is for, as far as the beats tell: an attack is known at the flip; a scheme
+ * is known once its `schemeResolved` names the scheme that took the threat (a side scheme, another player's main
+ * scheme). One an effect started ("Rhino attacks you" on Stampede) has no `enemyActivated`, so the walkthrough files it
+ * as a provisional scheme until its resolution says which it was. The beats after the flip, which the walkthrough
+ * already holds when the phase came in one burst, can say; only this activation's own beats are read (the card stays
+ * in its boosts, and it is not dealt again after a reshuffle). Null while they don't.
  */
 function settledActivation(
   beat: WalkthroughBeat,
@@ -57,11 +62,15 @@ function settledActivation(
 ): ActivationBeat | null {
   const activation = beat.activation;
   if (!activation) return null;
-  if (activation.kind !== "scheme" || !activation.provisional) return activation;
+  if (activation.kind === "attack") return activation;
+  if (activation.resolved) return activation;
   for (const next of later) {
+    if (next.boostInstanceId === card) break;
     const settled = next.activation;
-    if (!settled || !settled.boosts.some((entry) => entry.instanceId === card)) continue;
-    if (settled.kind === "attack" || !settled.provisional) return settled;
+    if (!settled) continue;
+    if (!settled.boosts.some((entry) => entry.instanceId === card)) break;
+    if (settled.kind === "attack") return activation.provisional ? settled : null;
+    if (settled.resolved) return settled;
   }
   return null;
 }
@@ -90,7 +99,11 @@ export function boostSpotlightOf(
       ? { kind: "unknown", instanceId: enemyId }
       : activation.kind === "attack"
         ? { kind: "attack", instanceId: activation.enemyInstanceId }
-        : { kind: "scheme", instanceId: activation.resolved?.schemeInstanceId ?? names.mainScheme };
+        : activation.resolved
+          ? { kind: "scheme", instanceId: activation.resolved.schemeInstanceId }
+          : { kind: "unknown", instanceId: enemyId };
+  // A scheme whose destination is not known yet still says it is a scheme, without naming one.
+  const schemes = activation?.kind === "scheme" || (beat.activation.kind === "scheme" && !beat.activation.provisional);
   const line = cancelled
     ? t("villain.boostSpotlight.cancelled")
     : icons === 0
@@ -99,7 +112,9 @@ export function boostSpotlightOf(
         ? t("villain.boostSpotlight.attack", { enemy })
         : target.kind === "scheme"
           ? t("villain.boostSpotlight.scheme", { enemy, scheme: names.nameOf(target.instanceId) })
-          : t("villain.boostSpotlight.activation", { enemy });
+          : schemes
+            ? t("villain.boostSpotlight.schemeUnnamed", { enemy })
+            : t("villain.boostSpotlight.activation", { enemy });
   const ability = names.printsBoost(card) && boost?.cancelled !== "ability" && boost?.cancelled !== "discarded";
   return {
     key: boostHoldKey(card, revealed),

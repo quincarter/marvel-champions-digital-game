@@ -1,7 +1,7 @@
 /**
  * The boost card spotlight (#1388), drawn over the villain phase: a dark wash, the boost card opening in the middle of
- * the screen with its number and a line saying what it adds, then the number flying to the enemy's ATK or the main
- * scheme and a ring where it lands. The pose at any moment is `spotlightFrameAt` (plain data, from the time since the
+ * the screen with its number and a line saying what it adds, then the number flying to the enemy's ATK or the scheme
+ * its activation put threat on, and a ring where it lands. The pose at any moment is `spotlightFrameAt` (plain data, from the time since the
  * spotlight started), so a full redraw of the scene mid-way recreates it where it had got to and the tween carries on
  * from there, the way `ui/flip-card.ts` turns a facedown card.
  */

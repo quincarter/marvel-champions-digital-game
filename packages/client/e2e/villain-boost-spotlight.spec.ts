@@ -76,7 +76,61 @@ async function playUntil(page: Page, label: string, until: () => Promise<boolean
   throw new Error(`timed out waiting for ${label}`);
 }
 
-async function open(page: Page, spotlightBoostCards: boolean): Promise<void> {
+const phaseDebug = <T>(page: Page, name: string): Promise<T | null> =>
+  page.evaluate((key) => {
+    const hooks = (window as unknown as { __mcVillainPhaseDebug?: Record<string, () => unknown> })
+      .__mcVillainPhaseDebug;
+    return (hooks?.[key]?.() ?? null) as never;
+  }, name);
+
+/** The phase is still up: its debug hooks go with the scene. */
+const phaseOpen = (page: Page): Promise<boolean> =>
+  page.evaluate(() => (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug !== undefined);
+
+const PAD_ID = "Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)";
+const BUTTON_A = 0;
+const BUTTON_B = 1;
+
+async function installPad(page: Page): Promise<void> {
+  await page.addInitScript((id) => {
+    const button = () => ({ pressed: false, touched: false, value: 0 });
+    const pad = {
+      connected: true,
+      id,
+      index: 0,
+      mapping: "standard",
+      timestamp: 0,
+      buttons: Array.from({ length: 17 }, button),
+      axes: [0, 0, 0, 0],
+    };
+    (window as unknown as { __fakePad: unknown }).__fakePad = pad;
+    Object.defineProperty(navigator, "getGamepads", {
+      value: () => {
+        pad.timestamp = performance.now();
+        return [pad];
+      },
+      configurable: true,
+    });
+  }, PAD_ID);
+}
+
+/** One press and release of a pad button, a few frames each. */
+async function tapPad(page: Page, index: number): Promise<void> {
+  const set = (down: boolean) =>
+    page.evaluate(
+      ([i, on]) => {
+        const pad = (window as unknown as { __fakePad: { buttons: unknown[] } }).__fakePad;
+        pad.buttons[i as number] = { pressed: on, touched: on, value: on ? 1 : 0 };
+      },
+      [index, down] as const,
+    );
+  await set(true);
+  await page.waitForTimeout(120);
+  await set(false);
+  await page.waitForTimeout(120);
+}
+
+async function open(page: Page, spotlightBoostCards: boolean, screen = "villain-boost-spotlight"): Promise<void> {
   await page.addInitScript(
     (on) =>
       localStorage.setItem(
@@ -93,7 +147,7 @@ async function open(page: Page, spotlightBoostCards: boolean): Promise<void> {
     spotlightBoostCards,
   );
   await installWave6Helpers(page);
-  await page.goto("/?screen=villain-boost-spotlight");
+  await page.goto(`/?screen=${screen}`);
 }
 
 test("issue #1388: each boost card opens in the spotlight, says what it adds, and points at the enemy's ATK", async ({
@@ -129,6 +183,84 @@ test("issue #1388: each boost card opens in the spotlight, says what it adds, an
   await pressAt(page, viewport.width / 2, viewport.height / 2, { verify: false });
   await waitFor(async () => ((await spotlight(page)) === null ? true : null), "the tap ends the spotlight", 2_000);
   expect(errors).toEqual([]);
+});
+
+test("issue #1388: Escape and Enter skip a held ★ card's spotlight, and only the spotlight", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  // Rhino attacks with Tiger Shark (★ Boost: a tough status) as his boost card; Stampede's attack then takes Melter (★).
+  await open(page, true, "villain-card-attack");
+  await playUntil(page, "Tiger Shark's spotlight", async () => (await spotlight(page)) !== null);
+  const shark = (await spotlight(page))!.card;
+  expect(await phaseDebug<string>(page, "heldBoostId")).toBe(shark);
+
+  // Esc skips the spotlight, not the phase, and leaves the cursor on the held card.
+  await page.keyboard.press("Escape");
+  await waitFor(async () => ((await spotlight(page)) === null ? true : null), "Escape ends the spotlight", 2_000);
+  expect(await phaseOpen(page), "the phase is still up").toBe(true);
+  expect(await phaseDebug<string>(page, "heldBoostId"), "still held on Tiger Shark").toBe(shark);
+  // With the spotlight gone the keys reach the panel again: Enter is the hold's Continue.
+  await settle(page);
+  await page.keyboard.press("Enter");
+  await waitFor(
+    async () => ((await phaseDebug<string>(page, "heldBoostId")) !== shark ? true : null),
+    "Enter continues past the held card once the spotlight is gone",
+    10_000,
+  );
+
+  await playUntil(page, "Melter's spotlight", async () => (await spotlight(page)) !== null);
+  const melter = (await spotlight(page))!.card;
+  // Enter while it plays skips the spotlight only: the hold's Continue underneath is not pressed.
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await spotlight(page)) === null ? true : null), "Enter ends the spotlight", 2_000);
+  expect(await phaseDebug<string>(page, "heldBoostId"), "still held on Melter").toBe(melter);
+  expect(errors).toEqual([]);
+});
+
+test("issue #1388: a controller's B and A skip the spotlight, not the phase", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await installPad(page);
+  await open(page, true);
+  await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
+  await tapPad(page, BUTTON_B);
+  await waitFor(async () => ((await spotlight(page)) === null ? true : null), "B ends the spotlight", 2_000);
+  expect(await phaseOpen(page), "B did not hide the phase").toBe(true);
+
+  await playUntil(page, "Sandman's spotlight", async () => (await spotlight(page)) !== null);
+  await tapPad(page, BUTTON_A);
+  await waitFor(async () => ((await spotlight(page)) === null ? true : null), "A ends the spotlight", 2_000);
+  expect(await phaseOpen(page)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("issue #1388: a scheme's boost card names the scheme its threat went on", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await open(page, true, "villain-boost-spotlight&form=alter-ego");
+  await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
+  const shocker = (await spotlight(page))!;
+  expect(shocker.target.kind).toBe("scheme");
+  expect(shocker.line).toBe("Added to Rhino's scheme: more threat on The Break-In!");
+  expect(errors).toEqual([]);
+});
+
+test.describe("with reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("issue #1388: no boost card is spotlit", async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackErrors(page);
+    await open(page, true);
+    let seen = false;
+    await playUntil(page, "Stampede in the log", async () => {
+      if ((await spotlight(page)) !== null) seen = true;
+      const log = (await phaseDebug<string[]>(page, "logTexts")) ?? [];
+      return log.some((line) => /stampede/i.test(line));
+    });
+    expect(seen).toBe(false);
+    expect(errors).toEqual([]);
+  });
 });
 
 test("issue #1388: with Spotlight boost cards off, no boost card is spotlit", async ({ page }) => {
