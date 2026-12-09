@@ -1498,7 +1498,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villain.boostSpotlight.schemeUnnamed": "Iconos de Aumento para el plan de {enemy}",
   "villain.boostSpotlight.none": "Sin iconos de Aumento",
   "villain.boostSpotlight.cancelled": "Sus iconos de Aumento no cuentan",
-  "villain.boostSpotlight.ability": "★ Su capacidad de Aumento se resuelve a continuación",
+  "villain.boostSpotlight.ability": "★ Primero se resuelve su capacidad de Aumento; después cuentan sus iconos",
   "villain.boostSpotlight.skip": "Toca para continuar",
   "villain.boostSpotlight.continue": "Toca o haz clic para continuar",
   "villain.follow.footerTitle": "Guía el anfitrión",

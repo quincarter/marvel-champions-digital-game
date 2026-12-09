@@ -121,10 +121,10 @@ describe("boostSpotlightOf (#1388)", () => {
     expect(cancelled).toMatchObject({ amount: "0", adds: false, line: "Its boost icons don't count" });
   });
 
-  test("a card with a Boost ability says the ability resolves next, unless it was cancelled", () => {
-    expect(boostSpotlightOf(flip("tiger-shark", attack([boost("tiger-shark", 1)])), 3, names)!.abilityLine).toBe(
-      "★ Its Boost ability resolves next",
-    );
+  test("a card with a Boost ability says the ability resolves first, and its number does not fly ahead of it", () => {
+    const spot = boostSpotlightOf(flip("tiger-shark", attack([boost("tiger-shark", 1)])), 3, names)!;
+    expect(spot.adds).toBe(false);
+    expect(spot.abilityLine).toBe("★ Its Boost ability resolves first, then its icons count");
     const cancelled = attack([boost("tiger-shark", 1, "ability")]);
     expect(boostSpotlightOf(flip("tiger-shark", cancelled), 3, names)!.abilityLine).toBeNull();
   });

@@ -119,7 +119,9 @@ export function boostSpotlightOf(
     key: boostHoldKey(card, revealed),
     card,
     amount: `${icons}`,
-    adds: icons > 0 && target.kind !== "unknown",
+    // A Boost ability resolves before the icons count (RRG v1.8, Attack step 3b then 3c): the ability can change or end
+    // the activation, so the number of a card with one does not fly ahead of it.
+    adds: icons > 0 && target.kind !== "unknown" && !ability,
     line,
     abilityLine: ability ? t("villain.boostSpotlight.ability") : null,
     target,

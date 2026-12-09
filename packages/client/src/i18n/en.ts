@@ -1477,7 +1477,7 @@ export const en = {
   "villain.boostSpotlight.schemeUnnamed": "Boost icons for {enemy}'s scheme",
   "villain.boostSpotlight.none": "No boost icons",
   "villain.boostSpotlight.cancelled": "Its boost icons don't count",
-  "villain.boostSpotlight.ability": "★ Its Boost ability resolves next",
+  "villain.boostSpotlight.ability": "★ Its Boost ability resolves first, then its icons count",
   "villain.boostSpotlight.skip": "Tap to continue",
   "villain.boostSpotlight.continue": "Tap or click to continue",
   "villain.follow.footerTitle": "The host leads",
