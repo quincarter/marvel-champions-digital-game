@@ -436,6 +436,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** The boost card spotlight playing now and when it began, so a redraw mid-way recreates it where it had got to. */
   #spotlight: { readonly spot: BoostSpotlight; readonly startedAt: number } | null = null;
   #spotlightTimer: Phaser.Time.TimerEvent | null = null;
+  /** The main scheme callout this draw put up, if any: where a scheme's boost number lands under a full-screen phase. */
+  #mainSchemeRect: Rect | null = null;
   /** The flip in progress: its card and when it began, so a redraw mid-turn recreates the card where it had got to. */
   #flip: FlipInProgress | null = null;
   #flipTimer: Phaser.Time.TimerEvent | null = null;
@@ -1773,7 +1775,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             spot.target.instanceId,
             spot.target.kind === "attack" ? "ATK" : undefined,
           ) ?? null);
-    const target = onTable ?? hoverCardsOf(this).get(spot.target.instanceId) ?? null;
+    const target =
+      onTable ??
+      hoverCardsOf(this).get(spot.target.instanceId) ??
+      (spot.target.kind === "scheme" ? this.#mainSchemeRect : null);
     debug({ ...spot, targetRect: target });
     // The wash covers the panel's cards: their hover rects go, and the spotlit card registers its own.
     resetHoverCards(this);
@@ -1888,6 +1893,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
     for (const button of this.#buttons) button.destroy();
     this.#buttons = [];
+    this.#mainSchemeRect = null;
     this.#hints.reset();
     this.#pickTaps.clear();
     this.#primaryStop = null;
@@ -3187,6 +3193,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** The main-scheme threat callout ("11 / 12 threat — one more and the scenario is lost"): rail top on wide layouts, a slim banner on phone. */
   #drawMainScheme(rect: Rect, callout: MainSchemeCallout): void {
+    this.#mainSchemeRect = rect;
     if (rect.height <= 0) return;
     const g = this.add.graphics();
     g.fillStyle(surface.paper.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
