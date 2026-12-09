@@ -54,6 +54,7 @@ import { hpNumber } from "./hp-format.js";
 import { inspectModel } from "./inspect-model.js";
 import { appendEvents, emptyLog, plainLogLine, type LogLine, type LogState } from "./log-lines.js";
 import { playerName } from "./names.js";
+export { creationEventsOf } from "./creation-events.js";
 
 export type SetupStepState = "done" | "current" | "pending";
 
@@ -156,20 +157,155 @@ export function advanceSetupWalkthroughLog(
       )
       .map((event) => event.instanceId),
   ];
-  const discardedByPlayer = new Map<PlayerId, number>();
-  for (const event of events) {
-    if (event.type !== "cardDiscardedFromHand" || event.why?.kind !== "mulligan") continue;
-    discardedByPlayer.set(event.playerId, (discardedByPlayer.get(event.playerId) ?? 0) + 1);
-  }
-  const mulliganedCounts =
-    discardedByPlayer.size === 0
-      ? accumulator.mulliganedCounts
-      : { ...accumulator.mulliganedCounts, ...Object.fromEntries(discardedByPlayer) };
+  // Summed: a seat with an additional mulligan (docs/phase7-wave5.md §3.26) discards once per pass.
+  const mulliganedCounts = addCounts(accumulator.mulliganedCounts, mulliganedCountsOf(events));
   const seed =
     accumulator.seed ??
     events.find((event): event is Extract<GameEvent, { type: "gameCreated" }> => event.type === "gameCreated")?.seed ??
     null;
   return { log, revealedInstanceIds, mulliganedCounts, seed };
+}
+
+/** How many cards each seat discarded for its mulligans in `events` (a seat with none is left out). */
+export function mulliganedCountsOf(events: readonly GameEvent[]): Readonly<Partial<Record<PlayerId, number>>> {
+  const counts: Partial<Record<PlayerId, number>> = {};
+  for (const event of events) {
+    if (event.type !== "cardDiscardedFromHand" || event.why?.kind !== "mulligan") continue;
+    counts[event.playerId] = (counts[event.playerId] ?? 0) + 1;
+  }
+  return counts;
+}
+
+type SeatCounts = Readonly<Partial<Record<PlayerId, number>>>;
+
+function addCounts(a: SeatCounts, b: SeatCounts): SeatCounts {
+  if (Object.keys(b).length === 0) return a;
+  const sum: Partial<Record<PlayerId, number>> = { ...a };
+  for (const [id, count] of Object.entries(b) as [PlayerId, number][]) sum[id] = (sum[id] ?? 0) + count;
+  return sum;
+}
+
+/**
+ * The accumulator with its mulligan counts read from every command the game has run (the store's `commandTrail`, one
+ * entry with its events per command), not only from the updates this screen folded one by one (#1358). An online room's
+ * update can arrive without its events (a guest's catch-up batch, a reconnect's log, a host resumed from its save), and
+ * the screen can open after some seats have answered: either way the folded counts miss those seats, which then read
+ * "Kept" though they mulliganed. The trail has every command's events, on the host and on every guest.
+ *
+ * `version` is the table's command count. A trail that holds every command is the whole truth (an Undo that cut it
+ * takes its mulligans back with it). One a command short is the host's own command, which joins the trail just after
+ * its update lands: that update's `lastEvents` are the missing command's, so they are added. A trail further behind
+ * than that is not read, and the folded counts stand.
+ */
+export function withTrailMulligans(
+  accumulator: SetupWalkthroughLog,
+  trail: readonly { readonly events: readonly GameEvent[] }[],
+  version: number,
+  lastEvents: readonly GameEvent[],
+): SetupWalkthroughLog {
+  const missing = version - trail.length;
+  if (missing > 1) return accumulator;
+  const fromTrail = mulliganedCountsOf(trail.flatMap((entry) => entry.events));
+  const mulliganedCounts = missing === 1 ? addCounts(fromTrail, mulliganedCountsOf(lastEvents)) : fromTrail;
+  return { ...accumulator, mulliganedCounts };
+}
+
+/** What the setup screen reads off each store update (`SessionState`'s fields of the same names). */
+export interface SetupWalkthroughUpdate {
+  readonly version: number;
+  readonly lastEvents: readonly GameEvent[];
+  /** A catch-up's whole history (a guest's batch, a reconnect, a resumed save); empty on an ordinary update. */
+  readonly resumedHistory: readonly GameEvent[];
+  readonly commandTrail: readonly { readonly events: readonly GameEvent[] }[];
+  /** The game's creation events, as the store keeps them (`creationEventsOf`); null when it never saw them. */
+  readonly creationEvents: readonly GameEvent[] | null;
+}
+
+/** The setup screen's running state: the accumulator it draws, and what it needs to build that again from scratch. */
+export interface SetupWalkthroughTracker {
+  readonly log: SetupWalkthroughLog;
+  /**
+   * The events from before the first command (the game's creation: the seed, the setup reveals), or null while they
+   * are not known (a screen that opened after the first update). With the trail, they make the whole game.
+   */
+  readonly base: readonly GameEvent[] | null;
+  /** The update last read, by identity, so the store notifying the same update again changes nothing. */
+  readonly seen: SetupWalkthroughUpdate | null;
+}
+
+export const emptySetupWalkthroughTracker = (): SetupWalkthroughTracker => ({
+  log: emptySetupWalkthroughLog(),
+  base: null,
+  seen: null,
+});
+
+/**
+ * The setup screen's tracker after a store update (#1358). The screen used to fold each update's own events onto what
+ * it had, so whatever came without them was lost: a guest's catch-up, a reconnect's log, a resumed save, a seat that
+ * answered before the screen opened. Those seats read "Kept" though they mulliganed. Now the accumulator is built from
+ * the game's whole history whenever it is known, in this order:
+ *
+ * 1. A catch-up's history (`resumedHistory`, new by identity) is the authority: the log is built again from it, also
+ *    when the command count did not change (a reconnect to a log the host cut and played again).
+ * 2. Otherwise, a trail that holds every command (`commandTrail`, one entry with its events per command, on the host
+ *    and on every guest) built on the creation events (the store's, kept for the whole game, so a screen opened
+ *    mid-setup has them too): an Undo that cut the trail takes its lines, reveals and counts with it. Without the
+ *    creation events (never, in practice) the trail alone is built on, keeping the seed already seen.
+ * 3. Otherwise (the host's own command joins the trail one notification after its update) the update's events are
+ *    folded on, and the mulligan counts are still read off the trail.
+ */
+export function trackSetupWalkthrough(
+  tracker: SetupWalkthroughTracker,
+  update: SetupWalkthroughUpdate,
+  state: GameState,
+  perspectiveId: PlayerId | null,
+  deps: EngineDeps,
+): SetupWalkthroughTracker {
+  const seen = tracker.seen;
+  if (
+    seen &&
+    seen.version === update.version &&
+    seen.lastEvents === update.lastEvents &&
+    seen.resumedHistory === update.resumedHistory &&
+    seen.commandTrail === update.commandTrail &&
+    seen.creationEvents === update.creationEvents
+  )
+    return tracker;
+  const rebuild = (events: readonly GameEvent[]): SetupWalkthroughLog => {
+    const built = advanceSetupWalkthroughLog(emptySetupWalkthroughLog(), events, state, perspectiveId, deps);
+    // A history without the game's creation keeps the seed already seen.
+    return built.seed === null ? { ...built, seed: tracker.log.seed } : built;
+  };
+  const trailEvents = update.commandTrail.flatMap((entry) => entry.events);
+  const complete = update.commandTrail.length >= update.version;
+
+  const history = update.resumedHistory;
+  if (history.length > 0 && history !== seen?.resumedHistory) {
+    const known = update.creationEvents ?? tracker.base;
+    // A history that starts at the game's creation is the whole game. One of commands only keeps the creation already
+    // known (its reveals and log lines) in front of it, as the trail rebuild below does.
+    if (!history.some((event) => event.type === "gameCreated")) {
+      return { log: rebuild([...(known ?? []), ...history]), base: known, seen: update };
+    }
+    const commandsFrom = history.length - trailEvents.length;
+    const base = complete && commandsFrom >= 0 ? history.slice(0, commandsFrom) : known;
+    return { log: rebuild(history), base, seen: update };
+  }
+  // The creation events: the first update's own, on a screen that saw the game start. Only an update that holds the
+  // game's creation counts: a later version-0 update (a seat taken, an Undo back to the start) carries none.
+  const created = update.version === 0 && update.lastEvents.some((event) => event.type === "gameCreated");
+  const base = update.creationEvents ?? tracker.base ?? (created ? update.lastEvents : null);
+  if (complete) return { log: rebuild([...(base ?? []), ...trailEvents]), base, seen: update };
+
+  const fresh = seen === null || seen.version !== update.version || seen.lastEvents !== update.lastEvents;
+  const folded = fresh
+    ? advanceSetupWalkthroughLog(tracker.log, update.lastEvents, state, perspectiveId, deps)
+    : tracker.log;
+  return {
+    log: withTrailMulligans(folded, update.commandTrail, update.version, update.lastEvents),
+    base,
+    seen: update,
+  };
 }
 
 /** The setup steps this screen tracks, in the order `GameStep`'s own "setup" kinds run. */

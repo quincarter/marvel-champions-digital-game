@@ -43,6 +43,7 @@ import type {
 } from "../engine/host.js";
 import { setGamePacks } from "../content/game-deps.js";
 import type { BackOutTrailEntry } from "../view/back-out.js";
+import { creationEventsOf } from "../view/creation-events.js";
 import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
 
@@ -69,6 +70,11 @@ export interface SessionState {
    * the recent lines instead of empty. Empty for a new game and after the first command.
    */
   readonly resumedHistory: readonly GameEvent[];
+  /**
+   * The game's creation events (before its first command: the seed, the setup reveals), kept for the whole game
+   * (`creationEventsOf`), so a screen opened mid-setup can build the setup log from the start (#1358). Null until seen.
+   */
+  readonly creationEvents: readonly GameEvent[] | null;
   /**
    * A resumed game's first state only: the last villain phase its save holds, with the commands from the one that began it,
    * for the walkthrough to come back after a reload (issue #989). Null otherwise.
@@ -149,6 +155,7 @@ const INITIAL: SessionState = {
   lastEvents: [],
   lastStates: [],
   resumedHistory: [],
+  creationEvents: null,
   resumedVillainPhase: null,
   legal: null,
   perspectiveId: null,
@@ -647,6 +654,7 @@ export class SessionStore {
       lastEvents: update.events,
       lastStates: update.states ?? [],
       resumedHistory: update.history ?? [],
+      creationEvents: creationEventsOf(update, this.#state.creationEvents),
       resumedVillainPhase: update.villainPhase ?? null,
       legal: update.legal,
       perspectiveId: toAct ?? this.#state.perspectiveId ?? update.state.firstPlayerId,

@@ -438,6 +438,29 @@ describe("SessionStore", () => {
     expect(store.state.commandTrail).toHaveLength(1);
     expect(store.state.commandTrail[0]).toEqual(afterOne);
   });
+
+  test("creationEvents: the game's creation, kept through commands and an Undo to the start, replaced by the next game (#1358)", async () => {
+    await store.start(RHINO_SOLO);
+    const created = store.state.creationEvents;
+    expect(created?.some((event) => event.type === "gameCreated")).toBe(true);
+    const choice = store.state.legal!.actions;
+    if (choice.kind !== "choice") throw new Error(`expected the mulligan, got ${choice.kind}`);
+    await store.dispatch({
+      type: "resolveChoice",
+      playerId: choice.choice.playerId,
+      choiceId: choice.choice.choiceId,
+      selectedOptionIds: [],
+    });
+    expect(store.state.version).toBe(1);
+    expect(store.state.creationEvents).toBe(created);
+    expect(await store.rewindTo(0)).toBe(true);
+    expect(store.state.version).toBe(0);
+    expect(store.state.creationEvents).toBe(created);
+
+    await store.start(KLAW_TWO);
+    expect(store.state.creationEvents).not.toBe(created);
+    expect(store.state.creationEvents?.some((event) => event.type === "gameCreated")).toBe(true);
+  });
 });
 
 describe("Title's saves read (issue #871)", () => {
