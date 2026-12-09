@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Opening hand on a phone held sideways: the other seats and the Mulligan / Keep buttons show without scrolling, and an up/down swipe or wheel over the hand scrolls the page instead of the hand (#1371).'
+time: 2026-12-08T22:34:27.6885442-05:00
