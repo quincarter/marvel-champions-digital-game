@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Room games no longer slow down for guests as the board fills: the host streams each move before working out its own table, and a guest saves its finished game without replaying the whole log (#1364).'
-time: 2026-12-08T20:36:58.7649973-05:00
