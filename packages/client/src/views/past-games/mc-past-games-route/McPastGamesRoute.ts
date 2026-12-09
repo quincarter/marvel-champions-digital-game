@@ -142,8 +142,8 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
       saves: {
         delete: async (ids) => {
           const deleted = await appSession().store.deleteSaves(ids);
-          // Stats read the saves each time they open; the kept per-card insights and the champion points and achievements
-          // built from the saves are read again now.
+          // Stats read the saves each time they open; the kept per-card insights are read again now. Progress is
+          // refreshed too, though the store kept what the games earned (`progression/retained-progress.ts`), so it holds.
           forgetDeckInsights();
           void refreshUnlocks().catch(() => false);
           return deleted;

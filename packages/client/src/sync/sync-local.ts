@@ -38,7 +38,8 @@ import { LOG_CHUNK, type LocalSaveData, type LogicalRecord } from "./sync-types.
  *  - `mc-update-dismissed`: the release this install's update banner was dismissed for.
  *  - `mc-seats-recommended-collapsed`: a layout choice for this screen.
  * Synced on purpose: `mc-unlocks`, `mc-unlocked-everything`, `mc-guide`, `mc-deck-feats`, `mc-achievements-seen`,
- * `mc-rank-seen` and `mc-deck-freeze-optin:*` (progress, preferences about the player, and a campaign's choices).
+ * `mc-rank-seen`, `mc-retained-progress` (what games removed from history earned) and `mc-deck-freeze-optin:*`
+ * (progress, preferences about the player, and a campaign's choices).
  */
 export const SYNC_EXCLUDED_KEYS: ReadonlySet<string> = new Set([
   "mc-settings",

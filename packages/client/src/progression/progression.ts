@@ -40,6 +40,7 @@ import {
   type ProgressSaves,
 } from "./progress-compute.js";
 import { progressOffMain } from "./progress-client.js";
+import { withRetainedGames } from "./retained-progress.js";
 import { earnedItemIdsOf, shownStandInsOf, type EarnedItemId } from "./earned-items.js";
 import { Extras, NO_EXTRAS_PROGRESS, type ExtrasProgress } from "./extras.js";
 import {
@@ -185,7 +186,9 @@ function modInstalls(): Promise<InstalledPack[]> {
 export async function refreshUnlocks(): Promise<boolean> {
   const refresh = ++refreshesStarted;
   const versionAtStart = unlocksVersion;
-  const saves = (await appSession().store.listSaves()) as ProgressSaves;
+  // The saves plus what games removed from history earned (`retained-progress.ts`): removing a game never takes
+  // progress back (#1159, the owner 2026-12-09).
+  const saves = withRetainedGames(await appSession().store.listSaves()) as ProgressSaves;
   // Mods (docs/custom-content-packs.md section 11.12): every installed pack is noted once, for good, so removing a mod
   // never takes its install achievements back. The achievements of the packs loaded now come from the loaded runtimes.
   const installedPacks = await modInstalls().catch((): InstalledPack[] => []);

@@ -144,10 +144,10 @@ export const en = {
   "pastGames.removeMany": "Remove games…",
   "pastGames.remove.heading": "Remove this game from your history?",
   "pastGames.remove.body":
-    "This deletes the game for good: it no longer counts in your stats, champion points or achievements, and it is removed from this device and from your synced devices the next time they sync. It cannot be undone.",
+    "This deletes the game for good: it leaves your history and your stats, on this device and on your synced devices the next time they sync. Progress it already earned (unlocks, champion points, achievements) stays. It cannot be undone.",
   "pastGames.removeMany.heading": "Remove games from your history",
   "pastGames.removeMany.body":
-    "Pick which games to delete. They are removed for good: they no longer count in your stats, champion points or achievements, and they are removed from this device and from your synced devices the next time they sync. It cannot be undone.",
+    "Pick which games to delete. They are removed for good: they leave your history and your stats, on this device and on your synced devices the next time they sync. Progress they already earned (unlocks, champion points, achievements) stays. It cannot be undone.",
   "pastGames.removeMany.platform": "Played on",
   "pastGames.removeMany.platformUnknown": "Unknown platform",
   "pastGames.removeMany.device": "Device",
@@ -168,6 +168,7 @@ export const en = {
   "pastGames.remove.cancelOne": "Keep it",
   "pastGames.remove.confirm": "Remove game",
   "pastGames.remove.failed": "Could not remove: {reason}",
+  "pastGames.remove.keepFailed": "the progress these games earned could not be kept, so nothing was removed",
   "pastGames.removed_one": "Removed {count} game from your history.",
   "pastGames.removed_other": "Removed {count} games from your history.",
   "trophies.title": "Trophy Room",

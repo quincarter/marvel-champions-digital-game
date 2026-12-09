@@ -133,6 +133,7 @@ const PROGRESS_KEYS: ReadonlySet<string> = new Set([
   "mc-unlocked-everything",
   "mc-deck-feats",
   "mc-mod-installs",
+  "mc-retained-progress",
 ]);
 const PROGRESS_KEY_PREFIXES: readonly string[] = ["mc-deck-freeze-optin:"];
 
