@@ -18,12 +18,12 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 ![Unlock one scenario, or the whole box: Nebula asks Just this scenario or Whole campaign, and the scenario switches work again](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-05-unlock-one-scenario-or-the-whole-box.jpg)
 
-![Fifty ways to be Fantastic: 50 achievements in DesignHacker's Fantastic Four packs, in Trophy Room ▸ Mods](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-06-fifty-ways-to-be-fantastic.jpg)
+![Fifty ways to be Fantastic: 50 achievements in DesignHacker's Fantastic Four packs, in Trophy Room ▸ Mods](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/842dd2eb6efeb15c4dec5003b0ec7e2edc26c983/docs/screenshots/releases/v1.6.0/v1-6-0-release-06-fifty-ways-to-be-fantastic.jpg)
 
-![You asked, we fixed: The Grand Collection's cost bar, Back from a deck keeping its search and filters, and pack heroes following Hero art](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-07-you-asked-we-fixed.jpg)
+![You asked, we fixed: The Grand Collection's cost bar, Back from a deck keeping its search and filters, and pack heroes following Hero art](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/842dd2eb6efeb15c4dec5003b0ec7e2edc26c983/docs/screenshots/releases/v1.6.0/v1-6-0-release-07-you-asked-we-fixed.jpg)
 
-![Also in v1.6.0: where each app keeps save data, and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/7841783caf058ff49afb13bf9415642b19a100ac/docs/screenshots/releases/v1.6.0/v1-6-0-release-08-also-in-v1-6-0.jpg)
+![Also in v1.6.0: where each app keeps save data, and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/842dd2eb6efeb15c4dec5003b0ec7e2edc26c983/docs/screenshots/releases/v1.6.0/v1-6-0-release-08-also-in-v1-6-0.jpg)
 
-![Thank you to @GarethMagi, @ZanVanSer, @cornelius-tyranade and firedudeman750](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/7841783caf058ff49afb13bf9415642b19a100ac/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-thank-you.jpg)
+![Thank you to @GarethMagi, @ZanVanSer, @cornelius-tyranade and firedudeman750](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/842dd2eb6efeb15c4dec5003b0ec7e2edc26c983/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-thank-you.jpg)
 
-![Code shipped since v1.5.0: 21 pull requests, 549 files, 12,763 lines added and 499 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/7841783caf058ff49afb13bf9415642b19a100ac/docs/screenshots/releases/v1.6.0/v1-6-0-release-10-code-shipped.jpg)
+![Code shipped since v1.5.0: 21 pull requests, 549 files, 12,763 lines added and 499 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/842dd2eb6efeb15c4dec5003b0ec7e2edc26c983/docs/screenshots/releases/v1.6.0/v1-6-0-release-10-code-shipped.jpg)
