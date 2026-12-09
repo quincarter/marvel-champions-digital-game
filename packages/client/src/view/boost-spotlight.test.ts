@@ -131,6 +131,16 @@ describe("spotlightFrameAt", () => {
     expect(end).toMatchObject({ fly: 1, land: 1, cardAlpha: 0, backdrop: 0 });
   });
 
+  test("comes up facedown and turns over before its number or words show", () => {
+    const up = spotlightFrameAt(120, 1000, true);
+    expect(up.side).toBe("back");
+    expect(up.textAlpha).toBe(0);
+    const edge = spotlightFrameAt(220, 1000, true);
+    expect(edge.turnScaleX).toBeLessThan(0.2);
+    const turned = spotlightFrameAt(400, 1000, true);
+    expect(turned).toMatchObject({ side: "face", turnScaleX: 1 });
+  });
+
   test("a number with nowhere to go never flies", () => {
     expect(spotlightFrameAt(900, 1000, false)).toMatchObject({ fly: null, land: null });
   });

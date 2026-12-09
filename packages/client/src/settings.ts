@@ -175,7 +175,8 @@ export interface Settings {
   readonly holdEncounterCards: boolean;
   /**
    * Open each boost card the villain or a minion is dealt in the middle of the screen, say what its icons add and send
-   * that number to the enemy's ATK or the main scheme before the card settles in the boost row (issue #1388). Defaults on.
+   * that number to the enemy's ATK or the main scheme before the card settles in the boost row (issue #1388).
+   * Defaults on.
    */
   readonly spotlightBoostCards: boolean;
   /** Desktop app only: show what you are playing on your Discord profile while Discord is open (`platform/discord-presence.ts`). Defaults on. */

@@ -34,9 +34,9 @@ export const SHOCKER = "01103";
 export const SANDMAN = "01102";
 
 /**
- * The `?screen=villain-boost-spotlight` jump (#1388): the same game with boost cards that print icons only. In hero form
- * Rhino attacks with Shocker as his boost card, then Stampede's attack takes Sandman. `?form=alter-ego` keeps Peter
- * Parker, so Rhino schemes with Shocker's two icons and Stampede surges.
+ * The `?screen=villain-boost-spotlight` jump (#1388): the same game with boost cards that print icons only. In hero
+ * form Rhino attacks with Shocker as his boost card, then Stampede's attack takes Sandman. `?form=alter-ego` keeps
+ * Peter Parker, so Rhino schemes with Shocker's two icons and Stampede surges.
  */
 export const BOOST_SPOTLIGHT_DEV_CONFIG: SessionConfig = {
   ...CARD_ATTACK_DEV_CONFIG,

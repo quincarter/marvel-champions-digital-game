@@ -241,6 +241,7 @@ import { OverlayMotion, slideIn, slideOut } from "../ui/transitions.js";
 import {
   HoverPreview,
   hoverCardHitsOf,
+  hoverCardsOf,
   isMousePointer,
   noteHoverCard,
   resetHoverCards,
@@ -1124,8 +1125,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const mine = manager.getIndex(SCENES.villainPhase);
     const theirs = manager.getIndex(SCENES.choice);
     // The one decision this screen answers itself (see the class doc comment), and a finished recap with its
-    // Continue showing, keep *this* screen on top, so its own buttons take the click.
-    const inline = this.#placement().recapOnTop;
+    // Continue showing, keep *this* screen on top, so its own buttons take the click. So does a boost card spotlight
+    // (#1388): the decision after the flip shows once the player has seen what the card added.
+    const inline = this.#placement().recapOnTop || this.#spotlight !== null;
     if (inline && mine < theirs) this.scene.moveAbove(SCENES.choice, SCENES.villainPhase);
     else if (!inline && theirs < mine) this.scene.moveAbove(SCENES.villainPhase, SCENES.choice);
   }
@@ -1159,6 +1161,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** True while an open decision is being answered on the choice sheet rather than on this screen. */
   #choiceOwnsInput(): boolean {
     if (!this.scene.isActive(SCENES.choice)) return false;
+    // The spotlight is on top while it plays, and a tap on it skips it.
+    if (this.#spotlight !== null) return false;
     return !this.#placement().recapTakesInput;
   }
 
@@ -1725,8 +1729,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     });
     if (spot === null) return;
     this.#spotlit.add(spot.key);
-    // A window open on this very flip (Preemptive Strike) is the player's to answer first: the spotlight stands down.
-    if (this.#shownPause()) return;
+    // A window open on this very boost card (Preemptive Strike as it turns faceup, Chaos Control counting its icons) is
+    // the player's to answer first, and the panel shows the card for it: the spotlight stands down. Any other decision
+    // due after the flip (a damage window, a defend) waits under it until it has played (`#orderAgainstChoice`).
+    if (this.#shownPause()?.countedBoost?.instanceId === spot.card) return;
     this.#spotlight = { spot, startedAt: this.time.now };
     this.#spotlightTimer = this.time.delayedCall(spotlightDurationMs(appSession().settings.villainBeatSpeed), () =>
       this.#endSpotlight(),
@@ -1758,15 +1764,19 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
     const { spot, startedAt } = playing;
     const { width, height } = this.scale.gameSize;
-    // Only where the table is beside the phase: a full-screen phase covers it.
-    const target =
+    // The card on the table where the table is beside the phase; under a full-screen phase (a phone), the same card as
+    // this panel draws it (the activation's enemy, the main scheme callout), if it draws it.
+    const onTable =
       this.#presentation === "full"
         ? null
         : (this.#boardScene()?.tableCardRect(
             spot.target.instanceId,
             spot.target.kind === "attack" ? "ATK" : undefined,
           ) ?? null);
+    const target = onTable ?? hoverCardsOf(this).get(spot.target.instanceId) ?? null;
     debug({ ...spot, targetRect: target });
+    // The wash covers the panel's cards: their hover rects go, and the spotlit card registers its own.
+    resetHoverCards(this);
     drawBoostSpotlight(this, {
       spotlight: spot,
       art: artFor(cardOf(state.game, spot.card), { kind: "front" }),

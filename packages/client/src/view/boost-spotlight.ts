@@ -79,7 +79,8 @@ export function boostSpotlightOf(
   const card = beat.boostInstanceId;
   if (!card || !beat.activation) return null;
   const activation = settledActivation(beat, card, later);
-  const boost = (activation ?? beat.activation).boosts.find((entry) => entry.instanceId === card);
+  // Its icons as the flip left them: a cancel later in the burst is that later beat's to show, not a spoiler here.
+  const boost = beat.activation.boosts.find((entry) => entry.instanceId === card);
   const cancelled = boost?.cancelled === "icons" || boost?.cancelled === "discarded";
   const icons = boost && !cancelled ? boost.boostIcons : 0;
   const enemyId = beat.activation.enemyInstanceId;
@@ -128,21 +129,28 @@ export function boostSpotlightAt(
   return boostSpotlightOf(beat, revealed, names, beats.slice(revealed));
 }
 
-/** How long one spotlight plays at each Villain phase speed: long enough to read the line, short enough for a phase of several cards. */
+/**
+ * How long one spotlight plays at each Villain phase speed: long enough to read the line, short enough for a phase of
+ * several cards.
+ */
 export function spotlightDurationMs(speed: VillainBeatSpeed): number {
   switch (speed) {
     case "slow":
-      return 2600;
+      return 3000;
     case "normal":
-      return 1800;
+      return 2200;
     case "fast":
-      return 1100;
+      return 1400;
   }
 }
 
-/** The three parts of a spotlight, as fractions of its length: the card opens, stays to be read, then the number flies. */
-export const SPOTLIGHT_OPEN = 0.18;
-export const SPOTLIGHT_FLY = 0.72;
+/**
+ * The parts of a spotlight, as fractions of its length: the card comes up facedown, turns over (the moment of not
+ * knowing what it adds, the way a boost card is turned at the table), stays to be read, then its number flies.
+ */
+export const SPOTLIGHT_OPEN = 0.14;
+export const SPOTLIGHT_TURNED = 0.3;
+export const SPOTLIGHT_FLY = 0.74;
 
 export interface SpotlightFrame {
   /** The dark wash behind the card, 0 to 1. */
@@ -150,7 +158,10 @@ export interface SpotlightFrame {
   /** The card's scale against its full spotlight size, and its opacity. */
   readonly cardScale: number;
   readonly cardAlpha: number;
-  /** The words under the card, 0 to 1. */
+  /** Which side of the card shows as it turns over, and its width then (1 full, 0 edge-on), as `flipFrameAt`. */
+  readonly side: "back" | "face";
+  readonly turnScaleX: number;
+  /** The words under the card and the number on it, 0 to 1: they come once the face is up. */
   readonly textAlpha: number;
   /** How far the flying number has got from the card to its target, 0 to 1; null before it leaves. */
   readonly fly: number | null;
@@ -162,19 +173,27 @@ const easeOut = (x: number): number => 1 - (1 - x) ** 3;
 const easeInOut = (x: number): number => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 
-/** The spotlight `elapsedMs` in. `flies` is false for a card that adds nothing, or with nowhere on screen to send it. */
+/**
+ * The spotlight `elapsedMs` in. `flies` is false for a card that adds nothing, or with nowhere on screen to send it.
+ */
 export function spotlightFrameAt(elapsedMs: number, durationMs: number, flies: boolean): SpotlightFrame {
   const p = durationMs <= 0 ? 1 : clamp01(elapsedMs / durationMs);
   const open = easeOut(clamp01(p / SPOTLIGHT_OPEN));
+  // The turn: the back narrows to nothing, then the face widens.
+  const turn = easeInOut(clamp01((p - SPOTLIGHT_OPEN) / (SPOTLIGHT_TURNED - SPOTLIGHT_OPEN)));
+  const side = turn < 0.5 ? "back" : "face";
   // The last part: the card shrinks away while its number travels; a card with nowhere to send it just fades.
   const leave = clamp01((p - SPOTLIGHT_FLY) / (1 - SPOTLIGHT_FLY));
   const fly = flies && p >= SPOTLIGHT_FLY ? easeInOut(clamp01(leave / 0.7)) : null;
   const land = flies && leave >= 0.7 ? clamp01((leave - 0.7) / 0.3) : null;
+  const shown = clamp01((p - SPOTLIGHT_TURNED) / 0.08);
   return {
     backdrop: open * (1 - easeOut(leave)) * 0.78,
     cardScale: (0.55 + 0.45 * open) * (1 - 0.35 * easeOut(leave)),
     cardAlpha: open * (1 - easeOut(leave)),
-    textAlpha: clamp01((p - SPOTLIGHT_OPEN * 0.6) / (SPOTLIGHT_OPEN * 0.6)) * (1 - easeOut(clamp01(leave * 1.6))),
+    side,
+    turnScaleX: side === "back" ? 1 - turn * 2 : turn * 2 - 1,
+    textAlpha: shown * (1 - easeOut(clamp01(leave * 1.6))),
     fly,
     land,
   };

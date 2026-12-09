@@ -2635,8 +2635,8 @@ export class BoardScene extends Phaser.Scene {
 
   /**
    * Where a table card is on screen this draw, for a scene over the Board to point at (the boost spotlight's flight to
-   * the enemy's ATK or the main scheme, #1388): its `stat` badge when one is asked for and drawn. Null when the card is not drawn (another tab on a phone) or is scrolled
-   * out of the table's window.
+   * the enemy's ATK or the main scheme, #1388): its `stat` badge when one is asked for and drawn. Null when the card is
+   * not drawn (another tab on a phone) or is scrolled out of the table's window.
    */
   tableCardRect(id: InstanceId, stat?: "ATK" | "SCH"): Rect | null {
     const rect = this.#cardRect(id);

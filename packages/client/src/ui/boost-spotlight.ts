@@ -6,7 +6,7 @@
  * from there, the way `ui/flip-card.ts` turns a facedown card.
  */
 import type Phaser from "phaser";
-import type { ArtSource } from "../art/art-source.js";
+import { CARD_BACKS, type ArtSource } from "../art/art-source.js";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { t } from "../i18n/translate.js";
 import { accent, border, ink, signal, surface, typeRole } from "../tokens.js";
@@ -18,6 +18,7 @@ import {
   type SpotlightFrame,
 } from "../view/boost-spotlight.js";
 import type { Rect } from "../view/layout.js";
+import { noteHoverCard } from "./card-hover-preview.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 
@@ -50,23 +51,32 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
   // The card and its words, drawn about the card's centre so one scale grows them together.
   const card = scene.add.container(cx, cy);
   const local: Rect = { x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height };
-  const ground = scene.add.graphics();
-  ground.fillStyle(signal.spent.hex, 1).fillRect(local.x, local.y, local.width, local.height);
-  card.add(ground);
-  const image = draw.art ? drawArt(scene, cardArt(scene).request(scene, draw.art), local) : null;
-  if (image) card.add(image);
-  else
-    card.add(
-      scene.add
-        .text(0, 0, draw.name, textStyle({ ...typeRole.rowTitle, size: 15 }, surface.paper.hex, ink.secondary))
-        .setOrigin(0.5)
-        .setAlign("center")
-        .setWordWrapWidth(local.width - 16),
-    );
-  const frame = scene.add.graphics();
-  frame.lineStyle(border.object, surface.paper.hex, 1).strokeRect(local.x, local.y, local.width, local.height);
-  card.add(frame);
+  // Each side of the card: its scan, or its name on a blank while the scan has not arrived.
+  const side = (art: ArtSource | null, name: string): Phaser.GameObjects.Container => {
+    const ground = scene.add.graphics();
+    ground.fillStyle(signal.spent.hex, 1).fillRect(local.x, local.y, local.width, local.height);
+    const objects: Phaser.GameObjects.GameObject[] = [ground];
+    const image = art ? drawArt(scene, cardArt(scene).request(scene, art), local) : null;
+    if (image) objects.push(image);
+    else
+      objects.push(
+        scene.add
+          .text(0, 0, name, textStyle({ ...typeRole.rowTitle, size: 15 }, surface.paper.hex, ink.secondary))
+          .setOrigin(0.5)
+          .setAlign("center")
+          .setWordWrapWidth(local.width - 16),
+      );
+    const frame = scene.add.graphics();
+    frame.lineStyle(border.object, surface.paper.hex, 1).strokeRect(local.x, local.y, local.width, local.height);
+    objects.push(frame);
+    return scene.add.container(0, 0, objects);
+  };
+  const back = side(CARD_BACKS.encounter, t("villain.boostSpotlight.tag"));
+  const face = side(draw.art, draw.name);
+  card.add([back, face]);
   root.add(card);
+  // The hover popover shows the face, so the card registers for it only once it has turned over.
+  let hoverNoted = false;
 
   // The number, as a badge on the card's top right corner: the thing that flies.
   const badgeSize = Math.max(44, Math.min(72, rect.width * 0.26));
@@ -127,6 +137,12 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
     const f: SpotlightFrame = spotlightFrameAt(elapsed, draw.durationMs, flies);
     wash.setAlpha(f.backdrop);
     card.setScale(f.cardScale).setAlpha(f.cardAlpha);
+    if (!hoverNoted && f.side === "face" && f.turnScaleX >= 0.99) {
+      hoverNoted = true;
+      noteHoverCard(scene, spotlight.card, rect);
+    }
+    back.setVisible(f.side === "back").setScale(Math.max(0.001, f.turnScaleX), 1);
+    face.setVisible(f.side === "face").setScale(Math.max(0.001, f.turnScaleX), 1);
     words.setAlpha(f.textAlpha);
     if (f.fly !== null && target) {
       const from: Rect = { x: badgeHome.x, y: badgeHome.y, width: 0, height: 0 };
@@ -141,7 +157,8 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
       badge
         .setPosition(cx + (badgeHome.x - cx) * s, cy + (badgeHome.y - cy) * s)
         .setScale(s)
-        .setAlpha(f.cardAlpha);
+        // The number comes with the face: until the card has turned, nobody knows what it adds.
+        .setAlpha(f.side === "face" ? f.cardAlpha * Math.max(0, (f.turnScaleX - 0.7) / 0.3) : 0);
     }
     ring.clear();
     if (f.land !== null && target) {
