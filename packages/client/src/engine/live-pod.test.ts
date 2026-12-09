@@ -45,6 +45,7 @@ function setup(
     } as unknown as PodInboundDeps["core"],
     busy: over.busy ?? (() => false),
     later: (run) => later.push(run),
+    stream: vi.fn(),
     remote: () => calls.push("remote"),
     after: [() => calls.push("after-1"), () => calls.push("after-2")],
   };
@@ -56,6 +57,8 @@ describe("a pod coordinator's inbound event in the engine worker", () => {
     const { deps, calls } = setup();
     handlePodInbound(deps, message());
     expect(calls).toEqual(["command 1", "dispatch", "remote", "after-1", "after-2"]);
+    // The stream rides the engine's applied hook, ahead of the snapshot (#1364).
+    expect(deps.core.dispatch).toHaveBeenCalledWith(expect.anything(), deps.stream);
   });
 
   it("waits while a start, resume or rewind is awaiting, and applies it once the table settles", () => {
@@ -111,6 +114,7 @@ describe("a pod coordinator's inbound event in the engine worker", () => {
     core.podReleaseCommand = () => ({ type: "podRelease", playerId: "p1" }) as unknown as Command;
     handlePodRelease(deps, { kind: "pod-release", gameKey: "game" });
     expect(calls).toEqual(["dispatch", "remote", "after-1", "after-2"]);
+    expect(deps.core.dispatch).toHaveBeenCalledWith(expect.anything(), deps.stream);
     handlePodRelease(deps, { kind: "pod-release", gameKey: "other" });
     expect(calls).toHaveLength(4);
   });

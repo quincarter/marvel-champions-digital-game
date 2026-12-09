@@ -8,7 +8,7 @@
 import type { Command } from "@mc/engine";
 import type { ProposalRefusal } from "@mc/sync-worker/room-protocol";
 import type { LiveControlMessage, LiveGameMessage } from "../live/live-room-protocol.js";
-import type { EngineSessionCore, Snapshot } from "./session-core.js";
+import type { AppliedCommand, EngineSessionCore, Snapshot } from "./session-core.js";
 
 export interface ProposalHandlerDeps {
   readonly core: Pick<EngineSessionCore, "liveGameKey" | "dispatchProposal">;
@@ -17,7 +17,12 @@ export interface ProposalHandlerDeps {
   readonly liveSend: (message: LiveGameMessage) => void;
   /** The accepted command, for the host's own table (`remoteDispatched`). */
   readonly remote: (command: Command, snapshot: Snapshot) => void;
-  /** What follows an applied command, as after a host dispatch: saving, presence, the live stream. Each may throw. */
+  /**
+   * The live stream, told as soon as the command is applied: before the host's table snapshot (its legal actions, which
+   * on a full board take most of a second) is built, so the seats see the move without waiting on it (#1364).
+   */
+  readonly stream: (applied: AppliedCommand) => void;
+  /** What follows an applied command, as after a host dispatch: saving and presence. Each may throw. */
   readonly after: readonly ((command: Command, snapshot: Snapshot) => void)[];
 }
 
@@ -38,10 +43,37 @@ export function handleProposal(
     refuse("stale");
     return;
   }
+  // Said before the log's own echo goes out, so the proposer holds it when the command arrives: that is how it tells
+  // its own accepted proposal from an identical command someone else got into the log first.
+  let accepted = false;
+  const accept = (): void => {
+    if (accepted) return;
+    accepted = true;
+    deps.liveSend({
+      kind: "accept",
+      gameKey: proposal.gameKey,
+      to: proposal.from,
+      base: proposal.base,
+      ...(proposal.pid === undefined ? {} : { pid: proposal.pid }),
+    });
+  };
+  let streamed = false;
+  const stream = (applied: AppliedCommand): void => {
+    // The command is in the log now: nothing after this may turn it into a refusal.
+    accept();
+    streamed = true;
+    try {
+      deps.stream(applied);
+    } catch {
+      // The stream is nicer-to-have; the accepted command stands.
+    }
+  };
   let result: ReturnType<ProposalHandlerDeps["core"]["dispatchProposal"]>;
   try {
-    result = deps.core.dispatchProposal(proposal.command, proposal.base, proposal.stamp, proposal.players);
+    result = deps.core.dispatchProposal(proposal.command, proposal.base, proposal.stamp, proposal.players, stream);
   } catch {
+    // Already in the log and accepted: a later throw never turns it into a refusal.
+    if (accepted) return;
     refuse("illegal");
     return;
   }
@@ -49,16 +81,17 @@ export function handleProposal(
     refuse(result.reason);
     return;
   }
-  // The command is in the log now: nothing after this may turn it into a refusal.
-  // Said before the log's own echo goes out, so the proposer holds it when the command arrives: that is how it tells
-  // its own accepted proposal from an identical command someone else got into the log first.
-  deps.liveSend({
-    kind: "accept",
-    gameKey: proposal.gameKey,
-    to: proposal.from,
-    base: proposal.base,
-    ...(proposal.pid === undefined ? {} : { pid: proposal.pid }),
-  });
+  accept();
+  // Applied, but something threw before the stream was told: tell it now, from the snapshot.
+  if (!streamed) {
+    const { snapshot } = result;
+    stream({
+      command: result.command,
+      version: snapshot.version,
+      outcome: snapshot.state.outcome,
+      events: snapshot.events,
+    });
+  }
   deps.remote(result.command, result.snapshot);
   for (const after of deps.after) {
     try {
