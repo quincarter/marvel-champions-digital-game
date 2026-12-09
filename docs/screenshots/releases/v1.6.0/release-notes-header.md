@@ -6,7 +6,7 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.6.0/index.es.html)**
 
-![The numbers: a callout for every scenario's loss countdown, 6 reports answered and 3 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5efcf204c0ada0e2d6376e2b2c5d33852ea63272/docs/screenshots/releases/v1.6.0/v1-6-0-release-01-the-numbers.jpg)
+![The numbers: a callout for every scenario's loss countdown, 6 reports answered and 3 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/10924ba8099138c8d713d5897f17d5dec33875a1/docs/screenshots/releases/v1.6.0/v1-6-0-release-01-the-numbers.jpg)
 
 ![See the loss coming: the callout when allies go under Operation Zero Tolerance, on desktop and phone, and what it watches](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5efcf204c0ada0e2d6376e2b2c5d33852ea63272/docs/screenshots/releases/v1.6.0/v1-6-0-release-02-see-the-loss-coming.jpg)
 
@@ -18,8 +18,8 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 ![You asked, we fixed: The Grand Collection's cost bar, Back from a deck keeping its search and filters, and pack heroes following Hero art](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-06-you-asked-we-fixed.jpg)
 
-![Also in v1.6.0: where each app keeps save data, and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/7103331751d56681508ca1525171fa42b53c41f2/docs/screenshots/releases/v1.6.0/v1-6-0-release-07-also-in-v1-6-0.jpg)
+![Also in v1.6.0: where each app keeps save data, and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/10924ba8099138c8d713d5897f17d5dec33875a1/docs/screenshots/releases/v1.6.0/v1-6-0-release-07-also-in-v1-6-0.jpg)
 
 ![Thank you to @GarethMagi, @ZanVanSer and @cornelius-tyranade](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-08-thank-you.jpg)
 
-![Code shipped since v1.5.0: 14 pull requests, 487 files, 8,931 lines added and 260 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/7103331751d56681508ca1525171fa42b53c41f2/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-code-shipped.jpg)
+![Code shipped since v1.5.0: 14 pull requests, 487 files, 8,931 lines added and 260 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/10924ba8099138c8d713d5897f17d5dec33875a1/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-code-shipped.jpg)
