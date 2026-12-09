@@ -77,7 +77,20 @@ describe("mc-setup-modulars", () => {
     chip.press();
     expect(seen).toEqual([{ type: "modular-random" }]);
     const none = await make(input({ randomSets: false }));
-    expect(none.el.shadowRoot!.querySelector("mc-chip")).toBeNull();
+    expect(none.el.shadowRoot!.querySelector('mc-chip[data-stop="modular:random-draw"]')).toBeNull();
+  });
+
+  it("the villain's own set has a CARDS chip that raises villain-cards (#1387), wide and on a phone", async () => {
+    for (const mode of ["wide", "phone"] as const) {
+      const { el, seen } = await make(
+        input({ required: [...input().required, { id: "two", name: "Two", cardCount: 3, descriptor: null }] }),
+        mode,
+      );
+      const chips = el.shadowRoot!.querySelectorAll('mc-chip[data-stop="modular:villain-cards"]');
+      expect(chips, mode).toHaveLength(1);
+      press(chips[0]);
+      expect(seen, mode).toEqual([{ type: "villain-cards" }]);
+    }
   });
 
   it("maps the neutral tile's toggle and cards to its own modular-toggle and modular-cards, and no tile event escapes", async () => {

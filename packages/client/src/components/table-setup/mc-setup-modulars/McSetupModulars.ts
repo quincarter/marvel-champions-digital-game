@@ -25,7 +25,7 @@ import { McSetupModularsStyles } from "./mc-setup-modulars.styles.js";
  * candidate under its group's label; a Civil War build's read-only summary in its place) and The Hood's own set-aside
  * sets. Wide: a grid of set tiles. Phone: a list where each labeled group is a Show / Hide row. It draws what `input` says;
  * the tiles (`mc-set-tile`, neutral: its `mc-set-tile` event is mapped here to `modular-toggle` and `modular-cards`) and controls raise `mc-setup` events
- * `modular-random`, `hood-toggle`, `edit-scenario`, `group-toggle`).
+ * `modular-random`, `hood-toggle`, `edit-scenario`, `group-toggle`, `villain-cards`).
  *
  * @element mc-setup-modulars
  * @prop input - What it shows (`ModularsInput`).
@@ -83,24 +83,39 @@ export class McSetupModulars extends LitElement {
     ></mc-set-tile>`;
   }
 
+  /** "CARDS ▸" on the villain's first set: every card the villain brings, its stages included, in one sheet (#1387). */
+  #villainCards(index: number) {
+    if (index !== 0) return nothing;
+    return html`<mc-chip
+      link
+      class="tab"
+      .stop=${"modular:villain-cards"}
+      label=${t("tableSetup.cardsTab")}
+      .action=${{ type: "villain-cards" } as const}
+    ></mc-chip>`;
+  }
+
   #requiredWide(input: ModularsInput) {
     return input.required.map(
-      (set) =>
+      (set, index) =>
         html`<div class="required">
           <div class="name">${set.name}</div>
           <div class="label">${lt(requiredCardLabel(input.villainName, set.cardCount))}</div>
+          ${this.#villainCards(index)}
         </div>`,
     );
   }
 
+  /** A phone's locked row is a checkbox, so the chip goes under it on a line of its own, never inside it. */
   #requiredPhone(input: ModularsInput) {
     return input.required.map(
-      (set) =>
+      (set, index) =>
         html`<mc-check-row
-          locked
-          name=${set.name}
-          meta=${t("tableSetup.requiredBy", { villain: input.villainName })}
-        ></mc-check-row>`,
+            locked
+            name=${set.name}
+            meta=${t("tableSetup.requiredBy", { villain: input.villainName })}
+          ></mc-check-row>
+          ${index === 0 ? html`<div class="required-cards">${this.#villainCards(index)}</div>` : nothing}`,
     );
   }
 

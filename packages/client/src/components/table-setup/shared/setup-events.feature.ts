@@ -20,6 +20,7 @@ export const SETUP_FEATURE = defineFeature<SetupEventDetail>(SETUP_EVENT, {
   "modular-cards": {
     id: ["string"],
   },
+  "villain-cards": {},
   "hood-toggle": {
     id: ["string"],
   },

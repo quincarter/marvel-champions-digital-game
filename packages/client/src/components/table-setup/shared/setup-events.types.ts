@@ -14,6 +14,8 @@ export type SetupEventDetail =
   | { readonly type: "modular-toggle"; readonly id: string }
   | { readonly type: "modular-random" }
   | { readonly type: "modular-cards"; readonly id: string }
+  /** "CARDS ▸" on the villain's own set: every card of the scenario (#1387). */
+  | { readonly type: "villain-cards" }
   | { readonly type: "hood-toggle"; readonly id: string }
   | { readonly type: "edit-scenario" }
   | { readonly type: "group-toggle"; readonly id: string; readonly open: boolean }

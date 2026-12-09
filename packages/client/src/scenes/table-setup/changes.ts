@@ -30,6 +30,7 @@ export interface ChangeHost {
   readonly toggleWatch: () => void;
   readonly openSetCards: (setId: string) => void;
   readonly openSetsSheet: () => void;
+  readonly openVillainCards: () => void;
   readonly editScenario: () => void;
   readonly deal: () => void;
   readonly back: () => void;
@@ -65,6 +66,8 @@ export function applySetupEvent(h: ChangeHost, event: SetupEventDetail): void {
       );
     case "modular-cards":
       return h.openSetCards(event.id);
+    case "villain-cards":
+      return h.openVillainCards();
     case "hood-toggle":
       return change((d) => toggleHoodIncludedSet(d, h.scenario(), event.id));
     case "edit-scenario":

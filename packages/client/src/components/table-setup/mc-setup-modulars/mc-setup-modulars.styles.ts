@@ -36,10 +36,29 @@ export const McSetupModularsStyles = [
       gap: 6px;
     }
     .required {
+      position: relative;
       background: var(--mc-fill-ink);
       color: var(--mc-text-paper);
       padding: 8px 10px;
       min-height: 58px;
+    }
+    /* "CARDS ▸" at the foot of the villain's set, where a set tile has its own. */
+    .required .tab {
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      padding: 2px 4px;
+    }
+    .required .tab {
+      --chip-color: var(--mc-text-paper);
+    }
+    /* A phone: the chip on its own line under the villain's locked row, at its right. */
+    .required-cards {
+      display: flex;
+      justify-content: flex-end;
+    }
+    .required-cards .tab {
+      padding: 6px 8px;
     }
     .required .name {
       --name-size: 15px;
