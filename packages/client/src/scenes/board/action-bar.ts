@@ -242,10 +242,12 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       ...(cancelledBy ? { hatch: cancelledBy.hex } : {}),
       ...(button?.reason ? { reason: button.reason } : {}),
       ...(canWhy ? { onHover: (over: boolean) => showWhy(over), onUnavailablePress: () => showWhy(true) } : {}),
+      // Still loading its targets: a press waits for them, or tries again after a failed fill (`chooseBasic`).
+      ...(button?.loading ? { onUnavailablePress: () => controller.chooseBasic(action) } : {}),
       onClick: () => controller.chooseBasic(action),
     });
     ctx.frame.buttons.push(basicButton);
-    if (button?.loading) drawLoadingSkeleton(scene, cell);
+    if (button?.loading) drawLoadingSpinner(scene, cell);
     ctx.hints.button(
       basicButton,
       [BASIC_SHORTCUT[action]],
@@ -343,26 +345,28 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
 }
 
 /**
- * A skeleton over a basic power still waiting on its targets (`BasicButtonState.loading`, #1365): a light bar that
- * pulses across the greyed button, so it reads as loading rather than unavailable. Held still under reduced motion.
- * The bar is rebuilt when the targets land, which takes the skeleton (and its tween) away with it.
+ * A small spinner at the right end of a basic power still waiting on its targets (`BasicButtonState.loading`, #1365):
+ * the greyed button reads as loading rather than unavailable for the moment the targets take. Held still under reduced
+ * motion. The bar is rebuilt when the targets land, which takes the spinner (and its tween) away with it.
  */
-function drawLoadingSkeleton(scene: Phaser.Scene, cell: Rect): void {
-  const inset = 6;
-  const bar = scene.add
-    .rectangle(cell.x + cell.width / 2, cell.y + cell.height / 2, cell.width - inset * 2, cell.height - inset * 2)
-    .setFillStyle(surface.paper.hex, 0.14)
-    .setDepth(5);
+/** Below this cell width the label fills the button, so the loading spinner moves to its corner. */
+const SPINNER_BESIDE_LABEL_MIN_WIDTH = 120;
+
+function drawLoadingSpinner(scene: Phaser.Scene, cell: Rect): void {
+  // A phone's narrow cell has no room beside its label: the spinner sits small in the top-right corner instead.
+  const narrow = cell.width < SPINNER_BESIDE_LABEL_MIN_WIDTH;
+  const radius = narrow ? 4 : Math.max(4, Math.min(7, cell.height / 2 - 8));
+  const x = cell.x + cell.width - radius - (narrow ? 5 : 7);
+  const y = narrow ? cell.y + radius + 5 : cell.y + cell.height / 2;
+  const spinner = scene.add.graphics({ x, y }).setDepth(5);
+  spinner.lineStyle(2.5, surface.paper.hex, 0.25).strokeCircle(0, 0, radius);
+  spinner.lineStyle(2.5, surface.paper.hex, 1);
+  spinner.beginPath();
+  spinner.arc(0, 0, radius, 0, Math.PI * 0.6);
+  spinner.strokePath();
   if (appSession().settings.reducedMotion) return;
-  const pulse = scene.tweens.add({
-    targets: bar,
-    fillAlpha: { from: 0.06, to: 0.22 },
-    duration: 650,
-    ease: "Sine.easeInOut",
-    yoyo: true,
-    repeat: -1,
-  });
-  bar.once("destroy", () => pulse.remove());
+  const spin = scene.tweens.add({ targets: spinner, angle: 360, duration: 900, repeat: -1 });
+  spinner.once("destroy", () => spin.remove());
 }
 
 /** The greyed Attack or Thwart whose why line is showing, per board scene: hover or a press shows it, leaving hides it. */

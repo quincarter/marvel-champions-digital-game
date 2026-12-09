@@ -1438,6 +1438,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seat.refusal.stale":
     "La mesa avanzó antes de que llegara tu jugada. Míralo e inténtalo de nuevo. Si sigue pasando, tu juego y el del anfitrión pueden ser versiones distintas: actualiza ambos a la misma versión y vuelve a unirte.",
   "seat.refusal.notYourTurn": "No es tu turno de actuar.",
+  "board.targetsFailed":
+    "No se pudieron calcular los objetivos de Atacar y Intervenir. Pulsa uno de los dos para volver a intentarlo.",
   "seat.refusal.illegal": "El anfitrión no aceptó esa jugada.",
   "seat.refusal.strict": "Las reglas del anfitrión no permiten eso.",
   "seat.refusal.buildMismatch": "Tu versión del juego no es la del anfitrión, así que no puedes actuar.",

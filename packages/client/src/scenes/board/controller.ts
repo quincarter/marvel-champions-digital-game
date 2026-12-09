@@ -497,7 +497,20 @@ export class BoardController {
    */
   reset(): void {
     this.#selection = { kind: "idle" };
+    this.#queuedBasic = null;
   }
+
+  /**
+   * An Attack or Thwart pressed while its targets load (`chooseBasic`, #1365): it goes ahead once they are in, if the
+   * player has not moved on. Null when none is waiting.
+   */
+  #queuedBasic: {
+    readonly action: "attack" | "thwart";
+    readonly version: number;
+    readonly perspectiveId: string | null;
+    readonly offTurnSeat: string | null;
+    readonly peekSeat: string | null;
+  } | null = null;
 
   /** A new game: every guard minion warns again. */
   resetGuardWarnings(): void {
@@ -507,6 +520,7 @@ export class BoardController {
   /** Backs out of whatever mode is open, and redraws. */
   cancel(): void {
     this.#selection = { kind: "idle" };
+    this.#queuedBasic = null;
     this.#host.redraw();
   }
 
@@ -828,6 +842,35 @@ export class BoardController {
     if (this.#readOnly) return;
     if (!this.#guideGate.allowsAction(action)) {
       this.#guideGate.noteInertClick();
+      return;
+    }
+    if ((action === "attack" || action === "thwart") && this.#targetsLoading(action)) {
+      // Its targets are still being worked out (`view/pending-targets.ts`, #1365): the press, a key, the pad or a hint's
+      // safe action, goes ahead once they are in, or retries a fill that failed. Nothing is aimed at a partial list.
+      // One press is kept, the latest: a double click or a held key goes ahead once. It is dropped if the player has
+      // moved on by then: another command, another seat shown, or anything else begun on the board.
+      const { store } = appSession();
+      const { version, perspectiveId, offTurnSeat, peekSeat } = store.state;
+      const press = { action, version, perspectiveId, offTurnSeat, peekSeat };
+      const waiting = this.#queuedBasic !== null;
+      this.#queuedBasic = press;
+      if (waiting) return;
+      void store.pendingTargets().then((ready) => {
+        const queued = this.#queuedBasic;
+        this.#queuedBasic = null;
+        if (!ready || !queued || this.#selection.kind !== "idle") return;
+        const now = store.state;
+        if (
+          now.version !== queued.version ||
+          now.perspectiveId !== queued.perspectiveId ||
+          now.offTurnSeat !== queued.offTurnSeat ||
+          now.peekSeat !== queued.peekSeat ||
+          this.#targetsLoading(queued.action)
+        ) {
+          return;
+        }
+        this.chooseBasic(queued.action);
+      });
       return;
     }
     if (action === "attack" || action === "thwart") {
@@ -2759,6 +2802,16 @@ export class BoardController {
         () => resolve(false),
       );
     });
+  }
+
+  /** True while some character's `action` is still waiting on its targets (`view/pending-targets.ts`). */
+  #targetsLoading(action: "attack" | "thwart"): boolean {
+    const kind = BASIC_TO_KIND[action];
+    const { store } = appSession();
+    const actions = store.state.peekSeat === null ? store.state.legal?.actions : undefined;
+    return actions
+      ? legalEntriesOf(actions).some((entry) => entry.action.kind === kind && entry.targetsPending)
+      : false;
   }
 
   #legalEntries(): readonly LegalAction[] {

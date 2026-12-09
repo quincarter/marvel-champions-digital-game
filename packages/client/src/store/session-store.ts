@@ -49,6 +49,12 @@ import { creationEventsOf } from "../view/creation-events.js";
 import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
 
+/**
+ * Waits before each try at filling in pending targets (`SessionStore.#tryFills`): at once, then again shortly, on the
+ * same state. A worker hiccup usually clears in that time.
+ */
+const FILL_RETRIES: readonly number[] = [0, 250, 1000];
+
 export type SessionStatus = "idle" | "starting" | "playing" | "failed";
 
 export interface SessionState {
@@ -459,6 +465,17 @@ export class SessionStore {
    * new game, a resume or an Undo, so a late answer is matched to the update it was asked under by this instead.
    */
   #updateEpoch = 0;
+  /** `holdTargetsForTest`'s delay and failures, for `#fetchFilled`; dropped with the update it was set on. */
+  #testFill: { delayMs: number; failures: number } | null = null;
+  /** The "try again" message `#tryFills` put up, while it is still owed a clearing. */
+  #fillFailedShown: string | null = null;
+  /** The update whose basic powers are being filled in (`#fillPendingTargets`), and the try still running. */
+  #fill: {
+    readonly epoch: number;
+    readonly version: number;
+    readonly legal: LegalActionsFor;
+    readonly running: Promise<boolean> | null;
+  } | null = null;
   /** The seat a take is waiting on the host for, or null (#1079 review): the board cancels it, or holds input, while set. */
   #pendingSeat: PlayerId | null = null;
   /** The request and update a waiting take belongs to: a newer seat change or update leaves it no longer waiting. */
@@ -645,6 +662,7 @@ export class SessionStore {
     if (!options.force && !update.rewound && update.version < this.#state.version) return;
     const toAct = actingPlayer(update.state);
     this.#activeLegal = update.legal;
+    this.#testFill = null;
     // A new update ends any seat take still waiting (the board goes back on whoever must act).
     this.#updateEpoch++;
     this.#pendingSeat = null;
@@ -684,38 +702,129 @@ export class SessionStore {
   /**
    * Fills in the basic attacks and thwarts the update listed with only their first legal target (#1365): their buttons
    * show as loading until this lands. A host without `legalTargets`, or an answer that does not fit, is answered with
-   * the whole list instead, and so is a fill that fails. A reply for an older update is dropped. Only if the whole list
-   * fails too is the player told, and the buttons stay held until the next update.
+   * the whole list instead, and so is a fill that fails. A failed try is tried again on the same state (`FILL_RETRIES`),
+   * and only once every try fails is the player told; a press on Attack or Thwart then tries again
+   * (`pendingTargets`). A reply for an older update is dropped. Settles true once the list on show has no pending
+   * entry for this update.
    */
-  async #fillPendingTargets(update: EngineUpdate, epoch: number): Promise<void> {
+  #fillPendingTargets(update: EngineUpdate, epoch: number): Promise<boolean> {
     const legal = update.legal;
-    if (!legal) return;
-    const asked = pendingBasicPowers(legal.actions);
-    if (asked.length === 0) return;
-    let actions: LegalActions | null = null;
-    try {
-      if (this.#host.legalTargets) {
-        const filled = await this.#host.legalTargets(legal.playerId, asked);
-        // The host has moved on: the newer update brings its own list.
-        if (filled.version !== update.version) return;
-        actions = withFilledTargets(legal.actions, asked, filled.entries);
+    if (!legal || pendingBasicPowers(legal.actions).length === 0) return Promise.resolve(true);
+    const run = this.#tryFills({ legal, version: update.version, epoch });
+    this.#fill = { epoch, version: update.version, legal, running: run };
+    void run.then(() => {
+      if (this.#fill?.running === run) this.#fill = { ...this.#fill, running: null };
+    });
+    return run;
+  }
+
+  /**
+   * Test and screenshot hook only (`__mcBoardDebug.holdTargets`): puts the acting seat's basic attacks and thwarts back
+   * to pending, as the engine lists them for a moment after an update, and fills them in for real through the host,
+   * each try after `delayMs` and the first `failures` tries failing. False when no basic power has a target to hold.
+   */
+  holdTargetsForTest(options: { readonly delayMs?: number; readonly failures?: number } = {}): boolean {
+    const legal = this.#state.legal;
+    if (!legal || legal.actions.kind !== "turn" || legal !== this.#activeLegal) return false;
+    const held = legal.actions.legal.map((entry) =>
+      (entry.action.kind === "basicAttack" || entry.action.kind === "basicThwart") && entry.targets.length > 0
+        ? { ...entry, targets: entry.targets.slice(0, 1), blockedTargets: [], targetsPending: true as const }
+        : entry,
+    );
+    if (!held.some((entry) => entry.targetsPending)) return false;
+    const heldLegal: LegalActionsFor = { ...legal, actions: { ...legal.actions, legal: held } };
+    this.#testFill = { delayMs: options.delayMs ?? 0, failures: options.failures ?? 0 };
+    this.#activeLegal = heldLegal;
+    this.#set({ ...this.#state, legal: heldLegal });
+    void this.#fillPendingTargets(
+      { version: this.#state.version, legal: heldLegal } as EngineUpdate,
+      this.#updateEpoch,
+    );
+    return true;
+  }
+
+  /**
+   * The current update's fill, for a press on Attack or Thwart while their targets load (`scenes/board/controller.ts`):
+   * the one still running, or a fresh try on the same state when the last one failed. True once the list on show is
+   * filled in; false when it could not be, or the game moved on first.
+   */
+  pendingTargets(): Promise<boolean> {
+    const fill = this.#fill;
+    const shown = this.#state.legal;
+    if (!shown || pendingBasicPowers(shown.actions).length === 0) return Promise.resolve(true);
+    if (!fill || fill.epoch !== this.#updateEpoch || this.#activeLegal !== fill.legal) return Promise.resolve(false);
+    if (fill.running) return fill.running;
+    const run = this.#tryFills({ legal: fill.legal, version: fill.version, epoch: fill.epoch });
+    this.#fill = { ...fill, running: run };
+    void run.then(() => {
+      if (this.#fill?.running === run) this.#fill = { ...this.#fill, running: null };
+    });
+    return run;
+  }
+
+  async #tryFills(base: {
+    readonly legal: LegalActionsFor;
+    readonly version: number;
+    readonly epoch: number;
+  }): Promise<boolean> {
+    for (const [attempt, wait] of FILL_RETRIES.entries()) {
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      if (base.epoch !== this.#updateEpoch || this.#activeLegal !== base.legal) return false;
+      const actions = await this.#fetchFilled(base);
+      if (base.epoch !== this.#updateEpoch || this.#activeLegal !== base.legal) return false;
+      if (actions === "moved") return false;
+      if (actions) {
+        const whole = { playerId: base.legal.playerId, actions };
+        this.#activeLegal = whole;
+        this.#testFill = null;
+        // The "try again" message goes once the targets are in, whichever seat is shown now.
+        const error = this.#fillFailedShown && this.#state.error === this.#fillFailedShown ? null : this.#state.error;
+        this.#fillFailedShown = null;
+        // Only the list on show for the acting seat changes: an off-turn seat or a peek keeps its own.
+        const shown = this.#state.legal === base.legal ? whole : this.#state.legal;
+        if (shown !== this.#state.legal || error !== this.#state.error)
+          this.#set({ ...this.#state, legal: shown, error });
+        return true;
       }
-    } catch {
-      actions = null;
+      if (attempt === FILL_RETRIES.length - 1) {
+        // Kept as shown, in the language of the moment, so a later success clears exactly this message.
+        this.#fillFailedShown = t("board.targetsFailed");
+        this.advise(this.#fillFailedShown);
+      }
     }
-    if (epoch !== this.#updateEpoch) return;
+    return false;
+  }
+
+  /** One try: the filled list, null when both queries failed, or "moved" when the host has a newer state. */
+  async #fetchFilled(base: {
+    readonly legal: LegalActionsFor;
+    readonly version: number;
+  }): Promise<LegalActions | null | "moved"> {
+    const asked = pendingBasicPowers(base.legal.actions);
+    const test = this.#testFill;
+    if (test) {
+      if (test.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, test.delayMs));
+      if (test.failures > 0) {
+        test.failures--;
+        return null;
+      }
+    }
+    if (this.#host.legalTargets) {
+      try {
+        const filled = await this.#host.legalTargets(base.legal.playerId, asked);
+        // The host has moved on: the newer update brings its own list.
+        if (filled.version !== base.version) return "moved";
+        const actions = withFilledTargets(base.legal.actions, asked, filled.entries);
+        if (actions) return actions;
+      } catch {
+        // Fall through to the whole list.
+      }
+    }
     try {
-      actions ??= await this.#host.legalActions(legal.playerId);
+      return await this.#host.legalActions(base.legal.playerId);
     } catch {
-      if (epoch === this.#updateEpoch)
-        this.advise("Couldn't work out the targets for Attack and Thwart. Try another action.");
-      return;
+      return null;
     }
-    if (epoch !== this.#updateEpoch || this.#activeLegal !== legal) return;
-    const whole = { playerId: legal.playerId, actions };
-    this.#activeLegal = whole;
-    // Only the list on show for the acting seat changes: an off-turn seat or a peek keeps its own.
-    if (this.#state.legal === legal) this.#set({ ...this.#state, legal: whole });
   }
 
   /**

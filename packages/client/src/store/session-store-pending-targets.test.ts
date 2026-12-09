@@ -114,18 +114,70 @@ test("a fill that fails falls back to the whole list", async () => {
   expect(filled.actions).toEqual(await host.legalActions(filled.playerId));
 });
 
-test("when the whole list fails too, the player is told and the buttons stay held", async () => {
-  const host = new LocalEngineHost();
-  const store = new SessionStore(host);
-  // Both queries fail from the change of form on, whose update has an attack to fill.
-  const fail = () => Promise.reject(new Error("worker error"));
-  await heroFormAttack(store, () => {
-    Object.defineProperty(host, "legalTargets", { value: fail });
-    Object.defineProperty(host, "legalActions", { value: fail });
+/** Makes the host's target queries fail while `failing.on` is set. */
+function failingQueries(host: LocalEngineHost): { on: boolean; failures: number } {
+  const failing = { on: false, failures: 0 };
+  const targets = host.legalTargets.bind(host);
+  const actions = host.legalActions.bind(host);
+  Object.defineProperty(host, "legalTargets", {
+    value: (...args: Parameters<typeof targets>) =>
+      failing.on ? (failing.failures++, Promise.reject(new Error("worker error"))) : targets(...args),
   });
-  await settled();
+  Object.defineProperty(host, "legalActions", {
+    value: (...args: Parameters<typeof actions>) =>
+      failing.on ? (failing.failures++, Promise.reject(new Error("worker error"))) : actions(...args),
+  });
+  return failing;
+}
+
+/** Waits, up to five seconds, until `reached` holds: the retries run on real timers (0, 250 and 1000 ms). */
+async function until(reached: () => boolean): Promise<void> {
+  for (let waited = 0; !reached(); waited += 25) {
+    if (waited > 5000) throw new Error("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+test("a fill that fails is tried again on the same state, and lands once the worker answers", async () => {
+  const host = new LocalEngineHost();
+  const failing = failingQueries(host);
+  const store = new SessionStore(host);
+  await heroFormAttack(store, () => (failing.on = true));
+  // The first try fails; the worker recovers before the next.
+  await until(() => failing.failures > 0);
+  expect(pendingBasicPowers(store.state.legal!.actions).length).toBeGreaterThan(0);
+  failing.on = false;
+  await until(() => pendingBasicPowers(store.state.legal!.actions).length === 0);
+  expect(store.state.error).toBeNull();
+});
+
+test("when every try fails the player is told, and a press tries again on the same state", async () => {
+  const host = new LocalEngineHost();
+  const failing = failingQueries(host);
+  const store = new SessionStore(host);
+  await heroFormAttack(store, () => (failing.on = true));
+  await until(() => store.state.error !== null);
+  const version = store.state.version;
   expect(pendingBasicPowers(store.state.legal!.actions).length).toBeGreaterThan(0);
   expect(store.state.error).toMatch(/targets for Attack and Thwart/);
+
+  // The press (`chooseBasic` → `pendingTargets`) with the worker back: the same state is filled, the message goes.
+  failing.on = false;
+  expect(await store.pendingTargets()).toBe(true);
+  expect(store.state.version).toBe(version);
+  expect(pendingBasicPowers(store.state.legal!.actions)).toEqual([]);
+  expect(store.state.error).toBeNull();
+  expect(store.state.legal!.actions).toEqual(await host.legalActions(store.state.legal!.playerId));
+});
+
+test("a press while the fill is still running waits for that fill", async () => {
+  const host = new HeldTargetsHost();
+  const store = new SessionStore(host);
+  await heroFormAttack(store);
+  const waiting = store.pendingTargets();
+  host.release();
+  expect(await waiting).toBe(true);
+  expect(pendingBasicPowers(store.state.legal!.actions)).toEqual([]);
 });
 
 test("a host without legalTargets is asked for the whole list", async () => {

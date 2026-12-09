@@ -87,6 +87,7 @@ import { McSelectionRing, McTabs, fitText, paintDotGrid } from "../ui/widgets.js
 import { boardModel, type BoardModel, type SchemePanel } from "../view/board-model.js";
 import { boardReadOnly } from "../view/board-read-only.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
+import { settledActions } from "../view/pending-targets.js";
 import { withAttackBarWording } from "../view/attack-bar.js";
 import { withThwartBarWording } from "../view/thwart-bar.js";
 import { withForcedActions } from "../view/forced-actions.js";
@@ -1153,10 +1154,11 @@ export class BoardScene extends Phaser.Scene {
           return this.#controller.costStepValue() !== null;
         },
         stepCostX: (delta: number) => this.#controller.stepCostX(delta),
-        // Marks every basic attack and thwart on the shown list as still waiting on its targets (#1365), as the engine
-        // lists them for a moment after each update, so the loading skeleton can be looked at and pressed. From a fresh
-        // board it first passes the open choices (the mulligan) and changes to hero form, so there are powers to hold.
-        holdTargets: async () => {
+        // Puts every basic attack and thwart back to waiting on its targets (#1365), as the engine lists them for a
+        // moment after each update, and fills them in for real after `delayMs` (failing the first `failures` tries), so
+        // the loading spinner can be looked at and pressed. From a fresh board it first passes the open choices (the
+        // mulligan) and changes to hero form, so there are powers to hold. Without a delay they stay held for a minute.
+        holdTargets: async (options: { delayMs?: number; failures?: number } = {}) => {
           const { store } = appSession();
           const settle = async () => {
             for (let guard = 0; guard < 20 && store.state.legal?.actions.kind === "choice"; guard++) {
@@ -1172,18 +1174,11 @@ export class BoardScene extends Phaser.Scene {
             await store.dispatch(change.example);
             await settle();
           }
-          const legal = store.state.legal;
-          if (!legal || legal.actions.kind !== "turn") return false;
-          const held = legal.actions.legal.map((e) =>
-            e.action.kind === "basicAttack" || e.action.kind === "basicThwart"
-              ? { ...e, targets: e.targets.slice(0, 1), targetsPending: true as const }
-              : e,
-          );
-          // A test hook writes the read-only legal list in place; the store reads it on the next draw.
-          (store.state as { legal: typeof legal }).legal = { ...legal, actions: { ...legal.actions, legal: held } };
-          this.#onState(store.state);
-          return true;
+          return store.holdTargetsForTest({ delayMs: options.delayMs ?? 60_000, failures: options.failures ?? 0 });
         },
+        // The action bar's state for one basic action, and the board's selection kind (#1365's e2e).
+        basicButton: (action: string) => this.#marks?.basics.find((basic) => basic.action === action) ?? null,
+        selectionKind: () => this.#controller.selection.kind,
         allFocusRects: () => [...this.#frame.focusRects.entries()],
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
@@ -1451,9 +1446,15 @@ export class BoardScene extends Phaser.Scene {
       state.legal && state.peekSeat === null
         ? withDefenseLockout(
             withForcedActions(
+              // The bars' wording reads targets and blocks, so only from kinds with nothing pending (#1365).
               withThwartBarWording(
-                withAttackBarWording(highlights(state.legal.actions), state.legal.actions, state.game, gameDeps()),
-                state.legal.actions,
+                withAttackBarWording(
+                  highlights(state.legal.actions),
+                  settledActions(state.legal.actions),
+                  state.game,
+                  gameDeps(),
+                ),
+                settledActions(state.legal.actions),
                 state.game,
                 gameDeps(),
               ),

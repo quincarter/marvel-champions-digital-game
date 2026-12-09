@@ -24,6 +24,7 @@ import {
   type LegalActions,
   type PlayerId,
 } from "@mc/engine";
+import { settledActions } from "./pending-targets.js";
 
 /** The five buttons in the design's action bar. */
 export type BasicAction = "attack" | "thwart" | "recover" | "changeForm" | "endTurn";
@@ -169,11 +170,16 @@ export function highlights(actions: LegalActions): Highlights {
   const refusedAbilities = new Map<InstanceId, AbilityId[]>();
 
   const illegalEntries = actions.kind === "turn" || actions.kind === "notYourTurn" ? actions.illegal : [];
+  // Targets and blocks are read only from kinds with nothing pending (`view/pending-targets.ts`).
+  const settled = settledActions(actions);
+  const annotated = new Set<object>([
+    ...legalEntriesOf(settled),
+    ...(settled.kind === "turn" || settled.kind === "notYourTurn" ? settled.illegal : []),
+  ]);
   for (const entry of legalEntriesOf(actions)) {
     if (entry.action.kind === "playCard") playable.add(entry.action.instanceId);
     if (entry.action.kind === "useAbility") usableAbilities.add(entry.action.instanceId);
-    // A pending entry's lists are partial (`view/pending-targets.ts`): read once they are filled in, never before.
-    if (entry.targetsPending) continue;
+    if (!annotated.has(entry)) continue;
     for (const target of entry.targets) anyTarget.add(target);
     for (const target of entry.blockedTargets) blocked.set(target.instanceId, target.message);
   }
@@ -189,6 +195,7 @@ export function highlights(actions: LegalActions): Highlights {
         entry.action.abilityId,
       ]);
     }
+    if (!annotated.has(entry)) continue;
     for (const target of entry.blockedTargets) {
       // A target legal for one action wins over a block from another.
       if (!anyTarget.has(target.instanceId)) blocked.set(target.instanceId, target.message);

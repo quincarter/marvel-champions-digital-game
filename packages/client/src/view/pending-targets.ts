@@ -56,3 +56,20 @@ export function readyEntries(entries: readonly LegalAction[]): readonly LegalAct
   const held = new Set(entries.filter((entry) => entry.targetsPending).map((entry) => entry.action.kind));
   return held.size === 0 ? entries : entries.filter((entry) => !held.has(entry.action.kind));
 }
+
+/**
+ * The list with every basic attack, or every basic thwart, left out (legal and illegal alike) while any of its kind is
+ * pending: what the board reads to mark targets, blocks and "A legal target for" lines (`highlights`, the attack and
+ * thwart bars, Inspect). A pending entry's lists are partial, so reading any of that kind then could call a target
+ * blocked that a character still being checked may attack. The marks come in with the filled list.
+ */
+export function settledActions(actions: LegalActions): LegalActions {
+  if (actions.kind !== "turn" && actions.kind !== "notYourTurn") return actions;
+  const held = new Set(actions.legal.filter((entry) => entry.targetsPending).map((entry) => entry.action.kind));
+  if (held.size === 0) return actions;
+  return {
+    ...actions,
+    legal: actions.legal.filter((entry) => !held.has(entry.action.kind)),
+    illegal: actions.illegal.filter((entry) => !held.has(entry.action.kind)),
+  };
+}
