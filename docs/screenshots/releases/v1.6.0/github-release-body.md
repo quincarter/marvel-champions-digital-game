@@ -26,11 +26,11 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 ![You asked, we fixed: The Grand Collection's cost bar, Back from a deck keeping its search and filters, and pack heroes following Hero art](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c7dc89b60c15a4aed3f4fc1119903684a416a4db/docs/screenshots/releases/v1.6.0/v1-6-0-release-08-you-asked-we-fixed.jpg)
 
-![Also in v1.6.0: where each app keeps save data, and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/938c2e8461f636d1b4d3bed2a97a0127ec982d5a/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-also-in-v1-6-0.jpg)
+![Also in v1.6.0: where each app keeps save data, and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/8ae533c54291a2c7db8b65a9b18337b00c8ccae0/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-also-in-v1-6-0.jpg)
 
 ![Thank you to @GarethMagi, @ZanVanSer, @cornelius-tyranade and firedudeman750](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c7dc89b60c15a4aed3f4fc1119903684a416a4db/docs/screenshots/releases/v1.6.0/v1-6-0-release-10-thank-you.jpg)
 
-![Code shipped since v1.5.0: 23 pull requests, 564 files, 13,642 lines added and 542 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/938c2e8461f636d1b4d3bed2a97a0127ec982d5a/docs/screenshots/releases/v1.6.0/v1-6-0-release-11-code-shipped.jpg)
+![Code shipped since v1.5.0: 23 pull requests, 564 files, 13,642 lines added and 542 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/8ae533c54291a2c7db8b65a9b18337b00c8ccae0/docs/screenshots/releases/v1.6.0/v1-6-0-release-11-code-shipped.jpg)
 
 ---
 
