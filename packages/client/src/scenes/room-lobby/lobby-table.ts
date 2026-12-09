@@ -62,6 +62,12 @@ export class LobbyTable {
     const room = this.#st.room;
     if (room.epic) return epicStartBlock(room);
     if (room.competitive) return competitiveStartBlock(room);
+    // A campaign room opens the run's Briefing: the table is the run's, so only the seats and the build can stop it.
+    if (room.settings?.campaign) {
+      // No composed issue named: the run is finished (or between issues with nothing to open).
+      if (!room.settings.campaign.issue) return { key: "room.campaign.finished" };
+      return startBlock(room, { tableReady: true, packsUsed: [] });
+    }
     const base = this.base();
     return startBlock(room, { tableReady: base !== null, packsUsed: this.packsUsed(base) });
   }

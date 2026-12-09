@@ -1,13 +1,13 @@
 /**
- * The room host's game mode picker: three box-art tiles (Standard, Epic, Competitive) and what the mode in focus is
+ * The room host's game mode picker: four box-art tiles (Standard, Epic, Competitive, Campaign) and what the mode in focus is
  * about. Plain data only; `scenes/room-mode-picker.ts` mounts `mc-room-mode-picker`, which lays it out in CSS. What a mode does when chosen stays
  * with the lobby (`scenes/room-lobby.ts`): this only says which mode, and how it is described.
  *
  */
 import type { MessageKey } from "../i18n/translate.js";
 
-export type RoomModeId = "standard" | "epic" | "competitive";
-export const ROOM_MODES: readonly RoomModeId[] = ["standard", "epic", "competitive"];
+export type RoomModeId = "standard" | "epic" | "competitive" | "campaign";
+export const ROOM_MODES: readonly RoomModeId[] = ["standard", "epic", "competitive", "campaign"];
 
 export interface RoomModeCopy {
   readonly title: MessageKey;
@@ -42,6 +42,12 @@ export const ROOM_MODE_COPY: Readonly<Record<RoomModeId, RoomModeCopy>> = {
     tagline: "room.modes.competitive.tagline",
     facts: facts("competitive"),
     art: ["registration-iron-man", "resistance-captain-america"],
+  },
+  campaign: {
+    title: "room.modes.campaign.title",
+    tagline: "room.modes.campaign.tagline",
+    facts: facts("campaign"),
+    art: ["master-mold"],
   },
 };
 

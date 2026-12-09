@@ -47,6 +47,7 @@ import { PREVIEW_API, REAL_API, recordCall, type RoomApi } from "./lobby-api.js"
 import { watchKeyboard } from "./lobby-keyboard.js";
 import { LobbyNav } from "./lobby-nav.js";
 import { buildPage } from "./lobby-page-model.js";
+import { loadCampaignBinding } from "./lobby-campaign-binding.js";
 import { PendingTabVisit, placeOf, restoreTop, type LobbyTab, type LobbyTabPlace } from "./lobby-scroll.js";
 import { LobbyFlows } from "./lobby-start.js";
 import { NOTE_MS } from "./lobby-state.js";
@@ -191,6 +192,7 @@ export class LobbyScreen {
     const { st } = this.#d.store;
     const undo: (() => void)[] = [];
     // The host is back in the lobby: its setup status line (if it was showing one) is over.
+    if (!st.preview) this.#bindCampaign(st.room);
     if (!st.preview && st.isHost()) {
       reportHostActivity("idle");
       // Back from a game with the draft kept: the room cleared the plan at its start, so it is sent again.
@@ -238,6 +240,7 @@ export class LobbyScreen {
   #dispose(): void {
     // Only the picker this visit opened (`LobbyNav.openModePicker`, through the same host): never the next visit's.
     this.#d.host.stopOwn(SCENES.roomModePicker);
+    this.#d.host.stopOwn(SCENES.roomRunPicker);
     this.leases.dispose();
   }
 
@@ -257,6 +260,7 @@ export class LobbyScreen {
     if (!this.alive()) return;
     st.room = state;
     if (state.role === "none") return;
+    this.#bindCampaign(state);
     // The room was closed under this player (not a finished game): back to Play online, which says so.
     if (state.connection === "ended" && closedUnderPlayer(state.problem) && !st.opening) {
       this.nav.leaveClosed(state.problem!);
@@ -283,6 +287,13 @@ export class LobbyScreen {
     if (state.role === "guest" && state.started && !st.opening && performance.now() >= st.openAfter)
       void this.#flows.openGame();
     this.#redraw();
+  }
+
+  /** A host in a room that already plays a run (rejoined after a reload) loads the binding without any picker. */
+  #bindCampaign(state: RoomState): void {
+    if (state.role === "host" && state.settings?.campaign && !this.#d.store.st.preview) {
+      loadCampaignBinding().catch(() => undefined);
+    }
   }
 
   /** A line in the footer for a few seconds: a refusal, or why a button is off. */

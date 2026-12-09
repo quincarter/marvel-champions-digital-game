@@ -71,6 +71,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.roomChat]: () => import("./room-chat.js").then((m) => m.RoomChatOverlay),
   [SCENES.roomGive]: () => import("./room-give.js").then((m) => m.RoomGiveOverlay),
   [SCENES.roomModePicker]: () => import("./room-mode-picker.js").then((m) => m.RoomModePickerOverlay),
+  [SCENES.roomRunPicker]: () => import("./room-run-picker.js").then((m) => m.RoomRunPickerOverlay),
   [SCENES.epicSheet]: () => import("./epic-sheet.js").then((m) => m.EpicSheetOverlay),
   [SCENES.competitiveOver]: () => import("./competitive-over.js").then((m) => m.CompetitiveOverOverlay),
   [SCENES.choosingSides]: () => import("./choosing-sides.js").then((m) => m.ChoosingSidesOverlay),

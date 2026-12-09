@@ -148,6 +148,8 @@ export const SCENES = {
   epicSheet: "EpicSheetOverlay",
   /** The room host's game mode picker: three boxes of cards and an info panel (`scenes/room-mode-picker.ts`). */
   roomModePicker: "RoomModePickerOverlay",
+  /** The host's campaign run picker, after the mode picker's Campaign box (`scenes/room-run-picker.ts`). */
+  roomRunPicker: "RoomRunPickerOverlay",
   /** Civil War Competitive's result sheet: each team's result and the tie-break panel (`scenes/competitive-over.ts`, #883). */
   competitiveOver: "CompetitiveOverOverlay",
   /** Concede in a Civil War Competitive game: the team's forfeit or leaving alone (`scenes/competitive-concede.ts`, #883). */

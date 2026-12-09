@@ -41,6 +41,10 @@ export interface DossierState {
 
 export const TABS: readonly DossierTab[] = ["overview", "log", "heroes", "issues"];
 
+/** The tabs of this visit: a read of the room's copy has no Issues tab (an issue's own screen reads the run's storage). */
+export const tabsOf = (state: Pick<DossierState, "data">): readonly DossierTab[] =>
+  state.data.fromRoom ? TABS.filter((tab) => tab !== "issues") : TABS;
+
 /** Below this width the Heroes tab is one scrolling column (seat switcher, then the hero panel). */
 export const STACKED_HEROES_BELOW = 1000;
 

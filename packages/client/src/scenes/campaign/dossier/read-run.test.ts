@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
-import { readRun } from "./read-run.js";
+import { readRoomCopy, readRun } from "./read-run.js";
 
 const record = { id: "r", attempt: { nodeId: "n1" } } as unknown as CampaignRecord;
 
@@ -61,5 +61,20 @@ describe("readRun", () => {
   it("says a missing run is missing", async () => {
     const read = await readRun({ load: async () => null, route: vi.fn() }, "r", new AbortController().signal);
     expect(read.kind).toBe("notFound");
+  });
+});
+
+describe("readRoomCopy", () => {
+  const parse = (copy: { record: string }) => ({ id: JSON.parse(copy.record).id }) as never;
+
+  it("reads the room's copy when it is the run asked for", () => {
+    const read = readRoomCopy({ runId: "r1", record: JSON.stringify({ id: "r1" }) }, "r1", parse);
+    expect(read.kind).toBe("record");
+  });
+
+  it("is not found for another run, no copy or an unreadable one", () => {
+    expect(readRoomCopy({ runId: "r2", record: "{}" }, "r1", parse).kind).toBe("notFound");
+    expect(readRoomCopy(null, "r1", parse).kind).toBe("notFound");
+    expect(readRoomCopy({ runId: "r1", record: "{}" }, "r1", () => null).kind).toBe("notFound");
   });
 });
