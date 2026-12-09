@@ -3764,6 +3764,7 @@ export const en = {
   "tableSetup.comboLoaded": "Loaded “{name}”.",
   "tableSetup.comboUnavailable": "Not available for this scenario: {sets}.",
   "tableSetup.comboLeftOver": "Left out, since this scenario takes {takes}: {sets}.",
+  "tableSetup.comboFilled": "Also kept in, since this scenario takes {takes}: {sets}.",
   "tableSetup.comboHouseHint": "Turn on Allow extra modular sets in Settings to play them all.",
   "tableSetup.comboShortPooled_one": "Pick 1 more, or the sets are drawn at random when you deal.",
   "tableSetup.comboShortPooled_other": "Pick {count} more, or the sets are drawn at random when you deal.",

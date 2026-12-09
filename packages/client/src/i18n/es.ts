@@ -3837,6 +3837,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableSetup.comboLoaded": "Cargada «{name}».",
   "tableSetup.comboUnavailable": "No disponibles en este escenario: {sets}.",
   "tableSetup.comboLeftOver": "Se quedan fuera, porque este escenario usa {takes}: {sets}.",
+  "tableSetup.comboFilled": "También se mantienen, porque este escenario usa {takes}: {sets}.",
   "tableSetup.comboHouseHint": "Activa Permitir conjuntos modulares adicionales en Opciones para jugarlos todos.",
   "tableSetup.comboShortPooled_one": "Elige 1 más, o los conjuntos se sacarán al azar al repartir.",
   "tableSetup.comboShortPooled_other": "Elige {count} más, o los conjuntos se sacarán al azar al repartir.",

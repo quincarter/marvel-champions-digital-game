@@ -139,6 +139,8 @@ export interface ModularComboLoad {
   readonly unavailable: readonly string[];
   /** Sets it could take, but the count was already full (the house rule is off). */
   readonly leftOver: readonly string[];
+  /** Sets the combination did not name, kept in so the count is full (The Hood, loaded with fewer of its sets). */
+  readonly filled: readonly string[];
   /** The scenario's own modular sets among `loaded` (extra sets like Longshot never count). */
   readonly counted: number;
   readonly range: ModularPickRange;
@@ -178,13 +180,13 @@ function loadHoodSets(
   draft: SetupDraft,
   scenario: Scenario,
   saved: readonly string[],
-): { draft: SetupDraft; loaded: string[]; leftOver: string[]; cap: number } {
+): { draft: SetupDraft; loaded: string[]; leftOver: string[]; filled: string[]; cap: number } {
   const candidates = setAsideCandidateIdsFor(scenario);
   const cap = includedCountFor(scenario, candidates.length);
   const loaded: string[] = [];
   const leftOver: string[] = [];
   for (const id of saved) (loaded.length < cap ? loaded : leftOver).push(id);
-  if (loaded.length === 0) return { draft, loaded, leftOver, cap };
+  if (loaded.length === 0) return { draft, loaded, leftOver, filled: [], cap };
   const kept = effectiveIncludedSetIds(draft, scenario).filter((id) => !loaded.includes(id));
   const included = [...loaded, ...kept.slice(Math.max(0, kept.length - (cap - loaded.length)))].slice(0, cap);
   // The player had fewer in than it keeps (deselected some): the rest come from the default end of the list.
@@ -196,7 +198,7 @@ function loadHoodSets(
     draft,
     candidates.filter((id) => !included.includes(id)),
   );
-  return { draft: next, loaded, leftOver, cap };
+  return { draft: next, loaded, leftOver, filled: included.slice(loaded.length), cap };
 }
 
 /**
@@ -219,6 +221,7 @@ export function loadModularCombo(
   const unavailable: string[] = [];
   const leftOver: string[] = [];
   let counted = 0;
+  let filled: readonly string[] = [];
   let rest = [...new Set(setIds)];
   if (hasSetAsideModularChoice(scenario)) {
     const candidates = new Set(setAsideCandidateIdsFor(scenario));
@@ -230,6 +233,7 @@ export function loadModularCombo(
     next = hood.draft;
     loaded.push(...hood.loaded);
     leftOver.push(...hood.leftOver);
+    filled = hood.filled;
     // The Hood's count is the sets it keeps in, and a load that names none keeps the player's own.
     counted = hood.loaded.length > 0 ? hood.cap : effectiveIncludedSetIds(next, scenario).length;
     range = { min: hood.cap, max: hood.cap };
@@ -260,6 +264,7 @@ export function loadModularCombo(
     loaded,
     unavailable,
     leftOver,
+    filled,
     counted,
     range,
     houseAllowed: houseModularAllowed(scenario),

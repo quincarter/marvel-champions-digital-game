@@ -257,6 +257,7 @@ describe("The Hood's sets", () => {
     expect(load.loaded).toEqual(chosen);
     expect(load.unavailable).toEqual([]);
     expect(load.leftOver).toEqual([]);
+    expect(load.filled).toEqual([]);
     expect(load.counted).toBe(cap);
     expect(load.range).toEqual({ min: cap, max: cap });
   });
@@ -277,6 +278,9 @@ describe("The Hood's sets", () => {
     expect(after).toHaveLength(cap);
     expect(after).toContain(fresh);
     expect(load.counted).toBe(cap);
+    // The sets kept in besides the saved one are reported, so the notice can name them.
+    expect([...load.filled].sort()).toEqual(after.filter((id) => id !== fresh).sort());
+    expect(load.filled.every((id) => before.includes(id))).toBe(true);
   });
 
   test("with fewer of its sets in than it keeps, a load still fills every place", () => {
@@ -288,6 +292,7 @@ describe("The Hood's sets", () => {
     expect(after).toHaveLength(cap);
     expect(after).toContain(candidates[0]);
     expect(load.draft.setAsideModularSetIds).toHaveLength(candidates.length - cap);
+    expect(load.filled).toHaveLength(cap - 1);
   });
 
   test("a combination with none of its sets leaves its choice alone, and its sets load on another villain", () => {

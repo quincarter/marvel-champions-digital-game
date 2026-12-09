@@ -8,6 +8,7 @@ const load = (over: Partial<ModularComboLoad>): ModularComboLoad => ({
   loaded: [],
   unavailable: [],
   leftOver: [],
+  filled: [],
   counted: 1,
   range: { min: 1, max: 1 },
   houseAllowed: true,
@@ -28,6 +29,15 @@ describe("comboLoadNotice", () => {
     expect(text).toContain("Allow extra modular sets");
     const noHouse = comboLoadNotice("Hydra", load({ leftOver: ["moe"], houseAllowed: false }), name);
     expect(noHouse).not.toContain("Allow extra modular sets");
+  });
+
+  test("The Hood loaded with fewer of its sets names the ones kept in to fill its count", () => {
+    const text = comboLoadNotice(
+      "Hood",
+      load({ loaded: ["a"], filled: ["b"], counted: 2, range: { min: 2, max: 2 } }),
+      name,
+    );
+    expect(text).toBe("Loaded “Hood”. Also kept in, since this scenario takes 2: B.");
   });
 
   test("short of the count: pick more, or, in a pooled scenario, the sets come at random", () => {
