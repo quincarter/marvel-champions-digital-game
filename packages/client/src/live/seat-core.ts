@@ -210,10 +210,17 @@ export class SeatCore {
     readonly config: NonNullable<Snapshot["config"]>;
     readonly initialState: StateWithoutPool;
     readonly commands: readonly Command[];
+    /** The table after `commands` and its record, as followed here: the finished row needs no replay of the log. */
+    readonly played: { readonly state: GameState; readonly record: GameRecord };
   } | null {
-    if (!this.#config || !this.#initial) return null;
+    if (!this.#config || !this.#initial || !this.#state) return null;
     const { cardPool: _cardPool, ...initialState } = this.#initial;
-    return { config: this.#config, initialState, commands: [...this.#commands] };
+    return {
+      config: this.#config,
+      initialState,
+      commands: [...this.#commands],
+      played: { state: this.#state, record: this.#record },
+    };
   }
 
   get length(): number {

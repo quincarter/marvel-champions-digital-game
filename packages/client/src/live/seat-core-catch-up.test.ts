@@ -3,7 +3,8 @@ import type { Command, GameState, PlayerId } from "@mc/engine";
 import { actingPlayer } from "../engine/acting-player.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import type { SessionConfig } from "../engine/host.js";
-import { EngineSessionCore, beginsVillainPhase } from "../engine/session-core.js";
+import { EngineSessionCore, beginsVillainPhase, finishedGuestRow } from "../engine/session-core.js";
+import type { RoomPlayRecord } from "../engine/room-play.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import { headerOf } from "./live-publisher.js";
 import { SeatCore } from "./seat-core.js";
@@ -165,5 +166,50 @@ describe("a seat's catch-up carries its villain phase (#1017)", () => {
     expect(seat.append(live.commands.slice(ends, total)).villainPhase).toBeUndefined();
     // A rewind never carries it.
     expect(seat.rewind(phaseStart + 1).villainPhase).toBeUndefined();
+  });
+});
+
+describe("a seat's finished game (#1364)", () => {
+  test("the row from the table the seat followed is the one a replay of the whole log writes", async () => {
+    const { core } = await hostThroughVillainPhase(2);
+    const conceded = core.dispatch({ type: "concede", playerId: "p1" } as Command);
+    expect(conceded.ok).toBe(true);
+    const live = core.liveGame()!.game;
+    const seat = new SeatCore();
+    seat.open(
+      {
+        header: headerOf(live),
+        commands: live.commands.slice(0, 3),
+        checksums: live.checksums ?? {},
+        packs: loadedPacks(),
+      },
+      "open",
+    );
+    // One command at a time, as the stream delivers them, then the rest as a catch-up batch.
+    for (const command of live.commands.slice(3, 20)) seat.append([command]);
+    seat.append(live.commands.slice(20));
+    const input = seat.finishedInput()!;
+    expect(input.commands.length).toBe(live.commands.length);
+    const base = {
+      id: "g",
+      config: input.config,
+      createdAt: 1,
+      updatedAt: 2,
+      roomPlay: {
+        role: "guest",
+        roomId: "room00000001",
+        gameKey: "k",
+        mode: "standard",
+        mySeats: ["p2" as PlayerId],
+        friends: [],
+        tookOver: [],
+        chatSent: 0,
+        strict: false,
+        cheats: false,
+      } as RoomPlayRecord,
+    };
+    const replayed = finishedGuestRow(base, input.initialState, input.commands);
+    expect(replayed).not.toBeNull();
+    expect(finishedGuestRow(base, input.initialState, input.commands, input.played)).toEqual(replayed);
   });
 });

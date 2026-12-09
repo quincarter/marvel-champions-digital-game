@@ -40,11 +40,16 @@ export const STANDARD_SET = defineAbilities({
   "01187.when-revealed-alter-ego": whenRevealedAlterEgo(surge()),
   "01187.when-revealed-hero": whenRevealedHero(enemyAttack(theVillain, { against: you })),
   // Caught Off Guard — When Revealed: Discard an upgrade or support you control. If no cards were discarded this way, this card gains surge.
-  // No "choose": the card targets, so with several eligible cards the first player selects (RRG "First Player").
+  // No "choose": with several eligible cards the first player selects (RRG 1.8 "First Player", p. 19; Sinister Motives
+  // FAQ p. 21). "You" fixes whose cards are eligible and who discards (RRG 1.8 "You, Your", p. 49), not who picks
+  // (#1357). The prompt names the first player and whose cards they are when they are someone else's.
   // Only a card that can be discarded is eligible (RRG 1.8 "Target", pp. 42–43): a Permanent upgrade (Spectrum's energy
   // forms, faceup or facedown; Vision's mass forms) is not, so a player with only those takes the surge (§4 Q25).
   "01188.when-revealed": whenRevealed(
-    chooseTarget("card", YOUR_UPGRADES_AND_SUPPORTS, { chooser: firstPlayer }),
+    chooseTarget("card", YOUR_UPGRADES_AND_SUPPORTS, {
+      chooser: firstPlayer,
+      prompt: "choicePrompt.discardYourUpgradeOrSupport",
+    }),
     discard(chosen("card")),
     ifThen(choiceFoundNothing(), surge()),
   ),
