@@ -1544,6 +1544,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       });
     }
 
+    // A boost card in the spotlight (#1388) is read before the phase may close: `#endSpotlight` syncs again.
+    if (this.#spotlight !== null) {
+      this.#closeTimer?.remove();
+      this.#closeTimer = null;
+      return;
+    }
+
     // A game that ended inside the phase: once every beat has been shown, the last one gets a moment, then Game Over.
     if (this.#latest?.game?.outcome) {
       if (outcomeReleasable(this.#revealed, total)) {
@@ -1736,6 +1743,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // due after the flip (a damage window, a defend) waits under it until it has played (`#orderAgainstChoice`).
     if (this.#shownPause()?.countedBoost?.instanceId === spot.card) return;
     this.#spotlight = { spot, startedAt: this.time.now };
+    // On top of a decision sheet opened by the same update, from this frame on (`update` keeps it so).
+    this.#orderAgainstChoice();
     this.#spotlightTimer = this.time.delayedCall(spotlightDurationMs(appSession().settings.villainBeatSpeed), () =>
       this.#endSpotlight(),
     );
@@ -1747,6 +1756,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#spotlightTimer = null;
     if (this.#spotlight === null) return;
     this.#spotlight = null;
+    this.#orderAgainstChoice();
     this.#syncTiming();
     this.#draw();
   }
