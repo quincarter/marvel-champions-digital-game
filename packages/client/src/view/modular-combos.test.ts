@@ -174,4 +174,17 @@ describe("loadModularCombo", () => {
     const load = loadModularCombo(draftFor("rhino"), scenarioOf("rhino"), CARDS_BY_ID, [locked], closed);
     expect(load.unavailable).toEqual([locked]);
   });
+
+  test("a scenario that takes no modular set still saves and loads an extra set (Longshot)", () => {
+    const scenario = POOL_SCENARIOS.find((s) => modularPickRangeFor(s, 1).max === 0 && !s.modularSetPool)!;
+    const id = scenario.id as string;
+    const extra = modularSetOptionsFor(draftFor(id), scenario, CARDS_BY_ID).find(
+      (o) => o.kind === "extra" && o.disabledReason === null,
+    )!;
+    expect(extra).toBeDefined();
+    const load = loadModularCombo(draftFor(id), scenario, CARDS_BY_ID, ["legions_of_hydra", extra.id]);
+    expect(load.draft.extraModularSetIds).toEqual([extra.id]);
+    expect(modularComboSetIdsOf(load.draft, scenario, false)).toEqual([extra.id]);
+    expect(load.counted).toBe(0);
+  });
 });

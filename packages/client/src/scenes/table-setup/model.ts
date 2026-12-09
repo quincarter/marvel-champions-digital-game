@@ -27,7 +27,6 @@ import { civilWarTableSummaryOf, type CivilWarTableSummary } from "../../view/ci
 import {
   houseSetCount,
   modularDealBlockOf,
-  modularPickRangeFor,
   modularSetOptionsFor,
   pickedSetCount,
   requiredEncounterSetsFor,
@@ -247,7 +246,8 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
     pickedCount: cw ? cw.setCount : pickedSetCount(modularOptions),
     randomSets: !cw && offersRandomModularSets(scenario, draft.seats.length),
     combos:
-      cw || modularPickRangeFor(scenario, draft.seats.length).max <= 0
+      // Offered wherever the picker shows a set or an extra set (Longshot) to choose, even at a count of zero.
+      cw || !modularOptions.some((o) => o.kind !== "random")
         ? null
         : {
             canSave: modularComboSetIdsOf(draft, scenario, settings.allowExtraModularSets).length > 0,
