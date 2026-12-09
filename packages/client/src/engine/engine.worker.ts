@@ -10,7 +10,7 @@
  */
 
 import type { Command, GameEvent, GameOutcome } from "@mc/engine";
-import { EngineSessionCore, SetupError } from "./session-core.js";
+import { EngineSessionCore, SetupError, type AppliedCommand } from "./session-core.js";
 import { IdbGameStorage } from "./idb-game-storage.js";
 import { saveReason } from "./save-reason.js";
 import type { HostRequest, HostResponse } from "./protocol.js";
@@ -126,17 +126,23 @@ function publishLiveCommand(
   });
 }
 
+/** `publishLiveCommand` for a command the engine just applied; a stream failure never fails the dispatch. */
+function streamApplied(applied: AppliedCommand): void {
+  try {
+    publishLiveCommand(applied.command, applied.version, applied.outcome, applied.events);
+  } catch {
+    // The stream is the room's; the move stands, and a gap makes the room ask again.
+  }
+}
+
 /** A seat holder's proposal (issue #881): `live-proposals.ts`, wired to this worker's session and ports. */
 const proposals: ProposalHandlerDeps = {
   core,
   busy: () => exclusive > 0,
   liveSend,
   remote: (command, snapshot) => reply({ kind: "remoteDispatched", id: 0, command, snapshot }),
-  after: [
-    (_command, snapshot) => announceSaved(saveReason(snapshot)),
-    () => publishPresence(),
-    (command, snapshot) => publishLiveCommand(command, snapshot.version, snapshot.state.outcome, snapshot.events),
-  ],
+  stream: streamApplied,
+  after: [(_command, snapshot) => announceSaved(saveReason(snapshot)), () => publishPresence()],
 };
 
 /** A pod coordinator's inbound event (Epic Multiplayer): `live-pod.ts`, wired the same way. */
@@ -144,6 +150,7 @@ const podInbound: PodInboundDeps = {
   core,
   busy: proposals.busy,
   remote: proposals.remote,
+  stream: proposals.stream,
   after: proposals.after,
   later: (run) => {
     setTimeout(run, 25);
@@ -209,17 +216,12 @@ async function handle(request: HostRequest): Promise<void> {
         return;
       }
       case "dispatch": {
-        const result = core.dispatch(request.command);
+        // The room hears of the move as soon as it is applied, ahead of this table's snapshot (#1364).
+        const result = core.dispatch(request.command, streamApplied);
         reply({ kind: "dispatched", id: request.id, result });
         if (result.ok) {
           announceSaved(saveReason(result.snapshot));
           publishPresence();
-          publishLiveCommand(
-            request.command,
-            result.snapshot.version,
-            result.snapshot.state.outcome,
-            result.snapshot.events,
-          );
         }
         return;
       }

@@ -198,3 +198,23 @@ describe("finishedGuestRow", () => {
     expect(finishedGuestRow(base, stripped as never, [])).toBeNull();
   });
 });
+
+describe("finishedGuestRow from the table the seat holds (#1364)", () => {
+  test("writes the same row as replaying the whole log", async () => {
+    const core = new EngineSessionCore();
+    const started = await core.start(CONFIG);
+    const ended = core.dispatch({ type: "concede", playerId: started.snapshot.state.firstPlayerId });
+    if (!ended.ok) throw new Error(ended.error.message);
+    const { initialState, commands } = core.save();
+    const { cardPool: _pool, ...stripped } = initialState as typeof initialState & { cardPool: unknown };
+    const base = { id: "g", config: CONFIG, createdAt: 1, updatedAt: 2, roomPlay: ROOM_PLAY };
+    const replayed = finishedGuestRow(base, stripped as never, commands);
+    const fromTable = finishedGuestRow(base, stripped as never, commands, {
+      // The table a seat holds carries the card pool, which a snapshot leaves out.
+      state: { ...ended.snapshot.state, cardPool: initialState.cardPool } as never,
+      record: ended.snapshot.record,
+    });
+    expect(replayed).not.toBeNull();
+    expect(fromTable).toEqual(replayed);
+  });
+});
