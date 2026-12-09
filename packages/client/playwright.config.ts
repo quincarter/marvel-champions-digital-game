@@ -114,6 +114,7 @@ export default defineConfig({
       // here unchanged.
       testMatch: [
         "loss-callout.spec.ts",
+        "room-chat-context-menu.spec.ts",
         "settings-lit-panel.spec.ts",
         "inspect-over-routed-page.spec.ts",
         "pause-lit-panel.spec.ts",
