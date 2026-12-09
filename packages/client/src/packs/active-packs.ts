@@ -77,6 +77,44 @@ async function readFiles(store: PackStorage, pack: InstalledPack): Promise<Reado
 }
 
 /**
+ * The packs already read and checked this app run, per store and loader, by `loadKeyOf`: a load reads and checks only the
+ * packs that changed since (issue #1363). Checking a pack reads every one of its files back out of the store and hashes
+ * each in `validatePack`; doing that for every installed pack after each install held the Mod Store's buttons for about
+ * 30 seconds on a phone with 33 packs, and twice per pack for Update all. The first load of a run (the app starting)
+ * still checks every pack. A check in flight is shared, so two loads started together (an install's refresh and its load
+ * check) check the new pack once. Only a pack that loaded is kept: one that failed is tried again next time.
+ */
+const checked = new WeakMap<PackStorage, WeakMap<PackLoader, Map<string, Promise<PackLoadResult>>>>();
+
+function checkedFor(store: PackStorage, load: PackLoader): Map<string, Promise<PackLoadResult>> {
+  let byLoader = checked.get(store);
+  if (!byLoader) checked.set(store, (byLoader = new WeakMap()));
+  let byKey = byLoader.get(load);
+  if (!byKey) byLoader.set(load, (byKey = new Map()));
+  return byKey;
+}
+
+/**
+ * What a pack's check depends on: its own install (id, version, when it was stored and the zip it came from) and, since
+ * its check reads their content, the same for every pack it needs, all the way down. A reinstall or update of the pack or
+ * of anything it needs makes a new key; a missing needed pack is part of the key too.
+ */
+export function loadKeyOf(
+  pack: InstalledPack,
+  byId: ReadonlyMap<string, InstalledPack>,
+  seen: Set<string> = new Set(),
+): string {
+  const own = `${pack.id}@${pack.version}@${pack.installedAt}@${pack.source?.zipSha256 ?? ""}`;
+  if (seen.has(pack.id)) return own;
+  seen.add(pack.id);
+  const needs = (pack.manifest.requires?.packs ?? []).map((id) => {
+    const need = byId.get(id);
+    return need ? loadKeyOf(need, byId, new Set(seen)) : `${id}@-`;
+  });
+  return needs.length === 0 ? own : `${own}[${needs.join(",")}]`;
+}
+
+/**
  * Loads every installed pack from `store` and replaces the app's loaded set with the ones that pass. Packs are tried in
  * install order, and a pack that lists `requires.packs` is retried after the others, so it loads after what it needs.
  * Resolves to the status of each pack. A newer call supersedes an older one still running: only the newest call's
@@ -102,6 +140,9 @@ async function loadActivePacksNow(store: PackStorage, load: PackLoader): Promise
   } catch {
     installed = [];
   }
+  const byId = new Map(installed.map((pack) => [pack.id, pack]));
+  const cache = checkedFor(store, load);
+  const keys = new Set<string>();
   const loaded = new Map<string, PackRuntime>();
   const skipped = new Map<string, string>();
   const notes = new Map<string, string[]>();
@@ -123,20 +164,36 @@ async function loadActivePacksNow(store: PackStorage, load: PackLoader): Promise
         waiting.push(pack);
         continue;
       }
-      const files = await readFiles(store, pack);
-      const result: PackLoadResult =
-        typeof files === "string"
-          ? { ok: false, reason: `Damaged: ${files}` }
-          : await load(
-              pack.manifest,
-              files,
-              {
-                cards: needs.flatMap((id) => loaded.get(id)!.cards),
-                encounterSets: needs.flatMap((id) => loaded.get(id)!.encounterSets ?? []),
-                scenarios: needs.flatMap((id) => loaded.get(id)!.scenarios ?? []),
-              },
-              () => readFiles(store, pack),
-            );
+      const key = loadKeyOf(pack, byId);
+      keys.add(key);
+      let check = cache.get(key);
+      if (!check) {
+        const required: RequiredPackContent = {
+          cards: needs.flatMap((id) => loaded.get(id)!.cards),
+          encounterSets: needs.flatMap((id) => loaded.get(id)!.encounterSets ?? []),
+          scenarios: needs.flatMap((id) => loaded.get(id)!.scenarios ?? []),
+        };
+        check = readFiles(store, pack).then((files) =>
+          typeof files === "string"
+            ? { ok: false as const, reason: `Damaged: ${files}` }
+            : load(pack.manifest, files, required, () => readFiles(store, pack)),
+        );
+        cache.set(key, check);
+        const started = check;
+        // A failed check is not kept: the next load tries the pack again.
+        void started.then(
+          (result) => {
+            if (!result.ok && cache.get(key) === started) cache.delete(key);
+          },
+          () => {
+            if (cache.get(key) === started) cache.delete(key);
+          },
+        );
+      }
+      const result: PackLoadResult = await check.catch((error: unknown) => ({
+        ok: false as const,
+        reason: `Could not be loaded: ${error instanceof Error ? error.message : String(error)}`,
+      }));
       const clash = result.ok ? result.runtime.decks.find((deck) => deckOwner.has(deck.id as string)) : undefined;
       const scenarioClash = result.ok
         ? result.runtime.scenarios?.find((scenario) => scenarioOwner.has(scenario.id as string))
@@ -188,6 +245,8 @@ async function loadActivePacksNow(store: PackStorage, load: PackLoader): Promise
       : { ...base, loaded: false, reason: skipped.get(pack.id) ?? "Not loaded" };
   });
   if (mine !== generation) return result;
+  // The newest load decides what is kept: a pack no longer installed (or since replaced) is forgotten.
+  for (const key of [...cache.keys()]) if (!keys.has(key)) cache.delete(key);
   statuses = result;
   setLoadedPacks(installed.flatMap((pack) => loaded.get(pack.id) ?? []));
   // The loaded packs' card pictures (`art/pack-art.ts`), read from the same store.
