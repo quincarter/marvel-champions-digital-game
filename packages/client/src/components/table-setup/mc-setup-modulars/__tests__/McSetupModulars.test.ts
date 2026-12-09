@@ -38,6 +38,8 @@ const input = (over: Partial<ModularsInput> = {}): ModularsInput => ({
   randomSets: true,
   right: "1 required · 1 chosen",
   openGroups: new Map(),
+  combos: null,
+  notice: null,
   pictures: new Map(),
   ...over,
 });
@@ -91,6 +93,37 @@ describe("mc-setup-modulars", () => {
       press(chips[0]);
       expect(seen, mode).toEqual([{ type: "villain-cards" }]);
     }
+  });
+
+  it("with no required row (The Wrecking Crew) or a Civil War summary, the CARDS chip sits on a line of its own", async () => {
+    for (const mode of ["wide", "phone"] as const)
+      for (const extra of [
+        { required: [] },
+        { cw: { build: "B", rows: [], editLabel: "Edit", setCount: 0 } as never },
+      ]) {
+        const { el, seen } = await make(input(extra), mode);
+        const chips = el.shadowRoot!.querySelectorAll('.required-cards mc-chip[data-stop="modular:villain-cards"]');
+        expect(chips, mode).toHaveLength(1);
+        press(chips[0]);
+        expect(seen, mode).toEqual([{ type: "villain-cards" }]);
+      }
+  });
+
+  it("offers Save and Load for saved combinations under the header, each a focus stop, and says what the last one did", async () => {
+    const { el, seen } = await make(input({ combos: { canSave: true, saved: 2 }, notice: "Loaded “Hydra night”." }));
+    const chips = [...el.shadowRoot!.querySelectorAll<HTMLElementTagNameMap["mc-chip"]>(".combos mc-chip")];
+    expect(chips.map((chip) => chip.getAttribute("data-stop"))).toEqual(["modular:combo-save", "modular:combo-load"]);
+    expect(chips[1]!.getAttribute("label")).toContain("2");
+    chips[0]!.press();
+    chips[1]!.press();
+    expect(seen).toEqual([{ type: "modular-save" }, { type: "modular-load" }]);
+    expect(el.shadowRoot!.querySelector(".notice")!.textContent).toBe("Loaded “Hydra night”.");
+    const none = await make(input({ combos: { canSave: false, saved: 0 } }));
+    const off = [...none.el.shadowRoot!.querySelectorAll(".combos mc-chip")];
+    expect(off.map((chip) => chip.hasAttribute("disabled"))).toEqual([true, true]);
+    expect(none.el.shadowRoot!.querySelector(".notice")).toBeNull();
+    const hidden = await make(input());
+    expect(hidden.el.shadowRoot!.querySelector(".combos")).toBeNull();
   });
 
   it("maps the neutral tile's toggle and cards to its own modular-toggle and modular-cards, and no tile event escapes", async () => {

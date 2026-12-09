@@ -16,7 +16,7 @@ import {
 import { setupEvent, type SetupMode } from "../shared/setup-events.types.js";
 import { setupRelay } from "../shared/setup-relay.js";
 import type { SetTileEventDetail, SetTileInput } from "../../set-tile/mc-set-tile/mc-set-tile.types.js";
-import type { ModularsInput } from "./mc-setup-modulars.types.js";
+import type { ModularCombosInput, ModularsInput } from "./mc-setup-modulars.types.js";
 import { McSetupModularsStyles } from "./mc-setup-modulars.styles.js";
 
 /**
@@ -25,7 +25,8 @@ import { McSetupModularsStyles } from "./mc-setup-modulars.styles.js";
  * candidate under its group's label; a Civil War build's read-only summary in its place) and The Hood's own set-aside
  * sets. Wide: a grid of set tiles. Phone: a list where each labeled group is a Show / Hide row. It draws what `input` says;
  * the tiles (`mc-set-tile`, neutral: its `mc-set-tile` event is mapped here to `modular-toggle` and `modular-cards`) and controls raise `mc-setup` events
- * `modular-random`, `hood-toggle`, `edit-scenario`, `group-toggle`, `villain-cards`).
+ * `modular-random`, `modular-save`, `modular-load`, `hood-toggle`, `edit-scenario`, `group-toggle`, `villain-cards`). Under the header, Save
+ * and Load keep and bring back a named combination of sets (#1383), with a line saying what the last one did.
  *
  * @element mc-setup-modulars
  * @prop input - What it shows (`ModularsInput`).
@@ -95,7 +96,16 @@ export class McSetupModulars extends LitElement {
     ></mc-chip>`;
   }
 
+  /**
+   * The same chip on a line of its own, for a setup with no required row to carry it: a scenario whose sets all come with
+   * its villains (The Wrecking Crew) and a Civil War build's summary.
+   */
+  #looseVillainCards() {
+    return html`<div class="required-cards">${this.#villainCards(0)}</div>`;
+  }
+
   #requiredWide(input: ModularsInput) {
+    if (input.required.length === 0) return this.#looseVillainCards();
     return input.required.map(
       (set, index) =>
         html`<div class="required">
@@ -108,6 +118,7 @@ export class McSetupModulars extends LitElement {
 
   /** A phone's locked row is a checkbox, so the chip goes under it on a line of its own, never inside it. */
   #requiredPhone(input: ModularsInput) {
+    if (input.required.length === 0) return this.#looseVillainCards();
     return input.required.map(
       (set, index) =>
         html`<mc-check-row
@@ -137,7 +148,7 @@ export class McSetupModulars extends LitElement {
       : html`<mc-press-card .stop=${stop} selected .action=${edit}>
           <div class="name">${cw.editLabel}</div>
         </mc-press-card>`;
-    return html`<div class=${phone ? "list" : "grid"}>${rows}${control}</div>`;
+    return html`<div class=${phone ? "list" : "grid"}>${rows}${control}${this.#looseVillainCards()}</div>`;
   }
 
   /** The wide picker: required tiles, then each labeled group's tiles under its label with the group's count. */
@@ -234,6 +245,27 @@ export class McSetupModulars extends LitElement {
     </div>`;
   }
 
+  /** Save these sets / Load saved sets, and the line saying what the last save or load did. */
+  #combos(combos: ModularCombosInput | null, notice: string | null) {
+    if (!combos) return nothing;
+    const load = combos.saved > 0 ? t("tableSetup.comboLoadChipN", { n: combos.saved }) : t("tableSetup.comboLoadChip");
+    return html`<div class="combos">
+        <mc-chip
+          .stop=${"modular:combo-save"}
+          label=${t("tableSetup.comboSaveChip")}
+          ?disabled=${!combos.canSave}
+          .action=${{ type: "modular-save" } as const}
+        ></mc-chip>
+        <mc-chip
+          .stop=${"modular:combo-load"}
+          label=${load}
+          ?disabled=${combos.saved === 0}
+          .action=${{ type: "modular-load" } as const}
+        ></mc-chip>
+      </div>
+      ${notice ? html`<p class="notice" role="status">${notice}</p>` : nothing}`;
+  }
+
   override render() {
     const input = this.input;
     if (!input) return nothing;
@@ -254,6 +286,7 @@ export class McSetupModulars extends LitElement {
             : nothing
         }
       </mc-section-heading>
+      ${input.cw ? nothing : this.#combos(input.combos, input.notice)}
       ${input.cw ? this.#summary(input, phone) : phone ? this.#list(input) : this.#grid(input)}
       ${this.#hood(input, phone)}
     `;

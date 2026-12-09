@@ -13,6 +13,10 @@ export type SetupEventDetail =
   | { readonly type: "tower-defense" }
   | { readonly type: "modular-toggle"; readonly id: string }
   | { readonly type: "modular-random" }
+  /** Save the sets chosen now as a named combination (#1383). */
+  | { readonly type: "modular-save" }
+  /** Open the saved combinations to load one (#1383). */
+  | { readonly type: "modular-load" }
   | { readonly type: "modular-cards"; readonly id: string }
   /** "CARDS ▸" on the villain's own set: every card of the scenario (#1387). */
   | { readonly type: "villain-cards" }

@@ -17,6 +17,8 @@ export const SETUP_FEATURE = defineFeature<SetupEventDetail>(SETUP_EVENT, {
     id: ["string"],
   },
   "modular-random": {},
+  "modular-save": {},
+  "modular-load": {},
   "modular-cards": {
     id: ["string"],
   },

@@ -66,3 +66,27 @@ test("Choose a scenario's Every card and Set the table's CARDS open every card R
   await expectRhinoSheet(page);
   expect(errors).toEqual([]);
 });
+
+test("The Wrecking Crew lists no set of its own, so Set the table's CARDS chip stands alone and opens all four (#1387)", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors = trackPageErrors(page);
+  await openApp(page, "unlock=all&screen=table-setup&scenario=breakout", { landing: "Setup" });
+  await waitFor(async () => ((await hasStop(page, "modular:villain-cards", "Setup")) ? true : null), "CARDS chip");
+  await scrollStopIntoView(page, "modular:villain-cards", "Setup");
+  await clickStop(page, "modular:villain-cards", "Setup");
+  await waitForScene(page, "SetCardsOverlay");
+  const texts = await waitFor(async () => {
+    const now = await sheetTexts(page);
+    return now.some((text) => text.startsWith("Bulldozer")) ? now : null;
+  }, "the sheet lists the Wrecking Crew");
+  for (const name of ["Wrecker", "Thunderball", "Piledriver", "Bulldozer"])
+    expect(
+      texts.some((text) => text.startsWith(name)),
+      name,
+    ).toBe(true);
+  await pressKey(page, "Escape");
+  await waitFor(async () => ((await isSceneUp(page, "SetCardsOverlay")) ? null : true), "the sheet closes");
+  expect(errors).toEqual([]);
+});

@@ -17,6 +17,17 @@ import { houseModularSetIdsOf, withHouseModularSetIds } from "../../view/house-m
 import { leaveRoomSetup, roomSetupActive } from "../../view/room-table-setup.js";
 import type { SeatableStatuses } from "../../view/seatable-statuses.js";
 import { parseSeed } from "../../view/seed.js";
+import {
+  comboSetNameOf,
+  defaultModularComboName,
+  loadModularCombo,
+  modularComboSetIdsOf,
+} from "../../view/modular-combos.js";
+import { saveModularCombo, savedModularCombos } from "../../platform/modular-combos.js";
+import { progressionScope } from "../../progression/progression-scope.js";
+import type { ModularCombosData } from "../modular-combos.js";
+import { reportRoomSetup } from "../room-setup-report.js";
+import { comboLoadNotice } from "./combo-notice.js";
 import { setSeed } from "../../view/setup-draft.js";
 import type { TableSetupPageInput } from "../../views/table-setup/mc-table-setup-page/mc-table-setup-page.types.js";
 import type { CivilWarBuilderData } from "../civil-war-builder.js";
@@ -71,6 +82,9 @@ export class TableSetupFlow {
       openSetCards: (setId) => openSetCards(deps.open, st.model, setId),
       openSetsSheet: () => openSetsSheet(deps.open, st.model),
       openVillainCards: () => openScenarioCards(deps.open, scenarioOf(st.draft), { from: SCENES.setup }),
+      saveCombo: () => this.#saveCombo(),
+      loadCombo: () => this.#loadCombo(),
+      clearComboNotice: () => (st.comboNotice = ""),
       editScenario: () => {
         if (st.leaving) return;
         st.leaving = true;
@@ -108,6 +122,62 @@ export class TableSetupFlow {
       return;
     }
     this.#deps.host.leave(SCENES.seats, { draft: st.draft } satisfies SeatsData);
+  }
+
+  /** A set's name as the picker shows it now (in the app language), or null when this scenario does not list it. */
+  #setNameOf(setId: string): string | null {
+    const m = this.#deps.store.st.model;
+    return (
+      m?.modularOptions.find((o) => o.id === setId)?.name ??
+      m?.hoodOptions.find((o) => o.id === setId)?.name ??
+      m?.requiredSets.find((s) => s.id === setId)?.name ??
+      null
+    );
+  }
+
+  /** Save: names the sets chosen now and keeps them under the name the player gives. */
+  #saveCombo(): void {
+    const st = this.#deps.store.st;
+    if (st.leaving) return;
+    const setIds = modularComboSetIdsOf(st.draft, scenarioOf(st.draft), appSession().settings.allowExtraModularSets);
+    if (setIds.length === 0) return;
+    const setNames = setIds.map((id) => this.#setNameOf(id) ?? id);
+    this.#deps.open(SCENES.modularCombos, {
+      mode: "save",
+      name: defaultModularComboName(setNames, savedModularCombos()),
+      setNames,
+      onSave: (name) => {
+        const result = saveModularCombo(name, setIds, setNames);
+        if (result !== "saved") return result;
+        st.comboNotice = t("tableSetup.comboSaved", { name });
+        this.#changed();
+        return result;
+      },
+    } satisfies ModularCombosData);
+  }
+
+  /** Load: lists the saved combinations; the one picked replaces the sets, as far as this scenario can take them. */
+  #loadCombo(): void {
+    const st = this.#deps.store.st;
+    if (st.leaving) return;
+    this.#deps.open(SCENES.modularCombos, {
+      mode: "load",
+      nameOf: (setId) => this.#setNameOf(setId),
+      onLoad: (combo) => {
+        if (st.leaving) return;
+        const scenario = scenarioOf(st.draft);
+        const load = loadModularCombo(st.draft, scenario, currentCardsById(), combo.setIds, {
+          scope: progressionScope(),
+          allowMore: appSession().settings.allowExtraModularSets,
+        });
+        st.draft = load.draft;
+        st.comboNotice = comboLoadNotice(combo.name, load, (id) =>
+          comboSetNameOf(combo, id, (set) => this.#setNameOf(set)),
+        );
+        this.#changed();
+        reportRoomSetup("modular", st.draft.scenarioId as string);
+      },
+    } satisfies ModularCombosData);
   }
 
   /** The seed field's text: digits only, nine at most; the field is set straight if it held a character it cannot take. */
@@ -149,6 +219,7 @@ export class TableSetupFlow {
         starting: st.starting,
         status: st.status,
         openGroups: st.openGroups,
+        comboNotice: st.comboNotice,
       },
       leases,
       glyphs,

@@ -20,8 +20,16 @@ export interface ScenarioCardsWords {
   readonly stagesHeading: string;
   /** Under it ("Every stage, both difficulties"). */
   readonly stagesNote: string;
-  /** Under one of the scenario's own sets ("The villain's own set"). */
+  /** Under a set always in the game ("The villain's own set · always in the game"). */
   readonly ownNote: string;
+  /** Under the set of one villain the scenario may be played against: in the game only with that villain. */
+  readonly optionNote: string;
+  /** Under the set of a villain only Expert mode brings. */
+  readonly expertNote: string;
+  /** Under a set a main scheme always sets aside with itself, shuffled in when that scheme is revealed. */
+  readonly schemeNote: string;
+  /** Under a set that is one option of a main scheme's "choose 1", set aside with it the same way. */
+  readonly schemeChoiceNote: string;
   /** Under a recommended modular set ("Recommended modular set"). */
   readonly recommendedNote: string;
   readonly villainWord: string;
@@ -78,26 +86,56 @@ function mainSchemeFaces(card: MainSchemeCard, word: string): readonly SetSheetC
 }
 
 /**
- * The scenario's own sets: its encounter sets, each villain's sets in a scenario of several (The Wrecking Crew lists
- * none of its own), each villain option's set (Shadows in the Night keeps Dark Protégé out of the list on purpose, since
- * the villain is drawn from it) and the sets of the villains Expert mode swaps in (Kang's `exp_kang`). Each once, in
- * that order.
+ * When a set of the scenario's is in the game: `always`; `option`, with one of the villains it may be played against;
+ * `expert`, in Expert mode only; `scheme`, set aside with a main scheme and shuffled in when that scheme is revealed;
+ * `schemeChoice`, the same for one option of a main scheme's "choose 1" (`Scenario.mainSchemeModularSets`, #1193).
  */
-export function scenarioOwnSetIds(scenario: Scenario, cards: ReadonlyMap<string, AnyCard>): readonly string[] {
-  const ids = new Set<string>(scenario.encounterSetIds as readonly string[]);
-  for (const villain of scenario.multipleVillains?.villains ?? [])
-    for (const id of villain.encounterSetIds) ids.add(id as string);
-  for (const option of scenario.villainOptions?.options ?? []) ids.add(option.villainSetId as string);
-  for (const id of villainCardIdsOf(scenario)) {
-    const card = cards.get(id);
-    if (card && "encounterSetIds" in card)
-      for (const setId of card.encounterSetIds as readonly string[]) ids.add(setId);
-  }
-  return [...ids];
+export type ScenarioSetKind = "always" | "option" | "expert" | "scheme" | "schemeChoice";
+
+export interface ScenarioSet {
+  readonly setId: string;
+  readonly kind: ScenarioSetKind;
 }
 
-/** Every villain card the scenario names: its own, each of several, the set-aside ones, the options, Expert's. */
-function villainCardIdsOf(scenario: Scenario): readonly string[] {
+/**
+ * The scenario's own sets and when each is in the game, each once, in this order (a set listed twice keeps its first,
+ * surest kind): its encounter sets and every villain's sets that are always there (each of several in The Wrecking
+ * Crew, which lists none of its own; the set-aside ones); the sets main schemes always set aside; each villain option's
+ * set (Shadows in the Night keeps Dark Protégé out of `encounterSetIds` on purpose, since the villain is drawn from it);
+ * the sets of the villains Expert mode swaps in (Kang's `exp_kang`); then each main scheme option's sets.
+ */
+export function scenarioSets(scenario: Scenario, cards: ReadonlyMap<string, AnyCard>): readonly ScenarioSet[] {
+  const kinds = new Map<string, ScenarioSetKind>();
+  const add = (id: string, kind: ScenarioSetKind): void => {
+    if (!kinds.has(id)) kinds.set(id, kind);
+  };
+  const setsOfVillains = (ids: readonly string[]): readonly string[] =>
+    ids.flatMap((id) => {
+      const card = cards.get(id);
+      return card && "encounterSetIds" in card ? (card.encounterSetIds as readonly string[]) : [];
+    });
+  for (const id of scenario.encounterSetIds as readonly string[]) add(id, "always");
+  for (const villain of scenario.multipleVillains?.villains ?? [])
+    for (const id of villain.encounterSetIds) add(id as string, "always");
+  for (const id of setsOfVillains(alwaysVillainIdsOf(scenario))) add(id, "always");
+  for (const entry of scenario.mainSchemeModularSets ?? [])
+    for (const id of entry.always ?? []) add(id as string, "scheme");
+  for (const option of scenario.villainOptions?.options ?? []) {
+    add(option.villainSetId as string, "option");
+    for (const id of setsOfVillains([option.villainCardId as string])) add(id, "option");
+  }
+  for (const id of setsOfVillains(expertVillainIdsOf(scenario))) add(id, "expert");
+  for (const entry of scenario.mainSchemeModularSets ?? [])
+    for (const choice of entry.choices ?? []) for (const id of choice) add(id as string, "schemeChoice");
+  return [...kinds].map(([setId, kind]) => ({ setId, kind }));
+}
+
+/** The ids of the scenario's own sets, as `scenarioSets` lists them. */
+export const scenarioOwnSetIds = (scenario: Scenario, cards: ReadonlyMap<string, AnyCard>): readonly string[] =>
+  scenarioSets(scenario, cards).map((set) => set.setId);
+
+/** The villains in every game of the scenario: its own, each of several, the set-aside ones. */
+function alwaysVillainIdsOf(scenario: Scenario): readonly string[] {
   return [
     scenario.villainCardId,
     ...(scenario.multipleVillains?.villains ?? []).flatMap((v) => [
@@ -105,14 +143,26 @@ function villainCardIdsOf(scenario: Scenario): readonly string[] {
       ...(v.sideBCardId ? [v.sideBCardId] : []),
     ]),
     ...(scenario.setAsideVillainCardIds ?? []),
-    ...(scenario.villainOptions?.options ?? []).flatMap((o) => [
-      o.villainCardId,
-      ...(o.expertVillainCardId ? [o.expertVillainCardId] : []),
-    ]),
+  ] as readonly string[];
+}
+
+/** The villains only Expert mode brings: an option's Expert villain, the scenario's Expert villains. */
+function expertVillainIdsOf(scenario: Scenario): readonly string[] {
+  return [
+    ...(scenario.villainOptions?.options ?? []).flatMap((o) => (o.expertVillainCardId ? [o.expertVillainCardId] : [])),
     ...(scenario.expertVillains
       ? [scenario.expertVillains.villainCardId, ...scenario.expertVillains.setAsideVillainCardIds]
       : []),
   ] as readonly string[];
+}
+
+/** Every villain card the scenario names: its own, each of several, the set-aside ones, the options, Expert's. */
+function villainCardIdsOf(scenario: Scenario): readonly string[] {
+  return [
+    ...alwaysVillainIdsOf(scenario),
+    ...(scenario.villainOptions?.options ?? []).map((o) => o.villainCardId as string),
+    ...expertVillainIdsOf(scenario),
+  ];
 }
 
 /**
@@ -121,7 +171,10 @@ function villainCardIdsOf(scenario: Scenario): readonly string[] {
  */
 export function scenarioStageCards(scenario: Scenario, cards: ReadonlyMap<string, AnyCard>): readonly AnyCard[] {
   const bySet = cardsBySet(cards);
-  const own = scenarioOwnSetIds(scenario, cards);
+  // A set a main scheme sets aside is a modular set: no villain or main scheme of the scenario's is printed in it.
+  const own = scenarioSets(scenario, cards)
+    .filter((set) => set.kind !== "scheme" && set.kind !== "schemeChoice")
+    .map((set) => set.setId);
   const found = new Map<string, AnyCard>();
   const add = (card: AnyCard | undefined, type: "villain" | "main_scheme"): void => {
     if (card?.type === type) found.set(card.id as string, card);
@@ -186,7 +239,14 @@ export function scenarioCardSections(
     if (sheet.cards.length === 0) return;
     sections.push({ setId, heading: sheet.name, note, chosen: false, sheet });
   };
-  for (const id of scenarioOwnSetIds(scenario, ctx.cards)) addSet(id, words.ownNote);
+  const notes: Record<ScenarioSetKind, string> = {
+    always: words.ownNote,
+    option: words.optionNote,
+    expert: words.expertNote,
+    scheme: words.schemeNote,
+    schemeChoice: words.schemeChoiceNote,
+  };
+  for (const set of scenarioSets(scenario, ctx.cards)) addSet(set.setId, notes[set.kind]);
   if (options.recommended)
     for (const id of scenario.recommendedModularSetIds) addSet(id as string, words.recommendedNote);
   return sections;

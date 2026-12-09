@@ -21,8 +21,13 @@ export interface ScenarioCardsOptions {
   readonly recommended?: boolean;
 }
 
-/** Opens the sheet; a scenario with no cards to show opens nothing. */
-export function openScenarioCards(launch: LaunchOverlay, scenario: Scenario, options: ScenarioCardsOptions): void {
+/** Opens the sheet; a scenario with no cards to show (or none found) opens nothing. */
+export function openScenarioCards(
+  launch: LaunchOverlay,
+  scenario: Scenario | undefined,
+  options: ScenarioCardsOptions,
+): void {
+  if (!scenario) return;
   const cards = currentCardsById();
   const encounterSets = currentEncounterSets();
   const sections = scenarioCardSections(
@@ -32,6 +37,10 @@ export function openScenarioCards(launch: LaunchOverlay, scenario: Scenario, opt
       stagesHeading: t("scenarioCards.stagesHeading"),
       stagesNote: t("scenarioCards.stagesNote"),
       ownNote: t("scenarioCards.ownNote"),
+      optionNote: t("scenarioCards.optionNote"),
+      expertNote: t("scenarioCards.expertNote"),
+      schemeNote: t("scenarioCards.schemeNote"),
+      schemeChoiceNote: t("scenarioCards.schemeChoiceNote"),
       recommendedNote: t("scenarioCards.recommendedNote"),
       villainWord: t("foe.villain"),
       mainSchemeWord: t("scenario.mainScheme"),
