@@ -270,7 +270,8 @@ export interface GameStorage {
   replaceFinished(meta: SaveMeta, initialState: StateWithoutPool, commands: readonly Command[]): Promise<void>;
   /**
    * Deletes a game's records outright: its summary row, baseline and every command. Device sync sees the missing game
-   * and sends a delete for each of its records, so it leaves the other devices too. A game not stored is left alone.
+   * and sends a delete for each of its records, so it leaves the other devices the next time they sync (a device that
+   * changes the same game before then can bring it back). A game not stored is left alone.
    */
   delete(gameId: string): Promise<void>;
 }

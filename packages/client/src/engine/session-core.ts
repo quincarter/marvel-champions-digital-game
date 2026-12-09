@@ -82,6 +82,8 @@ import { CLIENT_VERSION } from "../version.js";
 import { buildCommit } from "../view/app-version.js";
 import { emptyRecord, recordEvents, type GameRecord } from "./game-record.js";
 import { summarizeGame } from "./game-summary.js";
+import type { CampaignRecord, CampaignStorage } from "./campaign-storage.js";
+import { foldedGameIdsOf, isUnfoldedCampaignGame } from "../campaign/unfolded-game.js";
 import { isRoomGuestSave, type RoomPlayRecord } from "./room-play.js";
 import { seatResultOfState } from "../view/team-outcome.js";
 import { BACKFILL_BUSY, backfillSummaries } from "./summary-backfill.js";
@@ -196,6 +198,11 @@ export class SetupError extends Error {
 export interface CoreOptions {
   /** Omit for a game that lives only as long as the page. */
   readonly storage?: GameStorage | null;
+  /**
+   * The campaign records, read by `deleteSaves` to keep a campaign game whose result no log holds yet. Omit and no
+   * campaign game is deleted.
+   */
+  readonly campaigns?: CampaignStorage | null;
   readonly now?: () => number;
   readonly newId?: () => string;
   /** The build's version (default `CLIENT_VERSION`); a game last written by a newer one is not resumed. */
@@ -550,6 +557,7 @@ export class EngineSessionCore {
   #version = 0;
   #record: GameRecord = emptyRecord();
   readonly #storage: GameStorage | null;
+  readonly #campaigns: CampaignStorage | null;
   readonly #now: () => number;
   readonly #newId: () => string;
   /** This build's version: a game last written by a newer one is never resumed here. */
@@ -583,6 +591,7 @@ export class EngineSessionCore {
 
   constructor(options: CoreOptions = {}) {
     this.#storage = options.storage ?? null;
+    this.#campaigns = options.campaigns ?? null;
     this.#now = options.now ?? (() => Date.now());
     this.#newId = options.newId ?? (() => crypto.randomUUID());
     this.#appVersion = options.appVersion ?? CLIENT_VERSION;
@@ -1028,21 +1037,50 @@ export class EngineSessionCore {
    * Deletes finished games from this device's history ("Remove from history", #1159): the summary row, baseline and
    * log of each, so stats, champion points and achievements (all read from the saved games) no longer count them and
    * device sync sends the delete on. A game still in progress, the one being played and an id not stored are left
-   * alone. Resolves to how many were deleted.
+   * alone. A campaign game whose result no campaign log holds yet (the player left Game over by "Back to title") is kept
+   * too, since `unfoldedGameOf` finds that result only by the save; with no readable campaign record it is kept as well.
+   * Resolves to how many were deleted.
    */
   async deleteSaves(gameIds: readonly string[]): Promise<number> {
     const storage = this.#storage;
     if (!storage) return 0;
-    const finished = new Set(
-      (await storage.list()).filter((meta) => meta.status !== "active" && meta.id !== this.#gameId).map((m) => m.id),
-    );
+    const wanted = new Set(gameIds);
+    const finished = new Map<string, SaveMeta>();
+    for (const meta of await storage.list()) {
+      if (!wanted.has(meta.id) || meta.id === this.#gameId) continue;
+      if (meta.status === "won" || meta.status === "lost" || meta.status === "tie" || meta.status === "abandoned") {
+        finished.set(meta.id, meta);
+      }
+    }
+    const folded = await this.#foldedGameIds([...finished.values()]);
     let deleted = 0;
-    for (const id of new Set(gameIds)) {
-      if (!finished.has(id)) continue;
+    for (const [id, meta] of finished) {
+      if (folded === null ? meta.campaignId != null && meta.outcome !== null : isUnfoldedCampaignGame(meta, folded)) {
+        continue;
+      }
       await storage.delete(id);
       deleted++;
     }
     return deleted;
+  }
+
+  /** The game ids the campaign logs of `saves` hold; null when a campaign record cannot be read. */
+  async #foldedGameIds(saves: readonly SaveMeta[]): Promise<Set<string> | null> {
+    const ids = new Set(saves.flatMap((save) => (save.campaignId != null ? [save.campaignId] : [])));
+    if (ids.size === 0) return new Set();
+    const campaigns = this.#campaigns;
+    if (!campaigns) return null;
+    try {
+      const records: CampaignRecord[] = [];
+      for (const id of ids) {
+        // A campaign no longer stored has no log to fold into: its games are only history.
+        const record = await campaigns.load(id);
+        if (record) records.push(record);
+      }
+      return foldedGameIdsOf(records);
+    } catch {
+      return null;
+    }
   }
 
   /**

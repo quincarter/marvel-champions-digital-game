@@ -12,6 +12,7 @@ import { EngineSessionCore } from "./session-core.js";
 import type { SessionConfig } from "./host.js";
 import { MemoryGameStorage, SAVE_SCHEMA, type GameStorage, type SaveMeta } from "./game-storage.js";
 import { IdbGameStorage } from "./idb-game-storage.js";
+import { MemoryCampaignStorage, type CampaignRecord } from "./campaign-storage.js";
 
 const CONFIG: SessionConfig = {
   scenarioId: "rhino",
@@ -37,6 +38,8 @@ const meta = (id: string, updatedAt: number, overrides: Partial<SaveMeta> = {}):
   campaignNodeId: null,
   ...overrides,
 });
+
+const WIN = { result: "win", reason: "villainDefeated" } as unknown as SaveMeta["outcome"];
 
 const command = (n: number): Command => ({ type: "endTurn", playerId: `p${n}` }) as unknown as Command;
 
@@ -326,6 +329,36 @@ describe.each<[string, () => GameStorage]>([
     await storage.create(meta("done", 8), BASELINE);
     expect((await storage.load("done"))!.commands).toEqual([]);
     await expect(new EngineSessionCore({ storage: null as never }).deleteSaves(["old"])).resolves.toBe(0);
+  });
+
+  test("deleteSaves keeps a finished campaign game no campaign log holds, and one whose record cannot be read (#1159)", async () => {
+    const storage = make();
+    for (const id of ["unfolded", "folded"]) {
+      await storage.create(meta(id, 5, { campaignId: "c1", campaignNodeId: "n1", outcome: WIN }), BASELINE);
+      await storage.setStatus(id, "won");
+    }
+    const campaigns = new MemoryCampaignStorage();
+    const record = {
+      campaignId: "c1",
+      id: "c1",
+      recordSchema: 1,
+      history: [{ nodeId: "n1", at: 9, gameId: "folded" }],
+    } as unknown as CampaignRecord;
+    await campaigns.create(record);
+    const core = new EngineSessionCore({ storage, campaigns });
+    await expect(core.deleteSaves(["unfolded", "folded"])).resolves.toBe(1);
+    expect((await storage.list()).map((game) => game.id)).toEqual(["unfolded"]);
+    // No campaign storage at all: nothing of a campaign is deleted.
+    await storage.create(meta("again", 6, { campaignId: "c1", campaignNodeId: "n1", outcome: WIN }), BASELINE);
+    await storage.setStatus("again", "won");
+    await expect(new EngineSessionCore({ storage }).deleteSaves(["again", "unfolded"])).resolves.toBe(0);
+  });
+
+  test("deleteSaves leaves an incompatible game alone", async () => {
+    const storage = make();
+    await storage.create(meta("odd", 5), BASELINE);
+    await storage.setStatus("odd", "incompatible");
+    await expect(new EngineSessionCore({ storage }).deleteSaves(["odd"])).resolves.toBe(0);
   });
 
   test("a status change that gives no time leaves the game's stamp alone (an incompatible mark is not a play)", async () => {

@@ -30,7 +30,7 @@ import {
 import { SCENES } from "../keys.js";
 import { PastGamesActions } from "./past-games-actions.js";
 import { buildPastGamesPage, type Busy, type PastGamesPageBuild } from "./past-games-page-model.js";
-import { dayBefore, newRemoval, removalSavesOf, type PastGamesRemoval } from "./past-games-removal.js";
+import { dayBefore, newRemoval, removableRowsOf, removalSavesOf, type PastGamesRemoval } from "./past-games-removal.js";
 
 /** How far a page (Page Up / Down, a shoulder button) scrolls, as a share of the scroller's height. */
 const PAGE = 0.85;
@@ -60,6 +60,8 @@ export interface PastGamesFlowDeps {
   readonly saves: {
     readonly delete: (gameIds: readonly string[]) => Promise<number>;
     readonly list: () => Promise<readonly SaveMeta[]>;
+    /** Every game id the campaign logs hold: a campaign game outside them is kept by "Remove from history". */
+    readonly folded: () => Promise<ReadonlySet<string>>;
   };
   /** The clock, for the "older than" presets. */
   readonly now?: () => number;
@@ -135,6 +137,7 @@ export class PastGamesFlow {
       leases,
       glyphs,
       removal: st.removal,
+      folded: st.folded,
     });
     if (build.dropSelection) st.kept.selectedId = null;
     st.rows = build.rows;
@@ -153,6 +156,20 @@ export class PastGamesFlow {
     void this.#deps.afterDraw().then((drawn) => {
       if (drawn) this.#revealSelected();
     });
+    void this.#readFolded();
+  }
+
+  /** Reads which games the campaign logs hold; unread (or failed) leaves campaign games out of every removal. */
+  async #readFolded(): Promise<void> {
+    const visit = this.#epoch;
+    try {
+      const folded = await this.#deps.saves.folded();
+      if (!this.#current(visit)) return;
+      this.#st.folded = folded;
+    } catch {
+      return;
+    }
+    this.#deps.store.changed();
   }
 
   /** Scrolls a linked game (`revealId`) to the middle of the list, once its row exists. */
@@ -206,7 +223,7 @@ export class PastGamesFlow {
 
   /** Every listed game, whatever the tab and the search: the removal sheet's candidates. */
   #candidates(): readonly PastGameRow[] {
-    return pastGameRowsOf(this.#st.saves ?? [], PAST_GAME_NAMES, "all");
+    return removableRowsOf(pastGameRowsOf(this.#st.saves ?? [], PAST_GAME_NAMES, "all"), this.#st.folded);
   }
 
   #askRemove(removal: PastGamesRemoval): void {
@@ -285,6 +302,10 @@ export class PastGamesFlow {
       saves = await this.#deps.saves.list();
     } catch (cause) {
       if (!this.#current(visit)) return;
+      // A partial failure may have deleted some games: read the list again so the counts are not stale.
+      const left = await this.#deps.saves.list().catch(() => null);
+      if (!this.#current(visit)) return;
+      if (left) st.saves = left;
       removal.busy = false;
       removal.error = t("pastGames.remove.failed", { reason: cause instanceof Error ? cause.message : String(cause) });
       this.#deps.store.changed();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SAVE_SCHEMA, type SaveMeta } from "../../engine/game-storage.js";
 import type { PastGameRow } from "../../view/past-games-model.js";
-import { dayBefore, dayOf, newRemoval, removalModelOf, removalSavesOf } from "./past-games-removal.js";
+import { dayBefore, dayOf, newRemoval, removableRowsOf, removalModelOf, removalSavesOf } from "./past-games-removal.js";
 
 const at = (y: number, m: number, d: number): number => new Date(y, m - 1, d, 12).getTime();
 
@@ -84,5 +84,19 @@ describe("past games removal", () => {
     expect(dayOf(new Date(2026, 11, 9, 23, 59).getTime())).toBe("2026-12-09");
     expect(dayBefore(new Date(2026, 11, 9, 12).getTime(), 30)).toBe("2026-11-09");
     expect(dayBefore(new Date(2026, 0, 5, 12).getTime(), 365)).toBe("2025-01-05");
+  });
+
+  it("a campaign game outside every campaign log is not removable; a folded one, or one of no campaign, is", () => {
+    const game = (id: string, campaignId: string | null): PastGameRow =>
+      ({ id, save: { ...rowOf(id, 1, null).save, campaignId, outcome: { result: "win" } } }) as unknown as PastGameRow;
+    const listed = [game("plain", null), game("open", "c1"), game("done", "c1")];
+    expect(removableRowsOf(listed, new Set(["done"])).map((row) => row.id)).toEqual(["plain", "done"]);
+    // Logs not read yet: no campaign game is offered.
+    expect(removableRowsOf(listed, null).map((row) => row.id)).toEqual(["plain"]);
+  });
+
+  it("the one-game sheet has its own keep button, the several-games sheet the plural", () => {
+    expect(removalModelOf(newRemoval("one", "a"), rows).cancelLabel).toBe("Keep it");
+    expect(removalModelOf(newRemoval("many"), rows).cancelLabel).toBe("Keep them");
   });
 });

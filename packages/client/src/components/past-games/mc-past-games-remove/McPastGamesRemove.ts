@@ -36,7 +36,7 @@ export class McPastGamesRemove extends PastGamesElement implements McPastGamesRe
     this.model = null;
   }
 
-  #group(group: PastGamesRemoveGroup) {
+  #group(group: PastGamesRemoveGroup, busy: boolean) {
     return html`<div class="group">
       <p class="label">${group.label}</p>
       <div class="chips">
@@ -53,6 +53,7 @@ export class McPastGamesRemove extends PastGamesElement implements McPastGamesRe
               .count=${chip.count}
               .value=${chip.value}
               ?selected=${chip.selected}
+              ?disabled=${busy}
               @mc-activate=${(event: Event) => {
                 event.stopPropagation();
                 this.emit({ type: "remove-toggle", group: group.id, value: chip.value });
@@ -118,7 +119,7 @@ export class McPastGamesRemove extends PastGamesElement implements McPastGamesRe
       @mc-dialog-tab=${(event: Event) => event.preventDefault()}
     >
       <p class="sentence">${m.body}</p>
-      ${m.groups.map((group) => this.#group(group))} ${m.dates ? this.#dates(m.dates, m.busy) : nothing}
+      ${m.groups.map((group) => this.#group(group, m.busy))} ${m.dates ? this.#dates(m.dates, m.busy) : nothing}
       ${m.mode === "many" ? html`<p class="preview" aria-live="polite">${m.preview}</p>` : nothing}
       ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}
       <mc-button-row slot="footer" class="buttons">

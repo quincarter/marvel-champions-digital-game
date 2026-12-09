@@ -156,10 +156,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "pastGames.removeMany": "Eliminar partidas…",
   "pastGames.remove.heading": "¿Eliminar esta partida de tu historial?",
   "pastGames.remove.body":
-    "Esto borra la partida para siempre: deja de contar en tus estadísticas, puntos de campeón y logros, y se elimina de todos los dispositivos que sincronizas. No se puede deshacer.",
+    "Esto borra la partida para siempre: deja de contar en tus estadísticas, puntos de campeón y logros, y se elimina de este dispositivo y de tus dispositivos sincronizados la próxima vez que sincronicen. No se puede deshacer.",
   "pastGames.removeMany.heading": "Eliminar partidas de tu historial",
   "pastGames.removeMany.body":
-    "Elige qué partidas borrar. Se eliminan para siempre: dejan de contar en tus estadísticas, puntos de campeón y logros, y se eliminan de todos los dispositivos que sincronizas. No se puede deshacer.",
+    "Elige qué partidas borrar. Se eliminan para siempre: dejan de contar en tus estadísticas, puntos de campeón y logros, y se eliminan de este dispositivo y de tus dispositivos sincronizados la próxima vez que sincronicen. No se puede deshacer.",
   "pastGames.removeMany.platform": "Jugadas en",
   "pastGames.removeMany.platformUnknown": "Plataforma desconocida",
   "pastGames.removeMany.device": "Dispositivo",
@@ -177,6 +177,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "pastGames.removeMany.confirm_one": "Eliminar {count} partida",
   "pastGames.removeMany.confirm_other": "Eliminar {count} partidas",
   "pastGames.remove.cancel": "Conservarlas",
+  "pastGames.remove.cancelOne": "Conservarla",
   "pastGames.remove.confirm": "Eliminar partida",
   "pastGames.remove.failed": "No se pudo eliminar: {reason}",
   "pastGames.removed_one": "Se eliminó {count} partida de tu historial.",

@@ -11,6 +11,7 @@
 
 import type { Command, GameEvent, GameOutcome } from "@mc/engine";
 import { EngineSessionCore, SetupError, type AppliedCommand } from "./session-core.js";
+import { IdbCampaignStorage } from "./idb-campaign-storage.js";
 import { IdbGameStorage } from "./idb-game-storage.js";
 import { saveReason } from "./save-reason.js";
 import type { HostRequest, HostResponse } from "./protocol.js";
@@ -34,6 +35,8 @@ const core = new EngineSessionCore({
     contentVersion: POOL_VERSION,
     ...(buildCommit() ? { build: buildCommit() } : {}),
   }),
+  // Read by `deleteSaves`, to keep a campaign game whose result is not in its log yet.
+  campaigns: new IdbCampaignStorage(indexedDB),
 });
 
 /**
@@ -278,7 +281,7 @@ async function handle(request: HostRequest): Promise<void> {
       case "deleteSaves": {
         const deleted = await core.deleteSaves(request.gameIds);
         reply({ kind: "deletedSaves", id: request.id, deleted });
-        announceSaved("game");
+        if (deleted > 0) announceSaved("game");
         return;
       }
       case "recordRoomPlay": {

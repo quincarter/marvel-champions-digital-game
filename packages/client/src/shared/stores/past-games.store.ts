@@ -56,6 +56,11 @@ export class PastGamesState {
   resizeStopped = false;
   /** The "Remove from history" sheet (#1159) while it is up: one game's question, or the filters of several. */
   removal: PastGamesRemoval | null = null;
+  /**
+   * Every game id the campaign logs hold (read with the saves), or null while unread: a campaign game whose result no log
+   * holds is not offered for removal (`removableRowsOf`).
+   */
+  folded: ReadonlySet<string> | null = null;
   /** The key of the stop the focus is on. */
   focusKey: string | null = null;
 

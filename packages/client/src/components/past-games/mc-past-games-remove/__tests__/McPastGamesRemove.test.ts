@@ -142,4 +142,11 @@ describe("mc-past-games-remove", () => {
       el.shadowRoot!.querySelector<HTMLElement & { disabled: boolean }>('[data-stop="remove:cancel"]')!.disabled,
     ).toBe(true);
   });
+
+  it("the platform chips are disabled while the delete runs", async () => {
+    const el = await mount({ ...many, busy: true });
+    const chips = [...el.shadowRoot!.querySelectorAll<HTMLElement>("mc-filter-chip[data-stop^='remove:platform']")];
+    expect(chips.length).toBe(2);
+    expect(chips.every((chip) => chip.hasAttribute("disabled"))).toBe(true);
+  });
 });

@@ -35,11 +35,12 @@ const SAVES = [
   saved("c", at(2026, 12, 5), "windows"),
 ];
 
-function setup(options: { fail?: boolean } = {}) {
+function setup(options: { fail?: boolean; saves?: readonly SaveMeta[]; folded?: readonly string[] } = {}) {
   const kept: PastGamesKept = { filter: "all", query: "", listTop: 0, selectedId: null };
   const st = new PastGamesState({}, kept);
-  st.saves = SAVES;
-  st.rows = [{ id: "a" }, { id: "b" }, { id: "c" }] as never;
+  const all = options.saves ?? SAVES;
+  st.saves = all;
+  st.rows = all.map((save) => ({ id: save.id })) as never;
   const store = new PastGamesStore(st);
   const focusKey = vi.fn();
   const timers: (() => void)[] = [];
@@ -55,7 +56,7 @@ function setup(options: { fail?: boolean } = {}) {
     afterDraw: vi.fn(async () => true),
     page: () => null,
     later: (fn) => timers.push(fn),
-    saves: { delete: del, list },
+    saves: { delete: del, list, folded: async () => new Set(options.folded ?? []) },
     now: () => at(2026, 12, 9),
   });
   return { flow, st, del, list, focusKey, kept };
@@ -135,13 +136,35 @@ describe("Past games: remove from history", () => {
     expect(s.st.removal!.busy).toBe(false);
   });
 
-  it("a failed delete keeps the sheet up with the reason, and nothing is read again", async () => {
+  it("a campaign game whose result is in no campaign log is not offered, one or several; a folded one is", async () => {
+    const campaignGame = (id: string, at0: number): SaveMeta =>
+      ({ ...saved(id, at0, "windows"), campaignId: "c1", campaignNodeId: "n1" }) as SaveMeta;
+    const s = setup({ saves: [campaignGame("u", at(2026, 11, 1)), campaignGame("f", at(2026, 11, 2))], folded: ["f"] });
+    s.flow.loaded(s.st.saves!);
+    await flush();
+    s.flow.heard({ type: "remove-open" });
+    s.flow.heard({ type: "remove-toggle", group: "platform", value: "windows" });
+    s.flow.heard({ type: "remove-confirm" });
+    await flush();
+    expect(s.del).toHaveBeenCalledWith(["f"]);
+  });
+
+  it("before the campaign logs are read no campaign game is offered", () => {
+    const campaignGame = { ...saved("u", at(2026, 11, 1), "windows"), campaignId: "c1" } as SaveMeta;
+    const s = setup({ saves: [campaignGame] });
+    s.flow.heard({ type: "action", id: "u", action: "remove" });
+    s.flow.heard({ type: "remove-confirm" });
+    expect(s.del).not.toHaveBeenCalled();
+  });
+
+  it("a failed delete keeps the sheet up with the reason, and reads the saves again for the counts", async () => {
     const s = setup({ fail: true });
     s.flow.heard({ type: "action", id: "a", action: "remove" });
     s.flow.heard({ type: "remove-confirm" });
     await flush();
     expect(s.st.removal).toMatchObject({ busy: false, error: "Could not remove: disk full" });
-    expect(s.list).not.toHaveBeenCalled();
+    expect(s.list).toHaveBeenCalledTimes(1);
+    expect(s.st.saves!.map((save) => save.id)).toEqual(["b", "c"]);
   });
 
   it("a second Remove while one runs, and a sheet over a running action, change nothing", async () => {

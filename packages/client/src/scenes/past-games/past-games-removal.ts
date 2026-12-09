@@ -6,6 +6,7 @@ import type {
   PastGamesRemoveChip,
   PastGamesRemoveModel,
 } from "../../components/past-games/mc-past-games-remove/mc-past-games-remove.types.js";
+import { isUnfoldedCampaignGame } from "../../campaign/unfolded-game.js";
 import type { SaveMeta } from "../../engine/game-storage.js";
 import { t, tPlural, type MessageKey } from "../../i18n/translate.js";
 import {
@@ -49,6 +50,19 @@ export const newRemoval = (mode: "one" | "many", id: string | null = null): Past
   error: "",
 });
 
+/**
+ * The listed games "Remove from history" may delete: a campaign game whose result no campaign log holds yet is kept (the
+ * save is all that carries it, `campaign/unfolded-game.ts`). `folded` is every game id the campaign logs hold; null
+ * while they are unread, when no campaign game is offered.
+ */
+export function removableRowsOf(
+  rows: readonly PastGameRow[],
+  folded: ReadonlySet<string> | null,
+): readonly PastGameRow[] {
+  const held = folded ?? new Set<string>();
+  return rows.filter((row) => !isUnfoldedCampaignGame(row.save, held));
+}
+
 /** A local day as "2026-12-09". */
 export function dayOf(at: number): string {
   const date = new Date(at);
@@ -80,7 +94,7 @@ export function removalModelOf(removal: PastGamesRemoval, rows: readonly PastGam
   const matches = removalSavesOf(removal, rows);
   const many = removal.mode === "many";
   const common = {
-    cancelLabel: t("pastGames.remove.cancel"),
+    cancelLabel: t(many ? "pastGames.remove.cancel" : "pastGames.remove.cancelOne"),
     busy: removal.busy,
     error: removal.error,
   };

@@ -26,6 +26,9 @@ import { HOVER_LARGE_ATTRIBUTE, setHoverSource } from "../../../services/hover/h
 import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost } from "../../../services/screen-host.js";
 import { appSession } from "../../../session.js";
+import { foldedGameIdsOf } from "../../../campaign/unfolded-game.js";
+import { IdbCampaignStorage } from "../../../engine/idb-campaign-storage.js";
+import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { PastGamesState, PastGamesStore } from "../../../shared/stores/past-games.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
 import { DrawWaiters } from "../../../view/draw-waiters.js";
@@ -146,6 +149,16 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
           return deleted;
         },
         list: () => appSession().store.listSaves(),
+        folded: async () => {
+          // Read straight from the store (the service's own load opens a run's packs as a side effect).
+          const storage = new IdbCampaignStorage();
+          const records: CampaignRecord[] = [];
+          for (const summary of await storage.list()) {
+            const record = await storage.load(summary.id);
+            if (record) records.push(record);
+          }
+          return foldedGameIdsOf(records);
+        },
       },
     });
     this.#flow = flow;
