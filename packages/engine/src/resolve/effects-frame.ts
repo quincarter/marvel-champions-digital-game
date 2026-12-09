@@ -932,11 +932,10 @@ function playFromHandOptions(ctx: Ctx, effect: Extract<EffectSpec, { kind: "play
       effect.ownAreaOnly !== true && (type === "ally" || type === "support")
         ? playDestinationsOf(ctx.state, ctx.deps, id)
         : [];
-    // A scenario area is under no player's control, so the player making the play must be one the maximum allows
-    // there; their own area may still go to a teammate (`effectPlayControllers`).
+    // The player's own area needs a player its maximum allows (`effectPlayControllers`, maybe a teammate); a scenario
+    // area is under no player's control, so the maximum does not bar it (RRG 1.8 p. 28; owner answer Q32).
     return [null, ...areas].filter(
-      (into) =>
-        !faultAt(id, player, into) && (into === null || effectPlayControllers(ctx, player, id).includes(player)),
+      (into) => !faultAt(id, player, into) && (into !== null || effectPlayControllers(ctx, player, id).length > 0),
     );
   };
   // A card picked already (`card`, the cost's pick: docs/phase7-wave6.md §3.42) is the only candidate, if still legal.

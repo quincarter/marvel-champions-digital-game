@@ -243,6 +243,7 @@ import {
   recordAbilityUse,
 } from "./resolve/index.js";
 import { limitReached, recordedUseKey } from "./resolve/ability.js";
+import { putIntoPlayHostCandidates } from "./attachment-hosts.js";
 import { recoveryHealEvent, recoveryHealHeard, thwartBlockedOn } from "./resolve/event.js";
 import { paidAmountTypesHeard, paidUsingTypesHeard } from "./resolve/play-card.js";
 import {
@@ -7539,8 +7540,13 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     return engineError("wrong_form", `this card can only be played in ${restrictions.form} form`, command);
   }
   // "Max N per player" (copies by title) and "Max 1 TEAM card per player" (docs/phase7-wave6.md §3.28): counted under
-  // the player who would control it.
-  const overPlayerMax = playerControlLimitFault(ctx.state, ctx.deps, command.cardInstanceId, controllerId);
+  // the player who would control it. A card played into a scenario area is under no player's control (owner answer
+  // Q32, docs/phase7-wave8.md §4.1), and these maximums limit what a player controls (RRG 1.8 "Max, Maximum", p. 28),
+  // so they do not bar that play.
+  const overPlayerMax =
+    command.into === undefined
+      ? playerControlLimitFault(ctx.state, ctx.deps, command.cardInstanceId, controllerId)
+      : null;
   if (overPlayerMax) return engineError("no_valid_target", overPlayerMax, command);
   const restricted = playRestrictionFault(ctx.state, ctx.deps, command.playerId, card, command.cardInstanceId);
   if (restricted) return engineError(restricted.code, restricted.message, command);
@@ -8030,6 +8036,13 @@ export function tuckedPlayUnavailable(
  */
 export function effectPlayControllers(ctx: Ctx, playerId: PlayerId, id: InstanceId): readonly PlayerId[] {
   const card = cardOf(ctx.state, id);
+  // An upgrade that names a host is controlled by that host's controller (p. 31): legal while some host leaves it
+  // under its maximum (`putIntoPlayHostCandidates`), its hosts then filtered the same way (`hostChoicesForEffectPlay`).
+  // With no host at all it is the host check's to refuse.
+  if (card?.type === "upgrade" && card.attachesTo) {
+    const any = upgradeHostCandidates(ctx.state, ctx.deps, id, playerId).length === 0;
+    return any || putIntoPlayHostCandidates(ctx.state, ctx.deps, id, playerId).length > 0 ? [playerId] : [];
+  }
   // An upgrade that names a host goes by that host's controller (p. 31), so it stays with the player making the play;
   // one with no "attach to" text (Combat Training) goes on the chosen controller's identity, as for the play command.
   const anyPlayer =
@@ -8067,7 +8080,9 @@ function playFromEffectRestrictionFault(
   if (neverPlayed) return neverPlayed;
   const restrictions = "playRestrictions" in card ? card.playRestrictions : undefined;
   if (restrictions?.form && player.identity.form !== restrictions.form) return "wrong form";
-  if (effectPlayControllers(ctx, playerId, id).length === 0) return "a max per player";
+  // No player its maximum allows, and no scenario area to play it into (which no player controls): refused.
+  if (effectPlayControllers(ctx, playerId, id).length === 0 && playDestinationsOf(ctx.state, ctx.deps, id).length === 0)
+    return "a max per player";
   if (
     playRestrictionFault(ctx.state, ctx.deps, playerId, card, id) ||
     cannotPlayCard(ctx.state, ctx.deps, playerId, id)
@@ -8238,7 +8253,8 @@ function paidPlayFault(
     new Set([id]),
   );
   if (isFault(plan)) return "its own ability cost cannot be paid without a further choice";
-  const attachTo = hostForEffectPlay(ctx, playerId, id);
+  // An upgrade with no "attach to" text goes on its controller's identity, maybe a teammate's (`effectPlayControllers`).
+  const attachTo = hostForEffectPlay(ctx, effectPlayControllers(ctx, playerId, id)[0] ?? playerId, id);
   if (attachTo === undefined) return "no legal host";
   if (requirementUnmeetable(ctx.state, playerId, id, ctx.deps, attachTo, 0, extraReduction)) {
     return "its Requirement resources cannot all be spent on a cost this low";
@@ -8275,14 +8291,15 @@ function paidPlayFault(
  */
 export function hostForEffectPlay(ctx: Ctx, playerId: PlayerId, id: InstanceId): InstanceId | null | undefined {
   if (mustCardOf(ctx.state, id).type !== "upgrade") return null;
-  return upgradeHostCandidates(ctx.state, ctx.deps, id, playerId)[0] ?? undefined;
+  return putIntoPlayHostCandidates(ctx.state, ctx.deps, id, playerId)[0] ?? undefined;
 }
 
 /** Every legal host for an upgrade an effect is about to play; empty for a card that needs none. */
 export function hostChoicesForEffectPlay(ctx: Ctx, playerId: PlayerId, id: InstanceId): readonly InstanceId[] {
   const card = mustCardOf(ctx.state, id);
   if (card.type !== "upgrade" || !card.attachesTo) return [];
-  return upgradeHostCandidates(ctx.state, ctx.deps, id, playerId);
+  // Less the hosts whose controller is at the upgrade's maximum (RRG 1.8 pp. 28, 31; `effectPlayControllers`).
+  return putIntoPlayHostCandidates(ctx.state, ctx.deps, id, playerId);
 }
 
 /**
@@ -8346,7 +8363,7 @@ export function playWithPayment(
   /** The player who controls the card once played (`effectPlayControllers`); the player making the play by default. */
   controllerId: PlayerId = playerId,
 ): FrameId | null {
-  if (!effectPlayControllers(ctx, playerId, id).includes(controllerId)) return null;
+  if (into === null && !effectPlayControllers(ctx, playerId, id).includes(controllerId)) return null;
   const chosen = eventActionToPlay(ctx, mustCardOf(ctx.state, id), id, playerId, abilityId);
   if (chosen && isFault(chosen)) return null;
   const ability = chosen?.definition;
@@ -8416,10 +8433,12 @@ export function playIgnoringCost(
   controllerId: PlayerId = playerId,
 ): FrameId | null {
   if (playIgnoringCostFault(ctx, playerId, id, from, abilityId, timing)) return null;
-  if (!effectPlayControllers(ctx, playerId, id).includes(controllerId)) return null;
+  if (into === null && !effectPlayControllers(ctx, playerId, id).includes(controllerId)) return null;
   const printed = mustCardOf(ctx.state, id);
   const hosts =
-    printed.type === "upgrade" && printed.attachesTo ? upgradeHostCandidates(ctx.state, ctx.deps, id, playerId) : [];
+    printed.type === "upgrade" && printed.attachesTo
+      ? putIntoPlayHostCandidates(ctx.state, ctx.deps, id, playerId)
+      : [];
   // Several legal hosts and none named: the choice is the player's (RRG 1.8 "Attach To", p. 8), asked by
   // `executePlayFromHand` before this call, so nothing is played rather than taking the first.
   if (host === undefined && hosts.length > 1) return null;

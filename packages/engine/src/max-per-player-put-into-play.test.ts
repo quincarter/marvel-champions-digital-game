@@ -84,7 +84,11 @@ const HIDE_STANCE = event("hide-stance", [
   { kind: "putIntoPlay", card: slot("found"), controller: you, facedown: true },
   { kind: "turnFacedown", target: slot("found") },
 ]);
-const EVENTS = [FETCH_STANCE, FETCH_BADGE, FETCH_DEN, FETCH_STANCE_AND_GEAR, HIDE_STANCE];
+/** "Play an upgrade from your hand, ignoring its resource cost." (an effect play, Chaos Magic's shape). */
+const FREE_BADGE = event("free-badge", [
+  { kind: "playFromHand", player: you, ignoreCost: true, filter: { name: BADGE.name }, optional: true },
+]);
+const EVENTS = [FETCH_STANCE, FETCH_BADGE, FETCH_DEN, FETCH_STANCE_AND_GEAR, HIDE_STANCE, FREE_BADGE];
 const deps: EngineDeps = depsOf(...EVENTS.map((e) => e.ability));
 const PLAYER_CARDS: readonly AnyCard[] = [STANCE, BADGE, DEN, GEAR, SCOUT, ...EVENTS.map((e) => e.card)];
 
@@ -250,5 +254,16 @@ describe("'Max 1 per player' limits control: a second copy an effect puts into p
     );
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.message).toBe("max 1 per player");
+  });
+
+  it("an effect play of an upgrade goes only onto a host whose controller is under the maximum (#1359)", () => {
+    // RRG 1.8 p. 28 with p. 31: the upgrade is controlled by its host's controller.
+    const scout = playerCardIntoPlay(start(2), SCOUT.id);
+    const one = play(scout.state, FETCH_BADGE.card);
+    const other = playerCardIntoPlay(one.state, SCOUT.id, P2);
+    const second = giveCard(other.state, P1, BADGE.id);
+    const placed = play(second.state, FREE_BADGE.card, [second.id]);
+    expect(mustInstance(placed.state, second.id)).toMatchObject({ attachedTo: other.id, controllerId: P2 });
+    expect(copiesOn(placed.state, scout.id, BADGE)).toHaveLength(1);
   });
 });
