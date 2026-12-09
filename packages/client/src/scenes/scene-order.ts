@@ -77,6 +77,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.unlockConfirm,
   SCENES.nameConflict,
   SCENES.onlineName,
+  SCENES.modularCombos,
   SCENES.roomChat,
   SCENES.roomAsk,
   SCENES.roomGive,

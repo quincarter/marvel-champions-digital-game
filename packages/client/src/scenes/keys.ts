@@ -138,6 +138,8 @@ export const SCENES = {
   nameConflict: "NameConflictOverlay",
   /** "Your name" for online play (`scenes/online-name.ts`, #880): asked once, changed in Settings. */
   onlineName: "OnlineNameOverlay",
+  /** Set up the table's saved modular set combinations: Save and Load (`scenes/modular-combos.ts`, #1383). */
+  modularCombos: "ModularCombosOverlay",
   /** In-game room chat (`scenes/room-chat.ts`, #881): a compact sheet over a room game's board. */
   roomChat: "RoomChatOverlay",
   /** The host's "give this hero to…" picker for an away or vacated seat (`scenes/room-give.ts`, #881). */

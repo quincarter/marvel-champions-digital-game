@@ -30,6 +30,12 @@ export interface ChangeHost {
   readonly toggleWatch: () => void;
   readonly openSetCards: (setId: string) => void;
   readonly openSetsSheet: () => void;
+  /** Save the sets chosen now as a named combination (#1383). */
+  readonly saveCombo: () => void;
+  /** Open the saved combinations to load one (#1383). */
+  readonly loadCombo: () => void;
+  /** Forgets what the last save or load said, once the sets change by hand. */
+  readonly clearComboNotice: () => void;
   readonly editScenario: () => void;
   readonly deal: () => void;
   readonly back: () => void;
@@ -57,15 +63,22 @@ export function applySetupEvent(h: ChangeHost, event: SetupEventDetail): void {
     case "tower-defense":
       return change(toggleTowerDefenseSetupDamage);
     case "modular-toggle":
+      h.clearComboNotice();
       change((d) => toggleModularSet(d, h.scenario(), event.id, undefined, h.allowMoreModular()));
       return reportRoomSetup("modular", h.draft().scenarioId as string);
     case "modular-random":
+      h.clearComboNotice();
       return change((d) =>
         withRandomModularSets(d, h.scenario(), currentCardsById(), Math.random, { scope: progressionScope() }),
       );
+    case "modular-save":
+      return h.saveCombo();
+    case "modular-load":
+      return h.loadCombo();
     case "modular-cards":
       return h.openSetCards(event.id);
     case "hood-toggle":
+      h.clearComboNotice();
       return change((d) => toggleHoodIncludedSet(d, h.scenario(), event.id));
     case "edit-scenario":
       return h.editScenario();

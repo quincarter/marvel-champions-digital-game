@@ -3,6 +3,14 @@ import type { HoodModularSetOption } from "../../../view/hood-modular-sets.js";
 import type { ModularSetOption, RequiredEncounterSet } from "../../../view/modular-sets.js";
 import type { SetPicture } from "../../set-tile/mc-set-tile/mc-set-tile.types.js";
 
+/** The saved combinations' Save and Load chips (#1383). */
+export interface ModularCombosInput {
+  /** Something is chosen to save. */
+  readonly canSave: boolean;
+  /** How many combinations are saved (Load is off at none). */
+  readonly saved: number;
+}
+
 /** What the Modular sets section shows. A Civil War build shows `cw` in place of the picker. */
 export interface ModularsInput {
   readonly cw: CivilWarTableSummary | null;
@@ -18,6 +26,10 @@ export interface ModularsInput {
   readonly right: string;
   /** Which phone groups the player has shown or hidden (an absent group follows its own default). */
   readonly openGroups: ReadonlyMap<string, boolean>;
+  /** Save / Load under the header; null where the picker is not shown (a Civil War build, a scenario with no modular set). */
+  readonly combos: ModularCombosInput | null;
+  /** What the last save or load did ("Loaded “Hydra night”. …"), or null. */
+  readonly notice: string | null;
   /** Each set's picture (its most recognizable card), by set id; a set with no cards on hand has none. */
   readonly pictures: ReadonlyMap<string, SetPicture>;
 }
