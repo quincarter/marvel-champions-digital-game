@@ -21,7 +21,7 @@ import { type Ctx, emit, moveCard, updateInstance } from "../ctx.js";
 import type { EngineDeps } from "../abilities.js";
 import type { InstanceId, PlayerId } from "../ids.js";
 import { cardOf, getInstance, mustInstance, isOwnedEncounterCard, undefeatedVillains } from "../query.js";
-import { canHaveAttached, cannotBeUnattached } from "../rules.js";
+import { canHaveAttached, cannotBeUnattached, playerControlLimitFault } from "../rules.js";
 import { attachedOnlyWhileInPlay, cardsInPlay, controllerOf, isFacedownAttachment } from "../select.js";
 import { attachmentHostCandidates } from "../attachment-hosts.js";
 import { isPermanent } from "../keywords.js";
@@ -74,6 +74,14 @@ export function attachCard(ctx: Ctx, id: InstanceId, host: InstanceId, facedown 
     return true;
   }
   const wasInPlay = cardsInPlay(ctx.state).includes(id);
+  // A player card entering play faceup by being attached comes under its host's controller, or its owner on a host no
+  // player controls (RRG 1.8 p. 31): a per-player maximum that player is at keeps it out, as for any other way into
+  // play (RRG 1.8 "Max, Maximum", p. 28; `playerControlLimitFault`, #1359). A facedown card shows no title or trait.
+  const entering = mustInstance(ctx.state, id);
+  if (!wasInPlay && !facedown && entering.ownerId !== null && !isOwnedEncounterCard(ctx.state, id)) {
+    const under = controllerOf(ctx.state, host) ?? entering.ownerId;
+    if (playerControlLimitFault(ctx.state, ctx.deps, id, under) !== null) return false;
+  }
   // An upgrade whose control came from its old host (p. 31) goes back to its owner when it moves off that host (same
   // page: a change of control lasts until "the ability that changed control of that card ceases to be in effect").
   const before = mustInstance(ctx.state, id);

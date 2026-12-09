@@ -202,7 +202,7 @@ import {
   cannotChangeForm,
   enterPlayRefusal,
   formOnlyFault,
-  maxPerPlayerReached,
+  playerControlLimitFault,
   cannotFlip,
   perAttackDamageFloor,
   cannotThwart,
@@ -474,7 +474,8 @@ function admitUniqueEntry(
  * RRG 1.8 "Max, Maximum" (p. 28): "'Max 1 per player' … restricts the number of copies of that card that each player
  * may control in play at a given time. A player cannot take control of another copy of a 'Max 1 per player' card they
  * already control." A limit on control, so an effect that puts the card into play under a player who already controls
- * a copy has no effect for that card, which stays where it was (owner decision, docs/phase7-wave9.md §4.1 Q37 = A;
+ * a copy, or already controls a TEAM card when the card is "Max 1 TEAM card per player" (`playerControlLimitFault`;
+ * #1359), has no effect for that card, which stays where it was (owner decision, docs/phase7-wave9.md §4.1 Q37 = A;
  * "Play, Put into Play", p. 32, lifts only "restrictions or prohibitions regarding playing that card").
  *
  * An upgrade is controlled by its host's controller (p. 31), so it is refused only when the maximum leaves it no host
@@ -484,14 +485,18 @@ function admitUniqueEntry(
  */
 function admitUnderPlayerMax(ctx: Ctx, ids: readonly InstanceId[], forPlayer: PlayerId): readonly InstanceId[] {
   const inPlay = cardsInPlay(ctx.state);
+  // A support or ally admitted earlier in the same batch counts as controlled by `forPlayer`, so one effect putting two
+  // copies (or two TEAM cards) into play under one player admits only the first.
+  const entering: InstanceId[] = [];
   return ids.filter((id) => {
     if (inPlay.includes(id)) return true;
-    const refused =
-      cardOf(ctx.state, id)?.type === "upgrade"
-        ? upgradeHostCandidates(ctx.state, ctx.deps, id, forPlayer).length > 0 &&
-          putIntoPlayHostCandidates(ctx.state, ctx.deps, id, forPlayer).length === 0
-        : maxPerPlayerReached(ctx.state, id, forPlayer) !== null;
+    const upgrade = cardOf(ctx.state, id)?.type === "upgrade";
+    const refused = upgrade
+      ? upgradeHostCandidates(ctx.state, ctx.deps, id, forPlayer).length > 0 &&
+        putIntoPlayHostCandidates(ctx.state, ctx.deps, id, forPlayer).length === 0
+      : playerControlLimitFault(ctx.state, ctx.deps, id, forPlayer, entering) !== null;
     if (refused) emit(ctx, { type: "putIntoPlayRefused", instanceId: id, playerId: forPlayer, reason: "maxPerPlayer" });
+    else if (!upgrade) entering.push(id);
     return !refused;
   });
 }

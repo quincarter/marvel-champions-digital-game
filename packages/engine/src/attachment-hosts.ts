@@ -23,7 +23,7 @@ import {
   undefeatedVillains,
   villainOf,
 } from "./query.js";
-import { attachLimitFault, attachmentReachOf, canHaveAttached, maxPerPlayerReached } from "./rules.js";
+import { attachLimitFault, attachmentReachOf, canHaveAttached, playerControlLimitFault } from "./rules.js";
 import {
   cardsInPlay,
   classificationsOf,
@@ -235,7 +235,7 @@ export function upgradeHostCandidates(
 
 /**
  * `upgradeHostCandidates` for an upgrade an effect puts into play under `controllerId`, less the hosts on which a
- * player would take control of one more copy of a "Max N per player" card than they may (`maxPerPlayerReached`; RRG
+ * player would take control of one more copy of a "Max N per player" card than they may (`playerControlLimitFault`; RRG
  * 1.8 "Max, Maximum", p. 28; owner decision, docs/phase7-wave9.md §4.1 Q37 = A). The player who would control it is
  * the host's controller (RRG 1.8 "Ownership and Control", p. 31), or `controllerId` on a host no player controls.
  */
@@ -246,7 +246,7 @@ export function putIntoPlayHostCandidates(
   controllerId: PlayerId,
 ): readonly InstanceId[] {
   return upgradeHostCandidates(state, deps, id, controllerId).filter(
-    (host) => maxPerPlayerReached(state, id, controllerOf(state, host) ?? controllerId) === null,
+    (host) => playerControlLimitFault(state, deps, id, controllerOf(state, host) ?? controllerId) === null,
   );
 }
 
