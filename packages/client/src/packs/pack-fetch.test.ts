@@ -45,13 +45,20 @@ describe("packFetchFor", () => {
       new Response(streamOf([30, 30]), { headers: { "content-length": "60" } }),
     );
     const response = await packFetchFor("tauri")("https://packs.example/x.zip", { maxBytes: 60 });
-    expect(tauriFetch).toHaveBeenCalledWith("https://packs.example/x.zip");
+    expect(tauriFetch).toHaveBeenCalledWith("https://packs.example/x.zip", undefined);
     expect(nativeGet).not.toHaveBeenCalled();
     // The caller reads it chunk by chunk, so each chunk can move the progress bar.
     const reader = response.body!.getReader();
     expect((await reader.read()).value?.byteLength).toBe(30);
     expect((await reader.read()).value?.byteLength).toBe(30);
     expect((await reader.read()).done).toBe(true);
+  });
+
+  it("hands the desktop app's request the caller's abort signal (a bulk run's downloads ahead stop with it)", async () => {
+    vi.mocked(tauriFetch).mockResolvedValueOnce(new Response(streamOf([1])));
+    const signal = new AbortController().signal;
+    await packFetchFor("tauri")("https://packs.example/y.zip", { maxBytes: 10, signal });
+    expect(tauriFetch).toHaveBeenLastCalledWith("https://packs.example/y.zip", signal);
   });
 
   it("refuses a desktop response whose content-length is over the cap before reading the body", async () => {

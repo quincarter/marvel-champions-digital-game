@@ -60,7 +60,7 @@ export function packFetchFor(platform: Platform = detectPlatform()): FetchLike {
     // where WebKitGTK pulls the body one IPC call per network chunk, looked like a freeze (#860).
     return async (url, init) => {
       const { tauriFetch } = await import("../platform/native-http.js");
-      return capResponse(await tauriFetch(url), capOf(init?.maxBytes));
+      return capResponse(await tauriFetch(url, init?.signal ?? undefined), capOf(init?.maxBytes));
     };
   }
   return async (url, init) => {
