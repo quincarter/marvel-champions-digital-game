@@ -12,7 +12,7 @@ import { SHOT, waitForBoardText } from "./x-men-helpers.js";
  * phone the play area stops short of it.
  *
  * Issue #1375: on the phone's Enemies tab the handle sat over the encounter discard's card count. Every tab's content
- * beside the handle now stops short of it, the encounter piles included.
+ * beside the handle now stops short of it, the encounter piles included, and on the long table the play area does too.
  */
 
 const handleRect = (page: Page): Promise<Rect | null> =>
@@ -68,15 +68,14 @@ test("issue #227: a swipe that lifts on the villain review handle leaves the rec
   await hook(page, "__mcBoardDebug", "setBoardPad", { playArea: 8 });
   await settle(page);
   const play = (await zoneRect(page, "playArea"))!;
-  if (phone) {
-    expect(play.x + play.width, "the play area stops short of the handle").toBeLessThanOrEqual(handle.x);
-    const cards = ((await hook<[string, Rect][]>(page, "__mcBoardDebug", "allFocusRects")) ?? []).filter(([key]) =>
-      key.startsWith("card:padp-"),
-    );
-    expect(cards.length).toBeGreaterThan(0);
-    for (const [key, rect] of cards)
-      expect(rect.x + rect.width, `${key} is clear of the handle`).toBeLessThanOrEqual(handle.x);
-  }
+  // The phone's since #227; the long table's too since #1375.
+  expect(play.x + play.width, "the play area stops short of the handle").toBeLessThanOrEqual(handle.x);
+  const cards = ((await hook<[string, Rect][]>(page, "__mcBoardDebug", "allFocusRects")) ?? []).filter(([key]) =>
+    key.startsWith("card:padp-"),
+  );
+  expect(cards.length).toBeGreaterThan(0);
+  for (const [key, rect] of cards)
+    expect(rect.x + rect.width, `${key} is clear of the handle`).toBeLessThanOrEqual(handle.x);
   if (SHOT) {
     // Past the player phase banner, so the shot shows the row beside the handle.
     await page.waitForTimeout(3000);

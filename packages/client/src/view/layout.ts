@@ -262,7 +262,8 @@ export interface LayoutOptions {
    * The villain review handle's width while it shows on the table's right edge (`view/villain-review.ts`). On the tabbed
    * board (phones, tablet portrait) every tab's content beside it runs to that edge, so it stops this much short: no
    * card sits under the handle (#227) and no pile count either (the encounter discard's, #1375). The Me tab's identity
-   * sits above the handle and the log hides it, so both keep the full width. Ignored on the long table. Omitted or 0:
+   * sits above the handle and the log hides it, so both keep the full width. On the long table the handle sits level
+   * with the player band, so the play area narrows (and the other heroes' strip moves in beside it). Omitted or 0:
    * every zone keeps its full width.
    */
   readonly reviewHandle?: number;
@@ -746,7 +747,9 @@ function longTableZones(
     usable * 0.3,
   );
   const identityWidth = Math.round(normalIdentityWidth + (Math.min(300, usable * 0.34) - normalIdentityWidth) * grow);
-  const playAreaWidth = usable - identityWidth - teamWidth - gutter * (teamWidth > 0 ? 2 : 1);
+  // The review handle sits level with the player band at the table's right edge: the band stops short of it (#1375).
+  const playAreaWidth =
+    usable - identityWidth - teamWidth - gutter * (teamWidth > 0 ? 2 : 1) - (options.reviewHandle ?? 0);
 
   const zones: Zones = {
     chrome,
