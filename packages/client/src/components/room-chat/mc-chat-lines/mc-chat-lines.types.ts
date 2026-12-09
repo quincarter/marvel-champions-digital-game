@@ -15,4 +15,7 @@ export interface ChatLinesModel {
   readonly toEnd: number;
   /** The log's accessible name ("Chat"), already translated. */
   readonly label?: string;
+  /** The context menu's "Copy" and its sheet's "Cancel", already translated; no menu when `copy` is absent. */
+  readonly copy?: string;
+  readonly cancel?: string;
 }
