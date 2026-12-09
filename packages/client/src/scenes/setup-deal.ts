@@ -97,11 +97,11 @@ import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { setupDecisionDock } from "../view/setup-decision-dock.js";
 import { setupWalkthroughFocusOrder } from "../view/screen-focus.js";
 import {
-  advanceSetupWalkthroughForUpdate,
-  emptySetupWalkthroughLog,
+  emptySetupWalkthroughTracker,
   setupWalkthroughViewOf,
+  trackSetupWalkthrough,
   type SetupSeatStatus,
-  type SetupWalkthroughLog,
+  type SetupWalkthroughTracker,
   type SetupWalkthroughView,
 } from "../view/setup-walkthrough.js";
 import {
@@ -199,10 +199,9 @@ function initialsOf(name: string): string {
 export class SetupDealScene extends Phaser.Scene {
   #unsubscribe: (() => void) | null = null;
   #artUnsubscribe: (() => void) | null = null;
-  #version = -1;
   #handedOff = false;
   #choiceOpen = false;
-  #log: SetupWalkthroughLog = emptySetupWalkthroughLog();
+  #tracker: SetupWalkthroughTracker = emptySetupWalkthroughTracker();
   #view: SetupWalkthroughView | null = null;
   #selected: string[] = [];
   #choiceId: string | null = null;
@@ -248,10 +247,9 @@ export class SetupDealScene extends Phaser.Scene {
 
   create(): void {
     holdGameArt(this);
-    this.#version = -1;
     this.#handedOff = false;
     this.#choiceOpen = false;
-    this.#log = emptySetupWalkthroughLog();
+    this.#tracker = emptySetupWalkthroughTracker();
     this.#selected = [];
     this.#choiceId = null;
     this.#focus = null;
@@ -367,10 +365,6 @@ export class SetupDealScene extends Phaser.Scene {
   #onState(state: SessionState): void {
     if (!state.game || this.#handedOff) return;
 
-    const fresh = state.version !== this.#version;
-    this.#log = advanceSetupWalkthroughForUpdate(this.#log, state, fresh, state.game, state.perspectiveId, gameDeps());
-    this.#version = state.version;
-
     // Setup is over: hand off to the Board, exactly as `TableSetupScene#start` used to do directly.
     if (state.game.step.phase !== "setup") {
       this.#handedOff = true;
@@ -378,7 +372,8 @@ export class SetupDealScene extends Phaser.Scene {
       return;
     }
 
-    this.#view = setupWalkthroughViewOf(state.game, this.#log, gameDeps(), gameCardsById(), (playerId) =>
+    this.#tracker = trackSetupWalkthrough(this.#tracker, state, state.game, state.perspectiveId, gameDeps());
+    this.#view = setupWalkthroughViewOf(state.game, this.#tracker.log, gameDeps(), gameCardsById(), (playerId) =>
       handVisibleTo({ room: seatContext()?.room ?? null, watching: false, handsHidden: false }, playerId),
     );
 

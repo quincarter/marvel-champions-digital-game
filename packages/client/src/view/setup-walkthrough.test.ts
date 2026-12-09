@@ -3,14 +3,17 @@ import { CORE_CARDS } from "@mc/content";
 import { CORE_DEPS, coreScenario } from "@mc/cards";
 import { activeVillain, applyCommand, cardOf, createGame, playerId, type GameEvent, type GameState } from "@mc/engine";
 import {
-  advanceSetupWalkthroughForUpdate,
   advanceSetupWalkthroughLog,
   emptySetupWalkthroughLog,
+  emptySetupWalkthroughTracker,
   mulliganedCountsOf,
   setupWalkthroughViewOf,
   staticSetupLines,
+  trackSetupWalkthrough,
   withTrailMulligans,
   type SetupWalkthroughLog,
+  type SetupWalkthroughTracker,
+  type SetupWalkthroughUpdate,
 } from "./setup-walkthrough.js";
 
 const CARDS_BY_ID = new Map(CORE_CARDS.map((card) => [card.id as string, card]));
@@ -372,20 +375,26 @@ describe("withTrailMulligans (#1358): the counts come from every command run, no
   });
 });
 
-describe("advanceSetupWalkthroughForUpdate (#1358): what the setup screen does with each store update", () => {
-  const discardLines = (log: SetupWalkthroughLog): string[] =>
-    log.log.lines.map((line) => line.text).filter((text) => text.includes("in the mulligan"));
+describe("trackSetupWalkthrough (#1358): what the setup screen does with each store update", () => {
+  type Trail = { events: readonly GameEvent[] }[];
+  const discardLines = (tracker: SetupWalkthroughTracker): string[] =>
+    tracker.log.log.lines.map((line) => line.text).filter((text) => text.includes("in the mulligan"));
 
-  function twoAnswered() {
+  function twoSeats() {
     const config = coreScenario("rhino", {
       players: [{ starterDeckId: "core-spider-man-justice" }, { starterDeckId: "core-she-hulk-aggression" }],
       seed: 2026,
     });
     const created = createGame(config, CORE_DEPS);
     if (!created.ok) throw new Error(created.error.message);
-    let game = created.state;
-    const trail: { events: readonly GameEvent[] }[] = [];
-    for (const count of [2, 1]) {
+    return created;
+  }
+
+  /** Answers the pending mulligans in turn from `start`, each discarding `counts[i]` cards. */
+  function answer(start: GameState, counts: readonly number[]): { game: GameState; trail: Trail } {
+    let game = start;
+    const trail: Trail = [];
+    for (const count of counts) {
       const choice = game.pendingChoice!;
       const result = applyCommand(
         game,
@@ -401,82 +410,141 @@ describe("advanceSetupWalkthroughForUpdate (#1358): what the setup screen does w
       game = result.state;
       trail.push({ events: result.events });
     }
-    return { created, game, trail };
+    return { game, trail };
   }
 
-  test("a catch-up rebuilds the log from its history: no line twice, none lost, the counts right", () => {
-    const { created, game, trail } = twoAnswered();
-    // The screen saw the game's creation and the first mulligan, then a catch-up brought both commands at once.
-    let log = advanceSetupWalkthroughForUpdate(
-      emptySetupWalkthroughLog(),
-      { version: 0, lastEvents: created.events, resumedHistory: [], commandTrail: [] },
-      true,
+  const track = (tracker: SetupWalkthroughTracker, update: SetupWalkthroughUpdate, game: GameState) =>
+    trackSetupWalkthrough(tracker, update, game, null, CORE_DEPS);
+  const ordinary = (
+    version: number,
+    lastEvents: readonly GameEvent[],
+    commandTrail: Trail,
+  ): SetupWalkthroughUpdate => ({
+    version,
+    lastEvents,
+    resumedHistory: [],
+    commandTrail,
+  });
+
+  /** The screen as it was when the game started (version 0, the creation's events). */
+  const started = (created: ReturnType<typeof twoSeats>) =>
+    track(emptySetupWalkthroughTracker(), ordinary(0, created.events, []), created.state);
+
+  test("the reported table: the guests' moves reached the host's trail, so their mulligans show", () => {
+    const created = twoSeats();
+    const { game, trail } = answer(created.state, [3, 5]);
+    let tracker = started(created);
+    // The host's own move: its update lands first, then its trail entry.
+    tracker = track(tracker, ordinary(1, trail[0]!.events, []), game);
+    tracker = track(tracker, ordinary(1, trail[0]!.events, trail.slice(0, 1)), game);
+    // The guest's move, as one with no events of its own reaching the screen (a catch-up without history).
+    tracker = track(tracker, ordinary(2, [], trail), game);
+    const seats = setupWalkthroughViewOf(game, tracker.log, CORE_DEPS, CARDS_BY_ID).seats;
+    expect(seats.map((seat) => seat.statusLabel)).toEqual(["Mulliganed 3 · redrawing", "Mulliganed 5 · redrawing"]);
+    expect(discardLines(tracker)).toHaveLength(8);
+  });
+
+  test("the host's own move counts once, before and after it joins the trail", () => {
+    const created = twoSeats();
+    const { game, trail } = answer(created.state, [2]);
+    let tracker = track(started(created), ordinary(1, trail[0]!.events, []), game);
+    expect(tracker.log.mulliganedCounts).toEqual({ [playerId("p1")]: 2 });
+    expect(discardLines(tracker)).toHaveLength(2);
+    tracker = track(tracker, ordinary(1, trail[0]!.events, trail), game);
+    expect(tracker.log.mulliganedCounts).toEqual({ [playerId("p1")]: 2 });
+    expect(discardLines(tracker)).toHaveLength(2);
+  });
+
+  test("a version-0 update without the game's creation leaves the creation events unknown (a seat taken)", () => {
+    const created = twoSeats();
+    const opened = track(
+      emptySetupWalkthroughTracker(),
+      { version: 0, lastEvents: [], resumedHistory: created.events, commandTrail: [] },
       created.state,
-      null,
-      CORE_DEPS,
     );
-    log = advanceSetupWalkthroughForUpdate(
-      log,
-      { version: 1, lastEvents: trail[0]!.events, resumedHistory: [], commandTrail: trail.slice(0, 1) },
-      true,
-      game,
-      null,
-      CORE_DEPS,
-    );
-    const seed = log.seed;
-    expect(discardLines(log)).toHaveLength(2);
+    const seed = opened.log.seed;
+    expect(seed).not.toBeNull();
+    // A fresh screen whose first update is the seat's republish: version 0, no events, no history.
+    const late = track(emptySetupWalkthroughTracker(), ordinary(0, [], []), created.state);
+    expect(late.base).toBeNull();
+    // The screen that saw the open keeps its log and seed through the republish.
+    const kept = track(opened, ordinary(0, [], []), created.state);
+    expect(kept.log.seed).toBe(seed);
+    expect(kept.log.log.lines).toEqual(opened.log.log.lines);
+  });
+
+  test("the same update notified again changes nothing", () => {
+    const created = twoSeats();
+    const { game, trail } = answer(created.state, [2]);
+    const update = ordinary(1, trail[0]!.events, trail);
+    const tracker = track(started(created), update, game);
+    expect(track(tracker, update, game)).toBe(tracker);
+  });
+
+  test("a host Undo that cuts the trail takes the mulligan's lines and count with it", () => {
+    const created = twoSeats();
+    const { game, trail } = answer(created.state, [2, 4]);
+    let tracker = started(created);
+    tracker = track(tracker, ordinary(1, trail[0]!.events, trail.slice(0, 1)), game);
+    tracker = track(tracker, ordinary(2, trail[1]!.events, trail), game);
+    expect(discardLines(tracker)).toHaveLength(6);
+    // Undo back to after the first move: the store absorbs the rewind with the trail cut to it.
+    const back = answer(created.state, [2]).game;
+    tracker = track(tracker, ordinary(1, [], trail.slice(0, 1)), back);
+    expect(tracker.log.mulliganedCounts).toEqual({ [playerId("p1")]: 2 });
+    expect(discardLines(tracker)).toHaveLength(2);
+    expect(tracker.log.seed).not.toBeNull();
+  });
+
+  test("a catch-up rebuilds from its history: no line twice, none lost, the seed kept", () => {
+    const created = twoSeats();
+    const { game, trail } = answer(created.state, [2, 1]);
+    let tracker = track(started(created), ordinary(1, trail[0]!.events, trail.slice(0, 1)), game);
+    const seed = tracker.log.seed;
     const history = [...created.events, ...trail.flatMap((entry) => entry.events)];
-    log = advanceSetupWalkthroughForUpdate(
-      log,
-      { version: 2, lastEvents: [], resumedHistory: history, commandTrail: trail },
-      true,
-      game,
-      null,
-      CORE_DEPS,
-    );
-    expect(discardLines(log)).toHaveLength(3);
-    expect(log.seed).toBe(seed);
-    expect(log.mulliganedCounts).toEqual({ [playerId("p1")]: 2, [playerId("p2")]: 1 });
-  });
-
-  test("a history without the game's creation keeps the seed already seen", () => {
-    const { created, game, trail } = twoAnswered();
-    const first = advanceSetupWalkthroughForUpdate(
-      emptySetupWalkthroughLog(),
-      { version: 0, lastEvents: created.events, resumedHistory: [], commandTrail: [] },
-      true,
-      created.state,
-      null,
-      CORE_DEPS,
-    );
-    expect(first.seed).not.toBeNull();
-    const next = advanceSetupWalkthroughForUpdate(
-      first,
+    tracker = track(tracker, { version: 2, lastEvents: [], resumedHistory: history, commandTrail: trail }, game);
+    expect(discardLines(tracker)).toHaveLength(3);
+    expect(tracker.log.seed).toBe(seed);
+    expect(tracker.log.mulliganedCounts).toEqual({ [playerId("p1")]: 2, [playerId("p2")]: 1 });
+    // A history without the creation's events (a guest's catch-up) keeps the seed already seen.
+    const bare = track(
+      tracker,
       { version: 2, lastEvents: [], resumedHistory: trail.flatMap((entry) => entry.events), commandTrail: trail },
-      true,
       game,
-      null,
-      CORE_DEPS,
     );
-    expect(next.seed).toBe(first.seed);
+    expect(bare.log.seed).toBe(seed);
   });
 
-  test("the same version again folds nothing twice, but the trail entry that just arrived is read", () => {
-    const { created, game, trail } = twoAnswered();
-    const update = { version: 1, lastEvents: trail[0]!.events, resumedHistory: [], commandTrail: [] };
-    let log = advanceSetupWalkthroughForUpdate(emptySetupWalkthroughLog(), update, true, game, null, CORE_DEPS);
-    expect(log.mulliganedCounts).toEqual({ [playerId("p1")]: 2 });
-    // The host's own command joins the trail on the next store notification, same version.
-    log = advanceSetupWalkthroughForUpdate(
-      log,
-      { ...update, commandTrail: trail.slice(0, 1) },
-      false,
-      game,
-      null,
-      CORE_DEPS,
+  test("a reconnect to a log the host cut and played again, at the same count, replaces the lines and counts", () => {
+    const created = twoSeats();
+    const before = answer(created.state, [2]);
+    let tracker = track(
+      emptySetupWalkthroughTracker(),
+      {
+        version: 1,
+        lastEvents: [],
+        resumedHistory: [...created.events, ...before.trail[0]!.events],
+        commandTrail: before.trail,
+      },
+      before.game,
     );
-    expect(log.mulliganedCounts).toEqual({ [playerId("p1")]: 2 });
-    expect(discardLines(log)).toHaveLength(2);
-    expect(created.ok).toBe(true);
+    expect(tracker.log.mulliganedCounts).toEqual({ [playerId("p1")]: 2 });
+    // While this guest was away the host undid that mulligan and kept all instead: still one command.
+    const after = answer(created.state, [0]);
+    tracker = track(
+      tracker,
+      {
+        version: 1,
+        lastEvents: [],
+        resumedHistory: [...created.events, ...after.trail[0]!.events],
+        commandTrail: after.trail,
+      },
+      after.game,
+    );
+    expect(tracker.log.mulliganedCounts).toEqual({});
+    expect(discardLines(tracker)).toHaveLength(0);
+    expect(setupWalkthroughViewOf(after.game, tracker.log, CORE_DEPS, CARDS_BY_ID).seats[0]!.statusLabel).toBe(
+      "Kept 6 · ready",
+    );
   });
 });
