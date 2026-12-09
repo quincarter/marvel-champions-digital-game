@@ -46,3 +46,13 @@ export function withFilledTargets(
     }),
   };
 }
+
+/**
+ * The entries a press may act on: every basic attack, or every basic thwart, is left out while any of its kind is still
+ * pending, as `highlights` holds the whole button. Otherwise a key press could pick the one character that is ready
+ * and aim it before the player can choose another (the "Attack with" picker is skipped for one source).
+ */
+export function readyEntries(entries: readonly LegalAction[]): readonly LegalAction[] {
+  const held = new Set(entries.filter((entry) => entry.targetsPending).map((entry) => entry.action.kind));
+  return held.size === 0 ? entries : entries.filter((entry) => !held.has(entry.action.kind));
+}

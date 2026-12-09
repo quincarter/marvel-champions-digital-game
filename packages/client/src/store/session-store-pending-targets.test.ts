@@ -18,15 +18,23 @@ const ULTRON_TWO: SessionConfig = {
   seed: 77,
 };
 
-/** A host whose `legalTargets` answers only when the test lets it. */
+/**
+ * A host whose `legalTargets` works its answer out when asked, as the worker does, and hands it over only when the test
+ * releases it: `releases[i]` lets the i-th answer through.
+ */
 class HeldTargetsHost extends LocalEngineHost {
-  release: () => void = () => {};
+  readonly releases: (() => void)[] = [];
   override async legalTargets(
     playerId: Parameters<LocalEngineHost["legalTargets"]>[0],
     actions: readonly BasicPowerRef[],
   ) {
-    await new Promise<void>((resolve) => (this.release = resolve));
-    return super.legalTargets(playerId, actions);
+    const answer = await super.legalTargets(playerId, actions);
+    await new Promise<void>((resolve) => this.releases.push(resolve));
+    return answer;
+  }
+  /** Lets the newest answer through. */
+  release(): void {
+    this.releases.at(-1)?.();
   }
 }
 
@@ -42,9 +50,10 @@ async function settleChoices(store: SessionStore): Promise<void> {
 }
 
 /** Starts Ultron and changes the first hero to hero form, so their attack has Ultron and the Drones to aim at. */
-async function heroFormAttack(store: SessionStore): Promise<void> {
+async function heroFormAttack(store: SessionStore, beforeChange?: () => void): Promise<void> {
   await store.start(ULTRON_TWO);
   await settleChoices(store);
+  beforeChange?.();
   const actions = store.state.legal!.actions;
   const change = legalEntriesOf(actions).find((entry) => entry.action.kind === "changeForm");
   expect(change).toBeDefined();
@@ -77,19 +86,46 @@ test("an answer for an update the game has moved past is dropped", async () => {
   const host = new HeldTargetsHost();
   const store = new SessionStore(host);
   await heroFormAttack(store);
-  const stale = store.state.legal;
-  // A newer update lands before the held answer.
-  const recover = legalEntriesOf(stale!.actions).find((entry) => entry.action.kind === "basicRecover");
-  const end = legalEntriesOf(stale!.actions).find((entry) => entry.action.kind === "endTurn")!;
-  const releaseFirst = host.release;
-  await store.dispatch((recover ?? end).example);
+  const stale = store.state.legal!;
+  expect(pendingBasicPowers(stale.actions).length).toBeGreaterThan(0);
+  // The answer for this update is worked out now, against this update's state, and held.
+  const staleAnswer = host.releases.length - 1;
+  // A newer update lands before it: the hero ends the turn.
+  const end = legalEntriesOf(stale.actions).find((entry) => entry.action.kind === "endTurn")!;
+  await store.dispatch(end.example);
+  await settleChoices(store);
   const newer: LegalActions | undefined = store.state.legal?.actions;
-  releaseFirst();
-  host.release();
+  expect(newer).toBeDefined();
+  expect(newer).not.toBe(stale.actions);
+  // Only the stale answer is let through (any fill for the newer update stays held).
+  host.releases[staleAnswer]!();
   await settled();
-  // The first answer changed nothing: whatever the store shows is the newer update's, filled or not.
-  expect(store.state.legal?.actions).not.toBe(stale?.actions);
-  if (newer && pendingBasicPowers(newer).length === 0) expect(store.state.legal?.actions).toBe(newer);
+  expect(store.state.legal?.actions).toBe(newer);
+});
+
+test("a fill that fails falls back to the whole list", async () => {
+  const host = new LocalEngineHost();
+  Object.defineProperty(host, "legalTargets", { value: () => Promise.reject(new Error("worker error")) });
+  const store = new SessionStore(host);
+  await heroFormAttack(store);
+  await settled();
+  const filled = store.state.legal!;
+  expect(pendingBasicPowers(filled.actions)).toEqual([]);
+  expect(filled.actions).toEqual(await host.legalActions(filled.playerId));
+});
+
+test("when the whole list fails too, the player is told and the buttons stay held", async () => {
+  const host = new LocalEngineHost();
+  const store = new SessionStore(host);
+  // Both queries fail from the change of form on, whose update has an attack to fill.
+  const fail = () => Promise.reject(new Error("worker error"));
+  await heroFormAttack(store, () => {
+    Object.defineProperty(host, "legalTargets", { value: fail });
+    Object.defineProperty(host, "legalActions", { value: fail });
+  });
+  await settled();
+  expect(pendingBasicPowers(store.state.legal!.actions).length).toBeGreaterThan(0);
+  expect(store.state.error).toMatch(/targets for Attack and Thwart/);
 });
 
 test("a host without legalTargets is asked for the whole list", async () => {

@@ -120,6 +120,7 @@ import {
   type Highlights,
   type UsableAbilityAction,
 } from "../../view/highlights.js";
+import { readyEntries } from "../../view/pending-targets.js";
 import { cardName, seatIdentityName } from "../../view/names.js";
 import { thwartStatOptions, type ThwartStatOption } from "../../view/thwart-stat-choice.js";
 import {
@@ -2766,7 +2767,7 @@ export class BoardController {
     const actions = store.state.peekSeat === null ? store.state.legal?.actions : undefined;
     // A basic power whose targets are still being worked out is not offered yet (`view/pending-targets.ts`, #1365):
     // its one listed target is not a decision, and aiming at it would skip the choice among the others.
-    return actions ? legalEntriesOf(actions).filter((entry) => !entry.targetsPending) : [];
+    return actions ? readyEntries(legalEntriesOf(actions)) : [];
   }
 
   #legalFor(action: BasicAction): LegalAction | undefined {

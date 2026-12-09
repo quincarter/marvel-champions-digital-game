@@ -1,3 +1,3 @@
 kind: Changed
-body: 'Attack and Thwart now light up sooner on a crowded table: their full target list loads just after, with a loading look on the button until it arrives (#1365).'
+body: "The table is ready sooner on a crowded board: Attack and Thwart show a loading look for a moment while their targets are worked out, and take no presses until they are (#1365)."
 time: 2026-12-08T22:22:24.2911217-05:00

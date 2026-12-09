@@ -172,6 +172,8 @@ export function highlights(actions: LegalActions): Highlights {
   for (const entry of legalEntriesOf(actions)) {
     if (entry.action.kind === "playCard") playable.add(entry.action.instanceId);
     if (entry.action.kind === "useAbility") usableAbilities.add(entry.action.instanceId);
+    // A pending entry's lists are partial (`view/pending-targets.ts`): read once they are filled in, never before.
+    if (entry.targetsPending) continue;
     for (const target of entry.targets) anyTarget.add(target);
     for (const target of entry.blockedTargets) blocked.set(target.instanceId, target.message);
   }

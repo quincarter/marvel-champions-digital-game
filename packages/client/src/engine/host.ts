@@ -29,15 +29,15 @@ import type {
   TableRules,
 } from "@mc/engine";
 import type { BasicPowerRef, IllegalAction, LegalAction } from "@mc/engine";
+import type { BackOutTrailEntry } from "../view/back-out.js";
+import type { PackRuntime } from "../packs/pack-runtime.js";
+import type { PaymentState } from "../view/payment-model.js";
 
 /** `EngineHost.legalTargets`' answer: one entry per action asked for (null: not the player's to take now). */
 export interface FilledTargets {
   readonly version: number;
   readonly entries: readonly (LegalAction | IllegalAction | null)[];
 }
-import type { BackOutTrailEntry } from "../view/back-out.js";
-import type { PackRuntime } from "../packs/pack-runtime.js";
-import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
 import type { GameRecord } from "./game-record.js";
 import type { SaveMeta, SavedGuidedRun } from "./game-storage.js";
