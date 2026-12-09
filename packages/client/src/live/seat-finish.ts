@@ -71,6 +71,7 @@ export async function writeGuestFinished(
     },
     input.initialState,
     input.commands,
+    input.played,
   );
   // Not over here yet (the room's end can arrive before this seat has applied the last command), or it does not replay.
   if (!row) return "waiting";

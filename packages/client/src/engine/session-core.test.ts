@@ -399,3 +399,32 @@ describe("released heroes (Elektra, Iron Fist, 2026-11-25)", () => {
     }
   });
 });
+
+describe("EngineSessionCore.dispatch's applied hook (#1364)", () => {
+  test("tells the command, its count and its events once", async () => {
+    const core = new EngineSessionCore({ storage: new MemoryGameStorage() });
+    const started = await core.start(CORE_CONFIG);
+    const toAct = started.snapshot.legal!.playerId;
+    const command = anyLegalCommand(core.legalActions(toAct), toAct);
+    const seen: { command: Command; version: number; events: number }[] = [];
+    const dispatched = core.dispatch(command, (applied) =>
+      seen.push({ command: applied.command, version: applied.version, events: applied.events.length }),
+    );
+    if (!dispatched.ok) throw new Error(dispatched.error.message);
+    expect(seen).toEqual([
+      { command, version: dispatched.snapshot.version, events: dispatched.snapshot.events.length },
+    ]);
+  });
+
+  test("is not told of a refused command", async () => {
+    const core = new EngineSessionCore({ storage: new MemoryGameStorage() });
+    const started = await core.start(CORE_CONFIG);
+    const other = started.snapshot.state.players.find((p) => p.playerId !== started.snapshot.legal!.playerId);
+    const calls: unknown[] = [];
+    const dispatched = core.dispatch({ type: "endTurn", playerId: other?.playerId ?? "nobody" } as Command, (a) =>
+      calls.push(a),
+    );
+    expect(dispatched.ok).toBe(false);
+    expect(calls).toEqual([]);
+  });
+});
