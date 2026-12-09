@@ -21,6 +21,27 @@ export const McSetupModularsStyles = [
       --chip-height: 30px;
       --chip-size: 13px;
     }
+    .combos {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .combos mc-chip {
+      flex: none;
+      min-width: 150px;
+      --chip-height: 32px;
+      --chip-size: 13px;
+      --chip-pad: 12px;
+    }
+    .notice {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.4;
+      font-weight: 600;
+    }
+    :host([onink]) .notice {
+      color: var(--mc-text-paper);
+    }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 280px), 1fr));

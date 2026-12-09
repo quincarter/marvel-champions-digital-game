@@ -70,6 +70,7 @@ describe("regionTakesEvents", () => {
       "mc-settings",
       "mc-online",
       "mc-online-name",
+      "mc-modular-combos",
       "mc-rejoin",
       "mc-room-mode",
       "mc-inspect-page",

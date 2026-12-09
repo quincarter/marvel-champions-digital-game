@@ -27,6 +27,7 @@ import { civilWarTableSummaryOf, type CivilWarTableSummary } from "../../view/ci
 import {
   houseSetCount,
   modularDealBlockOf,
+  modularPickRangeFor,
   modularSetOptionsFor,
   pickedSetCount,
   requiredEncounterSetsFor,
@@ -35,6 +36,9 @@ import {
 } from "../../view/modular-sets.js";
 import { modularHeaderRightLabel } from "../../view/modular-summary.js";
 import { offersRandomModularSets } from "../../view/modular-random.js";
+import { modularComboSetIdsOf } from "../../view/modular-combos.js";
+import { savedModularCombos } from "../../platform/modular-combos.js";
+import type { ModularCombosInput } from "../../components/table-setup/mc-setup-modulars/mc-setup-modulars.types.js";
 import { scenarioDetailOf } from "../../view/scenario-detail.js";
 import {
   hasSetAsideModularChoice,
@@ -92,6 +96,8 @@ export interface TableModel {
   readonly modularRight: string;
   readonly pickedCount: number;
   readonly randomSets: boolean;
+  /** The saved combinations' Save and Load (#1383); null where the picker is not shown. */
+  readonly combos: ModularCombosInput | null;
   readonly seats: readonly SeatCell[];
 }
 
@@ -240,6 +246,13 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
     // Extra sets (house rule or Longshot-style) are not the scenario's modular sets, so the footer's count leaves them out.
     pickedCount: cw ? cw.setCount : pickedSetCount(modularOptions),
     randomSets: !cw && offersRandomModularSets(scenario, draft.seats.length),
+    combos:
+      cw || modularPickRangeFor(scenario, draft.seats.length).max <= 0
+        ? null
+        : {
+            canSave: modularComboSetIdsOf(draft, scenario, settings.allowExtraModularSets).length > 0,
+            saved: savedModularCombos().length,
+          },
     seats: seatCellsOf(draft, deckOptions),
   };
 }

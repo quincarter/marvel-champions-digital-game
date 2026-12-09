@@ -1,0 +1,169 @@
+import { describe, expect, test } from "vitest";
+import { CARDS_BY_ID, POOL_SCENARIOS } from "../content/pool.js";
+import { houseModularSetIdsOf } from "./house-modular-sets.js";
+import {
+  cleanModularComboName,
+  defaultModularComboName,
+  loadModularCombo,
+  MODULAR_COMBO_NAME_MAX,
+  modularComboSetIdsOf,
+  parseModularCombos,
+  withModularCombo,
+  withoutModularCombo,
+  type ModularCombo,
+} from "./modular-combos.js";
+import { effectiveModularSetIds, modularPickRangeFor, modularSetOptionsFor } from "./modular-sets.js";
+import { initialSetupDraft } from "./setup-draft.js";
+
+const scenarioOf = (id: string) => POOL_SCENARIOS.find((s) => (s.id as string) === id)!;
+const draftFor = (id: string) =>
+  initialSetupDraft({ scenarioId: id, seatDeckId: "precon:core-spider-man-justice", seed: 1 });
+/** The first `n` sets a table could pick by hand for the scenario. */
+const pickable = (id: string, n: number): string[] =>
+  modularSetOptionsFor({ ...draftFor(id), modularSetIds: [] }, scenarioOf(id), CARDS_BY_ID)
+    .filter((o) => o.kind === "set" && o.disabledReason === null)
+    .map((o) => o.id)
+    .slice(0, n);
+
+const combo = (name: string, id = name): ModularCombo => ({
+  id,
+  name,
+  setIds: ["a"],
+  setNames: ["A"],
+  savedAt: 1,
+});
+
+describe("the saved list", () => {
+  test("reads back what it wrote and drops anything malformed", () => {
+    const good = combo("Hydra night");
+    const raw = JSON.stringify([good, { id: "x" }, { ...good, id: "y", setIds: [] }, "nope", { ...good, name: " " }]);
+    expect(parseModularCombos(raw)).toEqual([good]);
+    expect(parseModularCombos("{")).toEqual([]);
+    expect(parseModularCombos(null)).toEqual([]);
+    expect(parseModularCombos(JSON.stringify([good, { ...good, name: "Copy" }]))).toEqual([good]);
+  });
+
+  test("a new save goes first and replaces one under the same name, in any case", () => {
+    const list = withModularCombo([combo("Hydra", "1"), combo("Doom", "2")], combo("hydra", "3"));
+    expect(list.map((c) => c.id)).toEqual(["3", "2"]);
+    expect(withoutModularCombo(list, "3").map((c) => c.id)).toEqual(["2"]);
+  });
+
+  test("names are trimmed and cut to fit; the offered name joins the sets", () => {
+    expect(cleanModularComboName("  Hydra   night ")).toBe("Hydra night");
+    expect(cleanModularComboName("x".repeat(80))).toHaveLength(MODULAR_COMBO_NAME_MAX);
+    expect(defaultModularComboName(["Bomb Scare", "Legions of Hydra"])).toBe("Bomb Scare + Legions of Hydra");
+  });
+});
+
+describe("modularComboSetIdsOf", () => {
+  test("records the picks in effect, the house-rule sets and the extra sets", () => {
+    const scenario = scenarioOf("rhino");
+    const draft = draftFor("rhino");
+    expect(modularComboSetIdsOf(draft, scenario, false)).toEqual([...scenario.recommendedModularSetIds]);
+    const [a, b] = pickable("rhino", 2) as [string, string];
+    const withHouse = { ...draft, modularSetIds: [a], houseModularSetIds: [b], extraModularSetIds: ["longshot"] };
+    expect(modularComboSetIdsOf(withHouse, scenario, true)).toEqual([a, b, "longshot"]);
+    expect(modularComboSetIdsOf(withHouse, scenario, false)).toEqual([a, "longshot"]);
+  });
+});
+
+describe("loadModularCombo", () => {
+  test("loads a combination that fits, for any villain", () => {
+    const sets = pickable("four-horsemen", 2);
+    const load = loadModularCombo(draftFor("four-horsemen"), scenarioOf("four-horsemen"), CARDS_BY_ID, sets);
+    expect(effectiveModularSetIds(load.draft, scenarioOf("four-horsemen"))).toEqual(sets);
+    expect(load.loaded).toEqual(sets);
+    expect(load.unavailable).toEqual([]);
+    expect(load.leftOver).toEqual([]);
+    expect(load.counted).toBe(2);
+  });
+
+  test("leaves out the scenario's own set and a set no one has, and says so", () => {
+    const scenario = scenarioOf("rhino");
+    const own = scenario.encounterSetIds[0] as string;
+    const [a] = pickable("rhino", 1) as [string];
+    const load = loadModularCombo(draftFor("rhino"), scenario, CARDS_BY_ID, [own, "no-such-set", a]);
+    expect(load.loaded).toEqual([a]);
+    expect(load.unavailable).toEqual([own, "no-such-set"]);
+  });
+
+  test("a full count takes no more without the house rule, and adds them beyond the count with it", () => {
+    const scenario = scenarioOf("rhino");
+    const sets = pickable("rhino", 3);
+    const strict = loadModularCombo(draftFor("rhino"), scenario, CARDS_BY_ID, sets);
+    expect(effectiveModularSetIds(strict.draft, scenario)).toEqual([sets[0]]);
+    expect(strict.leftOver).toEqual(sets.slice(1));
+    const house = loadModularCombo(draftFor("rhino"), scenario, CARDS_BY_ID, sets, { allowMore: true });
+    expect(effectiveModularSetIds(house.draft, scenario)).toEqual([sets[0]]);
+    expect(houseModularSetIdsOf(house.draft)).toEqual(sets.slice(1));
+    expect(house.counted).toBe(3);
+    expect(house.leftOver).toEqual([]);
+  });
+
+  test("a short combination leaves the count short rather than filling it in", () => {
+    const scenario = scenarioOf("four-horsemen");
+    const [a] = pickable("four-horsemen", 1) as [string];
+    const load = loadModularCombo(draftFor("four-horsemen"), scenario, CARDS_BY_ID, [a]);
+    expect(effectiveModularSetIds(load.draft, scenario)).toEqual([a]);
+    expect(load.counted).toBe(1);
+    expect(load.range.min).toBe(2);
+  });
+
+  test("replaces the extra sets too", () => {
+    const scenario = scenarioOf("rhino");
+    const [a] = pickable("rhino", 1) as [string];
+    const draft = { ...draftFor("rhino"), extraModularSetIds: ["longshot"] };
+    expect(loadModularCombo(draft, scenario, CARDS_BY_ID, [a]).draft.extraModularSetIds).toEqual([]);
+  });
+
+  test("Mojo's picks go to its set-aside sets, and the pick never spills past its count", () => {
+    const scenario = scenarioOf("mojo");
+    const n = modularPickRangeFor(scenario, 1).max;
+    const sets = pickable("mojo", n + 1);
+    const load = loadModularCombo(draftFor("mojo"), scenario, CARDS_BY_ID, sets);
+    expect(load.draft.setAsideModularSetIds).toEqual(sets.slice(0, n));
+    expect(load.leftOver).toEqual(sets.slice(n));
+    expect(load.houseAllowed).toBe(false);
+    expect(load.pooled).toBe(true);
+  });
+
+  test("a pooled scenario (Magog) takes the picks and says it is pooled; an empty load leaves it drawing at random", () => {
+    const scenario = scenarioOf("magog");
+    const [a] = pickable("magog", 1) as [string];
+    const load = loadModularCombo(draftFor("magog"), scenario, CARDS_BY_ID, [a]);
+    expect(effectiveModularSetIds(load.draft, scenario)).toEqual([a]);
+    expect(load.pooled).toBe(true);
+    const none = loadModularCombo(draftFor("magog"), scenario, CARDS_BY_ID, ["random", "no-such-set"]);
+    expect(none.draft.modularSetIds).toBeNull();
+    expect(none.unavailable).toEqual(["random", "no-such-set"]);
+  });
+
+  test("a range (Civil War, 3 to 4) stops at its most, even with the house rule on", () => {
+    const scenario = scenarioOf("registration-iron-man");
+    const sets = pickable("registration-iron-man", 5);
+    const load = loadModularCombo(draftFor("registration-iron-man"), scenario, CARDS_BY_ID, sets, { allowMore: true });
+    expect(effectiveModularSetIds(load.draft, scenario)).toEqual(sets.slice(0, 4));
+    expect(houseModularSetIdsOf(load.draft)).toEqual([]);
+    expect(load.leftOver).toEqual(sets.slice(4));
+    expect(load.houseAllowed).toBe(false);
+  });
+
+  test("a barred pairing and a set from a product not unlocked are left out", () => {
+    const zemo = loadModularCombo(draftFor("baron-zemo"), scenarioOf("baron-zemo"), CARDS_BY_ID, [
+      "s.h.i.e.l.d._executive_board",
+    ]);
+    expect(zemo.unavailable).toEqual(["s.h.i.e.l.d._executive_board"]);
+    const closed = { scope: { isCycleOpen: () => false } };
+    const open = pickable("rhino", 99);
+    const shut = new Set(
+      modularSetOptionsFor({ ...draftFor("rhino"), modularSetIds: [] }, scenarioOf("rhino"), CARDS_BY_ID, closed)
+        .filter((o) => o.kind === "set" && o.disabledReason === null)
+        .map((o) => o.id),
+    );
+    const locked = open.find((id) => !shut.has(id))!;
+    expect(locked).toBeDefined();
+    const load = loadModularCombo(draftFor("rhino"), scenarioOf("rhino"), CARDS_BY_ID, [locked], closed);
+    expect(load.unavailable).toEqual([locked]);
+  });
+});

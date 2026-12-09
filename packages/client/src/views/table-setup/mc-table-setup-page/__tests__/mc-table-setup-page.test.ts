@@ -24,6 +24,8 @@ const input = (): TableSetupPageInput => ({
     randomSets: false,
     right: "",
     openGroups: new Map(),
+    combos: null,
+    notice: null,
     pictures: new Map(),
   },
   seating: {
