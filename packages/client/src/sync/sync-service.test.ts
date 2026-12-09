@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { SyncFailure } from "./sync-api.js";
 import { loadSyncCode, saveSyncCode, type SyncCredentials } from "./sync-credentials.js";
+import type { SyncEngineApi } from "./sync-engine.js";
 import { FakeLocal, FakeServer, FakeState } from "./sync-fakes.js";
 import type { Timers } from "./sync-scheduler.js";
 import type { JoinPreview } from "./join-preview.js";
@@ -58,9 +59,32 @@ function serviceApi(
   return api;
 }
 
+/** Two spaces, each its own `FakeServer`, chosen by the recovery code the call's credentials carry. */
+function twoSpaces(byCode: Record<string, FakeServer>): { api: SyncServiceApi; engineApi: SyncEngineApi } {
+  const pick = (creds: SyncCredentials) => byCode[creds.recoveryCode]!;
+  return {
+    api: {
+      createSpace: (creds) => serviceApi(pick(creds)).createSpace(creds),
+      spaceInfo: (creds) => serviceApi(pick(creds)).spaceInfo(creds),
+      deleteSpace: (creds) => serviceApi(pick(creds)).deleteSpace(creds),
+    },
+    engineApi: {
+      createSpace: (creds) => pick(creds).api.createSpace(creds),
+      changes: (creds, since) => pick(creds).api.changes(creds, since),
+      batch: (creds, ops) => pick(creds).api.batch(creds, ops),
+    },
+  };
+}
+
 function make(
   server = new FakeServer(),
-  over: { api?: SyncServiceApi; code?: string; onTable?: () => boolean; timers?: Timers } = {},
+  over: {
+    api?: SyncServiceApi;
+    engineApi?: SyncEngineApi;
+    code?: string;
+    onTable?: () => boolean;
+    timers?: Timers;
+  } = {},
 ) {
   const storage = new MapStorage();
   if (over.code) saveSyncCode(storage, over.code);
@@ -72,7 +96,7 @@ function make(
     local,
     state,
     api,
-    engineApi: server.api,
+    engineApi: over.engineApi ?? server.api,
     onSaveDataChanged: () => () => {},
     newCode: () => CODE,
     ...(over.onTable ? { onTable: over.onTable } : {}),
@@ -267,6 +291,90 @@ describe("join when both sides hold saves (issue #1159)", () => {
     expect(b.local.values.has("db:mc-decks:decks:a")).toBe(true);
     expect(b.local.gameCommands("open")).toEqual(["c0", "c1", "c2"]);
     expect(b.local.values.has("game:open:meta")).toBe(true);
+  });
+
+  test("replace keeps the open game's campaign run and its seats' saved decks", async () => {
+    const server = await spaceWithDeckA();
+    const b = make(server);
+    b.local.setDeck("d1", "Played deck", 6);
+    b.local.setDeck("d2", "Other deck", 6);
+    b.local.values.set("db:mc-campaigns:campaigns:run1", { id: "run1" });
+    b.local.values.set("db:mc-campaigns:campaigns:run2", { id: "run2" });
+    await b.local.setGame("open", 3, { updatedAt: 50, campaignId: "run1" });
+    const meta = b.local.values.get("game:open:meta") as { config: object };
+    b.local.values.set("game:open:meta", { ...meta, config: { ...meta.config, players: [{ deckId: "d1" }, {}] } });
+    b.local.open = "open";
+    expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: true });
+    await settle();
+    expect(b.local.values.has("db:mc-campaigns:campaigns:run1")).toBe(true);
+    expect(b.local.values.has("db:mc-decks:decks:d1")).toBe(true);
+    expect(b.local.values.has("db:mc-campaigns:campaigns:run2")).toBe(false);
+    expect(b.local.values.has("db:mc-decks:decks:d2")).toBe(false);
+    expect(b.local.values.has("db:mc-decks:decks:a")).toBe(true);
+    expect(b.local.gameCommands("open")).toEqual(["c0", "c1", "c2"]);
+  });
+
+  /** Device B linked to its own space (OTHER) with its deck synced there, and the space at CODE holding Deck A. */
+  async function linkedElsewhere() {
+    const target = await spaceWithDeckA();
+    const own = new FakeServer();
+    own.exists = true;
+    const spaces = twoSpaces({ [CODE]: target, [OTHER]: own });
+    const b = make(target, { ...spaces, code: OTHER });
+    b.local.setDeck("b", "Deck B", 6);
+    await b.service.start();
+    await settle();
+    expect(own.liveCount()).toBe(1);
+    expect(b.state.map.size).toBeGreaterThan(0);
+    return { b, target, own };
+  }
+
+  const tombstones = (server: FakeServer) => [...server.records.values()].filter((r) => r.deleted).length;
+
+  test("replace from another space pushes no deletion to either space", async () => {
+    const { b, target, own } = await linkedElsewhere();
+    expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: true });
+    await settle();
+    expect([...b.local.values.keys()]).toEqual(["db:mc-decks:decks:a"]);
+    expect(tombstones(own)).toBe(0);
+    expect(tombstones(target)).toBe(0);
+    expect(own.liveCount()).toBe(1);
+    expect(loadSyncCode(b.storage)).toBe(CODE);
+  });
+
+  test("a replace that fails while deleting leaves this device unlinked, the new code unsaved, nothing deleted", async () => {
+    const { b, target, own } = await linkedElsewhere();
+    b.local.failApply = true;
+    const result = await b.service.join(CODE, asking("replace"));
+    expect(result).toEqual({ ok: false, failure: { kind: "error", message: "disk full" } });
+    await settle();
+    expect(loadSyncCode(b.storage)).toBeNull();
+    expect(b.service.isOn()).toBe(false);
+    expect(b.service.status.get().state).toBe("off");
+    expect(await b.service.syncNow()).toBeNull();
+    expect(tombstones(own)).toBe(0);
+    expect(tombstones(target)).toBe(0);
+    expect(b.local.values.has("db:mc-decks:decks:b")).toBe(true);
+  });
+
+  test("a join that linked the same space while the player decided is not replaced over", async () => {
+    const server = await spaceWithDeckA();
+    const b = make(server);
+    b.local.setDeck("b", "Deck B", 6);
+    const result = await b.service.join(CODE, {
+      onExisting: async () => {
+        expect(await b.service.join(CODE)).toEqual({ ok: true });
+        await settle();
+        return "replace";
+      },
+    });
+    expect(result).toEqual({ ok: true });
+    await settle();
+    expect(b.local.applied.flatMap((a) => a.deletes)).toEqual([]);
+    expect(b.local.values.has("db:mc-decks:decks:b")).toBe(true);
+    expect(b.local.values.has("db:mc-decks:decks:a")).toBe(true);
+    expect(tombstones(server)).toBe(0);
+    expect(loadSyncCode(b.storage)).toBe(CODE);
   });
 
   test("merge keeps both devices' saves, as a join without the question does", async () => {

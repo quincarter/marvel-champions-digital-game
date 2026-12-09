@@ -15,7 +15,7 @@
 import { parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
 import type { TransferFailure } from "../save-data/transfer-client.js";
-import { hasDeviceSaves, isSyncedKey, joinPreviewOf, type JoinPreview } from "./join-preview.js";
+import { hasDeviceSaves, joinPreviewOf, keysToReplace, type JoinPreview } from "./join-preview.js";
 import { onSaveDataChanged, type SaveDataChangeReason } from "./save-data-changed.js";
 import * as syncApi from "./sync-api.js";
 import type { SyncFailure, SyncResult } from "./sync-api.js";
@@ -113,7 +113,10 @@ export type SyncServiceFailure =
 /**
  * What to do with this device's saves when the space being joined already holds saves too (issue #1159):
  *  - "merge" keeps both: the first sync pulls the space's records and pushes this device's.
- *  - "replace" deletes this device's synced records first (never the game open on it), so the space's arrive alone.
+ *  - "replace" deletes this device's synced records first (never the game open on it, nor its campaign run and
+ *    decks: `keysToReplace`), so the space's arrive alone. It leaves the old space first: a replace that fails while
+ *    deleting (the join answers `error`) leaves this device unlinked, its old space untouched (no deletion is pushed),
+ *    the new code unsaved, and some of its saves possibly already gone. The player can join again.
  *  - "cancel" joins nothing and changes nothing.
  */
 export type JoinChoice = "merge" | "replace" | "cancel";
@@ -241,6 +244,9 @@ export class SyncService {
       }
     }
     if (choice === "cancel") return { ok: false, failure: { kind: "cancelled" } };
+    // Another join or setup may have linked this very space while the player was deciding: nothing is left to do, and a
+    // replace now would delete records that space's sync already counts as this device's.
+    if (this.#code === code) return { ok: true };
     if (this.#code !== null) await this.#stopSyncing();
     if (choice === "replace") {
       const cleared = await this.#clearLocalSaves();
@@ -400,17 +406,15 @@ export class SyncService {
   }
 
   /**
-   * A join's "replace": deletes every synced record on this device except the open game's, once sync is off. The sync
-   * state is cleared first, so the first sync of the new space starts with no entries and a record gone here is not
-   * pushed as a deletion (the engine tombstones only keys it has an entry for): it only pulls.
+   * A join's "replace": deletes every synced record on this device except the open game's and what it names
+   * (`keysToReplace`), once sync is off. The sync state is cleared first, so the first sync of the new space starts
+   * with no entries and a record gone here is not pushed as a deletion (the engine tombstones only keys it has an entry
+   * for): it only pulls.
    */
   async #clearLocalSaves(): Promise<ServiceResult> {
     try {
       await this.#d.state.clear();
-      const open = this.#d.local.openGameId();
-      const keys = (await this.#d.local.snapshot())
-        .map((record) => record.key)
-        .filter((key) => isSyncedKey(key) && (open === null || !key.startsWith(`game:${open}:`)));
+      const keys = keysToReplace(await this.#d.local.snapshot(), this.#d.local.openGameId());
       if (keys.length === 0) return { ok: true };
       await this.#d.local.apply([], keys);
     } catch (error) {

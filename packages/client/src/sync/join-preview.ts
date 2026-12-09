@@ -70,3 +70,34 @@ export function joinPreviewOf(
 ): JoinPreview {
   return { device: countDeviceSaves(records), spaceBytes: space.bytes };
 }
+
+/** A string row id as `sync-local.ts` writes it in a `db:` key (`encodePart`): "%", "/" and a leading "#" escaped. */
+const keyPart = (id: string): string => id.replace(/%/g, "%25").replace(/\//g, "%2F").replace(/^#/, "%23");
+
+/**
+ * The records a join's "replace" deletes from this device (issue #1159): every synced record except the game open on
+ * it, and what that game's meta names: its campaign run (`SaveMeta.campaignId`) and each seat's saved deck
+ * (`SessionConfig.players[].deckId`), so the game still finishes into its campaign and its seats keep their decks.
+ */
+export function keysToReplace(
+  records: readonly { readonly key: string; readonly value: unknown }[],
+  openGameId: string | null,
+): string[] {
+  const kept = new Set<string>();
+  if (openGameId !== null) {
+    const meta = records.find((record) => record.key === `game:${openGameId}:meta`)?.value as
+      | { campaignId?: unknown; config?: { players?: unknown } }
+      | null
+      | undefined;
+    if (typeof meta?.campaignId === "string") kept.add(`db:mc-campaigns:campaigns:${keyPart(meta.campaignId)}`);
+    const players = meta?.config?.players;
+    for (const player of Array.isArray(players) ? players : []) {
+      const deckId = (player as { deckId?: unknown } | null)?.deckId;
+      if (typeof deckId === "string") kept.add(`db:mc-decks:decks:${keyPart(deckId)}`);
+    }
+  }
+  const openPrefix = openGameId === null ? null : `game:${openGameId}:`;
+  return records
+    .map((record) => record.key)
+    .filter((key) => isSyncedKey(key) && !kept.has(key) && (openPrefix === null || !key.startsWith(openPrefix)));
+}

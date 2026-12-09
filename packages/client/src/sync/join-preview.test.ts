@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { countDeviceSaves, hasDeviceSaves, isSyncedKey, joinPreviewOf } from "./join-preview.js";
+import { countDeviceSaves, hasDeviceSaves, isSyncedKey, joinPreviewOf, keysToReplace } from "./join-preview.js";
 
 const game = (id: string, status: string) => [
   { key: `game:${id}:meta`, value: { id, status } },
@@ -52,5 +52,44 @@ test("joinPreviewOf pairs the device's counts with the space's bytes", () => {
   expect(joinPreviewOf(game("a", "won"), { bytes: 2048 })).toEqual({
     device: { games: 1, finishedGames: 1, gamesInProgress: 0, campaigns: 0, decks: 0, other: 0 },
     spaceBytes: 2048,
+  });
+});
+
+describe("keysToReplace", () => {
+  const rows = [
+    ...game("open", "active"),
+    ...game("done", "won"),
+    { key: "db:mc-campaigns:campaigns:run%2F1", value: {} },
+    { key: "db:mc-campaigns:campaigns:other", value: {} },
+    { key: "db:mc-decks:decks:d1", value: {} },
+    { key: "db:mc-decks:decks:d2", value: {} },
+    { key: "ls:mc-unlocks", value: "[]" },
+    { key: "ls:mc-settings", value: "{}" },
+  ];
+
+  test("with no game open, every synced record goes", () => {
+    expect(keysToReplace(rows, null)).toEqual(rows.map((r) => r.key).filter((key) => key !== "ls:mc-settings"));
+  });
+
+  test("spares the open game, its campaign run and its seats' decks", () => {
+    const meta = { id: "open", status: "active", campaignId: "run/1", config: { players: [{ deckId: "d1" }, {}] } };
+    const withMeta = rows.map((r) => (r.key === "game:open:meta" ? { ...r, value: meta } : r));
+    expect(keysToReplace(withMeta, "open")).toEqual([
+      ...game("done", "won").map((r) => r.key),
+      "db:mc-campaigns:campaigns:other",
+      "db:mc-decks:decks:d2",
+      "ls:mc-unlocks",
+    ]);
+  });
+
+  test("an open game without a campaign or saved decks spares only itself", () => {
+    expect(keysToReplace(rows, "open")).toEqual([
+      ...game("done", "won").map((r) => r.key),
+      "db:mc-campaigns:campaigns:run%2F1",
+      "db:mc-campaigns:campaigns:other",
+      "db:mc-decks:decks:d1",
+      "db:mc-decks:decks:d2",
+      "ls:mc-unlocks",
+    ]);
   });
 });
