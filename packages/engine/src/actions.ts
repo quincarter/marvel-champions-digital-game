@@ -7542,9 +7542,11 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
   // "Max N per player" (copies by title) and "Max 1 TEAM card per player" (docs/phase7-wave6.md §3.28): counted under
   // the player who would control it. A card played into a scenario area is under no player's control (owner answer
   // Q32, docs/phase7-wave8.md §4.1), and these maximums limit what a player controls (RRG 1.8 "Max, Maximum", p. 28),
-  // so they do not bar that play.
+  // so they do not bar that play. An upgrade that names a host is controlled by the host's controller (RRG 1.8
+  // "Ownership and Control", p. 31): read once the host is known, below.
+  const hostedUpgrade = card.type === "upgrade" && card.attachesTo !== undefined;
   const overPlayerMax =
-    command.into === undefined
+    command.into === undefined && !hostedUpgrade
       ? playerControlLimitFault(ctx.state, ctx.deps, command.cardInstanceId, controllerId)
       : null;
   if (overPlayerMax) return engineError("no_valid_target", overPlayerMax, command);
@@ -7606,6 +7608,11 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     card.type === "upgrade" &&
     additionalPlayCostOf(ctx.state, ctx.deps, command.cardInstanceId)?.attachToSlot !== undefined;
   if (hostedByCost) {
+    // The host is the card the cost puts into play, not known yet: read under the player who would control it.
+    const over = hostedUpgrade
+      ? playerControlLimitFault(ctx.state, ctx.deps, command.cardInstanceId, controllerId)
+      : null;
+    if (over) return engineError("no_valid_target", over, command);
     if (command.attachToInstanceId) {
       return engineError(
         "no_valid_target",
@@ -7640,6 +7647,13 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     // §3.28): read before the host query so the refusal names the maximum, not the "attach to" text.
     const overLimit = attachLimitFault(ctx.state, ctx.deps, attachTo, command.cardInstanceId);
     if (overLimit) return engineError("no_valid_target", overLimit, command);
+    // "Max N per player" on an upgrade that names a host: under the host's controller, who would control it (p. 31),
+    // or the player it is played under on a host no player controls. Not in a scenario area, which no one controls.
+    if (hostedUpgrade && command.into === undefined) {
+      const under = controllerOf(ctx.state, attachTo) ?? controllerId;
+      const over = playerControlLimitFault(ctx.state, ctx.deps, command.cardInstanceId, under);
+      if (over) return engineError("no_valid_target", over, command);
+    }
     if (card.attachesTo) {
       const context: EffectContext = {
         selfInstanceId: command.cardInstanceId,

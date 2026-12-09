@@ -29,7 +29,7 @@ import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
 import { stubAlly, stubEvent, stubSupport, stubUpgrade } from "./testing/fixtures.js";
-import { defaultPick, giveCard } from "./testing/scenario.js";
+import { defaultPick, giveCard, RESOURCE } from "./testing/scenario.js";
 import { gameAtFirstTurn, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
 
 const you = { kind: "controller" } as const;
@@ -265,5 +265,34 @@ describe("'Max 1 per player' limits control: a second copy an effect puts into p
     const placed = play(second.state, FREE_BADGE.card, [second.id]);
     expect(mustInstance(placed.state, second.id)).toMatchObject({ attachedTo: other.id, controllerId: P2 });
     expect(copiesOn(placed.state, scout.id, BADGE)).toHaveLength(1);
+  });
+
+  it("the play command reads an upgrade's maximum under its host's controller (#1359)", () => {
+    const scout = playerCardIntoPlay(start(2), SCOUT.id);
+    const one = play(scout.state, FETCH_BADGE.card);
+    const other = playerCardIntoPlay(one.state, SCOUT.id, P2);
+    /** P1 plays a Badge from hand onto `host`, paying with a resource card. */
+    const onto = (host: InstanceId) => {
+      const player = P1;
+      const badge = giveCard(other.state, player, BADGE.id);
+      const resource = giveCard(badge.state, player, RESOURCE.id);
+      return applyCommand(
+        resource.state,
+        {
+          type: "playCard",
+          playerId: player,
+          cardInstanceId: badge.id,
+          payment: [{ fromHand: resource.id }],
+          attachToInstanceId: host,
+        },
+        deps,
+      );
+    };
+    // P1 controls a Badge: not onto their own ally, but onto P2's, which P2 would control.
+    const own = onto(scout.id);
+    expect(own.ok).toBe(false);
+    if (!own.ok) expect(own.error.message).toBe("max 1 per player");
+    const theirs = onto(other.id);
+    if (!theirs.ok) throw new Error(theirs.error.message);
   });
 });
