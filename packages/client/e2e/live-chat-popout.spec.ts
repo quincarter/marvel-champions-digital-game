@@ -42,12 +42,18 @@ interface Player {
   readonly page: Page;
 }
 
-async function newPlayer(browser: Browser, baseURL: string, name: string, width: number): Promise<Player> {
+async function newPlayer(
+  browser: Browser,
+  baseURL: string,
+  name: string,
+  width: number,
+  height = 980,
+): Promise<Player> {
   const context = await browser.newContext({
     baseURL,
     locale: "en-US",
     reducedMotion: "reduce",
-    viewport: { width, height: 980 },
+    viewport: { width, height },
     storageState: storageFor(baseURL, name),
   });
   const page = await context.newPage();
@@ -93,6 +99,23 @@ async function say(page: Page, text: string): Promise<void> {
   await field.press("Enter");
 }
 
+/** Pop out and Close sit in the chat's header row, beside the title: neither reaches down over the lines (#1374). */
+async function expectWindowButtonsInHeader(page: Page): Promise<void> {
+  const chat = page.locator("mc-lobby-chat");
+  const head = await chat.locator(".head").boundingBox();
+  const lines = await chat.locator("mc-chat-lines").boundingBox();
+  const buttons = chat.locator("mc-lobby-button.window");
+  expect(head && lines).toBeTruthy();
+  expect(await buttons.count()).toBeGreaterThan(0);
+  for (const button of await buttons.all()) {
+    const box = await button.locator("mc-button").boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.y).toBeGreaterThanOrEqual(head!.y - 0.5);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(head!.y + head!.height + 0.5);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(lines!.y + 0.5);
+  }
+}
+
 /** Opens the host's floating chat and presses Pop out; resolves with the popup page. */
 async function popOut(host: Player): Promise<Page> {
   // The chat is closed (a pill) the first time, and open again after it came back from a window: open it if it is not.
@@ -103,6 +126,7 @@ async function popOut(host: Player): Promise<Page> {
   );
   if (await hasStop(host.page, "chat-pill")) await clickStop(host.page, "chat-pill", "RoomLobby");
   await waitFor(() => hasStop(host.page, "chat-popout"), "the Pop out button in the open chat", 15000);
+  await expectWindowButtonsInHeader(host.page);
   const [popup] = await Promise.all([
     host.context.waitForEvent("page"),
     clickStop(host.page, "chat-popout", "RoomLobby"),
@@ -150,6 +174,32 @@ test("the chat pops out, lines go both ways, and Bring back closes the window", 
 
   await host.context.close();
   await guest.context.close();
+});
+
+test("the ultrawide chat column keeps Pop out in its header, clear of the lines (#1374)", async ({ browser }, info) => {
+  test.skip(info.project.name !== "desktop", "the pop-out is desktop only");
+  test.setTimeout(180_000);
+  const baseURL = info.project.use.baseURL ?? "http://localhost:5173";
+  // 2560x1080: seats, settings and chat side by side, the chat a column of its own with Pop out and no Close.
+  const host = await newPlayer(browser, baseURL, HOST_NAME, 2560, 1080);
+  await host.page.goto("/?screen=online");
+  await waitForScene(host.page, "Online", 30000);
+  await clickStop(host.page, "host", "Online");
+  await waitForScene(host.page, "RoomLobby", 30000);
+  await waitFor(() => hasStop(host.page, "chat-popout"), "Pop out in the chat column", 15000);
+  expect(await hasStop(host.page, "chat-pill")).toBeNull();
+  expect(await hasStop(host.page, "chat-close")).toBeNull();
+  // Enough lines that the column scrolls, as in the report: the scrollbar runs the lines' height, under the header.
+  for (let i = 1; i <= 40; i++) {
+    await say(host.page, `line ${i}`);
+    // The room turns away lines sent faster than about one a second ("Slow down a little").
+    await host.page.waitForTimeout(1100);
+    await waitFor(() => hasText(host.page, new RegExp(`${HOST_NAME}: line ${i}$`)), `line ${i}`, 15000);
+  }
+  const scroller = host.page.locator('mc-lobby-chat [data-key="list:chat"]');
+  expect(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await expectWindowButtonsInHeader(host.page);
+  await host.context.close();
 });
 
 test("a pop-out that closes, or dies without a goodbye, gives the chat back to the lobby", async ({
