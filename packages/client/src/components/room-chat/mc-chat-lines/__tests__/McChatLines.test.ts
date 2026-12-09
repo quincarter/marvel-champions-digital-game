@@ -304,6 +304,52 @@ describe("mc-chat-lines", () => {
         expect(el.shadowRoot!.querySelector(".scratch")).toBeNull();
       });
 
+      it("leaves focus where the player moved it while a slow write was pending", async () => {
+        let settle!: () => void;
+        vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(() => new Promise<void>((r) => (settle = r))) } });
+        const first = document.createElement("button");
+        const other = document.createElement("input");
+        document.body.append(first, other);
+        first.focus();
+        const el = await mount(model());
+        rightClick(el);
+        await el.updateComplete;
+        menuOf(el).dispatchEvent(
+          new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+        );
+        // The player moves on before the clipboard answers.
+        other.focus();
+        settle();
+        await vi.waitFor(() => expect(status(el).textContent).toBe("Copied"));
+        expect(document.activeElement).toBe(other);
+        first.remove();
+        other.remove();
+      });
+
+      it("a slow refused write that falls back hands focus back to where the player moved it", async () => {
+        let refuse!: () => void;
+        vi.stubGlobal("navigator", {
+          clipboard: { writeText: vi.fn(() => new Promise<void>((_, no) => (refuse = () => no(new Error("no"))))) },
+        });
+        (document as unknown as { execCommand: unknown }).execCommand = vi.fn(() => true);
+        const first = document.createElement("button");
+        const other = document.createElement("input");
+        document.body.append(first, other);
+        first.focus();
+        const el = await mount(model());
+        rightClick(el);
+        await el.updateComplete;
+        menuOf(el).dispatchEvent(
+          new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+        );
+        other.focus();
+        refuse();
+        await vi.waitFor(() => expect(status(el).textContent).toBe("Copied"));
+        expect(document.activeElement).toBe(other);
+        first.remove();
+        other.remove();
+      });
+
       it("falls back when there is no clipboard API, and says it failed only when both fail", async () => {
         vi.stubGlobal("navigator", {});
         const exec = vi.fn(() => false);

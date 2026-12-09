@@ -178,8 +178,9 @@ export class McChatLines extends LitElement {
     };
     refocus();
     if (event.detail.key !== "copy" || !text) return;
+    // No refocus when the write settles: the player may have moved on by then (#1362 review). The fallback puts back
+    // only the focus its own scratch field took.
     void this.#write(text).then((ok) => {
-      refocus(); // the fallback's scratch field took focus for a moment
       this.#say(ok ? this.model.copied : this.model.copyFailed);
     });
   }
@@ -201,6 +202,8 @@ export class McChatLines extends LitElement {
     scratch.setAttribute("readonly", "");
     scratch.setAttribute("aria-hidden", "true");
     scratch.tabIndex = -1;
+    // Whatever has focus now (the player may have moved on while the clipboard API was refusing) gets it back.
+    const before = deepActiveElement();
     this.renderRoot.append(scratch);
     try {
       scratch.select();
@@ -208,7 +211,9 @@ export class McChatLines extends LitElement {
     } catch {
       return false;
     } finally {
+      const took = deepActiveElement() === scratch;
       scratch.remove();
+      if (took && before?.isConnected) before.focus({ preventScroll: true });
     }
   }
 
