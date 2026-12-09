@@ -44,6 +44,12 @@ test("saves the chosen sets under a name and loads them back after a change", as
   // Pick another set by hand, then load the saved one back.
   const options = (await hook<{ id: string; kind: string }[]>(page, HOOK, "options"))!;
   const other = options.find((o) => o.kind === "set" && !saved.includes(o.id))!.id;
+  // A phone folds the other groups: open the first folded one (the Core Set), where the other set sits.
+  const keys = ((await hook<{ key: string }[]>(page, HOOK, "stops")) ?? []).map((s) => s.key);
+  if (!keys.includes(`modular:${other}`)) {
+    const group = keys.find((key) => key.startsWith("modulargroup:") && !key.endsWith(":recommended"))!;
+    await pressHookStop(page, HOOK, group);
+  }
   await pressHookStop(page, HOOK, `modular:${other}`);
   await waitFor(async () => ((await picks(page))?.includes(other) ? true : null), "the other set chosen", 5000);
 
