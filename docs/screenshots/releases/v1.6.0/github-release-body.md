@@ -40,8 +40,8 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 - Card names in the game log are links: hover one for the card popover, or click, tap, right-click or hold it to open the card in Inspect (#1340, thanks @GarethMagi).
 - Every step toward a loss a card's own text sets now gets a callout (allies under Operation Zero Tolerance, cards in The Collection, main schemes in Mansion Attack's victory display, ratings and growth counters, damage on Avengers Tower, threat on Consume the World, and counts running down such as Morlock allies or passage counters), with the cards, the card that loses the game, how far the loss is and a warning one or two from it; Operation Zero Tolerance's strip says the count it loses at, and Settings can turn the callouts off (#1343, thanks @GarethMagi)
-- Room chat: right-click a message (or long-press it on a phone) for the game's own menu with Copy; a popup beside the pointer with a mouse, a bottom sheet on touch or a narrow window (#1354)
 - The v1.6.0 release report has its own page on the site, at /releases/v1.6.0/
+- Room chat: right-click a message (or long-press it on a phone) for the game's own menu with Copy; a popup beside the pointer with a mouse, a bottom sheet on touch or a narrow window (#1354)
 
 ### Changed
 
