@@ -3,13 +3,16 @@ import { activeScenes, pressAt, settle, waitFor, zoneRect } from "./helpers.js";
 import { continueRect, reachVillainRecap } from "./overlay-helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { declineMulligans, hook, openApp, startGame, type Rect } from "./wave6-helpers-b.js";
-import { SHOT } from "./x-men-helpers.js";
+import { SHOT, waitForBoardText } from "./x-men-helpers.js";
 
 /**
  * Issue #227: on a phone, a sideways swipe of the play area that lifted on the "ROUND N VILLAIN PHASE" handle at the
  * table's right edge opened the villain recap, because the handle opened on any release over it. The handle also sat
  * over the right end of the play area, hiding part of a card. Now only a tap on the handle opens the recap, and on the
  * phone the play area stops short of it.
+ *
+ * Issue #1375: on the phone's Enemies tab the handle sat over the encounter discard's card count. Every tab's content
+ * beside the handle now stops short of it, the encounter piles included.
  */
 
 const handleRect = (page: Page): Promise<Rect | null> =>
@@ -78,6 +81,32 @@ test("issue #227: a swipe that lifts on the villain review handle leaves the rec
     // Past the player phase banner, so the shot shows the row beside the handle.
     await page.waitForTimeout(3000);
     await page.screenshot({ path: `${SHOT}/villain-review-handle-${info.project.name}.png` });
+  }
+
+  if (phone) {
+    // Issue #1375: the Enemies tab's encounter piles and enemies stop short of the handle too.
+    const tab = async (want: string) => {
+      const label = await waitForBoardText(page, new RegExp(`^${want}$`, "i"), `the ${want} tab`);
+      await page.touchscreen.tap(label.x, label.y);
+      await waitFor(
+        async () =>
+          (await page.evaluate(() =>
+            (window as unknown as { __mcBoardDebug: { activeTab: () => string } }).__mcBoardDebug.activeTab(),
+          )) === want
+            ? true
+            : null,
+        `the ${want} tab opened`,
+      );
+      await settle(page);
+    };
+    await tab("enemies");
+    const shown = (await handleRect(page))!;
+    for (const zone of ["encounter", "enemies"]) {
+      const rect = (await zoneRect(page, zone))!;
+      expect(rect.x + rect.width, `the ${zone} zone stops short of the handle`).toBeLessThanOrEqual(shown.x);
+    }
+    if (SHOT) await page.screenshot({ path: `${SHOT}/villain-review-handle-enemies-${info.project.name}.png` });
+    await tab("me");
   }
 
   // A sideways swipe that starts in the play area and lifts on the handle.

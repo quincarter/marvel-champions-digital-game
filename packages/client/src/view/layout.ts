@@ -260,8 +260,10 @@ export interface LayoutOptions {
   readonly cardScale?: number;
   /**
    * The villain review handle's width while it shows on the table's right edge (`view/villain-review.ts`). On the tabbed
-   * board (phones, tablet portrait) the play area runs to that edge, so it stops this much short: no card sits under
-   * the handle (#227). Ignored on the long table. Omitted or 0: the play area keeps its full width.
+   * board (phones, tablet portrait) every tab's content beside it runs to that edge, so it stops this much short: no
+   * card sits under the handle (#227) and no pile count either (the encounter discard's, #1375). The Me tab's identity
+   * sits above the handle and the log hides it, so both keep the full width. Ignored on the long table. Omitted or 0:
+   * every zone keeps its full width.
    */
   readonly reviewHandle?: number;
 }
@@ -516,25 +518,27 @@ function phoneZones(viewport: Rect, options: LayoutOptions, fullViewport: Rect =
     height: hand.y - (tabs.y + tabs.height),
   };
 
+  // What the review handle sits beside, stopped short of it (#227, #1375).
+  const beside: Rect = { ...content, width: content.width - (options.reviewHandle ?? 0) };
+
   /** The active tab's content rect, or null when that tab isn't showing. */
-  const on = (tab: PhoneTab, rect: Rect = content): Rect | null => (activeTab === tab ? rect : null);
+  const on = (tab: PhoneTab, rect: Rect = beside): Rect | null => (activeTab === tab ? rect : null);
 
   // "Me": identity above, play area below, split so the identity panel keeps
   // the proportions it has on the long table rather than filling the screen.
   const identityHeight = Math.round(content.height * 0.44);
   const me = on("me", { ...content, height: identityHeight });
   const playArea = on("me", {
-    ...content,
+    ...beside,
     y: content.y + identityHeight + gutter,
-    width: content.width - (options.reviewHandle ?? 0),
     height: content.height - identityHeight - gutter,
   });
 
   // "Enemies": a pile strip across the top, the enemies under it.
   const pileHeight = Math.min(Math.round(76 * scale), Math.round(content.height * 0.2));
-  const encounter = on("enemies", { ...content, height: pileHeight });
+  const encounter = on("enemies", { ...beside, height: pileHeight });
   const enemies = on("enemies", {
-    ...content,
+    ...beside,
     y: content.y + pileHeight + gutter,
     height: content.height - pileHeight - gutter,
   });
@@ -549,7 +553,7 @@ function phoneZones(viewport: Rect, options: LayoutOptions, fullViewport: Rect =
       playArea,
       team: options.playerCount > 1 ? on("team") : null,
       encounter,
-      log: on("log"),
+      log: on("log", content),
       hand,
       actionBar,
     },
@@ -617,7 +621,9 @@ function phoneLandscapeZones(viewport: Rect, options: LayoutOptions, fullViewpor
     height: hand.y - (chrome.y + chrome.height),
   };
 
-  const on = (tab: PhoneTab, rect: Rect = content): Rect | null => (activeTab === tab ? rect : null);
+  // What the review handle sits beside, stopped short of it (#227, #1375).
+  const beside: Rect = { ...content, width: content.width - (options.reviewHandle ?? 0) };
+  const on = (tab: PhoneTab, rect: Rect = beside): Rect | null => (activeTab === tab ? rect : null);
 
   const identityWidth = Math.round(content.width * 0.42);
   const me = on("me", { ...content, width: identityWidth });
@@ -632,7 +638,7 @@ function phoneLandscapeZones(viewport: Rect, options: LayoutOptions, fullViewpor
   const enemies = on("enemies", {
     ...content,
     x: content.x + pileWidth + gutter,
-    width: content.width - pileWidth - gutter,
+    width: beside.width - pileWidth - gutter,
   });
 
   return {
@@ -645,7 +651,7 @@ function phoneLandscapeZones(viewport: Rect, options: LayoutOptions, fullViewpor
       playArea,
       team: options.playerCount > 1 ? on("team") : null,
       encounter,
-      log: on("log"),
+      log: on("log", content),
       hand,
       actionBar,
     },

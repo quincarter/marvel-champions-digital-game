@@ -159,6 +159,27 @@ describe("boardLayout", () => {
     }
   });
 
+  test("issue #1375: with the review handle showing, no tab's content beside it runs under it", () => {
+    const viewports = [REFERENCE_VIEWPORTS.phone, { width: 375, height: 667 }, { width: 844, height: 390 }];
+    for (const viewport of viewports) {
+      const view = rectOf(viewport);
+      for (const activeTab of ["threat", "enemies", "team"] as const) {
+        const zones = boardLayout(view, { playerCount: 2, activeTab, reviewHandle: REVIEW_HANDLE_WIDTH }).zones;
+        // The handle's widest reach: anywhere between the chrome and the hand.
+        const handle = reviewHandleRect(view, zones.chrome!.y + zones.chrome!.height, zones.hand!.y);
+        for (const key of ["threat", "enemies", "team", "encounter"] as const) {
+          const rect = zones[key];
+          if (rect)
+            expect(rect.x + rect.width, `${viewport.width}x${viewport.height} ${key}`).toBeLessThanOrEqual(handle.x);
+        }
+      }
+      // The log hides the handle, so it keeps the full width.
+      const log = (reviewHandle?: number) =>
+        boardLayout(view, { playerCount: 1, activeTab: "log", ...(reviewHandle ? { reviewHandle } : {}) }).zones.log;
+      expect(log(REVIEW_HANDLE_WIDTH)).toEqual(log());
+    }
+  });
+
   test("the Enemies tab carries the encounter piles above the enemies", () => {
     const layout = boardLayout(rectOf(REFERENCE_VIEWPORTS.phone), { playerCount: 1, activeTab: "enemies" });
     const piles = layout.zones.encounter!;
