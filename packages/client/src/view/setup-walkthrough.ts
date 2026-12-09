@@ -281,9 +281,14 @@ export function trackSetupWalkthrough(
 
   const history = update.resumedHistory;
   if (history.length > 0 && history !== seen?.resumedHistory) {
+    const known = update.creationEvents ?? tracker.base;
+    // A history that starts at the game's creation is the whole game. One of commands only keeps the creation already
+    // known (its reveals and log lines) in front of it, as the trail rebuild below does.
+    if (!history.some((event) => event.type === "gameCreated")) {
+      return { log: rebuild([...(known ?? []), ...history]), base: known, seen: update };
+    }
     const commandsFrom = history.length - trailEvents.length;
-    const base =
-      complete && commandsFrom >= 0 ? history.slice(0, commandsFrom) : (update.creationEvents ?? tracker.base);
+    const base = complete && commandsFrom >= 0 ? history.slice(0, commandsFrom) : known;
     return { log: rebuild(history), base, seen: update };
   }
   // The creation events: the first update's own, on a screen that saw the game start. Only an update that holds the

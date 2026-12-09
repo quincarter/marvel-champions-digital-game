@@ -520,6 +520,44 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
     expect(creationEventsOf({ version: 2, events: [], history: bare, trail }, created.events)).toBe(created.events);
   });
 
+  test("a catch-up of commands only keeps the known creation's reveal and lines in front, through an Undo", () => {
+    // Klaw reveals an encounter card at setup: the creation holds a reveal and its log lines.
+    const config = coreScenario("klaw", {
+      players: [{ starterDeckId: "core-spider-man-justice" }, { starterDeckId: "core-she-hulk-aggression" }],
+      seed: 2026,
+    });
+    const created = createGame(config, CORE_DEPS);
+    if (!created.ok) throw new Error(created.error.message);
+    const { game, trail } = answer(created.state, [2, 4]);
+    let tracker = track(emptySetupWalkthroughTracker(), ordinary(0, created.events, []), created.state);
+    const reveals = tracker.log.revealedInstanceIds;
+    const creationLines = tracker.log.log.lines.map((line) => line.text);
+    expect(reveals).toHaveLength(1);
+    expect(creationLines.length).toBeGreaterThan(0);
+
+    const commandsOnly = trail.flatMap((entry) => entry.events);
+    tracker = track(
+      tracker,
+      { version: 2, lastEvents: [], resumedHistory: commandsOnly, commandTrail: trail, creationEvents: created.events },
+      game,
+    );
+    expect(tracker.log.revealedInstanceIds).toEqual(reveals);
+    expect(tracker.log.log.lines.map((line) => line.text).slice(0, creationLines.length)).toEqual(creationLines);
+    expect(discardLines(tracker)).toHaveLength(6);
+    expect(tracker.base).toBe(created.events);
+
+    // Undo back to after the first move: the reveal and creation lines stay, the undone mulligan goes.
+    tracker = track(
+      tracker,
+      { ...ordinary(1, [], trail.slice(0, 1)), creationEvents: created.events },
+      answer(created.state, [2]).game,
+    );
+    expect(tracker.log.revealedInstanceIds).toEqual(reveals);
+    expect(tracker.log.log.lines.map((line) => line.text).slice(0, creationLines.length)).toEqual(creationLines);
+    expect(discardLines(tracker)).toHaveLength(2);
+    expect(tracker.log.mulliganedCounts).toEqual({ [playerId("p1")]: 2 });
+  });
+
   test("the same update notified again changes nothing", () => {
     const created = twoSeats();
     const { game, trail } = answer(created.state, [2]);
