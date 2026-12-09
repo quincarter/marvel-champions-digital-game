@@ -86,7 +86,7 @@ import { cssOf, textStyle } from "../ui/theme.js";
 import { McSelectionRing, McTabs, fitText, paintDotGrid } from "../ui/widgets.js";
 import { boardModel, type BoardModel, type SchemePanel } from "../view/board-model.js";
 import { boardReadOnly } from "../view/board-read-only.js";
-import { highlights, type Highlights } from "../view/highlights.js";
+import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
 import { withAttackBarWording } from "../view/attack-bar.js";
 import { withThwartBarWording } from "../view/thwart-bar.js";
 import { withForcedActions } from "../view/forced-actions.js";
@@ -1153,6 +1153,37 @@ export class BoardScene extends Phaser.Scene {
           return this.#controller.costStepValue() !== null;
         },
         stepCostX: (delta: number) => this.#controller.stepCostX(delta),
+        // Marks every basic attack and thwart on the shown list as still waiting on its targets (#1365), as the engine
+        // lists them for a moment after each update, so the loading skeleton can be looked at and pressed. From a fresh
+        // board it first passes the open choices (the mulligan) and changes to hero form, so there are powers to hold.
+        holdTargets: async () => {
+          const { store } = appSession();
+          const settle = async () => {
+            for (let guard = 0; guard < 20 && store.state.legal?.actions.kind === "choice"; guard++) {
+              const { choice } = store.state.legal.actions;
+              await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((o) => o.optionId));
+            }
+          };
+          await settle();
+          const toHero = store.state.legal ? legalEntriesOf(store.state.legal.actions) : [];
+          const change = toHero.find((e) => e.action.kind === "changeForm");
+          const me = store.state.game?.players.find((p) => p.playerId === store.state.legal?.playerId);
+          if (change && me?.identity.form === "alterEgo") {
+            await store.dispatch(change.example);
+            await settle();
+          }
+          const legal = store.state.legal;
+          if (!legal || legal.actions.kind !== "turn") return false;
+          const held = legal.actions.legal.map((e) =>
+            e.action.kind === "basicAttack" || e.action.kind === "basicThwart"
+              ? { ...e, targets: e.targets.slice(0, 1), targetsPending: true as const }
+              : e,
+          );
+          // A test hook writes the read-only legal list in place; the store reads it on the next draw.
+          (store.state as { legal: typeof legal }).legal = { ...legal, actions: { ...legal.actions, legal: held } };
+          this.#onState(store.state);
+          return true;
+        },
         allFocusRects: () => [...this.#frame.focusRects.entries()],
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,

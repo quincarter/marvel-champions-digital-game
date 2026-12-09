@@ -28,6 +28,13 @@ import type {
   SetupStack,
   TableRules,
 } from "@mc/engine";
+import type { BasicPowerRef, IllegalAction, LegalAction } from "@mc/engine";
+
+/** `EngineHost.legalTargets`' answer: one entry per action asked for (null: not the player's to take now). */
+export interface FilledTargets {
+  readonly version: number;
+  readonly entries: readonly (LegalAction | IllegalAction | null)[];
+}
 import type { BackOutTrailEntry } from "../view/back-out.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { PaymentState } from "../view/payment-model.js";
@@ -485,6 +492,13 @@ export interface EngineHost {
   rewindTo(commandCount: number, options?: RewindOptions): Promise<EngineUpdate>;
   /** An on-demand query, for a seat that isn't the one the host prefetched. */
   legalActions(playerId: PlayerId): Promise<LegalActions>;
+  /**
+   * The whole entries for basic attacks and thwarts an update's `legal` listed with `targetsPending` (#1365): the
+   * update is published once each has one legal target, and the board fills in every target from this. Each answer is
+   * the engine's `legalTargets` for the action at its index, judged at `version`. A host without it is asked for the
+   * whole `legalActions` instead.
+   */
+  legalTargets?(playerId: PlayerId, actions: readonly BasicPowerRef[]): Promise<FilledTargets>;
   /**
    * The engine's verdict on a pay step's picks, judged against the full game state where the engine runs (issue
    * #258), with the version it was judged at.

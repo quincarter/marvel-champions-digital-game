@@ -22,6 +22,7 @@ import {
   type EngineErrorCode,
   type GameEvent,
   type IllegalDeck,
+  type LegalActions,
   type PlayerId,
   type SealedGameState,
 } from "@mc/engine";
@@ -29,6 +30,7 @@ import { sealForTable } from "../view/hidden-reverse.js";
 import { runBeforeResume } from "./resume-hook.js";
 import { OpenQueue } from "./open-queue.js";
 import { hasOffTurnAction } from "../view/highlights.js";
+import { pendingBasicPowers, withFilledTargets } from "../view/pending-targets.js";
 import { actingPlayer } from "../engine/acting-player.js";
 import { emptyRecord, type GameRecord } from "../engine/game-record.js";
 import type { SaveMeta } from "../engine/game-storage.js";
@@ -668,6 +670,37 @@ export class SessionStore {
       adjusted: update.adjusted === true,
     });
     void this.#findOffTurnSeats(update, this.#updateEpoch);
+    void this.#fillPendingTargets(update, this.#updateEpoch);
+  }
+
+  /**
+   * Fills in the basic attacks and thwarts the update listed with only their first legal target (#1365): their buttons
+   * show as loading until this lands. A host without `legalTargets`, or an answer that does not fit, is answered with
+   * the whole list instead. A reply for an older update is dropped; one that fails leaves the list as it was.
+   */
+  async #fillPendingTargets(update: EngineUpdate, epoch: number): Promise<void> {
+    const legal = update.legal;
+    if (!legal) return;
+    const asked = pendingBasicPowers(legal.actions);
+    if (asked.length === 0) return;
+    let actions: LegalActions | null = null;
+    try {
+      if (this.#host.legalTargets) {
+        const filled = await this.#host.legalTargets(legal.playerId, asked);
+        // The host has moved on: the newer update brings its own list.
+        if (filled.version !== update.version) return;
+        actions = withFilledTargets(legal.actions, asked, filled.entries);
+      }
+      if (epoch !== this.#updateEpoch) return;
+      actions ??= await this.#host.legalActions(legal.playerId);
+    } catch {
+      return;
+    }
+    if (epoch !== this.#updateEpoch || this.#activeLegal !== legal) return;
+    const whole = { playerId: legal.playerId, actions };
+    this.#activeLegal = whole;
+    // Only the list on show for the acting seat changes: an off-turn seat or a peek keeps its own.
+    if (this.#state.legal === legal) this.#set({ ...this.#state, legal: whole });
   }
 
   /**

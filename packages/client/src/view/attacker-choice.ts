@@ -57,7 +57,8 @@ export function assaultThwartSuffix(source: PowerSource): string | null {
 /** Every legal basic attack (or thwart) entry, in `legalActions`' order: the hero, then each ally. */
 export function powerEntries(actions: LegalActions | null | undefined, power: PowerKind): readonly LegalAction[] {
   if (actions?.kind !== "turn") return [];
-  return actions.legal.filter((entry) => entry.action.kind === KIND[power]);
+  // One whose targets are still being worked out is not offered yet (`view/pending-targets.ts`, #1365).
+  return actions.legal.filter((entry) => entry.action.kind === KIND[power] && !entry.targetsPending);
 }
 
 export function powerSources(

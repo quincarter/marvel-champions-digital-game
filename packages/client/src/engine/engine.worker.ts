@@ -247,6 +247,10 @@ async function handle(request: HostRequest): Promise<void> {
         reply({ kind: "legalActions", id: request.id, actions: core.legalActions(request.playerId) });
         return;
       }
+      case "legalTargets": {
+        reply({ kind: "legalTargets", id: request.id, filled: core.legalTargets(request.playerId, request.actions) });
+        return;
+      }
       case "judgePayment": {
         reply({ kind: "paymentJudged", id: request.id, judged: core.judgePayment(request.playerId, request.payment) });
         return;

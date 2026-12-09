@@ -2764,7 +2764,9 @@ export class BoardController {
     const { store } = appSession();
     // While a teammate's side is only being looked at (`peekSeat`), the table offers nothing to do.
     const actions = store.state.peekSeat === null ? store.state.legal?.actions : undefined;
-    return actions ? legalEntriesOf(actions) : [];
+    // A basic power whose targets are still being worked out is not offered yet (`view/pending-targets.ts`, #1365):
+    // its one listed target is not a decision, and aiming at it would skip the choice among the others.
+    return actions ? legalEntriesOf(actions).filter((entry) => !entry.targetsPending) : [];
   }
 
   #legalFor(action: BasicAction): LegalAction | undefined {

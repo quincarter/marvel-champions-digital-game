@@ -245,6 +245,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       onClick: () => controller.chooseBasic(action),
     });
     ctx.frame.buttons.push(basicButton);
+    if (button?.loading) drawLoadingSkeleton(scene, cell);
     ctx.hints.button(
       basicButton,
       [BASIC_SHORTCUT[action]],
@@ -339,6 +340,29 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       .setOrigin(0, 0.5)
       .setMaxLines(1);
   }
+}
+
+/**
+ * A skeleton over a basic power still waiting on its targets (`BasicButtonState.loading`, #1365): a light bar that
+ * pulses across the greyed button, so it reads as loading rather than unavailable. Held still under reduced motion.
+ * The bar is rebuilt when the targets land, which takes the skeleton (and its tween) away with it.
+ */
+function drawLoadingSkeleton(scene: Phaser.Scene, cell: Rect): void {
+  const inset = 6;
+  const bar = scene.add
+    .rectangle(cell.x + cell.width / 2, cell.y + cell.height / 2, cell.width - inset * 2, cell.height - inset * 2)
+    .setFillStyle(surface.paper.hex, 0.14)
+    .setDepth(5);
+  if (appSession().settings.reducedMotion) return;
+  const pulse = scene.tweens.add({
+    targets: bar,
+    fillAlpha: { from: 0.06, to: 0.22 },
+    duration: 650,
+    ease: "Sine.easeInOut",
+    yoyo: true,
+    repeat: -1,
+  });
+  bar.once("destroy", () => pulse.remove());
 }
 
 /** The greyed Attack or Thwart whose why line is showing, per board scene: hover or a press shows it, leaving hides it. */
