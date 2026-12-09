@@ -942,7 +942,7 @@ export function maxPerPlayerReached(
   state: GameState,
   id: InstanceId,
   controllerId: PlayerId,
-  /** Cards entering play under `controllerId` alongside this one, counted as if already in play (`playerControlLimitFault`). */
+  /** Cards entering play under `controllerId` with this one, counted as if in play (`playerControlLimitFault`). */
   entering: readonly InstanceId[] = [],
 ): number | null {
   const card = cardOf(state, id);
@@ -1001,7 +1001,7 @@ export function playerTraitLimitFault(
   controllerId: PlayerId,
   card: AnyCard,
   instanceId: InstanceId,
-  /** Cards entering play under `controllerId` alongside this one, counted as if already in play (`playerControlLimitFault`). */
+  /** Cards entering play under `controllerId` with this one, counted as if in play (`playerControlLimitFault`). */
   entering: readonly InstanceId[] = [],
 ): string | null {
   const limit = "playRestrictions" in card ? card.playRestrictions?.maxWithTrait : undefined;

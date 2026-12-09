@@ -81,6 +81,12 @@ const playFree = (card: AnyCard) => {
   const ability = stubAbility(`free-${card.id}.action`, { trigger: { kind: "action" }, effects });
   return { card: stubEvent({ id: `free-${card.id}`, cost: 0, abilities: [ability.ref] }), ability };
 };
+/** "Play [name] from your hand." (paying its cost, Team-Building Exercise's shape.) */
+const PAY_X_FORCE = (() => {
+  const effects: EffectSpec[] = [{ kind: "playFromHand", player: you, filter: { name: X_FORCE.name }, optional: true }];
+  const ability = stubAbility("pay-x-force.action", { trigger: { kind: "action" }, effects });
+  return { card: stubEvent({ id: "pay-x-force", cost: 0, abilities: [ability.ref] }), ability };
+})();
 const FREE_CAMP = playFree(CAMP);
 const FREE_X_FORCE = playFree(X_FORCE);
 /** "Search for two TEAM cards and put them into play." (no printed card does: the batch case.) */
@@ -106,6 +112,7 @@ const deps: EngineDeps = depsOf(
   FREE_CAMP.ability,
   FREE_X_FORCE.ability,
   FETCH_TWO.ability,
+  PAY_X_FORCE.ability,
 );
 const PLAYER_CARDS: readonly AnyCard[] = [
   GUARDIANS,
@@ -118,6 +125,7 @@ const PLAYER_CARDS: readonly AnyCard[] = [
   FREE_CAMP.card,
   FREE_X_FORCE.card,
   FETCH_TWO.card,
+  PAY_X_FORCE.card,
 ];
 
 function start(players: 1 | 2 | 3 = 1): GameState {
@@ -127,7 +135,7 @@ function start(players: 1 | 2 | 3 = 1): GameState {
     deps,
     deck: [
       ...[1, 2, 3].flatMap(() => [GUARDIANS.id, X_FORCE.id, CAMP.id]),
-      ...[1, 2].flatMap(() => [FREE_CAMP.card.id, FREE_X_FORCE.card.id, FETCH_TWO.card.id]),
+      ...[1, 2].flatMap(() => [FREE_CAMP.card.id, FREE_X_FORCE.card.id, FETCH_TWO.card.id, PAY_X_FORCE.card.id]),
       ...[1, 2, 3].flatMap(() => [FETCH_GUARDIANS.card.id, FETCH_X_FORCE.card.id, DEN.id, PLAY_ONE.card.id]),
     ],
   });
@@ -361,5 +369,15 @@ describe("'Max 1 TEAM card per player' limits control: an effect that puts a TEA
     const { session, events } = driveSession(startSession(given.state), deps, [command], pick);
     expect(teamIn(session.state, P1)).toHaveLength(1);
     expect(refusals(events as readonly GameEvent[])).toHaveLength(1);
+  });
+
+  it("an effect play that pays the cost goes to a player its maximum allows too, after the question", () => {
+    const { state } = withGuardians(3);
+    const P3 = state.players[2]!.playerId;
+    const xForce = giveCard(state, P1, X_FORCE.id);
+    const tried = play(xForce.state, PAY_X_FORCE.card, { found: xForce.id, controlTo: P3 });
+    expect(tried.asked).toEqual([[P2, P3]]);
+    expect(mustInstance(tried.state, xForce.id).controllerId).toBe(P3);
+    expect(teamIn(tried.state, P3)).toEqual([xForce.id]);
   });
 });

@@ -932,7 +932,12 @@ function playFromHandOptions(ctx: Ctx, effect: Extract<EffectSpec, { kind: "play
       effect.ownAreaOnly !== true && (type === "ally" || type === "support")
         ? playDestinationsOf(ctx.state, ctx.deps, id)
         : [];
-    return [null, ...areas].filter((into) => !faultAt(id, player, into));
+    // A scenario area is under no player's control, so the player making the play must be one the maximum allows
+    // there; their own area may still go to a teammate (`effectPlayControllers`).
+    return [null, ...areas].filter(
+      (into) =>
+        !faultAt(id, player, into) && (into === null || effectPlayControllers(ctx, player, id).includes(player)),
+    );
   };
   // A card picked already (`card`, the cost's pick: docs/phase7-wave6.md §3.42) is the only candidate, if still legal.
   const named = effect.card ? resolveRef(ctx.state, effect.card, context) : null;
