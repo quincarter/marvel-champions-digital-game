@@ -1686,7 +1686,8 @@ function executePlayFromHand(
     );
     return;
   }
-  const attachTo = chosenHost ?? hostForEffectPlay(ctx, playerId, card) ?? null;
+  // An upgrade with no "attach to" text goes on its controller's identity (`effectPlayControllers`).
+  const attachTo = chosenHost ?? hostForEffectPlay(ctx, controller, card) ?? null;
   const requirement = playFromEffectRequirement(ctx, playerId, card, attachTo, reductionHere, action, from);
   if (requirement === null) return finish();
 

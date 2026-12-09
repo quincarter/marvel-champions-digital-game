@@ -8022,18 +8022,19 @@ export function tuckedPlayUnavailable(
 }
 
 /**
- * The players a card an effect plays could go under, the player making the play first: for a support or ally printed
+ * The players a card an effect plays could go under, the player making the play first: for a card printed
  * "Play under any player's control" (`anyPlayerControl`) every player still in the game, as the play command offers
  * them; for any other card the player making the play. Only those whose "Max N per player" and "Max 1 TEAM card per
  * player" allow it are kept (RRG 1.8 "Max, Maximum", p. 28: a limit on what each player may control, so a copy its
- * player is at the maximum for may still be played under a teammate). An upgrade goes by its host (p. 31), and is read
- * under the player making the play as before.
+ * player is at the maximum for may still be played under a teammate).
  */
 export function effectPlayControllers(ctx: Ctx, playerId: PlayerId, id: InstanceId): readonly PlayerId[] {
   const card = cardOf(ctx.state, id);
+  // An upgrade that names a host goes by that host's controller (p. 31), so it stays with the player making the play;
+  // one with no "attach to" text (Combat Training) goes on the chosen controller's identity, as for the play command.
   const anyPlayer =
     card !== undefined &&
-    card.type !== "upgrade" &&
+    !(card.type === "upgrade" && card.attachesTo) &&
     "playRestrictions" in card &&
     card.playRestrictions?.anyPlayerControl === true;
   const under = anyPlayer
@@ -8454,7 +8455,7 @@ export function playIgnoringCost(
       : namedHost !== undefined
         ? namedHost
         : card.type === "upgrade"
-          ? mustPlayer(ctx.state, playerId).identity.instanceId
+          ? mustPlayer(ctx.state, controllerId).identity.instanceId
           : null;
   const triggered = actionId ? { triggeredAbilityId: actionId, event: null, eventFrameId: null } : undefined;
   pushPlayCardFrame(

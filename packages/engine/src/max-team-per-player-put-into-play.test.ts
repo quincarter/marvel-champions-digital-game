@@ -13,7 +13,7 @@
  * of the Galaxy, `nebu` 22033; Uncanny X-Force, `next_evol` 40022) and Build Support's search-and-put-into-play.
  */
 
-import type { AnyCard, SupportCard } from "@mc/content";
+import type { AnyCard, SupportCard, UpgradeCard } from "@mc/content";
 import { trait } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { EngineDeps } from "./abilities.js";
@@ -28,7 +28,7 @@ import type { EffectSpec, TargetQuery, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
-import { stubEvent, stubSupport } from "./testing/fixtures.js";
+import { stubEvent, stubSupport, stubUpgrade } from "./testing/fixtures.js";
 import { defaultPick, giveCard } from "./testing/scenario.js";
 import { gameAtFirstTurn, P1, P2 } from "./testing/wave3.js";
 
@@ -44,6 +44,11 @@ const X_FORCE = team("x-force");
 /** "Play under any player's control. Max 1 per player." (Boot Camp's shape, `wsp` 13016). */
 const CAMP: SupportCard = {
   ...stubSupport({ id: "camp", cost: 0 }),
+  playRestrictions: { anyPlayerControl: true, maxPerPlayer: 1 },
+};
+/** "Play under any player's control. Max 1 per player. Your hero gets +1 ATK." (Combat Training, core 01057). */
+const TRAINING: UpgradeCard = {
+  ...stubUpgrade({ id: "training", cost: 0 }),
   playRestrictions: { anyPlayerControl: true, maxPerPlayer: 1 },
 };
 /** A support printed "Max 1 per player." only, played under its player's own control. */
@@ -88,6 +93,7 @@ const PAY_X_FORCE = (() => {
   return { card: stubEvent({ id: "pay-x-force", cost: 0, abilities: [ability.ref] }), ability };
 })();
 const FREE_CAMP = playFree(CAMP);
+const FREE_TRAINING = playFree(TRAINING);
 const FREE_X_FORCE = playFree(X_FORCE);
 /** "Search for two TEAM cards and put them into play." (no printed card does: the batch case.) */
 const FETCH_TWO = (() => {
@@ -113,6 +119,7 @@ const deps: EngineDeps = depsOf(
   FREE_X_FORCE.ability,
   FETCH_TWO.ability,
   PAY_X_FORCE.ability,
+  FREE_TRAINING.ability,
 );
 const PLAYER_CARDS: readonly AnyCard[] = [
   GUARDIANS,
@@ -126,6 +133,8 @@ const PLAYER_CARDS: readonly AnyCard[] = [
   FREE_X_FORCE.card,
   FETCH_TWO.card,
   PAY_X_FORCE.card,
+  TRAINING,
+  FREE_TRAINING.card,
 ];
 
 function start(players: 1 | 2 | 3 = 1): GameState {
@@ -135,7 +144,14 @@ function start(players: 1 | 2 | 3 = 1): GameState {
     deps,
     deck: [
       ...[1, 2, 3].flatMap(() => [GUARDIANS.id, X_FORCE.id, CAMP.id]),
-      ...[1, 2].flatMap(() => [FREE_CAMP.card.id, FREE_X_FORCE.card.id, FETCH_TWO.card.id, PAY_X_FORCE.card.id]),
+      ...[1, 2].flatMap(() => [
+        FREE_CAMP.card.id,
+        FREE_X_FORCE.card.id,
+        FETCH_TWO.card.id,
+        PAY_X_FORCE.card.id,
+        TRAINING.id,
+        FREE_TRAINING.card.id,
+      ]),
       ...[1, 2, 3].flatMap(() => [FETCH_GUARDIANS.card.id, FETCH_X_FORCE.card.id, DEN.id, PLAY_ONE.card.id]),
     ],
   });
@@ -379,5 +395,22 @@ describe("'Max 1 TEAM card per player' limits control: an effect that puts a TEA
     expect(tried.asked).toEqual([[P2, P3]]);
     expect(mustInstance(tried.state, xForce.id).controllerId).toBe(P3);
     expect(teamIn(tried.state, P3)).toEqual([xForce.id]);
+  });
+
+  it("an effect-played upgrade with no 'attach to' text goes on the chosen controller's identity (Combat Training)", () => {
+    const base = start(2);
+    const identity = (state: GameState, player: PlayerId) => mustPlayer(state, player).identity.instanceId;
+    // Nobody controls one: both players are offered, and the answer's identity takes it.
+    const first = giveCard(base, P1, TRAINING.id);
+    const chosen = play(first.state, FREE_TRAINING.card, { found: first.id, controlTo: P2 });
+    expect(chosen.asked).toEqual([[P1, P2]]);
+    expect(mustInstance(chosen.state, first.id)).toMatchObject({ attachedTo: identity(chosen.state, P2) });
+    expect(mustInstance(chosen.state, first.id).controllerId).toBe(P2);
+
+    // P2 now controls one: a second copy goes to P1 without asking.
+    const second = giveCard(chosen.state, P1, TRAINING.id);
+    const mine = play(second.state, FREE_TRAINING.card, { found: second.id, controlTo: P2 });
+    expect(mine.asked).toEqual([]);
+    expect(mustInstance(mine.state, second.id)).toMatchObject({ attachedTo: identity(mine.state, P1) });
   });
 });
