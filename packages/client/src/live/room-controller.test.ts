@@ -1362,6 +1362,44 @@ describe("live chat count and the host's setup step (issue #880)", () => {
   });
 });
 
+describe("the campaign copy", () => {
+  it("is sent by the host only, carried into the state, kept across a drop and cleared with the room's campaign", async () => {
+    const host = setup();
+    host.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    const hostSocket = FakeSocket.all[0]!;
+    hostSocket.welcome("host");
+    host.controller.onRoomCommand({ kind: "room-campaign-copy", runId: "r1", rev: 2, record: "{}" });
+    expect(hostSocket.sent.at(-1)).toEqual({
+      v: 1,
+      ch: "room",
+      kind: "campaign-copy",
+      runId: "r1",
+      rev: 2,
+      record: "{}",
+    });
+
+    const guest = setup();
+    guest.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+    await flush();
+    const socket = FakeSocket.all.at(-1)!;
+    socket.welcome("watcher");
+    expect(guest.last().campaignCopy).toBeNull();
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "r1", rev: 3, record: "three" });
+    expect(guest.last().campaignCopy).toEqual({ runId: "r1", rev: 3, record: "three" });
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "r1", rev: 2, record: "two" });
+    expect(guest.last().campaignCopy).toEqual({ runId: "r1", rev: 3, record: "three" });
+    socket.closeWith(1006);
+    expect(guest.last().campaignCopy).toEqual({ runId: "r1", rev: 3, record: "three" });
+    // A reconnect after the host swapped runs: the new run's low rev replaces the old run's high one.
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "r2", rev: 1, record: "b" });
+    expect(guest.last().campaignCopy).toEqual({ runId: "r2", rev: 1, record: "b" });
+    const before = socket.sent.length;
+    guest.controller.onRoomCommand({ kind: "room-campaign-copy", runId: "r1", rev: 4, record: "mine" });
+    expect(socket.sent).toHaveLength(before);
+  });
+});
+
 describe("rejoining the room in the address after a reload", () => {
   it("a hosted lobby room is saved under its code, with no game", async () => {
     const store = new MemoryRoomStore();

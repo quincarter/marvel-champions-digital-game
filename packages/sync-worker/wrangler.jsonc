@@ -79,6 +79,9 @@
 //   - Creating a room costs one Worker request, one RateLimiter request (at most 2 rows: its state, and its alarm when
 //     the window is new) and one GameRoom request that writes 2 rows (meta, and the idle alarm). Per IP: 20 rooms a day
 //     (DEFAULT_ROOMS_PER_IP_PER_DAY in room-protocol.ts), so one address writes at most 80 rows a day to open rooms.
+//   - A campaign room (docs/online-campaigns.md) keeps the host's run copy in one `campaign-copy` row, up to about 1 MiB,
+//     written once per accepted copy (the host sends one after each fold, rate limited to a burst of 4 then one every 5
+//     seconds) and deleted when the campaign is cleared or swapped; a wake reads it once.
 //   - A connection is one Worker request and one Durable Object request. Each incoming WebSocket message counts as 1/20
 //     of a request; outgoing messages are free. A game of 600 commands an hour sent one per message is about 30 requests
 //     an hour, plus each watcher's join and its few messages. A hibernated room costs no duration.

@@ -120,6 +120,7 @@ export class RoomModel {
   #hostActivity: RoomHostActivity | null = null;
   #villainCursor: RoomVillainCursor | null = null;
   #tablePlan: TablePlan | null = null;
+  #campaignCopy: { runId: string; rev: number; record: string } | null = null;
   #refusal: RoomRefusal | null = null;
   #refusalSeq = 0;
   #lastSeat: string | undefined;
@@ -468,6 +469,14 @@ export class RoomModel {
       case "table-plan":
         this.#tablePlan = message.plan;
         return true;
+      case "campaign-copy":
+        // The newest revision wins; the room already ignores a lower one, and a rejoin repeats the stored copy.
+        // Another run's copy replaces this one whatever its rev.
+        if (this.#campaignCopy && this.#campaignCopy.runId === message.runId && message.rev < this.#campaignCopy.rev) {
+          return false;
+        }
+        this.#campaignCopy = { runId: message.runId, rev: message.rev, record: message.record };
+        return true;
       case "lobby":
         this.#lobby = {
           code: message.code,
@@ -479,6 +488,10 @@ export class RoomModel {
           ...(message.competitive ? { competitive: message.competitive } : {}),
         };
         this.#code = message.code;
+        // The room drops the copy with the campaign, so a lobby without one holds no copy.
+        if (this.#campaignCopy && this.#campaignCopy.runId !== message.settings.campaign?.runId) {
+          this.#campaignCopy = null;
+        }
         return true;
       case "refused": {
         const seat = SEAT_REFUSALS.has(message.reason) ? this.#lastSeat : undefined;
@@ -589,6 +602,7 @@ export class RoomModel {
       hostActivity: this.#hostActivity,
       villainCursor: this.#villainCursor,
       tablePlan: this.#tablePlan,
+      campaignCopy: this.#campaignCopy,
       refusal: this.#refusal,
       requests: this.#role === "host" || this.isHost ? this.#requests : [],
       myRequest: this.#role === "guest" && !this.isHost ? this.#ask : null,

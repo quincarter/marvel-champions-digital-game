@@ -128,6 +128,8 @@ export type LiveRoomIn =
     }
   /** Host only: the table the host picked, as ids (`null` clears it), shown to everyone in the lobby. */
   | { readonly kind: "room-table-plan"; readonly plan: TablePlan | null }
+  /** Host only: the campaign run as JSON at revision `rev`, for the room to keep and relay to everyone. */
+  | { readonly kind: "room-campaign-copy"; readonly runId: string; readonly rev: number; readonly record: string }
   /** My deck for a seat I hold, or (host only) a preset for any seat. */
   | { readonly kind: "room-deck"; readonly seat: string; readonly deck: RoomDeck }
   /** Host only: the full deck of every seat (answered with a `room-decks` carrying the same `id`). */

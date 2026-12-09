@@ -259,6 +259,10 @@ interface CompetitiveRow {
 type SealedRow = Partial<Record<TeamId, unknown>>;
 
 const SEALED_KEY = "sealed";
+/** The storage row of the host's campaign run copy. */
+const CAMPAIGN_COPY_KEY = "campaign-copy";
+/** A host may send this many campaign copies in a burst, then one every 5 seconds. */
+const CAMPAIGN_COPY_BURST = 4;
 const newCompetitive = (previous?: CompetitiveRow): CompetitiveRow => ({
   submitted: { registration: false, resistance: false },
   ready: { registration: false, resistance: false },
@@ -614,6 +618,10 @@ export class GameRoomLogic {
   private plan: TablePlan | null = null;
   /** The stored plan was read, or a newer one was set since the wake (so the stored one must not overwrite it). */
   private planLoad: Promise<void> | null = null;
+  /** The host's newest campaign run copy (`campaign-copy`), kept in its own storage row; null when none. */
+  private campaignCopy: { runId: string; rev: number; record: string } | null = null;
+  private campaignLoad: Promise<void> | null = null;
+  private readonly campaignBucket = new Map<string, { tokens: number; at: number }>();
   private readonly planBucket = new Map<string, { tokens: number; at: number }>();
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly activityBucket = new Map<string, { tokens: number; at: number }>();
@@ -1493,6 +1501,7 @@ export class GameRoomLogic {
     if (message.ch === "room" && message.kind === "host-activity") return this.hostActivity(socket, who, message);
     if (message.ch === "room" && message.kind === "villain-cursor") return this.villainCursor(socket, who, message);
     if (message.ch === "room" && message.kind === "table-plan") return this.tablePlan(socket, who, message);
+    if (message.ch === "room" && message.kind === "campaign-copy") return this.campaignCopyIn(socket, who, message);
     if (message.ch === "room" && message.kind === "follow") return this.follow(socket, who, message.tables);
     if (message.ch === "room") return this.lobbyMessage(socket, who, message);
     if (message.kind === "propose" || message.kind === "request") return this.fromSeat(socket, who, message);
@@ -2503,6 +2512,63 @@ export class GameRoomLogic {
     }
     await this.loadPlan();
     if (this.plan) this.sendSocket(socket, { v: 1, ch: "room", kind: "table-plan", plan: this.plan });
+    await this.loadCampaignCopy();
+    if (this.campaignCopy && this.campaignCopy.runId === lobby.settings.campaign?.runId) {
+      this.sendSocket(socket, { v: 1, ch: "room", kind: "campaign-copy", ...this.campaignCopy });
+    }
+  }
+
+  /** Loads the stored campaign copy once per lifetime, unless one arrived since the wake. */
+  private loadCampaignCopy(): Promise<void> {
+    this.campaignLoad ??= (async () => {
+      const stored = await this.storage.get<{ runId: string; rev: number; record: string }>(CAMPAIGN_COPY_KEY);
+      if (stored && this.campaignCopy === null) this.campaignCopy = stored;
+    })();
+    return this.campaignLoad;
+  }
+
+  /**
+   * The host's campaign run copy, relayed to everyone (the host included, as an acknowledgement) and kept in its own row
+   * (never the lobby row or revision). Host only, and only while the lobby names a campaign. A higher `rev` replaces what
+   * is kept; a lower or equal one is ignored.
+   */
+  private campaignCopyIn(
+    socket: RoomSocket,
+    who: Participant,
+    message: Extract<ClientMessage, { kind: "campaign-copy" }>,
+  ): Promise<void> {
+    if (!this.isOrganizer(who) || this.meta?.code === undefined) {
+      this.refuse(socket, "not-allowed");
+      return Promise.resolve();
+    }
+    // In a lobby turn, so a `lobby-set` that clears or swaps the campaign cannot interleave with the load and the write.
+    return this.lobbyLock(async () => {
+      if (!this.participants.has(who.id)) return;
+      const lobby = await this.loadLobby();
+      // The copy belongs to the run the lobby names now.
+      if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
+      await this.loadCampaignCopy();
+      const kept = this.campaignCopy;
+      if (kept !== null && kept.runId === message.runId && message.rev <= kept.rev) return;
+      if (!takeToken(this.campaignBucket, who.id, CAMPAIGN_COPY_BURST, 0.2, this.clock())) {
+        return this.refuse(socket, "rate-limited");
+      }
+      const next = { runId: message.runId, rev: message.rev, record: message.record };
+      this.campaignCopy = next;
+      try {
+        await this.storage.put(CAMPAIGN_COPY_KEY, next);
+      } catch {
+        // Memory stays right for this lifetime; the host's next copy is stored again.
+      }
+      this.broadcast({ v: 1, ch: "room", kind: "campaign-copy", ...next });
+    });
+  }
+
+  /** The lobby's campaign was cleared: the copy goes with it. */
+  private dropCampaignCopy(): void {
+    this.campaignLoad ??= Promise.resolve();
+    this.campaignCopy = null;
+    void this.storage.delete(CAMPAIGN_COPY_KEY).catch(() => undefined);
   }
 
   /** Loads the stored plan once per lifetime, unless a plan was set since the wake. */
@@ -2718,7 +2784,7 @@ export class GameRoomLogic {
     const playMode = patch?.playMode ?? settings.playMode;
     // Switching to Host control without naming one starts at Own (each player undoes their own moves); Strict forces Off.
     const undoChoice = patch?.undo ?? (playMode !== settings.playMode ? undefined : settings.undo);
-    const next: LobbySettings = {
+    let next: LobbySettings = {
       ...settings,
       playMode,
       undo: lobbyUndoFor(playMode, undoChoice),
@@ -2738,6 +2804,17 @@ export class GameRoomLogic {
       ...(patch?.mode !== undefined ? { mode: patch.mode } : {}),
       ...(patch?.tieBreaks !== undefined ? { tieBreaks: patch.tieBreaks } : {}),
     };
+    // A campaign run: `null` clears it, absent keeps it; the patch's own copy is stored, never the caller's object.
+    if (patch?.campaign === null) {
+      const { campaign: _cleared, ...rest } = next;
+      next = rest;
+    } else if (patch?.campaign !== undefined) {
+      const { runId, campaignId, name, issue, heroes } = patch.campaign;
+      next = {
+        ...next,
+        campaign: { runId, campaignId, name, ...(issue !== undefined ? { issue } : {}), heroes: [...heroes] },
+      };
+    }
     const wasEpic = settings.mode === "epic";
     const epic = next.mode === "epic";
     const wasCompetitive = settings.mode === "competitive";
@@ -2880,6 +2957,10 @@ export class GameRoomLogic {
       });
     }
     if (!competitive) seats = seats.map(({ team: _team, ...rest }) => rest);
+    // A campaign run seats one player per hero, in a standard room only.
+    if (next.campaign) {
+      if (epic || competitive || seats.length !== next.campaign.heroes.length) return refuse("campaign");
+    }
     let teamsChanged = false;
     if (competitive) {
       for (const team of TEAMS) if (seats.filter((s) => s.team === team).length > 2) return refuse("team-size");
@@ -3046,7 +3127,10 @@ export class GameRoomLogic {
     for (const id of [...this.requests.keys()]) if (!seats.some((seat) => seat.id === id)) this.requests.delete(id);
     // The people, once the lobby row is saved: a replaced host is a plain participant again; the organizer hosts its
     // table (or none); a new host is promoted and told its token privately.
+    // Cleared or swapped for another run: the old run's copy goes.
+    const campaignCleared = settings.campaign !== undefined && settings.campaign.runId !== next.campaign?.runId;
     return () => {
+      if (campaignCleared) this.dropCampaignCopy();
       if (wasEpic && !epic) this.podState = undefined;
       for (const id of demote) if (this.participants.has(id)) this.makeHost(id, undefined, false);
       if (epic || wasEpic) this.makeHost(who.id, epic ? organizerTable : FIRST_TABLE, epic);
@@ -3063,7 +3147,7 @@ export class GameRoomLogic {
     who: Participant,
     message: Exclude<
       Extract<ClientMessage, { ch: "room" }>,
-      { kind: "hello" | "room-close" | "host-activity" | "villain-cursor" | "table-plan" }
+      { kind: "hello" | "room-close" | "host-activity" | "villain-cursor" | "table-plan" | "campaign-copy" }
     >,
   ): Promise<void> {
     return this.lobbyLock(() => this.lobbyMessageLocked(socket, who, message));
@@ -3074,7 +3158,7 @@ export class GameRoomLogic {
     who: Participant,
     message: Exclude<
       Extract<ClientMessage, { ch: "room" }>,
-      { kind: "hello" | "room-close" | "host-activity" | "villain-cursor" | "table-plan" }
+      { kind: "hello" | "room-close" | "host-activity" | "villain-cursor" | "table-plan" | "campaign-copy" }
     >,
   ): Promise<void> {
     // A turn that waited for the lock may belong to a participant who has left since: it must not add a request.
@@ -3856,6 +3940,7 @@ export class GameRoomLogic {
     this.activityBucket.delete(participant.id);
     this.cursorBucket.delete(participant.id);
     this.planBucket.delete(participant.id);
+    this.campaignBucket.delete(participant.id);
     this.broadcastRoster();
     // The host leaving ends its setup status line and its listing.
     if (participant.role === "host") {
@@ -3968,7 +4053,10 @@ export class GameRoomLogic {
       this.cursorTimer = null;
       this.plan = null;
       this.planLoad = Promise.resolve();
+      this.campaignCopy = null;
+      this.campaignLoad = Promise.resolve();
       this.planBucket.clear();
+      this.campaignBucket.clear();
       this.chatBuckets.clear();
       this.lobbyBuckets.clear();
       this.sealedBuckets.clear();

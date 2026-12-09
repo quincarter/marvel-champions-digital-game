@@ -53,11 +53,11 @@ Out of scope: Epic Multiplayer and Civil War Competitive campaigns.
 
 - `LobbySettings.campaign?: LobbyCampaign`, set by the host with `lobby-set` on a standard room (refused on Epic and
   Competitive): `{ runId, campaignId, name, issue?, heroes: string[] }`, display only, opaque to the room beyond size
-  limits (strings at most 80 characters, 1 to 4 heroes). While it is set, the room's seat count is the number of heroes.
+  limits (strings at most 80 characters, 1 to 4 heroes; refusal `campaign`). While it is set, the room's seat count is the number of heroes.
 - `campaign-copy` (host to room): `{ rev: number, record: string }`, the run as JSON, at most the `start` message cap.
   The room keeps the latest one per room (a higher `rev` replaces it, a lower or equal one is ignored), relays it to
-  every participant, and sends it after `welcome` to anyone who joins later. Cleared when `settings.campaign` is
-  cleared.
+  every participant, and sends it after `welcome` to anyone who joins later. Dropped when the host clears the
+  campaign (`settings: { campaign: null }`; a `lobby-set` that omits `campaign` keeps it, as for other settings).
 - The guest's room worker exposes it as `RoomState.campaignCopy: { rev, record } | null`.
 
 ### 4.2 Client (`packages/client`)

@@ -325,6 +325,9 @@ export class LiveRoomController {
       case "room-table-plan":
         this.#session?.tablePlan(message.plan);
         return;
+      case "room-campaign-copy":
+        this.#session?.campaignCopy(message.runId, message.rev, message.record);
+        return;
       case "room-deck":
         this.#session?.chooseDeck(message.seat, message.deck);
         return;

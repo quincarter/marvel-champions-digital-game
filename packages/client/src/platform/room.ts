@@ -380,6 +380,12 @@ export function reportTablePlan(plan: TablePlan | null): void {
   if (postRoomCommand({ kind: "room-table-plan", plan })) lastPlan = plan;
 }
 
+/** Host only: sends the campaign run (JSON) at revision `rev`; the room keeps the newest and relays it to everyone. */
+export function sendCampaignCopy(runId: string, rev: number, record: string): void {
+  if (state.role !== "host" || state.connection === "idle") return;
+  postRoomCommand({ kind: "room-campaign-copy", runId, rev, record });
+}
+
 /** The room's plan limit refills one send every two seconds. */
 const PLAN_RETRY_MS = 2500;
 

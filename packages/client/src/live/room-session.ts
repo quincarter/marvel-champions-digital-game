@@ -1030,6 +1030,12 @@ export class RoomSession {
     this.#say({ ch: "room", kind: "table-plan", plan });
   }
 
+  /** Host only: the campaign run as JSON at revision `rev`; the room keeps the newest and relays it to everyone. */
+  campaignCopy(runId: string, rev: number, record: string): void {
+    if (this.role !== "host") return;
+    this.#say({ ch: "room", kind: "campaign-copy", runId, rev, record });
+  }
+
   chat(text: string, cid?: string): void {
     if (text.trim().length === 0) return;
     this.#say({ ch: "chat", kind: "say", text, ...(cid === undefined ? {} : { cid }) });
