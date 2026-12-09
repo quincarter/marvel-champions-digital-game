@@ -199,11 +199,13 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
     (s: Settings, v: string): Settings =>
       nextSettingsAfterVillainRow(s, id, v as Parameters<typeof nextSettingsAfterVillainRow>[2]);
   choice("villain-auto", villain.autoAdvance, villainNext("villain-auto"));
+  choice("villain-spotlight", villain.spotlight, villainNext("villain-spotlight"));
+  if (villain.spotlightTime)
+    choice("villain-spotlight-time", villain.spotlightTime, villainNext("villain-spotlight-time"));
   choice("villain-flip-speed", villain.flipSpeed, villainNext("villain-flip-speed"));
   choice("villain-speed", villain.beatSpeed, villainNext("villain-speed"));
   for (const [id, row] of [
     ["villain-hold", villain.hold],
-    ["villain-spotlight", villain.spotlight],
     ["villain-flip", villain.flip],
     ["villain-dock", villain.dock],
     ["villain-peril", villain.peril],

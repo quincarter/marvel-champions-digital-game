@@ -130,7 +130,9 @@ async function tapPad(page: Page, index: number): Promise<void> {
   await page.waitForTimeout(120);
 }
 
-async function open(page: Page, spotlightBoostCards: boolean, screen = "villain-boost-spotlight"): Promise<void> {
+type Mode = "off" | "click" | "auto";
+
+async function open(page: Page, mode: Mode, screen = "villain-boost-spotlight"): Promise<void> {
   await page.addInitScript(
     (on) =>
       localStorage.setItem(
@@ -140,11 +142,12 @@ async function open(page: Page, spotlightBoostCards: boolean, screen = "villain-
           villainAutoAdvance: "off",
           holdEncounterCards: true,
           flipEncounterCards: true,
-          spotlightBoostCards: on,
+          boostSpotlight: on,
+          boostSpotlightTime: "2s",
           villainBeatSpeed: "slow",
         }),
       ),
-    spotlightBoostCards,
+    mode,
   );
   await installWave6Helpers(page);
   await page.goto(`/?screen=${screen}`);
@@ -155,7 +158,8 @@ test("issue #1388: each boost card opens in the spotlight, says what it adds, an
 }) => {
   test.setTimeout(180_000);
   const errors = trackErrors(page);
-  await open(page, true);
+  // Auto at 2s: each spotlight comes and goes on its own.
+  await open(page, "auto");
 
   await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
   const shocker = (await spotlight(page))!;
@@ -185,11 +189,26 @@ test("issue #1388: each boost card opens in the spotlight, says what it adds, an
   expect(errors).toEqual([]);
 });
 
+test("issue #1388: Click to continue keeps the boost card up until a tap, then sends it on", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await open(page, "click");
+  await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
+  // Well past the longest Auto time (5s), it is still up.
+  await page.waitForTimeout(6_000);
+  expect(await spotlight(page), "still waiting for the player").not.toBeNull();
+  const viewport = page.viewportSize()!;
+  await pressAt(page, viewport.width / 2, viewport.height / 2, { verify: false });
+  await waitFor(async () => ((await spotlight(page)) === null ? true : null), "the tap sends it on", 3_000);
+  expect(await phaseOpen(page)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test("issue #1388: Escape and Enter skip a held ★ card's spotlight, and only the spotlight", async ({ page }) => {
   test.setTimeout(180_000);
   const errors = trackErrors(page);
   // Rhino attacks with Tiger Shark (★ Boost: a tough status) as his boost card; Stampede's attack then takes Melter (★).
-  await open(page, true, "villain-card-attack");
+  await open(page, "click", "villain-card-attack");
   await playUntil(page, "Tiger Shark's spotlight", async () => (await spotlight(page)) !== null);
   const shark = (await spotlight(page))!.card;
   expect(await phaseDebug<string>(page, "heldBoostId")).toBe(shark);
@@ -221,7 +240,7 @@ test("issue #1388: a controller's B and A skip the spotlight, not the phase", as
   test.setTimeout(180_000);
   const errors = trackErrors(page);
   await installPad(page);
-  await open(page, true);
+  await open(page, "click");
   await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
   await tapPad(page, BUTTON_B);
   await waitFor(async () => ((await spotlight(page)) === null ? true : null), "B ends the spotlight", 2_000);
@@ -237,7 +256,7 @@ test("issue #1388: a controller's B and A skip the spotlight, not the phase", as
 test("issue #1388: a scheme's boost card names the scheme its threat went on", async ({ page }) => {
   test.setTimeout(180_000);
   const errors = trackErrors(page);
-  await open(page, true, "villain-boost-spotlight&form=alter-ego");
+  await open(page, "click", "villain-boost-spotlight&form=alter-ego");
   await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
   const shocker = (await spotlight(page))!;
   expect(shocker.target.kind).toBe("scheme");
@@ -251,7 +270,7 @@ test.describe("with reduced motion", () => {
   test("issue #1388: no boost card is spotlit", async ({ page }) => {
     test.setTimeout(180_000);
     const errors = trackErrors(page);
-    await open(page, true);
+    await open(page, "click");
     let seen = false;
     await playUntil(page, "Stampede in the log", async () => {
       if ((await spotlight(page)) !== null) seen = true;
@@ -266,7 +285,7 @@ test.describe("with reduced motion", () => {
 test("issue #1388: with Spotlight boost cards off, no boost card is spotlit", async ({ page }) => {
   test.setTimeout(180_000);
   const errors = trackErrors(page);
-  await open(page, false);
+  await open(page, "off");
   let seen = false;
   // Through both of Rhino's attacks to the encounter step's end: nothing ever spotlights.
   await playUntil(page, "the phase's last defend", async () => {

@@ -79,11 +79,16 @@ async function playUntil(page: Page, label: string, until: () => Promise<boolean
   throw new Error(`timed out waiting for ${label}`);
 }
 
-/** A boost card's spotlight (#1388) plays over the panel first: the hold's Continue is the next press once it ends. */
+/**
+ * A boost card's spotlight (#1388) plays over the panel first, waiting for the player under the default "Click to
+ * continue": Enter sends it on, and the hold's Continue is the next press once it is gone.
+ */
 async function spotlightPlayed(page: Page): Promise<void> {
   const playing = (): Promise<boolean> =>
     page.evaluate(() => (window as { __mcBoostSpotlightDebug?: unknown }).__mcBoostSpotlightDebug != null);
-  await waitFor(async () => ((await playing()) ? null : true), "the boost spotlight has played", 15_000);
+  await waitFor(async () => ((await playing()) ? true : null), "the boost spotlight", 10_000);
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await playing()) ? null : true), "the boost spotlight has played", 5_000);
 }
 
 test("issue #1342: a Boost ability gets its own stop, and the defend panel shows the card that made the attack", async ({

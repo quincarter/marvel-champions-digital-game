@@ -174,11 +174,14 @@ export interface Settings {
   /** Keep every revealed encounter card on screen until the player taps past it, even one with no answer to give. Defaults on. */
   readonly holdEncounterCards: boolean;
   /**
-   * Open each boost card the villain or a minion is dealt in the middle of the screen, say what its icons add and send
-   * that number to the enemy's ATK or the main scheme before the card settles in the boost row (issue #1388).
-   * Defaults on.
+   * The boost card spotlight (issue #1388): each boost card the villain or a minion is dealt opens in the middle of the
+   * screen, says what its icons add, and sends that number to the enemy's ATK or the scheme before the card settles in
+   * the boost row. "click" waits there for a tap, a click, Enter or A (the default); "auto" goes on its own after
+   * `boostSpotlightTime`; "off" shows none.
    */
-  readonly spotlightBoostCards: boolean;
+  readonly boostSpotlight: BoostSpotlightMode;
+  /** How long a spotlight lasts under `boostSpotlight: "auto"`, from coming up to its number landing. Defaults 3s. */
+  readonly boostSpotlightTime: BoostSpotlightTime;
   /** Desktop app only: show what you are playing on your Discord profile while Discord is open (`platform/discord-presence.ts`). Defaults on. */
   readonly discordPresence: boolean;
   /** "Always allow people to watch my games" (issue #876): pre-ticks "Let people watch this game" in setup (`liveWatchDefault()`). A game streams to a live room only when its setup is `watchable`. Defaults off. */
@@ -511,6 +514,17 @@ export const VILLAIN_AUTO_ADVANCE_VALUES: readonly VillainAutoAdvance[] = ["off"
 export type VillainBeatSpeed = "slow" | "normal" | "fast";
 export const VILLAIN_BEAT_SPEED_VALUES: readonly VillainBeatSpeed[] = ["slow", "normal", "fast"];
 
+export type BoostSpotlightMode = "off" | "click" | "auto";
+export const BOOST_SPOTLIGHT_MODE_VALUES: readonly BoostSpotlightMode[] = ["off", "click", "auto"];
+
+export type BoostSpotlightTime = "1.5s" | "2s" | "2.5s" | "3s" | "4s" | "5s";
+export const BOOST_SPOTLIGHT_TIME_VALUES: readonly BoostSpotlightTime[] = ["1.5s", "2s", "2.5s", "3s", "4s", "5s"];
+
+/** Seconds a `boostSpotlightTime` stands for. */
+export function boostSpotlightSeconds(time: BoostSpotlightTime): number {
+  return Number.parseFloat(time);
+}
+
 export type FlipEncounterSpeed = "slow" | "normal" | "off";
 export const FLIP_ENCOUNTER_SPEED_VALUES: readonly FlipEncounterSpeed[] = ["slow", "normal", "off"];
 
@@ -605,7 +619,8 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     sameNameHeroAllyConflict: true,
     villainAutoAdvance: "off",
     holdEncounterCards: true,
-    spotlightBoostCards: true,
+    boostSpotlight: "click",
+    boostSpotlightTime: "3s",
     discordPresence: true,
     liveWatch: false,
     onlineName: "",

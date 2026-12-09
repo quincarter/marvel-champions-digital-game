@@ -92,7 +92,8 @@ const BASE: Settings = {
   deckBoostAverage: false,
   villainAutoAdvance: "off",
   holdEncounterCards: true,
-  spotlightBoostCards: true,
+  boostSpotlight: "click",
+  boostSpotlightTime: "3s",
   flipEncounterCards: true,
   flipEncounterSpeed: "normal",
   villainBeatSpeed: "normal",
@@ -168,7 +169,8 @@ describe("settingsRowInfoOf", () => {
       deckBoostAverage: true,
       villainAutoAdvance: "off",
       holdEncounterCards: true,
-      spotlightBoostCards: false,
+      boostSpotlight: "off",
+      boostSpotlightTime: "3s",
       flipEncounterCards: true,
       flipEncounterSpeed: "normal",
       villainBeatSpeed: "normal",
@@ -489,7 +491,15 @@ describe("villain phase rows", () => {
 
   test("toggles flip, choices set, and a bad value changes nothing", () => {
     expect(nextSettingsAfterVillainRow(BASE, "villain-hold").holdEncounterCards).toBe(false);
-    expect(nextSettingsAfterVillainRow(BASE, "villain-spotlight").spotlightBoostCards).toBe(false);
+    expect(nextSettingsAfterVillainRow(BASE, "villain-spotlight", "auto").boostSpotlight).toBe("auto");
+    expect(nextSettingsAfterVillainRow(BASE, "villain-spotlight", "fast")).toBe(BASE);
+    expect(nextSettingsAfterVillainRow(BASE, "villain-spotlight-time", "4s").boostSpotlightTime).toBe("4s");
+    expect(nextSettingsAfterVillainRow(BASE, "villain-spotlight-time", "fast")).toBe(BASE);
+    // The time row shows only with the spotlight on Auto: Click to continue waits as long as the player likes.
+    expect(villainRowInfoOf(BASE).spotlightTime).toBeNull();
+    const auto = villainRowInfoOf({ ...BASE, boostSpotlight: "auto" }).spotlightTime!;
+    expect(auto.options.map((o) => o.label)).toEqual(["1.5s", "2s", "2.5s", "3s", "4s", "5s"]);
+    expect(auto.selected).toBe("3s");
     expect(nextSettingsAfterVillainRow(BASE, "villain-flip").flipEncounterCards).toBe(false);
     expect(nextSettingsAfterVillainRow(BASE, "villain-flip-speed", "off").flipEncounterSpeed).toBe("off");
     expect(nextSettingsAfterVillainRow(BASE, "villain-flip-speed", "fast")).toBe(BASE);

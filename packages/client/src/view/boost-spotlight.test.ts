@@ -5,9 +5,13 @@ import {
   boostSpotlightOf,
   flightPointAt,
   spotlightCardRect,
-  spotlightDurationMs,
+  SPOTLIGHT_INTRO_MS,
+  SPOTLIGHT_OUTRO_MS,
+  autoSpotlightHoldMs,
+  spotlightEndAt,
   spotlightFrameAt,
   type SpotlightNames,
+  type SpotlightTiming,
 } from "./boost-spotlight.js";
 import type { ActivationBeat, BoostCardBeat, WalkthroughBeat } from "./villain-walkthrough.js";
 
@@ -153,38 +157,54 @@ describe("boostSpotlightAt (#1388)", () => {
 });
 
 describe("spotlightFrameAt", () => {
-  test("opens, holds at full size, then flies the number and rings the target", () => {
-    const start = spotlightFrameAt(0, 1000, true);
+  // Auto at 2s: 700ms in, 650ms read, 650ms out.
+  const auto: SpotlightTiming = { holdMs: autoSpotlightHoldMs(2), releaseMs: null };
+  const waiting: SpotlightTiming = { holdMs: null, releaseMs: null };
+
+  test("Auto: opens, holds at full size, then flies the number and rings the target", () => {
+    expect(spotlightEndAt(auto)).toBe(2000);
+    const start = spotlightFrameAt(0, auto, true);
     expect(start).toMatchObject({ cardAlpha: 0, fly: null, land: null });
-    const held = spotlightFrameAt(500, 1000, true);
+    const held = spotlightFrameAt(1000, auto, true);
     expect(held.cardScale).toBeCloseTo(1);
     expect(held.cardAlpha).toBeCloseTo(1);
     expect(held.textAlpha).toBeCloseTo(1);
     expect(held.fly).toBeNull();
-    const flying = spotlightFrameAt(800, 1000, true);
+    const flying = spotlightFrameAt(1600, auto, true);
     expect(flying.fly).toBeGreaterThan(0);
     expect(flying.fly).toBeLessThan(1);
-    const end = spotlightFrameAt(1000, 1000, true);
-    expect(end).toMatchObject({ fly: 1, land: 1, cardAlpha: 0, backdrop: 0 });
+    expect(spotlightFrameAt(2000, auto, true)).toMatchObject({ fly: 1, land: 1, cardAlpha: 0, backdrop: 0 });
   });
 
   test("comes up facedown and turns over before its number or words show", () => {
-    const up = spotlightFrameAt(120, 1000, true);
+    const up = spotlightFrameAt(150, auto, true);
     expect(up.side).toBe("back");
     expect(up.textAlpha).toBe(0);
-    const edge = spotlightFrameAt(220, 1000, true);
-    expect(edge.turnScaleX).toBeLessThan(0.2);
-    const turned = spotlightFrameAt(400, 1000, true);
-    expect(turned).toMatchObject({ side: "face", turnScaleX: 1 });
+    expect(spotlightFrameAt(SPOTLIGHT_INTRO_MS - 20, auto, true).side).toBe("face");
+    expect(spotlightFrameAt(SPOTLIGHT_INTRO_MS, auto, true)).toMatchObject({ side: "face", turnScaleX: 1 });
+  });
+
+  test("Click to continue holds the turned card until the click, then plays the same outro", () => {
+    expect(spotlightEndAt(waiting)).toBe(Number.POSITIVE_INFINITY);
+    const later = spotlightFrameAt(60_000, waiting, true);
+    expect(later).toMatchObject({ fly: null, cardAlpha: 1, side: "face" });
+    const clicked: SpotlightTiming = { holdMs: null, releaseMs: 5000 };
+    expect(spotlightEndAt(clicked)).toBe(5000 + SPOTLIGHT_OUTRO_MS);
+    expect(spotlightFrameAt(5000 + SPOTLIGHT_OUTRO_MS / 2, clicked, true).fly).toBeGreaterThan(0);
+  });
+
+  test("a click during the turn still lets the card finish turning before it goes", () => {
+    expect(spotlightEndAt({ holdMs: null, releaseMs: 100 })).toBe(SPOTLIGHT_INTRO_MS + SPOTLIGHT_OUTRO_MS);
+  });
+
+  test("the Auto times run from 1.5s, the intro and outro alone, to 5s", () => {
+    expect(autoSpotlightHoldMs(1.5)).toBe(1500 - SPOTLIGHT_INTRO_MS - SPOTLIGHT_OUTRO_MS);
+    expect(spotlightEndAt({ holdMs: autoSpotlightHoldMs(5), releaseMs: null })).toBe(5000);
+    expect(autoSpotlightHoldMs(1)).toBe(0);
   });
 
   test("a number with nowhere to go never flies", () => {
-    expect(spotlightFrameAt(900, 1000, false)).toMatchObject({ fly: null, land: null });
-  });
-
-  test("slower phase speeds hold the spotlight longer", () => {
-    expect(spotlightDurationMs("slow")).toBeGreaterThan(spotlightDurationMs("normal"));
-    expect(spotlightDurationMs("normal")).toBeGreaterThan(spotlightDurationMs("fast"));
+    expect(spotlightFrameAt(1700, auto, false)).toMatchObject({ fly: null, land: null });
   });
 });
 

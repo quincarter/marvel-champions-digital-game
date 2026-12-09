@@ -31,6 +31,8 @@ import {
   VILLAIN_AUTO_ADVANCE_VALUES,
   VILLAIN_BEAT_SPEED_VALUES,
   CAMPAIGN_FADE_COLOR_VALUES,
+  BOOST_SPOTLIGHT_MODE_VALUES,
+  BOOST_SPOTLIGHT_TIME_VALUES,
   FLIP_ENCOUNTER_SPEED_VALUES,
   cleanOnlineName,
   clampGlyphSize,
@@ -73,7 +75,6 @@ const BOOLEAN_FIELDS = [
   "deckBoostAverage",
   "sameNameHeroAllyConflict",
   "holdEncounterCards",
-  "spotlightBoostCards",
   "flipEncounterCards",
   "villainDockTable",
   "perilHidesHands",
@@ -122,6 +123,10 @@ export function parseSettingsOverrides(raw: string | null): SettingsOverrides {
   const beatSpeed = source["villainBeatSpeed"];
   const beatSpeedValue = VILLAIN_BEAT_SPEED_VALUES.find((value) => value === beatSpeed);
   if (beatSpeedValue !== undefined) out.villainBeatSpeed = beatSpeedValue;
+  const spotlightMode = BOOST_SPOTLIGHT_MODE_VALUES.find((value) => value === source["boostSpotlight"]);
+  if (spotlightMode !== undefined) out.boostSpotlight = spotlightMode;
+  const spotlightTime = BOOST_SPOTLIGHT_TIME_VALUES.find((value) => value === source["boostSpotlightTime"]);
+  if (spotlightTime !== undefined) out.boostSpotlightTime = spotlightTime;
   const flipSpeedValue = FLIP_ENCOUNTER_SPEED_VALUES.find((value) => value === source["flipEncounterSpeed"]);
   if (flipSpeedValue !== undefined) out.flipEncounterSpeed = flipSpeedValue;
   const hoverScaleValue = CARD_HOVER_SCALE_VALUES.find((value) => value === source["cardHoverScale"]);

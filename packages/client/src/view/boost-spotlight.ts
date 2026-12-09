@@ -1,5 +1,5 @@
 /**
- * "Spotlight boost cards" (`settings.spotlightBoostCards`, issue #1388): each boost card an enemy is dealt opens in the
+ * "Spotlight boost cards" (`settings.boostSpotlight` and `boostSpotlightTime`, issue #1388): each boost card an enemy is dealt opens in the
  * middle of the screen, says what its icons add to the activation, and sends that number to where it lands (the
  * enemy's ATK for an attack, the scheme its activation put threat on for a scheme) before the card settles into the boost row. A card with only
  * boost icons used to slide into the row faster than it could be read.
@@ -10,7 +10,6 @@
  */
 import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
-import type { VillainBeatSpeed } from "../settings.js";
 import type { Rect } from "./layout.js";
 import { boostHoldKey } from "./villain-phase-reveal.js";
 import type { ActivationBeat, WalkthroughBeat } from "./villain-walkthrough.js";
@@ -144,28 +143,37 @@ export function boostSpotlightAt(
   return boostSpotlightOf(beat, revealed, names, beats.slice(revealed));
 }
 
-/**
- * How long one spotlight plays at each Villain phase speed: long enough to read the line, short enough for a phase of
- * several cards.
- */
-export function spotlightDurationMs(speed: VillainBeatSpeed): number {
-  switch (speed) {
-    case "slow":
-      return 3000;
-    case "normal":
-      return 2200;
-    case "fast":
-      return 1400;
-  }
-}
+/** The card coming up facedown and turning over: the moment of not knowing what it adds, as at the table. */
+export const SPOTLIGHT_OPEN_MS = 250;
+export const SPOTLIGHT_INTRO_MS = 700;
+/** The number flying to where it lands and the card going: what a click, or the timer running out, starts. */
+export const SPOTLIGHT_OUTRO_MS = 650;
 
 /**
- * The parts of a spotlight, as fractions of its length: the card comes up facedown, turns over (the moment of not
- * knowing what it adds, the way a boost card is turned at the table), stays to be read, then its number flies.
+ * How one spotlight is timed. `holdMs` is how long the turned card stays to be read before it goes on its own ("Auto",
+ * the chosen time less the intro and the outro), or null when it waits for a click ("Click to continue"). `releaseMs`
+ * is when a click (or a key, or the pad) sent it on, measured from its start, or null while nobody has.
  */
-export const SPOTLIGHT_OPEN = 0.14;
-export const SPOTLIGHT_TURNED = 0.3;
-export const SPOTLIGHT_FLY = 0.74;
+export interface SpotlightTiming {
+  readonly holdMs: number | null;
+  readonly releaseMs: number | null;
+}
+
+/** The spotlight's whole time for the "Auto" setting's seconds: never less than its intro and outro. */
+export function autoSpotlightHoldMs(seconds: number): number {
+  return Math.max(0, seconds * 1000 - SPOTLIGHT_INTRO_MS - SPOTLIGHT_OUTRO_MS);
+}
+
+/** When the outro starts, from the spotlight's start: a click, the Auto timer, or never yet. */
+export function spotlightLeaveAt(timing: SpotlightTiming): number {
+  if (timing.releaseMs !== null) return Math.max(timing.releaseMs, SPOTLIGHT_INTRO_MS);
+  return timing.holdMs === null ? Number.POSITIVE_INFINITY : SPOTLIGHT_INTRO_MS + timing.holdMs;
+}
+
+/** When the spotlight is over, from its start; infinite while it waits for a click. */
+export function spotlightEndAt(timing: SpotlightTiming): number {
+  return spotlightLeaveAt(timing) + SPOTLIGHT_OUTRO_MS;
+}
 
 export interface SpotlightFrame {
   /** The dark wash behind the card, 0 to 1. */
@@ -190,18 +198,19 @@ const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 
 /**
  * The spotlight `elapsedMs` in. `flies` is false for a card that adds nothing, or with nowhere on screen to send it.
+ * The intro and the outro take the same time whatever the setting; only the read in between changes.
  */
-export function spotlightFrameAt(elapsedMs: number, durationMs: number, flies: boolean): SpotlightFrame {
-  const p = durationMs <= 0 ? 1 : clamp01(elapsedMs / durationMs);
-  const open = easeOut(clamp01(p / SPOTLIGHT_OPEN));
+export function spotlightFrameAt(elapsedMs: number, timing: SpotlightTiming, flies: boolean): SpotlightFrame {
+  const open = easeOut(clamp01(elapsedMs / SPOTLIGHT_OPEN_MS));
   // The turn: the back narrows to nothing, then the face widens.
-  const turn = easeInOut(clamp01((p - SPOTLIGHT_OPEN) / (SPOTLIGHT_TURNED - SPOTLIGHT_OPEN)));
+  const turn = easeInOut(clamp01((elapsedMs - SPOTLIGHT_OPEN_MS) / (SPOTLIGHT_INTRO_MS - SPOTLIGHT_OPEN_MS)));
   const side = turn < 0.5 ? "back" : "face";
-  // The last part: the card shrinks away while its number travels; a card with nowhere to send it just fades.
-  const leave = clamp01((p - SPOTLIGHT_FLY) / (1 - SPOTLIGHT_FLY));
-  const fly = flies && p >= SPOTLIGHT_FLY ? easeInOut(clamp01(leave / 0.7)) : null;
+  // The outro: the card shrinks away while its number travels; a card with nowhere to send it just fades.
+  const leave = clamp01((elapsedMs - spotlightLeaveAt(timing)) / SPOTLIGHT_OUTRO_MS);
+  const leaving = elapsedMs >= spotlightLeaveAt(timing);
+  const fly = flies && leaving ? easeInOut(clamp01(leave / 0.7)) : null;
   const land = flies && leave >= 0.7 ? clamp01((leave - 0.7) / 0.3) : null;
-  const shown = clamp01((p - SPOTLIGHT_TURNED) / 0.08);
+  const shown = clamp01((elapsedMs - SPOTLIGHT_INTRO_MS) / 120);
   return {
     backdrop: open * (1 - easeOut(leave)) * 0.78,
     cardScale: (0.55 + 0.45 * open) * (1 - 0.35 * easeOut(leave)),

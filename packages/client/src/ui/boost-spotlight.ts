@@ -12,10 +12,13 @@ import { t } from "../i18n/translate.js";
 import { accent, border, ink, signal, surface, typeRole } from "../tokens.js";
 import {
   flightPointAt,
+  SPOTLIGHT_INTRO_MS,
   spotlightCardRect,
+  spotlightEndAt,
   spotlightFrameAt,
   type BoostSpotlight,
   type SpotlightFrame,
+  type SpotlightTiming,
 } from "../view/boost-spotlight.js";
 import type { Rect } from "../view/layout.js";
 import { noteHoverCard } from "./card-hover-preview.js";
@@ -31,9 +34,10 @@ export interface BoostSpotlightDraw {
   /** The enemy or scheme card on the table, or null when it is not on screen (the number then stays on the card). */
   readonly target: Rect | null;
   readonly elapsedMs: number;
-  readonly durationMs: number;
-  /** A tap anywhere: the spotlight ends at once and the phase carries on. */
-  readonly onSkip: () => void;
+  /** Auto (a hold) or Click to continue (none), and when a click sent it on (`SpotlightTiming`). */
+  readonly timing: SpotlightTiming;
+  /** A tap anywhere: sends the card on, or ends it at once once it is going. */
+  readonly onContinue: () => void;
 }
 
 const TEXT_HEIGHT = 96;
@@ -113,7 +117,13 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
   add(t("villain.boostSpotlight.tag").toUpperCase(), textStyle(typeRole.label, surface.paper.hex, ink.label), 0);
   add(spotlight.line, textStyle({ ...typeRole.menuButton, size: 16 }, surface.paper.hex), 4);
   if (spotlight.abilityLine) add(spotlight.abilityLine, textStyle(typeRole.emphasis, signal.caution.hex), 4);
-  add(t("villain.boostSpotlight.skip"), textStyle(typeRole.label, surface.paper.hex, ink.meta), 6);
+  // "Click to continue" waits for the player and says so; "Auto" goes on its own and can be skipped.
+  const waits = draw.timing.holdMs === null && draw.timing.releaseMs === null;
+  add(
+    t(waits ? "villain.boostSpotlight.continue" : "villain.boostSpotlight.skip"),
+    textStyle(typeRole.label, surface.paper.hex, ink.meta),
+    6,
+  );
   const plateWidth = Math.min(view.width - 16, Math.max(rect.width, ...lines.map((text) => text.width)) + 32);
   const last = lines[lines.length - 1]!;
   const plate = scene.add.graphics();
@@ -134,7 +144,7 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
   const flies = spotlight.adds && target !== null;
   const pose = (elapsed: number): void => {
     if (!root.scene) return;
-    const f: SpotlightFrame = spotlightFrameAt(elapsed, draw.durationMs, flies);
+    const f: SpotlightFrame = spotlightFrameAt(elapsed, draw.timing, flies);
     wash.setAlpha(f.backdrop);
     card.setScale(f.cardScale).setAlpha(f.cardAlpha);
     if (!hoverNoted && f.side === "face" && f.turnScaleX >= 0.99) {
@@ -173,19 +183,23 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
   pose(draw.elapsedMs);
 
   const hit = scene.add.zone(view.x, view.y, view.width, view.height).setOrigin(0).setInteractive();
-  onTap(hit, () => draw.onSkip(), `boost-spotlight:${spotlight.key}`);
+  onTap(hit, () => draw.onContinue(), `boost-spotlight:${spotlight.key}`);
   root.add(hit);
 
-  const remaining = draw.durationMs - draw.elapsedMs;
+  // Played out to its end, or, while it waits for a click, to the words having come in; it then rests there, and the
+  // redraw a click makes plays the rest.
+  const end = spotlightEndAt(draw.timing);
+  const until = Number.isFinite(end) ? end : SPOTLIGHT_INTRO_MS + 200;
+  const remaining = until - draw.elapsedMs;
   if (remaining > 0)
     scene.tweens.addCounter({
       from: draw.elapsedMs,
-      to: draw.durationMs,
+      to: until,
       duration: remaining,
       onUpdate: (tween) => {
         // A redraw destroyed this spotlight: its own tween has nothing left to move.
         if (!root.scene) tween.stop();
-        else pose(tween.getValue() ?? draw.durationMs);
+        else pose(tween.getValue() ?? until);
       },
     });
   return root;

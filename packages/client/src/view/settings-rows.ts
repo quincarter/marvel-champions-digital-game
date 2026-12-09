@@ -68,6 +68,9 @@ import {
   type VillainAutoAdvance,
   type VillainBeatSpeed,
   type FlipEncounterSpeed,
+  BOOST_SPOTLIGHT_TIME_VALUES,
+  type BoostSpotlightMode,
+  type BoostSpotlightTime,
   type Resolution,
   HERO_ART_VALUES,
   type HeroArt,
@@ -641,10 +644,28 @@ export const flipEncounterSpeedOptions = (): readonly VillainOption<FlipEncounte
   { value: "off", label: t("settings.optionOff"), detail: t("settings.flipSpeed.offDetail") },
 ];
 
+export const boostSpotlightModeOptions = (): readonly VillainOption<BoostSpotlightMode>[] => [
+  { value: "off", label: t("settings.optionOff"), detail: t("settings.villainSpotlight.offDetail") },
+  {
+    value: "click",
+    label: t("settings.villainSpotlight.click"),
+    detail: t("settings.villainSpotlight.clickDetail"),
+  },
+  { value: "auto", label: t("settings.villainSpotlight.auto"), detail: t("settings.villainSpotlight.autoDetail") },
+];
+
+export const boostSpotlightTimeOptions = (): readonly VillainOption<BoostSpotlightTime>[] =>
+  BOOST_SPOTLIGHT_TIME_VALUES.map((value) => ({
+    value,
+    label: t("settings.spotlightTime.seconds", { seconds: value.replace("s", "") }),
+    detail: "",
+  }));
+
 export type VillainRowId =
   | "villain-auto"
   | "villain-hold"
   | "villain-spotlight"
+  | "villain-spotlight-time"
   | "villain-flip"
   | "villain-flip-speed"
   | "villain-speed"
@@ -659,7 +680,19 @@ export interface VillainRowsInfo {
     readonly selected: VillainAutoAdvance;
   };
   readonly hold: { readonly title: string; readonly detail: string; readonly on: boolean };
-  readonly spotlight: { readonly title: string; readonly detail: string; readonly on: boolean };
+  readonly spotlight: {
+    readonly title: string;
+    readonly detail: string;
+    readonly options: readonly VillainOption<BoostSpotlightMode>[];
+    readonly selected: BoostSpotlightMode;
+  };
+  /** Shown only with the spotlight on "Auto": "Click to continue" waits as long as the player likes. */
+  readonly spotlightTime: {
+    readonly title: string;
+    readonly detail: string;
+    readonly options: readonly VillainOption<BoostSpotlightTime>[];
+    readonly selected: BoostSpotlightTime;
+  } | null;
   readonly flip: { readonly title: string; readonly detail: string; readonly on: boolean };
   readonly flipSpeed: {
     readonly title: string;
@@ -693,8 +726,18 @@ export function villainRowInfoOf(settings: Settings): VillainRowsInfo {
     spotlight: {
       title: t("settings.villainSpotlight.title"),
       detail: t("settings.villainSpotlight.detail"),
-      on: settings.spotlightBoostCards,
+      options: boostSpotlightModeOptions(),
+      selected: settings.boostSpotlight,
     },
+    spotlightTime:
+      settings.boostSpotlight === "auto"
+        ? {
+            title: t("settings.spotlightTime.title"),
+            detail: t("settings.spotlightTime.detail"),
+            options: boostSpotlightTimeOptions(),
+            selected: settings.boostSpotlightTime,
+          }
+        : null,
     flip: {
       title: t("settings.villainFlip.title"),
       detail: t("settings.villainFlip.detail"),
@@ -729,7 +772,7 @@ export function villainRowInfoOf(settings: Settings): VillainRowsInfo {
 export function nextSettingsAfterVillainRow(
   settings: Settings,
   id: VillainRowId,
-  value?: VillainAutoAdvance | VillainBeatSpeed | FlipEncounterSpeed,
+  value?: VillainAutoAdvance | VillainBeatSpeed | FlipEncounterSpeed | BoostSpotlightMode | BoostSpotlightTime,
 ): Settings {
   switch (id) {
     case "villain-auto":
@@ -747,7 +790,13 @@ export function nextSettingsAfterVillainRow(
     case "villain-hold":
       return { ...settings, holdEncounterCards: !settings.holdEncounterCards };
     case "villain-spotlight":
-      return { ...settings, spotlightBoostCards: !settings.spotlightBoostCards };
+      return boostSpotlightModeOptions().some((o) => o.value === value)
+        ? { ...settings, boostSpotlight: value as BoostSpotlightMode }
+        : settings;
+    case "villain-spotlight-time":
+      return boostSpotlightTimeOptions().some((o) => o.value === value)
+        ? { ...settings, boostSpotlightTime: value as BoostSpotlightTime }
+        : settings;
     case "villain-flip":
       return { ...settings, flipEncounterCards: !settings.flipEncounterCards };
     case "villain-dock":

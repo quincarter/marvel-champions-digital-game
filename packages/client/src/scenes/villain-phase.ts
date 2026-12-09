@@ -227,7 +227,14 @@ import { villainDefendFocusOrder, villainPhaseFocusOrder, villainRailFocusOrder 
 import { appSession } from "../session.js";
 import { activeReplay } from "../replay/replay-mode.js";
 import { drawBoostSpotlight } from "../ui/boost-spotlight.js";
-import { boostSpotlightAt, spotlightDurationMs, type BoostSpotlight } from "../view/boost-spotlight.js";
+import {
+  SPOTLIGHT_OUTRO_MS,
+  autoSpotlightHoldMs,
+  boostSpotlightAt,
+  spotlightEndAt,
+  type BoostSpotlight,
+  type SpotlightTiming,
+} from "../view/boost-spotlight.js";
 import type { SessionState } from "../store/session-store.js";
 import { openPauseOverBoard } from "./extra-input.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
@@ -260,7 +267,13 @@ import { RECAP_SCROLL_SLOTS, drawVillainRecapPanel } from "../ui/villain-recap-p
 import { villainRecapOf } from "../view/villain-recap.js";
 import { recapMarginFor } from "../view/villain-recap-layout.js";
 import { VariableListScroll } from "../view/variable-list-scroll.js";
-import { VILLAIN_RECAP_PAUSE_MS, cardSizeFactor, flipDurationMs, villainBeatIntervalMs } from "../settings.js";
+import {
+  VILLAIN_RECAP_PAUSE_MS,
+  boostSpotlightSeconds,
+  cardSizeFactor,
+  flipDurationMs,
+  villainBeatIntervalMs,
+} from "../settings.js";
 import {
   villainDockWidthFor,
   villainPresentationFor,
@@ -434,7 +447,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** Boost card flips already spotlit this phase, by `boostHoldKey` (#1388), so each plays once. */
   #spotlit = new Set<string>();
   /** The boost card spotlight playing now and when it began, so a redraw mid-way recreates it where it had got to. */
-  #spotlight: { readonly spot: BoostSpotlight; readonly startedAt: number } | null = null;
+  #spotlight: { readonly spot: BoostSpotlight; readonly startedAt: number; readonly timing: SpotlightTiming } | null =
+    null;
   #spotlightTimer: Phaser.Time.TimerEvent | null = null;
   /** The main scheme callout this draw put up, if any: where a scheme's boost number lands under a full-screen phase. */
   #mainSchemeRect: Rect | null = null;
@@ -544,7 +558,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // Esc / B on the START gate is Nevermind when End turn can still be taken back; otherwise it hides the phase.
       onCancel: () => {
         // Esc / B over a boost card spotlight (#1388) skips the spotlight only, never the whole phase.
-        if (this.#spotlight !== null) return this.#endSpotlight();
+        if (this.#spotlight !== null) return this.#continueSpotlight();
         // Looking at a teammate's side from the docked table's View (#1237): Esc / B goes back to the deciding seat first.
         if (appSession().store.state.peekSeat !== null && !this.#peeking) appSession().store.endSeatPeek();
         else if (this.#logView) this.toggleLog();
@@ -1731,7 +1745,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    */
   #spotlightOn(): boolean {
     const settings = appSession().settings;
-    if (!settings.spotlightBoostCards || settings.reducedMotion) return false;
+    // Click to continue stops the phase on each boost card even under auto-advance: the player chose to be asked.
+    if (settings.boostSpotlight === "off" || settings.reducedMotion) return false;
     if (this.#review || activeReplay() || this.#following() || this.#logView || this.#hidden) return false;
     return !this.#waitingToStart();
   }
@@ -1752,15 +1767,50 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // the player's to answer first, and the panel shows the card for it: the spotlight stands down. Any other decision
     // due after the flip (a damage window, a defend) waits under it until it has played (`#orderAgainstChoice`).
     if (this.#shownPause()?.countedBoost?.instanceId === spot.card) return;
-    this.#spotlight = { spot, startedAt: this.time.now };
+    const settings = appSession().settings;
+    const timing: SpotlightTiming = {
+      holdMs:
+        settings.boostSpotlight === "auto"
+          ? autoSpotlightHoldMs(boostSpotlightSeconds(settings.boostSpotlightTime))
+          : null,
+      releaseMs: null,
+    };
+    this.#spotlight = { spot, startedAt: this.time.now, timing };
     // Whatever path drew this beat, the phase does not close under the spotlight: `#endSpotlight` syncs it again.
     this.#closeTimer?.remove();
     this.#closeTimer = null;
     // On top of a decision sheet opened by the same update, from this frame on (`update` keeps it so).
     this.#orderAgainstChoice();
-    this.#spotlightTimer = this.time.delayedCall(spotlightDurationMs(appSession().settings.villainBeatSpeed), () =>
+    // "Auto" ends on its own; "Click to continue" waits for the player (`#continueSpotlight`).
+    this.#armSpotlightEnd();
+  }
+
+  /** Ends the spotlight when its timing says it is over, if that is known yet. */
+  #armSpotlightEnd(): void {
+    const playing = this.#spotlight;
+    this.#spotlightTimer?.remove();
+    this.#spotlightTimer = null;
+    if (playing === null) return;
+    const end = spotlightEndAt(playing.timing);
+    if (!Number.isFinite(end)) return;
+    this.#spotlightTimer = this.time.delayedCall(Math.max(0, end - (this.time.now - playing.startedAt)), () =>
       this.#endSpotlight(),
     );
+  }
+
+  /**
+   * A tap, a click, Enter / A / Start or Esc / B on the spotlight: the first sends the card on (its number flies, then
+   * the phase carries on); one while it is already going ends it at once.
+   */
+  #continueSpotlight(): void {
+    const playing = this.#spotlight;
+    if (playing === null) return;
+    const elapsed = this.time.now - playing.startedAt;
+    const leaving = playing.timing.releaseMs !== null || elapsed >= spotlightEndAt(playing.timing) - SPOTLIGHT_OUTRO_MS;
+    if (leaving) return this.#endSpotlight();
+    this.#spotlight = { ...playing, timing: { ...playing.timing, releaseMs: elapsed } };
+    this.#armSpotlightEnd();
+    this.#draw();
   }
 
   /** The spotlight has played (or the player tapped past it): the phase carries on from the boost card's beat. */
@@ -1787,7 +1837,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       debug(null);
       return;
     }
-    const { spot, startedAt } = playing;
+    const { spot, startedAt, timing } = playing;
     const { width, height } = this.scale.gameSize;
     // The card on the table where the table is beside the phase; under a full-screen phase (a phone), the same card as
     // this panel draws it (the activation's enemy, the main scheme callout), if it draws it.
@@ -1817,8 +1867,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       view: { x: 0, y: 0, width, height },
       target,
       elapsedMs: this.time.now - startedAt,
-      durationMs: spotlightDurationMs(appSession().settings.villainBeatSpeed),
-      onSkip: () => this.#endSpotlight(),
+      timing,
+      onContinue: () => this.#continueSpotlight(),
     });
     // The keys and the pad reach only the spotlight while it plays: Enter / A / Start (its one stop, the primary) and
     // Esc / B skip it. The panel's own stops, picks and toggles come back with the redraw that ends it.
@@ -1827,7 +1877,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#primaryStop = "spotlight";
     this.#route?.set(
       ["spotlight"],
-      new Map([["spotlight", { rect: { x: 0, y: 0, width, height }, activate: () => this.#endSpotlight() }]]),
+      new Map([["spotlight", { rect: { x: 0, y: 0, width, height }, activate: () => this.#continueSpotlight() }]]),
     );
   }
 

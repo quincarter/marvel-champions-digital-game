@@ -71,6 +71,8 @@ test("declaring a defender in Spanish at 1366x697 never throws out of the board'
       "mc-settings",
       JSON.stringify({
         version: 1,
+        boostSpotlight: "auto",
+        boostSpotlightTime: "1.5s",
         cardLanguage: "es",
         villainAutoAdvance: "on",
         flipEncounterCards: false,
