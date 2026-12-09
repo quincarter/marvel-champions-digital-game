@@ -10,7 +10,7 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.6.0/index.es.html)**
 
-![The numbers: loss callouts on 20 cards, 13 reports answered and 6 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c7dc89b60c15a4aed3f4fc1119903684a416a4db/docs/screenshots/releases/v1.6.0/v1-6-0-release-01-the-numbers.jpg)
+![The numbers: loss callouts on 20 cards, 13 reports answered and 6 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/713a94eaa9ccff74a52af2d8648456faedc1c5cd/docs/screenshots/releases/v1.6.0/v1-6-0-release-01-the-numbers.jpg)
 
 ![See the loss coming: the callout when allies go under Operation Zero Tolerance, on desktop and phone, and what it watches](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5efcf204c0ada0e2d6376e2b2c5d33852ea63272/docs/screenshots/releases/v1.6.0/v1-6-0-release-02-see-the-loss-coming.jpg)
 
@@ -22,15 +22,15 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 ![Fifty ways to be Fantastic: 50 achievements in DesignHacker's Fantastic Four packs, in Trophy Room ▸ Mods](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/842dd2eb6efeb15c4dec5003b0ec7e2edc26c983/docs/screenshots/releases/v1.6.0/v1-6-0-release-06-fifty-ways-to-be-fantastic.jpg)
 
-![Rooms keep up: what made long room games lag, how the host now sends each move first, and a before-and-after chart of the engine's legal moves, now over twenty times faster](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c7dc89b60c15a4aed3f4fc1119903684a416a4db/docs/screenshots/releases/v1.6.0/v1-6-0-release-07-rooms-keep-up.jpg)
+![Rooms keep up: what made long room games lag, how the host now sends each move first, and a before-and-after chart of the engine's legal moves, now over twenty times faster](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/713a94eaa9ccff74a52af2d8648456faedc1c5cd/docs/screenshots/releases/v1.6.0/v1-6-0-release-07-rooms-keep-up.jpg)
 
 ![You asked, we fixed: The Grand Collection's cost bar, Back from a deck keeping its search and filters, and pack heroes following Hero art](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c7dc89b60c15a4aed3f4fc1119903684a416a4db/docs/screenshots/releases/v1.6.0/v1-6-0-release-08-you-asked-we-fixed.jpg)
 
-![Also in v1.6.0: where each app keeps save data, and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/8ae533c54291a2c7db8b65a9b18337b00c8ccae0/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-also-in-v1-6-0.jpg)
+![Also in v1.6.0: where each app keeps save data, and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/713a94eaa9ccff74a52af2d8648456faedc1c5cd/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-also-in-v1-6-0.jpg)
 
-![Thank you to @GarethMagi, @ZanVanSer, @cornelius-tyranade, @zackburnley, @javgoro and firedudeman750](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c7dc89b60c15a4aed3f4fc1119903684a416a4db/docs/screenshots/releases/v1.6.0/v1-6-0-release-10-thank-you.jpg)
+![Thank you to @GarethMagi, @ZanVanSer, @cornelius-tyranade, @zackburnley, @javgoro and firedudeman750](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/713a94eaa9ccff74a52af2d8648456faedc1c5cd/docs/screenshots/releases/v1.6.0/v1-6-0-release-10-thank-you.jpg)
 
-![Code shipped since v1.5.0: 26 pull requests, 587 files, 15,678 lines added and 624 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/8ae533c54291a2c7db8b65a9b18337b00c8ccae0/docs/screenshots/releases/v1.6.0/v1-6-0-release-11-code-shipped.jpg)
+![Code shipped since v1.5.0: 26 pull requests, 587 files, 15,678 lines added and 624 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/713a94eaa9ccff74a52af2d8648456faedc1c5cd/docs/screenshots/releases/v1.6.0/v1-6-0-release-11-code-shipped.jpg)
 
 ---
 
