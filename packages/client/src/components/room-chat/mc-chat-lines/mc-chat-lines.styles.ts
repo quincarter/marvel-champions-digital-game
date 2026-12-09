@@ -18,6 +18,9 @@ export const McChatLinesStyles = css`
     font-size: 13px;
     line-height: 1.3;
     overflow-wrap: anywhere;
+    /* Ctrl+C on a selection keeps working; a touch hold opens our sheet, not iOS's callout. */
+    user-select: text;
+    -webkit-touch-callout: none;
   }
   .line[data-mine] {
     border: 2px solid var(--mc-line-ink);

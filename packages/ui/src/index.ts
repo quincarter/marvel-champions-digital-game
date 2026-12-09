@@ -259,6 +259,8 @@ export { McChartBar } from "./components/mc-chart-bar/mc-chart-bar.js";
 export { McPopupButton } from "./components/mc-popup-button/mc-popup-button.js";
 export { McLanguageOption } from "./components/mc-language-option/mc-language-option.js";
 export { McLanguageMenu } from "./components/mc-language-menu/mc-language-menu.js";
+export { McContextMenu } from "./components/mc-context-menu/mc-context-menu.js";
+export type { ContextMenuItem, ContextMenuModel } from "./components/mc-context-menu/mc-context-menu.types.js";
 export { McReportIssue } from "./components/mc-report-issue/mc-report-issue.js";
 export { McTrackRow } from "./components/mc-track-row/mc-track-row.js";
 export { McVolumeSlider } from "./components/mc-volume-slider/mc-volume-slider.js";

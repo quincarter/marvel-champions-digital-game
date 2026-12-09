@@ -81,6 +81,15 @@ describe("onTap", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("taps a fixed control even where its clipping ancestor's box does not reach it (a top-layer menu)", () => {
+    const { button, scroller, handler } = setup();
+    button.style.position = "fixed";
+    scroller.getBoundingClientRect = () => rect(0, 0, 100, 30);
+    fire(button, "pointerdown", 50, 25);
+    fire(button, "pointerup", 50, 25);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
   it("taps on a line inside the control that clips its own text, even just past that line's edge", () => {
     const { button, handler } = setup();
     const line = document.createElement("span");
