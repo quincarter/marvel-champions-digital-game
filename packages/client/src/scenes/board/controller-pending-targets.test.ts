@@ -168,3 +168,27 @@ test("a press is dropped when another seat is shown before the targets come", as
   await flush();
   expect(controller.selection.kind).toBe("idle");
 });
+
+test("Escape / B (dropQueuedPress) takes back a press waiting for its targets", async () => {
+  const controller = new BoardController(boardHost());
+  controller.chooseBasic("attack");
+  expect(controller.hasQueuedPress()).toBe(true);
+  expect(controller.dropQueuedPress()).toBe(true);
+  expect(controller.hasQueuedPress()).toBe(false);
+  expect(controller.dropQueuedPress()).toBe(false);
+  host.release();
+  await flush();
+  expect(pendingBasicPowers(store.state.legal!.actions)).toEqual([]);
+  expect(controller.selection.kind).toBe("idle");
+});
+
+test("a press is dropped when an overlay owns the board's input as the targets come in", async () => {
+  const blocked = { on: false };
+  const controller = new BoardController({ ...boardHost(), inputBlocked: () => blocked.on });
+  controller.chooseBasic("attack");
+  blocked.on = true; // Pause, Inspect or a sheet opened over the board
+  host.release();
+  await flush();
+  expect(controller.selection.kind).toBe("idle");
+  expect(controller.hasQueuedPress()).toBe(false);
+});

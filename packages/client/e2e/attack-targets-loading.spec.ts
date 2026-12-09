@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { installPageHelpers, isPhonePage, settle, waitFor } from "./helpers.js";
+import { activeScenes, installPageHelpers, isPhonePage, settle, waitFor } from "./helpers.js";
 import { trackErrors } from "./wave6-helpers-a.js";
 import { SHOT } from "./x-men-helpers.js";
 
@@ -190,5 +190,87 @@ test("a gamepad press during loading goes ahead once the targets are in", async 
     "the pad press goes ahead",
     10_000,
   );
+  expect(errors).toEqual([]);
+});
+
+const queuedPress = (page: Page): Promise<boolean> => page.evaluate(() => (window as any).__mcBoardDebug.queuedPress());
+
+/** After Back, the press is gone, Pause stayed shut, and once the targets are in nothing is aimed. */
+async function expectBackedOut(page: Page, what: string): Promise<void> {
+  await waitFor(async () => ((await queuedPress(page)) ? null : true), `${what} takes the press back`, 5000);
+  expect(await activeScenes(page), `${what} backs out of the press rather than opening Pause`).not.toContain(
+    "PauseOverlay",
+  );
+  await waitFor(async () => ((await attackButton(page))?.loading ? null : true), "the targets come in", 10_000);
+  await page.waitForTimeout(500);
+  expect(await selection(page), `${what}: the taken-back press never goes ahead`).toBe("idle");
+}
+
+test("Escape takes back an Attack pressed while its targets load, instead of opening Pause", async ({ page }) => {
+  test.skip(isPhonePage(page), "Escape is the desktop's; the phone has no key or pad here");
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  await openBoard(page);
+  expect(await page.evaluate(() => (window as any).__mcBoardDebug.holdTargets({ delayMs: 2500 }))).toBe(true);
+  await waitFor(async () => ((await attackButton(page))?.loading ? true : null), "Attack shows as loading", 5000);
+  await page.keyboard.press("KeyZ");
+  expect(await queuedPress(page), "the press waits for the targets").toBe(true);
+  await page.keyboard.press("Escape");
+  await expectBackedOut(page, "Escape");
+  // With nothing waiting, Escape is Pause again.
+  await page.keyboard.press("Escape");
+  await waitFor(async () => ((await activeScenes(page)).includes("PauseOverlay") ? true : null), "Pause opens", 5000);
+  expect(errors).toEqual([]);
+});
+
+test("gamepad B takes back an Attack pressed while its targets load", async ({ page }) => {
+  test.skip(isPhonePage(page), "the pad is a desktop input here");
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  await page.addInitScript(() => {
+    const button = () => ({ pressed: false, touched: false, value: 0 });
+    const pad = {
+      connected: true,
+      id: "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)",
+      index: 0,
+      mapping: "standard",
+      timestamp: 0,
+      buttons: Array.from({ length: 17 }, button),
+      axes: [0, 0, 0, 0],
+    };
+    (window as any).__fakePad = pad;
+    Object.defineProperty(navigator, "getGamepads", {
+      value: () => {
+        pad.timestamp = performance.now();
+        return [pad];
+      },
+      configurable: true,
+    });
+  });
+  await openBoard(page);
+  const setButton = (index: number, down: boolean) =>
+    page.evaluate(
+      ([i, on]) => {
+        (window as any).__fakePad.buttons[i as number] = { pressed: on, touched: on, value: on ? 1 : 0 };
+      },
+      [index, down] as const,
+    );
+  const tap = async (index: number) => {
+    await setButton(index, true);
+    await page.waitForTimeout(200);
+    await setButton(index, false);
+    await page.waitForTimeout(150);
+  };
+  expect(await page.evaluate(() => (window as any).__mcBoardDebug.holdTargets({ delayMs: 2500 }))).toBe(true);
+  await waitFor(async () => ((await attackButton(page))?.loading ? true : null), "Attack shows as loading", 5000);
+  // LT + A is Attack; B (button 1) is Back.
+  await setButton(6, true);
+  await page.waitForTimeout(150);
+  await tap(0);
+  await setButton(6, false);
+  await page.waitForTimeout(150);
+  expect(await queuedPress(page), "the pad press waits for the targets").toBe(true);
+  await tap(1);
+  await expectBackedOut(page, "B");
   expect(errors).toEqual([]);
 });

@@ -216,6 +216,11 @@ export interface BoardControllerHost {
    * that action, or neither on Escape/an outside click — the player just returns to their turn with nothing sent.
    */
   holdOn(hint: Hint, actions: { onSafe: () => void; onAnyway: () => void }): void;
+  /**
+   * True while something over the board owns input (Pause, Inspect, a decision sheet, a room sheet): an Attack or
+   * Thwart press kept while its targets load is dropped rather than going ahead behind it (#1365).
+   */
+  inputBlocked?(): boolean;
   /** The Team-Up pairs whose ring is on the table now (each a stop at the end of the idle focus route), and what Enter on one does. */
   teamUpKeys?(): readonly string[];
   /** True when the card has a tile or chip on screen right now (it has a focus rect). */
@@ -498,6 +503,18 @@ export class BoardController {
   reset(): void {
     this.#selection = { kind: "idle" };
     this.#queuedBasic = null;
+  }
+
+  /** True while an Attack or Thwart press waits for its targets (`chooseBasic`): Escape / B then drops it. */
+  hasQueuedPress(): boolean {
+    return this.#queuedBasic !== null;
+  }
+
+  /** Drops the press waiting for its targets, if any (Escape / B, Pause opening). True when there was one. */
+  dropQueuedPress(): boolean {
+    const had = this.#queuedBasic !== null;
+    this.#queuedBasic = null;
+    return had;
   }
 
   /**
@@ -875,7 +892,7 @@ export class BoardController {
         const queued = this.#queuedBasic;
         if (!queued || queued.token !== token) return;
         this.#queuedBasic = null;
-        if (!ready || this.#selection.kind !== "idle") return;
+        if (!ready || this.#selection.kind !== "idle" || this.#host.inputBlocked?.()) return;
         const now = store.state;
         if (
           now.version !== queued.version ||

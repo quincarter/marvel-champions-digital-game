@@ -470,12 +470,16 @@ export class BoardScene extends Phaser.Scene {
   /** Whose turn (and which round) focus was last put at the start of the hand for (`turnStartFocus`). */
   #turnFocusKey: string | null = null;
 
+  /** True while an overlay or another scene owns the board's input (`create()` sets it from the input binding). */
+  #inputBlocked: () => boolean = () => false;
+
   readonly #controller = new BoardController({
     model: () => this.#model,
     marks: () => (this.#controller.readOnly ? null : this.#marks),
     tabbed: () => this.#layout?.tabbed ?? false,
     redraw: () => this.#draw(),
     inspect: (id) => this.#inspect(id),
+    inputBlocked: () => this.#inputBlocked(),
     cardActivate: (id) => this.#frame.cardActivate.get(id),
     hasTile: (id) => this.#frame.focusRects.has(focusKey({ kind: "card", instanceId: id })),
     tableCards: () => {
@@ -993,6 +997,7 @@ export class BoardScene extends Phaser.Scene {
         if (shortcut) this.#pressSeatShortcut(shortcut);
       },
     };
+    this.#inputBlocked = () => binding.blocked() || inputOwnedElsewhere(this);
     bindKeyboard(this, binding);
     this.#bindBoardShortcuts(binding);
     bindGamepad(this, binding);
@@ -1179,6 +1184,8 @@ export class BoardScene extends Phaser.Scene {
         // The action bar's state for one basic action, and the board's selection kind (#1365's e2e).
         basicButton: (action: string) => this.#marks?.basics.find((basic) => basic.action === action) ?? null,
         selectionKind: () => this.#controller.selection.kind,
+        /** True while an Attack or Thwart press waits for its targets (#1365). */
+        queuedPress: () => this.#controller.hasQueuedPress(),
         allFocusRects: () => [...this.#frame.focusRects.entries()],
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
@@ -2804,6 +2811,8 @@ export class BoardScene extends Phaser.Scene {
         // open"). `binding.blocked()` already keeps this from firing while an
         // overlay owns input, so reaching here means the board itself is idle.
         if (this.#controller.selection.kind !== "idle") this.#controller.cancel();
+        // An Attack or Thwart pressed while its targets load is a mode too: Escape takes it back (#1365).
+        else if (this.#controller.dropQueuedPress()) this.#draw();
         // Looking at a teammate's side (the team rail's View): back to the seat that acts.
         else if (appSession().store.state.peekSeat !== null) appSession().store.endSeatPeek();
         else this.#openPause();
@@ -3561,6 +3570,8 @@ export class BoardScene extends Phaser.Scene {
       return;
     }
     if (this.scene.isActive(SCENES.pause)) return;
+    // A press waiting for its targets never goes ahead behind Pause.
+    this.#controller.dropQueuedPress();
     this.scene.launch(SCENES.pause);
   }
 
@@ -3924,7 +3935,7 @@ export class BoardScene extends Phaser.Scene {
       guideStepActive: this.#guide?.escapeActs() ?? false,
       logFocused: this.#logOpen,
       tipShown: this.#tip?.escapeActs() ?? false,
-      selectionIdle: this.#controller.selection.kind === "idle",
+      selectionIdle: this.#controller.selection.kind === "idle" && !this.#controller.hasQueuedPress(),
       seatPeek: appSession().store.state.peekSeat !== null,
     });
   }
