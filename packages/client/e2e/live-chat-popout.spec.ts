@@ -93,6 +93,23 @@ async function say(page: Page, text: string): Promise<void> {
   await field.press("Enter");
 }
 
+/** Pop out and Close sit in the chat's header row, beside the title: neither reaches down over the lines (#1374). */
+async function expectWindowButtonsInHeader(page: Page): Promise<void> {
+  const chat = page.locator("mc-lobby-chat");
+  const head = await chat.locator(".head").boundingBox();
+  const lines = await chat.locator("mc-chat-lines").boundingBox();
+  const buttons = chat.locator("mc-lobby-button.window");
+  expect(head && lines).toBeTruthy();
+  expect(await buttons.count()).toBeGreaterThan(0);
+  for (const button of await buttons.all()) {
+    const box = await button.locator("mc-button").boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.y).toBeGreaterThanOrEqual(head!.y - 0.5);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(head!.y + head!.height + 0.5);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(lines!.y + 0.5);
+  }
+}
+
 /** Opens the host's floating chat and presses Pop out; resolves with the popup page. */
 async function popOut(host: Player): Promise<Page> {
   // The chat is closed (a pill) the first time, and open again after it came back from a window: open it if it is not.
@@ -103,6 +120,7 @@ async function popOut(host: Player): Promise<Page> {
   );
   if (await hasStop(host.page, "chat-pill")) await clickStop(host.page, "chat-pill", "RoomLobby");
   await waitFor(() => hasStop(host.page, "chat-popout"), "the Pop out button in the open chat", 15000);
+  await expectWindowButtonsInHeader(host.page);
   const [popup] = await Promise.all([
     host.context.waitForEvent("page"),
     clickStop(host.page, "chat-popout", "RoomLobby"),
