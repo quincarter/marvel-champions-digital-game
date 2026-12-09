@@ -378,6 +378,57 @@ describe("mc-chat-lines", () => {
         expect(status(el).textContent).toBe("Copied");
       });
 
+      it("an older copy refused after a newer one copied runs no fallback, so the clipboard keeps the newer text", async () => {
+        const answers: { ok: () => void; no: () => void }[] = [];
+        const writeText = vi.fn(
+          (_: string) => new Promise<void>((ok, no) => answers.push({ ok: () => ok(), no: () => no(new Error("no")) })),
+        );
+        vi.stubGlobal("navigator", { clipboard: { writeText } });
+        const exec = vi.fn(() => true);
+        (document as unknown as { execCommand: unknown }).execCommand = exec;
+        const el = await mount({
+          ...model(),
+          lines: [
+            { id: "0", who: "Ava", text: "first message", mine: false },
+            { id: "1", who: "Ben", text: "second message", mine: false },
+          ],
+        });
+        const copyLine = async (index: number): Promise<void> => {
+          const line = el.shadowRoot!.querySelectorAll(".line")[index]!;
+          line.dispatchEvent(
+            new PointerEvent("pointerdown", { bubbles: true, composed: true, clientX: 5, clientY: 5 }),
+          );
+          line.dispatchEvent(
+            new MouseEvent("contextmenu", { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }),
+          );
+          await el.updateComplete;
+          menuOf(el).dispatchEvent(
+            new CustomEvent("mc-activate", { detail: { key: "copy" }, bubbles: true, composed: true }),
+          );
+        };
+        await copyLine(0);
+        await copyLine(1);
+        expect(writeText.mock.calls.map((call) => call[0])).toEqual(["first message", "second message"]);
+        answers[1]!.ok();
+        await vi.waitFor(() => expect(status(el).textContent).toBe("Copied"));
+        answers[0]!.no();
+        await new Promise((r) => setTimeout(r, 80));
+        expect(exec).not.toHaveBeenCalled();
+        expect(el.shadowRoot!.querySelector(".scratch")).toBeNull();
+        expect(status(el).textContent).toBe("Copied");
+      });
+
+      it("a shown status is cleared when the chat closes, so it is not stuck there when put back", async () => {
+        vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(() => Promise.resolve()) } });
+        const el = await mount(model());
+        await press(el);
+        expect(status(el).textContent).toBe("Copied");
+        el.remove();
+        document.body.append(el);
+        await el.updateComplete;
+        expect(status(el).textContent).toBe("");
+      });
+
       it("a copy still pending when the chat closes says nothing and sets no timer", async () => {
         let settle!: () => void;
         vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(() => new Promise<void>((r) => (settle = r))) } });

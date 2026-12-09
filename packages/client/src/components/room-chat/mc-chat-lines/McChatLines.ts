@@ -82,6 +82,8 @@ export class McChatLines extends LitElement {
     if (this.#statusSet) clearTimeout(this.#statusSet);
     this.#statusTimer = null;
     this.#statusSet = null;
+    // With its fade cancelled, a shown status would otherwise stay up for good if this element is put back.
+    this.status = "";
     this.scroller?.removeEventListener("pointerdown", this.#onDown, true);
   }
 
@@ -187,14 +189,14 @@ export class McChatLines extends LitElement {
     // No refocus when the write settles: the player may have moved on by then (#1362 review). The fallback puts back
     // only the focus its own scratch field took.
     const attempt = ++this.#copyAttempt;
-    void this.#write(text).then((ok) => {
+    void this.#write(text, attempt).then((ok) => {
       if (attempt !== this.#copyAttempt || !this.isConnected) return;
       this.#say(ok ? this.model.copied : this.model.copyFailed);
     });
   }
 
   /** The clipboard API, else the old `execCommand("copy")` on a scratch field; false when both fail. */
-  async #write(text: string): Promise<boolean> {
+  async #write(text: string, attempt: number): Promise<boolean> {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -204,6 +206,8 @@ export class McChatLines extends LitElement {
       // Fall through to the old route. After the await, Firefox refuses `execCommand("copy")` (no user gesture left),
       // so there a rejected write honestly says it couldn't copy.
     }
+    // A newer copy (or the chat closing) since this one began: its late fallback must not put older text on the clipboard.
+    if (attempt !== this.#copyAttempt || !this.isConnected) return false;
     const scratch = document.createElement("textarea");
     scratch.className = "scratch";
     scratch.value = text;
