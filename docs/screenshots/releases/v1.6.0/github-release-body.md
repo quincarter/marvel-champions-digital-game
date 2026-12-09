@@ -1,6 +1,6 @@
 ## Inevitable, Now With a Warning
 
-Losses no longer sneak up on you: when a card goes toward a loss its own text sets, a callout shows what went, the card that loses the game and how close it is, from Operation Zero Tolerance to Morlock Siege (#1343). With Hold each encounter card on, the villain phase pauses on boost cards that have a Boost ability before their effect shows, shows what a hit did and puts the card that made an attack on the defend prompt (#1342), and card names in the game log open the card (#1340). Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks whether to open just it or the whole campaign (#1336). The Grand Collection says when it needs hero form (#1339), Back from a deck keeps your search and filters (#1348), pack heroes follow the Hero art setting, and right-click in the desktop and mobile apps no longer opens the browser's menu (#1351). In the Mod Store, DesignHacker's Fantastic Four packs gain 50 achievements in Trophy Room ▸ Mods ([mods #135](https://github.com/quincarter/marvel-champions-mods/pull/135)). Thanks to @GarethMagi (#1339, #1340, #1342, #1343), @ZanVanSer (#1336) and @cornelius-tyranade (#1348) for their reports.
+Losses no longer sneak up on you: when a card goes toward a loss its own text sets, a callout shows what went, the card that loses the game and how close it is, from Operation Zero Tolerance to Morlock Siege (#1343). With Hold each encounter card on, the villain phase pauses on boost cards that have a Boost ability before their effect shows, shows what a hit did and puts the card that made an attack on the defend prompt (#1342), and card names in the game log open the card (#1340). Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks whether to open just it or the whole campaign (#1336). The Grand Collection says when it needs hero form (#1339), Back from a deck keeps your search and filters (#1348), pack heroes follow the Hero art setting, and right-click in the desktop and mobile apps no longer opens the browser's menu (#1351), while a room's chat messages get the game's own menu with Copy (#1354). In the Mod Store, DesignHacker's Fantastic Four packs gain 50 achievements in Trophy Room ▸ Mods ([mods #135](https://github.com/quincarter/marvel-champions-mods/pull/135)). Thanks to @GarethMagi (#1339, #1340, #1342, #1343), @ZanVanSer (#1336) and @cornelius-tyranade (#1348) for their reports.
 
 **[Read the full v1.6.0 report on the site ↗](https://champions-digital-game.com/releases/v1.6.0/)**: loss callouts, the villain phase holds, log links, scenario unlocks, your reports, and who helped.
 
@@ -22,16 +22,17 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 ![Thank you to @GarethMagi, @ZanVanSer and @cornelius-tyranade](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/9e539b1bc350b78d60545dc17f12804e26b7a041/docs/screenshots/releases/v1.6.0/v1-6-0-release-08-thank-you.jpg)
 
-![Code shipped since v1.5.0: 13 pull requests, 469 files, 7,885 lines added and 239 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/7103331751d56681508ca1525171fa42b53c41f2/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-code-shipped.jpg)
+![Code shipped since v1.5.0: 14 pull requests, 487 files, 8,931 lines added and 260 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/7103331751d56681508ca1525171fa42b53c41f2/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-code-shipped.jpg)
 
 ---
 
-## [v1.6.0] - 2026-12-08
+## [v1.6.0] - 2026-12-09
 
 ### Added
 
 - Card names in the game log are links: hover one for the card popover, or click, tap, right-click or hold it to open the card in Inspect (#1340, thanks @GarethMagi).
 - Every step toward a loss a card's own text sets now gets a callout (allies under Operation Zero Tolerance, cards in The Collection, main schemes in Mansion Attack's victory display, ratings and growth counters, damage on Avengers Tower, threat on Consume the World, and counts running down such as Morlock allies or passage counters), with the cards, the card that loses the game, how far the loss is and a warning one or two from it; Operation Zero Tolerance's strip says the count it loses at, and Settings can turn the callouts off (#1343, thanks @GarethMagi)
+- Room chat: right-click a message (or long-press it on a phone) for the game's own menu with Copy; a popup beside the pointer with a mouse, a bottom sheet on touch or a narrow window (#1354)
 - The v1.6.0 release report has its own page on the site, at /releases/v1.6.0/
 
 ### Changed
