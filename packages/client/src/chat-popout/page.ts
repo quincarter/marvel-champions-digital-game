@@ -19,6 +19,7 @@ import {
   type PopoutToRoom,
 } from "../live/chat-popout-protocol.js";
 import { detectPlatform } from "../platform/platform.js";
+import { installNativeContextMenuBlock } from "../platform/native-context-menu.js";
 import { popoutCanSay, popoutOffersClose, popoutStatusOf, type PopoutStatus } from "../live/chat-popout-view.js";
 
 const params = new URLSearchParams(location.search);
@@ -26,6 +27,8 @@ const catalog: Readonly<Record<string, string | undefined>> = params.get("lang")
 const text = (key: keyof typeof en): string => catalog[key] ?? en[key];
 document.documentElement.lang = params.get("lang") === "es" ? "es" : "en";
 document.title = text("popout.title");
+// As in the game window: no browser menu in the native apps, except in the message field (#1351).
+installNativeContextMenuBlock();
 
 const INK = "#14110e";
 const PAPER = "#f2ece0";
