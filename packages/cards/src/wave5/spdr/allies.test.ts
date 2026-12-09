@@ -110,8 +110,10 @@ describe("VEN#m (ally, 31003)", () => {
     // hand card that is her printed cost of 4. Only one use was counted, and she read as "can't afford".
     const hero = toHero_(spdrVsRhino(1));
     const padding = moveToHand(hero, P1, "31004", "31004", "31016", "31016", "31023", "31023");
-    const withHost = playFromHand(padding.state, "31010", 3).state;
-    const withCompressor = playFromHand(withHost, "31013", 2).state;
+    const { state: withHost, id: hostSpider } = playFromHand(padding.state, "31010", 3);
+    const { state: withCompressor, id: compressor } = playFromHand(withHost, "31013", 2);
+    const spdrUpgrade = playerOf(withCompressor, P1).identity.separatedCardInstanceId!;
+    const interfaces = [spdrUpgrade, hostSpider, compressor];
     const given = moveToHand(withCompressor, P1, "31003");
     const [venm] = given.ids as [InstanceId];
     // A padded card still in hand after the two plays, pinned so the arithmetic above holds.
@@ -131,9 +133,23 @@ describe("VEN#m (ally, 31003)", () => {
 
     const affordable = playOf(keep([venm, spare]));
     expect(affordable.illegal).toBeUndefined();
-    const played = applyCommand(keep([venm, spare]), affordable.legal!.example, WAVE5_DEPS);
-    expect(played.ok).toBe(true);
-    if (played.ok) expect(cardsInPlay(played.state)).toContain(venm);
+    const example = affordable.legal!.example;
+    if (example.type !== "playCard") throw new Error(`expected a play, got ${example.type}`);
+    // The suggested payment is the spare card and one Sync Ratio use on each Interface upgrade.
+    const exhausting = example.payment.flatMap((p) =>
+      "ability" in p && p.ability.abilityId === SYNC ? (p.ability.costChoices?.exhausted ?? []) : [],
+    );
+    expect([...exhausting].sort()).toEqual([...interfaces].sort());
+    const played = settle(
+      runWave5(keep([venm, spare]), example),
+      accepting("31003.ven-m-response"),
+      undefined,
+      WAVE5_DEPS,
+    );
+    expect(cardsInPlay(played)).toContain(venm);
+    for (const id of interfaces) expect(inst(played, id).exhausted).toBe(true);
+    // One sym counter for each resource Sync Ratio generated: [wild] + [wild] + [energy].
+    expect(inst(played, venm).counters.sym).toBe(3);
 
     // Three Interface upgrades alone are one short of 4.
     expect(playOf(keep([venm])).illegal?.reason).toBe("insufficient_resources");
