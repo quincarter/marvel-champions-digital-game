@@ -27,7 +27,7 @@ Downloads: https://champions-digital-game.com/#download
 
 ## Thank you
 
-@GarethMagi (#1339, #1340, #1342, #1343, #1357), @ZanVanSer (#1336) and @cornelius-tyranade (#1348) for their reports, and GarethMagis on Discord (#1359).
+@GarethMagi (#1339, #1340, #1342, #1343, #1357, #1359), @ZanVanSer (#1336) and @cornelius-tyranade (#1348) for their reports.
 
 <!-- Message 2 of 2: Spanish. Post as a second Discord message. -->
 
@@ -58,4 +58,4 @@ Descargas: https://champions-digital-game.com/#download
 
 ## Gracias
 
-A @GarethMagi (#1339, #1340, #1342, #1343, #1357), @ZanVanSer (#1336) y @cornelius-tyranade (#1348) por sus reportes, y a GarethMagis en Discord (#1359).
+A @GarethMagi (#1339, #1340, #1342, #1343, #1357, #1359), @ZanVanSer (#1336) y @cornelius-tyranade (#1348) por sus reportes.

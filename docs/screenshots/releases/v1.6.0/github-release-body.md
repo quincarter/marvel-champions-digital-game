@@ -1,12 +1,12 @@
 ## Inevitable, Now With a Warning
 
-Losses no longer sneak up on you: when a card goes toward a loss its own text sets, a callout shows what went, the card that loses the game and how close it is, from Operation Zero Tolerance to Morlock Siege (#1343). With Hold each encounter card on, the villain phase pauses on boost cards that have a Boost ability before their effect shows, shows what a hit did and puts the card that made an attack on the defend prompt (#1342), and card names in the game log open the card (#1340). Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks whether to open just it or the whole campaign (#1336). The Grand Collection says when it needs hero form (#1339), Back from a deck keeps your search and filters (#1348), pack heroes follow the Hero art setting, and right-click in the desktop and mobile apps no longer opens the browser's menu (#1351), while a room's chat messages get the game's own menu with Copy (#1354). Caught Off Guard's pick says who chooses (#1357), Build Support no longer hands a player a second TEAM card (#1359), and room games stay quick for guests (#1364). In the Mod Store, DesignHacker's Fantastic Four packs gain 50 achievements in Trophy Room ▸ Mods ([mods #135](https://github.com/quincarter/marvel-champions-mods/pull/135)). Thanks to @GarethMagi (#1339, #1340, #1342, #1343, #1357), @ZanVanSer (#1336) and @cornelius-tyranade (#1348) for their reports, and GarethMagis on Discord (#1359).
+Losses no longer sneak up on you: when a card goes toward a loss its own text sets, a callout shows what went, the card that loses the game and how close it is, from Operation Zero Tolerance to Morlock Siege (#1343). With Hold each encounter card on, the villain phase pauses on boost cards that have a Boost ability before their effect shows, shows what a hit did and puts the card that made an attack on the defend prompt (#1342), and card names in the game log open the card (#1340). Settings ▸ Unlocks' scenario switches work again, and a campaign box's scenario asks whether to open just it or the whole campaign (#1336). The Grand Collection says when it needs hero form (#1339), Back from a deck keeps your search and filters (#1348), pack heroes follow the Hero art setting, and right-click in the desktop and mobile apps no longer opens the browser's menu (#1351), while a room's chat messages get the game's own menu with Copy (#1354). Caught Off Guard's pick says who chooses (#1357), Build Support no longer hands a player a second TEAM card (#1359), and room games stay quick for guests (#1364). In the Mod Store, DesignHacker's Fantastic Four packs gain 50 achievements in Trophy Room ▸ Mods ([mods #135](https://github.com/quincarter/marvel-champions-mods/pull/135)). Thanks to @GarethMagi (#1339, #1340, #1342, #1343, #1357, #1359), @ZanVanSer (#1336) and @cornelius-tyranade (#1348) for their reports.
 
 **[Read the full v1.6.0 report on the site ↗](https://champions-digital-game.com/releases/v1.6.0/)**: loss callouts, the villain phase holds, log links, scenario unlocks, your reports, and who helped.
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.6.0/index.es.html)**
 
-![The numbers: a callout for every scenario's loss countdown, 8 reports answered and 4 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f3dbb3a3f2a4f88ec4a3ec2b3b1758d0f1bda08f/docs/screenshots/releases/v1.6.0/v1-6-0-release-01-the-numbers.jpg)
+![The numbers: a callout for every scenario's loss countdown, 8 reports answered and 3 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f3dbb3a3f2a4f88ec4a3ec2b3b1758d0f1bda08f/docs/screenshots/releases/v1.6.0/v1-6-0-release-01-the-numbers.jpg)
 
 ![See the loss coming: the callout when allies go under Operation Zero Tolerance, on desktop and phone, and what it watches](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/5efcf204c0ada0e2d6376e2b2c5d33852ea63272/docs/screenshots/releases/v1.6.0/v1-6-0-release-02-see-the-loss-coming.jpg)
 
@@ -20,7 +20,7 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 ![Also in v1.6.0: where each app keeps save data, and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f3dbb3a3f2a4f88ec4a3ec2b3b1758d0f1bda08f/docs/screenshots/releases/v1.6.0/v1-6-0-release-07-also-in-v1-6-0.jpg)
 
-![Thank you to @GarethMagi, @ZanVanSer, @cornelius-tyranade and GarethMagis](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f3dbb3a3f2a4f88ec4a3ec2b3b1758d0f1bda08f/docs/screenshots/releases/v1.6.0/v1-6-0-release-08-thank-you.jpg)
+![Thank you to @GarethMagi, @ZanVanSer and @cornelius-tyranade](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f3dbb3a3f2a4f88ec4a3ec2b3b1758d0f1bda08f/docs/screenshots/releases/v1.6.0/v1-6-0-release-08-thank-you.jpg)
 
 ![Code shipped since v1.5.0: 18 pull requests, 520 files, 10,729 lines added and 363 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f3dbb3a3f2a4f88ec4a3ec2b3b1758d0f1bda08f/docs/screenshots/releases/v1.6.0/v1-6-0-release-09-code-shipped.jpg)
 
@@ -61,6 +61,5 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 ### Special thanks
 
 - @cornelius-tyranade reported #1348.
-- @GarethMagi reported #1339, #1340, #1342, #1343 and #1357.
+- @GarethMagi reported #1339, #1340, #1342, #1343, #1357 and #1359.
 - @ZanVanSer reported #1336.
-- GarethMagis reported #1359 on Discord.
