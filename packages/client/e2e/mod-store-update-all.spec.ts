@@ -242,13 +242,15 @@ test("an update that lands while the store reloads its catalog is not undone by 
     await clickText(page, "Mod Store", { sceneKey: "Title" });
     await waitForScene(page, "ModStore");
 
-    // Both updates land while the catalog is still held...
-    const secondDone = page.waitForResponse(
-      (response) => response.url().includes(`/e2e-packs/${second}/${NEXT}/`) && response.url().endsWith(".zip"),
+    // Both updates land while the catalog is still held. The second pack's zip downloaded ahead while the first was held
+    // (issue #1363), so the run is waited on past the first's download: both installs, one after the other.
+    expect(setup.zipRequests).toContain(second);
+    const firstDone = page.waitForResponse(
+      (response) => response.url().includes(`/e2e-packs/${first}/${NEXT}/`) && response.url().endsWith(".zip"),
     );
     releaseZip();
-    await secondDone;
-    await page.waitForTimeout(8000);
+    await firstDone;
+    await page.waitForTimeout(15_000);
     // ...and only then does the catalog answer: the store must not offer either update again.
     catalogHeld = false;
     releaseCatalog();
