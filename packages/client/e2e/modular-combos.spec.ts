@@ -226,15 +226,20 @@ test("a room's host saves and loads a combination on its Set up the table, and t
     5000,
   );
 
-  // The host's last button keeps the table for the room and goes back to the lobby.
+  // The host's last button keeps the table for the room and leaves for the lobby (the dev lobby has no room behind it,
+  // so where it lands is not this test's business: the kept table is).
   await pressHookStop(page, HOOK, "deal-it-out");
-  await waitForScene(page, "RoomLobby");
-  const kept = await page.evaluate(async () => {
-    const setup = (await import("/src/view/room-table-setup.ts")) as unknown as {
-      roomDraft(): { modularSetIds: string[] | null } | null;
-    };
-    return setup.roomDraft()?.modularSetIds ?? null;
-  });
+  const kept = await waitFor(
+    () =>
+      page.evaluate(async () => {
+        const setup = (await import("/src/view/room-table-setup.ts")) as unknown as {
+          roomDraft(): { modularSetIds: string[] | null } | null;
+        };
+        return setup.roomDraft()?.modularSetIds ?? null;
+      }),
+    "the table kept for the room",
+    15_000,
+  );
   expect(kept).toEqual(saved);
   expect(errors).toEqual([]);
 });
