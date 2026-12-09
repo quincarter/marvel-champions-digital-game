@@ -54,6 +54,7 @@ import { hpNumber } from "./hp-format.js";
 import { inspectModel } from "./inspect-model.js";
 import { appendEvents, emptyLog, plainLogLine, type LogLine, type LogState } from "./log-lines.js";
 import { playerName } from "./names.js";
+export { creationEventsOf } from "./creation-events.js";
 
 export type SetupStepState = "done" | "current" | "pending";
 
@@ -216,6 +217,8 @@ export interface SetupWalkthroughUpdate {
   /** A catch-up's whole history (a guest's batch, a reconnect, a resumed save); empty on an ordinary update. */
   readonly resumedHistory: readonly GameEvent[];
   readonly commandTrail: readonly { readonly events: readonly GameEvent[] }[];
+  /** The game's creation events, as the store keeps them (`creationEventsOf`); null when it never saw them. */
+  readonly creationEvents: readonly GameEvent[] | null;
 }
 
 /** The setup screen's running state: the accumulator it draws, and what it needs to build that again from scratch. */
@@ -245,11 +248,11 @@ export const emptySetupWalkthroughTracker = (): SetupWalkthroughTracker => ({
  * 1. A catch-up's history (`resumedHistory`, new by identity) is the authority: the log is built again from it, also
  *    when the command count did not change (a reconnect to a log the host cut and played again).
  * 2. Otherwise, a trail that holds every command (`commandTrail`, one entry with its events per command, on the host
- *    and on every guest) built on the creation events: an Undo that cut the trail takes its lines and counts with it.
- * 3. Otherwise (the host's own command joins the trail one notification after its update; or the creation events were
- *    never seen) the update's events are folded on, and the mulligan counts are still read off the trail. A screen
- *    that opened mid-setup on an ordinary update never learns the creation events: its log only grows from there (an
- *    Undo leaves its lines), though the seats' counts stay right.
+ *    and on every guest) built on the creation events (the store's, kept for the whole game, so a screen opened
+ *    mid-setup has them too): an Undo that cut the trail takes its lines, reveals and counts with it. Without the
+ *    creation events (never, in practice) the trail alone is built on, keeping the seed already seen.
+ * 3. Otherwise (the host's own command joins the trail one notification after its update) the update's events are
+ *    folded on, and the mulligan counts are still read off the trail.
  */
 export function trackSetupWalkthrough(
   tracker: SetupWalkthroughTracker,
@@ -264,7 +267,8 @@ export function trackSetupWalkthrough(
     seen.version === update.version &&
     seen.lastEvents === update.lastEvents &&
     seen.resumedHistory === update.resumedHistory &&
-    seen.commandTrail === update.commandTrail
+    seen.commandTrail === update.commandTrail &&
+    seen.creationEvents === update.creationEvents
   )
     return tracker;
   const rebuild = (events: readonly GameEvent[]): SetupWalkthroughLog => {
@@ -278,14 +282,15 @@ export function trackSetupWalkthrough(
   const history = update.resumedHistory;
   if (history.length > 0 && history !== seen?.resumedHistory) {
     const commandsFrom = history.length - trailEvents.length;
-    const base = complete && commandsFrom >= 0 ? history.slice(0, commandsFrom) : tracker.base;
+    const base =
+      complete && commandsFrom >= 0 ? history.slice(0, commandsFrom) : (update.creationEvents ?? tracker.base);
     return { log: rebuild(history), base, seen: update };
   }
   // The creation events: the first update's own, on a screen that saw the game start. Only an update that holds the
   // game's creation counts: a later version-0 update (a seat taken, an Undo back to the start) carries none.
   const created = update.version === 0 && update.lastEvents.some((event) => event.type === "gameCreated");
-  const base = tracker.base ?? (created ? update.lastEvents : null);
-  if (complete && base !== null) return { log: rebuild([...base, ...trailEvents]), base, seen: update };
+  const base = update.creationEvents ?? tracker.base ?? (created ? update.lastEvents : null);
+  if (complete) return { log: rebuild([...(base ?? []), ...trailEvents]), base, seen: update };
 
   const fresh = seen === null || seen.version !== update.version || seen.lastEvents !== update.lastEvents;
   const folded = fresh

@@ -4,6 +4,7 @@ import { CORE_DEPS, coreScenario } from "@mc/cards";
 import { activeVillain, applyCommand, cardOf, createGame, playerId, type GameEvent, type GameState } from "@mc/engine";
 import {
   advanceSetupWalkthroughLog,
+  creationEventsOf,
   emptySetupWalkthroughLog,
   emptySetupWalkthroughTracker,
   mulliganedCountsOf,
@@ -424,6 +425,7 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
     lastEvents,
     resumedHistory: [],
     commandTrail,
+    creationEvents: null,
   });
 
   /** The screen as it was when the game started (version 0, the creation's events). */
@@ -459,7 +461,7 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
     const created = twoSeats();
     const opened = track(
       emptySetupWalkthroughTracker(),
-      { version: 0, lastEvents: [], resumedHistory: created.events, commandTrail: [] },
+      { version: 0, lastEvents: [], resumedHistory: created.events, commandTrail: [], creationEvents: null },
       created.state,
     );
     const seed = opened.log.seed;
@@ -471,6 +473,51 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
     const kept = track(opened, ordinary(0, [], []), created.state);
     expect(kept.log.seed).toBe(seed);
     expect(kept.log.log.lines).toEqual(opened.log.log.lines);
+  });
+
+  test("a screen opened mid-setup builds from the store's creation events and the trail, and an Undo agrees", () => {
+    const created = twoSeats();
+    const { game, trail } = answer(created.state, [2, 4]);
+    // Opened on an ordinary update: it never saw the start, but the store kept the creation events.
+    const update = (version: number, commandTrail: Trail, lastEvents: readonly GameEvent[] = []) => ({
+      ...ordinary(version, lastEvents, commandTrail),
+      creationEvents: created.events,
+    });
+    let tracker = track(emptySetupWalkthroughTracker(), update(2, trail, trail[1]!.events), game);
+    expect(discardLines(tracker)).toHaveLength(6);
+    expect(tracker.log.seed).not.toBeNull();
+    expect(tracker.base).toBe(created.events);
+    const back = answer(created.state, [2]).game;
+    tracker = track(tracker, update(1, trail.slice(0, 1)), back);
+    expect(tracker.log.mulliganedCounts).toEqual({ [playerId("p1")]: 2 });
+    expect(discardLines(tracker)).toHaveLength(2);
+  });
+
+  test("without the creation events the trail alone is built on: an Undo still takes the lines away", () => {
+    const created = twoSeats();
+    const { game, trail } = answer(created.state, [2, 4]);
+    const seeded = { ...emptySetupWalkthroughTracker(), log: { ...emptySetupWalkthroughLog(), seed: 7 } };
+    let tracker = track(seeded, ordinary(2, [], trail), game);
+    expect(discardLines(tracker)).toHaveLength(6);
+    tracker = track(tracker, ordinary(1, [], trail.slice(0, 1)), answer(created.state, [2]).game);
+    expect(discardLines(tracker)).toHaveLength(2);
+    expect(tracker.log.mulliganedCounts).toEqual({ [playerId("p1")]: 2 });
+    expect(tracker.log.seed).toBe(7);
+  });
+
+  test("creationEventsOf: the start's update, a catch-up's history less its trail, else what was known", () => {
+    const created = twoSeats();
+    const { trail } = answer(created.state, [2, 1]);
+    const history = [...created.events, ...trail.flatMap((entry) => entry.events)];
+    expect(creationEventsOf({ version: 0, events: created.events }, null)).toBe(created.events);
+    expect(creationEventsOf({ version: 2, events: [], history, trail }, null)).toEqual(created.events);
+    expect(creationEventsOf({ version: 1, events: trail[0]!.events }, created.events)).toBe(created.events);
+    // A version-0 republish (a seat taken) is not the creation.
+    expect(creationEventsOf({ version: 0, events: [] }, created.events)).toBe(created.events);
+    expect(creationEventsOf({ version: 0, events: [] }, null)).toBeNull();
+    // A history without the creation (a bare catch-up) keeps what was known.
+    const bare = trail.flatMap((entry) => entry.events);
+    expect(creationEventsOf({ version: 2, events: [], history: bare, trail }, created.events)).toBe(created.events);
   });
 
   test("the same update notified again changes nothing", () => {
@@ -502,14 +549,24 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
     let tracker = track(started(created), ordinary(1, trail[0]!.events, trail.slice(0, 1)), game);
     const seed = tracker.log.seed;
     const history = [...created.events, ...trail.flatMap((entry) => entry.events)];
-    tracker = track(tracker, { version: 2, lastEvents: [], resumedHistory: history, commandTrail: trail }, game);
+    tracker = track(
+      tracker,
+      { version: 2, lastEvents: [], resumedHistory: history, commandTrail: trail, creationEvents: null },
+      game,
+    );
     expect(discardLines(tracker)).toHaveLength(3);
     expect(tracker.log.seed).toBe(seed);
     expect(tracker.log.mulliganedCounts).toEqual({ [playerId("p1")]: 2, [playerId("p2")]: 1 });
     // A history without the creation's events (a guest's catch-up) keeps the seed already seen.
     const bare = track(
       tracker,
-      { version: 2, lastEvents: [], resumedHistory: trail.flatMap((entry) => entry.events), commandTrail: trail },
+      {
+        version: 2,
+        lastEvents: [],
+        resumedHistory: trail.flatMap((entry) => entry.events),
+        commandTrail: trail,
+        creationEvents: null,
+      },
       game,
     );
     expect(bare.log.seed).toBe(seed);
@@ -525,6 +582,7 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
         lastEvents: [],
         resumedHistory: [...created.events, ...before.trail[0]!.events],
         commandTrail: before.trail,
+        creationEvents: null,
       },
       before.game,
     );
@@ -538,6 +596,7 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
         lastEvents: [],
         resumedHistory: [...created.events, ...after.trail[0]!.events],
         commandTrail: after.trail,
+        creationEvents: null,
       },
       after.game,
     );
