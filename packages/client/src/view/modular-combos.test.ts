@@ -279,6 +279,17 @@ describe("The Hood's sets", () => {
     expect(load.counted).toBe(cap);
   });
 
+  test("with fewer of its sets in than it keeps, a load still fills every place", () => {
+    let draft = draftFor("the-hood");
+    for (const id of effectiveIncludedSetIds(draft, hood)) draft = toggleHoodIncludedSet(draft, hood, id);
+    expect(effectiveIncludedSetIds(draft, hood)).toEqual([]);
+    const load = loadModularCombo(draft, hood, CARDS_BY_ID, [candidates[0]!]);
+    const after = effectiveIncludedSetIds(load.draft, hood);
+    expect(after).toHaveLength(cap);
+    expect(after).toContain(candidates[0]);
+    expect(load.draft.setAsideModularSetIds).toHaveLength(candidates.length - cap);
+  });
+
   test("a combination with none of its sets leaves its choice alone, and its sets load on another villain", () => {
     const load = loadModularCombo(draftFor("the-hood"), hood, CARDS_BY_ID, ["legions_of_hydra"]);
     expect(load.draft.setAsideModularSetIds).toBeNull();

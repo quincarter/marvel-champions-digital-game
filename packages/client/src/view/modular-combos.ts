@@ -172,7 +172,7 @@ function withModularChoiceOf(draft: SetupDraft, built: SetupDraft): SetupDraft {
 /**
  * The Hood keeps a fixed number of its own sets in the game and sets the rest aside: the saved sets among its
  * candidates go in first, up to that number (the rest are left over), and any place still open keeps the set the
- * player had in, so the game never starts short.
+ * player had in (or, when the player had too few in, the scenario's default), so the game never starts short.
  */
 function loadHoodSets(
   draft: SetupDraft,
@@ -186,7 +186,12 @@ function loadHoodSets(
   for (const id of saved) (loaded.length < cap ? loaded : leftOver).push(id);
   if (loaded.length === 0) return { draft, loaded, leftOver, cap };
   const kept = effectiveIncludedSetIds(draft, scenario).filter((id) => !loaded.includes(id));
-  const included = [...loaded, ...kept.slice(kept.length - (cap - loaded.length))].slice(0, cap);
+  const included = [...loaded, ...kept.slice(Math.max(0, kept.length - (cap - loaded.length)))].slice(0, cap);
+  // The player had fewer in than it keeps (deselected some): the rest come from the default end of the list.
+  for (const id of [...candidates].reverse()) {
+    if (included.length >= cap) break;
+    if (!included.includes(id)) included.push(id);
+  }
   const next = setSetAsideModularSetIds(
     draft,
     candidates.filter((id) => !included.includes(id)),
