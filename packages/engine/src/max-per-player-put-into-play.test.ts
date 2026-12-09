@@ -88,7 +88,12 @@ const HIDE_STANCE = event("hide-stance", [
 const FREE_BADGE = event("free-badge", [
   { kind: "playFromHand", player: you, ignoreCost: true, filter: { name: BADGE.name }, optional: true },
 ]);
-const EVENTS = [FETCH_STANCE, FETCH_BADGE, FETCH_DEN, FETCH_STANCE_AND_GEAR, HIDE_STANCE, FREE_BADGE];
+/** "Attach [Stance] from your deck, discard pile or hand to your identity." (an attach, not a play or a put into play). */
+const ATTACH_STANCE = event("attach-stance", [
+  find("found", STANCE),
+  { kind: "attach", card: slot("found"), to: { kind: "identityOf", player: you } as TargetRef },
+]);
+const EVENTS = [FETCH_STANCE, FETCH_BADGE, FETCH_DEN, FETCH_STANCE_AND_GEAR, HIDE_STANCE, FREE_BADGE, ATTACH_STANCE];
 const deps: EngineDeps = depsOf(...EVENTS.map((e) => e.ability));
 const PLAYER_CARDS: readonly AnyCard[] = [STANCE, BADGE, DEN, GEAR, SCOUT, ...EVENTS.map((e) => e.card)];
 
@@ -294,5 +299,14 @@ describe("'Max 1 per player' limits control: a second copy an effect puts into p
     if (!own.ok) expect(own.error.message).toBe("max 1 per player");
     const theirs = onto(other.id);
     if (!theirs.ok) throw new Error(theirs.error.message);
+  });
+
+  it("an effect that attaches a second copy from out of play leaves it where it was (#1359)", () => {
+    const one = play(start(), FETCH_STANCE.card);
+    const second = copyOf(one.state, STANCE);
+    const before = locateCard(one.state, second);
+    const two = play(one.state, ATTACH_STANCE.card, [second]);
+    expect(copiesOn(two.state, identityOf(two.state), STANCE)).toHaveLength(1);
+    expect(locateCard(two.state, second)).toEqual(before);
   });
 });
