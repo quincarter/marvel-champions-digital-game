@@ -70,11 +70,25 @@ export function parseModularCombos(raw: string | null): ModularCombo[] {
 export const cleanModularComboName = (text: string): string =>
   text.replace(/\s+/g, " ").trim().slice(0, MODULAR_COMBO_NAME_MAX).trim();
 
-/** The name a new combination is offered under: its sets' names joined, cut to fit. */
-export const defaultModularComboName = (setNames: readonly string[]): string =>
-  cleanModularComboName(setNames.join(" + "));
-
 const sameName = (a: string, b: string): boolean => a.toLocaleLowerCase() === b.toLocaleLowerCase();
+
+/** The combination already saved under `name` (any case), if one is. */
+export const modularComboNamed = (list: readonly ModularCombo[], name: string): ModularCombo | undefined =>
+  list.find((c) => sameName(c.name, name));
+
+/**
+ * The name a new combination is offered under: its sets' names joined, cut to fit, and never one already saved (a
+ * name cut short can match another combination's, so it takes " (2)", " (3)", ... instead of replacing it).
+ */
+export function defaultModularComboName(setNames: readonly string[], saved: readonly ModularCombo[] = []): string {
+  const base = cleanModularComboName(setNames.join(" + "));
+  if (!modularComboNamed(saved, base)) return base;
+  for (let n = 2; ; n += 1) {
+    const suffix = ` (${n})`;
+    const name = `${cleanModularComboName(base.slice(0, MODULAR_COMBO_NAME_MAX - suffix.length))}${suffix}`;
+    if (!modularComboNamed(saved, name)) return name;
+  }
+}
 
 /** The list with `combo` first; one already saved under the same name (any case) is replaced. */
 export function withModularCombo(list: readonly ModularCombo[], combo: ModularCombo): ModularCombo[] {

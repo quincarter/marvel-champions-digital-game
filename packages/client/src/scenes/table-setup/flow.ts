@@ -18,7 +18,7 @@ import { leaveRoomSetup, roomSetupActive } from "../../view/room-table-setup.js"
 import type { SeatableStatuses } from "../../view/seatable-statuses.js";
 import { parseSeed } from "../../view/seed.js";
 import { defaultModularComboName, loadModularCombo, modularComboSetIdsOf } from "../../view/modular-combos.js";
-import { saveModularCombo } from "../../platform/modular-combos.js";
+import { saveModularCombo, savedModularCombos } from "../../platform/modular-combos.js";
 import { progressionScope } from "../../progression/progression-scope.js";
 import type { ModularCombosData } from "../modular-combos.js";
 import { reportRoomSetup } from "../room-setup-report.js";
@@ -134,13 +134,14 @@ export class TableSetupFlow {
     const setNames = setIds.map((id) => this.#setNameOf(id) ?? id);
     this.#deps.open(SCENES.modularCombos, {
       mode: "save",
-      name: defaultModularComboName(setNames),
+      name: defaultModularComboName(setNames, savedModularCombos()),
       setNames,
       onSave: (name) => {
-        if (!saveModularCombo(name, setIds, setNames)) return false;
+        const result = saveModularCombo(name, setIds, setNames);
+        if (result !== "saved") return result;
         st.comboNotice = t("tableSetup.comboSaved", { name });
         this.#changed();
-        return true;
+        return result;
       },
     } satisfies ModularCombosData);
   }

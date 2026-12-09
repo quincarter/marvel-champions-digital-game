@@ -3814,11 +3814,14 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableSetup.comboLoadChipN": "Conjuntos guardados ({n})",
   "tableSetup.comboSaveTitle": "Guardar estos conjuntos modulares",
   "tableSetup.comboSaveBody":
-    "Ponle un nombre a esta combinación para volver a cargarla con cualquier villano: {sets}. Un nombre que ya usaste se reemplaza.",
+    "Ponle un nombre a esta combinación para volver a cargarla con cualquier villano: {sets}.",
   "tableSetup.comboPlaceholder": "Nombre de la combinación",
   "tableSetup.comboNameEmpty": "Escribe un nombre para guardarla.",
   "tableSetup.comboSaveFailed": "Este dispositivo no pudo guardarla. Libera espacio y vuelve a intentarlo.",
   "tableSetup.comboSaveButton": "Guardar",
+  "tableSetup.comboReplaceAsk":
+    "«{name}» ya está guardada. Pulsa Guardar otra vez para reemplazarla, o cambia el nombre.",
+  "tableSetup.comboFull": "Tienes {max} guardadas, el máximo. Borra una en Conjuntos guardados primero.",
   "tableSetup.comboCancel": "Cancelar",
   "tableSetup.comboLoadTitle": "Conjuntos modulares guardados",
   "tableSetup.comboLoadBody":

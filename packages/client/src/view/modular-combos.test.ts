@@ -53,6 +53,14 @@ describe("the saved list", () => {
     expect(cleanModularComboName("  Hydra   night ")).toBe("Hydra night");
     expect(cleanModularComboName("x".repeat(80))).toHaveLength(MODULAR_COMBO_NAME_MAX);
     expect(defaultModularComboName(["Bomb Scare", "Legions of Hydra"])).toBe("Bomb Scare + Legions of Hydra");
+    // A name cut short can match another combination's: the offer takes a number instead of replacing it.
+    const long = ["Legions of Hydra", "Masters of Evil", "The Doomsday Chair"];
+    const first = defaultModularComboName(long);
+    expect(first.length).toBeLessThanOrEqual(MODULAR_COMBO_NAME_MAX);
+    const second = defaultModularComboName([...long, "Under Attack"], [combo(first)]);
+    expect(second.endsWith(" (2)")).toBe(true);
+    expect(second.length).toBeLessThanOrEqual(MODULAR_COMBO_NAME_MAX);
+    expect(second.slice(0, -4)).toBe(first.slice(0, second.length - 4).trim());
   });
 });
 

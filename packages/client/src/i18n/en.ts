@@ -3742,12 +3742,13 @@ export const en = {
   "tableSetup.comboLoadChip": "Saved sets",
   "tableSetup.comboLoadChipN": "Saved sets ({n})",
   "tableSetup.comboSaveTitle": "Save these modular sets",
-  "tableSetup.comboSaveBody":
-    "Give this combination a name to load it again for any villain: {sets}. A name you already used is replaced.",
+  "tableSetup.comboSaveBody": "Give this combination a name to load it again for any villain: {sets}.",
   "tableSetup.comboPlaceholder": "Combination name",
   "tableSetup.comboNameEmpty": "Type a name to save it.",
   "tableSetup.comboSaveFailed": "This device couldn't save it. Free some storage and try again.",
   "tableSetup.comboSaveButton": "Save",
+  "tableSetup.comboReplaceAsk": "“{name}” is already saved. Press Save again to replace it, or change the name.",
+  "tableSetup.comboFull": "You have {max} saved, the most it keeps. Delete one under Saved sets first.",
   "tableSetup.comboCancel": "Cancel",
   "tableSetup.comboLoadTitle": "Saved modular sets",
   "tableSetup.comboLoadBody":

@@ -9,8 +9,14 @@ import "@mc/ui";
 import "../views/table-setup/mc-modular-combos-dialog/mc-modular-combos-dialog.js";
 import { collectStops } from "../dom/element-stops.js";
 import { t, tPlural } from "../i18n/translate.js";
-import { deleteModularCombo, savedModularCombos } from "../platform/modular-combos.js";
-import { cleanModularComboName, MODULAR_COMBO_NAME_MAX, type ModularCombo } from "../view/modular-combos.js";
+import { deleteModularCombo, savedModularCombos, type ModularComboSave } from "../platform/modular-combos.js";
+import {
+  cleanModularComboName,
+  MODULAR_COMBO_NAME_MAX,
+  MODULAR_COMBOS_MAX,
+  modularComboNamed,
+  type ModularCombo,
+} from "../view/modular-combos.js";
 import { rowKey } from "../views/table-setup/mc-modular-combos-dialog/McModularCombosDialog.js";
 import type { ModularCombosEventDetail } from "../views/table-setup/mc-modular-combos-dialog/mc-modular-combos-dialog.types.js";
 import { SCENES } from "./keys.js";
@@ -23,8 +29,8 @@ export type ModularCombosData =
       readonly name: string;
       /** The sets being saved, by name, for the explanation. */
       readonly setNames: readonly string[];
-      /** Saves under the cleaned name; false when storage refused it. */
-      readonly onSave: (name: string) => boolean;
+      /** Saves under the cleaned name. */
+      readonly onSave: (name: string) => ModularComboSave;
     }
   | {
       readonly mode: "load";
@@ -47,6 +53,8 @@ export class ModularCombosOverlay extends OverlayScene<"mc-modular-combos-dialog
   #value = "";
   #problem: string | null = null;
   #confirming: string | null = null;
+  /** The name Save was pressed on once while another combination already had it: a second press replaces that one. */
+  #replacing: string | null = null;
   #done = false;
 
   constructor() {
@@ -58,6 +66,7 @@ export class ModularCombosOverlay extends OverlayScene<"mc-modular-combos-dialog
     this.#value = data.mode === "save" ? data.name : "";
     this.#problem = null;
     this.#confirming = null;
+    this.#replacing = null;
     this.#done = false;
   }
 
@@ -88,6 +97,7 @@ export class ModularCombosOverlay extends OverlayScene<"mc-modular-combos-dialog
     switch (detail.type) {
       case "input":
         this.#value = detail.text;
+        this.#replacing = null;
         return;
       case "save":
         return this.#save();
@@ -122,8 +132,20 @@ export class ModularCombosOverlay extends OverlayScene<"mc-modular-combos-dialog
       this.#problem = t("tableSetup.comboNameEmpty");
       return this.#draw();
     }
-    if (!data.onSave(name)) {
-      this.#problem = t("tableSetup.comboSaveFailed");
+    const taken = modularComboNamed(savedModularCombos(), name);
+    if (taken && this.#replacing?.toLocaleLowerCase() !== name.toLocaleLowerCase()) {
+      this.#replacing = name;
+      this.#problem = t("tableSetup.comboReplaceAsk", { name: taken.name });
+      return this.#draw();
+    }
+    const result = data.onSave(name);
+    if (result !== "saved") {
+      this.#problem =
+        result === "full"
+          ? t("tableSetup.comboFull", { max: MODULAR_COMBOS_MAX })
+          : result === "empty"
+            ? t("tableSetup.comboNameEmpty")
+            : t("tableSetup.comboSaveFailed");
       return this.#draw();
     }
     this.#done = true;
