@@ -30,7 +30,7 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 
 ![Thank you to @GarethMagi, @ZanVanSer, @cornelius-tyranade and firedudeman750](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c7dc89b60c15a4aed3f4fc1119903684a416a4db/docs/screenshots/releases/v1.6.0/v1-6-0-release-10-thank-you.jpg)
 
-![Code shipped since v1.5.0: 22 pull requests, 561 files, 13,578 lines added and 538 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/938c2e8461f636d1b4d3bed2a97a0127ec982d5a/docs/screenshots/releases/v1.6.0/v1-6-0-release-11-code-shipped.jpg)
+![Code shipped since v1.5.0: 23 pull requests, 564 files, 13,642 lines added and 542 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/938c2e8461f636d1b4d3bed2a97a0127ec982d5a/docs/screenshots/releases/v1.6.0/v1-6-0-release-11-code-shipped.jpg)
 
 ---
 
@@ -64,6 +64,7 @@ Losses no longer sneak up on you: when a card goes toward a loss its own text se
 - Room chat menu: Copy says Copied or Couldn't copy and falls back when the clipboard is blocked, works with screen readers, and copies the text selected when the menu opened (#1362)
 - Online rooms: the opening hand screen shows how many cards every seat mulliganed, not only the host's (#1358)
 - Opening hand on a phone held sideways: the other seats and the Mulligan / Keep buttons show without scrolling, and an up/down swipe or wheel over the hand scrolls the page instead of the hand (#1371).
+- Lobby chat: Pop out sits in the Chat header beside the title instead of hanging over the first message and the scrollbar (#1374).
 
 ### Engine
 
