@@ -5,7 +5,8 @@
  * every memo off (`setStateMemosEnabled(false)`: the engine as it was before them) and once with them on. Neither run
  * sees a state the other made. Before each command both runs read every player's legal actions; then they must pick
  * the same command, and it must succeed or fail the same way, with the same events and the same next state (pending
- * choices included). The first step where they differ is named.
+ * choices included). The first step where they differ is named. Both runs must play the game to its outcome, with no
+ * command refused (its index is named if one is) and the command limit not reached.
  *
  * Benchmark note (Node 24 on the Windows rig, 2026-12-08), Ultron, three heroes, seed 2:
  * - on the most crowded board (command 186, 5 to 7 cards in each play area) the active player's `legalActions` took
@@ -52,6 +53,17 @@ function digest(value: unknown): string {
   return `${text.length}:${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
 }
 
+/** How a run stopped: the game's outcome, a command the engine refused (and its index), or the command limit. */
+type End =
+  | { readonly kind: "outcome"; readonly outcome: unknown }
+  | { readonly kind: "refused"; readonly index: number; readonly error: string }
+  | { readonly kind: "limit" };
+
+interface Run {
+  readonly steps: readonly Step[];
+  readonly end: End;
+}
+
 /** One game from a fresh setup: per command, every player's legal actions, the command, and what applying it did. */
 function play(
   config: GameSetupConfig,
@@ -59,7 +71,7 @@ function play(
   memos: boolean,
   maxCommands: number,
   watched: string | null,
-): readonly Step[] {
+): Run {
   setStateMemosEnabled(memos);
   try {
     const created = createGame(config, deps);
@@ -80,10 +92,13 @@ function play(
           watched !== null &&
           cardsInPlay(result.state).some((id) => result.state.instances[id]?.cardId === watched),
       });
-      if (!result.ok) break;
+      if (!result.ok) {
+        const error = `${result.error.code}: ${result.error.message}`;
+        return { steps, end: { kind: "refused", index: steps.length - 1, error } };
+      }
       state = result.state;
     }
-    return steps;
+    return { steps, end: state.outcome ? { kind: "outcome", outcome: state.outcome } : { kind: "limit" } };
   } finally {
     setStateMemosEnabled(true);
   }
@@ -95,8 +110,12 @@ export function expectSameGame(
   maxCommands: number,
   watched: string | null = null,
 ): void {
-  const off = play(config, deps, false, maxCommands, watched);
-  const on = play(config, deps, true, maxCommands, watched);
+  const { steps: off, end: offEnd } = play(config, deps, false, maxCommands, watched);
+  const { steps: on, end: onEnd } = play(config, deps, true, maxCommands, watched);
+  // Each run plays its game to the end: no command refused (the index says which, if one was), no command limit hit.
+  expect(offEnd.kind === "outcome" ? offEnd.kind : offEnd).toBe("outcome");
+  expect(onEnd.kind === "outcome" ? onEnd.kind : onEnd).toBe("outcome");
+  expect(onEnd).toEqual(offEnd);
   const firstDifference = off.findIndex(
     (step, index) =>
       on[index]?.legal !== step.legal || on[index]?.command !== step.command || on[index]?.result !== step.result,
