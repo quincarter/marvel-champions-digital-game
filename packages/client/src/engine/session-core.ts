@@ -149,6 +149,18 @@ export type CoreDispatch =
   | { readonly ok: true; readonly snapshot: Snapshot }
   | { readonly ok: false; readonly error: EngineError };
 
+/**
+ * A command the engine just applied, before the table's snapshot (its legal actions above all) is built: what a room's
+ * stream needs, so a move goes out to the other seats without waiting on work only this device's table reads (#1364).
+ */
+export interface AppliedCommand {
+  readonly command: Command;
+  /** The command count now. */
+  readonly version: number;
+  readonly outcome: GameState["outcome"];
+  readonly events: readonly GameEvent[];
+}
+
 /** A strict lobby room's game (`SessionConfig.roomPlayMode`) takes no Undo, Back out or Manual adjust. */
 /** A rewind worked out for an older table than the game now has (a seat's command landed first). */
 export const MOVED_REFUSAL = "The table moved on while this was being decided";
@@ -442,16 +454,28 @@ export function finishedGuestRow(
   base: Pick<SaveMeta, "id" | "config" | "createdAt" | "updatedAt"> & { readonly roomPlay: RoomPlayRecord },
   storedInitialState: StateWithoutPool,
   commands: readonly Command[],
+  /**
+   * The table after `commands` and its record, when the caller already holds them (a seat follows the log command by
+   * command, `SeatCore`): the row is built from them instead of replaying the whole log again, which on a long game
+   * held the seat worker for seconds as the game ended (#1364).
+   */
+  played?: { readonly state: GameState; readonly record: GameRecord },
 ): { readonly meta: SaveMeta; readonly initialState: StateWithoutPool; readonly commands: readonly Command[] } | null {
   const config = base.config;
-  const baseline = rebuildBaseline(config, storedInitialState);
-  let record = recordEvents(emptyRecord(), baseline.setupEvents, baseline.initialState, depsOf(config));
-  let state = baseline.initialState;
-  for (const command of commands) {
-    const result = applyCommand(state, command, depsOf(config));
-    if (!result.ok) return null;
-    record = recordEvents(record, result.events, result.state, depsOf(config));
-    state = result.state;
+  let record: GameRecord;
+  let state: GameState;
+  if (played) {
+    ({ state, record } = played);
+  } else {
+    const baseline = rebuildBaseline(config, storedInitialState);
+    record = recordEvents(emptyRecord(), baseline.setupEvents, baseline.initialState, depsOf(config));
+    state = baseline.initialState;
+    for (const command of commands) {
+      const result = applyCommand(state, command, depsOf(config));
+      if (!result.ok) return null;
+      record = recordEvents(record, result.events, result.state, depsOf(config));
+      state = result.state;
+    }
   }
   const status = statusOf(state, { ...config, localSeats: base.roomPlay.mySeats });
   if (status === "active") return null;
@@ -860,7 +884,7 @@ export class EngineSessionCore {
     return this.#snapshot([]);
   }
 
-  dispatch(command: Command): CoreDispatch {
+  dispatch(command: Command, applied?: (applied: AppliedCommand) => void): CoreDispatch {
     const session = this.#require();
     if (command.type === "adjust" && this.#config?.roomPlayMode === "strict") {
       return { ok: false, error: { code: "internal_error", message: STRICT_REFUSAL, command } };
@@ -872,6 +896,11 @@ export class EngineSessionCore {
     if (command.type === "adjust") this.#adjusted = true;
     this.#record = recordEvents(this.#record, result.events, result.session.state, depsOf(this.#config));
     this.#persist(command, this.#version - 1, result.session.state, this.#played());
+    try {
+      applied?.({ command, version: this.#version, outcome: result.session.state.outcome, events: result.events });
+    } catch {
+      // The hook (a room's stream) is nicer-to-have: the command is applied and the table still gets its snapshot.
+    }
     const states = sealedEventStates(result.states ?? []);
     return { ok: true, snapshot: { ...this.#snapshot(result.events), ...(states.length > 0 ? { states } : {}) } };
   }
@@ -887,6 +916,7 @@ export class EngineSessionCore {
     base: number,
     stamp: string | undefined,
     players: readonly string[],
+    applied?: (applied: AppliedCommand) => void,
   ):
     | { readonly ok: true; readonly command: Command; readonly snapshot: Snapshot }
     | { readonly ok: false; readonly reason: ProposalRefusal } {
@@ -908,7 +938,7 @@ export class EngineSessionCore {
     if (!verdict.ok) return verdict;
     const before = this.#version;
     try {
-      const result = this.dispatch(verdict.command);
+      const result = this.dispatch(verdict.command, applied);
       return result.ok
         ? { ok: true, command: verdict.command, snapshot: result.snapshot }
         : { ok: false, reason: "illegal" };

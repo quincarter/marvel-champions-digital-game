@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Command } from "@mc/engine";
 import type { LiveControlMessage, LiveGameMessage } from "../live/live-room-protocol.js";
 import { handleProposal, type ProposalHandlerDeps } from "./live-proposals.js";
-import type { Snapshot } from "./session-core.js";
+import type { AppliedCommand, Snapshot } from "./session-core.js";
 
 type Proposal = Extract<LiveControlMessage, { kind: "proposal" }>;
 const proposal: Proposal = {
@@ -15,23 +15,30 @@ const proposal: Proposal = {
   stamp: "S",
 };
 const command = { type: "endTurn", playerId: "p1" } as Command;
-const snapshot = { version: 4 } as unknown as Snapshot;
+const snapshot = { version: 4, state: { outcome: null }, events: [] } as unknown as Snapshot;
+const applied: AppliedCommand = { command, version: 4, outcome: null, events: [] };
 
 function setup(
   over: { busy?: boolean; key?: string | null; dispatch?: ProposalHandlerDeps["core"]["dispatchProposal"] } = {},
 ) {
   const sent: LiveGameMessage[] = [];
-  const remote = vi.fn();
-  const after = vi.fn();
+  const order: string[] = [];
+  const remote = vi.fn(() => order.push("remote"));
+  const after = vi.fn(() => order.push("after"));
+  const stream = vi.fn(() => order.push("stream"));
   const dispatchProposal = vi.fn(over.dispatch ?? (() => ({ ok: true as const, command, snapshot })));
   const deps: ProposalHandlerDeps = {
     core: { liveGameKey: () => (over.key === undefined ? "g1" : over.key), dispatchProposal },
     busy: () => over.busy === true,
-    liveSend: (m) => sent.push(m),
+    liveSend: (m) => {
+      order.push(m.kind);
+      sent.push(m);
+    },
     remote,
+    stream,
     after: [after],
   };
-  return { deps, sent, remote, after, dispatchProposal };
+  return { deps, sent, remote, after, stream, order, dispatchProposal };
 }
 
 describe("a proposal in the engine worker", () => {
@@ -54,11 +61,25 @@ describe("a proposal in the engine worker", () => {
   it("is applied, handed to the host's own table with its snapshot and followed by the usual steps", () => {
     const t = setup();
     handleProposal(t.deps, proposal);
-    expect(t.dispatchProposal).toHaveBeenCalledWith(proposal.command, 3, "S", ["p1"]);
+    expect(t.dispatchProposal).toHaveBeenCalledWith(proposal.command, 3, "S", ["p1"], expect.any(Function));
     expect(t.remote).toHaveBeenCalledWith(command, snapshot);
     expect(t.after).toHaveBeenCalledWith(command, snapshot);
+    expect(t.stream).toHaveBeenCalledWith(applied);
     // The proposer is told, by its own id, that this proposal was the one applied.
     expect(t.sent).toEqual([{ kind: "accept", gameKey: "g1", to: "ava", base: 3 }]);
+  });
+
+  it("accepts and streams the command as soon as the engine applies it, before the snapshot is built (#1364)", () => {
+    const t = setup({
+      dispatch: (_command, _base, _stamp, _players, onApplied) => {
+        onApplied?.(applied);
+        t.order.push("snapshot");
+        return { ok: true as const, command, snapshot };
+      },
+    });
+    handleProposal(t.deps, proposal);
+    expect(t.order).toEqual(["accept", "stream", "snapshot", "remote", "after"]);
+    expect(t.stream).toHaveBeenCalledTimes(1);
   });
 
   it("passes the engine's reason on, and calls an engine throw illegal", () => {
@@ -90,5 +111,17 @@ describe("a proposal in the engine worker", () => {
     expect(t.remote).toHaveBeenCalledTimes(1);
     expect(t.after).toHaveBeenCalledTimes(1);
     expect(t.sent).toEqual([{ kind: "accept", gameKey: "g1", to: "ava", base: 3 }]);
+  });
+
+  it("is not refused when something throws after the command was applied and accepted", () => {
+    const t = setup({
+      dispatch: (_command, _base, _stamp, _players, onApplied) => {
+        onApplied?.(applied);
+        throw new Error("snapshot");
+      },
+    });
+    handleProposal(t.deps, proposal);
+    expect(t.sent).toEqual([{ kind: "accept", gameKey: "g1", to: "ava", base: 3 }]);
+    expect(t.stream).toHaveBeenCalledTimes(1);
   });
 });
