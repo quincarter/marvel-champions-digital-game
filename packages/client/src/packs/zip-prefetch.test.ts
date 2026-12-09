@@ -144,3 +144,36 @@ describe("ZipPrefetch: a download still going when the install reaches it (#860)
     expect(signals.every((signal) => signal.aborted)).toBe(true);
   });
 });
+
+describe("ZipPrefetch: downloads that fail part way (PR #1368 review)", () => {
+  it("keeps none of their bytes, however many fail, and goes on within the cap", async () => {
+    const started: string[] = [];
+    const prefetch = new ZipPrefetch(
+      async (url) => {
+        started.push(url);
+        // Half the zip arrives, then the connection drops.
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(5));
+            setTimeout(() => controller.error(new Error("reset")), 0);
+          },
+        });
+        return new Response(body, { status: 200 });
+      },
+      1,
+      10,
+    );
+    prefetch.want(["a", "b", "c", "d"].map((url) => ({ url, bytes: 10 })));
+    for (let i = 0; i < 20 && started.length < 4; i++) await tick();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(started).toEqual(["a", "b", "c", "d"]);
+    expect(prefetch.buffered).toBe(0);
+  });
+
+  it("keeps no body of an error answer", async () => {
+    const prefetch = new ZipPrefetch(async () => new Response(new Uint8Array(8), { status: 500 }));
+    prefetch.want([{ url: "a", bytes: 8 }]);
+    for (let i = 0; i < 5; i++) await tick();
+    expect(prefetch.buffered).toBe(0);
+  });
+});

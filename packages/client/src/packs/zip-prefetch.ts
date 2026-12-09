@@ -77,6 +77,13 @@ export class ZipPrefetch {
     });
   };
 
+  /** The bytes downloaded ahead and kept in memory now, for every zip not yet handed to an install. */
+  get buffered(): number {
+    let total = 0;
+    for (const held of this.#held.values()) for (const chunk of held.chunks) total += chunk.byteLength;
+    return total;
+  }
+
   /** The run ended: nothing more is downloaded, what is going is stopped, and what is held is dropped. */
   close(): void {
     this.#closed = true;
@@ -149,6 +156,11 @@ export class ZipPrefetch {
     void (async () => {
       try {
         const response = await this.#base(item.url, { maxBytes: item.bytes, signal: this.#abort.signal });
+        // An error answer's body is never kept: the install fetches it again itself.
+        if (response.status < 200 || response.status >= 300) {
+          void response.body?.cancel().catch(() => undefined);
+          throw new Error(`Download failed (${response.status})`);
+        }
         held.status = response.status;
         this.#signal(held);
         const reader = response.body?.getReader();
@@ -165,7 +177,9 @@ export class ZipPrefetch {
         held.done = true;
       } catch {
         held.failed = true;
-        // A failed download holds nothing: it no longer counts against the cap.
+        // A failed download holds nothing: what came in before it failed is dropped (an install streaming it fails, as on
+        // any broken download), and it no longer counts against the cap.
+        held.chunks.length = 0;
         this.#release(held);
       } finally {
         this.#running--;
