@@ -32,6 +32,12 @@
  * the commit buttons — not a wider "focus" body, which would waste a long
  * table's own width on a single seat when there's room to show every seat
  * mulliganing at once.
+ *
+ * **Phone landscape (#1371)** keeps the "focus" composition but lays it out by height: a short screen (~860x360)
+ * has no room for the tall header and the checklist chips over a hand row, so the header shrinks to one compact
+ * line (the step caption beside the title already says where setup is), the checklist strip is dropped, the commit
+ * row is pinned to the bottom like the portrait phone's, the hand fills the left column, and "Other seats" moves to
+ * the top of the sidebar, above the revealed card and the log, where it shows without scrolling.
  */
 import { hit } from "../tokens.js";
 import { CARD_ASPECT, formFactorFor, type FormFactor, type Rect } from "./layout.js";
@@ -40,6 +46,9 @@ import { setupColumnWidth, setupMetrics } from "./setup-metrics.js";
 export const HEADER_HEIGHT = 92;
 /** Where `titleRow` starts inside the header bar — the padding that keeps Bangers' ascenders off the viewport edge. */
 const TITLE_TOP_PAD = 30;
+/** Phone landscape's one-line header (#1371): a short screen can't spare 92px and a checklist strip over the hand. */
+export const SHORT_HEADER_HEIGHT = 52;
+const SHORT_TITLE_TOP_PAD = 8;
 export const CHECKLIST_HEIGHT = 40;
 const SIDEBAR_SHARE = 0.36;
 const OTHER_SEAT_ROW_HEIGHT = 44;
@@ -91,6 +100,8 @@ export interface SetupWalkthroughLayout {
   readonly formFactor: FormFactor;
   readonly mode: SetupLayoutMode;
   readonly headerBar: Rect;
+  /** Phone landscape: a compact header with a smaller title, and no checklist strip (`checklist` is zero-height). */
+  readonly compactHeader: boolean;
   /** Title left-aligned, then the step caption drawn immediately after it (the scene measures the rendered width). */
   readonly titleRow: Rect;
   readonly checklist: Rect;
@@ -139,17 +150,20 @@ export function setupWalkthroughLayout(input: SetupWalkthroughLayoutInput): Setu
   const formFactor = formFactorFor(width, height);
   const { pad, gap } = setupMetrics(width, height);
 
-  const headerBar: Rect = { x: 0, y: 0, width, height: HEADER_HEIGHT };
+  const compactHeader = formFactor === "phoneLandscape";
+  const headerHeight = compactHeader ? SHORT_HEADER_HEIGHT : HEADER_HEIGHT;
+  const titleTop = compactHeader ? SHORT_TITLE_TOP_PAD : TITLE_TOP_PAD;
+  const headerBar: Rect = { x: 0, y: 0, width, height: headerHeight };
   const titleRow: Rect = {
     x: pad,
-    y: TITLE_TOP_PAD,
+    y: titleTop,
     width: width - pad * 2,
-    height: HEADER_HEIGHT - TITLE_TOP_PAD - 14,
+    height: headerHeight - titleTop - (compactHeader ? 6 : 14),
   };
   const checklistRows = Math.max(1, input.checklistRows ?? 1);
-  const checklistHeight = checklistRows * CHECKLIST_HEIGHT + (checklistRows - 1) * 6;
-  const checklist: Rect = { x: pad, y: HEADER_HEIGHT + gap, width: width - pad * 2, height: checklistHeight };
-  const bodyTop = checklist.y + checklist.height + gap;
+  const checklistHeight = compactHeader ? 0 : checklistRows * CHECKLIST_HEIGHT + (checklistRows - 1) * 6;
+  const checklist: Rect = { x: pad, y: headerHeight + gap, width: width - pad * 2, height: checklistHeight };
+  const bodyTop = compactHeader ? headerHeight + gap : checklist.y + checklist.height + gap;
   const hasRevealedCard = input.hasRevealedCard ?? true;
 
   if (formFactor === "tabletLandscape") {
@@ -157,6 +171,7 @@ export function setupWalkthroughLayout(input: SetupWalkthroughLayoutInput): Setu
       width,
       height,
       headerBar,
+      compactHeader,
       titleRow,
       checklist,
       formFactor,
@@ -170,6 +185,7 @@ export function setupWalkthroughLayout(input: SetupWalkthroughLayoutInput): Setu
     width,
     height,
     headerBar,
+    compactHeader,
     titleRow,
     checklist,
     formFactor,
@@ -187,6 +203,7 @@ interface Shared {
   readonly width: number;
   readonly height: number;
   readonly headerBar: Rect;
+  readonly compactHeader: boolean;
   readonly titleRow: Rect;
   readonly checklist: Rect;
   readonly formFactor: FormFactor;
@@ -257,7 +274,9 @@ function focusLayoutAt(
   const { width, height, formFactor, bodyTop, pad, gap, otherSeatCount, hasRevealedCard, cardScale } = shared;
   const wide = wideHandHeight !== undefined;
   const split = formFactor !== "phone";
-  const commitSticky = formFactor === "phone";
+  // Phone landscape: the seats ride at the top of the sidebar, and the commit row is pinned like the phone's (#1371).
+  const shortLandscape = formFactor === "phoneLandscape";
+  const commitSticky = formFactor === "phone" || shortLandscape;
 
   const bodyWidth = split ? Math.round(width * (1 - SIDEBAR_SHARE)) - pad * 1.5 : setupColumnWidth(width, height);
   const bodyLeft = split ? pad : (width - bodyWidth) / 2;
@@ -271,8 +290,12 @@ function focusLayoutAt(
     : { x: 0, y: 0, width: 0, height: 0 }; // placed below, once `by` reaches it in normal flow.
 
   let by = bodyTop + SECTION_HEADER_ROOM;
+  // Phone landscape: the hand has the left column to itself down to the pinned commit row.
+  const shortHandHeight = Math.max(MIN_HAND_ROW_HEIGHT, commitRow.y - gap - by) * cardScale;
   const handRowHeight =
-    wideHandHeight ?? handRowHeightOverride ?? Math.min(260, Math.max(160, height * 0.28)) * cardScale;
+    wideHandHeight ??
+    handRowHeightOverride ??
+    (shortLandscape ? shortHandHeight : Math.min(260, Math.max(160, height * 0.28)) * cardScale);
   // The wide arrangement's hand spans the whole content width; everything else keeps the body column.
   const handWidth = wide ? width - pad * 2 : bodyWidth;
   const handLabel: Rect = { x: bodyLeft, y: bodyTop, width: handWidth, height: SECTION_HEADER_ROOM };
@@ -285,31 +308,39 @@ function focusLayoutAt(
     by += hit.primary + gap;
   }
 
-  const otherSeatsLabel: Rect = { x: bodyLeft, y: by, width: bodyWidth, height: SECTION_HEADER_ROOM };
-  by += SECTION_HEADER_ROOM;
+  // Phone landscape stacks the seats at the top of the sidebar instead, so `by` (the body column) stops at the hand.
+  const seatsLeft = shortLandscape ? sidebarLeft : bodyLeft;
+  const seatsWidth = shortLandscape ? sidebarWidth : bodyWidth;
+  let sy = shortLandscape ? bodyTop : by;
+  // A solo game draws no "Other seats" header; in phone landscape's sidebar it then takes no room either.
+  const seatsLabelHeight = shortLandscape && otherSeatCount === 0 ? 0 : SECTION_HEADER_ROOM;
+  const otherSeatsLabel: Rect = { x: seatsLeft, y: sy, width: seatsWidth, height: seatsLabelHeight };
+  sy += seatsLabelHeight;
   // Side-by-side on tablet-portrait/desktop (a 4-player game has at most 3 other seats — one row always fits);
-  // stacked full-width rows only on phone, where a row of three would be too narrow to read.
+  // stacked full-width rows on phone, where a row of three would be too narrow to read, and in phone landscape's
+  // sidebar.
   let otherSeats: Rect[];
-  if (split) {
+  if (split && !shortLandscape) {
     const seatHeight = OTHER_SEAT_CARD_HEIGHT * cardScale;
     const cols = Math.max(1, otherSeatCount);
     const colWidth = (bodyWidth - OTHER_SEAT_GAP * (cols - 1)) / cols;
     otherSeats = Array.from({ length: otherSeatCount }, (_unused, index) => ({
       x: bodyLeft + index * (colWidth + OTHER_SEAT_GAP),
-      y: by,
+      y: sy,
       width: colWidth,
       height: seatHeight,
     }));
-    if (otherSeatCount > 0) by += seatHeight + gap;
+    if (otherSeatCount > 0) sy += seatHeight + gap;
   } else {
     otherSeats = Array.from({ length: otherSeatCount }, (_unused, index) => ({
-      x: bodyLeft,
-      y: by + index * (OTHER_SEAT_ROW_HEIGHT + 6),
-      width: bodyWidth,
+      x: seatsLeft,
+      y: sy + index * (OTHER_SEAT_ROW_HEIGHT + 6),
+      width: seatsWidth,
       height: OTHER_SEAT_ROW_HEIGHT,
     }));
-    by += otherSeatCount * (OTHER_SEAT_ROW_HEIGHT + 6);
+    sy += otherSeatCount * (OTHER_SEAT_ROW_HEIGHT + 6);
   }
+  if (!shortLandscape) by = sy;
 
   // On phone, the commit row no longer eats space out of the flow (it's pinned to the bottom), so the
   // hand/other-seats/revealed/log stack has the whole body height to itself, down to the commit row's own top.
@@ -321,8 +352,14 @@ function focusLayoutAt(
     const revealedHeight = !hasRevealedCard
       ? REVEALED_EMPTY_HEIGHT
       : (revealedHeightOverride ?? Math.min(230, Math.max(160, height * 0.28)) * cardScale);
-    // Wide: the sidebar starts beside the commit row, under the full-width hand.
-    const sidebarTop = wide ? resolvedCommitRow.y : bodyTop;
+    // Wide: the sidebar starts beside the commit row, under the full-width hand. Phone landscape: under the seats.
+    const sidebarTop = wide
+      ? resolvedCommitRow.y
+      : shortLandscape
+        ? otherSeatCount > 0
+          ? sy + gap
+          : bodyTop
+        : bodyTop;
     const sidebarRoom = height - pad - sidebarTop;
     revealedPanel = {
       x: sidebarLeft,
@@ -331,7 +368,7 @@ function focusLayoutAt(
       height: wide && hasRevealedCard ? Math.min(revealedHeight, sidebarRoom - gap - MIN_LOG_HEIGHT) : revealedHeight,
     };
     const logTop = revealedPanel.y + revealedPanel.height + gap;
-    logPanel = { x: sidebarLeft, y: logTop, width: sidebarWidth, height: Math.max(80, height - pad - logTop) };
+    logPanel = { x: sidebarLeft, y: logTop, width: sidebarWidth, height: Math.max(80, floor - logTop) };
   } else {
     const revealedHeight = !hasRevealedCard ? REVEALED_EMPTY_HEIGHT : (revealedHeightOverride ?? 120 * cardScale);
     revealedPanel = { x: bodyLeft, y: by + gap, width: bodyWidth, height: revealedHeight };
@@ -351,6 +388,7 @@ function focusLayoutAt(
     formFactor: shared.formFactor,
     mode: "focus",
     headerBar: shared.headerBar,
+    compactHeader: shared.compactHeader,
     titleRow: shared.titleRow,
     checklist: shared.checklist,
     handLabel,
@@ -384,8 +422,9 @@ function focusLayout(shared: FocusShared): SetupWalkthroughLayout {
   const trial = focusLayoutAt(shared);
   const wideHeight = wideHandHeightFor(shared, trial);
   if (wideHeight !== null) return focusLayoutAt(shared, undefined, undefined, wideHeight);
-  // Enlarged cards scroll rather than squeeze: the squeeze below is for Fit to screen.
-  if (shared.cardScale > 1) return trial;
+  // Enlarged cards scroll rather than squeeze: the squeeze below is for Fit to screen. Phone landscape's hand already
+  // fits its column, and what overflows is the sidebar's revealed card and log, which scroll (#1371).
+  if (shared.cardScale > 1 || trial.formFactor === "phoneLandscape") return trial;
   if (!trial.logPanel) return trial;
   const floor = trial.commitSticky ? trial.commitRow.y - shared.gap : shared.height;
   const overflow = trial.logPanel.y + trial.logPanel.height - floor;
@@ -433,6 +472,7 @@ function allSeatsLayout(shared: Shared & { readonly seatCount: number }): SetupW
     formFactor: shared.formFactor,
     mode: "allSeats",
     headerBar: shared.headerBar,
+    compactHeader: shared.compactHeader,
     titleRow: shared.titleRow,
     checklist: shared.checklist,
     handLabel: { x: 0, y: 0, width: 0, height: 0 },
