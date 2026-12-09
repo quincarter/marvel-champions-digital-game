@@ -338,4 +338,61 @@ describe("the opening hand grows into the free space (desktop and tablet portrai
     const none = setupWalkthroughLayout({ width: 1920, height: 1080, otherSeatCount: 1, seatCount: 2 });
     expect(none.revealedPanel!.y).toBe(none.handLabel.y);
   });
+
+  describe("a phone held sideways (#1371)", () => {
+    for (const size of [
+      { width: 860, height: 360 },
+      { width: 800, height: 360 },
+      { width: 918, height: 412 },
+    ]) {
+      test(`${size.width}x${size.height}: the seats and the buttons show without scrolling, beside the hand`, () => {
+        const layout = setupWalkthroughLayout({
+          ...size,
+          otherSeatCount: 3,
+          seatCount: 4,
+          checklistRows: 2,
+          handCount: 6,
+        });
+        expect(layout.formFactor).toBe("phoneLandscape");
+        expect(layout.compactHeader).toBe(true);
+        expect(layout.checklist.height).toBe(0);
+        expect(layout.commitSticky).toBe(true);
+        expect(layout.commitRow.y + layout.commitRow.height).toBeLessThanOrEqual(size.height);
+        const viewportBottom = layout.body!.viewport.y + layout.body!.viewport.height;
+        for (const seat of layout.otherSeats) {
+          expect(seat.y + seat.height).toBeLessThanOrEqual(viewportBottom);
+          // In the sidebar, right of the hand, so a gesture over the seats never lands on the strip.
+          expect(seat.x).toBeGreaterThanOrEqual(layout.handRow.x + layout.handRow.width);
+        }
+        expect(layout.handRow.y + layout.handRow.height).toBeLessThanOrEqual(viewportBottom);
+        expect(layout.handRow.height).toBeGreaterThanOrEqual(180);
+      });
+
+      for (const cardScale of [1, 1.5]) {
+        for (const otherSeatCount of [0, 1, 3]) {
+          test(`${size.width}x${size.height} x${cardScale}, ${otherSeatCount} other seat(s): nothing overlaps, the rest scrolls into reach`, () => {
+            const layout = setupWalkthroughLayout({
+              ...size,
+              otherSeatCount,
+              seatCount: otherSeatCount + 1,
+              cardScale,
+            });
+            // The pinned commit row sits over the scrolling body by design.
+            const rects = setupWalkthroughLayoutRects(layout).filter((rect) => rect !== layout.commitRow);
+            for (let i = 0; i < rects.length; i++) {
+              for (let j = i + 1; j < rects.length; j++) {
+                expect(rectsOverlap(rects[i]!, rects[j]!), `${i}/${j}`).toBe(false);
+              }
+            }
+            const { viewport, contentHeight } = layout.body!;
+            for (const rect of rects) {
+              expect(rect.x).toBeGreaterThanOrEqual(0);
+              expect(rect.x + rect.width).toBeLessThanOrEqual(size.width + 0.5);
+              expect(rect.y + rect.height - viewport.y).toBeLessThanOrEqual(contentHeight + 0.5);
+            }
+          });
+        }
+      }
+    }
+  });
 });
