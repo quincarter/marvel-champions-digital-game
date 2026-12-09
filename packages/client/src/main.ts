@@ -71,6 +71,7 @@ import { installDesktopType, setDesktopType } from "./ui/desktop-type.js";
 import { setUiLayerDesktop } from "./dom/ui-layer.js";
 import { formFactorFor } from "./view/layout.js";
 import { applyViewportFit } from "./platform/platform.js";
+import { installNativeContextMenuBlock } from "./platform/native-context-menu.js";
 import { applyIosInputZoomGuard } from "./platform/ios-input-zoom.js";
 import { installIosLaunchRefit } from "./platform/ios-launch-refit.js";
 import { freeGameParent } from "./platform/game-parent.js";
@@ -399,6 +400,8 @@ game.scale.on("resize", (size: Phaser.Structs.Size) => {
 // stay out of the way of it. Phaser 4 has no game-config flag for this, only
 // this call on the mouse manager.
 game.input.mouse?.disableContextMenu();
+// In the native apps, no browser menu over the Lit pages either, only in text fields (#1351).
+installNativeContextMenuBlock();
 
 // A frame that would look exactly like the last one isn't drawn again (#328, `ui/idle-render.ts`). Before the frame
 // guard, which wraps whatever `step` is by then.
