@@ -120,8 +120,11 @@ export class McPastGamesRemove extends PastGamesElement implements McPastGamesRe
     >
       <p class="sentence">${m.body}</p>
       ${m.groups.map((group) => this.#group(group, m.busy))} ${m.dates ? this.#dates(m.dates, m.busy) : nothing}
-      ${m.mode === "many" ? html`<p class="preview" aria-live="polite">${m.preview}</p>` : nothing}
       ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}
+      ${
+        // In the footer, beside the buttons: on a small screen the body scrolls, and the count the buttons act on stays in view.
+        m.mode === "many" ? html`<p slot="footer" class="preview" aria-live="polite">${m.preview}</p>` : nothing
+      }
       <mc-button-row slot="footer" class="buttons">
         <mc-button
           kind="secondary"

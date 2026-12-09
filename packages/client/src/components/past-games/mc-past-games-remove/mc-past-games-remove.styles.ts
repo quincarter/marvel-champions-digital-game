@@ -5,6 +5,10 @@ export const McPastGamesRemoveStyles = css`
   :host {
     display: contents;
   }
+  /* Above a phone's details popup (z-index 20), which is still up behind the question the popup's own Remove asked. */
+  mc-dialog {
+    z-index: 30;
+  }
   .sentence {
     margin: 0 0 12px;
     font-size: 15px;
@@ -55,7 +59,7 @@ export const McPastGamesRemoveStyles = css`
     outline-offset: -2px;
   }
   .preview {
-    margin: 4px 0 0;
+    margin: 0;
     font: 700 16px var(--mc-font-mono, monospace);
   }
   .error {
