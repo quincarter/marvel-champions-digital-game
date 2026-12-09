@@ -41,6 +41,7 @@ class HeldVerdictHost implements EngineHost {
   latestSave = () => this.inner.latestSave();
   activeSaves = () => this.inner.activeSaves();
   retireSave = (gameId: string) => this.inner.retireSave(gameId);
+  deleteSaves = (gameIds: readonly string[]) => this.inner.deleteSaves(gameIds);
   listSaves = () => this.inner.listSaves();
   backfillSummaries = (ids?: readonly string[]) => this.inner.backfillSummaries(ids);
   dispose = () => this.inner.dispose();

@@ -311,6 +311,23 @@ describe.each<[string, () => GameStorage]>([
     await expect(core.retireSave("nobody")).resolves.toBeUndefined();
   });
 
+  test("deleteSaves removes finished games' records for good, and leaves games in progress, the open game and strangers alone (#1159)", async () => {
+    const storage = make();
+    await storage.create(meta("done", 5), BASELINE);
+    await storage.setStatus("done", "won");
+    await storage.create(meta("live", 6), BASELINE);
+    await storage.create(meta("old", 7), BASELINE);
+    await storage.setStatus("old", "abandoned");
+    const core = new EngineSessionCore({ storage });
+    await expect(core.deleteSaves(["done", "live", "nobody", "done"])).resolves.toBe(1);
+    expect((await storage.list()).map((game) => game.id).sort()).toEqual(["live", "old"]);
+    expect(await storage.load("done")).toBeNull();
+    // The log and baseline go with the row: a game of the same id can be made again.
+    await storage.create(meta("done", 8), BASELINE);
+    expect((await storage.load("done"))!.commands).toEqual([]);
+    await expect(new EngineSessionCore({ storage: null as never }).deleteSaves(["old"])).resolves.toBe(0);
+  });
+
   test("a status change that gives no time leaves the game's stamp alone (an incompatible mark is not a play)", async () => {
     const storage = make();
     await storage.create(meta("g", 5), BASELINE);

@@ -7,8 +7,9 @@ import type { McPastGameActionsProps, PastGameActionButton } from "./mc-past-gam
 
 /**
  * # Past game actions
- * A game's four actions: Watch (the primary one, full width) over Share link, Export and Log. Each is a stop,
- * `action:<watch|share|export|log>`; while one runs they are all dimmed and press nothing.
+ * A game's actions: Watch (the primary one, full width) over Share link, Export and Log, and under them a quiet
+ * "Remove from history" (#1159). Each is a stop, `action:<watch|share|export|log|remove>`; while one runs they are all
+ * dimmed and press nothing.
  *
  * Needs `@mc/ui` defined (`mc-button`).
  *
@@ -39,8 +40,9 @@ export class McPastGameActions extends PastGamesElement implements McPastGameAct
   }
 
   #button(button: PastGameActionButton, primary: boolean) {
+    const remove = button.action === "remove";
     return html`<mc-button
-      class=${primary ? "watch" : ""}
+      class=${primary ? "watch" : remove ? "remove" : ""}
       kind=${primary ? "primary" : "secondary"}
       data-stop=${`action:${button.action}`}
       data-key=${`action:${button.action}`}
@@ -55,8 +57,10 @@ export class McPastGameActions extends PastGamesElement implements McPastGameAct
   }
 
   override render() {
-    const [first, ...rest] = this.actions;
+    const [first, ...others] = this.actions;
     if (!first) return nothing;
+    const rest = others.filter((button) => button.action !== "remove");
+    const remove = others.find((button) => button.action === "remove");
     return html`${this.#button(first, true)}
       <div class="rest">
         ${repeat(
@@ -64,6 +68,7 @@ export class McPastGameActions extends PastGamesElement implements McPastGameAct
           (button) => button.action,
           (button) => this.#button(button, false),
         )}
-      </div>`;
+      </div>
+      ${remove ? this.#button(remove, false) : nothing}`;
   }
 }

@@ -268,6 +268,11 @@ export interface GameStorage {
    * `createFinished` would.
    */
   replaceFinished(meta: SaveMeta, initialState: StateWithoutPool, commands: readonly Command[]): Promise<void>;
+  /**
+   * Deletes a game's records outright: its summary row, baseline and every command. Device sync sees the missing game
+   * and sends a delete for each of its records, so it leaves the other devices too. A game not stored is left alone.
+   */
+  delete(gameId: string): Promise<void>;
 }
 
 /** The row `createFinished` writes: the log's length is the command count, and an active status is refused. */
@@ -372,6 +377,12 @@ export class MemoryGameStorage implements GameStorage {
     this.#games.set(meta.id, structuredClone(stampedPlayedOn(row, this.#playedOn)));
     this.#baselines.set(meta.id, structuredClone(initialState));
     this.#commands.set(meta.id, structuredClone([...commands]));
+  }
+
+  async delete(gameId: string): Promise<void> {
+    this.#games.delete(gameId);
+    this.#baselines.delete(gameId);
+    this.#commands.delete(gameId);
   }
 
   async setStatus(gameId: string, status: SaveStatus, updatedAt?: number): Promise<void> {

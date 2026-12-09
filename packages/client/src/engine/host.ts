@@ -523,6 +523,11 @@ export interface EngineHost {
    * race the game's appends.
    */
   retireSave(gameId: string): Promise<void>;
+  /**
+   * Deletes finished games from the history for good (#1159): their saved records go, so stats and every synced device
+   * lose them. Games in progress and the one being played are skipped. Resolves to how many were deleted.
+   */
+  deleteSaves(gameIds: readonly string[]): Promise<number>;
   /** Every saved game (W9's per-deck record and last played, `view/results-history.ts`). */
   listSaves(): Promise<readonly SaveMeta[]>;
   /**

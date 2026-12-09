@@ -328,6 +328,14 @@ export class SessionStore {
   }
 
   /**
+   * Deletes finished games from the history for good (Past games' "Remove from history", #1159). Resolves to how many
+   * went; rejects when the write fails.
+   */
+  deleteSaves(gameIds: readonly string[]): Promise<number> {
+    return this.#host.deleteSaves(gameIds);
+  }
+
+  /**
    * Fills in the card numbers of games finished before this build recorded them (`engine/summary-backfill.ts`), in
    * the engine worker. Resolves to how many games were written; a failure writes nothing and resolves to 0.
    */

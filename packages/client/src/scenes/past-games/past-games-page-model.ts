@@ -20,6 +20,7 @@ import {
   type PastGameRow,
 } from "../../view/past-games-model.js";
 import { picturedRecords, picturesOf } from "./past-games-pictures.js";
+import { removalModelOf, type PastGamesRemoval } from "./past-games-removal.js";
 import { seatModelOf, summaryOf } from "./past-games-words.js";
 
 const FILTER_LABEL: Readonly<Record<PastGameFilter, MessageKey>> = {
@@ -33,6 +34,7 @@ const ACTION_LABEL: Readonly<Record<PastGameAction, MessageKey>> = {
   share: "pastGames.share",
   export: "pastGames.export",
   log: "pastGames.log",
+  remove: "pastGames.remove",
 };
 
 /** What is running: an action on a game, or the file picker or the tracker export (`id` empty). One at a time. */
@@ -59,6 +61,8 @@ export interface PastGamesPageInput {
   readonly pad: boolean;
   readonly leases: PictureLeases;
   readonly glyphs: ControlGlyphs;
+  /** The "Remove from history" sheet's state while it is up. */
+  readonly removal?: PastGamesRemoval | null;
 }
 
 export interface PastGamesPageBuild {
@@ -153,10 +157,13 @@ export function buildPastGamesPage(input: PastGamesPageInput): PastGamesPageBuil
       clearLabel: t("decks.clearSearch"),
       exportLabel: busy?.action === "tracker" ? t("pastGames.working") : t("pastGames.exportTracker"),
       exportDisabled: busy !== null || rows.length === 0,
+      removeLabel: t("pastGames.removeMany"),
+      removeDisabled: busy !== null || (saves !== null && pastGameCounts(list).all === 0),
     },
     list: { rows: rowModels, empty: emptyNote(input, rows) },
     details,
     status: input.status,
+    removal: input.removal ? removalModelOf(input.removal, pastGameRowsOf(list, PAST_GAME_NAMES, "all")) : null,
   };
   return {
     model,

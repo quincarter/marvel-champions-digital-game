@@ -640,7 +640,7 @@ export function setupWalkthroughFocusOrder(input: SetupWalkthroughFocusInput): r
 }
 
 /**
- * Past games (#706): Back, the three filter tabs, "Open a replay file", the export button and the search box (#911),
+ * Past games (#706): Back, the three filter tabs, "Open a replay file", the export and "Remove games..." buttons and the search box (#911, #1159),
  * each game's row top to bottom, then the details' Watch, Share, Export and Log. (A phone's popup routes only its own close button and actions.)
  */
 export function pastGamesFocusOrder(gameIds: readonly string[]): readonly string[] {
@@ -651,11 +651,13 @@ export function pastGamesFocusOrder(gameIds: readonly string[]): readonly string
     "filter:lost",
     "open-file",
     "export-tracker",
+    "remove-open",
     "search",
     ...gameIds.map((id) => `game:${id}`),
     "action:watch",
     "action:share",
     "action:export",
     "action:log",
+    "action:remove",
   ];
 }

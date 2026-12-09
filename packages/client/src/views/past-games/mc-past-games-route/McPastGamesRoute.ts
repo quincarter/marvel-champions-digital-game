@@ -6,6 +6,8 @@ import type { McPastGamesPage } from "../mc-past-games-page/McPastGamesPage.js";
 import { refreshPackArt } from "../../../art/pack-art.js";
 import type { PastGamesEventDetail } from "../../../components/past-games/shared/past-games-events.types.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
+import { forgetDeckInsights } from "../../../progression/card-play.js";
+import { refreshUnlocks } from "../../../progression/progression.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { PictureLeases } from "../../../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
@@ -134,6 +136,17 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
       afterDraw: () => draws.next(() => visit.alive),
       page: () => this.#page(),
       later: (fn, ms) => void visit.setTimeout(fn, ms),
+      saves: {
+        delete: async (ids) => {
+          const deleted = await appSession().store.deleteSaves(ids);
+          // Stats read the saves each time they open; the kept per-card insights and the champion points and achievements
+          // built from the saves are read again now.
+          forgetDeckInsights();
+          void refreshUnlocks().catch(() => false);
+          return deleted;
+        },
+        list: () => appSession().store.listSaves(),
+      },
     });
     this.#flow = flow;
     this.#leases = new PictureLeases();
@@ -240,6 +253,7 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
         page,
         st.rows.map((row) => row.id),
         st.popupOpen,
+        st.removal !== null,
       );
       this.#stops = stops;
       this.#handlers = pastGamesFocusHandlers(stops.order, { host, flow });

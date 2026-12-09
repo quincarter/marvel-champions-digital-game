@@ -1025,6 +1025,27 @@ export class EngineSessionCore {
   }
 
   /**
+   * Deletes finished games from this device's history ("Remove from history", #1159): the summary row, baseline and
+   * log of each, so stats, champion points and achievements (all read from the saved games) no longer count them and
+   * device sync sends the delete on. A game still in progress, the one being played and an id not stored are left
+   * alone. Resolves to how many were deleted.
+   */
+  async deleteSaves(gameIds: readonly string[]): Promise<number> {
+    const storage = this.#storage;
+    if (!storage) return 0;
+    const finished = new Set(
+      (await storage.list()).filter((meta) => meta.status !== "active" && meta.id !== this.#gameId).map((m) => m.id),
+    );
+    let deleted = 0;
+    for (const id of new Set(gameIds)) {
+      if (!finished.has(id)) continue;
+      await storage.delete(id);
+      deleted++;
+    }
+    return deleted;
+  }
+
+  /**
    * Records how this device played the room game `gameId` (`SaveMeta.roomPlay`). Queued behind the running game's own
    * writes, so it lands after the command appends in flight rather than racing them.
    */

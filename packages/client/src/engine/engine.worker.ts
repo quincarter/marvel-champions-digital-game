@@ -275,6 +275,12 @@ async function handle(request: HostRequest): Promise<void> {
         announceSaved("round");
         return;
       }
+      case "deleteSaves": {
+        const deleted = await core.deleteSaves(request.gameIds);
+        reply({ kind: "deletedSaves", id: request.id, deleted });
+        announceSaved("game");
+        return;
+      }
       case "recordRoomPlay": {
         await core.recordRoomPlay(request.gameId, request.roomPlay);
         reply({ kind: "roomPlayRecorded", id: request.id });

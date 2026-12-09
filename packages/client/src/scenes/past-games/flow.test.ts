@@ -67,6 +67,7 @@ function setup(rows: readonly PastGameRow[] = [], opening: PastGamesOpening = {}
     afterDraw,
     page: () => ({ listScroller, detailsScroller: null, centerRow }),
     later: (fn) => timers.push(fn),
+    saves: { delete: vi.fn(async (ids: readonly string[]) => ids.length), list: vi.fn(async () => []) },
   });
   return {
     flow,
