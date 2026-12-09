@@ -249,9 +249,15 @@ export class LobbyScreen {
     const { st } = this.#d.store;
     if (!st.preview || !this.openModes) return;
     this.openModes = false;
-    this.nav.openModePicker(st.room.competitive ? "competitive" : st.room.epic ? "epic" : "standard", (mode) =>
-      recordCall(`chooseMode(${mode})`),
-    );
+    const room = st.room;
+    const mode = room.settings?.campaign
+      ? "campaign"
+      : room.competitive
+        ? "competitive"
+        : room.epic
+          ? "epic"
+          : "standard";
+    this.nav.openModePicker(mode, (picked) => recordCall(`chooseMode(${picked})`));
   }
 
   /** The room's state arrived (public for the tests; the network reaches it through `attach`). */
