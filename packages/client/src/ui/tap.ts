@@ -10,6 +10,7 @@
 import Phaser from "phaser";
 import { drawnAbove } from "../view/draw-order.js";
 import { isTouchEcho, PressArm, TapTracker, type PressTarget } from "../view/press-arm.js";
+import { zoneLocalPoint } from "../view/zone-local-point.js";
 
 interface TapEntry {
   /** Stable across a redraw: the same control drawn again has the same id. */
@@ -159,10 +160,6 @@ function worldRect(zone: Phaser.GameObjects.Zone): { x: number; y: number; width
 }
 
 /**
- * The part of the zone that takes a press, on screen: its rectangular hit area, which a scroll region crops to the
- * part of a row still showing (`ui/scroll-clip.ts`'s `clipToViewport`), else the whole zone.
- */
-/**
  * A zone with its own hit test (`setInteractive({ hitAreaCallback })`, such as a card in a masked strip that only
  * takes presses inside the strip's visible clip, `scenes/board/tap-target.ts`) keeps it here too: the router used to
  * pick by rect alone, so a release over a card masked out of view still tapped it (#1371). Phaser's default
@@ -177,15 +174,20 @@ function customHitPasses(
   const input = zone.input;
   const callback = input?.hitAreaCallback;
   if (!input || !callback || callback === Phaser.Geom.Rectangle.Contains) return true;
-  const area = input.hitArea as Partial<Record<"width" | "height", number>> | undefined;
-  const width = area?.width ?? zone.width;
-  const height = area?.height ?? zone.height;
-  if (!rect.width || !rect.height) return false;
-  const localX = ((x - rect.x) * width) / rect.width;
-  const localY = ((y - rect.y) * height) / rect.height;
-  return callback(input.hitArea, localX, localY, zone);
+  const local = zoneLocalPoint(
+    rect,
+    input.hitArea as Partial<Record<"x" | "y" | "width" | "height", number>> | undefined,
+    { width: zone.width, height: zone.height },
+    x,
+    y,
+  );
+  return local !== null && callback(input.hitArea, local.x, local.y, zone);
 }
 
+/**
+ * The part of the zone that takes a press, on screen: its rectangular hit area, which a scroll region crops to the
+ * part of a row still showing (`ui/scroll-clip.ts`'s `clipToViewport`), else the whole zone.
+ */
 export function hitRect(zone: Phaser.GameObjects.Zone): { x: number; y: number; width: number; height: number } {
   const rect = worldRect(zone);
   const area = zone.input?.hitArea as Partial<Record<"x" | "y" | "width" | "height", number>> | undefined;

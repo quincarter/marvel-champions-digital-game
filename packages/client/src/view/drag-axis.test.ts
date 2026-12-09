@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { dragAxisOf } from "./drag-axis.js";
+import { AxisLock, dragAxisOf } from "./drag-axis.js";
 import { HoldGesture, HOLD_SLOP_PX } from "./hold-gesture.js";
 
 describe("dragAxisOf", () => {
@@ -26,5 +26,49 @@ describe("dragAxisOf", () => {
         expect(dragging, `${dx},${dy}`).toBe(axis === "x");
       }
     }
+  });
+});
+
+describe("AxisLock", () => {
+  test("a locked press is pending inside the slop, then keeps the axis it shows", () => {
+    const lock = new AxisLock();
+    lock.start(1, 100, 100, true);
+    expect(lock.move(1, 105, 104)).toBe("pending");
+    expect(lock.axis).toBeNull();
+    expect(lock.move(1, 104, 114)).toBe("y");
+    // Drifting sideways later does not flip it.
+    expect(lock.move(1, 140, 116)).toBe("y");
+    expect(lock.axis).toBe("y");
+  });
+
+  test("a mostly sideways swipe locks to x", () => {
+    const lock = new AxisLock();
+    lock.start(1, 100, 100, true);
+    expect(lock.move(1, 114, 106)).toBe("x");
+    expect(lock.move(1, 114, 160)).toBe("x");
+  });
+
+  test("an unlocked press and another pointer are free", () => {
+    const lock = new AxisLock();
+    lock.start(1, 100, 100, false);
+    expect(lock.move(1, 101, 101)).toBe("free");
+    lock.start(1, 100, 100, true);
+    expect(lock.move(2, 200, 100)).toBe("free");
+    expect(lock.move(1, 101, 101)).toBe("pending");
+  });
+
+  test("end keeps the decided axis for the same release; the next start or clear forgets it", () => {
+    const lock = new AxisLock();
+    lock.start(1, 0, 0, true);
+    lock.move(1, 0, 20);
+    lock.end();
+    expect(lock.axis).toBe("y");
+    lock.start(1, 0, 0, false);
+    expect(lock.axis).toBeNull();
+    lock.start(1, 0, 0, true);
+    lock.end();
+    expect(lock.move(1, 0, 30)).toBe("free");
+    lock.clear();
+    expect(lock.axis).toBeNull();
   });
 });

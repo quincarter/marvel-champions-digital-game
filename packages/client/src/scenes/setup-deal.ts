@@ -665,8 +665,7 @@ export class SetupDealScene extends Phaser.Scene {
       scroll: this.#bodyScroll,
       onScroll: (offset) => this.#stripMask?.setY(-offset),
       // Over a scrolling hand strip the body takes only vertical gestures (#1371): a sideways wheel is the strip's
-      // (`#onHandWheel`), and a press may scroll either way, the strip's own drag holding the body once it goes
-      // sideways (`#drawOpeningHand`) while the card's hold gesture gives up a vertical one.
+      // (`#onHandWheel`), and a press is locked to the axis it shows (`lockAxisAt` below).
       enabled: () => {
         const pointer = this.input.activePointer;
         if (!overStrip(pointer.x, pointer.y)) return true;

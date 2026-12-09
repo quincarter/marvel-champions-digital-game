@@ -20,7 +20,7 @@
  */
 import Phaser from "phaser";
 import { DragGesture, Momentum, pointInRect } from "../view/drag-gesture.js";
-import { dragAxisOf, type DragAxis } from "../view/drag-axis.js";
+import { AxisLock, type DragAxis } from "../view/drag-axis.js";
 import type { Rect } from "../view/layout.js";
 import { VariableListScroll, variableThumbOf } from "../view/variable-list-scroll.js";
 import { surface } from "../tokens.js";
@@ -75,10 +75,8 @@ export class McScrollRegion {
   /** True once the current body drag has passed the tap threshold — every row's own interactivity is held disabled for the duration, so the release that ends the drag can't also activate whatever it lands on (`ui/scroll-clip.ts`'s own doc comment; `McVirtualList`/`McVariableList` do the same). */
   #dragSuppressed = false;
   readonly #lockAxisAt: ((x: number, y: number) => boolean) | null;
-  /** The current press's down point while its axis is still undecided (`lockAxisAt`); null once decided or unlocked. */
-  #axisFrom: { readonly id: number; readonly x: number; readonly y: number } | null = null;
-  /** The current press's decided axis under `lockAxisAt`; null before then, and for an unlocked press. */
-  #axis: DragAxis | null = null;
+  /** The current press's axis under `lockAxisAt`. */
+  readonly #axisLock = new AxisLock();
 
   constructor(scene: Phaser.Scene, options: McScrollRegionOptions) {
     this.#scene = scene;
@@ -116,7 +114,7 @@ export class McScrollRegion {
 
   /** The axis the current press settled on, when it started where `lockAxisAt` locks it; null otherwise. */
   get dragAxis(): DragAxis | null {
-    return this.#axis;
+    return this.#axisLock.axis;
   }
 
   get rect(): Rect {
@@ -213,28 +211,27 @@ export class McScrollRegion {
   }
 
   #onPointerDown(pointer: Phaser.Input.Pointer): void {
+    // A second finger while the first is still tracked changes nothing about the first press.
+    if (this.#drag.isDragging) return;
+    // A press the region does not take (outside, the scrollbar column) inherits no axis from the last one.
+    this.#axisLock.clear();
     if (!this.#enabled() || !pointInRect(pointer.x, pointer.y, this.#rect) || this.#inScrollbarColumn(pointer.x))
       return;
     this.#momentum.stop();
-    this.#drag.start(pointer.id, pointer.y, pointer.downTime);
+    if (!this.#drag.start(pointer.id, pointer.y, pointer.downTime)) return;
     this.#dragSuppressed = false;
-    this.#axis = null;
-    this.#axisFrom = this.#lockAxisAt?.(pointer.x, pointer.y) ? { id: pointer.id, x: pointer.x, y: pointer.y } : null;
+    this.#axisLock.start(pointer.id, pointer.x, pointer.y, this.#lockAxisAt?.(pointer.x, pointer.y) ?? false);
   }
 
   #onPointerMove(pointer: Phaser.Input.Pointer): void {
     if (!pointer.isDown) return;
-    if (this.#axisFrom && this.#axisFrom.id === pointer.id) {
-      const axis = dragAxisOf(pointer.x - this.#axisFrom.x, pointer.y - this.#axisFrom.y);
-      if (axis === null) return;
-      this.#axisFrom = null;
-      this.#axis = axis;
-      if (axis === "x") {
-        this.#drag.hold();
-        return;
-      }
-      // Vertical: the content catches up with the finger from the down point and follows it from here.
+    const axis = this.#axisLock.move(pointer.id, pointer.x, pointer.y);
+    if (axis === "pending") return;
+    if (axis === "x") {
+      this.#drag.hold();
+      return;
     }
+    // Vertical (or unlocked): a locked press's content catches up with the finger from the down point here.
     const delta = this.#drag.move(pointer.id, pointer.y, this.#scene.time.now);
     if (delta === null) return;
     // Disabled the instant the drag passes the tap threshold — *before* the eventual release, so
@@ -252,6 +249,8 @@ export class McScrollRegion {
   #onPointerUp(pointer: Phaser.Input.Pointer): void {
     const result = this.#drag.end(pointer.id, this.#scene.time.now);
     if (!result) return;
+    // The axis stays readable for the strip's own release on this same up; only the pending lock ends.
+    this.#axisLock.end();
     if (this.#dragSuppressed) {
       this.#dragSuppressed = false;
       setAllInteractiveEnabled(this.content.list, true);
