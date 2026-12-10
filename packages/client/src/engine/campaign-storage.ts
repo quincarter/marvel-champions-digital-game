@@ -34,6 +34,8 @@ import {
   promotionOf,
   type PortableLine,
   nextRecent,
+  shortWriteId,
+  type StampWrite,
   stampOf,
   type CampaignStamp,
   type OnlineCopyMark,
@@ -388,9 +390,14 @@ export function advancedWrite<T extends CampaignRecord>(
   }
   const before = previous.line?.rev ?? previous.revision ?? 0;
   const rev = before + 1;
+  // A plain run with no line yet published a legacy stamp `{ rev: revision, writeId }` (guests may hold it): seed the new line
+  // with that write, the host's own previous one, so those copies read as behind and not diverged. A marked row (a promotion
+  // from before lines) or one that never had a write id has no such stamp.
+  const seed: StampWrite[] =
+    !previous.line && !previous.online && previous.writeId ? [{ rev: before, id: shortWriteId(previous.writeId) }] : [];
   return {
     ...stamped,
-    line: { rev, writeId: stamped.writeId, recent: nextRecent(rev, stamped.writeId, previous.line?.recent) },
+    line: { rev, writeId: stamped.writeId, recent: nextRecent(rev, stamped.writeId, previous.line?.recent ?? seed) },
   };
 }
 

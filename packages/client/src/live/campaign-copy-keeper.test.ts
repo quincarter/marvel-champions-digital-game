@@ -295,12 +295,13 @@ describe("a stale legacy host never overwrites a guest's later copy", () => {
     });
     // The host's saved run is an older backup written before lines existed: revision 3, no `line`.
     keeper.setSeat(1);
-    keeper.offer({ record: run(3, { name: "old backup", line: undefined }) });
+    // Its token came from another device, so the write it names is not on the guest's line.
+    keeper.offer({ record: run(3, { name: "old backup", line: undefined, writeId: "other-device" }) });
     await keeper.flush();
     expect(t.reports.map((r) => r.outcome)).toEqual(["diverged"]);
     expect((await storage.load("r"))?.name).toBe("issue 3 done");
     // Even a legacy record whose local revision is higher is diverged, never newer.
-    keeper.offer({ record: run(40, { name: "inflated backup", line: undefined }) });
+    keeper.offer({ record: run(40, { name: "inflated backup", line: undefined, writeId: "other-device-2" }) });
     await keeper.flush();
     expect(t.reports.map((r) => r.outcome)).toEqual(["diverged", "diverged"]);
     expect((await storage.load("r"))?.name).toBe("issue 3 done");

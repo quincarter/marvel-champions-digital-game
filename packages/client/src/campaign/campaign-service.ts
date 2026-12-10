@@ -52,8 +52,6 @@ import {
 } from "../engine/campaign-storage.js";
 import { sameToken, tokenOf } from "../engine/campaign-token.js";
 import type { CampaignStamp, OnlineCopyMark } from "./campaign-stamp.js";
-import { MAX_LOG_BYTES } from "@mc/sync-worker/room-protocol";
-import { campaignRecordCanHost } from "../view/campaign-list-model.js";
 import {
   markRewardsLeftOut,
   reconcileRewards,
@@ -958,6 +956,11 @@ export class CampaignService {
     mark: OnlineCopyMark,
   ): Promise<ReplaceCopyResult> {
     if (String(record.id) !== runId || mark.runId !== runId) return { status: "refused", reason: "invalid" };
+    // Loaded only now: an offline device that never replaces a copy keeps these out of the service's static graph.
+    const [{ MAX_LOG_BYTES }, { campaignRecordCanHost }] = await Promise.all([
+      import("@mc/sync-worker/room-protocol"),
+      import("../view/campaign-list-model.js"),
+    ]);
     // The size is the room's copy as it arrived (packs as references), the same measure the keeper uses.
     if (new TextEncoder().encode(JSON.stringify(record)).length > MAX_LOG_BYTES) {
       return { status: "refused", reason: "too-big" };

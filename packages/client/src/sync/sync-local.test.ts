@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test, vi } from "vitest";
+import { lineStamp } from "../campaign/campaign-stamp.js";
 import { IdbCampaignStorage } from "../engine/idb-campaign-storage.js";
 import { IdbDeckStorage } from "../engine/idb-deck-storage.js";
 import { IdbGameStorage } from "../engine/idb-game-storage.js";
@@ -525,7 +526,7 @@ describe("an incoming online copy row and a device's own run", () => {
   });
   const copyMark = {
     role: "copy",
-    stamp: { branch: "r1", rev: 5, writeId: "w5", ancestry: [] },
+    stamp: { branch: "r1", rev: 5, writeId: "w5", recent: [{ rev: 5, id: "w5" }], ancestry: [] },
     runId: "r1",
     receivedAt: 1,
   };
@@ -561,7 +562,12 @@ describe("an incoming online copy row and a device's own run", () => {
     const { storage, local } = setup();
     await local.apply([{ key: KEY, value: row("first", copyMark) }], []);
     expect((await storage.load("r1"))?.online?.role).toBe("copy");
+    // An equal copy changes nothing.
     await local.apply([{ key: KEY, value: row("second", copyMark) }], []);
+    expect((await storage.load("r1"))?.name).toBe("first");
+    // A descendant replaces it (more in sync-copy-over-copy.test.ts).
+    const later = { ...copyMark, stamp: lineStamp("r1", 6) };
+    await local.apply([{ key: KEY, value: row("second", later) }], []);
     expect((await storage.load("r1"))?.name).toBe("second");
   });
 });

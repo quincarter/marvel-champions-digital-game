@@ -259,6 +259,27 @@ describe("campaign-have", () => {
     expect(new TextEncoder().encode(JSON.stringify(ann.attachment)).byteLength).toBeLessThanOrEqual(1536);
   });
 
+  it("relays the first hop's recent writes whole and drops them from the attachment before any ancestry entry", async () => {
+    const { withTable, have } = await setup();
+    const { h, ann } = await withTable();
+    const uuid = "123e4567-e89b-42d3-a456-426614174000";
+    const first = {
+      branch: uuid,
+      atRev: 1000,
+      id: "abcd1234",
+      recent: Array.from({ length: 8 }, (_, i) => ({ rev: 1000 - i, id: "abcd1234" })),
+    };
+    const rest = Array.from({ length: 4 }, (_, i) => ({ branch: uuid, atRev: 900 - i, id: "abcd1234" }));
+    const recent = Array.from({ length: 24 }, (_, i) => ({ rev: 1234 - i, id: "abcd1234" }));
+    await have(ann, { stamp: { branch: uuid, rev: 1234, writeId: uuid, recent, ancestry: [first, ...rest] } });
+    expect(h.of("campaign-have").at(-1)!.stamp!.ancestry[0]).toEqual(first);
+    const kept = ann.attachment!.campaignHave!.stamp!;
+    expect(kept.ancestry.length).toBeGreaterThan(0);
+    expect(kept.ancestry[0]).toEqual({ branch: uuid, atRev: 1000, id: "abcd1234" });
+    expect(kept.recent).toEqual(recent);
+    expect(new TextEncoder().encode(JSON.stringify(ann.attachment)).byteLength).toBeLessThanOrEqual(1536);
+  });
+
   it("keeps every recent write in the attachment even for the longest branch, write id and short ids", async () => {
     const { withTable, have } = await setup();
     const { ann } = await withTable();

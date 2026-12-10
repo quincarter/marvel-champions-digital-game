@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_CAMPAIGN_ANCESTOR_RECENT,
   MAX_CAMPAIGN_ANCESTRY,
   MAX_CAMPAIGN_HAVE_BYTES,
   MAX_CAMPAIGN_RECENT,
@@ -167,6 +168,14 @@ describe("between-scenarios campaign messages: parsing", () => {
     expect(parse({ ...have, stamp: { ...stamp, recent: [{ rev: 1.5, id: "x" }] } })).toBeNull();
     expect(parse({ ...have, stamp: { ...stamp, recent: [{ rev: 3, id: "x".repeat(17) }] } })).toBeNull();
     expect(parse({ ...have, stamp: { ...stamp, ancestry: [{ branch: "a", atRev: 1, id: "" }] } })).toBeNull();
+    // The first ancestry entry may carry the ancestor line's recent writes; no other entry may.
+    const hop = (recent: unknown) => ({ branch: "a", atRev: 5, id: "abcd1234", recent });
+    const ok = Array.from({ length: MAX_CAMPAIGN_ANCESTOR_RECENT }, (_, i) => ({ rev: 20 - i, id: "abcd1234" }));
+    expect(parse({ ...have, stamp: { ...stamp, ancestry: [hop(ok)] } })).not.toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, ancestry: [hop([...ok, { rev: 0, id: "x" }])] } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, ancestry: [hop([{ rev: 5 }])] } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, ancestry: [hop("no")] } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, ancestry: [{ branch: "z", atRev: 6 }, hop(ok)] } })).toBeNull();
     const writes = Array.from({ length: MAX_CAMPAIGN_RECENT }, (_, i) => ({ rev: i, id: "abcd1234" }));
     expect(parse({ ...have, stamp: { ...stamp, recent: writes } })).not.toBeNull();
     expect(parse({ ...have, stamp: { ...stamp, recent: [...writes, { rev: 99, id: "z" }] } })).toBeNull();

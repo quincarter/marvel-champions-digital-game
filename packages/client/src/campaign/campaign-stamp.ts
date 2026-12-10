@@ -15,6 +15,11 @@ export const MAX_STAMP_ANCESTRY = 32;
  * list only after that (`GameRoom.attachableHave`), so the newest writes are the last thing a stamp loses.
  */
 export const MAX_STAMP_RECENT = 24;
+/**
+ * Most recent writes the first ancestry entry carries: about 28 bytes each, so 8 add about 230 bytes to a stamp (the have
+ * stays well inside its 4 KB, and the attachment trim drops them before any ancestry entry).
+ */
+export const MAX_ANCESTOR_RECENT = 8;
 /** A write id is named in a stamp by its first characters only (bytes: see {@link MAX_STAMP_RECENT}). */
 export const STAMP_ID_CHARS = 8;
 
@@ -33,6 +38,12 @@ export interface StampAncestor {
   atRev: number;
   /** The short write id at `atRev`. Without it the entry proves nothing (a stamp from before lineage existed). */
   id?: string;
+  /**
+   * Only on the first (newest) entry: the ancestor line's latest writes at `atRev`, newest first (at most
+   * {@link MAX_ANCESTOR_RECENT}). It proves the first hop for a copy that is an earlier write of that line, not only its
+   * tip (a catch-up across a promotion). Absent proves nothing beyond the tip.
+   */
+  recent?: readonly StampWrite[];
 }
 
 /** A line of writes by one host: `rev` counts on that line, `writeId` names the write at that revision. */
@@ -146,10 +157,16 @@ export function lineStamp(
 
 export type StampOrder = "equal" | "ahead" | "behind" | "diverged";
 
+/** Every list capped; only the first entry keeps its `recent` (a later hop's proof is its tip alone, which bounds the stamp). */
 export function capAncestry(ancestry: readonly StampAncestor[]): StampAncestor[] {
-  return ancestry
-    .slice(0, MAX_STAMP_ANCESTRY)
-    .map((a) => ({ branch: a.branch, atRev: a.atRev, ...(a.id === undefined ? {} : { id: a.id }) }));
+  return ancestry.slice(0, MAX_STAMP_ANCESTRY).map((a, i) => ({
+    branch: a.branch,
+    atRev: a.atRev,
+    ...(a.id === undefined ? {} : { id: a.id }),
+    ...(i === 0 && a.recent && a.recent.length > 0
+      ? { recent: a.recent.slice(0, MAX_ANCESTOR_RECENT).map((w) => ({ rev: w.rev, id: w.id })) }
+      : {}),
+  }));
 }
 
 export function capRecent(recent: readonly StampWrite[] | undefined): StampWrite[] {
@@ -227,17 +244,30 @@ export function stampOf(record: StampSource): CampaignStamp {
     writeId,
     recent,
     ancestry: capAncestry([
-      { branch: mark.parent.branch, atRev: mark.parent.rev, id: shortWriteId(mark.parent.writeId) },
+      {
+        branch: mark.parent.branch,
+        atRev: mark.parent.rev,
+        id: shortWriteId(mark.parent.writeId),
+        ...(mark.parent.recent && mark.parent.recent.length > 0 ? { recent: mark.parent.recent } : {}),
+      },
       ...mark.parent.ancestry,
     ]),
     ...(legacy ? { legacy: true as const } : {}),
   };
 }
 
-/** Whether `a` was written through `b`'s write: an ancestry entry names exactly `b`'s branch, revision and write. */
+/**
+ * Whether `a` was written through `b`'s write: an ancestry entry names exactly `b`'s branch, revision and write, or (the
+ * first entry, which carries the ancestor's recent writes) names a later tip of `b`'s line whose recent list holds `b`'s write.
+ */
 function descendsFrom(a: CampaignStamp, b: CampaignStamp): boolean {
   const id = shortWriteId(b.writeId);
-  return a.ancestry.some((x) => x.branch === b.branch && x.atRev === b.rev && x.id === id);
+  return a.ancestry.some(
+    (x) =>
+      x.branch === b.branch &&
+      ((x.atRev === b.rev && x.id === id) ||
+        (x.atRev > b.rev && (x.recent ?? []).some((w) => w.rev === b.rev && w.id === id))),
+  );
 }
 
 /** Whether `stamp`'s own recent list holds the write at `rev` with this `writeId`. */
@@ -251,7 +281,9 @@ function recentHolds(stamp: CampaignStamp, rev: number, writeId: string): boolea
  * unproven is `diverged`, never ahead or behind (a fork of one synced run, a line cut past the recent window, a stamp
  * without lineage):
  *  - the same branch, rev and write id: `equal`;
- *  - a legacy stamp (no portable line behind it) is `equal` only as above, otherwise `diverged`;
+ *  - a legacy stamp (no portable line behind it) is `equal` only as above and `diverged` from another branch or another
+ *    legacy stamp; on the same branch as a line stamp it is ordered only by that line's recent list (a legacy write the
+ *    line holds is its own earlier write: `advancedWrite` seeds a line's first write with the legacy one it replaced);
  *  - the same branch: `ahead` when `b`'s write (its rev and write id) is in `a`'s recent list, `behind` the other way
  *    round, else `diverged` (the same rev with another write id included);
  *  - another branch: `ahead` when `a`'s ancestry holds `b`'s branch at exactly `b`'s rev with `b`'s write id, `behind` the
@@ -259,7 +291,8 @@ function recentHolds(stamp: CampaignStamp, rev: number, writeId: string): boolea
  */
 export function compareStamps(a: CampaignStamp, b: CampaignStamp): StampOrder {
   if (a.branch === b.branch && a.rev === b.rev && a.writeId === b.writeId) return "equal";
-  if (a.legacy || b.legacy) return "diverged";
+  if (a.legacy && b.legacy) return "diverged";
+  if ((a.legacy || b.legacy) && a.branch !== b.branch) return "diverged";
   if (a.branch === b.branch) {
     if (a.rev > b.rev && recentHolds(a, b.rev, b.writeId)) return "ahead";
     if (b.rev > a.rev && recentHolds(b, a.rev, a.writeId)) return "behind";

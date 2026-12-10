@@ -165,7 +165,8 @@ describe.each<[string, () => CampaignStorage]>([
       writeId: written.writeId,
       // The new line's first write starts its recent list alone.
       recent: [{ rev: 5, id: written.writeId!.slice(0, 8) }],
-      ancestry: [{ branch: "run-a", atRev: 4, id: "w4" }],
+      // The first hop carries the parent's recent writes, so a copy that is an earlier write of the parent line is proven below it.
+      ancestry: [{ branch: "run-a", atRev: 4, id: "w4", recent: stamp(4).recent }],
     });
     // It is a run now: not a copy to promote again, and a later copy never replaces it.
     expect((await storage.promoteCopy("r1")).status).toBe("not-a-copy");
@@ -348,10 +349,50 @@ describe("the stamp survives a sync to a device with other local revisions", () 
     const written = await storage.put({ ...noLine, name: "played" });
     const after = stampOfRecord(written);
     expect(after).not.toHaveProperty("legacy");
-    expect(after.recent).toEqual([{ rev: created.revision! + 1, id: written.writeId!.slice(0, 8) }]);
-    // The old stamp is on no proven history of the new line.
-    expect(compareStamps(after, before)).toBe("diverged");
-    expect(compareStamps(before, after)).toBe("diverged");
+    // The line's first write names the legacy write it replaced, which is the host's own previous write: guests holding the
+    // legacy stamp are behind it, not diverged.
+    expect(after.recent).toEqual([
+      { rev: created.revision! + 1, id: written.writeId!.slice(0, 8) },
+      { rev: created.revision!, id: created.writeId!.slice(0, 8) },
+    ]);
+    expect(compareStamps(after, before)).toBe("ahead");
+    expect(compareStamps(before, after)).toBe("behind");
+    // A legacy stamp from another device (the same revision, another write) is still diverged.
+    expect(compareStamps(after, { ...before, writeId: "other-device" })).toBe("diverged");
+  });
+
+  test("a guest's copy of a legacy run's first hosted session catches up to the host's first write", async () => {
+    const factory = new IDBFactory();
+    const host = new IdbCampaignStorage(factory);
+    const created = await host.create(record("old"));
+    const { line: _line, ...noLine } = created;
+    await new Promise<void>((resolve, reject) => {
+      const open = factory.open("mc-campaigns");
+      open.onsuccess = () => {
+        const tx = open.result.transaction("campaigns", "readwrite");
+        tx.objectStore("campaigns").put(noLine);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+    // Bind: the host publishes the legacy stamp and the guest stores that copy.
+    const published = stampOfRecord((await host.load("old"))!);
+    expect(published.legacy).toBe(true);
+    const guest = new MemoryCampaignStorage();
+    expect((await guest.storeCopy(noLine, mark("old", published))).status).toBe("stored");
+    // The host's first write, then the keeper stores the new copy: it replaces, it is not "diverged".
+    const written = await host.put({ ...noLine, name: "played" });
+    const next = stampOfRecord(written);
+    expect(await guest.storeCopy(written, mark("old", next))).toMatchObject({ status: "stored" });
+    expect(stampOfRecord((await guest.load("old"))!)).toEqual(next);
+    // A second write goes on the same way.
+    const again = await host.put({ ...written, name: "played more" });
+    expect((await guest.storeCopy(again, mark("old", stampOfRecord(again)))).status).toBe("stored");
+
+    // A guest holding a legacy stamp from another device's run (the same revision, another write) stays diverged.
+    const stale = new MemoryCampaignStorage();
+    await stale.storeCopy(noLine, mark("old", { ...published, writeId: "other-device" }));
+    expect(await stale.storeCopy(written, mark("old", next))).toEqual({ status: "kept", reason: "diverged" });
   });
 
   test("a run written before the line existed has a non-empty write id even with no token", () => {
@@ -431,6 +472,46 @@ describe.each<[string, () => CampaignStorage]>([
 });
 
 describe("IndexedDB replaceCopy under a failing write", () => {
+  test("a quota error that arrives as an aborted transaction leaves the old copy and answers no success", async () => {
+    const storage = new IdbCampaignStorage(new IDBFactory());
+    await storage.storeCopy(record("r1", { name: "kept" }), mark("r1", stamp(5, { writeId: "mine" })));
+    const before = (await storage.load("r1"))!;
+    const original = IDBObjectStore.prototype.put;
+    const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore["put"]>
+    ) {
+      const request = original.apply(this, args);
+      // The put is accepted; the commit then fails: the transaction aborts with the quota error.
+      const transaction = this.transaction;
+      queueMicrotask(() => {
+        Object.defineProperty(transaction, "error", { value: new DOMException("quota", "QuotaExceededError") });
+        transaction.abort();
+      });
+      return request;
+    });
+    try {
+      await expect(
+        storage.replaceCopy(
+          "r1",
+          stamp(5, { writeId: "mine" }),
+          record("r1", { name: "the table's" }),
+          mark("r1", stamp(4)),
+        ),
+      ).rejects.toThrow(/quota/);
+    } finally {
+      put.mockRestore();
+    }
+    expect(await storage.load("r1")).toEqual(before);
+    const again = await storage.replaceCopy(
+      "r1",
+      stamp(5, { writeId: "mine" }),
+      record("r1", { name: "the table's" }),
+      mark("r1", stamp(4)),
+    );
+    expect(again.status).toBe("replaced");
+  });
+
   test("a quota error on the write leaves the old copy exactly as it was and answers no success", async () => {
     const storage = new IdbCampaignStorage(new IDBFactory());
     await storage.storeCopy(record("r1", { name: "kept" }), mark("r1", stamp(5, { writeId: "mine" })));

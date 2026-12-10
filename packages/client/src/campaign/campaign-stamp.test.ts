@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_ANCESTOR_RECENT,
   MAX_STAMP_ANCESTRY,
   MAX_STAMP_RECENT,
   type CampaignStamp,
@@ -97,7 +98,7 @@ describe("stampOf", () => {
       rev: 7,
       writeId: "w13",
       recent: [],
-      ancestry: [anc("run", 4, "x")],
+      ancestry: [{ ...anc("run", 4, "x"), recent: parent.recent }],
       legacy: true,
     });
   });
@@ -134,7 +135,8 @@ describe("stampOf", () => {
     expect(second.branch).toBe("b2");
     expect(second.rev).toBe(first.rev + 5);
     expect(second.ancestry).toEqual([
-      { branch: "b1", atRev: first.rev, id: shortWriteId(first.writeId) },
+      { branch: "b1", atRev: first.rev, id: shortWriteId(first.writeId), recent: first.recent },
+      // Only the newest hop carries recent writes.
       anc("run", 4),
     ]);
   });
@@ -143,7 +145,7 @@ describe("stampOf", () => {
     const ancestry = Array.from({ length: MAX_STAMP_ANCESTRY }, (_, i) => anc(`a${i}`, i));
     const stamp = stampOf(ran(st("p", 9, { ancestry }), "b", 1));
     expect(stamp.ancestry).toHaveLength(MAX_STAMP_ANCESTRY);
-    expect(stamp.ancestry[0]).toEqual(anc("p", 9));
+    expect(stamp.ancestry[0]).toEqual({ ...anc("p", 9), recent: st("p", 9).recent!.slice(0, MAX_ANCESTOR_RECENT) });
     expect(stamp.ancestry.at(-1)).toEqual(anc("a30", 30));
   });
 
@@ -248,8 +250,9 @@ describe("forks of one synced run", () => {
     expect(compareStamps(bOne, fromB)).toBe("behind");
     expect(compareStamps(fromB, aTwo)).toBe("diverged");
     expect(compareStamps(aTwo, fromB)).toBe("diverged");
-    // The entry names the fork's tip, so an older shared write is not proven below it: diverged, never guessed.
-    expect(compareStamps(fromB, shared)).toBe("diverged");
+    // The first hop carries the fork's recent writes, which hold the shared write at rev 5: proven, not guessed.
+    expect(compareStamps(fromB, shared)).toBe("ahead");
+    expect(compareStamps(shared, fromB)).toBe("behind");
   });
 });
 
@@ -272,6 +275,66 @@ describe("the recent window", () => {
   it("a write's first recent list holds that write only", () => {
     const first = stampOf({ ...rec(9), line: { rev: 10, writeId: "nw", recent: nextRecent(10, "nw", undefined) } });
     expect(first.recent).toEqual([{ rev: 10, id: "nw" }]);
+  });
+});
+
+describe("a catch-up across a promotion", () => {
+  const parent = st("run", 10);
+  const promoted = stampOf(ran(parent, "b1", 2));
+
+  it("a copy that is an earlier write of the parent line is behind the promoted line", () => {
+    const early = st("run", 8);
+    expect(compareStamps(promoted, early)).toBe("ahead");
+    expect(compareStamps(early, promoted)).toBe("behind");
+    expect(compareStamps(promoted, parent)).toBe("ahead");
+  });
+
+  it("a write of the parent's line past the carried window, or another write at that rev, is diverged", () => {
+    const far = stampOf(ran(st("run", 30), "b2", 1));
+    expect(compareStamps(far, st("run", 10))).toBe("diverged");
+    expect(compareStamps(promoted, st("run", 8, { tag: "z" }))).toBe("diverged");
+    // Past the parent's own tip is not below the promotion.
+    expect(compareStamps(promoted, st("run", 11))).toBe("diverged");
+  });
+
+  it("carries at most ${MAX_ANCESTOR_RECENT} writes, and only on the first hop", () => {
+    expect(promoted.ancestry[0]?.recent).toHaveLength(MAX_ANCESTOR_RECENT);
+    const again = stampOf(ran(promoted, "b2", 1));
+    expect(again.ancestry[0]?.recent).toBeDefined();
+    expect(again.ancestry[1]?.recent).toBeUndefined();
+    // A 4 KB have budget holds with the longest ids: 32 ancestry entries, 24 recent writes, 8 more on the first hop.
+    const long = (n: number) => "x".repeat(36) + n;
+    const worst = {
+      ...st("b".repeat(36), 9999),
+      ancestry: Array.from({ length: MAX_STAMP_ANCESTRY }, (_, i) => ({
+        branch: long(i),
+        atRev: 9999,
+        id: "y".repeat(8),
+        ...(i === 0 ? { recent: st("p", 9999).recent!.slice(0, MAX_ANCESTOR_RECENT) } : {}),
+      })),
+    };
+    expect(JSON.stringify(worst).length).toBeLessThan(4 * 1024);
+  });
+});
+
+describe("a legacy line's first write", () => {
+  it("is ahead of the legacy stamp the host published, and behind nothing it did not write", () => {
+    const published = stampOf(rec(3));
+    const next: CampaignStamp = {
+      branch: "run",
+      rev: 4,
+      writeId: "n4",
+      recent: [
+        { rev: 4, id: "n4" },
+        { rev: 3, id: shortWriteId("w3") },
+      ],
+      ancestry: [],
+    };
+    expect(compareStamps(next, published)).toBe("ahead");
+    expect(compareStamps(published, next)).toBe("behind");
+    expect(compareStamps(next, { ...published, writeId: "elsewhere" })).toBe("diverged");
+    // Two legacy stamps are never ordered.
+    expect(compareStamps(published, stampOf(rec(4)))).toBe("diverged");
   });
 });
 

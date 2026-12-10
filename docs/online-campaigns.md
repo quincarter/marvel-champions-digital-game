@@ -261,11 +261,12 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
   by one host (the run's own id for the original line, a random id for a resumed one), `rev` a counter on that line,
   `writeId` the id of the write at that revision, `recent` the line's latest writes, newest first, as `{ rev, id }` with
   `id` the first 8 characters of that write's id (at most 24, the head being this write), `ancestry` the lines this one
-  grew out of, newest first, as `{ branch, atRev, id }` (the ancestor's short write id at `atRev`; at most 32), and
+  grew out of, newest first, as `{ branch, atRev, id, recent? }` (the ancestor's short write id at `atRev`; at most 32; the first, newest entry also carries the ancestor line's last 8 writes as `recent`), and
   `legacy: true` for a stamp derived from a run with no line (below). Bytes: a recent entry is about 29 bytes, so a full
-  list is about 700 and the longest `campaign-have` (24 recent, 32 ancestry, uuid branches) about 3.5 KB, inside the
-  4 KB message cap. The room keeps a have in a 1,536-byte socket attachment budget and trims to fit in a fixed order:
-  the oldest ancestry entries first, the oldest recent writes only after that. A trimmed stamp can only make the other
+  list is about 700, the first hop's 8 add about 230, and the longest `campaign-have` (24 recent, 32 ancestry, uuid
+  branches) about 3.7 KB, inside the 4 KB message cap. The room keeps a have in a 1,536-byte socket attachment budget and
+  trims to fit in a fixed order: the first hop's `recent`, then the oldest ancestry entries, the oldest recent writes only
+  after that. A trimmed stamp can only make the other
   side read a copy as diverged, never as ahead or behind.
   - **The portable line.** `revision` and `writeId` are a device-local token (sync re-stamps them on every apply), so
     a stamp never reads them once a run has a line. Every run record carries `line: { rev, writeId, recent }`, a counter on
@@ -281,15 +282,16 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
     ancestry: [] }`.
   - **Legacy runs (no line).** A row written before `line` existed has no proof of how its history relates to another
     device's. Its stamp is `{ branch: id, rev: revision, writeId, recent: [], ancestry: [], legacy: true }` (a fixed
-    `"legacy"` write id when it has none, so the Worker's non-empty check holds). Nothing is migrated and nothing is
-    seeded: the host never raises a legacy line above a guest's stamp, because a stale backup on the host and a genuinely
-    later run on a guest are indistinguishable from the counters alone, and raising the host would let the older copy
-    overwrite the only advanced one. A legacy stamp is `equal` only to the same branch, rev and write id, and `diverged`
-    from every other stamp, including one on a line that grew out of it. The Resume panel then shows a conflict and the
-    players choose explicitly (continue from one copy, or the guest's Replace, 6.5). A run gets a real line on its first
-    write after this change: `rev` continues from the local `revision` plus one, the new write is the only entry of
-    `recent`, and from then on the stamp is no longer legacy (a guest still holding the old legacy copy reads as
-    diverged until it replaces it).
+    `"legacy"` write id when it has none, so the Worker's non-empty check holds). Nothing is migrated at bind: the host never raises a legacy line
+    above a guest's stamp, because a stale backup on the host and a genuinely later run on a guest are indistinguishable
+    from the counters alone, and raising the host would let the older copy overwrite the only advanced one. A legacy stamp
+    is `equal` only to the same branch, rev and write id, and `diverged` from every other legacy stamp and from any stamp on
+    another branch. A run gets a real line on its first write after this change: `rev` continues from the local
+    `revision` plus one, and `recent` holds the new write followed by the host's own previous write, `{ revision,
+    short(previous writeId) }`, exactly the write the legacy stamp it published names (nothing is seeded when the row had
+    no write id, or is a promotion from before lines). So a guest that stored the legacy copy reads the host's first
+    line stamp as `ahead` of it and takes the new copy as an ordinary catch-up, instead of being stuck on "diverged". A
+    legacy stamp from another device (the same revision, another write id) is not in that list and stays diverged.
   - Hosting a resume from a copy promotes it (the host's device only, when the room is bound, not before, and only a
     copy whose status is `active`): the mark becomes `{ role: "run", branch: <new random id>, parent: <the copy's
     stamp> }` and the promotion write sets `line` to the parent's `{ rev, writeId }` with an empty `recent` (the parent's
@@ -297,7 +299,8 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
     leaves no new line and the stamp is the parent's (legacy flag included). After n writes the line is `{ rev:
     parent.rev + n, writeId: <the last write's id>, recent }` and the stamp is `{ branch, rev: line.rev, writeId:
     line.writeId, recent: line.recent, ancestry: [{ branch: parent.branch, atRev: parent.rev, id:
-    short(parent.writeId) }, ...parent.ancestry] }`.
+    short(parent.writeId), recent: <the parent's recent, first 8> }, ...parent.ancestry] }` (only the first entry keeps
+    `recent`, so the stamp's size stays bounded).
   - Every `rev` on a campaign room message (`campaign-copy`, `campaign-between`, the requests' `rev`) means the stamp's
     `rev`, which for an unresumed run equals today's `record.revision`. For a resumed one it continues the counter from
     the copy it grew from, so it keeps growing across a change of host.
@@ -305,13 +308,18 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
   write both lines contain proves it. Anything unproven is `diverged`, never ahead or behind (a fork of one synced run,
   a copy older than the window, a stamp without lineage). Two devices that start from one stamp and each edit on their
   own therefore read as diverged whatever their lengths, where counting `rev` alone would call the longer one ahead.
-  - Same branch, rev and write id: `equal`. Any stamp with `legacy` set: `diverged` unless equal in that sense.
+  - Same branch, rev and write id: `equal`. Two legacy stamps, or a legacy one against another branch: `diverged` unless
+    equal in that sense. A legacy stamp against a line stamp of its own branch is ordered by that line's `recent` like any
+    other (the first write of a line holds the legacy write it replaced).
   - Same branch: `ahead` when `b`'s `{ rev, id }` is in `a`'s `recent` (and `a.rev > b.rev`), `behind` the other way
-    round, else `diverged` (the same `rev` with another write id included). A copy more than 24 writes behind reads as
-    diverged until it catches up.
-  - Another branch: `ahead` when `a`'s ancestry holds `b`'s branch at exactly `b.rev` with `b`'s short write id,
-    `behind` the other way round, else `diverged`. An ancestry entry at a later rev than `b`'s names the ancestor's tip,
-    not `b`'s write, so it does not prove `b` (a follow-up could carry a few of the ancestor's recent writes).
+    round, else `diverged` (the same `rev` with another write id included). A copy more than 24 writes behind is outside
+    the window and reads as diverged. A diverged copy does not catch up by itself: only the conflict prompt's Replace (6.5)
+    clears it.
+  - Another branch: `ahead` when `a`'s ancestry holds `b`'s branch at exactly `b.rev` with `b`'s short write id, or,
+    for the first (newest) entry, at a later rev whose carried `recent` (the ancestor's last 8 writes) holds `b`'s
+    `{ rev, id }`: a catch-up across a promotion (a copy a few writes behind the copy the host resumed from) is proven.
+    `behind` the other way round, else `diverged`. A copy more than 8 writes behind the resumed copy, or behind a deeper
+    hop (a later entry names the ancestor's tip only), is outside what the stamp proves and reads as diverged.
     `newestHolder(holders)` takes `{ id, stamp | null }[]` and answers who holds the newest line, who is behind, who is
     diverged from it and who holds nothing. Both are pure functions in one module with no imports from the room, the
     storage or the DOM, so host migration (#884) reuses them as they are.
@@ -334,6 +342,11 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
     seat of its own in it. A copy stored by a seat holder who never played counts for nothing. A resumed run on the new
     host's device counts the same way, for that device's own seats.
   - `adjusted` stays sticky: the copy carries it, and a copy of an adjusted run earns nothing, as the original does.
+- **A copy over a copy in device sync.** Sync replaces a copy row this device holds with one pulled from another of the
+  player's devices only when the pulled one is `ahead` of it (the `storeCopy` rule: never an older, an equal or a forked
+  copy, so a late push never puts rev 5 over a rev 9 or over a table copy just replaced). A diverged pair has one server
+  row, so both devices must pick the same one or each sync would push its own back for ever: the copy stored most recently
+  (`receivedAt`) wins, then the larger write id. The loser is only a read-only copy, and the table re-sends the room's.
 - **Single player and offline.** The copy keeper, the comparison and the room's `campaign-have` are reached only
   through `platform/campaign-room.ts`, which is imported lazily from a room screen, so a device that never goes online
   loads none of it. The one change that is not lazy is the read-only guard in `CampaignService` (a field check) and the
@@ -359,7 +372,7 @@ the room's compare stays "a higher `rev` replaces". One message is new:
   forgets a participant's when they leave or release their last seat (the host's stays while they are connected). The
   kept copy lives in the sender's socket attachment, so it survives hibernation: a woken room rebuilds the map from the
   attachments of the sockets that are still open. An attachment is capped at 2,048 bytes and shares it with the
-  participant record, so the stored copy's `ancestry` is trimmed oldest first to fit (the relayed message is always
+  participant record, so the stored copy's first-hop `recent` goes first, then its `ancestry` oldest first, to fit (the relayed message is always
   whole; only a replay after a wake can carry the shorter ancestry), and a have that does not fit even with none is
   relayed and kept in memory only. When the room drops a have it tells everyone with `{ runId, from, stamp: null, gone:
   true }`: forget `from`'s have (an older client that ignores `gone` reads it as "holds nothing", which is also true).

@@ -457,6 +457,11 @@ export const MAX_CAMPAIGN_ANCESTRY = 32;
  * budget with a few ancestry entries beside it, which is why the room trims the ancestry before it trims this list.
  */
 export const MAX_CAMPAIGN_RECENT = 24;
+/**
+ * `campaign-have`: the most recent writes the first (newest) ancestry entry may carry: the ancestor line's latest writes, which
+ * prove a copy that is an earlier write of that line (a catch-up across a promotion). About 230 bytes at most.
+ */
+export const MAX_CAMPAIGN_ANCESTOR_RECENT = 8;
 /** `campaign-have`: the longest short write id (the client sends the first 8 characters of a write id). */
 export const MAX_CAMPAIGN_WRITE_ID_CHARS = 16;
 /** `campaign-have`: the whole message's JSON at most this long. */
@@ -475,7 +480,13 @@ export interface CampaignStamp {
   readonly rev: number;
   readonly writeId: string;
   readonly recent?: readonly { readonly rev: number; readonly id: string }[];
-  readonly ancestry: readonly { readonly branch: string; readonly atRev: number; readonly id?: string }[];
+  readonly ancestry: readonly {
+    readonly branch: string;
+    readonly atRev: number;
+    readonly id?: string;
+    /** Only on the first entry: the ancestor line's latest writes (see {@link MAX_CAMPAIGN_ANCESTOR_RECENT}). */
+    readonly recent?: readonly { readonly rev: number; readonly id: string }[];
+  }[];
   readonly legacy?: true;
 }
 /** Why the host refused a request (`campaign-result`). */
@@ -1712,8 +1723,8 @@ const isCampaignRequest = (m: Record<string, unknown>): boolean =>
 
 /**
  * A `CampaignStamp`: short strings, integer revisions, at most `MAX_CAMPAIGN_ANCESTRY` ancestry entries and
- * `MAX_CAMPAIGN_RECENT` recent writes. With the longest of each (36-character ids, 4-digit revisions) a whole have is about
- * 3.5 KB, inside `MAX_CAMPAIGN_HAVE_BYTES`.
+ * `MAX_CAMPAIGN_RECENT` recent writes, plus `MAX_CAMPAIGN_ANCESTOR_RECENT` on the first ancestry entry. With the longest of
+ * each (36-character ids, 4-digit revisions) a whole have is about 3.7 KB, inside `MAX_CAMPAIGN_HAVE_BYTES`.
  */
 export function isCampaignStamp(v: unknown): v is CampaignStamp {
   const count = (n: unknown): boolean => typeof n === "number" && Number.isInteger(n) && n >= 0;
@@ -1727,12 +1738,23 @@ export function isCampaignStamp(v: unknown): v is CampaignStamp {
     Array.isArray(v.ancestry) &&
     v.ancestry.length <= MAX_CAMPAIGN_ANCESTRY &&
     v.ancestry.every(
-      (a) =>
+      (a, i) =>
         isRecord(a) &&
         shortString(a.branch, MAX_CAMPAIGN_CHARS) &&
         a.branch.length > 0 &&
         count(a.atRev) &&
-        (a.id === undefined || (shortString(a.id, MAX_CAMPAIGN_WRITE_ID_CHARS) && a.id.length > 0)),
+        (a.id === undefined || (shortString(a.id, MAX_CAMPAIGN_WRITE_ID_CHARS) && a.id.length > 0)) &&
+        (a.recent === undefined ||
+          (i === 0 &&
+            Array.isArray(a.recent) &&
+            a.recent.length <= MAX_CAMPAIGN_ANCESTOR_RECENT &&
+            a.recent.every(
+              (w) =>
+                isRecord(w) &&
+                count(w.rev) &&
+                shortString(w.id, MAX_CAMPAIGN_WRITE_ID_CHARS) &&
+                (w.id as string).length > 0,
+            ))),
     ) &&
     (v.recent === undefined ||
       (Array.isArray(v.recent) &&

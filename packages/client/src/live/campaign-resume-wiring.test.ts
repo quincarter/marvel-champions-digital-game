@@ -348,3 +348,47 @@ describe("host side", () => {
     expect(haves).toEqual([]);
   });
 });
+
+describe("a storage read that fails", () => {
+  test("says nothing, tries again on a backoff, and sends the have once the read answers", async () => {
+    let calls = 0;
+    const { wiring, haves } = rig(async () => {
+      calls += 1;
+      if (calls <= 2) throw new Error("storage unavailable");
+      return { stamp: stamp(6) };
+    });
+    // No unhandled rejection: vitest fails the run on one.
+    wiring.observe(room({ mySeats: ["h1"] }));
+    await flush(0);
+    expect(calls).toBe(1);
+    // Never a null have for a read that failed (Start would go ahead past a newer copy).
+    expect(haves).toEqual([]);
+    await flush(999);
+    expect(calls).toBe(1);
+    await flush(1);
+    expect(calls).toBe(2);
+    expect(haves).toEqual([]);
+    // The second failure waits twice as long.
+    await flush(1999);
+    expect(calls).toBe(2);
+    await flush(1);
+    expect(calls).toBe(3);
+    expect(haves).toHaveLength(1);
+    expect(haves[0]).toMatchObject({ runId: "run", stamp: { branch: "run", rev: 6 }, hint: "h1" });
+    // Answered: no further tries.
+    await flush(60_000);
+    expect(calls).toBe(3);
+  });
+
+  test("a failure after the session ended is dropped, and a failed seat lookup is not an unhandled rejection", async () => {
+    const { wiring, haves, seatsAsked } = rig(async () => {
+      throw new Error("storage unavailable");
+    });
+    wiring.observe(room());
+    await flush(0);
+    await wiring.stop();
+    await flush(60_000);
+    expect(haves).toEqual([]);
+    expect(seatsAsked).toEqual([]);
+  });
+});

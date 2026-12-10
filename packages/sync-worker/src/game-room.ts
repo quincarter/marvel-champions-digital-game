@@ -1363,7 +1363,7 @@ export class GameRoomLogic {
   /**
    * What of a have fits the socket attachment, which Cloudflare caps at 2,048 bytes and shares with the participant
    * record. The budget is the JSON's UTF-8 size held to 1,536 (a quarter of headroom for the structured clone's own
-   * overhead and two-byte strings). Trim order: the oldest `ancestry` entries go first, then (only with the ancestry gone) the
+   * overhead and two-byte strings). Trim order: the first ancestry entry's `recent` goes first, then the oldest `ancestry` entries, then (only with the ancestry gone) the
    * oldest `recent` writes, so the newest writes are the last thing a stamp loses; a trimmed stamp only makes the comparing
    * client read more copies as diverged, never as ahead or behind. A have that still does not fit is not kept (null), and
    * the relay and the in-memory map carry on regardless.
@@ -1375,7 +1375,11 @@ export class GameRoomLogic {
         .byteLength <= ATTACHMENT_BUDGET_BYTES;
     let stamp = have.stamp;
     if (stamp !== null) {
-      const ancestry = [...stamp.ancestry];
+      // The first hop's recent writes only widen what a stamp can prove, so they are the cheapest thing to lose.
+      let ancestry = [...stamp.ancestry];
+      if (!fits({ ...stamp, ancestry })) {
+        ancestry = ancestry.map(({ recent: _recent, ...entry }) => entry);
+      }
       while (!fits({ ...stamp, ancestry }) && ancestry.length > 0) ancestry.pop();
       stamp = { ...stamp, ancestry };
       if (stamp.recent) {
@@ -2853,6 +2857,7 @@ export class GameRoomLogic {
                   branch: a.branch,
                   atRev: a.atRev,
                   ...(a.id === undefined ? {} : { id: a.id }),
+                  ...(a.recent ? { recent: a.recent.map((w) => ({ rev: w.rev, id: w.id })) } : {}),
                 })),
                 ...(message.stamp.legacy ? { legacy: true as const } : {}),
               },

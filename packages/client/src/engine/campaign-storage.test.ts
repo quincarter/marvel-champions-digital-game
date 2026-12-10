@@ -296,9 +296,15 @@ describe("advancedWrite and the line's recent writes", () => {
     expect(advancedWrite(row({ line: { rev: 50, writeId: "x" } }), row()).line.rev).toBe(4);
   });
 
-  test("a row with no line starts its line with the first write only; later writes add to the head, bounded", () => {
+  test("a row with no line starts its line with the first write and the legacy write it replaced; later writes add to the head, bounded", () => {
     const first = advancedWrite(row(), row());
-    expect(first.line.recent).toEqual([{ rev: 4, id: first.writeId.slice(0, 8) }]);
+    expect(first.line.recent).toEqual([
+      { rev: 4, id: first.writeId.slice(0, 8) },
+      { rev: 3, id: "w3" },
+    ]);
+    // A row that never had a write id, or a promotion mark from before lines, has no legacy stamp to name.
+    expect(advancedWrite(row(), row({ writeId: undefined })).line.recent).toHaveLength(1);
+    expect(advancedWrite(row(), row({ online: { role: "run" } })).line.recent).toHaveLength(1);
     let latest = first as CampaignRecord;
     for (let i = 0; i < 40; i++) latest = advancedWrite({ ...latest }, latest) as CampaignRecord;
     expect(latest.line!.rev).toBe(44);
