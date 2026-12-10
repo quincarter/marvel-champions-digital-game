@@ -7,7 +7,16 @@ import { hashValue } from "./sync-local.js";
 import type { Timers } from "./sync-scheduler.js";
 import type { JoinPreview } from "./join-preview.js";
 import { MemoryReplaceStaging } from "./sync-replace-staging.js";
-import { SyncLockRefused, SyncService, type JoinChoice, type LinkLocks, type SyncServiceApi } from "./sync-service.js";
+import type { SyncOp } from "@mc/sync-worker/sync-protocol";
+import { recordKeyOf } from "./sync-records.js";
+import {
+  SyncLockRefused,
+  SyncService,
+  type JoinChoice,
+  type LinkLocks,
+  type SyncServiceApi,
+  type SyncServiceFailure,
+} from "./sync-service.js";
 
 const CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23";
 const OTHER = "23456789ABCDEFGHJKMNPQRST";
@@ -368,6 +377,20 @@ describe("join when both sides hold saves (issue #1159)", () => {
   const never = () => new Promise<never>(() => {});
 
   const tombstones = (server: FakeServer) => [...server.records.values()].filter((r) => r.deleted).length;
+
+  /** What a space holds and how many writes it took: a replace that failed must leave all of it as it was. */
+  const spaceOf = (server: FakeServer) => ({
+    cursor: server.cursor,
+    batches: server.calls.batch,
+    records: JSON.stringify([...server.records.entries()]),
+  });
+
+  /** Adds a record that never opens (sealed under another key, or damaged) and answers the space as it then is. */
+  const unreadableIn = (server: FakeServer) => {
+    server.cursor++;
+    server.records.set("unreadable", { version: server.cursor, deleted: false, data: "AAAA" });
+    return spaceOf(server);
+  };
 
   test("replace from another space pushes no deletion to either space", async () => {
     const { b, target, own } = await linkedElsewhere();
@@ -764,13 +787,18 @@ describe("join when both sides hold saves (issue #1159)", () => {
 
     test("a first sync that fails after pulling deletes what it pulled, so nothing of the new space reaches the old", async () => {
       const { b, target, own } = await linkedElsewhere();
-      // The open game is kept by the replace and pushed by the first sync: that push fails, after the pull applied.
+      // The open game is kept by the replace (and never pushed by its first sync); that sync fails after the pull applied.
       await b.local.setGame("open", 3, { updatedAt: 50 });
       b.local.open = "open";
       await b.service.syncNow();
       const before = new Map(b.local.values);
-      target.failBatchNumber = target.calls.batch + 1;
-      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      // The first sync pulls, then fails its check: a record of the space it could not read.
+      const destBefore = unreadableIn(target);
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({
+        ok: false,
+        failure: { kind: "replace-incomplete" },
+      });
+      expect(spaceOf(target)).toEqual(destBefore);
       expect(b.local.applied.some((a) => a.writes.includes("db:mc-decks:decks:a"))).toBe(true);
       expect(b.local.values).toEqual(before);
       expect(b.service.recoveryCode()).toBe(OTHER);
@@ -803,8 +831,13 @@ describe("join when both sides hold saves (issue #1159)", () => {
           b.local.values.set("db:mc-decks:decks:a", { id: "a", name: "Deck A, renamed" });
         }
       };
-      target.failBatchNumber = target.calls.batch + 1;
-      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      // The first sync pulls, then fails its check: a record of the space it could not read.
+      const destBefore = unreadableIn(target);
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({
+        ok: false,
+        failure: { kind: "replace-incomplete" },
+      });
+      expect(spaceOf(target)).toEqual(destBefore);
       expect(recorded).toEqual([["db:mc-decks:decks:a"]]);
       expect(b.local.values.has("db:mc-decks:decks:made")).toBe(true);
       expect(b.local.values.get("db:mc-decks:decks:a")).toEqual({ id: "a", name: "Deck A, renamed" });
@@ -829,8 +862,13 @@ describe("join when both sides hold saves (issue #1159)", () => {
         if (write.some((w) => w.key === "db:mc-decks:decks:a"))
           b.local.values.set("db:mc-decks:decks:b", { id: "b", name: "Deck B, edited in another tab" });
       };
-      target.failBatchNumber = target.calls.batch + 1;
-      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      // The first sync pulls, then fails its check: a record of the space it could not read.
+      const destBefore = unreadableIn(target);
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({
+        ok: false,
+        failure: { kind: "replace-incomplete" },
+      });
+      expect(spaceOf(target)).toEqual(destBefore);
       expect(b.local.values.get("db:mc-decks:decks:b")).toEqual({ id: "b", name: "Deck B, edited in another tab" });
       // Deck C, untouched since it was deleted, is written back.
       expect(b.local.values.get("db:mc-decks:decks:c")).toEqual(deckC);
@@ -1268,6 +1306,7 @@ describe("join when both sides hold saves (issue #1159)", () => {
     test("a space recreated (empty, a new epoch) after the question fails the replace too", async () => {
       const { b, target, own } = await linkedElsewhere();
       const before = new Map(b.local.values);
+      const batches = target.calls.batch;
       const ask = {
         onExisting: async () => {
           target.recreate();
@@ -1275,6 +1314,7 @@ describe("join when both sides hold saves (issue #1159)", () => {
         },
       };
       expect(await b.service.join(CODE, ask)).toEqual({ ok: false, failure: { kind: "not-found" } });
+      expect(target.calls.batch).toBe(batches);
       expect(b.local.values).toEqual(before);
       expect(b.staging.value).toBeNull();
       expect(b.service.recoveryCode()).toBe(OTHER);
@@ -1301,28 +1341,126 @@ describe("join when both sides hold saves (issue #1159)", () => {
       expect(tombstones(target)).toBe(0);
     });
 
-    test("a space recreated between the first sync's pull and its push fails the replace after the batch", async () => {
-      const { b, target, own, spaces } = await linkedElsewhere();
-      // The open game is kept by the replace and new to the space: the first sync pushes it.
-      await b.local.setGame("open", 3, { updatedAt: 50 });
-      b.local.open = "open";
-      await b.service.syncNow();
-      const before = new Map(b.local.values);
-      const batch = spaces.engineApi.batch;
-      let batches = 0;
-      const recreating: SyncEngineApi["batch"] = (creds, ops) => {
-        // Another device deletes and recreates the space after this one pulled, before it pushes.
-        if (creds.recoveryCode === CODE && batches++ === 0) target.recreate();
-        return batch(creds, ops);
-      };
-      Object.assign(spaces.engineApi, { batch: recreating });
-      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "not-found" } });
-      expect(batches).toBe(1);
-      expect(b.local.values).toEqual(before);
-      expect(b.staging.value).toBeNull();
-      expect(b.service.recoveryCode()).toBe(OTHER);
-      await settle();
-      expect(tombstones(own)).toBe(0);
+    describe("a replace sends the space nothing until it has committed (Codex P1, PR #1403)", () => {
+      /** Device B linked to OTHER, playing a game the space has never seen: the replace keeps it. */
+      async function withOpenGame() {
+        const linked = await linkedElsewhere();
+        await linked.b.local.setGame("open", 3, { updatedAt: 50 });
+        linked.b.local.open = "open";
+        await linked.b.service.syncNow();
+        return { ...linked, before: new Map(linked.b.local.values) };
+      }
+
+      const failures: {
+        readonly step: string;
+        readonly arrange: (d: Awaited<ReturnType<typeof withOpenGame>>) => void;
+        readonly failure: SyncServiceFailure;
+      }[] = [
+        {
+          step: "the staging can't be written",
+          arrange: ({ b }) => {
+            b.staging.write = async () => {
+              throw new Error("quota");
+            };
+          },
+          failure: { kind: "error", message: "quota" },
+        },
+        {
+          step: "the delete fails",
+          arrange: ({ b }) => {
+            const apply = b.local.apply.bind(b.local);
+            let calls = 0;
+            b.local.apply = async (write, deleted) => {
+              if (++calls === 1) throw new Error("disk full");
+              return apply(write, deleted);
+            };
+          },
+          failure: { kind: "error", message: "disk full" },
+        },
+        {
+          step: "the new code can't be saved",
+          arrange: ({ b }) => {
+            let writes = 0;
+            b.storage.setItem = (key: string, value: string) => {
+              if (value === CODE && ++writes > 1) throw new Error("quota");
+              b.storage.map.set(key, value);
+            };
+          },
+          failure: { kind: "storage" },
+        },
+        {
+          step: "the first sync's pull fails",
+          arrange: ({ target }) => {
+            target.down = true;
+          },
+          failure: { kind: "unavailable" },
+        },
+        {
+          step: "a record of the space can't be read",
+          arrange: ({ target }) => void unreadableIn(target),
+          failure: { kind: "replace-incomplete" },
+        },
+        {
+          step: "the commit can't be written",
+          arrange: ({ b }) => {
+            b.staging.commit = async () => {
+              throw new Error("quota");
+            };
+            b.staging.clear = async () => {
+              throw new Error("quota");
+            };
+          },
+          failure: { kind: "storage" },
+        },
+      ];
+
+      for (const { step, arrange, failure } of failures) {
+        test(`${step}: the replace fails and the space received no batch`, async () => {
+          const d = await withOpenGame();
+          arrange(d);
+          const destBefore = spaceOf(d.target);
+          expect(await d.b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure });
+          await settle();
+          expect(spaceOf(d.target)).toEqual(destBefore);
+          expect(d.b.local.values).toEqual(d.before);
+          expect(d.b.service.recoveryCode()).toBe(OTHER);
+        });
+      }
+
+      test("a replace cut off before its commit (app closed) has sent the space nothing", async () => {
+        const d = await withOpenGame();
+        d.b.staging.commit = never;
+        const destBefore = spaceOf(d.target);
+        void d.b.service.join(CODE, asking("replace"));
+        await settle();
+        expect(d.b.local.values.has("db:mc-decks:decks:a")).toBe(true);
+        expect(spaceOf(d.target)).toEqual(destBefore);
+      });
+
+      test("after the commit, the next run pushes only what the replace kept, never the saves it dropped", async () => {
+        const d = await withOpenGame();
+        const destBefore = spaceOf(d.target);
+        expect(await d.b.service.join(CODE, asking("replace"))).toEqual({ ok: true });
+        // The replace itself wrote nothing to the space.
+        expect(spaceOf(d.target)).toEqual(destBefore);
+        const sent: string[] = [];
+        const creds = await deriveCredentials(CODE);
+        const batch = d.spaces.engineApi.batch;
+        Object.assign(d.spaces.engineApi, {
+          batch: async (c: SyncCredentials, ops: readonly SyncOp[]) => {
+            if (c.recoveryCode === CODE) sent.push(...ops.map((op) => op.key));
+            return batch(c, ops);
+          },
+        });
+        expect((await d.b.service.syncNow())?.ok).toBe(true);
+        const keysOf = async (keys: string[]) => Promise.all(keys.map((key) => recordKeyOf(creds, key)));
+        expect(sent.length).toBeGreaterThan(0);
+        expect(new Set(sent)).toEqual(
+          new Set(await keysOf([...d.b.local.values.keys()].filter((k) => k.startsWith("game:open")))),
+        );
+        expect(sent).not.toContain(await recordKeyOf(creds, "db:mc-decks:decks:b"));
+        expect(tombstones(d.target)).toBe(0);
+      });
     });
 
     test("once the replace succeeded, the space's later syncs are not held to the question's epoch", async () => {
@@ -1374,8 +1512,13 @@ describe("join when both sides hold saves (issue #1159)", () => {
           b.local.values.set("db:mc-decks:decks:b", { id: "b", name: "Deck B, saved again" });
         }
       };
-      target.failBatchNumber = target.calls.batch + 1;
-      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      // The first sync pulls, then fails its check: a record of the space it could not read.
+      const destBefore = unreadableIn(target);
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({
+        ok: false,
+        failure: { kind: "replace-incomplete" },
+      });
+      expect(spaceOf(target)).toEqual(destBefore);
       expect(b.local.values.get("db:mc-decks:decks:b")).toEqual({ id: "b", name: "Deck B, saved again" });
       expect(b.service.recoveryCode()).toBe(OTHER);
       await settle();
@@ -1427,8 +1570,13 @@ describe("join when both sides hold saves (issue #1159)", () => {
         staged.push(value.records.map(({ key, protected: kept }) => (kept ? { key, protected: kept } : { key })));
         return write(value);
       };
-      target.failBatchNumber = target.calls.batch + 1;
-      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      // The first sync pulls, then fails its check: a record of the space it could not read.
+      const destBefore = unreadableIn(target);
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({
+        ok: false,
+        failure: { kind: "replace-incomplete" },
+      });
+      expect(spaceOf(target)).toEqual(destBefore);
       expect(staged[0]).toContainEqual({ key: "db:mc-decks:decks:p", protected: true });
       expect(b.local.applied.some((a) => a.writes.includes("db:mc-decks:decks:p"))).toBe(true);
       expect(b.local.values.get("db:mc-decks:decks:p")).toEqual(seatDeck);
@@ -1457,8 +1605,13 @@ describe("join when both sides hold saves (issue #1159)", () => {
         if (writes.some((w) => w.key === "db:mc-decks:decks:p"))
           b.local.values.set("db:mc-decks:decks:p", { id: "p", name: "Seat deck, edited at the table" });
       };
-      target.failBatchNumber = target.calls.batch + 1;
-      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      // The first sync pulls, then fails its check: a record of the space it could not read.
+      const destBefore = unreadableIn(target);
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({
+        ok: false,
+        failure: { kind: "replace-incomplete" },
+      });
+      expect(spaceOf(target)).toEqual(destBefore);
       expect(b.local.values.get("db:mc-decks:decks:p")).toEqual({ id: "p", name: "Seat deck, edited at the table" });
     });
 
@@ -1476,8 +1629,13 @@ describe("join when both sides hold saves (issue #1159)", () => {
         { id: "run1", campaignId: "box", name: "Run, the space's", updatedAt: 60 },
         60,
       );
-      target.failBatchNumber = target.calls.batch + 1;
-      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      // The first sync pulls, then fails its check: a record of the space it could not read.
+      const destBefore = unreadableIn(target);
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({
+        ok: false,
+        failure: { kind: "replace-incomplete" },
+      });
+      expect(spaceOf(target)).toEqual(destBefore);
       expect(b.local.applied.some((a) => a.writes.includes("db:mc-campaigns:campaigns:run1"))).toBe(true);
       expect(b.local.values.get("db:mc-campaigns:campaigns:run1")).toEqual(run);
       expect(b.service.recoveryCode()).toBe(OTHER);

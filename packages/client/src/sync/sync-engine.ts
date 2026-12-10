@@ -109,6 +109,12 @@ export interface SyncEngineDeps {
    * `db:` record sealed under a newer database version is kept untouched.
    */
   readonly databaseVersion?: (database: string) => number | undefined;
+  /**
+   * True while a run may only pull: it applies the space's records and saves what it learned, but sends no batch, so
+   * the space is left exactly as it was (a join's "replace" until it has committed locally). A local record waiting to
+   * be pushed holds the cursor where it was, so the next run, which pushes, sees the space's records again.
+   */
+  readonly pullOnly?: () => boolean;
 }
 
 export interface SyncCounts {
@@ -344,6 +350,15 @@ class Run {
       const pulled = await this.#pullAll();
       if (pulled) return this.#result(pulled);
       const plan = await this.#reconcile();
+      if (this.#d.pullOnly?.() === true) {
+        await state.setMeta({
+          cursor: plan.pushes.length > 0 ? (this.#reset ? 0 : meta.cursor) : Math.min(this.#cursor, this.#hold),
+          lastSyncedAt: this.#now(),
+          spaceId,
+          epoch: this.#epoch,
+        });
+        return this.#result();
+      }
       const pushed = await this.#push(plan.pushes);
       if ("failure" in pushed) return this.#result(pushed.failure);
       if (pushed.conflicts > 0) {

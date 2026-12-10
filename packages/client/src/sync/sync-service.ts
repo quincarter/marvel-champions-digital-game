@@ -252,10 +252,13 @@ export type SyncServiceFailure =
  *     pulls: a record gone here has no state entry, so no deletion is pushed.
  *  5. The new code is saved and the first sync started. A merge answers ok here (the status shows the sync) and drops
  *     its staging. A replace waits for that first sync (a conflict it raises is the player's to answer first) and
- *     answers ok only once it succeeded and was checked, then marks the staging committed and drops it. That sync must
- *     find the space the question showed: it creates none, and a space gone or recreated since (seen by a page of
- *     changes, the lookup, or the check after each push) fails it (`not-found`), as does a record of the space it
- *     could not read (`replace-incomplete`).
+ *     answers ok only once it succeeded and was checked, then marks the staging committed and drops it. That sync
+ *     only pulls (`pullOnly`): it sends the space nothing, so a replace that fails or is cut off leaves the space as
+ *     it was, since a rollback could not undo a write another device may already have pulled (Codex review, PR
+ *     #1403). What the replace kept (the open game, its campaign runs and seats' decks) goes up with the next
+ *     ordinary run after the commit. That sync must find the space the question showed: it creates none, and a space
+ *     gone or recreated since (seen by a page of changes or the lookup) fails it (`not-found`), as does a record of
+ *     the space it could not read (`replace-incomplete`).
  * If step 4 or 5 fails (for a replace, also a first sync that fails: offline, the service down, a rate limit), the
  * records step 4 deleted are written back from the snapshot, each only where its key is gone or still holds exactly
  * what the first sync wrote there (as recorded): a value the player changed meanwhile (another tab) is newer than the
@@ -1328,6 +1331,8 @@ export class SyncService {
       resolveConflict: (conflict) => this.#ask(conflict),
       ...(this.#d.contentVersion ? { contentVersion: this.#d.contentVersion } : {}),
       api: this.#guardedApi(this.#d.engineApi ?? defaultSyncApi),
+      // A replace's first sync only pulls: nothing reaches the space until the replace has committed (`#replace`).
+      pullOnly: () => this.#replaceSpace !== null,
       ...(this.#d.describeGame ? { describeGame: this.#d.describeGame } : {}),
       ...(this.#d.now ? { now: this.#d.now } : {}),
     });
@@ -1353,10 +1358,8 @@ export class SyncService {
    * engine's "create the space" (it calls that whenever its sync state is new) only looks the space up, and a space
    * that is gone, or was recreated (another epoch) since the question, answers `not-found`, as does a page of changes
    * from another epoch. The engine would otherwise make an empty space, or start over in a recreated one, and the
-   * replace would trade this device's saves for nothing (Codex review, PR #1403). A batch answers no epoch, so each one
-   * is followed by a lookup: a space recreated since the last page (before or during the push) fails the run there,
-   * before the engine writes its sync state, and the replace is undone (Codex re-review, PR #1403). At any other time
-   * it is `api` as is.
+   * replace would trade this device's saves for nothing (Codex review, PR #1403). No batch is sent at all until the
+   * replace has committed. At any other time it is `api` as is.
    */
   #guardedApi(api: SyncEngineApi): SyncEngineApi {
     const gone = { ok: false, failure: { kind: "not-found" } } as const;
@@ -1376,14 +1379,10 @@ export class SyncService {
         if (expected !== null && got.ok && got.changes.epoch !== expected.epoch) return gone;
         return got;
       },
-      batch: async (creds, ops) => {
-        const sent = await api.batch(creds, ops);
-        const expected = this.#replaceSpace;
-        if (expected === null || !sent.ok) return sent;
-        const found = await this.#api.spaceInfo(creds);
-        if (!found.ok) return found;
-        return found.info.epoch === expected.epoch ? sent : gone;
-      },
+      // Never while a replace is unsettled: its runs only pull (`pullOnly`), and this refuses a batch outright should
+      // one slip through, since a write the space accepted could not be undone by a rollback (Codex review, PR #1403).
+      batch: async (creds, ops) =>
+        this.#replaceSpace === null ? api.batch(creds, ops) : { ok: false, failure: { kind: "unavailable" } },
     };
   }
 
