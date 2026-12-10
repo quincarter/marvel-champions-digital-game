@@ -31,7 +31,8 @@ function recordRequests(context: BrowserContext) {
   return {
     urls,
     auth: () => urls.filter((url) => new URL(url).pathname.startsWith("/auth/")),
-    clerk: () => urls.filter((url) => /clerk/i.test(url)),
+    // Host and path only: a provider's return address carries `__clerk_status` in its query, which is not Clerk loading.
+    clerk: () => urls.filter((url) => /clerk/i.test(new URL(url).host + new URL(url).pathname)),
   };
 }
 
