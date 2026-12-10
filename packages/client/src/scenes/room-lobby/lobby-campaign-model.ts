@@ -3,6 +3,8 @@ import type { LobbyCampaignModel } from "../../components/room-lobby/room-lobby.
 import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
 import { campaignCopyTooLarge } from "../../campaign/room-binding.js";
 import { t } from "../../i18n/translate.js";
+import { betweenBlockers } from "../../live/campaign-between.js";
+import { campaignSeatNumberOf } from "../../live/campaign-between-room.js";
 import { button, type ModelCtx } from "./lobby-buttons.js";
 
 /** The run the room plays (the host's `settings.campaign`), or null in a room that plays none. */
@@ -10,6 +12,32 @@ export const roomCampaignOf = (ctx: Pick<ModelCtx, "st">) => ctx.st.room.setting
 
 /** The run is over (the host's summary marks it `finished`): nothing is left to open. */
 export const campaignFinished = (campaign: { readonly finished?: true }): boolean => campaign.finished === true;
+
+/**
+ * The campaign seat numbers holding the between-scenarios step up: those whose holder is away with a question unanswered, while
+ * the host's published state is for this room's run and not yet done (docs/online-campaigns.md section 5.5). Empty otherwise.
+ */
+export function betweenHoldersOf(ctx: Pick<ModelCtx, "st">): readonly number[] {
+  const { room } = ctx.st;
+  const campaign = room.settings?.campaign;
+  const between = room.campaignBetween;
+  if (!campaign || !between || between.runId !== campaign.runId || between.step === "done") return [];
+  return betweenBlockers(between);
+}
+
+/** The line on a seat row that is holding the between-scenarios step up ("Holding up the between-scenarios step"), else null. */
+export function seatHoldingUp(ctx: Pick<ModelCtx, "st">, seatId: string): string | null {
+  const number = campaignSeatNumberOf(seatId);
+  return number !== null && betweenHoldersOf(ctx).includes(number) ? t("room.seat.holdingUp") : null;
+}
+
+/** "Waiting on Storm, Cyclops between scenarios." while heroes hold the step up, else null. */
+function holdingUpLine(ctx: Pick<ModelCtx, "st">, heroes: readonly string[]): string | null {
+  const holding = betweenHoldersOf(ctx);
+  if (holding.length === 0) return null;
+  const names = holding.map((number) => heroes[number - 1] ?? t("briefing.seatFallback", { number }));
+  return t("room.campaign.holdingUp", { heroes: names.join(", ") });
+}
 
 export function campaignBannerModel(ctx: ModelCtx): LobbyCampaignModel | null {
   const campaign = roomCampaignOf(ctx);
@@ -43,6 +71,7 @@ export function campaignBannerModel(ctx: ModelCtx): LobbyCampaignModel | null {
         : null,
     heroes: t("room.campaign.heroes", { heroes: campaign.heroes.join(", ") }),
     note: ctx.st.isHost() && campaignCopyTooLarge() ? t("room.campaign.tooLarge") : null,
+    holdingUp: holdingUpLine(ctx, campaign.heroes),
     buttons,
   };
 }

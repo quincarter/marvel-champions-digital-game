@@ -38,6 +38,7 @@ import { removalStagingFieldIds } from "../../../view/campaign-log-deltas.js";
 import { comicReaderViewOf } from "../../../view/comic-reader-model.js";
 import type { AftermathPageModel } from "../../../views/aftermath/mc-aftermath-page/mc-aftermath-page.types.js";
 import { cardPicture, sourcePicture } from "../briefing/pictures.js";
+import { roomBarOf, type AftermathRoomView } from "./room-model.js";
 import type { AftermathState } from "./state.js";
 
 const ASPECT_KEY = {
@@ -78,10 +79,14 @@ function columnsOf(
   state: AftermathState,
   group: AftermathChoiceGroup,
   leases: PictureLeases,
+  room: AftermathRoomView | null,
 ): readonly AftermathColumnModel[] {
   return aftermathColumns(group, (seat) => heroNameOf(state, seat)).map((column) => {
     const confirmed = column.status === "confirmed";
-    const waiting = column.awaitingOffer && !confirmed ? column.waiting : null;
+    // A hero a guest plays (or nobody does) shows who it waits for instead of the host's own picker (online campaigns only).
+    const waiting =
+      (!confirmed ? room?.waiting[column.seatNumber] : undefined) ??
+      (column.awaitingOffer && !confirmed ? column.waiting : null);
     const shownDecline = column.optional && !(column.nothingToPick && !confirmed);
     return {
       seat: column.seatNumber,
@@ -310,10 +315,13 @@ export interface AftermathPageInput {
   readonly state: AftermathState;
   readonly leases: PictureLeases;
   readonly glyph: HintGlyph | null;
+  /** The online host's strip and lines; absent offline, where the screen is exactly as it always was. */
+  readonly room?: AftermathRoomView | null;
 }
 
 export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageModel {
   const { frame, state, leases, glyph } = input;
+  const room = input.room ?? null;
   const phone = frame.phone;
   const record = state.record;
   const finale = record
@@ -330,7 +338,7 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
           },
         )
       : null;
-  const base = { phone, art, stamp: null, story: null, content: null, bar: null, comic: null };
+  const base = { phone, art, stamp: null, story: null, content: null, bar: null, comic: null, room: null };
   if (state.phase === "loading") return { ...base, status: t("aftermath.logging"), retry: null };
   if (state.phase === "error" || !record || !state.nodeId) {
     return {
@@ -362,8 +370,9 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
     content: group
       ? group.collectionPick
         ? { kind: "picker", picker: pickerOf(state, group, leases, phone), seat: group.currentSeatNumber }
-        : { kind: "columns", columns: columnsOf(state, group, leases) }
+        : { kind: "columns", columns: columnsOf(state, group, leases, room) }
       : { kind: "nothing", text: t("aftermath.nothing") },
-    bar: barOf(state, phone, glyph),
+    bar: ((bar) => (bar ? roomBarOf(bar, room, state.busy) : null))(barOf(state, phone, glyph)),
+    room: state.phase === "group" ? (room?.model ?? null) : null,
   };
 }

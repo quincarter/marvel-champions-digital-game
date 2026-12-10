@@ -42,6 +42,7 @@ import {
   type SeatOfPlayer,
   type TeamId,
 } from "../live/room-state.js";
+import type { CampaignEditMsg, CampaignMark } from "../live/campaign-between-types.js";
 import { CampaignRequestTracker, type CampaignRequestOutcome } from "../live/campaign-requests.js";
 import { observeSeatedGame } from "./watch-history.js";
 import { RoomPlayBindings } from "./room-play-binding.js";
@@ -269,6 +270,13 @@ function publish(next: RoomState): void {
       setTimeout(resyncTablePlan, PLAN_RETRY_MS);
     }
   }
+  // The room turned a between-scenarios request down (it names no ref): the oldest waiting one is the one refused.
+  const refusal = next.refusal;
+  if (refusal && refusal.seq !== prev.refusal?.seq && campaignRequests.size > 0) {
+    if (refusal.reason === "campaign" || refusal.reason === "rate-limited" || refusal.reason === "out-of-order") {
+      campaignRequests.refuseOldest(refusal.reason);
+    }
+  }
   if (
     next.role === "none" ||
     next.connection === "idle" ||
@@ -445,7 +453,8 @@ export function onCampaignRequest(listener: (message: CampaignRequestRelay) => v
 
 /** Guest requests are for the sender's own seat; the room stamps `seat` when it is left out and the sender holds one. */
 const guestRequest = (runId: string, send: (ref: number) => boolean): Promise<CampaignRequestOutcome> =>
-  state.role !== "guest" || state.connection !== "connected"
+  // A guest with no seat has nothing to answer for: the room would refuse it (`campaign`), so do not wait for that.
+  state.role !== "guest" || state.connection !== "connected" || !state.seats.some((seat) => seat.mine)
     ? Promise.resolve({ ok: false, refused: "unsent" })
     : (listenToCampaignRelay(), campaignRequests.start(runId, send));
 
@@ -468,7 +477,7 @@ export function sendCampaignEdit(request: {
   readonly runId: string;
   readonly rev: number;
   readonly seat?: string;
-  readonly edit: "deck" | "reward" | "switch" | "freeze";
+  readonly edit: CampaignEditMsg["edit"];
   readonly payload?: unknown;
 }): Promise<CampaignRequestOutcome> {
   return guestRequest(request.runId, (ref) => postRoomCommand({ kind: "room-campaign-edit", ...request, ref }));
@@ -480,7 +489,7 @@ export function sendCampaignMark(request: {
   readonly rev: number;
   readonly seat?: string;
   readonly proposalKey: string;
-  readonly mark: "fine" | "wait";
+  readonly mark: CampaignMark;
 }): Promise<CampaignRequestOutcome> {
   return guestRequest(request.runId, (ref) => postRoomCommand({ kind: "room-campaign-mark", ...request, ref }));
 }
@@ -777,6 +786,35 @@ async function sendDeck(seat: string, option: DeckOption, preset: boolean): Prom
  */
 export function chooseDeck(seat: string, option: DeckOption): Promise<ChooseDeckResult> {
   return sendDeck(seat, option, false);
+}
+
+/**
+ * A guest's deck for an online campaign's seat between scenarios (docs/online-campaigns.md section 5.3): built like the table deck,
+ * but sent as a `campaign-edit` the host judges (`deck`: the same hero, legal; `switch`: a hero the box offers). `campaign` carries
+ * the host's refusal or a lost request; the other reasons are the table deck's.
+ */
+export type CampaignDeckResult =
+  | ChooseDeckResult
+  | { readonly ok: false; readonly reason: "campaign"; readonly outcome: CampaignRequestOutcome };
+
+export async function sendCampaignDeck(
+  seat: string,
+  option: DeckOption,
+  edit: "deck" | "switch",
+): Promise<CampaignDeckResult> {
+  const mine = state.seats.find((s) => s.id === seat);
+  const between = state.campaignBetween;
+  if (!mine || !between) return { ok: false, reason: "no-seat" };
+  if (!mine.mine) return { ok: false, reason: "not-allowed" };
+  if (!option.seatable) return { ok: false, reason: "not-seatable" };
+  const built = await deckWorker.deck(
+    option.deck,
+    option.identityName ?? (option.deck.identityCardId as string),
+    loadedPacks(),
+  );
+  if (!built.ok) return { ok: false, reason: built.reason === "too-large" ? "too-large" : "no-worker" };
+  const outcome = await sendCampaignEdit({ runId: between.runId, rev: between.rev, seat, edit, payload: built.deck });
+  return outcome.ok ? { ok: true } : { ok: false, reason: "campaign", outcome };
 }
 
 /** Host only: presets a deck for any seat; the holder may replace it with their own, and it stays through a change of holder. */

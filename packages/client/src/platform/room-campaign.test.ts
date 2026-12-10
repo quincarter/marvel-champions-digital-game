@@ -27,10 +27,15 @@ vi.mock("./live-watch.js", () => ({
 }));
 vi.mock("../session.js", () => ({ appSession: () => ({ settings: { onlineName: "x" } }) }));
 
-const room = (role: RoomState["role"], connection: RoomState["connection"] = "connected"): RoomState => ({
+const room = (
+  role: RoomState["role"],
+  connection: RoomState["connection"] = "connected",
+  seated = true,
+): RoomState => ({
   ...NO_ROOM,
   role,
   connection,
+  seats: seated ? [{ id: "h2", mine: true } as RoomState["seats"][number]] : [],
 });
 const between = { runId: "r1", rev: 2, step: "aftermath" as const, prompts: [], proposals: [], locked: [], seats: [] };
 
@@ -93,6 +98,27 @@ describe("the between-scenarios sends", () => {
       refused: "unsent",
     });
     expect(posted).toHaveLength(before);
+  });
+
+  it("a guest with no seat is unsent up front, and a room refusal settles the oldest waiting request", async () => {
+    const r = await import("./room.js");
+    stateListener?.(room("guest", "connected", false));
+    const before = posted.length;
+    await expect(r.sendCampaignAnswer({ runId: "r1", rev: 2, key: "k", picked: [] })).resolves.toEqual({
+      ok: false,
+      refused: "unsent",
+    });
+    expect(posted).toHaveLength(before);
+    stateListener?.(room("guest"));
+    const first = r.sendCampaignAnswer({ runId: "r1", rev: 2, key: "k", picked: [] });
+    const second = r.sendCampaignAnswer({ runId: "r1", rev: 2, key: "j", picked: [] });
+    stateListener?.({ ...room("guest"), refusal: { reason: "campaign", seq: 1 } });
+    await expect(first).resolves.toEqual({ ok: false, refused: "campaign" });
+    // The same refusal heard again is not a new one; an unrelated reason settles nothing.
+    stateListener?.({ ...room("guest"), refusal: { reason: "campaign", seq: 1 } });
+    stateListener?.({ ...room("guest"), refusal: { reason: "full", seq: 2 } });
+    stateListener?.({ ...room("guest"), refusal: { reason: "rate-limited", seq: 3 } });
+    await expect(second).resolves.toEqual({ ok: false, refused: "rate-limited" });
   });
 
   it("a room that ends drops the waits, and the host hears each relayed request", async () => {

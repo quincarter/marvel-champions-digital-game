@@ -55,6 +55,8 @@ import {
  */
 export const PUBLISH_BURST = 6;
 export const PUBLISH_REFILL_MS = 1100;
+/** After `stop`, a state the room would not take (no socket) is tried again this many times, then given up. */
+export const STOPPED_RETRIES = 30;
 
 /** The wire fields of a guest request as the room relays it to the host (`seat` always set); `picked` and `payload` are unchecked JSON. */
 interface WireRequestBase {
@@ -103,7 +105,11 @@ export interface BetweenHostDeps {
   readonly session: BetweenSession;
   readonly service: BetweenHostService;
   /** Sends one message into the room (the wiring adds the envelope: `v`, `ch`). */
-  readonly send: (msg: BetweenOutgoing) => void;
+  /**
+   * Returns false when the message could not go out (the room's socket is not up). A state that did not go out is sent again
+   * (see `republish` and the retry in `flush`); a result that did not is dropped, and the guest's request times out.
+   */
+  readonly send: (msg: BetweenOutgoing) => boolean;
   /**
    * Subscribes to the guest requests the room relays to the host. `from` is the participant who sent it when the room says
    * (it already checked they hold `seat`); without it the driver takes the seat's current holder.
@@ -132,6 +138,8 @@ export interface BetweenHost {
   state(): CampaignBetweenState | null;
   /** The room's roster changed (someone joined, left or was handed a seat): publish the new statuses. */
   holdersChanged(): void;
+  /** The room's connection came back: sends the newest state again whether or not it changed (the room may have lost it). */
+  republish(): void;
   /** The host's pick for a group (or host-decided first-player) question, shown to everyone before it locks. */
   propose(key: string, picked: readonly string[]): BetweenVerdict;
   /** The host locks its proposal for `key` (marks are advisory): the pick goes into the fold as the answer. */
@@ -141,6 +149,8 @@ export interface BetweenHost {
    * writes as the holder's own request. Nothing is sent to the seat (it has no holder to read it).
    */
   submitAsHost(request: BetweenHostRequest): Promise<BetweenVerdict>;
+  /** Calls `listener` whenever the between state changed (an answer, a mark, a proposal, the roster): the host's screen redraws. */
+  onChange(listener: () => void): () => void;
   stop(): void;
 }
 
@@ -214,6 +224,7 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
   let dirty = false;
   let cancelTimer: (() => void) | null = null;
   let lastSent: string | null = null;
+  let unsentRetries = 0;
 
   const buildState = (): CampaignBetweenState | null => {
     if (!record) return null;
@@ -274,7 +285,17 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     if (text === lastSent) return;
     tokens -= 1;
     lastSent = text;
-    deps.send(msg);
+    if (deps.send(msg) === false) {
+      // Never reached the room: the send costs nothing, the state stays owed, and it goes again after a refill (or at once on
+      // `republish`). After `stop` the retries are bounded, so a room that never returns does not keep a timer alive forever.
+      tokens += 1;
+      lastSent = null;
+      dirty = true;
+      unsentRetries += 1;
+      if (!stopped || unsentRetries <= STOPPED_RETRIES) cancelTimer = deps.after(PUBLISH_REFILL_MS, flush);
+      return;
+    }
+    unsentRetries = 0;
   }
 
   const clearTimer = (): void => {
@@ -282,8 +303,10 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     cancelTimer = null;
   };
 
+  const changeListeners = new Set<() => void>();
   const publish = (): void => {
     if (stopped) return;
+    for (const listener of [...changeListeners]) listener();
     dirty = true;
     if (!cancelTimer) flush();
   };
@@ -460,6 +483,18 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
   return {
     state: buildState,
     holdersChanged: publish,
+    republish() {
+      if (stopped) return;
+      lastSent = null;
+      unsentRetries = 0;
+      dirty = true;
+      clearTimer();
+      flush();
+    },
+    onChange(listener) {
+      changeListeners.add(listener);
+      return () => void changeListeners.delete(listener);
+    },
     propose(key, picked) {
       const entry = entries.find((candidate) => betweenKeyOf(candidate.choice) === key);
       if (!entry || entry.choice.chooser === "eachSeat") return refused("not-offered", "That is not a group proposal.");

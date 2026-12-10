@@ -1408,10 +1408,10 @@ describe("the between-scenarios messages", () => {
     runId: "r1",
     rev: 2,
     step: "aftermath" as const,
-    prompts: [{ key: "k" }],
+    prompts: [{ key: "k", options: ["a"] }],
     proposals: [],
     locked: [],
-    seats: [{ seatNumber: 1 }],
+    seats: [{ seatNumber: 1, seat: "h1" }],
   };
 
   it("the host sends the state and results; a guest's requests carry its own ref; neither sends the other's", async () => {
@@ -1511,6 +1511,9 @@ describe("the between-scenarios messages", () => {
     expect(guest.last().campaignBetween?.rev).toBe(3);
     socket.receive({ v: 1, ch: "room", kind: "campaign-between", ...between, rev: 3, step: "briefing" });
     expect(guest.last().campaignBetween?.step).toBe("briefing");
+    // A state that is not shaped like one is dropped, not shown.
+    socket.receive({ v: 1, ch: "room", kind: "campaign-between", ...between, rev: 9, prompts: [{ nope: true }] });
+    expect(guest.last().campaignBetween?.rev).toBe(3);
     socket.closeWith(1006);
     expect(guest.last().campaignBetween?.step).toBe("briefing");
     // Another run replaces it whatever its rev.

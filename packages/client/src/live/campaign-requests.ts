@@ -17,9 +17,12 @@ export type CampaignRequestOutcome =
   | { readonly ok: true }
   | {
       readonly ok: false;
-      readonly refused: CampaignRefusal | "timeout" | "unsent" | "dropped";
+      readonly refused: CampaignRefusal | CampaignRoomRefusal | "timeout" | "unsent" | "dropped";
       readonly reason?: string;
     };
+
+/** A refusal by the room itself (it never reached the host, and carries no `ref`): a seat not held, over the limit, or the run changed. */
+export type CampaignRoomRefusal = "campaign" | "rate-limited" | "out-of-order";
 
 export interface CampaignRequestTrackerDeps {
   readonly after: (ms: number, run: () => void) => () => void;
@@ -74,6 +77,17 @@ export class CampaignRequestTracker {
         ? { ok: true }
         : { ok: false, refused: msg.refused, ...(msg.reason === undefined ? {} : { reason: msg.reason }) },
     );
+    return true;
+  }
+
+  /**
+   * The room itself turned a request down (its `refused` message names no `ref`): the oldest waiting request is the one it most
+   * likely was, so it settles with that refusal rather than waiting out the timeout. False when nothing waits.
+   */
+  refuseOldest(refused: CampaignRoomRefusal): boolean {
+    const oldest = this.#pending.values().next();
+    if (oldest.done) return false;
+    oldest.value.settle({ ok: false, refused });
     return true;
   }
 

@@ -12,6 +12,8 @@ import type { BetweenSeatHolder } from "./campaign-between.js";
 export interface RoomRosterView {
   readonly me: { readonly id: string } | null;
   readonly role: string;
+  /** The room's connection (`RoomState.connection`); when it returns to `connected` the driver republishes. */
+  readonly connection?: string;
   readonly participants: readonly { readonly id: string; readonly role: "host" | "watcher" }[];
   readonly seats: readonly {
     readonly id: string;
@@ -66,6 +68,7 @@ export function createBetweenRoomWiring(input: {
 }): BetweenRoomWiring {
   let active: BetweenHost | null = null;
   let rosterKey = betweenRosterKey(betweenRosterOf(input.room()));
+  let connected = input.room().connection === "connected";
   return {
     starter: (session) => {
       rosterKey = betweenRosterKey(betweenRosterOf(input.room()));
@@ -83,6 +86,11 @@ export function createBetweenRoomWiring(input: {
       host?.stop();
     },
     roomChanged(room) {
+      // The room lost a publish while its socket was down: the room keeps the latest it was given, so say it again.
+      const now = room.connection === "connected";
+      const back = now && !connected;
+      connected = now;
+      if (back) active?.republish();
       const key = betweenRosterKey(betweenRosterOf(room));
       if (key === rosterKey) return;
       rosterKey = key;

@@ -10,12 +10,20 @@ export interface RoomDeckPickerData {
   readonly preset: boolean;
   /** Dev only: a made-up room (`view/room-lobby-fixture.ts`) instead of the live one; nothing is sent. */
   readonly preview?: RoomState;
+  /**
+   * An online campaign's deck edit (`scenes/campaign-between/`): the deck chosen here is sent to the host as the seat's deck edit
+   * (`deck`) or hero switch (`switch`, to the identity `hero`), not as the table deck, and Back returns to that page.
+   */
+  readonly campaignEdit?: { readonly edit: "deck" | "switch"; readonly hero?: string };
   /** Open on this deck's details: back from the deck builder, on the deck just edited. */
   readonly focusDeckId?: string;
 }
 
 /** `data` for the scene as the deck builder hands back to it (the seat, and in a dev preview the made-up room). */
-export type RoomDeckPickerReturn = Pick<RoomDeckPickerData, "seat" | "preset" | "preview" | "focusDeckId">;
+export type RoomDeckPickerReturn = Pick<
+  RoomDeckPickerData,
+  "seat" | "preset" | "preview" | "focusDeckId" | "campaignEdit"
+>;
 
 /** Dev e2e hook: the card the hover popover shows, how many cards it could show right now, and the focus stops. */
 export function installPickerDebug(hook: {

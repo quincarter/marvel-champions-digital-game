@@ -3,7 +3,7 @@
  * importing any room code (single player and offline play never load `platform/room.ts`). `platform/campaign-room.ts`
  * keeps it in step with the room's state once that module is loaded; until then it is null.
  */
-import type { BetweenHostStarter } from "./between-session.js";
+import type { BetweenHostControls, BetweenHostStarter } from "./between-session.js";
 
 let bound: string | null = null;
 
@@ -45,4 +45,13 @@ export const betweenHostStarter = (): BetweenHostStarter | null => betweenStarte
 
 export function setBetweenHostStarter(starter: BetweenHostStarter | null): void {
   betweenStarter = starter;
+}
+
+let betweenControls: BetweenHostControls | null = null;
+
+/** The host's between-scenarios controls (propose, lock, answer for a seat, hand a seat on), or null off the room's host. */
+export const betweenHostControls = (): BetweenHostControls | null => betweenControls;
+
+export function setBetweenHostControls(controls: BetweenHostControls | null): void {
+  betweenControls = controls;
 }

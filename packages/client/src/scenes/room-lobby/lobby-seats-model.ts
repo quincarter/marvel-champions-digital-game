@@ -27,7 +27,7 @@ import {
 } from "../../view/room-lobby-model.js";
 import { ROOM_SEATS_MAX, ROOM_SEATS_MIN, roomDraft } from "../../view/room-table-setup.js";
 import { button, type ModelCtx } from "./lobby-buttons.js";
-import { campaignBannerModel, roomCampaignOf } from "./lobby-campaign-model.js";
+import { campaignBannerModel, roomCampaignOf, seatHoldingUp } from "./lobby-campaign-model.js";
 
 /** Where the face usually is in a hero picture: the upper third. */
 const FACE_FOCUS_Y = 0.22;
@@ -87,6 +87,7 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
     noDeck: t(campaign ? "room.campaign.seatDeck" : "room.deck.none"),
     holder: { text: who, held, connected: row.holderConnected },
     requestedByMe: row.requestedByMe ? t("room.seat.requestedByMe") : null,
+    holdingUp: seatHoldingUp(ctx, row.id),
     mismatch: row.mismatch ? t("room.differentVersion") : null,
     action: action
       ? button(

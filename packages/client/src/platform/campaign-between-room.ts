@@ -5,22 +5,38 @@
  * and feeds accepted ones into the same service calls and fold the Aftermath uses offline. `live/campaign-between-room.ts`
  * holds the logic; this module supplies the room, service, content and clock. Only `platform/campaign-room.ts` loads it, and
  * that module is itself imported lazily by room-bound paths, so single player and offline play never load the driver.
+ *
+ * The driver runs on the main thread on purpose, not in the room worker: it holds the Aftermath's `BetweenSession` (the host's
+ * screen state) and the main-thread `campaignService()`, and the offline Aftermath already judges decks on main. The room
+ * worker only relays (`live-room-protocol.ts`). Moving it would split the fold across threads for no gain.
  */
 import { campaignDefinitionIn, campaignRecordOf } from "../campaign/pack-campaigns.js";
-import { setBetweenHostStarter } from "../campaign/room-binding.js";
+import type { BetweenHostControls } from "../campaign/between-session.js";
+import { setBetweenHostControls, setBetweenHostStarter } from "../campaign/room-binding.js";
 import { campaignPool } from "../content/campaign-pool.js";
-import { startBetweenHost, type BetweenHost } from "../live/campaign-between-host.js";
+import { startBetweenHost, type BetweenHost, type BetweenWireRequest } from "../live/campaign-between-host.js";
 import { createBetweenRoomWiring, type BetweenRoomWiring } from "../live/campaign-between-room.js";
 import { optionalFreezeEligibleOf } from "../live/campaign-between.js";
 import { campaignDeckJudgeOf, type BetweenDeckJudge } from "../live/campaign-between-validate.js";
 import type { RoomState } from "../live/room-state.js";
 import { campaignService } from "../session.js";
-import { onCampaignRequest, onRoomState, roomState, sendCampaignBetween, sendCampaignResult } from "./room.js";
+import { assignCandidates } from "../view/room-lobby-model.js";
+import { campaignSeatId } from "../live/campaign-room.js";
+import {
+  assignSeat,
+  onCampaignRequest,
+  onRoomState,
+  roomState,
+  sendCampaignBetween,
+  sendCampaignResult,
+} from "./room.js";
 
 const NOT_PLAYABLE = "This campaign cannot be edited here.";
 const refusingJudge: BetweenDeckJudge = { deck: () => NOT_PLAYABLE, switched: () => NOT_PLAYABLE };
 
 let wiring: BetweenRoomWiring | null = null;
+/** The run the driver was started for: a different bound run (the host switched runs) stops the old one. */
+let boundRun: string | null = null;
 
 function wiringOf(): BetweenRoomWiring {
   wiring ??= createBetweenRoomWiring({
@@ -31,15 +47,14 @@ function wiringOf(): BetweenRoomWiring {
       send: (msg) => {
         if (msg.kind === "campaign-between") {
           const { kind: _kind, ...state } = msg;
-          sendCampaignBetween(state);
-        } else {
-          const { kind: _kind, ...result } = msg;
-          sendCampaignResult(result);
+          return sendCampaignBetween(state);
         }
+        const { kind: _kind, ...result } = msg;
+        return sendCampaignResult(result);
       },
       // The room stamped `seat` from the sender's seats; it does not say who sent it, so the driver reads the seat's holder.
-      onRequest: (handler) =>
-        onCampaignRequest((msg) => handler(msg.kind === "campaign-edit" ? { ...msg, payload: msg.payload } : msg)),
+      // An edit without a payload (a freeze) simply lacks the key, which the driver reads as undefined.
+      onRequest: (handler) => onCampaignRequest((msg) => handler(msg as BetweenWireRequest)),
       judge: (record) => {
         const definition = campaignDefinitionIn(record.campaignId as string, record);
         const content = campaignRecordOf(record.campaignId as string, record);
@@ -50,7 +65,8 @@ function wiringOf(): BetweenRoomWiring {
       pool: campaignPool,
       freezeEligible: (record) =>
         optionalFreezeEligibleOf(campaignDefinitionIn(record.campaignId as string, record), record),
-      // A publish the room refused as over its limit is lost: the driver sends the newest state again.
+      // A publish the room refused as over its limit is lost: the driver sends the newest state again. The room's refusal does
+      // not say which message it was, so any new `rate-limited` refusal triggers a (harmless, deduplicated) resend.
       onPublishRefused: (handler) => {
         let seen = roomState().refusal?.seq ?? null;
         return onRoomState((state) => {
@@ -70,6 +86,32 @@ function wiringOf(): BetweenRoomWiring {
   return wiring;
 }
 
+/** What the host's Aftermath reaches: the running driver and the room's seat hand-over (`BetweenHostControls`). */
+const controls: BetweenHostControls = {
+  state: () => currentBetweenHost()?.state() ?? null,
+  hostId: () => roomState().me?.id ?? null,
+  propose: (key, picked) =>
+    currentBetweenHost()?.propose(key, picked) ?? { ok: false, refused: "stale", reason: "No campaign step is open." },
+  lock: async (key) =>
+    (await currentBetweenHost()?.lock(key)) ?? { ok: false, refused: "stale", reason: "No campaign step is open." },
+  submitAsHost: async (request) =>
+    (await currentBetweenHost()?.submitAsHost(request)) ?? {
+      ok: false,
+      refused: "stale",
+      reason: "No campaign step is open.",
+    },
+  candidates: () => assignCandidates(roomState()),
+  handTo: (seatNumber, participant) => assignSeat(campaignSeatId(seatNumber), participant),
+  onChange: (listener) => {
+    const offDriver = currentBetweenHost()?.onChange(listener);
+    const offRoom = onRoomState(listener);
+    return () => {
+      offDriver?.();
+      offRoom();
+    };
+  },
+};
+
 /**
  * Keeps the driver's starter in step with the room: registered while this device is the host of a room bound to a run
  * (`bound` is the run id the campaign screens see, null once there is none), cleared and the running driver stopped
@@ -78,11 +120,16 @@ function wiringOf(): BetweenRoomWiring {
 export function syncBetweenHost(state: RoomState, bound: string | null): void {
   if (state.role === "host" && bound !== null) {
     const one = wiringOf();
+    if (boundRun !== null && boundRun !== bound) one.release();
+    boundRun = bound;
     setBetweenHostStarter(one.starter);
+    setBetweenHostControls(controls);
     one.roomChanged(state);
     return;
   }
+  boundRun = null;
   setBetweenHostStarter(null);
+  setBetweenHostControls(null);
   wiring?.release();
 }
 

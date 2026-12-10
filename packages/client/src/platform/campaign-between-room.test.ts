@@ -25,8 +25,14 @@ vi.mock("./room.js", () => ({
       requestHandler = null;
     };
   },
-  sendCampaignBetween: (message: unknown) => sent.push({ kind: "between", ...(message as object) }),
-  sendCampaignResult: (message: unknown) => sent.push({ kind: "result", ...(message as object) }),
+  sendCampaignBetween: (message: unknown) => {
+    sent.push({ kind: "between", ...(message as object) });
+    return true;
+  },
+  sendCampaignResult: (message: unknown) => {
+    sent.push({ kind: "result", ...(message as object) });
+    return true;
+  },
 }));
 vi.mock("../session.js", () => ({ campaignService: () => ({}) }));
 vi.mock("../content/campaign-pool.js", () => ({ campaignPool: () => [] }));
@@ -36,7 +42,7 @@ vi.mock("../campaign/pack-campaigns.js", () => ({
 }));
 
 const started: BetweenHostDeps[] = [];
-const host = { stop: vi.fn(), holdersChanged: vi.fn() };
+const host = { stop: vi.fn(), holdersChanged: vi.fn(), republish: vi.fn() };
 vi.mock("../live/campaign-between-host.js", () => ({
   startBetweenHost: (deps: BetweenHostDeps) => (started.push(deps), host),
 }));
@@ -100,9 +106,7 @@ describe("syncBetweenHost", () => {
     const heard: unknown[] = [];
     deps.onRequest((message) => heard.push(message));
     requestHandler?.({ kind: "campaign-edit", runId: "run-1", rev: 1, ref: 3, seat: "h2", edit: "freeze" });
-    expect(heard).toEqual([
-      { kind: "campaign-edit", runId: "run-1", rev: 1, ref: 3, seat: "h2", edit: "freeze", payload: undefined },
-    ]);
+    expect(heard).toEqual([{ kind: "campaign-edit", runId: "run-1", rev: 1, ref: 3, seat: "h2", edit: "freeze" }]);
     // Without the campaign's content the judge refuses rather than letting a deck through.
     expect(deps.judge({ campaignId: "x" } as never).deck(1, {} as never)).toMatch(/cannot be edited/);
     const refused = vi.fn();
@@ -111,6 +115,19 @@ describe("syncBetweenHost", () => {
     expect(refused).not.toHaveBeenCalled();
     for (const listener of roomListeners) listener({ ...current, refusal: { reason: "rate-limited", seq: 2 } });
     expect(refused).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the old driver when the host binds another run", async () => {
+    const { syncBetweenHost, currentBetweenHost } = await import("./campaign-between-room.js");
+    current = hosting();
+    syncBetweenHost(current, "run-1");
+    betweenHostStarter()!({ runId: "run-1" } as BetweenSession);
+    syncBetweenHost(current, "run-1");
+    expect(host.stop).not.toHaveBeenCalled();
+    syncBetweenHost(current, "run-2");
+    expect(host.stop).toHaveBeenCalledTimes(1);
+    expect(currentBetweenHost()).toBeNull();
+    expect(betweenHostStarter()).not.toBeNull();
   });
 
   it("tells a running driver when the seats' holders change", async () => {

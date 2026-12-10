@@ -19,8 +19,14 @@ describe("CampaignRequestTracker", () => {
   it("hands out fresh integer refs and settles the one the result names", async () => {
     const { tracker } = setup();
     const refs: number[] = [];
-    const a = tracker.start("run", (ref) => (refs.push(ref), true));
-    const b = tracker.start("run", (ref) => (refs.push(ref), true));
+    const a = tracker.start("run", (ref) => {
+      refs.push(ref);
+      return true;
+    });
+    const b = tracker.start("run", (ref) => {
+      refs.push(ref);
+      return true;
+    });
     expect(refs).toEqual([1, 2]);
     expect(tracker.size).toBe(2);
     expect(tracker.result({ runId: "run", ref: 2, refused: "stale", reason: "moved on" })).toBe(true);
@@ -56,6 +62,19 @@ describe("CampaignRequestTracker", () => {
     tracker.result({ runId: "run", ref: 2 });
     await answered;
     expect(timers[1]!.live).toBe(false);
+  });
+
+  it("a refusal by the room settles the oldest waiting request with it", async () => {
+    const { tracker, timers } = setup();
+    expect(tracker.refuseOldest("campaign")).toBe(false);
+    const a = tracker.start("run", () => true);
+    const b = tracker.start("run", () => true);
+    expect(tracker.refuseOldest("rate-limited")).toBe(true);
+    await expect(a).resolves.toEqual({ ok: false, refused: "rate-limited" });
+    expect(timers[0]!.live).toBe(false);
+    expect(tracker.size).toBe(1);
+    tracker.result({ runId: "run", ref: 2 });
+    await expect(b).resolves.toEqual({ ok: true });
   });
 
   it("clear ends every wait as dropped", async () => {

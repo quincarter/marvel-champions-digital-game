@@ -9,10 +9,12 @@
  * Phaser reader's canvas drawing, which a routed page does not show.
  */
 import type { CardId } from "@mc/content";
+import { campaignChoiceKey } from "@mc/engine";
 import { AFTERMATH_EVENT, type AftermathEvent } from "../../../components/aftermath/aftermath.types.js";
+import { t } from "../../../i18n/translate.js";
 import { POOL_VERSION } from "../../../content/pool.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
-import { betweenHostStarter, roomBoundRunId } from "../../../campaign/room-binding.js";
+import { betweenHostControls, betweenHostStarter, roomBoundRunId } from "../../../campaign/room-binding.js";
 import { appSession } from "../../../session.js";
 import { campaignPagePicture } from "../../../ui/campaign-chrome.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
@@ -33,6 +35,7 @@ import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-
 import { AftermathFlow } from "./flow.js";
 import { ComicStage } from "./comic-stage.js";
 import { aftermathPageModelOf } from "./page-model.js";
+import { aftermathRoomViewOf, type AftermathRoomView } from "./room-model.js";
 import { newAftermathState, type AftermathState } from "./state.js";
 
 export function startAftermathScreen(
@@ -111,13 +114,85 @@ export function startAftermathScreen(
   // host (`boundCampaignRunOf` needs `role === "host"`), so a guest or a solo run never starts a driver. However the visit
   // ends (the lobby, the Briefing, the finale, Rewind, back to the run) guests are told the between steps are done first.
   const startBetweenHost = roomBoundRunId() === data.runId ? betweenHostStarter() : null;
-  if (startBetweenHost) {
-    const stop = startBetweenHost(flow.betweenSession());
+  const session = startBetweenHost ? flow.betweenSession() : null;
+  if (startBetweenHost && session) {
+    const stop = startBetweenHost(session);
     host.own(() => {
       flow.finishBetween();
       stop();
     });
   }
+
+  // The host's extra controls in that room (waiting lines, Answer for, Hand to, Lock): none offline, so nothing below runs there.
+  const room = session ? betweenHostControls() : null;
+  /** The hero the host is answering for (its player is away), the hero whose hand-over list is open, and the last refusal. */
+  let answeringSeat: number | null = null;
+  let handingSeat: number | null = null;
+  let refusal: string | null = null;
+  if (room) {
+    host.own(
+      room.onChange(() => {
+        if (host.alive) host.draw();
+      }),
+    );
+  }
+  const roomView = (): AftermathRoomView | null => {
+    const between = room?.state();
+    if (!room || !session || !between || between.step === "done" || state.phase !== "group") return null;
+    const pending = session.view().pending;
+    return aftermathRoomViewOf({
+      between,
+      hostId: room.hostId(),
+      pending,
+      pendingKey: pending ? campaignChoiceKey(pending) : null,
+      heroNameOf: (seat) =>
+        state.seats.find((candidate) => candidate.seatNumber === seat)?.heroName ??
+        t("briefing.seatFallback", { number: seat }),
+      cardName: (cardId) => campaignCardsById().get(cardId)?.name ?? cardId,
+      answering: answeringSeat,
+      handing: handingSeat,
+      candidates: room.candidates(),
+      refusal,
+    });
+  };
+
+  /** A pick (or "keep none") by the host in a room: its own hero's local pick, an away hero's answer, or a group proposal. */
+  const roomPick = async (seat: number, cardId: string | null): Promise<void> => {
+    const between = room?.state();
+    const pending = session?.view().pending;
+    if (!room || !between || !pending) return;
+    const picked = cardId === null ? [] : [cardId];
+    refusal = null;
+    if (pending.chooser !== "eachSeat") {
+      flow.pick(seat, cardId);
+      const verdict = room.propose(campaignChoiceKey(pending), picked);
+      if (!verdict.ok) refusal = verdict.reason;
+      return host.draw();
+    }
+    if (answeringSeat === seat) {
+      const prompt = between.prompts.find((candidate) => candidate.seatNumber === seat && candidate.picked === null);
+      if (!prompt) return;
+      const verdict = await room.submitAsHost({ kind: "campaign-answer", seat: prompt.seat, key: prompt.key, picked });
+      if (verdict.ok) answeringSeat = null;
+      else refusal = verdict.reason;
+      return host.draw();
+    }
+    // Only the host's own heroes are the host's to pick for; a guest's or an away hero's column takes no pick.
+    const holder = between.seats.find((candidate) => candidate.seatNumber === seat)?.holder;
+    if (holder === room.hostId()) flow.pick(seat, cardId);
+  };
+
+  /** The bar's press in a room: Lock for a group question, else the one hero's confirm (never the batch of every hero). */
+  const roomCommit = async (): Promise<void> => {
+    const key = roomView()?.lockKey ?? null;
+    refusal = null;
+    if (key !== null && room) {
+      const verdict = await room.lock(key);
+      if (!verdict.ok) refusal = verdict.reason;
+      return host.draw();
+    }
+    return flow.confirmSeat();
+  };
 
   /** "On to issue #N ▸" (or the finale, past the last issue). */
   const leaveToNext = (): void => {
@@ -170,11 +245,25 @@ export function startAftermathScreen(
     if (state.busy && detail.type !== "inspect") return;
     switch (detail.type) {
       case "pick":
-        return flow.pick(detail.seat, detail.cardId);
+        return room ? void roomPick(detail.seat, detail.cardId) : flow.pick(detail.seat, detail.cardId);
       case "decline":
-        return flow.pick(detail.seat, null);
+        return room ? void roomPick(detail.seat, null) : flow.pick(detail.seat, null);
       case "commit":
+        if (room) return void roomCommit();
         return void (state.group?.dealtPerSeat || state.group?.collectionPick ? flow.confirmSeat() : flow.commit());
+      case "room-answer":
+        answeringSeat = answeringSeat === detail.seat ? null : detail.seat;
+        handingSeat = null;
+        refusal = null;
+        return host.draw();
+      case "room-hand":
+        handingSeat = handingSeat === detail.seat ? null : detail.seat;
+        answeringSeat = null;
+        return host.draw();
+      case "room-give":
+        room?.handTo(detail.seat, detail.participant);
+        handingSeat = null;
+        return host.draw();
       case "next":
         // A tap while the camera is still settling skips ahead first, as the Phaser reader always did.
         if (comic() && stage.isSettling()) return stage.skipAhead();
@@ -211,7 +300,7 @@ export function startAftermathScreen(
   return {
     paint: (page, leases, frame) => {
       syncSearchDocuments();
-      page.model = aftermathPageModelOf({ frame, state, leases, glyph: hints.glyph("open") });
+      page.model = aftermathPageModelOf({ frame, state, leases, glyph: hints.glyph("open"), room: roomView() });
       const view = comicView();
       comicPicture = view
         ? leases.image(campaignPagePicture(state.record?.campaignId as string, view.step.page.file))

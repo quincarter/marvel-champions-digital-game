@@ -5,6 +5,7 @@ import type { CampaignRecord } from "../engine/campaign-storage.js";
 import {
   PUBLISH_BURST,
   PUBLISH_REFILL_MS,
+  STOPPED_RETRIES,
   startBetweenHost,
   type BetweenHostDeps,
   type BetweenOutgoing,
@@ -86,6 +87,7 @@ function rig(
   };
   const sent: BetweenOutgoing[] = [];
   let handler: ((msg: BetweenWireRequest, from?: string) => void) | null = null;
+  let online = true;
   let clock = 0;
   const timers: { at: number; run: () => void; live: boolean }[] = [];
   let holders: BetweenSeatHolder[] = [
@@ -102,7 +104,11 @@ function rig(
   const deps: BetweenHostDeps = {
     session,
     service: service as unknown as BetweenHostDeps["service"],
-    send: (msg) => void sent.push(msg),
+    send: (msg) => {
+      if (!online) return false;
+      sent.push(msg);
+      return true;
+    },
     onRequest: (next) => {
       handler = next;
       return () => void (handler = null);
@@ -148,6 +154,7 @@ function rig(
     ask,
     setHolders: (next: BetweenSeatHolder[]) => void (holders = next),
     handler: () => handler,
+    setOnline: (next: boolean) => void (online = next),
   };
 }
 
@@ -234,6 +241,49 @@ describe("publishing", () => {
     expect(r.publishes()).toHaveLength(1);
     r.advance(PUBLISH_REFILL_MS);
     expect(r.publishes()).toHaveLength(2);
+  });
+
+  test("a state the room's socket would not take is owed: retried after a refill, or at once on republish", () => {
+    const r = rig();
+    r.setOnline(false);
+    const host = startBetweenHost(r.deps);
+    expect(r.publishes()).toHaveLength(0);
+    r.advance(PUBLISH_REFILL_MS * 3);
+    expect(r.publishes()).toHaveLength(0);
+    r.setOnline(true);
+    r.advance(PUBLISH_REFILL_MS);
+    expect(r.publishes()).toHaveLength(1);
+    // Online again and unchanged: nothing more is sent, until the room's connection returns and the host says it again.
+    r.advance(PUBLISH_REFILL_MS * 3);
+    expect(r.publishes()).toHaveLength(1);
+    host.republish();
+    expect(r.publishes()).toHaveLength(2);
+    expect(r.publishes()[1]).toEqual(r.publishes()[0]);
+  });
+
+  test("the final done state of a stop while disconnected goes out once the socket is back", () => {
+    const r = rig();
+    const host = startBetweenHost(r.deps);
+    r.setOnline(false);
+    r.set({ step: "done", pending: null });
+    host.stop();
+    expect(r.publishes().at(-1)!.step).not.toBe("done");
+    r.advance(PUBLISH_REFILL_MS * 2);
+    r.setOnline(true);
+    r.advance(PUBLISH_REFILL_MS);
+    expect(r.publishes().at(-1)).toMatchObject({ step: "done" });
+  });
+
+  test("after stop the retries of an unsent state are bounded", () => {
+    const r = rig();
+    const host = startBetweenHost(r.deps);
+    r.setOnline(false);
+    r.set({ step: "done", pending: null });
+    host.stop();
+    for (let i = 0; i < STOPPED_RETRIES + 5; i++) r.advance(PUBLISH_REFILL_MS);
+    r.setOnline(true);
+    r.advance(PUBLISH_REFILL_MS * 3);
+    expect(r.publishes().at(-1)!.step).not.toBe("done");
   });
 
   test("stop sends a state still waiting when a send is free, then goes quiet", () => {
@@ -520,6 +570,22 @@ describe("edits", () => {
 describe("group proposals", () => {
   const group = choiceOf({ chooser: "group", seatNumber: null });
   const key = betweenKeyOf(group);
+
+  test("the host's screen hears each change (a proposal, a mark, the roster) until it unsubscribes", async () => {
+    const r = rig({ pending: group });
+    const host = startBetweenHost(r.deps);
+    let heard = 0;
+    const off = host.onChange(() => void heard++);
+    host.propose(key, ["a"]);
+    expect(heard).toBe(1);
+    await r.ask({ kind: "campaign-mark", runId: "run1", rev: 7, ref: 1, seat: "h2", proposalKey: key, mark: "fine" });
+    expect(heard).toBe(2);
+    host.holdersChanged();
+    expect(heard).toBe(3);
+    off();
+    host.holdersChanged();
+    expect(heard).toBe(3);
+  });
 
   test("a mark is recorded and published; a locked proposal takes no more marks", async () => {
     const r = rig({ pending: group });

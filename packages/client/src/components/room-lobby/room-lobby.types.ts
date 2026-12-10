@@ -205,6 +205,8 @@ export interface LobbySeatRowModel {
   /** Who holds it: the words, a filled dot while connected, hollow otherwise. */
   readonly holder: { readonly text: string; readonly held: boolean; readonly connected: boolean };
   readonly requestedByMe: string | null;
+  /** "Holding up the between-scenarios step" on a campaign seat whose holder is away at a question; null otherwise. */
+  readonly holdingUp?: string | null;
   /** "Different build", boxed. */
   readonly mismatch: string | null;
   readonly action: LobbyButtonModel | null;
@@ -261,6 +263,8 @@ export interface LobbyCampaignModel {
   readonly heroes: string;
   /** A line under the buttons (the log is too large to share), or null. */
   readonly note?: string | null;
+  /** "Waiting on Storm between scenarios." while a hero's player is away at a between-scenarios question; null otherwise. */
+  readonly holdingUp?: string | null;
   /** The campaign log (when the room holds a copy) and, for the host, Stop the campaign. */
   readonly buttons: readonly LobbyButtonModel[];
 }

@@ -102,6 +102,28 @@ function competitiveStateOf(lobby: LobbyState | null, seats: readonly RoomSeat[]
   };
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/**
+ * A cheap check of the between state the room relays as opaque JSON: lists of objects with the keys a page reads. A state that
+ * fails it (a build mismatch, a bad host) is dropped rather than handed to a page that would throw on it.
+ */
+function isBetweenShape(message: {
+  readonly prompts: readonly unknown[];
+  readonly proposals: readonly unknown[];
+  readonly locked: readonly unknown[];
+  readonly seats: readonly unknown[];
+}): boolean {
+  return (
+    message.prompts.every((item) => isObject(item) && typeof item.key === "string" && Array.isArray(item.options)) &&
+    message.proposals.every((item) => isObject(item) && typeof item.key === "string" && Array.isArray(item.options)) &&
+    message.locked.every((item) => typeof item === "string") &&
+    message.seats.every(
+      (item) => isObject(item) && typeof item.seatNumber === "number" && typeof item.seat === "string",
+    )
+  );
+}
+
 export class RoomModel {
   readonly #role: Exclude<RoomRole, "none">;
   readonly #name: string;
@@ -481,6 +503,7 @@ export class RoomModel {
         return true;
       case "campaign-between": {
         // The room keeps the latest per run; for one run a lower `rev` is older (an equal or higher one replaces it).
+        if (!isBetweenShape(message)) return false;
         const kept = this.#campaignBetween;
         if (kept && kept.runId === message.runId && message.rev < kept.rev) return false;
         // The room sends `prompts`, `proposals`, `locked` and `seats` as opaque JSON; this host wrote them in this shape.

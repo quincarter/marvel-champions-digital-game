@@ -39,18 +39,21 @@ describe("betweenRosterOf", () => {
 });
 
 describe("createBetweenRoomWiring", () => {
-  const fakeHost = (): BetweenHost & { stops: number; changes: number } => {
+  const fakeHost = (): BetweenHost & { stops: number; changes: number; republished: number } => {
     const host = {
       stops: 0,
       changes: 0,
+      republished: 0,
       state: () => null,
       holdersChanged: () => void host.changes++,
+      republish: () => void host.republished++,
       propose: vi.fn(),
       lock: vi.fn(),
       submitAsHost: vi.fn(),
+      onChange: () => () => undefined,
       stop: () => void host.stops++,
     };
-    return host as unknown as BetweenHost & { stops: number; changes: number };
+    return host as unknown as BetweenHost & { stops: number; changes: number; republished: number };
   };
 
   it("starts the driver with the live roster, exposes it, and stops it", () => {
@@ -58,11 +61,14 @@ describe("createBetweenRoomWiring", () => {
     const host = fakeHost();
     let seen: BetweenHostDeps | null = null;
     const wiring = createBetweenRoomWiring({
-      start: (deps) => ((seen = deps), host),
+      start: (deps) => {
+        seen = deps;
+        return host;
+      },
       room: () => current,
       deps: {
         service: {} as never,
-        send: () => {},
+        send: () => true,
         onRequest: () => () => {},
         judge: () => ({}) as never,
         now: () => 0,
@@ -80,6 +86,29 @@ describe("createBetweenRoomWiring", () => {
     expect(wiring.current()).toBeNull();
   });
 
+  it("republishes when the room's connection returns, not on every state", () => {
+    const host = fakeHost();
+    const wiring = createBetweenRoomWiring({
+      start: () => host,
+      room: () => room({ connection: "connected" }),
+      deps: {
+        service: {} as never,
+        send: () => true,
+        onRequest: () => () => {},
+        judge: () => ({}) as never,
+        now: () => 0,
+        after: () => () => {},
+      },
+    });
+    wiring.starter({ runId: "run" } as BetweenSession);
+    wiring.roomChanged(room({ connection: "connected" }));
+    expect(host.republished).toBe(0);
+    wiring.roomChanged(room({ connection: "reconnecting" }));
+    expect(host.republished).toBe(0);
+    wiring.roomChanged(room({ connection: "connected" }));
+    expect(host.republished).toBe(1);
+  });
+
   it("tells the driver only when the roster it reads changed", () => {
     const host = fakeHost();
     const wiring = createBetweenRoomWiring({
@@ -87,7 +116,7 @@ describe("createBetweenRoomWiring", () => {
       room: () => room(),
       deps: {
         service: {} as never,
-        send: () => {},
+        send: () => true,
         onRequest: () => () => {},
         judge: () => ({}) as never,
         now: () => 0,
