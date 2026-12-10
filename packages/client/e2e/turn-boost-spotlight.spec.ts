@@ -113,11 +113,32 @@ const choiceInput = (page: Page): Promise<{ active: boolean; pointer: boolean; k
     };
   });
 
+/** Whether the last command turned a boost card faceup: a test that expects no spotlight still needs the flip. */
+const flipped = (page: Page): Promise<boolean> =>
+  page.evaluate(async () => {
+    const { store } = ((await import("/src/session.ts")) as any).appSession();
+    return store.state.lastEvents.some((e: any) => e.type === "boostCardFlipped");
+  });
+
 /** Makes this device a seated guest of a room whose villain pacing is `pacing` (`view/seat-context.ts`). */
 async function seatGuest(page: Page, pacing: "host" | "each"): Promise<void> {
   await page.evaluate(async (villainPacing) => {
     const seats = (await import("/src/view/seat-context.ts")) as any;
-    seats.setSeatContextSource(() => ({ role: "guest", settings: { villainPacing } }));
+    // A guest holding Drax's seat: the board lets it act for p1, as a real seat game does.
+    const seat = {
+      id: "seat-1",
+      label: "",
+      player: "p1",
+      mine: true,
+      away: false,
+      takenOver: false,
+      mismatch: false,
+      holder: "me",
+      holderName: "Me",
+      deck: null,
+      deckProblem: null,
+    };
+    seats.setSeatContextSource(() => ({ role: "guest", settings: { villainPacing }, seats: [seat], participants: [] }));
     seats.setSeatGameUp(true);
   }, pacing);
 }
@@ -258,6 +279,7 @@ test("issue #1404: a guest following the host's pacing gets no spotlight of its 
   await draxTurn(page, "click");
   await seatGuest(page, "host");
   await fightMe(page, true);
+  expect(await flipped(page), "Rhino's attack turned Shocker over").toBe(true);
   await page.waitForTimeout(2_000);
   expect(await activeScenes(page)).not.toContain(OVERLAY);
   // The guest's own decision is not held behind anything.
@@ -274,6 +296,7 @@ test("issue #1404: a guest in a room where each player paces the villain phase g
   await draxTurn(page, "click");
   await seatGuest(page, "each");
   await fightMe(page, true);
+  expect(await flipped(page), "Rhino's attack turned Shocker over").toBe(true);
   await waitFor(() => spotlight(page), "Shocker's spotlight over the table", 10_000);
   expect(errors).toEqual([]);
 });
@@ -302,5 +325,101 @@ test("issue #1404: the spotlit card opens the card hover popover under a mouse",
   );
   expect(shown).toBe((await spotlight(page))!.card);
   if (SHOT) await page.screenshot({ path: `${SHOT}/turn-boost-spotlight-hover.png` });
+  expect(errors).toEqual([]);
+});
+
+const boardInput = (page: Page): Promise<{ pointer: boolean; keyboard: boolean }> =>
+  page.evaluate(() => {
+    const board = (window as any).__mcGame.scene.getScene("Board");
+    return { pointer: !!board.input.enabled, keyboard: !!board.input.keyboard?.enabled };
+  });
+
+/** Opens a Team-Up splash over the Board, as the Board does for a pair the first time it is active. */
+async function openSplash(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const { TEAM_UP_ART } = (await import("/src/art/team-up-art.ts")) as any;
+    const [pair] = [...TEAM_UP_ART.pairs.values()].filter((art: any) => art.splash);
+    (window as any).__mcGame.scene.getScene("Board").scene.launch("TeamUpSplashOverlay", {
+      label: "Test pair",
+      picture: pair.splash,
+    });
+  });
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("TeamUpSplashOverlay") ? true : null),
+    "the Team-Up splash is up",
+    5_000,
+  );
+}
+
+test("issue #1404: a flip while a Team-Up splash is up waits for it, and the table has its input back after both", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await draxTurn(page, "click");
+  await openSplash(page);
+  await fightMe(page);
+  expect(await flipped(page)).toBe(true);
+  // One overlay holds the table at a time: the spotlight waits for the splash.
+  await page.waitForTimeout(500);
+  expect(await activeScenes(page)).not.toContain(OVERLAY);
+  await page.keyboard.press("Enter");
+  await waitFor(() => spotlight(page), "the spotlight once the splash has gone", 10_000);
+  expect(await boardInput(page)).toEqual({ pointer: false, keyboard: false });
+  await page.waitForTimeout(800);
+  await page.keyboard.press("Enter");
+  await waitFor(async () => (!(await activeScenes(page)).includes(OVERLAY) ? true : null), "the spotlight goes", 5_000);
+  await waitFor(async () => ((await boardInput(page)).pointer ? true : null), "the table takes input again", 5_000);
+  expect(await boardInput(page)).toEqual({ pointer: true, keyboard: true });
+  expect(errors).toEqual([]);
+});
+
+test("issue #1404: an overlay that locks the table and closes under the spotlight leaves it locked until the spotlight goes", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await draxTurn(page, "click");
+  await fightMe(page);
+  await waitFor(() => spotlight(page), "Shocker's spotlight over the table", 10_000);
+  // Another lock on the table taken and given back while the spotlight plays (a splash forced over it, standing in for
+  // any overlay that holds the table): the table stays off for the spotlight, and comes back after it.
+  await page.evaluate(async () => {
+    const { lockInput, releaseInput } = (await import("/src/scenes/overlay/silenced-input.ts")) as any;
+    const board = (window as any).__mcGame.scene.getScene("Board");
+    releaseInput([lockInput(board)]);
+  });
+  await page.waitForTimeout(300);
+  expect(await boardInput(page)).toEqual({ pointer: false, keyboard: false });
+  await page.keyboard.press("Enter");
+  await waitFor(async () => (!(await activeScenes(page)).includes(OVERLAY) ? true : null), "the spotlight goes", 5_000);
+  await waitFor(async () => ((await boardInput(page)).pointer ? true : null), "the table takes input again", 5_000);
+  expect(await boardInput(page)).toEqual({ pointer: true, keyboard: true });
+  expect(errors).toEqual([]);
+});
+
+test("issue #1404: a lock taken under the spotlight and still held after it keeps the table off until it goes", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await draxTurn(page, "click");
+  await fightMe(page);
+  await waitFor(() => spotlight(page), "Shocker's spotlight over the table", 10_000);
+  await page.evaluate(async () => {
+    const { lockInput } = (await import("/src/scenes/overlay/silenced-input.ts")) as any;
+    (window as any).__testLease = lockInput((window as any).__mcGame.scene.getScene("Board"));
+  });
+  await page.waitForTimeout(800);
+  await page.keyboard.press("Enter");
+  await waitFor(async () => (!(await activeScenes(page)).includes(OVERLAY) ? true : null), "the spotlight goes", 5_000);
+  await page.waitForTimeout(500);
+  // The spotlight let go; the other lock still holds the table.
+  expect(await boardInput(page)).toEqual({ pointer: false, keyboard: false });
+  await page.evaluate(async () => {
+    const { releaseInput } = (await import("/src/scenes/overlay/silenced-input.ts")) as any;
+    releaseInput([(window as any).__testLease]);
+  });
+  expect(await boardInput(page)).toEqual({ pointer: true, keyboard: true });
   expect(errors).toEqual([]);
 });

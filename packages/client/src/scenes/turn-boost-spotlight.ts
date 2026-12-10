@@ -33,6 +33,7 @@ import {
 import type { Rect } from "../view/layout.js";
 import { cardName } from "../view/names.js";
 import { bindExtraInput } from "./extra-input.js";
+import { lockInput, releaseInput, type SilencedInput } from "./overlay/silenced-input.js";
 import { SCENES } from "./keys.js";
 
 export interface TurnBoostSpotlightData {
@@ -45,8 +46,12 @@ interface TableUnder {
   releaseOutcome(from: "turnBoostSpotlight"): void;
 }
 
-/** The scenes this overlay switches off while it is up: the table, and the decision sheet over it. */
-const COVERED = [SCENES.board, SCENES.choice] as const;
+/**
+ * The table's input, off while this is up, through the shared leases (`overlay/silenced-input.ts`): it comes back only
+ * once every overlay holding it has let go, whatever order they close in. The decision sheet covers itself while this is
+ * up (`ChoiceOverlay.update`), so a sheet that opens or comes back under it is held too.
+ */
+const COVERED = [SCENES.board] as const;
 
 /** How dark the table is under the spotlight: enough that what the command already did on it cannot be read. */
 const TABLE_SCRIM_ALPHA = 0.9;
@@ -58,8 +63,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
   #timer: Phaser.Time.TimerEvent | null = null;
   /** Keys already played or queued, so a redraw of the same command never plays a flip twice. */
   #seen = new Set<string>();
-  /** The scenes under it whose input it switched off, to switch back on when it goes. */
-  #covered = new Map<Phaser.Scene, { readonly pointer: boolean; readonly keyboard: boolean }>();
+  /** Its leases on the input of the scenes under it, given back when it goes. */
+  #leases: SilencedInput[] = [];
   #hover: HoverPreview | null = null;
 
   constructor() {
@@ -71,7 +76,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     this.#playing = null;
     this.#timer = null;
     this.#seen = new Set();
-    this.#covered = new Map();
+    this.#leases = [];
     this.enqueue(data.spots);
     const press = (): void => this.#continue();
     // The shared guarded bindings: a held key's repeat, a chord, a key typed in a field or one meant for a screen above
@@ -97,13 +102,9 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       this.scale.off("resize", this.#draw, this);
       this.#timer?.remove();
       this.#timer = null;
-      // Only what this switched off goes back on: a scene that was already locked by another overlay is left to it (and
-      // to its own close, which may have come first).
-      for (const [scene, before] of this.#covered) {
-        if (before.pointer) scene.input.enabled = true;
-        if (before.keyboard && scene.input.keyboard) scene.input.keyboard.enabled = true;
-      }
-      this.#covered.clear();
+      // A pad button still down from the last press is this overlay's, not the table's (`holdForPad`).
+      releaseInput(this.#leases, true);
+      this.#leases = [];
       if (__MC_TEST_HOOKS__)
         delete (window as unknown as { __mcBoostSpotlightDebug?: unknown }).__mcBoostSpotlightDebug;
       this.#board()?.releaseOutcome("turnBoostSpotlight");
@@ -124,24 +125,13 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     return this.scene.isActive(SCENES.board) ? (this.scene.get(SCENES.board) as unknown as TableUnder) : null;
   }
 
-  /**
-   * Switches off input on the table and the decision sheet, if up: on every frame, since a command that comes in while
-   * a card waits for a press (a followed host's) can open a decision sheet that was not there when it started.
-   */
+  /** Takes one lease on each covered scene that is up and not leased by this yet. */
   #cover(): void {
     for (const key of COVERED) {
       const scene = this.scene.get(key);
-      if (!scene || !this.scene.isActive(key)) continue;
-      if (!this.#covered.has(scene)) {
-        this.#covered.set(scene, { pointer: scene.input.enabled, keyboard: scene.input.keyboard?.enabled ?? true });
-      }
-      scene.input.enabled = false;
-      if (scene.input.keyboard) scene.input.keyboard.enabled = false;
+      if (!scene || !this.scene.isActive(key) || this.#leases.some((lease) => lease.scene === scene)) continue;
+      this.#leases.push(lockInput(scene));
     }
-  }
-
-  override update(): void {
-    if (this.#playing !== null) this.#cover();
   }
 
   #next(): void {

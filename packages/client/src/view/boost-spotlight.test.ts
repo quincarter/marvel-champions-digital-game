@@ -366,17 +366,45 @@ describe("boost cards turned over outside the villain phase (#1404)", () => {
     ).toEqual([]);
   });
 
-  test("the activations a game is in the middle of are read off its stack, outermost first", () => {
+  test("the activations a game is in the middle of are its event frames past their interrupts, outermost first", () => {
+    const frame = (kind: string, enemy: InstanceId, stage: string, cancelled = false) => ({
+      kind: "event",
+      stage,
+      cancelled,
+      event: { kind, enemyInstanceId: enemy },
+    });
     const game = {
       stack: [
-        { kind: "enemyScheme", enemyInstanceId: goon },
-        { kind: "event" },
+        // The attack's procedure frame, above its event frame: not counted twice.
         { kind: "enemyAttack", enemyInstanceId: rhino },
+        frame("enemyAttack", rhino, "apply"),
+        { kind: "playCard" },
+        frame("enemyScheme", goon, "responses"),
+        frame("enemyAttack", goon, "interrupts"),
+        frame("enemyScheme", rhino, "apply", true),
       ],
     } as unknown as GameState;
     expect(openActivationsOf(game)).toEqual([
-      { kind: "attack", enemyInstanceId: rhino },
       { kind: "scheme", enemyInstanceId: goon },
+      { kind: "attack", enemyInstanceId: rhino },
     ]);
+  });
+
+  test("an activation paused in its interrupt window is played out, flips and all, by the answer's command", () => {
+    // The answer: the scheme's procedure, its flip and its resolution, with no "initiated" line (said before).
+    const [spot] = turnBoostSpotlightsOf(
+      [flipped("shocker", 2), schemeResolved("side-scheme"), trigger("scheme", "resolved")],
+      names,
+      keyOf,
+      [{ kind: "scheme", enemyInstanceId: rhino }],
+    );
+    expect(spot!.target).toEqual({ kind: "scheme", instanceId: id("side-scheme") });
+  });
+
+  test("a bare cancelled line (a stunned activation) does not close the activation open around it", () => {
+    const spots = turnBoostSpotlightsOf([trigger("attack", "cancelled"), flipped("shocker", 2)], names, keyOf, [
+      { kind: "attack", enemyInstanceId: rhino },
+    ]);
+    expect(spots[0]!.target).toEqual({ kind: "attack", instanceId: rhino });
   });
 });

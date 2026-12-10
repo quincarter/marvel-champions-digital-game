@@ -405,6 +405,8 @@ export class BoardScene extends Phaser.Scene {
    * step), with the flips of any later command that came in meanwhile: they join its queue once it is up.
    */
   #turnSpotlightLaunch: { spots: BoostSpotlight[] } | null = null;
+  /** Flips waiting for a Team-Up splash to close: one overlay holds the table at a time (`#tryOpenTurnSpotlight`). */
+  #turnSpotsWaiting: BoostSpotlight[] = [];
   /**
    * The draw up to hand size that ends the player phase, folded across commands: it stops for a drawn card's ability
    * and resumes once that resolves (`view/villain-end-of-turn.ts`). `#refillEnded` is the whole refill when this
@@ -713,6 +715,7 @@ export class BoardScene extends Phaser.Scene {
     // is actually clear.
     this.#tryOpenCampaignBeat();
     this.#tryOpenTeamUpSplash();
+    this.#tryOpenTurnSpotlight();
     // Same reasoning as the campaign beat above, for the guide's own spotlight — see `BoardGuideMount.pollBanner`'s
     // own doc comment.
     this.#guide?.pollBanner();
@@ -1308,6 +1311,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tabBadges.clear();
     this.#walkthroughLaunching = false;
     this.#turnSpotlightLaunch = null;
+    this.#turnSpotsWaiting = [];
     this.#villainReplay = null;
     this.#outcomeHeld = false;
     holdTableGame(null);
@@ -1805,6 +1809,19 @@ export class BoardScene extends Phaser.Scene {
       (this.scene.get(SCENES.turnBoostSpotlight) as TurnBoostSpotlightOverlay).enqueue(spots);
       return;
     }
+    this.#turnSpotsWaiting.push(...spots);
+    this.#tryOpenTurnSpotlight();
+  }
+
+  /**
+   * Opens the boost spotlight over the table with the flips waiting for it, once no Team-Up splash is up (the splash in
+   * turn never opens over the spotlight: `#tryOpenTeamUpSplash`). Checked every frame, since the splash closes itself.
+   */
+  #tryOpenTurnSpotlight(): void {
+    if (this.#turnSpotsWaiting.length === 0 || this.#turnSpotlightLaunch !== null) return;
+    if (this.scene.isActive(SCENES.teamUpSplash)) return;
+    const spots = this.#turnSpotsWaiting;
+    this.#turnSpotsWaiting = [];
     const launch = { spots: [] as BoostSpotlight[] };
     this.#turnSpotlightLaunch = launch;
     this.scene.launch(SCENES.turnBoostSpotlight, { spots } satisfies TurnBoostSpotlightData);
@@ -1818,7 +1835,11 @@ export class BoardScene extends Phaser.Scene {
 
   /** Whether the boost spotlight over the table is up, or launched and about to be (`#turnSpotlightLaunch`). */
   #turnSpotlightUp(): boolean {
-    return this.#turnSpotlightLaunch !== null || this.scene.isActive(SCENES.turnBoostSpotlight);
+    return (
+      this.#turnSpotsWaiting.length > 0 ||
+      this.#turnSpotlightLaunch !== null ||
+      this.scene.isActive(SCENES.turnBoostSpotlight)
+    );
   }
 
   /**

@@ -170,10 +170,16 @@ export interface OpenActivation {
  */
 export function openActivationsOf(game: GameState): readonly OpenActivation[] {
   const open: OpenActivation[] = [];
-  // Index 0 of the stack is resolving now: the innermost.
+  // Index 0 of the stack is resolving now: the innermost. An activation is its event frame, the thing its
+  // `triggerEvent` lines bracket: from past its interrupts (where "initiated" is said) until it is done. Its procedure
+  // frame sits above it once it applies, so reading those too would count it twice; and an activation paused in its own
+  // interrupt window has only the event frame, which the answer's command then plays out (and flips for).
   for (const frame of [...game.stack].reverse()) {
-    if (frame.kind === "enemyAttack") open.push({ kind: "attack", enemyInstanceId: frame.enemyInstanceId });
-    if (frame.kind === "enemyScheme") open.push({ kind: "scheme", enemyInstanceId: frame.enemyInstanceId });
+    if (frame.kind !== "event" || frame.stage === "interrupts" || frame.stage === "done" || frame.cancelled) continue;
+    // An enemy attacking an enemy (Headpool's boost) is not told as an attack on a hero: its event is
+    // `enemyAttacksEnemy`, and its flips are its enemy's activation, the same as in the command it began in.
+    if (frame.event.kind === "enemyAttack") open.push({ kind: "attack", enemyInstanceId: frame.event.enemyInstanceId });
+    if (frame.event.kind === "enemyScheme") open.push({ kind: "scheme", enemyInstanceId: frame.event.enemyInstanceId });
   }
   return open;
 }
@@ -197,6 +203,8 @@ export function turnBoostSpotlightsOf(
 ): readonly BoostSpotlight[] {
   interface Entry extends OpenActivation {
     scheme: InstanceId | null;
+    /** Open before the command began (`open`), not by an "initiated" line in it. */
+    readonly seeded: boolean;
   }
   interface Flip {
     readonly index: number;
@@ -206,7 +214,7 @@ export function turnBoostSpotlightsOf(
     readonly entry: Entry | null;
     cancelled: "icons" | "ability" | "discarded" | null;
   }
-  const stack: Entry[] = open.map((entry) => ({ ...entry, scheme: null }));
+  const stack: Entry[] = open.map((entry) => ({ ...entry, scheme: null, seeded: true }));
   const innermost = (test: (entry: Entry) => boolean): number => {
     for (let at = stack.length - 1; at >= 0; at--) if (test(stack[at]!)) return at;
     return -1;
@@ -218,10 +226,17 @@ export function turnBoostSpotlightsOf(
       if (trigger.kind !== "enemyAttack" && trigger.kind !== "enemyScheme") return;
       const kind = trigger.kind === "enemyAttack" ? "attack" : "scheme";
       if (event.phase === "initiated") {
-        stack.push({ kind, enemyInstanceId: trigger.enemyInstanceId, scheme: null });
+        stack.push({ kind, enemyInstanceId: trigger.enemyInstanceId, scheme: null, seeded: false });
         return;
       }
-      const at = innermost((entry) => entry.kind === kind && entry.enemyInstanceId === trigger.enemyInstanceId);
+      // A "cancelled" line with no "initiated" (a stunned enemy's activation, cancelled before it began) closes one
+      // opened in this command if any, never an activation already open around it.
+      const at = innermost(
+        (entry) =>
+          entry.kind === kind &&
+          entry.enemyInstanceId === trigger.enemyInstanceId &&
+          (event.phase === "resolved" || !entry.seeded),
+      );
       if (at >= 0) stack.splice(at, 1);
       return;
     }

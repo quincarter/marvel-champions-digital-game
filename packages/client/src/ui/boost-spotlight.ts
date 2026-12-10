@@ -188,7 +188,8 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
   // The card's own press target, over the whole-screen one: a tap on it continues too, and it is what the card hover
   // popover finds under the pointer (a popover opens on the topmost interactive thing that holds the card).
   const cardHit = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0).setInteractive();
-  onTap(cardHit, () => draw.onContinue(), `boost-spotlight-card:${spotlight.key}`);
+  // The same tap key as the screen's: a press that starts on the card and lifts just off it is still one tap.
+  onTap(cardHit, () => draw.onContinue(), `boost-spotlight:${spotlight.key}`);
   root.add(cardHit);
 
   // Played out to its end, or, while it waits for a click, to the words having come in; it then rests there, and the
