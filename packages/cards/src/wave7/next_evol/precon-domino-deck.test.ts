@@ -1,6 +1,7 @@
 import { cardId } from "@mc/content";
 import {
   applyCommand,
+  cardsInPlay,
   createGame,
   traitsOf,
   type CardInstance,
@@ -734,6 +735,78 @@ describe("Superpower Training (40059): When Defeated each player may fetch an id
     expect(deckCodes(state).filter((c) => c === PISTOL)).toHaveLength(1);
     expect(events(log, "deckShuffled").some((e) => e.zone.kind === "deck")).toBe(true);
     expect(state.victoryDisplay).toContain(scheme);
+  });
+
+  it("puts the upgrade into play by the identity, never offering an ally it cannot go on (Plasma Rifle on an ally)", () => {
+    // An upgrade with no "attach to" text enters play by its controller's identity (RRG 1.8 "Upgrade", p. 46; "Play,
+    // Put into Play", p. 32): an ally in play is no host for it.
+    const { state: withScheme, scheme } = inPlay();
+    const { state: staged, id: ally } = put(withScheme, FERAL, 4);
+    const offeredAlly: string[] = [];
+    const pick: Picker = (s) => {
+      if (s.pendingChoice?.options.some((o) => o.optionId === ally || JSON.stringify(o.ref).includes(`"${ally}"`)))
+        offeredAlly.push(s.pendingChoice.prompt.kind);
+      return choosing(PISTOL)(s);
+    };
+    const { state } = defeat(staged, scheme, pick);
+    expect(offeredAlly).toEqual([]);
+    const host = identityOf(state);
+    expect(instancesOf(state, PISTOL).filter((i) => inst(state, i).attachedTo === host)).toHaveLength(1);
+    expect(inst(state, ally).attachments.some((a) => codeOf(state, a) === PISTOL)).toBe(false);
+  });
+});
+
+describe("Superpower Training (40059) with two players: only upgrades that can enter play are offered", () => {
+  it("Spider-Man's Spider-Tracer (attach to a minion) is not offered with no minion in play; Domino still finds hers", () => {
+    // RRG 1.8 "Attach To" (p. 8): no minion, no legal host, so it cannot be put into play; offering it would waste the
+    // player's search (#1401 review). Each player searches their own deck and discard pile.
+    const SPIDER_TRACER = "01007";
+    const { state: base, id } = put(stacked(heroGame([DOMINO, SPIDER_MAN]), []), TRAINING, 1);
+    const staged = patchInstance(base, id, { threat: 1 });
+    expect(cardsInPlay(staged).some((c) => staged.cardPool[inst(staged, c).cardId]?.type === "minion")).toBe(false);
+    const p2Upgrades = playerOf(staged, P2).deck.map((c) => codeOf(staged, c));
+    expect(p2Upgrades).toContain(SPIDER_TRACER);
+    const offered: Record<string, string[]> = {};
+    const pick: Picker = (s) => {
+      const choice = s.pendingChoice;
+      if (choice?.prompt.kind === "chooseCards" && !offered[choice.playerId])
+        offered[choice.playerId] = choice.options.map((o) => codeOf(s, o.optionId as InstanceId));
+      return choosing(PISTOL)(s);
+    };
+    const { state } = drive(staged, pick, basicThwart(P1, identityOf(staged, P1), id));
+    expect(offered[P1]).toContain(PISTOL);
+    expect(offered[P2] ?? []).not.toContain(SPIDER_TRACER);
+    expect(instancesOf(state, PISTOL).filter((i) => inst(state, i).attachedTo === identityOf(state, P1))).toHaveLength(
+      1,
+    );
+    expect(instancesOf(state, SPIDER_TRACER).some((i) => cardsInPlay(state).includes(i))).toBe(false);
+  });
+});
+
+describe('Superpower Training (40059): an upgrade with "attach to" text goes only where that text allows', () => {
+  it("Spider-Tracer (attach to a minion) offers the two minions in play as hosts, never an identity or ally", () => {
+    const SPIDER_TRACER = "01007";
+    const { state: base, id } = put(stacked(heroGame([DOMINO, SPIDER_MAN]), []), TRAINING, 1);
+    const one = withMinion(patchInstance(base, id, { threat: 1 }), WHIPLASH, P2);
+    const two = withMinion(one.state, HYDRA_SOLDIER, P2);
+    const staged = two.state;
+    let hosts: string[] | null = null;
+    const pick: Picker = (s) => {
+      const choice = s.pendingChoice;
+      if (choice?.prompt.kind === "chooseCards" && choice.playerId === P2) {
+        const tracer = choice.options.find((o) => codeOf(s, o.optionId as InstanceId) === SPIDER_TRACER);
+        if (tracer) return [tracer.optionId];
+      }
+      if (choice?.playerId === P2 && choice.options.some((o) => o.optionId === two.id)) {
+        hosts = choice.options.map((o) => o.optionId).sort();
+        return [two.id];
+      }
+      return choosing(PISTOL)(s);
+    };
+    const { state } = drive(staged, pick, basicThwart(P1, identityOf(staged, P1), id));
+    expect(hosts).toEqual([one.id, two.id].sort());
+    const tracer = instancesOf(state, SPIDER_TRACER).find((i) => cardsInPlay(state).includes(i));
+    expect(tracer && inst(state, tracer).attachedTo).toBe(two.id);
   });
 });
 

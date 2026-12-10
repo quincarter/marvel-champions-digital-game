@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'An "Only option left" log line in a game of several players now says whose choice it was, and when their form barred the other option (Under Attack, #1401).'
+time: 2026-12-09T18:45:56.2583573-05:00
