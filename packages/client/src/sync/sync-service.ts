@@ -23,11 +23,11 @@
  * tab still owns; a tab closed or killed mid-replace releases the lock, and the next link change or start in any tab
  * then recovers its journal. Before each link change a tab first settles a journal left that way and takes up the link
  * another tab left in storage (`#catchUp`), so a join answered meanwhile sees the change (`link-changed`) and a setup
- * never makes a second space. Where `navigator.locks` is missing (every webview the app ships in has it) the lock is
- * skipped and only this tab's changes are ordered, as before (no single-tab proof exists, so recovery is kept rather
- * than refused there); the staging's operation fencing (`sync-replace-staging.ts`) still stops one join from
- * overwriting another's journal. Where `navigator.locks` exists but a request for it fails, nothing destructive runs
- * unlocked: a link change answers `unavailable`, the startup recovery keeps sync off for the session (its journal stays
+ * never makes a second space. Where `navigator.locks` is missing (every webview the app ships in has it) a lease in
+ * `localStorage` takes its place (`sync-lease-locks.ts`: owner and expiry, written then read back, renewed while held,
+ * expiring after a crashed holder), so nothing destructive runs unlocked there either; the staging's operation fencing
+ * (`sync-replace-staging.ts`) still stops one join from overwriting another's journal. Where no lock can be requested
+ * (the browser's request fails, or storage refuses the lease), nothing destructive runs unlocked: a link change answers `unavailable`, the startup recovery keeps sync off for the session (its journal stays
  * for the next start) and an ordinary run is skipped and retried.
  *
  * Ordinary sync runs take the same lock (`#runGuarded`) and, once they hold it, check the link in storage is the one
@@ -57,6 +57,7 @@ import {
   type SyncCredentials,
 } from "./sync-credentials.js";
 import { defaultSyncApi, SyncEngine, type SyncEngineApi, type SyncRunResult } from "./sync-engine.js";
+import { LeaseLocks } from "./sync-lease-locks.js";
 import { hashValue } from "./sync-local.js";
 import {
   DELETED_HASH,
@@ -147,10 +148,12 @@ export interface SyncServiceDeps {
    */
   readonly replaceStaging?: ReplaceStagingStore;
   /**
-   * The lock shared by the app's tabs (`LINK_LOCK`). Missing: the browser's (`browserLinkLocks`); null: none, so only
-   * this service's own link changes are ordered.
+   * The lock shared by the app's tabs (`LINK_LOCK`). Missing: the browser's (`browserLinkLocks`); null, or a browser
+   * without Web Locks: the lease in `storage` stands in (`LeaseLocks`), so link changes are never unlocked.
    */
   readonly locks?: LinkLocks | null;
+  /** The lease's settle delay (`LeaseLocks`), for tests; 0 reads the lease back at once. */
+  readonly leaseSettleMs?: number;
   readonly describeGame?: (meta: unknown) => string | null;
   /** The card-pool fingerprint (`POOL_VERSION`) sealed into every record this build writes. */
   readonly contentVersion?: string;
@@ -302,7 +305,7 @@ export class SyncService {
   readonly #d: SyncServiceDeps;
   readonly #api: SyncServiceApi;
   readonly #staging: ReplaceStagingStore;
-  readonly #locks: LinkLocks | null;
+  readonly #locks: LinkLocks;
   readonly #scheduler: SyncScheduler;
   #code: string | null;
   #engine: SchedulerEngine | null = null;
@@ -356,7 +359,12 @@ export class SyncService {
     this.#d = deps;
     this.#api = deps.api ?? defaultServiceApi;
     this.#staging = deps.replaceStaging ?? new MemoryReplaceStaging();
-    this.#locks = deps.locks === undefined ? browserLinkLocks() : deps.locks;
+    this.#locks =
+      (deps.locks === undefined ? browserLinkLocks() : deps.locks) ??
+      new LeaseLocks(deps.storage, {
+        ...(deps.now ? { now: deps.now } : {}),
+        ...(deps.leaseSettleMs !== undefined ? { settleMs: deps.leaseSettleMs } : {}),
+      });
     this.status = new SyncStatusStore(OFF_STATUS);
     this.#code = loadSyncCode(deps.storage);
     this.#scheduler = new SyncScheduler({
@@ -474,6 +482,7 @@ export class SyncService {
       }
     }
     if (choice === "cancel") return { ok: false, failure: { kind: "cancelled" } };
+    this.#answerQuestionsLater();
     return this.#exclusiveLink(
       () => this.#commitJoin(code, creds, choice, { generation, linked }, found.info),
       true,
@@ -792,6 +801,7 @@ export class SyncService {
    * when the tabs' lock cannot be requested.
    */
   unlink(): Promise<boolean> {
+    this.#answerQuestionsLater();
     return this.#exclusiveLink(
       async () => {
         await this.#stopSyncing();
@@ -821,7 +831,7 @@ export class SyncService {
       // Under the tabs' lock like a link change (`#exclusiveLink`), so no other tab's run interleaves with the rows
       // being written and the games deleted (Codex P1, PR #1403): it waits for a run in another tab without blocking
       // the page (the removal UI shows busy) and, when the lock cannot be requested, throws `SyncLockRefused` with
-      // nothing removed. Without Web Locks only this tab is ordered, as for a link change. This tab's runs are skipped
+      // nothing removed. This tab's runs are skipped
       // while it is queued and rerun after it (`#rerunAfterLink`), which pushes the removal's tombstones and kept
       // rows; the pause is released only after that, so that rerun waits for it.
       return await this.#exclusiveLink(
@@ -847,6 +857,7 @@ export class SyncService {
 
   /** Deletes the cloud copy for every device, then unlinks this one. On failure nothing changes. */
   deleteCloudData(): Promise<ServiceResult> {
+    this.#answerQuestionsLater();
     return this.#exclusiveLink(
       () => this.#deleteCloudData(),
       true,
@@ -921,7 +932,7 @@ export class SyncService {
     for (const waiter of [...this.#lockWaiters]) waiter.abort();
     const locked = () =>
       this.#crossTab(async () => {
-        if (catchUp && this.#locks !== null) await this.#catchUp();
+        if (catchUp) await this.#catchUp();
         return work();
       });
     const run = this.#linkLock.then(locked, locked);
@@ -939,13 +950,12 @@ export class SyncService {
   }
 
   /**
-   * Runs `work` holding the tabs' link lock (`LINK_LOCK`) until it settles. Without Web Locks `work` runs unlocked,
-   * as it did before the lock. Where requesting one fails before `work` ran, `LockRefused` is thrown and `work` never
+   * Runs `work` holding the tabs' link lock (`LINK_LOCK`) until it settles. Without Web Locks the lease in storage
+   * stands in (`LeaseLocks`). Where requesting one fails before `work` ran, `LockRefused` is thrown and `work` never
    * runs: a destructive change must not go ahead unlocked.
    */
   async #crossTab<T>(work: () => Promise<T>): Promise<T> {
     const locks = this.#locks;
-    if (locks === null) return work();
     let ran = false;
     try {
       return await locks.request(LINK_LOCK, {}, () => {
@@ -970,7 +980,6 @@ export class SyncService {
       return null;
     }
     const locks = this.#locks;
-    if (locks === null) return this.#fenced(code, self);
     const abort = new AbortController();
     if (wait) this.#lockWaiters.add(abort);
     let ran = false;
@@ -1448,6 +1457,14 @@ export class SyncService {
   async #stopSyncing(): Promise<void> {
     await this.#quiesce();
     await this.#forget();
+  }
+
+  /**
+   * Answers this tab's open conflict questions "later" before a link change queues for the tabs' lock: the run that
+   * asked holds that lock until it is answered, so waiting for the lock first would wait on the question for ever.
+   */
+  #answerQuestionsLater(): void {
+    for (const pending of [...this.#queue]) pending.answer("later");
   }
 
   /**

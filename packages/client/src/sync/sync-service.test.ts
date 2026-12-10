@@ -6,6 +6,7 @@ import { FakeLocal, FakeServer, FakeState } from "./sync-fakes.js";
 import { hashValue } from "./sync-local.js";
 import type { Timers } from "./sync-scheduler.js";
 import type { JoinPreview } from "./join-preview.js";
+import { LEASE_KEY } from "./sync-lease-locks.js";
 import { MemoryReplaceStaging } from "./sync-replace-staging.js";
 import { SyncLockRefused, SyncService, type JoinChoice, type LinkLocks, type SyncServiceApi } from "./sync-service.js";
 
@@ -24,6 +25,22 @@ class MapStorage {
   removeItem(key: string) {
     this.map.delete(key);
   }
+}
+
+/**
+ * The app closed or was killed holding the lease (without Web Locks): its renewals stop and the lease lapses, which
+ * the next start sees. The dead instance's renewal timer is still alive in-process, so its lease writes are dropped.
+ */
+function abandonLease(storage: MapStorage) {
+  const dead = storage.getItem(LEASE_KEY);
+  if (!dead) return;
+  const owner = (JSON.parse(dead) as { owner: string }).owner;
+  const setItem = storage.setItem.bind(storage);
+  storage.setItem = (key: string, value: string) => {
+    if (key === LEASE_KEY && (JSON.parse(value) as { owner: string }).owner === owner) return;
+    setItem(key, value);
+  };
+  storage.removeItem(LEASE_KEY);
 }
 
 /** The space API over one `FakeServer`: a space exists once created. */
@@ -104,6 +121,7 @@ function make(
   const api = over.api ?? serviceApi(server);
   const service = new SyncService({
     locks: null,
+    leaseSettleMs: 0,
     storage,
     local,
     state,
@@ -153,12 +171,15 @@ describe("setUp", () => {
 
   test("refuses when this browser can't keep the code", async () => {
     const server = new FakeServer();
+    // Full for the code; the lease (a different key) still fits.
+    const lease = new MapStorage();
     const storage = {
-      getItem: () => null,
-      setItem: () => {
-        throw new Error("full");
+      getItem: (key: string) => lease.getItem(key),
+      setItem: (key: string, value: string) => {
+        if (key !== LEASE_KEY) throw new Error("full");
+        lease.setItem(key, value);
       },
-      removeItem: () => {},
+      removeItem: (key: string) => lease.removeItem(key),
     };
     const service = new SyncService({
       locks: null,
@@ -347,6 +368,7 @@ describe("join when both sides hold saves (issue #1159)", () => {
 
   /** The same device started again (the app reopened), over the same storage, saves, sync state and staging. */
   function restart(b: ReturnType<typeof make>, target: FakeServer, own: FakeServer) {
+    abandonLease(b.storage);
     return make(target, {
       ...twoSpaces({ [CODE]: target, [OTHER]: own }),
       storage: b.storage,
@@ -527,7 +549,7 @@ describe("join when both sides hold saves (issue #1159)", () => {
     const before = new Map(b.local.values);
     let writes = 0;
     b.storage.setItem = (key: string, value: string) => {
-      if (++writes > 1) throw new Error("quota");
+      if (key !== LEASE_KEY && ++writes > 1) throw new Error("quota");
       b.storage.map.set(key, value);
     };
     let changes = 0;
@@ -2358,6 +2380,149 @@ describe("join when both sides hold saves (issue #1159)", () => {
           t.locks.refuse = false;
           expect(await t.tabA.service.syncNow()).not.toBeNull();
         });
+      });
+    });
+
+    describe("no Web Locks (locks: null): a lease in storage stands in (Codex P1, PR #1403)", () => {
+      const RETAINED = "ls:mc-retained-progress:g1";
+      const gameKeys = (local: FakeLocal) => [...local.values.keys()].filter((key) => key.startsWith("game:g1:"));
+
+      test("a replace in one instance holds the other's start and timer runs until it ends", async () => {
+        const { b: unlocked, target, own } = await linkedElsewhere();
+        const spaces = { [CODE]: target, [OTHER]: own };
+        let go!: () => void;
+        const gate = new Promise<void>((resolve) => (go = resolve));
+        const engineApi = twoSpaces(spaces).engineApi;
+        const shared = {
+          storage: unlocked.storage,
+          local: unlocked.local,
+          state: unlocked.state,
+          staging: unlocked.staging,
+        };
+        const tab1 = make(target, {
+          api: twoSpaces(spaces).api,
+          engineApi: {
+            ...engineApi,
+            changes: async (creds, since) => {
+              if (creds.recoveryCode === CODE) await gate;
+              return engineApi.changes(creds, since);
+            },
+          },
+          ...shared,
+        });
+        await tab1.service.start();
+        const joined = tab1.service.join(CODE, asking("replace"));
+        await settle();
+        const journal = tab1.staging.value;
+        expect(journal?.next).toBe(CODE);
+        const feed = manual();
+        const tab2 = make(target, { ...twoSpaces(spaces), ...shared, ...feed });
+        let started = false;
+        const starting = tab2.service.start().then(() => (started = true));
+        await settle();
+        // Not started, and the journal tab 1 still owns is untouched.
+        expect(started).toBe(false);
+        expect(tab1.staging.value).toBe(journal);
+        go();
+        expect(await joined).toEqual({ ok: true });
+        await starting;
+        expect(tab1.staging.value).toBeNull();
+        expect(tab2.service.recoveryCode()).toBe(CODE);
+        // An ordinary run asked for while another instance holds the lease is skipped, never run unlocked.
+        let release!: () => void;
+        const holding = tab1.service.whileSyncPaused(() => new Promise<void>((resolve) => (release = resolve)));
+        await settle();
+        const live = target.liveCount();
+        feed.change();
+        feed.fire();
+        await settle();
+        expect(target.liveCount()).toBe(live);
+        release();
+        await holding;
+      });
+
+      test("past games' removal waits for the other instance's run and the other's timer run is skipped meanwhile", async () => {
+        const server = new FakeServer();
+        server.exists = true;
+        const feedB = manual();
+        let gate: Promise<void> | null = null;
+        const tabA = make(server, { code: CODE });
+        tabA.local.setDeck("a", "Deck A", 5);
+        await tabA.local.setGame("g1", 3, { updatedAt: 50 });
+        const tabB = make(server, {
+          code: CODE,
+          storage: tabA.storage,
+          local: tabA.local,
+          state: tabA.state,
+          staging: tabA.staging,
+          engineApi: {
+            ...server.api,
+            changes: async (creds, since) => {
+              await gate;
+              return server.api.changes(creds, since);
+            },
+          },
+          ...feedB,
+        });
+        await tabA.service.start();
+        await tabB.service.start();
+        await settle();
+        const live = server.liveCount();
+        const gameRecords = gameKeys(tabA.local).length;
+        expect(gameRecords).toBeGreaterThan(0);
+        let open!: () => void;
+        gate = new Promise<void>((resolve) => (open = resolve));
+        feedB.change();
+        feedB.fire();
+        await settle();
+        expect(tabB.service.status.get().state).toBe("syncing");
+        let ran = false;
+        let finish!: () => void;
+        const removing = tabA.service.whileSyncPaused(async () => {
+          ran = true;
+          tabA.local.values.set(RETAINED, { id: "g1", won: true });
+          for (const key of gameKeys(tabA.local)) tabA.local.values.delete(key);
+          await new Promise<void>((resolve) => (finish = resolve));
+          return 1;
+        });
+        await settle();
+        // B's run holds the lease: the removal has not started.
+        expect(ran).toBe(false);
+        expect(tabA.local.values.has(RETAINED)).toBe(false);
+        open();
+        await settle();
+        expect(ran).toBe(true);
+        // While the removal holds it, B's timer run is skipped.
+        feedB.change();
+        feedB.fire();
+        await settle();
+        expect(server.liveCount()).toBe(live);
+        finish();
+        expect(await removing).toBe(1);
+        await settle();
+        expect(server.liveCount()).toBe(live - gameRecords + 1);
+        feedB.change();
+        feedB.fire();
+        await settle();
+        expect(gameKeys(tabB.local)).toEqual([]);
+        expect(tabB.local.values.has(RETAINED)).toBe(true);
+      });
+
+      test("storage that refuses the lease fails a removal closed", async () => {
+        const server = new FakeServer();
+        server.exists = true;
+        const tab = make(server, { code: CODE });
+        await tab.service.start();
+        tab.storage.setItem = () => {
+          throw new Error("blocked");
+        };
+        let ran = false;
+        await expect(
+          tab.service.whileSyncPaused(async () => {
+            ran = true;
+          }),
+        ).rejects.toBeInstanceOf(SyncLockRefused);
+        expect(ran).toBe(false);
       });
     });
 
