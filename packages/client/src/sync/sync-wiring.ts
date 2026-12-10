@@ -21,6 +21,7 @@ import { onAppStateChange } from "../platform/app-state.js";
 import { OpenGameTracker } from "./open-game.js";
 import { emitSyncApplied } from "./sync-events.js";
 import { IdbLocalSaveData } from "./sync-local.js";
+import { IdbReplaceStaging } from "./sync-replace-staging.js";
 import { SyncService } from "./sync-service.js";
 import { IdbSyncStateStore } from "./sync-state.js";
 
@@ -62,6 +63,7 @@ export function syncService(): SyncService {
       openGameId: () => openGame.current(gameOnScreen(), appSession().store.state.gameId),
     }),
     state: new IdbSyncStateStore(),
+    replaceStaging: new IdbReplaceStaging(),
     describeGame: describeGameMeta,
     contentVersion: POOL_VERSION,
     // A conflict about another game is not put to the player mid-game: it waits until they leave the table.

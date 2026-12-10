@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { SyncFailure } from "./sync-api.js";
-import { loadSyncCode, saveSyncCode, type SyncCredentials } from "./sync-credentials.js";
+import { deriveCredentials, loadSyncCode, saveSyncCode, type SyncCredentials } from "./sync-credentials.js";
 import type { SyncEngineApi } from "./sync-engine.js";
 import { FakeLocal, FakeServer, FakeState } from "./sync-fakes.js";
 import type { Timers } from "./sync-scheduler.js";
 import type { JoinPreview } from "./join-preview.js";
+import { MemoryReplaceStaging } from "./sync-replace-staging.js";
 import { SyncService, type JoinChoice, type SyncServiceApi } from "./sync-service.js";
 
 const CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23";
@@ -84,17 +85,22 @@ function make(
     code?: string;
     onTable?: () => boolean;
     timers?: Timers;
+    staging?: MemoryReplaceStaging;
+    local?: FakeLocal;
+    state?: FakeState;
   } = {},
 ) {
   const storage = new MapStorage();
   if (over.code) saveSyncCode(storage, over.code);
-  const local = new FakeLocal();
-  const state = new FakeState();
+  const local = over.local ?? new FakeLocal();
+  const state = over.state ?? new FakeState();
+  const staging = over.staging ?? new MemoryReplaceStaging();
   const api = over.api ?? serviceApi(server);
   const service = new SyncService({
     storage,
     local,
     state,
+    replaceStaging: staging,
     api,
     engineApi: over.engineApi ?? server.api,
     onSaveDataChanged: () => () => {},
@@ -102,7 +108,7 @@ function make(
     ...(over.onTable ? { onTable: over.onTable } : {}),
     ...(over.timers ? { timers: over.timers } : {}),
   });
-  return { service, storage, local, state, server, api };
+  return { service, storage, local, state, server, api, staging };
 }
 
 const settle = async () => {
@@ -619,6 +625,175 @@ describe("join when both sides hold saves (issue #1159)", () => {
     expect(order).toEqual(["join", "unlink"]);
     expect(b.service.isOn()).toBe(false);
     expect(loadSyncCode(b.storage)).toBeNull();
+  });
+
+  describe("a replace is staged until the new space's first sync succeeds (Codex review, PR #1403)", () => {
+    test("success drops the staging, which held the deleted records while the replace ran", async () => {
+      const { b } = await linkedElsewhere();
+      const write = b.staging.write.bind(b.staging);
+      const staged: string[][] = [];
+      b.staging.write = async (value) => {
+        staged.push(value.records.map((r) => r.key));
+        // Staged before anything is deleted.
+        expect(b.local.values.has("db:mc-decks:decks:b")).toBe(true);
+        return write(value);
+      };
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: true });
+      expect(staged).toEqual([["db:mc-decks:decks:b"]]);
+      expect(b.staging.value).toBeNull();
+      // The join answered only once the first sync had pulled the space's records.
+      expect([...b.local.values.keys()]).toEqual(["db:mc-decks:decks:a"]);
+    });
+
+    test("a first sync that fails (offline) writes the records back, relinks the old space and answers its failure", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      b.local.setDeck("c", "Deck C", 7);
+      await b.service.syncNow();
+      const before = new Map(b.local.values);
+      const stateBefore = new Map(b.state.map);
+      target.down = true;
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      target.down = false;
+      expect(b.local.values).toEqual(before);
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      expect(loadSyncCode(b.storage)).toBe(OTHER);
+      expect(b.staging.value).toBeNull();
+      await settle();
+      expect(b.state.map).toEqual(stateBefore);
+      expect(tombstones(own)).toBe(0);
+      expect(tombstones(target)).toBe(0);
+      expect(own.liveCount()).toBe(2);
+    });
+
+    test("a first sync that fails after pulling deletes what it pulled, so nothing of the new space reaches the old", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      // The open game is kept by the replace and pushed by the first sync: that push fails, after the pull applied.
+      await b.local.setGame("open", 3, { updatedAt: 50 });
+      b.local.open = "open";
+      await b.service.syncNow();
+      const before = new Map(b.local.values);
+      target.failBatchNumber = target.calls.batch + 1;
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      expect(b.local.applied.some((a) => a.writes.includes("db:mc-decks:decks:a"))).toBe(true);
+      expect(b.local.values).toEqual(before);
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect([...own.records.keys()].length).toBe(own.liveCount());
+      expect(own.liveCount()).toBe(4);
+      expect(tombstones(own)).toBe(0);
+      expect(tombstones(target)).toBe(0);
+    });
+
+    test("a staging that can't be written stops the replace before anything is deleted", async () => {
+      const { b, own } = await linkedElsewhere();
+      const before = new Map(b.local.values);
+      b.staging.write = async () => {
+        throw new Error("quota");
+      };
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({
+        ok: false,
+        failure: { kind: "error", message: "quota" },
+      });
+      expect(b.local.applied.flatMap((a) => a.deletes)).toEqual([]);
+      expect(b.local.values).toEqual(before);
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
+    });
+
+    /** A device whose replace into CODE was cut off after the new space's first records arrived. */
+    async function interrupted(previous: string | null) {
+      const { target } = { target: await spaceWithDeckA() };
+      const own = new FakeServer();
+      own.exists = true;
+      const local = new FakeLocal();
+      local.setDeck("b", "Deck B", 6);
+      local.setDeck("kept", "Open game's deck", 6);
+      const deckB = local.values.get("db:mc-decks:decks:b");
+      const keptEntry = { key: "db:mc-decks:decks:b", recordKey: "r", version: 1, hash: "h", stamp: 6, deleted: false };
+      const staging = new MemoryReplaceStaging();
+      staging.value = {
+        previous,
+        next: CODE,
+        records: [{ key: "db:mc-decks:decks:b", value: deckB }],
+        before: ["db:mc-decks:decks:b", "db:mc-decks:decks:kept"],
+        kept: { meta: { cursor: 4, lastSyncedAt: 30, spaceId: "own", epoch: 2 }, entries: [keptEntry] },
+      };
+      // Deck B deleted, the new code saved, Deck A pulled; then the tab closed.
+      local.values.delete("db:mc-decks:decks:b");
+      local.setDeck("a", "Deck A", 5);
+      const state = new FakeState();
+      state.metaValue = { cursor: 1, lastSyncedAt: null, spaceId: "new", epoch: 1 };
+      const b = make(target, {
+        ...twoSpaces({ [CODE]: target, [OTHER]: own }),
+        code: CODE,
+        staging,
+        local,
+        state,
+      });
+      return { b, target, own, deckB, keptEntry };
+    }
+
+    test("an interrupted replace is undone at the next start and the old space relinked", async () => {
+      const { b, own, target, deckB, keptEntry } = await interrupted(OTHER);
+      let started = false;
+      b.state.setMeta = async (meta) => {
+        // The old space's state is back before its first run.
+        if (!started) expect(meta).toEqual({ cursor: 4, lastSyncedAt: 30, spaceId: "own", epoch: 2 });
+        started = true;
+        b.state.metaValue = meta;
+      };
+      const put = b.state.putEntries.bind(b.state);
+      const restoredEntries: unknown[] = [];
+      b.state.putEntries = async (entries) => {
+        if (!started) restoredEntries.push(...entries);
+        return put(entries);
+      };
+      await b.service.start();
+      expect(b.local.values.get("db:mc-decks:decks:b")).toEqual(deckB);
+      expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+      expect(b.local.values.has("db:mc-decks:decks:kept")).toBe(true);
+      expect(b.staging.value).toBeNull();
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      expect(loadSyncCode(b.storage)).toBe(OTHER);
+      expect(started).toBe(true);
+      expect(restoredEntries).toEqual([keptEntry]);
+      await settle();
+      expect(tombstones(own)).toBe(0);
+      expect(tombstones(target)).toBe(0);
+    });
+
+    test("an interrupted replace from an unlinked device is undone and leaves it unlinked", async () => {
+      const { b, deckB } = await interrupted(null);
+      await b.service.start();
+      expect(b.local.values.get("db:mc-decks:decks:b")).toEqual(deckB);
+      expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+      expect(b.staging.value).toBeNull();
+      expect(b.service.isOn()).toBe(false);
+      expect(loadSyncCode(b.storage)).toBeNull();
+      expect(b.state.metaValue.spaceId).toBeNull();
+    });
+
+    test("an undo that can't write at start keeps the staging for the next start, with sync off", async () => {
+      const { b } = await interrupted(OTHER);
+      const staged = b.staging.value;
+      b.local.failApply = true;
+      await b.service.start();
+      expect(b.staging.value).toBe(staged);
+      expect(b.service.isOn()).toBe(false);
+    });
+
+    test("a staging left after the first sync finished is only dropped", async () => {
+      const { b } = await interrupted(OTHER);
+      const { spaceId } = await deriveCredentials(CODE);
+      b.state.metaValue = { cursor: 1, lastSyncedAt: 99, spaceId, epoch: 1 };
+      const before = new Map(b.local.values);
+      await b.service.start();
+      expect(b.staging.value).toBeNull();
+      expect(b.local.applied).toEqual([]);
+      expect(b.local.values).toEqual(before);
+      expect(b.service.recoveryCode()).toBe(CODE);
+    });
   });
 
   test("merge keeps both devices' saves, as a join without the question does", async () => {

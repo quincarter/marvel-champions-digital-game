@@ -1,0 +1,35 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { describe, expect, test } from "vitest";
+import { SAVED_DATABASES } from "../save-data/databases.js";
+import { IdbReplaceStaging, REPLACE_STAGING_DB, type StagedReplace } from "./sync-replace-staging.js";
+
+const staged: StagedReplace = {
+  previous: "OLD",
+  next: "NEW",
+  records: [{ key: "db:mc-decks:decks:b", value: { id: "b", name: "Deck B" } }],
+  before: ["db:mc-decks:decks:b", "ls:mc-guide"],
+  kept: {
+    meta: { cursor: 4, lastSyncedAt: 30, spaceId: "space", epoch: 2 },
+    entries: [{ key: "db:mc-decks:decks:b", recordKey: "r", version: 1, hash: "h", stamp: 6, deleted: false }],
+  },
+};
+
+describe("IdbReplaceStaging", () => {
+  test("its database never travels in an export or a sync", () => {
+    expect(REPLACE_STAGING_DB.startsWith("mc-")).toBe(false);
+    expect(SAVED_DATABASES.map((d) => d.name)).not.toContain(REPLACE_STAGING_DB);
+  });
+
+  test("starts empty, keeps one staged replace across instances, and clears", async () => {
+    const factory = new IDBFactory();
+    const store = new IdbReplaceStaging(factory);
+    expect(await store.read()).toBeNull();
+    await store.write(staged);
+    expect(await new IdbReplaceStaging(factory).read()).toEqual(staged);
+    await store.write({ ...staged, previous: null, kept: null });
+    expect(await store.read()).toEqual({ ...staged, previous: null, kept: null });
+    await store.clear();
+    expect(await new IdbReplaceStaging(factory).read()).toBeNull();
+  });
+});
