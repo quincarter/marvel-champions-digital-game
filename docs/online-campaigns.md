@@ -257,52 +257,64 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
   guest leaves, if a newer one is waiting. Watchers and empty seats store nothing. A guest replaces its stored copy only
   with one that is equal to it or descends from it (6.2 stamps); it never silently replaces one with a diverged line.
 - **The stamp, the portable "which copy is newest".** `revision` is local, so the comparison needs an identity that
-  survives a change of host. A stamp is `{ branch, rev, writeId, ancestry }`: `branch` a line of writes by one host (the
-  run's own id for the original line, a random id for a resumed one), `rev` a counter on that line, `writeId` the id of
-  the write at that revision, `ancestry` the lines this one grew out of, newest first, as `{ branch, atRev }` (at most
-  32; older entries are dropped, and a stamp whose ancestry was cut compares as diverged against a line it cannot see).
+  survives a change of host. A stamp is `{ branch, rev, writeId, recent, ancestry, legacy? }`: `branch` a line of writes
+  by one host (the run's own id for the original line, a random id for a resumed one), `rev` a counter on that line,
+  `writeId` the id of the write at that revision, `recent` the line's latest writes, newest first, as `{ rev, id }` with
+  `id` the first 8 characters of that write's id (at most 24, the head being this write), `ancestry` the lines this one
+  grew out of, newest first, as `{ branch, atRev, id }` (the ancestor's short write id at `atRev`; at most 32), and
+  `legacy: true` for a stamp derived from a run with no line (below). Bytes: a recent entry is about 29 bytes, so a full
+  list is about 700 and the longest `campaign-have` (24 recent, 32 ancestry, uuid branches) about 3.5 KB, inside the
+  4 KB message cap. The room keeps a have in a 1,536-byte socket attachment budget and trims to fit in a fixed order:
+  the oldest ancestry entries first, the oldest recent writes only after that. A trimmed stamp can only make the other
+  side read a copy as diverged, never as ahead or behind.
   - **The portable line.** `revision` and `writeId` are a device-local token (sync re-stamps them on every apply), so
-    a stamp never reads them once a run has a line. Every run record carries `line: { rev, writeId }`, a counter on
-    the run's line of writes. The storage's own write paths (create, put, putIfRevision, setStatus) advance it:
-    `rev` is the replaced row's `line.rev` (or its `revision` for a row with no line yet) plus one, and `writeId` is
-    the new write's id. A sync apply or a save-file import carries it verbatim, so two devices holding the same synced
+    a stamp never reads them once a run has a line. Every run record carries `line: { rev, writeId, recent }`, a counter on
+    the run's line of writes, plus `recent`. The storage's own write paths (create, put, putIfRevision, setStatus) advance
+    it: `rev` is the replaced row's `line.rev` (or its `revision` for a row with no line yet) plus one, `writeId` is the
+    new write's id, and `recent` is the new write followed by the replaced row's `recent`, cut to 24 (a row with no line
+    starts it with the new write only). A sync apply or a save-file import carries it verbatim, so two devices holding the same synced
     row read the same stamp whatever their local revisions are. The field is additive; an older build keeps it as an
     unknown field (an older build also writes the row without advancing the line, so a run it wrote reads as unchanged
-    until a newer build writes it again). A write that carries a `line` ahead of the row's counts on from the higher one,
-    and a compensation write (`putIfRevision(before)`) is a write like any other: it advances the line, never rewinds it.
+    until a newer build writes it again). A compensation write (`putIfRevision(before)`) is a write like any other: it advances the line, never rewinds it.
     The cost: a write that changes no content still changes the row's synced hash (the line advanced).
-  - A run with no `online` mark has the stamp `{ branch: id, rev: line.rev, writeId: line.writeId, ancestry: [] }`.
-    A row written before `line` existed falls back to `{ rev: revision, writeId }` (a fixed `"legacy"` write id when
-    it has none, so the Worker's non-empty check holds) until its next write adds a line. Nothing is migrated.
-    That fallback is only meaningful on the device that wrote it: a legacy run that moved between a player's devices
-    (by sync) can sit at revision 3 on one while the room's copies were stamped at the other's revision 50, which would
-    read as the table being behind and block Start. So when the host's device holds a bound run with no line and the room
-    knows a stamp on the run's own branch that is ahead of it (or at its revision with another write id: a guest's
-    `campaign-have`, or the room's kept copy), the host writes the line first, seeded at the highest such `rev`
-    (`legacyLineSeed`), and the next write lands above it. The seed write marks the line `seeded: true`; any later write
-    clears the mark. While the line is only a seed (no real write since), a guest that joins later with a still higher
-    legacy stamp seeds it again upward when its `campaign-have` arrives. Limit: once a real write has happened the line
-    is the table's and is never raised again, so a guest holding a higher legacy stamp that joins after that reads as
-    ahead of the table: the Start gate shows it and the newer holder hosts (6.5). The room can only be compared against
-    what it has heard, and a guest whose copy is on another device's legacy line with the same revision and write id is
-    read as equal. The seed looks at storage only when the room's known stamps or the kept copy's revision change, and
-    never for a run that already has a real line or an online mark.
+  - A run with no `online` mark has the stamp `{ branch: id, rev: line.rev, writeId: line.writeId, recent: line.recent,
+    ancestry: [] }`.
+  - **Legacy runs (no line).** A row written before `line` existed has no proof of how its history relates to another
+    device's. Its stamp is `{ branch: id, rev: revision, writeId, recent: [], ancestry: [], legacy: true }` (a fixed
+    `"legacy"` write id when it has none, so the Worker's non-empty check holds). Nothing is migrated and nothing is
+    seeded: the host never raises a legacy line above a guest's stamp, because a stale backup on the host and a genuinely
+    later run on a guest are indistinguishable from the counters alone, and raising the host would let the older copy
+    overwrite the only advanced one. A legacy stamp is `equal` only to the same branch, rev and write id, and `diverged`
+    from every other stamp, including one on a line that grew out of it. The Resume panel then shows a conflict and the
+    players choose explicitly (continue from one copy, or the guest's Replace, 6.5). A run gets a real line on its first
+    write after this change: `rev` continues from the local `revision` plus one, the new write is the only entry of
+    `recent`, and from then on the stamp is no longer legacy (a guest still holding the old legacy copy reads as
+    diverged until it replaces it).
   - Hosting a resume from a copy promotes it (the host's device only, when the room is bound, not before, and only a
     copy whose status is `active`): the mark becomes `{ role: "run", branch: <new random id>, parent: <the copy's
-    stamp> }` and the promotion write sets `line` to the parent's `{ rev, writeId }`. A line equal to the parent's
-    means no write since, so a promotion that came to nothing leaves no new line and the stamp is the parent's. After
-    n writes the line is `{ rev: parent.rev + n, writeId: <the last write's id> }` and the stamp is `{ branch, rev:
-    line.rev, writeId: line.writeId, ancestry: [{ branch: parent.branch, atRev: parent.rev }, ...parent.ancestry] }`.
+    stamp> }` and the promotion write sets `line` to the parent's `{ rev, writeId }` with an empty `recent` (the parent's
+    writes are the parent's). A line equal to the parent's means no write since, so a promotion that came to nothing
+    leaves no new line and the stamp is the parent's (legacy flag included). After n writes the line is `{ rev:
+    parent.rev + n, writeId: <the last write's id>, recent }` and the stamp is `{ branch, rev: line.rev, writeId:
+    line.writeId, recent: line.recent, ancestry: [{ branch: parent.branch, atRev: parent.rev, id:
+    short(parent.writeId) }, ...parent.ancestry] }`.
   - Every `rev` on a campaign room message (`campaign-copy`, `campaign-between`, the requests' `rev`) means the stamp's
     `rev`, which for an unresumed run equals today's `record.revision`. For a resumed one it continues the counter from
     the copy it grew from, so it keeps growing across a change of host.
-- **Comparison.** `compareStamps(a, b)` answers `equal | ahead | behind | diverged`: the same branch compares by `rev`
-  (equal needs the same `writeId`; the same `rev` with another `writeId` is `diverged`, which is the same condition
-  phase 2 bounces as an equal publish number with other content); another branch is `ahead` when `b` lies inside `a`'s
-  ancestry (`b.branch` listed with `atRev >= b.rev`), `behind` the other way round, otherwise `diverged`.
-  `newestHolder(holders)` takes `{ id, stamp | null }[]` and answers who holds the newest line, who is behind, who is
-  diverged from it and who holds nothing. Both are pure functions in one module with no imports from the room, the
-  storage or the DOM, so host migration (#884) reuses them as they are.
+- **Comparison.** `compareStamps(a, b)` answers `equal | ahead | behind | diverged`, and claims an order only when a
+  write both lines contain proves it. Anything unproven is `diverged`, never ahead or behind (a fork of one synced run,
+  a copy older than the window, a stamp without lineage). Two devices that start from one stamp and each edit on their
+  own therefore read as diverged whatever their lengths, where counting `rev` alone would call the longer one ahead.
+  - Same branch, rev and write id: `equal`. Any stamp with `legacy` set: `diverged` unless equal in that sense.
+  - Same branch: `ahead` when `b`'s `{ rev, id }` is in `a`'s `recent` (and `a.rev > b.rev`), `behind` the other way
+    round, else `diverged` (the same `rev` with another write id included). A copy more than 24 writes behind reads as
+    diverged until it catches up.
+  - Another branch: `ahead` when `a`'s ancestry holds `b`'s branch at exactly `b.rev` with `b`'s short write id,
+    `behind` the other way round, else `diverged`. An ancestry entry at a later rev than `b`'s names the ancestor's tip,
+    not `b`'s write, so it does not prove `b` (a follow-up could carry a few of the ancestor's recent writes).
+    `newestHolder(holders)` takes `{ id, stamp | null }[]` and answers who holds the newest line, who is behind, who is
+    diverged from it and who holds nothing. Both are pure functions in one module with no imports from the room, the
+    storage or the DOM, so host migration (#884) reuses them as they are.
 - **Resume.** Any seat holder whose copy is not behind the room's may host. A copy that is behind some other seat
   holder's (6.3, `campaign-have`) is told so before it can start: the table either continues from the newest holder or
   the host picks a line (6.5). A resume never writes a line that another holder has a newer descendant of unless the
@@ -341,7 +353,7 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
 `campaign-copy` and `campaign-between` keep their shape; only the meaning of `rev` changes (the stamp's rev, above), and
 the room's compare stays "a higher `rev` replaces". One message is new:
 
-- `campaign-have` (seat holder or host to room, relayed to everyone): `{ runId, stamp: { branch, rev, writeId, ancestry } |
+- `campaign-have` (seat holder or host to room, relayed to everyone): `{ runId, stamp: { branch, rev, writeId, recent?, ancestry, legacy? } |
   null, seatHint?: string }`. `stamp: null` means no copy of this run. The room stamps the sender (`from`), keeps the
   latest one per participant (no storage row), sends the kept ones to a joiner after `welcome` (the host included), and
   forgets a participant's when they leave or release their last seat (the host's stays while they are connected). The
@@ -374,7 +386,12 @@ the room's compare stays "a higher `rev` replaces". One message is new:
   the table's: ask <host> to hand you the table", "Your copy differs from the table's"), a button to take the seat the
   device held last, and the existing Campaign log.
 - **Conflict prompt (guest).** When the host picks another line over a guest's diverged copy: "Replace your copy from
-  <date, issue> with the table's?" with Replace and Keep mine (leave the room, copy untouched).
+  <date, issue> with the table's?" with Replace and Keep mine (leave the room, copy untouched). Replace is one atomic storage step, never delete then
+  store: `replaceCopy(runId, expected, record, mark)` replaces the row in a single transaction only if it is still the
+  copy whose stamp the player agreed to discard (`expected`), and never replaces a run the device holds. The table's
+  copy is validated and hydrated first (right run, hostable by this build, within `MAX_LOG_BYTES`), the seat is checked
+  again after the storage is read, and success is reported only after the commit; on a quota error, a changed row, a
+  lost seat or a refused record the old copy stays as it was.
 
 ### 6.5 Edge cases
 

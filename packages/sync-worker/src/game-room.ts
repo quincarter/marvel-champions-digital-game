@@ -1363,8 +1363,10 @@ export class GameRoomLogic {
   /**
    * What of a have fits the socket attachment, which Cloudflare caps at 2,048 bytes and shares with the participant
    * record. The budget is the JSON's UTF-8 size held to 1,536 (a quarter of headroom for the structured clone's own
-   * overhead and two-byte strings). The oldest `ancestry` entries go first, as the sender's own cap already does; a have
-   * that still does not fit with none is not kept (null), and the relay and the in-memory map carry on regardless.
+   * overhead and two-byte strings). Trim order: the oldest `ancestry` entries go first, then (only with the ancestry gone) the
+   * oldest `recent` writes, so the newest writes are the last thing a stamp loses; a trimmed stamp only makes the comparing
+   * client read more copies as diverged, never as ahead or behind. A have that still does not fit is not kept (null), and
+   * the relay and the in-memory map carry on regardless.
    */
   private attachableHave(who: Participant, have: CampaignHave): Participant["campaignHave"] | null {
     const { campaignHave: _old, ...base } = who;
@@ -1376,6 +1378,11 @@ export class GameRoomLogic {
       const ancestry = [...stamp.ancestry];
       while (!fits({ ...stamp, ancestry }) && ancestry.length > 0) ancestry.pop();
       stamp = { ...stamp, ancestry };
+      if (stamp.recent) {
+        const recent = [...stamp.recent];
+        while (!fits({ ...stamp, recent }) && recent.length > 0) recent.pop();
+        stamp = { ...stamp, recent };
+      }
     }
     if (!fits(stamp)) return null;
     return { runId: have.runId, stamp, ...(have.seatHint === undefined ? {} : { seatHint: have.seatHint }) };
@@ -2839,7 +2846,15 @@ export class GameRoomLogic {
                 branch: message.stamp.branch,
                 rev: message.stamp.rev,
                 writeId: message.stamp.writeId,
-                ancestry: message.stamp.ancestry.map((a) => ({ branch: a.branch, atRev: a.atRev })),
+                ...(message.stamp.recent
+                  ? { recent: message.stamp.recent.map((w) => ({ rev: w.rev, id: w.id })) }
+                  : {}),
+                ancestry: message.stamp.ancestry.map((a) => ({
+                  branch: a.branch,
+                  atRev: a.atRev,
+                  ...(a.id === undefined ? {} : { id: a.id }),
+                })),
+                ...(message.stamp.legacy ? { legacy: true as const } : {}),
               },
         ...(message.seatHint === undefined ? {} : { seatHint: message.seatHint }),
       };

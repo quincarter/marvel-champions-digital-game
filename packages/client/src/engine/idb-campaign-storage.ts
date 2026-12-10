@@ -7,12 +7,13 @@
 import type { CampaignStatus } from "@mc/engine";
 import { notifySaveDataChanged } from "../sync/save-data-changed.js";
 import { sameToken, stampedWrite, tokenOf, type CampaignToken } from "./campaign-token.js";
-import type { OnlineCopyMark } from "../campaign/campaign-stamp.js";
+import type { CampaignStamp, OnlineCopyMark } from "../campaign/campaign-stamp.js";
 import {
   MAX_ONLINE_COPIES,
   assertWritableRow,
   copyRowOf,
   advancedWrite,
+  decideReplaceCopy,
   decideStoreCopy,
   isOnlineCopy,
   promotedRowOf,
@@ -22,6 +23,7 @@ import {
   type CampaignSummary,
   type PromoteOutcome,
   type PutOutcome,
+  type ReplaceCopyOutcome,
   type StoreCopyOutcome,
 } from "./campaign-storage.js";
 
@@ -166,6 +168,40 @@ export class IdbCampaignStorage implements CampaignStorage {
     await done;
     notifySaveDataChanged("campaign");
     return { status: "stored", record: stored };
+  }
+
+  async replaceCopy(
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ): Promise<ReplaceCopyOutcome> {
+    if (record.id !== runId) throw new Error(`replacement is run ${record.id}, not ${runId}`);
+    const row = copyRowOf(record, mark);
+    const db = await this.#open();
+    const transaction = db.transaction(STORE, "readwrite");
+    const done = committed(transaction);
+    const store = transaction.objectStore(STORE);
+    // The comparison and the replacement are one transaction: a row that changed since the caller read it is not replaced,
+    // and there is never a moment with the old row gone and the new one not stored.
+    const existing = await settle(store.get(runId) as IDBRequest<CampaignRecord | undefined>);
+    const verdict = decideReplaceCopy(existing, expected);
+    if (verdict !== "replace") {
+      await done;
+      return { status: "kept", reason: verdict };
+    }
+    const stored = stampedWrite(row, existing);
+    try {
+      store.put(stored);
+    } catch (cause) {
+      transaction.abort();
+      await done.catch(() => undefined);
+      throw cause;
+    }
+    // Success only once the transaction has committed: a quota error aborts it and rejects here, the old row untouched.
+    await done;
+    notifySaveDataChanged("campaign");
+    return { status: "replaced", record: stored };
   }
 
   async promoteCopy(id: string, branch?: string): Promise<PromoteOutcome> {

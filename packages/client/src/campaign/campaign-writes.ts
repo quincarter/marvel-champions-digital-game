@@ -65,6 +65,11 @@ export class ObservedCampaignStorage implements CampaignStorage {
     return this.#inner.storeCopy(...args);
   }
 
+  replaceCopy(...args: Parameters<CampaignStorage["replaceCopy"]>): ReturnType<CampaignStorage["replaceCopy"]> {
+    // A copy is read-only on this device: replacing one is never reported as a write of the run a room hosts.
+    return this.#inner.replaceCopy(...args);
+  }
+
   async promoteCopy(...args: Parameters<CampaignStorage["promoteCopy"]>): ReturnType<CampaignStorage["promoteCopy"]> {
     const outcome = await this.#inner.promoteCopy(...args);
     if (outcome.status === "ok") told(outcome.record);

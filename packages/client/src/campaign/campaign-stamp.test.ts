@@ -1,21 +1,47 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_STAMP_ANCESTRY,
-  legacyLineSeed,
+  MAX_STAMP_RECENT,
   type CampaignStamp,
   type OnlineMark,
   type StampSource,
   compareStamps,
   newestHolder,
+  nextRecent,
   promotionOf,
+  shortWriteId,
   stampOf,
 } from "./campaign-stamp";
+import { MAX_CAMPAIGN_ANCESTRY, MAX_CAMPAIGN_RECENT } from "@mc/sync-worker/room-protocol";
 
-const st = (branch: string, rev: number, writeId = `${branch}-${rev}`, ancestry: CampaignStamp["ancestry"] = []) => ({
+/** The write named `${branch}${rev}${tag}` (a tag marks a fork's own writes). */
+const wid = (branch: string, rev: number, tag = ""): string => `${branch}${rev}${tag}`;
+/** A stamp on `branch` at `rev` whose recent list is every write down to `from` (shared ones untagged, the fork's own tagged). */
+const st = (
+  branch: string,
+  rev: number,
+  over: { ancestry?: CampaignStamp["ancestry"]; tag?: string; forkAfter?: number; legacy?: true; recent?: number } = {},
+): CampaignStamp => {
+  const forkAfter = over.forkAfter ?? 0;
+  const tag = over.tag ?? "";
+  const count = over.recent ?? MAX_STAMP_RECENT;
+  const recent = [];
+  for (let r = rev; r >= 1 && recent.length < count; r--) {
+    recent.push({ rev: r, id: shortWriteId(wid(branch, r, r > forkAfter ? tag : "")) });
+  }
+  return {
+    branch,
+    rev,
+    writeId: wid(branch, rev, rev > forkAfter ? tag : ""),
+    recent,
+    ancestry: over.ancestry ?? [],
+    ...(over.legacy ? { legacy: true as const } : {}),
+  };
+};
+const anc = (branch: string, atRev: number, tag = ""): CampaignStamp["ancestry"][number] => ({
   branch,
-  rev,
-  writeId,
-  ancestry,
+  atRev,
+  id: shortWriteId(wid(branch, atRev, tag)),
 });
 const rec = (revision: number, online?: OnlineMark, id = "run"): StampSource => ({
   id,
@@ -27,7 +53,13 @@ const rec = (revision: number, online?: OnlineMark, id = "run"): StampSource => 
 const ran = (parent: CampaignStamp, branch: string, writes: number, local = 50): StampSource => ({
   ...rec(local, promotionOf(rec(3, copyOf(parent)), branch)),
   line:
-    writes === 0 ? { rev: parent.rev, writeId: parent.writeId } : { rev: parent.rev + writes, writeId: `lw${writes}` },
+    writes === 0
+      ? { rev: parent.rev, writeId: parent.writeId, recent: [] }
+      : {
+          rev: parent.rev + writes,
+          writeId: `lw${writes}`,
+          recent: Array.from({ length: writes }, (_, i) => ({ rev: parent.rev + writes - i, id: `lw${writes - i}` })),
+        },
 });
 const copyOf = (stamp: CampaignStamp, seatNumber?: number): OnlineMark => ({
   role: "copy",
@@ -38,43 +70,60 @@ const copyOf = (stamp: CampaignStamp, seatNumber?: number): OnlineMark => ({
 });
 
 describe("stampOf", () => {
-  it("derives a run with no line yet from its own token, with a fixed write id when it never had one", () => {
-    expect(stampOf(rec(7))).toEqual({ branch: "run", rev: 7, writeId: "w7", ancestry: [] });
+  it("derives a run with no line from its own token and marks it legacy, with a fixed write id when it never had one", () => {
+    expect(stampOf(rec(7))).toEqual({ branch: "run", rev: 7, writeId: "w7", recent: [], ancestry: [], legacy: true });
     expect(stampOf({ id: "run", revision: 0, writeId: "" })).toEqual({
       branch: "run",
       rev: 0,
       writeId: "legacy",
+      recent: [],
       ancestry: [],
+      legacy: true,
     });
   });
 
   it("reads a run's stamp from its portable line, not from the local token", () => {
-    const line = { rev: 9, writeId: "lw" };
-    expect(stampOf({ ...rec(2), line })).toEqual({ branch: "run", rev: 9, writeId: "lw", ancestry: [] });
+    const line = { rev: 9, writeId: "lw", recent: [{ rev: 9, id: "lw" }] };
+    const want = { branch: "run", rev: 9, writeId: "lw", recent: [{ rev: 9, id: "lw" }], ancestry: [] };
+    expect(stampOf({ ...rec(2), line })).toEqual(want);
     expect(stampOf({ ...rec(500), line })).toEqual(stampOf({ ...rec(3), line }));
   });
 
-  it("reads a mark from before the portable line by counting local writes", () => {
-    const parent = st("run", 4, "x");
+  it("reads a mark from before the portable line by counting local writes, as a legacy stamp", () => {
+    const parent = st("run", 4, { tag: "x" });
     const old: StampSource = rec(13, { ...promotionOf(rec(3, copyOf(parent)), "b1"), startLocal: 10 });
-    expect(stampOf(old)).toEqual({ branch: "b1", rev: 7, writeId: "w13", ancestry: [{ branch: "run", atRev: 4 }] });
+    expect(stampOf(old)).toEqual({
+      branch: "b1",
+      rev: 7,
+      writeId: "w13",
+      recent: [],
+      ancestry: [anc("run", 4, "x")],
+      legacy: true,
+    });
   });
 
   it("returns a copy's stored stamp, not the local token", () => {
-    const s = st("run", 4, "x");
+    const s = st("run", 4, { tag: "x" });
     expect(stampOf(rec(99, copyOf(s)))).toEqual(s);
+    expect(stampOf(rec(99, copyOf({ ...s, legacy: true })))).toMatchObject({ legacy: true });
   });
 
   it("keeps the parent's stamp after a promotion with no writes", () => {
-    const parent = st("run", 4, "x");
+    const parent = st("run", 4, { tag: "x" });
     expect(stampOf(ran(parent, "b1", 0))).toEqual(parent);
     expect(stampOf(ran(parent, "b1", 0, 7))).toEqual(parent);
   });
 
-  it("continues the counter after writes and records the parent line", () => {
-    const parent = st("run", 4, "x");
+  it("continues the counter after writes and names the parent's write in the ancestry", () => {
+    const parent = st("run", 4, { tag: "x" });
     const stamp = stampOf(ran(parent, "b1", 3));
-    expect(stamp).toEqual({ branch: "b1", rev: 7, writeId: "lw3", ancestry: [{ branch: "run", atRev: 4 }] });
+    expect(stamp).toMatchObject({ branch: "b1", rev: 7, writeId: "lw3", ancestry: [anc("run", 4, "x")] });
+    // The new line's recent list holds only its own writes, newest first.
+    expect(stamp.recent).toEqual([
+      { rev: 7, id: "lw3" },
+      { rev: 6, id: "lw2" },
+      { rev: 5, id: "lw1" },
+    ]);
     // Whatever the device's local revision is.
     expect(stampOf(ran(parent, "b1", 3, 999))).toEqual(stamp);
   });
@@ -85,38 +134,69 @@ describe("stampOf", () => {
     expect(second.branch).toBe("b2");
     expect(second.rev).toBe(first.rev + 5);
     expect(second.ancestry).toEqual([
-      { branch: "b1", atRev: first.rev },
-      { branch: "run", atRev: 4 },
+      { branch: "b1", atRev: first.rev, id: shortWriteId(first.writeId) },
+      anc("run", 4),
     ]);
   });
 
   it("caps the ancestry at 32 entries, dropping the oldest", () => {
-    const ancestry = Array.from({ length: MAX_STAMP_ANCESTRY }, (_, i) => ({ branch: `a${i}`, atRev: i }));
-    const stamp = stampOf(ran(st("p", 9, "x", ancestry), "b", 1));
+    const ancestry = Array.from({ length: MAX_STAMP_ANCESTRY }, (_, i) => anc(`a${i}`, i));
+    const stamp = stampOf(ran(st("p", 9, { ancestry }), "b", 1));
     expect(stamp.ancestry).toHaveLength(MAX_STAMP_ANCESTRY);
-    expect(stamp.ancestry[0]).toEqual({ branch: "p", atRev: 9 });
-    expect(stamp.ancestry.at(-1)).toEqual({ branch: "a30", atRev: 30 });
+    expect(stamp.ancestry[0]).toEqual(anc("p", 9));
+    expect(stamp.ancestry.at(-1)).toEqual(anc("a30", 30));
+  });
+
+  it("keeps the worker's caps in step", () => {
+    expect(MAX_STAMP_ANCESTRY).toBe(MAX_CAMPAIGN_ANCESTRY);
+    expect(MAX_STAMP_RECENT).toBe(MAX_CAMPAIGN_RECENT);
+  });
+});
+
+describe("nextRecent", () => {
+  it("puts the new write first, bounded, oldest dropped", () => {
+    expect(nextRecent(2, "abcdefghij", [{ rev: 1, id: "one" }])).toEqual([
+      { rev: 2, id: "abcdefgh" },
+      { rev: 1, id: "one" },
+    ]);
+    const full = nextRecent(99, "w", st("run", 98).recent);
+    expect(full).toHaveLength(MAX_STAMP_RECENT);
+    expect(full[0]).toEqual({ rev: 99, id: "w" });
+    expect(full.at(-1)).toEqual({
+      rev: 99 - MAX_STAMP_RECENT + 1,
+      id: shortWriteId(wid("run", 99 - MAX_STAMP_RECENT + 1)),
+    });
+    expect(nextRecent(1, "w", undefined)).toEqual([{ rev: 1, id: "w" }]);
   });
 });
 
 describe("compareStamps", () => {
   const root = st("run", 5);
-  const child = st("b1", 8, "c8", [{ branch: "run", atRev: 5 }]);
-  const grandchild = st("b2", 10, "g10", [
-    { branch: "b1", atRev: 8 },
-    { branch: "run", atRev: 5 },
-  ]);
+  const child = st("b1", 8, { ancestry: [anc("run", 5)] });
+  const grandchild = st("b2", 10, { ancestry: [anc("b1", 8), anc("run", 5)] });
   const cases: [string, CampaignStamp, CampaignStamp, string][] = [
     ["equal", root, st("run", 5), "equal"],
     ["same branch ahead", st("run", 6), root, "ahead"],
     ["same branch behind", st("run", 4), root, "behind"],
-    ["same rev, other write", st("run", 5, "other"), root, "diverged"],
+    ["same rev, other write", st("run", 5, { tag: "other" }), root, "diverged"],
     ["descendant is ahead", child, root, "ahead"],
     ["ancestor is behind", root, child, "behind"],
     ["two resumes deep", grandchild, root, "ahead"],
     ["two resumes deep, reverse", root, grandchild, "behind"],
-    ["sibling lines", child, st("b3", 8, "d8", [{ branch: "run", atRev: 5 }]), "diverged"],
-    ["grew from before the ancestor's rev", st("b1", 8, "c8", [{ branch: "run", atRev: 3 }]), root, "diverged"],
+    ["sibling lines", child, st("b3", 8, { ancestry: [anc("run", 5)] }), "diverged"],
+    ["grew from before the ancestor's rev", st("b1", 8, { ancestry: [anc("run", 3)] }), root, "diverged"],
+    [
+      "grew from the ancestor's rev but another write",
+      st("b1", 8, { ancestry: [anc("run", 5, "z")] }),
+      root,
+      "diverged",
+    ],
+    [
+      "an ancestry entry without a write id proves nothing",
+      st("b1", 8, { ancestry: [{ branch: "run", atRev: 5 }] }),
+      root,
+      "diverged",
+    ],
     ["unrelated runs", st("x", 1), st("y", 1), "diverged"],
   ];
   it.each(cases)("%s", (_name, a, b, want) => {
@@ -124,57 +204,100 @@ describe("compareStamps", () => {
   });
 
   it("treats a cut ancestry as diverged against a line it cannot see", () => {
-    const ancestry = Array.from({ length: MAX_STAMP_ANCESTRY }, (_, i) => ({ branch: `a${i}`, atRev: 1 }));
-    const long = stampOf(ran(st("p", 9, "x", ancestry), "b", 1));
+    const ancestry = Array.from({ length: MAX_STAMP_ANCESTRY }, (_, i) => anc(`a${i}`, 1));
+    const long = stampOf(ran(st("p", 9, { ancestry }), "b", 1));
     expect(compareStamps(long, st("a31", 1))).toBe("diverged");
     expect(compareStamps(long, st("a30", 1))).toBe("ahead");
   });
+
+  it("a stamp with no recent list proves nothing past its own write", () => {
+    const { recent: _recent, ...bare } = st("run", 9);
+    expect(compareStamps(bare, st("run", 8))).toBe("diverged");
+    expect(compareStamps(bare, { ...bare })).toBe("equal");
+  });
 });
 
-describe("newestHolder", () => {
-  const root = st("run", 5);
-  const child = st("b1", 8, "c8", [{ branch: "run", atRev: 5 }]);
-  const sibling = st("b3", 6, "d6", [{ branch: "run", atRev: 5 }]);
+describe("forks of one synced run", () => {
+  // Two devices hold the same synced run at rev 5, then each edits on its own.
+  const shared = st("run", 5);
+  const aTwo = st("run", 7, { tag: "A", forkAfter: 5 });
+  const bOne = st("run", 6, { tag: "B", forkAfter: 5 });
 
-  it("reports nothing when nobody holds a copy", () => {
-    expect(newestHolder([{ id: "a", stamp: null }])).toEqual({
-      newest: null,
-      newestIds: [],
-      behind: [],
-      diverged: [],
-      none: ["a"],
-    });
+  it("unequal-length forks are diverged both ways, never ahead or behind", () => {
+    expect(aTwo.rev).toBeGreaterThan(bOne.rev);
+    expect(compareStamps(aTwo, bOne)).toBe("diverged");
+    expect(compareStamps(bOne, aTwo)).toBe("diverged");
   });
 
-  it("splits holders into newest, behind and none", () => {
+  it("each fork is still ahead of the write they shared, and the newest holder reports the other as diverged", () => {
+    expect(compareStamps(aTwo, shared)).toBe("ahead");
+    expect(compareStamps(shared, bOne)).toBe("behind");
     const r = newestHolder([
-      { id: "a", stamp: root },
-      { id: "b", stamp: child },
-      { id: "c", stamp: null },
-      { id: "d", stamp: child },
+      { id: "a", stamp: aTwo },
+      { id: "b", stamp: bOne },
+      { id: "c", stamp: shared },
     ]);
-    expect(r).toEqual({ newest: child, newestIds: ["b", "d"], behind: ["a"], diverged: [], none: ["c"] });
-  });
-
-  it("reports a fork: the higher rev is newest, the other line diverged", () => {
-    const r = newestHolder([
-      { id: "a", stamp: sibling },
-      { id: "b", stamp: child },
-      { id: "c", stamp: root },
-    ]);
-    expect(r.newest).toEqual(child);
-    expect(r.newestIds).toEqual(["b"]);
-    expect(r.diverged).toEqual(["a"]);
+    expect(r.newestIds).toEqual(["a"]);
+    expect(r.diverged).toEqual(["b"]);
     expect(r.behind).toEqual(["c"]);
   });
 
-  it("treats legacy runs as holders on their own branch", () => {
+  it("a promotion from one fork is ahead of that fork only", () => {
+    const fromB = stampOf(ran(bOne, "y", 2));
+    expect(compareStamps(fromB, bOne)).toBe("ahead");
+    expect(compareStamps(bOne, fromB)).toBe("behind");
+    expect(compareStamps(fromB, aTwo)).toBe("diverged");
+    expect(compareStamps(aTwo, fromB)).toBe("diverged");
+    // The entry names the fork's tip, so an older shared write is not proven below it: diverged, never guessed.
+    expect(compareStamps(fromB, shared)).toBe("diverged");
+  });
+});
+
+describe("the recent window", () => {
+  const tip = st("run", 40);
+
+  it("normal catch-up inside the window reads as behind or ahead", () => {
+    const near = st("run", 40 - (MAX_STAMP_RECENT - 1));
+    expect(compareStamps(tip, near)).toBe("ahead");
+    expect(compareStamps(near, tip)).toBe("behind");
+    expect(compareStamps(tip, st("run", 39))).toBe("ahead");
+  });
+
+  it("behind beyond the window reads as diverged, both ways", () => {
+    const far = st("run", 40 - MAX_STAMP_RECENT);
+    expect(compareStamps(tip, far)).toBe("diverged");
+    expect(compareStamps(far, tip)).toBe("diverged");
+  });
+
+  it("a write's first recent list holds that write only", () => {
+    const first = stampOf({ ...rec(9), line: { rev: 10, writeId: "nw", recent: nextRecent(10, "nw", undefined) } });
+    expect(first.recent).toEqual([{ rev: 10, id: "nw" }]);
+  });
+});
+
+describe("legacy stamps", () => {
+  const legacy = stampOf(rec(3));
+
+  it("compare equal only to the same branch, rev and write, and diverged to anything else", () => {
+    expect(compareStamps(legacy, stampOf(rec(3)))).toBe("equal");
+    expect(compareStamps(legacy, stampOf(rec(4)))).toBe("diverged");
+    expect(compareStamps(stampOf(rec(4)), legacy)).toBe("diverged");
+    expect(compareStamps(legacy, { ...legacy, writeId: "other" })).toBe("diverged");
+    expect(compareStamps(legacy, st("run", 2))).toBe("diverged");
+    expect(compareStamps(st("run", 9), legacy)).toBe("diverged");
+    expect(compareStamps(st("other", 9, { ancestry: [anc("run", 3, "")] }), legacy)).toBe("diverged");
+  });
+
+  it("a stale legacy host against a guest with a later issue is diverged, not newer", () => {
+    const guest = st("run", 7);
+    expect(compareStamps(legacy, guest)).toBe("diverged");
+    expect(compareStamps(guest, legacy)).toBe("diverged");
     const r = newestHolder([
-      { id: "a", stamp: stampOf(rec(3)) },
-      { id: "b", stamp: stampOf(rec(5)) },
+      { id: "host", stamp: legacy },
+      { id: "guest", stamp: guest },
     ]);
-    expect(r.newestIds).toEqual(["b"]);
-    expect(r.behind).toEqual(["a"]);
+    expect(r.diverged).toContain("host");
+    expect(r.newestIds).not.toEqual(["host"]);
   });
 });
 
@@ -197,40 +320,13 @@ describe("promotionOf", () => {
   });
 
   it("promotes a legacy run's own stamp", () => {
-    expect(promotionOf(rec(6), "nb").parent).toEqual({ branch: "run", rev: 6, writeId: "w6", ancestry: [] });
-  });
-});
-
-describe("legacyLineSeed", () => {
-  const legacy = { id: "r", revision: 3, writeId: "wb3" };
-  const held = (rev: number, writeId = `w${rev}`, branch = "r"): CampaignStamp => ({
-    branch,
-    rev,
-    writeId,
-    ancestry: [],
-  });
-
-  it("seeds from the highest same-branch stamp that is ahead of the run's local revision", () => {
-    expect(legacyLineSeed(legacy, [held(50), held(4)])).toBe(50);
-    expect(legacyLineSeed(legacy, [held(2)])).toBeNull();
-  });
-
-  it("a stamp at the same revision with another write id seeds; the same write id does not", () => {
-    expect(legacyLineSeed(legacy, [held(3, "other")])).toBe(3);
-    expect(legacyLineSeed(legacy, [held(3, "wb3")])).toBeNull();
-  });
-
-  it("another branch is ignored, the room's kept copy counts only when ahead, a run with a line or mark never seeds", () => {
-    expect(legacyLineSeed(legacy, [held(50, "w", "elsewhere")])).toBeNull();
-    expect(legacyLineSeed(legacy, [], 50)).toBe(50);
-    expect(legacyLineSeed(legacy, [], 3)).toBeNull();
-    expect(legacyLineSeed({ ...legacy, line: { rev: 1, writeId: "x" } }, [held(50)])).toBeNull();
-  });
-
-  it("a line that is only a seed seeds again upward, never down or sideways", () => {
-    const seeded = { ...legacy, line: { rev: 51, writeId: "wb3", seeded: true as const } };
-    expect(legacyLineSeed(seeded, [held(80)])).toBe(80);
-    expect(legacyLineSeed(seeded, [held(50)])).toBeNull();
-    expect(legacyLineSeed({ ...seeded, online: { role: "copy" } as never }, [held(80)])).toBeNull();
+    expect(promotionOf(rec(6), "nb").parent).toEqual({
+      branch: "run",
+      rev: 6,
+      writeId: "w6",
+      recent: [],
+      ancestry: [],
+      legacy: true,
+    });
   });
 });

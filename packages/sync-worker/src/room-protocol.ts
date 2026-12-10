@@ -451,19 +451,32 @@ export const CAMPAIGN_MARKS = ["fine", "wait"] as const;
 export type CampaignMark = (typeof CAMPAIGN_MARKS)[number];
 /** `campaign-have`: the longest `ancestry` a stamp may carry (older entries are dropped by the sender). */
 export const MAX_CAMPAIGN_ANCESTRY = 32;
+/**
+ * `campaign-have`: the most recent writes a stamp's line carries (newest first). A write is `{ rev, id }` with `id` the first
+ * characters of its write id, about 29 bytes, so a full list is about 700 bytes: it fits the room's 1,536-byte attachment
+ * budget with a few ancestry entries beside it, which is why the room trims the ancestry before it trims this list.
+ */
+export const MAX_CAMPAIGN_RECENT = 24;
+/** `campaign-have`: the longest short write id (the client sends the first 8 characters of a write id). */
+export const MAX_CAMPAIGN_WRITE_ID_CHARS = 16;
 /** `campaign-have`: the whole message's JSON at most this long. */
 export const MAX_CAMPAIGN_HAVE_BYTES = 4 * 1024;
 /** `campaign-have`: a `seatHint` is a campaign room seat id, `h<n>` (the client's `campaignSeatId`). */
 export const CAMPAIGN_SEAT_HINT = /^h\d{1,2}$/;
 /**
  * A copy's portable "which line is newest" stamp (docs/online-campaigns.md section 6.2): `branch` a line of writes, `rev`
- * the counter on it, `writeId` the write at that revision, `ancestry` the lines it grew out of, newest first.
+ * the counter on it, `writeId` the write at that revision, `recent` the line's latest writes (newest first, each a `rev` and
+ * the short id of its write), `ancestry` the lines it grew out of, newest first, each with the write it grew out of.
+ * `legacy`: derived from a run with no portable line, which compares equal only to the same write. The room relays a stamp
+ * and never compares one; an absent `recent` or ancestry `id` (an older client) proves nothing to the comparing client.
  */
 export interface CampaignStamp {
   readonly branch: string;
   readonly rev: number;
   readonly writeId: string;
-  readonly ancestry: readonly { readonly branch: string; readonly atRev: number }[];
+  readonly recent?: readonly { readonly rev: number; readonly id: string }[];
+  readonly ancestry: readonly { readonly branch: string; readonly atRev: number; readonly id?: string }[];
+  readonly legacy?: true;
 }
 /** Why the host refused a request (`campaign-result`). */
 export const CAMPAIGN_RESULT_REFUSALS = ["stale", "not-offered", "illegal", "not-yours"] as const;
@@ -1697,7 +1710,11 @@ const isCampaignRequest = (m: Record<string, unknown>): boolean =>
   m.ref >= 0 &&
   (m.seat === undefined || isSeatId(m.seat));
 
-/** A `CampaignStamp`: short strings, integer revisions, at most `MAX_CAMPAIGN_ANCESTRY` ancestry entries. */
+/**
+ * A `CampaignStamp`: short strings, integer revisions, at most `MAX_CAMPAIGN_ANCESTRY` ancestry entries and
+ * `MAX_CAMPAIGN_RECENT` recent writes. With the longest of each (36-character ids, 4-digit revisions) a whole have is about
+ * 3.5 KB, inside `MAX_CAMPAIGN_HAVE_BYTES`.
+ */
 export function isCampaignStamp(v: unknown): v is CampaignStamp {
   const count = (n: unknown): boolean => typeof n === "number" && Number.isInteger(n) && n >= 0;
   return (
@@ -1710,8 +1727,24 @@ export function isCampaignStamp(v: unknown): v is CampaignStamp {
     Array.isArray(v.ancestry) &&
     v.ancestry.length <= MAX_CAMPAIGN_ANCESTRY &&
     v.ancestry.every(
-      (a) => isRecord(a) && shortString(a.branch, MAX_CAMPAIGN_CHARS) && a.branch.length > 0 && count(a.atRev),
-    )
+      (a) =>
+        isRecord(a) &&
+        shortString(a.branch, MAX_CAMPAIGN_CHARS) &&
+        a.branch.length > 0 &&
+        count(a.atRev) &&
+        (a.id === undefined || (shortString(a.id, MAX_CAMPAIGN_WRITE_ID_CHARS) && a.id.length > 0)),
+    ) &&
+    (v.recent === undefined ||
+      (Array.isArray(v.recent) &&
+        v.recent.length <= MAX_CAMPAIGN_RECENT &&
+        v.recent.every(
+          (w) =>
+            isRecord(w) &&
+            count(w.rev) &&
+            shortString(w.id, MAX_CAMPAIGN_WRITE_ID_CHARS) &&
+            (w.id as string).length > 0,
+        ))) &&
+    (v.legacy === undefined || v.legacy === true)
   );
 }
 

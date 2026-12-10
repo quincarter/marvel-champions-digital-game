@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
-import type { CampaignStamp } from "../campaign/campaign-stamp.js";
+import { lineStamp, type CampaignStamp } from "../campaign/campaign-stamp.js";
 import { divergedHoldersOf, hostIdOf, resumeOfRoom } from "./campaign-resume-room.js";
 import type { RoomState } from "./room-state.js";
 
-const stamp = (rev: number, branch = "run"): CampaignStamp => ({ branch, rev, writeId: `w${rev}`, ancestry: [] });
+const stamp = (rev: number, branch = "run"): CampaignStamp => lineStamp(branch, rev);
 
 const room = (
   haves: RoomState["campaignHaves"],

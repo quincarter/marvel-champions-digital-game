@@ -43,6 +43,7 @@ import {
   stampOfRecord,
   type PromoteOutcome,
   type PutOutcome,
+  type ReplaceCopyOutcome,
   type StoreCopyOutcome,
   type CampaignRecord,
   type CampaignStorage,
@@ -51,6 +52,8 @@ import {
 } from "../engine/campaign-storage.js";
 import { sameToken, tokenOf } from "../engine/campaign-token.js";
 import type { CampaignStamp, OnlineCopyMark } from "./campaign-stamp.js";
+import { MAX_LOG_BYTES } from "@mc/sync-worker/room-protocol";
+import { campaignRecordCanHost } from "../view/campaign-list-model.js";
 import {
   markRewardsLeftOut,
   reconcileRewards,
@@ -165,6 +168,11 @@ export interface CampaignServiceOptions {
    */
   readonly games?: CampaignGames;
 }
+
+/** What `CampaignService.replaceCopy` came to: the storage's verdict, or a refusal of the incoming record before it was asked. */
+export type ReplaceCopyResult =
+  | ReplaceCopyOutcome
+  | { readonly status: "refused"; readonly reason: "invalid" | "too-big" };
 
 export interface CampaignGames {
   list(): Promise<readonly SaveMeta[]>;
@@ -934,6 +942,30 @@ export class CampaignService {
   async storeCopy(record: CampaignRecord, mark: OnlineCopyMark): Promise<StoreCopyOutcome> {
     const { hydrateCampaignRecord } = await import("../live/campaign-room.js");
     return this.storage.storeCopy(hydrateCampaignRecord(record, this.#installedPacks()), mark);
+  }
+
+  /**
+   * Swaps the stored copy the player agreed to discard (`expected`: its stamp) for the room's copy, in one storage
+   * transaction (docs/online-campaigns.md 6.5, Replace). The incoming record is checked first, with nothing stored: it is the
+   * run `runId` (record and mark), it can be hosted by this build (active, readable), and it is within the room's message
+   * size. `replaced` is answered only after the row is committed; any refusal or a throwing storage leaves the old copy as it
+   * was. A run this device holds is never replaced.
+   */
+  async replaceCopy(
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ): Promise<ReplaceCopyResult> {
+    if (String(record.id) !== runId || mark.runId !== runId) return { status: "refused", reason: "invalid" };
+    // The size is the room's copy as it arrived (packs as references), the same measure the keeper uses.
+    if (new TextEncoder().encode(JSON.stringify(record)).length > MAX_LOG_BYTES) {
+      return { status: "refused", reason: "too-big" };
+    }
+    const { hydrateCampaignRecord } = await import("../live/campaign-room.js");
+    const hydrated = hydrateCampaignRecord(record, this.#installedPacks());
+    if (!campaignRecordCanHost(hydrated)) return { status: "refused", reason: "invalid" };
+    return this.storage.replaceCopy(runId, expected, hydrated, mark);
   }
 
   /** Promotes a stored copy to a run this device writes (when a room is bound to it); see `CampaignStorage.promoteCopy`. */

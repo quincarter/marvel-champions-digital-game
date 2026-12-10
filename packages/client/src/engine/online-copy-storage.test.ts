@@ -4,7 +4,7 @@
  */
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { TRORS_CAMPAIGN } from "@mc/content";
 import { createCampaignLog } from "@mc/engine";
 import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
@@ -42,6 +42,8 @@ const stamp = (rev: number, over: Partial<CampaignStamp> = {}): CampaignStamp =>
   branch: "run-a",
   rev,
   writeId: `w${rev}`,
+  // Every write down to the first, so a later one is proven ahead of an earlier one.
+  recent: Array.from({ length: rev }, (_, i) => ({ rev: rev - i, id: `w${rev - i}` })),
   ancestry: [],
   ...over,
 });
@@ -109,7 +111,7 @@ describe.each<[string, () => CampaignStorage]>([
       await storage.storeCopy(record("r1", { name: "other" }), mark("r1", stamp(5, { writeId: "other" }))),
     ).toEqual({ status: "kept", reason: "diverged" });
     // A resumed line that grew out of rev 5 replaces it; a line that did not does not.
-    const resumed = stamp(7, { branch: "run-b", ancestry: [{ branch: "run-a", atRev: 5 }] });
+    const resumed = stamp(7, { branch: "run-b", ancestry: [{ branch: "run-a", atRev: 5, id: "w5" }] });
     expect((await storage.storeCopy(record("r1", { name: "resumed" }), mark("r1", resumed))).status).toBe("stored");
     expect((await storage.storeCopy(record("r1", { name: "old line" }), mark("r1", stamp(6)))).status).toBe("kept");
     expect((await storage.load("r1"))?.name).toBe("resumed");
@@ -161,7 +163,9 @@ describe.each<[string, () => CampaignStorage]>([
       branch: "line-b",
       rev: 5,
       writeId: written.writeId,
-      ancestry: [{ branch: "run-a", atRev: 4 }],
+      // The new line's first write starts its recent list alone.
+      recent: [{ rev: 5, id: written.writeId!.slice(0, 8) }],
+      ancestry: [{ branch: "run-a", atRev: 4, id: "w4" }],
     });
     // It is a run now: not a copy to promote again, and a later copy never replaces it.
     expect((await storage.promoteCopy("r1")).status).toBe("not-a-copy");
@@ -210,10 +214,13 @@ describe.each<[string, () => CampaignStorage]>([
     expect("online" in summary!).toBe(false);
     expect(stampOfRecord(stored)).toEqual({
       branch: "r1",
-      rev: stored.revision,
+      rev: stored.line!.rev,
       writeId: stored.writeId,
+      recent: stored.line!.recent,
       ancestry: [],
     });
+    // Four writes on this line, newest first, each named by the first characters of its write id.
+    expect(stored.line!.recent!.map((w) => w.rev)).toEqual([4, 3, 2, 1]);
   });
 });
 
@@ -271,7 +278,7 @@ describe("the stamp survives a sync to a device with other local revisions", () 
     await a.put({ ...run, name: "one" });
     await a.put({ ...(await a.load("r1"))!, name: "two" });
     const onA = stampOfRecord((await a.load("r1"))!);
-    expect(onA).toMatchObject({ branch: "line-b", rev: 6, ancestry: [{ branch: "run-a", atRev: 4 }] });
+    expect(onA).toMatchObject({ branch: "line-b", rev: 6, ancestry: [{ branch: "run-a", atRev: 4, id: "w4" }] });
 
     // The second device already has a row for the run with a much higher local revision.
     const bFactory = new IDBFactory();
@@ -309,20 +316,148 @@ describe("the stamp survives a sync to a device with other local revisions", () 
     expect(onB.writeId).not.toBe("");
   });
 
-  test("a write that carries a seeded line counts on from it, never below the row", async () => {
+  test("a write counts on from the row it replaces, whatever line the written record carries", async () => {
     const a = new IdbCampaignStorage(new IDBFactory());
     await a.create(record("r1"));
     const row = (await a.load("r1"))!;
-    // The room's copies were stamped at rev 50 on another device: the host seeds the line there.
-    const seeded = await a.put({ ...row, line: { rev: 50, writeId: row.writeId ?? "" } });
-    expect(seeded.line?.rev).toBe(51);
+    const high = await a.put({ ...row, line: { rev: 50, writeId: row.writeId ?? "" } });
+    expect(high.line?.rev).toBe(2);
     // An older record (a compensation's `before`) never rewinds the line.
     const back = await a.put({ ...row });
-    expect(back.line?.rev).toBe(52);
-    expect(stampOfRecord(back)).toMatchObject({ branch: "r1", rev: 52 });
+    expect(back.line?.rev).toBe(3);
+    expect(stampOfRecord(back)).toMatchObject({ branch: "r1", rev: 3 });
+  });
+
+  test("a run with no line is a legacy stamp until its first write, which starts a line with that write only", async () => {
+    const factory = new IDBFactory();
+    // A row as an older build stored it: a local token and no `line`.
+    const storage = new IdbCampaignStorage(factory);
+    const created = await storage.create(record("old"));
+    const { line: _line, ...noLine } = created;
+    await new Promise<void>((resolve, reject) => {
+      const open = factory.open("mc-campaigns");
+      open.onsuccess = () => {
+        const tx = open.result.transaction("campaigns", "readwrite");
+        tx.objectStore("campaigns").put(noLine);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+    const before = stampOfRecord((await storage.load("old"))!);
+    expect(before).toMatchObject({ branch: "old", rev: created.revision, legacy: true, recent: [] });
+    const written = await storage.put({ ...noLine, name: "played" });
+    const after = stampOfRecord(written);
+    expect(after).not.toHaveProperty("legacy");
+    expect(after.recent).toEqual([{ rev: created.revision! + 1, id: written.writeId!.slice(0, 8) }]);
+    // The old stamp is on no proven history of the new line.
+    expect(compareStamps(after, before)).toBe("diverged");
+    expect(compareStamps(before, after)).toBe("diverged");
   });
 
   test("a run written before the line existed has a non-empty write id even with no token", () => {
-    expect(stampOfRecord(record("old"))).toMatchObject({ branch: "old", rev: 0, writeId: "legacy" });
+    expect(stampOfRecord(record("old"))).toMatchObject({ branch: "old", rev: 0, writeId: "legacy", legacy: true });
+  });
+});
+
+describe.each<[string, () => CampaignStorage]>([
+  ["memory", () => new MemoryCampaignStorage()],
+  ["IndexedDB", () => new IdbCampaignStorage(new IDBFactory())],
+])("%s replaceCopy", (_name, make) => {
+  test("replaces the stored copy only while it still is the one the player agreed to discard", async () => {
+    const storage = make();
+    await storage.storeCopy(record("r1", { name: "mine, diverged" }), mark("r1", stamp(5, { writeId: "mine" })));
+    const table = mark("r1", stamp(4), { hostName: "Table" });
+    const done = await storage.replaceCopy(
+      "r1",
+      stamp(5, { writeId: "mine" }),
+      record("r1", { name: "the table's" }),
+      table,
+    );
+    expect(done.status).toBe("replaced");
+    const row = (await storage.load("r1"))!;
+    expect(row.name).toBe("the table's");
+    expect(row.online).toEqual(table);
+    expect(row.recordSchema).toBe(ONLINE_COPY_RECORD_SCHEMA);
+    expect(stampOfRecord(row)).toEqual(stamp(4));
+  });
+
+  test("a row that changed since the player chose is left alone", async () => {
+    const storage = make();
+    await storage.storeCopy(record("r1", { name: "first" }), mark("r1", stamp(5, { writeId: "mine" })));
+    // A newer write of the same copy landed (or a sync replaced it) before Replace committed.
+    const second = stamp(6, {
+      recent: [
+        { rev: 6, id: "w6" },
+        { rev: 5, id: "mine" },
+      ],
+    });
+    expect((await storage.storeCopy(record("r1", { name: "second" }), mark("r1", second))).status).toBe("stored");
+    const before = (await storage.load("r1"))!;
+    const outcome = await storage.replaceCopy(
+      "r1",
+      stamp(5, { writeId: "mine" }),
+      record("r1", { name: "the table's" }),
+      mark("r1", stamp(4)),
+    );
+    expect(outcome).toEqual({ status: "kept", reason: "changed" });
+    expect(await storage.load("r1")).toEqual(before);
+  });
+
+  test("a run this device holds is never replaced, and a missing row is not created", async () => {
+    const storage = make();
+    await storage.create(record("r1", { name: "mine" }));
+    const own = (await storage.load("r1"))!;
+    expect(
+      await storage.replaceCopy("r1", stampOfRecord(own), record("r1", { name: "theirs" }), mark("r1", stamp(9))),
+    ).toEqual({
+      status: "kept",
+      reason: "own-run",
+    });
+    expect((await storage.load("r1"))?.name).toBe("mine");
+    expect(await storage.replaceCopy("gone", stamp(1), record("gone"), mark("gone", stamp(1)))).toEqual({
+      status: "kept",
+      reason: "missing",
+    });
+    expect(await storage.load("gone")).toBeNull();
+  });
+
+  test("a record or mark for another run is refused", async () => {
+    const storage = make();
+    await storage.storeCopy(record("r1"), mark("r1", stamp(5)));
+    await expect(storage.replaceCopy("r1", stamp(5), record("r2"), mark("r2", stamp(1)))).rejects.toThrow();
+    await expect(storage.replaceCopy("r1", stamp(5), record("r1"), mark("other", stamp(1)))).rejects.toThrow();
+    expect((await storage.load("r1"))?.online?.role).toBe("copy");
+  });
+});
+
+describe("IndexedDB replaceCopy under a failing write", () => {
+  test("a quota error on the write leaves the old copy exactly as it was and answers no success", async () => {
+    const storage = new IdbCampaignStorage(new IDBFactory());
+    await storage.storeCopy(record("r1", { name: "kept" }), mark("r1", stamp(5, { writeId: "mine" })));
+    const before = (await storage.load("r1"))!;
+    const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+      throw new DOMException("quota", "QuotaExceededError");
+    });
+    try {
+      await expect(
+        storage.replaceCopy(
+          "r1",
+          stamp(5, { writeId: "mine" }),
+          record("r1", { name: "the table's" }),
+          mark("r1", stamp(4)),
+        ),
+      ).rejects.toThrow(/quota/);
+    } finally {
+      put.mockRestore();
+    }
+    expect(await storage.load("r1")).toEqual(before);
+    // The storage still works afterwards.
+    const again = await storage.replaceCopy(
+      "r1",
+      stamp(5, { writeId: "mine" }),
+      record("r1", { name: "the table's" }),
+      mark("r1", stamp(4)),
+    );
+    expect(again.status).toBe("replaced");
   });
 });

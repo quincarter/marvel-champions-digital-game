@@ -8,11 +8,31 @@
 
 /** Most ancestry entries a stamp carries; older ones are dropped (a cut line compares as diverged). */
 export const MAX_STAMP_ANCESTRY = 32;
+/**
+ * Most recent writes a line keeps (and a stamp carries). A stamp is sent in `campaign-have` and kept in a socket
+ * attachment with a 1,536-byte budget: 24 entries of `{"rev":123,"id":"abcd1234"}` are about 700 bytes, which leaves the
+ * attachment room for a few ancestry entries. When the Worker must trim a stamp it trims the ancestry first and the recent
+ * list only after that (`GameRoom.attachableHave`), so the newest writes are the last thing a stamp loses.
+ */
+export const MAX_STAMP_RECENT = 24;
+/** A write id is named in a stamp by its first characters only (bytes: see {@link MAX_STAMP_RECENT}). */
+export const STAMP_ID_CHARS = 8;
 
-/** A line of writes the stamp grew out of: `branch`, as it stood at `atRev`. */
+/** The short name of a write in a stamp. */
+export const shortWriteId = (writeId: string): string => writeId.slice(0, STAMP_ID_CHARS);
+
+/** One write on a line: the revision it made and the short id of its `writeId`. */
+export interface StampWrite {
+  rev: number;
+  id: string;
+}
+
+/** A line of writes the stamp grew out of: `branch`, as it stood at `atRev` (the write with short id `id`). */
 export interface StampAncestor {
   branch: string;
   atRev: number;
+  /** The short write id at `atRev`. Without it the entry proves nothing (a stamp from before lineage existed). */
+  id?: string;
 }
 
 /** A line of writes by one host: `rev` counts on that line, `writeId` names the write at that revision. */
@@ -20,8 +40,18 @@ export interface CampaignStamp {
   branch: string;
   rev: number;
   writeId: string;
+  /**
+   * The line's latest writes, newest first (the head is this write), at most {@link MAX_STAMP_RECENT}. "Ahead" on one
+   * branch is proven only by the other stamp's write being in this list; absent (an old stamp) proves nothing.
+   */
+  recent?: StampWrite[];
   /** Newest first, at most {@link MAX_STAMP_ANCESTRY}. */
   ancestry: StampAncestor[];
+  /**
+   * Derived from a run with no portable line (written before lines existed). A legacy stamp is equal only to the same
+   * branch, rev and write id, and diverged from everything else: nothing proves how it relates to another device's copy.
+   */
+  legacy?: true;
 }
 
 /** A read-only copy of a run, stored on a seat holder's device. */
@@ -63,11 +93,11 @@ export interface PortableLine {
   rev: number;
   writeId: string;
   /**
-   * Set only by the legacy seed write (`legacyLineSeed`, docs/online-campaigns.md 6.2): the line was written to sit above
-   * copies stamped on another device, and no real write has happened since. Any later write drops it, which is what
-   * lets the host seed again upward while the line is still only a seed.
+   * The line's recent writes, newest first, the head being `{ rev, id: short(writeId) }` (at most {@link MAX_STAMP_RECENT}).
+   * A line's first write starts it with that write only; a promotion's line starts empty (the parent's writes are the
+   * parent's, named by the ancestry).
    */
-  seeded?: true;
+  recent?: StampWrite[];
 }
 
 /** The part of a `CampaignRecord` the stamp reads. */
@@ -89,40 +119,102 @@ export const LEGACY_WRITE_ID = "legacy";
 export const isOnlineCopy = (record: object | null | undefined): boolean =>
   (record as { readonly online?: { readonly role?: string } } | null | undefined)?.online?.role === "copy";
 
+/**
+ * A stamp for tests and fixtures: `branch` at `rev`, written the way the storage writes a line (every write named `w<rev>`
+ * unless `writeId` says otherwise for the tip, a full recent list down to rev 1 or the window), so an earlier rev of the
+ * same branch is proven behind it. `ancestry` and `legacy` are passed through. Not used by the engine of the game itself.
+ */
+export function lineStamp(
+  branch: string,
+  rev: number,
+  over: { writeId?: string; ancestry?: StampAncestor[]; legacy?: true } = {},
+): CampaignStamp {
+  const writeId = over.writeId ?? `w${rev}`;
+  const recent: StampWrite[] = [];
+  for (let r = rev; r >= 1 && recent.length < MAX_STAMP_RECENT; r--) {
+    recent.push({ rev: r, id: shortWriteId(r === rev ? writeId : `w${r}`) });
+  }
+  return {
+    branch,
+    rev,
+    writeId,
+    recent,
+    ancestry: over.ancestry ?? [],
+    ...(over.legacy ? { legacy: true as const } : {}),
+  };
+}
+
 export type StampOrder = "equal" | "ahead" | "behind" | "diverged";
 
 export function capAncestry(ancestry: readonly StampAncestor[]): StampAncestor[] {
-  return ancestry.slice(0, MAX_STAMP_ANCESTRY).map((a) => ({ branch: a.branch, atRev: a.atRev }));
+  return ancestry
+    .slice(0, MAX_STAMP_ANCESTRY)
+    .map((a) => ({ branch: a.branch, atRev: a.atRev, ...(a.id === undefined ? {} : { id: a.id }) }));
+}
+
+export function capRecent(recent: readonly StampWrite[] | undefined): StampWrite[] {
+  return (recent ?? []).slice(0, MAX_STAMP_RECENT).map((w) => ({ rev: w.rev, id: w.id }));
+}
+
+/** The recent list after one more write on a line: the new write first, then what the previous write knew. */
+export function nextRecent(rev: number, writeId: string, before: readonly StampWrite[] | undefined): StampWrite[] {
+  return capRecent([{ rev, id: shortWriteId(writeId) }, ...(before ?? [])]);
+}
+
+/** A stamp as stored or sent: every list capped, and no field the stamp does not define. */
+export function capStamp(stamp: CampaignStamp): CampaignStamp {
+  return {
+    branch: stamp.branch,
+    rev: stamp.rev,
+    writeId: stamp.writeId,
+    ...(stamp.recent ? { recent: capRecent(stamp.recent) } : {}),
+    ancestry: capAncestry(stamp.ancestry),
+    ...(stamp.legacy ? { legacy: true as const } : {}),
+  };
 }
 
 /**
  * The stamp of a record, from fields a sync carries verbatim (never the local `revision` / `writeId` token, which each
  * device re-stamps on every apply):
  *  - a copy: the stamp in its mark;
- *  - a run with no mark: its own line, `{ branch: id, rev: line.rev, writeId: line.writeId }`. A row with no `line` yet
- *    (written before it existed) falls back to the local token until its next write adds one, with a fixed
- *    `"legacy"` write id when it never had a token;
- *  - a promoted run: the promotion write sets `line` to the parent's `{ rev, writeId }` and each later write advances it,
- *    so `line` equal to the parent's means no write since (still the parent's stamp), and otherwise the stamp is
- *    `{ branch: mark.branch, rev: line.rev, writeId: line.writeId }` over the parent's ancestry.
+ *  - a run with no mark: its own line, `{ branch: id, rev: line.rev, writeId: line.writeId, recent: line.recent }`. A row
+ *    with no `line` (written before it existed) is a legacy stamp: the local token, a fixed `"legacy"` write id when it
+ *    never had one, and `legacy: true` (docs/online-campaigns.md 6.2). Its first write gives it a line;
+ *  - a promoted run: the promotion write sets `line` to the parent's `{ rev, writeId }` with no recent writes and each later
+ *    write advances it, so `line` equal to the parent's means no write since (still the parent's stamp), and otherwise the
+ *    stamp is `{ branch: mark.branch, rev, writeId, recent }` over the parent's ancestry.
  */
 export function stampOf(record: StampSource): CampaignStamp {
   const mark = record.online;
   const line = record.line;
   if (!mark) {
-    if (line) return { branch: record.id, rev: line.rev, writeId: line.writeId, ancestry: [] };
-    return { branch: record.id, rev: record.revision, writeId: record.writeId || LEGACY_WRITE_ID, ancestry: [] };
+    if (line) {
+      return { branch: record.id, rev: line.rev, writeId: line.writeId, recent: capRecent(line.recent), ancestry: [] };
+    }
+    return {
+      branch: record.id,
+      rev: record.revision,
+      writeId: record.writeId || LEGACY_WRITE_ID,
+      recent: [],
+      ancestry: [],
+      legacy: true,
+    };
   }
-  if (mark.role === "copy") return { ...mark.stamp, ancestry: capAncestry(mark.stamp.ancestry) };
-  const parent = { ...mark.parent, ancestry: capAncestry(mark.parent.ancestry) };
+  if (mark.role === "copy") return capStamp(mark.stamp);
+  const parent = capStamp(mark.parent);
   let rev: number;
   let writeId: string;
+  let recent: StampWrite[];
+  let legacy = false;
   if (line) {
     ({ rev, writeId } = line);
+    recent = capRecent(line.recent);
   } else if (mark.startLocal !== undefined && record.revision > mark.startLocal) {
-    // A mark from before the portable line: count local writes since the promotion.
+    // A mark from before the portable line: count local writes since the promotion. Nothing proves that history.
     rev = mark.parent.rev + (record.revision - mark.startLocal);
     writeId = record.writeId;
+    recent = [];
+    legacy = true;
   } else {
     return parent;
   }
@@ -133,24 +225,45 @@ export function stampOf(record: StampSource): CampaignStamp {
     branch: mark.branch,
     rev,
     writeId,
-    ancestry: capAncestry([{ branch: mark.parent.branch, atRev: mark.parent.rev }, ...mark.parent.ancestry]),
+    recent,
+    ancestry: capAncestry([
+      { branch: mark.parent.branch, atRev: mark.parent.rev, id: shortWriteId(mark.parent.writeId) },
+      ...mark.parent.ancestry,
+    ]),
+    ...(legacy ? { legacy: true as const } : {}),
   };
 }
 
-/** Whether `a` lies on a line that grew out of `b` at or after `b`'s revision. */
+/** Whether `a` was written through `b`'s write: an ancestry entry names exactly `b`'s branch, revision and write. */
 function descendsFrom(a: CampaignStamp, b: CampaignStamp): boolean {
-  return a.ancestry.some((x) => x.branch === b.branch && x.atRev >= b.rev);
+  const id = shortWriteId(b.writeId);
+  return a.ancestry.some((x) => x.branch === b.branch && x.atRev === b.rev && x.id === id);
+}
+
+/** Whether `stamp`'s own recent list holds the write at `rev` with this `writeId`. */
+function recentHolds(stamp: CampaignStamp, rev: number, writeId: string): boolean {
+  const id = shortWriteId(writeId);
+  return (stamp.recent ?? []).some((w) => w.rev === rev && w.id === id);
 }
 
 /**
- * How `a` stands against `b`. Same branch: by `rev`, and the same `rev` with another `writeId` is diverged. Another
- * branch: ahead when `b` is in `a`'s ancestry, behind the other way, else diverged (which includes a line whose
- * ancestry was cut before it reached the other).
+ * How `a` stands against `b`. Order is only ever claimed when it is proven by a write both lines contain; anything
+ * unproven is `diverged`, never ahead or behind (a fork of one synced run, a line cut past the recent window, a stamp
+ * without lineage):
+ *  - the same branch, rev and write id: `equal`;
+ *  - a legacy stamp (no portable line behind it) is `equal` only as above, otherwise `diverged`;
+ *  - the same branch: `ahead` when `b`'s write (its rev and write id) is in `a`'s recent list, `behind` the other way
+ *    round, else `diverged` (the same rev with another write id included);
+ *  - another branch: `ahead` when `a`'s ancestry holds `b`'s branch at exactly `b`'s rev with `b`'s write id, `behind` the
+ *    other way round, else `diverged` (an entry at a later rev than `b`'s names the ancestor's tip, not `b`'s write).
  */
 export function compareStamps(a: CampaignStamp, b: CampaignStamp): StampOrder {
+  if (a.branch === b.branch && a.rev === b.rev && a.writeId === b.writeId) return "equal";
+  if (a.legacy || b.legacy) return "diverged";
   if (a.branch === b.branch) {
-    if (a.rev === b.rev) return a.writeId === b.writeId ? "equal" : "diverged";
-    return a.rev > b.rev ? "ahead" : "behind";
+    if (a.rev > b.rev && recentHolds(a, b.rev, b.writeId)) return "ahead";
+    if (b.rev > a.rev && recentHolds(b, a.rev, a.writeId)) return "behind";
+    return "diverged";
   }
   const aOverB = descendsFrom(a, b);
   const bOverA = descendsFrom(b, a);
@@ -200,31 +313,6 @@ export function newestHolder(holders: readonly StampHolder[]): NewestHolders {
     else out.diverged.push(h.id);
   }
   return out;
-}
-
-/**
- * The line a plain run with no `line` starts on when it is hosted (docs/online-campaigns.md 6.2, "a run with no line").
- * Its stamp is the device's local `revision`, which means nothing on another device: a run that moved between a player's
- * devices (by sync) can sit at revision 3 here while the room's copies were stamped at the other device's revision 50, so
- * they would read as newer than the table. When a known stamp on the run's own branch is ahead of the run's, or at its
- * revision with another write id, answers the highest such `rev`: the caller writes `line: { rev: seed, writeId }` so the
- * next write lands at `seed + 1`, above every copy the room knows. `null`: nothing to seed (it has a line or a mark, or no
- * known stamp disagrees). `copyRev` is the revision of the room's kept copy, when it has one for this run. A line that is
- * still only a seed (`line.seeded`: no real write since) is seeded again upward when a known stamp is ahead of it.
- */
-export function legacyLineSeed(record: StampSource, known: readonly CampaignStamp[], copyRev?: number): number | null {
-  if ((record.line && !record.line.seeded) || record.online) return null;
-  const own = stampOf(record);
-  let seed: number | null = null;
-  const consider = (rev: number): void => {
-    seed = Math.max(seed ?? 0, rev);
-  };
-  for (const stamp of known) {
-    if (stamp.branch !== own.branch) continue;
-    if (stamp.rev > own.rev || (stamp.rev === own.rev && stamp.writeId !== own.writeId)) consider(stamp.rev);
-  }
-  if (copyRev !== undefined && copyRev > own.rev) consider(copyRev);
-  return seed;
 }
 
 function newBranchId(): string {

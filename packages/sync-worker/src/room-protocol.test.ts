@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_CAMPAIGN_ANCESTRY,
+  MAX_CAMPAIGN_HAVE_BYTES,
+  MAX_CAMPAIGN_RECENT,
   MAX_CAMPAIGN_BETWEEN_BYTES,
   MAX_CAMPAIGN_BETWEEN_ITEMS,
   MAX_CAMPAIGN_KEY_CHARS,
@@ -146,5 +148,45 @@ describe("between-scenarios campaign messages: parsing", () => {
     expect(parse({ ...have, stamp: { ...stamp, ancestry: full } })).not.toBeNull();
     expect(parse({ ...have, stamp: { ...stamp, ancestry: [...full, { branch: "z", atRev: 0 }] } })).toBeNull();
     expect(parse({ ...have, extra: "x".repeat(4096) })).toBeNull();
+  });
+
+  it("reads a stamp's lineage: recent writes, ancestry write ids and the legacy flag, each bounded", () => {
+    const stamp = {
+      branch: "b",
+      rev: 3,
+      writeId: "w",
+      recent: [{ rev: 3, id: "abcd1234" }],
+      ancestry: [{ branch: "a", atRev: 1, id: "abcd1234" }],
+    };
+    const have = { ch: "room", kind: "campaign-have", runId: "run-1", stamp };
+    expect(parse(have)).not.toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, legacy: true } })).not.toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, legacy: false } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, recent: "no" } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, recent: [{ rev: 3 }] } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, recent: [{ rev: 1.5, id: "x" }] } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, recent: [{ rev: 3, id: "x".repeat(17) }] } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, ancestry: [{ branch: "a", atRev: 1, id: "" }] } })).toBeNull();
+    const writes = Array.from({ length: MAX_CAMPAIGN_RECENT }, (_, i) => ({ rev: i, id: "abcd1234" }));
+    expect(parse({ ...have, stamp: { ...stamp, recent: writes } })).not.toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, recent: [...writes, { rev: 99, id: "z" }] } })).toBeNull();
+  });
+
+  it("a stamp at every cap, with uuid-length ids, still fits one campaign-have", () => {
+    const uuid = "123e4567-e89b-42d3-a456-426614174000";
+    const stamp = {
+      branch: uuid,
+      rev: 1234,
+      writeId: uuid,
+      recent: Array.from({ length: MAX_CAMPAIGN_RECENT }, (_, i) => ({ rev: 1234 - i, id: "abcd1234" })),
+      ancestry: Array.from({ length: MAX_CAMPAIGN_ANCESTRY }, (_, i) => ({
+        branch: uuid,
+        atRev: 1000 + i,
+        id: "abcd1234",
+      })),
+    };
+    const have = { v: 1, ch: "room", kind: "campaign-have", runId: uuid, stamp, seatHint: "h4" };
+    expect(new TextEncoder().encode(JSON.stringify(have)).length).toBeLessThanOrEqual(MAX_CAMPAIGN_HAVE_BYTES);
+    expect(parse(have)).not.toBeNull();
   });
 });

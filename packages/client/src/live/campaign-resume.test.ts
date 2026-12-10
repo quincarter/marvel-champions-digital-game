@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { CampaignStamp } from "../campaign/campaign-stamp.js";
+import { lineStamp, type CampaignStamp } from "../campaign/campaign-stamp.js";
 import { resumeStatus, seatHintOf, seatToRequest, type CampaignHave } from "./campaign-resume.js";
 
 const stamp = (
@@ -7,12 +7,7 @@ const stamp = (
   branch = "r",
   writeId = `w${rev}`,
   ancestry: CampaignStamp["ancestry"] = [],
-): CampaignStamp => ({
-  branch,
-  rev,
-  writeId,
-  ancestry,
-});
+): CampaignStamp => lineStamp(branch, rev, { writeId, ancestry });
 const have = (from: string, s: CampaignStamp | null, seatHint?: string): CampaignHave => ({
   from,
   stamp: s,
@@ -49,7 +44,7 @@ describe("resumeStatus", () => {
   });
 
   test("a descendant line on another branch counts as newer", () => {
-    const resumed = stamp(6, "b2", "x", [{ branch: "r", atRev: 5 }]);
+    const resumed = stamp(6, "b2", "x", [{ branch: "r", atRev: 5, id: "w5" }]);
     const s = resumeStatus({ hostId: "host", haves: [have("host", stamp(5)), have("g1", resumed)], seats });
     expect(s.standingOf("g1")).toBe("newer");
     expect(s.newest.newestIds).toEqual(["g1"]);

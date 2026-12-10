@@ -25,7 +25,7 @@ const record = (id: string, over: Partial<CampaignRecord> = {}): CampaignRecord 
 
 const mark = (id: string, rev = 3): OnlineCopyMark => ({
   role: "copy",
-  stamp: { branch: id, rev, writeId: `w${rev}`, ancestry: [] },
+  stamp: { branch: id, rev, writeId: `w${rev}`, recent: [{ rev, id: `w${rev}` }], ancestry: [] },
   runId: id,
   receivedAt: 9,
 });
@@ -93,5 +93,45 @@ describe("CampaignService and online copies", () => {
     expect((await storage.load("r1"))?.status).toBe("abandoned");
     // A copy of a run this device holds is never stored over it.
     expect((await campaigns.storeCopy(record("r1"), mark("r1", 99))).status).toBe("kept");
+  });
+});
+
+describe("CampaignService.replaceCopy", () => {
+  const diverged = { branch: "r1", rev: 3, writeId: "mine", recent: [{ rev: 3, id: "mine" }], ancestry: [] };
+  const held = (): OnlineCopyMark => ({ ...mark("r1"), stamp: diverged });
+
+  test("replaces the agreed copy with the validated table copy", async () => {
+    const { campaigns } = make();
+    await campaigns.storeCopy(record("r1", { name: "mine" }), held());
+    const outcome = await campaigns.replaceCopy("r1", diverged, record("r1", { name: "table" }), mark("r1", 4));
+    expect(outcome.status).toBe("replaced");
+    expect((await campaigns.load("r1"))?.name).toBe("table");
+  });
+
+  test("refuses a record or mark for another run, an unhostable one and an oversized one, storing nothing", async () => {
+    const { campaigns } = make();
+    await campaigns.storeCopy(record("r1", { name: "mine" }), held());
+    const other = await campaigns.replaceCopy("r1", diverged, record("r2"), mark("r1", 4));
+    expect(other).toEqual({ status: "refused", reason: "invalid" });
+    const wrongMark = await campaigns.replaceCopy("r1", diverged, record("r1"), mark("r2", 4));
+    expect(wrongMark).toEqual({ status: "refused", reason: "invalid" });
+    const won = await campaigns.replaceCopy("r1", diverged, record("r1", { status: "won" }), mark("r1", 4));
+    expect(won).toEqual({ status: "refused", reason: "invalid" });
+    const huge = await campaigns.replaceCopy(
+      "r1",
+      diverged,
+      record("r1", { name: "q".repeat(2_000_000) }),
+      mark("r1", 4),
+    );
+    expect(huge).toEqual({ status: "refused", reason: "too-big" });
+    expect((await campaigns.load("r1"))?.name).toBe("mine");
+  });
+
+  test("never replaces a run this device holds", async () => {
+    const { storage, campaigns } = make();
+    await storage.create(record("r1", { name: "own" }));
+    const outcome = await campaigns.replaceCopy("r1", diverged, record("r1", { name: "table" }), mark("r1", 4));
+    expect(outcome).toEqual({ status: "kept", reason: "own-run" });
+    expect((await campaigns.load("r1"))?.name).toBe("own");
   });
 });

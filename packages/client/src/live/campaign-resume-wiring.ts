@@ -7,9 +7,10 @@
  * Per (room, run) there is one session. It ends when the device leaves the room, the room closes or the lobby names another
  * run: the keeper stores the waiting copy first (`leave`).
  */
-import type { CampaignStamp, OnlineCopyMark, OnlineMark } from "../campaign/campaign-stamp.js";
+import { stampOf, type CampaignStamp, type OnlineCopyMark, type OnlineMark } from "../campaign/campaign-stamp.js";
 import type { CampaignRecord, StoreCopyOutcome } from "../engine/campaign-storage.js";
-import { createCopyKeeper, type CopyKeeper, type KeepReport } from "./campaign-copy-keeper.js";
+import type { ReplaceCopyResult } from "../campaign/campaign-service.js";
+import { clipHostName, createCopyKeeper, type CopyKeeper, type KeepReport } from "./campaign-copy-keeper.js";
 import { seatHintOf, seatToRequest } from "./campaign-resume.js";
 import { campaignSeatId } from "./campaign-room.js";
 import { hostIdOf } from "./campaign-resume-room.js";
@@ -33,8 +34,13 @@ export interface StoredRun {
 export interface ResumeWiringDeps {
   /** `CampaignService.storeCopy`. */
   readonly store: (record: CampaignRecord, mark: OnlineCopyMark) => Promise<StoreCopyOutcome>;
-  /** `CampaignService.deleteCopy`. */
-  readonly deleteCopy: (runId: string) => Promise<boolean>;
+  /** `CampaignService.replaceCopy`: swaps the stored copy with the expected stamp for the table's, atomically. */
+  readonly replaceCopy: (
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ) => Promise<ReplaceCopyResult>;
   /** What this device holds of the run now (`CampaignService.load`, with its stamp). */
   readonly stored: (runId: string) => Promise<StoredRun>;
   /** Sends `campaign-have`. */
@@ -66,10 +72,14 @@ export interface ResumeWiring {
   /** Calls `listener` whenever `keepReport` changes; returns the unsubscribe. */
   onKeep(listener: (report: KeepReport | null) => void): () => void;
   /**
-   * The conflict prompt's Replace: removes this device's diverged copy of the run and stores the table's in its place.
-   * False: there is no table copy waiting, or the device's row is its own run (never removed).
+   * The conflict prompt's Replace: swaps this device's diverged copy of the run for the table's in ONE storage transaction
+   * (`replaceCopy`), so there is never a moment with no copy. `expected` is the stamp of the copy the player agreed to
+   * discard (the stamp stored now when omitted); a row that changed since is not replaced. True only after the table's copy
+   * is committed. False, with the old copy untouched: no table copy waiting, no seat held (checked again after the storage
+   * is read), the row is gone, the device's own run (never replaced) or changed, the table's copy is refused (wrong run, not
+   * hostable, too big) or the storage failed (the lobby's "no copy is kept" line says `failed`).
    */
-  replaceWithTable(runId: string): Promise<boolean>;
+  replaceWithTable(runId: string, expected?: CampaignStamp): Promise<boolean>;
   /** Ends the session and stores what is waiting (the module is going away). */
   stop(): Promise<void>;
 }
@@ -262,16 +272,52 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    async replaceWithTable(runId) {
+    async replaceWithTable(runId, expected) {
       const current = session;
       if (!current || current.runId !== runId || !current.tableCopy) return false;
-      if (!(await deps.deleteCopy(runId))) return false;
-      // A fresh keeper: the old one remembers the table's copy as already tried (and refused).
-      current.keeper.cancel();
-      current.keeper = makeKeeper(() => current);
-      current.keeper.setSeat(current.seatNumber);
-      current.keeper.offer(current.tableCopy);
-      await current.keeper.flush();
+      const table = current.tableCopy;
+      if (current.seatNumber === null) return false;
+      let discard: CampaignStamp;
+      try {
+        const held = await deps.stored(runId);
+        // The room moved on while the storage was read: the seat may be gone or the session over.
+        if (session !== current || current.seatNumber === null) return false;
+        // Only a stored copy is replaced; a run this device holds is never touched (the storage refuses it too).
+        if (held.online?.role !== "copy" || held.stamp === null) return false;
+        discard = expected ?? held.stamp;
+      } catch {
+        return false;
+      }
+      const stamp = stampOf({
+        id: String(table.record.id),
+        revision: table.record.revision ?? 0,
+        writeId: table.record.writeId ?? "",
+        ...(table.record.line ? { line: table.record.line } : {}),
+        ...(table.record.online ? { online: table.record.online } : {}),
+      });
+      const mark: OnlineCopyMark = {
+        role: "copy",
+        stamp,
+        runId,
+        receivedAt: deps.now(),
+        seatNumber: current.seatNumber,
+      };
+      if (table.hostName) mark.hostName = clipHostName(table.hostName);
+      let outcome: ReplaceCopyResult;
+      try {
+        outcome = await deps.replaceCopy(runId, discard, table.record, mark);
+      } catch {
+        // A full or refusing storage: the transaction was not committed, the old copy is still there.
+        if (session === current) setReport({ runId, stamp, outcome: "failed" });
+        return false;
+      }
+      if (outcome.status !== "replaced") return false;
+      // Committed. The device now holds the table's copy whatever became of the room meanwhile; only the report and the
+      // have are for the live session.
+      if (session === current) {
+        setReport({ runId, stamp, outcome: "stored" });
+        pushHave(runId, stamp, hintOf(current));
+      }
       return true;
     },
     stop: end,

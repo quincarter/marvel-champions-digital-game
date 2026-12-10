@@ -239,6 +239,40 @@ describe("campaign-have", () => {
     expect(new TextEncoder().encode(JSON.stringify(ann.attachment)).byteLength).toBeLessThanOrEqual(2048);
   });
 
+  it("trims the ancestry before the recent writes, keeps the legacy flag, and relays the whole stamp", async () => {
+    const { withTable, have } = await setup();
+    const { h, ann } = await withTable();
+    const uuid = "123e4567-e89b-42d3-a456-426614174000";
+    const recent = Array.from({ length: 24 }, (_, i) => ({ rev: 1234 - i, id: "abcd1234" }));
+    const ancestry = Array.from({ length: 32 }, (_, i) => ({ branch: uuid, atRev: 1000 + i, id: "abcd1234" }));
+    const big = { branch: uuid, rev: 1234, writeId: uuid, recent, ancestry, legacy: true as const };
+    await have(ann, { stamp: big });
+    const relayed = h.of("campaign-have").at(-1)!.stamp!;
+    expect(relayed.recent).toEqual(recent);
+    expect(relayed.ancestry).toEqual(ancestry);
+    expect(relayed.legacy).toBe(true);
+    const kept = ann.attachment!.campaignHave!.stamp!;
+    // The ancestry goes first: the whole recent list is still there when only some ancestry fits.
+    expect(kept.recent).toEqual(recent);
+    expect(kept.ancestry.length).toBeLessThan(32);
+    expect(kept.legacy).toBe(true);
+    expect(new TextEncoder().encode(JSON.stringify(ann.attachment)).byteLength).toBeLessThanOrEqual(1536);
+  });
+
+  it("keeps every recent write in the attachment even for the longest branch, write id and short ids", async () => {
+    const { withTable, have } = await setup();
+    const { ann } = await withTable();
+    const long = "x".repeat(80);
+    const recent = Array.from({ length: 24 }, (_, i) => ({ rev: 100000 - i, id: "abcd1234abcd1234" }));
+    const ancestry = Array.from({ length: 6 }, (_, i) => ({ branch: long, atRev: i, id: "abcd1234abcd1234" }));
+    await have(ann, { stamp: { branch: long, rev: 100000, writeId: long, recent, ancestry } });
+    const kept = ann.attachment!.campaignHave!.stamp!;
+    // The ancestry is what gives way first: the whole recent list is kept and the attachment stays inside the budget.
+    expect(kept.ancestry.length).toBeLessThan(6);
+    expect(kept.recent).toEqual(recent);
+    expect(new TextEncoder().encode(JSON.stringify(ann.attachment)).byteLength).toBeLessThanOrEqual(1536);
+  });
+
   it("writes no storage row", async () => {
     const { withTable, have, storage } = await setup();
     const { ann } = await withTable();

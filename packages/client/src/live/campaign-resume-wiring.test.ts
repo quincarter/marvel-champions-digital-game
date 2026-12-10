@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { CampaignStamp, OnlineCopyMark } from "../campaign/campaign-stamp.js";
+import { lineStamp, type CampaignStamp, type OnlineCopyMark } from "../campaign/campaign-stamp.js";
 import type { CampaignRecord, StoreCopyOutcome } from "../engine/campaign-storage.js";
+import type { ReplaceCopyResult } from "../campaign/campaign-service.js";
 import { createResumeWiring, seatNumberOfId, type StoredRun, type WiringRoom } from "./campaign-resume-wiring.js";
 
-const stamp = (rev: number, branch = "run"): CampaignStamp => ({ branch, rev, writeId: `w${rev}`, ancestry: [] });
+const stamp = (rev: number, branch = "run"): CampaignStamp => lineStamp(branch, rev);
 const copyJson = (rev: number): string =>
   JSON.stringify({ id: "run", revision: rev, writeId: `w${rev}`, line: { rev, writeId: `w${rev}` } });
 
@@ -25,21 +26,28 @@ function room(over: Partial<WiringRoom> = {}): WiringRoom {
   };
 }
 
-function rig(stored: StoredRun = { stamp: null }, answer?: (r: CampaignRecord) => StoreCopyOutcome) {
+type ReplaceCall = { runId: string; expected: CampaignStamp; record: CampaignRecord; mark: OnlineCopyMark };
+
+function rig(
+  stored: StoredRun | (() => Promise<StoredRun>) = { stamp: null },
+  answer?: (r: CampaignRecord) => StoreCopyOutcome,
+  replace?: (call: ReplaceCall) => ReplaceCopyResult,
+) {
   const haves: { runId: string; stamp: CampaignStamp | null; hint?: string }[] = [];
   const seatsAsked: string[] = [];
   const marks: OnlineCopyMark[] = [];
-  const deleted: string[] = [];
+  const replaced: ReplaceCall[] = [];
   const wiring = createResumeWiring({
     store: async (record, mark) => {
       marks.push(mark);
       return answer ? answer(record) : { status: "stored", record };
     },
-    deleteCopy: async (id) => {
-      deleted.push(id);
-      return true;
+    replaceCopy: async (runId, expected, record, mark) => {
+      const call = { runId, expected, record, mark };
+      replaced.push(call);
+      return replace ? replace(call) : { status: "replaced", record };
     },
-    stored: async () => stored,
+    stored: async () => (typeof stored === "function" ? stored() : stored),
     sendHave: (runId, s, hint) => haves.push({ runId, stamp: s, ...(hint === undefined ? {} : { hint }) }),
     requestSeat: (id) => seatsAsked.push(id),
     now: () => Date.now(),
@@ -48,7 +56,7 @@ function rig(stored: StoredRun = { stamp: null }, answer?: (r: CampaignRecord) =
       return () => clearTimeout(t);
     },
   });
-  return { wiring, haves, seatsAsked, marks, deleted };
+  return { wiring, haves, seatsAsked, marks, replaced };
 }
 
 const flush = async (ms = 0): Promise<void> => {
@@ -219,22 +227,90 @@ describe("guest side", () => {
     expect(mine.seatsAsked).toEqual([]);
   });
 
-  test("Replace swaps the diverged copy for the table's", async () => {
-    let first = true;
-    const { wiring, marks, deleted } = rig({ stamp: null }, (record) => {
-      if (first) {
-        first = false;
-        return { status: "kept", reason: "diverged" };
-      }
-      return { status: "stored", record };
+  describe("Replace", () => {
+    const heldCopy = (rev = 2): StoredRun => ({
+      stamp: stamp(rev, "other"),
+      online: { role: "copy", stamp: stamp(rev, "other"), runId: "run", receivedAt: 1 },
     });
-    wiring.observe(room({ mySeats: ["h1"], campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
-    await flush(3000);
-    expect(wiring.notKept()?.outcome).toBe("diverged");
-    expect(await wiring.replaceWithTable("run")).toBe(true);
-    expect(deleted).toEqual(["run"]);
-    expect(marks).toHaveLength(2);
-    expect(wiring.keepReport()?.outcome).toBe("stored");
+    const arrive = async (r: ReturnType<typeof rig>) => {
+      r.wiring.observe(room({ mySeats: ["h1"], campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+      await flush(3000);
+    };
+
+    test("swaps the diverged copy for the table's in one replace, naming the copy the player agreed to discard", async () => {
+      const r = rig(heldCopy(), () => ({ status: "kept", reason: "diverged" }));
+      await arrive(r);
+      expect(r.wiring.notKept()?.outcome).toBe("diverged");
+      expect(await r.wiring.replaceWithTable("run")).toBe(true);
+      expect(r.replaced).toHaveLength(1);
+      expect(r.replaced[0]).toMatchObject({ runId: "run", expected: stamp(2, "other") });
+      expect(r.replaced[0]!.mark).toMatchObject({ role: "copy", runId: "run", seatNumber: 1, hostName: "Hosty" });
+      expect(r.replaced[0]!.mark.stamp).toMatchObject({ branch: "run", rev: 4 });
+      expect(r.wiring.keepReport()?.outcome).toBe("stored");
+    });
+
+    test("the stamp the lobby showed is the one expected, not whatever is stored now", async () => {
+      const r = rig(heldCopy(3));
+      await arrive(r);
+      await r.wiring.replaceWithTable("run", stamp(2, "other"));
+      expect(r.replaced[0]!.expected).toEqual(stamp(2, "other"));
+    });
+
+    test("a storage failure is false, reported failed, and the old copy is left to the storage's rollback", async () => {
+      const r = rig(heldCopy(), undefined, () => {
+        throw new Error("QuotaExceededError");
+      });
+      await arrive(r);
+      expect(await r.wiring.replaceWithTable("run")).toBe(false);
+      expect(r.wiring.keepReport()?.outcome).toBe("failed");
+    });
+
+    test("losing the seat while the stored copy is read replaces nothing", async () => {
+      const waiting: ((held: StoredRun) => void)[] = [];
+      const r = rig(() => new Promise<StoredRun>((resolve) => waiting.push(resolve)));
+      r.wiring.observe(room({ mySeats: ["h1"], campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+      await flush(3000);
+      const pending = r.wiring.replaceWithTable("run");
+      // The seat goes (the host released it) before the storage answers.
+      r.wiring.observe(room({ mySeats: [], campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+      for (const release of waiting) release(heldCopy());
+      expect(await pending).toBe(false);
+      expect(r.replaced).toEqual([]);
+    });
+
+    test("a row that changed under the player is not replaced", async () => {
+      const r = rig(heldCopy(), undefined, () => ({ status: "kept", reason: "changed" }));
+      await arrive(r);
+      expect(await r.wiring.replaceWithTable("run")).toBe(false);
+      expect(r.replaced).toHaveLength(1);
+    });
+
+    test("a run this device holds is never replaced", async () => {
+      const r = rig({
+        stamp: stamp(2),
+        online: { role: "run", branch: "b", parent: stamp(1) },
+      });
+      await arrive(r);
+      expect(await r.wiring.replaceWithTable("run")).toBe(false);
+      expect(r.replaced).toEqual([]);
+      const own = rig({ stamp: stamp(2) });
+      await arrive(own);
+      expect(await own.wiring.replaceWithTable("run")).toBe(false);
+      expect(own.replaced).toEqual([]);
+    });
+
+    test("a refused table copy (not hostable, too big) is false", async () => {
+      const r = rig(heldCopy(), undefined, () => ({ status: "refused", reason: "too-big" }));
+      await arrive(r);
+      expect(await r.wiring.replaceWithTable("run")).toBe(false);
+    });
+
+    test("without a table copy waiting there is nothing to replace with", async () => {
+      const r = rig(heldCopy());
+      r.wiring.observe(room({ mySeats: ["h1"] }));
+      expect(await r.wiring.replaceWithTable("run")).toBe(false);
+      expect(r.replaced).toEqual([]);
+    });
   });
 });
 

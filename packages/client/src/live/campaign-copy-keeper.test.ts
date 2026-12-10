@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { OnlineCopyMark } from "../campaign/campaign-stamp.js";
-import { stampOfRecord, type CampaignRecord, type StoreCopyOutcome } from "../engine/campaign-storage.js";
+import {
+  MemoryCampaignStorage,
+  stampOfRecord,
+  type CampaignRecord,
+  type StoreCopyOutcome,
+} from "../engine/campaign-storage.js";
 import {
   KEEPER_QUIET_MS,
   MAX_HOST_NAME,
@@ -9,8 +14,19 @@ import {
   type KeepReport,
 } from "./campaign-copy-keeper.js";
 
+/** A run as a host that wrote its line `revision` times stores it (`extra` may replace the line, or set none). */
 const run = (revision: number, extra: Record<string, unknown> = {}, id = "r"): CampaignRecord =>
-  ({ id, revision, writeId: `w${revision}`, ...extra }) as unknown as CampaignRecord;
+  ({
+    id,
+    revision,
+    writeId: `w${revision}`,
+    line: {
+      rev: revision,
+      writeId: `w${revision}`,
+      recent: Array.from({ length: revision }, (_, i) => ({ rev: revision - i, id: `w${revision - i}` })),
+    },
+    ...extra,
+  }) as unknown as CampaignRecord;
 
 function rig(
   answer: (record: CampaignRecord) => StoreCopyOutcome | Promise<StoreCopyOutcome> = (r) => ({
@@ -206,9 +222,13 @@ describe("createCopyKeeper", () => {
     t.keeper.setSeat(1);
     const parent = { branch: "r", rev: 4, writeId: "w4", ancestry: [] };
     const online = { role: "run", branch: "b2", parent, startLocal: 10, seatNumber: 1 };
-    t.keeper.offer({ record: run(12, { online }) });
+    t.keeper.offer({ record: run(12, { online, line: undefined }) });
     await t.keeper.flush();
-    expect(t.stored[0]!.mark.stamp).toMatchObject({ branch: "b2", rev: 6, ancestry: [{ branch: "r", atRev: 4 }] });
+    expect(t.stored[0]!.mark.stamp).toMatchObject({
+      branch: "b2",
+      rev: 6,
+      ancestry: [{ branch: "r", atRev: 4, id: "w4" }],
+    });
   });
 
   test("a plain run's stamp reads its portable line, not the local revision", async () => {
@@ -237,7 +257,11 @@ describe("createCopyKeeper", () => {
     t.keeper.offer({ record: written });
     await t.keeper.flush();
     expect(t.stored[1]!.mark.stamp).toEqual(stampOfRecord(written));
-    expect(t.stored[1]!.mark.stamp).toMatchObject({ branch: "b2", rev: 7, ancestry: [{ branch: "r", atRev: 4 }] });
+    expect(t.stored[1]!.mark.stamp).toMatchObject({
+      branch: "b2",
+      rev: 7,
+      ancestry: [{ branch: "r", atRev: 4, id: "w4" }],
+    });
   });
 
   test("cancel drops the waiting copy", async () => {
@@ -248,5 +272,37 @@ describe("createCopyKeeper", () => {
     await t.advance(10_000);
     await settle();
     expect(t.stored).toHaveLength(0);
+  });
+});
+
+describe("a stale legacy host never overwrites a guest's later copy", () => {
+  test("the host's no-line record reads as diverged against the guest's stored copy and nothing is replaced", async () => {
+    const storage = new MemoryCampaignStorage();
+    const t = rig();
+    const keeper = createCopyKeeper({
+      store: (record, mark) => storage.storeCopy(record, mark),
+      now: () => 0,
+      after: () => () => undefined,
+      onReport: (r) => t.reports.push(r),
+    });
+    // The guest holds the run as of a later finished issue (rev 9 on the run's own line).
+    const later = run(9, { name: "issue 3 done" });
+    await storage.storeCopy(later, {
+      role: "copy",
+      stamp: stampOfRecord(later),
+      runId: "r",
+      receivedAt: 1,
+    });
+    // The host's saved run is an older backup written before lines existed: revision 3, no `line`.
+    keeper.setSeat(1);
+    keeper.offer({ record: run(3, { name: "old backup", line: undefined }) });
+    await keeper.flush();
+    expect(t.reports.map((r) => r.outcome)).toEqual(["diverged"]);
+    expect((await storage.load("r"))?.name).toBe("issue 3 done");
+    // Even a legacy record whose local revision is higher is diverged, never newer.
+    keeper.offer({ record: run(40, { name: "inflated backup", line: undefined }) });
+    await keeper.flush();
+    expect(t.reports.map((r) => r.outcome)).toEqual(["diverged", "diverged"]);
+    expect((await storage.load("r"))?.name).toBe("issue 3 done");
   });
 });

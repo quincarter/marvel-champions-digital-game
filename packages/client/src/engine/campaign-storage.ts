@@ -33,6 +33,7 @@ import {
   isOnlineCopy,
   promotionOf,
   type PortableLine,
+  nextRecent,
   stampOf,
   type CampaignStamp,
   type OnlineCopyMark,
@@ -317,6 +318,27 @@ export type PromoteOutcome =
   | { readonly status: "not-a-copy"; readonly current: CampaignRecord | null };
 
 /**
+ * What `replaceCopy` came to. `kept`: the row was left exactly as it was (`missing`: no row; `own-run`: the row is a run this
+ * device holds, never replaced; `changed`: the stored copy is no longer the one the caller agreed to discard).
+ */
+export type ReplaceCopyOutcome =
+  | { readonly status: "replaced"; readonly record: CampaignRecord }
+  | { readonly status: "kept"; readonly reason: "missing" | "own-run" | "changed" };
+
+/**
+ * The decision of `replaceCopy`, pure so both storages share it: only a stored copy whose stamp still equals `expected`
+ * is replaced. The incoming record is not compared with it: the player chose to discard `expected`, whatever line it was.
+ */
+export function decideReplaceCopy(
+  existing: CampaignRecord | null | undefined,
+  expected: CampaignStamp,
+): "replace" | "missing" | "own-run" | "changed" {
+  if (!existing) return "missing";
+  if (existing.online?.role !== "copy") return "own-run";
+  return compareStamps(stampOfRecord(existing), expected) === "equal" ? "replace" : "changed";
+}
+
+/**
  * The decision of `storeCopy`, pure so both storages share it: a copy replaces only an equal or descendant copy, never an
  * own run and never a diverged or newer line, and a new run id is refused at the cap.
  */
@@ -349,9 +371,11 @@ export function copyRowOf(record: CampaignRecord, mark: OnlineCopyMark): Campaig
 /**
  * A write by this storage's own paths (create, put, putIfRevision, setStatus): `stampedWrite`'s local token plus the next
  * portable `line`, counted from the row it replaces. A sync apply or an import uses `stampedWrite` alone, so `line`
- * arrives as the other device wrote it. A record may carry a `line` ahead of the row's (a legacy run's line seeded from the
- * room's copies, `legacyLineSeed`): the count goes on from the higher one and keeps `line.seeded` (the next real write clears it). Compensation writes (`putIfRevision(before)` in
- * `CampaignService.restoreIfUnchanged`) are writes like any other here: they advance the line, they never rewind it.
+ * arrives as the other device wrote it. The line's `recent` list gains this write at its head (bounded, oldest dropped);
+ * a run with no line yet (written before lines existed) starts its line on this write, counting on from its local
+ * `revision`, with this write as the only recent one: nothing proves the history before it (docs/online-campaigns.md 6.2).
+ * Compensation writes (`putIfRevision(before)` in `CampaignService.restoreIfUnchanged`) are writes like any other here:
+ * they advance the line, they never rewind it.
  */
 export function advancedWrite<T extends CampaignRecord>(
   row: T,
@@ -359,12 +383,15 @@ export function advancedWrite<T extends CampaignRecord>(
 ): T & Required<Pick<CampaignRecord, "revision" | "writeId" | "line">> {
   const stamped = stampedWrite(row, previous);
   // A create starts the line fresh at 1, whatever line a spread source carried.
-  if (!previous) return { ...stamped, line: { rev: 1, writeId: stamped.writeId } };
+  if (!previous) {
+    return { ...stamped, line: { rev: 1, writeId: stamped.writeId, recent: nextRecent(1, stamped.writeId, []) } };
+  }
   const before = previous.line?.rev ?? previous.revision ?? 0;
-  const rev = Math.max(before, row.line?.rev ?? 0) + 1;
-  // Only the legacy seed write (a line above the row's own) stays marked as a seed: any real write clears it.
-  const seeded = row.line?.seeded === true && row.line.rev > before;
-  return { ...stamped, line: { rev, writeId: stamped.writeId, ...(seeded ? { seeded: true as const } : {}) } };
+  const rev = before + 1;
+  return {
+    ...stamped,
+    line: { rev, writeId: stamped.writeId, recent: nextRecent(rev, stamped.writeId, previous.line?.recent) },
+  };
 }
 
 /**
@@ -377,7 +404,8 @@ export function promotedRowOf(row: CampaignRecord, branch?: string): CampaignRec
     { id: row.id, revision: row.revision ?? 0, writeId: row.writeId ?? "", online: row.online },
     branch,
   );
-  const line = { rev: online.parent.rev, writeId: online.parent.writeId };
+  // No writes of its own yet: the parent's writes are named by the mark's ancestry, not by this line.
+  const line = { rev: online.parent.rev, writeId: online.parent.writeId, recent: [] };
   return { ...row, recordSchema: CAMPAIGN_STORAGE_SCHEMA, online, line };
 }
 
@@ -412,6 +440,19 @@ export interface CampaignStorage {
    * id is refused once `cap` copies are held. The one write path that may write a copy row.
    */
   storeCopy(record: CampaignRecord, mark: OnlineCopyMark, cap?: number): Promise<StoreCopyOutcome>;
+  /**
+   * Swaps the stored copy of `runId` for `record` (already validated and hydrated by the caller, `mark.runId` its id) in ONE
+   * transaction, only if the row still is the copy whose stamp is `expected` (the one the player agreed to discard). It never
+   * replaces a run this device holds and never changes the row otherwise. Answers `replaced` only after the write is committed;
+   * if the write fails the storage throws and the old row is untouched (the write and its read are one transaction, so there
+   * is no moment with no copy). The cap does not apply: a row is replaced, never added.
+   */
+  replaceCopy(
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ): Promise<ReplaceCopyOutcome>;
   /**
    * Turns a stored copy into an ordinary run this device writes (docs/online-campaigns.md 6.2: at bind, not before): the mark
    * becomes `promotionOf(copy, the revision after this write)`. The only write that changes a copy row besides `storeCopy`.
@@ -486,6 +527,22 @@ export class MemoryCampaignStorage implements CampaignStorage {
     const stored = stampedWrite(row, existing);
     this.#campaigns.set(record.id, structuredClone(stored));
     return { status: "stored", record: structuredClone(stored) };
+  }
+
+  async replaceCopy(
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ): Promise<ReplaceCopyOutcome> {
+    if (record.id !== runId) throw new Error(`replacement is run ${record.id}, not ${runId}`);
+    const row = copyRowOf(record, mark);
+    const existing = this.#campaigns.get(runId);
+    const verdict = decideReplaceCopy(existing, expected);
+    if (verdict !== "replace") return { status: "kept", reason: verdict };
+    const stored = stampedWrite(row, existing);
+    this.#campaigns.set(runId, structuredClone(stored));
+    return { status: "replaced", record: structuredClone(stored) };
   }
 
   async promoteCopy(id: string, branch?: string): Promise<PromoteOutcome> {

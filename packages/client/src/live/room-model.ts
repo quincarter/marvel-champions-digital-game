@@ -551,7 +551,17 @@ export class RoomModel {
         this.#campaignHaves.set(message.from, {
           runId: message.runId,
           from: message.from,
-          stamp: message.stamp === null ? null : { ...message.stamp, ancestry: [...message.stamp.ancestry] },
+          stamp:
+            message.stamp === null
+              ? null
+              : {
+                  branch: message.stamp.branch,
+                  rev: message.stamp.rev,
+                  writeId: message.stamp.writeId,
+                  ...(message.stamp.legacy ? { legacy: true as const } : {}),
+                  ...(message.stamp.recent ? { recent: message.stamp.recent.map((w) => ({ ...w })) } : {}),
+                  ancestry: message.stamp.ancestry.map((x) => ({ ...x })),
+                },
           ...(message.seatHint === undefined ? {} : { seatHint: message.seatHint }),
         });
         return true;

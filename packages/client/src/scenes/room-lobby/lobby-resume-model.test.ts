@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { CampaignStamp } from "../../campaign/campaign-stamp.js";
+import { lineStamp, type CampaignStamp } from "../../campaign/campaign-stamp.js";
 import type { KeepReport } from "../../live/campaign-copy-keeper.js";
 import type { ModelCtx } from "./lobby-buttons.js";
 import { bindFailedNote } from "./lobby-campaign-model.js";
 import { resumeModel } from "./lobby-resume-model.js";
 
-const stamp = (rev: number, writeId = `w${rev}`): CampaignStamp => ({ branch: "run", rev, writeId, ancestry: [] });
+const stamp = (rev: number, writeId = `w${rev}`): CampaignStamp => lineStamp("run", rev, { writeId });
 const CAMPAIGN = { runId: "run", campaignId: "box", name: "Mutants", issue: "Rise", heroes: ["Storm", "Cyclops"] };
 const seat = (id: string, label: string, holder: string | null) => ({ id, label, holder });
 

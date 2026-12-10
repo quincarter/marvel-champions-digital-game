@@ -21,6 +21,7 @@ import {
 import { IdbCampaignStorage } from "./idb-campaign-storage.js";
 import { revisionOf } from "./campaign-storage.js";
 import { tokenOf, withoutLocalToken } from "./campaign-token.js";
+import { MAX_STAMP_RECENT } from "../campaign/campaign-stamp.js";
 
 function seatFor(starterDeckId: string, seatNumber: number): CampaignSeatSetup {
   const starter = TRORS_STARTER_DECKS.find((deck) => (deck.id as string) === starterDeckId);
@@ -276,28 +277,33 @@ describe("a record stored before revisions existed", () => {
   });
 });
 
-describe("advancedWrite and the seeded line", () => {
+describe("advancedWrite and the line's recent writes", () => {
   const row = (extra: Record<string, unknown> = {}): CampaignRecord =>
     ({ id: "r", revision: 3, writeId: "w3", ...extra }) as unknown as CampaignRecord;
 
-  test("a create starts the line fresh at 1, whatever line a spread source carried", () => {
-    expect(advancedWrite(row({ line: { rev: 40, writeId: "old", seeded: true } }), null).line).toEqual({
+  test("a create starts the line fresh at 1 with that write only, whatever line a spread source carried", () => {
+    const created = advancedWrite(row({ line: { rev: 40, writeId: "old" } }), null);
+    expect(created.line).toEqual({
       rev: 1,
       writeId: expect.any(String),
+      recent: [{ rev: 1, id: created.writeId.slice(0, 8) }],
     });
   });
 
-  test("a write counts on from the row it replaces, or from a higher seeded line", () => {
+  test("a write counts on from the row it replaces, never from the written record's own line", () => {
     expect(advancedWrite(row(), row({ line: { rev: 7, writeId: "x" } })).line.rev).toBe(8);
     expect(advancedWrite(row(), row()).line.rev).toBe(4);
-    expect(advancedWrite(row({ line: { rev: 50, writeId: "x" } }), row()).line.rev).toBe(51);
+    expect(advancedWrite(row({ line: { rev: 50, writeId: "x" } }), row()).line.rev).toBe(4);
   });
 
-  test("the seed write keeps its mark, and the next write clears it", () => {
-    const seeded = advancedWrite(row({ line: { rev: 50, writeId: "w3", seeded: true } }), row());
-    expect(seeded.line).toMatchObject({ rev: 51, seeded: true });
-    const next = advancedWrite({ ...seeded } as CampaignRecord, seeded as CampaignRecord);
-    expect(next.line.rev).toBe(52);
-    expect(next.line).not.toHaveProperty("seeded");
+  test("a row with no line starts its line with the first write only; later writes add to the head, bounded", () => {
+    const first = advancedWrite(row(), row());
+    expect(first.line.recent).toEqual([{ rev: 4, id: first.writeId.slice(0, 8) }]);
+    let latest = first as CampaignRecord;
+    for (let i = 0; i < 40; i++) latest = advancedWrite({ ...latest }, latest) as CampaignRecord;
+    expect(latest.line!.rev).toBe(44);
+    expect(latest.line!.recent).toHaveLength(MAX_STAMP_RECENT);
+    expect(latest.line!.recent![0]).toEqual({ rev: 44, id: latest.writeId!.slice(0, 8) });
+    expect(latest.line!.recent!.at(-1)!.rev).toBe(44 - MAX_STAMP_RECENT + 1);
   });
 });

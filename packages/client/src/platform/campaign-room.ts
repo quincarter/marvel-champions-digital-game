@@ -37,7 +37,7 @@ import { cardDisplayName } from "../view/hero-names.js";
 import { ROOM_SEATS_DEFAULT, clampSeatCount, seatSpecsOf } from "../view/room-table-setup.js";
 import { startBlock } from "../view/room-lobby-model.js";
 import { stampOfRecord } from "../engine/campaign-storage.js";
-import { createLegacySeeder } from "../live/campaign-legacy-seed.js";
+import type { CampaignStamp } from "../campaign/campaign-stamp.js";
 import { setHostStampReader } from "../live/campaign-host-stamp.js";
 import { createResumeWiring } from "../live/campaign-resume-wiring.js";
 import { divergedHoldersOf, resumeOfRoom, type DivergedHolder } from "../live/campaign-resume-room.js";
@@ -103,7 +103,7 @@ let latest: CampaignRecord | null = null;
  */
 const resumeWiring = createResumeWiring({
   store: (record, mark) => campaignService().storeCopy(record, mark),
-  deleteCopy: (runId) => campaignService().deleteCopy(runId),
+  replaceCopy: (runId, expected, record, mark) => campaignService().replaceCopy(runId, expected, record, mark),
   stored: async (runId) => {
     const record = await campaignService().load(runId);
     return record
@@ -140,8 +140,13 @@ export const copyNotKept = (): KeepReport | null => resumeWiring.notKept();
 /** Calls `listener` whenever the keeper reports; returns the unsubscribe. */
 export const onCopyKeep = (listener: (report: KeepReport | null) => void): (() => void) =>
   resumeWiring.onKeep(listener);
-/** The conflict prompt's Replace (guest side): swaps this device's diverged copy for the table's. */
-export const replaceCopyWithTable = (runId: string): Promise<boolean> => resumeWiring.replaceWithTable(runId);
+/**
+ * The conflict prompt's Replace (guest side): swaps this device's diverged copy for the table's in one storage transaction.
+ * `expected` is the stamp of the copy the player agreed to discard (the lobby's own row); without it the copy stored when
+ * Replace is pressed is the one meant. True only once the table's copy is committed; false leaves the old copy as it was.
+ */
+export const replaceCopyWithTable = (runId: string, expected?: CampaignStamp): Promise<boolean> =>
+  resumeWiring.replaceWithTable(runId, expected);
 
 const lobbyNames = {
   heroName,
@@ -226,25 +231,6 @@ export function publishCampaignCopy(record: CampaignRecord): void {
   reconciler.reconcile();
 }
 
-/** The host's legacy line seed (`live/campaign-legacy-seed.ts`, docs/online-campaigns.md 6.2). */
-const legacySeeder = createLegacySeeder({
-  load: (runId) => campaignService().load(runId),
-  putIfUnchanged: (base, next) => campaignService().putIfUnchanged(base, next),
-  // The run this device last published says without a storage read that its line is real.
-  peek: (runId) => (latest?.id === runId ? latest : null),
-});
-
-/** Reads the room's inputs for the seed; the work after that is in the seeder, which skips unless they changed. */
-function seedLegacyLine(state: RoomState): void {
-  const runId = viewOf(state).boundRunId;
-  void legacySeeder.observe({
-    host: state.role === "host",
-    runId,
-    known: state.campaignHaves.flatMap((have) => (have.stamp ? [have.stamp] : [])),
-    copyRev: runId !== null && state.campaignCopy?.runId === runId ? state.campaignCopy.rev : undefined,
-  });
-}
-
 let subscribed = false;
 /** Keeps the synchronous binding and the copy sender in step with the room, and sends the run after each write. */
 function subscribe(): void {
@@ -273,7 +259,6 @@ function subscribe(): void {
     reconciler.reconcile();
     resync.observe();
     resumeWiring.observe(state);
-    seedLegacyLine(state);
   });
   // A guest that rejoins already seated has no state change to wait for: observe the state it joined with.
   resumeWiring.observe(roomState());
