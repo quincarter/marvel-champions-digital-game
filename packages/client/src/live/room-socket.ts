@@ -195,8 +195,15 @@ export class RoomSocket {
   #welcomed = false;
   #stopped = false;
   #pingTimer: unknown = null;
-  /** When the unanswered ping went out, or null. */
+  /** When the last ping went out, or null (none on this connection yet). */
   #pingSentAt: number | null = null;
+  /**
+   * The pings in flight, oldest first, each with its send time or null when its answer no longer measures anything (it
+   * was sent before a frozen page or busy worker held the keepalive up). Pongs come back in order on one socket, so each
+   * pong answers the oldest; a new ping goes out only when none is in flight (or the old ones were written off), so a
+   * late pong is never timed against a newer ping.
+   */
+  #pingsOut: (number | null)[] = [];
   /** When this socket last heard anything (a pong or a message). */
   #heardAt = 0;
   /** When the keepalive last ran, to tell a late tick (a frozen page) from a silent link. */
@@ -242,9 +249,11 @@ export class RoomSocket {
       socket.send(JSON.stringify(hello));
     };
     socket.onmessage = (event) => {
-      if (this.#socket !== socket) return;
-      this.#heardAt = this.#now();
-      if (event.data === ROOM_PONG) return this.#pong();
+      if (this.#socket === socket) this.#heardAt = this.#now();
+      if (event.data === ROOM_PONG) {
+        if (this.#socket === socket) this.#pong();
+        return;
+      }
       const message = parseServerMessage(event.data);
       if (!message) return;
       if (message.ch === "room" && message.kind === "welcome") {
@@ -333,7 +342,14 @@ export class RoomSocket {
       const late = now - this.#tickAt > ROOM_PING_INTERVAL_MS * 1.5;
       this.#tickAt = now;
       const sentAt = this.#pingSentAt;
-      if (!late && sentAt !== null && this.#heardAt <= sentAt && now - this.#heardAt >= 2 * ROOM_PING_INTERVAL_MS) {
+      const inFlight = this.#pingsOut.length > 0;
+      if (
+        !late &&
+        inFlight &&
+        sentAt !== null &&
+        this.#heardAt <= sentAt &&
+        now - this.#heardAt >= 2 * ROOM_PING_INTERVAL_MS
+      ) {
         // Half-open: the last ping got no answer and nothing else came either. Close it and go the way of any drop.
         socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
         try {
@@ -344,11 +360,16 @@ export class RoomSocket {
         dropped();
         return;
       }
-      try {
-        socket.send(ROOM_PING);
-        this.#pingSentAt = this.#now();
-      } catch {
-        // Closing: its close event does the rest.
+      // A late tick writes off what is in flight: its answer would time the freeze, not the link.
+      if (late) this.#pingsOut = this.#pingsOut.map(() => null);
+      if (late || !inFlight) {
+        try {
+          socket.send(ROOM_PING);
+          this.#pingSentAt = now;
+          this.#pingsOut.push(now);
+        } catch {
+          // Closing: its close event does the rest.
+        }
       }
       this.#pingTimer = this.#deps.setTimer(tick, ROOM_PING_INTERVAL_MS);
     };
@@ -356,9 +377,9 @@ export class RoomSocket {
   }
 
   #pong(): void {
-    const sentAt = this.#pingSentAt;
-    if (sentAt === null) return;
-    this.#pingSentAt = null;
+    if (this.#pingsOut.length === 0) return;
+    const sentAt = this.#pingsOut.shift();
+    if (sentAt === null || sentAt === undefined) return;
     const rtt = Math.min(MAX_PING_MS, Math.max(0, Math.round(this.#now() - sentAt)));
     this.#samples = [...this.#samples, rtt].slice(-PING_SAMPLES);
     const sorted = [...this.#samples].sort((a, b) => a - b);
@@ -373,6 +394,9 @@ export class RoomSocket {
     if (this.#pingTimer !== null) this.#deps.clearTimer(this.#pingTimer);
     this.#pingTimer = null;
     this.#pingSentAt = null;
+    this.#pingsOut = [];
+    // A new connection is measured on its own: the old one's samples say nothing about it.
+    this.#samples = [];
     this.#reported = null;
   }
 

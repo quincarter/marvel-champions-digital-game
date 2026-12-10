@@ -172,18 +172,49 @@ describe("room socket keepalive (#1419)", () => {
     expect(liveTimers()).toHaveLength(1);
   });
 
-  it("only pings again on a late tick (a frozen page), however long it has been quiet", () => {
-    const { ws, clock, connection, tick } = welcomed();
+  it("only pings again on a late tick (a frozen page), however long it has been quiet, and writes off the old ping", () => {
+    const { ws, clock, connection, tick, latencies } = welcomed();
     clock.now = 30_000;
     tick();
     clock.now = 600_000;
     tick();
     expect(ws.closedWith).toBeUndefined();
     expect(connection).toEqual([true]);
-    expect(ws.pings()).toBe(3);
-    // The queued pong then lands and counts.
+    expect(ws.pings()).toBe(2);
+    // The old ping's queued pong lands first and times nothing; the new ping's pong is measured on its own.
+    clock.now = 600_010;
+    ws.receive(ROOM_PONG);
+    expect(latencies).toEqual([]);
     clock.now = 600_050;
     ws.receive(ROOM_PONG);
+    expect(latencies).toEqual([50]);
+  });
+
+  it("times a pong that comes back after the next tick against its own ping, not a newer one (#1422 review)", () => {
+    const { ws, clock, tick, latencies } = welcomed();
+    clock.now = 30_000;
+    tick();
+    // One ping in flight at a time: the tick sent nothing new.
+    expect(ws.pings()).toBe(1);
+    clock.now = 30_500;
+    ws.receive(ROOM_PONG);
+    expect(latencies).toEqual([30_500]);
+  });
+
+  it("forgets the old connection's samples on a reconnect", () => {
+    const { ws, clock, socket, latencies } = welcomed();
+    clock.now = 900;
+    ws.receive(ROOM_PONG);
+    ws.readyState = 3;
+    ws.onclose?.({});
+    socket.connect();
+    const next = FakeSocket.all[1]!;
+    next.open();
+    clock.now = 1_000;
+    next.receive(welcomeWith(["watch", "ping"]));
+    clock.now = 1_040;
+    next.receive(ROOM_PONG);
+    expect(latencies).toEqual([900, 40]);
   });
 
   it("keeps a socket that is busy sending other messages even when a pong is late", () => {
@@ -194,7 +225,7 @@ describe("room socket keepalive (#1419)", () => {
     tick();
     expect(ws.closedWith).toBeUndefined();
     expect(connection).toEqual([true]);
-    expect(ws.pings()).toBe(2);
+    expect(ws.pings()).toBe(1);
   });
 
   it("reports again from scratch after a reconnect, as the room's new participant", () => {

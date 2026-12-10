@@ -98,7 +98,10 @@ export function watchLiveRooms(
   let ping: unknown = null;
   let connecting: unknown = null;
   let lastFrame = 0;
-  /** When the unanswered ping went out, or null. */
+  /**
+   * When the ping in flight went out, or null. One at a time: a tick while it is unanswered sends nothing, so a late
+   * pong is always timed against its own ping, never a newer one.
+   */
   let pingSentAt: number | null = null;
   let shownPing: number | null = null;
   let poll: LiveRoomsPoll | null = null;
@@ -130,7 +133,7 @@ export function watchLiveRooms(
     onPing?.(ms);
   };
   const sendPing = (): void => {
-    if (!socket) return;
+    if (!socket || pingSentAt !== null) return;
     try {
       socket.send(LIVE_PING);
       pingSentAt = deps.now();
