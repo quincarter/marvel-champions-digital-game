@@ -251,6 +251,8 @@ export interface RoomRefusal {
   readonly seat?: string;
   /** A refused between-scenarios request: its own `ref`. Absent for every other refusal. */
   readonly ref?: number;
+  /** The admission id of the game start the refusal is about, when it is about one. */
+  readonly gid?: string;
   readonly seq: number;
 }
 

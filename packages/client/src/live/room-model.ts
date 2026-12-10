@@ -553,6 +553,7 @@ export class RoomModel {
           reason: message.reason,
           ...(seat ? { seat } : {}),
           ...(message.ref === undefined ? {} : { ref: message.ref }),
+          ...(typeof message.gid === "string" ? { gid: message.gid } : {}),
           seq: ++this.#refusalSeq,
         };
         return true;

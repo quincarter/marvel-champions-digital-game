@@ -15,6 +15,7 @@ import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { t } from "../i18n/translate.js";
 import { watchAdmissionWith, type AdmissionView } from "../live/campaign-admission.js";
 import { gidOfGame } from "../live/live-publisher.js";
+import { createCopyResync } from "../live/campaign-resync.js";
 import { createCopySender } from "../live/campaign-copy-sender.js";
 import {
   boundCampaignRunOf,
@@ -35,6 +36,7 @@ import { cardDisplayName } from "../view/hero-names.js";
 import { ROOM_SEATS_DEFAULT, clampSeatCount, seatSpecsOf } from "../view/room-table-setup.js";
 import { startBlock } from "../view/room-lobby-model.js";
 import { onRoomState, roomState, seatMappingAt, sendCampaignCopy, setLobby, startGame } from "./room.js";
+import { watchGameNotAdmitted } from "./live-watch.js";
 
 export { currentBetweenHost } from "./campaign-between-room.js";
 export type { CampaignIssueStart, HostCampaignResult };
@@ -115,12 +117,39 @@ const sender = createCopySender({
   },
 });
 
+/** Compares the saved run with what the room keeps whenever this device is the connected host of a bound room. */
+const resync = createCopyResync({
+  room: () => {
+    const state = roomState();
+    return { ...viewOf(state), copy: state.campaignCopy };
+  },
+  load: async (id) => campaignService().load(id),
+  newest: () => latest,
+  publish: (record) => publishCampaignCopy(record),
+  adopt: (record) => {
+    if (latest && latest.id === record.id && (latest.revision ?? 0) > (record.revision ?? 0)) return;
+    // The room's copy is current; only the lobby summary may be stale (a fold, a deck edit, a composed issue).
+    latest = record;
+    if (record.status === "won") {
+      finished.add(record.id);
+      setRoomBoundRunId(visibleBound(roomState()));
+    }
+    reconciler.reconcile();
+  },
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+});
+
 /**
  * Host only: sends the run to the room (after a short wait for more writes, within the room's rate limit). Does nothing
  * unless this device hosts a room bound to `record.id`.
  */
 export function publishCampaignCopy(record: CampaignRecord): void {
   if (viewOf(roomState()).boundRunId !== record.id) return;
+  // An older copy (a slow load, a write that arrived out of order) never replaces a newer one this device holds.
+  if (latest && latest.id === record.id && (latest.revision ?? 0) > (record.revision ?? 0)) return;
   latest = record;
   sender.push(record);
   // A won run is the campaign's end: its last copy goes out, then the room no longer counts as playing it.
@@ -158,7 +187,9 @@ function subscribe(): void {
     // The room relays every accepted copy back to the host: that echo is the delivery.
     if (state.campaignCopy) sender.ack(state.campaignCopy.runId, state.campaignCopy.rev);
     reconciler.reconcile();
+    resync.observe();
   });
+  resync.observe();
   onCampaignWritten(publishCampaignCopy);
 }
 subscribe();
@@ -212,18 +243,24 @@ export function clearCampaignRun(): void {
 }
 
 const admissionViewOf = (state: RoomState): AdmissionView => ({
+  roomId: state.roomId,
   gid: state.gid,
-  refusal: state.refusal ? { seq: state.refusal.seq, reason: state.refusal.reason } : null,
+  refusal: state.refusal
+    ? { seq: state.refusal.seq, reason: state.refusal.reason, gid: state.refusal.gid ?? null }
+    : null,
 });
 
 /** Snapshots the room's refusals now; see `watchAdmissionWith`. */
-const watchAdmission = (): ReturnType<typeof watchAdmissionWith> =>
-  watchAdmissionWith({
-    roomState: () => admissionViewOf(roomState()),
-    onRoomState: (listener) => onRoomState((state) => listener(admissionViewOf(state))),
-    setTimeout: (run, ms) => setTimeout(run, ms),
-    clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
-  });
+const watchAdmission = (roomId: string | null): ReturnType<typeof watchAdmissionWith> =>
+  watchAdmissionWith(
+    {
+      roomState: () => admissionViewOf(roomState()),
+      onRoomState: (listener) => onRoomState((state) => listener(admissionViewOf(state))),
+      setTimeout: (run, ms) => setTimeout(run, ms),
+      clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+    },
+    roomId,
+  );
 
 /**
  * Host only: starts the composed issue as the room's game: the checks first (the host, a composed issue, the room's
@@ -254,6 +291,7 @@ export function startCampaignIssue(
       resume: (gameId, signal) => store.resume(gameId, signal ? { signal } : undefined),
       start: (config, signal) => startGame(config, signal ? { signal } : undefined),
       watchAdmission,
+      watchNotAdmitted: watchGameNotAdmitted,
       gidOf: async (gameId) => {
         const save = (await store.listSaves()).find((one) => one.id === gameId);
         return save ? gidOfGame(save.id, save.createdAt) : null;
@@ -261,6 +299,7 @@ export function startCampaignIssue(
       storeState: () => ({
         status: store.state.status,
         gameId: store.state.gameId,
+        liveGid: store.state.liveGid,
         error: store.state.error ?? null,
         illegalDecks: store.state.setupError?.illegalDecks.length ?? 0,
       }),

@@ -1204,6 +1204,8 @@ export type ServerMessage =
       readonly rid?: number;
       /** A refused `campaign-answer`, `campaign-edit` or `campaign-mark`: the request's own `ref`, so its sender can tell which one. */
       readonly ref?: number;
+      /** The admission id of the `start` / `log` a refusal is about, so its sender can tell it from another game's. */
+      readonly gid?: string;
     }
   /** Lobby rooms: everyone, after each change (and the joiner, after `welcome`). */
   | ({ readonly v: 1; readonly ch: "room"; readonly kind: "lobby" } & LobbyState)

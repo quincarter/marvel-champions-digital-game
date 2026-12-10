@@ -173,7 +173,12 @@ export type CampaignIssueStart =
     };
 
 export interface CampaignIssueStartDeps {
-  readonly room: () => CampaignStartRoom & { readonly roomId: string | null; readonly rev: number };
+  readonly room: () => CampaignStartRoom & {
+    readonly roomId: string | null;
+    readonly rev: number;
+    /** The run the room's settings name now; a start is superseded if it changes while it waits. */
+    readonly boundRunId?: string | null;
+  };
   /** Why the room cannot start a game yet (the lobby's own Start check), or null. */
   readonly ready: () => Words | null;
   /** Writes the seat to player mapping at the lobby revision and answers the revision to start at; null: it moved on. */
@@ -190,18 +195,32 @@ export interface CampaignIssueStartDeps {
   /** The room's `startGame`; false: a newer open took the session first. */
   readonly start: (config: SessionConfig, signal?: AbortSignal) => Promise<boolean>;
   /**
-   * Called before a resume or `start`: remembers the room's newest refusal and answers how to wait for the Worker to admit
-   * the game with that admission id (`gidOfGame`): accepted (the room shows it now or soon), refused, timeout, aborted.
-   * `start` and `resume` resolve on the local game alone, so only this says the room took the game.
+   * Called before a resume or `start` with the id of the room the start was made in: remembers the room's newest refusal
+   * and answers how to wait for the Worker to admit the game with that admission id (`gidOfGame`): accepted (the room
+   * shows it now or soon), refused (definitively, for this game), timeout, aborted (the room is not that room). `start`
+   * and `resume` resolve on the local game alone, so only this says the room took the game.
    */
-  readonly watchAdmission: () => (gid: string | null, signal?: AbortSignal) => Promise<RoomAdmission>;
+  readonly watchAdmission: (
+    roomId: string | null,
+  ) => (
+    gid: string | null,
+    signal?: AbortSignal,
+    options?: { readonly ignoreRefusals?: true },
+  ) => Promise<RoomAdmission>;
   /** The admission id the game with this save id derives (`gidOfGame(id, createdAt)`); null when it has no save. */
   readonly gidOf: (gameId: string) => Promise<string | null>;
+  /**
+   * Called before a resume: answers whether, since, the game's publisher has said the room does not hold it and so can
+   * never admit it (the live worker's definitive `room-game-not-admitted`). Absent: never.
+   */
+  readonly watchNotAdmitted?: () => (gid: string) => boolean;
   /** The store's state after an open or start. */
   readonly storeState: () => {
     readonly status: string;
     /** The save the store has open (the new game after a start). */
     readonly gameId?: string | null;
+    /** The admission id the game just started streams under (`gidOfGame` of the publisher's own key), saved or not. */
+    readonly liveGid?: string | null;
     readonly error?: string | null;
     readonly illegalDecks?: number;
   };
@@ -213,12 +232,20 @@ export async function startCampaignIssueWith(
   options: { readonly replaySeed?: number; readonly signal?: AbortSignal } = {},
 ): Promise<CampaignIssueStart> {
   const superseded = { ok: false, reason: "superseded" } as const;
-  // The visit ended: nothing more is mapped, retired or started on its behalf.
-  const gone = (): boolean => options.signal?.aborted === true;
+  // The room and the run it is bound to, captured before anything is awaited: every wait below can outlive a room switch
+  // (the host left for another room, or the lobby now names another run), and the game this start deals belongs to these.
+  const room = deps.room();
+  const roomId = room.roomId;
+  const boundRunId = room.boundRunId ?? null;
+  // The visit ended or the room moved: nothing more is mapped, retired or started on its behalf.
+  const moved = (): boolean => {
+    if (options.signal?.aborted === true) return true;
+    const now = deps.room();
+    return now.roomId !== roomId || (now.boundRunId ?? null) !== boundRunId;
+  };
   const dropGame = async (gameId: string | null): Promise<void> => {
     if (gameId !== null) await deps.retire(gameId).catch(() => undefined);
   };
-  const room = deps.room();
   const block = campaignStartBlock(record, room);
   if (block) {
     return block.reason === "unfilled"
@@ -227,8 +254,9 @@ export async function startCampaignIssueWith(
   }
   const words = deps.ready();
   if (words) return { ok: false, reason: "not-ready", words };
-  // Games of this issue that are not this room's own, retired only once the replacement has really started: a failed or
-  // abandoned start must leave the player's game where it was.
+  // Games of this issue that the replacement stands in for, retired only once it is exactly admitted: a failed,
+  // refused, superseded or unconfirmed start must leave the player's game where it was (after a host reload `own` can be
+  // the only saved copy of a game the Worker already holds).
   let others: readonly { readonly id: string }[] = [];
   const retireOthers = async (): Promise<void> => {
     for (const game of others) await deps.retire(game.id).catch(() => undefined);
@@ -237,38 +265,44 @@ export async function startCampaignIssueWith(
     // Only a game this very room already deals (a refresh of the host's tab) is picked up. A game of this issue from
     // anywhere else (an offline game, an older room) does not stream to this room, so the issue deals anew.
     const games = await deps.attemptGames(record);
-    if (gone()) return superseded;
-    const own = room.roomId === null ? undefined : games.find((game) => game.room === room.roomId);
+    if (moved()) return superseded;
+    const own = roomId === null ? undefined : games.find((game) => game.room === roomId);
     others = games.filter((game) => game !== own);
     if (own) {
-      const admission = deps.watchAdmission();
+      const admission = deps.watchAdmission(roomId);
+      const notAdmitted = deps.watchNotAdmitted?.();
       if (!(await deps.resume(own.id, options.signal))) return superseded;
-      if (gone()) return superseded;
+      if (moved()) return superseded;
       if (deps.storeState().status !== "failed") {
         // A game an earlier refused or unconfirmed start left is this room's own too: it is picked up only once the room
-        // shows its admission id (the publisher sends the start again on resume). A resume can never be admitted by a
-        // room that refused or never heard the game (it has no lobby revision to start at), and the game never reached
-        // the board, so it is retired and the issue deals anew; the other games stay until that start is admitted.
+        // shows its admission id (the publisher sends the start again on resume). A timeout proves nothing (a slow
+        // socket, or a Worker that took the game and whose answer has not come), and neither does a refusal (a resume
+        // sends no start, so it is about something else): the save stays and the next Open or a reconnect finds the room
+        // showing it. Only the game's publisher saying it gave up (the room, welcomed, does not hold it and a resume may not
+        // install it) is definitive: then the issue deals anew and `own` is retired only once that start is admitted. An
+        // empty room is that case too, so a reload into a room that never heard the game deals anew on its first Open.
         const gid = await deps.gidOf(own.id);
-        const admitted = gid === null ? "timeout" : await admission(gid, options.signal);
-        if (gone() || admitted === "aborted") return superseded;
+        if (gid === null) return { ok: false, reason: "not-confirmed" };
+        const admitted = await admission(gid, options.signal, { ignoreRefusals: true });
+        if (moved() || admitted === "aborted") return superseded;
         if (admitted === "accepted") {
           await retireOthers();
           return { ok: true, resumed: true };
         }
-        await dropGame(own.id);
+        if (notAdmitted?.(gid) !== true) return { ok: false, reason: "not-confirmed" };
+        others = [own, ...others];
       }
     }
   }
   const startRev = await deps.mapSeats(deps.room().rev);
-  if (gone()) return superseded;
+  if (moved()) return superseded;
   if (startRev === null) return { ok: false, reason: "lobby-changed" };
   const composed = deps.launchConfig(record);
   const config = {
     ...(options.replaySeed === undefined ? composed : { ...composed, seed: options.replaySeed }),
     roomLobbyRev: startRev,
   };
-  const startAdmission = deps.watchAdmission();
+  const startAdmission = deps.watchAdmission(roomId);
   if (!(await deps.start(config, options.signal))) return superseded;
   const after = deps.storeState();
   if (after.status === "failed") {
@@ -279,12 +313,14 @@ export async function startCampaignIssueWith(
       illegalDeck: (after.illegalDecks ?? 0) > 0,
     };
   }
-  if (gone()) return superseded;
+  if (moved()) return superseded;
   // The local start is not the room's: the Worker can still refuse it, and then the older games stay where they were.
   const gameId = after.gameId ?? null;
-  // No save (storage failed): the game still streams, under an id only the room can tell.
-  const admitted = await startAdmission(gameId === null ? null : await deps.gidOf(gameId), options.signal);
-  if (gone() || admitted === "aborted") return superseded;
+  // The id this very game streams under, from the publisher's own key (the save's id, or the engine's nonce when the save
+  // failed). Absent only when the game is not streamed at all, which nothing can admit.
+  const expected = after.liveGid ?? null;
+  const admitted = await startAdmission(expected, options.signal);
+  if (moved() || admitted === "aborted") return superseded;
   if (admitted === "refused") {
     // Refused: the game is no room game and must not be picked up as one; the next Open deals anew.
     await dropGame(gameId);
@@ -292,7 +328,9 @@ export async function startCampaignIssueWith(
   }
   // Unconfirmed: kept, for the next Open to find the room showing it, or to retire it.
   if (admitted === "timeout") return { ok: false, reason: "not-confirmed" };
-  await retireOthers();
+  // An unsaved game cannot be resumed after a reload: it never stands in for an older saved copy, which a later Open can
+  // still pick up.
+  if (gameId !== null) await retireOthers();
   return { ok: true, resumed: false };
 }
 

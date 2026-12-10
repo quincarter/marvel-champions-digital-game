@@ -426,10 +426,11 @@ describe("live publisher", () => {
       },
       onStatus: () => {},
       onLobbyChanged,
+      gid: "g-me",
     });
     publisher.onWelcome({ commands: 0, ended: false, hasHeader: false });
     expect(sent[0]).toMatchObject({ ch: "game", kind: "start", lobbyRev: 7 });
-    publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "lobby-changed" });
+    publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "lobby-changed", gid: "g-me" });
     expect(onLobbyChanged).toHaveBeenCalledTimes(1);
     // The game is no longer the room's: nothing more is streamed for it.
     publisher.command(cmd(1), 1);
@@ -455,6 +456,7 @@ describe("live publisher", () => {
         onStatus: () => {},
         onLobbyChanged,
         onGiveUp,
+        gid: "g-me",
       });
       return { publisher, sent, onLobbyChanged, onGiveUp };
     }
@@ -469,8 +471,40 @@ describe("live publisher", () => {
       const starts = sent.filter((m) => m.kind === "start");
       expect(starts).toHaveLength(2);
       expect(starts[1]).toMatchObject({ lobbyRev: 7 });
-      publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "lobby-changed" });
+      publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "lobby-changed", gid: "g-me" });
       expect(onLobbyChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores a lobby-changed with no gid or another gid while the start is pending, and a later started admits it", () => {
+      const { publisher, sent, onLobbyChanged, onGiveUp } = revised();
+      publisher.onWelcome({ commands: 0, ended: false, hasHeader: false });
+      // A lobby action's own CAS refusal (untagged), an older room (untagged) and another game's: none is ours.
+      publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "lobby-changed" });
+      publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "lobby-changed", gid: "g-other" });
+      publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "not-saved" });
+      publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "not-saved", gid: "g-other" });
+      expect(onLobbyChanged).not.toHaveBeenCalled();
+      expect(onGiveUp).not.toHaveBeenCalled();
+      expect(publisher.gaveUp).toBe(false);
+      // Still pending, so the revision rides the next start, and the matching ack admits the game.
+      publisher.onDisconnected();
+      sent.length = 0;
+      publisher.onWelcome({ commands: 0, ended: false, hasHeader: false });
+      expect(sent.find((m) => m.kind === "start")).toMatchObject({ lobbyRev: 7, gid: "g-me" });
+      publisher.onMessage({ v: 1, ch: "game", kind: "started", table: "t1", gid: "g-me" });
+      sent.length = 0;
+      publisher.command(cmd(1), 1);
+      expect(sent.map((m) => m.kind)).toContain("commands");
+      expect(publisher.gaveUp).toBe(false);
+    });
+
+    it("a too-large for another game's gid is ignored; one naming this game ends the stream", () => {
+      const other = revised();
+      other.publisher.onWelcome({ commands: 0, ended: false, hasHeader: false });
+      other.publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "too-large", gid: "g-other" });
+      expect(other.onGiveUp).not.toHaveBeenCalled();
+      other.publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "too-large", gid: "g-me" });
+      expect(other.onGiveUp).toHaveBeenCalledTimes(1);
     });
 
     it("keeps streaming on a lobby refusal once the start was admitted, and on a failed lobby save", () => {
@@ -478,8 +512,8 @@ describe("live publisher", () => {
       publisher.onWelcome({ commands: 0, ended: false, hasHeader: false });
       publisher.onMessage(started);
       // A later lobby refusal belongs to some other lobby message, not to this game's start.
-      publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "lobby-changed" });
-      publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "not-saved" });
+      publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "lobby-changed", gid: "g-me" });
+      publisher.onMessage({ v: 1, ch: "room", kind: "refused", reason: "not-saved", gid: "g-me" });
       expect(onLobbyChanged).not.toHaveBeenCalled();
       const before = sent.length;
       publisher.command(cmd(1), 1);
@@ -493,7 +527,7 @@ describe("live publisher", () => {
         publisher.onWelcome({ commands: 0, ended: false, hasHeader: false });
         const starts = () => sent.filter((m) => m.kind === "start").length;
         expect(starts()).toBe(1);
-        const notSaved: ServerMessage = { v: 1, ch: "room", kind: "refused", reason: "not-saved" };
+        const notSaved: ServerMessage = { v: 1, ch: "room", kind: "refused", reason: "not-saved", gid: "g-me" };
         publisher.onMessage(notSaved);
         // Nothing yet: the retry waits, and a second refusal meanwhile does not queue another.
         publisher.onMessage(notSaved);
@@ -673,6 +707,30 @@ describe("live publisher", () => {
       });
       expect(other.onGiveUp).toHaveBeenCalledTimes(1);
       expect(other.sent.filter((m) => m.kind === "start")).toHaveLength(0);
+    });
+
+    it("says the game is not admitted (once) only when a resumed game meets a room that does not hold it", () => {
+      const held = vi.fn();
+      const make = () => {
+        const sent: ClientMessage[] = [];
+        const publisher = new LivePublisher({
+          game: game([cmd(1)]),
+          watchBase: "https://web.example/",
+          send: (m) => (sent.push(m), true),
+          onStatus: () => {},
+          onNotAdmitted: held,
+        });
+        publisher.adoptGid("mine");
+        return publisher;
+      };
+      // A plain start (no live record) is never a give-up: the Worker may still admit it.
+      make().onWelcome({ commands: 0, ended: false, hasHeader: false });
+      expect(held).not.toHaveBeenCalled();
+      const resumed = make();
+      resumed.requireAdmittedRoom();
+      resumed.onWelcome({ commands: 0, ended: false, hasHeader: false });
+      expect(held).toHaveBeenCalledTimes(1);
+      expect(held).toHaveBeenCalledWith("mine");
     });
 
     it("keeps its gid on every repair: two reconnects around a divergent log, then a reload", () => {
