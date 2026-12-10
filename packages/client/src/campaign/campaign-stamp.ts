@@ -196,6 +196,30 @@ export function newestHolder(holders: readonly StampHolder[]): NewestHolders {
   return out;
 }
 
+/**
+ * The line a plain run with no `line` starts on when it is hosted (docs/online-campaigns.md 6.2, "a run with no line").
+ * Its stamp is the device's local `revision`, which means nothing on another device: a run that moved between a player's
+ * devices (by sync) can sit at revision 3 here while the room's copies were stamped at the other device's revision 50, so
+ * they would read as newer than the table. When a known stamp on the run's own branch is ahead of the run's, or at its
+ * revision with another write id, answers the highest such `rev`: the caller writes `line: { rev: seed, writeId }` so the
+ * next write lands at `seed + 1`, above every copy the room knows. `null`: nothing to seed (it has a line or a mark, or no
+ * known stamp disagrees). `copyRev` is the revision of the room's kept copy, when it has one for this run.
+ */
+export function legacyLineSeed(record: StampSource, known: readonly CampaignStamp[], copyRev?: number): number | null {
+  if (record.line || record.online) return null;
+  const own = stampOf(record);
+  let seed: number | null = null;
+  const consider = (rev: number): void => {
+    seed = Math.max(seed ?? 0, rev);
+  };
+  for (const stamp of known) {
+    if (stamp.branch !== own.branch) continue;
+    if (stamp.rev > own.rev || (stamp.rev === own.rev && stamp.writeId !== own.writeId)) consider(stamp.rev);
+  }
+  if (copyRev !== undefined && copyRev > own.rev) consider(copyRev);
+  return seed;
+}
+
 function newBranchId(): string {
   return globalThis.crypto.randomUUID();
 }

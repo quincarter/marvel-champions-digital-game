@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_STAMP_ANCESTRY,
+  legacyLineSeed,
   type CampaignStamp,
   type OnlineMark,
   type StampSource,
@@ -197,5 +198,32 @@ describe("promotionOf", () => {
 
   it("promotes a legacy run's own stamp", () => {
     expect(promotionOf(rec(6), "nb").parent).toEqual({ branch: "run", rev: 6, writeId: "w6", ancestry: [] });
+  });
+});
+
+describe("legacyLineSeed", () => {
+  const legacy = { id: "r", revision: 3, writeId: "wb3" };
+  const held = (rev: number, writeId = `w${rev}`, branch = "r"): CampaignStamp => ({
+    branch,
+    rev,
+    writeId,
+    ancestry: [],
+  });
+
+  it("seeds from the highest same-branch stamp that is ahead of the run's local revision", () => {
+    expect(legacyLineSeed(legacy, [held(50), held(4)])).toBe(50);
+    expect(legacyLineSeed(legacy, [held(2)])).toBeNull();
+  });
+
+  it("a stamp at the same revision with another write id seeds; the same write id does not", () => {
+    expect(legacyLineSeed(legacy, [held(3, "other")])).toBe(3);
+    expect(legacyLineSeed(legacy, [held(3, "wb3")])).toBeNull();
+  });
+
+  it("another branch is ignored, the room's kept copy counts only when ahead, a run with a line or mark never seeds", () => {
+    expect(legacyLineSeed(legacy, [held(50, "w", "elsewhere")])).toBeNull();
+    expect(legacyLineSeed(legacy, [], 50)).toBe(50);
+    expect(legacyLineSeed(legacy, [], 3)).toBeNull();
+    expect(legacyLineSeed({ ...legacy, line: { rev: 1, writeId: "x" } }, [held(50)])).toBeNull();
   });
 });

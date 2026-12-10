@@ -267,10 +267,22 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
     `rev` is the replaced row's `line.rev` (or its `revision` for a row with no line yet) plus one, and `writeId` is
     the new write's id. A sync apply or a save-file import carries it verbatim, so two devices holding the same synced
     row read the same stamp whatever their local revisions are. The field is additive; an older build keeps it as an
-    unknown field. The cost: a write that changes no content still changes the row's synced hash (the line advanced).
+    unknown field (an older build also writes the row without advancing the line, so a run it wrote reads as unchanged
+    until a newer build writes it again). A write that carries a `line` ahead of the row's counts on from the higher one,
+    and a compensation write (`putIfRevision(before)`) is a write like any other: it advances the line, never rewinds it.
+    The cost: a write that changes no content still changes the row's synced hash (the line advanced).
   - A run with no `online` mark has the stamp `{ branch: id, rev: line.rev, writeId: line.writeId, ancestry: [] }`.
     A row written before `line` existed falls back to `{ rev: revision, writeId }` (a fixed `"legacy"` write id when
     it has none, so the Worker's non-empty check holds) until its next write adds a line. Nothing is migrated.
+    That fallback is only meaningful on the device that wrote it: a legacy run that moved between a player's devices
+    (by sync) can sit at revision 3 on one while the room's copies were stamped at the other's revision 50, which would
+    read as the table being behind and block Start. So when the host's device holds a bound run with no line and the room
+    knows a stamp on the run's own branch that is ahead of it (or at its revision with another write id: a guest's
+    `campaign-have`, or the room's kept copy), the host writes the line first, seeded at the highest such `rev`
+    (`legacyLineSeed`), and the next write lands above it. Limit: the room can only be compared against what it has
+    heard, so a guest that joins later holding a still higher legacy stamp is seeded for when its `campaign-have`
+    arrives; until then the Start gate shows the run as it stood, and a guest whose copy is on another device's legacy
+    line with the same revision and write id is read as equal.
   - Hosting a resume from a copy promotes it (the host's device only, when the room is bound, not before, and only a
     copy whose status is `active`): the mark becomes `{ role: "run", branch: <new random id>, parent: <the copy's
     stamp> }` and the promotion write sets `line` to the parent's `{ rev, writeId }`. A line equal to the parent's

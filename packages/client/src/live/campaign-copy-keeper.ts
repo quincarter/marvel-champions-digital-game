@@ -155,6 +155,9 @@ export function createCopyKeeper(deps: CopyKeeperDeps): CopyKeeper {
         id: String(offer.record.id),
         revision: offer.record.revision ?? 0,
         writeId: offer.record.writeId ?? "",
+        // The same derivation as the storage's `stampOfRecord`: without the portable `line` a guest's stamp would
+        // disagree with the host's (a local-revision stamp for a plain run, the parent's for a promoted one).
+        ...(offer.record.line ? { line: offer.record.line } : {}),
         ...(offer.record.online ? { online: offer.record.online } : {}),
       });
       const last = tried.get(String(offer.record.id));

@@ -293,7 +293,7 @@ describe("the stamp survives a sync to a device with other local revisions", () 
     expect(stampOfRecord((await second.load("r1"))!)).toEqual(stamp(4));
   });
 
-  test("two synced legacy copies of a run with the same content compare equal", async () => {
+  test("two synced copies of a run on their own line, with the same content, compare equal", async () => {
     const aFactory = new IDBFactory();
     const a = new IdbCampaignStorage(aFactory);
     await a.create(record("r1"));
@@ -307,6 +307,19 @@ describe("the stamp survives a sync to a device with other local revisions", () 
     const onB = stampOfRecord((await second.load("r1"))!);
     expect(compareStamps(onA, onB)).toBe("equal");
     expect(onB.writeId).not.toBe("");
+  });
+
+  test("a write that carries a seeded line counts on from it, never below the row", async () => {
+    const a = new IdbCampaignStorage(new IDBFactory());
+    await a.create(record("r1"));
+    const row = (await a.load("r1"))!;
+    // The room's copies were stamped at rev 50 on another device: the host seeds the line there.
+    const seeded = await a.put({ ...row, line: { rev: 50, writeId: row.writeId ?? "" } });
+    expect(seeded.line?.rev).toBe(51);
+    // An older record (a compensation's `before`) never rewinds the line.
+    const back = await a.put({ ...row });
+    expect(back.line?.rev).toBe(52);
+    expect(stampOfRecord(back)).toMatchObject({ branch: "r1", rev: 52 });
   });
 
   test("a run written before the line existed has a non-empty write id even with no token", () => {

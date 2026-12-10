@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { OnlineCopyMark } from "../campaign/campaign-stamp.js";
-import type { CampaignRecord, StoreCopyOutcome } from "../engine/campaign-storage.js";
+import { stampOfRecord, type CampaignRecord, type StoreCopyOutcome } from "../engine/campaign-storage.js";
 import {
   KEEPER_QUIET_MS,
   MAX_HOST_NAME,
@@ -209,6 +209,35 @@ describe("createCopyKeeper", () => {
     t.keeper.offer({ record: run(12, { online }) });
     await t.keeper.flush();
     expect(t.stored[0]!.mark.stamp).toMatchObject({ branch: "b2", rev: 6, ancestry: [{ branch: "r", atRev: 4 }] });
+  });
+
+  test("a plain run's stamp reads its portable line, not the local revision", async () => {
+    const t = rig();
+    t.keeper.setSeat(1);
+    const record = run(3, { line: { rev: 50, writeId: "lw50" } });
+    t.keeper.offer({ record });
+    await t.keeper.flush();
+    expect(t.stored[0]!.mark.stamp).toEqual(stampOfRecord(record));
+    expect(t.stored[0]!.mark.stamp).toMatchObject({ branch: "r", rev: 50, writeId: "lw50" });
+  });
+
+  test("a promoted run with a line (and one with no startLocal) is stamped as the host stamps it", async () => {
+    const t = rig();
+    t.keeper.setSeat(1);
+    const parent = { branch: "r", rev: 4, writeId: "w4", ancestry: [] };
+    const online = { role: "run", branch: "b2", parent, seatNumber: 1 };
+    // No write since the promotion: still the parent's stamp.
+    const resumed = run(9, { online, line: { rev: 4, writeId: "w4" } });
+    t.keeper.offer({ record: resumed });
+    await t.keeper.flush();
+    expect(t.stored[0]!.mark.stamp).toEqual(stampOfRecord(resumed));
+    expect(t.stored[0]!.mark.stamp).toMatchObject({ branch: "r", rev: 4 });
+    // A write on the new line, whose `line.rev` differs from the local `revision`.
+    const written = run(2, { online, line: { rev: 7, writeId: "lw7" } });
+    t.keeper.offer({ record: written });
+    await t.keeper.flush();
+    expect(t.stored[1]!.mark.stamp).toEqual(stampOfRecord(written));
+    expect(t.stored[1]!.mark.stamp).toMatchObject({ branch: "b2", rev: 7, ancestry: [{ branch: "r", atRev: 4 }] });
   });
 
   test("cancel drops the waiting copy", async () => {

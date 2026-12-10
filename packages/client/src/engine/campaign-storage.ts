@@ -349,14 +349,16 @@ export function copyRowOf(record: CampaignRecord, mark: OnlineCopyMark): Campaig
 /**
  * A write by this storage's own paths (create, put, putIfRevision, setStatus): `stampedWrite`'s local token plus the next
  * portable `line`, counted from the row it replaces. A sync apply or an import uses `stampedWrite` alone, so `line`
- * arrives as the other device wrote it.
+ * arrives as the other device wrote it. A record may carry a `line` ahead of the row's (a legacy run's line seeded from the
+ * room's copies, `legacyLineSeed`): the count goes on from the higher one. Compensation writes (`putIfRevision(before)` in
+ * `CampaignService.restoreIfUnchanged`) are writes like any other here: they advance the line, they never rewind it.
  */
 export function advancedWrite<T extends CampaignRecord>(
   row: T,
   previous: CampaignRecord | null | undefined,
 ): T & Required<Pick<CampaignRecord, "revision" | "writeId" | "line">> {
   const stamped = stampedWrite(row, previous);
-  const rev = (previous?.line?.rev ?? previous?.revision ?? 0) + 1;
+  const rev = Math.max(previous?.line?.rev ?? previous?.revision ?? 0, row.line?.rev ?? 0) + 1;
   return { ...stamped, line: { rev, writeId: stamped.writeId } };
 }
 

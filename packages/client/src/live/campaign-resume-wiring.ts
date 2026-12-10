@@ -104,6 +104,8 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
   let report: KeepReport | null = null;
   const listeners = new Set<(report: KeepReport | null) => void>();
   let hostStamps: { runId: string; stamp: CampaignStamp | null } | null = null;
+  /** The newest room state seen, so an async lookup acts on the seats as they are when it answers, not when it began. */
+  let latestRoom: WiringRoom | null = null;
 
   const setReport = (next: KeepReport | null): void => {
     report = next;
@@ -147,10 +149,14 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
     });
   }
 
-  function requestRememberedSeat(current: Session, room: WiringRoom): void {
+  function requestRememberedSeat(current: Session): void {
     current.requested = true;
     void deps.stored(current.runId).then((held) => {
       if (session !== current) return;
+      // The room moved on while the storage was read: ask against its seats now. A seat taken since (by this device or
+      // anyone) means no request, so no refusal banner for a click the player never made and no claim cooldown spent.
+      const room = latestRoom;
+      if (room === null || room.mySeats.length > 0) return;
       const seats = room.seats.map((seat) => ({ id: seat.id, holder: seat.holder }));
       const wanted = seatToRequest(held.online, seats, campaignSeatId);
       if (wanted !== null) deps.requestSeat(wanted);
@@ -191,6 +197,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
   async function end(): Promise<void> {
     const old = session;
     session = null;
+    hostStamps = null;
     dropHave();
     if (!old) return;
     // Late reports of this session still say what the leave stored; they are for a run this device left, so the lobby
@@ -201,6 +208,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
 
   return {
     observe(room) {
+      latestRoom = room;
       const runId = room.settings?.campaign?.runId ?? null;
       const live = room.role !== "none" && room.connection !== "idle" && room.connection !== "ended";
       const key = live && runId !== null && room.me !== null ? `${room.roomId ?? ""}|${runId}` : null;
@@ -232,7 +240,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
           }
         }
         if (!current.requested && held === undefined && room.seats.length > 0 && connected) {
-          requestRememberedSeat(current, room);
+          requestRememberedSeat(current);
         }
       }
       // Say which copy this device holds: the host always, a guest once it holds a seat (the room refuses a watcher).

@@ -20,7 +20,7 @@
  * A store or database this build doesn't know (written by a newer build) is neither read nor written: records for it
  * are ignored on apply. The spec list, the factory and `localStorage` are injectable so tests run on `fake-indexeddb`.
  */
-import { isOnlineCopy } from "../engine/campaign-storage.js";
+import { isOnlineCopy } from "../campaign/campaign-stamp.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
 import {
   SAVED_DATABASES,

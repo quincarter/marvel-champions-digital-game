@@ -4,7 +4,8 @@ import type { CampaignRecord, StoreCopyOutcome } from "../engine/campaign-storag
 import { createResumeWiring, seatNumberOfId, type StoredRun, type WiringRoom } from "./campaign-resume-wiring.js";
 
 const stamp = (rev: number, branch = "run"): CampaignStamp => ({ branch, rev, writeId: `w${rev}`, ancestry: [] });
-const copyJson = (rev: number): string => JSON.stringify({ id: "run", revision: rev, writeId: `w${rev}` });
+const copyJson = (rev: number): string =>
+  JSON.stringify({ id: "run", revision: rev, writeId: `w${rev}`, line: { rev, writeId: `w${rev}` } });
 
 function room(over: Partial<WiringRoom> = {}): WiringRoom {
   return {
@@ -193,6 +194,29 @@ describe("guest side", () => {
     await flush();
     expect(haves).toEqual([{ runId: "run", stamp: null, hint: "h1" }]);
     expect(seatsAsked).toEqual([]);
+  });
+
+  test("a seat taken, or held by this device, while the storage was read is not requested", async () => {
+    const held = stamp(3);
+    const online = { role: "copy", stamp: held, runId: "run", receivedAt: 1, seatNumber: 2 } as const;
+    const taken = rig({ stamp: held, online });
+    taken.wiring.observe(room());
+    // The room changes before the lookup answers (it is a microtask away).
+    taken.wiring.observe(
+      room({
+        seats: [
+          { id: "h1", holder: null },
+          { id: "h2", holder: "other" },
+        ] as unknown as WiringRoom["seats"],
+      }),
+    );
+    await flush();
+    expect(taken.seatsAsked).toEqual([]);
+    const mine = rig({ stamp: held, online });
+    mine.wiring.observe(room());
+    mine.wiring.observe(room({ mySeats: ["h1"] }));
+    await flush();
+    expect(mine.seatsAsked).toEqual([]);
   });
 
   test("Replace swaps the diverged copy for the table's", async () => {
