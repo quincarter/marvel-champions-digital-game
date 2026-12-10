@@ -8,6 +8,7 @@
  * sender would wait for an echo that never comes). No DOM, no platform imports: the effects are injected.
  */
 import type { CampaignRecord } from "../engine/campaign-storage.js";
+import { campaignRevOf } from "./campaign-room.js";
 
 /** How long the room has, after the host connects, to send its kept copy before the host compares against it. */
 export const RESYNC_SETTLE_MS = 1500;
@@ -56,7 +57,7 @@ export function createCopyResync(deps: CopyResyncDeps): { observe(): void } {
     const newest = deps.newest();
     if (newest && newest.id === record.id && (newest.revision ?? 0) > (record.revision ?? 0)) return;
     const kept = room.copy !== null && room.copy.runId === record.id ? room.copy.rev : null;
-    if (kept === null || kept < (record.revision ?? 0)) deps.publish(record);
+    if (kept === null || kept < campaignRevOf(record)) deps.publish(record);
     else deps.adopt(record);
   }
 

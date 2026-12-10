@@ -8,6 +8,7 @@ import { currentNodeIdOf } from "../view/campaign-issue-pick.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { runPacksOf } from "../campaign/run-packs.js";
+import { stampOf, type OnlineMark } from "../campaign/campaign-stamp.js";
 
 /** The room's own limit on a label or a name (`room-protocol`: opaque strings of at most 80 characters). */
 export const CAMPAIGN_ROOM_TEXT_MAX = 80;
@@ -182,15 +183,26 @@ export const campaignCopyFits = (copy: { runId: string; rev: number; record: str
   campaignCopyBytes(copy) <= MAX_LOG_BYTES;
 
 /**
- * The `campaign-copy` message body: the run's projection as JSON (`projectedCampaignRecord`). `rev` is the record's
- * `revision`, the counter the storage advances on every write (monotonic; a record stored before revisions reads as 0, as
- * the storage does). `updatedAt` is not used: it is a clock that can repeat, a status change leaves it alone, and mixing it
+ * The portable revision a record carries in the room: the `rev` of its stamp (`stampOf`, docs/online-campaigns.md 6.2), which
+ * counts writes on one host's line and survives a change of host. For a run with no `online` mark it equals the local
+ * `revision` (the counter the storage advances on every write; a record stored before revisions reads as 0).
+ */
+export function campaignRevOf(
+  record: Pick<CampaignRecord, "id" | "revision" | "writeId"> & { online?: OnlineMark },
+): number {
+  return stampOf({ ...record, id: record.id as string, revision: record.revision ?? 0, writeId: record.writeId ?? "" })
+    .rev;
+}
+
+/**
+ * The `campaign-copy` message body: the run's projection as JSON (`projectedCampaignRecord`). `rev` is the stamp's `rev`
+ * (`campaignRevOf`). `updatedAt` is not used: it is a clock that can repeat, a status change leaves it alone, and mixing it
  * with revisions would let a legacy record's huge value outrank every later revision.
  */
 export function campaignCopyOf(record: CampaignRecord): { runId: string; rev: number; record: string } {
   return {
     runId: record.id as string,
-    rev: record.revision ?? 0,
+    rev: campaignRevOf(record),
     record: JSON.stringify(projectedCampaignRecord(record)),
   };
 }

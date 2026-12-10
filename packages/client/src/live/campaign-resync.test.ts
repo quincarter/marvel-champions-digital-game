@@ -63,6 +63,22 @@ describe("createCopyResync", () => {
     expect(other.publish).toHaveBeenCalledTimes(1);
   });
 
+  test("compares the stamp's rev, not the local revision: a promoted run at local 6 is rev 14", async () => {
+    const parent = { branch: "a", rev: 12, writeId: "w", ancestry: [] };
+    const promoted = {
+      id: "run-1",
+      revision: 6,
+      writeId: "y",
+      online: { role: "run", branch: "b", parent, startLocal: 4 },
+    } as unknown as CampaignRecord;
+    const equal = setup({ ...hosted, copy: { runId: "run-1", rev: 14 } }, promoted);
+    await equal.settle();
+    expect(equal.publish).not.toHaveBeenCalled();
+    const older = setup({ ...hosted, copy: { runId: "run-1", rev: 13 } }, promoted);
+    await older.settle();
+    expect(older.publish).toHaveBeenCalledTimes(1);
+  });
+
   test("waits for the room's copy to arrive before comparing", async () => {
     const t = setup(hosted, record(7));
     t.set({ copy: { runId: "run-1", rev: 7 } });
