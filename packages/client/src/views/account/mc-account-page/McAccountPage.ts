@@ -65,6 +65,7 @@ export class McAccountPage extends LitElement {
           notice
             ? html`<div class="notice" data-tone=${notice.tone} role=${notice.tone === "error" ? "alert" : "status"}>
                 <p>${notice.text}</p>
+                ${notice.code ? html`<p class="code">${notice.code}</p>` : nothing}
                 ${notice.detail ? html`<p class="detail">${notice.detail}</p>` : nothing}
                 ${
                   notice.choices
@@ -81,6 +82,16 @@ export class McAccountPage extends LitElement {
                           .label=${notice.choices.keep}
                           @mc-press=${() => this.dispatchEvent(accountEvent({ type: "recovery", replace: false }))}
                         ></mc-button>
+                        ${
+                          notice.choices.show
+                            ? html`<mc-button
+                                data-stop="recovery-show"
+                                kind="secondary"
+                                .label=${notice.choices.show}
+                                @mc-press=${() => this.dispatchEvent(accountEvent({ type: "recovery-show" }))}
+                              ></mc-button>`
+                            : nothing
+                        }
                       </div>`
                     : nothing
                 }

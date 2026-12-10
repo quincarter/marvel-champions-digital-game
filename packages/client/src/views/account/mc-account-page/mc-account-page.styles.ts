@@ -64,6 +64,12 @@ export const McAccountPageStyles = css`
     opacity: 0.75;
     overflow-wrap: anywhere;
   }
+  .notice .code {
+    font-family: ui-monospace, monospace;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
   .notice .choices {
     display: flex;
     flex-wrap: wrap;

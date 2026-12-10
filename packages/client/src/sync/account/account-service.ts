@@ -5,9 +5,10 @@
  * service as its link.
  *
  * Accounts are optional and never a gate (the owner's rule, 2026-12-10): nothing here runs, loads or fetches at
- * construction or at app start. Clerk's SDK is imported the first time `open()` needs it, and only when the build has a
- * publishable key. A stored device session lets sync run on later starts without Clerk (`storedAccountCredentials`,
- * wired into `SyncService.start`). Signed out, offline, or with no key, the app plays, saves and syncs by recovery code as
+ * construction or at app start, and opening the Account page loads nothing either. Clerk's SDK is imported at the first
+ * sign-in press (or to finish a provider's return, which opens the page), and only when the build has a publishable
+ * key. A stored device session lets sync run on later starts without Clerk (`storedAccountCredentials`, wired into
+ * `SyncService.start`). Signed out, offline, or with no key, the app plays, saves and syncs by recovery code as
  * before.
  *
  * A 401 from any account route means this device was signed out elsewhere: the session is cleared quietly, local saves
@@ -31,12 +32,15 @@ import {
   storedSessionOf,
   type StoredAccountSession,
 } from "./account-session.js";
+import { CALLBACK_MARKER, isClerkCallbackUrl, withCallbackMarker, withoutCallbackMarker } from "./callback-url.js";
 import type { ClerkLoader, ClerkPort } from "./clerk-port.js";
 
 /** What the service needs of device sync (`SyncService` implements it). */
 export interface AccountSyncLink {
   /** Whether this device is linked by a recovery code, which an account link would replace. */
   hasRecoveryLink(): boolean;
+  /** The recovery code of that link (ungrouped), or null. */
+  recoveryCode(): string | null;
   /** Replaces whatever link there is with the account's, and starts syncing. */
   linkAccount(credentials: SyncCredentials): Promise<void>;
   /** Stops syncing on this device. Local saves stay. */
@@ -51,7 +55,7 @@ export interface AccountServiceDeps {
   readonly fetch: typeof fetch;
   /** `VITE_CLERK_PUBLISHABLE_KEY`; unset means accounts are not offered in this build. */
   readonly publishableKey: string | undefined;
-  /** Dynamically imports the SDK; called by `open()` and later calls only. */
+  /** Dynamically imports the SDK; called by the first sign-in press, or by `open()` finishing a provider's return. */
   readonly loadClerk: ClerkLoader;
   readonly isOnline: () => boolean;
   readonly device: () => DeviceInfo;
@@ -64,37 +68,20 @@ export interface AccountServiceDeps {
   readonly clearLocalData?: () => Promise<void>;
 }
 
-/** The query marker our own redirect URL carries; Clerk's own status parameter counts too. */
-export const CALLBACK_MARKER = "mc-account";
-const CLERK_STATUS_PARAM = "__clerk_status";
-
-/** True only for the page a provider (or Clerk) sent the player back to: never on a normal start. */
-export function isClerkCallbackUrl(url: string): boolean {
-  try {
-    const { searchParams } = new URL(url);
-    return searchParams.get(CALLBACK_MARKER) === "return" || searchParams.has(CLERK_STATUS_PARAM);
-  } catch {
-    return false;
-  }
-}
-
-function withoutCallbackMarker(url: string): string {
-  const parsed = new URL(url);
-  for (const key of [CALLBACK_MARKER, CLERK_STATUS_PARAM, "__clerk_created_session", "__clerk_db_jwt"])
-    parsed.searchParams.delete(key);
-  return parsed.toString();
-}
-
-function withCallbackMarker(url: string): string {
-  const parsed = new URL(url);
-  parsed.hash = "";
-  parsed.searchParams.set(CALLBACK_MARKER, "return");
-  return parsed.toString();
-}
+export { CALLBACK_MARKER, isClerkCallbackUrl };
 
 const messageOf = (error: unknown): string => {
   const first = (error as { errors?: { longMessage?: string; message?: string }[] } | null)?.errors?.[0];
   return first?.longMessage ?? first?.message ?? (error instanceof Error ? error.message : String(error));
+};
+
+/** How long sign-out waits for the Worker's answer to the session DELETE before it goes on without it. */
+export const SIGN_OUT_WAIT_MS = 3000;
+
+const within = async (work: Promise<unknown>, ms: number): Promise<void> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([work, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
+  clearTimeout(timer);
 };
 
 const failureMessage = (failure: AccountFailure): string => {
@@ -116,17 +103,27 @@ const failureMessage = (failure: AccountFailure): string => {
  * A failure as the page's `error` status. A 429 says which Worker limit refused it, so the page can say what to do:
  * the sign-in route's daily limit per network, or the device routes' hourly one.
  */
-const errorOf = (failure: AccountFailure, limit: AccountErrorCode): AccountStatus =>
-  failure.kind === "rate-limited"
-    ? {
+const errorOf = (failure: AccountFailure, limit: AccountErrorCode): AccountStatus => {
+  switch (failure.kind) {
+    case "rate-limited":
+      return {
         kind: "error",
         code: limit,
         message:
           limit === "sign-in-limit"
             ? "Too many sign-ins from this network today. Try again tomorrow."
             : failureMessage(failure),
-      }
-    : { kind: "error", message: failureMessage(failure) };
+      };
+    case "unavailable":
+      return { kind: "error", code: "unreachable", message: failureMessage(failure) };
+    case "disabled":
+      return { kind: "error", code: "service-off", message: failureMessage(failure) };
+    default:
+      return { kind: "error", message: failureMessage(failure) };
+  }
+};
+
+const failed = (code: AccountErrorCode, message: string): AccountStatus => ({ kind: "error", code, message });
 
 type Listener = () => void;
 
@@ -139,6 +136,8 @@ export class AccountService implements AccountController {
   #clerkLoading: Promise<ClerkPort> | null = null;
   #opening: Promise<void> | null = null;
   #awaitingRecoveryChoice = false;
+  /** The last device list shown, so an error over a signed-in page can go back to it without a request. */
+  #devicesShown: AccountDevice[] = [];
   readonly #listeners = new Set<Listener>();
 
   /** Reads local storage only: no Clerk, no network. */
@@ -205,6 +204,10 @@ export class AccountService implements AccountController {
     await this.#complete(clerk);
   }
 
+  recoveryCode(): string | null {
+    return this.#d.sync.recoveryCode();
+  }
+
   cancelSignIn(): void {
     if (this.#status.kind !== "signing-in" && !this.#awaitingRecoveryChoice) return;
     this.#awaitingRecoveryChoice = false;
@@ -226,7 +229,7 @@ export class AccountService implements AccountController {
   async signOut(keepLocal: boolean): Promise<void> {
     const session = this.#session;
     // Told to the Worker first, but never waited on for long or required: offline, the device still signs out here.
-    if (session) await api.deleteSession(this.#api(), session.token);
+    if (session) await within(api.deleteSession(this.#api(), session.token), SIGN_OUT_WAIT_MS);
     await this.#leave();
     if (!keepLocal) {
       try {
@@ -274,23 +277,27 @@ export class AccountService implements AccountController {
   }
 
   async #open(): Promise<void> {
+    const callback = isClerkCallbackUrl(this.#d.currentUrl());
+    // The marker never outlives the visit that read it, whatever happens next.
+    if (callback) this.#d.replaceUrl(withoutCallbackMarker(this.#d.currentUrl()));
     if (this.#session) {
-      // Signed in on an earlier start: no Clerk. Offline keeps the last known state.
+      // Signed in on an earlier start: no Clerk. An error over the page (a refused request) goes back to the list.
+      if (this.#status.kind === "error") this.#set(this.#signedInStatus());
+      // Offline keeps the last known state.
       if (this.#d.isOnline()) await this.refreshDevices();
       return;
     }
     if (!this.#d.publishableKey) return this.#set({ kind: "unavailable" });
     if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
-    const callback = isClerkCallbackUrl(this.#d.currentUrl());
-    const clerk = await this.#ready();
-    if (!clerk) return;
     if (!callback) {
-      // Try again after an error (a refused sign-in, say) goes back to the ways in.
-      if (this.#status.kind === "error") this.#set({ kind: "signed-out" });
+      // Opening the page, or Try again after a failure, goes back to the ways in. The SDK waits for a sign-in press.
+      const { kind } = this.#status;
+      if (kind === "error" || kind === "offline" || kind === "unavailable") this.#set({ kind: "signed-out" });
       return;
     }
     // The player came back from a provider: finish the redirect, then trade the session.
-    this.#d.replaceUrl(withoutCallbackMarker(this.#d.currentUrl()));
+    const clerk = await this.#ready();
+    if (!clerk) return;
     try {
       await clerk.finishRedirect();
     } catch (error) {
@@ -325,7 +332,7 @@ export class AccountService implements AccountController {
 
   /** A completed Clerk sign-in becomes a device session, unless a recovery-code link needs the player's say first. */
   async #complete(clerk: ClerkPort): Promise<void> {
-    if (!clerk.session) return this.#set({ kind: "error", message: "Sign-in did not finish." });
+    if (!clerk.session) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
     if (this.#d.sync.hasRecoveryLink()) {
       this.#awaitingRecoveryChoice = true;
       return this.#set({ kind: "recovery-link" });
@@ -341,7 +348,7 @@ export class AccountService implements AccountController {
     } catch (error) {
       return this.#fail(error);
     }
-    if (!clerkToken) return this.#set({ kind: "error", message: "Sign-in did not finish." });
+    if (!clerkToken) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
     const made = await api.createSession(this.#api(), clerkToken, this.#d.device());
     if (!made.ok) {
       this.#set(
@@ -359,12 +366,12 @@ export class AccountService implements AccountController {
       credentials = await accountCredentials(stored);
     } catch (error) {
       await api.deleteSession(this.#api(), stored.token);
-      return this.#fail(error);
+      return this.#set(failed("key-damaged", messageOf(error)));
     }
     if (!saveAccountSession(this.#d.storage, stored)) {
       // Storage refused it: the sign-in could not be kept, so it is not left open on the server either.
       await api.deleteSession(this.#api(), stored.token);
-      return this.#set({ kind: "error", message: "This browser can't keep the sign-in (storage is blocked)." });
+      return this.#set(failed("storage-blocked", "This browser can't keep the sign-in (storage is blocked)."));
     }
     this.#session = stored;
     this.#currentDeviceId = made.session.currentDeviceId;
@@ -384,7 +391,12 @@ export class AccountService implements AccountController {
       lastSeen: device.lastSeen,
       current: device.id === currentDeviceId,
     }));
-    return { kind: "signed-in", accountId: this.#session?.accountId ?? "", devices: listed };
+    this.#devicesShown = listed;
+    return this.#signedInStatus();
+  }
+
+  #signedInStatus(): AccountStatus {
+    return { kind: "signed-in", accountId: this.#session?.accountId ?? "", devices: this.#devicesShown };
   }
 
   async #devices(
@@ -415,6 +427,7 @@ export class AccountService implements AccountController {
     clearAccountSession(this.#d.storage);
     this.#session = null;
     this.#currentDeviceId = null;
+    this.#devicesShown = [];
     await this.#d.sync.unlinkAccount();
     void this.#clerk?.signOut().catch(() => undefined);
     this.#set({ kind: this.#d.publishableKey ? "signed-out" : "unavailable" });

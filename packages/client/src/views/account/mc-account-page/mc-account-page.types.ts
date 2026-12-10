@@ -13,7 +13,9 @@ export interface AccountNoticeModel {
   /** A smaller line under the text (an error's raw message), or null. */
   readonly detail?: string | null;
   /** Two answers side by side (the recovery-code question), or null. */
-  readonly choices?: { readonly use: string; readonly keep: string } | null;
+  readonly choices?: { readonly use: string; readonly keep: string; readonly show: string | null } | null;
+  /** The recovery code, shown after "Show the code first" (a line with the code in it), or null. */
+  readonly code?: string | null;
 }
 
 /** "Sign out of this device?" over the page. */

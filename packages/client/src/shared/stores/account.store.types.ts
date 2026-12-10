@@ -2,7 +2,8 @@
  * The contract between the account service (sign-in, sessions, devices: `sync/account/`) and the Account page
  * (`views/account/`), issue #1159 phase 3. Accounts are optional and never a gate: the app opens, plays and saves fully
  * signed out and offline, nothing here loads or reaches the network until the player opens the Account page and picks
- * a way in, and recovery-code sync keeps working beside it.
+ * a way in (opening the page itself loads nothing and asks nothing, except to finish a provider's return or to read a
+ * stored session's devices), and recovery-code sync keeps working beside it.
  */
 import type { DevicePlatform } from "@mc/sync-worker/account-protocol";
 
@@ -28,7 +29,17 @@ export type AccountErrorCode =
   /** `POST /auth/session` refused by the Worker's sign-in limit for this network (30 a day per address). */
   | "sign-in-limit"
   /** A device route (list, rename, sign out) refused by the Worker's request limit (120 an hour per address). */
-  | "request-limit";
+  | "request-limit"
+  /** The account service can't be reached (no network after all, a 5xx, a timeout). */
+  | "unreachable"
+  /** The service has accounts switched off. */
+  | "service-off"
+  /** The sign-in ended without a session (a provider or code that did not complete). */
+  | "sign-in-incomplete"
+  /** This browser refused to keep the sign-in (storage blocked). */
+  | "storage-blocked"
+  /** The account's data key could not be used (damaged, or no WebCrypto). */
+  | "key-damaged";
 
 export type AccountStatus =
   /** Accounts aren't offered: not configured in this build, or the service says they're off. Recovery codes still work. */
@@ -55,7 +66,11 @@ export type AccountStatus =
 export interface AccountController {
   /** Read on every draw (a signal underneath). */
   status(): AccountStatus;
-  /** Loads what the page needs (and the sign-in SDK, lazily) the first time the page opens. */
+  /**
+   * Called every time the page opens, and by Try again: puts a failed or offline page back to the ways in (or the
+   * devices), reads a signed-in device's list, and finishes a provider's return. It never loads the sign-in SDK for a
+   * plain visit: that waits for the first sign-in press.
+   */
   open(): Promise<void>;
   /** Google or Discord: sends the browser to the provider and back. */
   signInWith(method: "google" | "discord"): Promise<void>;
@@ -66,6 +81,8 @@ export interface AccountController {
   /** Answers the `recovery-link` status: true swaps this device's recovery code for the account, false keeps the code. */
   resolveRecoveryLink(replace: boolean): Promise<void>;
   cancelSignIn(): void;
+  /** The recovery code this device syncs with (ungrouped), or null without one: for "Show the code first". */
+  recoveryCode(): string | null;
   /** Signs this device out; `keepLocal` false also clears this device's synced saves (asked first by the page). */
   signOut(keepLocal: boolean): Promise<void>;
   renameDevice(id: string, name: string): Promise<void>;

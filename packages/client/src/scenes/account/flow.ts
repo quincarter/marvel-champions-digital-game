@@ -8,6 +8,7 @@ import type { AccountEventDetail } from "../../components/account/shared/account
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { accountController, accountStatus, type AccountStore } from "../../shared/stores/account.store.js";
+import { isNativeShell } from "../../platform/platform.js";
 import type { AccountController } from "../../shared/stores/account.store.types.js";
 import type { AccountPageModel } from "../../views/account/mc-account-page/mc-account-page.types.js";
 import { SCENES } from "../keys.js";
@@ -48,11 +49,20 @@ export class AccountFlow {
       st.email = "";
     }
     if (status.kind !== "signing-in") st.code = "";
-    if (status.kind !== "signed-in") {
+    // The recovery code shows only while the question that asked for it is up (never kept past it).
+    if (status.kind !== "recovery-link") st.recoveryCode = null;
+    // An error over the device list (a refused rename) keeps the typed name: Try again goes back to the list with it.
+    if (status.kind !== "signed-in" && status.kind !== "error") {
       st.renaming = null;
       st.confirmSignOut = false;
     }
-    return buildAccountPage({ status, state: st, size, backGlyph: glyphs.glyph("back", ["cancel"], "ink", 44) });
+    return buildAccountPage({
+      status,
+      state: st,
+      size,
+      backGlyph: glyphs.glyph("back", ["cancel"], "ink", 44),
+      providers: !isNativeShell(),
+    });
   }
 
   /** Loads what the page needs the first time it opens; a page with no controller has nothing to load. */
@@ -113,6 +123,9 @@ export class AccountFlow {
         st.emailOpen = false;
         st.code = "";
         return changed();
+      case "recovery-show":
+        st.recoveryCode = controller?.recoveryCode() ?? null;
+        return changed();
       case "sign-out-this":
         st.confirmSignOut = true;
         return changed();
@@ -151,7 +164,8 @@ export class AccountFlow {
         if (!renaming || !name) return;
         return void this.#run(async () => {
           await controller.renameDevice(renaming.id, name);
-          st.renaming = null;
+          // Kept on a failure (the status is then an error), so the name is not typed again.
+          if (accountStatus().kind === "signed-in") st.renaming = null;
         });
       }
       case "device-sign-out":

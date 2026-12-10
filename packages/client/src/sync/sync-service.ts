@@ -15,6 +15,7 @@
 import { parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
 import type { TransferFailure } from "../save-data/transfer-client.js";
+import { clearAccountSession } from "./account/account-session.js";
 import { onSaveDataChanged, type SaveDataChangeReason } from "./save-data-changed.js";
 import * as syncApi from "./sync-api.js";
 import type { SyncFailure, SyncResult } from "./sync-api.js";
@@ -84,6 +85,18 @@ export interface SyncServiceDeps {
   readonly onTable?: () => boolean;
   /** The stored account link's credentials (`sync/account/`), read at boot: no Clerk, no network. */
   readonly accountCredentials?: () => Promise<SyncCredentials | null>;
+  /**
+   * Signs this device out of the account (the account service's `signOut(true)`: the stored session is cleared, the
+   * Worker told best-effort, saves kept). Unlinking or joining another space while account-linked goes through it, so
+   * the next start does not link the account again. Optional: without it the stored session is still cleared here.
+   */
+  readonly signOutAccount?: () => Promise<void>;
+  /**
+   * Asks the Worker whether the stored account session still stands (`GET /auth/devices`; a 401 signs this device out
+   * quietly: session cleared, saves kept, sync off). Called after an account-linked run answers "no such space", which
+   * is how a revoked session reads on the sync routes. Never imports Clerk.
+   */
+  readonly checkAccountSession?: () => Promise<void>;
   readonly newCode?: () => string;
   readonly derive?: (code: string) => Promise<SyncCredentials>;
   readonly onSaveDataChanged?: (listener: (reason: SaveDataChangeReason) => void) => () => void;
@@ -167,6 +180,11 @@ export class SyncService {
     return this.#code !== null;
   }
 
+  /** Whether the link is an account's (a device session, no recovery code). */
+  hasAccountLink(): boolean {
+    return this.#account !== null;
+  }
+
   /** Signed in to an account: replaces any recovery-code link and starts syncing with the account's space. */
   async linkAccount(creds: SyncCredentials): Promise<void> {
     if (this.isOn()) await this.#stopSyncing();
@@ -241,7 +259,8 @@ export class SyncService {
     // quietly start an empty space and the player would believe they had joined theirs.
     const found = await this.#api.spaceInfo(creds);
     if (!found.ok) return found.failure.kind === "not-found" ? { ok: false, failure: { kind: "wrong-code" } } : found;
-    if (this.#code !== null) await this.#stopSyncing();
+    await this.#leaveAccount();
+    if (this.#code !== null || this.#account !== null) await this.#stopSyncing();
     return (await this.#adopt(creds)) ? { ok: true } : STORAGE_FAILURE;
   }
 
@@ -318,6 +337,7 @@ export class SyncService {
 
   /** Stops syncing on this device. Local saves stay; the cloud copy stays for other devices. */
   async unlink(): Promise<void> {
+    await this.#leaveAccount();
     await this.#stopSyncing();
   }
 
@@ -416,6 +436,13 @@ export class SyncService {
           return result;
         });
         this.#inFlight = run;
+        // A revoked session reads as "no such space": ask the account routes, after the run (a sign-out waits for it).
+        if (this.#account !== null && this.#d.checkAccountSession) {
+          const check = this.#d.checkAccountSession;
+          void run.then((result) => {
+            if (!result.ok && result.failure.kind === "not-found") void check().catch(() => undefined);
+          });
+        }
         return run;
       },
     };
@@ -445,6 +472,16 @@ export class SyncService {
     });
   }
 
+  /** An account link ends with its sign-out, not only its sync: the session goes, so no later start links it again. */
+  async #leaveAccount(): Promise<void> {
+    if (this.#account === null) return;
+    try {
+      await this.#d.signOutAccount?.();
+    } catch {
+      // The local clear in `#stopSyncing` still ends the link.
+    }
+  }
+
   /** Waits out a run in progress (answering its questions), then forgets the space, the code and the sync state. */
   async #stopSyncing(): Promise<void> {
     for (const pending of [...this.#queue]) pending.answer("later");
@@ -460,6 +497,7 @@ export class SyncService {
     for (const pending of [...this.#queue]) pending.answer("later");
     this.#inFlight = null;
     clearSyncCode(this.#d.storage);
+    if (this.#account !== null) clearAccountSession(this.#d.storage);
     this.#code = null;
     this.#account = null;
     try {

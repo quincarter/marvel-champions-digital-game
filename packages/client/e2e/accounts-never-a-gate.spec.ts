@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { activeScenes, settle, trackPageErrors } from "./helpers.js";
+import { activeScenes, installPageHelpers, settle, trackPageErrors, waitFor } from "./helpers.js";
 import {
   SYNC_DATA,
   fakeSyncServer,
@@ -8,15 +8,16 @@ import {
   syncStop,
   waitForSyncText,
 } from "./sync-ui-helpers.js";
-import { clickStop, waitForScene } from "./wave6-helpers-a.js";
-import { openApp, startGame } from "./wave6-helpers-b.js";
+import { clickStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
+import { openApp, quietGuide, startGame } from "./wave6-helpers-b.js";
 
 /**
  * Accounts are optional and never a gate (issue #1159; the owner's rule, 2026-12-10): signed-out play and
  * recovery-code sync keep working, and single player works with no connection. Nothing account-related loads or is
  * asked for until the player opens Account from Cloud sync: no request to an `/auth/` route, no Clerk script or chunk,
  * no account screen.
- * The e2e build has no `VITE_CLERK_PUBLISHABLE_KEY`, so the Account page shows its "not offered" state.
+ * The e2e build has no `VITE_CLERK_PUBLISHABLE_KEY`: Cloud sync hides its Account button, and the Account page (reached
+ * here by a provider-return address, the one other way in) shows its "not offered" state.
  */
 
 const ACCOUNT_PAGE = "mc-account-page";
@@ -59,13 +60,25 @@ async function startSinglePlayer(page: Page): Promise<void> {
   expect(started.status).not.toBe("failed");
 }
 
-/** Cloud sync's Account button, then the Account page. */
-async function openAccount(page: Page): Promise<void> {
-  await openSyncScreen(page);
-  await syncStop(page, SYNC_DATA, "sync:account");
-  await clickStop(page, "sync:account", SYNC_DATA);
-  await waitForScene(page, "Account");
+/**
+ * A cold load of a sign-in provider's return address (`/account?mc-account=return&__clerk_status=...`): the app
+ * opens the Account page, not the Title, so the page can finish the sign-in. With no key it only says "not offered".
+ */
+async function openAccountFromReturn(page: Page): Promise<void> {
+  await installPageHelpers(page);
+  await quietGuide(page);
+  await page.goto("/account?mc-account=return&__clerk_status=verified&unlock=all");
+  await waitForScene(page, "Account", 30_000);
   await expect(page.locator(`${ACCOUNT_PAGE} .optional`)).toContainText("An account is optional");
+  // The marker does not stick to the address.
+  await expect.poll(() => page.evaluate(() => location.search)).not.toMatch(/mc-account|__clerk/);
+}
+
+/** Cloud sync names no Account button when this build has no sign-in service. */
+async function expectNoAccountButton(page: Page): Promise<void> {
+  const stops = (await routeStops(page, SYNC_DATA))?.stops ?? [];
+  expect(stops.length, "Cloud sync's controls").toBeGreaterThan(0);
+  expect(stops.some((stop) => stop.key === "sync:account")).toBe(false);
 }
 
 /** The page's Back (the top bar's back button), as a player presses it. */
@@ -100,7 +113,7 @@ test("accounts are never a gate: the Title and a single-player game ask nothing 
   expect(errors).toEqual([]);
 });
 
-test("accounts are never a gate: Account says it is optional, Back leaves, recovery-code set up still works", async ({
+test("accounts are never a gate: Cloud sync has no Account button without a sign-in service, set up still works", async ({
   page,
   context,
 }) => {
@@ -111,18 +124,10 @@ test("accounts are never a gate: Account says it is optional, Back leaves, recov
   await cloud.install(context);
   await openApp(page);
 
-  await openAccount(page);
-  // No publishable key in the e2e build: the page says accounts aren't offered, and still has its Back.
-  await expect(page.locator(`${ACCOUNT_PAGE} .notice`)).toContainText(UNAVAILABLE);
-  await expect(page.locator(`${ACCOUNT_PAGE} mc-top-bar [data-stop="back"]`)).toBeVisible();
-  // Back returns to the screen Cloud sync was opened over (the Title); the sync overlays closed when Account opened.
-  await pressAccountBack(page);
-  await waitForScene(page, "Title");
-  expect(await activeScenes(page)).not.toContain(SYNC_DATA);
-
-  // Recovery-code sync is untouched: Cloud sync's Set up still makes and keeps a code.
+  // No publishable key in the e2e build: the Account button is absent, and recovery-code Set up is untouched.
   await openSyncScreen(page);
   await syncStop(page, SYNC_DATA, "sync:setup");
+  await expectNoAccountButton(page);
   await clickStop(page, "sync:setup", SYNC_DATA);
   await waitForSyncText(page, "Your recovery code");
   expect(await storedSyncCode(page)).toMatch(/^[2-9A-HJKMNP-Z]{25}$/);
@@ -133,7 +138,24 @@ test("accounts are never a gate: Account says it is optional, Back leaves, recov
   expect(errors).toEqual([]);
 });
 
-test("accounts are never a gate: offline, Account says so and a single-player game still starts", async ({
+test("a sign-in provider's return opens Account (not the Title), drops its marker, and Back leaves", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  const seen = recordRequests(context);
+  await openAccountFromReturn(page);
+  // No key in this build: the return has nothing to finish, and the page says accounts aren't offered.
+  await expect(page.locator(`${ACCOUNT_PAGE} .notice`)).toContainText(new RegExp(`${UNAVAILABLE}|${OFFLINE}`));
+  await pressAccountBack(page);
+  await waitForScene(page, "Title");
+  expect(seen.auth(), "no request to an /auth/ route").toEqual([]);
+  expect(seen.clerk(), "no Clerk script or chunk fetched").toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("accounts are never a gate: offline, Cloud sync names no Account and a single-player game still starts", async ({
   page,
   context,
 }) => {
@@ -161,11 +183,22 @@ test("accounts are never a gate: offline, Account says so and a single-player ga
   await context.setOffline(true);
   expect(await page.evaluate(() => navigator.onLine)).toBe(false);
 
-  // Account, offline: "not offered" (this build has no key) or "needs a connection", never a wall; Back leaves.
-  await openAccount(page);
-  await expect(page.locator(`${ACCOUNT_PAGE} .notice`)).toContainText(new RegExp(`${UNAVAILABLE}|${OFFLINE}`));
-  await pressAccountBack(page);
-  await waitForScene(page, "Title");
+  // Cloud sync, offline: no Account button (this build has no key) and no wall.
+  await openSyncScreen(page);
+  await syncStop(page, SYNC_DATA, "sync:setup");
+  await expectNoAccountButton(page);
+  // Escape backs out one overlay at a time, back to the Title.
+  await waitFor(
+    async () => {
+      const up = await activeScenes(page);
+      if (!up.includes(SYNC_DATA) && !up.includes("SaveDataOverlay") && !up.includes("SettingsOverlay")) return true;
+      await page.keyboard.press("Escape");
+      return null;
+    },
+    "Cloud sync, Save data and Settings closed",
+    15_000,
+  );
+  await settle(page);
 
   // The Title and a single-player game, with no connection.
   await startSinglePlayer(page);

@@ -11,6 +11,7 @@ import { artLanguageNow } from "../../art/art-source.js";
 import { t } from "../../i18n/translate.js";
 import type { AccountState } from "../../shared/stores/account.store.js";
 import type { AccountDevice, AccountErrorCode, AccountStatus } from "../../shared/stores/account.store.types.js";
+import { recoveryCodeText } from "../../view/sync-model.js";
 import { campaignFrameOf } from "../../view/campaign-frame.js";
 
 export interface AccountPageInput {
@@ -19,6 +20,11 @@ export interface AccountPageInput {
   readonly size: { readonly width: number; readonly height: number };
   /** The Back button's glyph while a keyboard or pad is in use. */
   readonly backGlyph: ControlGlyph | undefined;
+  /**
+   * Whether Google and Discord are offered. Not in the native shells for now: their provider return is a web address,
+   * and the deep-link return is phase 4/5 of #1159. Email works everywhere. Default true.
+   */
+  readonly providers?: boolean;
 }
 
 const PLATFORM_KEYS: Readonly<Record<DevicePlatform, Parameters<typeof t>[0]>> = {
@@ -35,6 +41,11 @@ const PLATFORM_KEYS: Readonly<Record<DevicePlatform, Parameters<typeof t>[0]>> =
 const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = {
   "sign-in-limit": "account.limit.signIn",
   "request-limit": "account.limit.requests",
+  unreachable: "account.fail.unreachable",
+  "service-off": "account.fail.serviceOff",
+  "sign-in-incomplete": "account.fail.incomplete",
+  "storage-blocked": "account.fail.storage",
+  "key-damaged": "account.fail.key",
 };
 
 /** A moment for the card language: "Dec 10, 2026, 9:41 AM". */
@@ -111,7 +122,12 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
           tone: "info",
           text: t("account.recovery.text"),
           action: null,
-          choices: { use: t("account.recovery.use"), keep: t("account.recovery.keep") },
+          choices: {
+            use: t("account.recovery.use"),
+            keep: t("account.recovery.keep"),
+            show: state.recoveryCode ? null : t("account.recovery.show"),
+          },
+          code: state.recoveryCode ? t("account.recovery.code", { code: recoveryCodeText(state.recoveryCode) }) : null,
         },
       };
     case "signed-in":
@@ -146,6 +162,7 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
           step,
           heading: t("account.signIn.heading"),
           busy: state.busy,
+          providers: input.providers ?? true,
           google: t("account.signIn.google"),
           discord: t("account.signIn.discord"),
           email: t("account.signIn.email"),

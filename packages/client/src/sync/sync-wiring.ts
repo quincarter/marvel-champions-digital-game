@@ -66,6 +66,15 @@ export function syncService(): SyncService {
     contentVersion: POOL_VERSION,
     // A signed-in device syncs from its stored session at boot: no Clerk, no network beyond sync itself.
     accountCredentials: () => storedAccountCredentials(localStorage),
+    // Account code is imported only when an account link needs it (never at boot, never for a recovery-code link).
+    signOutAccount: async () => {
+      const { accountService } = await import("./account/account-wiring.js");
+      await accountService().signOut(true);
+    },
+    checkAccountSession: async () => {
+      const { accountService } = await import("./account/account-wiring.js");
+      await accountService().refreshDevices();
+    },
     // A conflict about another game is not put to the player mid-game: it waits until they leave the table.
     onTable: () => gameOnScreen(),
     document,

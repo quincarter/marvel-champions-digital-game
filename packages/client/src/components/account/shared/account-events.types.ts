@@ -34,7 +34,9 @@ export type AccountEventDetail =
   /** The answer to that question: Sign out (this device's saves always stay) or Cancel. */
   | { readonly type: "confirm"; readonly answer: "ok" | "cancel" }
   /** This device syncs by recovery code: use the account instead (`replace`), or keep the code. */
-  | { readonly type: "recovery"; readonly replace: boolean };
+  | { readonly type: "recovery"; readonly replace: boolean }
+  /** "Show the code first": the recovery code appears in the notice before the player decides. */
+  | { readonly type: "recovery-show" };
 
 export function accountEvent(detail: AccountEventDetail): CustomEvent<AccountEventDetail> {
   return new CustomEvent<AccountEventDetail>(ACCOUNT_EVENT, { detail, bubbles: true, composed: true });

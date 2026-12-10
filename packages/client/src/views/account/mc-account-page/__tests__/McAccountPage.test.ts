@@ -135,6 +135,32 @@ describe("mc-account-page", () => {
     expect(seen).toEqual([{ type: "back" }]);
   });
 
+  it("shows the recovery code after Show the code first", async () => {
+    const { el, seen } = await mount({ kind: "recovery-link" });
+    press(el, "recovery-show");
+    expect(seen).toEqual([{ type: "recovery-show" }]);
+    const shown = await mount({ kind: "recovery-link" }, (state) => (state.recoveryCode = "ABCDEFGHJKMNPQRSTUVWXYZ23"));
+    expect(text(shown.el)).toMatch(/ABCDE-FGHJK-MNPQR-STUVW-XYZ23/);
+    expect(deep(shown.el.shadowRoot!, "recovery-show")).toBeNull();
+  });
+
+  it("leaves Google and Discord out when providers are off, keeping email", async () => {
+    const state = new AccountState();
+    const el = document.createElement("mc-account-page");
+    el.model = buildAccountPage({
+      status: { kind: "signed-out" },
+      state,
+      size: { width: 1024, height: 768 },
+      backGlyph: undefined,
+      providers: false,
+    });
+    document.body.append(el);
+    await el.updateComplete;
+    expect(deep(el.shadowRoot!, "google")).toBeNull();
+    expect(deep(el.shadowRoot!, "discord")).toBeNull();
+    expect(deep(el.shadowRoot!, "email")).not.toBeNull();
+  });
+
   it("answers the recovery-code question with two buttons", async () => {
     const { el, seen } = await mount({ kind: "recovery-link" });
     press(el, "recovery-use");

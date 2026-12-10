@@ -38,4 +38,5 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
   recovery: {
     replace: ["boolean"],
   },
+  "recovery-show": {},
 });

@@ -78,9 +78,9 @@ export class McAccountSignIn extends LitElement {
     switch (m.step) {
       case "choose":
         return html`<h2>${m.heading}</h2>
-          ${this.#button("google", m.google, { type: "sign-in", method: "google" }, "primary")}
-          ${this.#button("discord", m.discord, { type: "sign-in", method: "discord" })}
-          ${this.#button("email", m.email, { type: "email-open" })}`;
+          ${m.providers ? this.#button("google", m.google, { type: "sign-in", method: "google" }, "primary") : nothing}
+          ${m.providers ? this.#button("discord", m.discord, { type: "sign-in", method: "discord" }) : nothing}
+          ${this.#button("email", m.email, { type: "email-open" }, m.providers ? "secondary" : "primary")}`;
       case "email-address":
         return html`<h2>${m.heading}</h2>
           <p class="label">${m.address.label}</p>

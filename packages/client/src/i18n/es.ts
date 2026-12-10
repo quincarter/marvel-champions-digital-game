@@ -4402,4 +4402,20 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Este dispositivo se sincroniza con un código de recuperación. ¿Usar tu cuenta en su lugar? Tus partidas guardadas se quedan; este dispositivo olvida el código.",
   "account.recovery.use": "Usar mi cuenta",
   "account.recovery.keep": "Conservar el código de recuperación",
+  // Spanish wording to review (#1159).
+  "account.recovery.show": "Mostrar el código primero",
+  "account.recovery.code": "Tu código de recuperación: {code}",
+  "account.fail.unreachable":
+    "No se puede contactar con el servicio de cuentas ahora mismo. Inténtalo de nuevo en un momento.",
+  "account.fail.serviceOff": "El servicio tiene las cuentas desactivadas. Tu código de recuperación sigue funcionando.",
+  "account.fail.incomplete": "No se completó el inicio de sesión. Inténtalo de nuevo.",
+  "account.fail.storage":
+    "Este navegador no puede guardar el inicio de sesión (su almacenamiento está bloqueado), así que no se inició sesión.",
+  "account.fail.key": "Este dispositivo no pudo usar la clave de tu cuenta, así que no se inició sesión.",
+  "sync.accountLinked":
+    "Sincronizado con tu cuenta. Cierra sesión desde la página Cuenta, o desvincula este dispositivo aquí.",
+  "sync.unlinkAccountBody":
+    "Este dispositivo cierra la sesión de tu cuenta y deja de sincronizarse. Sus partidas guardadas se quedan en él y tu copia en la nube sigue disponible para tus otros dispositivos. Vuelve a iniciar sesión desde la página Cuenta para sincronizarlo de nuevo.",
+  "sync.joinLinkAccountBody":
+    "Este dispositivo está sincronizado con tu cuenta. Al unirte, cierra la sesión de la cuenta y pasa al espacio al que pertenece este enlace. Las partidas guardadas de este dispositivo se conservan y se combinan; no se borra nada. Si ambos dispositivos cambiaron una partida, te preguntará qué copia conservar.",
 };

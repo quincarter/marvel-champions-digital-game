@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AccountSession } from "@mc/sync-worker/account-protocol";
 import {
   AccountService,
@@ -111,6 +111,9 @@ function harness(
     hasRecoveryLink() {
       return this.recovery;
     },
+    recoveryCode() {
+      return this.recovery ? "ABCDEFGHJKMNPQRSTUVWXYZ23" : null;
+    },
     linkAccount: vi.fn(async () => undefined),
     unlinkAccount: vi.fn(async () => undefined),
   };
@@ -181,20 +184,27 @@ describe("account service", () => {
     expect(h.loadClerk).not.toHaveBeenCalled();
   });
 
-  it("reads offline when the SDK cannot be loaded", async () => {
+  it("reads offline when the SDK cannot be loaded at a sign-in press", async () => {
     const h = harness();
     h.loadClerk.mockRejectedValueOnce(new Error("Failed to fetch dynamically imported module"));
     await h.service.open();
+    await h.service.signInWith("google");
     expect(h.service.status().kind).toBe("offline");
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
   });
 
-  it("opens signed out with a key: loads Clerk once, no request to the Worker", async () => {
+  it("opens signed out with a key: no Clerk and no request until a sign-in is pressed, then Clerk loads once", async () => {
     const h = harness();
     await h.service.open();
     await h.service.open();
     expect(h.service.status().kind).toBe("signed-out");
-    expect(h.loadClerk).toHaveBeenCalledTimes(1);
+    expect(h.loadClerk).not.toHaveBeenCalled();
     expect(h.fetch).not.toHaveBeenCalled();
+    await h.service.signInWith("google");
+    h.service.cancelSignIn();
+    await h.service.signInWith("google");
+    expect(h.loadClerk).toHaveBeenCalledTimes(1);
   });
 
   it("email sign-in stores the session, links sync and drops the Clerk session", async () => {
@@ -389,6 +399,124 @@ describe("account service", () => {
     });
     await h.service.open();
     expect(h.service.status()).toEqual({ kind: "error", message: "Nope." });
+  });
+
+  it("a failed provider start, then Try again, shows the ways in again (Clerk already loaded)", async () => {
+    const h = harness();
+    await h.service.open();
+    (h.clerk.port.startOAuth as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("blocked"));
+    await h.service.signInWith("google");
+    expect(h.service.status()).toMatchObject({ kind: "error", message: "blocked" });
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+    // Leaving the page and coming back is the same open().
+    (h.clerk.port.startOAuth as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("blocked"));
+    await h.service.signInWith("discord");
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+  });
+
+  it("a refused email code, a failed send and a failed session trade each recover through open()", async () => {
+    const h = harness({
+      routes: (url, init) =>
+        url.endsWith("/auth/session") && init.method === "POST" ? jsonResponse(500, { error: "x" }) : undefined,
+    });
+    await h.service.open();
+    (h.clerk.port.emailStart as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("no mail"));
+    await h.service.emailStart("me@example.com");
+    expect(h.service.status().kind).toBe("error");
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+    await h.service.emailStart("me@example.com");
+    (h.clerk.port.emailVerify as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("wrong code"));
+    await h.service.emailVerify("000000");
+    expect(h.service.status()).toMatchObject({ kind: "error", message: "wrong code" });
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    expect(h.service.status()).toMatchObject({ kind: "error", code: "unreachable" });
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+  });
+
+  it("a signed-in error goes back to the device list on open(), even offline", async () => {
+    let limited = false;
+    const h = harness({
+      stored: true,
+      routes: (url) =>
+        limited && url.endsWith("/auth/devices")
+          ? jsonResponse(429, { reason: "rate-limited", error: "x" })
+          : undefined,
+    });
+    await h.service.open();
+    limited = true;
+    await h.service.refreshDevices();
+    expect(h.service.status()).toMatchObject({ kind: "error", code: "request-limit" });
+    h.online = false;
+    await h.service.open();
+    const status = h.service.status();
+    expect(status.kind === "signed-in" && status.devices.length).toBe(2);
+  });
+
+  it("gives the service's own failures codes the page can word", async () => {
+    const disabled = harness({
+      routes: (url, init) =>
+        url.endsWith("/auth/session") && init.method === "POST" ? jsonResponse(503, { reason: "disabled" }) : undefined,
+    });
+    await disabled.service.open();
+    await disabled.service.emailStart("me@example.com");
+    await disabled.service.emailVerify("1");
+    // A service with accounts off is "unavailable", not an error.
+    expect(disabled.service.status().kind).toBe("unavailable");
+
+    const noSession = harness();
+    await noSession.service.open();
+    await noSession.service.emailStart("me@example.com");
+    (noSession.clerk.port as { session: unknown }).session = null;
+    await noSession.service.emailVerify("1");
+    expect(noSession.service.status()).toMatchObject({ kind: "error", code: "sign-in-incomplete" });
+
+    const blocked = harness();
+    blocked.storage.setItem = () => {
+      throw new Error("denied");
+    };
+    await blocked.service.open();
+    await blocked.service.emailStart("me@example.com");
+    await blocked.service.emailVerify("1");
+    expect(blocked.service.status()).toMatchObject({ kind: "error", code: "storage-blocked" });
+    expect(
+      blocked.fetch.mock.calls.some(([url, init]) => String(url).endsWith("/auth/session") && init.method === "DELETE"),
+    ).toBe(true);
+  });
+
+  it("a marked return strips the marker from the address whatever else open() does", async () => {
+    for (const options of [{ stored: true }, { key: undefined }]) {
+      const h = harness(options);
+      h.url = "https://game.test/account?mc-account=return&__clerk_status=verified&keep=1";
+      await h.service.open();
+      expect(h.replaceUrl).toHaveBeenCalledWith("https://game.test/account?keep=1");
+    }
+  });
+
+  it('exposes the recovery code for "Show the code first"', () => {
+    expect(harness({ recovery: true }).service.recoveryCode()).toBe("ABCDEFGHJKMNPQRSTUVWXYZ23");
+    expect(harness().service.recoveryCode()).toBeNull();
+  });
+
+  describe("sign-out wait", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("goes on after about three seconds when the Worker does not answer the DELETE", async () => {
+      vi.useFakeTimers();
+      const h = harness({ stored: true });
+      h.fetch.mockImplementation(() => new Promise(() => undefined));
+      const done = h.service.signOut(true);
+      await vi.advanceTimersByTimeAsync(3100);
+      await done;
+      expect(h.service.status().kind).toBe("signed-out");
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    });
   });
 
   it("recognizes only marked URLs as a callback", () => {

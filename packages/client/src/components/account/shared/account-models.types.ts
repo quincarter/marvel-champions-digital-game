@@ -7,6 +7,8 @@ export interface AccountSignInModel {
   readonly heading: string;
   /** A request is in flight: every control is inert. */
   readonly busy: boolean;
+  /** Google and Discord are offered (false in the native shells until the deep-link return exists). */
+  readonly providers: boolean;
   readonly google: string;
   readonly discord: string;
   readonly email: string;

@@ -6,6 +6,7 @@
 import { detectPlatform } from "../../platform/platform.js";
 import { syncServiceUrl } from "../../save-data/transfer-config.js";
 import { syncService } from "../sync-wiring.js";
+import { accountsOffered } from "./accounts-offered.js";
 import { AccountService, defaultDeviceInfo } from "./account-service.js";
 import { loadClerk } from "./clerk-port.js";
 
@@ -17,7 +18,7 @@ export function accountService(): AccountService {
     sync: syncService(),
     baseUrl: () => syncServiceUrl(),
     fetch: (...args) => globalThis.fetch(...args),
-    publishableKey: import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim() || undefined,
+    publishableKey: accountsOffered() ? import.meta.env.VITE_CLERK_PUBLISHABLE_KEY!.trim() : undefined,
     loadClerk,
     isOnline: () => globalThis.navigator?.onLine !== false,
     device: () => defaultDeviceInfo(globalThis.navigator?.userAgent, detectPlatform()),

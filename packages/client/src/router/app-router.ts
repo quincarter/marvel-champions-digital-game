@@ -71,7 +71,7 @@ export class AppRouter {
     const path = env?.location.pathname ?? "/";
     // Boot is up first: nothing is committed until a screen actually starts, whatever path the address names.
     this.#current = TITLE_ROUTE;
-    this.#cold = coldStartRoute(path);
+    this.#cold = coldStartRoute(path, env?.location.search ?? "");
   }
 
   /** Reads the query and hash to keep from `parts` (the address tracker's record) instead of `location`. */

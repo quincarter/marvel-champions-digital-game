@@ -45,6 +45,8 @@ export class AccountState {
   renaming: { readonly id: string; name: string } | null = null;
   /** "Sign out of this device" was pressed: the "Sign out of this device?" question is up. */
   confirmSignOut = false;
+  /** "Show the code first" was pressed on the recovery-link question: the recovery code shows in the notice. */
+  recoveryCode: string | null = null;
   /** An action is in flight: its buttons are inert until it answers. */
   busy = false;
 }

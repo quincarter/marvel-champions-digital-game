@@ -4325,4 +4325,16 @@ export const en = {
     "This device syncs with a recovery code. Use your account instead? Your saves stay; this device forgets the code.",
   "account.recovery.use": "Use my account",
   "account.recovery.keep": "Keep the recovery code",
+  "account.recovery.show": "Show the code first",
+  "account.recovery.code": "Your recovery code: {code}",
+  "account.fail.unreachable": "The account service can't be reached right now. Try again in a moment.",
+  "account.fail.serviceOff": "Accounts are turned off on this service. Your recovery code still works.",
+  "account.fail.incomplete": "Sign-in did not finish. Try again.",
+  "account.fail.storage": "This browser can't keep the sign-in (its storage is blocked), so nothing was signed in.",
+  "account.fail.key": "This device could not use your account's key, so nothing was signed in.",
+  "sync.accountLinked": "Synced with your account. Sign out of it from the Account page, or unlink this device here.",
+  "sync.unlinkAccountBody":
+    "This device signs out of your account and stops syncing. Its saves stay on it, and your cloud copy stays for your other devices. Sign in again from the Account page to sync it again.",
+  "sync.joinLinkAccountBody":
+    "This device is synced with your account. Joining signs it out of the account and switches it to the space this link belongs to. The saves on this device are kept and merged; nothing is deleted. A game both devices changed will ask you which copy to keep.",
 } as const;

@@ -29,6 +29,7 @@ function fake(initial: AccountStatus) {
     emailVerify: log("emailVerify"),
     resolveRecoveryLink: log("resolveRecoveryLink"),
     cancelSignIn: () => void calls.push("cancelSignIn"),
+    recoveryCode: () => "ABCDEFGHJKMNPQRSTUVWXYZ23",
     signOut: log("signOut"),
     renameDevice: log("renameDevice"),
     signOutDevice: log("signOutDevice"),
@@ -104,6 +105,24 @@ describe("AccountFlow", () => {
     expect(devices.rows[0]!.meta).toMatch(/Windows/);
   });
 
+  it("keeps the typed device name when a rename fails, and drops it when it works", async () => {
+    const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES });
+    t.controller.renameDevice = async () => {
+      t.status.set({ kind: "error", message: "x", code: "request-limit" });
+    };
+    t.flow.heard({ type: "rename-start", id: "b" });
+    t.flow.heard({ type: "rename-input", value: "Tablet" });
+    t.flow.heard({ type: "rename-save" });
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+    t.flow.build(size, glyphs);
+    expect(t.store.st.renaming).toEqual({ id: "b", name: "Tablet" });
+    t.status.set({ kind: "signed-in", accountId: "x", devices: DEVICES });
+    expect(t.flow.build(size, glyphs).devices?.rows[1]?.renaming?.value).toBe("Tablet");
+    t.controller.renameDevice = async () => undefined;
+    t.flow.heard({ type: "rename-save" });
+    await vi.waitFor(() => expect(t.store.st.renaming).toBeNull());
+  });
+
   it("asks before signing this device out, and always keeps its saves", async () => {
     const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES });
     t.flow.heard({ type: "sign-out-this" });
@@ -119,9 +138,45 @@ describe("AccountFlow", () => {
   it("answers the recovery-code question", async () => {
     const t = setup({ kind: "recovery-link" });
     const notice = t.flow.build(size, glyphs).notice;
-    expect(notice?.choices).toEqual({ use: "Use my account", keep: "Keep the recovery code" });
+    expect(notice?.choices).toEqual({
+      use: "Use my account",
+      keep: "Keep the recovery code",
+      show: "Show the code first",
+    });
+    expect(notice?.code).toBeNull();
     t.flow.heard({ type: "recovery", replace: true });
     await vi.waitFor(() => expect(t.calls).toEqual(["resolveRecoveryLink:true"]));
+  });
+
+  it("shows the recovery code before the player decides, and drops it when the question goes", () => {
+    const t = setup({ kind: "recovery-link" });
+    t.flow.heard({ type: "recovery-show" });
+    const notice = t.flow.build(size, glyphs).notice;
+    expect(notice?.code).toBe("Your recovery code: ABCDE-FGHJK-MNPQR-STUVW-XYZ23");
+    expect(notice?.choices?.show).toBeNull();
+    expect(t.calls).toEqual([]);
+    t.status.set({ kind: "signed-out" });
+    t.flow.build(size, glyphs);
+    expect(t.store.st.recoveryCode).toBeNull();
+  });
+
+  it("offers Google and Discord on the web", () => {
+    expect(setup({ kind: "signed-out" }).flow.build(size, glyphs).signIn?.providers).toBe(true);
+  });
+
+  it("words the service's own failures in the page's language, with no raw English detail", () => {
+    for (const [code, words] of [
+      ["unreachable", /can't be reached/],
+      ["service-off", /turned off/],
+      ["sign-in-incomplete", /did not finish/],
+      ["storage-blocked", /storage is blocked/],
+      ["key-damaged", /could not use your account's key/],
+    ] as const) {
+      const notice = setup({ kind: "error", message: "raw english", code }).flow.build(size, glyphs).notice;
+      expect(notice?.text, code).toMatch(words);
+      expect(notice?.detail, code).toBeUndefined();
+      expect(notice?.action, code).toBe("Try again");
+    }
   });
 
   it("shows a generic error line with the raw message and retries by opening again", async () => {
