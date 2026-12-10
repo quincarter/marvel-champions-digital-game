@@ -106,14 +106,23 @@ export interface ScenarioSet {
  */
 export function scenarioSets(scenario: Scenario, cards: ReadonlyMap<string, AnyCard>): readonly ScenarioSet[] {
   const kinds = new Map<string, ScenarioSetKind>();
-  const add = (id: string, kind: ScenarioSetKind): void => {
-    if (!kinds.has(id)) kinds.set(id, kind);
-  };
   const setsOfVillains = (ids: readonly string[]): readonly string[] =>
     ids.flatMap((id) => {
       const card = cards.get(id);
       return card && "encounterSetIds" in card ? (card.encounterSetIds as readonly string[]) : [];
     });
+  // A villain option's sets are in the game only with that villain, even the default one's: The Raft Breakout lists
+  // Hammerhead's set among its own, but picking Bullseye plays Bullseye's set in its place.
+  const optionSets = new Set<string>(
+    (scenario.villainOptions?.options ?? []).flatMap((option) => [
+      option.villainSetId as string,
+      ...setsOfVillains([option.villainCardId as string]),
+    ]),
+  );
+  const add = (id: string, kind: ScenarioSetKind): void => {
+    if (kinds.has(id)) return;
+    kinds.set(id, (kind === "always" || kind === "scheme") && optionSets.has(id) ? "option" : kind);
+  };
   for (const id of scenario.encounterSetIds as readonly string[]) add(id, "always");
   for (const villain of scenario.multipleVillains?.villains ?? [])
     for (const id of villain.encounterSetIds) add(id as string, "always");

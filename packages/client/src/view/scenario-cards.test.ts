@@ -75,8 +75,10 @@ describe("every card of a scenario (#1387)", () => {
   it("labels each set by when it is in the game: a villain option's set and an Expert-only set are not always there", () => {
     const raft = scenarioCardSections(scenario("the-raft-breakout"), ctx, WORDS);
     const notes = new Map(raft.map((s) => [s.setId, s.note]));
-    for (const id of ["bullseye", "electro", "purple_man", "typhoid_mary"]) expect(notes.get(id), id).toBe("Option");
-    expect([...notes.values()]).toContain("Own set");
+    // All five villains it may be played against, the default Hammerhead too: picking another plays its set instead.
+    for (const id of ["hammerhead", "bullseye", "electro", "purple_man", "typhoid_mary"])
+      expect(notes.get(id), id).toBe("Option");
+    expect(notes.get("the_raft_breakout")).toBe("Own set");
     // Kang's Expert set holds only his Expert stages (in the stages section), so it is no section of its own.
     const kang = new Map(scenarioSets(scenario("kang"), CARDS_BY_ID).map((s) => [s.setId, s.kind]));
     expect(kang.get("exp_kang")).toBe("expert");
