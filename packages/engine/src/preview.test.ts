@@ -440,6 +440,7 @@ describe("a villainous hero's basic power keeps its boost card hidden until it r
     expect(target?.after.damage ?? 0).toBe(target?.before.damage ?? 0);
     expect(result.boostedPower).toEqual({
       characterInstanceId: heroOf(state),
+      power: "attack",
       stat: "atk",
       value: 2,
       facedownBoostCards: 1,
@@ -472,7 +473,7 @@ describe("a villainous hero's basic power keeps its boost card hidden until it r
     expect(result.stop.kind).toBe("hiddenInformation");
     const counter = result.counters.find((c) => c.instanceId === scheme);
     expect(counter?.after.threat ?? null).toBe(counter?.before.threat ?? null);
-    expect(result.boostedPower).toMatchObject({ stat: "thw", value: 2, facedownBoostCards: 1 });
+    expect(result.boostedPower).toMatchObject({ power: "thwart", stat: "thw", value: 2, facedownBoostCards: 1 });
   });
 
   test("an attack's known part counts what its target's rules add (attacksDealExtraDamage)", () => {
@@ -487,6 +488,72 @@ describe("a villainous hero's basic power keeps its boost card hidden until it r
     };
     const ruled: GameState = { ...state, lastingEffects: [...state.lastingEffects, extra] };
     expect(preview(ruled, attack(ruled, villain)).boostedPower?.value).toBe(4);
+  });
+
+  const SCOPE = { selfInstanceId: null, controllerId: null, vars: {}, bindings: {} };
+  const withEffect = (state: GameState, effect: LastingEffect): GameState => ({
+    ...state,
+    lastingEffects: [...state.lastingEffects, effect],
+  });
+  /** "+N ATK" on the hero, for the round or for its next basic attack (Psychic Kicker's shape). */
+  const atkBonus = (state: GameState, amount: number, next: boolean): LastingEffect => ({
+    id: `test.atk.${next ? "next" : "round"}`,
+    kind: "statModifier",
+    stat: "atk",
+    amount: { kind: "const", value: amount },
+    targets: [heroOf(state)],
+    affects: null,
+    scope: SCOPE,
+    duration: next
+      ? { kind: "nextBasicPower", characterIds: [heroOf(state)], powers: ["attack", "thwart"] }
+      : { kind: "endOfRound" },
+  });
+
+  test("a public bonus for the next basic power counts: the known part is what a zero-icon card deals", () => {
+    const state = withEffect(villainousGame(TWO), atkBonus(villainousGame(TWO), 2, true));
+    const blank = withEffect(villainousGame(NONE), atkBonus(villainousGame(NONE), 2, true));
+    const villain = activeVillain(state).instanceId;
+    expect(preview(state, attack(state, villain)).boostedPower?.value).toBe(4);
+    const real = applyCommand(blank, attack(blank, villain));
+    expect(real.ok && real.state.instances[villain]?.damage).toBe(4);
+  });
+
+  test("a basic thwart against an assault scheme reports the ATK that powers it", () => {
+    const base = villainousGame(TWO);
+    const scheme = base.mainScheme.instanceId;
+    const assault: LastingEffect = {
+      id: "test.assault",
+      kind: "keywordGrant",
+      keyword: { name: "assault" },
+      targets: [scheme],
+      affects: null,
+      scope: SCOPE,
+      duration: { kind: "endOfRound" },
+    };
+    // ATK 3 against THW 2, so the stat read shows.
+    const state = withEffect(withEffect(patch(base, scheme, { threat: 8 }), assault), atkBonus(base, 1, false));
+    const result = preview(state, {
+      type: "basicThwart",
+      playerId: p1,
+      thwarterInstanceId: heroOf(state),
+      schemeInstanceId: scheme,
+    });
+    expect(result.boostedPower).toMatchObject({ power: "thwart", stat: "atk", value: 3 });
+  });
+
+  test("a capped stat gives no '+ ?' arithmetic, only the plain caveat", () => {
+    const state = villainousGame(TWO);
+    const cap: LastingEffect = {
+      id: "test.cap",
+      kind: "ruleGrant",
+      rule: { kind: "statCannotExceed", stat: "atk", max: 4, target: { categories: ["hero"] } },
+      scope: SCOPE,
+      duration: { kind: "endOfRound" },
+    };
+    const capped = withEffect(state, cap);
+    const result = preview(capped, attack(capped, activeVillain(capped).instanceId));
+    expect(result.stop.kind).toBe("hiddenInformation");
+    expect(result.boostedPower).toBeUndefined();
   });
 
   test("a hero without villainous or a held card gets no boost line", () => {

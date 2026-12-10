@@ -33,8 +33,9 @@ describe("the villainous-target dev game (issue #1414)", () => {
     for (const option of panel.options) {
       // Nothing about where the attack would leave the target: that depends on the facedown card.
       expect(option.lines.some((line) => /HP → /.test(line))).toBe(false);
-      expect(option.lines).toContain("Deals 1 + ? damage.");
-      expect(option.lines).toContain("? = boost icons on a facedown boost card.");
+      expect(option.lines).toContain("ATK 1 + ? for this attack.");
+      expect(option.lines).toContain("? = what a facedown boost card adds: its icons, any Boost ability, amplify.");
+      expect(option.lines).toContain("Depends on hidden cards.");
     }
   }, 120_000);
 });

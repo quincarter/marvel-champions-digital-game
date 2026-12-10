@@ -313,19 +313,22 @@ describe("outcomeLines", () => {
       events: [],
       counters: [{ instanceId: target, before: unchanged, after: unchanged }],
       outcome: null,
-      boostedPower: { characterInstanceId: attacker, stat: "atk", value: 1, facedownBoostCards: 1 },
+      boostedPower: { characterInstanceId: attacker, power: "attack", stat: "atk", value: 1, facedownBoostCards: 1 },
     };
     expect(outcomeLines(result, nameOf({}), target)).toEqual([
-      "Deals 1 + ? damage.",
-      "? = boost icons on a facedown boost card.",
+      "ATK 1 + ? for this attack.",
+      "? = what a facedown boost card adds: its icons, any Boost ability, amplify.",
+      "Depends on hidden cards.",
     ]);
     const thwart: OutcomePreview = {
       ...result,
-      boostedPower: { characterInstanceId: attacker, stat: "thw", value: 2, facedownBoostCards: 2 },
+      // A thwart against an assault scheme is powered by ATK.
+      boostedPower: { characterInstanceId: attacker, power: "thwart", stat: "atk", value: 3, facedownBoostCards: 2 },
     };
     expect(outcomeLines(thwart, nameOf({}), target)).toEqual([
-      "Removes 2 + ? threat.",
-      "? = boost icons on 2 facedown boost cards.",
+      "ATK 3 + ? for this thwart.",
+      "? = what 2 facedown boost cards add: their icons, any Boost abilities, amplify.",
+      "Depends on hidden cards.",
     ]);
   });
 

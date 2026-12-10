@@ -44,6 +44,7 @@ import {
 } from "./query.js";
 import { attackExtraDamageAgainst } from "./rules.js";
 import { heldBoostCardsOf, villainousFriendlyCharacter } from "./resolve/villainous.js";
+import { activationStatCeiling } from "./modifiers.js";
 import { cardsInPlay, categoriesOf, hitPointFloor } from "./select.js";
 import type { GameOutcome, GameState, StatusCounts } from "./state.js";
 import { faceHidden, hiddenPileCardIds, zoneHidden } from "./visibility.js";
@@ -100,13 +101,17 @@ export interface PreviewCounter {
 /**
  * A basic attack or thwart whose value waits on facedown boost cards (RRG 1.8 "Villainous", p. 47: the card is given
  * facedown as the power is used and turned faceup only as it resolves; a card held for the character's basic powers,
- * ruling September 10, 2026 - Ruling 3 (A), likewise). Their icons are hidden until then, so the preview stops at
- * them (issue #1414) and reports the part it may: the stat as it stands, and how many facedown cards add "+ ?" to it.
+ * ruling September 10, 2026 - Ruling 3 (A), likewise). What those cards add is hidden until then (their icons, any
+ * Boost ability, amplify), so the preview stops at them (issue #1414) and reports the part it may: the stat powering
+ * the use as it stands at that point, and how many facedown cards add "+ ?" to it. It is the power's stat, not its
+ * outcome: a tough status, a Boost ability or a later effect can still change what the power does.
  */
 export interface BoostedPowerPreview {
   readonly characterInstanceId: InstanceId;
+  readonly power: "attack" | "thwart";
+  /** The stat actually powering the use: a thwart against an Assault scheme, or with `useAtk`, uses ATK. */
   readonly stat: "atk" | "thw";
-  /** The value before any boost icon: an attack's ATK plus what its target's rules add, or the THW (`boostedPowerOf`). */
+  /** That stat before any boost card, as the use reads it (an attack adds what its target's rules add). */
   readonly value: number;
   /** The facedown boost cards this use turns faceup: those held for its basic powers, and villainous's one. */
   readonly facedownBoostCards: number;
@@ -340,7 +345,7 @@ export function preview(state: GameState, command: Command, deps: EngineDeps = D
       ? { kind: "choice", playerId: pending.playerId, prompt: pending.prompt, soleDecider: pending.soleDecider }
       : { kind: "complete" };
 
-  const boosted = truncated ? boostedPowerOf(state, command, all[cut]!, deps) : null;
+  const boosted = truncated ? boostedPowerOf(state, atCut, command, all[cut]!, deps) : null;
   return {
     stop,
     events,
@@ -351,41 +356,53 @@ export function preview(state: GameState, command: Command, deps: EngineDeps = D
 }
 
 /**
- * The known part of a basic attack or thwart by a character whose use turns facedown boost cards faceup: its stat as
- * the use reads it before any icon, and the count of those cards, both public (the count is what shows on the
- * character; RRG 1.8 "Boost, Boost Icon", p. 11 keeps only the cards' faces hidden). Only when the preview stopped at
- * one of those cards (`stoppedAt` gives it to the character, or turns a held one over): stopped at anything else, more
- * than the boost is unknown and the plain caveat stays. Null for any other command, or a character with none.
+ * The known part of a basic attack or thwart by a character whose use turns facedown boost cards faceup: the stat
+ * powering the use, read at the cut (`atCut`), and the count of those cards, both public (the count is what shows on
+ * the character; RRG 1.8 "Boost, Boost Icon", p. 11 keeps only the cards' faces hidden). Only when the preview stopped
+ * at one of those cards (`stoppedAt` gives it to the character, or turns a held one over): stopped at anything else,
+ * more than the boost is unknown and only the plain caveat stays. Null for any other command or a character with none.
  *
- * The attack's value is its ATK as an attack reads it, uncapped (`activationStat`, as `applyPlayerAttack` adds the
- * icons and caps the total once), plus what its target's rules add (`attackExtraDamageAgainst`); a bonus an interrupt
- * would give is not counted, since none has happened yet.
+ * Read at the cut, the use is already announced: its stat is the one its record carries (`characterBoost` frame,
+ * `stat`: ATK for a thwart against an Assault scheme or with `useAtk`, whatever `setBasicPowerStat` substituted), and
+ * the modifiers already public at that point count (a "next basic power" bonus retimed to it, a bonus while this
+ * attack or thwart is on the stack). An attack adds what its target's rules add (`attackExtraDamageAgainst`), as
+ * `applyPlayerAttack` does. A stat under a "cannot exceed" cap is capped after the icons are added, so "N + ?" would
+ * not be the arithmetic: null then, and the plain caveat stays.
  */
 function boostedPowerOf(
-  state: GameState,
+  before: GameState,
+  atCut: GameState,
   command: Command,
   stoppedAt: GameEvent,
   deps: EngineDeps,
 ): BoostedPowerPreview | null {
   const use =
     command.type === "basicAttack"
-      ? { id: command.attackerInstanceId, stat: "atk" as const }
+      ? { id: command.attackerInstanceId, power: "attack" as const }
       : command.type === "basicThwart"
-        ? { id: command.thwarterInstanceId, stat: "thw" as const }
+        ? { id: command.thwarterInstanceId, power: "thwart" as const }
         : null;
   if (!use) return null;
   const atTheBoost =
     (stoppedAt.type === "cardMoved" && stoppedAt.to.kind === "boost" && stoppedAt.to.hostInstanceId === use.id) ||
     (stoppedAt.type === "characterBoostCardFlipped" && stoppedAt.characterInstanceId === use.id);
   if (!atTheBoost) return null;
-  const facedown = heldBoostCardsOf(state, use.id).length + (villainousFriendlyCharacter(state, deps, use.id) ? 1 : 0);
-  const stat =
-    command.type === "basicAttack"
-      ? activationStat(state, use.id, "atk", deps)
-      : characterStat(state, use.id, "thw", deps);
+  const facedown =
+    heldBoostCardsOf(before, use.id).length + (villainousFriendlyCharacter(before, deps, use.id) ? 1 : 0);
+  if (facedown === 0) return null;
+  const record = atCut.stack.find(
+    (frame) =>
+      frame.kind === "characterBoost" &&
+      frame.stage === "use" &&
+      frame.characterInstanceId === use.id &&
+      frame.power === use.power,
+  );
+  if (record?.kind !== "characterBoost" || (record.stat !== "atk" && record.stat !== "thw")) return null;
+  const stat = record.stat;
+  if (Number.isFinite(activationStatCeiling(atCut, deps, use.id, stat))) return null;
+  const base = stat === "atk" ? activationStat(atCut, use.id, "atk", deps) : characterStat(atCut, use.id, "thw", deps);
+  if (base === undefined) return null;
   const extra =
-    command.type === "basicAttack" ? attackExtraDamageAgainst(state, deps, use.id, command.targetInstanceId) : 0;
-  if (facedown === 0 || stat === undefined) return null;
-  const value = stat + extra;
-  return { characterInstanceId: use.id, stat: use.stat, value, facedownBoostCards: facedown };
+    command.type === "basicAttack" ? attackExtraDamageAgainst(atCut, deps, use.id, command.targetInstanceId) : 0;
+  return { characterInstanceId: use.id, power: use.power, stat, value: base + extra, facedownBoostCards: facedown };
 }
