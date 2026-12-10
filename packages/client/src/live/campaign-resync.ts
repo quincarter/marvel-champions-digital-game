@@ -25,6 +25,8 @@ export interface ResyncRoom {
 export interface CopyResyncDeps {
   readonly room: () => ResyncRoom;
   readonly load: (runId: string) => Promise<CampaignRecord | null>;
+  /** The newest run this device has published for the room: a load that resolves older than it is stale. */
+  readonly newest: () => CampaignRecord | null;
   /** The saved run is newer than the room's copy (or the room has none): publish it through the sender. */
   readonly publish: (record: CampaignRecord) => void;
   /** The saved run is as new as the room's copy: only the lobby summary is checked against it. */
@@ -41,6 +43,8 @@ export function createCopyResync(deps: CopyResyncDeps): { observe(): void } {
       ? `${room.roomId}:${room.boundRunId}`
       : null;
 
+  // Checks may overlap (a drop and a return inside one load): that is safe, because the sender keeps one record per run,
+  // replaces it by revision and ignores a stale push.
   async function check(mine: string): Promise<void> {
     const before = deps.room();
     if (keyOf(before) !== mine) return;
@@ -48,6 +52,9 @@ export function createCopyResync(deps: CopyResyncDeps): { observe(): void } {
     // The room changed (a drop, another run, another room) while the run loaded: that change has its own check.
     const room = deps.room();
     if (!record || keyOf(room) !== mine || record.id !== room.boundRunId) return;
+    // A write (a fold) can publish a newer revision while this load was pending: the loaded one is then stale.
+    const newest = deps.newest();
+    if (newest && newest.id === record.id && (newest.revision ?? 0) > (record.revision ?? 0)) return;
     const kept = room.copy !== null && room.copy.runId === record.id ? room.copy.rev : null;
     if (kept === null || kept < (record.revision ?? 0)) deps.publish(record);
     else deps.adopt(record);

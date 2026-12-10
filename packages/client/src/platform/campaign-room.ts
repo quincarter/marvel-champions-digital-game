@@ -121,8 +121,10 @@ const resync = createCopyResync({
     return { ...viewOf(state), copy: state.campaignCopy };
   },
   load: async (id) => campaignService().load(id),
+  newest: () => latest,
   publish: (record) => publishCampaignCopy(record),
   adopt: (record) => {
+    if (latest && latest.id === record.id && (latest.revision ?? 0) > (record.revision ?? 0)) return;
     // The room's copy is current; only the lobby summary may be stale (a fold, a deck edit, a composed issue).
     latest = record;
     if (record.status === "won") {
@@ -143,6 +145,8 @@ const resync = createCopyResync({
  */
 export function publishCampaignCopy(record: CampaignRecord): void {
   if (viewOf(roomState()).boundRunId !== record.id) return;
+  // An older copy (a slow load, a write that arrived out of order) never replaces a newer one this device holds.
+  if (latest && latest.id === record.id && (latest.revision ?? 0) > (record.revision ?? 0)) return;
   latest = record;
   sender.push(record);
   // A won run is the campaign's end: its last copy goes out, then the room no longer counts as playing it.

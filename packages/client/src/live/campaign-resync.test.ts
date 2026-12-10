@@ -5,15 +5,17 @@ import { createCopyResync, RESYNC_SETTLE_MS, type ResyncRoom } from "./campaign-
 const record = (revision: number, id = "run-1"): CampaignRecord => ({ id, revision }) as unknown as CampaignRecord;
 const hosted: ResyncRoom = { role: "host", connection: "connected", roomId: "r1", boundRunId: "run-1", copy: null };
 
-function setup(initial: ResyncRoom, saved: CampaignRecord | null) {
+function setup(initial: ResyncRoom, saved: CampaignRecord | null, loadOverride?: () => Promise<CampaignRecord | null>) {
   let room = initial;
+  let newest: CampaignRecord | null = null;
   const timers: (() => void)[] = [];
   const publish = vi.fn();
   const adopt = vi.fn();
-  const load = vi.fn(async () => saved);
+  const load = vi.fn(loadOverride ?? (async () => saved));
   const resync = createCopyResync({
     room: () => room,
     load,
+    newest: () => newest,
     publish,
     adopt,
     after: (ms, run) => {
@@ -36,7 +38,8 @@ function setup(initial: ResyncRoom, saved: CampaignRecord | null) {
     await Promise.resolve();
   };
   resync.observe();
-  return { set, settle, publish, adopt, load };
+  const write = (record: CampaignRecord) => (newest = record);
+  return { set, settle, publish, adopt, load, write };
 }
 
 describe("createCopyResync", () => {
@@ -91,6 +94,25 @@ describe("createCopyResync", () => {
     t.set({ connection: "reconnecting" });
     await pending;
     expect(t.publish).not.toHaveBeenCalled();
+  });
+
+  test("a newer write that arrives while the load is pending makes the loaded run stale", async () => {
+    let release: (r: CampaignRecord) => void = () => undefined;
+    const t = setup(hosted, null, () => new Promise((resolve) => (release = resolve)));
+    const pending = t.settle();
+    t.write(record(8));
+    release(record(7));
+    await pending;
+    await Promise.resolve();
+    expect(t.publish).not.toHaveBeenCalled();
+    expect(t.adopt).not.toHaveBeenCalled();
+  });
+
+  test("a load that rejects sends nothing", async () => {
+    const t = setup(hosted, null, () => Promise.reject(new Error("storage")));
+    await t.settle();
+    expect(t.publish).not.toHaveBeenCalled();
+    expect(t.adopt).not.toHaveBeenCalled();
   });
 
   test("no saved run, or a load that fails, sends nothing", async () => {
