@@ -134,6 +134,11 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     }
   }
 
+  /** A table paused or asleep when a card started is locked the moment it is back, not at the next card. */
+  override update(): void {
+    if (this.#playing !== null) this.#cover();
+  }
+
   #next(): void {
     const spot = this.#queue.shift();
     if (!spot) {

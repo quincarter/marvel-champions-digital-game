@@ -1800,6 +1800,11 @@ export class BoardScene extends Phaser.Scene {
       openActivationsOf(previousGame),
     );
     if (spots.length === 0) return;
+    // A command that also opened the villain phase: its flips wait for the walkthrough, even with a spotlight up now.
+    if (this.#walkthroughLaunching || this.scene.isActive(SCENES.villainPhase)) {
+      this.#turnSpotsWaiting.push(...spots);
+      return;
+    }
     if (this.#turnSpotlightLaunch) {
       this.#turnSpotlightLaunch.spots.push(...spots);
       return;
@@ -3965,7 +3970,9 @@ export class BoardScene extends Phaser.Scene {
       this.scene.isActive(SCENES.roundDebrief) ||
       this.scene.isActive(SCENES.campaignBeat) ||
       this.scene.isActive(SCENES.teamUpSplash) ||
-      this.#turnSpotlightUp() ||
+      // The spotlight itself, not flips waiting for a docked villain phase to close: the table beside it stays live.
+      this.#turnSpotlightLaunch !== null ||
+      this.scene.isActive(SCENES.turnBoostSpotlight) ||
       this.scene.isActive(SCENES.teamUpInfo) ||
       this.scene.isActive(SCENES.evidence) ||
       this.scene.isActive(SCENES.pileView) ||

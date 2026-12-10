@@ -232,7 +232,8 @@ test("issue #1404: a decision the attack opened after the flip waits under the s
   // The sheet comes up under the spotlight, and is locked for as long as it plays.
   await waitFor(async () => ((await choiceInput(page)).active ? true : null), "the decision sheet is up", 10_000);
   await page.waitForTimeout(1_000);
-  expect(await choiceInput(page)).toEqual({ active: true, pointer: false, keyboard: false });
+  // Its pointer is off; its keys and pad are held by its own `binding.blocked` (the Enter below answers nothing).
+  expect(await choiceInput(page)).toMatchObject({ active: true, pointer: false });
   await page.keyboard.press("Enter");
   await waitFor(
     async () => (!(await activeScenes(page)).includes(OVERLAY) ? true : null),

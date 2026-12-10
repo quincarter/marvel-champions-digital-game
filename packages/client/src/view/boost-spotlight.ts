@@ -171,7 +171,8 @@ export interface OpenActivation {
 export function openActivationsOf(game: GameState): readonly OpenActivation[] {
   const open: OpenActivation[] = [];
   // Index 0 of the stack is resolving now: the innermost. An activation is its event frame, the thing its
-  // `triggerEvent` lines bracket: from past its interrupts (where "initiated" is said) until it is done. Its procedure
+  // `triggerEvent` lines bracket: from "initiated" (said as the frame leaves stage "interrupts" for "apply", before its
+  // interrupt window opens) until it is done. Its procedure
   // frame sits above it once it applies, so reading those too would count it twice; and an activation paused in its own
   // interrupt window has only the event frame, which the answer's command then plays out (and flips for).
   for (const frame of [...game.stack].reverse()) {
