@@ -319,11 +319,18 @@ the room's compare stays "a higher `rev` replaces". One message is new:
 
 - `campaign-have` (seat holder or host to room, relayed to everyone): `{ runId, stamp: { branch, rev, writeId, ancestry } |
   null, seatHint?: string }`. `stamp: null` means no copy of this run. The room stamps the sender (`from`), keeps the
-  latest one per participant in memory only (no storage row), sends the kept ones to a joiner after `welcome` (the host
-  included), and forgets a participant's when they leave. Only while the lobby names the run and only for a stamp whose
-  `runId` matches; a mismatch is refused `campaign`. Caps: strings at most 80 characters (`MAX_CAMPAIGN_CHARS`),
-  ancestry at most 32 entries, the whole message under 4 KB; a burst of 4, then one every 2 seconds. Sent by a device
-  after `welcome` in a bound room and again whenever its stored copy changes.
+  latest one per participant (no storage row), sends the kept ones to a joiner after `welcome` (the host included), and
+  forgets a participant's when they leave or release their last seat (the host's stays while they are connected). The
+  kept copy lives in the sender's socket attachment, so it survives hibernation: a woken room rebuilds the map from the
+  attachments of the sockets that are still open. An attachment is capped at 2,048 bytes and shares it with the
+  participant record, so the stored copy's `ancestry` is trimmed oldest first to fit (the relayed message is always
+  whole; only a replay after a wake can carry the shorter ancestry), and a have that does not fit even with none is
+  relayed and kept in memory only. When the room drops a have it tells everyone with `{ runId, from, stamp: null, gone:
+  true }`: forget `from`'s have (an older client that ignores `gone` reads it as "holds nothing", which is also true).
+  Only while the lobby names the run and only for a stamp whose `runId` matches; a mismatch is refused `campaign`.
+  Caps: strings at most 80 characters (`MAX_CAMPAIGN_CHARS`), `seatHint` a seat id `h<n>`, ancestry at most 32 entries,
+  the whole message under 4 KB; a burst of 4, then one every 2 seconds. Sent by a device after `welcome` in a bound room
+  and again whenever its stored copy changes.
 - No new message moves a copy between guests: a device that is behind catches up from the host's relayed
   `campaign-copy`. A copy held by a guest but not by the host (the host is behind) is not sent through the room: the
   holder hosts instead (6.5), which keeps the room a relay and the rows within the free plan.

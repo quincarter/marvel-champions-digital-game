@@ -132,6 +132,10 @@ describe("between-scenarios campaign messages: parsing", () => {
     expect(parse({ ...have, runId: "" })).toBeNull();
     expect(parse({ ...have, seatHint: "" })).toBeNull();
     expect(parse({ ...have, seatHint: "x".repeat(81) })).toBeNull();
+    expect(parse({ ...have, seatHint: "h4" })).not.toBeNull();
+    for (const bad of ["seat-1", "h", "H1", "h1x", "h123", "1", 7]) {
+      expect(parse({ ...have, seatHint: bad }), String(bad)).toBeNull();
+    }
     expect(parse({ ...have, stamp: { ...stamp, rev: 1.5 } })).toBeNull();
     expect(parse({ ...have, stamp: { ...stamp, rev: -1 } })).toBeNull();
     expect(parse({ ...have, stamp: { ...stamp, branch: "x".repeat(81) } })).toBeNull();

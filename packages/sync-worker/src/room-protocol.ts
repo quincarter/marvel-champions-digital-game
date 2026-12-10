@@ -377,6 +377,16 @@ export interface Participant {
    * follows. Chat, seats and every other lobby message are refused. Kept on the socket, so it survives hibernation.
    */
   readonly watchOnly?: true;
+  /**
+   * Internal, never sent to clients (the roster strips it): the participant's newest `campaign-have`, kept in the
+   * socket attachment so it survives hibernation (docs/online-campaigns.md section 6.3). The stamp's `ancestry` may be
+   * trimmed to fit the attachment's size limit.
+   */
+  readonly campaignHave?: {
+    readonly runId: string;
+    readonly stamp: CampaignStamp | null;
+    readonly seatHint?: string;
+  };
 }
 
 /**
@@ -443,6 +453,8 @@ export type CampaignMark = (typeof CAMPAIGN_MARKS)[number];
 export const MAX_CAMPAIGN_ANCESTRY = 32;
 /** `campaign-have`: the whole message's JSON at most this long. */
 export const MAX_CAMPAIGN_HAVE_BYTES = 4 * 1024;
+/** `campaign-have`: a `seatHint` is a campaign room seat id, `h<n>` (the client's `campaignSeatId`). */
+export const CAMPAIGN_SEAT_HINT = /^h\d{1,2}$/;
 /**
  * A copy's portable "which line is newest" stamp (docs/online-campaigns.md section 6.2): `branch` a line of writes, `rev`
  * the counter on it, `writeId` the write at that revision, `ancestry` the lines it grew out of, newest first.
@@ -1405,7 +1417,12 @@ export type ServerMessage =
       readonly refused?: CampaignResultRefusal;
       readonly reason?: string;
     }
-  /** A participant's `campaign-have`, with `from` stamped by the room: to everyone when it changes and to a joiner after `welcome`. Memory only. */
+  /**
+   * A participant's `campaign-have`, with `from` stamped by the room: to everyone when it changes and to a joiner after
+   * `welcome`. Kept in the sender's socket attachment (no storage row), so it survives hibernation.
+   * `gone: true` (with `stamp: null`) says the room dropped `from`'s have because they left or released their last seat:
+   * forget it. Absent on every other have, so an older client reads it as "holds nothing", which is also true.
+   */
   | {
       readonly v: 1;
       readonly ch: "room";
@@ -1414,6 +1431,7 @@ export type ServerMessage =
       readonly from: string;
       readonly stamp: CampaignStamp | null;
       readonly seatHint?: string;
+      readonly gone?: true;
     }
   /** To the one participant given the seat, never broadcast: keep it and present it in `hello.seatTokens`. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-token"; readonly seat: string; readonly token: string }
@@ -1997,7 +2015,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
         shortString(m.runId, MAX_CAMPAIGN_CHARS) &&
           m.runId.length > 0 &&
           (m.stamp === null || isCampaignStamp(m.stamp)) &&
-          (m.seatHint === undefined || (shortString(m.seatHint, MAX_CAMPAIGN_CHARS) && m.seatHint.length > 0)) &&
+          (m.seatHint === undefined || (typeof m.seatHint === "string" && CAMPAIGN_SEAT_HINT.test(m.seatHint))) &&
           jsonWithin(m, MAX_CAMPAIGN_HAVE_BYTES),
       );
     case "room:campaign-result":

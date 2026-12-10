@@ -153,6 +153,92 @@ describe("campaign-have", () => {
     expect((await join("Later")).of("campaign-have")).toHaveLength(0);
   });
 
+  it("tells everyone a have is gone when its sender leaves", async () => {
+    const { withTable, have, room } = await setup();
+    const { h, ann, watcher } = await withTable();
+    await have(ann);
+    await room.close(ann);
+    for (const s of [h, watcher]) {
+      expect(s.of("campaign-have").at(-1)).toEqual({
+        v: 1,
+        ch: "room",
+        kind: "campaign-have",
+        runId: "run-1",
+        from: ann.attachment!.id,
+        stamp: null,
+        gone: true,
+      });
+    }
+  });
+
+  it("drops a have when its sender releases their last seat, but never the host's", async () => {
+    const { withTable, have, join, send } = await setup();
+    const { h, ann, watcher } = await withTable();
+    await have(ann);
+    await have(h);
+    await send(ann, { ch: "room", kind: "seat-release", seat: "h1" });
+    expect(watcher.of("campaign-have").at(-1)).toMatchObject({ from: ann.attachment!.id, stamp: null, gone: true });
+    expect(ann.attachment!.campaignHave).toBeUndefined();
+    const late = await join("Late");
+    expect(late.of("campaign-have").map((m) => m.from)).toEqual([h.attachment!.id]);
+    expect(late.of("campaign-have").some((m) => m.gone)).toBe(false);
+    // The host holds no seat and keeps theirs.
+    expect(h.attachment!.campaignHave).toBeDefined();
+  });
+
+  it("keeps a have through a wake in the socket attachment and replays it to a joiner", async () => {
+    const { withTable, have, storage } = await setup();
+    const { h, ann } = await withTable();
+    await have(ann, { seatHint: "h1" });
+    await have(h, { stamp: null });
+    const limits = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024 };
+    const woken = new GameRoomLogic(storage, limits, () => 1_000, undefined);
+    woken.restore(h);
+    woken.restore(ann);
+    const late = new FakeSocket();
+    await woken.message(
+      late,
+      JSON.stringify({ v: 1, ch: "room", kind: "hello", caps: ["watch", "chat", "seats"], name: "Late", build: BUILD }),
+    );
+    const kinds = late.sent.map((m) => m.kind);
+    expect(kinds.indexOf("campaign-have")).toBeGreaterThan(kinds.indexOf("welcome"));
+    expect(late.of("campaign-have")).toHaveLength(2);
+    expect(late.of("campaign-have")).toContainEqual({
+      v: 1,
+      ch: "room",
+      kind: "campaign-have",
+      runId: "run-1",
+      from: ann.attachment!.id,
+      stamp,
+      seatHint: "h1",
+    });
+    expect(late.of("campaign-have")).toContainEqual({
+      v: 1,
+      ch: "room",
+      kind: "campaign-have",
+      runId: "run-1",
+      from: h.attachment!.id,
+      stamp: null,
+    });
+    // The attachment's copy is the room's, never the roster's.
+    expect(JSON.stringify(late.of("welcome").at(-1))).not.toContain("campaignHave");
+    expect(JSON.stringify(h.sent.filter((m) => m.kind === "roster"))).not.toContain("campaignHave");
+  });
+
+  it("trims a long ancestry to fit the attachment, relays it whole, and keeps the attachment small", async () => {
+    const { withTable, have } = await setup();
+    const { h, ann } = await withTable();
+    const ancestry = Array.from({ length: 32 }, (_, i) => ({ branch: `branch-${"x".repeat(40)}-${i}`, atRev: i }));
+    const big = { ...stamp, ancestry };
+    await have(ann, { stamp: big });
+    expect(h.of("campaign-have").at(-1)!.stamp!.ancestry).toHaveLength(32);
+    const kept = ann.attachment!.campaignHave!.stamp!.ancestry;
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(32);
+    expect(kept).toEqual(ancestry.slice(0, kept.length));
+    expect(new TextEncoder().encode(JSON.stringify(ann.attachment)).byteLength).toBeLessThanOrEqual(2048);
+  });
+
   it("writes no storage row", async () => {
     const { withTable, have, storage } = await setup();
     const { ann } = await withTable();
