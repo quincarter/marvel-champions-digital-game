@@ -13,7 +13,7 @@ import { McSaveDataPageStyles } from "./mc-save-data-page.styles.js";
 /**
  * # Save data (page)
  * Settings ▸ Save data as one element that composes sections and holds no state: the ink `mc-top-bar`, then the step
- * (the six action rows, the replace confirm, Send or Receive) and the status line under it. The body scrolls natively, so
+ * (the seven action rows, the replace confirm, Send or Receive) and the status line under it. The body scrolls natively, so
  * a short screen (a phone held sideways) never draws one control over another. The scene mounts it, sets `model` and
  * hears `mc-save-data`.
  *

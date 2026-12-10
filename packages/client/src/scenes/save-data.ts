@@ -12,7 +12,7 @@
  * and the countdown are in `view/save-transfer-model.ts`.
  *
  * **The screen is one custom element**, `mc-save-data-page` (`views/save-data/`), composing the sections in
- * `components/save-data/` (the six action rows, the replace confirm, Send, Receive, the status line) under an
+ * `components/save-data/` (the seven action rows, the replace confirm, Send, Receive, the status line) under an
  * `mc-top-bar`. The scene keeps the press shield, the entrance and exit motion, the focus route, the steps and the I/O.
  */
 import Phaser from "phaser";
@@ -63,6 +63,8 @@ import type { SyncLinkAddress } from "../sync/sync-link.js";
 import { finishedIdsOf, readConsent, turnOffGlobalStats, turnOnGlobalStats } from "../global-stats/global-consent.js";
 import { globalRowFailed } from "../view/global-stats-ui.js";
 import { appSession } from "../session.js";
+import { openExternal } from "../platform/platform.js";
+import { PRIVACY_URL } from "../site/site-urls.js";
 import type { SyncDataSceneData } from "./sync-data.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
 import { FocusRoute } from "./focus-route.js";
@@ -209,6 +211,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       this.#focusCode = !this.sys.game.device.input.touch;
       this.#set({ kind: "receive", phase: "typing", input: "" }, NO_STATUS);
     } else if (id === "sync") this.#openSync();
+    else if (id === "privacy") openExternal(PRIVACY_URL);
     else void this.#toggleGlobal();
   }
 
