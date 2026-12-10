@@ -23,13 +23,13 @@
  * tab still owns; a tab closed or killed mid-replace releases the lock, and the next link change or start in any tab
  * then recovers its journal. Before each link change a tab first settles a journal left that way and takes up the link
  * another tab left in storage (`#catchUp`), so a join answered meanwhile sees the change (`link-changed`) and a setup
- * never makes a second space. Where `navigator.locks` is missing (every webview the app ships in has it) a lease in
- * `localStorage` takes its place (`sync-lease-locks.ts`: owner and expiry, written then read back, renewed while held,
- * expiring after a crashed holder), so nothing destructive runs unlocked there either; the staging's operation fencing
- * (`sync-replace-staging.ts`) still stops one join from overwriting another's journal. Where no lock can be requested
- * (the browser's request fails, or storage refuses the lease), nothing destructive runs unlocked: a link change
- * answers `unavailable`, the startup recovery keeps sync off for the session (its journal stays for the next start) and
- * an ordinary run is skipped and retried. A link change dismisses this tab's open conflict questions ("later") before
+ * never makes a second space. Where no lock can be requested, nothing destructive runs unlocked (fail closed): a link
+ * change answers `unavailable`, past games' removal throws `SyncLockRefused` with nothing removed, the startup recovery
+ * keeps sync off for the session (its journal stays for the next start) and an ordinary run is skipped. That covers a
+ * browser's request failing and a browser without `navigator.locks` at all (`refusingLinkLocks`): every current
+ * browser and every webview the app ships in has Web Locks, and a lease in `localStorage` cannot fence a tab that was
+ * suspended past its expiry and then resumes, so there is no fallback lock (Codex P1, PR #1403). Play, on or offline,
+ * never takes the lock and is unaffected. A link change dismisses this tab's open conflict questions ("later") before
  * it queues for the lock, refused or not, and questions asked while one is queued are answered "later" at once: the
  * run that asks holds the lock, so a link change waiting on its question would wait for ever.
  *
@@ -60,7 +60,6 @@ import {
   type SyncCredentials,
 } from "./sync-credentials.js";
 import { defaultSyncApi, SyncEngine, type SyncEngineApi, type SyncRunResult } from "./sync-engine.js";
-import { LeaseLocks } from "./sync-lease-locks.js";
 import { hashValue } from "./sync-local.js";
 import {
   DELETED_HASH,
@@ -131,7 +130,15 @@ export interface LinkLocks {
 /** The lock every tab's link changes and startup recovery hold (`SyncService`). */
 export const LINK_LOCK = "mc-sync-link";
 
-/** The browser's Web Locks, or null where it has none (the service then orders only its own tab's link changes). */
+/**
+ * Where there are no Web Locks: every request rejects without running its callback, so whatever needs the tabs' lock
+ * is refused rather than run unlocked (fail closed, `SyncService`).
+ */
+export const refusingLinkLocks: LinkLocks = {
+  request: () => Promise.reject(new Error("Web Locks are not available")),
+};
+
+/** The browser's Web Locks, or null where it has none (the service then refuses what needs them). */
 export function browserLinkLocks(): LinkLocks | null {
   const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
   if (!locks || typeof locks.request !== "function") return null;
@@ -152,11 +159,9 @@ export interface SyncServiceDeps {
   readonly replaceStaging?: ReplaceStagingStore;
   /**
    * The lock shared by the app's tabs (`LINK_LOCK`). Missing: the browser's (`browserLinkLocks`); null, or a browser
-   * without Web Locks: the lease in `storage` stands in (`LeaseLocks`), so link changes are never unlocked.
+   * without Web Locks: every request is refused (`refusingLinkLocks`), so link changes and runs fail closed.
    */
   readonly locks?: LinkLocks | null;
-  /** The lease's settle delay (`LeaseLocks`), for tests; 0 reads the lease back at once. */
-  readonly leaseSettleMs?: number;
   readonly describeGame?: (meta: unknown) => string | null;
   /** The card-pool fingerprint (`POOL_VERSION`) sealed into every record this build writes. */
   readonly contentVersion?: string;
@@ -362,12 +367,7 @@ export class SyncService {
     this.#d = deps;
     this.#api = deps.api ?? defaultServiceApi;
     this.#staging = deps.replaceStaging ?? new MemoryReplaceStaging();
-    this.#locks =
-      (deps.locks === undefined ? browserLinkLocks() : deps.locks) ??
-      new LeaseLocks(deps.storage, {
-        ...(deps.now ? { now: deps.now } : {}),
-        ...(deps.leaseSettleMs !== undefined ? { settleMs: deps.leaseSettleMs } : {}),
-      });
+    this.#locks = (deps.locks === undefined ? browserLinkLocks() : deps.locks) ?? refusingLinkLocks;
     this.status = new SyncStatusStore(OFF_STATUS);
     this.#code = loadSyncCode(deps.storage);
     this.#scheduler = new SyncScheduler({
@@ -953,9 +953,9 @@ export class SyncService {
   }
 
   /**
-   * Runs `work` holding the tabs' link lock (`LINK_LOCK`) until it settles. Without Web Locks the lease in storage
-   * stands in (`LeaseLocks`). Where requesting one fails before `work` ran, `LockRefused` is thrown and `work` never
-   * runs: a destructive change must not go ahead unlocked.
+   * Runs `work` holding the tabs' link lock (`LINK_LOCK`) until it settles. Where requesting it fails before `work`
+   * ran (no Web Locks included), `LockRefused` is thrown and `work` never runs: a destructive change must not go ahead
+   * unlocked.
    */
   async #crossTab<T>(work: () => Promise<T>): Promise<T> {
     const locks = this.#locks;
