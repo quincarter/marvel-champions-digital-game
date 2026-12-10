@@ -16,6 +16,9 @@ export const DOCS_URL = `https://docs.${SITE_DOMAIN}/`;
 
 /** The landing page. */
 export const LANDING_URL = `https://${SITE_DOMAIN}/`;
+/** The privacy policy and terms of use, on the landing site (Settings ▸ Save data links the policy). */
+export const PRIVACY_URL = `${LANDING_URL}privacy/`;
+export const TERMS_URL = `${LANDING_URL}terms/`;
 /** The landing page's downloads section: every installer, easier to find than on the GitHub release page. */
 export const DOWNLOADS_URL = `${LANDING_URL}#download`;
 

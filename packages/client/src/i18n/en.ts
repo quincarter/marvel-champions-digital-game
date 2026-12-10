@@ -3237,6 +3237,10 @@ export const en = {
   "saveData.working": "Working…",
   "saveData.problem": "Problem: {text}",
   "saveData.button.export": "Export",
+  "saveData.button.privacy": "Read",
+  "saveData.privacyRowTitle": "Privacy and terms",
+  "saveData.privacyRowDetail":
+    "What the game keeps on this device, what it sends when you use an online feature, and the terms of use. Opens the website.",
   "saveData.button.import": "Import",
   "saveData.button.send": "Send",
   "saveData.button.receive": "Receive",
