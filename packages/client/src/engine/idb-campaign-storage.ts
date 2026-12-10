@@ -7,12 +7,21 @@
 import type { CampaignStatus } from "@mc/engine";
 import { notifySaveDataChanged } from "../sync/save-data-changed.js";
 import { sameToken, stampedWrite, tokenOf, type CampaignToken } from "./campaign-token.js";
+import type { OnlineCopyMark } from "../campaign/campaign-stamp.js";
 import {
+  MAX_ONLINE_COPIES,
+  assertWritableRow,
+  copyRowOf,
+  decideStoreCopy,
+  isOnlineCopy,
+  promotedRowOf,
   summaryOf,
   type CampaignRecord,
   type CampaignStorage,
   type CampaignSummary,
+  type PromoteOutcome,
   type PutOutcome,
+  type StoreCopyOutcome,
 } from "./campaign-storage.js";
 
 const DB_NAME = "mc-campaigns";
@@ -46,6 +55,7 @@ export class IdbCampaignStorage implements CampaignStorage {
   async create(record: CampaignRecord): Promise<CampaignRecord> {
     const db = await this.#open();
     const transaction = db.transaction(STORE, "readwrite");
+    assertWritableRow(null, record);
     const done = committed(transaction);
     const stored = stampedWrite(record, null);
     // `add`, not `put`: rejects a duplicate id rather than silently overwriting an existing campaign's whole log.
@@ -62,6 +72,7 @@ export class IdbCampaignStorage implements CampaignStorage {
     const store = transaction.objectStore(STORE);
     // Read the revision and write the next one inside the same transaction: two writers can never both advance from one value.
     const current = await settle(store.get(record.id) as IDBRequest<CampaignRecord | undefined>);
+    await this.#guard(transaction, done, current, record);
     const stored = stampedWrite(record, current);
     store.put(stored);
     await done;
@@ -77,6 +88,7 @@ export class IdbCampaignStorage implements CampaignStorage {
     // The comparison and the write are one `readwrite` transaction: IndexedDB runs overlapping ones one after the other, so a
     // writer that commits between a caller's earlier read and this write makes the revisions differ, and nothing is written.
     const current = await settle(store.get(record.id) as IDBRequest<CampaignRecord | undefined>);
+    await this.#guard(transaction, done, current, record);
     if (!current || !sameToken(tokenOf(current), expected)) {
       await done;
       return { status: "conflict", current: current ?? null };
@@ -112,9 +124,76 @@ export class IdbCampaignStorage implements CampaignStorage {
     const done = committed(transaction);
     const store = transaction.objectStore(STORE);
     const record = await settle(store.get(id) as IDBRequest<CampaignRecord | undefined>);
+    if (record) await this.#guard(transaction, done, record, record);
     if (record) store.put(stampedWrite({ ...record, status }, record));
     await done;
     notifySaveDataChanged("campaign");
+  }
+
+  /** The read-only guard inside a transaction: a refused write aborts it, so nothing is written. */
+  async #guard(
+    transaction: IDBTransaction,
+    done: Promise<void>,
+    current: CampaignRecord | undefined,
+    incoming: CampaignRecord,
+  ): Promise<void> {
+    try {
+      assertWritableRow(current, incoming);
+    } catch (cause) {
+      transaction.abort();
+      await done.catch(() => undefined);
+      throw cause;
+    }
+  }
+
+  async storeCopy(record: CampaignRecord, mark: OnlineCopyMark, cap = MAX_ONLINE_COPIES): Promise<StoreCopyOutcome> {
+    const row = copyRowOf(record, mark);
+    const db = await this.#open();
+    const transaction = db.transaction(STORE, "readwrite");
+    const done = committed(transaction);
+    const store = transaction.objectStore(STORE);
+    const existing = await settle(store.get(record.id) as IDBRequest<CampaignRecord | undefined>);
+    const all = await settle(store.getAll() as IDBRequest<CampaignRecord[]>);
+    const verdict = decideStoreCopy(existing, mark, all.filter(isOnlineCopy).length, cap);
+    if (verdict !== "store") {
+      await done;
+      return verdict === "cap" ? { status: "cap" } : { status: "kept", reason: verdict };
+    }
+    const stored = stampedWrite(row, existing);
+    store.put(stored);
+    await done;
+    notifySaveDataChanged("campaign");
+    return { status: "stored", record: stored };
+  }
+
+  async promoteCopy(id: string, branch?: string): Promise<PromoteOutcome> {
+    const db = await this.#open();
+    const transaction = db.transaction(STORE, "readwrite");
+    const done = committed(transaction);
+    const store = transaction.objectStore(STORE);
+    const current = await settle(store.get(id) as IDBRequest<CampaignRecord | undefined>);
+    if (current?.online?.role !== "copy") {
+      await done;
+      return { status: "not-a-copy", current: current ?? null };
+    }
+    const stored = stampedWrite(promotedRowOf(current, branch), current);
+    store.put(stored);
+    await done;
+    notifySaveDataChanged("campaign");
+    return { status: "ok", record: stored };
+  }
+
+  async deleteCopy(id: string): Promise<boolean> {
+    const db = await this.#open();
+    const transaction = db.transaction(STORE, "readwrite");
+    const done = committed(transaction);
+    const store = transaction.objectStore(STORE);
+    const current = await settle(store.get(id) as IDBRequest<CampaignRecord | undefined>);
+    const remove = isOnlineCopy(current);
+    if (remove) store.delete(id);
+    await done;
+    if (remove) notifySaveDataChanged("campaign");
+    return remove;
   }
 
   #open(): Promise<IDBDatabase> {

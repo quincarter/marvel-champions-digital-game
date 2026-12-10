@@ -382,6 +382,9 @@ describe("CampaignService", () => {
       putIfRevision: (record, expected) => inner.putIfRevision(record, expected),
       load: (id) => inner.load(id),
       list: () => inner.list(),
+      storeCopy: (record, mark, cap) => inner.storeCopy(record, mark, cap),
+      promoteCopy: (id, branch) => inner.promoteCopy(id, branch),
+      deleteCopy: (id) => inner.deleteCopy(id),
       setStatus: async (id, status) => {
         if (failStatus) throw new Error("status write failed");
         return inner.setStatus(id, status);

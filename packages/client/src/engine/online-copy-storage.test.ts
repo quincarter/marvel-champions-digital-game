@@ -1,0 +1,226 @@
+/**
+ * Online copy rows (docs/online-campaigns.md 6.2, 6.5, 6.6 task 2), on both storages: the read-only guard, `storeCopy` (equal or
+ * descendant only, never over a run, the cap of 20), `promoteCopy`, the derived stamp, and a run without `online` unchanged.
+ */
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { describe, expect, test } from "vitest";
+import { TRORS_CAMPAIGN } from "@mc/content";
+import { createCampaignLog } from "@mc/engine";
+import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
+import type { CampaignStamp, OnlineCopyMark } from "../campaign/campaign-stamp.js";
+import { stampOf } from "../campaign/campaign-stamp.js";
+import { IdbLocalSaveData } from "../sync/sync-local.js";
+import { exportSaveData, importSaveData } from "../save-data/save-data.js";
+import {
+  CAMPAIGN_STORAGE_SCHEMA,
+  MemoryCampaignStorage,
+  ONLINE_COPY_RECORD_SCHEMA,
+  ReadOnlyCopyError,
+  stampOfRecord,
+  type CampaignRecord,
+  type CampaignStorage,
+} from "./campaign-storage.js";
+import { IdbCampaignStorage } from "./idb-campaign-storage.js";
+
+const record = (id: string, over: Partial<CampaignRecord> = {}): CampaignRecord => ({
+  ...createCampaignLog(TRORS_CAMPAIGN_DEFINITION, {
+    id,
+    seats: [],
+    modes: { campaign: { campaignId: TRORS_CAMPAIGN_DEFINITION.campaignId } },
+    poolVersion: "t",
+    seed: 1,
+  }),
+  recordSchema: CAMPAIGN_STORAGE_SCHEMA,
+  name: TRORS_CAMPAIGN.name,
+  box: TRORS_CAMPAIGN.boxCode,
+  createdAt: 1,
+  updatedAt: 1,
+  ...over,
+});
+
+const stamp = (rev: number, over: Partial<CampaignStamp> = {}): CampaignStamp => ({
+  branch: "run-a",
+  rev,
+  writeId: `w${rev}`,
+  ancestry: [],
+  ...over,
+});
+
+const mark = (id: string, s: CampaignStamp, over: Partial<OnlineCopyMark> = {}): OnlineCopyMark => ({
+  role: "copy",
+  stamp: s,
+  runId: id,
+  hostName: "Host",
+  receivedAt: 5,
+  ...over,
+});
+
+describe.each<[string, () => CampaignStorage]>([
+  ["memory", () => new MemoryCampaignStorage()],
+  ["IndexedDB", () => new IdbCampaignStorage(new IDBFactory())],
+])("%s online copies", (_name, make) => {
+  test("a copy is stored with its mark, the copy schema and this device's own token, and lists with the mark", async () => {
+    const storage = make();
+    const result = await storage.storeCopy(record("r1", { revision: 99, writeId: "host-write" }), mark("r1", stamp(4)));
+    expect(result.status).toBe("stored");
+    const stored = (await storage.load("r1"))!;
+    expect(stored.recordSchema).toBe(ONLINE_COPY_RECORD_SCHEMA);
+    expect(stored.online).toEqual(mark("r1", stamp(4)));
+    expect(stored.revision).toBe(1);
+    expect(stored.writeId).not.toBe("host-write");
+    expect((await storage.list())[0]?.online?.role).toBe("copy");
+    expect(stampOfRecord(stored)).toEqual(stamp(4));
+  });
+
+  test("every offline write path refuses a copy and leaves it as it was", async () => {
+    const storage = make();
+    const { record: copy } = (await storage.storeCopy(record("r1"), mark("r1", stamp(4)))) as {
+      record: CampaignRecord;
+    };
+    await expect(storage.put({ ...copy, name: "edited" })).rejects.toBeInstanceOf(ReadOnlyCopyError);
+    await expect(
+      storage.putIfRevision({ ...copy, name: "edited" }, { revision: 1, writeId: copy.writeId! }),
+    ).rejects.toThrow(/read-only-copy/);
+    await expect(storage.setStatus("r1", "abandoned")).rejects.toBeInstanceOf(ReadOnlyCopyError);
+    // A run may not be written or created carrying a copy mark either.
+    await expect(storage.create(record("r2", { online: mark("r2", stamp(1)) }))).rejects.toThrow(/read-only/);
+    await storage.create(record("r3"));
+    await expect(storage.put({ ...record("r3"), online: mark("r3", stamp(1)) })).rejects.toThrow(/read-only/);
+    const after = (await storage.load("r1"))!;
+    expect(after.name).toBe(copy.name);
+    expect(after.status).toBe(copy.status);
+    expect(after.revision).toBe(copy.revision);
+  });
+
+  test("a copy replaces only an equal or descendant copy", async () => {
+    const storage = make();
+    await storage.storeCopy(record("r1", { name: "v4" }), mark("r1", stamp(4)));
+    expect((await storage.storeCopy(record("r1", { name: "v5" }), mark("r1", stamp(5)))).status).toBe("stored");
+    expect((await storage.storeCopy(record("r1", { name: "v5 again" }), mark("r1", stamp(5)))).status).toBe("stored");
+    expect(await storage.storeCopy(record("r1", { name: "v3" }), mark("r1", stamp(3)))).toEqual({
+      status: "kept",
+      reason: "newer",
+    });
+    expect(
+      await storage.storeCopy(record("r1", { name: "other" }), mark("r1", stamp(5, { writeId: "other" }))),
+    ).toEqual({ status: "kept", reason: "diverged" });
+    // A resumed line that grew out of rev 5 replaces it; a line that did not does not.
+    const resumed = stamp(7, { branch: "run-b", ancestry: [{ branch: "run-a", atRev: 5 }] });
+    expect((await storage.storeCopy(record("r1", { name: "resumed" }), mark("r1", resumed))).status).toBe("stored");
+    expect((await storage.storeCopy(record("r1", { name: "old line" }), mark("r1", stamp(6)))).status).toBe("kept");
+    expect((await storage.load("r1"))?.name).toBe("resumed");
+  });
+
+  test("a copy is never stored over a run this device holds", async () => {
+    const storage = make();
+    await storage.create(record("r1", { name: "mine" }));
+    expect(await storage.storeCopy(record("r1", { name: "theirs" }), mark("r1", stamp(50)))).toEqual({
+      status: "kept",
+      reason: "own-run",
+    });
+    expect((await storage.load("r1"))?.name).toBe("mine");
+  });
+
+  test("a mark for another run id is refused", async () => {
+    await expect(make().storeCopy(record("r1"), mark("other", stamp(1)))).rejects.toThrow(/names run other/);
+  });
+
+  test("the cap: the 21st copy is not stored, a stored one still updates, and deleting one frees a place", async () => {
+    const storage = make();
+    for (let i = 0; i < 20; i++)
+      expect((await storage.storeCopy(record(`c${i}`), mark(`c${i}`, stamp(1)))).status).toBe("stored");
+    // Own runs do not count toward the 20.
+    await storage.create(record("mine"));
+    expect(await storage.storeCopy(record("c20"), mark("c20", stamp(1)))).toEqual({ status: "cap" });
+    expect((await storage.storeCopy(record("c3"), mark("c3", stamp(2)))).status).toBe("stored");
+    expect(await storage.deleteCopy("mine")).toBe(false);
+    expect(await storage.deleteCopy("c0")).toBe(true);
+    expect((await storage.storeCopy(record("c20"), mark("c20", stamp(1)))).status).toBe("stored");
+  });
+
+  test("promoting a copy makes it a writable run on a new line that keeps the copy's stamp until a real write", async () => {
+    const storage = make();
+    await storage.storeCopy(record("r1"), mark("r1", stamp(4), { seatNumber: 2 }));
+    const promoted = await storage.promoteCopy("r1", "line-b");
+    expect(promoted.status).toBe("ok");
+    const run = (await storage.load("r1"))!;
+    expect(run.recordSchema).toBe(CAMPAIGN_STORAGE_SCHEMA);
+    expect(run.online).toEqual({
+      role: "run",
+      branch: "line-b",
+      parent: stamp(4),
+      startLocal: run.revision,
+      seatNumber: 2,
+    });
+    expect(stampOfRecord(run)).toEqual(stamp(4));
+    const written = await storage.put({ ...run, name: "played on" });
+    expect(
+      stampOf({ id: "r1", revision: written.revision!, writeId: written.writeId!, online: written.online! }),
+    ).toEqual({
+      branch: "line-b",
+      rev: 5,
+      writeId: written.writeId,
+      ancestry: [{ branch: "run-a", atRev: 4 }],
+    });
+    // It is a run now: not a copy to promote again, and a later copy never replaces it.
+    expect((await storage.promoteCopy("r1")).status).toBe("not-a-copy");
+    expect((await storage.storeCopy(record("r1"), mark("r1", stamp(99)))).status).toBe("kept");
+    expect((await storage.promoteCopy("missing")).status).toBe("not-a-copy");
+  });
+
+  test("a run without online reads, writes and lists as before: no mark appears anywhere", async () => {
+    const storage = make();
+    const created = await storage.create(record("r1"));
+    const put = await storage.put({ ...created, name: "again" });
+    await storage.setStatus("r1", "abandoned");
+    expect(
+      (await storage.putIfRevision(put, { revision: put.revision! + 1, writeId: (await storage.load("r1"))!.writeId! }))
+        .status,
+    ).toBe("ok");
+    const stored = (await storage.load("r1"))!;
+    expect("online" in stored).toBe(false);
+    expect(stored.recordSchema).toBe(CAMPAIGN_STORAGE_SCHEMA);
+    const [summary] = await storage.list();
+    expect("online" in summary!).toBe(false);
+    expect(stampOfRecord(stored)).toEqual({
+      branch: "r1",
+      rev: stored.revision,
+      writeId: stored.writeId,
+      ancestry: [],
+    });
+  });
+});
+
+describe("a copy row in sync and in a save file", () => {
+  test("sync carries the copy row as it is (its mark, no local token) and applies one the same way", async () => {
+    const factory = new IDBFactory();
+    const storage = new IdbCampaignStorage(factory);
+    const local = new IdbLocalSaveData({ indexedDB: factory, localStorage: null, openGameId: () => null });
+    await storage.storeCopy(record("r1"), mark("r1", stamp(4)));
+    const row = (await local.snapshot()).find((r) => r.key === "db:mc-campaigns:campaigns:r1")!;
+    expect(row.value).toMatchObject({ recordSchema: ONLINE_COPY_RECORD_SCHEMA, online: mark("r1", stamp(4)) });
+    expect(row.value).not.toHaveProperty("revision");
+    // The same account's second device receives it: still a read-only copy there.
+    const other = new IDBFactory();
+    const otherStorage = new IdbCampaignStorage(other);
+    const otherLocal = new IdbLocalSaveData({ indexedDB: other, localStorage: null, openGameId: () => null });
+    await otherLocal.apply([{ key: row.key, value: row.value }], []);
+    expect((await otherStorage.load("r1"))?.online?.role).toBe("copy");
+    await expect(otherStorage.put({ ...(await otherStorage.load("r1"))!, name: "x" })).rejects.toBeInstanceOf(
+      ReadOnlyCopyError,
+    );
+  });
+
+  test("a save-file export and import keep the copy row", async () => {
+    const factory = new IDBFactory();
+    const storage = new IdbCampaignStorage(factory);
+    await storage.storeCopy(record("r1"), mark("r1", stamp(4)));
+    const deps = { indexedDB: factory, localStorage: null };
+    const file = await exportSaveData(deps);
+    await importSaveData(file, deps);
+    const back = (await storage.load("r1"))!;
+    expect(back.online).toEqual(mark("r1", stamp(4)));
+    expect(back.recordSchema).toBe(ONLINE_COPY_RECORD_SCHEMA);
+  });
+});
