@@ -127,17 +127,9 @@ describe("registry", () => {
 
   it("carries the printed timing of each ability", () => {
     expect(def("56125.when-revealed").trigger).toMatchObject({ kind: "whenRevealed" });
-    // The form is the first thing the script checks (whenRevealedHero / whenRevealedAlterEgo).
-    expect(def("56126.when-revealed-hero").trigger).toMatchObject({ kind: "whenRevealed" });
-    expect(def("56126.when-revealed-alter-ego").trigger).toMatchObject({ kind: "whenRevealed" });
-    expect(def("56126.when-revealed-hero").effects[0]).toMatchObject({
-      kind: "if",
-      condition: { kind: "form", form: "hero" },
-    });
-    expect(def("56126.when-revealed-alter-ego").effects[0]).toMatchObject({
-      kind: "if",
-      condition: { kind: "form", form: "alterEgo" },
-    });
+    // The form is on the trigger, read at the reveal (whenRevealedHero / whenRevealedAlterEgo, #1434).
+    expect(def("56126.when-revealed-hero").trigger).toMatchObject({ kind: "whenRevealed", form: "hero" });
+    expect(def("56126.when-revealed-alter-ego").trigger).toMatchObject({ kind: "whenRevealed", form: "alterEgo" });
     expect(def("56127.when-revealed").trigger).toMatchObject({ kind: "whenRevealed" });
     expect(def("56127.boost").trigger).toMatchObject({ kind: "boost" });
     expect(def("56128a.choosing-sides-constant").trigger).toMatchObject({ kind: "constant" });
