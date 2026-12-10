@@ -263,7 +263,7 @@ import type { DeckLeftData } from "./deck-left.js";
 import { deckLeftTabsOf, type DeckLeftTab } from "../view/deck-left-model.js";
 import type { TeamUpSplashData } from "./team-up-splash.js";
 import type { TurnBoostSpotlightData, TurnBoostSpotlightOverlay } from "./turn-boost-spotlight.js";
-import { turnBoostSpotlightsOf } from "../view/boost-spotlight.js";
+import { turnBoostSpotlightsOf, type BoostSpotlight } from "../view/boost-spotlight.js";
 import type { TeamUpInfoData } from "./team-up-info.js";
 import type { TeamUpBadge, TeamUpRings } from "./board/team-up-badge.js";
 import {
@@ -399,6 +399,11 @@ export class BoardScene extends Phaser.Scene {
   #pageWord: Phaser.GameObjects.Text | null = null;
   /** Set by `#openVillainWalkthrough`'s launch until the walkthrough is actually running (`#tableCoveredForBand`). */
   #walkthroughLaunching = false;
+  /**
+   * The boost spotlight over the table (#1404) launched but not created yet (Phaser starts a launched scene on its next
+   * step), with the flips of any later command that came in meanwhile: they join its queue once it is up.
+   */
+  #turnSpotlightLaunch: { spots: BoostSpotlight[] } | null = null;
   /**
    * The draw up to hand size that ends the player phase, folded across commands: it stops for a drawn card's ability
    * and resumes once that resolves (`view/villain-end-of-turn.ts`). `#refillEnded` is the whole refill when this
@@ -946,6 +951,7 @@ export class BoardScene extends Phaser.Scene {
         this.scene.isActive(SCENES.settings) ||
         this.scene.isActive(SCENES.roundDebrief) ||
         this.scene.isActive(SCENES.teamUpSplash) ||
+        this.#turnSpotlightUp() ||
         this.scene.isActive(SCENES.teamUpInfo) ||
         this.scene.isActive(SCENES.evidence) ||
         this.scene.isActive(SCENES.pileView) ||
@@ -1069,6 +1075,7 @@ export class BoardScene extends Phaser.Scene {
         SCENES.campaignBeat,
         SCENES.roundDebrief,
         SCENES.teamUpSplash,
+        SCENES.turnBoostSpotlight,
         SCENES.teamUpInfo,
         SCENES.replayTransport,
       ]) {
@@ -1299,6 +1306,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tabChanged.clear();
     this.#tabBadges.clear();
     this.#walkthroughLaunching = false;
+    this.#turnSpotlightLaunch = null;
     this.#villainReplay = null;
     this.#outcomeHeld = false;
     holdTableGame(null);
@@ -1495,7 +1503,7 @@ export class BoardScene extends Phaser.Scene {
       if (fresh) this.#openVillainWalkthrough(state.lastEvents, previousGame, logBefore, state, null);
       // An attack on a player's turn that ended the game: its boost card is spotlit before Game over (#1404).
       if (forward) this.#openTurnBoostSpotlight(state, previousGame);
-      if (this.#villainReplayHoldsOutcome() || this.scene.isActive(SCENES.turnBoostSpotlight)) {
+      if (this.#villainReplayHoldsOutcome() || this.#turnSpotlightUp()) {
         this.#outcomeHeld = true;
         this.#draw();
         return;
@@ -1554,6 +1562,7 @@ export class BoardScene extends Phaser.Scene {
       this.scene.isActive(SCENES.roundDebrief) ||
       this.scene.isActive(SCENES.campaignBeat) ||
       this.scene.isActive(SCENES.teamUpSplash) ||
+      this.#turnSpotlightUp() ||
       this.scene.isActive(SCENES.teamUpInfo) ||
       this.scene.isActive(SCENES.holdOn) ||
       this.scene.isActive(SCENES.optionNotice) ||
@@ -1768,6 +1777,8 @@ export class BoardScene extends Phaser.Scene {
     const settings = appSession().settings;
     if (settings.boostSpotlight === "off" || settings.reducedMotion) return;
     if (previousGame.step.phase === "villain" || this.scene.isActive(SCENES.villainPhase)) return;
+    // A walkthrough this same command opens (it reached the villain phase) has the table; it is not shared.
+    if (this.#walkthroughLaunching) return;
     // Only the flips before the command reached the villain phase, if it did (ending a turn deals boost cards there).
     const villainAt = state.lastEvents.findIndex(
       (event) => event.type === "stepChanged" && event.to.phase === "villain",
@@ -1780,11 +1791,28 @@ export class BoardScene extends Phaser.Scene {
       (index) => `turn:${state.version}:${index}`,
     );
     if (spots.length === 0) return;
+    if (this.#turnSpotlightLaunch) {
+      this.#turnSpotlightLaunch.spots.push(...spots);
+      return;
+    }
     if (this.scene.isActive(SCENES.turnBoostSpotlight)) {
       (this.scene.get(SCENES.turnBoostSpotlight) as TurnBoostSpotlightOverlay).enqueue(spots);
       return;
     }
+    const launch = { spots: [] as BoostSpotlight[] };
+    this.#turnSpotlightLaunch = launch;
     this.scene.launch(SCENES.turnBoostSpotlight, { spots } satisfies TurnBoostSpotlightData);
+    const overlay = this.scene.get(SCENES.turnBoostSpotlight) as TurnBoostSpotlightOverlay | null;
+    overlay?.events.once(Phaser.Scenes.Events.CREATE, () => {
+      if (this.#turnSpotlightLaunch !== launch) return;
+      this.#turnSpotlightLaunch = null;
+      overlay.enqueue(launch.spots);
+    });
+  }
+
+  /** Whether the boost spotlight over the table is up, or launched and about to be (`#turnSpotlightLaunch`). */
+  #turnSpotlightUp(): boolean {
+    return this.#turnSpotlightLaunch !== null || this.scene.isActive(SCENES.turnBoostSpotlight);
   }
 
   /**
@@ -3905,6 +3933,7 @@ export class BoardScene extends Phaser.Scene {
       this.scene.isActive(SCENES.roundDebrief) ||
       this.scene.isActive(SCENES.campaignBeat) ||
       this.scene.isActive(SCENES.teamUpSplash) ||
+      this.#turnSpotlightUp() ||
       this.scene.isActive(SCENES.teamUpInfo) ||
       this.scene.isActive(SCENES.evidence) ||
       this.scene.isActive(SCENES.pileView) ||
@@ -4392,9 +4421,13 @@ export class BoardScene extends Phaser.Scene {
     return !(this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).isReview();
   }
 
-  /** The villain phase has shown everything (or closed): the held Game Over can come up. */
-  releaseOutcome(): void {
+  /**
+   * The villain phase, or the boost spotlight over the table (`from`), has shown everything (or closed): the held Game
+   * Over can come up, once the other is not still playing too.
+   */
+  releaseOutcome(from: "villainPhase" | "turnBoostSpotlight" = "villainPhase"): void {
     if (this.#replay || !this.#outcomeHeld) return;
+    if (from === "villainPhase" ? this.#turnSpotlightUp() : this.#villainReplayHoldsOutcome()) return;
     this.#outcomeHeld = false;
     if (appSession().store.state.game?.outcome) goToScreen(this, SCENES.gameOver);
   }

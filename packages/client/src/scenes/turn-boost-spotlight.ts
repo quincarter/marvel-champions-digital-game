@@ -40,7 +40,7 @@ export interface TurnBoostSpotlightData {
 /** What the overlay needs of the Board under it. */
 interface TableUnder {
   tableCardRect(id: string, stat?: "ATK" | "SCH"): Rect | null;
-  releaseOutcome(): void;
+  releaseOutcome(from: "turnBoostSpotlight"): void;
 }
 
 /** The scenes this overlay switches off while it is up: the table, and the decision sheet over it. */
@@ -56,6 +56,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
   #timer: Phaser.Time.TimerEvent | null = null;
   /** Keys already played or queued, so a redraw of the same command never plays a flip twice. */
   #seen = new Set<string>();
+  /** The scenes under it whose input it switched off, to switch back on when it goes. */
+  #covered = new Set<Phaser.Scene>();
 
   constructor() {
     super(SCENES.turnBoostSpotlight);
@@ -66,15 +68,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     this.#playing = null;
     this.#timer = null;
     this.#seen = new Set();
+    this.#covered = new Set();
     this.enqueue(data.spots);
-    const covered = COVERED.flatMap((key) => {
-      const scene = this.scene.get(key);
-      return scene && this.scene.isActive(key) ? [scene] : [];
-    });
-    for (const scene of covered) {
-      scene.input.enabled = false;
-      if (scene.input.keyboard) scene.input.keyboard.enabled = false;
-    }
     const press = (): void => this.#continue();
     const keyboard = this.input.keyboard;
     keyboard?.on("keydown-ENTER", press);
@@ -89,13 +84,14 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       keyboard?.off("keydown-SPACE", press);
       this.#timer?.remove();
       this.#timer = null;
-      for (const scene of covered) {
+      for (const scene of this.#covered) {
         scene.input.enabled = true;
         if (scene.input.keyboard) scene.input.keyboard.enabled = true;
       }
+      this.#covered.clear();
       if (__MC_TEST_HOOKS__)
         delete (window as unknown as { __mcBoostSpotlightDebug?: unknown }).__mcBoostSpotlightDebug;
-      this.#board()?.releaseOutcome();
+      this.#board()?.releaseOutcome("turnBoostSpotlight");
     });
     this.#next();
   }
@@ -111,6 +107,20 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
 
   #board(): TableUnder | null {
     return this.scene.isActive(SCENES.board) ? (this.scene.get(SCENES.board) as unknown as TableUnder) : null;
+  }
+
+  /**
+   * Switches off input on the table and the decision sheet, if up: on each card, since a command that came in while it
+   * plays (a followed host's) can open a decision sheet that was not there when it started.
+   */
+  #cover(): void {
+    for (const key of COVERED) {
+      const scene = this.scene.get(key);
+      if (!scene || !this.scene.isActive(key) || this.#covered.has(scene)) continue;
+      this.#covered.add(scene);
+      scene.input.enabled = false;
+      if (scene.input.keyboard) scene.input.keyboard.enabled = false;
+    }
   }
 
   #next(): void {
@@ -129,6 +139,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       releaseMs: null,
     };
     this.#playing = { spot, startedAt: this.time.now, timing };
+    this.#cover();
     this.#arm();
     this.#draw();
   }
