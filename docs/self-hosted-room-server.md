@@ -42,7 +42,8 @@ The health check answers with the server's name and version, for example
 The image runs on 64-bit Intel and AMD machines and on 64-bit ARM (a Raspberry Pi 4 or 5 with a 64-bit OS).
 
 **Match the game's version.** Each image is tagged with the game version it was built from (`:1.7.0`), and `:latest`
-is the newest full release (a pre-release or a draft never moves it). Players on a different version than the room's host can watch but not take a seat, the same as on the
+is the newest full release (only the release GitHub marks Latest moves it; a draft, a pre-release or a rebuild of an
+older version never does). Players on a different version than the room's host can watch but not take a seat, the same as on the
 official server. If your group updates the game together, `latest` is fine; otherwise pin the tag your group runs and
 change it when you update.
 
