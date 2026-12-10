@@ -970,7 +970,9 @@ describe("DELETE /auth/account", () => {
     const a = await session(call);
     expect((await del(call, null)).status).toBe(401);
     expect((await del(call, CODE_TOKEN)).status).toBe(401);
-    expect((await del(call, a.sessionToken.slice(0, -1) + (a.sessionToken.endsWith("A") ? "B" : "A"))).status).toBe(401);
+    expect((await del(call, a.sessionToken.slice(0, -1) + (a.sessionToken.endsWith("A") ? "B" : "A"))).status).toBe(
+      401,
+    );
     expect(clerk.calls).toHaveLength(0);
     expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBeGreaterThan(0);
     // Only DELETE is a route.
