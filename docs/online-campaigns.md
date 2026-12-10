@@ -206,3 +206,260 @@ start from the same `campaign-copy`.
 5. **Seeing other seats' picks.**
    - A (recommended): everyone sees every seat's prompt and answer, as at one table.
    - B: a seat's pick stays private until the group choice locks.
+
+## 6. Phase 3 design
+
+Goal (#1432): after a scenario, every seat holder keeps a copy of the run on their own device, and any one of them who
+holds the latest copy can open a room from it and carry on (decisions 1, 2 and 6). Nothing here adds a second writer to
+a live room: the room still has one host that writes the run. A copy is read-only until someone hosts a resume from it,
+and the room stays a relay (no new Cloudflare rows; §6.3).
+
+### 6.1 What exists today
+
+- **The room's copy (phase 1).** After every write the host's `createCopySender` (`live/campaign-copy-sender.ts`) sends
+  `campaign-copy { runId, rev, record }`: `campaignCopyOf` (`live/campaign-room.ts`) with `rev = record.revision` and the
+  projection (`projectedCampaignRecord`: the whole log, each carried pack cut to `{ id, version, name }`). The room
+  (`game-room.ts` `campaignCopyIn`) keeps the highest `rev` per run in one storage row, relays it to everyone and sends it
+  to a joiner after `welcome`. `live/campaign-resync.ts` re-publishes it when a host reconnects or reloads.
+- **What a guest does with it.** `RoomState.campaignCopy` is read in memory for the read-only Dossier
+  (`readRoomCopy`, `fromRoom`), `scenes/campaign-between/copy-rewards.ts` and the lobby. Nothing is stored on the guest's
+  device, and a guest's own room game save keeps `campaignId: null` (`live/room-continue.ts`; stats narrow to the seats a
+  device held through `RoomPlayRecord.mySeats`, `mySeatsOf`).
+- **The token.** `CampaignRecord.revision` and `writeId` are a device-local write token: the storage stamps both on every
+  write (`stampedWrite`), and sync and exports strip them (`withoutLocalToken`). The copy's JSON still carries the host's
+  values, because the projection keeps them. A guest that stored the record through the storage would get its own
+  counter, so today's `rev` means nothing once a second device writes the run.
+- **Hosting a run (phase 1).** `hostCampaignRun(runId)` loads a run from this device's storage, checks its mods are
+  installed and binds it to a room (`settings.campaign`, one lobby seat `h<n>` per hero). `startCampaignIssue` starts
+  the composed issue (or picks up the issue's game already on this device).
+- **Packs.** The copy carries pack references only. `hydrateCampaignRecord` swaps each for the installed pack of the same
+  id and version. The lobby's mods check means every seat holder has them installed when they join, so §3's "full packs
+  sent once" is not needed: a copy is hydrated when it is stored. A copy that cannot be hydrated (a pack missing or at
+  another version) is kept but cannot host until that pack is installed (`needsPacks`).
+- **Sealed values.** The stored log is complete, with the contents of sealed hidden fields (`LogValueSeal`; the runner
+  hides them from the rules' views, not from the record). The phase 1 projection does not call `sealCampaignLog`, so
+  guests already receive them in the copy. A guest that can host needs them (a game reads them through
+  `CampaignLogView.hidden`), so they stay in the copy; no screen reads them for a guest (question 4).
+
+### 6.2 Rules of the phase
+
+- **A copy is a `CampaignRecord`** in the guest's own `mc-campaigns` store, with a new optional field
+  `online?: OnlineMark` (additive, no `recordSchema` bump for the shape; see 6.6 task 2 for how an older build treats it):
+  `{ role: "copy", stamp, runId (= record.id), hostName?, seatNumber?, receivedAt }`. The run id is the record id, so
+  there is one copy per run per device. It appears in the guest's campaign list with an "Online copy" chip, opens the
+  read-only Dossier (the same page as `fromRoom`, from storage), and has one action, Continue online. It cannot be
+  played offline: every `CampaignService` write path refuses a record whose `online.role` is `copy` (`read-only-copy`),
+  and the list never offers Continue, the Briefing or a deck edit for it. No offline fork can be made from a copy. A
+  device that already holds the run as its own record (same account, second device, or the original host) never stores
+  a copy over it: it only compares (6.5).
+- **Who keeps one.** A seat holder, while the room is bound to the run. The device stores the room's copy once it has
+  been quiet for 3 seconds (a fold and the steps after it publish many revisions), and again when the room closes or the
+  guest leaves, if a newer one is waiting. Watchers and empty seats store nothing. A guest replaces its stored copy only
+  with one that is equal to it or descends from it (6.2 stamps); it never silently replaces one with a diverged line.
+- **The stamp, the portable "which copy is newest".** `revision` is local, so the comparison needs an identity that
+  survives a change of host. A stamp is `{ branch, rev, writeId, ancestry }`: `branch` a line of writes by one host (the
+  run's own id for the original line, a random id for a resumed one), `rev` a counter on that line, `writeId` the id of
+  the write at that revision, `ancestry` the lines this one grew out of, newest first, as `{ branch, atRev }` (at most
+  32; older entries are dropped, and a stamp whose ancestry was cut compares as diverged against a line it cannot see).
+  - A run with no `online` mark has the stamp `{ branch: id, rev: revision, writeId, ancestry: [] }`, so every existing
+    run, and every phase 1 and 2 copy, already has one, and nothing is migrated.
+  - Hosting a resume from a copy promotes it (the host's device only, when the room is bound, not before): the mark
+    becomes `{ role: "run", branch: <new random id>, parent: <the copy's stamp>, startLocal: <the local revision after
+    the promotion write> }`. Until the first real write after that, the run's stamp is the parent's, so a promotion that
+    came to nothing leaves no new line. After n writes it is `{ branch, rev: parent.rev + n, writeId: <the record's
+    writeId>, ancestry: [{ branch: parent.branch, atRev: parent.rev }, ...parent.ancestry] }`. The host's storage still
+    stamps `revision` and `writeId` as today; the stamp is derived from them, so no write path changes.
+  - Every `rev` on a campaign room message (`campaign-copy`, `campaign-between`, the requests' `rev`) means the stamp's
+    `rev`, which for an unresumed run equals today's `record.revision`. For a resumed one it continues the counter from
+    the copy it grew from, so it keeps growing across a change of host.
+- **Comparison.** `compareStamps(a, b)` answers `equal | ahead | behind | diverged`: the same branch compares by `rev`
+  (equal needs the same `writeId`; the same `rev` with another `writeId` is `diverged`, which is the same condition
+  phase 2 bounces as an equal publish number with other content); another branch is `ahead` when `b` lies inside `a`'s
+  ancestry (`b.branch` listed with `atRev >= b.rev`), `behind` the other way round, otherwise `diverged`.
+  `newestHolder(holders)` takes `{ id, stamp | null }[]` and answers who holds the newest line, who is behind, who is
+  diverged from it and who holds nothing. Both are pure functions in one module with no imports from the room, the
+  storage or the DOM, so host migration (#884) reuses them as they are.
+- **Resume.** Any seat holder whose copy is not behind the room's may host. A copy that is behind some other seat
+  holder's (6.3, `campaign-have`) is told so before it can start: the table either continues from the newest holder or
+  the host picks a line (6.5). A resume never writes a line that another holder has a newer descendant of unless the
+  host confirms it.
+- **Heroes.** The hero count and identities are the run's (decisions 4 and 5). A copy remembers the seat its device
+  held (`online.seatNumber`, the last seat it held in a bound room). A device that joins a room bound to a run it holds
+  asks for that seat again if it is free (`seat-request`, an existing message). The host's lobby shows, per seat, who
+  asked and who held it last time, and can assign any seat to anyone (`seat-assign`, as in 5.5). Without accounts the
+  match is by device; #1159 and #886 replace it with the player (phase 4).
+- **Stats and progress (decision 6).** Counting stays derived from what the device played, never stored twice:
+  - A game counts for the seats the device held (`RoomPlayRecord.mySeats`), as for any room game. Phase 3 adds an
+    optional `RoomPlayRecord.campaign?: { runId, nodeId }` on the guest's finished copy of the game, for attribution
+    and for the check below. The save's `campaignId` stays `null` (the engine and `activeAttemptGamesOf` read it to
+    find a run's own games).
+  - A campaign result (a won campaign for unlocks and achievements, `progression/unlocks.ts` reads `won` rows) counts on
+    a device from a copy row only if the device holds a finished game with `roomPlay.campaign.runId` of that run and a
+    seat of its own in it. A copy stored by a seat holder who never played counts for nothing. A resumed run on the new
+    host's device counts the same way, for that device's own seats.
+  - `adjusted` stays sticky: the copy carries it, and a copy of an adjusted run earns nothing, as the original does.
+- **Single player and offline.** The copy keeper, the comparison and the room's `campaign-have` are reached only
+  through `platform/campaign-room.ts`, which is imported lazily from a room screen, so a device that never goes online
+  loads none of it. The one change that is not lazy is the read-only guard in `CampaignService` (a field check) and the
+  list's chip. A run with no `online` field reads, writes and syncs exactly as before.
+- **Privacy and caps.**
+  - A guest's copy carries what the room already carries: the full log (every seat's deck, rewards, hidden and sealed
+    values, the seed and rng), the packs hydrated from the guest's own install, and `hostName` (the room's display name,
+    at most 80 characters). It carries no room code, no account or client id, no chat, and no other player's name.
+  - The copy is at most `MAX_LOG_BYTES` (the room's one-message limit; a run over it is never shared, and so no copy
+    reaches a guest, as in phase 1). A device keeps at most 20 online copies; the 21st is not stored, and the lobby
+    tells the player to delete one in the campaign list (nothing is removed automatically).
+  - A copy syncs with the rest of the device's rows. The stamp inside it is portable and the local token is stripped as
+    for any run.
+
+### 6.3 Room messages (`packages/sync-worker/src/room-protocol.ts`)
+
+`campaign-copy` and `campaign-between` keep their shape; only the meaning of `rev` changes (the stamp's rev, above), and
+the room's compare stays "a higher `rev` replaces". One message is new:
+
+- `campaign-have` (seat holder or host to room, relayed to everyone): `{ runId, stamp: { branch, rev, writeId, ancestry } |
+  null, seatHint?: string }`. `stamp: null` means no copy of this run. The room stamps the sender (`from`), keeps the
+  latest one per participant in memory only (no storage row), sends the kept ones to a joiner after `welcome` (the host
+  included), and forgets a participant's when they leave. Only while the lobby names the run and only for a stamp whose
+  `runId` matches; a mismatch is refused `campaign`. Caps: strings at most 80 characters (`MAX_CAMPAIGN_CHARS`),
+  ancestry at most 32 entries, the whole message under 4 KB; a burst of 4, then one every 2 seconds. Sent by a device
+  after `welcome` in a bound room and again whenever its stored copy changes.
+- No new message moves a copy between guests: a device that is behind catches up from the host's relayed
+  `campaign-copy`. A copy held by a guest but not by the host (the host is behind) is not sent through the room: the
+  holder hosts instead (6.5), which keeps the room a relay and the rows within the free plan.
+
+### 6.4 Screens
+
+- **Campaign list and Dossier (own device).** A row for a copy shows the "Online copy" chip, the host's name and the
+  seat the player held. The Dossier is read-only (no edit, no Briefing, no offline Continue), with Continue online as the
+  one action. Both are owned by the existing campaign list and Dossier models; a copy needs no screen of its own.
+- **Continue online.** From a run or a copy: opens the room set-up as a host (the phase 1 flow: a room, then
+  `hostCampaignRun`, here with promotion), with the run's heroes as seats, waiting. A copy that needs packs says which.
+- **Lobby, host side.** A "Resume" panel under the campaign summary: per seat, who holds it and what that device's copy
+  is (up to date, catching up, newer than yours, different from yours, none). Start is blocked while a holder's copy is
+  newer or diverged until the host chooses (6.5). A "Hand the table to <name>" button explains that the player with the
+  newest copy opens the room (it does not move the room).
+- **Lobby, guest side.** The guest's own status line ("Your copy is up to date", "Catching up", "Your copy is newer than
+  the table's: ask <host> to hand you the table", "Your copy differs from the table's"), a button to take the seat the
+  device held last, and the existing Campaign log.
+- **Conflict prompt (guest).** When the host picks another line over a guest's diverged copy: "Replace your copy from
+  <date, issue> with the table's?" with Replace and Keep mine (leave the room, copy untouched).
+
+### 6.5 Edge cases
+
+- **Equal revision, different content (diverged).** Two lines grew from the same ancestor (two rooms resumed from the
+  same copy, or a lost last write). No device overwrites on its own. The host's panel offers "Continue from my copy" or
+  "Continue from <name>'s": the second is the same as handing the table to them. After the choice, every holder with a
+  diverged copy gets the conflict prompt before its copy is replaced; Keep mine drops them from this table (they still
+  hold their copy and can host it).
+- **A copy older than the room's.** The device stores the relayed copy over it (it is `behind`, so the new one descends
+  from it). Nothing is asked.
+- **A copy newer than the room's** (the host is behind: it lost a write, or hosts from an older copy). The room's copy
+  is not touched; the host sees the holder and cannot start without a choice. Recommended path: the holder hosts a new
+  room from their copy and the others join it, taking the heroes they held; the old room closes (its 12-hour idle close
+  also applies). Continue anyway needs a confirmation that names what is lost (the issues the newer copy has).
+- **A player with no copy.** A new seat holder in a bound room gets the copy as the first one stored. A seat holder who
+  cannot store it (the cap, storage full, a refused write) still plays; the lobby says no copy is kept and why. A
+  watcher keeps nothing.
+- **A copy that cannot host.** Missing packs, an unreadable `recordSchema` or a log from a newer build: Continue online
+  says why; nothing else of the copy is affected.
+- **Host promotes, nobody joins.** Nothing is written beyond the promotion: until a real write the stamp is the
+  copy's own (6.2), so the original line is not displaced.
+- **A resume while the saved step is mid-way.** The run is resumed at the step the record shows. A folded run with
+  open after-game questions resumes in the Aftermath as it does after an offline reload; the host driver rebuilds the
+  room's `campaign-between` from the record. The phase 3 agent checks that every step of 5.1 can be rebuilt from the
+  record alone and files what cannot.
+- **A game cut off mid-scenario.** The copy is the campaign, not the game: the in-progress game save lives on the old
+  host's device. A new host starts the composed issue's game from its setup. The old host's own device can still resume
+  its game for the old room. The guests' salvage (`room-continue.ts`) is not merged into the run (question 7).
+- **Same device, own run and a room.** A device that owns the run as an ordinary record and joins as a guest stores
+  nothing, compares its stamp with the room's, and shows "You hold this run": if the room is ahead and descends from
+  it, an Update my run button replaces it (a normal conditional write); otherwise the diverged rules above apply.
+- **A run won or lost in the room.** The final copy is stored like any other. A finished copy shows in the list and
+  counts as in 6.2; Continue online is not offered for a run that is not active.
+- **Older builds.** Another linked device on an older build must not edit a copy row as if it were a run. Copy rows
+  carry `recordSchema: CAMPAIGN_STORAGE_SCHEMA + 1`, so an older build skips them as a row it cannot read (task 2
+  confirms how the storage and sync treat a newer `recordSchema` and falls back to the writer stamp if they do not).
+
+### 6.6 Build tasks (separate files, so agents do not overlap)
+
+1. **Stamps (plain logic).** `stampOf(record)`, `compareStamps`, `newestHolder`, `promotionOf(copy, localRevision)`,
+   the 32-entry ancestry cap and the cut-ancestry rule. Files: new `packages/client/src/campaign/campaign-stamp.ts` and
+   its test (a table of equal, ahead, behind, diverged, a promotion with no writes, several resumes, a cut ancestry,
+   legacy runs without `online`). No imports beyond types. Agent: game-rules-architect or netcode.
+2. **Storage and service.** The `OnlineMark` type, `CampaignSummary.online`, the `recordSchema` bump for copy rows, the
+   read-only guard in every write path, `storeCopy(record, mark)` (hydrate, replace only an equal or descendant copy,
+   the cap of 20), `promoteCopy`, and the derived-stamp reads. Files: `packages/client/src/engine/campaign-storage.ts`,
+   `engine/idb-campaign-storage.ts` (if the shape needs an index), `campaign/campaign-service.ts` and their tests. One
+   agent owns all of them. Also checks how `sync/sync-local.ts` and `save-data/save-data.ts` carry a copy row.
+3. **Protocol and relay.** `campaign-have` with caps, the rate limit, sender stamping, in-memory per-participant keeping
+   and the replay to a joiner; worker tests. Files: `packages/sync-worker/src/room-protocol.ts`, `room-protocol.test.ts`,
+   `game-room.ts` and a new `game-room-campaign-have.test.ts`. Agent: netcode. Parallel with 1 and 2.
+4. **Copy keeper and resume status (plain logic).** When to store (seat holder, 3 second quiet, on leave), the
+   equal-or-descendant rule, the cap and diverged cases, the per-seat resume status and the Start blocks from
+   `newestHolder`, the seat hint. Files: new `packages/client/src/live/campaign-copy-keeper.ts`,
+   `live/campaign-resume.ts` and tests. After 1 and 2.
+5. **Rev switch.** `campaignCopyOf` and the `rev` of the between messages and the sender's ack and the resync compare
+   use the stamp's `rev`. Files: `live/campaign-room.ts`, `live/campaign-copy-sender.ts`, `live/campaign-resync.ts`
+   (rev only; the sender's ack stays by revision within one line), `live/campaign-between-host.ts` (where it reads
+   `revisionOf`) and their tests. After 1; one agent for these four files.
+6. **Platform wiring.** The guest side of `platform/campaign-room.ts` (store the room's copy through the keeper, send
+   `campaign-have`, request the remembered seat), the host side (collect the haves, block the start, promote at bind,
+   the conflict prompt result), the room worker's state (`RoomState.campaignHaves`). Files:
+   `packages/client/src/platform/campaign-room.ts`, `platform/room.ts` (only the state seam), `live/room-state.ts`,
+   `live/room-session.ts`, `live/live-room-controller.ts`. After 3, 4 and 5.
+7. **Screens (Lit).** The list chip, the read-only Dossier from storage (reusing the `fromRoom` read), Continue online,
+   the lobby's Resume panel and guest status line, the conflict prompt, Spanish text. Files:
+   `packages/client/src/view/campaign-list-model.ts`, `scenes/campaign/dossier/` (the read and the action),
+   `scenes/room-run-picker.ts`, `scenes/room-lobby/lobby-campaign-model.ts` and its page, a new conflict prompt under
+   `views/`, `i18n/`. Agent: lit-expert, after 6 (it needs the room state). Two small tasks: list and Dossier, then lobby.
+8. **Stats and progress.** `RoomPlayRecord.campaign?`, written by the guest's finished-game save, and the
+   played-in-this-run check in the readers of a `won` campaign row. Files: `packages/client/src/engine/room-play.ts`,
+   `progression/unlocks.ts`, `progression/achievements.ts`, `progression/extras.ts`, their tests. Parallel with 4.
+9. **E2e and screenshots.** Host and guest finish an issue; the guest's device holds the copy; the room closes; the guest
+   opens a room from the copy, the host joins and takes its hero back, and the next issue starts. A second spec: the
+   host's copy is older, Start is blocked and the guest hosts. Files:
+   `packages/client/e2e/online-campaign-resume.spec.ts`. Sizes `se`, `pixel`, `tablet-portrait`, `tablet`, `desktop` and
+   Pixel landscape for the lobby panel and the list chip. Run it once, on the top PR.
+
+Order: 1, 2, 3 and 8 in parallel (no shared files), then 4 and 5, then 6, then 7, then 9. Single player and offline need
+no e2e of their own beyond the existing campaign specs passing unchanged; task 2's tests include a run without `online`
+reading and writing as before.
+
+### 6.7 Open questions for the owner
+
+1. **A copy offline.** A copy is a read-only record on the guest's device.
+   - A (recommended): read-only; the only action is Continue online. No offline fork can exist.
+   - B: also a "Play it on my own" action that detaches the copy into an ordinary offline run (the line forks from the
+     table's for good, and it leaves the room's stamp lineage).
+2. **A newer copy than the host's.** A guest holds a newer copy when the table is about to start.
+   - A (recommended): Start is blocked; the newest holder hosts a new room and the others join it. The host can still
+     continue from the older copy after a confirmation that names the lost issues.
+   - B: the host may start from the older copy with a warning only.
+   - C: the room switches host by itself (waits for host migration, #884).
+3. **Diverged copies.** Two different lines of the same run.
+   - A (recommended): the host picks the line; a holder of the other line is asked before its copy is replaced, and
+     Keep mine leaves the room with the copy untouched.
+   - B: the line with the later write time wins and the other copies are replaced after one confirmation each.
+   - C: refuse to start; players sort it out outside the game.
+4. **Hidden and sealed log values in a guest's copy.** A copy that can host needs the real contents; the phase 1 copy
+   already carries them.
+   - A (recommended): keep them in the copy, never shown to a guest (the honor system of a co-op table; the screens
+     only read what the rules show).
+   - B: strip them from guests' copies; only the original host can resume a run with a sealed field, so "any copy can
+     host" does not hold for those campaigns.
+   - C: encrypt them with a key kept only on the host's device (same limit as B in practice).
+5. **How many copies a device keeps.**
+   - A (recommended): at most 20; past that nothing is stored and the lobby asks the player to delete one.
+   - B: no limit.
+   - C: past 20, the oldest finished campaign's copy is removed automatically.
+6. **Matching a returning player to a hero (before accounts).**
+   - A (recommended): the device remembers its last seat for the run, asks for it again on joining, and the host can
+     assign any seat to anyone.
+   - B: always manual: the host assigns every seat each night.
+   - C: wait for accounts (#1159, #886) and ship phase 3 with B until then.
+7. **A game cut off mid-scenario.**
+   - A (recommended): a copy is the campaign only; a new host replays the composed issue from its setup, and the old
+     host's own device can still resume its game.
+   - B: also merge a guest's room-game salvage (`room-continue.ts`) so a new host can resume the cut-off game. Larger;
+     better suited to host migration (#884).
