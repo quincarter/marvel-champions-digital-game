@@ -263,6 +263,20 @@ const SEALED_KEY = "sealed";
 const CAMPAIGN_COPY_KEY = "campaign-copy";
 /** A host may send this many campaign copies in a burst, then one every 5 seconds. */
 const CAMPAIGN_COPY_BURST = 4;
+/** The storage row of the host's between-scenarios state (`campaign-between`). */
+const CAMPAIGN_BETWEEN_KEY = "campaign-between";
+/** A host may publish this many between-scenarios states in a burst, then one a second (each accepted one writes a row). */
+const CAMPAIGN_BETWEEN_BURST = 8;
+/** A guest may send this many between-scenarios requests in a burst, then one every 2 seconds (relayed, never stored). */
+const CAMPAIGN_REQUEST_BURST = 10;
+/** The host may send this many `campaign-result` replies in a burst, then five a second (relayed, never stored). */
+const CAMPAIGN_RESULT_BURST = 20;
+type CampaignKind = "campaign-between" | "campaign-answer" | "campaign-edit" | "campaign-mark" | "campaign-result";
+type CampaignBetween = Extract<ServerMessage, { kind: "campaign-between" }>;
+
+/** The stored fields of a between state, to tell a retry of the kept state from another state numbered alike. */
+const betweenContentKey = (m: Pick<CampaignBetween, "step" | "prompts" | "proposals" | "locked" | "seats">): string =>
+  JSON.stringify([m.step, m.prompts, m.proposals, m.locked, m.seats]);
 const newCompetitive = (previous?: CompetitiveRow): CompetitiveRow => ({
   submitted: { registration: false, resistance: false },
   ready: { registration: false, resistance: false },
@@ -622,6 +636,12 @@ export class GameRoomLogic {
   private campaignCopy: { runId: string; rev: number; record: string } | null = null;
   private campaignLoad: Promise<void> | null = null;
   private readonly campaignBucket = new Map<string, { tokens: number; at: number }>();
+  /** The host's newest `campaign-between` state, kept in its own storage row; null when none. */
+  private campaignBetween: CampaignBetween | null = null;
+  private campaignBetweenLoad: Promise<void> | null = null;
+  private readonly campaignBetweenBucket = new Map<string, { tokens: number; at: number }>();
+  private readonly campaignRequestBucket = new Map<string, { tokens: number; at: number }>();
+  private readonly campaignResultBucket = new Map<string, { tokens: number; at: number }>();
   private readonly planBucket = new Map<string, { tokens: number; at: number }>();
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly activityBucket = new Map<string, { tokens: number; at: number }>();
@@ -1502,6 +1522,15 @@ export class GameRoomLogic {
     if (message.ch === "room" && message.kind === "villain-cursor") return this.villainCursor(socket, who, message);
     if (message.ch === "room" && message.kind === "table-plan") return this.tablePlan(socket, who, message);
     if (message.ch === "room" && message.kind === "campaign-copy") return this.campaignCopyIn(socket, who, message);
+    if (message.ch === "room" && message.kind === "campaign-between")
+      return this.campaignBetweenIn(socket, who, message);
+    if (
+      message.ch === "room" &&
+      (message.kind === "campaign-answer" || message.kind === "campaign-edit" || message.kind === "campaign-mark")
+    ) {
+      return this.campaignRequestIn(socket, who, message);
+    }
+    if (message.ch === "room" && message.kind === "campaign-result") return this.campaignResultIn(socket, who, message);
     if (message.ch === "room" && message.kind === "follow") return this.follow(socket, who, message.tables);
     if (message.ch === "room") return this.lobbyMessage(socket, who, message);
     if (message.kind === "propose" || message.kind === "request") return this.fromSeat(socket, who, message);
@@ -1544,7 +1573,12 @@ export class GameRoomLogic {
   private refuse(
     socket: RoomSocket,
     reason: Refusal,
-    ask: { pid?: number | undefined; rid?: number | undefined; gid?: string | undefined } = {},
+    ask: {
+      pid?: number | undefined;
+      rid?: number | undefined;
+      ref?: number | undefined;
+      gid?: string | undefined;
+    } = {},
   ): void {
     this.sendSocket(socket, {
       v: 1,
@@ -1553,6 +1587,7 @@ export class GameRoomLogic {
       reason,
       ...(ask.pid === undefined ? {} : { pid: ask.pid }),
       ...(ask.rid === undefined ? {} : { rid: ask.rid }),
+      ...(ask.ref === undefined ? {} : { ref: ask.ref }),
       ...(ask.gid === undefined ? {} : { gid: ask.gid }),
     });
     if (!HARD_REFUSALS.has(reason)) {
@@ -2520,6 +2555,183 @@ export class GameRoomLogic {
     if (this.campaignCopy && this.campaignCopy.runId === lobby.settings.campaign?.runId) {
       this.sendSocket(socket, { v: 1, ch: "room", kind: "campaign-copy", ...this.campaignCopy });
     }
+    await this.loadCampaignBetween();
+    if (this.campaignBetween && this.campaignBetween.runId === lobby.settings.campaign?.runId) {
+      this.sendSocket(socket, this.campaignBetween);
+    }
+  }
+
+  /** Loads the stored between-scenarios state once per lifetime, unless one arrived since the wake. */
+  private loadCampaignBetween(): Promise<void> {
+    this.campaignBetweenLoad ??= (async () => {
+      const stored = await this.storage.get<CampaignBetween>(CAMPAIGN_BETWEEN_KEY);
+      if (stored && this.campaignBetween === null) this.campaignBetween = stored;
+    })();
+    return this.campaignBetweenLoad;
+  }
+
+  /**
+   * The host's between-scenarios state (docs/online-campaigns.md section 5.3): stored in its own row, then relayed to
+   * everyone (the host included, as an acknowledgement). Host only, only while the lobby names that campaign run. For
+   * the same run a lower `rev` than the kept one is ignored, and so is an equal `rev` whose `seq` (when both carry one) is lower;
+   * an equal or higher one replaces it.
+   */
+  private campaignBetweenIn(
+    socket: RoomSocket,
+    who: Participant,
+    message: Extract<ClientMessage, { kind: "campaign-between" }>,
+  ): Promise<void> {
+    if (!this.isOrganizer(who) || this.meta?.code === undefined) {
+      this.refuse(socket, "not-allowed");
+      return Promise.resolve();
+    }
+    return this.lobbyLock(async () => {
+      if (!this.participants.has(who.id)) return;
+      const lobby = await this.loadLobby();
+      if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
+      await this.loadCampaignBetween();
+      const kept = this.campaignBetween;
+      let staleSeq = false;
+      if (kept !== null && kept.runId === message.runId) {
+        if (message.rev < kept.rev) return;
+        // Order inside one rev is the publish number `seq`, which a driver keeps fixed across the retries of one state and
+        // takes above every number it has seen (the kept one included) for a new one. An equal one is a retry (stored again,
+        // echoed again); a lower one is an older send, e.g. a stopped driver's `done` resend after a newer driver published,
+        // and never replaces the kept state. It is not dropped silently: the sender gets the kept state back (to it alone),
+        // so a driver that started below what the room keeps (another device, a clock that ran differently) learns the number
+        // to go above and sends again, and a stopped driver learns it was outranked and stops.
+        // An equal number is a retry only when it carries the same state: two drivers (two tabs) can number different states
+        // alike, and the one that is not the kept state must not replace it. It is bounced the same way.
+        staleSeq =
+          message.rev === kept.rev &&
+          message.seq !== undefined &&
+          kept.seq !== undefined &&
+          (message.seq < kept.seq ||
+            (message.seq === kept.seq && betweenContentKey(message) !== betweenContentKey(kept)));
+      }
+      if (!takeToken(this.campaignBetweenBucket, who.id, CAMPAIGN_BETWEEN_BURST, 1, this.clock())) {
+        return this.refuse(socket, "rate-limited");
+      }
+      if (staleSeq && kept) {
+        this.sendSocket(socket, kept);
+        return;
+      }
+      // Only the fields of the protocol are kept, never the caller's object.
+      const next: CampaignBetween = {
+        v: 1,
+        ch: "room",
+        kind: "campaign-between",
+        runId: message.runId,
+        rev: message.rev,
+        step: message.step,
+        prompts: message.prompts,
+        proposals: message.proposals,
+        locked: message.locked,
+        seats: message.seats,
+        ...(message.seq === undefined ? {} : { seq: message.seq }),
+      };
+      try {
+        await this.storage.put(CAMPAIGN_BETWEEN_KEY, next);
+      } catch {
+        // Not stored, so neither kept in memory nor relayed nor echoed: the host's driver counts only the echo of its `seq`
+        // as delivered and sends this state again, which the unchanged kept state lets through.
+        return;
+      }
+      this.campaignBetween = next;
+      this.broadcast(next);
+    });
+  }
+
+  /**
+   * A seat holder's answer, edit or mark, relayed to the host only. The room stamps `seat` from the seats the sender
+   * holds (an absent one is filled in when the sender holds exactly one) and refuses `campaign` for a seat it does not
+   * hold, so a guest cannot act for another seat. Never stored.
+   */
+  private campaignRequestIn(
+    socket: RoomSocket,
+    who: Participant,
+    message: Extract<ClientMessage, { kind: "campaign-answer" | "campaign-edit" | "campaign-mark" }>,
+  ): Promise<void> {
+    // The host acts on its own seats on its own screen; a request from it has no meaning.
+    if (this.isOrganizer(who) || this.meta?.code === undefined) {
+      this.refuse(socket, "not-allowed", { ref: message.ref });
+      return Promise.resolve();
+    }
+    return this.lobbyLock(async () => {
+      if (!this.participants.has(who.id)) return;
+      const lobby = await this.loadLobby();
+      if (lobby?.settings.campaign?.runId !== message.runId)
+        return this.refuse(socket, "out-of-order", { ref: message.ref });
+      const held = lobby.seats.filter((seat) => seat.holder === who.id);
+      const seat = message.seat === undefined && held.length === 1 ? held[0]!.id : message.seat;
+      if (seat === undefined || !held.some((s) => s.id === seat))
+        return this.refuse(socket, "campaign", { ref: message.ref });
+      const host = this.organizerOf();
+      if (!host) return this.refuse(socket, "out-of-order", { ref: message.ref });
+      if (!takeToken(this.campaignRequestBucket, who.id, CAMPAIGN_REQUEST_BURST, 0.5, this.clock())) {
+        return this.refuse(socket, "rate-limited", { ref: message.ref });
+      }
+      // `from` names the requester, so the host's reply finds them even if the seat has changed hands by then.
+      const base = {
+        v: 1,
+        ch: "room",
+        runId: message.runId,
+        rev: message.rev,
+        ref: message.ref,
+        seat,
+        from: who.id,
+      } as const;
+      if (message.kind === "campaign-answer") {
+        this.sendTo(host.id, { ...base, kind: message.kind, key: message.key, picked: message.picked });
+      } else if (message.kind === "campaign-edit") {
+        this.sendTo(host.id, {
+          ...base,
+          kind: message.kind,
+          edit: message.edit,
+          ...(message.payload === undefined ? {} : { payload: message.payload }),
+        });
+      } else {
+        this.sendTo(host.id, { ...base, kind: message.kind, proposalKey: message.proposalKey, mark: message.mark });
+      }
+    });
+  }
+
+  /** The host's reply to a request, sent to the participant that asked (`to`; nobody when they are gone). */
+  private campaignResultIn(
+    socket: RoomSocket,
+    who: Participant,
+    message: Extract<ClientMessage, { kind: "campaign-result" }>,
+  ): Promise<void> {
+    if (!this.isOrganizer(who) || this.meta?.code === undefined) {
+      this.refuse(socket, "not-allowed");
+      return Promise.resolve();
+    }
+    return this.lobbyLock(async () => {
+      if (!this.participants.has(who.id)) return;
+      const lobby = await this.loadLobby();
+      if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
+      const seat = lobby.seats.find((s) => s.id === message.seat);
+      if (!seat) return this.refuse(socket, "no-such-seat");
+      if (!takeToken(this.campaignResultBucket, who.id, CAMPAIGN_RESULT_BURST, 5, this.clock())) {
+        return this.refuse(socket, "rate-limited");
+      }
+      // To the requester alone, never to whoever holds the seat now (a hand-over must not move a result to another guest);
+      // `sendTo` drops it when that participant is gone. Never to the host itself.
+      if (message.to !== who.id) {
+        this.sendTo(message.to, {
+          v: 1,
+          ch: "room",
+          kind: "campaign-result",
+          runId: message.runId,
+          rev: message.rev,
+          ref: message.ref,
+          seat: message.seat,
+          to: message.to,
+          ...(message.refused === undefined ? {} : { refused: message.refused }),
+          ...(message.reason === undefined ? {} : { reason: message.reason }),
+        });
+      }
+    });
   }
 
   /** Loads the stored campaign copy once per lifetime, unless one arrived since the wake. */
@@ -2575,6 +2787,10 @@ export class GameRoomLogic {
     this.campaignLoad ??= Promise.resolve();
     this.campaignCopy = null;
     void this.storage.delete(CAMPAIGN_COPY_KEY).catch(() => undefined);
+    // The between-scenarios state belongs to the run too.
+    this.campaignBetweenLoad ??= Promise.resolve();
+    this.campaignBetween = null;
+    void this.storage.delete(CAMPAIGN_BETWEEN_KEY).catch(() => undefined);
   }
 
   /** Loads the stored plan once per lifetime, unless a plan was set since the wake. */
@@ -3160,7 +3376,16 @@ export class GameRoomLogic {
     who: Participant,
     message: Exclude<
       Extract<ClientMessage, { ch: "room" }>,
-      { kind: "hello" | "room-close" | "host-activity" | "villain-cursor" | "table-plan" | "campaign-copy" }
+      {
+        kind:
+          | "hello"
+          | "room-close"
+          | "host-activity"
+          | "villain-cursor"
+          | "table-plan"
+          | "campaign-copy"
+          | CampaignKind;
+      }
     >,
   ): Promise<void> {
     return this.lobbyLock(() => this.lobbyMessageLocked(socket, who, message));
@@ -3171,7 +3396,16 @@ export class GameRoomLogic {
     who: Participant,
     message: Exclude<
       Extract<ClientMessage, { ch: "room" }>,
-      { kind: "hello" | "room-close" | "host-activity" | "villain-cursor" | "table-plan" | "campaign-copy" }
+      {
+        kind:
+          | "hello"
+          | "room-close"
+          | "host-activity"
+          | "villain-cursor"
+          | "table-plan"
+          | "campaign-copy"
+          | CampaignKind;
+      }
     >,
   ): Promise<void> {
     // A turn that waited for the lock may belong to a participant who has left since: it must not add a request.
@@ -3954,6 +4188,9 @@ export class GameRoomLogic {
     this.cursorBucket.delete(participant.id);
     this.planBucket.delete(participant.id);
     this.campaignBucket.delete(participant.id);
+    this.campaignBetweenBucket.delete(participant.id);
+    this.campaignRequestBucket.delete(participant.id);
+    this.campaignResultBucket.delete(participant.id);
     this.broadcastRoster();
     // The host leaving ends its setup status line and its listing.
     if (participant.role === "host") {
@@ -4068,6 +4305,11 @@ export class GameRoomLogic {
       this.planLoad = Promise.resolve();
       this.campaignCopy = null;
       this.campaignLoad = Promise.resolve();
+      this.campaignBetween = null;
+      this.campaignBetweenLoad = Promise.resolve();
+      this.campaignBetweenBucket.clear();
+      this.campaignRequestBucket.clear();
+      this.campaignResultBucket.clear();
       this.planBucket.clear();
       this.campaignBucket.clear();
       this.chatBuckets.clear();

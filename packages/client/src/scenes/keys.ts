@@ -44,6 +44,8 @@ export const SCENES = {
   campaignDeckEdit: "CampaignDeckEdit",
   /** MC16 p. 5's Expert deck freeze (`scenes/campaign/deck-edit.ts` routes here in place of `deckBuilder`). */
   campaignFrozenDeck: "CampaignFrozenDeck",
+  /** A guest's Between scenarios page in an online campaign room (`scenes/campaign-between.ts`, docs/online-campaigns.md section 5.4). */
+  campaignBetween: "CampaignBetween",
   /** Extras (`scenes/extras.ts`): the comics, artwork, hero and villain files and the soundtrack, opened by play. */
   extras: "Extras",
   /** Every achievement, the player's rank and lifetime points (`scenes/trophy-room.ts`), reached from Title and Extras. */

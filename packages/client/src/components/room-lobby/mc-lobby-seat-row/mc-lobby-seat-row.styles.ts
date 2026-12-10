@@ -27,6 +27,13 @@ export const McLobbySeatRowStyles = css`
     flex: 1;
     min-width: 0;
   }
+  .holding {
+    font-family: var(--mc-font-body);
+    font-size: 12px;
+    font-weight: 800;
+    font-style: italic;
+    overflow-wrap: anywhere;
+  }
   .asked {
     font-family: var(--mc-font-body);
     font-size: 12px;

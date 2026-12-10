@@ -27,6 +27,8 @@ export interface PickerPageInput {
   readonly seat: string;
   readonly preset: boolean;
   readonly options: readonly DeckOption[] | null;
+  /** An online campaign edit: list only the decks of this hero (`campaignHeroFilter`). */
+  readonly onlyHero?: string | null;
   readonly query: string;
   readonly view: PickerViewMode;
   readonly selected: string | null;
@@ -47,7 +49,12 @@ export function pickerPageModelOf(input: PickerPageInput): {
   readonly model: RoomDeckPickerPageModel;
   readonly open: PickerRow | null;
 } {
-  const { state, phone, options } = input;
+  const { state, phone } = input;
+  // An online campaign edit lists only the decks of the hero it may seat.
+  const options =
+    input.options !== null && input.onlyHero != null
+      ? input.options.filter((option) => (option.deck.identityCardId as string) === input.onlyHero)
+      : input.options;
   const seats = state.seats;
   const index = seats.findIndex((s) => s.id === input.seat);
   const seatName = index >= 0 && seats[index] ? seatNameOf(seats[index]!, index) : input.seat;

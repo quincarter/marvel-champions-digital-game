@@ -310,8 +310,25 @@ test("a room plays a campaign run: Campaign mode, the run's heroes as seats, the
   }
 });
 
-/** Walks the host's Aftermath with its forward control (and the first answer of any question) until it leaves for the lobby. */
-async function finishAftermath(page: Page): Promise<void> {
+/**
+ * One step of the guest's Between scenarios page (phase 2: a held hero's question is the guest's own to answer, the host's
+ * Aftermath waits for it): Confirm when offered, else an option, else "Keep none".
+ */
+async function answerAsGuest(page: Page): Promise<void> {
+  if (!(await activeScenes(page)).includes("CampaignBetween")) return;
+  const keys = await stopKeys(page, "CampaignBetween");
+  const key =
+    keys.find((k) => k.startsWith("confirm:")) ??
+    keys.find((k) => k.startsWith("pick:")) ??
+    keys.find((k) => k.startsWith("decline:"));
+  if (key) await clickStop(page, key, "CampaignBetween");
+}
+
+/**
+ * Walks the host's Aftermath with its forward control (and the first answer of any question) until it leaves for the lobby,
+ * answering the guest's own questions on its Between scenarios page as they open.
+ */
+async function finishAftermath(page: Page, guest: Page): Promise<void> {
   let lastSig = "";
   let repeats = 0;
   for (let step = 0; step < 150; step++) {
@@ -326,6 +343,7 @@ async function finishAftermath(page: Page): Promise<void> {
       ["next", "continue", "done", "commit", "cta", "open"].find((k) => keys.includes(k)) ??
       keys.find((k) => k.startsWith("pick:") || k.startsWith("option:") || k.startsWith("choice:"));
     if (pick) await clickStop(page, pick, "CampaignAftermath");
+    await answerAsGuest(guest);
     await settle(page, { quietMs: 400, maxMs: 3000 });
   }
   throw new Error("the Aftermath never left for the room");
@@ -350,17 +368,21 @@ test("a won issue folds on the host, the room lobby names the next issue, the gu
     await settle(host.page, { quietMs: 800, maxMs: 5000 });
     await clickText(host.page, "Continue the campaign", { sceneKey: "GameOver" });
     await waitForScene(host.page, "CampaignAftermath", 60000);
-    await finishAftermath(host.page);
+
+    // The guest's own screen is still the finished game's; "Back to the room" opens the Between scenarios page, where its
+    // hero's question is its own to answer (the host's Aftermath waits for it).
+    await waitForScene(guest.page, "GameOver", 60000);
+    await settle(guest.page, { quietMs: 800, maxMs: 5000 });
+    await clickText(guest.page, "Back to the room", { sceneKey: "GameOver" });
+    await waitForScene(guest.page, "CampaignBetween", 60000);
+    await finishAftermath(host.page, guest.page);
 
     // The host is back in the room lobby with the next issue named.
     await waitForScene(host.page, "RoomLobby", 60000);
     const next = await waitFor(() => bannerNext(host.page), "the next issue named in the host's lobby", 60000);
 
-    // The guest's own screen is still the finished game's: "Back to the room" takes it to the lobby, where the room hands
-    // it the newer copy: the lobby banner names the same next issue.
-    await waitForScene(guest.page, "GameOver", 60000);
-    await settle(guest.page, { quietMs: 800, maxMs: 5000 });
-    await clickText(guest.page, "Back to the room", { sceneKey: "GameOver" });
+    // The guest's page goes to the lobby when the steps are done, and the room hands it the newer copy: the lobby banner
+    // names the same next issue.
     await waitForScene(guest.page, "RoomLobby", 60000);
     await waitFor(
       async () => ((await bannerNext(guest.page)) === next ? true : null),

@@ -29,6 +29,7 @@ import {
   type TeamId,
 } from "./room-state.js";
 import type { LobbyState } from "@mc/sync-worker/room-protocol";
+import type { CampaignBetweenState } from "./campaign-between-types.js";
 import { epicStateOf, hostedTableOf } from "./epic-view.js";
 import { readPodState, type PodStateWire } from "./pod-wire.js";
 
@@ -101,6 +102,28 @@ function competitiveStateOf(lobby: LobbyState | null, seats: readonly RoomSeat[]
   };
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/**
+ * A cheap check of the between state the room relays as opaque JSON: lists of objects with the keys a page reads. A state that
+ * fails it (a build mismatch, a bad host) is dropped rather than handed to a page that would throw on it.
+ */
+function isBetweenShape(message: {
+  readonly prompts: readonly unknown[];
+  readonly proposals: readonly unknown[];
+  readonly locked: readonly unknown[];
+  readonly seats: readonly unknown[];
+}): boolean {
+  return (
+    message.prompts.every((item) => isObject(item) && typeof item.key === "string" && Array.isArray(item.options)) &&
+    message.proposals.every((item) => isObject(item) && typeof item.key === "string" && Array.isArray(item.options)) &&
+    message.locked.every((item) => typeof item === "string") &&
+    message.seats.every(
+      (item) => isObject(item) && typeof item.seatNumber === "number" && typeof item.seat === "string",
+    )
+  );
+}
+
 export class RoomModel {
   readonly #role: Exclude<RoomRole, "none">;
   readonly #name: string;
@@ -121,6 +144,7 @@ export class RoomModel {
   #villainCursor: RoomVillainCursor | null = null;
   #tablePlan: TablePlan | null = null;
   #campaignCopy: { runId: string; rev: number; record: string } | null = null;
+  #campaignBetween: CampaignBetweenState | null = null;
   #refusal: RoomRefusal | null = null;
   #refusalSeq = 0;
   #lastSeat: string | undefined;
@@ -477,6 +501,24 @@ export class RoomModel {
         }
         this.#campaignCopy = { runId: message.runId, rev: message.rev, record: message.record };
         return true;
+      case "campaign-between": {
+        // The room keeps the latest per run; for one run a lower `rev` is older (an equal or higher one replaces it).
+        if (!isBetweenShape(message)) return false;
+        const kept = this.#campaignBetween;
+        if (kept && kept.runId === message.runId && message.rev < kept.rev) return false;
+        // The room sends `prompts`, `proposals`, `locked` and `seats` as opaque JSON; this host wrote them in this shape.
+        this.#campaignBetween = {
+          runId: message.runId,
+          rev: message.rev,
+          ...(message.seq === undefined ? {} : { seq: message.seq }),
+          step: message.step,
+          prompts: message.prompts as CampaignBetweenState["prompts"],
+          proposals: message.proposals as CampaignBetweenState["proposals"],
+          locked: message.locked as CampaignBetweenState["locked"],
+          seats: message.seats as CampaignBetweenState["seats"],
+        };
+        return true;
+      }
       case "lobby":
         this.#lobby = {
           code: message.code,
@@ -491,6 +533,9 @@ export class RoomModel {
         // The room drops the copy with the campaign, so a lobby without one holds no copy.
         if (this.#campaignCopy && this.#campaignCopy.runId !== message.settings.campaign?.runId) {
           this.#campaignCopy = null;
+        }
+        if (this.#campaignBetween && this.#campaignBetween.runId !== message.settings.campaign?.runId) {
+          this.#campaignBetween = null;
         }
         return true;
       case "refused": {
@@ -508,6 +553,7 @@ export class RoomModel {
         this.#refusal = {
           reason: message.reason,
           ...(seat ? { seat } : {}),
+          ...(message.ref === undefined ? {} : { ref: message.ref }),
           ...(typeof message.gid === "string" ? { gid: message.gid } : {}),
           seq: ++this.#refusalSeq,
         };
@@ -608,6 +654,7 @@ export class RoomModel {
       villainCursor: this.#villainCursor,
       tablePlan: this.#tablePlan,
       campaignCopy: this.#campaignCopy,
+      campaignBetween: this.#campaignBetween,
       refusal: this.#refusal,
       requests: this.#role === "host" || this.isHost ? this.#requests : [],
       myRequest: this.#role === "guest" && !this.isHost ? this.#ask : null,
