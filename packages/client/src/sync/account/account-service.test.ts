@@ -558,6 +558,26 @@ describe("account service", () => {
       expect(refused.service.status().kind).toBe("error");
       expect(refused.replaceUrl).toHaveBeenCalledWith("https://game.test/account");
     });
+
+    it("trades the session when Clerk says the player is already signed in", async () => {
+      const h = harness();
+      h.url = RETURN;
+      (h.clerk.port.finishRedirect as ReturnType<typeof vi.fn>).mockRejectedValueOnce({
+        errors: [{ code: "session_exists", message: "You're already signed in." }],
+      });
+      await h.service.open();
+      expect(h.service.status().kind).toBe("signed-in");
+      expect(h.replaceUrl).toHaveBeenCalledWith("https://game.test/account");
+    });
+
+    it("trades a leftover session when a provider button meets one", async () => {
+      const h = harness();
+      (h.clerk.port.startOAuth as ReturnType<typeof vi.fn>).mockRejectedValueOnce({
+        errors: [{ code: "session_exists" }],
+      });
+      await h.service.signInWith("google");
+      expect(h.service.status().kind).toBe("signed-in");
+    });
   });
 
   it('exposes the recovery code for "Show the code first"', () => {
