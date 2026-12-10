@@ -358,7 +358,7 @@ test("issue #1404: a flip while a Team-Up splash is up waits for it, and the tab
   const errors = trackErrors(page);
   await draxTurn(page, "click");
   await openSplash(page);
-  await fightMe(page);
+  await fightMe(page, true);
   expect(await flipped(page)).toBe(true);
   // One overlay holds the table at a time: the spotlight waits for the splash.
   await page.waitForTimeout(500);
