@@ -1,8 +1,10 @@
 /** Room records belong to the server they were made on (#1395): never resumed, never sent a token, on another one. */
 import { describe, expect, it, vi } from "vitest";
+import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
+import { liveGameOf } from "./live-game.js";
 import { MemoryRoomStore, lobbyRecordKey } from "./live-room-store.js";
 import { LiveRoomController } from "./live-room-controller.js";
-import { ServerScopedRoomStore, onCurrentServer, serverStampFor } from "./room-server-scope.js";
+import { ServerScopedRoomStore, ServerScopedSeatStore, onCurrentServer, serverStampFor } from "./room-server-scope.js";
 import type { CreateRoomDeps, CreateRoomResult, RoomSocketDeps, WebSocketLike } from "./room-socket.js";
 import type { RoomState } from "./room-state.js";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
@@ -28,6 +30,16 @@ class FakeSocket implements WebSocketLike {
     this.readyState = 3;
   }
 }
+
+const gameOf = () =>
+  liveGameOf({
+    writer: { appVersion: "1", contentVersion: "1" },
+    config: { scenarioId: "rhino", seed: 1, watchable: true, players: [] } as unknown as SessionConfig,
+    createdAt: 1,
+    initialState: {} as unknown as StateWithoutPool,
+    commands: [],
+    outcome: null,
+  });
 
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
@@ -98,9 +110,11 @@ describe("server scope rules", () => {
     await store.clear("g");
     expect(inner.records.get("g")?.roomId).toBe("r1");
     await store.save({ gameKey: "g", roomId: "r2", hostToken: "t2", createdAt: 2 });
-    expect(await store.load("g")).toMatchObject({ roomId: "r2" });
+    expect(await store.load("g")).toMatchObject({ roomId: "r2", gameKey: "g" });
+    // Saving on the other server did not replace the original (#1395 review P2).
+    expect(inner.records.get("g")?.roomId).toBe("r1");
     current = OFFICIAL;
-    expect(await store.load("g")).toBeNull();
+    expect(await store.load("g")).toMatchObject({ roomId: "r1" });
   });
 });
 
@@ -136,7 +150,7 @@ describe("rejoining after the room server changed", () => {
     const hosted = setup(store, MINE);
     hosted.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
     await flush();
-    expect(store.records.get(lobbyRecordKey("ABC234"))).toMatchObject({ server: MINE });
+    expect(store.records.get(`${MINE}|${lobbyRecordKey("ABC234")}`)).toMatchObject({ server: MINE });
     const t = setup(store, OFFICIAL);
     t.controller.onRoomCommand({ kind: "room-rejoin", code: "ABC234", name: "Hosty" });
     await flush();
@@ -154,6 +168,106 @@ describe("setSyncUrl", () => {
     await flush();
     expect(t.createRoom.mock.calls[0]![0].baseUrl).toBe(MINE);
     expect(FakeSocket.all[0]!.url.startsWith("wss://mine.example/")).toBe(true);
-    expect(store.records.get(lobbyRecordKey("ABC234"))).toMatchObject({ server: MINE });
+    expect(store.records.get(`${MINE}|${lobbyRecordKey("ABC234")}`)).toMatchObject({ server: MINE });
+  });
+});
+
+describe("both servers keep their own host record", () => {
+  it("hosting the same lobby code on a custom server leaves the official record in place", async () => {
+    const store = new MemoryRoomStore();
+    const a = setup(store, OFFICIAL);
+    a.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    const b = setup(store, MINE);
+    b.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    expect(store.records.get(lobbyRecordKey("ABC234"))).toMatchObject({ roomId: "room-on-official" });
+    expect(store.records.get(`${MINE}|${lobbyRecordKey("ABC234")}`)).toMatchObject({ roomId: "room-on-mine" });
+  });
+});
+
+describe("seat tokens are kept per server", () => {
+  it("a custom server answering with an official room id never receives that room's tokens", async () => {
+    const seats = new MemorySeatTokenStore();
+    await seats.save({ roomId: "room-guest", tokens: { s1: "official-seat-secret" }, savedAt: Date.now() });
+    FakeSocket.all = [];
+    const controller = new LiveRoomController({
+      syncUrl: MINE,
+      officialUrl: OFFICIAL,
+      watchBase: "https://web.example/",
+      onStatus: () => undefined,
+      socket: { WebSocket: FakeSocket, setTimer: (run) => ({ run }), clearTimer: () => undefined, random: () => 0.5 },
+      room: {
+        build: { appVersion: "1.0.0", contentVersion: "p1" },
+        seatStore: seats,
+        onState: () => undefined,
+        onDecks: () => undefined,
+        onSalvage: () => undefined,
+        resolveRoomCode: async () => ({ ok: true as const, roomId: "room-guest" }),
+      },
+    });
+    controller.setEnabled(true);
+    controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "Guest" });
+    await flush();
+    expect(FakeSocket.all.length).toBeGreaterThan(0);
+    for (const socket of FakeSocket.all) {
+      socket.readyState = 1;
+      socket.onopen?.({});
+    }
+    expect(JSON.stringify(FakeSocket.all.map((s) => s.sent))).not.toContain("official-seat-secret");
+  });
+
+  it("official tokens stay under the legacy key, a custom server's under its own", async () => {
+    const inner = new MemorySeatTokenStore();
+    const mine = new ServerScopedSeatStore(inner, MINE, OFFICIAL);
+    const official = new ServerScopedSeatStore(inner, OFFICIAL, OFFICIAL);
+    await official.save({ roomId: "r", tokens: { a: "1" }, savedAt: 1 });
+    await mine.save({ roomId: "r", tokens: { a: "2" }, savedAt: 1 });
+    expect(inner.records.get("r")?.tokens).toEqual({ a: "1" });
+    expect((await mine.load("r"))?.tokens).toEqual({ a: "2" });
+    expect((await official.load("r"))?.roomId).toBe("r");
+  });
+});
+
+describe("a server change while a stream is being created", () => {
+  it("the create, the connect and the saved record all stay on the server the stream began on", async () => {
+    FakeSocket.all = [];
+    const store = new MemoryRoomStore();
+    let release: (r: CreateRoomResult) => void = () => undefined;
+    const createRoom = vi.fn(
+      (_deps: CreateRoomDeps) => new Promise<CreateRoomResult>((resolve) => (release = resolve)),
+    );
+    const controller = new LiveRoomController({
+      syncUrl: OFFICIAL,
+      officialUrl: OFFICIAL,
+      watchBase: "https://web.example/",
+      onStatus: () => undefined,
+      socket: { WebSocket: FakeSocket, setTimer: (run) => ({ run }), clearTimer: () => undefined, random: () => 0.5 },
+      store,
+      createRoom,
+    });
+    controller.setEnabled(true);
+    controller.onGameMessage({
+      kind: "game",
+      gameKey: "g1",
+      game: gameOf(),
+    });
+    controller.onGameMessage({ kind: "command", gameKey: "g1", command: {} as never, count: 1 });
+    await flush();
+    expect(createRoom).toHaveBeenCalledTimes(1);
+    controller.setSyncUrl(MINE);
+    release({ ok: true, room: { roomId: "room-old", hostToken: "OLD-HOST-TOKEN".padEnd(32, "x"), table: "t1" } });
+    await flush();
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(FakeSocket.all[0]!.url.startsWith("wss://official.example/")).toBe(true);
+    expect(store.records.get("g1")).toMatchObject({ roomId: "room-old" });
+    expect(store.records.get(`${MINE}|g1`)).toBeUndefined();
+    // Idle again: the change applies to the next stream.
+    controller.setEnabled(false);
+    controller.setEnabled(true);
+    controller.onGameMessage({ kind: "game", gameKey: "g2", game: gameOf() });
+    controller.onGameMessage({ kind: "command", gameKey: "g2", command: {} as never, count: 1 });
+    await flush();
+    expect(createRoom.mock.calls[1]![0].baseUrl).toBe(MINE);
   });
 });

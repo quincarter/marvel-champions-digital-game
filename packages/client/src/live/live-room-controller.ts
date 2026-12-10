@@ -25,7 +25,7 @@ import type { ClientMessage, RoomBuild, RoomDevice } from "@mc/sync-worker/room-
 import type { LiveControlMessage, LiveGameMessage, LiveRoomIn } from "./live-room-protocol.js";
 import type { EpicLogStore } from "./epic-coordinator.js";
 import { PodLink } from "./pod-link.js";
-import { ServerScopedRoomStore } from "./room-server-scope.js";
+import { ServerScopedRoomStore, ServerScopedSeatStore } from "./room-server-scope.js";
 import { lobbyRecordKey, recordFresh, type LiveRoomRecord, type LiveRoomStore } from "./live-room-store.js";
 import { RoomSession, type FeedPort, type GameHooks, type RoomSessionDeps } from "./room-session.js";
 import type { SeatTokenStore } from "./room-seat-store.js";
@@ -144,18 +144,36 @@ export class LiveRoomController {
   /** When the lobby record's stamp was last written while hosting in the lobby. */
   #lobbyStampAt = 0;
 
+  /** A server change that came while a stream or room was open; applied when the worker next goes idle. */
+  #wantedServer: { readonly url: string | null } | null = null;
+  readonly #official: string | null;
+  readonly #scopedStore: ServerScopedRoomStore | null;
+
   constructor(deps: LiveRoomControllerDeps) {
     // Saved records are scoped to the room server they were made on (#1395, `room-server-scope.ts`).
-    const official = deps.officialUrl === undefined ? deps.syncUrl : deps.officialUrl;
-    this.#deps = deps.store
-      ? { ...deps, store: new ServerScopedRoomStore(deps.store, () => this.#deps.syncUrl, official) }
-      : deps;
+    this.#official = deps.officialUrl === undefined ? deps.syncUrl : deps.officialUrl;
+    this.#scopedStore = deps.store
+      ? new ServerScopedRoomStore(deps.store, () => this.#deps.syncUrl, this.#official)
+      : null;
+    this.#deps = this.#scopedStore ? { ...deps, store: this.#scopedStore } : deps;
     this.#timers = deps.socket ?? defaultSocketDeps();
   }
 
-  /** The room server (#1395). Settings refuses the change while a room is open or a game streams to watchers (`roomServerLocked`). */
+  /**
+   * The room server (#1395). While a stream is starting or live or a room is open, the change waits (the last one wins)
+   * and applies when this goes idle: a create, connect or resume in flight keeps the server it started on, so no host
+   * or seat token is ever sent to a server other than the one that issued it. (Settings also refuses the change while
+   * it knows of a room or a stream, `roomServerLocked`; this covers the window it cannot see.)
+   */
   setSyncUrl(syncUrl: string | null): void {
-    this.#deps = { ...this.#deps, syncUrl };
+    this.#wantedServer = { url: syncUrl };
+    this.#applyServer();
+  }
+
+  #applyServer(): void {
+    if (!this.#wantedServer || this.#live || this.#session) return;
+    this.#deps = { ...this.#deps, syncUrl: this.#wantedServer.url };
+    this.#wantedServer = null;
   }
 
   setEnabled(on: boolean): void {
@@ -457,7 +475,7 @@ export class LiveRoomController {
       linkBase: this.#deps.watchBase,
       build: room.build,
       ...(room.device ? { device: room.device } : {}),
-      seatStore: room.seatStore,
+      seatStore: new ServerScopedSeatStore(room.seatStore, this.#deps.syncUrl, this.#official),
       ...(room.epicStore ? { epicStore: room.epicStore } : {}),
       ...(room.previousGameWon ? { previousGameWon: room.previousGameWon } : {}),
       onState: (state) => {
@@ -515,11 +533,13 @@ export class LiveRoomController {
       void this.#forgetHostedRoom(session.code, liveKey);
     }
     this.#postRoom(NO_ROOM);
+    this.#applyServer();
   }
 
   /** Drops the lobby record of a room this device left as host, and the record of the game it named. */
   async #forgetHostedRoom(code: string, liveKey?: string): Promise<void> {
-    const store = this.#deps.store;
+    // Pinned to the server the room was on: a server change that applies right after must not redirect the cleanup.
+    const store = this.#scopedStore?.at(this.#deps.syncUrl) ?? this.#deps.store;
     if (!store) return;
     try {
       const record = await store.load(lobbyRecordKey(code));
@@ -943,6 +963,7 @@ export class LiveRoomController {
     this.#live = null;
     this.#pending = null;
     this.#report(NO_LIVE_STATUS);
+    this.#applyServer();
   }
 
   /** Leaves the current game's room (a new game, the stream switched off), telling it the table is over. */
