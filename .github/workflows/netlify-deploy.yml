@@ -257,8 +257,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
+          # Measured against main, not the pull request's base: the top of a stack carries the Worker changes of the
+          # pull requests under it even when it changes none of its own.
+          files=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$HEAD_SHA" --jq '.files[].filename')
           # A pull request with another stacked on it (an open PR whose base is this one's branch) leaves staging to the
           # top of its stack: the top's Worker carries everything below it, and a lower one that deployed last would
           # put an older Worker under the top's preview (its start then fails on a room without the newer messages).
