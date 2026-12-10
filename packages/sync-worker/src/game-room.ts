@@ -2554,12 +2554,14 @@ export class GameRoomLogic {
         return this.refuse(socket, "rate-limited");
       }
       const next = { runId: message.runId, rev: message.rev, record: message.record };
-      this.campaignCopy = next;
       try {
         await this.storage.put(CAMPAIGN_COPY_KEY, next);
       } catch {
-        // Memory stays right for this lifetime; the host's next copy is stored again.
+        // Not stored, so not acknowledged: the host's sender counts only an echo as delivered and sends this revision
+        // again, which the unchanged kept revision lets through.
+        return;
       }
+      this.campaignCopy = next;
       this.broadcast({ v: 1, ch: "room", kind: "campaign-copy", ...next });
     });
   }

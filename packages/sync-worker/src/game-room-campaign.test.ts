@@ -215,6 +215,23 @@ describe("campaign copy", () => {
     expect((await join("Later")).last("campaign-copy")).toMatchObject({ runId: "run-2", record: "b" });
   });
 
+  it("does not acknowledge or keep a copy whose write failed, and takes the same revision again", async () => {
+    const { withCampaign, copy, storage, join } = await setup();
+    const { h, g } = await withCampaign();
+    const put = storage.put.bind(storage) as (key: unknown, value?: unknown) => Promise<void>;
+    let failing = true;
+    (storage as { put: unknown }).put = (key: unknown, value?: unknown) =>
+      failing ? Promise.reject(new Error("storage down")) : put(key, value);
+    await copy(h, 1, "one");
+    expect(h.of("campaign-copy")).toHaveLength(0);
+    expect(g.of("campaign-copy")).toHaveLength(0);
+    expect((await join("Late")).of("campaign-copy")).toHaveLength(0);
+    failing = false;
+    await copy(h, 1, "one");
+    for (const s of [h, g]) expect(s.last("campaign-copy")).toMatchObject({ rev: 1, record: "one" });
+    expect((await join("Later")).last("campaign-copy")).toMatchObject({ rev: 1, record: "one" });
+  });
+
   it("refuses a burst of copies past the rate limit", async () => {
     const { withCampaign, copy } = await setup();
     const { h } = await withCampaign();
