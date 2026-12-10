@@ -4,6 +4,7 @@
  * Also the scene-side operations the model builders' buttons call (`LobbyOps`).
  */
 import { civilWarSidesOffer } from "@mc/cards";
+import type { CampaignStamp } from "../../campaign/campaign-stamp.js";
 import { t } from "../../i18n/translate.js";
 import type { RoomProblem, TeamId } from "../../live/room-state.js";
 import {
@@ -174,17 +175,18 @@ export class LobbyNav implements LobbyOps {
   }
 
   /**
-   * The conflict prompt's Replace: swaps this device's diverged copy for the table's (guest). Loaded here, like Stop: a room
-   * that never plays a campaign never loads the campaign room's code.
+   * The conflict prompt's Replace: swaps this device's diverged copy for the table's (guest). `expected` is the stamp the
+   * prompt was computed from, so only that copy is discarded. Loaded here, like Stop: a room that never plays a campaign
+   * never loads the campaign room's code.
    */
-  async replaceCopy(): Promise<void> {
+  async replaceCopy(expected?: CampaignStamp): Promise<void> {
     const { st } = this.#d;
     const runId = st.room.settings?.campaign?.runId;
     if (!runId) return;
     if (st.preview) return recordCall(`replaceCopyWithTable(${runId})`);
     let replaced = false;
     try {
-      replaced = await (await loadCampaignBinding()).replaceCopyWithTable(runId);
+      replaced = await (await loadCampaignBinding()).replaceCopyWithTable(runId, expected);
     } catch {
       replaced = false;
     }

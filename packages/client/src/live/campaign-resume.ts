@@ -2,11 +2,9 @@
  * The Resume panel's logic (docs/online-campaigns.md 6.2 to 6.5): for a room bound to a campaign run, what copy each
  * participant holds against the table's, which holders block Start, and which seat a device asks for again.
  *
- * Input is the room's `campaign-have` messages (one per participant, memory only) and the lobby's seats. The table's
- * copy
+ * Input is the room's `campaign-have` messages (one per participant, memory only) and the lobby's seats. The table's copy
  * is the host's: the host writes the run, and a resume never writes a line another holder has a newer descendant of
- * unless the host confirms it. "Newest" comes from `newestHolder`, so a later host migration (#884) uses the same
- * answer.
+ * unless the host confirms it. "Newest" comes from `newestHolder`, so a later host migration (#884) uses the same answer.
  * Pure: no imports from the room, the storage or the DOM.
  */
 import {
@@ -121,8 +119,7 @@ export function resumeStatus(input: ResumeInput): ResumeStatus {
   const seatsOf = (holder: string): string[] => input.seats.filter((s) => s.holder === holder).map((s) => s.id);
   const blocks: StartBlock[] = [];
   // Every non-host seat holder answers first (a null stamp is an answer: "no copy"); a watcher (no seat) neither plays
-  // nor
-  // blocks. `input.haves` is the bound run's, so a seat that changed hands waits for its new holder's have.
+  // nor blocks. `input.haves` is the bound run's, so a seat that changed hands waits for its new holder's have.
   const holders = new Set<string>();
   for (const seat of input.seats) if (seat.holder !== null && seat.holder !== input.hostId) holders.add(seat.holder);
   for (const holder of holders) {
@@ -140,9 +137,8 @@ export function resumeStatus(input: ResumeInput): ResumeStatus {
 }
 
 /**
- * The lobby seat a device asks for again: the seat its stored copy remembers (`online.seatNumber`, the last seat it
- * held in
- * a bound room), when that seat is still free. `seatIdOf` turns the number into the room's seat id (`campaignSeatId`).
+ * The lobby seat a device asks for again: the seat its stored copy remembers (`online.seatNumber`, the last seat it held
+ * in a bound room), when that seat is still free. `seatIdOf` turns the number into the room's seat id (`campaignSeatId`).
  * `null`: nothing remembered, or the seat is taken or not in this lobby.
  */
 export function seatToRequest(
@@ -157,8 +153,7 @@ export function seatToRequest(
   return seat && seat.holder === null ? id : null;
 }
 
-/** The seat hint a device sends in its `campaign-have`: the id of the seat its copy remembers, with no free-seat check.
- * */
+/** The seat hint a device sends in its `campaign-have`: the id of the seat its copy remembers (no free-seat check). */
 export function seatHintOf(
   online: OnlineMark | undefined,
   seatIdOf: (seatNumber: number) => string,

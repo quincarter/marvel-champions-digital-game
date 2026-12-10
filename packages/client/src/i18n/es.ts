@@ -1180,6 +1180,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.start.holderAway": "{name} está ausente.",
   "room.start.resumeBlocked":
     "Empezar está bloqueado: la copia de un jugador es más reciente que la tuya o es distinta. Mira Reanudar más arriba.",
+  "room.start.resumeWaiting": "Empezar espera la copia de cada jugador. Mira Reanudar más arriba.",
   "room.start.modNotAllowed": "Esta mesa usa un paquete que la sala no permite: {name}.",
   "room.start.guestWait": "Esperando a que el anfitrión empiece.",
   "room.state.connecting": "Conectando…",

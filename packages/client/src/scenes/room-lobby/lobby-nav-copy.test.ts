@@ -39,8 +39,9 @@ describe("the conflict prompt's Replace", () => {
   it("replaces the copy with the table's and says nothing when it worked", async () => {
     binding.replaceCopyWithTable.mockResolvedValue(true);
     const { nav, say, redraw } = setup();
-    await nav.replaceCopy();
-    expect(binding.replaceCopyWithTable).toHaveBeenCalledWith("run-1");
+    const expected = { branch: "b", rev: 2, writeId: "w2", ancestry: [] };
+    await nav.replaceCopy(expected);
+    expect(binding.replaceCopyWithTable).toHaveBeenCalledWith("run-1", expected);
     expect(say).not.toHaveBeenCalled();
     expect(redraw).toHaveBeenCalled();
   });
@@ -70,8 +71,10 @@ describe("LobbyActions dispatch of the prompt's buttons", () => {
   it("routes replace and keep to the nav, and nothing else", () => {
     const nav = { replaceCopy: vi.fn(), keepMine: vi.fn(), stopCampaign: vi.fn() };
     const actions = new LobbyActions({ st: {}, nav } as unknown as LobbyActionDeps);
-    actions.on({ type: "campaign", what: "replace" });
+    const stamp = { branch: "b", rev: 2, writeId: "w2", ancestry: [] };
+    actions.on({ type: "campaign", what: "replace", stamp });
     expect(nav.replaceCopy).toHaveBeenCalledTimes(1);
+    expect(nav.replaceCopy).toHaveBeenCalledWith(stamp);
     actions.on({ type: "campaign", what: "keep" });
     expect(nav.keepMine).toHaveBeenCalledTimes(1);
     expect(nav.replaceCopy).toHaveBeenCalledTimes(1);

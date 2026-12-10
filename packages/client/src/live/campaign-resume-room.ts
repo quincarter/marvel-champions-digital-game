@@ -20,8 +20,7 @@ export const hostIdOf = (room: Pick<RoomState, "participants">): string | null =
 /**
  * The room's resume status for the bound run, or null when the room plays no campaign or names no host yet.
  * `hostStamp` is this device's own copy when it hosts (fresher than the room's echo of its last `campaign-have`;
- * `undefined`:
- * use the room's).
+ * `undefined`: use the room's).
  */
 export function resumeOfRoom(room: ResumeRoom, hostStamp?: CampaignStamp | null): ResumeStatus | null {
   const runId = room.settings?.campaign?.runId;
@@ -39,8 +38,7 @@ export function resumeOfRoom(room: ResumeRoom, hostStamp?: CampaignStamp | null)
   });
 }
 
-/** A holder whose copy is a different line from the table's: the conflict prompt asks about it before it is replaced.
- * */
+/** A holder whose copy is a different line from the table's: the conflict prompt asks before it is replaced. */
 export interface DivergedHolder {
   readonly holder: string;
   readonly name: string;

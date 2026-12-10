@@ -13,6 +13,7 @@
  * position of): `mc-lobby-seats`, `mc-lobby-epic`, `mc-lobby-competitive` (all `list:seats`), `mc-lobby-settings`
  * (`list:settings`) and the chat's `mc-chat-lines` (`list:chat`).
  */
+import type { CampaignStamp } from "../../campaign/campaign-stamp.js";
 import type { ControlGlyph, PictureSource, TabRailTab } from "@mc/ui";
 import type { ChatLinesModel } from "../room-chat/mc-chat-lines/mc-chat-lines.types.js";
 import type { LobbyLayoutMode, LobbyPanelId } from "../../view/room-lobby-layout.js";
@@ -73,9 +74,10 @@ export type LobbyEvent =
   | { readonly type: "footer"; readonly action: "start" | "stay" | "close-room" | "back-title" }
   /**
    * A campaign room's banner: the host stops the campaign, anyone reads the campaign log; a guest whose copy is another line
-   * than the table's replaces it with the table's or keeps it and leaves (the conflict prompt).
+   * than the table's replaces it with the table's or keeps it and leaves (the conflict prompt). Replace carries the stamp
+   * of the copy the prompt was computed from (this device's own `campaign-have`), the copy the player agreed to discard.
    */
-  | { readonly type: "campaign"; readonly what: "stop" | "log" | "replace" | "keep" };
+  | { readonly type: "campaign"; readonly what: "stop" | "log" | "replace" | "keep"; readonly stamp?: CampaignStamp };
 
 export const lobbyEvent = (detail: LobbyEvent): CustomEvent<LobbyEvent> =>
   new CustomEvent(LOBBY_EVENT, { detail, bubbles: true, composed: true });

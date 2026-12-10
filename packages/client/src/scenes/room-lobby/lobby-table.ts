@@ -71,7 +71,15 @@ export class LobbyTable {
       // A seat holder's copy is newer than the table's or another line: the host chooses before the run goes on.
       // The host's own newest stamp (as the hard gate reads it), once the campaign room module has registered it.
       const hostStamp = room.role === "host" ? hostStampOf(room.settings.campaign.runId) : undefined;
-      if (resumeOfRoom(room, hostStamp)?.blocked) return { key: "room.start.resumeBlocked" };
+      const resume = resumeOfRoom(room, hostStamp);
+      if (resume?.blocked) {
+        // Only holders that have not answered yet: nothing differs, the host just waits for their copies.
+        return {
+          key: resume.blocks.every((b) => b.reason === "waiting")
+            ? "room.start.resumeWaiting"
+            : "room.start.resumeBlocked",
+        };
+      }
       // The last issue's game being over does not refuse the next: only a game still running does.
       return startBlock({ ...room, started: room.started && !room.gameOver }, { tableReady: true, packsUsed: [] });
     }

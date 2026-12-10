@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CampaignStamp } from "../../campaign/campaign-stamp.js";
+import { lineStamp, type CampaignStamp } from "../../campaign/campaign-stamp.js";
 import { hostStampOf, setHostStampReader } from "../../live/campaign-host-stamp.js";
 import { resumeOfRoom } from "../../live/campaign-resume-room.js";
 import { LobbyTable } from "./lobby-table.js";
@@ -57,7 +57,7 @@ describe("a campaign room's Open the Briefing", () => {
 });
 
 describe("a campaign room's Start gate and the resume status", () => {
-  const stamp = (rev: number) => ({ branch: "run", rev, writeId: `w${rev}`, ancestry: [] });
+  const stamp = (rev: number) => lineStamp("run", rev);
   const gate = (role: "host" | "guest", haves: unknown[]) => {
     const room = {
       role,
@@ -100,7 +100,7 @@ describe("a campaign room's Start gate and the resume status", () => {
   it("blocks while a seated holder has not announced its copy, and clears when it does", () => {
     const hostHave = { from: "p0", stamp: stamp(5) };
     const waiting = gate("host", [hostHave]);
-    expect(waiting.table.startWords()?.key).toBe("room.start.resumeBlocked");
+    expect(waiting.table.startWords()?.key).toBe("room.start.resumeWaiting");
     const answered = gate("host", [hostHave, { from: "p1", stamp: null }]);
     expect(answered.table.startWords()).toBeNull();
   });

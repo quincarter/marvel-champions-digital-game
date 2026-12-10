@@ -1,11 +1,9 @@
 /**
- * The Resume section of a campaign room's banner (docs/online-campaigns.md 6.4 and 6.5): the host's per-seat standing
- * of every
- * holder's copy against the table's, why Start is blocked and how to clear it, who should host instead; a guest's line
- * for what
- * its own copy is doing, the "no copy is kept" line and the conflict prompt. Read off `RoomState` with the static, pure
- * comparison (`live/campaign-resume-room.ts`); the copy keeper's reports (`LobbyState.keep`) come from the lazy
- * campaign room.
+ * The Resume section of a campaign room's banner (docs/online-campaigns.md 6.4 and 6.5): the host's per-seat standing of
+ * every holder's copy against the table's, why Start is blocked and how to clear it, who should host instead; a guest's
+ * line for what its own copy is doing, the "no copy is kept" line and the conflict prompt. Read off `RoomState` with the
+ * static, pure comparison (`live/campaign-resume-room.ts`); the copy keeper's reports (`LobbyState.keep`) come from the
+ * lazy campaign room.
  */
 import type {
   LobbyResumeModel,
@@ -78,9 +76,8 @@ function hostModel(room: RoomState, status: ResumeStatus): LobbyResumeModel | nu
         how: diverged.length > 0 ? [t("room.resume.how.diverged", { names: list(diverged) })] : [],
       }
     : null;
-  // The newest holder hosts instead (6.5): the host's panel says who, whether or not Start is blocked yet. A blocked
-  // newer copy
-  // that the table's own `handTo` does not name (a holder without the newest line) still names its holder.
+  // The newest holder hosts instead (6.5): the host's panel says who, whether or not Start is blocked yet. A blocked newer
+  // copy that the table's own `handTo` does not name (a holder without the newest line) still names its holder.
   const handNames =
     newest.length > 0
       ? newest
@@ -120,15 +117,19 @@ function guestModel(ctx: ModelCtx, room: RoomState, status: ResumeStatus): Lobby
   if (room.mySeats.length === 0 || !room.me) return null;
   const standing = status.standingOf(room.me.id);
   const own = ownOf(ctx, standing);
+  // The copy the player agrees to discard is the one this device announced; with none announced there is nothing to
+  // replace, so the prompt is not offered.
+  const have = room.campaignHaves.find((h) => h.from === room.me?.id)?.stamp ?? null;
   const prompt =
     // This device's row is its own run (`own-run`): the table's copy cannot replace it, so the prompt is not offered.
-    standing === "diverged" && ctx.st.notKept?.outcome !== "own-run"
+    standing === "diverged" && have !== null && ctx.st.notKept?.outcome !== "own-run"
       ? {
           title: t("room.resume.prompt.title"),
           body: t("room.resume.prompt.body"),
           replace: button(LOBBY_STOP.campaignReplace, t("room.resume.prompt.replace"), "primary", {
             type: "campaign",
             what: "replace",
+            stamp: have,
           }),
           keep: button(LOBBY_STOP.campaignKeep, t("room.resume.prompt.keep"), "secondary", {
             type: "campaign",

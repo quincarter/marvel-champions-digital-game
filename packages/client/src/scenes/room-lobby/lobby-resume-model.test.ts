@@ -114,7 +114,8 @@ describe("the guest's status line", () => {
   it("offers the conflict prompt only for a diverged copy", () => {
     const m = guest(stamp(5, "other"))!;
     expect(m.own?.text).toBe("Your copy differs from the table's.");
-    expect(m.prompt?.replace.command).toEqual({ type: "campaign", what: "replace" });
+    // Replace carries this device's own announced stamp: the copy the player agrees to discard.
+    expect(m.prompt?.replace.command).toEqual({ type: "campaign", what: "replace", stamp: stamp(5, "other") });
     expect(m.prompt?.keep.command).toEqual({ type: "campaign", what: "keep" });
     expect(guest(stamp(5))!.prompt).toBeNull();
   });
@@ -136,6 +137,10 @@ describe("the guest's status line", () => {
     const m = guest(stamp(5, "other"), { notKept: { outcome: "own-run" } })!;
     expect(m.prompt).toBeNull();
     expect(m.own?.notKept).toContain("holds the run as its own");
+  });
+
+  it("offers no Replace when this device announced no copy", () => {
+    expect(guest(null)!.prompt).toBeNull();
   });
 
   it("says nothing for a watcher, or before the host's copy is heard", () => {

@@ -1158,6 +1158,7 @@ export const en = {
   "room.start.holderAway": "{name} is away.",
   "room.start.resumeBlocked":
     "Start is blocked: a player's copy of this run is newer than yours or differs from it. See Resume above.",
+  "room.start.resumeWaiting": "Start is waiting for every player's copy. See Resume above.",
   "room.start.modNotAllowed": "This table uses a pack the room does not allow: {name}.",
   "room.start.guestWait": "Waiting for the host to start.",
   "room.state.connecting": "Connecting…",
