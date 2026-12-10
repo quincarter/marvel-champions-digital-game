@@ -304,17 +304,14 @@ export class RoomDirectory {
     const now = nowOf(request);
     if (pathname === LIVE_ROOMS_SOCKET_PATH) {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response(null, { status: 426 });
-      if (!this.sockets.hasRoom()) return new Response(null, { status: 503 });
-      // One client may hold only a few sockets, so one page cannot fill the cap.
       const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-      if (this.sockets.countFor(ip) >= LIVE_SOCKETS_PER_CLIENT) return new Response(null, { status: 429 });
+      const refused = this.admitSocket(ip);
+      if (refused !== null) return new Response(null, { status: refused });
       const { WebSocketPair } = globalThis as unknown as {
         WebSocketPair: new () => { 0: WebSocketLike; 1: WebSocketLike };
       };
       const pair = new WebSocketPair();
-      pair[1].serializeAttachment({ ip });
-      this.state.acceptWebSocket?.(pair[1]);
-      this.sockets.send(await this.directory.list(now), pair[1]);
+      await this.acceptSocket(pair[1], ip, now);
       return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
     }
     if (pathname === "/upsert" && request.method === "POST") {
@@ -329,6 +326,24 @@ export class RoomDirectory {
     }
     if (pathname === "/list") return Response.json({ rooms: await this.directory.list(now) });
     return new Response(null, { status: 404 });
+  }
+
+  /**
+   * Whether a live-list socket from this client address may open: 503 at the socket cap, 429 when the client already
+   * holds its few (so one page cannot fill the cap), else null. The self-hosted room server (`@mc/room-server`) calls
+   * this and `acceptSocket` for its own upgrades.
+   */
+  admitSocket(ip: string): 503 | 429 | null {
+    if (!this.sockets.hasRoom()) return 503;
+    if (this.sockets.countFor(ip) >= LIVE_SOCKETS_PER_CLIENT) return 429;
+    return null;
+  }
+
+  /** Takes an admitted socket and sends it the list as it stands. */
+  async acceptSocket(ws: WebSocketLike, ip: string, now: number): Promise<void> {
+    ws.serializeAttachment({ ip });
+    this.state.acceptWebSocket?.(ws);
+    this.sockets.send(await this.directory.list(now), ws);
   }
 
   /** Clients send nothing but `ping`, which the runtime answers itself; anything else closes the socket. */
@@ -480,6 +495,15 @@ export class GameRoom {
       return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
     }
     return new Response(null, { status: 404 });
+  }
+
+  /**
+   * Whether a new socket may join: 404 when nobody created this room, 503 when every socket is a participant at the
+   * cap, else null. The self-hosted room server (`@mc/room-server`) calls this before its own upgrade.
+   */
+  async admitSocket(): Promise<404 | 503 | null> {
+    if (!(await this.room.exists())) return 404;
+    return this.makeRoomForSocket() ? null : 503;
   }
 
   /**

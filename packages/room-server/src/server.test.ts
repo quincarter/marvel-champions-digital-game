@@ -1,0 +1,314 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { connect as tcpConnect } from "node:net";
+import { WebSocket } from "ws";
+import { clientKey } from "@mc/sync-worker/handler";
+import type { RoomCreated } from "@mc/sync-worker/room-protocol";
+import { createRoomServer, type RoomServer } from "./server.js";
+
+const BUILD = { appVersion: "1.6.0", contentVersion: "c1" };
+const ORIGIN = "https://marvel.champions-digital-game.com";
+
+interface Client {
+  readonly ws: WebSocket;
+  readonly messages: { kind: string; [key: string]: unknown }[];
+  send(message: object): void;
+  /** Resolves with the first message of this kind (already received or still to come). */
+  next(kind: string, after?: number): Promise<{ kind: string; [key: string]: unknown }>;
+  close(): Promise<void>;
+}
+
+const servers: RoomServer[] = [];
+const dirs: string[] = [];
+
+afterEach(async () => {
+  for (const server of servers.splice(0)) await server.close();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+async function start(database = ":memory:", name = "Test server", trustProxy = false) {
+  const server = createRoomServer({ database, name, trustProxy, log: () => {} });
+  servers.push(server);
+  const port = await server.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${port}`;
+  return { server, base, ws: base.replace("http", "ws") };
+}
+
+async function createRoom(base: string, lobby = true): Promise<RoomCreated> {
+  const res = await fetch(`${base}/room`, {
+    method: "POST",
+    headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+    body: JSON.stringify({ lobby }),
+  });
+  expect(res.status).toBe(201);
+  return (await res.json()) as RoomCreated;
+}
+
+function connect(url: string, origin = ORIGIN): Promise<Client> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url, { headers: { Origin: origin } });
+    const messages: Client["messages"] = [];
+    const waiters: { kind: string; after: number; done: (m: Client["messages"][number]) => void }[] = [];
+    ws.on("message", (data) => {
+      const text = data.toString();
+      const parsed = text.startsWith("{") ? JSON.parse(text) : { kind: text };
+      const message = { ...parsed, kind: parsed.kind ?? parsed.type };
+      messages.push(message);
+      for (const w of [...waiters]) {
+        if (w.kind === message.kind && messages.length > w.after) {
+          waiters.splice(waiters.indexOf(w), 1);
+          w.done(message);
+        }
+      }
+    });
+    ws.once("open", () =>
+      resolve({
+        ws,
+        messages,
+        send: (message) => ws.send(JSON.stringify({ v: 1, ch: "room", ...message })),
+        next: (kind, after = 0) => {
+          const found = messages.slice(after).find((m) => m.kind === kind);
+          if (found) return Promise.resolve(found);
+          return new Promise((done) => waiters.push({ kind, after, done }));
+        },
+        close: () =>
+          new Promise<void>((done) => {
+            if (ws.readyState === WebSocket.CLOSED) return done();
+            ws.once("close", () => done());
+            ws.close();
+          }),
+      }),
+    );
+    ws.once("unexpected-response", (_req, res) => reject(new Error(`HTTP ${res.statusCode}`)));
+    ws.once("error", reject);
+  });
+}
+
+describe("the room server", () => {
+  it("answers /health with its name, version, protocol and counts", async () => {
+    const { base } = await start();
+    const res = await fetch(`${base}/health`, { headers: { Origin: ORIGIN } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      server: "mc-room-server",
+      name: "Test server",
+      protocol: 1,
+      rooms: 0,
+      sockets: 0,
+    });
+  });
+
+  it("creates a lobby room, resolves its code, and lets a host and two seats meet in it", async () => {
+    const { base, ws, server } = await start();
+    const room = await createRoom(base);
+    expect(room.code).toMatch(/^[2-9A-HJKMNP-Z]{6}$/);
+    const resolved = await fetch(`${base}/room/code/${room.code!.toLowerCase()}`, { headers: { Origin: ORIGIN } });
+    expect(await resolved.json()).toEqual({ roomId: room.roomId });
+
+    const host = await connect(`${ws}/room/${room.roomId}/ws`);
+    host.send({ kind: "hello", token: room.hostToken, name: "Host", build: BUILD, caps: ["watch", "chat", "seats"] });
+    expect((await host.next("welcome")).you).toMatchObject({ role: "host", name: "Host" });
+    expect(await host.next("lobby")).toMatchObject({ code: room.code });
+    host.send({
+      kind: "lobby-set",
+      settings: { askToSit: false },
+      seats: [
+        { id: "s1", label: "Hero 1" },
+        { id: "s2", label: "Hero 2" },
+      ],
+    });
+
+    const seated: Client[] = [];
+    for (const name of ["Ann", "Bea"]) {
+      const guest = await connect(`${ws}/room/${room.roomId}/ws`);
+      guest.send({ kind: "hello", name, build: BUILD, caps: ["watch", "chat", "seats"] });
+      await guest.next("welcome");
+      const mark = guest.messages.length;
+      guest.send({ kind: "seat-request", seat: name === "Ann" ? "s1" : "s2" });
+      await guest.next("seat-token", mark);
+      seated.push(guest);
+    }
+    expect(server.health()).toMatchObject({ rooms: 1, sockets: 3 });
+
+    // Chat goes through the room to everyone.
+    const mark = host.messages.length;
+    seated[0]!.ws.send(JSON.stringify({ v: 1, ch: "chat", kind: "say", text: "hello table" }));
+    expect(await host.next("said", mark)).toMatchObject({ text: "hello table" });
+
+    // A guest on another build gets the official server's refusal.
+    const stale = await connect(`${ws}/room/${room.roomId}/ws`);
+    stale.send({ kind: "hello", name: "Cal", build: { ...BUILD, appVersion: "1.5.0" }, caps: ["watch", "seats"] });
+    await stale.next("welcome");
+    stale.send({ kind: "seat-request", seat: "s1" });
+    expect(await stale.next("refused")).toMatchObject({ reason: "build-mismatch" });
+
+    for (const c of [host, ...seated, stale]) await c.close();
+  });
+
+  it("refuses an unknown room, a bad id and a foreign origin before the upgrade", async () => {
+    const { base, ws } = await start();
+    await expect(connect(`${ws}/room/AAAAAAAAAAAA/ws`)).rejects.toThrow("HTTP 404");
+    await expect(connect(`${ws}/room/short/ws`)).rejects.toThrow("HTTP 404");
+    const room = await createRoom(base);
+    await expect(connect(`${ws}/room/${room.roomId}/ws`, "https://evil.example")).rejects.toThrow("HTTP 403");
+    const res = await fetch(`${base}/room`, { method: "POST", headers: { Origin: "https://evil.example" } });
+    expect(res.status).toBe(403);
+  });
+
+  it("serves the Live now list as a socket, answering ping itself", async () => {
+    const { ws } = await start();
+    const live = await connect(`${ws}/rooms/live/ws`);
+    expect(await live.next("rooms")).toMatchObject({ rooms: [] });
+    live.ws.send("ping");
+    await live.next("pong");
+    await live.close();
+  });
+
+  it("answers the routes it does not run with the Worker's turned-off reply", async () => {
+    const { base } = await start();
+    const res = await fetch(`${base}/transfer`, { method: "POST", headers: { Origin: ORIGIN }, body: "x" });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ reason: "disabled" });
+  });
+
+  it("keeps rooms and their alarms across a restart", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mc-room-server-"));
+    dirs.push(dir);
+    const file = join(dir, "rooms.sqlite");
+    const first = await start(file);
+    const room = await createRoom(first.base);
+    await first.server.close();
+    servers.splice(servers.indexOf(first.server), 1);
+
+    const second = await start(file);
+    expect(second.server.health().rooms).toBe(1);
+    const host = await connect(`${second.ws}/room/${room.roomId}/ws`);
+    host.send({ kind: "hello", token: room.hostToken, name: "Host", build: BUILD, caps: ["watch", "chat", "seats"] });
+    expect((await host.next("welcome")).you).toMatchObject({ role: "host" });
+    await host.close();
+  });
+});
+
+describe("the room server under hostile or broken clients", () => {
+  const limiterNames = (server: RoomServer) => [
+    ...(server.env.RATE_LIMITER as unknown as { instances: Map<string, unknown> }).instances.keys(),
+  ];
+
+  it("takes the caller's address from the connection, never from a header the client sent", async () => {
+    const { base, server } = await start();
+    await fetch(`${base}/room`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, "CF-Connecting-IP": "6.6.6.6", "X-Now": "1" },
+      body: "{}",
+    });
+    expect(limiterNames(server)).toEqual([`ip:${clientKey("127.0.0.1")}`]);
+  });
+
+  it("behind a trusted proxy, takes the address the proxy appended, not one the client put first", async () => {
+    const { base, server } = await start(":memory:", "Proxied", true);
+    await fetch(`${base}/room`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, "X-Forwarded-For": "6.6.6.6, 9.9.9.9" },
+      body: "{}",
+    });
+    expect(limiterNames(server)).toEqual(["ip:9.9.9.9"]);
+  });
+
+  it("answers 413 to a body over the limit", async () => {
+    const { base } = await start();
+    const res = await fetch(`${base}/room`, {
+      method: "POST",
+      headers: { Origin: ORIGIN },
+      body: "x".repeat(64 * 1024),
+    });
+    expect(res.status).toBe(413);
+  });
+
+  it("tells the room when a participant's socket closes", async () => {
+    const { base, ws } = await start();
+    const room = await createRoom(base);
+    const host = await connect(`${ws}/room/${room.roomId}/ws`);
+    host.send({ kind: "hello", token: room.hostToken, name: "Host", build: BUILD, caps: ["watch", "chat", "seats"] });
+    await host.next("welcome");
+    const guest = await connect(`${ws}/room/${room.roomId}/ws`);
+    guest.send({ kind: "hello", name: "Ann", build: BUILD, caps: ["watch", "chat", "seats"] });
+    await guest.next("welcome");
+    await guest.close();
+    const names = (m: { [key: string]: unknown }) => (m.participants as { name?: string }[]).map((p) => p.name);
+    for (let mark = 0; ;) {
+      const roster = await host.next("roster", mark);
+      mark = host.messages.indexOf(roster) + 1;
+      if (!names(roster).includes("Ann")) {
+        expect(names(roster)).toEqual(["Host"]);
+        break;
+      }
+    }
+    await host.close();
+  });
+
+  it("survives a client that resets the connection in the middle of an upgrade", async () => {
+    const { base, server } = await start();
+    const room = await createRoom(base);
+    const port = new URL(base).port;
+    await new Promise<void>((done) => {
+      const raw = tcpConnect(Number(port), "127.0.0.1", () => {
+        raw.write(
+          `GET /room/${room.roomId}/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+            "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+        );
+        raw.resetAndDestroy();
+        done();
+      });
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect((await fetch(`${base}/health`)).status).toBe(200);
+    expect(server.health().sockets).toBe(0);
+  });
+
+  it("keeps the live list working after a client resets while its upgrade waits its turn", async () => {
+    const { base, server } = await start();
+    const directory = server.env.ROOM_DIRECTORY as unknown as {
+      run(name: string, where: string, event: () => Promise<void>): Promise<void>;
+    };
+    let release!: () => void;
+    const slow = directory.run("live", "slow", () => new Promise<void>((done) => (release = done)));
+    const port = Number(new URL(base).port);
+    await new Promise<void>((done) => {
+      const raw = tcpConnect(port, "127.0.0.1", () => {
+        raw.write(
+          "GET /rooms/live/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+            "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+        );
+        setTimeout(() => {
+          raw.resetAndDestroy();
+          setTimeout(done, 50);
+        }, 50);
+      });
+    });
+    release();
+    await slow;
+    const live = await connect(`${base.replace("http", "ws")}/rooms/live/ws`);
+    expect(await live.next("rooms")).toMatchObject({ rooms: [] });
+    await live.close();
+  });
+
+  it("holds one client to its few live-list sockets even when they all arrive at once", async () => {
+    const { ws } = await start();
+    const results = await Promise.allSettled(Array.from({ length: 8 }, () => connect(`${ws}/rooms/live/ws`)));
+    const opened = results.filter((r) => r.status === "fulfilled");
+    expect(opened).toHaveLength(4);
+    expect(results.filter((r) => r.status === "rejected").map((r) => String(r.reason))).toEqual(
+      Array(4).fill("Error: HTTP 429"),
+    );
+    for (const r of opened) await (r as PromiseFulfilledResult<Client>).value.close();
+  });
+
+  it("does not make a room instance for an id nobody created", async () => {
+    const { ws, server } = await start();
+    await expect(connect(`${ws}/room/BBBBBBBBBBBB/ws`)).rejects.toThrow("HTTP 404");
+    expect((server.env.GAME_ROOM as unknown as { liveCount: number }).liveCount).toBe(0);
+  });
+});

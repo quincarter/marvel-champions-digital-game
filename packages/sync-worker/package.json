@@ -13,7 +13,12 @@
     "./replay-protocol": "./src/replay-protocol.ts",
     "./room-protocol": "./src/room-protocol.ts",
     "./room-directory-protocol": "./src/room-directory-protocol.ts",
-    "./game-room": "./src/game-room.ts"
+    "./game-room": "./src/game-room.ts",
+    "./env": "./src/env.ts",
+    "./cors": "./src/cors.ts",
+    "./handler": "./src/handler.ts",
+    "./durable-objects": "./src/durable-objects.ts",
+    "./test-support": "./src/test-support.ts"
   },
   "scripts": {
     "dev": "wrangler dev",
