@@ -51,6 +51,7 @@ import { CAMPAIGN_RECORDS } from "../campaign/campaign-service.js";
 import { UNLOCK_HEROES, villainLabelOf } from "./unlocks.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import { isAdjustedCampaign } from "../engine/campaign-storage.js";
+import { countsForRun } from "../engine/room-play.js";
 import { isAdjustedSave, isCompetitiveSave, isCustomSave, isLessonSave } from "../engine/game-storage.js";
 import { mergeRoomGames } from "./room-seats.js";
 import { ACHIEVEMENTS } from "./achievements.js";
@@ -147,9 +148,11 @@ export function extrasProgressOf(
       readonly gameKey: string;
       readonly mySeats: readonly string[];
       readonly cheats: boolean;
+      readonly campaign?: { readonly runId: string };
     };
   }[],
   allCampaigns: readonly {
+    readonly id?: string;
     readonly status: string;
     readonly campaignId: string;
     /** Set for a run of a pack's campaign: custom content earns nothing here. */
@@ -192,7 +195,10 @@ export function extrasProgressOf(
       ]),
     ),
     startedCampaignIds: unique(campaigns.map((run) => run.campaignId)),
-    wonCampaignIds: unique(campaigns.filter((run) => run.status === "won").map((run) => run.campaignId)),
+    // An online copy of a won run counts only on a device that played in that run with a seat of its own.
+    wonCampaignIds: unique(
+      campaigns.filter((run) => run.status === "won" && countsForRun(run, saves)).map((run) => run.campaignId),
+    ),
     earnedAchievementIds: unique(earnedAchievementIds),
     heroWins: tally(won.map(myHeroes)),
     scenarioWins: tally(won.map((save) => [save.config.scenarioId])),

@@ -8,6 +8,7 @@
  * nothing stored but which mods were ever installed (`mod-installs.ts`). Pure: no storage, no Phaser.
  */
 import { isAdjustedCampaign } from "../engine/campaign-storage.js";
+import { countsForRun } from "../engine/room-play.js";
 import { isAdjustedSave, isCompetitiveSave, isLessonSave } from "../engine/game-storage.js";
 import { parsePackAchievements, type PackAchievement, type PackAchievementWhen } from "@mc/content";
 import type { AchievementCampaign, AchievementProgress, AchievementSave } from "./achievements.js";
@@ -158,7 +159,7 @@ export function modFactsOf(history: ModHistory): ModFacts {
     communityWins: wins.filter(communityWin).length,
     wonCommunityHeroIds: new Set(wins.flatMap((g) => [...g.communityHeroes])),
     wonCommunityCampaign: history.campaigns.some(
-      (c) => c.status === "won" && c.pack !== undefined && !isAdjustedCampaign(c),
+      (c) => c.status === "won" && c.pack !== undefined && !isAdjustedCampaign(c) && countsForRun(c, history.saves),
     ),
     playedHouseRule: games.some((g) => g.houseRules.length > 0),
     wonHouseRule: wins.some((g) => g.houseRules.length > 0),
@@ -364,6 +365,8 @@ export function packAchievementsOf(
   history: ModHistory & { readonly packs?: readonly PackAchievementSource[] },
 ): readonly PackAchievementRead[] {
   const games = finishedGames(history.saves);
+  // An online copy of a won run counts only on a device that played in it (`countsForRun`).
+  const countedCampaigns = history.campaigns.filter((c) => countsForRun(c, history.saves));
   const sources = new Map<string, PackAchievementSource>();
   const embedded = new Map<string, readonly PackAchievement[]>();
   // A game's embedded copy first (the later game wins), so what an uninstalled pack defined is still known...
@@ -383,7 +386,7 @@ export function packAchievementsOf(
     const current = new Set(source.achievements.map((a) => a.id));
     const dropped = source.installed ? (embedded.get(source.id) ?? []).filter((a) => !current.has(a.id)) : [];
     for (const achievement of [...source.achievements, ...dropped]) {
-      const { progress, showProgress } = measurePackAchievement(achievement, source.id, games, history.campaigns);
+      const { progress, showProgress } = measurePackAchievement(achievement, source.id, games, countedCampaigns);
       const earned = progress.current >= progress.target;
       if ((!source.installed || dropped.includes(achievement)) && !earned) continue;
       out.push({
