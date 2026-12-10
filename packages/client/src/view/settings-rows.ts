@@ -382,6 +382,26 @@ export function onlineNameRowInfoOf(settings: Settings): AchievementPopupRowInfo
   };
 }
 
+/** The host (and `:port`) of a saved room server address, or "" for the official one. */
+function roomServerHostOf(address: string): string {
+  if (address === "") return "";
+  try {
+    return new URL(address).host;
+  } catch {
+    return address;
+  }
+}
+
+/** Settings > More > Room server (#1395): one button showing "Official" or the custom host; it opens the server sheet. */
+export function roomServerRowInfoOf(settings: Settings): AchievementPopupRowInfo<string> {
+  return {
+    title: t("online.roomServerSetting"),
+    detail: t("online.roomServerSettingDetail"),
+    options: [{ value: "change", label: roomServerHostOf(settings.roomServer) || t("online.roomServerOfficial") }],
+    selected: "",
+  };
+}
+
 /** "Let people watch my games" (#876): off until switched on; anyone with the watch link can then watch. */
 export function liveWatchRowInfoOf(settings: Settings): SettingsRowInfo {
   return {
