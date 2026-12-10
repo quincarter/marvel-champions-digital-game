@@ -2116,7 +2116,12 @@ function describe(
     case "optionChosen": {
       if (!event.onlyOption || !event.unavailable) return null;
       const why = unavailableOptionLines(state, event.unavailable, deps).map((line) => `${line}.`);
-      return { text: `Only option left: ${event.label}. Not available: ${why.join(" ")}`, voice: "player" };
+      // With more than one player, say whose choice it was: in "each player chooses" one player's line follows another's
+      // (Under Attack 01151), and an unnamed "Only option left" read as the first player's pick being forced on them.
+      const chooser = event.unavailable.chooserId;
+      const whose =
+        chooser !== null && state.players.length > 1 ? ` for ${chooser === viewer ? "you" : who(chooser)}` : "";
+      return { text: `Only option left${whose}: ${event.label}. Not available: ${why.join(" ")}`, voice: "player" };
     }
 
     // Bookkeeping the player never reads: the stack, timing windows, trigger

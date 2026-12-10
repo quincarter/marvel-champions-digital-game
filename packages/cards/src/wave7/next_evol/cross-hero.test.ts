@@ -634,11 +634,12 @@ describe("NeXt Evolution aspect and basic cards, from a Core hero's deck", () =>
   });
 
   describe("40059 Superpower Training (basic player side scheme)", () => {
-    it("when defeated: finds an identity-specific upgrade in the deck and attaches it to the identity", () => {
+    it("when defeated: finds an identity-specific upgrade in the deck and puts it into play by the identity", () => {
       const { state: s, id } = cast(openedHero("40059"), "40059");
+      // One with no "attach to" text, which enters play by its controller's identity (RRG 1.8 "Upgrade", p. 46).
       const identityUpgrade = playerOf(s, P1).deck.find((i) => {
         const card = s.cardPool[s.instances[i]!.cardId]!;
-        return card.type === "upgrade" && "aspect" in card && card.aspect.startsWith("hero:");
+        return card.type === "upgrade" && "aspect" in card && card.aspect.startsWith("hero:") && !card.attachesTo;
       })!;
       const ready = patchInstance(s, id, { threat: 1 });
       const run = drive(ready, acceptingAndPicking([], [identityUpgrade]), basicThwartCmd(ready, id));

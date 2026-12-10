@@ -89,6 +89,37 @@ describe("Under Attack (01151): place 2 threat here or deal 3 damage to your her
     expect(offered.filter((line) => line.startsWith(`${P2}:`) && line.includes("Deal 3 damage"))).toEqual([]);
   });
 
+  it("with two heroes, each chooses on their own: the first taking the damage leaves the second both options", () => {
+    const twoPlayers = startCoreGame(
+      coreScenario("ultron", {
+        players: [{ starterDeckId: "core-spider-man-justice" }, { starterDeckId: "core-she-hulk-aggression" }],
+        seed: 11,
+      }),
+    );
+    const staged = stackEncounterDeck(twoPlayers, ADVANCE, ADVANCE, "01151");
+    const ready = (s: GameState): GameState => settle(s, firstLegal, (x) => !x.pendingChoice, CORE_DEPS);
+    const bothHeroes = ready(run(ready(run(ready(run(staged, toHero(P1))), endTurn(P1))), toHero(P2)));
+    const p2Hp = inst(bothHeroes, identityOf(bothHeroes, P2)).damage;
+    const offered: string[] = [];
+    const after = settle(
+      run(bothHeroes, endTurn(P2)),
+      (s) => {
+        const labels = optionLabels(s);
+        if (!labels.includes("Place 2 threat here")) return firstLegal(s);
+        offered.push(`${s.pendingChoice!.playerId}: ${labels.join(" / ")}`);
+        // Every player picks the damage: one player's pick must not use up the option for the next.
+        return [s.pendingChoice!.options.find((o) => o.label === "Deal 3 damage to your hero")!.optionId];
+      },
+      undefined,
+      CORE_DEPS,
+    );
+    expect(offered).toEqual([
+      `${P1}: Place 2 threat here / Deal 3 damage to your hero`,
+      `${P2}: Place 2 threat here / Deal 3 damage to your hero`,
+    ]);
+    expect(inst(after, identityOf(after, P2)).damage).toBeGreaterThanOrEqual(p2Hp + 3);
+  });
+
   it("a hero is offered both options", () => {
     const asked = revealed(true);
     expect(optionLabels(asked)).toEqual(["Place 2 threat here", "Deal 3 damage to your hero"]);
