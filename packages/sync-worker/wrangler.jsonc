@@ -148,8 +148,9 @@
 //     on connect and again only when the visible list changes (outgoing messages are free), no row written by any of
 //     it. The client's keep-alive `ping` text is answered `pong` by the runtime's auto-response without waking the
 //     directory, and at this file's own rate of 1/20 of a request per incoming message that is about 144 requests a
-//     day for a page left open all day (one ping a minute), so at the 500-socket cap (LIVE_SOCKET_MAX) about 72,000
-//     a day. The cap bounds that worst case and the memory of a hibernating directory; one client (one
+//     day for a page left open all day (a ping every 30 seconds, 2,880 a day), so at the 500-socket cap
+//     (LIVE_SOCKET_MAX) about 72,000 a day. The cap bounds that worst case and the memory of a hibernating directory;
+//     one client (one
 //     CF-Connecting-IP) may hold at most 4 sockets, refused past it with 429, and past the cap with 503. The
 //     one-shot GET /rooms/live (cached 10 seconds) is now only the fallback: the client uses it while the socket is
 //     down, stops timed retries after a refused upgrade, and retries only when the page becomes visible or the
