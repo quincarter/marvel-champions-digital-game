@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { gidOfGame } from "./live-publisher.js";
 import type { Command } from "@mc/engine";
 import type { RoomDevice, ServerMessage } from "@mc/sync-worker/room-protocol";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
@@ -103,6 +104,7 @@ function setup(
     device?: RoomDevice;
     onResumeGame?: (gameId: string) => void;
     previousGameWon?: () => Promise<boolean>;
+    onGameNotAdmitted?: (gid: string) => void;
   } = {},
 ) {
   FakeSocket.all = [];
@@ -139,6 +141,7 @@ function setup(
     socket,
     ...(options.now ? { now: options.now } : {}),
     ...(options.store ? { store: options.store } : {}),
+    ...(options.onGameNotAdmitted ? { onGameNotAdmitted: options.onGameNotAdmitted } : {}),
     room: {
       build: BUILD,
       ...(options.device ? { device: options.device } : {}),
@@ -731,6 +734,68 @@ describe("review fixes (issue #880)", () => {
     await flush();
     expect(FakeSocket.all[0]!.kinds).not.toContain("game:start:solo");
   });
+
+  it("a resume that finds the room holding another table says so with its own gid and keeps its record, so the next resume is join-only too", async () => {
+    const store = new MemoryRoomStore();
+    await store.save({
+      roomId: "room00000001",
+      hostToken: "h".repeat(32),
+      createdAt: Date.now(),
+      code: "ABC234",
+      gameKey: "g1",
+      name: "Hosty",
+      gid: "gid-saved",
+    });
+    const said: string[] = [];
+    // Twice over: the automatic rejoin after a reload, then the Open from the Briefing.
+    for (let round = 0; round < 2; round++) {
+      const t = setup({ store, onGameNotAdmitted: (gid) => said.push(gid) });
+      t.controller.onGameMessage(gameMessage("g1"));
+      await flush();
+      const socket = FakeSocket.all[0]!;
+      socket.welcome("host", { commands: 3, ended: false, hasHeader: true, gid: "gid-other" } as never);
+      await flush();
+      t.controller.onGameMessage({ kind: "command", gameKey: "g1", command: cmd(1), count: 1 });
+      await flush();
+      // Never a header over the table the room holds, and the record is still there for the next resume.
+      expect(socket.kinds.filter((k) => k.startsWith("game:start") || k === "game:log")).toEqual([]);
+      expect(store.records.get("g1")).toMatchObject({ roomId: "room00000001", gid: "gid-saved" });
+    }
+    expect(said).toEqual(["gid-saved", "gid-saved"]);
+  });
+
+  it.each([
+    ["a checkpoint past the host's log", { count: 20, sum: "ahead" }],
+    ["a different sum", { count: 0, sum: "different" }],
+  ])(
+    "a resume meeting its own table with %s sends a same-game repair, not a not-admitted signal",
+    async (_name, checkpoint) => {
+      const store = new MemoryRoomStore();
+      const own = gidOfGame("g1", 1);
+      await store.save({
+        roomId: "room00000001",
+        hostToken: "h".repeat(32),
+        createdAt: Date.now(),
+        code: "ABC234",
+        gameKey: "g1",
+        name: "Hosty",
+        gid: own,
+      });
+      const said: string[] = [];
+      for (let round = 0; round < 2; round++) {
+        const t = setup({ store, onGameNotAdmitted: (gid) => said.push(gid) });
+        t.controller.onGameMessage(gameMessage("g1"));
+        await flush();
+        const socket = FakeSocket.all[0]!;
+        socket.welcome("host", { commands: 20, ended: false, hasHeader: true, gid: own, checkpoint } as never);
+        await flush();
+        expect(socket.sent.filter((m) => m.kind === "start")).toEqual([expect.objectContaining({ gid: own })]);
+        expect(socket.sent.find((m) => m.kind === "start")).not.toHaveProperty("lobbyRev");
+        expect(store.records.get("g1")).toMatchObject({ roomId: "room00000001", gid: own });
+      }
+      expect(said).toEqual([]);
+    },
+  );
 
   it("resumes a lobby room on the game message with a name, and never with an empty one", async () => {
     const store = new MemoryRoomStore();
@@ -1358,6 +1423,44 @@ describe("live chat count and the host's setup step (issue #880)", () => {
     expect(guest.last().tablePlan).toBeNull();
     const before = socket.sent.length;
     guest.controller.onRoomCommand({ kind: "room-table-plan", plan });
+    expect(socket.sent).toHaveLength(before);
+  });
+});
+
+describe("the campaign copy", () => {
+  it("is sent by the host only, carried into the state, kept across a drop and cleared with the room's campaign", async () => {
+    const host = setup();
+    host.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    const hostSocket = FakeSocket.all[0]!;
+    hostSocket.welcome("host");
+    host.controller.onRoomCommand({ kind: "room-campaign-copy", runId: "r1", rev: 2, record: "{}" });
+    expect(hostSocket.sent.at(-1)).toEqual({
+      v: 1,
+      ch: "room",
+      kind: "campaign-copy",
+      runId: "r1",
+      rev: 2,
+      record: "{}",
+    });
+
+    const guest = setup();
+    guest.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+    await flush();
+    const socket = FakeSocket.all.at(-1)!;
+    socket.welcome("watcher");
+    expect(guest.last().campaignCopy).toBeNull();
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "r1", rev: 3, record: "three" });
+    expect(guest.last().campaignCopy).toEqual({ runId: "r1", rev: 3, record: "three" });
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "r1", rev: 2, record: "two" });
+    expect(guest.last().campaignCopy).toEqual({ runId: "r1", rev: 3, record: "three" });
+    socket.closeWith(1006);
+    expect(guest.last().campaignCopy).toEqual({ runId: "r1", rev: 3, record: "three" });
+    // A reconnect after the host swapped runs: the new run's low rev replaces the old run's high one.
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "r2", rev: 1, record: "b" });
+    expect(guest.last().campaignCopy).toEqual({ runId: "r2", rev: 1, record: "b" });
+    const before = socket.sent.length;
+    guest.controller.onRoomCommand({ kind: "room-campaign-copy", runId: "r1", rev: 4, record: "mine" });
     expect(socket.sent).toHaveLength(before);
   });
 });

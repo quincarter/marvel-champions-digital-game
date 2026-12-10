@@ -48,7 +48,9 @@ export interface LiveRoomControllerDeps {
   /** Hands the pod coordinator's inbound event to the engine worker to apply as a command (Epic Multiplayer). */
   readonly onPodInbound?: (inbound: Extract<LiveControlMessage, { kind: "pod-inbound" | "pod-release" }>) => void;
   /** The room refused the host's game start because the lobby changed first: the game was dropped from the room. */
-  readonly onStartRefused?: () => void;
+  readonly onStartRefused?: (gid: string) => void;
+  /** A resumed game's publisher found the room does not hold it (it can never be admitted): the game's admission id. */
+  readonly onGameNotAdmitted?: (gid: string) => void;
   /** Remembers each game's room, so a resumed game returns to it as the host. Absent: every game gets a new room. */
   readonly store?: LiveRoomStore;
   readonly now?: () => number;
@@ -370,6 +372,9 @@ export class LiveRoomController {
       case "room-table-plan":
         this.#session?.tablePlan(message.plan);
         return;
+      case "room-campaign-copy":
+        this.#session?.campaignCopy(message.runId, message.rev, message.record);
+        return;
       case "room-deck":
         this.#session?.chooseDeck(message.seat, message.deck);
         return;
@@ -613,6 +618,8 @@ export class LiveRoomController {
     const session = this.#session;
     const takes = session !== null && this.#takesGame(session, game.room);
     const table = takes ? session.hostedTable : null;
+    const gid = gidOfGame(game.gameKey, game.game.createdAt);
+    let notAdmitted = false;
     const live: Live = {
       gameKey: game.gameKey,
       // The session's server whenever it takes the game, even before an Epic room's model gives its host a table.
@@ -630,7 +637,7 @@ export class LiveRoomController {
       publisher: new LivePublisher({
         game: game.game,
         ...(table ? { table } : {}),
-        gid: gidOfGame(game.gameKey, game.game.createdAt),
+        gid,
         watchBase: this.#deps.watchBase,
         send: (m) => (live.room ? live.room.send(m) : (live.socket?.send(m) ?? false)),
         onStatus: (status) => {
@@ -655,13 +662,20 @@ export class LiveRoomController {
             () => {},
           );
         },
-        onLobbyChanged: () => {
+        onLobbyChanged: (gid) => {
           this.#end(live);
-          this.#deps.onStartRefused?.();
+          this.#deps.onStartRefused?.(gid);
+        },
+        onNotAdmitted: (ownGid) => {
+          notAdmitted = true;
+          this.#deps.onGameNotAdmitted?.(ownGid);
         },
         onGiveUp: () => {
-          // Past what the room keeps: this game is no longer streamed.
-          this.#end(live);
+          // Past what the room keeps: this game is no longer streamed. A resume that found the room not holding it keeps
+          // its live record: join-only follows a fresh record, so a later resume of the same save (the Open after an
+          // automatic rejoin, or after a superseded Open) must be join-only again, never a plain start that replaces
+          // whatever table the room holds.
+          this.#end(live, notAdmitted);
         },
       }),
       socket: null,

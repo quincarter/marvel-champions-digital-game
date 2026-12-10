@@ -119,6 +119,14 @@ describe("mc-lobby-seats", () => {
     ]);
   });
 
+  it("puts a campaign room's banner first, above the host's controls", async () => {
+    const element = await mount({
+      ...MODEL,
+      campaign: { heading: "CAMPAIGN", name: "Mutants", issue: null, heroes: "Heroes: Storm", buttons: [] },
+    });
+    expect(element.scroller!.children[0]!.localName).toBe("mc-lobby-campaign");
+  });
+
   it("leaves the host's controls and the title out for a guest on a tabbed layout, and says noSeats with no rows", async () => {
     const element = await mount({
       ...MODEL,

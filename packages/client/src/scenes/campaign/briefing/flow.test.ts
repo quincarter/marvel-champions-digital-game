@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
+import { t } from "../../../i18n/translate.js";
 import { briefingBusy, newBriefingState, type BriefingState } from "./context.js";
 import { BriefingFlow } from "./flow.js";
 
@@ -31,6 +32,12 @@ vi.mock("../../../session.js", () => ({
 }));
 vi.mock("../../../ui/transitions.js", () => ({
   requestScreenAsync: async (...args: unknown[]) => goToScreen(...args),
+}));
+let boundRun: string | null = null;
+vi.mock("../../../campaign/room-binding.js", () => ({ roomBoundRunId: () => boundRun }));
+const startInRoom = vi.fn();
+vi.mock("../../../platform/campaign-room.js", () => ({
+  startCampaignIssue: (...args: unknown[]) => startInRoom(...args),
 }));
 vi.mock("../unfolded-game-route.js", () => ({
   routeUnfoldedGame: (...args: unknown[]) => (routeUnfolded as (...a: unknown[]) => Promise<{ kind: string }>)(...args),
@@ -82,6 +89,8 @@ beforeEach(() => {
   goToScreen.mockReset();
   routeUnfolded.mockReset().mockResolvedValue({ kind: "none" });
   playing = () => null;
+  boundRun = null;
+  startInRoom.mockReset();
 });
 
 describe("composing the issue", () => {
@@ -392,5 +401,57 @@ describe("the controller", () => {
     for (const over of [{ starting: true }, { editing: true }, { toggling: true }] as const) {
       expect(briefingBusy({ ...free, ...over })).toBe(true);
     }
+  });
+});
+
+describe("opening the issue in a room bound to the run", () => {
+  const ready = () => setup({ record: record(true) });
+
+  it("starts through the room instead of the offline start, and goes to the deal", async () => {
+    boundRun = "run";
+    startInRoom.mockResolvedValue({ ok: true, resumed: false });
+    const { state, flow } = ready();
+    await flow.openIssue();
+    expect(startInRoom).toHaveBeenCalledTimes(1);
+    expect(store.start).not.toHaveBeenCalled();
+    expect(store.listSaves).not.toHaveBeenCalled();
+    expect(goToScreen).toHaveBeenCalledWith(expect.anything(), "SetupDeal", undefined);
+    expect(state.startError).toBeNull();
+  });
+
+  it("shows the room's block reason and leaves Open usable", async () => {
+    boundRun = "run";
+    startInRoom.mockResolvedValue({ ok: false, reason: "unfilled", seatIds: ["h2"] });
+    const { state, flow } = ready();
+    await flow.openIssue();
+    expect(state.startError).toBe("every hero needs a player before the issue opens");
+    expect(state.starting).toBe(false);
+    expect(goToScreen).not.toHaveBeenCalled();
+  });
+
+  it("shows the room's own words when it is not ready", async () => {
+    boundRun = "run";
+    startInRoom.mockResolvedValue({ ok: false, reason: "not-ready", words: { key: "room.start.notConnected" } });
+    const { state, flow } = ready();
+    await flow.openIssue();
+    expect(state.startError).toBe(t("room.start.notConnected"));
+    expect(state.starting).toBe(false);
+  });
+
+  it("a superseded open shows nothing and gives Open back", async () => {
+    boundRun = "run";
+    startInRoom.mockResolvedValue({ ok: false, reason: "superseded" });
+    const { state, flow } = ready();
+    await flow.openIssue();
+    expect(state.startError).toBeNull();
+    expect(state.starting).toBe(false);
+  });
+
+  it("a room bound to another run leaves this run's start offline", async () => {
+    boundRun = "other";
+    const { flow } = ready();
+    await flow.openIssue();
+    expect(startInRoom).not.toHaveBeenCalled();
+    expect(store.start).toHaveBeenCalledTimes(1);
   });
 });

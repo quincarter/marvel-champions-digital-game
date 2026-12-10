@@ -381,6 +381,12 @@ export function reportTablePlan(plan: TablePlan | null): void {
   if (postRoomCommand({ kind: "room-table-plan", plan })) lastPlan = plan;
 }
 
+/** Host only: sends the campaign run (JSON) at revision `rev`; the room keeps the newest and relays it to everyone. */
+export function sendCampaignCopy(runId: string, rev: number, record: string): void {
+  if (state.role !== "host" || state.connection === "idle") return;
+  postRoomCommand({ kind: "room-campaign-copy", runId, rev, record });
+}
+
 /** The room's plan limit refills one send every two seconds. */
 const PLAN_RETRY_MS = 2500;
 
@@ -845,9 +851,13 @@ export async function seatMappingAt(judgedRev: number): Promise<number | null> {
 
 /**
  * Host only: starts the game on this device, watchable, and streams it into the room over the lobby's own socket. The
- * returned promise is the engine's `start` (the UI then moves to the board as for any new game).
+ * returned promise is the engine's `start` (the UI then moves to the board as for any new game). `signal` ends a start
+ * whose visit is gone (the store skips an open that was aborted before it began).
  */
-export async function startGame(config: SessionConfig): Promise<boolean> {
+export async function startGame(
+  config: SessionConfig,
+  options: { readonly signal?: AbortSignal } = {},
+): Promise<boolean> {
   const playMode = state.settings?.playMode;
   // Seat n plays engine player p<n> (setup's player order is the lobby's seat order): the room keeps it for the
   // proposals it forwards, and drops it from any later seat list that omits it.
@@ -862,19 +872,22 @@ export async function startGame(config: SessionConfig): Promise<boolean> {
   ) {
     setLobby({ seats: seatMappingOf(state), keep: false });
   }
-  return appSession().store.start({
-    ...config,
-    watchable: true,
-    ...(state.roomId ? { room: state.roomId } : {}),
-    ...(playMode ? { roomPlayMode: playMode } : {}),
-    // Strict forces Off; a lobby without the setting (an older Worker) reads as its mode's default.
-    ...(playMode ? { roomUndo: lobbyUndoFor(playMode, state.settings?.undo) } : {}),
-    ...(state.settings?.cheats === true ? { roomCheats: true } : {}),
-    // The live header carries it, so a watcher's board keeps every hand face down. "Host sees every hand" opens hands for
-    // the host's own board alone (#887). "Everyone sees every hand" is a teaching table: watchers see the hands too.
-    // A seat's "Show my hand" changes mid-game and is not in the header, so a watcher does not get it.
-    ...(state.settings?.openHands === true ? {} : { roomHandsHidden: true as const }),
-  });
+  return appSession().store.start(
+    {
+      ...config,
+      watchable: true,
+      ...(state.roomId ? { room: state.roomId } : {}),
+      ...(playMode ? { roomPlayMode: playMode } : {}),
+      // Strict forces Off; a lobby without the setting (an older Worker) reads as its mode's default.
+      ...(playMode ? { roomUndo: lobbyUndoFor(playMode, state.settings?.undo) } : {}),
+      ...(state.settings?.cheats === true ? { roomCheats: true } : {}),
+      // The live header carries it, so a watcher's board keeps every hand face down. "Host sees every hand" opens hands for
+      // the host's own board alone (#887). "Everyone sees every hand" is a teaching table: watchers see the hands too.
+      // A seat's "Show my hand" changes mid-game and is not in the header, so a watcher does not get it.
+      ...(state.settings?.openHands === true ? {} : { roomHandsHidden: true as const }),
+    },
+    options.signal ? { signal: options.signal } : undefined,
+  );
 }
 
 /** Names each watch feed, so closing an old one never closes the feed that replaced it. */

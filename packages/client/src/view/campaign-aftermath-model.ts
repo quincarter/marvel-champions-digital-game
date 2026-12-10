@@ -169,6 +169,14 @@ export function leaveSummaryDestination(status: string): "finale" | "opener" {
   return status === "won" ? "finale" : "opener";
 }
 
+/**
+ * Where the summary's last button goes in a room bound to the run (docs/online-campaigns.md section 4.2): back to the
+ * room's lobby, with the next issue named there, instead of the next issue's opener. The Finale (the campaign is won)
+ * is still the campaign's end, so it is left alone.
+ */
+export const leavesToRoomLobby = (boundRunId: string | null, runId: string, status: string): boolean =>
+  boundRunId === runId && leaveSummaryDestination(status) !== "finale";
+
 /** Slots whose shared catalog is never exclusive — see `AftermathChoiceGroup.noExclusivity`'s doc comment. */
 const NO_EXCLUSIVITY_SLOTS: ReadonlySet<string> = new Set(["aspectAdvantage"]);
 

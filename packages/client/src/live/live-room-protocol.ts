@@ -137,6 +137,8 @@ export type LiveRoomIn =
     }
   /** Host only: the table the host picked, as ids (`null` clears it), shown to everyone in the lobby. */
   | { readonly kind: "room-table-plan"; readonly plan: TablePlan | null }
+  /** Host only: the campaign run as JSON at revision `rev`, for the room to keep and relay to everyone. */
+  | { readonly kind: "room-campaign-copy"; readonly runId: string; readonly rev: number; readonly record: string }
   /** My deck for a seat I hold, or (host only) a preset for any seat. */
   | { readonly kind: "room-deck"; readonly seat: string; readonly deck: RoomDeck }
   /** Host only: the full deck of every seat (answered with a `room-decks` carrying the same `id`). */
@@ -177,8 +179,13 @@ export type LiveRoomOut =
    * same room, `live-room-store.ts`). Sent before the room answers, so the screen can go straight to the board.
    */
   | { readonly kind: "room-resume-game"; readonly gameId: string }
-  /** The room refused the host's game start as its lobby had changed (`lobby-changed`); the room dropped that game. */
-  | { readonly kind: "room-start-refused" }
+  /**
+   * The room refused the host's game start as its lobby had changed (`lobby-changed`); the room dropped that game. `gid`
+   * is the admission id of the refused game: the main thread retires a save only if it is the open game's own.
+   */
+  | { readonly kind: "room-start-refused"; readonly gid: string }
+  /** A resumed game's publisher found the room does not hold it, so it can never be admitted: its admission id. */
+  | { readonly kind: "room-game-not-admitted"; readonly gid: string }
   /** A guest's room was closed mid-game: the game it held, sent just ahead of the room's ended state. */
   | {
       readonly kind: "room-salvage";

@@ -5,7 +5,7 @@ import type { RoomModeTileModel } from "../../../components/room-mode/mc-room-mo
 export interface RoomModePickerModel {
   /** "Choose a game mode". */
   readonly title: string;
-  /** The three boxes, in order. */
+  /** The four boxes, in order. */
   readonly tiles: readonly RoomModeTileModel[];
   /** The mode in focus: what the pointer or the ring is over, else the pick. */
   readonly info: RoomModeInfoModel;

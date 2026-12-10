@@ -87,6 +87,8 @@ export class LobbyActions {
         return this.#chat(event.what);
       case "footer":
         return this.#footer(event.action);
+      case "campaign":
+        return event.what === "log" ? nav.openCampaignLog() : void nav.stopCampaign();
     }
   }
 

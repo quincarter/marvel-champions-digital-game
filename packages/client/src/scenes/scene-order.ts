@@ -84,6 +84,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.roomGive,
   SCENES.epicSheet,
   SCENES.roomModePicker,
+  SCENES.roomRunPicker,
   SCENES.competitiveOver,
   SCENES.competitiveConcede,
   SCENES.choosingSides,
