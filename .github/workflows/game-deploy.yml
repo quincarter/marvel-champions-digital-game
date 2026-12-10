@@ -96,6 +96,8 @@ jobs:
       REF: ${{ inputs.ref || github.event.release.tag_name }}
       ROLLBACK: ${{ inputs.rollback == true }}
       MC_CARD_LANGS: en,es
+      # The production Clerk publishable key (public); empty leaves accounts out of the build.
+      VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
       VITE_SYNC_URL: >-
         ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync.{0}.workers.dev',
         (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
