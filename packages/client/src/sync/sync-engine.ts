@@ -124,6 +124,11 @@ export interface SyncCounts {
   readonly conflicts: number;
   /** Records that wouldn't open or were too big to upload, left alone. */
   readonly skipped: number;
+  /**
+   * Of `skipped`, the space's records this run could not open (parked as unreadable). A join's "replace" counts its
+   * first sync failed when any were (`SyncService`): the space's saves did not all arrive. Absent when none.
+   */
+  readonly unreadable?: number;
   /** Games left for the next sync (the open one, or a conflict on it). */
   readonly waiting: number;
   /**
@@ -253,6 +258,8 @@ class Run {
   readonly #now: () => number;
   readonly #creds: SyncCredentials;
   readonly #counts = { pulled: 0, applied: 0, pushed: 0, batches: 0, conflicts: 0, skipped: 0, waiting: 0 };
+  /** Records of the space this run could not open (`SyncCounts.unreadable`). */
+  #unreadable = 0;
   /** Things this run left alone because another device is on a newer build (becomes `newerElsewhere`). */
   #newer = 0;
   #entries = new Map<string, SyncedEntry>();
@@ -289,7 +296,11 @@ class Run {
   #result(failure?: SyncRunFailure): SyncRunResult {
     // A parked record still waiting on a newer build keeps the note up between runs.
     const newer = this.#newer > 0 || [...this.#parked.values()].some((p) => p.newer);
-    const counts = { ...this.#counts, ...(newer ? { newerElsewhere: true } : {}) };
+    const counts = {
+      ...this.#counts,
+      ...(this.#unreadable > 0 ? { unreadable: this.#unreadable } : {}),
+      ...(newer ? { newerElsewhere: true } : {}),
+    };
     return failure ? { ok: false, failure, ...counts } : { ok: true, ...counts };
   }
 
@@ -416,6 +427,7 @@ class Run {
           // Never applied. Parked, so the cursor can pass it and the key it belongs to is left alone until a build
           // that can read it fetches it again.
           this.#counts.skipped++;
+          this.#unreadable++;
           this.#remote.delete(record.key);
           await this.#park(record.key, record.version);
         }
@@ -655,7 +667,8 @@ class Run {
       return;
     }
     if (!remote.deleted && this.#newerApp(remote.writer?.app)) {
-      // (Records with a merger, unlock picks, are merged above instead: a union loses nothing, so it is kept even then.)
+      // (Records with a merger, unlock picks, are merged above instead: a union loses nothing, so it is kept even
+      // then.)
       // A newer build wrote it: its record wins over this build's local edit, which is overwritten here and not
       // pushed (an older build must not stamp over, or merge into, a shape it may not fully know).
       this.#newer++;
@@ -811,7 +824,8 @@ class Run {
       this.#copied.set(gameId, remoteMeta.version);
       copied = true;
       // Remember the remote game as what this device last synced, so a run cut short before the push doesn't copy
-      // (and ask) again (if the remote changes meanwhile it can copy a second time, which is acceptable): the next run sees only this device's changes and pushes them.
+      // (and ask) again (if the remote changes meanwhile it can copy a second time, which is acceptable): the next run
+      // sees only this device's changes and pushes them.
       await this.#commit(
         [...full.values()].map((p) => ({
           key: p.key ?? "",
@@ -1057,6 +1071,7 @@ class Run {
         } catch {
           await this.#park(s.recordKey, stored.version);
           this.#counts.skipped++;
+          this.#unreadable++;
           return null;
         }
         full.set(s.key, {

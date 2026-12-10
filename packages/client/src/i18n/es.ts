@@ -3249,6 +3249,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "sync.notOn": "La sincronización está desactivada en este dispositivo.",
   "sync.error": "La sincronización tuvo un problema. Inténtalo de nuevo en un momento.",
   "sync.linkChanged": "El enlace de sincronización cambió mientras elegías. Inténtalo de nuevo.",
+  "sync.savesChanged": "Tus partidas guardadas cambiaron mientras elegías. No se reemplazó nada. Inténtalo de nuevo.",
+  "sync.replaceIncomplete":
+    "No se pudieron leer algunas partidas sincronizadas, así que este dispositivo conservó las suyas. Inténtalo más tarde.",
   "sync.link.damaged": "No se pudo leer el enlace ({detail}). Crea uno nuevo en el otro dispositivo.",
   "sync.copied": "Código copiado.",
   "sync.copyFailed": "No se pudo copiar al portapapeles. Lee el código en la pantalla.",

@@ -6,15 +6,18 @@
  * the same session; one the app never finished (the tab closed, the app was killed) is put back at the next start
  * (`SyncService.start`).
  *
- * While a replace's first sync runs, every record it writes is added here (`recordWrites`) before it is written, with
- * the hash of what was written: undoing the replace deletes only those records, and only while they still hold what the
+ * While a replace's first sync runs, every record it writes or deletes is added here (`recordWrites`) before it is
+ * written, with the hash of what was written (`DELETED_HASH` for a delete): undoing the replace deletes only those
+ * records, and only while they still hold what the
  * sync wrote, so a record the player made or changed meanwhile (in another tab, or after a restart) is never taken for
  * one of the new space's (Codex review, PR #1403). Each staged record keeps the hash of the value it held when staged:
  * undoing puts a record back only where its key is gone, or still holds exactly what the replacement sync wrote there,
  * so a value changed since (another tab, or before a restart's recovery) is never overwritten by the older snapshot
- * (Codex review, PR #1403).
+ * (Codex review, PR #1403). A protected record (kept by the replace, not deleted) is put back only where the sync wrote
+ * or deleted it and nothing changed it since.
  *
- * Kept in its own IndexedDB database, `mcsync-replace`, which (like `mcsync-state`) does not start with `mc-` and is not
+ * Kept in its own IndexedDB database, `mcsync-replace`, which (like `mcsync-state`) does not start with `mc-` and is
+ * not
  * in `SAVED_DATABASES`: it is neither exported nor synced. One store: the staged join (`id: "replace"`) and the first
  * sync's writes (`id: "writes"`), apart so recording a write never rewrites the staged records.
  */
@@ -27,20 +30,29 @@ const STORE = "staging";
 const ROW = "replace";
 const WRITES_ROW = "writes";
 
-/** A record the replacement sync wrote, and the hash (`hashValue`) of the value it wrote. */
+/**
+ * A record the replacement sync wrote, and the hash (`hashValue`) of the value it wrote; `DELETED_HASH` when the sync
+ * deleted it.
+ */
 export interface StagedWrite {
   readonly key: string;
   readonly hash: string;
 }
 
+/** A `StagedWrite`'s hash for a record the replacement sync deleted (no value hashes to it). */
+export const DELETED_HASH = "";
+
 /**
- * A record a replace deletes, as it was when staged. `hash` (`hashValue` of `value`) is missing only in a row staged
- * before it was recorded.
+ * A record a replace deletes, or (`protected`) one it keeps that its first sync may still overwrite or delete: the
+ * open game's campaign runs and its seats' decks (`keysToReplace`), as they were when staged (Codex review, PR #1403).
+ * `hash` (`hashValue` of `value`) is missing only in a row staged before it was recorded.
  */
 export interface StagedRecord {
   readonly key: string;
   readonly value: unknown;
   readonly hash?: string;
+  /** Kept, not deleted: undoing puts it back only where the replacement sync wrote or deleted it. */
+  readonly protected?: true;
 }
 
 /** What a join in progress set aside, so it can be undone. */
@@ -54,7 +66,7 @@ export interface StagedReplace {
   readonly previous: string | null;
   /** The space being joined. */
   readonly next: string;
-  /** The records the replace deletes, as they were (none for a merge). */
+  /** The records the replace deletes and the protected ones it keeps, as they were (none for a merge). */
   readonly records: readonly StagedRecord[];
   /**
    * Every key the device held before the replace: undo never deletes one of these (none for a merge).

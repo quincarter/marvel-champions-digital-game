@@ -1213,6 +1213,225 @@ describe("join when both sides hold saves (issue #1159)", () => {
     });
   });
 
+  describe("a replace keeps the device's saves unless the space it showed arrives whole (Codex re-review, PR #1403)", () => {
+    test("a space deleted after the question is not made again: the replace is undone and the old space relinked", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      const before = new Map(b.local.values);
+      const created = target.calls.createSpace;
+      const ask = {
+        onExisting: async () => {
+          // Another device deletes the cloud copy while this one decides.
+          target.exists = false;
+          target.records.clear();
+          return "replace" as const;
+        },
+      };
+      expect(await b.service.join(CODE, ask)).toEqual({ ok: false, failure: { kind: "not-found" } });
+      expect(target.exists).toBe(false);
+      expect(target.calls.createSpace).toBe(created);
+      expect(b.local.values).toEqual(before);
+      expect(b.staging.value).toBeNull();
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
+      expect(own.liveCount()).toBe(1);
+    });
+
+    test("a space recreated (empty, a new epoch) after the question fails the replace too", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      const before = new Map(b.local.values);
+      const ask = {
+        onExisting: async () => {
+          target.recreate();
+          return "replace" as const;
+        },
+      };
+      expect(await b.service.join(CODE, ask)).toEqual({ ok: false, failure: { kind: "not-found" } });
+      expect(b.local.values).toEqual(before);
+      expect(b.staging.value).toBeNull();
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(target.liveCount()).toBe(0);
+      expect(tombstones(own)).toBe(0);
+    });
+
+    test("a space record that can't be read fails the replace: the device keeps its saves", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      const before = new Map(b.local.values);
+      // A record sealed under another key (or damaged): it never opens.
+      target.cursor++;
+      target.records.set("unreadable", { version: target.cursor, deleted: false, data: "AAAA" });
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({
+        ok: false,
+        failure: { kind: "replace-incomplete" },
+      });
+      expect(b.local.values).toEqual(before);
+      expect(b.staging.value).toBeNull();
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
+      expect(tombstones(target)).toBe(0);
+    });
+
+    test("once the replace succeeded, the space's later syncs are not held to the question's epoch", async () => {
+      const { b, target } = await linkedElsewhere();
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: true });
+      target.recreate();
+      expect((await b.service.syncNow())?.ok).toBe(true);
+    });
+
+    test("a save edited between the snapshot and the delete is kept, and the replace undone (saves-changed)", async () => {
+      const { b, own } = await linkedElsewhere();
+      b.local.setDeck("c", "Deck C", 7);
+      await b.service.syncNow();
+      const deckC = b.local.values.get("db:mc-decks:decks:c");
+      const write = b.staging.write.bind(b.staging);
+      b.staging.write = async (value) => {
+        await write(value);
+        // Another tab saves Deck B after the snapshot, before the delete.
+        b.local.values.set("db:mc-decks:decks:b", { id: "b", name: "Deck B, edited meanwhile" });
+      };
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "saves-changed" } });
+      expect(b.local.values.get("db:mc-decks:decks:b")).toEqual({ id: "b", name: "Deck B, edited meanwhile" });
+      // Deck C was deleted (unchanged) and is written back by the undo.
+      expect(b.local.values.get("db:mc-decks:decks:c")).toEqual(deckC);
+      expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+      expect(b.staging.value).toBeNull();
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
+    });
+
+    test("a save edited after the delete, during a first sync that then fails, keeps the edit", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      await b.local.setGame("open", 3, { updatedAt: 50 });
+      b.local.open = "open";
+      await b.service.syncNow();
+      const write = b.staging.write.bind(b.staging);
+      let staged = false;
+      b.staging.write = async (value) => {
+        await write(value);
+        staged = true;
+      };
+      const apply = b.local.apply.bind(b.local);
+      b.local.apply = async (writes, deleted) => {
+        await apply(writes, deleted);
+        // Right after the replace's delete: Deck B saved again in another tab.
+        if (staged && deleted.includes("db:mc-decks:decks:b")) {
+          staged = false;
+          b.local.values.set("db:mc-decks:decks:b", { id: "b", name: "Deck B, saved again" });
+        }
+      };
+      target.failBatchNumber = target.calls.batch + 1;
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      expect(b.local.values.get("db:mc-decks:decks:b")).toEqual({ id: "b", name: "Deck B, saved again" });
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
+    });
+
+    test("a past game's removal waits for the replace's snapshot, staging and delete", async () => {
+      const { b } = await linkedElsewhere();
+      const order: string[] = [];
+      const write = b.staging.write.bind(b.staging);
+      let removal: Promise<void> | null = null;
+      b.staging.write = async (value) => {
+        removal = b.service.whileSyncPaused(async () => {
+          order.push("removal");
+        });
+        await settle();
+        order.push("staged");
+        await write(value);
+      };
+      const apply = b.local.apply.bind(b.local);
+      b.local.apply = async (writes, deleted) => {
+        if (deleted.includes("db:mc-decks:decks:b")) order.push("deleted");
+        await apply(writes, deleted);
+      };
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: true });
+      await removal;
+      expect(order.slice(0, 3)).toEqual(["staged", "deleted", "removal"]);
+    });
+
+    test("a kept seat deck the failed first sync overwrote is put back; one edited since stays", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      b.local.setDeck("p", "Seat deck", 6);
+      await b.local.setGame("open", 3, { updatedAt: 50 });
+      const meta = b.local.values.get("game:open:meta") as object;
+      b.local.values.set("game:open:meta", { ...meta, config: { scenarioId: "rhino", players: [{ deckId: "p" }] } });
+      b.local.open = "open";
+      await b.service.syncNow();
+      const seatDeck = b.local.values.get("db:mc-decks:decks:p");
+      // The space holds a newer copy of the same deck: the first sync pulls it over the kept one.
+      await target.foreignWrite(
+        await deriveCredentials(CODE),
+        "db:mc-decks:decks:p",
+        { id: "p", name: "Seat deck, the space's", updatedAt: new Date(60).toISOString() },
+        60,
+      );
+      const staged: { key: string; protected?: true }[][] = [];
+      const write = b.staging.write.bind(b.staging);
+      b.staging.write = async (value) => {
+        staged.push(value.records.map(({ key, protected: kept }) => (kept ? { key, protected: kept } : { key })));
+        return write(value);
+      };
+      target.failBatchNumber = target.calls.batch + 1;
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      expect(staged[0]).toContainEqual({ key: "db:mc-decks:decks:p", protected: true });
+      expect(b.local.applied.some((a) => a.writes.includes("db:mc-decks:decks:p"))).toBe(true);
+      expect(b.local.values.get("db:mc-decks:decks:p")).toEqual(seatDeck);
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
+    });
+
+    test("a kept seat deck changed after the first sync wrote it is not put back over the change", async () => {
+      const { b, target } = await linkedElsewhere();
+      b.local.setDeck("p", "Seat deck", 6);
+      await b.local.setGame("open", 3, { updatedAt: 50 });
+      const meta = b.local.values.get("game:open:meta") as object;
+      b.local.values.set("game:open:meta", { ...meta, config: { scenarioId: "rhino", players: [{ deckId: "p" }] } });
+      b.local.open = "open";
+      await b.service.syncNow();
+      await target.foreignWrite(
+        await deriveCredentials(CODE),
+        "db:mc-decks:decks:p",
+        { id: "p", name: "Seat deck, the space's", updatedAt: new Date(60).toISOString() },
+        60,
+      );
+      const apply = b.local.apply.bind(b.local);
+      b.local.apply = async (writes, deleted) => {
+        await apply(writes, deleted);
+        if (writes.some((w) => w.key === "db:mc-decks:decks:p"))
+          b.local.values.set("db:mc-decks:decks:p", { id: "p", name: "Seat deck, edited at the table" });
+      };
+      target.failBatchNumber = target.calls.batch + 1;
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      expect(b.local.values.get("db:mc-decks:decks:p")).toEqual({ id: "p", name: "Seat deck, edited at the table" });
+    });
+
+    test("a kept campaign run the failed first sync overwrote is put back", async () => {
+      const { b, target } = await linkedElsewhere();
+      const run = { id: "run1", campaignId: "box", name: "Run", updatedAt: 6 };
+      b.local.values.set("db:mc-campaigns:campaigns:run1", run);
+      await b.local.setGame("open", 3, { updatedAt: 50, campaignId: "box" });
+      b.local.open = "open";
+      await b.service.syncNow();
+      // The space holds a newer copy of the same run.
+      await target.foreignWrite(
+        await deriveCredentials(CODE),
+        "db:mc-campaigns:campaigns:run1",
+        { id: "run1", campaignId: "box", name: "Run, the space's", updatedAt: 60 },
+        60,
+      );
+      target.failBatchNumber = target.calls.batch + 1;
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      expect(b.local.applied.some((a) => a.writes.includes("db:mc-campaigns:campaigns:run1"))).toBe(true);
+      expect(b.local.values.get("db:mc-campaigns:campaigns:run1")).toEqual(run);
+      expect(b.service.recoveryCode()).toBe(OTHER);
+    });
+  });
+
   describe("a join closed at any point is settled at the next start (Codex medium, PR #1403)", () => {
     /** Device B linked to OTHER with Decks B and C synced, and what it held before the join. */
     async function linkedWithTwoDecks() {

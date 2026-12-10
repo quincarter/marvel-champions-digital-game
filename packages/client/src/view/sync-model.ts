@@ -131,7 +131,10 @@ export const joinLinkSwitchBody = (): string => t("sync.joinLinkSwitchBody");
 export const unlinkTitle = (): string => t("sync.unlinkTitle");
 export const unlinkBody = (): string => t("sync.unlinkBody");
 
-/** The status line as shown on both Save data and the sync screen: a linked device is starting, not off, before its first run. */
+/**
+ * The status line as shown on both Save data and the sync screen: a linked device is starting, not off, before its
+ * first run.
+ */
 export function syncStatusDisplay(linked: boolean, status: SyncStatus, now: number): string {
   return linked && status.state === "off" ? t("sync.starting") : syncStatusText(status, now);
 }
@@ -201,6 +204,12 @@ export function syncFailureStatusOf(failure: SyncServiceFailure): SaveDataStatus
     case "link-changed":
       // The answer to the join prompt came after another link change: the join did nothing, and the player is told.
       return error(t("sync.linkChanged"));
+    case "saves-changed":
+      // A replace found a save edited since its snapshot: it was undone, and the player is told.
+      return error(t("sync.savesChanged"));
+    case "replace-incomplete":
+      // A replace's first sync could not read some of the space's records: it was undone, this device's saves kept.
+      return error(t("sync.replaceIncomplete"));
     case "error":
       // The detail is for the log, never for the player.
       console.warn("device sync:", failure.message);
@@ -299,7 +308,8 @@ export function joinExistingButtons(preview?: JoinPreview): readonly JoinExistin
 export const joinExistingTitle = (): string => t("sync.joinExisting.title");
 export const joinExistingBackupLabel = (): string => t("sync.joinExisting.backup");
 
-// ---- the conflict prompt ---------------------------------------------------------------------------------------------
+// ---- the conflict prompt
+// ---------------------------------------------------------------------------------------------
 
 export interface ConflictSide {
   readonly heading: string;

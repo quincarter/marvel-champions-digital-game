@@ -3189,6 +3189,8 @@ export const en = {
   "sync.notOn": "Sync is off on this device.",
   "sync.error": "Sync hit a problem. Try again in a moment.",
   "sync.linkChanged": "The sync link changed while you were choosing. Try again.",
+  "sync.savesChanged": "Your saves changed while you were choosing. Nothing was replaced. Try again.",
+  "sync.replaceIncomplete": "Some synced saves couldn't be read, so this device kept its own. Try again later.",
   "sync.link.damaged": "The link couldn't be read ({detail}). Make a new one on the other device.",
   "sync.copied": "Code copied.",
   "sync.copyFailed": "Couldn't copy to the clipboard. Read the code off the screen instead.",

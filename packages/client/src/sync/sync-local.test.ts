@@ -141,6 +141,54 @@ describe("IdbLocalSaveData", () => {
     expect(after.get("game:g1:meta")?.stamp).toBe(5000);
   });
 
+  test("deleteUnchanged deletes only what still holds the staged value, a game whole (Codex re-review, PR #1403)", async () => {
+    const d = device();
+    await makeGame(d, "same", 3, 5000);
+    await makeGame(d, "played", 3, 5000);
+    const decks = new IdbDeckStorage(d.factory);
+    await decks.put({ id: "d1", name: "Deck" } as never);
+    await decks.put({ id: "d2", name: "Deck 2" } as never);
+    await new IdbCampaignStorage(d.factory).put({ id: "c1", updatedAt: 777 } as never);
+    d.storage.setItem("mc-unlocks", "{}");
+    d.storage.setItem("mc-guide", "x");
+    const staged = await d.local.snapshot();
+
+    // Edited after the snapshot, before the delete: a deck, a command in one game, a setting.
+    await decks.put({ id: "d2", name: "Deck 2, renamed" } as never);
+    await d.games.append("played", 3, { type: "cmd", n: 3 } as never, progress(4, 6000));
+    d.storage.setItem("mc-guide", "y");
+
+    const changed = await d.local.deleteUnchanged(toWrite(staged));
+    expect([...changed].sort()).toEqual([
+      "db:mc-decks:decks:d2",
+      "game:played:baseline",
+      "game:played:log:0",
+      "game:played:meta",
+      "ls:mc-guide",
+    ]);
+    const left = byKey(await d.local.snapshot());
+    expect([...left.keys()].sort()).toEqual([
+      "db:mc-decks:decks:d2",
+      "game:played:baseline",
+      "game:played:log:0",
+      "game:played:meta",
+      "ls:mc-guide",
+    ]);
+    expect(await new IdbGameStorage(d.factory).load("same")).toBeFalsy();
+    expect((await new IdbGameStorage(d.factory).load("played"))?.commands).toHaveLength(4);
+    // Nothing left to delete: keys already gone are neither deleted nor answered.
+    expect(await d.local.deleteUnchanged(toWrite(staged.filter((r) => !left.has(r.key))))).toEqual([]);
+  });
+
+  test("deleteUnchanged refuses the game being played, like apply", async () => {
+    const d = device();
+    await makeGame(d, "g", 2);
+    const staged = await d.local.snapshot();
+    d.open = "g";
+    await expect(d.local.deleteUnchanged(toWrite(staged))).rejects.toThrow(/game being played/);
+    expect(await new IdbGameStorage(d.factory).load("g")).toBeTruthy();
+  });
+
   test("hashes are stable under key order and differ when the value does", async () => {
     expect(canonicalJson({ b: 1, a: { d: 1, c: 2 } })).toBe(canonicalJson({ a: { c: 2, d: 1 }, b: 1 }));
     expect(await hashValue({ a: 1, b: 2 })).toBe(await hashValue({ b: 2, a: 1 }));
