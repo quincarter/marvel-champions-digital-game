@@ -3,9 +3,10 @@
  * whenever it changes, so listed rooms appear, fill up, start and drop off without a refresh. The poll in
  * `live-rooms.ts` stays as the fallback: when the socket cannot connect (refused, over the cap, no WebSocket, offline)
  * the poll runs until a later reconnect succeeds. The socket closes while the page is hidden and reopens on resume;
- * a drop after a good open reconnects with a doubling backoff. A connect that never opened (refused, over the cap, timed
- * out) stays on the poll and is retried only when the page comes back or the browser goes online, so a refusing service
- * is not woken on a timer. A socket that goes quiet for two ping intervals counts as dropped. Nothing here touches single
+ * a drop after a good open reconnects with a doubling backoff, and the poll runs meanwhile, until a socket delivers a list.
+ * A connect that never opened (refused, over the cap, timed out) stays on the poll and is retried only when the page comes
+ * back or the browser goes online, so a refusing service is not woken on a timer. A socket that opens but sends no list
+ * within the connect timeout, or goes quiet for two ping intervals, counts as dropped. Nothing here touches single
  * player or a room.
  */
 import { LIVE_PING, LIVE_ROOMS_SOCKET_PATH, parseLiveRoomsMessage } from "@mc/sync-worker/room-directory-protocol";
@@ -134,12 +135,11 @@ export function watchLiveRooms(
     ping = connecting = null;
     opened = false;
     if (deps.hidden()) return;
-    // A connect that never opened (refused, 503, timed out, no WebSocket) stays on the poll with no retry timer; a
-    // refresh or the browser coming online tries again.
-    if (!wasOpen) {
-      if (!poll) poll = deps.startPoll(onRooms);
-      return;
-    }
+    // Any failure leaves the list unfed, so the poll runs until a socket delivers a list. A connect that never opened
+    // (refused, 503, timed out, no WebSocket) has no retry timer; a refresh or the browser coming online tries again.
+    // An opened socket that drops or goes silent also keeps reconnecting with the backoff.
+    if (!poll) poll = deps.startPoll(onRooms);
+    if (!wasOpen) return;
     if (retry !== null) return;
     retry = deps.setTimer(() => {
       retry = null;
@@ -158,12 +158,11 @@ export function watchLiveRooms(
     opened = false;
     connecting = deps.setTimer(() => {
       connecting = null;
-      if (socket === next && !opened) failed(false);
+      // Not opened, or opened but no list yet: either way no list arrived in time.
+      if (socket === next) failed(opened);
     }, LIVE_SOCKET_CONNECT_TIMEOUT_MS);
     next.onopen = () => {
       if (socket !== next) return;
-      if (connecting !== null) deps.clearTimer(connecting);
-      connecting = null;
       opened = true;
       lastFrame = deps.now();
       armPing();
@@ -173,7 +172,9 @@ export function watchLiveRooms(
       lastFrame = deps.now();
       const message = parseLiveRoomsMessage(event.data);
       if (!message) return;
-      // The first good list ends the fallback poll.
+      // The first good list proves the link: it ends the fallback poll and the wait for a list.
+      if (connecting !== null) deps.clearTimer(connecting);
+      connecting = null;
       stopPoll();
       backoff = LIVE_SOCKET_BACKOFF_MIN_MS; // Only a delivered list proves the link, so a flapping open still backs off.
       onRooms([...message.rooms]);

@@ -127,7 +127,6 @@ describe("watchLiveRooms", () => {
     const t = setup();
     t.sockets[0]!.onopen?.();
     t.sockets[0]!.onclose?.();
-    expect(t.startPoll).not.toHaveBeenCalled();
     t.fire(1000);
     expect(t.sockets).toHaveLength(2);
     t.sockets[1]!.onopen?.();
@@ -170,7 +169,35 @@ describe("watchLiveRooms", () => {
     expect(t.timers.size).toBe(0);
     const ok = setup();
     ok.sockets[0]!.onopen?.();
+    ok.sockets[0]!.onopen?.();
+    ok.sockets[0]!.onmessage?.({ data: msg("AAAAAA") });
     expect([...ok.timers.values()].some((x) => x.ms === LIVE_SOCKET_CONNECT_TIMEOUT_MS)).toBe(false);
+  });
+
+  it("keeps the poll running through repeated open-then-close, and stops it on the first snapshot", () => {
+    const t = setup();
+    t.sockets[0]!.onopen?.();
+    t.sockets[0]!.onclose?.();
+    expect(t.startPoll).toHaveBeenCalledTimes(1);
+    t.fire(1000);
+    t.sockets[1]!.onopen?.();
+    t.sockets[1]!.onclose?.();
+    expect(t.startPoll).toHaveBeenCalledTimes(1);
+    expect(t.poll.stop).not.toHaveBeenCalled();
+    t.fire(2000);
+    t.sockets[2]!.onopen?.();
+    t.sockets[2]!.onmessage?.({ data: msg("AAAAAA") });
+    expect(t.poll.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("an opened socket that sends no list within the connect timeout starts the poll and reconnects", () => {
+    const t = setup();
+    t.sockets[0]!.onopen?.();
+    t.fire(LIVE_SOCKET_CONNECT_TIMEOUT_MS);
+    expect(t.sockets[0]!.closed).toBe(true);
+    expect(t.startPoll).toHaveBeenCalledTimes(1);
+    t.fire(1000);
+    expect(t.sockets).toHaveLength(2);
   });
 
   it("drops a half-open socket that has been silent for two ping intervals, and keeps one that hears pongs", () => {
@@ -185,7 +212,7 @@ describe("watchLiveRooms", () => {
     t.state.now = LIVE_SOCKET_PING_MS + LIVE_SOCKET_SILENCE_MS;
     t.fire(LIVE_SOCKET_PING_MS);
     expect(t.sockets[0]!.closed).toBe(true);
-    expect(t.startPoll).not.toHaveBeenCalled();
+    expect(t.startPoll).toHaveBeenCalledTimes(1);
     t.fire(1000);
     expect(t.sockets).toHaveLength(2);
   });

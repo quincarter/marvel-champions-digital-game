@@ -131,6 +131,19 @@ describe("live list broadcast", () => {
     expect(sockets[0]!.sent).toHaveLength(1);
   });
 
+  it("broadcasts when an upsert's cleanup drops an entry that expired before its alarm", async () => {
+    const { sockets, dir } = setupLive();
+    await dir.upsert(input("AAAAAA"), 1_000);
+    await dir.upsert(input("BBBBBB"), 5_000);
+    expect(sockets[0]!.sent).toHaveLength(2);
+    const late = 1_000 + LIVE_ENTRY_TTL_MS;
+    await dir.upsert(input("BBBBBB"), late);
+    expect(sockets[0]!.sent).toHaveLength(3);
+    expect(codesIn(sockets[0]!.sent[2])).toEqual(["BBBBBB"]);
+    await dir.expire(late);
+    expect(sockets[0]!.sent).toHaveLength(3);
+  });
+
   it("broadcasts a removal of an existing entry but not of an unknown code", async () => {
     const { sockets, dir } = setupLive();
     await dir.upsert(input("AAAAAA"), 1_000);

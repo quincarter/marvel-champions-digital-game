@@ -111,7 +111,9 @@ export class RoomDirectoryLogic {
   async upsert(input: LiveRoomInput, now: number): Promise<void> {
     const all = await this.entries();
     // The list only the newest LIVE_LIST_MAX show, so a refresh that moves an entry in or out of them is a change too.
-    const before = this.onChange ? this.visible(this.newest(all, now)) : "";
+    // An entry past its time but not yet dropped by the alarm is still on clients' screens, so `before` counts it: dropping
+    // it here (the cleanup below) is then a change that gets broadcast, and the alarm has nothing left to detect.
+    const before = this.onChange ? this.visible(this.newest(all, Number.NEGATIVE_INFINITY)) : "";
     all[input.code] = { ...input, updatedAt: now };
     const live = Object.values(all)
       .filter((e) => e.updatedAt + LIVE_ENTRY_TTL_MS > now)
