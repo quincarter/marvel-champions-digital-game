@@ -19,7 +19,14 @@ async function openVillainInterrupt(page: Page): Promise<Rect> {
   await page.addInitScript(() =>
     localStorage.setItem(
       "mc-settings",
-      JSON.stringify({ version: 1, villainAutoAdvance: "off", flipEncounterCards: false, holdEncounterCards: false }),
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "off",
+        boostSpotlight: "auto",
+        boostSpotlightTime: "1.5s",
+        flipEncounterCards: false,
+        holdEncounterCards: false,
+      }),
     ),
   );
   await installPad(page);
@@ -156,7 +163,14 @@ async function startAndEndTurn(page: Page): Promise<void> {
   await page.addInitScript(() =>
     localStorage.setItem(
       "mc-settings",
-      JSON.stringify({ version: 1, villainAutoAdvance: "off", flipEncounterCards: true, holdEncounterCards: true }),
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "off",
+        boostSpotlight: "auto",
+        boostSpotlightTime: "1.5s",
+        flipEncounterCards: true,
+        holdEncounterCards: true,
+      }),
     ),
   );
   await installPad(page);

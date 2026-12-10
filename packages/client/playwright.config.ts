@@ -52,6 +52,7 @@ export default defineConfig({
     // would have to press. `villain-phase-gate.spec.ts` plays the default, gated flow itself; a spec that sets
     // `mc-settings` on its own replaces this. Flip each encounter card and Hold encounter cards are off too: they stop
     // the phase on each encounter card even with motion off (#342), and only the specs about them turn them back on.
+    // The boost card spotlight (#1388) runs on Auto at its shortest: its default, Click to continue, waits for a press.
     storageState: {
       cookies: [],
       origins: [
@@ -65,6 +66,8 @@ export default defineConfig({
                 villainAutoAdvance: "on",
                 flipEncounterCards: false,
                 holdEncounterCards: false,
+                boostSpotlight: "auto",
+                boostSpotlightTime: "1.5s",
               }),
             },
           ],

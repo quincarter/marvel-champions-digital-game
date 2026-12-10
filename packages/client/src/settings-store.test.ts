@@ -78,6 +78,8 @@ describe("SettingsStore", () => {
     ["sameNameHeroAllyConflict", false],
     ["villainAutoAdvance", "afterPause"],
     ["holdEncounterCards", false],
+    ["boostSpotlight", "auto"],
+    ["boostSpotlightTime", "5s"],
     ["discordPresence", false],
     ["fadedCampaignArt", false],
     ["flipEncounterCards", false],

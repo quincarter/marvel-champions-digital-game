@@ -16,10 +16,10 @@ import {
 import { lockedPackCodesOfPool } from "../../progression/my-packs.js";
 import { unlocks } from "../../progression/progression.js";
 import { campaignCardsById, campaignPool } from "../../content/campaign-pool.js";
-import { openRunPacksNow } from "../../campaign/run-packs.js";
+import { openRunPacksNow, packsClashingWithRun } from "../../campaign/run-packs.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
-import { isHouseRulePack } from "../../packs/pack-runtime.js";
+import { isHouseRulePack, type PackRuntime } from "../../packs/pack-runtime.js";
 import { qualifiedHeroName } from "../../view/hero-names.js";
 import { identityOptions, type PackInfo, type PoolFilter } from "../../view/deck-builder-model.js";
 import { createPoolDocumentCache, poolSearchDocuments } from "../../view/card-pool-search.js";
@@ -61,15 +61,30 @@ const BASE_PACK_INFOS: readonly PackInfo[] = POOL_PACKS.map((pack) => ({
   cycleName: POOL_HERO_SHELF_PACKS.find((p) => p.code === (pack.code as string))?.cycleName ?? (pack.cycleId as string),
 }));
 
-/** The base packs, then one per loaded custom pack (all in the "Custom packs" cycle), so the Pack filter can name them. */
+/**
+ * The custom packs the pool is made of now: the loaded ones, or in a campaign's deck editor the open run's own copies
+ * first, then the loaded packs the run neither carries nor clashes with, as `campaignPool` takes their cards (#978).
+ */
+function poolPacksNow(): readonly PackRuntime[] {
+  const loaded = loadedPacks();
+  if (!campaignMode) return loaded;
+  const run = openRunPacksNow();
+  if (run.length === 0) return loaded;
+  const carried = new Set(run.map((pack) => pack.id));
+  const clashing = packsClashingWithRun(loaded, run);
+  return [...run, ...loaded.filter((pack) => !carried.has(pack.id) && !clashing.has(pack.id))];
+}
+
+/** The base packs, then one per custom pack in the pool (all in the "Custom packs" cycle), so the Pack filter can name them. */
 export const packInfos = (): readonly PackInfo[] => {
-  const packs = loadedPacks();
+  const packs = poolPacksNow();
   if (packs.length === 0) return BASE_PACK_INFOS;
   return [
     ...BASE_PACK_INFOS,
-    // A house rule has no cards of its own to filter by.
+    // A house rule with no cards of its own has nothing to filter by; one that brings cards (Don't Make Me Angry!'s
+    // identity-specific upgrades) is listed like any other custom pack, or its cards drop out under a wave pick.
     ...packs
-      .filter((pack) => !isHouseRulePack(pack))
+      .filter((pack) => !isHouseRulePack(pack) || pack.cards.length > 0)
       .map((pack) => ({
         code: pack.id,
         name: pack.name,

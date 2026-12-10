@@ -197,7 +197,9 @@ function wordsOf(card: AnyCard, field: QueryField, packs: readonly PackInfo[]): 
     }
     case "cycle": {
       const pack = packs.find((p) => p.code === (card.setCode as string));
-      return [card.cycleId as string, ...(pack ? [pack.cycleName] : [])];
+      // The wave the Wave filter files the card under (a custom pack's is "custom-packs", whatever its own cycleId),
+      // its name in the player's language, and the card's own cycleId as an alias.
+      return [card.cycleId as string, ...(pack ? [pack.cycleId, pack.cycleName] : [])];
     }
     default:
       return [];

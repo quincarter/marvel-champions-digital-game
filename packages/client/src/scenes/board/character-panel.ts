@@ -1050,6 +1050,12 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
     .forEach((tile, index) => {
       const slot = block.badges[index];
       if (!slot || tile.label === "HP") return;
+      ctx.frame.statRects.set(`${panel.instanceId}:${tile.label}`, {
+        x: slot.cx - slot.size / 2,
+        y: slot.cy - slot.size / 2,
+        width: slot.size,
+        height: slot.size,
+      });
       new McStatBadge(scene, {
         cx: slot.cx,
         cy: slot.cy,

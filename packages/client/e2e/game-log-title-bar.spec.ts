@@ -87,7 +87,14 @@ test("issue #550: the villain phase goes to the log and back, and waits while th
   await page.addInitScript(() =>
     localStorage.setItem(
       "mc-settings",
-      JSON.stringify({ version: 1, villainAutoAdvance: "off", flipEncounterCards: false, holdEncounterCards: false }),
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "off",
+        boostSpotlight: "auto",
+        boostSpotlightTime: "1.5s",
+        flipEncounterCards: false,
+        holdEncounterCards: false,
+      }),
     ),
   );
   await installWave6Helpers(page);
@@ -129,7 +136,14 @@ test("issue #550: a villain phase takes priority over an open log", async ({ pag
   await page.addInitScript(() =>
     localStorage.setItem(
       "mc-settings",
-      JSON.stringify({ version: 1, villainAutoAdvance: "off", flipEncounterCards: false, holdEncounterCards: false }),
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "off",
+        boostSpotlight: "auto",
+        boostSpotlightTime: "1.5s",
+        flipEncounterCards: false,
+        holdEncounterCards: false,
+      }),
     ),
   );
   await installWave6Helpers(page);
@@ -180,7 +194,14 @@ const gated = (page: Page): Promise<void> =>
   page.addInitScript(() =>
     localStorage.setItem(
       "mc-settings",
-      JSON.stringify({ version: 1, villainAutoAdvance: "off", flipEncounterCards: false, holdEncounterCards: false }),
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "off",
+        boostSpotlight: "auto",
+        boostSpotlightTime: "1.5s",
+        flipEncounterCards: false,
+        holdEncounterCards: false,
+      }),
     ),
   );
 
