@@ -63,11 +63,11 @@ needs no connection. A device signs in once, trading its Clerk sign-in for its o
 
 The sync server holds these limits against scripted abuse (Quin, 2026-12-10: kept as they are):
 
-| Limit | Value | Where | What the player sees |
-| --- | --- | --- | --- |
-| Sign-ins | 30 a day per IP address | `POST /auth/session` (rate limiter Durable Object) | The Account page says sign-in is unavailable from this network today and to try again tomorrow; play, saves and recovery-code sync carry on |
-| Device list | 120 an hour per IP address | `GET`/`PATCH`/`DELETE /auth/devices` (in memory, per Worker instance) | The device list says to try again later |
-| Devices | 20 per account | `POST /auth/session` | Sign-in asks to sign out an old device from the Account page first |
+| Limit       | Value                      | Where                                                                 | What the player sees                                                                                                                        |
+| ----------- | -------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-ins    | 30 a day per IP address    | `POST /auth/session` (rate limiter Durable Object)                    | The Account page says sign-in is unavailable from this network today and to try again tomorrow; play, saves and recovery-code sync carry on |
+| Device list | 120 an hour per IP address | `GET`/`PATCH`/`DELETE /auth/devices` (in memory, per Worker instance) | The device list says to try again later                                                                                                     |
+| Devices     | 20 per account             | `POST /auth/session`                                                  | Sign-in asks to sign out an old device from the Account page first                                                                          |
 
 A household never reaches the sign-in limit; players sharing one public address (a campus, a convention, a mobile
 carrier's shared address) could. Turnstile also gates sign-in when it is configured. Accounts stay off (503) unless
