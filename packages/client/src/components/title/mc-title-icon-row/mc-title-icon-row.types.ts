@@ -19,6 +19,6 @@ export interface TitleIconButton {
 }
 
 export interface TitleIconRowInput {
-  /** Left to right as drawn: store, Discord, theme, language, music, report. */
+  /** Left to right as drawn: store, Discord, profile, theme, language, music, report. */
   readonly buttons: readonly TitleIconButton[];
 }

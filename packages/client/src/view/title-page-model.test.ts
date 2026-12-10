@@ -29,6 +29,7 @@ const facts = (over: Partial<TitleFacts> = {}): TitleFacts => ({
   languageOpen: false,
   musicOpen: false,
   topRowExtras: true,
+  signedIn: false,
   glyph: () => undefined,
   ...over,
 });
@@ -70,6 +71,7 @@ describe("titlePageInputOf", () => {
     expect(rows.every((row) => row.key === "new-game" || row.kind === "onInk")).toBe(true);
     expect(phone.promo).toBeNull();
     expect(phone.icons.buttons.map((button) => button.key)).toEqual([
+      "chrome:profile",
       "chrome:theme",
       "chrome:language",
       "chrome:music",
@@ -84,14 +86,22 @@ describe("titlePageInputOf", () => {
     expect(buttons.map((button) => button.key)).toEqual([
       "chrome:mod-store",
       "chrome:discord",
+      "chrome:profile",
       "chrome:theme",
       "chrome:language",
       "chrome:music",
       "chrome:report",
     ]);
     expect(buttons[0]!.badge).toBe("9+");
-    expect(buttons[2]!.icon).toBe("sun");
-    expect(buttons[3]).toMatchObject({ label: "ES", lit: true });
+    expect(buttons[3]!.icon).toBe("sun");
+    expect(buttons[4]).toMatchObject({ label: "ES", lit: true });
+  });
+
+  it("draws the profile button as a plain person signed out and with a signed-in dot once signed in", () => {
+    const profile = (signedIn: boolean) =>
+      titlePageInputOf(facts({ signedIn })).icons.buttons.find((button) => button.key === "chrome:profile")!;
+    expect(profile(false)).toMatchObject({ icon: "person", name: "Profile" });
+    expect(profile(true).icon).toBe("person-on");
   });
 
   it("says a Mod Store badge, a disabled Continue while starting, and Starting on the New game button", () => {

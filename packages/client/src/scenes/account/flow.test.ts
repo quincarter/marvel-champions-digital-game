@@ -4,6 +4,7 @@ import type { ScreenHost } from "../../services/screen-host.js";
 import { AccountStore, setAccountController } from "../../shared/stores/account.store.js";
 import { state } from "../../shared/stores/signals.js";
 import type { AccountController, AccountStatus } from "../../shared/stores/account.store.types.js";
+import { SCENES } from "../keys.js";
 import { AccountFlow } from "./flow.js";
 
 const glyphs = { glyph: () => undefined } as unknown as ControlGlyphs;
@@ -242,6 +243,65 @@ describe("AccountFlow", () => {
     expect(t.flow.build(size, glyphs).notice?.text).toMatch(/need a connection/);
     t.flow.heard({ type: "back" });
     expect(t.leave).toHaveBeenCalledWith("Title", {});
+  });
+
+  describe("the profile hub's links", () => {
+    function hub(from?: string, backData?: object) {
+      setAccountController(null);
+      const calls: [string, string, object | undefined][] = [];
+      const host = {
+        isActive: () => false,
+        launch: (key: string, data?: object) => calls.push(["launch", key, data]),
+        leave: (key: string, data?: object) => calls.push(["leave", key, data]),
+      } as unknown as ScreenHost;
+      const flow = new AccountFlow({
+        host,
+        store: new AccountStore(),
+        ...(from ? { from } : {}),
+        ...(backData ? { backData } : {}),
+      });
+      return { flow, calls };
+    }
+
+    it("lists the five links even with no controller (accounts unavailable)", () => {
+      const { flow } = hub();
+      const model = flow.build(size, glyphs);
+      expect(model.signIn).toBeNull();
+      expect(model.profile.links.map((link) => link.target)).toEqual([
+        "cloud-sync",
+        "save-data",
+        "stats",
+        "trophies",
+        "past-games",
+      ]);
+    });
+
+    it("opens Cloud sync and Save data as overlays over the page", () => {
+      const { flow, calls } = hub();
+      flow.heard({ type: "profile-link", target: "cloud-sync" });
+      flow.heard({ type: "profile-link", target: "save-data" });
+      expect(calls).toEqual([
+        ["launch", SCENES.syncData, {}],
+        ["launch", SCENES.saveData, {}],
+      ]);
+    });
+
+    it("opens stats and Past games with Back returning here, and here returning where Account was opened", () => {
+      const { flow, calls } = hub(SCENES.title, { x: 1 });
+      flow.heard({ type: "profile-link", target: "stats" });
+      flow.heard({ type: "profile-link", target: "past-games" });
+      const back = { from: SCENES.account, backData: { from: SCENES.title, backData: { x: 1 } } };
+      expect(calls).toEqual([
+        ["leave", SCENES.playerStats, back],
+        ["leave", SCENES.pastGames, back],
+      ]);
+    });
+
+    it("opens the Trophy Room", () => {
+      const { flow, calls } = hub();
+      flow.heard({ type: "profile-link", target: "trophies" });
+      expect(calls).toEqual([["leave", SCENES.trophyRoom, {}]]);
+    });
   });
 
   it("closes the question, then a rename, then the email step, before it leaves", () => {

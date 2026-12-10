@@ -4074,6 +4074,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.icon.language": "Idioma de las cartas",
   "title.icon.music": "Música",
   "title.icon.report": "Informar de un problema",
+  "title.icon.profile": "Perfil",
   "title.icon.store": "Tienda de mods",
   "title.icon.discord": "Discord",
   // Inspect (scenes/inspect.ts, components/inspect)
@@ -4400,6 +4401,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "sync.account": "Cuenta",
   "account.title": "Cuenta",
   "account.back": "Atrás",
+  // Spanish wording to review (#1159).
+  "account.profile.heading": "Tu perfil",
+  "account.profile.cloudSync": "Sincronización en la nube",
   "account.optional": "Tener una cuenta es opcional. Tu código de recuperación sigue funcionando, con o sin cuenta.",
   "account.unavailable": "Esta versión no ofrece cuentas. Tu código de recuperación sigue funcionando.",
   "account.offline":

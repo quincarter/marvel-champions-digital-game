@@ -3999,6 +3999,7 @@ export const en = {
   "title.icon.language": "Card language",
   "title.icon.music": "Music",
   "title.icon.report": "Report an issue",
+  "title.icon.profile": "Profile",
   "title.icon.store": "Mod Store",
   "title.icon.discord": "Discord",
   // Inspect (scenes/inspect.ts, components/inspect)
@@ -4324,6 +4325,8 @@ export const en = {
   "sync.account": "Account",
   "account.title": "Account",
   "account.back": "Back",
+  "account.profile.heading": "Your profile",
+  "account.profile.cloudSync": "Cloud sync",
   "account.optional": "An account is optional. Your recovery code keeps working, with or without one.",
   "account.unavailable": "Accounts aren't offered in this version. Your recovery code still works.",
   "account.offline":

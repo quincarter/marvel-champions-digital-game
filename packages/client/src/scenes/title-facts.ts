@@ -26,6 +26,7 @@ import { powerSavingFooterOf } from "../view/power-saving-notice.js";
 import { RELEASE_NOTICE_ON } from "../view/release-notice.js";
 import { setupMetrics } from "../view/setup-metrics.js";
 import { onlineSideFits } from "../view/title-online-panel.js";
+import { accountSignedIn } from "../shared/stores/account.store.js";
 import type { TitleFacts } from "../view/title-page-model.js";
 import { titleRankBadgeOf } from "../view/title-rank-badge.js";
 import type { TitleBanner } from "./title-banner.js";
@@ -115,6 +116,7 @@ export function titleFactsOf(source: TitleFactsSource): TitleFactsResult {
     languageOpen: source.popups.language,
     musicOpen: source.popups.music,
     topRowExtras: mode === "wide",
+    signedIn: accountSignedIn(),
     glyph: (key, ids, ground, controlHeight, place) => glyphs.glyph(key, ids, ground, controlHeight, place),
   };
   return { facts, gameIds: games.map((row) => row.id), civilWarScenario: civilWar?.scenarioId ?? null };

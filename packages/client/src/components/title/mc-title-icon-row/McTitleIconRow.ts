@@ -6,7 +6,8 @@ import { McTitleIconRowStyles } from "./mc-title-icon-row.styles.js";
 
 /**
  * # Title icon row
- * The top row of chrome icon buttons (store, Discord, theme, language, music, report), composed from `mc-icon-button`.
+ * The top row of chrome icon buttons (store, Discord, profile, theme, language, music, report), composed from
+ * `mc-icon-button`.
  * Each button is a focus stop by its key and reports the key when pressed.
  *
  * @element mc-title-icon-row

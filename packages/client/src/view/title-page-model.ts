@@ -76,6 +76,8 @@ export interface TitleFacts {
   readonly musicOpen: boolean;
   /** The store and Discord icons in the top row (a wide screen: a phone has the menu item and the footer link). */
   readonly topRowExtras: boolean;
+  /** This device has an account session (the profile button wears a "signed in" dot); never loads Clerk. */
+  readonly signedIn: boolean;
   readonly glyph: GlyphFor;
 }
 
@@ -205,6 +207,11 @@ export function iconButtonsOf(facts: TitleFacts): readonly TitleIconButton[] {
           button({ key: "chrome:discord", icon: "discord", name: t("title.icon.discord") }),
         ]
       : []),
+    button({
+      key: "chrome:profile",
+      icon: facts.signedIn ? "person-on" : "person",
+      name: t("title.icon.profile"),
+    }),
     button({ key: "chrome:theme", icon: facts.theme, name: t("title.icon.theme") }),
     button({
       key: "chrome:language",
