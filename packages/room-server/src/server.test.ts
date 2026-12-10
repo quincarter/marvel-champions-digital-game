@@ -5,7 +5,7 @@ import { connect as tcpConnect } from "node:net";
 import { WebSocket } from "ws";
 import { clientKey } from "@mc/sync-worker/handler";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
-import { createRoomServer, type RoomServer, type RoomServerOptions } from "./server.js";
+import { createRoomServer, sendWithin, type RoomServer, type RoomServerOptions } from "./server.js";
 
 const BUILD = { appVersion: "1.6.0", contentVersion: "c1" };
 const ORIGIN = "https://marvel.champions-digital-game.com";
@@ -282,6 +282,29 @@ describe("the room server under hostile or broken clients", () => {
     host.ws.send(JSON.stringify({ v: 1, ch: "chat", kind: "say", text: "still here" }));
     await host.next("said", mark);
     await host.close();
+  });
+
+  it("cuts off a peer whose unread messages pile up past the send limit, and sends to one that keeps up", () => {
+    const peer = { readyState: 1, bufferedAmount: 0, sent: [] as unknown[], cut: false };
+    const target = {
+      get readyState() {
+        return peer.readyState;
+      },
+      get bufferedAmount() {
+        return peer.bufferedAmount;
+      },
+      send: (m: unknown) => peer.sent.push(m),
+      terminate: () => {
+        peer.cut = true;
+        peer.readyState = 3;
+      },
+    };
+    expect(sendWithin(target, "hello", 100)).toBe(true);
+    peer.bufferedAmount = 98;
+    expect(sendWithin(target, "abc", 100), "98 waiting + 3 is over 100").toBe(false);
+    expect(peer.cut).toBe(true);
+    expect(sendWithin(target, "late", 100), "nothing more goes to a cut-off peer").toBe(false);
+    expect(peer.sent).toEqual(["hello"]);
   });
 
   it("survives a client that resets the connection in the middle of an upgrade", async () => {
