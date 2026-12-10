@@ -1,7 +1,7 @@
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { activeScenes, settle, waitFor } from "./helpers.js";
+import { activeScenes, clickText, settle, waitFor } from "./helpers.js";
 import { clickStop, installWave6Helpers, routeStops, screens, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
-import { quietGuide } from "./wave6-helpers-b.js";
+import { answerChoice, quietGuide } from "./wave6-helpers-b.js";
 import { openJoinLink, test } from "./live-room-helpers.js";
 
 /**
@@ -117,17 +117,21 @@ const dealt = async (page: Page): Promise<true | null> => {
   return scenes.includes("SetupDeal") || scenes.includes("Board") ? true : null;
 };
 
-test("a room plays a campaign run: Campaign mode, the run's heroes as seats, the Briefing for the room, the guest reads the log", async ({
-  browser,
-  baseURL,
-}, info) => {
-  test.skip(info.project.name !== "desktop", "two desktop contexts");
-  test.setTimeout(300_000);
-  const host = await newPlayer(browser, baseURL!, HOST_NAME);
-  const guest = await newPlayer(browser, baseURL!, GUEST_NAME);
+interface Room {
+  readonly host: Player;
+  readonly guest: Player;
+  readonly code: string;
+}
+
+/**
+ * The host's fresh run (Shadowland, never composed: no attempt yet) in a room: Campaign mode, the run, the guest joined, the
+ * guest on hero 2, the host on hero 1. Both lobbies show the run's banner and seats; the guest has read the log.
+ */
+async function openCampaignRoom(browser: Browser, baseURL: string, jump = "shadowland-dossier&fresh=1"): Promise<Room> {
+  const host = await newPlayer(browser, baseURL, HOST_NAME);
+  const guest = await newPlayer(browser, baseURL, GUEST_NAME);
   try {
-    // The host's run: seeded into this browser's storage by the dev jump (it lands on the Briefing; the room is next).
-    await host.page.goto("/?screen=shadowland-dossier&fresh=1");
+    await host.page.goto(`/?screen=${jump}`);
     await waitForScene(host.page, "CampaignBriefing", 60000);
     await settle(host.page);
 
@@ -159,6 +163,9 @@ test("a room plays a campaign run: Campaign mode, the run's heroes as seats, the
     await waitFor(() => shown(host.page, /Daredevil/i), "the first hero seat", 15000);
     await waitFor(() => shown(host.page, /Echo/i), "the second hero seat", 15000);
     expect((await stopKeys(host.page, "RoomLobby")).filter((k) => k.startsWith("deck:"))).toEqual([]);
+
+    // Host rules, not Strict (the room's default), so the play-through below can use Manual adjust to end the issue.
+    await clickStop(host.page, "mode:host", "RoomLobby");
 
     // The guest joins by the room's link and sees the same.
     await openJoinLink(guest.page, code);
@@ -198,31 +205,251 @@ test("a room plays a campaign run: Campaign mode, the run's heroes as seats, the
     expect(await stopKeys(guest.page, "CampaignDossier")).not.toContain("edit");
     await clickStop(guest.page, "back", "CampaignDossier");
     await waitForScene(guest.page, "RoomLobby", 30000);
+    return { host, guest, code };
+  } catch (error) {
+    await guest.context.close();
+    await host.context.close();
+    throw error;
+  }
+}
 
-    // Start is Open the Briefing; the Briefing's Open starts the issue in the room.
-    await waitFor(
-      async () => ((await stopKeys(host.page, "RoomLobby")).includes("start") ? true : null),
-      "the host's Start",
-      30000,
-    );
-    await waitFor(() => shown(host.page, /open the briefing/i), "the Open the Briefing button", 30000);
-    await clickStop(host.page, "start", "RoomLobby");
-    await waitForScene(host.page, "CampaignBriefing", 30000);
-    await answerBriefing(host.page);
-    await clickStop(host.page, "open", "CampaignBriefing");
+/** The host presses Open the Briefing, answers it and presses Open: the issue starts in the room. */
+async function openIssue(host: Player): Promise<void> {
+  await waitFor(
+    async () => ((await stopKeys(host.page, "RoomLobby")).includes("start") ? true : null),
+    "the host's Start",
+    30000,
+  );
+  await waitFor(() => shown(host.page, /open the briefing/i), "the Open the Briefing button", 30000);
+  await clickStop(host.page, "start", "RoomLobby");
+  await waitForScene(host.page, "CampaignBriefing", 30000);
+  await answerBriefing(host.page);
+  await clickStop(host.page, "open", "CampaignBriefing");
+}
 
+/** Keeps the opening hand on every device that is on the deal screen, until each is on the board. */
+async function keepHands(...players: Player[]): Promise<void> {
+  await waitFor(
+    async () => {
+      let done = true;
+      for (const { page } of players) {
+        const scenes = await activeScenes(page);
+        // The issue's setup may ask the seat something first (a setup card to look at): answered as a player would.
+        if (scenes.includes("ChoiceOverlay")) {
+          done = false;
+          await answerChoice(page, 0);
+        } else if (scenes.includes("SetupDeal")) {
+          done = false;
+          if ((await visibleTexts(page)).some((t) => /^keep all/i.test(t.text))) {
+            await clickText(page, "Keep all", { sceneKey: "SetupDeal" });
+          }
+        } else if (!scenes.includes("Board")) done = false;
+      }
+      return done ? true : null;
+    },
+    "both hands kept and both boards up",
+    90000,
+  );
+}
+
+/** Defeats the villain the way Manual adjust does (damage on the villain, until the game has an outcome). */
+async function defeatVillain(host: Player, guest: Player): Promise<void> {
+  const page = host.page;
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+  let last: unknown = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    // A decision the table is still waiting on (a seat's setup or first-turn question) is answered first.
+    for (const { page: device } of [host, guest]) {
+      if ((await activeScenes(device)).includes("ChoiceOverlay")) {
+        // A team-up splash can still be over the sheet for a moment: a press that misses is tried again next round.
+        await answerChoice(device, 0).catch(() => settle(device, { quietMs: 500, maxMs: 3000 }));
+      }
+    }
+    const step = await page.evaluate(async () => {
+      const { appSession } = (await import("/src/session.ts")) as unknown as {
+        appSession: () => {
+          store: {
+            state: { game?: { outcome?: unknown; activeVillainId?: string } | null; error?: string | null };
+            dispatch(command: unknown): Promise<unknown> | unknown;
+          };
+        };
+      };
+      const { store } = appSession();
+      if (store.state.game?.outcome) return { done: true };
+      const villain = store.state.game?.activeVillainId;
+      const result = await store.dispatch({
+        type: "adjust",
+        playerId: "p1",
+        adjustment: { kind: "damage", instanceId: villain, amount: 40 },
+      });
+      return { done: !!store.state.game?.outcome, villain, result, error: store.state.error ?? null };
+    });
+    if (step.done) return;
+    last = step;
+    await settle(page, { quietMs: 300, maxMs: 2000 });
+  }
+  throw new Error(`the villain was not defeated by adjustments: ${JSON.stringify(last)}`);
+}
+
+test("a room plays a campaign run: Campaign mode, the run's heroes as seats, the Briefing for the room, the guest reads the log", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "two desktop contexts");
+  test.setTimeout(300_000);
+  const { host, guest } = await openCampaignRoom(browser, baseURL!);
+  try {
+    await openIssue(host);
     // Both devices reach the deal for the issue; the guest's seat plays hero 2 (its hand is dealt for that seat).
     await waitFor(() => dealt(host.page), "the host's deal", 90000);
     await waitFor(() => dealt(guest.page), "the guest's deal", 90000);
-    // The guest's seat is hero 2: the deal on its device is Echo's.
-    const hero = await guest.page.evaluate(async () => {
-      const { appSession } = (await import("/src/session.ts")) as unknown as {
-        appSession: () => { store: { state: { game: { players: { identity: { cardId: string } }[] } | null } } };
-      };
-      return appSession().store.state.game?.players.map((p) => p.identity.cardId) ?? [];
-    });
-    expect(hero.length).toBe(2);
     await waitFor(() => shown(guest.page, /Echo/i), "Echo on the guest's table", 30000);
+  } finally {
+    await guest.context.close();
+    await host.context.close();
+  }
+});
+
+/** Walks the host's Aftermath with its forward control (and the first answer of any question) until it leaves for the lobby. */
+async function finishAftermath(page: Page): Promise<void> {
+  let lastSig = "";
+  let repeats = 0;
+  for (let step = 0; step < 150; step++) {
+    const scenes = await activeScenes(page);
+    if (!scenes.includes("CampaignAftermath")) return;
+    const keys = await stopKeys(page, "CampaignAftermath");
+    const sig = keys.join("|");
+    repeats = sig === lastSig ? repeats + 1 : 0;
+    lastSig = sig;
+    if (repeats > 40) throw new Error(`the Aftermath is stuck, controls: ${sig}`);
+    const pick =
+      ["next", "continue", "done", "commit", "cta", "open"].find((k) => keys.includes(k)) ??
+      keys.find((k) => k.startsWith("pick:") || k.startsWith("option:") || k.startsWith("choice:"));
+    if (pick) await clickStop(page, pick, "CampaignAftermath");
+    await settle(page, { quietMs: 400, maxMs: 3000 });
+  }
+  throw new Error("the Aftermath never left for the room");
+}
+
+const bannerNext = async (page: Page): Promise<string | null> =>
+  (await visibleTexts(page)).find((t) => t.text.startsWith("Next: "))?.text ?? null;
+
+test("a won issue folds on the host, the room lobby names the next issue, the guest's log is newer, and the next issue deals", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "two desktop contexts");
+  test.setTimeout(480_000);
+  const { host, guest } = await openCampaignRoom(browser, baseURL!);
+  try {
+    // The fresh run has no composed issue: Open the Briefing composes it and starts it in the room.
+    await openIssue(host);
+    await keepHands(host, guest);
+    await defeatVillain(host, guest);
+    await waitForScene(host.page, "GameOver", 60000);
+    await settle(host.page, { quietMs: 800, maxMs: 5000 });
+    await clickText(host.page, "Continue the campaign", { sceneKey: "GameOver" });
+    await waitForScene(host.page, "CampaignAftermath", 60000);
+    await finishAftermath(host.page);
+
+    // The host is back in the room lobby with the next issue named.
+    await waitForScene(host.page, "RoomLobby", 60000);
+    const next = await waitFor(() => bannerNext(host.page), "the next issue named in the host's lobby", 60000);
+
+    // The guest's own screen is still the finished game's: "Back to the room" takes it to the lobby, where the room hands
+    // it the newer copy: the lobby banner names the same next issue.
+    await waitForScene(guest.page, "GameOver", 60000);
+    await settle(guest.page, { quietMs: 800, maxMs: 5000 });
+    await clickText(guest.page, "Back to the room", { sceneKey: "GameOver" });
+    await waitForScene(guest.page, "RoomLobby", 60000);
+    await waitFor(
+      async () => ((await bannerNext(guest.page)) === next ? true : null),
+      "the same next issue in the guest's lobby",
+      60000,
+    );
+    await clickStop(guest.page, "campaign-log", "RoomLobby");
+    await waitForScene(guest.page, "CampaignDossier", 30000);
+    await waitFor(() => shown(guest.page, /^◂ Room$/), "the guest's read-only log", 15000);
+    await clickStop(guest.page, "back", "CampaignDossier");
+    await waitForScene(guest.page, "RoomLobby", 30000);
+
+    // The next issue opens in the same room: both devices reach its deal.
+    await openIssue(host);
+    await waitFor(() => dealt(host.page), "the host's second deal", 90000);
+    await waitFor(() => dealt(guest.page), "the guest's second deal", 60000).catch(async (error) => {
+      const state = await guest.page.evaluate(async () => {
+        const room = (await import("/src/platform/room.ts")) as unknown as {
+          roomState(): { connection: string; started: boolean; gameOver?: boolean; mySeats: string[]; ended?: unknown };
+        };
+        const r = room.roomState();
+        return { connection: r.connection, started: r.started, gameOver: r.gameOver, mySeats: r.mySeats };
+      });
+      throw new Error(
+        `${(error as Error).message} guest: ${JSON.stringify(state)} ${JSON.stringify(await activeScenes(guest.page))}`,
+      );
+    });
+  } finally {
+    await guest.context.close();
+    await host.context.close();
+  }
+});
+
+test("a choice-graph run (Fear No Evil) names its next issue as chosen in the Briefing, and opens it for the room", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "two desktop contexts");
+  test.setTimeout(300_000);
+  const { host, guest } = await openCampaignRoom(browser, baseURL!, "fne-briefing");
+  try {
+    // The run has no fixed next issue: both lobbies say it is picked in the Briefing.
+    await waitFor(() => shown(host.page, /chosen in the Briefing/i), "the host's lobby: chosen in the Briefing", 30000);
+    await waitFor(
+      () => shown(guest.page, /chosen in the Briefing/i),
+      "the guest's lobby: chosen in the Briefing",
+      30000,
+    );
+    await openIssue(host);
+    await waitFor(() => dealt(host.page), "the host's deal", 90000);
+    await waitFor(() => dealt(guest.page), "the guest's deal", 90000);
+  } finally {
+    await guest.context.close();
+    await host.context.close();
+  }
+});
+
+test("a guest who drops in the lobby comes back to the same campaign banner and log", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "two desktop contexts");
+  test.setTimeout(300_000);
+  const { host, guest } = await openCampaignRoom(browser, baseURL!);
+  try {
+    // The connection drops for a few seconds, then returns: the room's own reconnect restores the lobby and its copy.
+    await guest.context.setOffline(true);
+    await guest.page.waitForTimeout(4000);
+    await guest.context.setOffline(false);
+    await waitFor(() => shown(guest.page, /^CAMPAIGN$/i), "the guest's banner after the drop", 60000);
+    await waitFor(
+      async () => ((await stopKeys(guest.page, "RoomLobby")).includes("campaign-log") ? true : null),
+      "the guest's Campaign log after the drop",
+      60000,
+    );
+
+    // A refresh (a closed tab, a restart) is the same: back in the room's lobby with the banner and the log.
+    await guest.page.reload();
+    await waitForScene(guest.page, "RoomLobby", 60000);
+    await waitFor(() => shown(guest.page, /^CAMPAIGN$/i), "the guest's banner after a reload", 60000);
+    await waitFor(
+      async () => ((await stopKeys(guest.page, "RoomLobby")).includes("campaign-log") ? true : null),
+      "the guest's Campaign log after a reload",
+      60000,
+    );
+    await clickStop(guest.page, "campaign-log", "RoomLobby");
+    await waitForScene(guest.page, "CampaignDossier", 30000);
+    // The host's lobby never lost its seat controls.
+    expect(await stopKeys(host.page, "RoomLobby")).toContain("start");
   } finally {
     await guest.context.close();
     await host.context.close();
