@@ -1107,6 +1107,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=villainous-target`: Elektra against Klaw with Melter in play, before her basic attack, so its target
+  // picker shows "+ ?" for her facedown villainous boost card (`store/dev-villainous-target-game.ts`, issue #1414).
+  if (screen === "board" && params.get("fixture") === "villainous-target") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startVillainousTargetGame } = await import("../store/dev-villainous-target-game.js");
+      await startVillainousTargetGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=status-target`: Iron Man and Spider-Man against Rhino, on Repulsor Blast's choose-an-enemy with a tough
   // Sandman and a stunned Shocker, so each tile shows its statuses (`store/dev-status-target-game.ts`, issue #1243).
   if (screen === "board" && params.get("fixture") === "status-target") {
