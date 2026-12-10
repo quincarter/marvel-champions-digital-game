@@ -17,6 +17,7 @@ import { afterWallMs } from "../ui/wall-timer.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { splashLayout } from "../view/team-up-layout.js";
 import { bindExtraInput } from "./extra-input.js";
+import { lockInput, releaseInput } from "./overlay/silenced-input.js";
 import { SCENES } from "./keys.js";
 
 /** Dev-only record of each splash (`window.__mcTeamUpSplashLog`, e2e): the splash is on screen for a moment, a record is not. */
@@ -67,14 +68,11 @@ export class TeamUpSplashOverlay extends Phaser.Scene {
     }
     this.#motion = new OverlayMotion();
     this.#cancelTimer = null;
-    const covered = COVERED.flatMap((key) => {
+    // Shared leases (`overlay/silenced-input.ts`): another overlay holding the table too keeps it off after this goes.
+    const leases = COVERED.flatMap((key) => {
       const scene = this.scene.get(key);
-      return scene && this.scene.isActive(key) ? [scene] : [];
+      return scene && this.scene.isActive(key) ? [lockInput(scene)] : [];
     });
-    for (const scene of covered) {
-      scene.input.enabled = false;
-      if (scene.input.keyboard) scene.input.keyboard.enabled = false;
-    }
     const dismiss = (): void => this.#close();
     const keyboard = this.input.keyboard;
     keyboard?.on("keydown-ENTER", dismiss);
@@ -92,10 +90,7 @@ export class TeamUpSplashOverlay extends Phaser.Scene {
       this.#cancelGiveUp?.();
       this.#cancelTimer = null;
       this.#cancelGiveUp = null;
-      for (const scene of covered) {
-        scene.input.enabled = true;
-        if (scene.input.keyboard) scene.input.keyboard.enabled = true;
-      }
+      releaseInput(leases);
     });
     this.#cancelGiveUp = afterWallMs(LOAD_GIVE_UP_MS, dismiss);
     this.#draw();

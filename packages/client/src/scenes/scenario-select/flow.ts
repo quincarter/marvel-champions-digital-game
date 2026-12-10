@@ -27,6 +27,7 @@ import type { ScenarioSelectPageModel } from "../../views/scenario-select/mc-sce
 import type { McScenarioSelectPage } from "../../views/scenario-select/mc-scenario-select-page/mc-scenario-select-page.js";
 import type { PadFilters } from "../pad-filters.js";
 import { unlockCostOf, unlockOrAsk } from "../unlock-confirm.js";
+import { openScenarioCards } from "../scenario-cards-sheet.js";
 import type { ScenarioFocus } from "./focus.js";
 import type { ScenarioHints } from "./hints.js";
 import { chooseHeroes, goBack, inspectScenario, openBuilder } from "./leave.js";
@@ -96,6 +97,7 @@ export class ScenarioSelectFlow {
     else if (key === "scenario-search-toggle") this.#toggleSearch();
     else if (key === "filters-toggle") this.#deps.focus.toggleFilters();
     else if (key === "stages-toggle") this.#toggleStages();
+    else if (key === "scenario-cards") this.#everyCard();
     else if (key === "random-box" || key === "random-scenario" || key === "random-villain") this.#random(key);
     else if (key === "customize") this.#customize();
     else if (key === "next") this.next();
@@ -245,6 +247,18 @@ export class ScenarioSelectFlow {
     this.#st.draft = clearScenarioFilter(this.#st.draft);
     this.search.clear();
     this.#changed();
+  }
+
+  /** "Every card ▸": the picked scenario's villain stages and its own and recommended sets, in one sheet (#1387). */
+  #everyCard(): void {
+    const st = this.#st;
+    if (!st.picked) return;
+    const scenario = currentScenarios().find((candidate) => candidate.id === st.draft.scenarioId);
+    if (!scenario) return;
+    openScenarioCards((key, data) => this.#deps.host.launch(key, data), scenario, {
+      from: this.#deps.host.key,
+      recommended: true,
+    });
   }
 
   #toggleStages(): void {

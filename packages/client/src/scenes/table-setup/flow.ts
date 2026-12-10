@@ -34,6 +34,7 @@ import type { CivilWarBuilderData } from "../civil-war-builder.js";
 import type { InspectData } from "../inspect.js";
 import { SCENES } from "../keys.js";
 import type { SeatsData } from "../seats.js";
+import { openScenarioCards } from "../scenario-cards-sheet.js";
 import { applySetupEvent, type ChangeHost } from "./changes.js";
 import { dealIt } from "./deal.js";
 import { scenarioOf, tableModelOf } from "./model.js";
@@ -80,6 +81,7 @@ export class TableSetupFlow {
       },
       openSetCards: (setId) => openSetCards(deps.open, st.model, setId),
       openSetsSheet: () => openSetsSheet(deps.open, st.model),
+      openVillainCards: () => openScenarioCards(deps.open, scenarioOf(st.draft), { from: SCENES.setup }),
       saveCombo: () => this.#saveCombo(),
       loadCombo: () => this.#loadCombo(),
       clearComboNotice: () => (st.comboNotice = ""),

@@ -25,7 +25,7 @@ import { McSetupModularsStyles } from "./mc-setup-modulars.styles.js";
  * candidate under its group's label; a Civil War build's read-only summary in its place) and The Hood's own set-aside
  * sets. Wide: a grid of set tiles. Phone: a list where each labeled group is a Show / Hide row. It draws what `input` says;
  * the tiles (`mc-set-tile`, neutral: its `mc-set-tile` event is mapped here to `modular-toggle` and `modular-cards`) and controls raise `mc-setup` events
- * `modular-random`, `modular-save`, `modular-load`, `hood-toggle`, `edit-scenario`, `group-toggle`). Under the header, Save
+ * `modular-random`, `modular-save`, `modular-load`, `hood-toggle`, `edit-scenario`, `group-toggle`, `villain-cards`). Under the header, Save
  * and Load keep and bring back a named combination of sets (#1383), with a line saying what the last one did.
  *
  * @element mc-setup-modulars
@@ -84,24 +84,49 @@ export class McSetupModulars extends LitElement {
     ></mc-set-tile>`;
   }
 
+  /** "CARDS ▸" on the villain's first set: every card the villain brings, its stages included, in one sheet (#1387). */
+  #villainCards(index: number) {
+    if (index !== 0) return nothing;
+    return html`<mc-chip
+      link
+      class="tab"
+      .stop=${"modular:villain-cards"}
+      label=${t("tableSetup.cardsTab")}
+      .action=${{ type: "villain-cards" } as const}
+    ></mc-chip>`;
+  }
+
+  /**
+   * The same chip on a line of its own, for a setup with no required row to carry it: a scenario whose sets all come with
+   * its villains (The Wrecking Crew) and a Civil War build's summary.
+   */
+  #looseVillainCards() {
+    return html`<div class="required-cards">${this.#villainCards(0)}</div>`;
+  }
+
   #requiredWide(input: ModularsInput) {
+    if (input.required.length === 0) return this.#looseVillainCards();
     return input.required.map(
-      (set) =>
+      (set, index) =>
         html`<div class="required">
           <div class="name">${set.name}</div>
           <div class="label">${lt(requiredCardLabel(input.villainName, set.cardCount))}</div>
+          ${this.#villainCards(index)}
         </div>`,
     );
   }
 
+  /** A phone's locked row is a checkbox, so the chip goes under it on a line of its own, never inside it. */
   #requiredPhone(input: ModularsInput) {
+    if (input.required.length === 0) return this.#looseVillainCards();
     return input.required.map(
-      (set) =>
+      (set, index) =>
         html`<mc-check-row
-          locked
-          name=${set.name}
-          meta=${t("tableSetup.requiredBy", { villain: input.villainName })}
-        ></mc-check-row>`,
+            locked
+            name=${set.name}
+            meta=${t("tableSetup.requiredBy", { villain: input.villainName })}
+          ></mc-check-row>
+          ${index === 0 ? html`<div class="required-cards">${this.#villainCards(index)}</div>` : nothing}`,
     );
   }
 
@@ -123,7 +148,7 @@ export class McSetupModulars extends LitElement {
       : html`<mc-press-card .stop=${stop} selected .action=${edit}>
           <div class="name">${cw.editLabel}</div>
         </mc-press-card>`;
-    return html`<div class=${phone ? "list" : "grid"}>${rows}${control}</div>`;
+    return html`<div class=${phone ? "list" : "grid"}>${rows}${control}${this.#looseVillainCards()}</div>`;
   }
 
   /** The wide picker: required tiles, then each labeled group's tiles under its label with the group's count. */

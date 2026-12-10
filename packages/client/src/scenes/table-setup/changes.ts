@@ -30,6 +30,7 @@ export interface ChangeHost {
   readonly toggleWatch: () => void;
   readonly openSetCards: (setId: string) => void;
   readonly openSetsSheet: () => void;
+  readonly openVillainCards: () => void;
   /** Save the sets chosen now as a named combination (#1383). */
   readonly saveCombo: () => void;
   /** Open the saved combinations to load one (#1383). */
@@ -77,6 +78,8 @@ export function applySetupEvent(h: ChangeHost, event: SetupEventDetail): void {
       return h.loadCombo();
     case "modular-cards":
       return h.openSetCards(event.id);
+    case "villain-cards":
+      return h.openVillainCards();
     case "hood-toggle":
       h.clearComboNotice();
       return change((d) => toggleHoodIncludedSet(d, h.scenario(), event.id));
