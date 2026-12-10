@@ -7,7 +7,9 @@
 //     break those waves and later ones, so the earlier waves are skipped. Anything else in the cards package (core,
 //     campaigns, the DSL, the test harness) runs every wave.
 //   - the sync Worker (packages/sync-worker) stands outside that chain, but the client imports its wire protocol, so
-//     a change there runs its own tests and the client's.
+//     a change there runs its own tests and the client's. The self-hosted room server (packages/room-server) runs the
+//     Worker's room code and its room tests again over SQLite, so it runs in the same job: a change to either package
+//     runs both, and a change to the room server alone runs no client tests (nothing imports it).
 //   - the mod SDK (packages/mod-sdk) sits above the cards package and below the client, which imports it to load
 //     installed packs. A change there, or to the sample packs in `content-packs/` (the client's pack tests build the
 //     sample), runs its tests and the client's; a change to cards, engine or content runs them too.
@@ -28,6 +30,7 @@ const PROJECTS = ["content", "engine", "cards", "client"];
 const PACKAGE_FILE = /^packages\/(content|engine|cards|client)\//;
 const WAVE_FILE = /^packages\/cards\/src\/wave(\d+)\//;
 const SYNC_WORKER_FILE = /^packages\/sync-worker\//;
+const ROOM_SERVER_FILE = /^packages\/room-server\//;
 const UI_FILE = /^packages\/ui\//;
 const MOD_SDK_FILE = /^(packages\/mod-sdk|content-packs)\//;
 // Read by the client's tests (release-notes-es, release-history-notes, release-notice, release-report-spanish,
@@ -72,6 +75,10 @@ export function affectedBy(changedPaths) {
     if (UI_FILE.test(path)) {
       ui = true;
       lowest = Math.min(lowest, PROJECTS.indexOf("client"));
+      continue;
+    }
+    if (ROOM_SERVER_FILE.test(path)) {
+      syncWorker = true;
       continue;
     }
     if (SYNC_WORKER_FILE.test(path)) {

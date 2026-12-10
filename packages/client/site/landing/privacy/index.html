@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Privacy policy · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="What the fan-made Marvel Champions digital game keeps on your device, what it sends when you go online, who handles it and how to delete it."
+    />
+    <meta property="og:title" content="Privacy policy · Marvel Champions: Digital Edition" />
+    <link rel="canonical" href="https://champions-digital-game.com/privacy/" />
+    <link rel="stylesheet" href="../../shared/site.css" />
+    <link rel="stylesheet" href="../../shared/site-nav.css" />
+    <link rel="stylesheet" href="../landing.css" />
+    <link rel="stylesheet" href="../legal.css" />
+  </head>
+  <body class="has-backdrop">
+    <!-- ============ PINNED BAR: the site's shared top bar (src/site/site-nav.ts) ============ -->
+    <!-- site-bar:none -->
+    <picture class="site-backdrop" id="site-backdrop" aria-hidden="true"></picture>
+
+    <!--
+      The policy is written out in both page languages, so it reads with no script (and to any checker that fetches it);
+      legal.css shows the one that matches <html lang>, which the language toggle sets (src/site/legal/legal.ts).
+      Keep the two copies in step: legal-pages.test.ts checks that both have the same sections and the same date.
+      Every claim here comes from the code; when the code changes what it keeps or sends, change this page with it.
+    -->
+    <main id="legal-page" class="legal">
+      <!-- ================================ ENGLISH ================================ -->
+      <article class="legal-doc" lang="en" data-effective="2026-12-10">
+        <section class="sec legal-head">
+          <div class="wrap">
+            <div class="kick">Privacy policy</div>
+            <h1>Your data, <span class="g">plainly</span></h1>
+            <p class="legal-date">Effective December 10, 2026</p>
+            <p class="legal-lead">
+              Marvel Champions: Digital Edition is a free, unofficial fan project. Single player works fully offline and
+              keeps everything on your device. Your saves and progress never leave it unless you use one of the online
+              features below, none of which is required to play. A few things run on their own: update checks for the
+              app and your installed packs; sync and result sharing in the background once you turn them on; and, in the
+              desktop app, a status for the Discord app on your computer, on until you turn it off. Like any web
+              request, each one reaches the server with your network address.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec dark" id="short">
+          <div class="wrap legal-body">
+            <h2>The short version</h2>
+            <ul>
+              <li>No ads, no analytics, no tracking cookies, and we never sell or share your data for marketing.</li>
+              <li>Your saves, decks, campaigns and settings live on your device.</li>
+              <li>
+                Online features (sync, accounts, sending a save, online rooms, replay links, anonymous game results)
+                send only what they need, and most of it is deleted on a timer.
+              </li>
+              <li>An account is optional. You can play, save and sync without one.</li>
+              <li>
+                In the game you can export your saves and progress and delete your recovery-code sync data; for an
+                account or a replay link, ask us and we will delete it.
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="sec" id="who">
+          <div class="wrap legal-body">
+            <h2>Who we are</h2>
+            <p>
+              "We" means the people who make and run Marvel Champions: Digital Edition, a fan-made, non-commercial
+              project whose source code is public on
+              <a href="https://github.com/quincarter/marvel-champions-digital-game">GitHub</a>. It covers the game (in
+              the browser at marvel.champions-digital-game.com and the Windows, macOS, Linux, Android and iPhone apps),
+              this website, the game's online services and the mod store. It is not affiliated with, endorsed by or
+              sponsored by Fantasy Flight Games or Marvel.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec dark" id="device">
+          <div class="wrap legal-body">
+            <h2>What stays on your device</h2>
+            <p>
+              The game keeps its data in its own storage on your device (the browser's or the app's IndexedDB and local
+              storage): your saved games and their move logs, which your stats are read from; your decks; campaign runs;
+              unlocks, points and achievements; your settings; and the community packs you install. None of it is sent
+              anywhere unless you turn on a feature below. Uninstalling the app or clearing the site's data in your
+              browser deletes it, so use <b>Settings ▸ Save data ▸ Export</b> to keep a copy. Export carries everything
+              except installed community packs, which you install again from the Mod Store, and your sync recovery code,
+              which you keep yourself: without it, a recovery-code cloud copy can't be opened.
+            </p>
+            <p>
+              This website remembers only which language you picked, in your browser's local storage. It sets no
+              cookies.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec" id="online">
+          <div class="wrap legal-body">
+            <h2>When the game goes online</h2>
+            <p>
+              Each of these runs only once you turn it on or use it, except the update checks (under Mod store, updates
+              and downloads) and the Discord status, which are on from the start.
+            </p>
+
+            <h3>Sync across devices, with a recovery code</h3>
+            <p>
+              Your games, decks, campaigns and progress are encrypted on your device with a key made from your recovery
+              code before they are uploaded, and their names are scrambled too, so our server stores them but cannot
+              read them. Settings that describe a device (window size, volume and the like) are not synced. A sync space
+              that no device uses for a year is deleted automatically, and <b>Delete cloud data</b> in the game deletes
+              it at once.
+            </p>
+
+            <h3>Accounts (optional)</h3>
+            <p>
+              You can sign in with an email address, Google or Discord instead of keeping a recovery code. Sign-in is
+              handled by <a href="https://clerk.com/legal/privacy">Clerk</a>, which keeps your email address and the
+              name and profile picture your Google or Discord account shares, along with the sign-in records it keeps
+              for security. Our server stores only a random account id, the Clerk user id it is linked to, and for each
+              signed-in device its platform, the name you give it, when it signed in and when it last synced. A device
+              that hasn't synced for a year is signed out. Its record stays on the server, and in the account's device
+              list, until that device tries to connect again, a device signs in to the account, or you sign it out. The
+              account record itself (its ids and sealed key) stays until the account is deleted.
+            </p>
+            <p>
+              Saves synced through an account are encrypted before they are stored, but with a key our server keeps for
+              your account, so that signing in on a new device is enough to read them there. That means, unlike
+              recovery-code sync, this is not end-to-end encryption: the server could decrypt them. We don't look at
+              them, and nothing in the server reads them. They are kept the same way as recovery-code sync: a cloud copy
+              no device uses for a year is deleted automatically.
+            </p>
+
+            <h3>Send to another device</h3>
+            <p>
+              Your save is encrypted with the one-time transfer code before it is uploaded, so the server cannot read
+              it. It is deleted when the other device receives it, or after 15 minutes.
+            </p>
+
+            <h3>Online rooms</h3>
+            <p>
+              When you host or join a room, the room server relays the game between the people in it. It holds the name
+              you play under, the room's settings and seats, the deck each player brings, the game's moves and, in a
+              campaign room, the host's copy of the run. Chat lines are relayed and kept in memory only (the last 50),
+              and are forgotten when the room goes quiet. Everyone in the room sees your name, your chat, your deck and
+              the game. A room and everything in it is deleted when it closes: 12 hours after the host's last message,
+              or 5 minutes after every game in it has ended.
+            </p>
+            <p>
+              A host can choose to list a room under <b>Live now</b>. The list shows the host's name, the mode, the
+              scenario and how many seats are taken, and an entry disappears within 2 hours of the room's last update.
+              The Play online screen keeps a connection open to read that list; it sends nothing about you.
+            </p>
+
+            <h3>Replay links</h3>
+            <p>
+              When you share a replay, the game uploads that game's replay (its setup and every move) and you get a
+              link. Anyone with the link can watch it. Replay links have no expiry date yet; ask us (below) and we will
+              remove one from our server. A copy someone has already opened can stay in their browser's or network's
+              cache for up to a year after that, since the server lets replays be cached that long, so share a replay
+              only if you are happy for it to be seen.
+            </p>
+
+            <h3>Anonymous game results</h3>
+            <p>
+              Off until you turn it on in <b>Save data</b>. When it is on, each finished game sends the villain, the
+              difficulty, the encounter sets, each seat's hero, aspects and deck list, whether you won and why you lost,
+              and a one-way scramble of the game's id so a game synced to two devices counts once. No name, account,
+              device or address goes with it, and results are added into running totals, so a result cannot be traced
+              back to you or picked out afterwards.
+            </p>
+
+            <h3>Mod store, updates and downloads</h3>
+            <p>
+              The mod store downloads its catalog and the packs you install from packs.champions-digital-game.com. When
+              you have packs installed, the game also checks that catalog for pack updates on its own, from the title
+              screen and then every 15 minutes while it is open. The desktop and Android apps ask GitHub once per launch
+              whether a newer release exists, and installers are downloaded from GitHub. This website reads the latest
+              release from GitHub in your browser. Those requests carry nothing about you beyond what any web request
+              does (your network address and browser).
+            </p>
+
+            <h3>Reporting a problem</h3>
+            <p>
+              <b>Report an issue</b> builds a report on your device: the game's version, your platform, screen size and
+              browser, and the game's log, which you copy or download yourself. Opened during a game, it also uploads
+              that game's replay to make a replay link (see Replay links above), so whoever you send the report to can
+              watch it. The GitHub link puts the game's version, platform, card language, device, screen size, browser,
+              the screens you visited, the time and that replay link in the address of the issue form, so GitHub
+              receives them when the form opens; they become public only if you submit the issue. Read it before you
+              post.
+            </p>
+
+            <h3>Discord status</h3>
+            <p>
+              On desktop, while Discord is open, the game tells the Discord app on your computer what you are playing
+              (the mode, heroes, villain and round), and Discord shows it on your profile. It is on by default; turn it
+              off with <b>Show my game on Discord</b> in Settings.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec dark" id="addresses">
+          <div class="wrap legal-body">
+            <h2>Network addresses and abuse limits</h2>
+            <p>
+              To stop floods and guessing, the server counts requests per network address (for IPv6, per /64 block): how
+              many sync spaces, rooms, replays, results and sign-ins an address has made today, and how many wrong codes
+              it has tried. Those counters cover a day at most and are then dropped. An address is never stored with
+              your saves, results, rooms or account, and our server code logs nothing from a request, neither its body
+              nor its address. When it is turned on, Cloudflare Turnstile checks that a request comes from a person
+              before a sync space, transfer, replay or sign-in is made.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec" id="services">
+          <div class="wrap legal-body">
+            <h2>Services we rely on</h2>
+            <p>These companies handle data for us, each under its own privacy policy:</p>
+            <ul>
+              <li>
+                <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> hosts this website, the game, the mod
+                store and the online services (Workers, Durable Objects, R2 storage and Turnstile). Like any web host,
+                it processes your network address to deliver and protect traffic.
+              </li>
+              <li>
+                <a href="https://clerk.com/legal/privacy">Clerk</a> runs sign-in for accounts, with
+                <a href="https://policies.google.com/privacy">Google</a> or
+                <a href="https://discord.com/privacy">Discord</a> when you sign in with them.
+              </li>
+              <li>
+                <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement"
+                  >GitHub</a
+                >
+                hosts the source code, the releases and their downloads, the update check and the issue forms.
+              </li>
+              <li>
+                <a href="https://www.netlify.com/privacy/">Netlify</a> hosts preview builds and the game's old address.
+              </li>
+            </ul>
+            <p>
+              These services, and so your data, may be in the United States or other countries than yours. We share data
+              with no one else, except where the law requires it.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec dark" id="elsewhere">
+          <div class="wrap legal-body">
+            <h2>Preview builds and other servers</h2>
+            <p>
+              Preview builds, made to test changes before they ship, live at their own address with their own storage,
+              may use a test server, and can be wiped at any time. A room server someone else runs for themselves (the
+              self-hosted room server) is theirs: we never see what passes through it, and its operator's own rules
+              apply. Community packs are made by their creators, not by us.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec" id="keep">
+          <div class="wrap legal-body">
+            <h2>How long we keep things</h2>
+            <div class="table-scroll" tabindex="0">
+              <table>
+                <thead>
+                  <tr>
+                    <th>What</th>
+                    <th>Kept until</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Recovery-code sync data</td>
+                    <td>You delete it, or a year with no device using it</td>
+                  </tr>
+                  <tr>
+                    <td>An account's record</td>
+                    <td>You ask us to delete the account</td>
+                  </tr>
+                  <tr>
+                    <td>An account's synced saves</td>
+                    <td>The account is deleted, or a year with no device using them</td>
+                  </tr>
+                  <tr>
+                    <td>A signed-in device</td>
+                    <td>
+                      You sign it out. After a year without a sync it is signed out, and its record goes when that
+                      device next tries to connect or a device signs in to the account
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>A save sent to another device</td>
+                    <td>Received, or 15 minutes</td>
+                  </tr>
+                  <tr>
+                    <td>An online room, its games and seats</td>
+                    <td>The room closes (12 hours after the host's last message at most)</td>
+                  </tr>
+                  <tr>
+                    <td>Room chat</td>
+                    <td>Memory only; gone when the room goes quiet</td>
+                  </tr>
+                  <tr>
+                    <td>A Live now entry</td>
+                    <td>2 hours after its last update, or the room closes</td>
+                  </tr>
+                  <tr>
+                    <td>A replay link</td>
+                    <td>You ask us to remove it</td>
+                  </tr>
+                  <tr>
+                    <td>Anonymous results</td>
+                    <td>Only as running totals; each game's duplicate check is dropped after two months</td>
+                  </tr>
+                  <tr>
+                    <td>Abuse counters by network address</td>
+                    <td>A day at most</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="sec dark" id="choices">
+          <div class="wrap legal-body">
+            <h2>Your choices and rights</h2>
+            <ul>
+              <li>
+                <b>Get a copy:</b> Settings ▸ Save data ▸ Export saves everything on the device to a file, except
+                installed community packs (install them again from the Mod Store) and your sync recovery code, which you
+                keep yourself.
+              </li>
+              <li>
+                <b>Delete synced data:</b> Settings ▸ Save data ▸ Sync across devices ▸ Delete cloud data deletes it
+                from our server.
+              </li>
+              <li>
+                <b>Delete an account:</b> sign devices out from the Account page, and ask us (below) to delete the
+                account; we delete it, its devices and its synced saves from our server, and the account at Clerk.
+                Signing devices out is the only part of this you can do in the game today.
+              </li>
+              <li>
+                <b>Stop sharing results:</b> turn off Share anonymous game results in Save data. Results already sent
+                are anonymous and can't be picked out to remove.
+              </li>
+              <li><b>Remove a replay link:</b> send us the link.</li>
+            </ul>
+            <p>
+              Wherever you live, you can ask us what we hold about you, and ask us to correct or delete it, and we will
+              answer as soon as we can. If you are in the EU, the UK or another place with data protection laws, you can
+              also complain to your data protection authority.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec" id="children">
+          <div class="wrap legal-body">
+            <h2>Children</h2>
+            <p>
+              The game asks no one's age and collects nothing that identifies a player unless they sign in or share a
+              name in an online room. Accounts are not meant for children under 13, or under the age your country sets
+              for agreeing to this on their own. If you think a child has made an account, tell us and we will delete
+              it.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec dark" id="changes">
+          <div class="wrap legal-body">
+            <h2>Changes to this policy</h2>
+            <p>
+              When what the game keeps or sends changes, we update this page and its date. Every past version is kept in
+              the game's public source history on GitHub.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec" id="contact">
+          <div class="wrap legal-body">
+            <h2>Contact</h2>
+            <p>
+              Ask on <a href="https://github.com/quincarter/marvel-champions-digital-game/issues">GitHub issues</a> or
+              in the game's <a href="https://discord.gg/tCy5tqu46j">Discord</a>. Issues are public: for a privacy
+              request, open one that says only that you have a privacy request, without personal details, and we will
+              arrange a private way to talk.
+            </p>
+            <p class="legal-also">See also the <a href="/terms/">terms of use</a>.</p>
+          </div>
+        </section>
+      </article>
+
+      <!-- ================================ ESPAÑOL ================================ -->
+      <article class="legal-doc" lang="es" data-effective="2026-12-10">
+        <section class="sec legal-head">
+          <div class="wrap">
+            <div class="ai-note">
+              Texto traducido con IA. Si ves algo raro, avísanos. Si las dos versiones no coinciden, vale la inglesa.
+            </div>
+            <div class="kick">Política de privacidad</div>
+            <h1>Tus datos, <span class="g">claros</span></h1>
+            <p class="legal-date">En vigor desde el 10 de diciembre de 2026</p>
+            <p class="legal-lead">
+              Marvel Champions: Digital Edition es un proyecto de fans, gratuito y no oficial. El modo de un jugador
+              funciona sin conexión y guarda todo en tu dispositivo. Tus partidas y tu progreso nunca salen de él salvo
+              que uses alguna de las funciones en línea que se explican abajo, y ninguna es necesaria para jugar.
+              Algunas cosas funcionan solas: las comprobaciones de actualizaciones de la app y de tus paquetes
+              instalados; la sincronización y el envío de resultados en segundo plano, una vez que los activas, y, en la
+              app de escritorio, un estado para la app de Discord de tu ordenador, activado hasta que lo desactives.
+              Como cualquier petición web, cada una llega al servidor con tu dirección de red.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec dark" id="es-short">
+          <div class="wrap legal-body">
+            <h2>En pocas palabras</h2>
+            <ul>
+              <li>
+                Sin anuncios, sin analíticas, sin cookies de seguimiento, y nunca vendemos ni cedemos tus datos para
+                publicidad.
+              </li>
+              <li>Tus partidas, mazos, campañas y ajustes viven en tu dispositivo.</li>
+              <li>
+                Las funciones en línea (sincronizar, cuentas, enviar una partida, salas en línea, enlaces de
+                repeticiones, resultados anónimos) envían solo lo que necesitan, y casi todo se borra pasado un tiempo.
+              </li>
+              <li>La cuenta es opcional. Puedes jugar, guardar y sincronizar sin ella.</li>
+              <li>
+                Desde el juego puedes exportar tus partidas y tu progreso y borrar tus datos sincronizados con código;
+                para una cuenta o un enlace de repetición, pídenoslo y lo borraremos.
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="sec" id="es-who">
+          <div class="wrap legal-body">
+            <h2>Quiénes somos</h2>
+            <p>
+              «Nosotros» somos quienes hacen y mantienen Marvel Champions: Digital Edition, un proyecto hecho por fans y
+              sin ánimo de lucro cuyo código es público en
+              <a href="https://github.com/quincarter/marvel-champions-digital-game">GitHub</a>. Esta política cubre el
+              juego (en el navegador, en marvel.champions-digital-game.com, y las apps de Windows, macOS, Linux, Android
+              e iPhone), esta web, los servicios en línea del juego y la tienda de mods. No está afiliado, respaldado ni
+              patrocinado por Fantasy Flight Games ni por Marvel.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec dark" id="es-device">
+          <div class="wrap legal-body">
+            <h2>Lo que se queda en tu dispositivo</h2>
+            <p>
+              El juego guarda sus datos en su propio almacenamiento de tu dispositivo (IndexedDB y almacenamiento local
+              del navegador o de la app): tus partidas guardadas y el registro de sus jugadas, de donde salen tus
+              estadísticas; tus mazos; las campañas; desbloqueos, puntos y logros; tus ajustes, y los paquetes de la
+              comunidad que instales. Nada de esto se envía a ningún sitio salvo que actives alguna función de las de
+              abajo. Desinstalar la app o borrar los datos del sitio en el navegador lo elimina, así que usa
+              <b>Ajustes ▸ Datos guardados ▸ Exportar</b> para guardar una copia. La exportación lo lleva todo salvo los
+              paquetes de la comunidad instalados, que vuelves a instalar desde la Tienda de mods, y tu código de
+              recuperación de la sincronización, que guardas tú: sin él no se puede abrir una copia en la nube
+              sincronizada con código.
+            </p>
+            <p>
+              Esta web solo recuerda el idioma que eliges, en el almacenamiento local del navegador. No usa cookies.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec" id="es-online">
+          <div class="wrap legal-body">
+            <h2>Cuando el juego se conecta</h2>
+            <p>
+              Cada una de estas funciones solo funciona una vez que la activas o la usas, salvo las comprobaciones de
+              actualizaciones (en Tienda de mods, actualizaciones y descargas) y el estado en Discord, que vienen
+              activados.
+            </p>
+
+            <h3>Sincronizar entre dispositivos, con un código de recuperación</h3>
+            <p>
+              Tus partidas, mazos, campañas y progreso se cifran en tu dispositivo, con una clave que sale de tu código
+              de recuperación, antes de subirlos, y sus nombres también se ocultan, así que nuestro servidor los guarda
+              pero no puede leerlos. Los ajustes propios de cada dispositivo (tamaño de ventana, volumen y similares) no
+              se sincronizan. Un espacio de sincronización que ningún dispositivo usa durante un año se borra solo, y
+              <b>Borrar los datos de la nube</b> en el juego lo borra al momento.
+            </p>
+
+            <h3>Cuentas (opcionales)</h3>
+            <p>
+              Puedes iniciar sesión con un correo electrónico, Google o Discord en lugar de guardar un código de
+              recuperación. El inicio de sesión lo gestiona <a href="https://clerk.com/legal/privacy">Clerk</a>, que
+              guarda tu correo y el nombre y la foto de perfil que comparta tu cuenta de Google o Discord, además de los
+              registros de inicio de sesión que conserva por seguridad. Nuestro servidor solo guarda un identificador de
+              cuenta aleatorio, el identificador de Clerk al que está vinculado y, de cada dispositivo con sesión
+              iniciada, su plataforma, el nombre que le pongas, cuándo inició sesión y cuándo sincronizó por última vez.
+              Un dispositivo que no sincroniza en un año pierde la sesión. Su registro sigue en el servidor, y en la
+              lista de dispositivos de la cuenta, hasta que ese dispositivo intenta conectarse otra vez, otro
+              dispositivo inicia sesión en la cuenta o tú cierras su sesión. El registro de la propia cuenta (sus
+              identificadores y su clave sellada) se guarda hasta que se borra la cuenta.
+            </p>
+            <p>
+              Las partidas que se sincronizan con una cuenta se cifran antes de guardarse, pero con una clave que
+              nuestro servidor guarda para tu cuenta, para que baste con iniciar sesión en un dispositivo nuevo para
+              leerlas allí. Por eso, a diferencia de la sincronización con código, esto no es cifrado de extremo a
+              extremo: el servidor podría descifrarlas. No las miramos, y nada en el servidor las lee. Se guardan igual
+              que con la sincronización con código: una copia en la nube que ningún dispositivo usa en un año se borra
+              sola.
+            </p>
+
+            <h3>Enviar a otro dispositivo</h3>
+            <p>
+              Tu partida se cifra con el código de transferencia de un solo uso antes de subirla, así que el servidor no
+              puede leerla. Se borra cuando el otro dispositivo la recibe, o a los 15 minutos.
+            </p>
+
+            <h3>Salas en línea</h3>
+            <p>
+              Cuando creas una sala o te unes a una, el servidor de salas retransmite la partida entre quienes están en
+              ella. Guarda el nombre con el que juegas, los ajustes y asientos de la sala, el mazo que lleva cada
+              jugador, las jugadas de la partida y, en una sala de campaña, la copia de la campaña del anfitrión. Los
+              mensajes del chat se retransmiten y solo se guardan en memoria (los 50 últimos), y se olvidan cuando la
+              sala queda en silencio. Todos en la sala ven tu nombre, tu chat, tu mazo y la partida. La sala y todo lo
+              que contiene se borra al cerrarse: 12 horas después del último mensaje del anfitrión, o 5 minutos después
+              de que terminen todas sus partidas.
+            </p>
+            <p>
+              El anfitrión puede elegir mostrar la sala en <b>En directo</b>. La lista muestra el nombre del anfitrión,
+              el modo, el escenario y cuántos asientos están ocupados, y cada entrada desaparece a las 2 horas de la
+              última actualización de la sala. La pantalla de Jugar en línea mantiene una conexión abierta para leer esa
+              lista; no envía nada sobre ti.
+            </p>
+
+            <h3>Enlaces de repeticiones</h3>
+            <p>
+              Cuando compartes una repetición, el juego sube la repetición de esa partida (su preparación y cada jugada)
+              y te da un enlace. Cualquiera con el enlace puede verla. Los enlaces aún no caducan; pídenoslo (abajo) y
+              lo quitaremos de nuestro servidor. Una copia que alguien ya haya abierto puede seguir hasta un año en la
+              caché de su navegador o de su red, porque el servidor permite guardar las repeticiones en caché ese
+              tiempo, así que comparte una repetición solo si no te importa que se vea.
+            </p>
+
+            <h3>Resultados anónimos de partidas</h3>
+            <p>
+              Está desactivado hasta que lo actives en <b>Datos guardados</b>. Mientras está activado, cada partida
+              terminada envía el villano, la dificultad, los conjuntos de encuentro, el héroe, los aspectos y la lista
+              del mazo de cada asiento, si ganaste y por qué perdiste, y una versión irreversible del identificador de
+              la partida para que una partida sincronizada en dos dispositivos cuente una sola vez. No va con ella
+              ningún nombre, cuenta, dispositivo ni dirección, y los resultados se suman a unos totales, así que un
+              resultado no se puede relacionar contigo ni separarse después.
+            </p>
+
+            <h3>Tienda de mods, actualizaciones y descargas</h3>
+            <p>
+              La tienda de mods descarga su catálogo y los paquetes que instalas desde packs.champions-digital-game.com.
+              Si tienes paquetes instalados, el juego también revisa ese catálogo por su cuenta en busca de
+              actualizaciones de paquetes, desde la pantalla de título y luego cada 15 minutos mientras está abierto.
+              Las apps de escritorio y Android preguntan a GitHub una vez al abrirse si hay una versión nueva, y los
+              instaladores se descargan de GitHub. Esta web lee la última versión de GitHub desde tu navegador. Esas
+              peticiones no llevan nada sobre ti más allá de lo que lleva cualquier petición web (tu dirección de red y
+              tu navegador).
+            </p>
+
+            <h3>Informar de un problema</h3>
+            <p>
+              <b>Informar de un problema</b> prepara un informe en tu dispositivo: la versión del juego, tu plataforma,
+              el tamaño de pantalla, el navegador y el registro de la partida, que copias o descargas tú. Si lo abres
+              durante una partida, también sube la repetición de esa partida para crear un enlace de repetición (ver
+              Enlaces de repeticiones arriba), para que quien reciba el informe pueda verla. El enlace de GitHub pone la
+              versión del juego, la plataforma, el idioma de las cartas, el dispositivo, el tamaño de pantalla, el
+              navegador, las pantallas que visitaste, la hora y ese enlace de repetición en la dirección del formulario,
+              así que GitHub los recibe al abrirse el formulario; solo se hacen públicos si publicas la incidencia.
+              Léelo antes de publicarlo.
+            </p>
+
+            <h3>Estado en Discord</h3>
+            <p>
+              En escritorio, con Discord abierto, el juego le dice a la app de Discord de tu ordenador a qué estás
+              jugando (el modo, los héroes, el villano y la ronda), y Discord lo muestra en tu perfil. Viene activado;
+              desactívalo con <b>Mostrar mi partida en Discord</b> en Ajustes.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec dark" id="es-addresses">
+          <div class="wrap legal-body">
+            <h2>Direcciones de red y límites contra abusos</h2>
+            <p>
+              Para frenar avalanchas de peticiones e intentos de adivinar códigos, el servidor cuenta las peticiones de
+              cada dirección de red (en IPv6, de cada bloque /64): cuántos espacios de sincronización, salas,
+              repeticiones, resultados e inicios de sesión ha creado hoy esa dirección y cuántos códigos erróneos ha
+              probado. Esos contadores duran un día como mucho y luego se borran. Una dirección nunca se guarda con tus
+              partidas, resultados, salas ni cuenta, y el código de nuestro servidor no registra nada de una petición,
+              ni su contenido ni su dirección. Cuando está activado, Cloudflare Turnstile comprueba que la petición
+              viene de una persona antes de crear un espacio de sincronización, una transferencia, una repetición o una
+              sesión.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec" id="es-services">
+          <div class="wrap legal-body">
+            <h2>Servicios que usamos</h2>
+            <p>Estas empresas tratan datos por nosotros, cada una según su propia política de privacidad:</p>
+            <ul>
+              <li>
+                <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> aloja esta web, el juego, la tienda
+                de mods y los servicios en línea (Workers, Durable Objects, almacenamiento R2 y Turnstile). Como
+                cualquier alojamiento web, trata tu dirección de red para servir y proteger el tráfico.
+              </li>
+              <li>
+                <a href="https://clerk.com/legal/privacy">Clerk</a> gestiona el inicio de sesión de las cuentas, con
+                <a href="https://policies.google.com/privacy">Google</a> o
+                <a href="https://discord.com/privacy">Discord</a> cuando inicias sesión con ellos.
+              </li>
+              <li>
+                <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement"
+                  >GitHub</a
+                >
+                aloja el código, las versiones y sus descargas, la comprobación de actualizaciones y los formularios de
+                incidencias.
+              </li>
+              <li>
+                <a href="https://www.netlify.com/privacy/">Netlify</a> aloja las versiones de prueba y la dirección
+                antigua del juego.
+              </li>
+            </ul>
+            <p>
+              Estos servicios, y por tanto tus datos, pueden estar en Estados Unidos o en otros países distintos del
+              tuyo. No compartimos datos con nadie más, salvo cuando lo exija la ley.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec dark" id="es-elsewhere">
+          <div class="wrap legal-body">
+            <h2>Versiones de prueba y otros servidores</h2>
+            <p>
+              Las versiones de prueba, hechas para probar cambios antes de publicarlos, viven en su propia dirección con
+              su propio almacenamiento, pueden usar un servidor de pruebas y pueden borrarse en cualquier momento. Un
+              servidor de salas que otra persona ejecuta por su cuenta (el servidor de salas autoalojado) es suyo:
+              nosotros nunca vemos lo que pasa por él, y se aplican las normas de quien lo gestiona. Los paquetes de la
+              comunidad los hacen sus autores, no nosotros.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec" id="es-keep">
+          <div class="wrap legal-body">
+            <h2>Cuánto tiempo guardamos las cosas</h2>
+            <div class="table-scroll" tabindex="0">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Qué</th>
+                    <th>Se guarda hasta</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Datos sincronizados con código de recuperación</td>
+                    <td>Que los borres, o un año sin que ningún dispositivo los use</td>
+                  </tr>
+                  <tr>
+                    <td>El registro de una cuenta</td>
+                    <td>Que nos pidas borrar la cuenta</td>
+                  </tr>
+                  <tr>
+                    <td>Las partidas sincronizadas de una cuenta</td>
+                    <td>Que se borre la cuenta, o un año sin que ningún dispositivo las use</td>
+                  </tr>
+                  <tr>
+                    <td>Un dispositivo con sesión iniciada</td>
+                    <td>
+                      Que cierres su sesión. Tras un año sin sincronizar pierde la sesión, y su registro se borra cuando
+                      ese dispositivo intenta conectarse otra vez u otro dispositivo inicia sesión en la cuenta
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Una partida enviada a otro dispositivo</td>
+                    <td>Que se reciba, o 15 minutos</td>
+                  </tr>
+                  <tr>
+                    <td>Una sala en línea, sus partidas y asientos</td>
+                    <td>Que la sala se cierre (como mucho 12 horas después del último mensaje del anfitrión)</td>
+                  </tr>
+                  <tr>
+                    <td>El chat de la sala</td>
+                    <td>Solo en memoria; desaparece cuando la sala queda en silencio</td>
+                  </tr>
+                  <tr>
+                    <td>Una entrada de En directo</td>
+                    <td>2 horas después de su última actualización, o al cerrarse la sala</td>
+                  </tr>
+                  <tr>
+                    <td>Un enlace de repetición</td>
+                    <td>Que nos pidas quitarlo</td>
+                  </tr>
+                  <tr>
+                    <td>Resultados anónimos</td>
+                    <td>Solo como totales; la comprobación de duplicados de cada partida se borra a los dos meses</td>
+                  </tr>
+                  <tr>
+                    <td>Contadores contra abusos por dirección de red</td>
+                    <td>Un día como mucho</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="sec dark" id="es-choices">
+          <div class="wrap legal-body">
+            <h2>Tus opciones y derechos</h2>
+            <ul>
+              <li>
+                <b>Obtener una copia:</b> Ajustes ▸ Datos guardados ▸ Exportar guarda todo lo del dispositivo en un
+                archivo, salvo los paquetes de la comunidad instalados (vuelve a instalarlos desde la Tienda de mods) y
+                tu código de recuperación de la sincronización, que guardas tú.
+              </li>
+              <li>
+                <b>Borrar los datos sincronizados:</b> Ajustes ▸ Datos guardados ▸ Sincronizar entre dispositivos ▸
+                Borrar los datos de la nube los borra de nuestro servidor.
+              </li>
+              <li>
+                <b>Borrar una cuenta:</b> cierra la sesión de tus dispositivos desde la página de la cuenta y pídenos
+                (abajo) que borremos la cuenta; la borramos, junto con sus dispositivos y sus partidas sincronizadas, de
+                nuestro servidor, y la cuenta de Clerk. Hoy, desde el juego solo puedes cerrar la sesión de los
+                dispositivos.
+              </li>
+              <li>
+                <b>Dejar de compartir resultados:</b> desactiva Compartir resultados de partidas de forma anónima en
+                Datos guardados. Los resultados ya enviados son anónimos y no se pueden separar para borrarlos.
+              </li>
+              <li><b>Quitar un enlace de repetición:</b> envíanos el enlace.</li>
+            </ul>
+            <p>
+              Vivas donde vivas, puedes preguntarnos qué guardamos sobre ti y pedirnos que lo corrijamos o lo borremos,
+              y te responderemos lo antes posible. Si estás en la UE, el Reino Unido u otro lugar con leyes de
+              protección de datos, también puedes reclamar ante tu autoridad de protección de datos.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec" id="es-children">
+          <div class="wrap legal-body">
+            <h2>Menores</h2>
+            <p>
+              El juego no pregunta la edad a nadie ni recoge nada que identifique a un jugador salvo que inicie sesión o
+              muestre un nombre en una sala en línea. Las cuentas no están pensadas para menores de 13 años, ni para
+              quien no tenga la edad que su país fija para aceptarlo por su cuenta. Si crees que un menor ha creado una
+              cuenta, avísanos y la borraremos.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec dark" id="es-changes">
+          <div class="wrap legal-body">
+            <h2>Cambios en esta política</h2>
+            <p>
+              Cuando cambie lo que el juego guarda o envía, actualizaremos esta página y su fecha. Todas las versiones
+              anteriores quedan en el historial público del código en GitHub.
+            </p>
+          </div>
+        </section>
+
+        <section class="sec" id="es-contact">
+          <div class="wrap legal-body">
+            <h2>Contacto</h2>
+            <p>
+              Pregunta en las
+              <a href="https://github.com/quincarter/marvel-champions-digital-game/issues">incidencias de GitHub</a> o
+              en el <a href="https://discord.gg/tCy5tqu46j">Discord</a> del juego. Las incidencias son públicas: para
+              una solicitud de privacidad, abre una que diga solo que tienes una solicitud de privacidad, sin datos
+              personales, y buscaremos una forma privada de hablar.
+            </p>
+            <p class="legal-also">Consulta también las <a href="/terms/">condiciones de uso</a>.</p>
+          </div>
+        </section>
+      </article>
+
+      <section class="sec legal-cta">
+        <div class="wrap">
+          <footer class="foot">
+            <span data-t="foot.fan"></span>
+            <nav>
+              <a data-href="game" data-t="foot.play"></a>
+              <a href="/terms/" data-t="foot.terms"></a>
+              <a data-href="repo" data-t="foot.source"></a>
+              <a data-href="issues" data-t="foot.report"></a>
+            </nav>
+          </footer>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="../../../src/site/legal/legal.ts"></script>
+  </body>
+</html>

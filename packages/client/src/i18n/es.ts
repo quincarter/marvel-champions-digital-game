@@ -3302,6 +3302,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.working": "Procesando…",
   "saveData.problem": "Problema: {text}",
   "saveData.button.export": "Exportar",
+  "saveData.button.privacy": "Leer",
+  "saveData.privacyRowTitle": "Privacidad y condiciones",
+  "saveData.privacyRowDetail":
+    "Qué guarda el juego en este dispositivo, qué envía cuando usas una función en línea y las condiciones de uso. Abre la web.",
   "saveData.button.import": "Importar",
   "saveData.button.send": "Enviar",
   "saveData.button.receive": "Recibir",

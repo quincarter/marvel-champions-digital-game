@@ -1,0 +1,106 @@
+/* The privacy policy and terms of use pages (/privacy/, /terms/): the landing page's sections and type (landing.css),
+   set as long reading text. Each page holds its text in every page language; <html lang> picks the one that shows. */
+.legal-doc {
+  display: none;
+}
+html:not([lang="es"]) .legal-doc[lang="en"],
+html[lang="es"] .legal-doc[lang="es"] {
+  display: block;
+}
+
+/* ---- Headline ---- */
+.legal-head {
+  padding-bottom: clamp(28px, 4vw, 48px);
+  border-bottom: 3px solid var(--red);
+}
+.legal-head h1 {
+  font-size: clamp(44px, 8vw, 104px);
+  text-shadow: 4px 4px 0 #000;
+}
+.legal-date {
+  font: 13px/1.8 var(--m);
+  color: var(--muted);
+  margin: 14px 0 0;
+}
+.legal-lead {
+  font: 600 clamp(17px, 2vw, 21px) / 1.55 var(--b);
+  max-width: 62ch;
+  margin: 16px 0 0;
+}
+
+/* ---- Body ---- */
+.sec:has(> .legal-body) {
+  padding-top: clamp(28px, 4vw, 48px);
+  padding-bottom: clamp(28px, 4vw, 48px);
+}
+.legal .wrap {
+  max-width: 900px;
+}
+.legal-body h2 {
+  font-size: clamp(26px, 3.4vw, 38px);
+  margin: 0 0 14px;
+}
+.legal-body h3 {
+  font: 700 clamp(17px, 1.8vw, 20px) / 1.3 var(--b);
+  color: var(--gold);
+  margin: 26px 0 8px;
+}
+.legal-body p,
+.legal-body li {
+  line-height: 1.65;
+  max-width: 72ch;
+}
+.legal-body p {
+  margin: 0 0 12px;
+}
+.legal-body ul {
+  margin: 0 0 12px;
+  padding-left: 1.3em;
+}
+.legal-body li + li {
+  margin-top: 6px;
+}
+.legal-body a {
+  color: var(--gold);
+  overflow-wrap: anywhere;
+}
+.legal-also {
+  color: var(--muted);
+  margin-top: 20px;
+}
+
+/* ---- Retention table ---- */
+.legal-body .table-scroll {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+.legal-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.legal-body th,
+.legal-body td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.5;
+}
+.legal-body thead th {
+  font: 700 12px var(--b);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.legal-body td:first-child {
+  color: var(--gold);
+  width: 42%;
+}
+
+.legal-cta {
+  padding-top: 24px;
+}
+.legal-cta .foot nav {
+  flex-wrap: wrap;
+}
