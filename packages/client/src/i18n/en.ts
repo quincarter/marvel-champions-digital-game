@@ -169,6 +169,7 @@ export const en = {
   "pastGames.remove.confirm": "Remove game",
   "pastGames.remove.failed": "Could not remove: {reason}",
   "pastGames.remove.keepFailed": "the progress these games earned could not be kept, so nothing was removed",
+  "pastGames.remove.syncBusy": "device sync could not be paused for the removal, so nothing was removed; try again",
   "pastGames.removed_one": "Removed {count} game from your history.",
   "pastGames.removed_other": "Removed {count} games from your history.",
   "trophies.title": "Trophy Room",

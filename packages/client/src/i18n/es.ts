@@ -182,6 +182,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "pastGames.remove.failed": "No se pudo eliminar: {reason}",
   "pastGames.remove.keepFailed":
     "no se pudo conservar el progreso que ganaron estas partidas, así que no se eliminó nada",
+  "pastGames.remove.syncBusy":
+    "no se pudo pausar la sincronización entre dispositivos, así que no se eliminó nada; inténtalo de nuevo",
   "pastGames.removed_one": "Se eliminó {count} partida de tu historial.",
   "pastGames.removed_other": "Se eliminaron {count} partidas de tu historial.",
   "trophies.title": "Sala de logros",

@@ -37,8 +37,8 @@
  * (without blocking anything else). A tab's own link change aborts its waiting runs, and runs asked for while it is
  * queued or held are skipped and rerun once it ends, so a run never waits on a lock its own link change holds. The
  * replace's own first sync is the one run that already holds the lock (`#lockHeldByReplace`). Past games' removal
- * (`whileSyncPaused`) writes no sync state or link, only this device's saves, which every tab of one space pushes
- * alike, so it stays outside the lock.
+ * (`whileSyncPaused`) takes the lock as a link change does, so no other tab's run falls between its writes (Codex
+ * P1, PR #1403).
  */
 import { parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
@@ -816,14 +816,32 @@ export class SyncService {
    * next start syncs as usual.
    */
   async whileSyncPaused<T>(work: () => Promise<T>): Promise<T> {
-    const release = this.#scheduler.pauseRuns();
+    let release: (() => void) | null = null;
     try {
-      await this.#scheduler.idle();
-      // Not while a replace snapshots, stages and deletes (`#replace`): a removal between them would be undone by its
-      // rollback, or its game deleted from under the staging.
-      return await this.#exclusiveLocal(work);
+      // Under the tabs' lock like a link change (`#exclusiveLink`), so no other tab's run interleaves with the rows
+      // being written and the games deleted (Codex P1, PR #1403): it waits for a run in another tab without blocking
+      // the page (the removal UI shows busy) and, when the lock cannot be requested, throws `SyncLockRefused` with
+      // nothing removed. Without Web Locks only this tab is ordered, as for a link change. This tab's runs are skipped
+      // while it is queued and rerun after it (`#rerunAfterLink`), which pushes the removal's tombstones and kept
+      // rows; the pause is released only after that, so that rerun waits for it.
+      return await this.#exclusiveLink(
+        async () => {
+          release = this.#scheduler.pauseRuns();
+          await this.#scheduler.idle();
+          // Not while a replace snapshots, stages and deletes (`#replace`): a removal between them would be undone by
+          // its rollback, or its game deleted from under the staging.
+          return this.#exclusiveLocal(work);
+        },
+        false,
+        () => {
+          throw new SyncLockRefused();
+        },
+      );
     } finally {
-      release();
+      const paused = release as (() => void) | null;
+      paused?.();
+      // Whatever the work changed is pushed now (the tombstones and the kept rows), not at some later change.
+      if (paused !== null && this.#engine) void this.#scheduler.syncNow();
     }
   }
 
@@ -1517,6 +1535,13 @@ const UNAVAILABLE: { readonly ok: false; readonly failure: SyncServiceFailure } 
   ok: false,
   failure: { kind: "unavailable" },
 };
+
+/** Thrown by `whileSyncPaused` when the tabs' lock could not be requested: nothing was removed. */
+export class SyncLockRefused extends Error {
+  constructor() {
+    super("The sync lock could not be requested.");
+  }
+}
 
 /** Thrown by `#crossTab` when the browser refused the lock request; the work behind it never ran. */
 class LockRefused extends Error {

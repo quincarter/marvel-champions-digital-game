@@ -7,7 +7,7 @@ import { hashValue } from "./sync-local.js";
 import type { Timers } from "./sync-scheduler.js";
 import type { JoinPreview } from "./join-preview.js";
 import { MemoryReplaceStaging } from "./sync-replace-staging.js";
-import { SyncService, type JoinChoice, type LinkLocks, type SyncServiceApi } from "./sync-service.js";
+import { SyncLockRefused, SyncService, type JoinChoice, type LinkLocks, type SyncServiceApi } from "./sync-service.js";
 
 const CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23";
 const OTHER = "23456789ABCDEFGHJKMNPQRST";
@@ -2224,6 +2224,140 @@ describe("join when both sides hold saves (issue #1159)", () => {
         await next.service.start();
         expect(next.staging.value).toBeNull();
         expect(next.service.recoveryCode()).toBe(OTHER);
+      });
+
+      describe("past games' removal takes the same lock (Codex P1, PR #1403)", () => {
+        const RETAINED = "ls:mc-retained-progress:g1";
+        const gameKeys = (local: FakeLocal) => [...local.values.keys()].filter((key) => key.startsWith("game:g1:"));
+
+        /** Two tabs of one device linked to CODE over shared saves, state and lock; B's runs wait at `gate` once shut. */
+        async function twoTabs() {
+          const server = new FakeServer();
+          server.exists = true;
+          const locks = new FakeLocks();
+          const feedB = manual();
+          let gate: Promise<void> | null = null;
+          const tabA = make(server, { code: CODE, locks });
+          tabA.local.setDeck("a", "Deck A", 5);
+          await tabA.local.setGame("g1", 3, { updatedAt: 50 });
+          const tabB = make(server, {
+            code: CODE,
+            storage: tabA.storage,
+            local: tabA.local,
+            state: tabA.state,
+            staging: tabA.staging,
+            locks,
+            engineApi: {
+              ...server.api,
+              changes: async (creds, since) => {
+                await gate;
+                return server.api.changes(creds, since);
+              },
+            },
+            ...feedB,
+          });
+          await tabA.service.start();
+          await tabB.service.start();
+          await settle();
+          let open!: () => void;
+          return {
+            server,
+            locks,
+            tabA,
+            tabB,
+            feedB,
+            shut: () => {
+              gate = new Promise<void>((resolve) => (open = resolve));
+            },
+            open: () => open(),
+          };
+        }
+
+        /** What a removal's work does: the kept row is written, then the game deleted. */
+        const removal = (local: FakeLocal) => async () => {
+          local.values.set(RETAINED, { id: "g1", won: true });
+          for (const key of gameKeys(local)) local.values.delete(key);
+          return 1;
+        };
+
+        test("waits for another tab's run, then removes; later runs there push the tombstones and keep the row", async () => {
+          const t = await twoTabs();
+          const gameRecords = gameKeys(t.tabA.local).length;
+          expect(gameRecords).toBeGreaterThan(0);
+          const live = t.server.liveCount();
+          t.shut();
+          t.feedB.change();
+          t.feedB.fire();
+          await settle();
+          expect(t.tabB.service.status.get().state).toBe("syncing");
+          let ran = false;
+          const removing = t.tabA.service.whileSyncPaused(async () => {
+            ran = true;
+            return removal(t.tabA.local)();
+          });
+          await settle();
+          expect(ran).toBe(false);
+          expect(t.tabA.local.values.has(RETAINED)).toBe(false);
+          t.open();
+          expect(await removing).toBe(1);
+          expect(ran).toBe(true);
+          await settle();
+          // Tab A's own rerun pushed the tombstones and the kept row.
+          expect(t.server.liveCount()).toBe(live - gameRecords + 1);
+          // Tab B's timer run reads the saves again under the lock: nothing comes back, the row stays.
+          t.feedB.change();
+          t.feedB.fire();
+          await settle();
+          expect(gameKeys(t.tabB.local)).toEqual([]);
+          expect(t.tabB.local.values.has(RETAINED)).toBe(true);
+          expect(t.server.liveCount()).toBe(live - gameRecords + 1);
+          expect(tombstones(t.server)).toBeGreaterThanOrEqual(gameRecords);
+        });
+
+        test("another tab's timer run during the removal is skipped, then runs after it", async () => {
+          const t = await twoTabs();
+          const live = t.server.liveCount();
+          const gameRecords = gameKeys(t.tabA.local).length;
+          let finish!: () => void;
+          const removing = t.tabA.service.whileSyncPaused(async () => {
+            const done = await removal(t.tabA.local)();
+            await new Promise<void>((resolve) => (finish = resolve));
+            return done;
+          });
+          await settle();
+          expect(t.locks.held).toBe(true);
+          t.feedB.change();
+          t.feedB.fire();
+          await settle();
+          expect(t.locks.requests).toContain("ifAvailable");
+          expect(t.server.liveCount()).toBe(live);
+          finish();
+          await removing;
+          await settle();
+          t.feedB.change();
+          t.feedB.fire();
+          await settle();
+          expect(t.server.liveCount()).toBe(live - gameRecords + 1);
+          expect(gameKeys(t.tabB.local)).toEqual([]);
+        });
+
+        test("when the lock cannot be requested nothing is removed and the failure is thrown", async () => {
+          const t = await twoTabs();
+          const before = new Map(t.tabA.local.values);
+          let ran = false;
+          t.locks.refuse = true;
+          await expect(
+            t.tabA.service.whileSyncPaused(async () => {
+              ran = true;
+              return 1;
+            }),
+          ).rejects.toBeInstanceOf(SyncLockRefused);
+          expect(ran).toBe(false);
+          expect(t.tabA.local.values).toEqual(before);
+          // The pause is lifted: with the lock back, a run goes ahead.
+          t.locks.refuse = false;
+          expect(await t.tabA.service.syncNow()).not.toBeNull();
+        });
       });
     });
 
