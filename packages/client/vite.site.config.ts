@@ -376,16 +376,16 @@ function releasePagesPlugin(): Plugin {
 }
 
 /**
- * The site's top bar on the landing and stats pages: a page marks the spot with `<!-- site-bar:<page> -->` (the page
- * it is), and the bar comes from `src/site/site-nav.ts`, the same markup the release pages get. The bar's Steam logo
+ * The site's top bar on the landing, stats and legal pages: a page marks the spot with `<!-- site-bar:<page> -->` (the page
+ * it is, or `none` for a page the nav doesn't list), and the bar comes from `src/site/site-nav.ts`, the same markup the release pages get. The bar's Steam logo
  * is served from the site's root, where the build copies it.
  */
 function siteBarPlugin(): Plugin {
   return {
     name: "mc-site-bar",
     transformIndexHtml: (html) =>
-      html.replace(/<!--\s*site-bar:(home|stats|releases)\s*-->/g, (_, page: SitePage) =>
-        siteBar(page, { pinned: true }),
+      html.replace(/<!--\s*site-bar:(home|stats|releases|none)\s*-->/g, (_, page: SitePage | "none") =>
+        siteBar(page === "none" ? null : page, { pinned: true }),
       ),
     configureServer(server) {
       server.middlewares.use(STEAM_LOGO_PATH, (_request, response) => {
@@ -563,7 +563,8 @@ export default defineConfig(({ mode }) => {
       target: "es2022",
       outDir: resolve(CLIENT, `dist-${site}`),
       emptyOutDir: true,
-      // The landing site's pages: the landing page itself and the download stats at /stats/, and the release pages'
+      // The landing site's pages: the landing page itself, the download stats at /stats/, the privacy policy and terms
+      // at /privacy/ and /terms/, and the release pages'
       // script for the shared top bar, at the name they load it by (`SITE_BAR_SCRIPT`).
       rollupOptions:
         site === "landing"
@@ -571,6 +572,8 @@ export default defineConfig(({ mode }) => {
               input: {
                 main: resolve(CLIENT, "site/landing/index.html"),
                 stats: resolve(CLIENT, "site/landing/stats/index.html"),
+                privacy: resolve(CLIENT, "site/landing/privacy/index.html"),
+                terms: resolve(CLIENT, "site/landing/terms/index.html"),
                 siteBar: resolve(CLIENT, "src/site/site-bar-main.ts"),
               },
               output: {

@@ -1,5 +1,5 @@
 /**
- * What Settings ▸ Save data's page shows for each step, from the scene's state: the six action rows, the replace
+ * What Settings ▸ Save data's page shows for each step, from the scene's state: the seven action rows, the replace
  * confirm, Send's code and QR, Receive's field and the status line. Pure wording and data; the scene
  * (`scenes/save-data.ts`) owns the steps, the I/O and the timers.
  */
@@ -54,7 +54,7 @@ export interface ComposedStep {
   readonly qr: StepContext["qr"];
 }
 
-/** The six action rows, worded now so a language switch shows at once. */
+/** The seven action rows, worded now so a language switch shows at once. */
 export function actionRowsOf(): SaveDataActionRow[] {
   const consent = readConsent();
   const row = (id: SaveDataActionRow["id"], title: string, detail: string, label: string): SaveDataActionRow => ({
@@ -78,6 +78,8 @@ export function actionRowsOf(): SaveDataActionRow[] {
       t("saveData.button.sync"),
     ),
     row("global", globalRowTitle(), globalRowDetail(consent), globalRowButton(consent)),
+    // What leaves the device, and the terms: the landing site's policy pages, opened outside the game.
+    row("privacy", t("saveData.privacyRowTitle"), t("saveData.privacyRowDetail"), t("saveData.button.privacy")),
   ];
 }
 
@@ -144,7 +146,7 @@ export function composeStep(step: SaveDataStep, context: StepContext): ComposedS
   if (step.kind === "busy") return { input: { kind: "busy" }, order: [], qr: context.qr };
   return {
     input: { kind: "menu", actions: { rows: actionRowsOf(), disabled: false } },
-    order: ["export", "import", "send", "receive", "sync", "global"].map((id) => `row:${id}`),
+    order: ["export", "import", "send", "receive", "sync", "global", "privacy"].map((id) => `row:${id}`),
     qr: context.qr,
   };
 }
