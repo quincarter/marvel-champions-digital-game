@@ -15,6 +15,12 @@ describe("admissionAnswer", () => {
     expect(admissionAnswer(2, view("g-new", { seq: 3, reason: "lobby-changed" }), "g-new")).toBe("accepted");
   });
 
+  test("with no id to expect, any id the room did not show before the start is the admission", () => {
+    expect(admissionAnswer(null, view("g-old"), null, "g-old")).toBeNull();
+    expect(admissionAnswer(null, view(null), null, null)).toBeNull();
+    expect(admissionAnswer(null, view("g-new"), null, "g-old")).toBe("accepted");
+  });
+
   test("a new refusal a start can get is a refusal; others are not", () => {
     for (const reason of ["lobby-changed", "not-saved", "not-allowed"]) {
       expect(admissionAnswer(2, view("g-old", { seq: 3, reason }), "g-new")).toBe("refused");

@@ -27,13 +27,17 @@ const START_REFUSALS: ReadonlySet<string> = new Set(["lobby-changed", "not-saved
 /**
  * The answer `now` gives for the game whose admission id is `expected`, given the newest refusal already seen
  * (`seenSeq`); null while the room has said nothing about it. The game's own id wins: it is admitted whatever else came.
+ * `gidBefore` is the id the room showed before the start, for the `expected` null case.
  */
 export function admissionAnswer(
   seenSeq: number | null,
   now: AdmissionView,
-  expected: string,
+  expected: string | null,
+  gidBefore: string | null = null,
 ): "accepted" | "refused" | null {
-  if (now.gid === expected) return "accepted";
+  // `expected` null: the game has no save to derive its id from (the save failed), so the room showing any id it did
+  // not show before the start is the admission.
+  if (expected === null ? now.gid !== null && now.gid !== gidBefore : now.gid === expected) return "accepted";
   const refusal = now.refusal;
   if (refusal && refusal.seq !== seenSeq && START_REFUSALS.has(refusal.reason)) return "refused";
   return null;
@@ -49,11 +53,14 @@ export interface AdmissionDeps {
 
 /**
  * Snapshots the room's newest refusal now (call it before the start or resume) and answers a waiter for the admission of
- * the game with id `gid`: `accepted` at once if the room already shows it, `refused` on a start refusal after the
+ * the game with id `gid` (null: any id the room did not show at the snapshot): `accepted` at once if the room already shows it, `refused` on a start refusal after the
  * snapshot, `timeout` after `ADMISSION_TIMEOUT_MS`, `aborted` when `signal` fires. It never leaves a listener or timer.
  */
-export function watchAdmissionWith(deps: AdmissionDeps): (gid: string, signal?: AbortSignal) => Promise<RoomAdmission> {
-  let seen = deps.roomState().refusal?.seq ?? null;
+export function watchAdmissionWith(
+  deps: AdmissionDeps,
+): (gid: string | null, signal?: AbortSignal) => Promise<RoomAdmission> {
+  const before = deps.roomState();
+  let seen = before.refusal?.seq ?? null;
   return (gid, signal) =>
     new Promise((resolve) => {
       if (signal?.aborted) return resolve("aborted");
@@ -74,7 +81,7 @@ export function watchAdmissionWith(deps: AdmissionDeps): (gid: string, signal?: 
       timer = deps.setTimeout(() => finish("timeout"), ADMISSION_TIMEOUT_MS);
       stop = deps.onRoomState((state) => {
         if (done) return;
-        const answer = admissionAnswer(seen, state, gid);
+        const answer = admissionAnswer(seen, state, gid, before.gid);
         if (answer) return finish(answer);
         // An unrelated refusal is seen once and never counts again.
         seen = state.refusal?.seq ?? seen;

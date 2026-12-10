@@ -3670,7 +3670,7 @@ export const en = {
   "briefing.room.noIssue": "this issue has no composed mission yet",
   "briefing.room.seatsChanged": "the room's seats no longer match the run's heroes",
   "briefing.room.lobbyChanged": "the room changed while the issue was opening; press Open again",
-  "briefing.room.notConfirmed": "The room hasn't confirmed the game yet. Press Open to try again.",
+  "briefing.room.notConfirmed": "the room hasn't confirmed the game yet; press Open again",
   "briefing.room.issueChosen": "chosen in the Briefing",
   "briefing.room.unfilled": "every hero needs a player before the issue opens",
   "briefing.error.mode": "Couldn't save the mode",
