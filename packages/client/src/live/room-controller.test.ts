@@ -103,6 +103,7 @@ function setup(
     device?: RoomDevice;
     onResumeGame?: (gameId: string) => void;
     previousGameWon?: () => Promise<boolean>;
+    onGameNotAdmitted?: (gid: string) => void;
   } = {},
 ) {
   FakeSocket.all = [];
@@ -139,6 +140,7 @@ function setup(
     socket,
     ...(options.now ? { now: options.now } : {}),
     ...(options.store ? { store: options.store } : {}),
+    ...(options.onGameNotAdmitted ? { onGameNotAdmitted: options.onGameNotAdmitted } : {}),
     room: {
       build: BUILD,
       ...(options.device ? { device: options.device } : {}),
@@ -730,6 +732,35 @@ describe("review fixes (issue #880)", () => {
     t.controller.onGameMessage({ kind: "command", gameKey: "solo", command: cmd(1), count: 1 });
     await flush();
     expect(FakeSocket.all[0]!.kinds).not.toContain("game:start:solo");
+  });
+
+  it("a resume that finds the room holding another table says so with its own gid and keeps its record, so the next resume is join-only too", async () => {
+    const store = new MemoryRoomStore();
+    await store.save({
+      roomId: "room00000001",
+      hostToken: "h".repeat(32),
+      createdAt: Date.now(),
+      code: "ABC234",
+      gameKey: "g1",
+      name: "Hosty",
+      gid: "gid-saved",
+    });
+    const said: string[] = [];
+    // Twice over: the automatic rejoin after a reload, then the Open from the Briefing.
+    for (let round = 0; round < 2; round++) {
+      const t = setup({ store, onGameNotAdmitted: (gid) => said.push(gid) });
+      t.controller.onGameMessage(gameMessage("g1"));
+      await flush();
+      const socket = FakeSocket.all[0]!;
+      socket.welcome("host", { commands: 3, ended: false, hasHeader: true, gid: "gid-other" } as never);
+      await flush();
+      t.controller.onGameMessage({ kind: "command", gameKey: "g1", command: cmd(1), count: 1 });
+      await flush();
+      // Never a header over the table the room holds, and the record is still there for the next resume.
+      expect(socket.kinds.filter((k) => k.startsWith("game:start") || k === "game:log")).toEqual([]);
+      expect(store.records.get("g1")).toMatchObject({ roomId: "room00000001", gid: "gid-saved" });
+    }
+    expect(said).toEqual(["gid-saved", "gid-saved"]);
   });
 
   it("resumes a lobby room on the game message with a name, and never with an empty one", async () => {

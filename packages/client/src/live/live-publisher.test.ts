@@ -696,6 +696,7 @@ describe("live publisher", () => {
       resumed.requireAdmittedRoom();
       resumed.onWelcome({ commands: 0, ended: false, hasHeader: false });
       expect(held).toHaveBeenCalledTimes(1);
+      expect(held).toHaveBeenCalledWith("mine");
     });
 
     it("keeps its gid on every repair: two reconnects around a divergent log, then a reload", () => {

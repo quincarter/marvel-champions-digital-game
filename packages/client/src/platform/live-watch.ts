@@ -56,6 +56,11 @@ let startRefusedHandler: (() => void) | null = null;
 const notAdmitted = new Map<string, number>();
 let notAdmittedCount = 0;
 
+/** The live worker said the room does not hold the game with this admission id (`room-game-not-admitted`). */
+export function noteGameNotAdmitted(gid: string): void {
+  notAdmitted.set(gid, ++notAdmittedCount);
+}
+
 /**
  * Remembers now (call it before a resume) and answers whether the live worker has said, since, that the room does not
  * hold the game with this admission id: the one definitive sign a resume can never be admitted.
@@ -186,7 +191,7 @@ function spawn(): boolean {
       return;
     }
     if (event.data.kind === "room-game-not-admitted") {
-      notAdmitted.set(event.data.gid, ++notAdmittedCount);
+      noteGameNotAdmitted(event.data.gid);
       return;
     }
     if (event.data.kind === "room-start-refused") {

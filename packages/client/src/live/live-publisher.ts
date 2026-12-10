@@ -131,7 +131,7 @@ export interface LivePublisherOptions {
    * A resumed lobby game (`requireAdmittedRoom`) met a room that does not hold it as its table, so it can never be
    * admitted from here: definitive, unlike a slow answer. Fires once, together with `onGiveUp`.
    */
-  readonly onNotAdmitted?: () => void;
+  readonly onNotAdmitted?: (gid: string) => void;
   /** The room refused the first `start` because the lobby had changed since the game was built (`lobby-changed`). */
   readonly onLobbyChanged?: () => void;
   /** The room confirmed it admitted this game (`started`): the host persists the admission id to resume it later. */
@@ -184,7 +184,7 @@ export class LivePublisher {
   readonly #table: string;
   readonly #onResync: (() => void) | undefined;
   readonly #onGiveUp: (() => void) | undefined;
-  readonly #onNotAdmitted: (() => void) | undefined;
+  readonly #onNotAdmitted: ((gid: string) => void) | undefined;
   readonly #onLobbyChanged: (() => void) | undefined;
   readonly #onAdmitted: ((gid: string) => void) | undefined;
   /**
@@ -497,7 +497,7 @@ export class LivePublisher {
   #mayInstall(): boolean {
     if (!this.#joinOnly || this.#repair) return true;
     this.#gaveUp = true;
-    this.#onNotAdmitted?.();
+    this.#onNotAdmitted?.(this.#gid);
     this.#onGiveUp?.();
     return false;
   }

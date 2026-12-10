@@ -455,7 +455,7 @@ describe("startCampaignIssueWith", () => {
       expect(retired).toEqual(["mine:true"]);
     });
 
-    test("a resume the room refused whose replacement then fails, is refused, times out or is superseded keeps the old game", async () => {
+    test("a resume whose publisher gave up, then a replacement that fails, is refused, times out, is superseded or cannot be mapped, keeps the old game", async () => {
       const own = [{ id: "mine", room: "room-1" }];
       const gaveUp = { watchNotAdmitted: () => () => true };
       const answers = (second: RoomAdmission) => {

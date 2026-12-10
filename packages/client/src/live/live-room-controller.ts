@@ -559,6 +559,7 @@ export class LiveRoomController {
     const session = this.#session;
     const table = session && this.#takesGame(session, game.room) ? session.hostedTable : null;
     const gid = gidOfGame(game.gameKey, game.game.createdAt);
+    let notAdmitted = false;
     const live: Live = {
       gameKey: game.gameKey,
       roomId: game.room,
@@ -603,10 +604,16 @@ export class LiveRoomController {
           this.#end(live);
           this.#deps.onStartRefused?.();
         },
-        onNotAdmitted: () => this.#deps.onGameNotAdmitted?.(gid),
+        onNotAdmitted: (ownGid) => {
+          notAdmitted = true;
+          this.#deps.onGameNotAdmitted?.(ownGid);
+        },
         onGiveUp: () => {
-          // Past what the room keeps: this game is no longer streamed.
-          this.#end(live);
+          // Past what the room keeps: this game is no longer streamed. A resume that found the room not holding it keeps
+          // its live record: join-only follows a fresh record, so a later resume of the same save (the Open after an
+          // automatic rejoin, or after a superseded Open) must be join-only again, never a plain start that replaces
+          // whatever table the room holds.
+          this.#end(live, notAdmitted);
         },
       }),
       socket: null,

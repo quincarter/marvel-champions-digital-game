@@ -33,6 +33,7 @@ import { EpicCoordinator, type EpicCoordinatorOptions, type EpicLogStore } from 
 import { seatsAt, withEpicStart } from "./epic-start.js";
 import type { PodCoordinatorGroupSetup } from "@mc/engine";
 import { aliasTable } from "./table-alias.js";
+import type { RoomTableState } from "./live-publisher.js";
 import {
   createRoom as defaultCreateRoom,
   defaultSocketDeps,
@@ -60,7 +61,7 @@ type Body = DistributiveOmit<ClientMessage, "v">;
 /** What a host's game publisher needs from the room connection (see `LiveRoomController`). */
 export interface GameHooks {
   /** The socket was welcomed (again): `table` is what the room holds of the first table. */
-  readonly onWelcome: (table: Pick<TableInfo, "commands" | "ended" | "hasHeader"> | undefined) => void;
+  readonly onWelcome: (table: RoomTableState | undefined) => void;
   readonly onDisconnected: () => void;
   /** Every room message, for `resend` and refusals of the log. */
   readonly onMessage: (message: ServerMessage) => void;
@@ -1085,9 +1086,23 @@ export class RoomSession {
     return this.#deps.fetch ?? ((...args) => globalThis.fetch(...args));
   }
 
-  #tableInfo(): Pick<TableInfo, "commands" | "ended" | "hasHeader"> | undefined {
+  /**
+   * What the room holds of the hosted table, whole: its admission id, checkpoint and dirty/adjusted marks are how a
+   * publisher tells its own game's table from another's (a resume must never be taken for the table it finds).
+   */
+  #tableInfo(): RoomTableState | undefined {
     const t = this.#model.tableInfo(this.hostedTable ?? FIRST_TABLE) ?? this.#model.table;
-    return t ? { commands: t.commands, ended: t.ended, hasHeader: t.hasHeader } : undefined;
+    return t
+      ? {
+          commands: t.commands,
+          ended: t.ended,
+          hasHeader: t.hasHeader,
+          ...(t.gid !== undefined ? { gid: t.gid } : {}),
+          ...(t.checkpoint !== undefined ? { checkpoint: t.checkpoint } : {}),
+          ...(t.dirty ? { dirty: true as const } : {}),
+          ...(t.adjusted ? { adjusted: true as const } : {}),
+        }
+      : undefined;
   }
 
   #publish(): void {
