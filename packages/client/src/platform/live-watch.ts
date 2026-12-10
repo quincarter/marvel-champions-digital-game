@@ -52,6 +52,21 @@ export function takeRoomSalvage(): RoomGameSalvage | null {
   return game;
 }
 let startRefusedHandler: (() => void) | null = null;
+
+/**
+ * What a refused game start (`room-start-refused`, carrying the refused game's admission id) does here. A save is
+ * retired only when the refusal names the open game: `gid` equals its `liveGid`. A missing gid (an older worker), an
+ * open game with no `liveGid` or another game's gid retires nothing. The lobby handler also stays quiet on a known
+ * mismatch (the refusal is for some other game), but runs when the open game's id is not yet known.
+ */
+export function startRefusalVerdict(
+  gid: string | undefined,
+  open: { readonly gameId: string | null; readonly liveGid: string | null },
+): { readonly retire: string | null; readonly navigate: boolean } {
+  const matches = gid !== undefined && open.liveGid !== null && gid === open.liveGid;
+  const mismatch = gid !== undefined && open.liveGid !== null && gid !== open.liveGid;
+  return { retire: matches && open.gameId ? open.gameId : null, navigate: !mismatch };
+}
 /** Games whose publisher found the room does not hold them (`room-game-not-admitted`), each with the count it came at. */
 const notAdmitted = new Map<string, number>();
 let notAdmittedCount = 0;
@@ -196,9 +211,9 @@ function spawn(): boolean {
     }
     if (event.data.kind === "room-start-refused") {
       const { store } = appSession();
-      const gameId = store.state.gameId;
-      if (gameId) void store.retireSave(gameId).catch(() => {});
-      startRefusedHandler?.();
+      const verdict = startRefusalVerdict(event.data.gid, store.state);
+      if (verdict.retire) void store.retireSave(verdict.retire).catch(() => {});
+      if (verdict.navigate) startRefusedHandler?.();
       return;
     }
     if (event.data.kind === "chat-popout") {

@@ -133,7 +133,7 @@ export interface LivePublisherOptions {
    */
   readonly onNotAdmitted?: (gid: string) => void;
   /** The room refused the first `start` because the lobby had changed since the game was built (`lobby-changed`). */
-  readonly onLobbyChanged?: () => void;
+  readonly onLobbyChanged?: (gid: string) => void;
   /** The room confirmed it admitted this game (`started`): the host persists the admission id to resume it later. */
   readonly onAdmitted?: (gid: string) => void;
   /** The admission id: derive it from the game's durable identity so a resumed host recomputes it (`gidOfGame`). */
@@ -185,7 +185,7 @@ export class LivePublisher {
   readonly #onResync: (() => void) | undefined;
   readonly #onGiveUp: (() => void) | undefined;
   readonly #onNotAdmitted: ((gid: string) => void) | undefined;
-  readonly #onLobbyChanged: (() => void) | undefined;
+  readonly #onLobbyChanged: ((gid: string) => void) | undefined;
   readonly #onAdmitted: ((gid: string) => void) | undefined;
   /**
    * Sent with every message that would install this game's header (`start`, a `log` replacement) until the room
@@ -410,9 +410,13 @@ export class LivePublisher {
       message.reason === "lobby-changed" &&
       this.#lobbyRev !== undefined
     ) {
+      // Only a refusal that names this very game counts: an untagged one (a lobby action's own CAS refusal, or an older
+      // room that does not echo the id) and another game's are not ours, and ending the stream (and retiring a save)
+      // over them would be wrong. An unadmitted start the room never answers ends at the host's admission timeout.
+      if (message.gid !== this.#gid) return;
       // The game this publisher streams was built from an older lobby: it never became the room's table.
       this.#gaveUp = true;
-      this.#onLobbyChanged?.();
+      this.#onLobbyChanged?.(this.#gid);
     } else if (
       message.ch === "room" &&
       message.kind === "refused" &&
@@ -420,9 +424,17 @@ export class LivePublisher {
       this.#lobbyRev !== undefined
     ) {
       // The room could not store the game's header (or the log): until it answers `started` the game is not the room's
-      // table, so the start goes out again after a pause, and the host is told when it never lands.
+      // table, so the start goes out again after a pause, and the host is told when it never lands. Same gid gate as
+      // above: a lobby action's `not-saved` must not burn this game's retries or end its stream. Bounded by START_RETRIES.
+      if (message.gid !== this.#gid) return;
       this.#retryStart();
-    } else if (message.ch === "room" && message.kind === "refused" && message.reason === "too-large") {
+    } else if (
+      message.ch === "room" &&
+      message.kind === "refused" &&
+      message.reason === "too-large" &&
+      (message.gid === undefined || message.gid === this.#gid)
+    ) {
+      // Batches carry no gid, so an untagged `too-large` is this stream's; another game's is not.
       // The log is past what the room keeps (or one message was too big and cannot be made smaller): stop streaming.
       this.#gaveUp = true;
       this.#onGiveUp?.();

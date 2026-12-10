@@ -45,7 +45,7 @@ export interface LiveRoomControllerDeps {
   /** Hands the pod coordinator's inbound event to the engine worker to apply as a command (Epic Multiplayer). */
   readonly onPodInbound?: (inbound: Extract<LiveControlMessage, { kind: "pod-inbound" | "pod-release" }>) => void;
   /** The room refused the host's game start because the lobby changed first: the game was dropped from the room. */
-  readonly onStartRefused?: () => void;
+  readonly onStartRefused?: (gid: string) => void;
   /** A resumed game's publisher found the room does not hold it (it can never be admitted): the game's admission id. */
   readonly onGameNotAdmitted?: (gid: string) => void;
   /** Remembers each game's room, so a resumed game returns to it as the host. Absent: every game gets a new room. */
@@ -600,9 +600,9 @@ export class LiveRoomController {
             () => {},
           );
         },
-        onLobbyChanged: () => {
+        onLobbyChanged: (gid) => {
           this.#end(live);
-          this.#deps.onStartRefused?.();
+          this.#deps.onStartRefused?.(gid);
         },
         onNotAdmitted: (ownGid) => {
           notAdmitted = true;

@@ -1975,10 +1975,10 @@ export class GameRoomLogic {
           );
           if (notAdmitted) return this.refuse(socket, notAdmitted, { gid: message.gid });
         }
-        if (table.overflow) return this.refuse(socket, "too-large");
+        if (table.overflow) return this.refuse(socket, "too-large", { gid: message.gid });
         const bytes = sizeOfAll(message.commands);
         if (bytes > this.limits.maxLogBytes) {
-          this.refuse(socket, "too-large");
+          this.refuse(socket, "too-large", { gid: message.gid });
           await this.endTable(table, null, true, false, lockHeld);
           return;
         }

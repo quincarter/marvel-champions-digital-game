@@ -39,3 +39,24 @@ describe("room worker is lazy", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("startRefusalVerdict", () => {
+  const open = { gameId: "save-1", liveGid: "g-open" };
+  it("retires the open save only when the refusal names its liveGid", async () => {
+    const { startRefusalVerdict } = await import("./live-watch.js");
+    expect(startRefusalVerdict("g-open", open)).toEqual({ retire: "save-1", navigate: true });
+  });
+  it("retires nothing on another gid, a missing gid (older worker) or an open game with no liveGid", async () => {
+    const { startRefusalVerdict } = await import("./live-watch.js");
+    expect(startRefusalVerdict("g-other", open)).toEqual({ retire: null, navigate: false });
+    expect(startRefusalVerdict(undefined, open)).toEqual({ retire: null, navigate: true });
+    expect(startRefusalVerdict("g-open", { gameId: "save-1", liveGid: null })).toEqual({
+      retire: null,
+      navigate: true,
+    });
+    expect(startRefusalVerdict("g-open", { gameId: null, liveGid: "g-open" })).toEqual({
+      retire: null,
+      navigate: true,
+    });
+  });
+});

@@ -59,7 +59,7 @@ worker.addEventListener("message", (event) => {
       },
       // Tells the engine worker whether to stream at all (nothing is read or sent while off).
       onEnabledChange: (on) => gamePort?.postMessage({ kind: "enabled", on } satisfies LiveControlMessage),
-      onStartRefused: () => worker.postMessage({ kind: "room-start-refused" }),
+      onStartRefused: (gid) => worker.postMessage({ kind: "room-start-refused", gid } satisfies LiveRoomOut),
       onGameNotAdmitted: (gid) => worker.postMessage({ kind: "room-game-not-admitted", gid } satisfies LiveRoomOut),
       onResync: () => gamePort?.postMessage({ kind: "resync" } satisfies LiveControlMessage),
       onProposal: (proposal) => gamePort?.postMessage(proposal satisfies LiveControlMessage),
