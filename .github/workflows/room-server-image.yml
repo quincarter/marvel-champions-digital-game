@@ -2,9 +2,10 @@
 #
 # release-on-merge.yml calls this as its `room-server` job once it has tagged a release: it builds the image for
 # linux/amd64 and linux/arm64 (a Raspberry Pi), starts it, checks that /health reports the release's version, and
-# pushes it tagged with the version (1.7.0). `latest` moves only when that tag is the repository's latest published
-# full release at the time of the push (GitHub's "Latest" release): a draft pushes nothing, and a pre-release, a manual
-# build of a branch, an older tag or a rerun of a superseded release gets its version tag alone. That workflow publishes releases with GITHUB_TOKEN, which
+# pushes it tagged with the version (1.7.0). Then `latest` is pointed at the image of the release GitHub marks Latest
+# (the newest published full release), whichever run gets there: a draft pushes nothing, and a pre-release, a manual
+# build of a branch, an older tag or a rerun of a superseded release never moves it. That workflow publishes releases
+# with GITHUB_TOKEN, which
 # starts no other workflow, so the `release: published` trigger only fires for a release published by hand.
 #
 # A pull request that changes the server, the room code it runs or this file builds the amd64 image and runs the same
@@ -43,8 +44,8 @@ permissions:
   contents: read
 
 concurrency:
-  # One push at a time, so two releases' runs never race for `latest`; pull requests keep their own group.
-  group: room-server-image-${{ github.event_name == 'pull_request' && github.ref || 'push' }}
+  # One run per tag (or branch): every release's version tag is pushed, however many land together.
+  group: room-server-image-${{ inputs.tag || github.event.release.tag_name || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -55,6 +56,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      pushed: ${{ env.PUSH }}
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name || '' }}
       # A release (by call, by hand, or a manual run that asks) pushes; a pull request never does.
@@ -75,18 +79,6 @@ jobs:
             echo "version=${VERSION}"
             echo "image=ghcr.io/${OWNER}/mc-room-server"
           } >> "$GITHUB_OUTPUT"
-
-      # Only the release GitHub marks Latest (the newest published, non-draft, non-pre-release one) moves `latest`.
-      - name: Is this the latest release
-        id: latest
-        if: env.PUSH == 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          current="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)"
-          if [ -n "$TAG" ] && [ "$TAG" = "$current" ]; then echo "latest=true" >> "$GITHUB_OUTPUT"; else echo "latest=false" >> "$GITHUB_OUTPUT"; fi
-          echo "This tag: ${TAG:-none}; latest release: ${current:-none}"
 
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
@@ -145,8 +137,44 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: VERSION=${{ steps.meta.outputs.version }}
           push: true
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
-            ${{ steps.latest.outputs.latest == 'true' && format('{0}:latest', steps.meta.outputs.image) || '' }}
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
           cache-from: type=gha,scope=room-server
           cache-to: type=gha,scope=room-server,mode=max
+
+  # Points `latest` at the image of the release GitHub marks Latest, not at this run's: any run that pushed converges
+  # on the same answer, so the newest one to finish is always right, and a cancelled pending one loses nothing. If that
+  # release's image is not pushed yet, its own run does this when it is.
+  latest:
+    name: Point latest at the Latest release
+    needs: image
+    if: needs.image.outputs.pushed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: room-server-latest
+      cancel-in-progress: false
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Re-point latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.image.outputs.image }}
+        run: |
+          if ! current="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"; then
+            echo "::warning::Could not read the Latest release; latest left as it is."; exit 0
+          fi
+          version="${current#v}"
+          if ! docker buildx imagetools inspect "${IMAGE}:${version}" > /dev/null 2>&1; then
+            echo "No image for the Latest release ${current} yet; its own run points latest at it."; exit 0
+          fi
+          docker buildx imagetools create -t "${IMAGE}:latest" "${IMAGE}:${version}"
+          echo "latest -> ${version}"

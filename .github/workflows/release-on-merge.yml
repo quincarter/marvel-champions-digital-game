@@ -607,7 +607,8 @@ jobs:
   # isn't out yet, and `latest` must not move to it. Publishing it by hand runs room-server-image.yml on its own.
   #
   # After finalize-release, so the release is published and GitHub's Latest by the time the image workflow checks
-  # (only that release moves the `latest` image tag).
+  # (only that release moves the `latest` image tag). A failed finalize-release pushes no image either; publishing the
+  # release by hand then runs room-server-image.yml on its own.
   room-server:
     name: Room server image
     needs: [check-and-cut-release, finalize-release]
