@@ -5,7 +5,7 @@
  * clock reaches the object; a missing header falls back to the real time.
  */
 
-import type { DurableObjectStateLike, Env, GameRoomStateLike, WebSocketLike } from "./env.js";
+import type { DirectoryStateLike, DurableObjectStateLike, Env, GameRoomStateLike, WebSocketLike } from "./env.js";
 import {
   DEFAULT_GAME_ROOM_LIMITS,
   GameRoomLogic,
@@ -20,7 +20,8 @@ import type { Participant } from "./room-protocol.js";
 import { RateLimiterLogic } from "./rate-limiter.js";
 import { ReplayQuotaLogic } from "./replay-quota.js";
 import { RoomCodeLogic } from "./room-code-store.js";
-import { cleanLiveInput, RoomDirectoryLogic } from "./room-directory.js";
+import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH } from "./room-directory-protocol.js";
+import { cleanLiveInput, LiveRoomSockets, RoomDirectoryLogic } from "./room-directory.js";
 import { RoomLogic } from "./room.js";
 import { DEFAULT_MAX_SPACE_BYTES } from "./sync-protocol.js";
 import { SyncSpaceLogic, type SyncOutcome } from "./sync-space.js";
@@ -283,14 +284,35 @@ export class RoomCode {
  */
 export class RoomDirectory {
   private readonly directory: RoomDirectoryLogic;
+  private readonly sockets: LiveRoomSockets;
 
-  constructor(state: DurableObjectStateLike, _env?: unknown) {
-    this.directory = new RoomDirectoryLogic(state.storage);
+  constructor(
+    private readonly state: DirectoryStateLike,
+    _env?: unknown,
+  ) {
+    this.sockets = new LiveRoomSockets(() => state.getWebSockets?.() ?? []);
+    this.directory = new RoomDirectoryLogic(state.storage, (rooms) => this.sockets.send(rooms));
+    // A ping gets its pong without waking a hibernating directory.
+    const { WebSocketRequestResponsePair: Pair } = globalThis as unknown as {
+      WebSocketRequestResponsePair?: new (request: string, response: string) => unknown;
+    };
+    if (Pair) state.setWebSocketAutoResponse?.(new Pair(LIVE_PING, LIVE_PONG));
   }
 
   async fetch(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
     const now = nowOf(request);
+    if (pathname === LIVE_ROOMS_SOCKET_PATH) {
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response(null, { status: 426 });
+      if (!this.sockets.hasRoom()) return new Response(null, { status: 503 });
+      const { WebSocketPair } = globalThis as unknown as {
+        WebSocketPair: new () => { 0: WebSocketLike; 1: WebSocketLike };
+      };
+      const pair = new WebSocketPair();
+      this.state.acceptWebSocket?.(pair[1]);
+      this.sockets.send(await this.directory.list(now), pair[1]);
+      return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
+    }
     if (pathname === "/upsert" && request.method === "POST") {
       const input = cleanLiveInput(await request.json().catch(() => null));
       if (!input) return new Response(null, { status: 400 });
@@ -298,11 +320,30 @@ export class RoomDirectory {
       return new Response(null, { status: 204 });
     }
     if (pathname === "/remove" && request.method === "POST") {
-      await this.directory.remove(request.headers.get("X-Code") ?? "");
+      await this.directory.remove(request.headers.get("X-Code") ?? "", now);
       return new Response(null, { status: 204 });
     }
     if (pathname === "/list") return Response.json({ rooms: await this.directory.list(now) });
     return new Response(null, { status: 404 });
+  }
+
+  /** Clients send nothing we act on (a ping is answered by the runtime). */
+  async webSocketMessage(): Promise<void> {}
+
+  async webSocketClose(ws: WebSocketLike, code?: number, reason?: string): Promise<void> {
+    try {
+      ws.close(code && code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 ? code : 1000, reason);
+    } catch {
+      // Already closed.
+    }
+  }
+
+  async webSocketError(ws: WebSocketLike): Promise<void> {
+    try {
+      ws.close(1011, "error");
+    } catch {
+      // Already closed.
+    }
   }
 
   async alarm(): Promise<void> {

@@ -35,6 +35,9 @@ import { turnstileOk } from "./turnstile.js";
  */
 export const ROOM_PATH = /^\/room(?:\/code\/([^/]*)|\/([^/]*)\/ws)?$/;
 
+/** `GET /rooms/live/ws`: the live list as a WebSocket (#1392). */
+export const LIVE_ROOMS_SOCKET = /^\/rooms\/live\/ws$/;
+
 /** `GET /rooms/live`: the opt-in "Live now" list. */
 export const LIVE_ROOMS_PATH = /^\/rooms\/live$/;
 
@@ -154,6 +157,26 @@ export async function handleLiveRooms(
   return new Response(text, {
     headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=10" },
   });
+}
+
+/** `GET /rooms/live/ws`: the upgrade goes to the one directory, which answers 101, 503 past its socket cap, or 426. */
+export async function handleLiveRoomsSocket(
+  request: Request,
+  env: Env,
+  cors: Record<string, string>,
+  origin: string | null,
+): Promise<Response> {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: origin ? preflightHeaders(origin) : {} });
+  }
+  if (env.ROOMS_ENABLED !== "true") return fail("disabled", cors);
+  if (request.method !== "GET") return fail("not-found", cors);
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+    return new Response(null, { status: 426, headers: { ...cors, Upgrade: "websocket" } });
+  }
+  const ns = env.ROOM_DIRECTORY;
+  if (!ns) return fail("server", cors);
+  return ns.get(ns.idFromName("live")).fetch(request);
 }
 
 async function create(request: Request, env: Env, deps: HandlerDeps, cors: Record<string, string>): Promise<Response> {
