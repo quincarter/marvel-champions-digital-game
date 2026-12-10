@@ -11,6 +11,9 @@ export const SITE_DOMAIN = "champions-digital-game.com";
  */
 export const GAME_URL = `https://marvel.${SITE_DOMAIN}/`;
 
+/** The docs and wiki (its own repository, quincarter/marvel-champions-docs), with each page's Spanish copy under `es/`. */
+export const DOCS_URL = `https://docs.${SITE_DOMAIN}/`;
+
 /** The landing page. */
 export const LANDING_URL = `https://${SITE_DOMAIN}/`;
 /** The landing page's downloads section: every installer, easier to find than on the GitHub release page. */

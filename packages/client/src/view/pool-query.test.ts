@@ -72,6 +72,20 @@ describe("search terms filter the pool", () => {
     expect(pool("t:ally thw>=2").every((c) => "thw" in c && typeof c.thw === "number" && c.thw >= 2)).toBe(true);
   });
 
+  test("cycle: names a custom pack's card by the Wave filter's id, in any language, and by its own cycleId (#1387)", () => {
+    const basic = CORE_CARDS.find((c) => "aspect" in c && c.aspect === "basic")!;
+    const card = { ...basic, setCode: "my-mod", cycleId: "my-mod" } as unknown as AnyCard;
+    const packs: readonly PackInfo[] = [
+      { code: "my-mod", name: "Mi mod", cycleId: "custom-packs", cycleName: "Paquetes personalizados" },
+    ];
+    const holds = (query: string): boolean => matchesClauses(card, parsePoolQuery(query).clauses, packs);
+    expect(holds("cycle:custom-packs")).toBe(true);
+    expect(holds("cycle!custom-packs")).toBe(false);
+    expect(holds("cycle:my-mod")).toBe(true);
+    expect(holds("cycle:core")).toBe(false);
+    expect(holds("cycle!core")).toBe(true);
+  });
+
   test("matchesClauses: every clause must hold", () => {
     const ally = CORE_CARDS.find((c) => c.type === "ally" && "cost" in c && c.cost === 3)!;
     expect(matchesClauses(ally, parsePoolQuery("t:ally o:3").clauses, PACKS)).toBe(true);

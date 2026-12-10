@@ -36,6 +36,8 @@ export type SettingsItemId =
   | "power-saving"
   | "villain-auto"
   | "villain-hold"
+  | "villain-spotlight"
+  | "villain-spotlight-time"
   | "villain-flip"
   | "villain-flip-speed"
   | "villain-speed"
@@ -149,6 +151,8 @@ export function settingsSectionsOf(input: {
       items: [
         "villain-auto",
         "villain-hold",
+        "villain-spotlight",
+        "villain-spotlight-time",
         "villain-flip",
         "villain-flip-speed",
         "villain-speed",

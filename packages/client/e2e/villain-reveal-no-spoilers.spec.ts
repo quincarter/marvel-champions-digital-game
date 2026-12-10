@@ -54,7 +54,13 @@ async function startAndEndTurn(page: Page): Promise<void> {
   await page.addInitScript(() => {
     localStorage.setItem(
       "mc-settings",
-      JSON.stringify({ version: 1, villainAutoAdvance: "off", flipEncounterCards: true }),
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "off",
+        boostSpotlight: "auto",
+        boostSpotlightTime: "1.5s",
+        flipEncounterCards: true,
+      }),
     );
   });
   await installWave6Helpers(page);

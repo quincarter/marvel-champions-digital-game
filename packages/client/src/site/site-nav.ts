@@ -1,6 +1,6 @@
 /**
  * The top bar every page on the landing site shares (the landing page, the download stats page, the release history
- * and each release report): the game's name back to the landing page, the nav (Home, Download stats, Releases), the
+ * and each release report): the game's name back to the landing page, the nav (Home, Download stats, Releases, Docs), the
  * English/Español toggle, and Steam, Download and Play now. It is plain HTML, written into each page at build time
  * (`vite.site.config.ts`), so it works before any script runs and on the release pages, which are static files.
  *
@@ -15,7 +15,7 @@
  * computer in the latest release (`site-bar.ts`).
  */
 import { LANGUAGE_NAMES, PAGE_LANGUAGES, type PageLanguage } from "./page-language.js";
-import { GAME_URL } from "./site-urls.js";
+import { DOCS_URL, GAME_URL } from "./site-urls.js";
 
 export type SitePage = "home" | "stats" | "releases";
 
@@ -28,13 +28,14 @@ export const SITE_PATHS: Readonly<Record<SitePage, string>> = {
   releases: "/releases/",
 };
 
-type NavKey = SitePage | "label" | "brand" | "language" | "steam" | "download" | "play";
+type NavKey = SitePage | "docs" | "label" | "brand" | "language" | "steam" | "download" | "play";
 
 export const NAV_TEXT: Readonly<Record<PageLanguage, Readonly<Record<NavKey, string>>>> = {
   en: {
     home: "Home",
     stats: "Download stats",
     releases: "Releases",
+    docs: "Docs",
     label: "Site",
     brand: "Digital Edition",
     language: "Language",
@@ -46,6 +47,7 @@ export const NAV_TEXT: Readonly<Record<PageLanguage, Readonly<Record<NavKey, str
     home: "Inicio",
     stats: "Descargas",
     releases: "Novedades",
+    docs: "Ayuda",
     label: "Sitio",
     brand: "Digital Edition",
     language: "Idioma",
@@ -69,6 +71,12 @@ export function siteNavLinks(current: SitePage | null): string {
     const here = page === current ? ' aria-current="page"' : "";
     return `<a href="${SITE_PATHS[page]}" data-page="${page}"${here}>${inEveryLanguage(page)}</a>`;
   });
+  // The docs are another site, with a page per language, so each language gets its own link and the stylesheet shows
+  // the page's own.
+  for (const language of PAGE_LANGUAGES) {
+    const href = language === "en" ? DOCS_URL : `${DOCS_URL}${language}/`;
+    links.push(`<a href="${href}" lang="${language}" data-page="docs">${NAV_TEXT[language].docs}</a>`);
+  }
   // The nav's own accessible name can't switch language with CSS; English names it, as the release pages' own bars do.
   return `<nav class="site-nav" aria-label="${NAV_TEXT.en.label}">${links.join("")}</nav>`;
 }

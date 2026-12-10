@@ -52,6 +52,11 @@ export interface BoardFrame {
   /** Rects of everything focusable this draw, so the focus ring knows where to go. */
   readonly focusRects: Map<string, Rect>;
   /**
+   * Each stat badge drawn this draw, by `${instanceId}:${label}` ("ATK", "SCH"): where the boost spotlight's number
+   * lands (#1388).
+   */
+  readonly statRects: Map<string, Rect>;
+  /**
    * Each pile box drawn this draw, by `pileKey`: where a card moving into or
    * out of a pile travels to or from (`motion.ts#pileAnchor`).
    */
@@ -129,6 +134,7 @@ export const emptyFrame = (): BoardFrame => ({
   cardActivate: new Map(),
   largeSchemeShapes: new Map(),
   focusRects: new Map(),
+  statRects: new Map(),
   pileRects: new Map(),
   handStrip: [],
   handTags: [],
