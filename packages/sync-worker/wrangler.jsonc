@@ -174,6 +174,37 @@
 //     5 minutes after every table has ended. ROOMS_ENABLED set to anything but "true" makes every /room route answer
 //     503 (a live room's open sockets stay until they close; deploy with the switch off and they end on their own).
 //
+// Accounts (/auth, one Account Durable Object per account and one AccountDirectory object per sign-in identity, GitHub
+// issue #1159). Sign-in is once per device. A sign-in costs one Worker request and, in Durable Object requests: the
+// caller's RateLimiter (1; 2 rows the first time in a day, one more per window start, 30 a day per IP), the directory
+// object (1; 1 row written the first time an identity ever signs in, none after), and the account object (1; 2 rows for a
+// new account, its meta and the device row, else 1 row for the device row, plus 1 row deleted when a 21st device pushes
+// the oldest out). Clerk's JWKS is fetched by the Worker (an outbound fetch, no Worker request or row) and cached for
+// an hour in memory. A new player is about 5 rows and 4 Durable Object requests; a returning sign-in about 3 rows. The
+// device list, rename and sign-out routes are one Worker request each, 1 limiter request (in memory, no row) and 1
+// account request (reads only for the list; 1 row for a rename, 1 for a sign-out; "sign out every other device" is one
+// request deleting up to 19 rows). A sync request carrying a device session adds one account request, the 4th
+// Durable Object request of that sync (the Worker, the rate limiter, the account object's /authorize, then the space),
+// to the 3 a recovery-code sync request makes. It reads the account's 2 rows (meta, the device) and writes 1 (the
+// device's last-seen stamp) at most once an hour per device, so a sync of 11 rows becomes 12 on its first request of
+// the hour and 11 after. The session never needs Clerk again. A device unused for 365 days is signed out (its row is
+// deleted on its next try, or when the account signs another device in). Creating an account's space spends none of
+// the per-IP allowance of 3 new recovery-code spaces a day. Worst case in total: the 30 sign-ins a day per IP at 5
+// rows is 150 rows per address, 19 busy addresses together spend under 3,000 rows of the 100,000, and
+// ACCOUNTS_ENABLED is the kill switch (anything but "true" makes /auth answer 503 and a device session on /sync
+// answer 503).
+// Owner setup: `wrangler secret put ACCOUNT_KEY_SECRET` (32+ random characters; `--env staging` for staging), set
+// CLERK_ISSUER to the Clerk Frontend API URL (the token's `iss`) and CLERK_AUTHORIZED_PARTIES to the game's origins
+// (required: accounts stay off while it is empty; `*` wildcards work as in ALLOWED_ORIGINS, so a Netlify preview can
+// be listed as a pattern), then set ACCOUNTS_ENABLED to "true".
+// ACCOUNT_KEY_SECRET seals each account's data key and its space's bearer token (both random, stored sealed). Rotating
+// it: (1) `wrangler secret put ACCOUNT_KEY_SECRET_PREVIOUS` with the OLD value, (2) `wrangler secret put
+// ACCOUNT_KEY_SECRET` with the NEW one (32+ characters), (3) deploy. An account that the new secret cannot open is
+// opened with the previous one and re-sealed under the new one (1 row written, once per account) on its next
+// sign-in or sync; no one is signed out and no data key changes. (4) Once the accounts you care about have been used,
+// `wrangler secret delete ACCOUNT_KEY_SECRET_PREVIOUS`; an account never used before that is locked until the previous
+// secret is put back. Do not change ACCOUNT_KEY_SECRET without setting the previous one first.
+//
 // Optional bot check: `wrangler secret put TURNSTILE_SECRET` (add `--env staging` for staging). It is a secret, not a
 // var, so it is not listed below; when it is set, a transfer upload, a replay upload and a sync space creation must
 // carry a valid CF-Turnstile-Response header.
@@ -193,6 +224,8 @@
       { "name": "GAME_ROOM", "class_name": "GameRoom" },
       { "name": "ROOM_CODE", "class_name": "RoomCode" },
       { "name": "ROOM_DIRECTORY", "class_name": "RoomDirectory" },
+      { "name": "ACCOUNT", "class_name": "Account" },
+      { "name": "ACCOUNT_DIRECTORY", "class_name": "AccountDirectory" },
     ],
   },
   "migrations": [
@@ -203,6 +236,7 @@
     { "tag": "v5", "new_sqlite_classes": ["GameRoom"] },
     { "tag": "v6", "new_sqlite_classes": ["RoomCode"] },
     { "tag": "v7", "new_sqlite_classes": ["RoomDirectory"] },
+    { "tag": "v8", "new_sqlite_classes": ["Account", "AccountDirectory"] },
   ],
 
   "r2_buckets": [{ "binding": "REPLAYS", "bucket_name": "mc-replays" }],
@@ -221,6 +255,11 @@
     "MAX_ROOM_MESSAGE_BYTES": "65536",
     "MAX_ROOM_LOG_BYTES": "8388608",
     "ROOMS_TURNSTILE": "false",
+    // Accounts (issue #1159) are off until the owner sets the Clerk values below (the parties are required) and
+    // the ACCOUNT_KEY_SECRET secret.
+    "ACCOUNTS_ENABLED": "false",
+    "CLERK_ISSUER": "",
+    "CLERK_AUTHORIZED_PARTIES": "",
     // Comma list; a `*` in the host matches a name (or, after a colon, a port). Only these origins get CORS headers.
     // The live game and the beta site (one site, replaced on every merge to main: game-deploy.yml), Netlify previews
     // and aliases, local dev servers, and the Capacitor and Tauri webviews.
@@ -241,6 +280,8 @@
           { "name": "GAME_ROOM", "class_name": "GameRoom" },
           { "name": "ROOM_CODE", "class_name": "RoomCode" },
           { "name": "ROOM_DIRECTORY", "class_name": "RoomDirectory" },
+          { "name": "ACCOUNT", "class_name": "Account" },
+          { "name": "ACCOUNT_DIRECTORY", "class_name": "AccountDirectory" },
         ],
       },
       "migrations": [
@@ -251,6 +292,7 @@
         { "tag": "v5", "new_sqlite_classes": ["GameRoom"] },
         { "tag": "v6", "new_sqlite_classes": ["RoomCode"] },
         { "tag": "v7", "new_sqlite_classes": ["RoomDirectory"] },
+        { "tag": "v8", "new_sqlite_classes": ["Account", "AccountDirectory"] },
       ],
       "r2_buckets": [{ "binding": "REPLAYS", "bucket_name": "mc-replays-staging" }],
       "vars": {
@@ -267,6 +309,9 @@
         "MAX_ROOM_MESSAGE_BYTES": "65536",
         "MAX_ROOM_LOG_BYTES": "8388608",
         "ROOMS_TURNSTILE": "false",
+        "ACCOUNTS_ENABLED": "false",
+        "CLERK_ISSUER": "",
+        "CLERK_AUTHORIZED_PARTIES": "",
         "ALLOWED_ORIGINS": "https://marvel-champions-digital-game.netlify.app,https://*--marvel-champions-digital-game.netlify.app,http://localhost:*,http://127.0.0.1:*,https://localhost,capacitor://localhost,tauri://localhost,http://tauri.localhost,https://tauri.localhost",
       },
     },

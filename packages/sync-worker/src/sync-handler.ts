@@ -5,6 +5,8 @@
  * any failure lands; a request that reaches a space with the right token gets its failure refunded.
  */
 
+import { accountsOn } from "./account-handler.js";
+import { parseSessionToken } from "./account-protocol.js";
 import type { HandlerDeps } from "./handler.js";
 import { clientKey } from "./client-key.js";
 import { preflightHeaders } from "./cors.js";
@@ -116,6 +118,12 @@ export async function handleSync(
               : null;
   if (!route) return fail("not-found", cors);
 
+  // A device session of an account (`mca.<account>.<device>.<secret>`) stands in for a recovery-code token on the
+  // account's own space; nothing else about the route changes.
+  const bearer = /^Bearer (\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1] ?? "";
+  const session = parseSessionToken(bearer);
+  if (session && !accountsOn(env, false)) return fail("disabled", cors);
+
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
   const isCreate = route === "/create";
   const validSpace = SPACE_ID_PATTERN.test(spaceId);
@@ -140,7 +148,7 @@ export async function handleSync(
   let existingOnly = false;
   let quotaRetryMs = 0;
   try {
-    if (isCreate && env.TURNSTILE_SECRET) {
+    if (isCreate && !session && env.TURNSTILE_SECRET) {
       const token = request.headers.get(TURNSTILE_HEADER) ?? "";
       if (!token || !(await turnstileOk(env.TURNSTILE_SECRET, token, ip, deps.fetch))) return fail("turnstile", cors);
     }
@@ -153,10 +161,30 @@ export async function handleSync(
     if (!allowance.ok) return fail("server", cors);
     reserved = true;
 
-    const token = /^Bearer (\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1] ?? "";
-    if (!validSpace || !TOKEN_PATTERN.test(token)) return fail("not-found", cors);
+    let token = bearer;
+    if (!validSpace || (!session && !TOKEN_PATTERN.test(token))) return fail("not-found", cors);
 
-    if (isCreate) {
+    if (session) {
+      // The account object checks the session and that this is its own space, and hands back the space's token. A
+      // wrong, unknown or signed-out session and another account's space look alike, and keep the failure counted.
+      const authorized = await stubFor(env.ACCOUNT!, session.accountId).fetch(
+        new Request("https://account/authorize", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${bearer}`,
+            "X-Account-Id": session.accountId,
+            "X-Space-Id": spaceId,
+            "X-Now": String(now),
+          },
+        }),
+      );
+      if (!authorized.ok) return fail("not-found", cors);
+      token = ((await authorized.json()) as { spaceToken: string }).spaceToken;
+    }
+
+    // An account's one space is made with the account's sign-in, which has its own allowance, so a session does not
+    // spend the per-IP quota of new recovery-code spaces.
+    if (isCreate && !session) {
       const taken = await limiterCall("/sync-create");
       if (taken.status === 429) {
         // Over the daily quota of new spaces: an existing space can still be confirmed, nothing new is made.
