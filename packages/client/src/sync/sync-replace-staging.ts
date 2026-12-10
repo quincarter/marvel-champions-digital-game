@@ -6,8 +6,14 @@
  * the same session; one the app never finished (the tab closed, the app was killed) is put back at the next start
  * (`SyncService.start`).
  *
+ * While a replace's first sync runs, every record it writes is added here (`recordWrites`) before it is written, with
+ * the hash of what was written: undoing the replace deletes only those records, and only while they still hold what the
+ * sync wrote, so a record the player made or changed meanwhile (in another tab, or after a restart) is never taken for
+ * one of the new space's (Codex review, PR #1403).
+ *
  * Kept in its own IndexedDB database, `mcsync-replace`, which (like `mcsync-state`) does not start with `mc-` and is not
- * in `SAVED_DATABASES`: it is neither exported nor synced. One store, one row (`id: "replace"`).
+ * in `SAVED_DATABASES`: it is neither exported nor synced. One store: the staged join (`id: "replace"`) and the first
+ * sync's writes (`id: "writes"`), apart so recording a write never rewrites the staged records.
  */
 import { committed, settle } from "../save-data/save-data.js";
 import type { SyncedEntry, SyncMeta } from "./sync-types.js";
@@ -16,6 +22,13 @@ export const REPLACE_STAGING_DB = "mcsync-replace";
 const DB_VERSION = 1;
 const STORE = "staging";
 const ROW = "replace";
+const WRITES_ROW = "writes";
+
+/** A record the replacement sync wrote, and the hash (`hashValue`) of the value it wrote. */
+export interface StagedWrite {
+  readonly key: string;
+  readonly hash: string;
+}
 
 /** What a join in progress set aside, so it can be undone. */
 export interface StagedReplace {
@@ -31,18 +44,32 @@ export interface StagedReplace {
   /** The records the replace deletes, as they were (none for a merge). */
   readonly records: readonly { readonly key: string; readonly value: unknown }[];
   /**
-   * Every key the device held before the replace: anything else found on undo came from the new space (none for a
-   * merge).
+   * Every key the device held before the replace: undo never deletes one of these (none for a merge).
    */
   readonly before: readonly string[];
+  /**
+   * What the new space's first sync wrote, each key once with the hash of its latest write (`recordWrites`); undo
+   * deletes those not in `before` that still hold it. Missing: nothing written.
+   */
+  readonly writes?: readonly StagedWrite[];
   /** The old space's sync state, put back with its link (null: none, or it could not be read). */
   readonly kept: { readonly meta: SyncMeta; readonly entries: readonly SyncedEntry[] } | null;
 }
 
 export interface ReplaceStagingStore {
+  /** The staged join with the writes recorded for it; throws when the store can't be read. */
   read(): Promise<StagedReplace | null>;
+  /** Stages a join, forgetting any writes recorded for an earlier one. */
   write(staged: StagedReplace): Promise<void>;
+  /** Adds what the replacement sync is about to write (a later write of a key replaces its hash). */
+  recordWrites(writes: readonly StagedWrite[]): Promise<void>;
   clear(): Promise<void>;
+}
+
+function mergeWrites(earlier: readonly StagedWrite[], later: readonly StagedWrite[]): StagedWrite[] {
+  const byKey = new Map(earlier.map((write) => [write.key, write.hash]));
+  for (const write of later) byKey.set(write.key, write.hash);
+  return [...byKey].map(([key, hash]) => ({ key, hash }));
 }
 
 /** Not durable: for tests and for a service built without one. */
@@ -52,11 +79,20 @@ export class MemoryReplaceStaging implements ReplaceStagingStore {
     return this.value;
   }
   async write(staged: StagedReplace) {
-    this.value = staged;
+    const { writes: _writes, ...rest } = staged;
+    this.value = rest;
+  }
+  async recordWrites(writes: readonly StagedWrite[]) {
+    if (this.value) this.value = { ...this.value, writes: mergeWrites(this.value.writes ?? [], writes) };
   }
   async clear() {
     this.value = null;
   }
+}
+
+interface WritesRow {
+  readonly id: typeof WRITES_ROW;
+  readonly writes: readonly StagedWrite[];
 }
 
 export class IdbReplaceStaging implements ReplaceStagingStore {
@@ -71,20 +107,35 @@ export class IdbReplaceStaging implements ReplaceStagingStore {
     const db = await this.#open();
     const transaction = db.transaction(STORE, "readonly");
     const done = committed(transaction);
-    const row = await settle(
-      transaction.objectStore(STORE).get(ROW) as IDBRequest<(StagedReplace & { id: string }) | undefined>,
-    );
+    const store = transaction.objectStore(STORE);
+    const [row, written] = await Promise.all([
+      settle(store.get(ROW) as IDBRequest<(StagedReplace & { id: string }) | undefined>),
+      settle(store.get(WRITES_ROW) as IDBRequest<WritesRow | undefined>),
+    ]);
     await done;
     if (!row) return null;
-    const { id: _id, ...staged } = row;
-    return staged;
+    const { id: _id, writes: _writes, ...staged } = row;
+    return written && written.writes.length > 0 ? { ...staged, writes: written.writes } : staged;
   }
 
   async write(staged: StagedReplace): Promise<void> {
     const db = await this.#open();
     const transaction = db.transaction(STORE, "readwrite");
     const done = committed(transaction);
-    transaction.objectStore(STORE).put({ ...staged, id: ROW });
+    const { writes: _writes, ...rest } = staged;
+    const store = transaction.objectStore(STORE);
+    store.put({ ...rest, id: ROW });
+    store.delete(WRITES_ROW);
+    await done;
+  }
+
+  async recordWrites(writes: readonly StagedWrite[]): Promise<void> {
+    const db = await this.#open();
+    const transaction = db.transaction(STORE, "readwrite");
+    const done = committed(transaction);
+    const store = transaction.objectStore(STORE);
+    const row = await settle(store.get(WRITES_ROW) as IDBRequest<WritesRow | undefined>);
+    store.put({ id: WRITES_ROW, writes: mergeWrites(row?.writes ?? [], writes) } satisfies WritesRow);
     await done;
   }
 

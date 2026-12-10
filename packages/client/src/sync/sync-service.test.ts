@@ -3,6 +3,7 @@ import type { SyncFailure } from "./sync-api.js";
 import { deriveCredentials, loadSyncCode, saveSyncCode, type SyncCredentials } from "./sync-credentials.js";
 import type { SyncEngineApi } from "./sync-engine.js";
 import { FakeLocal, FakeServer, FakeState } from "./sync-fakes.js";
+import { hashValue } from "./sync-local.js";
 import type { Timers } from "./sync-scheduler.js";
 import type { JoinPreview } from "./join-preview.js";
 import { MemoryReplaceStaging } from "./sync-replace-staging.js";
@@ -708,6 +709,117 @@ describe("join when both sides hold saves (issue #1159)", () => {
       expect(tombstones(target)).toBe(0);
     });
 
+    test("a failed first sync undoes only what it wrote: records made or changed meanwhile stay (Codex high)", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      await b.local.setGame("open", 3, { updatedAt: 50 });
+      b.local.open = "open";
+      await b.service.syncNow();
+      const recorded: string[][] = [];
+      const recordWrites = b.staging.recordWrites.bind(b.staging);
+      b.staging.recordWrites = async (writes) => {
+        // Recorded before the write is applied.
+        for (const { key } of writes) expect(b.local.values.has(key)).toBe(false);
+        recorded.push(writes.map((w) => w.key));
+        return recordWrites(writes);
+      };
+      const apply = b.local.apply.bind(b.local);
+      b.local.apply = async (write, deleted) => {
+        await apply(write, deleted);
+        if (write.some((w) => w.key === "db:mc-decks:decks:a")) {
+          // Another tab, while the first sync runs: a new deck, and Deck A (just pulled) renamed.
+          b.local.setDeck("made", "Made meanwhile", 9);
+          b.local.values.set("db:mc-decks:decks:a", { id: "a", name: "Deck A, renamed" });
+        }
+      };
+      target.failBatchNumber = target.calls.batch + 1;
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      expect(recorded).toEqual([["db:mc-decks:decks:a"]]);
+      expect(b.local.values.has("db:mc-decks:decks:made")).toBe(true);
+      expect(b.local.values.get("db:mc-decks:decks:a")).toEqual({ id: "a", name: "Deck A, renamed" });
+      expect(b.local.values.has("db:mc-decks:decks:b")).toBe(true);
+      expect(b.staging.value).toBeNull();
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
+    });
+
+    test("a first sync's writes are in the staging before they land, so a restart mid-sync undoes them (Codex high)", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      const before = new Map(b.local.values);
+      const apply = b.local.apply.bind(b.local);
+      b.local.apply = async (write, deleted) => {
+        await apply(write, deleted);
+        // The tab closes right after the first sync's pull was written.
+        if (write.some((w) => w.key === "db:mc-decks:decks:a")) return never();
+      };
+      void b.service.join(CODE, asking("replace"));
+      await settle();
+      expect(b.local.values.has("db:mc-decks:decks:a")).toBe(true);
+      expect(b.staging.value?.writes?.map((w) => w.key)).toEqual(["db:mc-decks:decks:a"]);
+      b.local.apply = apply;
+      // Made after the restart, before sync started.
+      b.local.setDeck("later", "Made later", 9);
+      const next = restart(b, target, own);
+      await next.service.start();
+      expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+      expect(b.local.values.has("db:mc-decks:decks:later")).toBe(true);
+      b.local.values.delete("db:mc-decks:decks:later");
+      expect(b.local.values).toEqual(before);
+      expect(next.service.recoveryCode()).toBe(OTHER);
+    });
+
+    test("a write that can't be recorded fails the first sync, and the replace is undone", async () => {
+      const { b, own } = await linkedElsewhere();
+      const before = new Map(b.local.values);
+      b.staging.recordWrites = async () => {
+        throw new Error("quota");
+      };
+      const result = await b.service.join(CODE, asking("replace"));
+      expect(result.ok).toBe(false);
+      expect(b.local.values).toEqual(before);
+      expect(b.staging.value).toBeNull();
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
+    });
+
+    test("an old sync state that can't be put back keeps the staging and sync off; the next start restores it (Codex high)", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      b.local.setDeck("c", "Deck C", 7);
+      await b.service.syncNow();
+      const before = new Map(b.local.values);
+      const stateBefore = new Map(b.state.map);
+      const putEntries = b.state.putEntries.bind(b.state);
+      target.down = true;
+      b.state.putEntries = async (entries) => {
+        // Only the rollback's restore writes entries here (the new space's sync is down).
+        if (entries.some((e) => stateBefore.has(e.key))) throw new Error("disk full");
+        return putEntries(entries);
+      };
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "unavailable" } });
+      target.down = false;
+      // The records are back, but not the state: sync stays off and the staging stays.
+      expect(b.local.values).toEqual(before);
+      expect(b.state.map.size).toBe(0);
+      expect(b.staging.value).not.toBeNull();
+      expect(b.service.isOn()).toBe(false);
+      expect(loadSyncCode(b.storage)).toBeNull();
+      expect(await b.service.join(OTHER)).toEqual({ ok: false, failure: { kind: "storage" } });
+      await settle();
+      expect(tombstones(own)).toBe(0);
+
+      b.state.putEntries = putEntries;
+      const next = restart(b, target, own);
+      await next.service.start();
+      expect(next.staging.value).toBeNull();
+      expect(b.local.values).toEqual(before);
+      expect(b.state.map).toEqual(stateBefore);
+      expect(next.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
+      expect(own.liveCount()).toBe(2);
+    });
+
     test("a first sync that fails and a write-back that fails keep the staging and sync off; the next start restores (Codex high)", async () => {
       const { b, target, own } = await linkedElsewhere();
       b.local.setDeck("c", "Deck C", 7);
@@ -783,9 +895,13 @@ describe("join when both sides hold saves (issue #1159)", () => {
         before: ["db:mc-decks:decks:b", "db:mc-decks:decks:kept"],
         kept: { meta: { cursor: 4, lastSyncedAt: 30, spaceId: "own", epoch: 2 }, entries: [keptEntry] },
       };
-      // Deck B deleted, the new code saved, Deck A pulled; then the tab closed.
+      // Deck B deleted, the new code saved, Deck A pulled (and recorded as the first sync's write); then the tab closed.
       local.values.delete("db:mc-decks:decks:b");
       local.setDeck("a", "Deck A", 5);
+      staging.value = {
+        ...staging.value,
+        writes: [{ key: "db:mc-decks:decks:a", hash: await hashValue(local.values.get("db:mc-decks:decks:a")) }],
+      };
       const state = new FakeState();
       state.metaValue = { cursor: 1, lastSyncedAt: null, spaceId: "new", epoch: 1 };
       const b = make(target, {
@@ -836,6 +952,77 @@ describe("join when both sides hold saves (issue #1159)", () => {
       expect(b.service.isOn()).toBe(false);
       expect(loadSyncCode(b.storage)).toBeNull();
       expect(b.state.metaValue.spaceId).toBeNull();
+    });
+
+    test("undo at start deletes only what the first sync wrote and still holds it: the player's own records stay (Codex high)", async () => {
+      const { b } = await interrupted(OTHER);
+      // Made on this device after the replace (another tab, or before this start), and Deck A changed since it arrived.
+      b.local.setDeck("made", "Made meanwhile", 8);
+      b.local.setDeck("pulled-changed", "Pulled, then changed", 5);
+      const pulled = { key: "db:mc-decks:decks:pulled-changed", hash: await hashValue({ id: "x" }) };
+      b.staging.value = { ...b.staging.value!, writes: [...b.staging.value!.writes!, pulled] };
+      await b.service.start();
+      expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+      expect(b.local.values.has("db:mc-decks:decks:made")).toBe(true);
+      expect(b.local.values.has("db:mc-decks:decks:pulled-changed")).toBe(true);
+      expect(b.staging.value).toBeNull();
+      expect(b.service.recoveryCode()).toBe(OTHER);
+    });
+
+    test("a staging that can't be read at start keeps sync off, refuses link changes and keeps it all for the next start (Codex high)", async () => {
+      const { b, target, own, deckB } = await interrupted(OTHER);
+      const staged = b.staging.value;
+      const read = b.staging.read.bind(b.staging);
+      b.staging.read = async () => {
+        throw new Error("IndexedDB unavailable");
+      };
+      const calls = target.calls.changes + target.calls.batch;
+      await b.service.start();
+      expect(b.service.isOn()).toBe(false);
+      expect(b.service.status.get().state).toBe("off");
+      expect(await b.service.join(OTHER)).toEqual({ ok: false, failure: { kind: "storage" } });
+      expect(await b.service.setUp()).toEqual({ ok: false, failure: { kind: "storage" } });
+      expect(b.staging.value).toBe(staged);
+      expect(loadSyncCode(b.storage)).toBe(CODE);
+      expect(b.local.applied).toEqual([]);
+      await settle();
+      expect(target.calls.changes + target.calls.batch).toBe(calls);
+
+      b.staging.read = read;
+      const next = restart(b, target, own);
+      await next.service.start();
+      expect(b.local.values.get("db:mc-decks:decks:b")).toEqual(deckB);
+      expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+      expect(next.staging.value).toBeNull();
+      expect(next.service.recoveryCode()).toBe(OTHER);
+    });
+
+    test("an old sync state that can't be put back at start keeps the staging and sync off; the next start restores (Codex high)", async () => {
+      const { b, target, own, deckB, keptEntry } = await interrupted(OTHER);
+      const setMeta = b.state.setMeta.bind(b.state);
+      b.state.setMeta = async () => {
+        throw new Error("disk full");
+      };
+      await b.service.start();
+      expect(b.local.values.get("db:mc-decks:decks:b")).toEqual(deckB);
+      expect(b.staging.value).not.toBeNull();
+      expect(b.service.isOn()).toBe(false);
+      expect(loadSyncCode(b.storage)).toBeNull();
+      expect(b.state.map.size).toBe(0);
+      expect(await b.service.join(OTHER)).toEqual({ ok: false, failure: { kind: "storage" } });
+
+      const restored: unknown[] = [];
+      b.state.setMeta = async (meta) => {
+        if (restored.length === 0) restored.push(meta);
+        return setMeta(meta);
+      };
+      const next = restart(b, target, own);
+      await next.service.start();
+      expect(next.staging.value).toBeNull();
+      expect(restored).toEqual([{ cursor: 4, lastSyncedAt: 30, spaceId: "own", epoch: 2 }]);
+      expect(keptEntry.key).toBe("db:mc-decks:decks:b");
+      expect(b.local.values.get("db:mc-decks:decks:b")).toEqual(deckB);
+      expect(next.service.recoveryCode()).toBe(OTHER);
     });
 
     test("an undo that can't write at start keeps the staging for the next start, with sync off", async () => {

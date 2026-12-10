@@ -32,4 +32,27 @@ describe("IdbReplaceStaging", () => {
     await store.clear();
     expect(await new IdbReplaceStaging(factory).read()).toBeNull();
   });
+
+  test("keeps the first sync's writes apart, the latest hash of each key, and forgets them on a new staging", async () => {
+    const factory = new IDBFactory();
+    const store = new IdbReplaceStaging(factory);
+    await store.write(staged);
+    await store.recordWrites([{ key: "db:mc-decks:decks:a", hash: "h1" }]);
+    await store.recordWrites([
+      { key: "db:mc-decks:decks:a", hash: "h2" },
+      { key: "ls:mc-guide", hash: "h3" },
+    ]);
+    expect(await new IdbReplaceStaging(factory).read()).toEqual({
+      ...staged,
+      writes: [
+        { key: "db:mc-decks:decks:a", hash: "h2" },
+        { key: "ls:mc-guide", hash: "h3" },
+      ],
+    });
+    await store.write(staged);
+    expect(await store.read()).toEqual(staged);
+    await store.recordWrites([{ key: "db:mc-decks:decks:a", hash: "h1" }]);
+    await store.clear();
+    expect(await store.read()).toBeNull();
+  });
 });
