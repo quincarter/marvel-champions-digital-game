@@ -127,6 +127,12 @@ export interface CampaignDossierData {
   readonly tab?: DossierTab;
   /** Dossier › Heroes: which seat's sheet is open. */
   readonly seatNumber?: number;
+  /**
+   * A guest's read of the room's campaign log: the record is the copy the room holds (`RoomState.campaignCopy`, whose
+   * `runId` this is), read-only. Nothing is read from or written to storage, no edit or issue opens, and Back returns to
+   * the room's lobby.
+   */
+  readonly fromRoom?: true;
 }
 
 /** C11. The run is won. */

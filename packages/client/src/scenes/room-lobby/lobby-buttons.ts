@@ -21,6 +21,10 @@ export interface LobbyOps {
   confirm(title: string, body: string, confirm: string, run: () => void): void;
   openModePicker(current: RoomModeId, choose: (mode: RoomModeId) => void): void;
   pickHostSide(team: TeamId): void;
+  /** Campaign mode: the host's run picker over the lobby. */
+  openRunPicker(): void;
+  /** The host stops the room's campaign (the room plays no run again). */
+  stopCampaign(): Promise<boolean>;
 }
 
 export interface ModelCtx {

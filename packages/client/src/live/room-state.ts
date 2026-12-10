@@ -266,6 +266,8 @@ export interface RoomRefusal {
   readonly reason: RefusalReason;
   /** The seat the refused request named, when it named one. */
   readonly seat?: string;
+  /** The admission id of the game start the refusal is about, when it is about one. */
+  readonly gid?: string;
   readonly seq: number;
 }
 
@@ -437,6 +439,11 @@ export interface RoomState {
   readonly villainCursor: RoomVillainCursor | null;
   /** What the host picked for the table (ids), or null until it has. */
   readonly tablePlan: TablePlan | null;
+  /**
+   * The host's newest campaign run copy (`record` is the run as JSON), or null until it has sent one or once the room's
+   * campaign is cleared. Kept across a dropped socket: the room sends the stored copy again after `welcome`.
+   */
+  readonly campaignCopy: { readonly runId: string; readonly rev: number; readonly record: string } | null;
   readonly refusal: RoomRefusal | null;
   /** Host only: what seat holders asked for and the host has not answered, oldest first. Empty for a guest. */
   readonly requests: readonly RoomRequest[];
@@ -480,6 +487,7 @@ export const NO_ROOM: RoomState = {
   hostActivity: null,
   villainCursor: null,
   tablePlan: null,
+  campaignCopy: null,
   refusal: null,
   requests: [],
   myRequest: null,

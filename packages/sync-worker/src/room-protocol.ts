@@ -418,6 +418,26 @@ export interface LobbyMod {
   readonly version: string;
 }
 
+/** The most heroes a campaign run names (a room seats up to `MAX_LOBBY_SEATS`). */
+export const MAX_CAMPAIGN_HEROES = 4;
+/** The longest any string in `LobbyCampaign` may be. */
+export const MAX_CAMPAIGN_CHARS = 80;
+
+/**
+ * The campaign run a room plays (docs/online-campaigns.md section 4.1), display only: the room stores and relays it and
+ * never reads the run. `heroes` names the run's heroes, one seat each; `issue` names the issue the run plays next (or a
+ * generic "chosen in the Briefing" label for a choice graph), and its absence only means unknown, never finished.
+ * `finished` is true once the campaign is over (won or lost): the only state that says there is nothing left to open.
+ */
+export interface LobbyCampaign {
+  readonly runId: string;
+  readonly campaignId: string;
+  readonly name: string;
+  readonly issue?: string;
+  readonly finished?: true;
+  readonly heroes: readonly string[];
+}
+
 /** The host's room settings, shown to everyone. `appVersion` and `contentVersion` are the host's build, set by the room. */
 export interface LobbySettings {
   readonly playMode: LobbyPlayMode;
@@ -446,6 +466,11 @@ export interface LobbySettings {
    * reports a tie. Absent means on. The room stores and relays it; the host's engine applies it.
    */
   readonly tieBreaks?: boolean;
+  /**
+   * Standard rooms: the campaign run this room plays. While set, the room's seat count equals `heroes.length`. Refused on
+   * Epic and Competitive rooms. Clearing it (`campaign: null` in a `lobby-set`) drops the room's `campaign-copy`.
+   */
+  readonly campaign?: LobbyCampaign;
   /**
    * Does the host's board show every seat's hand face up? Default false (#887): in a room game the host's board draws
    * other seats' hands face down, like a guest's, and watchers get the same hidden view. Only what is drawn: the engine
@@ -487,7 +512,12 @@ export interface LobbySettings {
 }
 
 /** What the host may change with `lobby-set`; `appVersion` and `contentVersion` are never taken from a client. */
-export type LobbySettingsPatch = Partial<Omit<LobbySettings, "appVersion" | "contentVersion" | "rules">>;
+export type LobbySettingsPatch = Partial<
+  Omit<LobbySettings, "appVersion" | "contentVersion" | "rules" | "campaign">
+> & {
+  /** A campaign run to play (see `LobbySettings.campaign`); `null` clears it, absent keeps what is set. */
+  readonly campaign?: LobbyCampaign | null;
+};
 
 /** One line of a deck list: a card id and how many copies. */
 export interface RoomDeckLine {
@@ -832,6 +862,19 @@ export type ClientMessage =
    * against. `plan: null` clears it. Relayed and kept in its own storage row (a woken room still has it), never part of the lobby row or revision.
    */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "table-plan"; readonly plan: TablePlan | null }
+  /**
+   * Host only, rooms with `settings.campaign`: the campaign run as JSON (`record`) at revision `rev`. The room keeps the
+   * newest per room and run (a different `runId` or a higher `rev` replaces it, a lower or equal one is ignored), relays it as `campaign-copy` and sends
+   * it to a joiner. Its own storage row; no lobby revision. At most `MAX_LOG_BYTES`, like `start`.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-copy";
+      readonly runId: string;
+      readonly rev: number;
+      readonly record: string;
+    }
   /** Ask for a seat (the host's own request is granted at once); needs the host's build and fewer seats than allowed. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-request"; readonly seat: string }
   /** Give up a seat you hold, or withdraw a request. */
@@ -1107,6 +1150,8 @@ export type ServerMessage =
       readonly reason: RefusalReason;
       readonly pid?: number;
       readonly rid?: number;
+      /** The admission id of the `start` / `log` a refusal is about, so its sender can tell it from another game's. */
+      readonly gid?: string;
     }
   /** Lobby rooms: everyone, after each change (and the joiner, after `welcome`). */
   | ({ readonly v: 1; readonly ch: "room"; readonly kind: "lobby" } & LobbyState)
@@ -1149,6 +1194,15 @@ export type ServerMessage =
     }
   /** The host's table plan to everyone when it changes and to a joiner; `null` means none. Its own storage row; no lobby revision. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "table-plan"; readonly plan: TablePlan | null }
+  /** The host's campaign run copy to everyone when it changes and to a joiner after `welcome`. Its own storage row. */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-copy";
+      readonly runId: string;
+      readonly rev: number;
+      readonly record: string;
+    }
   /** To the one participant given the seat, never broadcast: keep it and present it in `hello.seatTokens`. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-token"; readonly seat: string; readonly token: string }
   /** To each holder of a seat the host's Start covers: answer with a `seat-fact` per seat you hold, carrying `req`. */
@@ -1383,6 +1437,8 @@ export type RefusalReason =
   | "not-ready"
   | "no-such-participant"
   | "lobby-changed"
+  /** A `lobby-set` whose campaign does not fit the room: an Epic or Competitive room, or seats not equal to its heroes. */
+  | "campaign"
   /** A lobby change could not be saved: nothing changed, and trying again is safe. */
   | "not-saved";
 
@@ -1504,6 +1560,25 @@ function isDeck(v: unknown): v is RoomDeck {
   );
 }
 
+/** A `LobbyCampaign`: strings of at most `MAX_CAMPAIGN_CHARS`, 1 to `MAX_CAMPAIGN_HEROES` heroes. */
+export function isLobbyCampaign(v: unknown): v is LobbyCampaign {
+  return (
+    isRecord(v) &&
+    shortString(v.runId, MAX_CAMPAIGN_CHARS) &&
+    v.runId.length > 0 &&
+    shortString(v.campaignId, MAX_CAMPAIGN_CHARS) &&
+    v.campaignId.length > 0 &&
+    shortString(v.name, MAX_CAMPAIGN_CHARS) &&
+    v.name.length > 0 &&
+    (v.issue === undefined || (shortString(v.issue, MAX_CAMPAIGN_CHARS) && v.issue.length > 0)) &&
+    (v.finished === undefined || v.finished === true) &&
+    Array.isArray(v.heroes) &&
+    v.heroes.length >= 1 &&
+    v.heroes.length <= MAX_CAMPAIGN_HEROES &&
+    v.heroes.every((h) => shortString(h, MAX_CAMPAIGN_CHARS) && h.length > 0)
+  );
+}
+
 function isSettingsPatch(v: unknown): boolean {
   if (!isRecord(v)) return false;
   if (v.playMode !== undefined && v.playMode !== "strict" && v.playMode !== "host") return false;
@@ -1513,6 +1588,7 @@ function isSettingsPatch(v: unknown): boolean {
   if (v.handover !== undefined && typeof v.handover !== "boolean") return false;
   if (v.mode !== undefined && v.mode !== "standard" && v.mode !== "epic" && v.mode !== "competitive") return false;
   if (v.tieBreaks !== undefined && typeof v.tieBreaks !== "boolean") return false;
+  if (v.campaign !== undefined && v.campaign !== null && !isLobbyCampaign(v.campaign)) return false;
   if (v.hostSeesHands !== undefined && typeof v.hostSeesHands !== "boolean") return false;
   if (v.openHands !== undefined && typeof v.openHands !== "boolean") return false;
   if (v.perilHidesHands !== undefined && typeof v.perilHidesHands !== "boolean") return false;
@@ -1623,6 +1699,14 @@ export function parseClientMessage(text: string): ClientMessage | null {
       );
     case "room:table-plan":
       return ok(m.plan === null || isTablePlan(m.plan));
+    case "room:campaign-copy":
+      return ok(
+        shortString(m.runId, MAX_CAMPAIGN_CHARS) &&
+          m.runId.length > 0 &&
+          isCount(m.rev) &&
+          typeof m.record === "string" &&
+          m.record.length > 0,
+      );
     case "room:seat-decks-request":
     case "room:room-close":
       return ok(true);

@@ -70,7 +70,9 @@ export type LobbyEvent =
   /** The chat's window buttons: open the floating chat, shut it, pop it out, bring it back. */
   | { readonly type: "chat"; readonly what: "open" | "close" | "popout" | "bring-back" }
   /** The footer's buttons. */
-  | { readonly type: "footer"; readonly action: "start" | "stay" | "close-room" | "back-title" };
+  | { readonly type: "footer"; readonly action: "start" | "stay" | "close-room" | "back-title" }
+  /** A campaign room's banner: the host stops the campaign, anyone reads the campaign log. */
+  | { readonly type: "campaign"; readonly what: "stop" | "log" };
 
 export const lobbyEvent = (detail: LobbyEvent): CustomEvent<LobbyEvent> =>
   new CustomEvent(LOBBY_EVENT, { detail, bubbles: true, composed: true });
@@ -253,6 +255,22 @@ export interface LobbyPeopleModel {
   readonly compact: boolean;
 }
 
+/** A campaign room's banner (`mc-lobby-campaign`): the run the room plays and the buttons it offers. */
+export interface LobbyCampaignModel {
+  /** "CAMPAIGN". */
+  readonly heading: string;
+  /** The run's name. */
+  readonly name: string;
+  /** "Next: Rise of the Mutants", or null while no issue is composed. */
+  readonly issue: string | null;
+  /** "Heroes: Storm, Cyclops". */
+  readonly heroes: string;
+  /** A line under the buttons (the log is too large to share), or null. */
+  readonly note?: string | null;
+  /** The campaign log (when the room holds a copy) and, for the host, Stop the campaign. */
+  readonly buttons: readonly LobbyButtonModel[];
+}
+
 /** The standard seats panel (`mc-lobby-seats`). */
 export interface LobbySeatsModel {
   readonly kind: "seats";
@@ -273,6 +291,8 @@ export interface LobbySeatsModel {
   readonly noSeats: string | null;
   readonly rows: readonly LobbySeatRowModel[];
   readonly people: LobbyPeopleModel;
+  /** The run this room plays; absent in a room that plays no campaign. */
+  readonly campaign?: LobbyCampaignModel | null;
 }
 
 // ---- Epic ------------------------------------------------------------------------------------------------------------

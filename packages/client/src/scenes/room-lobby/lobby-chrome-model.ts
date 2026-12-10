@@ -138,7 +138,12 @@ export function footerModel(ctx: ModelCtx, table: LobbyTable, now: number, hidde
       return { ...base, words: words + dots, bold: true, buttons: [] };
     }
     st.activity = null;
-    return { ...base, words: note ?? t("room.start.guestWait"), bold: note !== null, buttons: [] };
+    return {
+      ...base,
+      words: note ?? t(room.settings?.campaign ? "room.campaign.guestWait" : "room.start.guestWait"),
+      bold: note !== null,
+      buttons: [],
+    };
   }
   st.activity = null;
   const block = table.startWords();
@@ -150,7 +155,7 @@ export function footerModel(ctx: ModelCtx, table: LobbyTable, now: number, hidde
     buttons: [
       button(
         LOBBY_STOP.start,
-        st.starting ? t("room.starting") : t("room.start"),
+        st.starting ? t("room.starting") : t(room.settings?.campaign ? "room.campaign.open" : "room.start"),
         "primary",
         { type: "footer", action: "start" },
         { enabled: block === null && !st.starting, ...(block ? { reason: wordsText(block) } : {}), display: true },

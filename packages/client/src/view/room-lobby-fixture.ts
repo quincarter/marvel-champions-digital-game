@@ -35,6 +35,8 @@ export interface FixtureExtras {
   readonly unread?: number;
   /** The host's table plan: a made-up one (Rhino, Standard, Bomb Scare) unless `null` (the host has not picked yet). */
   readonly tablePlan?: TablePlan | null;
+  /** A room that plays a campaign run (`?campaign=1`): the run's heroes are the seats, the host has sent a copy of the log. */
+  readonly campaign?: boolean;
 }
 
 /** What the preview shows when it is not told otherwise. */
@@ -177,6 +179,8 @@ export function roomLobbyFixture(
     mine: i % 3 === 0,
     seq: i,
   }));
+  const heroes = ["Spider-Man", "She-Hulk", "Captain Marvel"];
+  const campaignSeats = seats.slice(0, heroes.length).map((seat, i) => ({ ...seat, label: heroes[i]!, deck: null }));
   return {
     ...NO_ROOM,
     role: host ? "host" : "guest",
@@ -197,8 +201,20 @@ export function roomLobbyFixture(
       chat: true,
       appVersion: "preview",
       contentVersion: "preview",
+      ...(extras.campaign
+        ? {
+            campaign: {
+              runId: "run-1",
+              campaignId: "rise-of-the-mutants",
+              name: "Rise of the Mutants",
+              issue: "Issue 2: The Mansion Attack",
+              heroes,
+            },
+          }
+        : {}),
     },
-    seats,
+    seats: extras.campaign ? campaignSeats : seats,
+    campaignCopy: extras.campaign ? { runId: "run-1", rev: 3, record: "{}" } : null,
     mySeats: host ? [] : ["s1"],
     chat,
     chatLive: extras.unread ?? 0,

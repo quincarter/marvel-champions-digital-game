@@ -7,6 +7,7 @@ import { LOBBY_STOP } from "../room-lobby.stops.js";
 import { McLobbySeatsStyles } from "./mc-lobby-seats.styles.js";
 import type { LobbySeatsModel } from "./mc-lobby-seats.types.js";
 import "../mc-lobby-button/mc-lobby-button.js";
+import "../mc-lobby-campaign/mc-lobby-campaign.js";
 import "../mc-lobby-people/mc-lobby-people.js";
 import "../mc-lobby-plan/mc-lobby-plan.js";
 import "../mc-lobby-result/mc-lobby-result.js";
@@ -15,9 +16,9 @@ import "../mc-lobby-seat-row/mc-lobby-seat-row.js";
 
 /**
  * # Lobby seats panel (standard)
- * The standard room's seats panel, built to `LobbySeatsModel`: an optional heading, then in one scrolling list the host's
- * hint, "Set up the table" and the seat-count stepper, the table plan (or a guest's note), the start result with its
- * Dismiss, the seat rows, and the people. Every press is an `mc-lobby-button` whose command this section's
+ * The standard room's seats panel, built to `LobbySeatsModel`: an optional heading, then in one scrolling list a campaign
+ * room's banner, the host's hint, "Set up the table" and the seat-count stepper, the table plan (or a guest's note), the
+ * start result with its Dismiss, the seat rows, and the people. Every press is an `mc-lobby-button` whose command this section's
  * `FeatureRelay` turns into the one `mc-room-lobby` event; pictures are leased `PictureSource`s and card pictures raise
  * the hover and Inspect events (`watchCard`).
  *
@@ -61,6 +62,7 @@ export class McLobbySeats extends LitElement {
     return html`<section class="panel" aria-label=${panel.title ?? ""}>
       ${panel.title ? html`<h2 class="title">${panel.title}</h2>` : nothing}
       <div class="list" data-key=${LOBBY_STOP.list("seats")}>
+        ${panel.campaign ? html`<mc-lobby-campaign .model=${panel.campaign}></mc-lobby-campaign>` : nothing}
         ${this.#host(panel)} ${panel.plan ? html`<mc-lobby-plan .model=${panel.plan}></mc-lobby-plan>` : nothing}
         ${panel.note ? html`<p class="note">${panel.note}</p>` : nothing}
         ${panel.result ? html`<mc-lobby-result .model=${panel.result}></mc-lobby-result>` : nothing}

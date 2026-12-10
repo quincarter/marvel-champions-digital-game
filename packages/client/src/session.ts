@@ -6,6 +6,7 @@
  * dispatch" rule from PLAN.md Phase 4.
  */
 
+import { ObservedCampaignStorage } from "./campaign/campaign-writes.js";
 import { setCustomContentPrefs, type CustomContentPrefs } from "./packs/custom-content-prefs.js";
 import type Phaser from "phaser";
 import type { VillainReview } from "./view/villain-review.js";
@@ -318,7 +319,10 @@ function campaignDeps(): CampaignDeps {
 
 export function campaignService(): CampaignService {
   campaigns ??= new CampaignService({
-    storage: typeof indexedDB !== "undefined" ? new IdbCampaignStorage() : new MemoryCampaignStorage(),
+    // Observed so a device hosting a campaign room can send the run on each write (`platform/campaign-room.ts`).
+    storage: new ObservedCampaignStorage(
+      typeof indexedDB !== "undefined" ? new IdbCampaignStorage() : new MemoryCampaignStorage(),
+    ),
     campaignDeps,
     contentOf: (campaignId) => {
       const entry = packCampaignEntryOf(loadedPacks(), campaignId);

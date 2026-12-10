@@ -22,6 +22,9 @@ export const LOBBY_STOP = {
   /** The settings' Mod Store link for a pack a guest lacks. */
   modStore: (mod: string): string => `modstore:${mod}`,
   modeChange: "epicmode:change",
+  /** A campaign room's banner: read the campaign log, stop the campaign. */
+  campaignLog: "campaign-log",
+  campaignStop: "campaign-stop",
   chatPill: "chat-pill",
   chatClose: "chat-close",
   chatPopout: "chat-popout",

@@ -28,6 +28,7 @@ import {
 } from "../../view/room-lobby-model.js";
 import { ROOM_SEATS_MAX, ROOM_SEATS_MIN, roomDraft } from "../../view/room-table-setup.js";
 import { button, type ModelCtx } from "./lobby-buttons.js";
+import { campaignBannerModel, roomCampaignOf } from "./lobby-campaign-model.js";
 
 /** Where the face usually is in a hero picture: the upper third. */
 const FACE_FOCUS_Y = 0.22;
@@ -65,6 +66,8 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
   const play = row.play;
   const canGive = row.candidates.length > 0 || (host && !held);
   const picking = canGive && st.picking === row.id;
+  // A campaign room plays the run's own decks: there is no deck to choose or set.
+  const campaign = roomCampaignOf(ctx) !== null;
   return {
     id: row.id,
     mine: row.mine,
@@ -82,7 +85,7 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
           picture: heroPicture(ctx, deck.cardId, deck.identityPrinting),
         }
       : null,
-    noDeck: t("room.deck.none"),
+    noDeck: t(campaign ? "room.campaign.seatDeck" : "room.deck.none"),
     holder: { text: who, held, connected: row.holderConnected },
     requestedByMe: row.requestedByMe ? t("room.seat.requestedByMe") : null,
     mismatch: row.mismatch ? t("room.differentVersion") : null,
@@ -142,18 +145,19 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
         seat: row.id,
       }),
     })),
-    deckButton: row.deckButton
-      ? button(
-          LOBBY_STOP.deck(row.id),
-          t(row.deckButton.labelKey),
-          row.deckButton.kind === "choose" && !row.deck ? "primary" : "secondary",
-          { type: "seat-deck", seat: row.id, kind: row.deckButton.kind },
-          {
-            enabled: row.deckButton.enabled,
-            ...(row.deckButton.reason ? { reason: reasonText(row.deckButton.reason) } : {}),
-          },
-        )
-      : null,
+    deckButton:
+      row.deckButton && !campaign
+        ? button(
+            LOBBY_STOP.deck(row.id),
+            t(row.deckButton.labelKey),
+            row.deckButton.kind === "choose" && !row.deck ? "primary" : "secondary",
+            { type: "seat-deck", seat: row.id, kind: row.deckButton.kind },
+            {
+              enabled: row.deckButton.enabled,
+              ...(row.deckButton.reason ? { reason: reasonText(row.deckButton.reason) } : {}),
+            },
+          )
+        : null,
     requests: row.requests.map((request) => ({
       text: t("room.seat.asks", { name: request.name }),
       approve: button(
@@ -277,32 +281,44 @@ function seatCountModel(ctx: ModelCtx): LobbySeatCountModel {
 export function seatsModel(ctx: ModelCtx, titled: boolean): LobbySeatsModel {
   const { st } = ctx;
   const host = st.isHost();
-  const plan = planModel(ctx);
+  const campaign = campaignBannerModel(ctx);
+  // A campaign room has no table to set up and no seat count to change: the run's heroes are the seats.
+  const plan = campaign ? null : planModel(ctx);
   const rows = seatRowModels(ctx);
   const notes: string[] = [];
-  if (!host && !plan) notes.push(t("room.table.none"));
+  if (!host && !plan && !campaign) notes.push(t("room.table.none"));
   if (!host && !st.room.buildMatches) notes.push(reasonText(myBuildReason(st.room)));
   return {
     kind: "seats",
     title: titled ? t("room.seats") : null,
     host,
-    hint: host ? t(st.room.settings?.askToSit === true ? "room.hostHint" : "room.hostHintClaim") : null,
-    setup: host
-      ? button(
-          LOBBY_STOP.setup,
-          roomDraft() ? t("room.setupAgain") : t("room.setup"),
-          roomDraft() ? "secondary" : "primary",
-          { type: "setup" },
-          // The shared primary call to action (kind primary with the display face), as Start game uses.
-          { display: true },
+    hint: host
+      ? t(
+          campaign
+            ? "room.campaign.hostHint"
+            : st.room.settings?.askToSit === true
+              ? "room.hostHint"
+              : "room.hostHintClaim",
         )
       : null,
-    seatCount: host ? seatCountModel(ctx) : null,
+    setup:
+      host && !campaign
+        ? button(
+            LOBBY_STOP.setup,
+            roomDraft() ? t("room.setupAgain") : t("room.setup"),
+            roomDraft() ? "secondary" : "primary",
+            { type: "setup" },
+            // The shared primary call to action (kind primary with the display face), as Start game uses.
+            { display: true },
+          )
+        : null,
+    seatCount: host && !campaign ? seatCountModel(ctx) : null,
     plan,
     note: notes.length > 0 ? notes.join(" ") : null,
     result: st.startResult ? startResultModel(st.startResult) : null,
     noSeats: rows.length === 0 ? t(host ? "room.seats.noneHost" : "room.seats.none") : null,
     rows,
     people: peopleModel(ctx, false),
+    ...(campaign ? { campaign } : {}),
   };
 }
