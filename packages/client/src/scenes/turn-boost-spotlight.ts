@@ -15,6 +15,7 @@
  */
 import Phaser from "phaser";
 import { artFor } from "../art/art-source.js";
+import { cardArt } from "../art/card-art.js";
 import { cardOf } from "@mc/engine";
 import { appSession } from "../session.js";
 import { boostSpotlightSeconds } from "../settings.js";
@@ -77,7 +78,10 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     keyboard?.on("keydown-SPACE", press);
     bindExtraInput(this, { intents: { activate: press, cancel: press } });
     this.scale.on("resize", this.#draw, this);
+    // The card's picture can arrive after its first frame: redraw with it, as the villain phase does.
+    const artOff = cardArt(this).onArrived(() => this.#draw());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      artOff();
       this.scale.off("resize", this.#draw, this);
       keyboard?.off("keydown-ENTER", press);
       keyboard?.off("keydown-ESC", press);
