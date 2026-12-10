@@ -46,6 +46,11 @@ export const ROOM_LOOKUPS_PER_IP_PER_HOUR = 60;
 /** Replay share-link uploads one IP may make per 24 hours (a fixed window in the state row). */
 export const REPLAY_UPLOADS_PER_IP_PER_DAY = 30;
 
+/** Account sign-ins (`POST /auth/session`) one IP may make per 24 hours (a fixed window in the state row). */
+export const AUTH_SESSIONS_PER_IP_PER_DAY = 30;
+/** Device-list calls (`/auth/devices`) one IP may make per hour, counted in memory like room lookups. */
+export const AUTH_READS_PER_IP_PER_HOUR = 120;
+
 interface LimiterState {
   uploads: number[];
   failures: number[];
@@ -65,11 +70,14 @@ interface LimiterState {
   replayUploads?: { s: number; n: number };
   /** Live game rooms created, the same shape as `globalResults`. */
   roomCreates?: { s: number; n: number };
+  /** Account sign-ins, the same shape as `globalResults`. */
+  authSessions?: { s: number; n: number };
 }
 
 export class RateLimiterLogic {
   private reads: { s: number; n: number } | undefined;
   private lookups: { s: number; n: number } | undefined;
+  private authReads: { s: number; n: number } | undefined;
 
   constructor(private readonly storage: KeyValueStorage) {}
 
@@ -87,6 +95,7 @@ export class RateLimiterLogic {
       ...(saved?.globalResults && saved.globalResults.s > now - DAY_MS ? { globalResults: saved.globalResults } : {}),
       ...(saved?.replayUploads && saved.replayUploads.s > now - DAY_MS ? { replayUploads: saved.replayUploads } : {}),
       ...(saved?.roomCreates && saved.roomCreates.s > now - DAY_MS ? { roomCreates: saved.roomCreates } : {}),
+      ...(saved?.authSessions && saved.authSessions.s > now - DAY_MS ? { authSessions: saved.authSessions } : {}),
     };
   }
 
@@ -104,6 +113,7 @@ export class RateLimiterLogic {
       ...(state.globalResults ? [state.globalResults.s + DAY_MS] : []),
       ...(state.replayUploads ? [state.replayUploads.s + DAY_MS] : []),
       ...(state.roomCreates ? [state.roomCreates.s + DAY_MS] : []),
+      ...(state.authSessions ? [state.authSessions.s + DAY_MS] : []),
     ].filter((t) => t > 0);
     if (ends.length === 0) {
       await this.storage.deleteAll();
@@ -234,7 +244,7 @@ export class RateLimiterLogic {
 
   private async takeGlobal(
     now: number,
-    field: "globalResults" | "replayUploads" | "roomCreates",
+    field: "globalResults" | "replayUploads" | "roomCreates" | "authSessions",
     limit: number,
     windowMs: number,
   ): Promise<{ ok: true } | { ok: false; retryAfterMs: number }> {
@@ -259,6 +269,23 @@ export class RateLimiterLogic {
   /** Takes one of the IP's DEFAULT_ROOMS_PER_IP_PER_DAY room creations; a refusal writes nothing. */
   takeRoomCreate(now: number) {
     return this.takeGlobal(now, "roomCreates", DEFAULT_ROOMS_PER_IP_PER_DAY, DAY_MS);
+  }
+
+  /** Takes one of the IP's AUTH_SESSIONS_PER_IP_PER_DAY sign-ins; a refusal writes nothing. */
+  takeAuthSession(now: number) {
+    return this.takeGlobal(now, "authSessions", AUTH_SESSIONS_PER_IP_PER_DAY, DAY_MS);
+  }
+
+  /** Takes one of the IP's AUTH_READS_PER_IP_PER_HOUR device-list calls; in memory only, so it writes no row. */
+  takeAuthRead(now: number): { ok: true } | { ok: false; retryAfterMs: number } {
+    const window = this.authReads;
+    if (window && now - window.s < HOUR_MS && now >= window.s) {
+      if (window.n >= AUTH_READS_PER_IP_PER_HOUR) return { ok: false, retryAfterMs: window.s + HOUR_MS - now };
+      window.n += 1;
+    } else {
+      this.authReads = { s: now, n: 1 };
+    }
+    return { ok: true };
   }
 
   /**
