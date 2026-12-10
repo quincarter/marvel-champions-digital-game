@@ -392,15 +392,15 @@ function conditionClause(
   chooser: { readonly id: PlayerId | null; readonly ref?: PlayerRef } = { id: null },
 ): string | null {
   // "Each player chooses to either place 2 threat here or deal 3 damage to their hero" (Under Attack 01151): the form of
-  // the player choosing, named so a second player's log line says why only one option was left for them. Only when the
-  // form read is the chooser's own (both `thatPlayer`, or both "you"): a choice made by one player about another's form
-  // (Bodyslide's "the form Cable is now in", read for the other players) falls back to the generic words.
+  // the player choosing, named so a second player's log line says why only one option was left for them. Only when both
+  // the chooser and the form's player are `thatPlayer`, the one case where they are the same player by construction. A
+  // choice made by one player about another's form falls back to the generic words, and so does "you" on both: an
+  // encounter card with no controller has its choice made by the first player while its "you" form names nobody.
   if (
     condition?.kind === "form" &&
     chooser.id !== null &&
-    chooser.ref !== undefined &&
-    (condition.player.kind === "scoped" || condition.player.kind === "controller") &&
-    chooser.ref.kind === condition.player.kind
+    condition.player.kind === "scoped" &&
+    chooser.ref?.kind === "scoped"
   )
     return t(condition.form === "hero" ? "refusal.notInHeroForm" : "refusal.notInAlterEgoForm", {
       name: playerName(state, chooser.id),

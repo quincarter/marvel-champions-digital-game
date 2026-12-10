@@ -783,6 +783,33 @@ describe("Superpower Training (40059) with two players: only upgrades that can e
   });
 });
 
+describe('Superpower Training (40059): an upgrade with "attach to" text goes only where that text allows', () => {
+  it("Spider-Tracer (attach to a minion) offers the two minions in play as hosts, never an identity or ally", () => {
+    const SPIDER_TRACER = "01007";
+    const { state: base, id } = put(stacked(heroGame([DOMINO, SPIDER_MAN]), []), TRAINING, 1);
+    const one = withMinion(patchInstance(base, id, { threat: 1 }), WHIPLASH, P2);
+    const two = withMinion(one.state, HYDRA_SOLDIER, P2);
+    const staged = two.state;
+    let hosts: string[] | null = null;
+    const pick: Picker = (s) => {
+      const choice = s.pendingChoice;
+      if (choice?.prompt.kind === "chooseCards" && choice.playerId === P2) {
+        const tracer = choice.options.find((o) => codeOf(s, o.optionId as InstanceId) === SPIDER_TRACER);
+        if (tracer) return [tracer.optionId];
+      }
+      if (choice?.playerId === P2 && choice.options.some((o) => o.optionId === two.id)) {
+        hosts = choice.options.map((o) => o.optionId).sort();
+        return [two.id];
+      }
+      return choosing(PISTOL)(s);
+    };
+    const { state } = drive(staged, pick, basicThwart(P1, identityOf(staged, P1), id));
+    expect(hosts).toEqual([one.id, two.id].sort());
+    const tracer = instancesOf(state, SPIDER_TRACER).find((i) => cardsInPlay(state).includes(i));
+    expect(tracer && inst(state, tracer).attachedTo).toBe(two.id);
+  });
+});
+
 describe("Overwatch (40055): discard it when a thwart removes threat from the attached scheme", () => {
   /** A main scheme of 20 and a side scheme of 5, Overwatch attached to `host` (main by default). */
   function ready(

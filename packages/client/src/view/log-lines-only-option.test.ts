@@ -85,6 +85,42 @@ describe("the form's player is named only when that player is the one choosing (
     },
   } as unknown as typeof CORE_DEPS;
 
+  test("'you' on both sides gets the generic words: a controller-less encounter choice falls to the first player", () => {
+    const YOU_ABILITY = "test.form-read-for-you" as AbilityId;
+    const youDeps = {
+      ...deps,
+      abilities: {
+        ...deps.abilities,
+        [YOU_ABILITY]: {
+          kind: "action",
+          effects: [
+            {
+              kind: "chooseOne",
+              chooser: { kind: "controller" },
+              options: [
+                { label: "Place 2 threat here", effects: [] },
+                {
+                  label: "Deal 3 damage to your hero",
+                  condition: { kind: "form", player: { kind: "controller" }, form: "hero" },
+                  effects: [],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    } as unknown as typeof CORE_DEPS;
+    const unavailable = {
+      chooserId: first,
+      sourceInstanceId: null,
+      abilityId: YOU_ABILITY,
+      options: [{ index: 1, label: "Deal 3 damage to your hero", reason: "condition" as const }],
+    };
+    expect(unavailableOptionLines(game, unavailable, youDeps)).toEqual([
+      "Deal 3 damage to your hero: its condition is not met",
+    ]);
+  });
+
   test("a chooser deciding about another player's form gets the generic words, not their own name", () => {
     const unavailable = {
       chooserId: first,
