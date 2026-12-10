@@ -305,6 +305,20 @@ describe("account service", () => {
     expect(h.sync.linkAccount).toHaveBeenCalledTimes(1);
   });
 
+  it("marks the stored session while it replaces a recovery code, and clears the mark once linked", async () => {
+    const h = harness({ recovery: true });
+    let during: string | null = null;
+    h.sync.linkAccount.mockImplementation(async () => {
+      during = h.storage.getItem(ACCOUNT_SESSION_STORAGE_KEY);
+    });
+    await h.service.open();
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    await h.service.resolveRecoveryLink(true);
+    expect(JSON.parse(during ?? "{}").pendingReplace).toBe(true);
+    expect(JSON.parse(h.storage.getItem(ACCOUNT_SESSION_STORAGE_KEY) ?? "{}").pendingReplace).toBeUndefined();
+  });
+
   it("keeping the recovery code ends the sign-in and leaves sync alone", async () => {
     const h = harness({ recovery: true });
     await h.service.open();
@@ -497,6 +511,53 @@ describe("account service", () => {
       await h.service.open();
       expect(h.replaceUrl).toHaveBeenCalledWith("https://game.test/account?keep=1");
     }
+  });
+
+  describe("a provider return", () => {
+    const RETURN = "https://game.test/account?mc-account=return&__clerk_status=verified";
+
+    it("keeps the marker offline and finishes the return on Try again", async () => {
+      const h = harness();
+      h.url = RETURN;
+      h.online = false;
+      await h.service.open();
+      expect(h.service.status().kind).toBe("offline");
+      expect(h.replaceUrl).not.toHaveBeenCalled();
+      h.online = true;
+      await h.service.open();
+      expect(h.clerk.port.finishRedirect).toHaveBeenCalledTimes(1);
+      expect(h.replaceUrl).toHaveBeenCalledWith("https://game.test/account");
+      expect(h.service.status().kind).toBe("signed-in");
+    });
+
+    it("keeps the marker when the SDK fails to load", async () => {
+      const h = harness();
+      h.url = RETURN;
+      h.loadClerk.mockRejectedValueOnce(new Error("chunk"));
+      await h.service.open();
+      expect(h.service.status().kind).toBe("offline");
+      expect(h.replaceUrl).not.toHaveBeenCalled();
+      await h.service.open();
+      expect(h.service.status().kind).toBe("signed-in");
+    });
+
+    it("keeps the marker after a dropped connection but drops it after Clerk's own refusal", async () => {
+      const dropped = harness();
+      dropped.url = RETURN;
+      (dropped.clerk.port.finishRedirect as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new TypeError("network"));
+      await dropped.service.open();
+      expect(dropped.service.status().kind).toBe("error");
+      expect(dropped.replaceUrl).not.toHaveBeenCalled();
+
+      const refused = harness();
+      refused.url = RETURN;
+      (refused.clerk.port.finishRedirect as ReturnType<typeof vi.fn>).mockRejectedValueOnce({
+        errors: [{ message: "expired" }],
+      });
+      await refused.service.open();
+      expect(refused.service.status().kind).toBe("error");
+      expect(refused.replaceUrl).toHaveBeenCalledWith("https://game.test/account");
+    });
   });
 
   it('exposes the recovery code for "Show the code first"', () => {

@@ -8,7 +8,13 @@
  * backups and onto every device's record store.
  */
 import { parseSessionToken, type AccountSession } from "@mc/sync-worker/account-protocol";
-import { fromBase64Url, type CodeStorage, type SyncCredentials } from "../sync-credentials.js";
+import {
+  clearSyncCode,
+  fromBase64Url,
+  loadSyncCode,
+  type CodeStorage,
+  type SyncCredentials,
+} from "../sync-credentials.js";
 
 export const ACCOUNT_SESSION_STORAGE_KEY = "mcsync.account";
 
@@ -19,6 +25,12 @@ export interface StoredAccountSession {
   readonly spaceId: string;
   /** The raw 256-bit data key, standard base64. */
   readonly dataKey: string;
+  /**
+   * Set while this sign-in is replacing a recovery-code link: the session is stored first, then the code is dropped,
+   * then this flag is cleared. A start that finds it still set (a crash in between) finishes the switch
+   * (`reconcileAccountTransition`), so the code and the account are never both live.
+   */
+  readonly pendingReplace?: true;
 }
 
 const SPACE_ID = /^[0-9a-f]{32}$/;
@@ -53,7 +65,10 @@ export function parseStoredSession(value: unknown): StoredAccountSession | null 
   const parsed = parseSessionToken(token);
   if (!parsed || parsed.accountId !== accountId || !SPACE_ID.test(spaceId)) return null;
   if (standardToBytes(dataKey)?.length !== 32) return null;
-  return { token, accountId, spaceId, dataKey };
+  const pending = (value as Record<string, unknown>).pendingReplace === true;
+  return pending
+    ? { token, accountId, spaceId, dataKey, pendingReplace: true }
+    : { token, accountId, spaceId, dataKey };
 }
 
 export function loadAccountSession(storage: CodeStorage): StoredAccountSession | null {
@@ -113,4 +128,19 @@ export async function storedAccountCredentials(storage: CodeStorage): Promise<Sy
   } catch {
     return null;
   }
+}
+
+/**
+ * Finishes a code-to-account switch a crash cut short. The account was chosen (the player confirmed the replace and the
+ * Worker had made the session before it was stored with `pendingReplace`), so the recovery-code link is dropped and the
+ * marker cleared. Run by the sync service and the account service at construction, before either reads the code;
+ * idempotent, local storage only. A session with no marker is left alone: a code beside it is then the player's own
+ * later choice, not a half-done switch.
+ */
+export function reconcileAccountTransition(storage: CodeStorage): void {
+  const session = loadAccountSession(storage);
+  if (!session?.pendingReplace) return;
+  if (loadSyncCode(storage) !== null) clearSyncCode(storage);
+  const { pendingReplace: _pending, ...settled } = session;
+  saveAccountSession(storage, settled);
 }

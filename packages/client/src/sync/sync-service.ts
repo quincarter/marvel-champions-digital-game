@@ -15,7 +15,7 @@
 import { parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
 import type { TransferFailure } from "../save-data/transfer-client.js";
-import { clearAccountSession } from "./account/account-session.js";
+import { clearAccountSession, reconcileAccountTransition } from "./account/account-session.js";
 import { onSaveDataChanged, type SaveDataChangeReason } from "./save-data-changed.js";
 import * as syncApi from "./sync-api.js";
 import type { SyncFailure, SyncResult } from "./sync-api.js";
@@ -157,6 +157,8 @@ export class SyncService {
     this.#d = deps;
     this.#api = deps.api ?? defaultServiceApi;
     this.status = new SyncStatusStore(OFF_STATUS);
+    // A crash mid code-to-account switch is finished before the code is read.
+    reconcileAccountTransition(deps.storage);
     this.#code = loadSyncCode(deps.storage);
     this.#scheduler = new SyncScheduler({
       engine: () => this.#engine,

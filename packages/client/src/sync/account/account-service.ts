@@ -28,6 +28,7 @@ import {
   accountCredentials,
   clearAccountSession,
   loadAccountSession,
+  reconcileAccountTransition,
   saveAccountSession,
   storedSessionOf,
   type StoredAccountSession,
@@ -143,6 +144,7 @@ export class AccountService implements AccountController {
   /** Reads local storage only: no Clerk, no network. */
   constructor(deps: AccountServiceDeps) {
     this.#d = deps;
+    reconcileAccountTransition(deps.storage);
     this.#session = loadAccountSession(deps.storage);
     this.#status = this.#session
       ? { kind: "signed-in", accountId: this.#session.accountId, devices: [] }
@@ -278,16 +280,20 @@ export class AccountService implements AccountController {
 
   async #open(): Promise<void> {
     const callback = isClerkCallbackUrl(this.#d.currentUrl());
-    // The marker never outlives the visit that read it, whatever happens next.
-    if (callback) this.#d.replaceUrl(withoutCallbackMarker(this.#d.currentUrl()));
     if (this.#session) {
-      // Signed in on an earlier start: no Clerk. An error over the page (a refused request) goes back to the list.
+      // Signed in on an earlier start: no Clerk, and a leftover return marker has nothing left to finish.
+      if (callback) this.#stripCallback();
+      // An error over the page (a refused request) goes back to the list.
       if (this.#status.kind === "error") this.#set(this.#signedInStatus());
       // Offline keeps the last known state.
       if (this.#d.isOnline()) await this.refreshDevices();
       return;
     }
-    if (!this.#d.publishableKey) return this.#set({ kind: "unavailable" });
+    if (!this.#d.publishableKey) {
+      if (callback) this.#stripCallback();
+      return this.#set({ kind: "unavailable" });
+    }
+    // Offline keeps the marker and Clerk's parameters in the address: Try again finishes the return once back online.
     if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
     if (!callback) {
       // Opening the page, or Try again after a failure, goes back to the ways in. The SDK waits for a sign-in press.
@@ -295,15 +301,24 @@ export class AccountService implements AccountController {
       if (kind === "error" || kind === "offline" || kind === "unavailable") this.#set({ kind: "signed-out" });
       return;
     }
-    // The player came back from a provider: finish the redirect, then trade the session.
+    // The player came back from a provider: finish the redirect, then trade the session. The marker stays until the
+    // redirect is processed (an SDK that failed to load leaves it, so Try again can finish it) and goes on success or on
+    // a definitive answer from Clerk, so a stale marker can't loop.
     const clerk = await this.#ready();
     if (!clerk) return;
     try {
       await clerk.finishRedirect();
     } catch (error) {
+      // Clerk's own refusal carries `errors`: final. Anything else (a dropped connection) can be retried.
+      if (Array.isArray((error as { errors?: unknown } | null)?.errors)) this.#stripCallback();
       return this.#fail(error);
     }
+    this.#stripCallback();
     await this.#complete(clerk);
+  }
+
+  #stripCallback(): void {
+    this.#d.replaceUrl(withoutCallbackMarker(this.#d.currentUrl()));
   }
 
   /** The loaded SDK, or null with the status set (`unavailable` without a key, `offline`, or `error`). */
@@ -360,7 +375,12 @@ export class AccountService implements AccountController {
       );
       return;
     }
-    const stored = storedSessionOf(made.session);
+    // Stored marked while a recovery-code link is being replaced, and unmarked once `linkAccount` has dropped the code:
+    // a crash between the two is finished at the next start (`reconcileAccountTransition`).
+    const replacing = this.#d.sync.hasRecoveryLink();
+    const stored = replacing
+      ? { ...storedSessionOf(made.session), pendingReplace: true as const }
+      : storedSessionOf(made.session);
     let credentials: SyncCredentials;
     try {
       credentials = await accountCredentials(stored);
@@ -376,6 +396,11 @@ export class AccountService implements AccountController {
     this.#session = stored;
     this.#currentDeviceId = made.session.currentDeviceId;
     await this.#d.sync.linkAccount(credentials);
+    if (replacing) {
+      const { pendingReplace: _pending, ...settled } = stored;
+      saveAccountSession(this.#d.storage, settled);
+      this.#session = settled;
+    }
     // Our own session is what the device keeps; Clerk's is dropped so the next sign-in starts clean.
     void clerk.signOut().catch(() => undefined);
     this.#set(this.#signedIn(made.session.devices, made.session.currentDeviceId));

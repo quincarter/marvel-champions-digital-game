@@ -182,4 +182,60 @@ describe("SyncService account link", () => {
     await vi.waitFor(() => expect(service.status.get().state).toBe("off"));
     expect(made.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
   });
+
+  describe("a crash during a code-to-account switch", () => {
+    const session = (pending: boolean) =>
+      JSON.stringify({
+        token: `mca.${"a".repeat(32)}.${"b".repeat(16)}.${"s".repeat(43)}`,
+        accountId: "a".repeat(32),
+        spaceId: "c".repeat(32),
+        dataKey: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
+        ...(pending ? { pendingReplace: true } : {}),
+      });
+    const build = (storage: MapStorage) =>
+      new SyncService({
+        api: {
+          createSpace: async () => ({ ok: false as const, failure: { kind: "unavailable" as const } }),
+          spaceInfo: async () => ({ ok: false as const, failure: { kind: "unavailable" as const } }),
+          deleteSpace: async () => ({ ok: true as const }),
+        },
+        derive: async (code) => ({ ...creds(), recoveryCode: code }),
+        storage,
+        local: new FakeLocal(),
+        state: new FakeState(),
+        engineApi: new FakeServer().api,
+        onSaveDataChanged: () => () => {},
+        accountCredentials: async () => creds(),
+      });
+
+    test("a session stored before the code was dropped finishes the switch at the next start", async () => {
+      const storage = new MapStorage();
+      saveSyncCode(storage, CODE);
+      storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, session(true));
+      const service = build(storage);
+      await service.start();
+      expect(service.hasRecoveryLink()).toBe(false);
+      expect(service.hasAccountLink()).toBe(true);
+      expect(storage.getItem("mcsync.code")).toBeNull();
+      expect(JSON.parse(storage.getItem(ACCOUNT_SESSION_STORAGE_KEY) ?? "{}").pendingReplace).toBeUndefined();
+    });
+
+    test("a crash after the code was dropped only needs the mark cleared", async () => {
+      const storage = new MapStorage();
+      storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, session(true));
+      const service = build(storage);
+      await service.start();
+      expect(service.hasAccountLink()).toBe(true);
+      expect(JSON.parse(storage.getItem(ACCOUNT_SESSION_STORAGE_KEY) ?? "{}").pendingReplace).toBeUndefined();
+    });
+
+    test("an unmarked session beside a code is not touched", async () => {
+      const storage = new MapStorage();
+      saveSyncCode(storage, CODE);
+      storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, session(false));
+      const service = build(storage);
+      expect(service.hasRecoveryLink()).toBe(true);
+      expect(storage.getItem(ACCOUNT_SESSION_STORAGE_KEY)).not.toBeNull();
+    });
+  });
 });
