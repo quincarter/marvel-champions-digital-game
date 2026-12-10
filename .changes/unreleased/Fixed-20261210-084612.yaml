@@ -1,0 +1,3 @@
+kind: Fixed
+body: The offline e2e check lets Play online open the read-only Live now list socket, while the Title still opens none and neither opens a room (#1392)
+time: 2026-12-10T08:46:12.1150218-05:00
