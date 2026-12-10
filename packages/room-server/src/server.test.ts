@@ -5,7 +5,7 @@ import { connect as tcpConnect } from "node:net";
 import { WebSocket } from "ws";
 import { clientKey } from "@mc/sync-worker/handler";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
-import { createRoomServer, sendWithin, type RoomServer, type RoomServerOptions } from "./server.js";
+import { createRoomServer, SendBudget, type RoomServer, type RoomServerOptions } from "./server.js";
 
 const BUILD = { appVersion: "1.6.0", contentVersion: "c1" };
 const ORIGIN = "https://marvel.champions-digital-game.com";
@@ -285,26 +285,32 @@ describe("the room server under hostile or broken clients", () => {
   });
 
   it("cuts off a peer whose unread messages pile up past the send limit, and sends to one that keeps up", () => {
-    const peer = { readyState: 1, bufferedAmount: 0, sent: [] as unknown[], cut: false };
-    const target = {
-      get readyState() {
-        return peer.readyState;
-      },
-      get bufferedAmount() {
-        return peer.bufferedAmount;
-      },
-      send: (m: unknown) => peer.sent.push(m),
-      terminate: () => {
-        peer.cut = true;
-        peer.readyState = 3;
-      },
-    };
-    expect(sendWithin(target, "hello", 100)).toBe(true);
+    const peer = slowPeer();
+    const budget = new SendBudget(100, 1000, () => [peer]);
+    expect(budget.send(peer, "hello")).toBe(true);
     peer.bufferedAmount = 98;
-    expect(sendWithin(target, "abc", 100), "98 waiting + 3 is over 100").toBe(false);
+    expect(budget.send(peer, "abc"), "98 waiting + 3 is over 100").toBe(false);
     expect(peer.cut).toBe(true);
-    expect(sendWithin(target, "late", 100), "nothing more goes to a cut-off peer").toBe(false);
+    expect(budget.send(peer, "late"), "nothing more goes to a cut-off peer").toBe(false);
     expect(peer.sent).toEqual(["hello"]);
+  });
+
+  it("keeps everything waiting to go out under the total budget, cutting off the peers furthest behind first", () => {
+    // Ten watchers that never read: each send stays waiting. Per socket 60 bytes, all together 200.
+    const peers = Array.from({ length: 10 }, () => slowPeer());
+    const budget = new SendBudget(60, 200, () => peers);
+    const message = "x".repeat(10);
+    for (let round = 0; round < 6; round++) {
+      for (const peer of peers) budget.send(peer, message);
+      const waiting = peers.filter((p) => !p.cut).reduce((sum, p) => sum + p.bufferedAmount, 0);
+      expect(waiting, `round ${round}`).toBeLessThanOrEqual(200);
+    }
+    expect(peers.some((p) => p.cut)).toBe(true);
+    // A peer that reads keeps getting everything while the slow ones are cut off around it.
+    const reader = slowPeer(true);
+    peers.push(reader);
+    for (let i = 0; i < 20; i++) expect(budget.send(reader, message)).toBe(true);
+    expect(reader.cut).toBe(false);
   });
 
   it("survives a client that resets the connection in the middle of an upgrade", async () => {
@@ -370,3 +376,22 @@ describe("the room server under hostile or broken clients", () => {
     expect((server.env.GAME_ROOM as unknown as { liveCount: number }).liveCount).toBe(0);
   });
 });
+
+/** A socket whose sends wait to go out (`reads`: they go out at once). */
+function slowPeer(reads = false) {
+  const peer = {
+    readyState: 1,
+    bufferedAmount: 0,
+    cut: false,
+    sent: [] as string[],
+    send(message: string | ArrayBuffer | Uint8Array) {
+      peer.sent.push(String(message));
+      if (!reads) peer.bufferedAmount += typeof message === "string" ? message.length : message.byteLength;
+    },
+    terminate() {
+      peer.cut = true;
+      peer.readyState = 3;
+    },
+  };
+  return peer;
+}

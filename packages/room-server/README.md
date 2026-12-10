@@ -26,17 +26,18 @@ pnpm --filter @mc/room-server build     # dist/room-server.mjs, one file with ev
 node packages/room-server/dist/room-server.mjs
 ```
 
-| Variable                 | Default                   | Meaning                                                                              |
-| ------------------------ | ------------------------- | ------------------------------------------------------------------------------------ |
-| `PORT`                   | `8787`                    | Port to listen on.                                                                   |
-| `HOST`                   | `0.0.0.0`                 | Address to bind.                                                                     |
-| `DATA_DIR`               | `./data`                  | Folder for `rooms.sqlite`.                                                           |
-| `SERVER_NAME`            | `Room server`             | The name the game shows for this server.                                             |
-| `ALLOWED_ORIGINS`        | the game's sites and apps | Comma-separated origins; `*` in a host or as a port.                                 |
-| `TRUST_PROXY`            | off                       | `true` reads the client address from `X-Forwarded-For`. Only behind a proxy you run. |
-| `MAX_ROOM_PARTICIPANTS`  | `25`                      | People one room holds.                                                               |
-| `MAX_ROOM_MESSAGE_BYTES` | `65536`                   | Bytes in one room message.                                                           |
-| `MAX_ROOM_LOG_BYTES`     | 8 MiB                     | Bytes of commands one table holds.                                                   |
+| Variable                 | Default                   | Meaning                                                                                |
+| ------------------------ | ------------------------- | -------------------------------------------------------------------------------------- |
+| `PORT`                   | `8787`                    | Port to listen on.                                                                     |
+| `HOST`                   | `0.0.0.0`                 | Address to bind.                                                                       |
+| `DATA_DIR`               | `./data`                  | Folder for `rooms.sqlite`.                                                             |
+| `SERVER_NAME`            | `Room server`             | The name the game shows for this server.                                               |
+| `ALLOWED_ORIGINS`        | the game's sites and apps | Comma-separated origins; `*` in a host or as a port.                                   |
+| `TRUST_PROXY`            | off                       | `true` reads the client address from `X-Forwarded-For`. Only behind a proxy you run.   |
+| `MAX_ROOM_PARTICIPANTS`  | `25`                      | People one room holds.                                                                 |
+| `MAX_ROOM_MESSAGE_BYTES` | `65536`                   | Bytes in one room message.                                                             |
+| `MAX_ROOM_LOG_BYTES`     | 8 MiB                     | Bytes of commands one table holds.                                                     |
+| `SEND_BUFFER_BYTES`      | 256 MiB                   | Bytes all sockets may have waiting to go out; past it the furthest behind are cut off. |
 
 `GET /health` answers `{ ok, server: "mc-room-server", name, version, protocol, rooms, sockets }`. The version is the
 game release the server was built from.
