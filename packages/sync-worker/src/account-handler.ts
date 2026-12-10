@@ -324,6 +324,8 @@ async function signIn(
   const resolved = await stubFor(env.ACCOUNT_DIRECTORY!, identity).fetch(
     new Request("https://directory/resolve", { method: "POST", headers: { "X-Account-Id": candidate } }),
   );
+  // 410: this identity's account was deleted (its Clerk user too), so a token from before the deletion is refused.
+  if (resolved.status === 410) return fail("deleted", cors);
   if (!resolved.ok) return fail("server", cors);
   const { accountId } = (await resolved.json()) as { accountId: string };
   if (!ACCOUNT_ID_PATTERN.test(accountId)) return fail("server", cors);
@@ -346,6 +348,8 @@ async function signIn(
   ) {
     return await finishDeletingOnSignIn(env, deps, cors, accountId, now);
   }
+  // The account was deleted after this sign-in resolved it: it stays deleted.
+  if (opened.status === 410) return fail("deleted", cors);
   if (!opened.ok) return fail("server", cors);
   return new Response(opened.body, {
     status: 201,

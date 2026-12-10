@@ -181,6 +181,11 @@ export class SyncSpace {
       const outcome = await this.space.wipe(token, now);
       return outcome.ok ? new Response(null, { status: 204 }) : outcomeResponse(outcome);
     }
+    // Account deletion only: the Worker's sync routes never map to this path.
+    if (url.pathname === "/retire") {
+      const outcome = await this.space.retire(token, now);
+      return outcome.ok ? new Response(null, { status: 204 }) : outcomeResponse(outcome);
+    }
     return new Response(null, { status: 404 });
   }
 
@@ -584,7 +589,8 @@ const deleting = () => Response.json({ reason: "deleting" }, { status: 409 });
  *   POST /authorize                 `X-Space-Id`: 200 {spaceToken} when the session may use that space
  * A bad, unknown or signed-out session is 401 on everything but `/open`, and `/authorize` answers 401 for a wrong
  * space too. A valid session of an account being deleted is 409 on every route but the delete ones, and `/open` of such
- * an account is 409 with `{reason: "deleting"}` (any other refusal of `/open` is a bare 409).
+ * an account is 409 with `{reason: "deleting"}`; `/open` of a deleted account (its tombstone) is 410 with
+ * `{reason: "deleted"}` (any other refusal of `/open` is a bare 409).
  */
 export class Account {
   private readonly account: AccountLogic;
@@ -612,6 +618,7 @@ export class Account {
       if (typeof body?.identity !== "string" || !body.identity || !device) return new Response(null, { status: 400 });
       const session = await this.account.open(accountId, body.identity, device, now);
       if (session === "deleting") return Response.json({ reason: "deleting" }, { status: 409 });
+      if (session === "deleted") return Response.json({ reason: "deleted" }, { status: 410 });
       return session ? Response.json(session, { status: 201 }) : new Response(null, { status: 409 });
     }
     if (pathname === "/devices" && request.method === "GET") {
@@ -693,7 +700,8 @@ export class Account {
 /**
  * One sign-in identity (`clerk:<user id>`), named by it: `POST /resolve` with `X-Account-Id` (a fresh random id) answers
  * `{ accountId }`, the id the first caller proposed, until `POST /forget` (same header, 204) drops it when it still
- * points at that account. One tiny object per sign-in method keeps the directory off
+ * points at that account and leaves a tombstone: from then on `/resolve` answers 410 (the account was deleted, and
+ * Clerk deletes the user first). One tiny object per sign-in method keeps the directory off
  * any hot shared instance.
  */
 export class AccountDirectory {
@@ -708,7 +716,9 @@ export class AccountDirectory {
     if (pathname === "/resolve" && request.method === "POST") {
       const candidate = request.headers.get("X-Account-Id") ?? "";
       if (!ACCOUNT_ID_PATTERN.test(candidate)) return new Response(null, { status: 400 });
-      return Response.json({ accountId: await this.directory.resolve(candidate) });
+      const accountId = await this.directory.resolve(candidate);
+      if (accountId === "deleted") return Response.json({ reason: "deleted" }, { status: 410 });
+      return Response.json({ accountId });
     }
     if (pathname === "/forget" && request.method === "POST") {
       const accountId = request.headers.get("X-Account-Id") ?? "";

@@ -749,9 +749,9 @@ describe("DELETE /auth/account", () => {
     expect(res.status).toBe(200);
     expect((await res.json()) as AccountDeleted).toEqual({ deleted: true });
 
-    expect(spaceStorage.map.size).toBe(0);
-    expect(accountStorage.map.size).toBe(0);
-    expect(env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.size).toBe(0);
+    expect([...spaceStorage.map.keys()]).toEqual(["retired"]);
+    expect([...accountStorage.map.keys()]).toEqual(["deleted"]);
+    expect([...env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.keys()]).toEqual(["deleted"]);
     for (const token of [a.sessionToken, phone.sessionToken]) {
       expect((await call(req("GET", "/auth/devices", token))).status).toBe(401);
       expect((await call(req("GET", `/sync/${a.spaceId}`, token))).status).toBe(404);
@@ -776,7 +776,7 @@ describe("DELETE /auth/account", () => {
     const res = await del(call, a.sessionToken);
     expect(res.status).toBe(200);
     expect((await res.json()) as AccountDeleted).toEqual({ deleted: true });
-    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+    expect([...env.ACCOUNT.instances.get(a.accountId)!.storage.map.keys()]).toEqual(["deleted"]);
   });
 
   it("answers 502 when Clerk fails, keeps the account, and a retry finishes", async () => {
@@ -793,8 +793,8 @@ describe("DELETE /auth/account", () => {
     const retried = await del(call, a.sessionToken);
     expect(retried.status).toBe(200);
     expect(clerk.calls).toHaveLength(2);
-    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
-    expect(env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.size).toBe(0);
+    expect([...env.ACCOUNT.instances.get(a.accountId)!.storage.map.keys()]).toEqual(["deleted"]);
+    expect([...env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.keys()]).toEqual(["deleted"]);
   });
 
   it("answers 502 when the Clerk request itself throws", async () => {
@@ -841,7 +841,20 @@ describe("DELETE /auth/account", () => {
     const wrong = a.sessionToken.slice(0, -1) + (a.sessionToken.endsWith("A") ? "B" : "A");
     expect((await call(req("GET", "/auth/devices", wrong))).status).toBe(401);
     expect((await del(call, a.sessionToken)).status).toBe(200);
-    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+    expect([...env.ACCOUNT.instances.get(a.accountId)!.storage.map.keys()]).toEqual(["deleted"]);
+  });
+
+  it("gives back the failure a deleting account's sync reserved, so polling it blocks nobody", async () => {
+    const clerk = clerkFake(502);
+    const { call } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await withSpace(call, "good:user_a");
+    expect((await del(call, a.sessionToken)).status).toBe(502);
+    // More polls than SYNC_FAILURES_BEFORE_BLOCK: none counts as a failed attempt.
+    for (let i = 0; i < 70; i += 1) {
+      expect((await call(req("GET", `/sync/${a.spaceId}`, a.sessionToken))).status).toBe(409);
+    }
+    // The same network's recovery-code sync is not blocked.
+    expect((await call(req("GET", `/sync/${CODE_SPACE}`, CODE_TOKEN))).status).toBe(404);
   });
 
   it("finishes the delete when the player signs in with Clerk after losing the session, answering 410", async () => {
@@ -855,11 +868,12 @@ describe("DELETE /auth/account", () => {
     expect(res.status).toBe(410);
     expect(((await res.json()) as AccountError).reason).toBe("deleted");
     expect(clerk.calls).toHaveLength(1);
-    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
-    expect(env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.size).toBe(0);
-    expect(env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.size).toBe(0);
-    // And the next sign-in makes a fresh account.
-    const fresh = await session(call, "good:user_a");
+    expect([...env.ACCOUNT.instances.get(a.accountId)!.storage.map.keys()]).toEqual(["deleted"]);
+    expect([...env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.keys()]).toEqual(["retired"]);
+    expect([...env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.keys()]).toEqual(["deleted"]);
+    // The deleted Clerk user's identity stays deleted; signing up again (a new Clerk user) makes a fresh account.
+    expect((await signIn(call, "good:user_a")).status).toBe(410);
+    const fresh = await session(call, "good:user_a2");
     expect(fresh.accountId).not.toBe(a.accountId);
   });
 
@@ -875,7 +889,7 @@ describe("DELETE /auth/account", () => {
     expect(((await failed.json()) as AccountError).reason).toBe("deleting");
     expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBeGreaterThan(0);
     expect((await signIn(call, "good:user_a")).status).toBe(410);
-    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+    expect([...env.ACCOUNT.instances.get(a.accountId)!.storage.map.keys()]).toEqual(["deleted"]);
   });
 
   it("counts two deletes at once as two successes", async () => {
@@ -884,7 +898,7 @@ describe("DELETE /auth/account", () => {
     const a = await withSpace(call, "good:user_a");
     const [x, y] = await Promise.all([del(call, a.sessionToken), del(call, a.sessionToken)]);
     expect([x.status, y.status]).toEqual([200, 200]);
-    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+    expect([...env.ACCOUNT.instances.get(a.accountId)!.storage.map.keys()]).toEqual(["deleted"]);
   });
 
   it("lets the account's alarm finish an abandoned delete, and set again when it fails", async () => {
@@ -909,10 +923,10 @@ describe("DELETE /auth/account", () => {
     } finally {
       globalThis.fetch = real;
     }
-    expect(entry.storage.map.size).toBe(0);
+    expect([...entry.storage.map.keys()]).toEqual(["deleted"]);
     expect(entry.storage.alarm).toBeNull();
-    expect(env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.size).toBe(0);
-    expect(env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.size).toBe(0);
+    expect([...env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.keys()]).toEqual(["retired"]);
+    expect([...env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.keys()]).toEqual(["deleted"]);
   });
 
   it("lets a crash after the deleting mark be retried to the end", async () => {
@@ -937,8 +951,8 @@ describe("DELETE /auth/account", () => {
 
     const res = await del(call, other.sessionToken);
     expect(res.status).toBe(200);
-    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
-    expect(env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.size).toBe(0);
+    expect([...env.ACCOUNT.instances.get(a.accountId)!.storage.map.keys()]).toEqual(["deleted"]);
+    expect([...env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.keys()]).toEqual(["retired"]);
     expect((await call(req("GET", "/auth/devices", b.sessionToken))).status).toBe(200);
   });
 
@@ -954,14 +968,65 @@ describe("DELETE /auth/account", () => {
     expect((await del(call, a.sessionToken)).status).toBe(401);
   });
 
-  it("gives the same Clerk identity a fresh account afterwards", async () => {
+  it("refuses a Clerk token of the deleted user (410), and a new Clerk user gets a fresh account", async () => {
     const { call } = setup({ CLERK_SECRET_KEY: SK });
     const a = await withSpace(call, "good:user_a");
     await del(call, a.sessionToken);
-    const again = await session(call, "good:user_a");
+    const stale = await signIn(call, "good:user_a");
+    expect(stale.status).toBe(410);
+    expect(((await stale.json()) as AccountError).reason).toBe("deleted");
+    const again = await session(call, "good:user_b");
     expect(again.accountId).not.toBe(a.accountId);
     expect(again.spaceId).not.toBe(a.spaceId);
     expect(again.devices).toHaveLength(1);
+  });
+
+  it("keeps a deleted account deleted when a sign-in that resolved it before the delete opens it after", async () => {
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK });
+    const a = await withSpace(call, "good:user_a");
+    // A sign-in paused between the directory's /resolve (which answered a.accountId) and the account's /open.
+    const account = env.ACCOUNT.get(env.ACCOUNT.idFromName(a.accountId));
+    expect((await del(call, a.sessionToken)).status).toBe(200);
+    const late = await account.fetch(
+      new Request("https://account/open", {
+        method: "POST",
+        headers: { "X-Account-Id": a.accountId, "X-Now": "1000000" },
+        body: JSON.stringify({ identity: "clerk:user_a", device: device() }),
+      }),
+    );
+    expect(late.status).toBe(410);
+    expect([...env.ACCOUNT.instances.get(a.accountId)!.storage.map.keys()]).toEqual(["deleted"]);
+  });
+
+  it("keeps the space wiped when syncs authorized before the delete arrive after it", async () => {
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK });
+    const a = await withSpace(call, "good:user_a");
+    // Two requests that already got the space's token from /authorize, delayed past the whole delete.
+    const authorized = await env.ACCOUNT.get(env.ACCOUNT.idFromName(a.accountId)).fetch(
+      new Request("https://account/authorize", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${a.sessionToken}`,
+          "X-Account-Id": a.accountId,
+          "X-Space-Id": a.spaceId,
+          "X-Now": "1000000",
+        },
+      }),
+    );
+    const { spaceToken } = (await authorized.json()) as { spaceToken: string };
+    expect((await del(call, a.sessionToken)).status).toBe(200);
+    const space = env.SYNC_SPACE.get(env.SYNC_SPACE.idFromName(a.spaceId));
+    const internal = (path: string, body?: string) =>
+      space.fetch(
+        new Request(`https://space${path}`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${spaceToken}`, "X-Now": "1000000" },
+          ...(body === undefined ? {} : { body }),
+        }),
+      );
+    expect((await internal("/create")).status).toBe(404);
+    expect((await internal("/batch", JSON.stringify({ ops: [op(3)] }))).status).toBe(404);
+    expect([...env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.keys()]).toEqual(["retired"]);
   });
 
   it("needs a live device session", async () => {
