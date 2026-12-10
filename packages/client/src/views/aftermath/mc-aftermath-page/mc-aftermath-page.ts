@@ -7,6 +7,7 @@ import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import "../../../components/aftermath/mc-aftermath-column/mc-aftermath-column.js";
 import "../../../components/aftermath/mc-aftermath-comic/mc-aftermath-comic.js";
 import "../../../components/aftermath/mc-aftermath-picker/mc-aftermath-picker.js";
+import "../../../components/aftermath/mc-aftermath-room/mc-aftermath-room.js";
 import "../../../components/aftermath/mc-aftermath-story/mc-aftermath-story.js";
 import { AFTERMATH_FEATURE } from "../../../components/aftermath/aftermath.feature.js";
 import type { AftermathEvent } from "../../../components/aftermath/aftermath.types.js";
@@ -124,7 +125,9 @@ export class McAftermathPage extends LitElement {
         <div class="right">
           <div class="scroll">
             ${m.story ? html`<mc-aftermath-story class="inline-story" .model=${m.story}></mc-aftermath-story>` : nothing}
-            <div class="content">${this.#content(m)}</div>
+            <div class="content">
+              ${m.room ? html`<mc-aftermath-room .model=${m.room}></mc-aftermath-room>` : nothing}${this.#content(m)}
+            </div>
           </div>
           ${m.bar ? html`<mc-aftermath-bar ?phone=${m.phone} .model=${m.bar}></mc-aftermath-bar>` : nothing}
         </div>

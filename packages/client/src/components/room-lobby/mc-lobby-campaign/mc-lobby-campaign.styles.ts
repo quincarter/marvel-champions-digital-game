@@ -32,6 +32,7 @@ export const McLobbyCampaignStyles = css`
   }
   .issue,
   .heroes,
+  .holding,
   .note {
     margin: 0;
     font-family: var(--mc-font-body);
@@ -39,6 +40,7 @@ export const McLobbyCampaignStyles = css`
     overflow-wrap: anywhere;
   }
   .issue,
+  .holding,
   .note {
     font-weight: 800;
   }

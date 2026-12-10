@@ -118,6 +118,11 @@ const KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "villain-cursor",
     "table-plan",
     "campaign-copy",
+    "campaign-between",
+    "campaign-answer",
+    "campaign-edit",
+    "campaign-mark",
+    "campaign-result",
   ]),
   pod: new Set(["event", "inbound", "state"]),
   game: new Set([

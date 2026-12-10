@@ -18,7 +18,11 @@ vi.mock("../../../campaign/unfolded-game.js", () => ({
   isAttemptGame: () => true,
   unfoldedGameOf: () => ({ id: "g1" }),
 }));
-vi.mock("../../../campaign/story.js", () => ({ issueStoryFor: () => null, storyFor: () => null }));
+vi.mock("../../../campaign/story.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../campaign/story.js")>()),
+  issueStoryFor: () => null,
+  storyFor: () => null,
+}));
 vi.mock("../../../content/campaign-pool.js", () => ({ campaignCardsById: () => new Map() }));
 vi.mock("../../../view/hero-names.js", () => ({ cardDisplayName: () => "Hero" }));
 vi.mock("../../../i18n/translate.js", () => ({ t: (key: string) => key }));
@@ -111,5 +115,127 @@ describe("Aftermath fold", () => {
     expect(go).not.toHaveBeenCalled();
     expect(state.phase).toBe("error");
     expect(state.busy).toBe(false);
+  });
+});
+
+describe("Aftermath room seam", () => {
+  const wonRecord = {
+    id: "r",
+    attempt: { nodeId: "n1" },
+    seats: [{ seatNumber: 1, identityCardId: "h1" }],
+    history: [],
+    status: "active",
+  };
+  const question = {
+    instructionId: "i1",
+    slot: "s1",
+    seatNumber: 1,
+    text: "Pick",
+    citation: "MC10 p. 1",
+    chooser: "eachSeat",
+    options: ["a", "b"],
+    count: 1,
+    optional: false,
+  };
+
+  it("reports the open question, takes a room answer into the fold, then reports the edit step", async () => {
+    storeState.game = { outcome: { result: "win" } };
+    load.mockResolvedValue(wonRecord);
+    fold.mockImplementation(async (_record, _saved, answers: unknown[]) =>
+      answers.length === 0
+        ? { kind: "pending", choice: question }
+        : { kind: "done", record: { ...wonRecord, attempt: null, revision: 3 } },
+    );
+    const { state, flow } = setup(vi.fn().mockResolvedValue(true));
+    const session = flow.betweenSession();
+    const views: unknown[] = [];
+    session.onChange((view) => views.push([view.step, view.pending?.slot ?? null]));
+    await flow.load();
+    expect(views).toEqual([["aftermath", "s1"]]);
+    expect(session.runId).toBe("r");
+    // Not the open question, or not an offered pick: refused, the fold untouched.
+    expect(await session.answer({ instructionId: "i1", slot: "other", seatNumber: 1, picked: ["a"] })).toBe(false);
+    expect(await session.answer({ instructionId: "i1", slot: "s1", seatNumber: 1, picked: ["zzz"] })).toBe(false);
+    expect(fold).toHaveBeenCalledTimes(1);
+    const answer = { instructionId: "i1", slot: "s1", seatNumber: 1, picked: ["a"] };
+    expect(await session.answer(answer)).toBe(true);
+    expect(fold.mock.calls.at(-1)![2]).toEqual([answer]);
+    expect(views.at(-1)).toEqual(["edit", null]);
+    expect(session.view().record).toMatchObject({ revision: 3 });
+    expect(state.phase).toBe("summary");
+    // Nothing is open any more.
+    expect(await session.answer(answer)).toBe(false);
+    flow.finishBetween();
+    expect(views.at(-1)).toEqual(["done", null]);
+    storeState.game = { outcome: { result: "loss" } };
+  });
+
+  it("refuses a room answer when the fold fails, keeps the question open and takes the same answer on a retry", async () => {
+    storeState.game = { outcome: { result: "win" } };
+    load.mockResolvedValue(wonRecord);
+    let broken = true;
+    fold.mockImplementation(async (_record, _saved, answers: unknown[]) => {
+      if (answers.length === 0) return { kind: "pending", choice: question };
+      if (broken) throw new Error("disk full");
+      return { kind: "done", record: { ...wonRecord, attempt: null, revision: 3 } };
+    });
+    const { state, flow } = setup(vi.fn().mockResolvedValue(true));
+    const session = flow.betweenSession();
+    const views: unknown[] = [];
+    session.onChange((view) => views.push([view.step, view.pending?.slot ?? null]));
+    await flow.load();
+    const answer = { instructionId: "i1", slot: "s1", seatNumber: 1, picked: ["a"] };
+    expect(await session.answer(answer)).toBe(false);
+    expect(session.answerRefusal?.()).toBe("aftermath.room.foldFailed");
+    // The question is back, nothing of the answer is kept, and the host's page is not left on an error screen.
+    expect(views.at(-1)).toEqual(["aftermath", "s1"]);
+    expect(state.answers).toEqual([]);
+    expect(state.phase).toBe("group");
+    expect(state.busy).toBe(false);
+    broken = false;
+    expect(await session.answer(answer)).toBe(true);
+    expect(session.answerRefusal?.()).toBeNull();
+    expect(views.at(-1)).toEqual(["edit", null]);
+    storeState.game = { outcome: { result: "loss" } };
+  });
+
+  it("puts the question back before a failed room answer returns, so a listener sees the open question and the refusal together", async () => {
+    storeState.game = { outcome: { result: "win" } };
+    load.mockResolvedValue(wonRecord);
+    fold.mockImplementation(async (_record, _saved, answers: unknown[]) => {
+      if (answers.length === 0) return { kind: "pending", choice: question };
+      throw new Error("disk full");
+    });
+    const { flow } = setup(vi.fn().mockResolvedValue(true));
+    const session = flow.betweenSession();
+    await flow.load();
+    const seen: unknown[] = [];
+    let returned = false;
+    session.onChange((view) => seen.push([returned, view.pending?.slot ?? null, session.answerRefusal?.() ?? null]));
+    const answer = { instructionId: "i1", slot: "s1", seatNumber: 1, picked: ["a"] };
+    expect(await session.answer(answer)).toBe(false);
+    returned = true;
+    // The restored view reached listeners while the answer was still in flight, with the refusal already set.
+    expect(seen.at(-1)).toEqual([false, "s1", "aftermath.room.foldFailed"]);
+    storeState.game = { outcome: { result: "loss" } };
+  });
+
+  it("reports a failed fold's reason only for that answer: a later refusal for another cause carries none", async () => {
+    storeState.game = { outcome: { result: "win" } };
+    load.mockResolvedValue(wonRecord);
+    fold.mockImplementation(async (_record, _saved, answers: unknown[]) => {
+      if (answers.length === 0) return { kind: "pending", choice: question };
+      throw new Error("disk full");
+    });
+    const { flow } = setup(vi.fn().mockResolvedValue(true));
+    const session = flow.betweenSession();
+    await flow.load();
+    const answer = { instructionId: "i1", slot: "s1", seatNumber: 1, picked: ["a"] };
+    expect(await session.answer(answer)).toBe(false);
+    expect(session.answerRefusal?.()).toBe("aftermath.room.foldFailed");
+    // The next answer is for a question that is not the open one: refused, and the old reason is not held over.
+    expect(await session.answer({ ...answer, slot: "other" })).toBe(false);
+    expect(session.answerRefusal?.()).toBeNull();
+    storeState.game = { outcome: { result: "loss" } };
   });
 });

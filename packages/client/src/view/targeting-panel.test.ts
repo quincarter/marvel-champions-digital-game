@@ -304,6 +304,39 @@ describe("outcomeLines", () => {
     expect(outcomeLines(result, nameOf({}), target)).toEqual(["5 HP → 3 HP", "Depends on hidden cards."]);
   });
 
+  test("a villainous attacker's facedown boost card reads as '+ ?', never as the hit points it will leave (#1414)", () => {
+    const target = id("melter");
+    const attacker = id("elektra");
+    const unchanged = snapshot({ remainingHitPoints: 5, maxHitPoints: 5 });
+    const result: OutcomePreview = {
+      stop: { kind: "hiddenInformation", at: "cardMoved" },
+      events: [],
+      counters: [{ instanceId: target, before: unchanged, after: unchanged }],
+      outcome: null,
+      boostedPower: { characterInstanceId: attacker, power: "attack", stat: "atk", value: 1, facedownBoostCards: 1 },
+    };
+    expect(outcomeLines(result, nameOf({}), target)).toEqual([
+      "ATK 1 + ? for this attack.",
+      "? = what a facedown boost card adds: its icons, any Boost ability, amplify.",
+      "Depends on hidden cards.",
+    ]);
+    const extra: OutcomePreview = {
+      ...result,
+      boostedPower: { ...result.boostedPower!, extraDamage: 2 },
+    };
+    expect(outcomeLines(extra, nameOf({}), target)[0]).toBe("ATK 1 + ? for this attack, then 2 additional damage.");
+    const thwart: OutcomePreview = {
+      ...result,
+      // A thwart against an assault scheme is powered by ATK.
+      boostedPower: { characterInstanceId: attacker, power: "thwart", stat: "atk", value: 3, facedownBoostCards: 2 },
+    };
+    expect(outcomeLines(thwart, nameOf({}), target)).toEqual([
+      "ATK 3 + ? for this thwart.",
+      "? = what 2 facedown boost cards add: their icons, any Boost abilities, amplify.",
+      "Depends on hidden cards.",
+    ]);
+  });
+
   test("an optional response window stop reads as 'if nobody responds'", () => {
     const target = id("klaw");
     const result: OutcomePreview = {

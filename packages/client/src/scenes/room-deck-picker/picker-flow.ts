@@ -107,7 +107,9 @@ export class PickerFlow {
     const { store, host } = this.#d;
     if (store.leaving) return;
     store.leaving = true;
-    host.leave(SCENES.roomLobby);
+    // A campaign edit came from the Between scenarios page and goes back to it.
+    if (store.campaignEdit) host.leave(SCENES.campaignBetween, store.preview ? { preview: store.room } : {});
+    else host.leave(SCENES.roomLobby);
   }
 
   /** Back closes the open details first; with none open it leaves for the lobby. A deck on its way holds Back, like everything. */
@@ -229,6 +231,7 @@ export class PickerFlow {
     const result = await sendDeck({
       seat: store.seat,
       preset: store.preset,
+      campaignEdit: store.campaignEdit,
       preview: store.preview,
       deckId: row.id,
       option: row.option,
@@ -264,6 +267,7 @@ export class PickerFlow {
     const data: RoomDeckPickerReturn = {
       seat: store.seat,
       preset: store.preset,
+      ...(store.campaignEdit ? { campaignEdit: store.campaignEdit } : {}),
       ...(store.preview ? { preview: store.room } : {}),
       ...(row ? { focusDeckId: row.id } : {}),
     };

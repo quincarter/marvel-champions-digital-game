@@ -26,6 +26,7 @@ import type {
   VillainPacing,
   TablePlan,
 } from "@mc/sync-worker/room-protocol";
+import type { CampaignBetweenState } from "./campaign-between-types.js";
 
 export type {
   TeamId,
@@ -266,6 +267,8 @@ export interface RoomRefusal {
   readonly reason: RefusalReason;
   /** The seat the refused request named, when it named one. */
   readonly seat?: string;
+  /** A refused between-scenarios request: its own `ref`. Absent for every other refusal. */
+  readonly ref?: number;
   /** The admission id of the game start the refusal is about, when it is about one. */
   readonly gid?: string;
   readonly seq: number;
@@ -449,6 +452,12 @@ export interface RoomState {
    * campaign is cleared. Kept across a dropped socket: the room sends the stored copy again after `welcome`.
    */
   readonly campaignCopy: { readonly runId: string; readonly rev: number; readonly record: string } | null;
+  /**
+   * The host's newest between-scenarios state for the bound run (`campaign-between`), or null until it has sent one or once
+   * the room's campaign is cleared. Kept across a dropped socket (the room sends it again after `welcome`). Held by the host
+   * too, as the room's echo.
+   */
+  readonly campaignBetween: CampaignBetweenState | null;
   readonly refusal: RoomRefusal | null;
   /** Host only: what seat holders asked for and the host has not answered, oldest first. Empty for a guest. */
   readonly requests: readonly RoomRequest[];
@@ -493,6 +502,7 @@ export const NO_ROOM: RoomState = {
   villainCursor: null,
   tablePlan: null,
   campaignCopy: null,
+  campaignBetween: null,
   refusal: null,
   requests: [],
   myRequest: null,

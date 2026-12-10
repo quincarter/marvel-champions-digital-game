@@ -481,6 +481,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       ...(params.get("plan") === "none" ? { tablePlan: null } : {}),
       // `&campaign=1`: the room plays a campaign run (the banner, hero seats, "Open the Briefing").
       ...(params.get("campaign") === "1" ? { campaign: true } : {}),
+      // `&campaign=1&between=1`: the host is between scenarios and two heroes' players are away at a question.
+      ...(params.get("campaign") === "1" && params.get("between") === "1" ? { between: true } : {}),
     });
     // `&mismatch=1`: the guest is on another build than the host (the guest's own view), or a seat holder is (the host's).
     // `&mismatch=rules`: the same, as the same version on other rules code: the host is on the Windows app, the guest on the web version.
@@ -545,6 +547,22 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       key: SCENES.roomDeckPicker,
       data: { seat: host ? "s2" : "s1", preset: host, preview: roomLobbyFixture(host ? "host" : "guest", "open") },
     };
+  }
+  // `?screen=campaign-between&as=guest[&v=waiting|two]`: a guest's Between scenarios page over a made-up room (`view/campaign-between-fixture.ts`); presses are recorded in `__mcRoomCalls`, never sent.
+  if (screen === "campaign-between" && __MC_TEST_HOOKS__) {
+    const { campaignBetweenFixture } = await import("../view/campaign-between-fixture.js");
+    const variantOf = (v: string | null) => (v === "waiting" || v === "two" ? v : "open");
+    return {
+      key: SCENES.campaignBetween,
+      data: { preview: campaignBetweenFixture(variantOf(params.get("v"))) },
+    };
+  }
+  // `?screen=aftermath-host[&v=guest|away|group]`: the online host's Aftermath over a real fold and a made-up roster (`campaign/dev-host-preview.ts`); nothing is sent.
+  if (screen === "aftermath-host" && __MC_TEST_HOOKS__) {
+    const { startHostPreview } = await import("../campaign/dev-host-preview.js");
+    const v = params.get("v");
+    const { runId } = await startHostPreview(v === "away" || v === "group" ? v : "guest");
+    return { key: SCENES.campaignAftermath, data: { runId } };
   }
   // `?screen=room-play-host&name=Mara[&mode=strict][&handover=0][&undo=ask]` and `?screen=room-play-guest&code=ABC123&name=Ava` (issue #881,
   // dev only): a real two-seat room game, the host Spider-Man (s1) and the guest Captain Marvel (s2). The host makes the
@@ -1103,6 +1121,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     if (!gameRunning(store)) {
       const { startEngagedTargetGame } = await import("../store/dev-engaged-target-game.js");
       await startEngagedTargetGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
+  // `&fixture=villainous-target`: Elektra against Klaw with Melter in play, before her basic attack, so its target
+  // picker shows "+ ?" for her facedown villainous boost card (`store/dev-villainous-target-game.ts`, issue #1414).
+  if (screen === "board" && params.get("fixture") === "villainous-target") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startVillainousTargetGame } = await import("../store/dev-villainous-target-game.js");
+      await startVillainousTargetGame(store);
     }
     return { key: SCENES.board, data: {} };
   }
