@@ -15,6 +15,17 @@
  * Link changes (a join's commit, setting up, unlinking, deleting the cloud copy) run one at a time (`#linkLock`), and
  * each one that links or unlinks a space bumps `#linkGeneration`, so a join whose question was answered after another
  * change touched the link knows its preview is stale and changes nothing (`JoinChoice`).
+ *
+ * Across the app's tabs (Codex P1, PR #1403): the code in `localStorage` and the join's staging in IndexedDB are shared
+ * by every tab, so each link change, and the startup recovery, also runs under one exclusive Web Lock
+ * (`LINK_LOCK`, `LinkLocks`), held for the whole change, a replace's first sync and its commit included. A tab that
+ * starts while another tab's replace runs waits for it before recovering anything, so it never settles a journal a live
+ * tab still owns; a tab closed or killed mid-replace releases the lock, and the next link change or start in any tab
+ * then recovers its journal. Before each link change a tab first settles a journal left that way and takes up the link
+ * another tab left in storage (`#catchUp`), so a join answered meanwhile sees the change (`link-changed`) and a setup
+ * never makes a second space. Where `navigator.locks` is missing (every webview the app ships in has it) the lock is
+ * skipped and only this tab's changes are ordered, as before; the staging's operation fencing
+ * (`sync-replace-staging.ts`) still stops one join from overwriting another's journal.
  */
 import { parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
@@ -86,6 +97,21 @@ export const defaultServiceApi: SyncServiceApi = {
   deleteSpace: (creds) => syncApi.deleteSpace(creds),
 };
 
+/** The Web Locks API's `request`, as far as the service uses it (`navigator.locks`); injectable for tests. */
+export interface LinkLocks {
+  request<T>(name: string, options: { readonly ifAvailable?: boolean }, callback: () => Promise<T>): Promise<T>;
+}
+
+/** The lock every tab's link changes and startup recovery hold (`SyncService`). */
+export const LINK_LOCK = "mc-sync-link";
+
+/** The browser's Web Locks, or null where it has none (the service then orders only its own tab's link changes). */
+export function browserLinkLocks(): LinkLocks | null {
+  const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
+  if (!locks || typeof locks.request !== "function") return null;
+  return { request: (name, options, callback) => locks.request(name, { ...options }, () => callback()) };
+}
+
 export interface SyncServiceDeps {
   /** `localStorage`, where the recovery code is kept. */
   readonly storage: CodeStorage;
@@ -96,6 +122,11 @@ export interface SyncServiceDeps {
    * (`sync-replace-staging.ts`). Defaults to memory, which survives a failed first sync but not a closed tab.
    */
   readonly replaceStaging?: ReplaceStagingStore;
+  /**
+   * The lock shared by the app's tabs (`LINK_LOCK`). Missing: the browser's (`browserLinkLocks`); null: none, so only
+   * this service's own link changes are ordered.
+   */
+  readonly locks?: LinkLocks | null;
   readonly describeGame?: (meta: unknown) => string | null;
   /** The card-pool fingerprint (`POOL_VERSION`) sealed into every record this build writes. */
   readonly contentVersion?: string;
@@ -247,6 +278,7 @@ export class SyncService {
   readonly #d: SyncServiceDeps;
   readonly #api: SyncServiceApi;
   readonly #staging: ReplaceStagingStore;
+  readonly #locks: LinkLocks | null;
   readonly #scheduler: SyncScheduler;
   #code: string | null;
   #engine: SchedulerEngine | null = null;
@@ -276,6 +308,8 @@ export class SyncService {
    * space (same epoch), never create one or pass a recreated one (`#install`'s guarded API). Null at any other time.
    */
   #replaceSpace: SpaceInfo | null = null;
+  /** While a replace's first sync runs: its staging's operation, which every recorded write names. */
+  #replaceOperation: string | null = null;
   /**
    * The tail of the local save changes that must not interleave: a replace's snapshot, staging and delete, and a past
    * game's removal (`whileSyncPaused`). Each waits for the one before it (`#exclusiveLocal`).
@@ -288,6 +322,7 @@ export class SyncService {
     this.#d = deps;
     this.#api = deps.api ?? defaultServiceApi;
     this.#staging = deps.replaceStaging ?? new MemoryReplaceStaging();
+    this.#locks = deps.locks === undefined ? browserLinkLocks() : deps.locks;
     this.status = new SyncStatusStore(OFF_STATUS);
     this.#code = loadSyncCode(deps.storage);
     this.#scheduler = new SyncScheduler({
@@ -320,7 +355,15 @@ export class SyncService {
   async start(): Promise<void> {
     if (this.#started) return;
     this.#started = true;
-    await this.#exclusiveLink(() => this.#recoverReplace());
+    await this.#exclusiveLink(async () => {
+      // Another tab may have changed the link while this one waited for the lock: start from what is stored now.
+      const stored = loadSyncCode(this.#d.storage);
+      if (stored !== this.#code) {
+        this.#code = stored;
+        this.#linkGeneration++;
+      }
+      await this.#recoverReplace();
+    }, false);
     if (this.#code !== null && this.#engine === null) {
       try {
         await this.#engageWith(this.#code);
@@ -359,8 +402,10 @@ export class SyncService {
     const code = parseRecoveryCode(recoveryCode);
     if (!code) return { ok: false, failure: { kind: "invalid-code" } };
     if (this.#code === code) return { ok: true };
-    // The link this join's question (if any) is about: a change to it before the commit makes the answer stale.
+    // The link this join's question (if any) is about: a change to it before the commit makes the answer stale. The
+    // stored code too, which another tab may change (`#commitJoin`).
     const generation = this.#linkGeneration;
+    const linked = loadSyncCode(this.#d.storage);
     let creds: SyncCredentials;
     try {
       creds = await (this.#d.derive ?? deriveCredentials)(code);
@@ -385,7 +430,7 @@ export class SyncService {
       }
     }
     if (choice === "cancel") return { ok: false, failure: { kind: "cancelled" } };
-    return this.#exclusiveLink(() => this.#commitJoin(code, creds, choice, generation, found.info));
+    return this.#exclusiveLink(() => this.#commitJoin(code, creds, choice, { generation, linked }, found.info));
   }
 
   /** A join's changes, once the player chose (`JoinChoice`), run under the link lock. */
@@ -393,7 +438,7 @@ export class SyncService {
     code: string,
     creds: SyncCredentials,
     choice: Exclude<JoinChoice, "cancel">,
-    generation: number,
+    asked: { readonly generation: number; readonly linked: string | null },
     space: SpaceInfo,
   ): Promise<ServiceResult> {
     // Another join or setup may have linked this very space while the player was deciding: nothing is left to do, and a
@@ -401,7 +446,10 @@ export class SyncService {
     if (this.#code === code) return { ok: true };
     // Any other change to the link meanwhile (a join or setup of another space, an unlink, the cloud copy deleted):
     // the question described what was at stake then, so this join changes nothing (Codex review, PR #1403).
-    if (this.#linkGeneration !== generation) return { ok: false, failure: { kind: "link-changed" } };
+    // Another tab's change counts the same: it may have joined (or replaced onto) a space while the question was open.
+    if (this.#linkGeneration !== asked.generation || loadSyncCode(this.#d.storage) !== asked.linked) {
+      return { ok: false, failure: { kind: "link-changed" } };
+    }
     if (this.#recoveryPending) return STORAGE_FAILURE;
     const previous = this.#code;
     if (!this.#canKeepCode(code, previous)) return STORAGE_FAILURE;
@@ -433,7 +481,7 @@ export class SyncService {
     }
     // A rollback that could not put the old sync state back keeps the staging for the next start.
     const undone = adopted || (await this.#rollBack(NOTHING_TO_UNDO, previous, kept));
-    if (staged.written && undone) await this.#dropStaging();
+    if (staged.written && undone) await this.#dropStaging(staged.operation);
     return adopted ? { ok: true } : STORAGE_FAILURE;
   }
 
@@ -450,11 +498,14 @@ export class SyncService {
     previous: string | null,
     kept: KeptSyncState | null,
   ): Promise<StageResult> {
+    // This join's own id: the staging is its alone (`sync-replace-staging.ts`), and a write over another join's
+    // staging is refused rather than overwriting it.
+    const operation = newOperationId();
     try {
       if (choice === "merge") {
-        if (previous === null) return { ok: true, written: false, records: [], before: new Set() };
-        await this.#staging.write({ mode: "merge", previous, next, records: [], before: [], kept });
-        return { ok: true, written: true, records: [], before: new Set() };
+        if (previous === null) return { ok: true, written: false, operation, records: [], before: new Set() };
+        await this.#staging.write({ operation, mode: "merge", previous, next, records: [], before: [], kept });
+        return { ok: true, written: true, operation, records: [], before: new Set() };
       }
       const records = await this.#d.local.snapshot();
       const open = this.#d.local.openGameId();
@@ -469,8 +520,16 @@ export class SyncService {
         )
         .map(({ key, value, hash }) => (keys.has(key) ? { key, value, hash } : { key, value, hash, protected: true }));
       const before = new Set(records.map((record) => record.key));
-      await this.#staging.write({ mode: "replace", previous, next, records: staged, before: [...before], kept });
-      return { ok: true, written: true, records: staged, before };
+      await this.#staging.write({
+        operation,
+        mode: "replace",
+        previous,
+        next,
+        records: staged,
+        before: [...before],
+        kept,
+      });
+      return { ok: true, written: true, operation, records: staged, before };
     } catch (error) {
       return { ok: false, failure: { kind: "error", message: error instanceof Error ? error.message : String(error) } };
     }
@@ -516,20 +575,23 @@ export class SyncService {
       if (previous !== null) await this.#relink(previous);
       return { ok: false, failure: staged.failure };
     }
-    const { records, before } = staged;
-    if (deleted !== null) return this.#failReplace({ records, pulled: null }, previous, kept, deleted);
+    const { records, before, operation } = staged;
+    const fail = (undo: ReplaceUndo, failure: SyncServiceFailure) =>
+      this.#failReplace(undo, previous, kept, failure, operation);
+    if (deleted !== null) return fail({ records, pulled: null }, deleted);
     // From here every write the new space's sync makes is recorded first (`#recordingLocal`), until the replace
     // settles.
     const writes = new Map<string, string>();
     this.#replaceWrites = writes;
     this.#replaceSpace = space;
+    this.#replaceOperation = operation;
     let linked = false;
     try {
       linked = this.#link(creds);
     } catch {
       // Treated as a refusal to keep the code: rolled back below.
     }
-    if (!linked) return this.#failReplace({ records, pulled: null }, previous, kept, STORAGE);
+    if (!linked) return fail({ records, pulled: null }, STORAGE);
     // The old space's last run has settled (`#quiesce`), but its scheduler bookkeeping may not have: this first
     // sync must be the new space's own run, not the tail of the old one.
     await this.#scheduler.idle();
@@ -537,11 +599,10 @@ export class SyncService {
     if (first?.ok && !(first.unreadable && first.unreadable > 0)) {
       // Committed only now, after the checks: the engine wrote the new space's sync state before them, so a start
       // after a crash here must find the marker, not that state, to keep the replace (Codex review, PR #1403).
-      if (!(await this.#commitStaging())) {
-        return this.#failReplace({ records, pulled: { before, writes } }, previous, kept, STORAGE);
-      }
+      if (!(await this.#commitStaging(operation))) return fail({ records, pulled: { before, writes } }, STORAGE);
       this.#replaceWrites = null;
       this.#replaceSpace = null;
+      this.#replaceOperation = null;
       return { ok: true };
     }
     const failure: SyncServiceFailure =
@@ -550,7 +611,7 @@ export class SyncService {
         : first === null || first.failure.kind === "retry-later"
           ? { kind: "unavailable" }
           : first.failure;
-    return this.#failReplace({ records, pulled: { before, writes } }, previous, kept, failure);
+    return fail({ records, pulled: { before, writes } }, failure);
   }
 
   /**
@@ -563,14 +624,16 @@ export class SyncService {
     previous: string | null,
     kept: KeptSyncState | null,
     failure: SyncServiceFailure,
+    operation: string,
   ): Promise<ServiceResult> {
-    if (await this.#rollBack(undo, previous, kept)) await this.#dropStaging();
+    if (await this.#rollBack(undo, previous, kept)) await this.#dropStaging(operation);
     return { ok: false, failure };
   }
 
-  async #dropStaging(): Promise<void> {
+  /** Drops the staging of `operation` (missing: a row staged without one), never another join's. */
+  async #dropStaging(operation: string | undefined): Promise<void> {
     try {
-      await this.#staging.clear();
+      await this.#staging.clear(operation);
     } catch {
       // A staging left behind is settled at the next start (`#recoverReplace`): kept only when nothing is left to undo.
     }
@@ -581,16 +644,16 @@ export class SyncService {
    * committed staging, which the next start only drops. False when neither could be written: the staging still reads
    * as uncommitted, the next start would undo the replace, so the caller undoes it now.
    */
-  async #commitStaging(): Promise<boolean> {
+  async #commitStaging(operation: string): Promise<boolean> {
     let marked = false;
     try {
-      await this.#staging.commit();
+      await this.#staging.commit(operation);
       marked = true;
     } catch {
       // Dropping the staging below commits the replace as well.
     }
     try {
-      await this.#staging.clear();
+      await this.#staging.clear(operation);
       return true;
     } catch {
       return marked;
@@ -763,11 +826,72 @@ export class SyncService {
 
   // ---- internals -------------------------------------------------------------------------------------------------
 
-  /** Runs `work` once every link change queued before it has settled; the next one waits for this one. */
-  #exclusiveLink<T>(work: () => Promise<T>): Promise<T> {
-    const run = this.#linkLock.then(work, work);
+  /**
+   * Runs `work` once every link change queued before it has settled; the next one waits for this one. With the tabs'
+   * lock (`LinkLocks`), `work` holds it throughout and, unless `catchUp` is false (the startup recovery does its own),
+   * first catches up with what other tabs did (`#catchUp`).
+   */
+  #exclusiveLink<T>(work: () => Promise<T>, catchUp = true): Promise<T> {
+    const locked = () =>
+      this.#crossTab(async () => {
+        if (catchUp && this.#locks !== null) await this.#catchUp();
+        return work();
+      });
+    const run = this.#linkLock.then(locked, locked);
     this.#linkLock = run.catch(() => undefined);
     return run;
+  }
+
+  /**
+   * Runs `work` holding the tabs' link lock (`LINK_LOCK`) until it settles. Without Web Locks, or where requesting one
+   * fails before `work` ran (a context that refuses it), `work` runs unlocked, as it did before the lock.
+   */
+  async #crossTab<T>(work: () => Promise<T>): Promise<T> {
+    const locks = this.#locks;
+    if (locks === null) return work();
+    let ran = false;
+    try {
+      return await locks.request(LINK_LOCK, {}, () => {
+        ran = true;
+        return work();
+      });
+    } catch (error) {
+      if (ran) throw error;
+      return work();
+    }
+  }
+
+  /**
+   * Under the tabs' lock, before a link change: settles a join another tab staged and never finished (closed or killed
+   * mid-replace, which released the lock: `#recoverReplace`), then takes up the link another tab left in storage, so
+   * this tab's change starts from the device as it is: a join answered meanwhile is stale (`link-changed`), a setup
+   * finds the space another tab made, an unlink forgets the space another tab joined (Codex P1, PR #1403).
+   */
+  async #catchUp(): Promise<void> {
+    if (this.#recoveryPending) return;
+    const view = this.#code;
+    await this.#recoverReplace();
+    if (this.#recoveryPending) {
+      // The journal could not be undone: sync stays off this session, this tab's engine included.
+      await this.#quiesce();
+      return;
+    }
+    const stored = loadSyncCode(this.#d.storage);
+    if (stored === view && this.#code === view) return;
+    // This tab's engine still syncs the link it knew: stopped, then the stored one engaged in its place.
+    await this.#quiesce();
+    this.#code = stored;
+    if (stored === null) {
+      this.status.set({ state: "off", lastSyncedAt: null });
+    } else if (this.#started) {
+      try {
+        await this.#engageWith(stored);
+      } catch {
+        // WebCrypto is missing: sync stays off for this session, the code stays saved (as `start()` leaves it).
+        this.#engine = null;
+      }
+    }
+    for (const listener of [...this.#changeListeners]) listener();
   }
 
   /**
@@ -860,6 +984,7 @@ export class SyncService {
     await this.#scheduler.idle();
     this.#replaceWrites = null;
     this.#replaceSpace = null;
+    this.#replaceOperation = null;
     const restored = await this.#undoReplace(undo);
     // The new space's first sync may have written its own entries: none of them may stay (they would push the records
     // undone here as deleted).
@@ -976,11 +1101,11 @@ export class SyncService {
     const replace = staged.mode !== "merge";
     const saved = loadSyncCode(storage);
     if (staged.previous !== null && saved === staged.previous) {
-      await this.#dropStaging();
+      await this.#dropStaging(staged.operation);
       return;
     }
     if ((replace && staged.committed) || (!replace && saved === staged.next)) {
-      await this.#dropStaging();
+      await this.#dropStaging(staged.operation);
       return;
     }
     const undone =
@@ -1011,7 +1136,7 @@ export class SyncService {
       clearSyncCode(storage);
     }
     this.#code = loadSyncCode(storage);
-    await this.#dropStaging();
+    await this.#dropStaging(staged.operation);
   }
 
   /** Sync off for this session, link changes refused (`storage`): a staged join awaits the next start. */
@@ -1116,7 +1241,7 @@ export class SyncService {
             ...deleted.map((key) => ({ key, hash: DELETED_HASH })),
             ...(await Promise.all(write.map(async ({ key, value }) => ({ key, hash: await hashValue(value) })))),
           ];
-          await this.#staging.recordWrites(recorded);
+          await this.#staging.recordWrites(recorded, this.#replaceOperation ?? undefined);
           for (const { key, hash } of recorded) log.set(key, hash);
         }
         return local.apply(write, deleted);
@@ -1219,6 +1344,8 @@ type StageResult =
   | {
       readonly ok: true;
       readonly written: boolean;
+      /** The join's staging operation (`StagedReplace.operation`), made even when nothing was written. */
+      readonly operation: string;
       readonly records: readonly StagedRecord[];
       readonly before: ReadonlySet<string>;
     }
@@ -1240,6 +1367,12 @@ interface ReplaceUndo {
 }
 
 const NOTHING_TO_UNDO: ReplaceUndo = { records: [], pulled: null };
+
+/** A join's staging operation id: random, so two tabs never make the same one. */
+function newOperationId(): string {
+  const random = globalThis.crypto?.randomUUID?.bind(globalThis.crypto);
+  return random ? random() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
 
 const STORAGE: SyncServiceFailure = { kind: "storage" };
 

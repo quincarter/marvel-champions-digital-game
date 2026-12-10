@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test } from "vitest";
 import { SAVED_DATABASES } from "../save-data/databases.js";
-import { IdbReplaceStaging, REPLACE_STAGING_DB, type StagedReplace } from "./sync-replace-staging.js";
+import { IdbReplaceStaging, REPLACE_STAGING_DB, StagingBusyError, type StagedReplace } from "./sync-replace-staging.js";
 
 const staged: StagedReplace = {
   previous: "OLD",
@@ -75,5 +75,26 @@ describe("IdbReplaceStaging", () => {
     await store.commit();
     await store.clear();
     expect(await new IdbReplaceStaging(factory).read()).toBeNull();
+  });
+
+  test("each staging belongs to its operation: another tab's join can't overwrite, record into, commit or drop it", async () => {
+    const factory = new IDBFactory();
+    const tab1 = new IdbReplaceStaging(factory);
+    const tab2 = new IdbReplaceStaging(factory);
+    const mine = { ...staged, operation: "op-1" };
+    await tab1.write(mine);
+    await expect(tab2.write({ ...staged, next: "THIRD", operation: "op-2" })).rejects.toBeInstanceOf(StagingBusyError);
+    await expect(tab2.recordWrites([{ key: "k", hash: "h" }], "op-2")).rejects.toBeInstanceOf(StagingBusyError);
+    await tab2.commit("op-2");
+    await tab2.clear("op-2");
+    expect(await tab1.read()).toEqual(mine);
+    await tab1.recordWrites([{ key: "k", hash: "h" }], "op-1");
+    await tab1.commit("op-1");
+    expect(await tab2.read()).toEqual({ ...mine, writes: [{ key: "k", hash: "h" }], committed: true });
+    await tab1.clear("op-1");
+    expect(await tab2.read()).toBeNull();
+    // Free again: the other operation may stage now.
+    await tab2.write({ ...staged, operation: "op-2" });
+    expect((await tab1.read())?.operation).toBe("op-2");
   });
 });
