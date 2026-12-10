@@ -2,7 +2,8 @@
 #
 #   docker compose up -d
 #
-# Then put it behind HTTPS (the guide shows Caddy) and enter its address in the game: Settings > Online > Server.
+# The port is published on this machine only. For players, put it behind HTTPS (the guide shows Caddy, with no port
+# published here at all) and enter its address in the game: Settings > More > Room server.
 # Pin the image to the game version your players run (the tag is the version, such as 1.7.0): a server only takes
 # rooms from games of the same protocol, and the game shows the server's version when you add it.
 services:
@@ -10,10 +11,10 @@ services:
     image: ghcr.io/quincarter/mc-room-server:latest
     restart: unless-stopped
     ports:
-      - "8787:8787"
+      - "127.0.0.1:8787:8787"
     environment:
       SERVER_NAME: "My room server"
-      # TRUST_PROXY: "true"   # only when a reverse proxy you run sits in front and sets X-Forwarded-For
+      # TRUST_PROXY: "true"   # only when a reverse proxy you run is the ONLY way in (see the guide)
     volumes:
       - room-data:/data
 
