@@ -1,4 +1,4 @@
-import { LIVE_PING, LIVE_ROOMS_SOCKET_PATH } from "@mc/sync-worker/room-directory-protocol";
+import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH } from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import { describe, expect, it, vi } from "vitest";
 import type { LiveRoomsPoll } from "./live-rooms.js";
@@ -104,11 +104,51 @@ describe("watchLiveRooms", () => {
     expect(t.got).toEqual([]);
   });
 
-  it("pings every 30 seconds", () => {
+  it("pings as it opens and every 30 seconds", () => {
     const t = setup();
     t.sockets[0]!.onopen?.();
-    t.fire(LIVE_SOCKET_PING_MS);
     expect(t.sockets[0]!.sent).toEqual([LIVE_PING]);
+    t.fire(LIVE_SOCKET_PING_MS);
+    expect(t.sockets[0]!.sent).toEqual([LIVE_PING, LIVE_PING]);
+  });
+
+  it("times each pong as the ping to the service, and says null once the socket is down (#1419)", () => {
+    const pings: (number | null)[] = [];
+    const sockets: FakeSocket[] = [];
+    const state = { now: 1_000 };
+    const timers = new Map<number, { run: () => void; ms: number }>();
+    let id = 0;
+    watchLiveRooms(
+      () => {},
+      {
+        baseUrl: () => "https://sync.test",
+        openSocket: (url) => {
+          const s = new FakeSocket(url);
+          sockets.push(s);
+          return s;
+        },
+        hidden: () => false,
+        online: () => true,
+        now: () => state.now,
+        listenOnline: () => () => {},
+        setTimer: (run, ms) => {
+          timers.set(++id, { run, ms });
+          return id;
+        },
+        clearTimer: (h) => void timers.delete(h as number),
+        startPoll: () => ({ stop: () => {}, refresh: () => {} }),
+      },
+      (ms) => pings.push(ms),
+    );
+    const ws = sockets[0]!;
+    ws.onopen?.();
+    state.now = 1_037;
+    ws.onmessage?.({ data: LIVE_PONG });
+    // A pong nobody asked for, and the same value again, say nothing new.
+    ws.onmessage?.({ data: LIVE_PONG });
+    expect(pings).toEqual([37]);
+    ws.onclose?.();
+    expect(pings).toEqual([37, null]);
   });
 
   it("closes when hidden and reopens on resume", () => {

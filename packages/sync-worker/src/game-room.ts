@@ -71,6 +71,9 @@ import {
   ROOM_CHUNK_COMMANDS,
   ROOM_END_GRACE_MS,
   ROOM_IDLE_MS,
+  ROOM_PING,
+  ROOM_PONG,
+  LATENCY_REPORT_MIN_MS,
   cleanDevice,
   parseClientMessage,
   type ChatLine,
@@ -118,9 +121,9 @@ export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
 };
 
 /** What a watch room advertises. */
-export const ROOM_CAPS: readonly RoomCapability[] = ["watch"];
+export const ROOM_CAPS: readonly RoomCapability[] = ["watch", "ping"];
 /** What a lobby room advertises. */
-export const LOBBY_ROOM_CAPS: readonly RoomCapability[] = ["watch", "chat", "seats", "play", "tables", "teams"];
+export const LOBBY_ROOM_CAPS: readonly RoomCapability[] = ["watch", "chat", "seats", "play", "tables", "teams", "ping"];
 
 /** The room's calls to its code's directory entry (`RoomCode`), made when it moves its expiry or closes. */
 export interface RoomCodeHooks {
@@ -553,6 +556,8 @@ export class GameRoomLogic {
   private podState: unknown;
   private lastHostMessageAt: number | undefined;
   private readonly refusals = new WeakMap<RoomSocket, number>();
+  /** When each participant's last `latency` report was taken (memory only: a woken room takes the next at once). */
+  private readonly latencyAt = new Map<string, number>();
   private readonly softRefusals = new WeakMap<RoomSocket, { n: number; since: number }>();
   /** Pending seat requests by seat id. Memory only, so asking and withdrawing never write a row. */
   private readonly requests = new Map<string, string[]>();
@@ -1453,6 +1458,15 @@ export class GameRoomLogic {
   /** One text frame from a socket. Never throws on a bad frame; it answers `refused`. */
   async message(socket: RoomSocket, data: string | ArrayBuffer): Promise<void> {
     if (typeof data !== "string") return this.refuse(socket, "bad-message");
+    // The keepalive (#1419): Cloudflare's auto-response usually answers it before the room wakes; this covers the rest.
+    if (data === ROOM_PING) {
+      try {
+        socket.send(ROOM_PONG);
+      } catch {
+        // Closing.
+      }
+      return;
+    }
     const participant = socket.getParticipant();
     const bytes = encoder.encode(data).byteLength;
     if (bytes > MAX_LOG_BYTES) return this.refuse(socket, "too-large");
@@ -1472,6 +1486,7 @@ export class GameRoomLogic {
     this.sockets.set(participant.id, socket);
     // The room's own record is current (a promotion to table host is not yet on an old attachment's copy).
     const who = this.participants.get(participant.id)!;
+    if (message.ch === "room" && message.kind === "latency") return this.latency(who, message.ms);
     // An anonymous watch-link watcher (#1021) only watches: it may change what it follows, and nothing else.
     if (who.watchOnly && !(message.ch === "room" && message.kind === "follow")) {
       return this.refuse(socket, "not-allowed");
@@ -1530,6 +1545,22 @@ export class GameRoomLogic {
       return;
     }
     await this.game(socket, who, table, message);
+  }
+
+  /**
+   * A participant's measured ping (#1419): kept on its record and sent with the roster, at most once a window each. The
+   * client rates itself (`latencyWorthReporting`); a client that does not costs at most one roster per window, which the
+   * window bounds.
+   */
+  private latency(who: Participant, ms: number): void {
+    const now = this.clock();
+    const last = this.latencyAt.get(who.id);
+    if (last !== undefined && now - last < LATENCY_REPORT_MIN_MS) return;
+    this.latencyAt.set(who.id, now);
+    const ping = Math.round(ms);
+    if (who.ping === ping) return;
+    this.setParticipantState({ ...who, ping });
+    this.broadcastRoster();
   }
 
   private refuse(
@@ -3845,6 +3876,7 @@ export class GameRoomLogic {
     const participant = socket.getParticipant();
     if (!participant || !this.participants.has(participant.id)) return;
     this.participants.delete(participant.id);
+    this.latencyAt.delete(participant.id);
     this.sockets.delete(participant.id);
     this.chatBuckets.delete(participant.id);
     this.lobbyBuckets.delete(participant.id);

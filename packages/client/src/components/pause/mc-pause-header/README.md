@@ -10,10 +10,10 @@ html`<mc-pause-header .input=${model.header} mode="phone"></mc-pause-header>`;
 
 ## Properties
 
-| Name    | Type               | Meaning              |
-| ------- | ------------------ | -------------------- |
-| `input` | `PauseHeaderInput` | What it shows.       |
-| `mode`  | `wide` / `phone`   | The phone has the ✕. |
+| Name    | Type               | Meaning                                                                                                           |
+| ------- | ------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `input` | `PauseHeaderInput` | What it shows; `connection` (a line under the status) and `people` (one small line each) draw nothing when empty. |
+| `mode`  | `wide` / `phone`   | The phone has the ✕.                                                                                              |
 
 ## Events
 

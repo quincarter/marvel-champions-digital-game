@@ -228,9 +228,42 @@ export function parseLiveRoomEntry(v: unknown): LiveRoomEntry | null {
  * Capabilities a side may list in `hello` / `welcome`. `watch` is every room's; a room created with `lobby: true`
  * also advertises `chat`, `seats`, `play` (seat holders propose commands to the host, docs/live-game-rooms.md
  * section 9), `tables` (several tables in one room, the Epic mode, section 10) and `teams` (two teams at one table with
- * sealed scenario submissions, the Competitive mode, section 11).
+ * sealed scenario submissions, the Competitive mode, section 11). `ping` (#1419): the room answers a plain `ROOM_PING`
+ * text frame with `ROOM_PONG` and takes `latency` reports; a client sends neither to a room that does not list it.
  */
-export type RoomCapability = "watch" | "chat" | "seats" | "play" | "tables" | "teams";
+export type RoomCapability = "watch" | "chat" | "seats" | "play" | "tables" | "teams" | "ping";
+
+/**
+ * Connection quality (#1419). A client sends the plain text frame `ROOM_PING` every `ROOM_PING_INTERVAL_MS` and times
+ * the `ROOM_PONG`: on Cloudflare the Durable Object's WebSocket auto-response answers it without waking the room, and
+ * the room's own logic answers it too (a self-hosted server, a room that is awake). Not JSON, so an older side that
+ * reads only envelopes never sees one.
+ */
+export const ROOM_PING = "ping";
+export const ROOM_PONG = "pong";
+/** The keepalive's interval: the Live now socket's own, so an online player's traffic stays as it was. */
+export const ROOM_PING_INTERVAL_MS = 30_000;
+/** A reported ping above this is cut to it (a minute: anything slower is no connection at all). */
+export const MAX_PING_MS = 60_000;
+/** The room takes one `latency` report per participant this often; reports in between are dropped without a refusal. */
+export const LATENCY_REPORT_MIN_MS = 10_000;
+
+/** A ping in words' terms: under 100 ms plays as if local, under 250 ms is noticeable, past that is slow. */
+export type PingQuality = "good" | "fair" | "poor";
+
+export function pingQuality(ms: number): PingQuality {
+  return ms < 100 ? "good" : ms < 250 ? "fair" : "poor";
+}
+
+/**
+ * Whether a new measurement is worth telling the room (and so every device's roster): the first one, a change of
+ * quality, or a jump of at least 50 ms and half the last value. Small wobbles stay on this device.
+ */
+export function latencyWorthReporting(last: number | null, next: number): boolean {
+  if (last === null) return true;
+  if (pingQuality(last) !== pingQuality(next)) return true;
+  return Math.abs(next - last) >= Math.max(50, last * 0.5);
+}
 
 /** `POST /room` answers 201 with this: the room, and the token that makes its holder the first table's host. */
 export interface RoomCreated {
@@ -334,6 +367,11 @@ export interface Participant {
   readonly build?: RoomBuild;
   /** From the participant's `hello`, in every room (watch rooms too); absent when it sent none or an unknown one. */
   readonly device?: RoomDevice;
+  /**
+   * Their last reported round trip to the room server, in whole milliseconds (`latency`, #1419); absent until they
+   * report one (an older client never does).
+   */
+  readonly ping?: number;
   /**
    * A lobby room's watcher let in from a watch link without a name (#1021): it may only watch and choose what it
    * follows. Chat, seats and every other lobby message are refused. Kept on the socket, so it survives hibernation.
@@ -713,6 +751,12 @@ export type ClientMessage =
     }
   /** Choose which tables' logs you receive (`all` or a list). The room then sends the logs of newly followed tables. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "follow"; readonly tables: "all" | readonly string[] }
+  /**
+   * Rooms with `ping`: this participant's measured round trip to the room server, in whole milliseconds, at most
+   * `MAX_PING_MS`. Sent only when it changes enough (`latencyWorthReporting`); the room keeps it on the participant and
+   * sends the roster again, at most once per `LATENCY_REPORT_MIN_MS` each.
+   */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "latency"; readonly ms: number }
   /** Host only, lobby rooms only: change settings and/or replace the seat list (holders of kept seat ids stay). */
   | {
       readonly v: 1;
@@ -1524,6 +1568,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
               m.tableTokens.every((t) => typeof t === "string" && t.length <= 64))) &&
           (m.follow === undefined || isFollow(m.follow)),
       );
+    case "room:latency":
+      return ok(isCount(m.ms) && m.ms <= MAX_PING_MS);
     case "room:follow":
       return ok(isFollow(m.tables));
     case "room:lobby-set":

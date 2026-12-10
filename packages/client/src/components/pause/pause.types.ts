@@ -24,6 +24,10 @@ export interface PauseHeaderInput {
   readonly status: string;
   /** A Civil War game's scenario sheet, one line each. */
   readonly blind: readonly string[];
+  /** A room game's connection: "Ping 42 ms · Good", or "Connection lost… · Last ping 42 ms"; empty outside one (#1419). */
+  readonly connection: string;
+  /** The others in the room, one line each with their ping: "Ann · Player · 40 ms · Good". Empty outside a room game. */
+  readonly people: readonly string[];
   /** "Adjusted: not counted toward stats", or empty. */
   readonly note: string;
   /** The phone's boxed ✕, or none. */

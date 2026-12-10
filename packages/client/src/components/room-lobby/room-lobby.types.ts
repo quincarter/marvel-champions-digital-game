@@ -126,6 +126,8 @@ export interface LobbyHeaderModel {
   readonly listed: LobbyButtonModel | null;
   /** The connection line ("Reconnecting..."), or null. */
   readonly connection: string | null;
+  /** This device's ping ("Ping 42 ms · Good", or "Last ping 42 ms" while reconnecting), or null (#1419). */
+  readonly ping: string | null;
   /** The keyboard is up over the Chat tab: the strip gives way. */
   readonly hidden: boolean;
 }
@@ -236,6 +238,10 @@ export interface LobbyPersonModel {
   readonly platform: string | null;
   /** "Seat 1, Seat 2 · Different build". */
   readonly more: string | null;
+  /** Their ping in words, "42 ms · Good" (#1419), or null until they report one. */
+  readonly ping: string | null;
+  /** The ping's band, for a styling hook only: `ping` already says it in words. */
+  readonly pingQuality: "good" | "fair" | "poor" | null;
   /** The one-line form the Epic and Competitive panels show: "Ana (you) · Host · Seat 1". */
   readonly line: string;
 }

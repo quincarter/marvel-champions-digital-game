@@ -18,6 +18,7 @@ const MODEL: LobbyHeaderModel = {
   copy: { stop: "copy", label: "Copy link", kind: "onInk", command: { type: "copy-link" } },
   listed: { stop: "listed", label: "Live now: off", kind: "onInk", command: { type: "setting", key: "listed" } },
   connection: "Reconnecting",
+  ping: "Ping 42 ms · Good",
   hidden: false,
 };
 
@@ -46,6 +47,13 @@ describe("mc-lobby-header", () => {
     const element = await mount(MODEL);
     expect(element.shadowRoot!.querySelector(".code")!.textContent).toBe("ABCD");
     expect(element.shadowRoot!.querySelector(".connection")!.textContent).toBe("Reconnecting");
+  });
+
+  it("shows this device's ping in words, and nothing when there is none", async () => {
+    const element = await mount(MODEL);
+    expect(element.shadowRoot!.querySelector(".ping")!.textContent).toBe("Ping 42 ms · Good");
+    const none = await mount({ ...MODEL, ping: null });
+    expect(none.shadowRoot!.querySelector(".ping")).toBeNull();
   });
 
   it("raises copy-link and the Live now setting through its buttons", async () => {

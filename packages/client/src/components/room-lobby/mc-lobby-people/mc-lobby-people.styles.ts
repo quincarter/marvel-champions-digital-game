@@ -51,6 +51,40 @@ export const McLobbyPeopleStyles = css`
     font-size: 12px;
     opacity: 0.85;
   }
+  .ping {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-family: var(--mc-font-body);
+    font-size: 12px;
+    opacity: 0.85;
+  }
+  .bars {
+    flex: none;
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 12px;
+  }
+  .bars i {
+    display: block;
+    width: 3px;
+    background: color-mix(in srgb, var(--mc-line-ink) 30%, transparent);
+  }
+  .bars i:nth-child(1) {
+    height: 4px;
+  }
+  .bars i:nth-child(2) {
+    height: 8px;
+  }
+  .bars i:nth-child(3) {
+    height: 12px;
+  }
+  .ping[data-quality="good"] .bars i,
+  .ping[data-quality="fair"] .bars i:nth-child(-n + 2),
+  .ping[data-quality="poor"] .bars i:nth-child(1) {
+    background: var(--mc-line-ink);
+  }
   .icon {
     flex: none;
     width: 14px;

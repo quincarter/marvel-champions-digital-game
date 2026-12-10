@@ -207,6 +207,11 @@ export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 
       releases.add(release);
       ws.on("message", (data) => {
         const text = data.toString();
+        // The keepalive (#1419) is a plain text frame, not JSON: the room's own logic answers it with a pong.
+        if (text === "ping") {
+          chain = chain.then(() => room.logic.message(adapter, text));
+          return;
+        }
         const parsed = JSON.parse(text) as Omit<Sent, "host">;
         if (parsed.kind === "hello") isHost = typeof parsed.token === "string";
         if (holding && isHost && parsed.kind === "commands") {
