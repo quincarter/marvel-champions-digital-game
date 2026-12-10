@@ -133,6 +133,11 @@ const failed = (code: AccountErrorCode, message: string): AccountStatus => ({ ki
 
 type Listener = () => void;
 
+
+/** Clerk's "You're already signed in" (`session_exists`), with the session it means in hand. */
+const alreadySignedIn = (error: unknown, clerk: ClerkPort): boolean =>
+  (error as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code === "session_exists" && !!clerk.session;
+
 export class AccountService implements AccountController {
   readonly #d: AccountServiceDeps;
   #status: AccountStatus;
@@ -183,6 +188,8 @@ export class AccountService implements AccountController {
       const base = this.#d.returnUrl?.() ?? this.#d.currentUrl();
       await clerk.startOAuth(method === "google" ? "oauth_google" : "oauth_discord", withCallbackMarker(base));
     } catch (error) {
+      // Clerk still holds a session from an earlier press: trade that one instead of starting over.
+      if (alreadySignedIn(error, clerk)) return this.#complete(clerk);
       this.#fail(error);
     }
   }
@@ -352,6 +359,12 @@ export class AccountService implements AccountController {
     try {
       await clerk.finishRedirect();
     } catch (error) {
+      // Loading the SDK on the return page can already finish the redirect, and then Clerk answers that the player is
+      // signed in: that session is the one to trade.
+      if (alreadySignedIn(error, clerk)) {
+        this.#stripCallback();
+        return this.#complete(clerk);
+      }
       // Clerk's own refusal carries `errors`: final. Anything else (a dropped connection) can be retried.
       if (Array.isArray((error as { errors?: unknown } | null)?.errors)) this.#stripCallback();
       return this.#fail(error);

@@ -11,7 +11,7 @@ const model = (over: Partial<AccountSignInModel> = {}): AccountSignInModel => ({
   heading: "Sign in",
   busy: false,
   providers: true,
-  google: "Continue with Google",
+  google: "Sign in with Google",
   discord: "Continue with Discord",
   email: "Email me a code",
   waiting: "Waiting for sign-in",
@@ -71,10 +71,23 @@ describe("mc-account-sign-in", () => {
     ]);
   });
 
+  it("draws each way in as a provider button with its own provider and words", async () => {
+    const { el } = await mount(model());
+    const pairs = ["google", "discord", "email"].map((name) => [
+      stop(el, name).getAttribute("provider"),
+      (stop(el, name) as unknown as { label: string }).label,
+    ]);
+    expect(pairs).toEqual([
+      ["google", "Sign in with Google"],
+      ["discord", "Continue with Discord"],
+      ["email", "Email me a code"],
+    ]);
+  });
+
   it("offers only the email way when providers are off", async () => {
     const { el } = await mount(model({ providers: false }));
     expect(stops(el)).toEqual(["email"]);
-    expect(stop(el, "email").getAttribute("kind")).toBe("primary");
+    expect(stop(el, "email").getAttribute("provider")).toBe("email");
   });
 
   it("draws the address step: an email field with its hints, send and other", async () => {

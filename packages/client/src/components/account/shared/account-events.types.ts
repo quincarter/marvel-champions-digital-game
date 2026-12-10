@@ -9,7 +9,7 @@ export type AccountEventDetail =
   | { readonly type: "back" }
   /** "Try again" on the error notice. */
   | { readonly type: "retry" }
-  /** Continue with Google or Discord. */
+  /** Sign in with Google or Discord. */
   | { readonly type: "sign-in"; readonly method: "google" | "discord" }
   /** "Email me a code": the address field opens. */
   | { readonly type: "email-open" }

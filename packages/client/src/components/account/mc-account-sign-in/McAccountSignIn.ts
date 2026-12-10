@@ -2,6 +2,8 @@ import { ThemeStyles, type McInputDetail, type McTextSubmitDetail } from "@mc/ui
 import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import { accountEvent, type AccountEventDetail } from "../shared/account-events.types.js";
 import type { AccountSignInModel } from "../shared/account-models.types.js";
+import "../mc-account-provider-button/mc-account-provider-button.js";
+import type { AccountProvider } from "../mc-account-provider-button/mc-account-provider-button.types.js";
 import { McAccountSignInStyles } from "./mc-account-sign-in.styles.js";
 
 /** The longest email address (RFC 5321) and the longest code the field takes (the code is six digits). */
@@ -16,7 +18,7 @@ const CODE_MAX = 10;
  * `mc-account` events. Stops: `google`, `discord`, `email`, `email-field`, `email-send`, `email-other`, `code-field`,
  * `code-verify`, `code-cancel`, `cancel`.
  *
- * Needs `@mc/ui` defined (`mc-button`, `mc-text-field`).
+ * Needs `@mc/ui` defined (`mc-button`, `mc-text-field`); defines `mc-account-provider-button`.
  *
  * @element mc-account-sign-in
  * @prop model - `AccountSignInModel`.
@@ -50,6 +52,19 @@ export class McAccountSignIn extends LitElement {
         this.#say(detail);
       }}
     ></mc-button>`;
+  }
+
+  #provider(provider: AccountProvider, label: string, detail: AccountEventDetail): TemplateResult {
+    return html`<mc-account-provider-button
+      data-stop=${provider}
+      provider=${provider}
+      .label=${label}
+      ?disabled=${this.model?.busy ?? false}
+      @mc-press=${(event: Event) => {
+        event.stopPropagation();
+        this.#say(detail);
+      }}
+    ></mc-account-provider-button>`;
   }
 
   #field(
@@ -87,9 +102,9 @@ export class McAccountSignIn extends LitElement {
     switch (m.step) {
       case "choose":
         return html`<h2>${m.heading}</h2>
-          ${m.providers ? this.#button("google", m.google, { type: "sign-in", method: "google" }, "primary") : nothing}
-          ${m.providers ? this.#button("discord", m.discord, { type: "sign-in", method: "discord" }) : nothing}
-          ${this.#button("email", m.email, { type: "email-open" }, m.providers ? "secondary" : "primary")}`;
+          ${m.providers ? this.#provider("google", m.google, { type: "sign-in", method: "google" }) : nothing}
+          ${m.providers ? this.#provider("discord", m.discord, { type: "sign-in", method: "discord" }) : nothing}
+          ${this.#provider("email", m.email, { type: "email-open" })}`;
       case "email-address":
         return html`<h2>${m.heading}</h2>
           <p class="label">${m.address.label}</p>
