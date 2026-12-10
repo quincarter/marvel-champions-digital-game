@@ -1,0 +1,212 @@
+/**
+ * The boost card spotlight over the table (#1404): a boost card turned faceup outside the villain phase (an event that
+ * makes the villain attack on a player's turn, a treachery or nemesis revealed then, a villainous minion's Quickstrike)
+ * gets the same spotlight the villain phase gives its own flips (#1388), one card after another. The Board launches it
+ * with a command's flips (`view/boost-spotlight.ts`'s `turnBoostSpotlightsOf`) and adds any that a later command turns
+ * up while it plays.
+ *
+ * It follows the same setting: "Click to continue" waits for a tap, a click, Enter / Space / Escape or A / B; "Auto" goes
+ * on its own after the chosen time. While it is up the Board and the decision sheet take neither pointer nor keys, so a
+ * decision the attack opened waits under it, and a game the attack ended shows Game over once it has played
+ * (`BoardScene.releaseOutcome`).
+ *
+ * The table under it already shows what the command did (the damage, the boost card in the encounter discard pile), so
+ * a near-opaque scrim covers it from the first frame, with a window left over the card the number flies to.
+ */
+import Phaser from "phaser";
+import { artFor } from "../art/art-source.js";
+import { cardOf } from "@mc/engine";
+import { appSession } from "../session.js";
+import { boostSpotlightSeconds } from "../settings.js";
+import { surface } from "../tokens.js";
+import { drawBoostSpotlight } from "../ui/boost-spotlight.js";
+import { destroyChildren } from "../ui/destroy-children.js";
+import {
+  autoSpotlightHoldMs,
+  SPOTLIGHT_OUTRO_MS,
+  spotlightEndAt,
+  type BoostSpotlight,
+  type SpotlightTiming,
+} from "../view/boost-spotlight.js";
+import type { Rect } from "../view/layout.js";
+import { cardName } from "../view/names.js";
+import { bindExtraInput } from "./extra-input.js";
+import { SCENES } from "./keys.js";
+
+export interface TurnBoostSpotlightData {
+  readonly spots: readonly BoostSpotlight[];
+}
+
+/** What the overlay needs of the Board under it. */
+interface TableUnder {
+  tableCardRect(id: string, stat?: "ATK" | "SCH"): Rect | null;
+  releaseOutcome(): void;
+}
+
+/** The scenes this overlay switches off while it is up: the table, and the decision sheet over it. */
+const COVERED = [SCENES.board, SCENES.choice] as const;
+
+/** How dark the table is under the spotlight: enough that what the command already did on it cannot be read. */
+const TABLE_SCRIM_ALPHA = 0.9;
+
+export class TurnBoostSpotlightOverlay extends Phaser.Scene {
+  #queue: BoostSpotlight[] = [];
+  #playing: { readonly spot: BoostSpotlight; readonly startedAt: number; readonly timing: SpotlightTiming } | null =
+    null;
+  #timer: Phaser.Time.TimerEvent | null = null;
+  /** Keys already played or queued, so a redraw of the same command never plays a flip twice. */
+  #seen = new Set<string>();
+
+  constructor() {
+    super(SCENES.turnBoostSpotlight);
+  }
+
+  create(data: TurnBoostSpotlightData): void {
+    this.#queue = [];
+    this.#playing = null;
+    this.#timer = null;
+    this.#seen = new Set();
+    this.enqueue(data.spots);
+    const covered = COVERED.flatMap((key) => {
+      const scene = this.scene.get(key);
+      return scene && this.scene.isActive(key) ? [scene] : [];
+    });
+    for (const scene of covered) {
+      scene.input.enabled = false;
+      if (scene.input.keyboard) scene.input.keyboard.enabled = false;
+    }
+    const press = (): void => this.#continue();
+    const keyboard = this.input.keyboard;
+    keyboard?.on("keydown-ENTER", press);
+    keyboard?.on("keydown-ESC", press);
+    keyboard?.on("keydown-SPACE", press);
+    bindExtraInput(this, { intents: { activate: press, cancel: press } });
+    this.scale.on("resize", this.#draw, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off("resize", this.#draw, this);
+      keyboard?.off("keydown-ENTER", press);
+      keyboard?.off("keydown-ESC", press);
+      keyboard?.off("keydown-SPACE", press);
+      this.#timer?.remove();
+      this.#timer = null;
+      for (const scene of covered) {
+        scene.input.enabled = true;
+        if (scene.input.keyboard) scene.input.keyboard.enabled = true;
+      }
+      if (__MC_TEST_HOOKS__)
+        delete (window as unknown as { __mcBoostSpotlightDebug?: unknown }).__mcBoostSpotlightDebug;
+      this.#board()?.releaseOutcome();
+    });
+    this.#next();
+  }
+
+  /** More flips, from a command that came in while this plays: they play after the ones already queued. */
+  enqueue(spots: readonly BoostSpotlight[]): void {
+    for (const spot of spots) {
+      if (this.#seen.has(spot.key)) continue;
+      this.#seen.add(spot.key);
+      this.#queue.push(spot);
+    }
+  }
+
+  #board(): TableUnder | null {
+    return this.scene.isActive(SCENES.board) ? (this.scene.get(SCENES.board) as unknown as TableUnder) : null;
+  }
+
+  #next(): void {
+    const spot = this.#queue.shift();
+    if (!spot) {
+      this.#playing = null;
+      this.scene.stop();
+      return;
+    }
+    const settings = appSession().settings;
+    const timing: SpotlightTiming = {
+      holdMs:
+        settings.boostSpotlight === "auto"
+          ? autoSpotlightHoldMs(boostSpotlightSeconds(settings.boostSpotlightTime))
+          : null,
+      releaseMs: null,
+    };
+    this.#playing = { spot, startedAt: this.time.now, timing };
+    this.#arm();
+    this.#draw();
+  }
+
+  /** Ends the card when its timing says it is over, if that is known yet ("Click to continue" waits). */
+  #arm(): void {
+    this.#timer?.remove();
+    this.#timer = null;
+    const playing = this.#playing;
+    if (playing === null) return;
+    const end = spotlightEndAt(playing.timing);
+    if (!Number.isFinite(end)) return;
+    this.#timer = this.time.delayedCall(Math.max(0, end - (this.time.now - playing.startedAt)), () => this.#next());
+  }
+
+  /** A press: the first sends the card on (its number flies), one while it is going ends it at once. */
+  #continue(): void {
+    const playing = this.#playing;
+    if (playing === null) return;
+    const elapsed = this.time.now - playing.startedAt;
+    const leaving = playing.timing.releaseMs !== null || elapsed >= spotlightEndAt(playing.timing) - SPOTLIGHT_OUTRO_MS;
+    if (leaving) {
+      this.#next();
+      return;
+    }
+    this.#playing = { ...playing, timing: { ...playing.timing, releaseMs: elapsed } };
+    this.#arm();
+    this.#draw();
+  }
+
+  #draw(): void {
+    destroyChildren(this);
+    const playing = this.#playing;
+    const game = appSession().store.state.game;
+    if (playing === null || !game) return;
+    const { spot, startedAt, timing } = playing;
+    const { width, height } = this.scale.gameSize;
+    const board = this.#board();
+    const target =
+      spot.target.kind === "unknown"
+        ? null
+        : (board?.tableCardRect(spot.target.instanceId, spot.target.kind === "attack" ? "ATK" : undefined) ?? null);
+    // The whole card the number goes to stays readable through the scrim; everything else on the table is covered.
+    const open =
+      spot.target.kind === "unknown" ? null : (board?.tableCardRect(spot.target.instanceId) ?? target ?? null);
+    this.#scrim(width, height, open);
+    if (__MC_TEST_HOOKS__) {
+      (window as unknown as { __mcBoostSpotlightDebug?: unknown }).__mcBoostSpotlightDebug = {
+        ...spot,
+        name: cardName(game, spot.card),
+        targetRect: target,
+        queued: this.#queue.length,
+      };
+    }
+    drawBoostSpotlight(this, {
+      spotlight: spot,
+      art: artFor(cardOf(game, spot.card), { kind: "front" }),
+      name: cardName(game, spot.card),
+      view: { x: 0, y: 0, width, height },
+      target,
+      elapsedMs: this.time.now - startedAt,
+      timing,
+      onContinue: () => this.#continue(),
+    });
+  }
+
+  /** The table's scrim, in four bands around `open` (the target card) when there is one. */
+  #scrim(width: number, height: number, open: Rect | null): void {
+    const g = this.add.graphics().fillStyle(surface.void.hex, TABLE_SCRIM_ALPHA);
+    if (open === null) {
+      g.fillRect(0, 0, width, height);
+      return;
+    }
+    const top = Math.max(0, open.y);
+    const bottom = Math.min(height, open.y + open.height);
+    g.fillRect(0, 0, width, top);
+    g.fillRect(0, bottom, width, height - bottom);
+    g.fillRect(0, top, Math.max(0, open.x), bottom - top);
+    g.fillRect(open.x + open.width, top, Math.max(0, width - open.x - open.width), bottom - top);
+  }
+}

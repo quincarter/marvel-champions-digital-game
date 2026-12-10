@@ -33,6 +33,7 @@ import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
 import {
   cardOf,
+  printsBoostAbility,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -97,7 +98,7 @@ import { blindRevealOf, eventsForBlindLog } from "../view/civil-war-blind.js";
 import { appendEvents, withSeedLine, emptyLog, type LogState } from "../view/log-lines.js";
 import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
-import { playerName } from "../view/names.js";
+import { cardName, playerName } from "../view/names.js";
 import { directionOf, linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import {
@@ -261,6 +262,8 @@ import type { SchemeFanData } from "./scheme-fan.js";
 import type { DeckLeftData } from "./deck-left.js";
 import { deckLeftTabsOf, type DeckLeftTab } from "../view/deck-left-model.js";
 import type { TeamUpSplashData } from "./team-up-splash.js";
+import type { TurnBoostSpotlightData, TurnBoostSpotlightOverlay } from "./turn-boost-spotlight.js";
+import { turnBoostSpotlightsOf } from "../view/boost-spotlight.js";
 import type { TeamUpInfoData } from "./team-up-info.js";
 import type { TeamUpBadge, TeamUpRings } from "./board/team-up-badge.js";
 import {
@@ -1328,6 +1331,8 @@ export class BoardScene extends Phaser.Scene {
 
     // Fold this command's events onto the log before the state replaces it.
     const fresh = state.version !== this.#version;
+    /** A new command played forward (not an undo, a seek or a redraw): its boost card flips may be spotlit (#1404). */
+    const forward = fresh && state.version > this.#version;
     // Undo rewinds the engine's choice ids: an answer to a choice asked after the version it went back to is gone.
     if (fresh && state.version < this.#version) this.#soleTarget.rewoundTo(state.version);
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
@@ -1488,7 +1493,9 @@ export class BoardScene extends Phaser.Scene {
       // The engine finished the game inside the command; the rail may still be replaying the beats that ended it, so the
       // outcome waits for it (`releaseOutcome`). A command that ran the whole villain phase to the end opens it too.
       if (fresh) this.#openVillainWalkthrough(state.lastEvents, previousGame, logBefore, state, null);
-      if (this.#villainReplayHoldsOutcome()) {
+      // An attack on a player's turn that ended the game: its boost card is spotlit before Game over (#1404).
+      if (forward) this.#openTurnBoostSpotlight(state, previousGame);
+      if (this.#villainReplayHoldsOutcome() || this.scene.isActive(SCENES.turnBoostSpotlight)) {
         this.#outcomeHeld = true;
         this.#draw();
         return;
@@ -1507,6 +1514,8 @@ export class BoardScene extends Phaser.Scene {
     if (fresh) this.#guide?.noteRoundEvents(state.lastEvents);
     // A replay answers no decision: a pending choice is shown on the table as it stood, and the next command is the answer.
     if (!replay) this.#syncChoiceOverlay(state);
+    // A boost card turned faceup outside the villain phase, over the table and any decision it opened (#1404).
+    if (forward && !replay) this.#openTurnBoostSpotlight(state, previousGame);
     // A choose-one that took its only option says what the others were and why they could not be chosen (#412). Every
     // seat is this player's (one person plays them all), so no viewer narrows it.
     if (fresh && !replay) this.#openOptionNotices(optionNoticesOf(state.lastEvents, state.game, null, gameDeps()));
@@ -1746,6 +1755,36 @@ export class BoardScene extends Phaser.Scene {
     const data = this.#pendingCampaignBeat;
     this.#pendingCampaignBeat = null;
     this.scene.launch(SCENES.campaignBeat, data);
+  }
+
+  /**
+   * Spotlights the boost cards this command turned faceup outside the villain phase (#1404), with the villain phase's
+   * own setting: an event that makes the villain attack on a player's turn, a treachery revealed then, a villainous
+   * minion's Quickstrike. The villain phase's flips are its walkthrough's (#1388), so a command that was in it, or
+   * began it, is left to it, as is everything under reduced motion or with the setting off.
+   */
+  #openTurnBoostSpotlight(state: SessionState, previousGame: GameState | null): void {
+    if (this.#replay || !state.game || !previousGame) return;
+    const settings = appSession().settings;
+    if (settings.boostSpotlight === "off" || settings.reducedMotion) return;
+    if (previousGame.step.phase === "villain" || this.scene.isActive(SCENES.villainPhase)) return;
+    // Only the flips before the command reached the villain phase, if it did (ending a turn deals boost cards there).
+    const villainAt = state.lastEvents.findIndex(
+      (event) => event.type === "stepChanged" && event.to.phase === "villain",
+    );
+    const events = villainAt < 0 ? state.lastEvents : state.lastEvents.slice(0, villainAt);
+    const game = state.game;
+    const spots = turnBoostSpotlightsOf(
+      events,
+      { nameOf: (id) => cardName(game, id), printsBoost: (id) => printsBoostAbility(game, id) },
+      (index) => `turn:${state.version}:${index}`,
+    );
+    if (spots.length === 0) return;
+    if (this.scene.isActive(SCENES.turnBoostSpotlight)) {
+      (this.scene.get(SCENES.turnBoostSpotlight) as TurnBoostSpotlightOverlay).enqueue(spots);
+      return;
+    }
+    this.scene.launch(SCENES.turnBoostSpotlight, { spots } satisfies TurnBoostSpotlightData);
   }
 
   /**
