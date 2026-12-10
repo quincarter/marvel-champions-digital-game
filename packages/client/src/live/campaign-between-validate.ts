@@ -30,6 +30,7 @@ import {
 } from "../view/campaign-deck-edit-model.js";
 import {
   betweenKeyOf,
+  betweenOfferedChoice,
   betweenPromptsOf,
   betweenRevOf,
   type BetweenPendingEntry,
@@ -52,7 +53,7 @@ const refuse = (refused: CampaignRefusal, reason: string): BetweenRefused => ({ 
 export interface BetweenDeckJudge {
   /** A seat's own deck edit: the identity kept, the campaign's grants, removals, prohibitions and any deck freeze. */
   deck(seatNumber: number, deck: DeckContents): string | null;
-  /** The deck of a hero the seat switches to: legal for that hero on its own (no campaign-added card yet). */
+  /** The deck of a hero the seat switches to: judged in the campaign's context with that identity and no grants. */
   switched(seatNumber: number, deck: DeckContents): string | null;
 }
 
@@ -82,8 +83,16 @@ export function campaignDeckJudgeOf(input: {
       );
       return problemsLine(validateDeck(deck, pool, { campaign: context }));
     },
-    switched(_seatNumber, deck) {
-      return problemsLine(validateDeck(deck, pool));
+    switched(seatNumber, deck) {
+      // As offline `builderTargetOf`: the switched identity's own context, with none of the old hero's grants.
+      const checked = {
+        ...record,
+        seats: record.seats.map((seat) =>
+          seat.seatNumber === seatNumber ? { ...seat, identityCardId: deck.identityCardId, grants: [] } : seat,
+        ),
+      };
+      const context = campaignDeckContextOf(content, checked, seatNumber);
+      return problemsLine(validateDeck(deck, pool, { campaign: context }));
     },
   };
 }
@@ -102,6 +111,33 @@ export interface BetweenValidateContext {
   readonly firstPlayerSeat?: number | null;
   readonly pool?: CardPool;
   readonly judge: BetweenDeckJudge;
+  /** `optionalFreezeEligibleOf`: whether opting in would freeze the seat now. Absent: the box's policy alone decides. */
+  readonly freezeEligible?: (seatNumber: number) => boolean;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isStringList = (value: unknown, max = 64): value is readonly string[] =>
+  Array.isArray(value) && value.length <= max && value.every((item) => typeof item === "string");
+
+/** Whether a guest's JSON has the fields of a `RoomDeck` the host reads (a guest's claim is never trusted). */
+function isRoomDeckShape(value: unknown): value is RoomDeck {
+  if (!isRecord(value)) return false;
+  if (typeof value.hero !== "string" || !isStringList(value.aspects, 8)) return false;
+  return (
+    Array.isArray(value.cards) &&
+    value.cards.length <= 400 &&
+    value.cards.every(
+      (line) =>
+        isRecord(line) &&
+        typeof line.cardId === "string" &&
+        typeof line.quantity === "number" &&
+        Number.isInteger(line.quantity) &&
+        line.quantity >= 0 &&
+        line.quantity <= 99,
+    ) &&
+    (value.identityPrinting === undefined || typeof value.identityPrinting === "string")
+  );
 }
 
 /** Common checks: the run, the revision, and that `sender` may act for `seatId`. */
@@ -110,6 +146,7 @@ function authorise(
   sender: string,
   msg: { readonly runId: string; readonly rev: number; readonly seat: string },
 ): BetweenVerdict<{ readonly seatNumber: number }> {
+  if (!isRecord(msg) || typeof msg.seat !== "string") return refuse("illegal", "That request is malformed.");
   if (msg.runId !== ctx.runId) return refuse("stale", "This message is for another campaign run.");
   if (msg.rev !== betweenRevOf(ctx.record)) return refuse("stale", "The campaign has moved on; reloading its state.");
   const seat = ctx.record.seats.find((candidate) => campaignSeatId(candidate.seatNumber) === msg.seat);
@@ -137,9 +174,11 @@ export function validateBetweenAnswer(
 ): BetweenVerdict<{ readonly answer: CampaignChoiceAnswer; readonly choice: CampaignPendingChoice }> {
   const who = authorise(ctx, sender, msg);
   if (!who.ok) return who;
+  if (typeof msg.key !== "string" || !isStringList(msg.picked)) return refuse("illegal", "That answer is malformed.");
   const entry = ctx.pending.find((candidate) => betweenKeyOf(candidate.choice) === msg.key);
   if (!entry) return refuse("not-offered", "That question is not open.");
-  const { choice } = entry;
+  // An exclusive question is judged on what this seat is offered: a pick another seat holds is gone (`takenByAnother`).
+  const choice = betweenOfferedChoice(ctx.pending, entry);
   if (choice.chooser === "eachSeat") {
     if (choice.seatNumber !== who.seatNumber) return refuse("not-yours", "That question is another hero's.");
     if (entry.picked != null) return refuse("stale", "That question is already answered.");
@@ -203,8 +242,10 @@ export function validateBetweenEdit(
   const seat = ctx.record.seats.find((candidate) => candidate.seatNumber === seatNumber)!;
   if (ctx.record.attempt)
     return refuse("illegal", "An issue is already composed; edits wait until after it is played.");
+  const payload: unknown = msg.payload;
   switch (msg.edit) {
     case "deck": {
+      if (!isRoomDeckShape(payload)) return refuse("illegal", "That deck is malformed.");
       if (msg.payload.hero !== (seat.identityCardId as string))
         return refuse("illegal", "A campaign hero cannot change (MC10 p. 3).");
       const deck = deckContentsOfRoomDeck(msg.payload);
@@ -212,6 +253,8 @@ export function validateBetweenEdit(
       return problem ? refuse("illegal", problem) : { ok: true, apply: { kind: "deck", seatNumber, deck } };
     }
     case "reward": {
+      if (!isRecord(payload) || typeof payload.cardId !== "string" || typeof payload.included !== "boolean")
+        return refuse("illegal", "That reward change is malformed.");
       const grant = seat.grants.find((candidate) => (candidate.cardId as string) === msg.payload.cardId);
       if (!grant || grant.optional !== true)
         return refuse("not-offered", "That card is not an optional reward of yours.");
@@ -221,6 +264,7 @@ export function validateBetweenEdit(
       };
     }
     case "switch": {
+      if (!isRoomDeckShape(payload)) return refuse("illegal", "That deck is malformed.");
       const offers = heroSwitchOffersOf(ctx.record as never, seatNumber, ctx.pool ?? []);
       const offer = offers.find((candidate) => (candidate.identityCardId as string) === msg.payload.hero);
       if (!offer) return refuse("not-offered", "The campaign does not offer that hero switch.");
@@ -231,7 +275,13 @@ export function validateBetweenEdit(
     case "freeze":
       if (deckFreezePolicyOf(ctx.record.campaignId as string) !== "optional")
         return refuse("not-offered", "This campaign does not offer a deck freeze.");
+      if ((ctx.record.deckFreezeOptIns ?? []).includes(seatNumber))
+        return refuse("stale", "Your deck is already frozen.");
+      if (ctx.freezeEligible && !ctx.freezeEligible(seatNumber))
+        return refuse("not-offered", "A deck freeze is not offered yet.");
       return { ok: true, apply: { kind: "freeze", seatNumber } };
+    default:
+      return refuse("illegal", "That edit is not known.");
   }
 }
 
@@ -243,6 +293,7 @@ export function validateBetweenMark(
 ): BetweenVerdict<{ readonly seatNumber: number }> {
   const who = authorise(ctx, sender, msg);
   if (!who.ok) return who;
+  if (typeof msg.proposalKey !== "string") return refuse("illegal", "That mark is malformed.");
   const entry = ctx.pending.find((candidate) => betweenKeyOf(candidate.choice) === msg.proposalKey);
   if (!entry || entry.choice.chooser === "eachSeat") return refuse("not-offered", "That is not a group proposal.");
   if (ctx.lockedProposals.includes(msg.proposalKey)) return refuse("stale", "That proposal is already locked.");

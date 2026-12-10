@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { CAMPAIGN_ACCEPT, type CampaignPendingChoice } from "@mc/engine";
-import type { CampaignRecord } from "../engine/campaign-storage.js";
 import {
   betweenBlockers,
   betweenKeyOf,
@@ -13,37 +12,7 @@ import {
   type BetweenPendingEntry,
   type BetweenSeatHolder,
 } from "./campaign-between.js";
-
-export const recordOf = (seatNumbers: number[], extra: Record<string, unknown> = {}): CampaignRecord =>
-  ({
-    id: "run1",
-    campaignId: "trors",
-    revision: 7,
-    seats: seatNumbers.map((seatNumber) => ({
-      seatNumber,
-      identityCardId: `hero${seatNumber}`,
-      deck: { identityCardId: `hero${seatNumber}`, aspects: [], cards: [] },
-      grants: [],
-      fields: {},
-    })),
-    attempt: null,
-    ...extra,
-  }) as unknown as CampaignRecord;
-
-export const choiceOf = (extra: Partial<CampaignPendingChoice>): CampaignPendingChoice => ({
-  instructionId: "i1",
-  slot: "s1",
-  seatNumber: 1,
-  text: "Pick one.",
-  citation: "MC10 p. 1",
-  chooser: "eachSeat",
-  options: ["a", "b"],
-  count: 1,
-  optional: false,
-  minSelections: 1,
-  maxSelections: 1,
-  ...extra,
-});
+import { choiceOf, recordOf } from "./campaign-between.fixtures.js";
 
 const holders = (...held: [number, string | null, boolean?][]): BetweenSeatHolder[] =>
   held.map(([seatNumber, holder, away]) => ({ seatNumber, holder, holderName: holder, away: away ?? false }));
@@ -237,5 +206,56 @@ describe("buildBetweenState", () => {
     (record.seats as unknown as { heroSwitchOffers?: unknown }[])[0]!.heroSwitchOffers = [{ identityCardId: "namor" }];
     const state = buildBetweenState({ record, step: "edit", pending: [], holders: holders([1, "a"], [2, "b"]) });
     expect(state.seats.map((seat) => seat.switchOffers)).toEqual([["namor"], []]);
+  });
+
+  test("an exclusive prompt leaves out what an earlier seat already picked, and the counts follow", () => {
+    const choices = [1, 2].map((seatNumber) => choiceOf({ seatNumber, exclusive: true, options: ["a", "b"] }));
+    const state = buildBetweenState({
+      record: recordOf([1, 2]),
+      step: "aftermath",
+      pending: choices.map((choice, index) => ({ choice, picked: index === 0 ? ["a"] : null })),
+      holders: holders([1, "a"], [2, "b"]),
+    });
+    expect(state.prompts[0]!.options).toEqual(["a", "b"]);
+    expect(state.prompts[1]).toMatchObject({ options: ["b"], minSelections: 1, maxSelections: 1, open: true });
+  });
+
+  test("a non-exclusive prompt keeps every option another seat picked", () => {
+    const choices = [1, 2].map((seatNumber) => choiceOf({ seatNumber }));
+    const state = buildBetweenState({
+      record: recordOf([1, 2]),
+      step: "aftermath",
+      pending: choices.map((choice, index) => ({ choice, picked: index === 0 ? ["a"] : null })),
+      holders: holders([1, "a"], [2, "b"]),
+    });
+    expect(state.prompts[1]!.options).toEqual(["a", "b"]);
+  });
+
+  test("the deck freeze is offered only to a seat the offline rule would freeze", () => {
+    const record = recordOf([1, 2], { campaignId: "sm" });
+    const state = buildBetweenState({
+      record,
+      step: "edit",
+      pending: [],
+      holders: holders([1, "a"], [2, "b"]),
+      freezeEligible: (seat) => seat === 2,
+    });
+    expect(state.seats.map((seat) => seat.freezeOffered)).toEqual([false, true]);
+  });
+
+  test("a state never carries more than 64 prompts, dropping answered ones first", () => {
+    const seatNumbers = [1, 2, 3, 4];
+    const pending: BetweenPendingEntry[] = Array.from({ length: 70 }, (_, index) => ({
+      choice: choiceOf({ seatNumber: seatNumbers[index % 4]!, slot: `s${index}` }),
+      picked: index < 10 ? ["a"] : null,
+    }));
+    const state = buildBetweenState({
+      record: recordOf(seatNumbers),
+      step: "aftermath",
+      pending,
+      holders: holders([1, "a"], [2, "b"], [3, "c"], [4, "d"]),
+    });
+    expect(state.prompts).toHaveLength(64);
+    expect(state.prompts.filter((prompt) => prompt.picked === null)).toHaveLength(60);
   });
 });

@@ -9,7 +9,7 @@ import {
   type BetweenDeckJudge,
   type BetweenValidateContext,
 } from "./campaign-between-validate.js";
-import { choiceOf, recordOf } from "./campaign-between.test.js";
+import { choiceOf, recordOf } from "./campaign-between.fixtures.js";
 
 const roomDeck = (hero: string): RoomDeck => ({
   name: "d",
@@ -280,5 +280,79 @@ describe("validateBetweenMark", () => {
 
   test("a mark other than fine or wait is illegal", () => {
     expect(mark(ctx, key(group), "h2", "maybe" as never)).toMatchObject({ refused: "illegal" });
+  });
+});
+
+describe("exclusive picks", () => {
+  const first = choiceOf({ seatNumber: 1, exclusive: true });
+  const second = choiceOf({ seatNumber: 2, exclusive: true });
+  test("a pick another seat already holds is illegal", () => {
+    const ctx = ctxOf({}, [{ choice: first, picked: ["a"] }, { choice: second }]);
+    expect(validateBetweenAnswer(ctx, "guest", { ...base("h2"), key: key(second), picked: ["a"] })).toMatchObject({
+      refused: "illegal",
+    });
+    expect(validateBetweenAnswer(ctx, "guest", { ...base("h2"), key: key(second), picked: ["b"] })).toMatchObject({
+      ok: true,
+    });
+  });
+});
+
+describe("malformed guest JSON", () => {
+  const mine = choiceOf({ seatNumber: 2 });
+  const ctx = ctxOf({ record: recordOf([1, 2], { campaignId: "sm" }) }, [{ choice: mine }]);
+  const send = (extra: Record<string, unknown>) => ({ ...base("h2"), ...extra }) as never;
+
+  test("answers with the wrong shapes are illegal and never throw", () => {
+    for (const picked of [5, "ab", null, [1], { 0: "a" }]) {
+      expect(validateBetweenAnswer(ctx, "guest", send({ key: key(mine), picked }))).toMatchObject({
+        refused: "illegal",
+      });
+    }
+    expect(validateBetweenAnswer(ctx, "guest", send({ key: 3, picked: [] }))).toMatchObject({ refused: "illegal" });
+    expect(validateBetweenAnswer(ctx, "guest", null as never)).toMatchObject({ refused: "illegal" });
+  });
+
+  test("decks, switches and rewards with the wrong shapes are illegal", () => {
+    const bad = [
+      { hero: "hero2" },
+      null,
+      "x",
+      { hero: "hero2", aspects: [], cards: [{ cardId: 1, quantity: 1 }] },
+      {
+        hero: "hero2",
+        aspects: "justice",
+        cards: [],
+      },
+    ];
+    for (const payload of bad) {
+      expect(validateBetweenEdit(ctx, "guest", send({ edit: "deck", payload }))).toMatchObject({ refused: "illegal" });
+      expect(validateBetweenEdit(ctx, "guest", send({ edit: "switch", payload }))).toMatchObject({
+        refused: "illegal",
+      });
+    }
+    for (const payload of [null, {}, { cardId: "r1" }, { cardId: 1, included: true }, "r1"]) {
+      expect(validateBetweenEdit(ctx, "guest", send({ edit: "reward", payload }))).toMatchObject({
+        refused: "illegal",
+      });
+    }
+    expect(validateBetweenEdit(ctx, "guest", send({ edit: "nonsense" }))).toMatchObject({ refused: "illegal" });
+  });
+
+  test("a mark with a non-string key is illegal", () => {
+    expect(validateBetweenMark(ctx, "guest", send({ proposalKey: 4, mark: "fine" }))).toMatchObject({
+      refused: "illegal",
+    });
+  });
+});
+
+describe("deck freeze eligibility", () => {
+  test("an opted-in seat is stale; a seat the offline rule would not freeze is not offered", () => {
+    const record = recordOf([1, 2], { campaignId: "sm", deckFreezeOptIns: [2] });
+    const msg = { ...base("h2"), edit: "freeze" } as never;
+    expect(validateBetweenEdit(ctxOf({ record }), "guest", msg)).toMatchObject({ refused: "stale" });
+    const fresh = ctxOf({ record: recordOf([1, 2], { campaignId: "sm" }), freezeEligible: () => false });
+    expect(validateBetweenEdit(fresh, "guest", msg)).toMatchObject({ refused: "not-offered" });
+    const eligible = ctxOf({ record: recordOf([1, 2], { campaignId: "sm" }), freezeEligible: () => true });
+    expect(validateBetweenEdit(eligible, "guest", msg)).toMatchObject({ ok: true });
   });
 });

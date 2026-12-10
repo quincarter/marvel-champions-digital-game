@@ -13,7 +13,8 @@
 import { campaignChoiceKey, CAMPAIGN_ACCEPT, heroSwitchOffersOf, type CampaignPendingChoice } from "@mc/engine";
 import type { CardPool } from "@mc/engine";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
-import { deckFreezePolicyOf } from "../view/campaign-deck-edit-model.js";
+import type { CampaignDefinition } from "@mc/engine";
+import { deckFreezePolicyOf, frozenNonCampaignCardsOf } from "../view/campaign-deck-edit-model.js";
 import { campaignSeatId } from "./campaign-room.js";
 import type {
   CampaignBetweenPrompt,
@@ -63,7 +64,23 @@ export interface BuildBetweenInput {
   readonly pool?: CardPool;
   /** The seat that answers a `firstPlayer` question (the first player's holder); absent: the host decides it. */
   readonly firstPlayerSeat?: number | null;
+  /**
+   * Whether opting into the deck freeze would freeze the seat now (`optionalFreezeEligibleOf`). Absent: every seat of a box
+   * whose freeze is optional counts, which a host with the campaign's definition should never rely on.
+   */
+  readonly freezeEligible?: (seatNumber: number) => boolean;
 }
+
+/**
+ * The offline rule for offering the optional deck freeze (`optionalFreezeEligible` in `deck-edit/screen.ts`): the box makes
+ * it optional and opting in would freeze the seat right now (an expert campaign with scenario 1 attempted).
+ */
+export const optionalFreezeEligibleOf =
+  (definition: CampaignDefinition | undefined, record: Parameters<typeof frozenNonCampaignCardsOf>[1]) =>
+  (seatNumber: number): boolean =>
+    definition !== undefined &&
+    deckFreezePolicyOf(record.campaignId as string) === "optional" &&
+    frozenNonCampaignCardsOf(definition, record, seatNumber, true) !== null;
 
 /** The record's revision as the room carries it (the counter the storage advances; a legacy record reads 0). */
 export const betweenRevOf = (record: Pick<CampaignRecord, "revision">): number => record.revision ?? 0;
@@ -106,6 +123,50 @@ function shapeOf(choice: CampaignPendingChoice) {
 const shownPickOf = (choice: CampaignPendingChoice, picked: readonly string[]): readonly string[] =>
   choice.random === true ? picked.filter((pick) => pick === CAMPAIGN_ACCEPT) : [...picked];
 
+/** The most prompts, proposals or locked keys one state carries (the worker's cap on each list, raised to 64). */
+export const MAX_BETWEEN_ITEMS = 64;
+
+/**
+ * What a seat is actually offered on an `exclusive` question (one printed copy for the table): the options another seat
+ * of the same instruction and slot has already picked are left out, as offline `decideForSeat` refuses a card
+ * `takenByAnother`. Any other choice is returned as it is. The fewest and most picks follow the shorter list.
+ */
+export function betweenOfferedChoice(
+  pending: readonly BetweenPendingEntry[],
+  entry: BetweenPendingEntry,
+): CampaignPendingChoice {
+  const { choice } = entry;
+  if (choice.exclusive !== true || choice.random === true) return choice;
+  const taken = new Set(
+    pending
+      .filter(
+        (other) =>
+          other !== entry &&
+          other.picked != null &&
+          other.choice.instructionId === choice.instructionId &&
+          other.choice.slot === choice.slot &&
+          other.choice.seatNumber !== choice.seatNumber,
+      )
+      .flatMap((other) => other.picked as readonly string[]),
+  );
+  if (taken.size === 0) return choice;
+  const options = choice.options.filter((option) => !taken.has(option));
+  return {
+    ...choice,
+    options,
+    minSelections: Math.min(minOf(choice), options.length),
+    maxSelections: Math.min(maxOf(choice), options.length),
+  };
+}
+
+/** Drops answered items first, oldest first, then the tail, so a list never passes `MAX_BETWEEN_ITEMS`. */
+function capped<T>(items: readonly T[], answered: (item: T) => boolean): readonly T[] {
+  if (items.length <= MAX_BETWEEN_ITEMS) return items;
+  let extra = items.length - MAX_BETWEEN_ITEMS;
+  const kept = items.filter((item) => !(extra > 0 && answered(item) && extra-- > 0));
+  return kept.slice(0, MAX_BETWEEN_ITEMS);
+}
+
 /**
  * The `eachSeat` questions as prompts, with which of them a seat may answer now. A question is open until answered; an
  * `exclusive` group (one printed copy for the table) opens only its first unanswered seat in seat order, any other group
@@ -130,7 +191,7 @@ export function betweenPromptsOf(
     if (!firstOpen.has(group)) firstOpen.set(group, entry.choice.seatNumber as number);
   }
   return entries.map((entry): CampaignBetweenPrompt => {
-    const { choice } = entry;
+    const choice = betweenOfferedChoice(pending, entry);
     const answered = entry.picked != null;
     const open = !answered && (!choice.exclusive || firstOpen.get(groupOf(entry)) === choice.seatNumber);
     return {
@@ -184,8 +245,11 @@ export function buildBetweenState(input: BuildBetweenInput): CampaignBetweenStat
   const { record, holders } = input;
   const local = input.local ?? EMPTY_BETWEEN_LOCAL;
   const seatOrder = record.seats.map((seat) => seat.seatNumber);
-  const prompts = betweenPromptsOf(input.pending, seatOrder);
-  const proposals = betweenProposalsOf(input.pending, local, input.firstPlayerSeat ?? null);
+  const prompts = capped(betweenPromptsOf(input.pending, seatOrder), (prompt) => prompt.picked !== null);
+  const proposals = capped(
+    betweenProposalsOf(input.pending, local, input.firstPlayerSeat ?? null),
+    (proposal) => proposal.locked,
+  );
   const policy = deckFreezePolicyOf(record.campaignId as string);
   const seats = record.seats.map((seat): CampaignBetweenSeat => {
     const holder = holders.find((candidate) => candidate.seatNumber === seat.seatNumber);
@@ -209,7 +273,7 @@ export function buildBetweenState(input: BuildBetweenInput): CampaignBetweenStat
       switchOffers: heroSwitchOffersOf(record, seat.seatNumber, input.pool ?? []).map(
         (offer) => offer.identityCardId as string,
       ),
-      freezeOffered: policy === "optional" && !frozen,
+      freezeOffered: policy === "optional" && !frozen && (input.freezeEligible?.(seat.seatNumber) ?? true),
       frozen,
     };
   });
@@ -219,7 +283,10 @@ export function buildBetweenState(input: BuildBetweenInput): CampaignBetweenStat
     step: input.step,
     prompts,
     proposals,
-    locked: proposals.filter((proposal) => proposal.locked).map((proposal) => proposal.key),
+    locked: proposals
+      .filter((proposal) => proposal.locked)
+      .map((proposal) => proposal.key)
+      .slice(0, MAX_BETWEEN_ITEMS),
     seats,
   };
 }
