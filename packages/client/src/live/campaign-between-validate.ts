@@ -1,0 +1,251 @@
+/**
+ * The host's checks on what a guest sends between scenarios (docs/online-campaigns.md §5.2, §5.3): an answer to a pending
+ * choice, a deck / reward / hero-switch / freeze edit, and a mark on a proposal. Each returns `ok` (with what the host's
+ * driver should apply) or a refusal the host sends back as `campaign-result`: `stale` (an old run id, revision or an
+ * already answered question), `not-offered` (nothing like that is open), `illegal` (offered, but the pick or deck is not
+ * legal) or `not-yours` (not the sender's seat).
+ *
+ * Rules are not re-derived here: an answer is judged by the Aftermath's own `offersAnswer`, a deck by `validateDeck` in the
+ * campaign's context (the deck-edit model's `campaignDeckContextOf` / `frozenNonCampaignCardsOf`, which is what
+ * `CampaignService.setSeatDeck`'s caller already ran), a hero switch by the seat's open `HeroSwitchOffer`s. This module
+ * only routes the request to those and decides who may ask.
+ */
+import {
+  heroSwitchOffersOf,
+  validateDeck,
+  type CampaignChoiceAnswer,
+  type CampaignDefinition,
+  type CampaignPendingChoice,
+  type CardPool,
+  type HeroSwitchOffer,
+} from "@mc/engine";
+import { cardId, type AnyCard, type Campaign, type DeckContents } from "@mc/content";
+import type { RoomDeck } from "@mc/sync-worker/room-protocol";
+import type { CampaignRecord } from "../engine/campaign-storage.js";
+import { offersAnswer } from "../view/campaign-aftermath-model.js";
+import {
+  campaignDeckContextOf,
+  deckFreezePolicyOf,
+  frozenNonCampaignCardsOf,
+} from "../view/campaign-deck-edit-model.js";
+import {
+  betweenKeyOf,
+  betweenPromptsOf,
+  betweenRevOf,
+  type BetweenPendingEntry,
+  type BetweenSeatHolder,
+} from "./campaign-between.js";
+import { campaignSeatId } from "./campaign-room.js";
+import type { CampaignAnswerMsg, CampaignEditMsg, CampaignMarkMsg, CampaignRefusal } from "./campaign-between-types.js";
+
+/** A refusal with the line the asking seat reads. */
+export interface BetweenRefused {
+  readonly ok: false;
+  readonly refused: CampaignRefusal;
+  readonly reason: string;
+}
+export type BetweenVerdict<T = Record<never, never>> = ({ readonly ok: true } & T) | BetweenRefused;
+
+const refuse = (refused: CampaignRefusal, reason: string): BetweenRefused => ({ ok: false, refused, reason });
+
+/** Judges a deck the campaign's way; returns the refusal line, or null when the deck is legal. */
+export interface BetweenDeckJudge {
+  /** A seat's own deck edit: the identity kept, the campaign's grants, removals, prohibitions and any deck freeze. */
+  deck(seatNumber: number, deck: DeckContents): string | null;
+  /** The deck of a hero the seat switches to: legal for that hero on its own (no campaign-added card yet). */
+  switched(seatNumber: number, deck: DeckContents): string | null;
+}
+
+const problemsLine = (verdict: ReturnType<typeof validateDeck>): string | null =>
+  verdict.ok ? null : verdict.problems.map((problem) => problem.message).join(" ") || "This deck is not legal.";
+
+/**
+ * The judge the host builds from its own data: `validateDeck` with the campaign's deck context (`campaignDeckContextOf`,
+ * plus the frozen cards when a freeze applies to the seat) for an edit, and without one for a switched-to hero.
+ */
+export function campaignDeckJudgeOf(input: {
+  readonly record: CampaignRecord;
+  readonly definition: CampaignDefinition;
+  readonly content: Campaign;
+  readonly pool: readonly AnyCard[] | Readonly<Record<string, AnyCard>>;
+}): BetweenDeckJudge {
+  const { record, definition, content, pool } = input;
+  return {
+    deck(seatNumber, deck) {
+      const optedIn = (record.deckFreezeOptIns ?? []).includes(seatNumber);
+      const frozen = frozenNonCampaignCardsOf(definition, record, seatNumber, optedIn);
+      const context = campaignDeckContextOf(
+        content,
+        record,
+        seatNumber,
+        frozen ? { frozenNonCampaignCards: frozen } : {},
+      );
+      return problemsLine(validateDeck(deck, pool, { campaign: context }));
+    },
+    switched(_seatNumber, deck) {
+      return problemsLine(validateDeck(deck, pool));
+    },
+  };
+}
+
+export interface BetweenValidateContext {
+  readonly runId: string;
+  readonly record: Pick<CampaignRecord, "id" | "revision" | "seats" | "attempt" | "campaignId" | "deckFreezeOptIns">;
+  /** The questions open now, as the state's last publish built them. */
+  readonly pending: readonly BetweenPendingEntry[];
+  /** The proposals the host has locked (`BetweenLocal.locked`). */
+  readonly lockedProposals: readonly string[];
+  readonly holders: readonly BetweenSeatHolder[];
+  /** The room's host participant, who may also act for a seat whose holder is away. */
+  readonly hostId: string | null;
+  /** The seat that answers a first-player question; absent: only the host does. */
+  readonly firstPlayerSeat?: number | null;
+  readonly pool?: CardPool;
+  readonly judge: BetweenDeckJudge;
+}
+
+/** Common checks: the run, the revision, and that `sender` may act for `seatId`. */
+function authorise(
+  ctx: BetweenValidateContext,
+  sender: string,
+  msg: { readonly runId: string; readonly rev: number; readonly seat: string },
+): BetweenVerdict<{ readonly seatNumber: number }> {
+  if (msg.runId !== ctx.runId) return refuse("stale", "This message is for another campaign run.");
+  if (msg.rev !== betweenRevOf(ctx.record)) return refuse("stale", "The campaign has moved on; reloading its state.");
+  const seat = ctx.record.seats.find((candidate) => campaignSeatId(candidate.seatNumber) === msg.seat);
+  if (!seat) return refuse("not-yours", "That seat is not in this campaign.");
+  const holder = ctx.holders.find((candidate) => candidate.seatNumber === seat.seatNumber);
+  const heldBySender = holder?.holder === sender;
+  const hostCovers = ctx.hostId === sender && (holder === undefined || holder.holder === null || holder.away);
+  if (!heldBySender && !hostCovers) return refuse("not-yours", "That seat belongs to another player.");
+  return { ok: true, seatNumber: seat.seatNumber };
+}
+
+/** Whether the picks name each option at most once and stay inside the choice's bounds. */
+const boundedPicks = (choice: CampaignPendingChoice, picked: readonly string[]): boolean => {
+  if (new Set(picked).size !== picked.length) return false;
+  const max = choice.maxSelections ?? Math.min(choice.count, choice.options.length);
+  const min = choice.minSelections ?? (choice.optional ? 0 : Math.min(choice.count, choice.options.length));
+  return picked.length >= min && picked.length <= max;
+};
+
+/** A guest's answer to a pending choice: an `eachSeat` question for its own seat, or a first-player question it holds. */
+export function validateBetweenAnswer(
+  ctx: BetweenValidateContext,
+  sender: string,
+  msg: CampaignAnswerMsg,
+): BetweenVerdict<{ readonly answer: CampaignChoiceAnswer; readonly choice: CampaignPendingChoice }> {
+  const who = authorise(ctx, sender, msg);
+  if (!who.ok) return who;
+  const entry = ctx.pending.find((candidate) => betweenKeyOf(candidate.choice) === msg.key);
+  if (!entry) return refuse("not-offered", "That question is not open.");
+  const { choice } = entry;
+  if (choice.chooser === "eachSeat") {
+    if (choice.seatNumber !== who.seatNumber) return refuse("not-yours", "That question is another hero's.");
+    if (entry.picked != null) return refuse("stale", "That question is already answered.");
+    const open = betweenPromptsOf(
+      ctx.pending,
+      ctx.record.seats.map((seat) => seat.seatNumber),
+    ).find((prompt) => prompt.key === msg.key);
+    if (!open?.open) return refuse("not-offered", "That question is not open for your hero yet.");
+  } else if (choice.chooser === "firstPlayer") {
+    if (ctx.firstPlayerSeat !== who.seatNumber) return refuse("not-yours", "The first player answers that question.");
+    if (ctx.lockedProposals.includes(msg.key)) return refuse("stale", "That question is already locked.");
+  } else {
+    return refuse("not-yours", "The host answers group questions.");
+  }
+  const answer: CampaignChoiceAnswer = {
+    instructionId: choice.instructionId,
+    slot: choice.slot,
+    seatNumber: choice.seatNumber,
+    picked: [...msg.picked],
+  };
+  if (!boundedPicks(choice, answer.picked) || !offersAnswer(choice, answer))
+    return refuse("illegal", "That pick is not one of the options offered.");
+  return { ok: true, answer, choice };
+}
+
+/** A `RoomDeck` as the engine's `DeckContents`. */
+export function deckContentsOfRoomDeck(deck: RoomDeck): DeckContents & { readonly identityPrinting?: string } {
+  return {
+    identityCardId: cardId(deck.hero),
+    aspects: deck.aspects as unknown as DeckContents["aspects"],
+    cards: deck.cards.map((line) => ({ cardId: cardId(line.cardId), quantity: line.quantity })),
+    ...(deck.identityPrinting ? { identityPrinting: deck.identityPrinting } : {}),
+  } as DeckContents & { readonly identityPrinting?: string };
+}
+
+/** What the host applies for an accepted edit. */
+export type BetweenEditApply =
+  | { readonly kind: "deck"; readonly seatNumber: number; readonly deck: DeckContents }
+  | { readonly kind: "reward"; readonly seatNumber: number; readonly cardId: string; readonly included: boolean }
+  | {
+      readonly kind: "switch";
+      readonly seatNumber: number;
+      readonly deck: DeckContents;
+      readonly offer: HeroSwitchOffer;
+    }
+  | { readonly kind: "freeze"; readonly seatNumber: number };
+
+/**
+ * A guest's deck, reward, hero-switch or freeze edit. Refused while an issue is composed (as the service refuses), a deck
+ * edit of another identity (MC10 p. 3), a switch the box did not offer the seat, a freeze the box does not offer. A legal
+ * deck edit applies at once (owner default A); the host's driver calls `setSeatDeck` / `switchSeatHero` / the others.
+ */
+export function validateBetweenEdit(
+  ctx: BetweenValidateContext,
+  sender: string,
+  msg: CampaignEditMsg,
+): BetweenVerdict<{ readonly apply: BetweenEditApply }> {
+  const who = authorise(ctx, sender, msg);
+  if (!who.ok) return who;
+  const seatNumber = who.seatNumber;
+  const seat = ctx.record.seats.find((candidate) => candidate.seatNumber === seatNumber)!;
+  if (ctx.record.attempt)
+    return refuse("illegal", "An issue is already composed; edits wait until after it is played.");
+  switch (msg.edit) {
+    case "deck": {
+      if (msg.payload.hero !== (seat.identityCardId as string))
+        return refuse("illegal", "A campaign hero cannot change (MC10 p. 3).");
+      const deck = deckContentsOfRoomDeck(msg.payload);
+      const problem = ctx.judge.deck(seatNumber, deck);
+      return problem ? refuse("illegal", problem) : { ok: true, apply: { kind: "deck", seatNumber, deck } };
+    }
+    case "reward": {
+      const grant = seat.grants.find((candidate) => (candidate.cardId as string) === msg.payload.cardId);
+      if (!grant || grant.optional !== true)
+        return refuse("not-offered", "That card is not an optional reward of yours.");
+      return {
+        ok: true,
+        apply: { kind: "reward", seatNumber, cardId: msg.payload.cardId, included: msg.payload.included },
+      };
+    }
+    case "switch": {
+      const offers = heroSwitchOffersOf(ctx.record as never, seatNumber, ctx.pool ?? []);
+      const offer = offers.find((candidate) => (candidate.identityCardId as string) === msg.payload.hero);
+      if (!offer) return refuse("not-offered", "The campaign does not offer that hero switch.");
+      const deck = deckContentsOfRoomDeck(msg.payload);
+      const problem = ctx.judge.switched(seatNumber, deck);
+      return problem ? refuse("illegal", problem) : { ok: true, apply: { kind: "switch", seatNumber, deck, offer } };
+    }
+    case "freeze":
+      if (deckFreezePolicyOf(ctx.record.campaignId as string) !== "optional")
+        return refuse("not-offered", "This campaign does not offer a deck freeze.");
+      return { ok: true, apply: { kind: "freeze", seatNumber } };
+  }
+}
+
+/** A guest's advisory mark on an open, unlocked proposal. */
+export function validateBetweenMark(
+  ctx: BetweenValidateContext,
+  sender: string,
+  msg: CampaignMarkMsg,
+): BetweenVerdict<{ readonly seatNumber: number }> {
+  const who = authorise(ctx, sender, msg);
+  if (!who.ok) return who;
+  const entry = ctx.pending.find((candidate) => betweenKeyOf(candidate.choice) === msg.proposalKey);
+  if (!entry || entry.choice.chooser === "eachSeat") return refuse("not-offered", "That is not a group proposal.");
+  if (ctx.lockedProposals.includes(msg.proposalKey)) return refuse("stale", "That proposal is already locked.");
+  if (msg.mark !== "fine" && msg.mark !== "wait") return refuse("illegal", "A mark is fine or wait.");
+  return { ok: true, seatNumber: who.seatNumber };
+}
