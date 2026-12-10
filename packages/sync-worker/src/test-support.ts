@@ -24,8 +24,20 @@ import type {
   R2PutOptionsLike,
 } from "./env.js";
 
+/**
+ * A test run may back every `MemoryStorage` with another store: the self-hosted room server (`@mc/room-server`) runs
+ * these room tests over SQLite by setting this hook in its Vitest setup file. The store it returns must offer the same
+ * test-facing fields (`map`, `alarm`, `alarmsSet`, `rowsWritten`).
+ */
+export const TEST_STORAGE_HOOK = "__mcTestStorage";
+
 /** Like the real storage, rows are structured-cloned on write and on read: a stored object is never the live one. */
 export class MemoryStorage implements KeyValueStorage {
+  constructor() {
+    const make = (globalThis as Record<string, unknown>)[TEST_STORAGE_HOOK] as (() => MemoryStorage) | undefined;
+    if (make) return make();
+  }
+
   readonly map = new Map<string, unknown>();
   alarm: number | null = null;
   /** Calls to `setAlarm`; each is a row written on the real storage. */

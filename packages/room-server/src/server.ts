@@ -1,0 +1,404 @@
+/**
+ * The self-hosted room server (GitHub issue #1393, epic #973): the official server's live game rooms, room codes and
+ * "Live now" list, in one Node process over SQLite. It runs the Worker's own code from `@mc/sync-worker`: the request
+ * handlers (`handleRequest`), the Durable Object wrappers (`GameRoom`, `RoomCode`, `RoomDirectory`, `RateLimiter`)
+ * and the room logic behind them. Only the host is new: `object-host.ts` plays Cloudflare's runtime and this file plays
+ * the edge, turning Node's HTTP requests and WebSocket upgrades into what those handlers expect. So the wire protocol
+ * is the official one byte for byte, and the game does not know which server it is talking to.
+ *
+ * Only rooms run here. Save transfers, device sync, global stats and replay links stay on the official server; their
+ * routes answer 503 "turned off", as the Worker's do when their kill switch is off.
+ *
+ * Endpoints of its own: `GET /health` (name, version, protocol, room and socket counts) for the game's server check
+ * and for container health checks.
+ */
+
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { Duplex } from "node:stream";
+import { WebSocketServer, type RawData, type WebSocket } from "ws";
+import { corsHeaders, originAllowed } from "@mc/sync-worker/cors";
+import { GameRoom, RateLimiter, RoomCode, RoomDirectory } from "@mc/sync-worker/durable-objects";
+import type { DurableObjectNamespaceLike, Env, R2BucketLike } from "@mc/sync-worker/env";
+import { defaultDeps, handleRequest, type HandlerDeps } from "@mc/sync-worker/handler";
+import { LIVE_PING, LIVE_PONG } from "@mc/sync-worker/room-directory-protocol";
+import { ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
+import { HostedSocket, ObjectNamespace } from "./object-host.js";
+import { SqliteStore } from "./sqlite-store.js";
+import { SERVER_VERSION } from "./version.js";
+
+/** The origins the official server allows: the game's sites, its previews, local runs and the desktop and phone apps. */
+export const DEFAULT_ALLOWED_ORIGINS = [
+  "https://marvel.champions-digital-game.com",
+  "https://beta.champions-digital-game.com",
+  "https://marvel-champions-digital-game.netlify.app",
+  "https://*--marvel-champions-digital-game.netlify.app",
+  "http://localhost:*",
+  "http://127.0.0.1:*",
+  "https://localhost",
+  "capacitor://localhost",
+  "tauri://localhost",
+  "http://tauri.localhost",
+  "https://tauri.localhost",
+].join(",");
+
+/** The largest request body the room routes read (a create carries `{ "lobby": true }`). */
+const MAX_BODY_BYTES = 16 * 1024;
+/** The largest WebSocket message; the room logic enforces its own, smaller limits per message kind. */
+const MAX_SOCKET_MESSAGE_BYTES = 2 * 1024 * 1024;
+/** Protocol-level pings find sockets a proxy or a sleeping phone dropped without a close. */
+const HEARTBEAT_MS = 30_000;
+const SWEEP_MS = 60_000;
+
+export interface RoomServerOptions {
+  /** The SQLite file, or ":memory:" (tests). */
+  readonly database: string;
+  /** Shown by `/health` and in the game's server check. */
+  readonly name?: string;
+  /** Comma-separated, `*` allowed in a host or as a port; defaults to `DEFAULT_ALLOWED_ORIGINS`. */
+  readonly allowedOrigins?: string;
+  /** Take the client's address from `X-Forwarded-For` (behind a reverse proxy you run); off by default. */
+  readonly trustProxy?: boolean;
+  readonly maxRoomParticipants?: number;
+  readonly maxRoomMessageBytes?: number;
+  readonly maxRoomLogBytes?: number;
+  /** "true" by default; anything else turns the room routes off, like the Worker's kill switch. */
+  readonly roomsEnabled?: boolean;
+  /** Clock and randomness; tests pass their own. */
+  readonly deps?: Partial<Pick<HandlerDeps, "now" | "randomBytes">>;
+  readonly log?: (line: string) => void;
+}
+
+export interface Health {
+  readonly ok: true;
+  readonly server: "mc-room-server";
+  readonly name: string;
+  readonly version: string;
+  readonly protocol: number;
+  readonly rooms: number;
+  readonly sockets: number;
+}
+
+export interface RoomServer {
+  readonly http: Server;
+  readonly env: Env;
+  health(): Health;
+  /** Starts listening; resolves with the port actually bound (0 asks for any free port). */
+  listen(port: number, host?: string): Promise<number>;
+  close(): Promise<void>;
+}
+
+/** A binding for a feature the room server does not run; its kill switch is off, so nothing reaches it. */
+const OFF: DurableObjectNamespaceLike = {
+  idFromName: (name) => ({ name }),
+  get: () => ({ fetch: async () => new Response(null, { status: 503 }) }),
+};
+const NO_BUCKET: R2BucketLike = { get: async () => null, put: async () => null };
+
+export function createRoomServer(options: RoomServerOptions): RoomServer {
+  const log = options.log ?? ((line: string) => console.log(line));
+  const now = options.deps?.now ?? defaultDeps.now;
+  const deps: HandlerDeps = {
+    cache: undefined,
+    now,
+    randomBytes: options.deps?.randomBytes ?? defaultDeps.randomBytes,
+    fetch: defaultDeps.fetch,
+  };
+  const store = new SqliteStore(options.database);
+  const allowedOrigins = options.allowedOrigins ?? DEFAULT_ALLOWED_ORIGINS;
+  const onError = (error: unknown, where: string) => log(`error in ${where}: ${String(error)}`);
+  const hostOptions = { now, onError };
+
+  // The env is filled in below: the room objects read it for their limits and their bindings to each other.
+  const env = {
+    TRANSFER_ROOM: OFF,
+    SYNC_SPACE: OFF,
+    GLOBAL_STATS: OFF,
+    REPLAY_QUOTA: OFF,
+    REPLAYS: NO_BUCKET,
+    ROOMS_ENABLED: options.roomsEnabled === false ? "false" : "true",
+    ALLOWED_ORIGINS: allowedOrigins,
+    ...(options.maxRoomParticipants ? { MAX_ROOM_PARTICIPANTS: String(options.maxRoomParticipants) } : {}),
+    ...(options.maxRoomMessageBytes ? { MAX_ROOM_MESSAGE_BYTES: String(options.maxRoomMessageBytes) } : {}),
+    ...(options.maxRoomLogBytes ? { MAX_ROOM_LOG_BYTES: String(options.maxRoomLogBytes) } : {}),
+  } as Env & Record<string, unknown>;
+  const rooms = new ObjectNamespace(store, "GAME_ROOM", (state) => new GameRoom(state, env), hostOptions);
+  const codes = new ObjectNamespace(store, "ROOM_CODE", (state) => new RoomCode(state), hostOptions);
+  const directory = new ObjectNamespace(store, "ROOM_DIRECTORY", (state) => new RoomDirectory(state), hostOptions);
+  const limiters = new ObjectNamespace(store, "RATE_LIMITER", (state) => new RateLimiter(state), hostOptions);
+  Object.assign(env, { GAME_ROOM: rooms, ROOM_CODE: codes, ROOM_DIRECTORY: directory, RATE_LIMITER: limiters });
+  const namespaces = [rooms, codes, directory, limiters];
+  for (const ns of namespaces) ns.restoreAlarms();
+
+  const name = options.name?.trim() || "Room server";
+  const health = (): Health => ({
+    ok: true,
+    server: "mc-room-server",
+    name,
+    version: SERVER_VERSION,
+    protocol: ROOM_PROTOCOL_VERSION,
+    rooms: store.countObjects("GAME_ROOM"),
+    sockets: rooms.socketCount + directory.socketCount,
+  });
+
+  /**
+   * The caller's address, as the Worker reads it from `CF-Connecting-IP`; a client never sets that header here. Behind
+   * a proxy, the last `X-Forwarded-For` entry is the one the proxy added; earlier entries are whatever the client sent.
+   */
+  const clientIp = (req: IncomingMessage): string => {
+    if (options.trustProxy) {
+      const forwarded = req.headers["x-forwarded-for"];
+      const last = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded)?.split(",").at(-1)?.trim();
+      if (last) return last;
+    }
+    return req.socket.remoteAddress ?? "unknown";
+  };
+
+  const headersOf = (req: IncomingMessage): Headers => {
+    const headers = new Headers();
+    for (const [key, value] of Object.entries(req.headers)) {
+      if (value === undefined) continue;
+      for (const v of Array.isArray(value) ? value : [value]) headers.append(key, v);
+    }
+    // Internal headers the handlers trust: only the server sets them.
+    headers.delete("x-now");
+    headers.set("CF-Connecting-IP", clientIp(req));
+    return headers;
+  };
+
+  const readBody = (req: IncomingMessage): Promise<Uint8Array | null> =>
+    new Promise((resolve, reject) => {
+      const parts: Buffer[] = [];
+      let size = 0;
+      req.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > MAX_BODY_BYTES) {
+          // Stop keeping it, drain the rest, and answer 413 (destroying the request would reset the connection first).
+          req.removeAllListeners("data");
+          req.resume();
+          resolve(null);
+          return;
+        }
+        parts.push(chunk);
+      });
+      req.on("end", () => resolve(new Uint8Array(Buffer.concat(parts))));
+      req.on("error", reject);
+    });
+
+  const send = async (res: ServerResponse, response: Response): Promise<void> => {
+    const headers: Record<string, string> = {};
+    response.headers.forEach((value, key) => {
+      headers[key] = value;
+    });
+    res.writeHead(response.status, headers);
+    res.end(response.body ? Buffer.from(await response.arrayBuffer()) : undefined);
+  };
+
+  const onRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    try {
+      const url = new URL(req.url ?? "/", "http://room-server");
+      const origin = req.headers.origin ?? null;
+      if (url.pathname === "/health" && (req.method === "GET" || req.method === "HEAD")) {
+        await send(
+          res,
+          Response.json(health(), {
+            headers: { ...corsHeaders(origin, allowedOrigins), "Cache-Control": "no-store" },
+          }),
+        );
+        return;
+      }
+      const hasBody = req.method !== "GET" && req.method !== "HEAD";
+      const body = hasBody ? await readBody(req) : undefined;
+      if (body === null) {
+        await send(res, new Response(null, { status: 413, headers: { Connection: "close" } }));
+        return;
+      }
+      const request = new Request(url, {
+        method: req.method ?? "GET",
+        headers: headersOf(req),
+        ...(body ? { body: body as BodyInit } : {}),
+      });
+      await send(res, await handleRequest(request, env, deps));
+    } catch (error) {
+      onError(error, "request");
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    }
+  };
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_SOCKET_MESSAGE_BYTES });
+  const alive = new WeakMap<WebSocket, boolean>();
+
+  const refuse = (socket: Duplex, status: number): void => {
+    const reason = { 403: "Forbidden", 404: "Not Found", 429: "Too Many Requests", 503: "Service Unavailable" };
+    socket.end(`HTTP/1.1 ${status} ${reason[status as keyof typeof reason] ?? "Error"}\r\nConnection: close\r\n\r\n`);
+  };
+
+  const text = (data: RawData, isBinary: boolean): string | ArrayBuffer => {
+    const buffer = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer);
+    if (!isBinary) return buffer.toString("utf8");
+    return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
+  };
+
+  /** Hands an upgraded socket to an object: its messages, close and errors reach it in order with everything else. */
+  const wire = (
+    ns: Pick<ObjectNamespace<GameRoom>, "socketMessage" | "socketClosed" | "socketError">,
+    objectName: string,
+    ws: WebSocket,
+    hosted: HostedSocket,
+    autoPong: boolean,
+  ): void => {
+    alive.set(ws, true);
+    ws.on("pong", () => alive.set(ws, true));
+    ws.on("message", (data, isBinary) => {
+      const message = text(data, isBinary);
+      // The directory's ping is answered by the runtime on Cloudflare, without waking it; the same here.
+      if (autoPong && message === LIVE_PING) {
+        ws.send(LIVE_PONG);
+        return;
+      }
+      void ns.socketMessage(objectName, hosted, message);
+    });
+    ws.on("close", (code, reason) => void ns.socketClosed(objectName, hosted, code, reason.toString("utf8")));
+    ws.on("error", (error) => void ns.socketError(objectName, hosted, error));
+  };
+
+  const hostedOf = (ws: WebSocket): HostedSocket =>
+    new HostedSocket({
+      send: (message) => ws.send(message),
+      close: (code, reason) => ws.close(code, reason),
+    });
+
+  /**
+   * Upgrades a socket for an object inside ONE event on it, as the Worker's `fetch` admits and accepts in one call, so
+   * a burst of upgrades cannot all pass the caps before any is counted. Resolves once the socket is accepted, refused
+   * or gone (a handshake ws aborts never calls back, but the socket closes).
+   */
+  const upgradeInto = <T extends GameRoom | RoomDirectory>(
+    ns: ObjectNamespace<T>,
+    objectName: string,
+    req: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    admit: (object: T) => Promise<number | null> | number | null,
+    accept: (object: T, hosted: HostedSocket) => Promise<void> | void,
+    autoPong: boolean,
+  ): Promise<void> =>
+    ns.post(objectName, "upgrade", async (object) => {
+      const refused = await admit(object);
+      if (refused !== null) return refuse(socket, refused);
+      await new Promise<void>((done) => {
+        // A socket that closed while this event waited its turn has already fired `close`, and ws drops it without
+        // calling back: settle now, or this object's queue would wait forever.
+        if (socket.destroyed || !socket.readable || !socket.writable) {
+          socket.destroy();
+          return done();
+        }
+        socket.once("close", () => done());
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          const hosted = hostedOf(ws);
+          wire(ns, objectName, ws, hosted, autoPong);
+          Promise.resolve(accept(object, hosted)).then(
+            () => done(),
+            (error: unknown) => {
+              onError(error, "accept");
+              ws.terminate();
+              done();
+            },
+          );
+        });
+      });
+    });
+
+  const onUpgrade = async (req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> => {
+    // Node takes its own error listener off the socket before `upgrade`: without one, a client that resets the
+    // connection mid-handshake would throw an unhandled 'error' and stop the server.
+    socket.on("error", () => socket.destroy());
+    try {
+      const url = new URL(req.url ?? "/", "http://room-server");
+      const origin = req.headers.origin;
+      if (origin && !originAllowed(origin, allowedOrigins)) return refuse(socket, 403);
+      if (env.ROOMS_ENABLED !== "true") return refuse(socket, 503);
+
+      const join = /^\/room\/([^/]*)\/ws$/.exec(url.pathname);
+      if (join) {
+        const id = join[1]!;
+        // A room nobody created holds no row: refuse it without making an instance for it.
+        if (!ROOM_ID_PATTERN.test(id) || !store.exists("GAME_ROOM", id)) return refuse(socket, 404);
+        if (req.method !== "GET") return refuse(socket, 404);
+        await upgradeInto(
+          rooms,
+          id,
+          req,
+          socket,
+          head,
+          (room) => room.admitSocket(),
+          (_room, hosted) => rooms.adopt(id, hosted),
+          false,
+        );
+        return;
+      }
+
+      if (url.pathname === "/rooms/live/ws" && req.method === "GET") {
+        const ip = clientIp(req);
+        await upgradeInto(
+          directory,
+          "live",
+          req,
+          socket,
+          head,
+          (dir) => dir.admitSocket(ip),
+          (dir, hosted) => dir.acceptSocket(hosted, ip, now()),
+          true,
+        );
+        return;
+      }
+      refuse(socket, 404);
+    } catch (error) {
+      onError(error, "upgrade");
+      socket.destroy();
+    }
+  };
+
+  const http = createServer((req, res) => void onRequest(req, res));
+  http.on("upgrade", (req, socket, head) => void onUpgrade(req, socket, head));
+
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (alive.get(ws) === false) {
+        ws.terminate();
+        continue;
+      }
+      alive.set(ws, false);
+      ws.ping();
+    }
+  }, HEARTBEAT_MS);
+  heartbeat.unref();
+  const sweep = setInterval(() => {
+    for (const ns of namespaces) ns.sweep();
+  }, SWEEP_MS);
+  sweep.unref();
+
+  return {
+    http,
+    env,
+    health,
+    listen: (port, host) =>
+      new Promise((resolve, reject) => {
+        http.once("error", reject);
+        http.listen(port, host, () => {
+          const address = http.address();
+          resolve(typeof address === "object" && address ? address.port : port);
+        });
+      }),
+    close: async () => {
+      clearInterval(heartbeat);
+      clearInterval(sweep);
+      for (const ns of namespaces) ns.shutdown();
+      for (const ws of wss.clients) ws.terminate();
+      const closed = new Promise<void>((resolve) => http.close(() => resolve()));
+      http.closeAllConnections();
+      await closed;
+      store.close();
+    },
+  };
+}

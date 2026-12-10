@@ -102,9 +102,16 @@ const include = [
         },
       ]
     : []),
-  // The save-transfer Worker's tests take seconds and need nothing from the other packages.
+  // The save-transfer Worker's tests take seconds and need nothing from the other packages. The self-hosted room
+  // server runs the Worker's room tests again over SQLite, so it shares the job.
   ...(has("sync-worker")
-    ? [{ name: "sync-worker", title: "Sync Worker tests", args: "--project @mc/sync-worker" }]
+    ? [
+        {
+          name: "sync-worker",
+          title: "Sync Worker and room server tests",
+          args: "--project @mc/sync-worker --project @mc/room-server",
+        },
+      ]
     : []),
   // The Lit components' tests take seconds in a DOM stand-in (happy-dom) and need nothing from the other packages.
   ...(has("ui") ? [{ name: "ui", title: "UI component tests", args: "--project @mc/ui" }] : []),
