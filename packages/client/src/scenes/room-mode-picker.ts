@@ -1,5 +1,5 @@
 /**
- * "Choose a game mode" (the room host's picker, over the lobby): three boxes of cards, Standard, Epic and Competitive,
+ * "Choose a game mode" (the room host's picker, over the lobby): four boxes of cards, Standard, Epic, Competitive and Campaign,
  * each with its own art, a comic title band and a tagline, and an info panel for the mode in focus. A tap or press
  * picks a box (on a desktop the pointer over a box shows its info first); the Play button hands the pick back to the
  * lobby, which does exactly what its old three buttons did (`scenes/room-lobby.ts`). Every press is a tap (issue #227).
@@ -100,7 +100,8 @@ export class RoomModePickerOverlay extends OverlayScene<"mc-room-mode-picker"> {
   }
 
   #play(): void {
-    if (this.#picked === this.#data.current) return;
+    // Campaign is always Play: the same mode again changes the run (the lobby opens the run picker).
+    if (this.#picked === this.#data.current && this.#picked !== "campaign") return;
     this.#data.onChoose(this.#picked);
     this.#stop();
   }
@@ -111,7 +112,8 @@ export class RoomModePickerOverlay extends OverlayScene<"mc-room-mode-picker"> {
 
   #model(): RoomModePickerModel {
     const label = t(ROOM_MODE_COPY[this.#picked].title);
-    const same = this.#picked === this.#data.current;
+    // Campaign's Play opens the run picker, so it is never "Now: Campaign".
+    const same = this.#picked === this.#data.current && this.#picked !== "campaign";
     const focus = ROOM_MODE_COPY[modeInFocus(this.#picked, this.#over)];
     return {
       title: t("room.modes.pick"),
@@ -129,7 +131,11 @@ export class RoomModePickerOverlay extends OverlayScene<"mc-room-mode-picker"> {
         facts: focus.facts.map((fact) => ({ label: t(fact.label), text: t(fact.text) })),
       },
       cancelLabel: t("epic.sheet.close"),
-      playLabel: same ? t("room.modes.current", { mode: label }) : t("room.modes.use", { mode: label }),
+      playLabel: same
+        ? t("room.modes.current", { mode: label })
+        : this.#picked === "campaign"
+          ? t("room.modes.campaign.choose")
+          : t("room.modes.use", { mode: label }),
       playDisabled: same ? label : undefined,
     };
   }

@@ -80,7 +80,12 @@ const roomOf = (): CreateRoomResult => {
   return { ok: true, room: { roomId: id, hostToken: "h".repeat(32), table: "t1" } };
 };
 
-function setup(createResults: CreateRoomResult[] = [], store?: LiveRoomStore, now = () => 1_000) {
+function setup(
+  createResults: CreateRoomResult[] = [],
+  store?: LiveRoomStore,
+  now = () => 1_000,
+  onStartRefused?: (gid: string) => void,
+) {
   FakeSocket.all = [];
   const statuses: LiveStatus[] = [];
   const timers: { run: () => void; live: boolean }[] = [];
@@ -106,6 +111,7 @@ function setup(createResults: CreateRoomResult[] = [], store?: LiveRoomStore, no
     onStatus: (s) => statuses.push(s),
     onEnabledChange,
     onResync,
+    ...(onStartRefused ? { onStartRefused } : {}),
     createRoom,
     socket,
     ...(store ? { store, now } : {}),
@@ -129,6 +135,23 @@ describe("live room controller", () => {
     FakeSocket.all[0]!.welcome("host");
     expect(FakeSocket.all[0]!.gameKinds).toEqual(["start", "commands"]);
     expect(statuses.at(-1)?.watchUrl).toContain("#watch=room");
+  });
+
+  it("a start refused for this game ends the stream and reports its gid; another game's or an untagged one does not", async () => {
+    const onStartRefused = vi.fn();
+    const { controller } = setup([], undefined, undefined, onStartRefused);
+    const held = gameMessage("g1");
+    controller.onGameMessage({ ...held, game: { ...held.game, lobbyRev: 3 } });
+    controller.onGameMessage(command("g1", 1));
+    await settle();
+    const socket = FakeSocket.all[0]!;
+    socket.welcome("host");
+    socket.receive({ v: 1, ch: "room", kind: "refused", reason: "lobby-changed" });
+    socket.receive({ v: 1, ch: "room", kind: "refused", reason: "lobby-changed", gid: "g-other" });
+    expect(onStartRefused).not.toHaveBeenCalled();
+    socket.receive({ v: 1, ch: "room", kind: "refused", reason: "lobby-changed", gid: gidOfGame("g1", 1) });
+    expect(onStartRefused).toHaveBeenCalledTimes(1);
+    expect(onStartRefused).toHaveBeenCalledWith(gidOfGame("g1", 1));
   });
 
   it("applies a rewind before the room exists to the held game", async () => {

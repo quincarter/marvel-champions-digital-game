@@ -98,6 +98,8 @@ const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
   "other-team": "room.refusal.generic",
   "lobby-changed": "room.startResult.lobbyChanged",
   "not-saved": "room.refusal.notSaved",
+  // Online campaigns: generic wording until the campaign lobby is worded.
+  campaign: "room.refusal.generic",
 };
 
 /** What to say about the room's last refusal, in plain language. */

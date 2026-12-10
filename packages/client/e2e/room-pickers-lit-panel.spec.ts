@@ -63,14 +63,14 @@ test.beforeEach(async ({ page }) => {
   await openApp(page, "screen=pause", { landing: "PauseOverlay" });
 });
 
-test("the game mode picker is a panel: three boxes, the info follows the ring, Enter picks, Play hands it back", async ({
+test("the game mode picker is a panel: four boxes, the info follows the ring, Enter picks, Play hands it back", async ({
   page,
 }) => {
   const errors = trackPageErrors(page);
   await launch(page, MODE, { current: "standard", onChoose: "$fn" });
   const panel = sheet(page, MODE);
   await expect(panel).toBeVisible();
-  for (const mode of ["standard", "epic", "competitive"]) {
+  for (const mode of ["standard", "epic", "competitive", "campaign"]) {
     await expect(panel.locator(`[data-stop="mode:${mode}"]`)).toBeVisible();
   }
   await expect(panel.locator('[data-stop="play"]')).toHaveAttribute("disabled", "");

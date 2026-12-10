@@ -12,10 +12,11 @@ import type { CardId } from "@mc/content";
 import { AFTERMATH_EVENT, type AftermathEvent } from "../../../components/aftermath/aftermath.types.js";
 import { POOL_VERSION } from "../../../content/pool.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
+import { roomBoundRunId } from "../../../campaign/room-binding.js";
 import { appSession } from "../../../session.js";
 import { campaignPagePicture } from "../../../ui/campaign-chrome.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
-import { leaveSummaryDestination } from "../../../view/campaign-aftermath-model.js";
+import { leaveSummaryDestination, leavesToRoomLobby } from "../../../view/campaign-aftermath-model.js";
 import {
   collectionPickerAspects,
   collectionPickerRows,
@@ -109,6 +110,11 @@ export function startAftermathScreen(
   const leaveToNext = (): void => {
     const record = state.record;
     if (!record || state.busy) return;
+    // A room bound to this run: the host lands back in the room's lobby, not at the next Briefing.
+    if (leavesToRoomLobby(roomBoundRunId(), record.id, record.status)) {
+      void host.navigate(() => requestScreenAsync(scene, SCENES.roomLobby));
+      return;
+    }
     const finale = leaveSummaryDestination(record.status) === "finale";
     void host.navigate(() =>
       requestScreenAsync(scene, finale ? SCENES.campaignFinale : SCENES.campaignOpener, { runId: record.id }),

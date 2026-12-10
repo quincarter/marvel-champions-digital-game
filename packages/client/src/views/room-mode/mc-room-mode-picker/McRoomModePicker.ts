@@ -14,12 +14,12 @@ import type { RoomModePickerModel } from "./mc-room-mode-picker.types.js";
 
 /**
  * # Game mode picker (dialog)
- * The room host's "Choose a game mode", over the lobby: three boxes (Standard, Epic, Competitive) with their villain art,
+ * The room host's "Choose a game mode", over the lobby: four boxes (Standard, Epic, Competitive, Campaign) with their villain art,
  * the info panel of the mode in focus, and Close / Play. A wide dialog sets the boxes at the left and the info beside
  * them; a narrow one stacks the info under the boxes. A tap on a box picks it (a mouse resting on one shows its info
  * first); Play hands the pick back. The body scrolls natively when the screen is short.
  *
- * Focus stops: `mode:<id>` (three), `play`, `cancel`.
+ * Focus stops: `mode:<id>` (four), `play`, `cancel`.
  *
  * Needs `@mc/ui` defined (`mc-dialog`, `mc-press-card`, `mc-popup-button`).
  *
