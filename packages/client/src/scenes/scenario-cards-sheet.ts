@@ -38,6 +38,7 @@ export function openScenarioCards(
       stagesNote: t("scenarioCards.stagesNote"),
       ownNote: t("scenarioCards.ownNote"),
       optionNote: t("scenarioCards.optionNote"),
+      poolNote: t("scenarioCards.poolNote"),
       expertNote: t("scenarioCards.expertNote"),
       schemeNote: t("scenarioCards.schemeNote"),
       schemeChoiceNote: t("scenarioCards.schemeChoiceNote"),

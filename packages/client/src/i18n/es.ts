@@ -776,6 +776,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "scenarioCards.ownNote": "El conjunto propio del Villano · siempre en la partida",
   "scenarioCards.recommendedNote": "Conjunto modular recomendado · puedes cambiarlo",
   "scenarioCards.optionNote": "Viene con uno de los Villanos a los que puedes enfrentarte · solo en esa partida",
+  "scenarioCards.poolNote":
+    "Reserva de Villanos compartida · solo las cartas vinculadas del Villano elegido entran en el mazo de Encuentros",
   "scenarioCards.expertNote": "Conjunto de un Villano solo en modo Experto",
   "scenarioCards.schemeNote": "Se aparta con un plan principal · se baraja al revelarlo",
   "scenarioCards.schemeChoiceNote": "Una de las opciones de un plan principal · se aparta y se baraja al revelarlo",

@@ -9,6 +9,7 @@ const WORDS = {
   ownNote: "Own set",
   recommendedNote: "Recommended",
   optionNote: "Option",
+  poolNote: "Pool",
   expertNote: "Expert",
   schemeNote: "Scheme",
   schemeChoiceNote: "Scheme choice",
@@ -79,6 +80,12 @@ describe("every card of a scenario (#1387)", () => {
     for (const id of ["hammerhead", "bullseye", "electro", "purple_man", "typhoid_mary"])
       expect(notes.get(id), id).toBe("Option");
     expect(notes.get("the_raft_breakout")).toBe("Own set");
+    // A card-keyed choice draws its villain from one shared set: a pool, not one villain's set.
+    for (const id of ["shadows-in-the-night", "shadow-labyrinth"]) {
+      const shadows = new Map(scenarioSets(scenario(id), CARDS_BY_ID).map((s) => [s.setId, s.kind]));
+      expect(shadows.get("dark_protege"), id).toBe("pool");
+      expect([...shadows.values()], id).not.toContain("option");
+    }
     // Kang's Expert set holds only his Expert stages (in the stages section), so it is no section of its own.
     const kang = new Map(scenarioSets(scenario("kang"), CARDS_BY_ID).map((s) => [s.setId, s.kind]));
     expect(kang.get("exp_kang")).toBe("expert");

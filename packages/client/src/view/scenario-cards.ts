@@ -24,6 +24,8 @@ export interface ScenarioCardsWords {
   readonly ownNote: string;
   /** Under the set of one villain the scenario may be played against: in the game only with that villain. */
   readonly optionNote: string;
+  /** Under a shared set the villain is drawn from: only the chosen villain's linked cards enter the encounter deck. */
+  readonly poolNote: string;
   /** Under the set of a villain only Expert mode brings. */
   readonly expertNote: string;
   /** Under a set a main scheme always sets aside with itself, shuffled in when that scheme is revealed. */
@@ -87,10 +89,11 @@ function mainSchemeFaces(card: MainSchemeCard, word: string): readonly SetSheetC
 
 /**
  * When a set of the scenario's is in the game: `always`; `option`, with one of the villains it may be played against;
+ * `pool`, the shared set a card-keyed choice draws its villain from, of which only that villain's linked cards play;
  * `expert`, in Expert mode only; `scheme`, set aside with a main scheme and shuffled in when that scheme is revealed;
  * `schemeChoice`, the same for one option of a main scheme's "choose 1" (`Scenario.mainSchemeModularSets`, #1193).
  */
-export type ScenarioSetKind = "always" | "option" | "expert" | "scheme" | "schemeChoice";
+export type ScenarioSetKind = "always" | "option" | "pool" | "expert" | "scheme" | "schemeChoice";
 
 export interface ScenarioSet {
   readonly setId: string;
@@ -111,17 +114,25 @@ export function scenarioSets(scenario: Scenario, cards: ReadonlyMap<string, AnyC
       const card = cards.get(id);
       return card && "encounterSetIds" in card ? (card.encounterSetIds as readonly string[]) : [];
     });
-  // A villain option's sets are in the game only with that villain, even the default one's: The Raft Breakout lists
-  // Hammerhead's set among its own, but picking Bullseye plays Bullseye's set in its place.
+  // A set-keyed villain option's sets are in the game only with that villain, even the default one's: The Raft
+  // Breakout lists Hammerhead's set among its own, but picking Bullseye plays Bullseye's set in its place.
+  const options = scenario.villainOptions;
+  const byCard = options?.keyedBy === "card";
   const optionSets = new Set<string>(
-    (scenario.villainOptions?.options ?? []).flatMap((option) => [
-      option.villainSetId as string,
-      ...setsOfVillains([option.villainCardId as string]),
-    ]),
+    byCard
+      ? []
+      : (options?.options ?? []).flatMap((option) => [
+          option.villainSetId as string,
+          ...setsOfVillains([option.villainCardId as string]),
+        ]),
   );
+  // A card-keyed choice draws every villain from one shared set (Shadows in the Night's Dark Protégé), and only the
+  // chosen villain's linked cards enter the encounter deck.
+  const poolSets = new Set<string>(byCard ? options!.options.map((option) => option.villainSetId as string) : []);
   const add = (id: string, kind: ScenarioSetKind): void => {
     if (kinds.has(id)) return;
-    kinds.set(id, (kind === "always" || kind === "scheme") && optionSets.has(id) ? "option" : kind);
+    if (poolSets.has(id)) kinds.set(id, "pool");
+    else kinds.set(id, (kind === "always" || kind === "scheme") && optionSets.has(id) ? "option" : kind);
   };
   for (const id of scenario.encounterSetIds as readonly string[]) add(id, "always");
   for (const villain of scenario.multipleVillains?.villains ?? [])
@@ -251,6 +262,7 @@ export function scenarioCardSections(
   const notes: Record<ScenarioSetKind, string> = {
     always: words.ownNote,
     option: words.optionNote,
+    pool: words.poolNote,
     expert: words.expertNote,
     scheme: words.schemeNote,
     schemeChoice: words.schemeChoiceNote,

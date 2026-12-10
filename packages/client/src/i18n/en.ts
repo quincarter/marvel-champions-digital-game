@@ -762,6 +762,7 @@ export const en = {
   "scenarioCards.ownNote": "The villain's own set · always in the game",
   "scenarioCards.recommendedNote": "Recommended modular set · you can swap it",
   "scenarioCards.optionNote": "Comes with one of the villains you may face · only in that game",
+  "scenarioCards.poolNote": "Shared villain pool · only the chosen villain's linked cards enter the encounter deck",
   "scenarioCards.expertNote": "A villain's set in Expert mode only",
   "scenarioCards.schemeNote": "Set aside with a main scheme · shuffled in when it is revealed",
   "scenarioCards.schemeChoiceNote": "One of a main scheme's options · set aside, shuffled in when it is revealed",
