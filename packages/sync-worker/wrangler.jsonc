@@ -143,8 +143,18 @@
 //     directory (plus the alarm, set only when none is pending, once per 2 hours), none in the room itself. A listed room
 //     in a normal session is a few dozen rows. Entries expire 2 hours after the last publish (hidden on read, dropped by
 //     the directory's alarm), the host leaving or the room closing removes its entry, and the directory holds at most 100.
-//     The list read (30 newest) writes no row and is cached for 10 seconds; a client polls every 20 seconds while its
-//     Play online screen is open.
+//     The list read (30 newest) writes no row. The Play online screen keeps a WebSocket open to the directory
+//     (GET /rooms/live/ws, #1392): one Worker request and one Durable Object request per connect, the full list sent
+//     on connect and again only when the visible list changes (outgoing messages are free), no row written by any of
+//     it. The client's keep-alive `ping` text is answered `pong` by the runtime's auto-response without waking the
+//     directory, and at this file's own rate of 1/20 of a request per incoming message that is about 144 requests a
+//     day for a page left open all day (a ping every 30 seconds, 2,880 a day), so at the 500-socket cap
+//     (LIVE_SOCKET_MAX) about 72,000 a day. The cap bounds that worst case and the memory of a hibernating directory;
+//     one client (one
+//     CF-Connecting-IP) may hold at most 4 sockets, refused past it with 429, and past the cap with 503. The
+//     one-shot GET /rooms/live (cached 10 seconds) is now only the fallback: the client uses it while the socket is
+//     down, stops timed retries after a refused upgrade, and retries only when the page becomes visible or the
+//     browser comes back online.
 //     Seat decks (`seat-deck`, each player brings their own hero and deck, 2026-11-20) are stored in the same `lobby` row,
 //     with their seat: an accepted, changed deck rewrites that one row (the same deck again writes nothing), a change of
 //     holder that clears a holder's own deck is already a row write for the holder change, and a `deck-refused` or a
