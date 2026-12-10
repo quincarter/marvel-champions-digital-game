@@ -71,8 +71,11 @@ export type LobbyEvent =
   | { readonly type: "chat"; readonly what: "open" | "close" | "popout" | "bring-back" }
   /** The footer's buttons. */
   | { readonly type: "footer"; readonly action: "start" | "stay" | "close-room" | "back-title" }
-  /** A campaign room's banner: the host stops the campaign, anyone reads the campaign log. */
-  | { readonly type: "campaign"; readonly what: "stop" | "log" };
+  /**
+   * A campaign room's banner: the host stops the campaign, anyone reads the campaign log; a guest whose copy is another line
+   * than the table's replaces it with the table's or keeps it and leaves (the conflict prompt).
+   */
+  | { readonly type: "campaign"; readonly what: "stop" | "log" | "replace" | "keep" };
 
 export const lobbyEvent = (detail: LobbyEvent): CustomEvent<LobbyEvent> =>
   new CustomEvent(LOBBY_EVENT, { detail, bubbles: true, composed: true });
@@ -273,6 +276,62 @@ export interface LobbyCampaignModel {
   readonly holdingUp?: string | null;
   /** The campaign log (when the room holds a copy) and, for the host, Stop the campaign. */
   readonly buttons: readonly LobbyButtonModel[];
+  /** Whose copy of the run is where (`mc-lobby-resume`): the host's Resume panel, or a guest's status line and prompt. */
+  readonly resume?: LobbyResumeModel | null;
+}
+
+/** How a copy stands, as a styling hook only: each standing also says it in words. */
+export type LobbyResumeTone = "ok" | "wait" | "warn" | "none";
+
+/** One seat of the host's Resume panel: the hero, who holds it, and how their copy stands against the table's. */
+export interface LobbyResumeRowModel {
+  readonly seat: string;
+  /** The hero ("Storm"). */
+  readonly hero: string;
+  /** Who holds the seat. */
+  readonly holder: string;
+  /** "Up to date", "Catching up", "Newer than yours", "Different from yours", "No copy". */
+  readonly standing: string;
+  readonly tone: LobbyResumeTone;
+  /** "Last played Captain Marvel" when the holder's device held another seat last time; else null. */
+  readonly hint: string | null;
+}
+
+/** A guest's own line: what this device's copy is doing. */
+export interface LobbyResumeOwnModel {
+  readonly text: string;
+  readonly tone: LobbyResumeTone;
+  /** "No copy is kept on this device: ..." with its way out; null while a copy is kept. */
+  readonly notKept: string | null;
+}
+
+/** The conflict prompt of a guest whose copy differs from the table's. */
+export interface LobbyResumePromptModel {
+  readonly title: string;
+  readonly body: string;
+  /** "Replace with the table's copy". */
+  readonly replace: LobbyButtonModel;
+  /** "Keep mine and leave". */
+  readonly keep: LobbyButtonModel;
+}
+
+/** The Resume section of a campaign room's banner (`mc-lobby-resume`). Host: `rows` and the notes; guest: `own` and `prompt`. */
+export interface LobbyResumeModel {
+  /** "RESUME". */
+  readonly heading: string;
+  readonly rows: readonly LobbyResumeRowModel[];
+  /** Why Start is off and how to clear it; null while nothing blocks it. */
+  readonly blocked: {
+    readonly heading: string;
+    readonly reasons: readonly string[];
+    readonly how: readonly string[];
+  } | null;
+  /** "Your copy is older than Ava's." */
+  readonly hostBehind: string | null;
+  /** The newest holder should host instead: who, and what happens. */
+  readonly handTo: string | null;
+  readonly own: LobbyResumeOwnModel | null;
+  readonly prompt: LobbyResumePromptModel | null;
 }
 
 /** The standard seats panel (`mc-lobby-seats`). */

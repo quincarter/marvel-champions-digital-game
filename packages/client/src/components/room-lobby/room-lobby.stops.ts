@@ -25,6 +25,9 @@ export const LOBBY_STOP = {
   /** A campaign room's banner: read the campaign log, stop the campaign. */
   campaignLog: "campaign-log",
   campaignStop: "campaign-stop",
+  /** A guest's conflict prompt: replace the diverged copy with the table's, or keep it and leave. */
+  campaignReplace: "campaign-replace",
+  campaignKeep: "campaign-keep",
   chatPill: "chat-pill",
   chatClose: "chat-close",
   chatPopout: "chat-popout",

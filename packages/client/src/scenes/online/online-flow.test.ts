@@ -219,6 +219,22 @@ describe("OnlineFlow waiting for the room", () => {
     const { flow, host } = setup();
     flow.begin({ intent: "host", hostRun: "run-7" });
     room.listener?.({ connection: "connected", role: "host", code: "ABC123" });
+    await vi.waitFor(() => expect(host.leave).toHaveBeenCalledWith(SCENES.roomLobby, { bindFailed: "error" }));
+  });
+
+  it("tells the lobby why the room refused the run (a missing pack here)", async () => {
+    bind.hostCampaignRun.mockResolvedValueOnce({ ok: false, reason: "mods" } as never);
+    const { flow, host } = setup();
+    flow.host("run-7");
+    room.listener?.({ connection: "connected", role: "host", code: "ABC123" });
+    await vi.waitFor(() => expect(host.leave).toHaveBeenCalledWith(SCENES.roomLobby, { bindFailed: "mods" }));
+  });
+
+  it("says nothing when a newer pick superseded the bind", async () => {
+    bind.hostCampaignRun.mockResolvedValueOnce({ ok: false, reason: "superseded" } as never);
+    const { flow, host } = setup();
+    flow.host("run-7");
+    room.listener?.({ connection: "connected", role: "host", code: "ABC123" });
     await vi.waitFor(() => expect(host.leave).toHaveBeenCalledWith(SCENES.roomLobby));
   });
 

@@ -14,3 +14,6 @@ html`<mc-lobby-campaign .model=${{ heading, name, issue, heroes, buttons }}></mc
 
 Events: a press on a button raises `mc-pressed` with its `command` (`{ type: "campaign", what: "log" | "stop" }`); the section's
 `FeatureRelay` turns it into `mc-room-lobby`. No slots.
+
+When the model carries `resume`, the banner ends with an `mc-lobby-resume` (the host's Resume panel, or a guest's copy status
+line and conflict prompt); see its README.

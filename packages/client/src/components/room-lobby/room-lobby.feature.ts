@@ -59,6 +59,6 @@ export const LOBBY_FEATURE = defineFeature<LobbyEvent>(LOBBY_EVENT, {
     action: oneOfAt<LobbyEvent, "footer", "action">()(["start", "stay", "close-room", "back-title"]),
   },
   campaign: {
-    what: oneOfAt<LobbyEvent, "campaign", "what">()(["stop", "log"]),
+    what: oneOfAt<LobbyEvent, "campaign", "what">()(["stop", "log", "replace", "keep"]),
   },
 });

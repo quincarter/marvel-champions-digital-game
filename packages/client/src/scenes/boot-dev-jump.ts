@@ -483,6 +483,10 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       ...(params.get("campaign") === "1" ? { campaign: true } : {}),
       // `&campaign=1&between=1`: the host is between scenarios and two heroes' players are away at a question.
       ...(params.get("campaign") === "1" && params.get("between") === "1" ? { between: true } : {}),
+      // `&campaign=1&resume=blocked|diverged|catching|newer|current|none`: the Resume panel (host) or the copy status line (guest).
+      ...(params.get("campaign") === "1" && resumeOf(params.get("resume"))
+        ? { resume: resumeOf(params.get("resume"))! }
+        : {}),
     });
     // `&mismatch=1`: the guest is on another build than the host (the guest's own view), or a seat holder is (the host's).
     // `&mismatch=rules`: the same, as the same version on other rules code: the host is on the Windows app, the guest on the web version.
@@ -517,6 +521,10 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
         // `&modes=1`: the game mode picker opens over the lobby.
         ...(params.get("modes") === "1" ? { openModes: true } : {}),
         ...(params.get("result") === "decks" ? { startResult: "decks" } : {}),
+        // `&keep=cap|diverged|newer|own-run|too-big|failed`: the copy keeper kept no copy on this device (guest).
+        ...(params.get("keep") ? { keep: params.get("keep") } : {}),
+        // `&bind=mods|lobby|no-run|error`: Continue online could not bind its run (the host's lobby, with no run bound).
+        ...(params.get("bind") ? { bindFailed: params.get("bind") } : {}),
       },
     };
   }
@@ -2210,3 +2218,14 @@ async function injectEpicRoom(
 /** `?v=open|decks|problem` of the room lobby preview. */
 const variantOf = (value: string | null): "open" | "decks" | "problem" =>
   value === "open" || value === "problem" ? value : "decks";
+
+/** `&resume=blocked|diverged|catching|newer|current` of the campaign room lobby preview, or null for anything else. */
+const resumeOf = (value: string | null): "blocked" | "diverged" | "catching" | "newer" | "current" | "none" | null =>
+  value === "blocked" ||
+  value === "diverged" ||
+  value === "catching" ||
+  value === "newer" ||
+  value === "current" ||
+  value === "none"
+    ? value
+    : null;

@@ -3,6 +3,7 @@
  * a pending request, a seat held by someone away and one on another version, a dozen people and enough chat to scroll.
  * Screenshots and the e2e specs use it, so no room service has to run. Dev only: a production build never loads it.
  */
+import type { CampaignHave } from "../live/campaign-resume.js";
 import {
   NO_ROOM,
   type RoomChatLine,
@@ -37,6 +38,12 @@ export interface FixtureExtras {
   readonly tablePlan?: TablePlan | null;
   /** A room that plays a campaign run (`?campaign=1`): the run's heroes are the seats, the host has sent a copy of the log. */
   readonly campaign?: boolean;
+  /**
+   * With `campaign`: whose copy of the run stands where (`&resume=`). The host's view: `blocked` (one holder catching up,
+   * one newer), `diverged` (one holder on another line) or `current`. A guest's own copy: `catching`, `newer`, `diverged`,
+   * `current` or `none` (`blocked` reads as `newer`).
+   */
+  readonly resume?: "blocked" | "diverged" | "catching" | "newer" | "current" | "none";
   /** With `campaign`: the host is between scenarios and the heroes after the first are held up by an away player (`&between=1`). */
   readonly between?: boolean;
 }
@@ -49,6 +56,53 @@ export const FIXTURE_TABLE_PLAN: TablePlan = {
 };
 
 const FIXTURE_PINGS: readonly (number | undefined)[] = [72, 164, 312];
+
+const stampAt = (rev: number, writeId = `w${rev}`) => ({ branch: "run-1", rev, writeId, ancestry: [] });
+
+/**
+ * The made-up `campaign-have`s: the table (host) is at revision 5. Seat holders are p1 (Ava, seat h1), p2 (Ben, h2) and p3
+ * (Cleo, h3); Ben's device last held seat h3.
+ */
+function resumeHaves(as: "host" | "guest", resume: NonNullable<FixtureExtras["resume"]>): CampaignHave[] {
+  const mine = as === "guest";
+  const standing = (kind: "behind" | "ahead" | "diverged" | "equal" | "none") =>
+    kind === "none"
+      ? null
+      : kind === "behind"
+        ? stampAt(4)
+        : kind === "ahead"
+          ? stampAt(7)
+          : kind === "diverged"
+            ? stampAt(5, "other")
+            : stampAt(5);
+  const [p1, p2, p3] = mine
+    ? ([
+        standing(
+          resume === "none"
+            ? "none"
+            : resume === "catching"
+              ? "behind"
+              : resume === "diverged"
+                ? "diverged"
+                : resume === "current"
+                  ? "equal"
+                  : "ahead",
+        ),
+        standing("equal"),
+        standing("equal"),
+      ] as const)
+    : ([
+        standing(resume === "blocked" ? "behind" : resume === "none" ? "none" : "equal"),
+        standing(resume === "blocked" ? "ahead" : resume === "diverged" ? "diverged" : "equal"),
+        standing("equal"),
+      ] as const);
+  return [
+    { from: "p0", stamp: stampAt(5) },
+    { from: "p1", stamp: p1 },
+    { from: "p2", stamp: p2, seatHint: "h3" },
+    { from: "p3", stamp: p3 },
+  ];
+}
 
 export function roomLobbyFixture(
   as: "host" | "guest",
@@ -183,9 +237,14 @@ export function roomLobbyFixture(
   }));
   const heroes = ["Spider-Man", "She-Hulk", "Captain Marvel"];
   // A campaign room's seats are the run's heroes, `h<n>` (`campaignSeatId`).
-  const campaignSeats = seats
-    .slice(0, heroes.length)
-    .map((seat, i) => ({ ...seat, id: `h${i + 1}`, label: heroes[i]!, deck: null }));
+  const campaignSeats = seats.slice(0, heroes.length).map((seat, i) => ({
+    ...seat,
+    id: `h${i + 1}`,
+    label: heroes[i]!,
+    deck: null,
+    // A resume fixture: every hero is held by a connected player (Ava, Ben, Cleo), so each has a copy to compare.
+    ...(extras.resume ? { holder: `p${i + 1}`, holderName: NAMES[i]!, holderConnected: true, away: false } : {}),
+  }));
   return {
     ...NO_ROOM,
     role: host ? "host" : "guest",
@@ -194,7 +253,7 @@ export function roomLobbyFixture(
     code: "8F2CH9",
     link: "https://marvel.champions-digital-game.com/#join=8F2CH9",
     me: { id: host ? "p0" : "p1", name: host ? "Mara (host)" : "Ava" },
-    participants,
+    participants: extras.campaign && extras.resume ? withCampaignSeats(participants) : participants,
     myPing: host ? 38 : (FIXTURE_PINGS[0] ?? null),
     settings: {
       playMode: "host",
@@ -242,7 +301,8 @@ export function roomLobbyFixture(
             })),
           }
         : null,
-    mySeats: host ? [] : ["s1"],
+    mySeats: host ? [] : [extras.campaign && extras.resume ? "h1" : "s1"],
+    campaignHaves: extras.campaign && extras.resume ? resumeHaves(as, extras.resume) : [],
     chat,
     chatLive: extras.unread ?? 0,
     hostActivity: extras.hostActivity ?? null,
@@ -250,3 +310,7 @@ export function roomLobbyFixture(
     buildMatches: true,
   };
 }
+
+/** The fixture's seat holders in a campaign resume room: Ava, Ben and Cleo hold the three heroes. */
+const withCampaignSeats = (participants: RoomParticipant[]): RoomParticipant[] =>
+  participants.map((p) => (["p1", "p2", "p3"].includes(p.id) ? { ...p, seats: [`h${Number(p.id.slice(1))}`] } : p));

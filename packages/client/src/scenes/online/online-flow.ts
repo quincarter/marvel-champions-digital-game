@@ -23,6 +23,8 @@ import { SCENES } from "../keys.js";
 import type { OnlineNameData } from "../online-name.js";
 import type { RejoinData } from "../rejoin.js";
 import { HostGameResume } from "./online-host-game.js";
+import type { RoomLobbyData } from "../room-lobby/lobby-screen.js";
+import type { BindFailure } from "../room-lobby/lobby-state.js";
 
 export interface OnlineFlowDeps {
   readonly host: ScreenHost;
@@ -298,17 +300,22 @@ export class OnlineFlow {
 
   /**
    * Binds the run to the room just opened, then shows the lobby (whether or not it took: a run the room refused is chosen again
-   * from the lobby's run picker, which says why). The campaign room's code loads here, on Continue online only.
+   * from the lobby's run picker, and the lobby says why it failed). The campaign room's code loads here, on Continue online only.
    */
   async #bindRun(runId: string): Promise<void> {
+    let failed: BindFailure | null = null;
     try {
       const { hostCampaignRun } = await import("../../platform/campaign-room.js");
-      await hostCampaignRun(runId);
+      const result = await hostCampaignRun(runId);
+      // A newer pick took over (nothing changed, nothing to show); every other refusal is told to the lobby.
+      if (!result.ok && result.reason !== "superseded") failed = result.reason;
     } catch {
-      // The lobby's run picker offers it again.
+      failed = "error";
     }
     // Back pressed while the run was binding left the room: the lobby is not shown for it.
-    if (this.#alive() && this.#d.store.busy !== null) this.#goTo(SCENES.roomLobby);
+    if (!this.#alive() || this.#d.store.busy === null) return;
+    if (failed) this.#d.host.leave(SCENES.roomLobby, { bindFailed: failed } satisfies RoomLobbyData);
+    else this.#goTo(SCENES.roomLobby);
   }
 
   #stopWaiting(): void {
