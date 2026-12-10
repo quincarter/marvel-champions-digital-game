@@ -7,6 +7,8 @@
  * Clock, random bytes and `fetch` (for Turnstile) are injected so tests control them.
  */
 
+import { AUTH_PATH, handleAuth } from "./account-handler.js";
+import { type ClerkTokenResult, type VerifyClerkTokenOptions } from "./clerk-token.js";
 import { clientKey } from "./client-key.js";
 import { corsHeaders, originAllowed, preflightHeaders } from "./cors.js";
 import type { DurableObjectNamespaceLike, Env } from "./env.js";
@@ -49,6 +51,8 @@ export interface HandlerDeps {
   readonly now: () => number;
   readonly randomBytes: RandomBytes;
   readonly fetch: typeof fetch;
+  /** Checks a Clerk session token (`POST /auth/session`); tests pass a fake, and absent means the real check. */
+  readonly verifyClerkToken?: (token: string, options: VerifyClerkTokenOptions) => Promise<ClerkTokenResult>;
 }
 
 export const defaultDeps: HandlerDeps = {
@@ -146,6 +150,9 @@ export async function handleRequest(request: Request, env: Env, deps: HandlerDep
   const cors = corsHeaders(origin, env.ALLOWED_ORIGINS);
 
   if (origin && !originAllowed(origin, env.ALLOWED_ORIGINS)) return fail("origin", {});
+
+  const authMatch = AUTH_PATH.exec(url.pathname);
+  if (authMatch) return handleAuth(request, env, deps, cors, origin, authMatch);
 
   const syncMatch = SYNC_PATH.exec(url.pathname);
   if (syncMatch) return handleSync(request, env, deps, cors, origin, syncMatch);
