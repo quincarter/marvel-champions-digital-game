@@ -5,8 +5,8 @@
  * space), a per-IP daily allowance of sign-ins, and, before any account is made or found, the token's signature,
  * issuer, expiry and authorized party. A refused token creates nothing. It logs nothing from a request.
  *
- * Disabled (503 `disabled`) unless ACCOUNTS_ENABLED is "true", ACCOUNT_KEY_SECRET (32+ characters) and CLERK_ISSUER are
- * set and the ACCOUNT and ACCOUNT_DIRECTORY bindings exist.
+ * Disabled (503 `disabled`) unless ACCOUNTS_ENABLED is "true", ACCOUNT_KEY_SECRET (32+ characters), CLERK_ISSUER and
+ * CLERK_AUTHORIZED_PARTIES are set and the ACCOUNT and ACCOUNT_DIRECTORY bindings exist.
  */
 
 import {
@@ -67,13 +67,27 @@ function fail(reason: AccountErrorReason, headers: Record<string, string>, retry
   });
 }
 
-/** Whether accounts are on and configured: what `/auth` needs, and what a device session on `/sync` needs (less the issuer). */
+/** The Clerk Frontend API URL as the token's `iss` has it: trimmed, with no trailing slash. */
+export const clerkIssuerOf = (env: Env): string => (env.CLERK_ISSUER ?? "").trim().replace(/\/+$/, "");
+
+/** The origins a Clerk token's `azp` may be (patterns as in ALLOWED_ORIGINS); empty means accounts are off. */
+export const clerkPartiesOf = (env: Env): string[] =>
+  (env.CLERK_AUTHORIZED_PARTIES ?? "")
+    .split(",")
+    .map((party) => party.trim())
+    .filter((party) => party !== "");
+
+/**
+ * Whether accounts are on and configured: what `/auth` needs, and what a device session on `/sync` needs (less the
+ * issuer). Fails closed without CLERK_AUTHORIZED_PARTIES: the party check is what ties a token to our own sites.
+ */
 export function accountsOn(env: Env, forSignIn = true): boolean {
   return (
     env.ACCOUNTS_ENABLED === "true" &&
     (env.ACCOUNT_KEY_SECRET ?? "").length >= MIN_ACCOUNT_SECRET_LENGTH &&
     !!env.ACCOUNT &&
-    (!forSignIn || (!!env.ACCOUNT_DIRECTORY && !!(env.CLERK_ISSUER ?? "").trim()))
+    clerkPartiesOf(env).length > 0 &&
+    (!forSignIn || (!!env.ACCOUNT_DIRECTORY && clerkIssuerOf(env) !== ""))
   );
 }
 
@@ -124,13 +138,18 @@ export async function handleAuth(
     const route =
       first === "devices" && deviceId === undefined && request.method === "GET"
         ? { path: "/devices", method: "GET" }
-        : first === "devices" && deviceId !== undefined && request.method === "PATCH"
-          ? { path: `/devices/${deviceId}`, method: "PATCH" }
-          : first === "devices" && deviceId !== undefined && request.method === "DELETE"
-            ? { path: `/devices/${deviceId}`, method: "DELETE" }
-            : first === "session" && deviceId === undefined && request.method === "DELETE"
-              ? { path: `/devices/${session?.deviceId ?? "x"}`, method: "DELETE" }
-              : null;
+        : first === "devices" &&
+            deviceId === undefined &&
+            request.method === "DELETE" &&
+            new URL(request.url).searchParams.get("others") === "1"
+          ? { path: "/devices?others=1", method: "DELETE" }
+          : first === "devices" && deviceId !== undefined && request.method === "PATCH"
+            ? { path: `/devices/${deviceId}`, method: "PATCH" }
+            : first === "devices" && deviceId !== undefined && request.method === "DELETE"
+              ? { path: `/devices/${deviceId}`, method: "DELETE" }
+              : first === "session" && deviceId === undefined && request.method === "DELETE"
+                ? { path: `/devices/${session?.deviceId ?? "x"}`, method: "DELETE" }
+                : null;
     if (!route) return fail("not-found", cors);
     if (!session) return fail("unauthorized", cors);
 
@@ -204,13 +223,9 @@ async function signIn(
   if (allowance.status === 429) return fail("rate-limited", cors, await retryAfterOf(allowance));
   if (!allowance.ok) return fail("server", cors);
 
-  const parties = (env.CLERK_AUTHORIZED_PARTIES ?? "")
-    .split(",")
-    .map((party) => party.trim())
-    .filter((party) => party !== "");
   const verified = await (deps.verifyClerkToken ?? verifyClerkToken)(clerkToken, {
-    issuer: (env.CLERK_ISSUER ?? "").trim(),
-    ...(parties.length > 0 ? { authorizedParties: parties } : {}),
+    issuer: clerkIssuerOf(env),
+    authorizedParties: clerkPartiesOf(env),
     now: Math.floor(now / 1000),
   });
   if (!verified.ok) return fail(verified.reason === "jwks-unavailable" ? "server" : "unauthorized", cors);

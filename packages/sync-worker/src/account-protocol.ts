@@ -10,6 +10,7 @@
  *   GET    /auth/devices       -> { devices, currentDeviceId }
  *   PATCH  /auth/devices/:id   { name } -> { devices, currentDeviceId }
  *   DELETE /auth/devices/:id   sign another device out (or this one) -> 204
+ *   DELETE /auth/devices?others=1  sign every other device out, keeping this one -> { devices, currentDeviceId }
  *   DELETE /auth/session       sign this device out -> 204
  * All but the first carry `Authorization: Bearer <sessionToken>`. A device session also authenticates
  * `/sync/<spaceId>...` for its account's own space, in place of a recovery-code token.
@@ -24,6 +25,8 @@ export type DevicePlatform = (typeof DEVICE_PLATFORMS)[number];
 export const MAX_DEVICE_NAME_LENGTH = 60;
 /** The oldest-seen session is dropped when an account signs in a device past this many. */
 export const MAX_DEVICES_PER_ACCOUNT = 20;
+/** A device session unused (no sync, so no `lastSeen` stamp) for this long is signed out: 365 days. */
+export const DEVICE_IDLE_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** 128 random bits, lowercase hex. */
 export const ACCOUNT_ID_PATTERN = /^[0-9a-f]{32}$/;
@@ -93,7 +96,7 @@ export interface AccountError {
   readonly error: string;
 }
 
-/** `ACCOUNTS_ENABLED` must be "true" and the secret and issuer set; the secret needs this many characters at least. */
+/** `ACCOUNTS_ENABLED` must be "true" with the secret, issuer and parties set; the secret needs this many characters. */
 export const MIN_ACCOUNT_SECRET_LENGTH = 32;
 
 /** A device name as the Worker stores it: control characters dropped, whitespace collapsed, at most 60 characters. */

@@ -10,6 +10,8 @@
  * (Written from the documented claim set; the docs could not be re-fetched from this session.)
  */
 
+import { originAllowed } from "./cors.js";
+
 export type ClerkTokenFailure =
   | "malformed"
   | "bad-signature"
@@ -17,6 +19,7 @@ export type ClerkTokenFailure =
   | "not-yet-valid"
   | "wrong-issuer"
   | "wrong-party"
+  | "session-pending"
   | "no-key"
   | "jwks-unavailable";
 
@@ -27,6 +30,7 @@ export type ClerkTokenResult =
 export interface VerifyClerkTokenOptions {
   issuer: string;
   jwksUrl?: string;
+  /** Origins `azp` must match, `*` wildcards as in ALLOWED_ORIGINS; an empty list refuses every token. */
   authorizedParties?: readonly string[];
   /** Seconds since the epoch; defaults to the current time. */
   now?: number;
@@ -36,6 +40,8 @@ export interface VerifyClerkTokenOptions {
 
 const JWKS_TTL_MS = 60 * 60 * 1000;
 const REFETCH_MIN_INTERVAL_MS = 60 * 1000;
+/** When refetching an expired cache fails, the stale keys are still used for this long past their fetch. */
+const STALE_MAX_MS = 24 * 60 * 60 * 1000;
 
 interface JwksEntry {
   fetchedAt: number;
@@ -119,10 +125,13 @@ async function findKey(
   const nowMs = Date.now();
   let entry = cache.get(url);
   if (!entry || nowMs - entry.fetchedAt > JWKS_TTL_MS) {
+    const stale = entry;
     try {
       entry = { fetchedAt: nowMs, keys: await loadKeys(url, fetchJwks) };
     } catch {
-      return "jwks-unavailable";
+      // Clerk is unreachable: keep serving the keys we had, for a while, rather than refusing every sign-in.
+      const kept = stale && nowMs - stale.fetchedAt <= STALE_MAX_MS ? stale.keys.get(kid) : undefined;
+      return kept ?? "jwks-unavailable";
     }
     cache.set(url, entry);
     return entry.keys.get(kid) ?? "no-key";
@@ -152,7 +161,8 @@ export async function verifyClerkToken(token: string, opts: VerifyClerkTokenOpti
   if (header.alg !== "RS256") return fail("malformed");
   if (typeof header.kid !== "string" || header.kid === "") return fail("malformed");
 
-  const url = opts.jwksUrl ?? `${opts.issuer}/.well-known/jwks.json`;
+  const issuer = opts.issuer.replace(/\/+$/, "");
+  const url = opts.jwksUrl ?? `${issuer}/.well-known/jwks.json`;
   const key = await findKey(url, header.kid, opts.fetchJwks ?? defaultFetchJwks);
   if (key === "no-key" || key === "jwks-unavailable") return fail(key);
 
@@ -169,10 +179,10 @@ export async function verifyClerkToken(token: string, opts: VerifyClerkTokenOpti
   }
   if (!valid) return fail("bad-signature");
 
-  if (claims.iss !== opts.issuer) return fail("wrong-issuer");
+  if (claims.iss !== issuer) return fail("wrong-issuer");
   const now = opts.now ?? Math.floor(Date.now() / 1000);
   const skew = opts.clockSkewSec ?? 10;
-  const { exp, nbf, iat, sub, sid, azp } = claims;
+  const { exp, nbf, iat, sub, sid, azp, sts } = claims;
   if (typeof exp !== "number" || !Number.isFinite(exp)) return fail("malformed");
   if (exp + skew <= now) return fail("expired");
   if (nbf !== undefined && (typeof nbf !== "number" || nbf - skew > now)) {
@@ -182,8 +192,13 @@ export async function verifyClerkToken(token: string, opts: VerifyClerkTokenOpti
     return fail(typeof iat === "number" ? "not-yet-valid" : "malformed");
   }
   if (typeof sub !== "string" || sub === "") return fail("malformed");
-  if (opts.authorizedParties && (typeof azp !== "string" || !opts.authorizedParties.includes(azp))) {
+  // A token with no `azp` is refused when a party list is set. Phases 4 and 5 of #1159 (sign-in in the system browser,
+  // a one-time token handed back to the app) may mint tokens without an `azp`; revisit this check then.
+  if (opts.authorizedParties && (typeof azp !== "string" || !originAllowed(azp, opts.authorizedParties.join(",")))) {
     return fail("wrong-party");
   }
+  // Clerk session tokens (v2) carry `sts`: "pending" is a session with unfinished tasks (such as a forced password
+  // reset), which is signed in but not allowed to act yet. Defensive: only that exact value is refused.
+  if (sts === "pending") return fail("session-pending");
   return typeof sid === "string" ? { ok: true, userId: sub, sessionId: sid } : { ok: true, userId: sub };
 }

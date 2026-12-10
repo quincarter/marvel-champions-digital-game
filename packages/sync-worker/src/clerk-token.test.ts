@@ -210,4 +210,71 @@ describe("verifyClerkToken", () => {
     });
     expect(urls).toEqual([`${ISS}/.well-known/jwks.json`, "https://x.test/k"]);
   });
+
+  it("matches authorized parties with wildcards, as ALLOWED_ORIGINS does", async () => {
+    const { fetchJwks } = jwks(a);
+    const opts = {
+      issuer: ISS,
+      now: NOW,
+      fetchJwks,
+      authorizedParties: ["https://*--game.netlify.app", "http://localhost:*"],
+    };
+    const preview = await sign(a, goodClaims({ azp: "https://pr-12--game.netlify.app" }));
+    expect((await verifyClerkToken(preview, opts)).ok).toBe(true);
+    const local = await sign(a, goodClaims({ azp: "http://localhost:5173" }));
+    expect((await verifyClerkToken(local, opts)).ok).toBe(true);
+    const evil = await sign(a, goodClaims({ azp: "https://pr-12--game.netlify.app.evil.test" }));
+    expect(await verifyClerkToken(evil, opts)).toEqual({ ok: false, reason: "wrong-party" });
+    // An empty party list refuses everything.
+    const empty = { ...opts, authorizedParties: [] };
+    expect(await verifyClerkToken(preview, empty)).toEqual({ ok: false, reason: "wrong-party" });
+  });
+
+  it("accepts an issuer configured with a trailing slash", async () => {
+    const urls: string[] = [];
+    const fetchJwks = async (u: string) => {
+      urls.push(u);
+      return { keys: [a.jwk] };
+    };
+    const t = await sign(a, goodClaims());
+    expect((await verifyClerkToken(t, { issuer: `${ISS}/`, now: NOW, fetchJwks })).ok).toBe(true);
+    expect(urls).toEqual([`${ISS}/.well-known/jwks.json`]);
+  });
+
+  it("refuses a session whose sts is pending, and only that", async () => {
+    const { fetchJwks } = jwks(a);
+    const opts = { issuer: ISS, now: NOW, fetchJwks };
+    expect(await verifyClerkToken(await sign(a, goodClaims({ sts: "pending" })), opts)).toEqual({
+      ok: false,
+      reason: "session-pending",
+    });
+    expect((await verifyClerkToken(await sign(a, goodClaims({ sts: "active" })), opts)).ok).toBe(true);
+    expect((await verifyClerkToken(await sign(a, goodClaims()), opts)).ok).toBe(true);
+  });
+
+  it("keeps using the cached keys when refetching an expired cache fails", async () => {
+    const j = jwks(a);
+    const opts = { issuer: ISS, now: NOW, fetchJwks: j.fetchJwks };
+    expect((await verifyClerkToken(await sign(a, goodClaims()), opts)).ok).toBe(true);
+    j.state.fail = true;
+    const realNow = Date.now;
+    Date.now = () => realNow() + 2 * 60 * 60 * 1000;
+    try {
+      expect((await verifyClerkToken(await sign(a, goodClaims()), opts)).ok).toBe(true);
+      expect(j.state.calls).toBe(2);
+      // A key the stale cache does not have cannot be told from an outage.
+      expect(await verifyClerkToken(await sign(b, goodClaims()), opts)).toEqual({
+        ok: false,
+        reason: "jwks-unavailable",
+      });
+      // Past a day, the stale keys are dropped.
+      Date.now = () => realNow() + 25 * 60 * 60 * 1000;
+      expect(await verifyClerkToken(await sign(a, goodClaims()), opts)).toEqual({
+        ok: false,
+        reason: "jwks-unavailable",
+      });
+    } finally {
+      Date.now = realNow;
+    }
+  });
 });

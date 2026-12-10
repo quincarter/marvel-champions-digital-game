@@ -5,7 +5,13 @@
  * clock reaches the object; a missing header falls back to the real time.
  */
 
-import { ACCOUNT_ID_PATTERN, cleanDeviceInfo, cleanDeviceName, DEVICE_ID_PATTERN } from "./account-protocol.js";
+import {
+  ACCOUNT_ID_PATTERN,
+  cleanDeviceInfo,
+  cleanDeviceName,
+  DEVICE_ID_PATTERN,
+  MIN_ACCOUNT_SECRET_LENGTH,
+} from "./account-protocol.js";
 import { AccountDirectoryLogic, AccountLogic } from "./account.js";
 import type { DirectoryStateLike, DurableObjectStateLike, Env, GameRoomStateLike, WebSocketLike } from "./env.js";
 import {
@@ -535,24 +541,30 @@ const unauthorized = () => Response.json({ reason: "unauthorized" }, { status: 4
 
 /**
  * One account (GitHub issue #1159), named by its `accountId`; the Worker passes the id in `X-Account-Id` and the
- * device session in `Authorization`. `ACCOUNT_KEY_SECRET` comes from the object's own env, never over a request.
+ * device session in `Authorization`. `ACCOUNT_KEY_SECRET` (and `_PREVIOUS`, during a rotation) come from the object's
+ * own env, never over a request; a secret shorter than MIN_ACCOUNT_SECRET_LENGTH makes every route 500.
  *   POST /open {identity, device}   sign a device in (creates the account first time): 201 AccountSession
  *   GET /devices                    200 DeviceList
  *   PATCH /devices/<id> {name}      200 DeviceList, 404 no such device
  *   DELETE /devices/<id>            204, 404 no such device
+ *   DELETE /devices?others=1        200 DeviceList of this device alone (every other device signed out)
  *   POST /authorize                 `X-Space-Id`: 200 {spaceToken} when the session may use that space
  * A bad, unknown or signed-out session is 401 on everything but `/open`, and `/authorize` answers 401 for a wrong
  * space too.
  */
 export class Account {
   private readonly account: AccountLogic;
+  private readonly secretOk: boolean;
 
   constructor(state: DurableObjectStateLike, env?: Env) {
-    this.account = new AccountLogic(state.storage, env?.ACCOUNT_KEY_SECRET ?? "");
+    const secret = env?.ACCOUNT_KEY_SECRET ?? "";
+    this.secretOk = secret.length >= MIN_ACCOUNT_SECRET_LENGTH;
+    this.account = new AccountLogic(state.storage, secret, env?.ACCOUNT_KEY_SECRET_PREVIOUS ?? "");
   }
 
   async fetch(request: Request): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    if (!this.secretOk) return new Response(null, { status: 500 });
+    const { pathname, searchParams } = new URL(request.url);
     const now = nowOf(request);
     const accountId = request.headers.get("X-Account-Id") ?? "";
     const token = /^Bearer (\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1] ?? "";
@@ -564,7 +576,11 @@ export class Account {
       return session ? Response.json(session, { status: 201 }) : new Response(null, { status: 409 });
     }
     if (pathname === "/devices" && request.method === "GET") {
-      const list = await this.account.list(accountId, token);
+      const list = await this.account.list(accountId, token, now);
+      return list ? Response.json(list) : unauthorized();
+    }
+    if (pathname === "/devices" && request.method === "DELETE" && searchParams.get("others") === "1") {
+      const list = await this.account.revokeOthers(accountId, token, now);
       return list ? Response.json(list) : unauthorized();
     }
     const device = /^\/devices\/([^/]+)$/.exec(pathname)?.[1];
@@ -573,13 +589,13 @@ export class Account {
       const name = cleanDeviceName(body?.name);
       if (name === null) return new Response(null, { status: 400 });
       if (!DEVICE_ID_PATTERN.test(device)) return new Response(null, { status: 404 });
-      const list = await this.account.rename(accountId, token, device, name);
+      const list = await this.account.rename(accountId, token, device, name, now);
       if (list === null) return unauthorized();
       return list === "missing" ? new Response(null, { status: 404 }) : Response.json(list);
     }
     if (device !== undefined && request.method === "DELETE") {
       if (!DEVICE_ID_PATTERN.test(device)) return new Response(null, { status: 404 });
-      const removed = await this.account.revoke(accountId, token, device);
+      const removed = await this.account.revoke(accountId, token, device, now);
       if (removed === null) return unauthorized();
       return new Response(null, { status: removed ? 204 : 404 });
     }

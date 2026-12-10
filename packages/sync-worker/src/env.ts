@@ -94,11 +94,21 @@ export interface Env {
   ACCOUNT_DIRECTORY?: DurableObjectNamespaceLike;
   /** Anything other than "true" turns every /auth route and every account session on /sync off. */
   ACCOUNTS_ENABLED?: string;
-  /** A secret, not a var, at least 32 characters: seals each account's data key and derives its space token. Set once. */
+  /**
+   * A secret, not a var, at least 32 characters: seals each account's data key and its space's bearer token.
+   * Rotation: `wrangler secret put ACCOUNT_KEY_SECRET_PREVIOUS` with the old value, then `ACCOUNT_KEY_SECRET` with the
+   * new one; each account re-seals its two values under the new secret the next time it is used (a sign-in or a
+   * sync). Delete the previous secret only once every account that matters has been used since.
+   */
   ACCOUNT_KEY_SECRET?: string;
+  /** A secret, not a var: the secret before a rotation, tried when ACCOUNT_KEY_SECRET cannot open an account. */
+  ACCOUNT_KEY_SECRET_PREVIOUS?: string;
   /** The Clerk Frontend API URL the session tokens' `iss` must equal, such as `https://clerk.example.com`. */
   CLERK_ISSUER?: string;
-  /** Comma list of origins a Clerk token's `azp` may be; empty accepts any (the signature and issuer still hold). */
+  /**
+   * Comma list of origins a Clerk token's `azp` may be, with `*` wildcards as in ALLOWED_ORIGINS (so a Netlify preview
+   * can be listed by pattern). Required: empty turns accounts off.
+   */
   CLERK_AUTHORIZED_PARTIES?: string;
   /** The R2 bucket replay share links are stored in. */
   REPLAYS: R2BucketLike;

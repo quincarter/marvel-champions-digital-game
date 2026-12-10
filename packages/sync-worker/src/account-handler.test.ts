@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ClerkTokenResult, VerifyClerkTokenOptions } from "./clerk-token.js";
-import { openDataKey, fromBase64 } from "./account-crypto.js";
+import { openDataKey, openSpaceToken, fromBase64 } from "./account-crypto.js";
 import type { AccountError, AccountSession, DeviceList } from "./account-protocol.js";
 import { handleRequest, type HandlerDeps } from "./handler.js";
 import type { SpaceInfo, SyncBatchResult, SyncChanges } from "./sync-protocol.js";
-import { makeEnv, type TestEnv } from "./test-support.js";
+import { AccountLogic } from "./account.js";
+import { DEVICE_IDLE_EXPIRY_MS } from "./account-protocol.js";
+import { MemoryStorage, makeEnv, type TestEnv } from "./test-support.js";
 
 const ORIGIN = "https://marvel-champions-digital-game.netlify.app";
 const SECRET = "s".repeat(40);
@@ -103,6 +105,12 @@ describe("POST /auth/session", () => {
     expect(seen[0]!.options.now).toBe(1000);
   });
 
+  it("takes the issuer without a trailing slash", async () => {
+    const { call, seen } = setup({ CLERK_ISSUER: ` ${ISSUER}/ ` });
+    await session(call);
+    expect(seen[0]!.options.issuer).toBe(ISSUER);
+  });
+
   it("refuses a bad Clerk token and creates no account", async () => {
     const { call, env } = setup();
     const res = await signIn(call, "forged");
@@ -153,6 +161,8 @@ describe("POST /auth/session", () => {
       ["the secret is missing", { ACCOUNT_KEY_SECRET: undefined }],
       ["the secret is too short", { ACCOUNT_KEY_SECRET: "short" }],
       ["the issuer is missing", { CLERK_ISSUER: "" }],
+      ["the authorized parties are empty", { CLERK_AUTHORIZED_PARTIES: "" }],
+      ["the authorized parties are only commas and spaces", { CLERK_AUTHORIZED_PARTIES: " , " }],
       ["the account binding is missing", { ACCOUNT: undefined }],
     ])("when %s", async (_label, overrides) => {
       const { call, env, seen } = setup(overrides as never);
@@ -207,15 +217,17 @@ describe("what the account stores", () => {
     const { call, env } = setup();
     const s = await session(call);
     const rows = [...env.ACCOUNT.instances.values()][0]!.storage.map;
-    const meta = rows.get("meta") as { key: { iv: string; ct: string }; accountId: string };
+    const meta = rows.get("meta") as { key: { iv: string; ct: string }; accountId: string; kv: number };
     expect(JSON.stringify(meta)).not.toContain(s.dataKey);
     expect(meta.key.ct).not.toBe(s.dataKey);
-    const opened = await openDataKey(SECRET, s.accountId, meta.key);
+    const opened = await openDataKey(SECRET, s.accountId, meta.key, meta.kv);
     expect(opened).not.toBeNull();
     expect(btoa(String.fromCharCode(...opened!))).toBe(s.dataKey);
     // Neither another secret nor another account id opens it.
-    expect(await openDataKey("t".repeat(40), s.accountId, meta.key)).toBeNull();
-    expect(await openDataKey(SECRET, "f".repeat(32), meta.key)).toBeNull();
+    // Nor another key version.
+    expect(await openDataKey(SECRET, s.accountId, meta.key, meta.kv + 1)).toBeNull();
+    expect(await openDataKey("t".repeat(40), s.accountId, meta.key, meta.kv)).toBeNull();
+    expect(await openDataKey(SECRET, "f".repeat(32), meta.key, meta.kv)).toBeNull();
   });
 
   it("gives the same key on every sign-in, and not a fresh one", async () => {
@@ -408,14 +420,46 @@ describe("sync with an account session", () => {
     expect((await info(call, b.sessionToken, a.spaceId)).status).toBe(404);
   });
 
-  it("does not take a recovery-code token for the account's space, nor the space token from the outside", async () => {
+  it("never shows the space's bearer token: it is random, sealed in the account, and only its hash is in the space", async () => {
     const { call, env } = setup();
     const a = await session(call);
-    await create(call, a.sessionToken, a.spaceId);
+    const made = await create(call, a.sessionToken, a.spaceId);
+    const shown = [JSON.stringify(a), await made.text(), await (await info(call, a.sessionToken, a.spaceId)).text()];
+    shown.push(await (await call(req("GET", "/auth/devices", a.sessionToken))).text());
+    // The Worker asks the account object for the token; this is that internal call.
+    const ask = () =>
+      env.ACCOUNT.get(env.ACCOUNT.idFromName(a.accountId)).fetch(
+        new Request("https://account/authorize", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${a.sessionToken}`,
+            "X-Account-Id": a.accountId,
+            "X-Space-Id": a.spaceId,
+            "X-Now": "1000000",
+          },
+        }),
+      );
+    const { spaceToken } = (await (await ask()).json()) as { spaceToken: string };
+    expect(spaceToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // Stored, not re-rolled.
+    expect(((await (await ask()).json()) as { spaceToken: string }).spaceToken).toBe(spaceToken);
+    for (const text of shown) expect(text).not.toContain(spaceToken);
+
+    const accountRows = [...env.ACCOUNT.instances.get(a.accountId)!.storage.map];
+    const meta = accountRows.find(([key]) => key === "meta")![1] as {
+      spaceToken: { iv: string; ct: string };
+      kv: number;
+    };
+    expect(JSON.stringify(accountRows)).not.toContain(spaceToken);
+    expect(await openSpaceToken(SECRET, a.accountId, meta.spaceToken, meta.kv)).toBe(spaceToken);
+    expect(await openSpaceToken("t".repeat(40), a.accountId, meta.spaceToken, meta.kv)).toBeNull();
+    // The space keeps only a hash of it, and the session token is not it.
+    const spaceRows = JSON.stringify([...env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map]);
+    expect(spaceRows).not.toContain(spaceToken);
+    expect(spaceRows).not.toContain(a.sessionToken);
+    expect(spaceToken).not.toBe(a.sessionToken.split(".")[3]);
+    // A recovery-code token does not open the account's space.
     expect((await info(call, CODE_TOKEN, a.spaceId)).status).toBe(404);
-    // The space's own token is derived and never stored: the space row holds only its hash.
-    const space = env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map;
-    expect(JSON.stringify([...space])).not.toContain(a.sessionToken);
   });
 
   it("is off when accounts are off (503), and recovery-code sync is untouched either way", async () => {
@@ -465,5 +509,192 @@ describe("sync with an account session", () => {
     expect(storage.rowsWritten).toBe(before + 1);
     const list = (await (await call(req("GET", "/auth/devices", a.sessionToken))).json()) as DeviceList;
     expect(list.devices[0]!.lastSeen).toBe(clock.now);
+  });
+});
+
+describe("one account object, many requests at once", () => {
+  const ID = "ab".repeat(16);
+  const dev = { platform: "web" as const, name: "PC" };
+
+  it("makes one account when two first sign-ins race", async () => {
+    const storage = new MemoryStorage();
+    const logic = new AccountLogic(storage, SECRET);
+    const [x, y] = await Promise.all([
+      logic.open(ID, "clerk:u1", dev, 1000),
+      logic.open(ID, "clerk:u1", { ...dev, name: "Phone" }, 1000),
+    ]);
+    expect(x).not.toBeNull();
+    expect(y).not.toBeNull();
+    expect(y!.spaceId).toBe(x!.spaceId);
+    expect(y!.dataKey).toBe(x!.dataKey);
+    expect(y!.sessionToken).not.toBe(x!.sessionToken);
+    // Both devices are on the one account, and both reach the one space token.
+    expect((await logic.list(ID, x!.sessionToken, 1000))!.devices).toHaveLength(2);
+    const tokenX = await logic.authorizeSpace(ID, x!.sessionToken, x!.spaceId, 1000);
+    expect(tokenX).not.toBeNull();
+    expect(await logic.authorizeSpace(ID, y!.sessionToken, y!.spaceId, 1000)).toBe(tokenX);
+    expect(((await storage.get("meta")) as { spaceId: string }).spaceId).toBe(x!.spaceId);
+  });
+
+  it("keeps every identity when sign-ins link them at once", async () => {
+    const logic = new AccountLogic(new MemoryStorage(), SECRET);
+    await logic.open(ID, "clerk:u1", dev, 1000);
+    await Promise.all(["clerk:u2", "clerk:u3", "clerk:u4"].map((id) => logic.open(ID, id, dev, 1000)));
+    expect((await logic.peek())!.identities.sort()).toEqual(["clerk:u1", "clerk:u2", "clerk:u3", "clerk:u4"]);
+  });
+});
+
+describe("secret rotation", () => {
+  const ID = "cd".repeat(16);
+  const dev = { platform: "web" as const, name: "PC" };
+  const OLD = "o".repeat(40);
+  const NEW = "n".repeat(40);
+
+  it("re-seals under the new secret when the previous one is given, keeping the key and the space token", async () => {
+    const storage = new MemoryStorage();
+    const before = new AccountLogic(storage, OLD);
+    const s = (await before.open(ID, "clerk:u1", dev, 1000))!;
+    const spaceToken = (await before.authorizeSpace(ID, s.sessionToken, s.spaceId, 1000))!;
+    const sealedBefore = JSON.stringify((await storage.get("meta")) ?? null);
+
+    // Just the new secret: locked.
+    expect(await new AccountLogic(storage, NEW).authorizeSpace(ID, s.sessionToken, s.spaceId, 1000)).toBeNull();
+    expect(await new AccountLogic(storage, NEW).open(ID, "clerk:u1", dev, 1000)).toBeNull();
+    // An unrelated previous secret does not help either.
+    expect(await new AccountLogic(storage, NEW, "x".repeat(40)).open(ID, "clerk:u1", dev, 1000)).toBeNull();
+    expect(JSON.stringify(await storage.get("meta"))).toBe(sealedBefore);
+
+    const rotating = new AccountLogic(storage, NEW, OLD);
+    expect(await rotating.authorizeSpace(ID, s.sessionToken, s.spaceId, 1000)).toBe(spaceToken);
+    expect(JSON.stringify(await storage.get("meta"))).not.toBe(sealedBefore);
+
+    // Re-sealed: the new secret alone now works, the old one does not, and the key is the same one.
+    const after = new AccountLogic(storage, NEW);
+    expect(await after.authorizeSpace(ID, s.sessionToken, s.spaceId, 1000)).toBe(spaceToken);
+    expect((await after.open(ID, "clerk:u1", dev, 1000))!.dataKey).toBe(s.dataKey);
+    expect(await new AccountLogic(storage, OLD).authorizeSpace(ID, s.sessionToken, s.spaceId, 1000)).toBeNull();
+  });
+
+  it("re-seals on a sign-in too, and writes nothing extra when the current secret opens it", async () => {
+    const storage = new MemoryStorage();
+    const s = (await new AccountLogic(storage, OLD).open(ID, "clerk:u1", dev, 1000))!;
+    const rotating = new AccountLogic(storage, NEW, OLD);
+    expect((await rotating.open(ID, "clerk:u1", dev, 1000))!.dataKey).toBe(s.dataKey);
+    const written = storage.rowsWritten;
+    await rotating.authorizeSpace(ID, s.sessionToken, s.spaceId, 1000);
+    await rotating.open(ID, "clerk:u1", dev, 1000);
+    // Only the device row of the second sign-in; no re-seal of meta.
+    expect(storage.rowsWritten).toBe(written + 1);
+    expect(await new AccountLogic(storage, NEW).authorizeSpace(ID, s.sessionToken, s.spaceId, 1000)).not.toBeNull();
+  });
+
+  it("the Account object reads ACCOUNT_KEY_SECRET_PREVIOUS from its env", async () => {
+    const storage = new MemoryStorage();
+    const s = (await new AccountLogic(storage, OLD).open(ID, "clerk:u1", dev, 1000))!;
+    const { Account } = await import("./durable-objects.js");
+    const object = new Account({ storage }, makeEnv({ ACCOUNT_KEY_SECRET: NEW, ACCOUNT_KEY_SECRET_PREVIOUS: OLD }));
+    const res = await object.fetch(
+      new Request("https://account/authorize", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${s.sessionToken}`,
+          "X-Account-Id": ID,
+          "X-Space-Id": s.spaceId,
+          "X-Now": "1000",
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it("the Account object refuses everything with a secret under the minimum", async () => {
+    const { Account } = await import("./durable-objects.js");
+    const object = new Account({ storage: new MemoryStorage() }, makeEnv({ ACCOUNT_KEY_SECRET: "short" }));
+    const res = await object.fetch(
+      new Request("https://account/open", {
+        method: "POST",
+        headers: { "X-Account-Id": ID },
+        body: JSON.stringify({ identity: "clerk:u1", device: dev }),
+      }),
+    );
+    expect(res.status).toBe(500);
+    expect((await object.fetch(new Request("https://account/devices"))).status).toBe(500);
+  });
+});
+
+describe("idle device sessions", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const info = (call: Call, token: string, space: string) => call(req("GET", `/sync/${space}`, token));
+
+  it("expires 365 days after the last sync, and removes the row", async () => {
+    expect(DEVICE_IDLE_EXPIRY_MS).toBe(365 * DAY);
+    const { call, env, clock } = setup();
+    const a = await session(call, "good:user_a", device("PC"));
+    const b = await session(call, "good:user_a", device("Phone", "android"));
+    await call(req("POST", `/sync/${a.spaceId}`, a.sessionToken));
+    const storage = [...env.ACCOUNT.instances.values()][0]!.storage;
+
+    // The PC syncs at day 300 (stamping last-seen); the phone never does.
+    clock.now += 300 * DAY;
+    expect((await info(call, a.sessionToken, a.spaceId)).status).toBe(200);
+    clock.now += 364 * DAY - 300 * DAY + DAY;
+    // Day 365 since sign-in: the phone has been idle a year and is out; the PC synced 65 days ago and is in.
+    expect((await call(req("GET", "/auth/devices", b.sessionToken))).status).toBe(401);
+    expect(storage.map.has(`d:${b.currentDeviceId}`)).toBe(false);
+    expect(storage.map.has(`d:${a.currentDeviceId}`)).toBe(true);
+    const list = (await (await call(req("GET", "/auth/devices", a.sessionToken))).json()) as DeviceList;
+    expect(list.devices.map((d) => d.name)).toEqual(["PC"]);
+
+    // A year past the PC's last stamp it is out too, on /sync as well.
+    clock.now += 300 * DAY + DAY;
+    expect((await info(call, a.sessionToken, a.spaceId)).status).toBe(404);
+    expect(storage.map.has(`d:${a.currentDeviceId}`)).toBe(false);
+  });
+
+  it("is still good one day short of a year", async () => {
+    const { call, clock } = setup();
+    const a = await session(call);
+    clock.now += 365 * DAY - 1;
+    expect((await call(req("GET", "/auth/devices", a.sessionToken))).status).toBe(200);
+  });
+
+  it("drops idle devices when another device signs in", async () => {
+    const { call, env, clock } = setup();
+    const a = await session(call, "good:user_a", device("old"));
+    clock.now += 400 * DAY;
+    const b = await session(call, "good:user_a", device("new"));
+    expect(b.devices.map((d) => d.name)).toEqual(["new"]);
+    const storage = [...env.ACCOUNT.instances.values()][0]!.storage;
+    expect(storage.map.has(`d:${a.currentDeviceId}`)).toBe(false);
+  });
+});
+
+describe("DELETE /auth/devices?others=1", () => {
+  it("signs every other device out and keeps this one", async () => {
+    const { call, clock } = setup();
+    const a = await session(call, "good:user_a", device("PC"));
+    clock.now += 1000;
+    const b = await session(call, "good:user_a", device("Phone", "android"));
+    const c = await session(call, "good:user_a", device("Tablet", "ios"));
+    const other = await session(call, "good:user_b", device("Not mine"));
+    const res = await call(req("DELETE", "/auth/devices?others=1", b.sessionToken));
+    expect(res.status).toBe(200);
+    const list = (await res.json()) as DeviceList;
+    expect(list.currentDeviceId).toBe(b.currentDeviceId);
+    expect(list.devices.map((d) => d.name)).toEqual(["Phone"]);
+    expect((await call(req("GET", "/auth/devices", a.sessionToken))).status).toBe(401);
+    expect((await call(req("GET", "/auth/devices", c.sessionToken))).status).toBe(401);
+    expect((await call(req("GET", "/auth/devices", b.sessionToken))).status).toBe(200);
+    expect((await call(req("GET", "/auth/devices", other.sessionToken))).status).toBe(200);
+  });
+
+  it("needs a live session, and without others=1 the route does not exist", async () => {
+    const { call } = setup();
+    const a = await session(call);
+    expect((await call(req("DELETE", "/auth/devices?others=1", null))).status).toBe(401);
+    expect((await call(req("DELETE", "/auth/devices?others=1", CODE_TOKEN))).status).toBe(401);
+    expect((await call(req("DELETE", "/auth/devices", a.sessionToken))).status).toBe(404);
+    expect((await call(req("DELETE", "/auth/devices?others=0", a.sessionToken))).status).toBe(404);
+    expect((await call(req("GET", "/auth/devices", a.sessionToken))).status).toBe(200);
   });
 });
