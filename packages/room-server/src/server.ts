@@ -54,8 +54,13 @@ export const DEFAULT_QUEUE_LIMITS = {
   messagesPerSocket: 256,
   bytesPerSocket: 8 * 1024 * 1024,
   bytes: 128 * 1024 * 1024,
-  /** What one socket may have waiting to go out (its peer reads too slowly, or not at all) before it is cut off. */
-  sendBytesPerSocket: 4 * 1024 * 1024,
+  /**
+   * What one socket may have waiting to go out before it is cut off. Well above a catch-up's burst: a room sends a
+   * table's whole log (up to `maxRoomLogBytes`, 8 MiB by default) in one go, and an Epic room's tables add up, faster
+   * than any socket drains. A peer that stops reading altogether is cut off sooner by the heartbeat: it never answers
+   * the ping. Raised to four logs' worth when `maxRoomLogBytes` is set higher.
+   */
+  sendBytesPerSocket: 64 * 1024 * 1024,
 };
 
 /** The sockets the server writes to: `ws`'s `WebSocket`, or a stand-in in tests. */
@@ -277,7 +282,11 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   };
 
   /** Messages each socket has waiting in its object's queue, and the bytes all sockets have waiting together. */
-  const limits = { ...DEFAULT_QUEUE_LIMITS, ...options.queueLimits };
+  const limits = {
+    ...DEFAULT_QUEUE_LIMITS,
+    sendBytesPerSocket: Math.max(DEFAULT_QUEUE_LIMITS.sendBytesPerSocket, 4 * (options.maxRoomLogBytes ?? 0)),
+    ...options.queueLimits,
+  };
   const queued = new WeakMap<WebSocket, { count: number; bytes: number }>();
   let queuedBytes = 0;
 
