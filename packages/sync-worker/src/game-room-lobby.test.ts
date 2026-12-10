@@ -309,6 +309,25 @@ describe("who may set the lobby", () => {
     expect(h.refusals).toEqual(["lobby-changed", "not-allowed"]);
   });
 
+  it("echoes the start's admission id on its refusal, and a lobby-set refusal names none", async () => {
+    const { room, host, lobbySet, send } = await setup();
+    const h = await host();
+    await lobbySet(h, { settings: { chat: false } });
+    const built = h.last("lobby")!.rev;
+    await lobbySet(h, { settings: { chat: true } });
+    await send(room, h, {
+      ch: "game",
+      kind: "start",
+      table: "t1",
+      header: { g: 1 },
+      gid: "g-mine",
+      lobbyRev: built,
+    });
+    expect(h.last("refused")).toMatchObject({ reason: "lobby-changed", gid: "g-mine" });
+    await lobbySet(h, { settings: { chat: false }, ifRev: built });
+    expect(h.last("refused")!.gid).toBeUndefined();
+  });
+
   it("applies a lobby-set with ifRev only to that lobby revision, else refuses lobby-changed and stores nothing", async () => {
     const { host, lobbySet, seats } = await setup();
     const h = await host();

@@ -5,6 +5,7 @@
  * asks this for the page's model and tells it when the page has drawn. The room owns every fact on the screen
  * (`platform/room.ts`, `RoomState`); nothing here computes one.
  */
+import { lobbyOpensGame } from "../../view/room-game-over.js";
 import { cancelPressesWithin } from "@mc/ui";
 import { PictureLeases } from "../../dom/picture-leases.js";
 import { lobbyMeanings, staleLobbyButtons } from "../../components/room-lobby/room-lobby.meanings.js";
@@ -47,6 +48,8 @@ import { PREVIEW_API, REAL_API, recordCall, type RoomApi } from "./lobby-api.js"
 import { watchKeyboard } from "./lobby-keyboard.js";
 import { LobbyNav } from "./lobby-nav.js";
 import { buildPage } from "./lobby-page-model.js";
+import { onCampaignCopyTooLarge } from "../../campaign/room-binding.js";
+import { loadCampaignBinding } from "./lobby-campaign-binding.js";
 import { PendingTabVisit, placeOf, restoreTop, type LobbyTab, type LobbyTabPlace } from "./lobby-scroll.js";
 import { LobbyFlows } from "./lobby-start.js";
 import { NOTE_MS } from "./lobby-state.js";
@@ -191,6 +194,7 @@ export class LobbyScreen {
     const { st } = this.#d.store;
     const undo: (() => void)[] = [];
     // The host is back in the lobby: its setup status line (if it was showing one) is over.
+    if (!st.preview) this.#bindCampaign(st.room);
     if (!st.preview && st.isHost()) {
       reportHostActivity("idle");
       // Back from a game with the draft kept: the room cleared the plan at its start, so it is sent again.
@@ -222,6 +226,7 @@ export class LobbyScreen {
       };
     }
     if (!st.preview) {
+      undo.push(onCampaignCopyTooLarge(() => this.#redraw()));
       undo.push(onRoomState((state) => this.onState(state)));
       undo.push(
         onChatPopout((open) => {
@@ -238,6 +243,7 @@ export class LobbyScreen {
   #dispose(): void {
     // Only the picker this visit opened (`LobbyNav.openModePicker`, through the same host): never the next visit's.
     this.#d.host.stopOwn(SCENES.roomModePicker);
+    this.#d.host.stopOwn(SCENES.roomRunPicker);
     this.leases.dispose();
   }
 
@@ -246,9 +252,15 @@ export class LobbyScreen {
     const { st } = this.#d.store;
     if (!st.preview || !this.openModes) return;
     this.openModes = false;
-    this.nav.openModePicker(st.room.competitive ? "competitive" : st.room.epic ? "epic" : "standard", (mode) =>
-      recordCall(`chooseMode(${mode})`),
-    );
+    const room = st.room;
+    const mode = room.settings?.campaign
+      ? "campaign"
+      : room.competitive
+        ? "competitive"
+        : room.epic
+          ? "epic"
+          : "standard";
+    this.nav.openModePicker(mode, (picked) => recordCall(`chooseMode(${picked})`));
   }
 
   /** The room's state arrived (public for the tests; the network reaches it through `attach`). */
@@ -257,6 +269,7 @@ export class LobbyScreen {
     if (!this.alive()) return;
     st.room = state;
     if (state.role === "none") return;
+    this.#bindCampaign(state);
     // The room was closed under this player (not a finished game): back to Play online, which says so.
     if (state.connection === "ended" && closedUnderPlayer(state.problem) && !st.opening) {
       this.nav.leaveClosed(state.problem!);
@@ -280,9 +293,15 @@ export class LobbyScreen {
     }
     if (st.chatWatch.update(state.chat).toEnd) st.chatToEnd += 1;
     void this.#flows.maybeStartTable();
-    if (state.role === "guest" && state.started && !st.opening && performance.now() >= st.openAfter)
-      void this.#flows.openGame();
+    if (lobbyOpensGame(state) && !st.opening && performance.now() >= st.openAfter) void this.#flows.openGame();
     this.#redraw();
+  }
+
+  /** A host in a room that already plays a run (rejoined after a reload) loads the binding without any picker. */
+  #bindCampaign(state: RoomState): void {
+    if (state.role === "host" && state.settings?.campaign && !this.#d.store.st.preview) {
+      loadCampaignBinding().catch(() => undefined);
+    }
   }
 
   /** A line in the footer for a few seconds: a refusal, or why a button is off. */

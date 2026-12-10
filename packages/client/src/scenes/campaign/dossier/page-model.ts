@@ -24,7 +24,7 @@ import type { RunIssueRow } from "../../../view/campaign-run-model.js";
 import type { DossierPageModel } from "../../../views/dossier/mc-dossier-page/mc-dossier-page.types.js";
 import { heroFace, sourcePicture } from "../briefing/pictures.js";
 import { overviewModelOf } from "./overview-model.js";
-import { STACKED_HEROES_BELOW, TABS, type DossierState, type LoadedDossier } from "./state.js";
+import { STACKED_HEROES_BELOW, tabsOf, type DossierState, type LoadedDossier } from "./state.js";
 
 const cardOf = (id: string) => campaignCardsById().get(id);
 
@@ -155,14 +155,16 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
   const loaded = state.loaded;
   const finale = loaded ? (CAMPAIGN_RECORDS[loaded.campaignId]?.scenarioIds.at(-1) as string | undefined) : undefined;
   const heroName = loaded?.overview.seats.find((seat) => seat.seatNumber === state.seatNumber)?.heroName;
-  const showEdit = loaded !== null && state.tab === "heroes" && !loaded.finishedRun;
+  // A read of the room's copy edits nothing: the run is the host's.
+  const showEdit = loaded !== null && state.tab === "heroes" && !loaded.finishedRun && !state.data.fromRoom;
   const offer = showEdit ? heroSwitchOfferOf(loaded, state.seatNumber) : null;
+  const backKey = state.data.fromRoom ? "room.campaign.logBack" : "dossier.back";
   return {
     phone: frame.phone,
     stacked: frame.phone || frame.width < STACKED_HEROES_BELOW,
     topBar: {
-      backLabel: frame.phone ? "◂" : t("dossier.back"),
-      backName: t("dossier.back").replace(/^◂\s*/, ""),
+      backLabel: frame.phone ? "◂" : t(backKey),
+      backName: t(backKey).replace(/^◂\s*/, ""),
       title: t("dossier.title"),
       right: rightOf(state, loaded),
       backGlyph: glyphs.back,
@@ -184,7 +186,7 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
             ? t("dossier.error")
             : t("dossier.loading"),
     retry: !loaded && (state.status === "error" || state.status === "refused") ? t("dossier.retry") : null,
-    tabs: TABS.map((id) => ({ id, label: t(`dossier.tab.${id}`) })),
+    tabs: tabsOf(state).map((id) => ({ id, label: t(`dossier.tab.${id}`) })),
     tab: state.tab,
     body: loaded ? bodyOf(state, loaded, leases) : null,
     edit: showEdit

@@ -1,0 +1,79 @@
+/**
+ * What a campaign room's screens read: the run picker's rows (the host's runs in progress), the words for why a run could
+ * not be bound, and the run's record out of the room's copy. Plain data; the lobby, the run picker and the read-only log
+ * call these. The campaign logic itself is `live/campaign-room.ts`.
+ */
+import { hydrateCampaignRecord } from "../live/campaign-room.js";
+import { loadedPacks } from "../packs/pack-registry.js";
+import type { PackRuntime } from "../packs/pack-runtime.js";
+import type { CampaignRecord, CampaignSummary } from "../engine/campaign-storage.js";
+import type { MessageKey } from "../i18n/translate.js";
+import { campaignListRows } from "./campaign-list-model.js";
+
+/** The reasons the platform gives for a run that could not be bound to the room (`hostCampaignRun`). */
+export type CampaignBindFailure = "not-host" | "no-run" | "mods" | "lobby";
+
+const FAILURE_KEYS: Readonly<Record<CampaignBindFailure, MessageKey>> = {
+  "not-host": "room.campaign.fail.not-host",
+  "no-run": "room.campaign.fail.no-run",
+  mods: "room.campaign.fail.mods",
+  lobby: "room.campaign.fail.lobby",
+};
+
+export const campaignFailureKey = (reason: CampaignBindFailure): MessageKey => FAILURE_KEYS[reason];
+
+/** One run the host may bring to the room. */
+export interface RunPickRow {
+  readonly id: string;
+  readonly name: string;
+  /** The box and where the run stands: "Galaxy's Most Wanted · Scenario 2 of 5". */
+  readonly detail: string;
+  /** The heroes, joined: "Spider-Man, Captain Marvel". */
+  readonly heroes: string;
+}
+
+/**
+ * The host's runs that can be played now (in progress and readable by this build), in the order given (the storage
+ * lists the most recently played first). A finished, abandoned or incompatible run is not offered.
+ */
+export function runPickRows(
+  summaries: readonly CampaignSummary[],
+  heroName: (identityCardId: string) => string,
+  definitionOf?: Parameters<typeof campaignListRows>[1],
+): readonly RunPickRow[] {
+  const byId = new Map(summaries.map((summary) => [summary.id, summary] as const));
+  return campaignListRows(summaries, definitionOf)
+    .filter((row) => row.canResume)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      detail: `${row.box} · ${row.positionLabel}`,
+      // A custom hero is named by the copy its run carries; a base hero by the pool.
+      heroes: (byId.get(row.id)?.seats ?? row.seats)
+        .map((seat) => ("identityName" in seat && seat.identityName) || heroName(seat.identityCardId as string))
+        .join(", "),
+    }));
+}
+
+/**
+ * The run the room's guests are shown: the copy's record, read as the campaign log expects it. Null for no copy, text that
+ * is not JSON or JSON that is not a run (a guest never trusts the copy further than it can read it).
+ */
+export function recordOfCopy(
+  copy: { readonly record: string } | null,
+  installed: readonly PackRuntime[] = loadedPacks(),
+): CampaignRecord | null {
+  if (!copy) return null;
+  try {
+    const value: unknown = JSON.parse(copy.record);
+    if (typeof value !== "object" || value === null) return null;
+    const record = value as Partial<CampaignRecord>;
+    if (typeof record.id !== "string" || !Array.isArray(record.seats) || !record.position || !record.campaignId) {
+      return null;
+    }
+    // The copy carries each pack by reference: the installed ones give their cards back, a missing one stays empty.
+    return hydrateCampaignRecord(record as CampaignRecord, installed);
+  } catch {
+    return null;
+  }
+}

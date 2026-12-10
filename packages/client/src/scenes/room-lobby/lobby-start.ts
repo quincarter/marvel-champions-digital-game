@@ -13,6 +13,7 @@ import { localHeroName } from "../../view/deck-names.js";
 import { setSeatNote } from "../../view/room-seat-note.js";
 import { deckKeyOf, seatNameOf, startResultText, startResultWords, wordsText } from "../../view/room-lobby-model.js";
 import { roomDraft } from "../../view/room-table-setup.js";
+import { lobbyOpensGame } from "../../view/room-game-over.js";
 import {
   startEpicGame,
   startEpicTableRoomGame,
@@ -33,10 +34,11 @@ import type { ScreenHost } from "../../services/screen-host.js";
 import { introReplay } from "../replay-entry.js";
 import { SCENES } from "../keys.js";
 import type { ScenarioIntroData } from "../scenario-intro.js";
-import type { CampaignOpenerData } from "../campaign/routes.js";
+import type { CampaignBriefingData, CampaignOpenerData } from "../campaign/routes.js";
 import { packScenarioOpenerIn } from "../../campaign/pack-campaigns.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import { recordCall } from "./lobby-api.js";
+import { loadCampaignBinding } from "./lobby-campaign-binding.js";
 import type { LobbyTable } from "./lobby-table.js";
 import type { LobbyHost } from "./lobby-state.js";
 
@@ -100,6 +102,26 @@ export class LobbyFlows {
     if (block) {
       this.#d.say(wordsText(block));
       this.#d.redraw();
+      return;
+    }
+    // A campaign room's Start is "Open the Briefing": the run's own screen composes the issue and starts it for the room.
+    const campaign = st.room.settings?.campaign;
+    if (campaign) {
+      if (st.preview) recordCall(`openBriefing(${campaign.runId})`);
+      else {
+        // The Briefing reads the room binding from this module: a host who rejoined after a reload has not loaded it yet.
+        try {
+          await loadCampaignBinding();
+        } catch {
+          if (this.#d.alive()) {
+            this.#d.say(t("room.campaign.fail.lobby"));
+            this.#d.redraw();
+          }
+          return;
+        }
+        if (!this.#d.alive()) return;
+        this.#d.host.leave(SCENES.campaignBriefing, { runId: campaign.runId } satisfies CampaignBriefingData);
+      }
       return;
     }
     if (st.room.epic) {
@@ -203,7 +225,7 @@ export class LobbyFlows {
     const { st } = this.#d;
     st.openAfter = this.#d.now() + st.openBackoff;
     this.#d.later(st.openBackoff + 50, () => {
-      if (this.#d.alive() && st.room.role === "guest" && st.room.started && !st.opening) void this.openGame();
+      if (this.#d.alive() && lobbyOpensGame(st.room) && !st.opening) void this.openGame();
     });
     st.openBackoff = Math.min(st.openBackoff * 2, 30_000);
   }
