@@ -42,6 +42,7 @@ import {
   type SeatOfPlayer,
   type TeamId,
 } from "../live/room-state.js";
+import { CampaignRequestTracker, type CampaignRequestOutcome } from "../live/campaign-requests.js";
 import { observeSeatedGame } from "./watch-history.js";
 import { RoomPlayBindings } from "./room-play-binding.js";
 import { RoomPlayWriter } from "./room-play-writer.js";
@@ -59,6 +60,7 @@ import {
 import { currentCardsById, POOL_SCENARIOS } from "../content/pool.js";
 import type { DeckOption } from "../view/deck-list-model.js";
 import {
+  onCampaignRelay,
   postRoomCommand,
   setRoomResumeGameListener,
   setChatPopoutListener,
@@ -78,7 +80,7 @@ import {
 import { setSeatContextSource } from "../view/seat-context.js";
 import { cursorToSend, someoneArrived } from "../view/villain-pacing.js";
 import { selfAnswered } from "../view/room-notices.js";
-import type { UndoBinding } from "../live/live-room-protocol.js";
+import type { LiveRoomIn, LiveRoomOut, UndoBinding } from "../live/live-room-protocol.js";
 import { boundUndoMatches } from "../view/undo-binding.js";
 import { keepHostSettings, keptFromRoom } from "../view/host-settings-memory.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
@@ -278,6 +280,8 @@ function publish(next: RoomState): void {
     lastCursor = null;
     lastPlan = null;
     resendPlan = false;
+    // A guest's unanswered requests end with its room session.
+    campaignRequests.clear();
   } else if (next.connection === "reconnecting") {
     resendActivity = true;
     resendPlan = true;
@@ -384,6 +388,101 @@ export function reportTablePlan(plan: TablePlan | null): void {
 export function sendCampaignCopy(runId: string, rev: number, record: string): void {
   if (state.role !== "host" || state.connection === "idle") return;
   postRoomCommand({ kind: "room-campaign-copy", runId, rev, record });
+}
+
+/** What the host's between-scenarios driver sends (`BetweenPublishMsg` without its `kind`). */
+export type CampaignBetweenOut = Omit<Extract<LiveRoomIn, { kind: "room-campaign-between" }>, "kind">;
+/** The result of a request, as the host sends it (`campaign-result` without its `kind`). */
+export type CampaignResultOut = Omit<Extract<LiveRoomIn, { kind: "room-campaign-result" }>, "kind">;
+type CampaignRequestRelay = Extract<
+  Extract<LiveRoomOut, { kind: "room-campaign" }>["message"],
+  { kind: "campaign-answer" | "campaign-edit" | "campaign-mark" }
+>;
+
+/**
+ * Host only: sends the between-scenarios state; the room keeps the latest and relays it to everyone. False when it could not
+ * be sent (not the host, or the room's socket is not up), so the driver's own retry applies.
+ */
+export function sendCampaignBetween(between: CampaignBetweenOut): boolean {
+  if (state.role !== "host" || state.connection !== "connected") return false;
+  return postRoomCommand({ kind: "room-campaign-between", ...between });
+}
+
+/** Host only: the answer to a guest's request `ref` (`refused` absent means accepted). */
+export function sendCampaignResult(result: CampaignResultOut): boolean {
+  if (state.role !== "host" || state.connection !== "connected") return false;
+  return postRoomCommand({ kind: "room-campaign-result", ...result });
+}
+
+const campaignRequests = new CampaignRequestTracker({
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+});
+const campaignRequestListeners = new Set<(message: CampaignRequestRelay) => void>();
+
+/** Listens to the room worker's between-scenarios relay, once, the first time a campaign request or listener needs it. */
+let campaignRelayOn = false;
+function listenToCampaignRelay(): void {
+  if (campaignRelayOn) return;
+  campaignRelayOn = true;
+  onCampaignRelay((message) => {
+    if (message.kind === "campaign-result") {
+      campaignRequests.result(message);
+      return;
+    }
+    for (const listener of [...campaignRequestListeners]) listener(message);
+  });
+}
+
+/** Host only: calls `listener` with each guest request the room relays (`seat` stamped by the room); returns the unsubscribe. */
+export function onCampaignRequest(listener: (message: CampaignRequestRelay) => void): () => void {
+  listenToCampaignRelay();
+  campaignRequestListeners.add(listener);
+  return () => void campaignRequestListeners.delete(listener);
+}
+
+/** Guest requests are for the sender's own seat; the room stamps `seat` when it is left out and the sender holds one. */
+const guestRequest = (runId: string, send: (ref: number) => boolean): Promise<CampaignRequestOutcome> =>
+  state.role !== "guest" || state.connection !== "connected"
+    ? Promise.resolve({ ok: false, refused: "unsent" })
+    : (listenToCampaignRelay(), campaignRequests.start(runId, send));
+
+/**
+ * Guest: answers the pending choice `key` of the bound run (`rev` is the record revision the page last saw). Resolves with
+ * the host's `campaign-result` (accepted, or refused with its reason), or `timeout` / `unsent` / `dropped`.
+ */
+export function sendCampaignAnswer(request: {
+  readonly runId: string;
+  readonly rev: number;
+  readonly seat?: string;
+  readonly key: string;
+  readonly picked: unknown;
+}): Promise<CampaignRequestOutcome> {
+  return guestRequest(request.runId, (ref) => postRoomCommand({ kind: "room-campaign-answer", ...request, ref }));
+}
+
+/** Guest: a deck, reward, switch or freeze request for my own seat; resolves like `sendCampaignAnswer`. */
+export function sendCampaignEdit(request: {
+  readonly runId: string;
+  readonly rev: number;
+  readonly seat?: string;
+  readonly edit: "deck" | "reward" | "switch" | "freeze";
+  readonly payload?: unknown;
+}): Promise<CampaignRequestOutcome> {
+  return guestRequest(request.runId, (ref) => postRoomCommand({ kind: "room-campaign-edit", ...request, ref }));
+}
+
+/** Guest: my advisory mark on a group proposal; resolves like `sendCampaignAnswer`. */
+export function sendCampaignMark(request: {
+  readonly runId: string;
+  readonly rev: number;
+  readonly seat?: string;
+  readonly proposalKey: string;
+  readonly mark: "fine" | "wait";
+}): Promise<CampaignRequestOutcome> {
+  return guestRequest(request.runId, (ref) => postRoomCommand({ kind: "room-campaign-mark", ...request, ref }));
 }
 
 /** The room's plan limit refills one send every two seconds. */

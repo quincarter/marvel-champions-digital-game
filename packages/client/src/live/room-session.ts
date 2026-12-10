@@ -56,6 +56,8 @@ import { askAllowedOf } from "../view/room-ask-policy.js";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type Body = DistributiveOmit<ClientMessage, "v">;
+/** A between-scenarios message without its envelope (`v`, `ch`). */
+type CampaignBody<K extends ClientMessage["kind"]> = DistributiveOmit<Extract<ClientMessage, { kind: K }>, "v" | "ch">;
 
 /** What a host's game publisher needs from the room connection (see `LiveRoomController`). */
 export interface GameHooks {
@@ -100,6 +102,16 @@ export interface RoomSessionDeps {
   readonly onState: (state: RoomState) => void;
   /** Competitive host: the room's `sealed` answer (both scenarios). Goes to this device's main thread, never into a state. */
   readonly onSealed?: (sealed: { readonly registration: unknown; readonly resistance: unknown }, rev: number) => void;
+  /**
+   * A between-scenarios message addressed to this device: a guest's request to the host (`campaign-answer`, `-edit`,
+   * `-mark`, `seat` stamped by the room) or the host's `campaign-result` to a guest. Events only, never part of a state.
+   */
+  readonly onCampaign?: (
+    message: Extract<
+      ServerMessage,
+      { kind: "campaign-answer" | "campaign-edit" | "campaign-mark" | "campaign-result" }
+    >,
+  ) => void;
   readonly now?: () => number;
   readonly fetch?: typeof fetch;
   readonly createRoom?: (deps: CreateRoomDeps) => Promise<CreateRoomResult>;
@@ -1036,6 +1048,24 @@ export class RoomSession {
     this.#say({ ch: "room", kind: "campaign-copy", runId, rev, record });
   }
 
+  /** Host only: the between-scenarios state; the room keeps the latest and relays it to everyone. */
+  campaignBetween(body: CampaignBody<"campaign-between">): void {
+    if (this.role !== "host") return;
+    this.#say({ ch: "room", ...body });
+  }
+
+  /** Guest only: a request for my own seat (the room stamps and relays it to the host). */
+  campaignRequest(body: CampaignBody<"campaign-answer" | "campaign-edit" | "campaign-mark">): void {
+    if (this.role === "host") return;
+    this.#say({ ch: "room", ...body });
+  }
+
+  /** Host only: the answer to a guest's request. */
+  campaignResult(body: CampaignBody<"campaign-result">): void {
+    if (this.role !== "host") return;
+    this.#say({ ch: "room", ...body });
+  }
+
   chat(text: string, cid?: string): void {
     if (text.trim().length === 0) return;
     this.#say({ ch: "chat", kind: "say", text, ...(cid === undefined ? {} : { cid }) });
@@ -1279,6 +1309,16 @@ export class RoomSession {
     if (message.ch === "room" && message.kind === "seat-decks") {
       // The full lists are for the host's Start only: handed to the waiting caller, never kept in the state.
       if (this.hosting) this.#answerDecks(message.decks);
+      return;
+    }
+    if (
+      message.ch === "room" &&
+      (message.kind === "campaign-answer" ||
+        message.kind === "campaign-edit" ||
+        message.kind === "campaign-mark" ||
+        message.kind === "campaign-result")
+    ) {
+      this.#deps.onCampaign?.(message);
       return;
     }
     if (message.ch === "room" && message.kind === "fact-request") {

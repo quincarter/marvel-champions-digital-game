@@ -25,6 +25,7 @@ import {
   type CampaignRoomView,
   type HostCampaignResult,
 } from "../live/campaign-room-host.js";
+import { syncBetweenHost } from "./campaign-between-room.js";
 import { campaignCopyFits, campaignCopyOf } from "../live/campaign-room.js";
 import type { RoomState } from "../live/room-state.js";
 import { loadedPacks } from "../packs/pack-registry.js";
@@ -35,6 +36,7 @@ import { ROOM_SEATS_DEFAULT, clampSeatCount, seatSpecsOf } from "../view/room-ta
 import { startBlock } from "../view/room-lobby-model.js";
 import { onRoomState, roomState, seatMappingAt, sendCampaignCopy, setLobby, startGame } from "./room.js";
 
+export { currentBetweenHost } from "./campaign-between-room.js";
 export type { CampaignIssueStart, HostCampaignResult };
 
 const heroName = (identityCardId: string): string => {
@@ -139,6 +141,7 @@ function subscribe(): void {
   let connected = roomState().connection === "connected";
   onRoomState((state) => {
     setRoomBoundRunId(visibleBound(state));
+    syncBetweenHost(state, visibleBound(state));
     const raw = viewOf(state).boundRunId;
     if (raw === null) {
       sender.cancel();

@@ -109,6 +109,7 @@ function setup(
   const states: RoomState[] = [];
   const answers: { id: number; decks: readonly SeatDeckEntry[] | null }[] = [];
   const salvaged: { header: unknown; commands: readonly unknown[] }[] = [];
+  const campaign: unknown[] = [];
   const timers: { run: () => void; live: boolean; ms: number }[] = [];
   const socket: RoomSocketDeps = {
     WebSocket: FakeSocket,
@@ -149,6 +150,7 @@ function setup(
       ...(options.onResumeGame ? { onResumeGame: options.onResumeGame } : {}),
       ...(options.previousGameWon ? { previousGameWon: options.previousGameWon } : {}),
       onSalvage: (game) => salvaged.push(game),
+      onCampaign: (message) => campaign.push(message),
       createRoom,
       resolveRoomCode,
     },
@@ -159,6 +161,7 @@ function setup(
     states,
     answers,
     salvaged,
+    campaign,
     createRoom,
     resolveRoomCode,
     seatStore,
@@ -1397,6 +1400,125 @@ describe("the campaign copy", () => {
     const before = socket.sent.length;
     guest.controller.onRoomCommand({ kind: "room-campaign-copy", runId: "r1", rev: 4, record: "mine" });
     expect(socket.sent).toHaveLength(before);
+  });
+});
+
+describe("the between-scenarios messages", () => {
+  const between = {
+    runId: "r1",
+    rev: 2,
+    step: "aftermath" as const,
+    prompts: [{ key: "k" }],
+    proposals: [],
+    locked: [],
+    seats: [{ seatNumber: 1 }],
+  };
+
+  it("the host sends the state and results; a guest's requests carry its own ref; neither sends the other's", async () => {
+    const host = setup();
+    host.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    const hostSocket = FakeSocket.all[0]!;
+    hostSocket.welcome("host");
+    host.controller.onRoomCommand({ kind: "room-campaign-between", ...between });
+    expect(hostSocket.sent.at(-1)).toEqual({ v: 1, ch: "room", kind: "campaign-between", ...between });
+    host.controller.onRoomCommand({
+      kind: "room-campaign-result",
+      runId: "r1",
+      rev: 2,
+      ref: 4,
+      seat: "h2",
+      refused: "stale",
+    });
+    expect(hostSocket.sent.at(-1)).toEqual({
+      v: 1,
+      ch: "room",
+      kind: "campaign-result",
+      runId: "r1",
+      rev: 2,
+      ref: 4,
+      seat: "h2",
+      refused: "stale",
+    });
+    const sent = hostSocket.sent.length;
+    host.controller.onRoomCommand({
+      kind: "room-campaign-answer",
+      runId: "r1",
+      rev: 2,
+      ref: 1,
+      key: "k",
+      picked: ["a"],
+    });
+    expect(hostSocket.sent).toHaveLength(sent);
+    // The relayed guest requests reach the host as events, never as state.
+    const relayed = {
+      v: 1,
+      ch: "room",
+      kind: "campaign-mark",
+      runId: "r1",
+      rev: 2,
+      ref: 3,
+      seat: "h2",
+      proposalKey: "p",
+      mark: "fine",
+    };
+    hostSocket.receive(relayed);
+    expect(host.campaign).toEqual([relayed]);
+
+    const guest = setup();
+    guest.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+    await flush();
+    const socket = FakeSocket.all.at(-1)!;
+    socket.welcome("watcher");
+    guest.controller.onRoomCommand({
+      kind: "room-campaign-answer",
+      runId: "r1",
+      rev: 2,
+      ref: 1,
+      key: "k",
+      picked: ["a"],
+    });
+    expect(socket.sent.at(-1)).toEqual({
+      v: 1,
+      ch: "room",
+      kind: "campaign-answer",
+      runId: "r1",
+      rev: 2,
+      ref: 1,
+      key: "k",
+      picked: ["a"],
+    });
+    const before = socket.sent.length;
+    guest.controller.onRoomCommand({ kind: "room-campaign-between", ...between });
+    guest.controller.onRoomCommand({ kind: "room-campaign-result", runId: "r1", rev: 2, ref: 1, seat: "h1" });
+    expect(socket.sent).toHaveLength(before);
+    const result = { v: 1, ch: "room", kind: "campaign-result", runId: "r1", rev: 2, ref: 1, seat: "h1" };
+    socket.receive(result);
+    expect(guest.campaign).toEqual([result]);
+  });
+
+  it("the latest state is carried into the room state, kept across a drop, and cleared with the room's campaign", async () => {
+    const guest = setup();
+    guest.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+    await flush();
+    const socket = FakeSocket.all.at(-1)!;
+    socket.welcome("watcher");
+    expect(guest.last().campaignBetween).toBeNull();
+    socket.receive({ v: 1, ch: "room", kind: "campaign-between", ...between, rev: 3 });
+    expect(guest.last().campaignBetween).toMatchObject({ runId: "r1", rev: 3, step: "aftermath", locked: [] });
+    // A lower rev of the same run is older; an equal one replaces (the state changes many times within a rev).
+    socket.receive({ v: 1, ch: "room", kind: "campaign-between", ...between, rev: 2, step: "edit" });
+    expect(guest.last().campaignBetween?.rev).toBe(3);
+    socket.receive({ v: 1, ch: "room", kind: "campaign-between", ...between, rev: 3, step: "briefing" });
+    expect(guest.last().campaignBetween?.step).toBe("briefing");
+    socket.closeWith(1006);
+    expect(guest.last().campaignBetween?.step).toBe("briefing");
+    // Another run replaces it whatever its rev.
+    socket.receive({ v: 1, ch: "room", kind: "campaign-between", ...between, runId: "r2", rev: 1 });
+    expect(guest.last().campaignBetween).toMatchObject({ runId: "r2", rev: 1 });
+    // A lobby that names no campaign holds none.
+    socket.receive(lobbyMessage());
+    expect(guest.last().campaignBetween).toBeNull();
   });
 });
 
