@@ -11,6 +11,10 @@
  * service queues each as a `PendingConflict` and hands it to the listener (the conflict overlay); with no listener it
  * waits in the queue. Unlinking, deleting the cloud copy or joining another space answers whatever is still queued with
  * "later": nothing is written on either side, and the game is asked about again at the next sync.
+ *
+ * Link changes (a join's commit, setting up, unlinking, deleting the cloud copy) run one at a time (`#linkLock`), and
+ * each one that links or unlinks a space bumps `#linkGeneration`, so a join whose question was answered after another
+ * change touched the link knows its preview is stale and changes nothing (`JoinChoice`).
  */
 import { parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
@@ -117,7 +121,11 @@ export type SyncServiceFailure =
  *    its seats' decks: `keysToReplace`), so the space's arrive alone.
  *  - "cancel" joins nothing and changes nothing.
  *
- * After the choice, a merge or a replace runs in this order, each step only once the one before it succeeded:
+ * After the choice, the join waits for any other link change in progress, then, if the link changed for any reason since
+ * the join began (another join, a setup, an unlink, the cloud copy deleted), answers `cancelled` and changes nothing:
+ * the question described a device and a space that are no longer the ones at stake. (Another join that linked this very
+ * space answers ok: there is nothing left to do.) Otherwise a merge or a replace runs in this order, each step only once
+ * the one before it succeeded:
  *  1. Storage check: the new code is written to storage and the old one (or none) put back at once. A browser that
  *     refuses it answers `storage` with nothing changed: no record deleted, the old link kept and still syncing.
  *  2. The old space is left (a run in progress is waited out, its code and sync state forgotten). Nothing is pushed to
@@ -168,6 +176,10 @@ export class SyncService {
   readonly #resumeListeners = new Set<(checking: boolean) => void>();
   #started = false;
   #held = false;
+  /** Bumped by every link or unlink (`#adopt`, `#stopSyncing`), so a join can tell its question went stale. */
+  #linkGeneration = 0;
+  /** The tail of the link changes queued so far: each waits for the one before it (`#exclusiveLink`). */
+  #linkLock: Promise<unknown> = Promise.resolve();
 
   constructor(deps: SyncServiceDeps) {
     this.#d = deps;
@@ -212,7 +224,11 @@ export class SyncService {
   }
 
   /** Turns sync on with a fresh recovery code. Nothing is saved when the space can't be created. */
-  async setUp(): Promise<ServiceResult<{ readonly recoveryCode: string }>> {
+  setUp(): Promise<ServiceResult<{ readonly recoveryCode: string }>> {
+    return this.#exclusiveLink(() => this.#setUp());
+  }
+
+  async #setUp(): Promise<ServiceResult<{ readonly recoveryCode: string }>> {
     if (this.#code !== null) return { ok: true, recoveryCode: this.#code };
     const code = (this.#d.newCode ?? newRecoveryCode)();
     let creds: SyncCredentials;
@@ -231,6 +247,8 @@ export class SyncService {
     const code = parseRecoveryCode(recoveryCode);
     if (!code) return { ok: false, failure: { kind: "invalid-code" } };
     if (this.#code === code) return { ok: true };
+    // The link this join's question (if any) is about: a change to it before the commit makes the answer stale.
+    const generation = this.#linkGeneration;
     let creds: SyncCredentials;
     try {
       creds = await (this.#d.derive ?? deriveCredentials)(code);
@@ -255,9 +273,22 @@ export class SyncService {
       }
     }
     if (choice === "cancel") return { ok: false, failure: { kind: "cancelled" } };
+    return this.#exclusiveLink(() => this.#commitJoin(code, creds, choice, generation));
+  }
+
+  /** A join's changes, once the player chose (`JoinChoice`), run under the link lock. */
+  async #commitJoin(
+    code: string,
+    creds: SyncCredentials,
+    choice: Exclude<JoinChoice, "cancel">,
+    generation: number,
+  ): Promise<ServiceResult> {
     // Another join or setup may have linked this very space while the player was deciding: nothing is left to do, and a
     // replace now would delete records that space's sync already counts as this device's.
     if (this.#code === code) return { ok: true };
+    // Any other change to the link meanwhile (a join or setup of another space, an unlink, the cloud copy deleted):
+    // the question described what was at stake then, so this join changes nothing (Codex review, PR #1403).
+    if (this.#linkGeneration !== generation) return { ok: false, failure: { kind: "cancelled" } };
     const previous = this.#code;
     if (!this.#canKeepCode(code, previous)) return STORAGE_FAILURE;
     if (previous !== null) await this.#stopSyncing();
@@ -355,12 +386,32 @@ export class SyncService {
   }
 
   /** Stops syncing on this device. Local saves stay; the cloud copy stays for other devices. */
-  async unlink(): Promise<void> {
-    await this.#stopSyncing();
+  unlink(): Promise<void> {
+    return this.#exclusiveLink(() => this.#stopSyncing());
+  }
+
+  /**
+   * Runs `work` with no sync run in progress and none starting until it settles: a run already going is waited out
+   * first (answering its questions is the player's, as ever). Past games' removal (#1159) writes a removed game's kept
+   * progress and deletes the game in here, so no run's snapshot or apply falls between the two. With sync off it only
+   * runs `work`.
+   */
+  async whileSyncPaused<T>(work: () => Promise<T>): Promise<T> {
+    const release = this.#scheduler.pauseRuns();
+    try {
+      await this.#scheduler.idle();
+      return await work();
+    } finally {
+      release();
+    }
   }
 
   /** Deletes the cloud copy for every device, then unlinks this one. On failure nothing changes. */
-  async deleteCloudData(): Promise<ServiceResult> {
+  deleteCloudData(): Promise<ServiceResult> {
+    return this.#exclusiveLink(() => this.#deleteCloudData());
+  }
+
+  async #deleteCloudData(): Promise<ServiceResult> {
     if (this.#code === null) return { ok: false, failure: { kind: "not-on" } };
     let creds: SyncCredentials;
     try {
@@ -416,6 +467,13 @@ export class SyncService {
 
   // ---- internals -------------------------------------------------------------------------------------------------
 
+  /** Runs `work` once every link change queued before it has settled; the next one waits for this one. */
+  #exclusiveLink<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.#linkLock.then(work, work);
+    this.#linkLock = run.catch(() => undefined);
+    return run;
+  }
+
   #emitResume(checking: boolean): void {
     for (const listener of [...this.#resumeListeners]) listener(checking);
   }
@@ -423,6 +481,7 @@ export class SyncService {
   /** Saves the code, brings the engine up and runs the first sync. `false` when the code could not be kept. */
   async #adopt(creds: SyncCredentials): Promise<boolean> {
     if (!saveSyncCode(this.#d.storage, creds.recoveryCode)) return false;
+    this.#linkGeneration++;
     this.#code = creds.recoveryCode;
     this.#install(creds);
     for (const listener of [...this.#changeListeners]) listener();
@@ -561,6 +620,7 @@ export class SyncService {
 
   /** Waits out a run in progress (answering its questions), then forgets the space, the code and the sync state. */
   async #stopSyncing(): Promise<void> {
+    this.#linkGeneration++;
     for (const pending of [...this.#queue]) pending.answer("later");
     const running = this.#inFlight;
     this.#engine = null;

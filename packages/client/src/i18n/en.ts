@@ -3108,6 +3108,8 @@ export const en = {
   "sync.joinExisting.campaigns_other": "{count} campaigns",
   "sync.joinExisting.decks_one": "{count} deck",
   "sync.joinExisting.decks_other": "{count} decks",
+  "sync.joinExisting.keptProgress_one": "progress from {count} removed game",
+  "sync.joinExisting.keptProgress_other": "progress from {count} removed games",
   "sync.joinExisting.space": "The synced space already holds saves (about {size}).",
   "sync.joinExisting.replace": "Use the synced saves",
   "sync.joinExisting.replaceDetail":

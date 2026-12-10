@@ -23,6 +23,10 @@
  * the browser says it is back online. A 404 (the space is gone) or a block stops all polling: retrying would only count
  * as more wrong attempts for a shared network. Everything outside the engine is injected, and with no credentials
  * nothing runs and the status stays "off".
+ *
+ * `pauseRuns()` keeps any new run from starting until it is released (a run asked for meanwhile starts then), and
+ * `idle()` waits out the one in progress: a write that must not land in the middle of a run's snapshot and apply (Past
+ * games' removal, #1159) takes both, then releases.
  */
 import type { SaveDataChangeReason } from "./save-data-changed.js";
 import type { SyncRunFailure, SyncRunResult } from "./sync-engine.js";
@@ -102,6 +106,10 @@ export class SyncScheduler {
   #attempt = 0;
   #unsubscribe: (() => void) | null = null;
   #unsubscribeAppState: (() => void) | null = null;
+  /** Open `pauseRuns()` holds; runs asked for while any is open wait for `#resumed`. */
+  #pauses = 0;
+  #resumed: Promise<void> | null = null;
+  #resume: (() => void) | null = null;
 
   constructor(deps: SyncSchedulerDeps) {
     this.#d = deps;
@@ -164,6 +172,31 @@ export class SyncScheduler {
     } finally {
       this.#timers.clear(handle);
     }
+  }
+
+  /**
+   * Keeps any new run from starting until the returned release is called (once; later calls do nothing). A run asked
+   * for meanwhile (a change's push, Sync now, Continue) waits and starts at the release. A run already going is not
+   * stopped: `idle()` waits for it.
+   */
+  pauseRuns(): () => void {
+    this.#pauses++;
+    if (!this.#resumed) this.#resumed = new Promise<void>((resolve) => (this.#resume = resolve));
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--this.#pauses > 0) return;
+      const resume = this.#resume;
+      this.#resumed = null;
+      this.#resume = null;
+      resume?.();
+    };
+  }
+
+  /** Resolves once no run is in progress (at once when none is). */
+  async idle(): Promise<void> {
+    while (this.#running) await this.#running;
   }
 
   // ---- triggers --------------------------------------------------------------------------------------------------
@@ -287,6 +320,10 @@ export class SyncScheduler {
 
   #run(force = false): Promise<SyncRunResult | null> {
     if (this.#running) return this.#running;
+    if (this.#resumed) {
+      // Paused (`pauseRuns`): the run starts at the release, or joins the one another waiting call started then.
+      return this.#resumed.then(() => this.#run(force));
+    }
     if (!force && this.#now() < this.#rateLimitedUntil) return Promise.resolve(null);
     const engine = this.#d.engine();
     if (!engine) {

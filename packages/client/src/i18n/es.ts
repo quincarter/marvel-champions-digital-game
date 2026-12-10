@@ -3161,6 +3161,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "sync.joinExisting.campaigns_other": "{count} campañas",
   "sync.joinExisting.decks_one": "{count} mazo",
   "sync.joinExisting.decks_other": "{count} mazos",
+  "sync.joinExisting.keptProgress_one": "el progreso de {count} partida eliminada",
+  "sync.joinExisting.keptProgress_other": "el progreso de {count} partidas eliminadas",
   "sync.joinExisting.space": "El espacio sincronizado ya contiene datos (unos {size}).",
   "sync.joinExisting.replace": "Usar los datos sincronizados",
   "sync.joinExisting.replaceDetail":

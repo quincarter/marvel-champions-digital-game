@@ -7,9 +7,11 @@
  *
  * Stored in `localStorage` one key per game, `mc-retained-progress:<game id>` (`retainedKeyOf`), the game's row as JSON.
  * Each key is its own sync record (`ls:mc-retained-progress:<id>`; sync hashes a logical key into the record id, so the
- * ":" and the game id need no escaping), written once and never changed after its game is deleted, so two devices that
- * each removed games keep both sets with no merger, and no record grows with the history: a row is a few KB, far under
- * sync's 512 KiB per record (`MAX_RECORD_BYTES`, `sync-worker/src/sync-protocol.ts`). Nothing ever removes a key.
+ * ":" and the game id need no escaping), so two devices that each removed different games keep both sets, and no record
+ * grows with the history: a row is a few KB, far under sync's 512 KiB per record (`MAX_RECORD_BYTES`,
+ * `sync-worker/src/sync-protocol.ts`). Nothing ever removes a key. A row is rewritten only while its game is still saved
+ * (see `retainProgressOf`), so two devices may hold different rows for one game: sync keeps the newer reading of the
+ * save, the same in either order (`mergeRetainedRow`, `sync/sync-merge.ts`).
  *
  * A row is a save's summary row (`SaveMeta`) with the parts progression never reads left out, so it stays small (a
  * four-seat win with every counter set is under 5 KB, `retained-progress.test.ts`): no log, no baseline, no pack cards

@@ -4,6 +4,7 @@
  * player can keep this device's saves (merge), drop them for the space's (replace) or not join (cancel).
  */
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
+import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
 import { SYNC_EXCLUDED_KEYS } from "./sync-local.js";
 
 /** This device's synced saves by kind. A game counts once, by its meta record. */
@@ -15,6 +16,12 @@ export interface DeviceSaveCounts {
   readonly gamesInProgress: number;
   readonly campaigns: number;
   readonly decks: number;
+  /**
+   * Games removed from history whose progress is kept (`mc-retained-progress:<id>`, `progression/retained-progress.ts`):
+   * the wins, points and achievements of games no longer listed. A device may hold nothing else, and joining would
+   * still mix that history into the space, so they count as saves worth asking about.
+   */
+  readonly keptProgress: number;
   /** Every other synced record: other stores' rows and `mc-*` settings (progress, unlocks, preferences). */
   readonly other: number;
 }
@@ -29,6 +36,8 @@ const GAME_META = /^game:.+:meta$/;
 const GAME_PART = /^game:.+:(baseline|log:\d+)$/;
 const CAMPAIGN_PREFIX = "db:mc-campaigns:campaigns:";
 const FINISHED = new Set(["won", "lost", "tie", "abandoned"]);
+/** A kept game's record key (`RETAINED_PROGRESS_PREFIX` under sync's `ls:`). */
+const KEPT_PREFIX = `ls:${RETAINED_PROGRESS_PREFIX}`;
 
 /** Whether sync carries the record under `key` (a per-device `mc-*` setting it doesn't). */
 export function isSyncedKey(key: string): boolean {
@@ -43,6 +52,7 @@ export function countDeviceSaves(
   let gamesInProgress = 0;
   let campaigns = 0;
   let decks = 0;
+  let keptProgress = 0;
   let other = 0;
   for (const { key, value } of records) {
     if (!isSyncedKey(key)) continue;
@@ -54,15 +64,25 @@ export function countDeviceSaves(
       // Part of a game counted by its meta.
     } else if (key.startsWith(CAMPAIGN_PREFIX)) campaigns++;
     else if (key.startsWith("db:mc-decks:decks:")) decks++;
+    else if (key.startsWith(KEPT_PREFIX)) keptProgress++;
     else other++;
   }
-  return { games: finishedGames + gamesInProgress, finishedGames, gamesInProgress, campaigns, decks, other };
+  return {
+    games: finishedGames + gamesInProgress,
+    finishedGames,
+    gamesInProgress,
+    campaigns,
+    decks,
+    keptProgress,
+    other,
+  };
 }
 
 /** Whether a device's counts hold anything at all. */
 export function hasDeviceSaves(counts: DeviceSaveCounts): boolean {
-  // Settings alone (a guide flag, an unlock pick) don't ask: only games, campaigns and decks are worth a question.
-  return counts.games + counts.campaigns + counts.decks > 0;
+  // Settings alone (a guide flag, an unlock pick) don't ask: only games, campaigns, decks and the kept progress of
+  // removed games (earned history, as a game is) are worth a question.
+  return counts.games + counts.campaigns + counts.decks + counts.keptProgress > 0;
 }
 
 export function joinPreviewOf(

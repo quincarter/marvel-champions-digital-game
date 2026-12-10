@@ -240,7 +240,10 @@ export { NO_STATUS };
 
 // ---- the join prompt (issue #1159) ---------------------------------------------------------------------------------
 
-/** "42 games (3 in progress), 4 campaigns, 12 decks": what this device holds, leaving out a kind it has none of. */
+/**
+ * "42 games (3 in progress), 4 campaigns, 12 decks, progress from 7 removed games": what this device holds, leaving out
+ * a kind it has none of.
+ */
 export function deviceSavesText(device: JoinPreview["device"]): string {
   const parts: string[] = [];
   if (device.games > 0) {
@@ -256,6 +259,7 @@ export function deviceSavesText(device: JoinPreview["device"]): string {
   }
   if (device.campaigns > 0) parts.push(tPlural("sync.joinExisting.campaigns", device.campaigns));
   if (device.decks > 0) parts.push(tPlural("sync.joinExisting.decks", device.decks));
+  if (device.keptProgress > 0) parts.push(tPlural("sync.joinExisting.keptProgress", device.keptProgress));
   return parts.join(", ");
 }
 

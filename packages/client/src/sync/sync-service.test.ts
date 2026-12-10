@@ -252,7 +252,7 @@ describe("join when both sides hold saves (issue #1159)", () => {
     });
     expect(ask.previews).toEqual([
       {
-        device: { games: 1, finishedGames: 0, gamesInProgress: 1, campaigns: 0, decks: 1, other: 0 },
+        device: { games: 1, finishedGames: 0, gamesInProgress: 1, campaigns: 0, decks: 1, keptProgress: 0, other: 0 },
         spaceBytes: 0,
       },
     ]);
@@ -463,6 +463,116 @@ describe("join when both sides hold saves (issue #1159)", () => {
     expect(loadSyncCode(b.storage)).toBe(CODE);
   });
 
+  test("a device holding only removed games' kept progress is asked, and the preview says so (Codex P2)", async () => {
+    const server = await spaceWithDeckA();
+    const b = make(server);
+    b.local.values.set("ls:mc-retained-progress:g1", JSON.stringify({ id: "g1", status: "won" }));
+    b.local.values.set("ls:mc-retained-progress:g2", JSON.stringify({ id: "g2", status: "won" }));
+    const ask = asking("cancel");
+    expect(await b.service.join(CODE, { onExisting: ask.onExisting })).toEqual({
+      ok: false,
+      failure: { kind: "cancelled" },
+    });
+    expect(ask.previews.map((p) => p.device.keptProgress)).toEqual([2]);
+    expect(b.service.isOn()).toBe(false);
+  });
+
+  /** Space B (OTHER) holding Deck Z, pushed by its own device, beside the space at CODE holding Deck A. */
+  async function spacesAandB() {
+    const target = await spaceWithDeckA();
+    const spaceB = new FakeServer();
+    spaceB.exists = true;
+    const z = make(spaceB, { code: OTHER });
+    z.local.setDeck("z", "Deck Z", 9);
+    await z.service.start();
+    await settle();
+    expect(spaceB.liveCount()).toBe(1);
+    return { target, spaceB, spaces: twoSpaces({ [CODE]: target, [OTHER]: spaceB }) };
+  }
+
+  test("a stale Replace after another join linked space B changes nothing: B stays linked, nothing cleared (Codex P2)", async () => {
+    const { target, spaceB, spaces } = await spacesAandB();
+    const b = make(target, spaces);
+    b.local.setDeck("b", "Deck B", 6);
+    const result = await b.service.join(CODE, {
+      onExisting: async () => {
+        // While the player looks at the question, another join links space B and syncs it.
+        expect(await b.service.join(OTHER)).toEqual({ ok: true });
+        await settle();
+        return "replace";
+      },
+    });
+    expect(result).toEqual({ ok: false, failure: { kind: "cancelled" } });
+    await settle();
+    expect(loadSyncCode(b.storage)).toBe(OTHER);
+    expect(b.service.recoveryCode()).toBe(OTHER);
+    expect(b.local.applied.flatMap((a) => a.deletes)).toEqual([]);
+    expect(b.local.values.has("db:mc-decks:decks:b")).toBe(true);
+    expect(b.local.values.has("db:mc-decks:decks:z")).toBe(true);
+    expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+    expect(b.state.map.size).toBeGreaterThan(0);
+    expect(tombstones(spaceB)).toBe(0);
+    expect(tombstones(target)).toBe(0);
+  });
+
+  test("a stale answer after an unlink, or a merge after another join, changes nothing", async () => {
+    const { b, target, own } = await linkedElsewhere();
+    const unlinked = await b.service.join(CODE, {
+      onExisting: async () => {
+        await b.service.unlink();
+        return "replace";
+      },
+    });
+    expect(unlinked).toEqual({ ok: false, failure: { kind: "cancelled" } });
+    expect(b.service.isOn()).toBe(false);
+    expect(b.local.applied.flatMap((a) => a.deletes)).toEqual([]);
+    expect(tombstones(own)).toBe(0);
+    expect(tombstones(target)).toBe(0);
+
+    // A merge is stale too: it would stop syncing the space the other join just linked.
+    const merged = await b.service.join(CODE, {
+      onExisting: async () => {
+        expect(await b.service.join(OTHER)).toEqual({ ok: true });
+        return "merge";
+      },
+    });
+    expect(merged).toEqual({ ok: false, failure: { kind: "cancelled" } });
+    expect(b.service.recoveryCode()).toBe(OTHER);
+  });
+
+  test("link changes run one at a time: an unlink during a join's replace waits for it, then unlinks", async () => {
+    const server = await spaceWithDeckA();
+    const b = make(server);
+    b.local.setDeck("b", "Deck B", 6);
+    const apply = b.local.apply.bind(b.local);
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    let gated = false;
+    b.local.apply = async (write, deleted) => {
+      if (!gated && deleted.length > 0) {
+        gated = true;
+        await gate;
+      }
+      return apply(write, deleted);
+    };
+    const order: string[] = [];
+    const joining = b.service.join(CODE, asking("replace")).then((r) => {
+      order.push("join");
+      return r;
+    });
+    await settle();
+    expect(gated).toBe(true);
+    const unlinking = b.service.unlink().then(() => order.push("unlink"));
+    await settle();
+    expect(order).toEqual([]);
+    open();
+    expect(await joining).toEqual({ ok: true });
+    await unlinking;
+    expect(order).toEqual(["join", "unlink"]);
+    expect(b.service.isOn()).toBe(false);
+    expect(loadSyncCode(b.storage)).toBeNull();
+  });
+
   test("merge keeps both devices' saves, as a join without the question does", async () => {
     const server = await spaceWithDeckA();
     const b = make(server);
@@ -582,6 +692,78 @@ describe("linkDevice and joinFromLink", () => {
   test("linking while off is refused", async () => {
     const d = make();
     expect(await d.service.linkDevice()).toEqual({ ok: false, failure: { kind: "not-on" } });
+  });
+});
+
+describe("whileSyncPaused (Past games' removal, Codex P1)", () => {
+  /** A space API whose `changes` waits on a gate the test opens, counting the runs that reached it. */
+  function gatedEngine(server: FakeServer) {
+    const gates: (() => void)[] = [];
+    let runs = 0;
+    const engineApi: SyncEngineApi = {
+      ...server.api,
+      changes: async (creds, since) => {
+        runs++;
+        await new Promise<void>((resolve) => gates.push(resolve));
+        return server.api.changes(creds, since);
+      },
+    };
+    return {
+      engineApi,
+      runs: () => runs,
+      open: () => {
+        for (const gate of gates.splice(0)) gate();
+      },
+    };
+  }
+
+  test("waits out the run in progress, and no run starts until the work is done", async () => {
+    const server = new FakeServer();
+    server.exists = true;
+    const gate = gatedEngine(server);
+    const d = make(server, { code: CODE, engineApi: gate.engineApi });
+    await d.service.start();
+    await settle();
+    expect(gate.runs()).toBe(1);
+    const order: string[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const removal = d.service.whileSyncPaused(async () => {
+      order.push("work");
+      // A Sync now (or a change's push) asked for meanwhile waits for the work.
+      void d.service.syncNow();
+      await settle();
+      order.push(`runs ${gate.runs()}`);
+      await held;
+      return 7;
+    });
+    await settle();
+    expect(order).toEqual([]);
+    gate.open();
+    await settle();
+    await settle();
+    expect(order).toEqual(["work", "runs 1"]);
+    release();
+    expect(await removal).toBe(7);
+    await settle();
+    expect(gate.runs()).toBe(2);
+    gate.open();
+    await settle();
+    expect(d.service.status.get().state).toBe("synced");
+  });
+
+  test("with sync off it just runs the work; a failure is passed on and releases the pause", async () => {
+    const d = make();
+    expect(await d.service.whileSyncPaused(async () => "done")).toBe("done");
+    await expect(
+      d.service.whileSyncPaused(async () => {
+        throw new Error("quota");
+      }),
+    ).rejects.toThrow("quota");
+    d.local.setDeck("a", "Deck A", 5);
+    expect(await d.service.setUp()).toEqual({ ok: true, recoveryCode: CODE });
+    await settle();
+    expect(d.server.liveCount()).toBe(1);
   });
 });
 

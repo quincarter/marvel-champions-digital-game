@@ -41,7 +41,7 @@ import { batch, changes, createSpace, type SyncFailure, type SyncResult } from "
 import type { SyncCredentials } from "./sync-credentials.js";
 import { CLIENT_VERSION } from "../version.js";
 import { SYNC_EXCLUDED_KEYS, canonicalJson, hashValue } from "./sync-local.js";
-import { DEFAULT_MERGERS } from "./sync-merge.js";
+import { DEFAULT_MERGERS, mergerFor } from "./sync-merge.js";
 import { isNewerVersion } from "../engine/app-version.js";
 import { openRecord, recordKeyOf, sealRecord, type RecordWriter } from "./sync-records.js";
 import type {
@@ -95,8 +95,8 @@ export interface SyncEngineDeps {
    */
   readonly knowsStore?: (database: string, store: string) => boolean;
   /**
-   * Records that merge when both devices changed them, by logical key (default: `mc-unlocks`, `DEFAULT_MERGERS`): given
-   * the local and remote values, the value both devices should end with.
+   * Records that merge when both devices changed them, by logical key or by a prefix ending in `*` (`mergerFor`; default:
+   * `mc-unlocks`, `DEFAULT_MERGERS`): given the local and remote values, the value both devices should end with.
    */
   readonly mergers?: Readonly<Record<string, (local: unknown, remote: unknown) => string>>;
   /** The build running now; records parked as unreadable are fetched again once when it changes. */
@@ -638,7 +638,7 @@ class Run {
     if (!state.localChanged) return this.#applyOf(state, apply);
     // Both changed. An edit beats a delete; otherwise the later stamp wins and a tie keeps this device's.
     if (!local) return this.#applyOf(state, apply);
-    const merge = (this.#d.mergers ?? DEFAULT_MERGERS)[state.key];
+    const merge = mergerFor(state.key, this.#d.mergers ?? DEFAULT_MERGERS);
     if (merge && !remote.deleted) {
       // Both devices changed a record that merges (unlock picks): neither side wins, the merged value is both's.
       const merged = merge(local.value, remote.value);

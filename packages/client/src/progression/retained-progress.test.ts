@@ -3,8 +3,9 @@ import type { EngineHost, SessionConfig } from "../engine/host.js";
 import { SAVE_SCHEMA, type SaveMeta } from "../engine/game-storage.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
 import { TOGETHER_COUNTERS } from "../engine/record-together.js";
+import { setSaveRemovalGuard } from "../store/save-removal-guard.js";
 import { SessionStore } from "../store/session-store.js";
-import { DEFAULT_MERGERS } from "../sync/sync-merge.js";
+import { mergeRetainedRow, mergerFor } from "../sync/sync-merge.js";
 import { SYNC_EXCLUDED_KEYS } from "../sync/sync-local.js";
 import { hasProgressKeys } from "../view/sync-setup-prompt.js";
 import { playerStatsOf, type StatsNames } from "../view/player-stats-model.js";
@@ -182,6 +183,24 @@ describe("progress kept from games removed from history (#1159, the owner 2026-1
     await new SessionStore(hostOf(saves)).deleteSaves([saves[0]!.id]);
     expect(saves).toEqual([]);
     expect(unlocksFrom(saves, prefs).points()).toEqual({ earned, spent: earned, total: 0 });
+  });
+
+  it("writes the rows and deletes the games inside the removal guard (sync paused around both)", async () => {
+    const win = meta();
+    const saves = [win];
+    const seen: string[] = [];
+    setSaveRemovalGuard(async (work) => {
+      seen.push(`before: ${shardKeys(data).length} kept, ${saves.length} saved`);
+      const result = await work();
+      seen.push(`after: ${shardKeys(data).length} kept, ${saves.length} saved`);
+      return result;
+    });
+    try {
+      await expect(new SessionStore(hostOf(saves)).deleteSaves([win.id])).resolves.toBe(1);
+    } finally {
+      setSaveRemovalGuard(null);
+    }
+    expect(seen).toEqual(["before: 0 kept, 1 saved", "after: 1 kept, 0 saved"]);
   });
 
   it("writes one key per removed game, each holding that game's row", async () => {
@@ -414,11 +433,11 @@ describe("progress kept from games removed from history (#1159, the owner 2026-1
     expect(parseRetainedGames(null).size).toBe(0);
   });
 
-  it("syncs: one record per game, not per-device, with no merger, and counts as progress for the sync prompt", () => {
+  it("syncs: one record per game, not per-device, merged by the newer reading, and counts as progress for the sync prompt", () => {
     const key = retainedKeyOf("g");
     expect(key.startsWith("mc-")).toBe(true);
     expect(SYNC_EXCLUDED_KEYS.has(key)).toBe(false);
-    expect(Object.keys(DEFAULT_MERGERS).some((k) => k.includes("retained"))).toBe(false);
+    expect(mergerFor(`ls:${key}`)).toBe(mergeRetainedRow);
     expect(hasProgressKeys([key])).toBe(true);
   });
 });

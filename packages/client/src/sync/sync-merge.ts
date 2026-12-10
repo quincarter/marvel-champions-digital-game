@@ -3,6 +3,7 @@
  * and two devices that each opened things must not lose either set. The shape is `UnlockPrefs` (`progression/unlocks.ts`)
  * plus `version`; this module reads it as plain JSON so sync doesn't import the content pool.
  */
+import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
 
 type Json = Record<string, unknown>;
 
@@ -112,8 +113,63 @@ export function mergeModInstalls(a: unknown, b: unknown): string {
   return JSON.stringify(out);
 }
 
-/** Merge functions by logical key, for `SyncEngineDeps.mergers`. */
+/** How many values a JSON value holds at its leaves (a backfilled summary holds more than the one it filled in). */
+const leafCount = (value: unknown): number =>
+  typeof value === "object" && value !== null
+    ? Object.values(value).reduce<number>((n, v) => n + leafCount(v), 0)
+    : value === undefined
+      ? 0
+      : 1;
+
+/**
+ * Picks between two stored rows of one removed game (`mc-retained-progress:<game id>`, `progression/retained-progress.ts`).
+ * A row is rewritten while its game is still saved (a removal whose delete failed, then a summary backfill), so two
+ * devices can hold different rows for the same game. The newer reading of the save wins, whichever device syncs first:
+ *  1. the higher `updatedAt` (the save's stamp: a backfill raises it, `IdbGameStorage.setSummary`);
+ *  2. then the row whose summary holds more values (a backfill only adds counters);
+ *  3. then the larger text, so a tie still gives the same row in either order.
+ * Text that isn't a row's JSON object loses to text that is; two bad values give the larger text. Answers one of the two
+ * texts as given, never a new one.
+ */
+export function mergeRetainedRow(a: unknown, b: unknown): string {
+  const left = parse(a);
+  const right = parse(b);
+  const text = (v: unknown): string => (typeof v === "string" ? v : "");
+  if (!left || !right) {
+    if (left) return a as string;
+    if (right) return b as string;
+    return text(a) >= text(b) ? text(a) : text(b);
+  }
+  const ranks = [
+    (row: Json) => (typeof row.updatedAt === "number" && Number.isFinite(row.updatedAt) ? row.updatedAt : 0),
+    (row: Json) => leafCount(row.summary),
+  ];
+  for (const rank of ranks) {
+    const l = rank(left);
+    const r = rank(right);
+    if (l !== r) return l > r ? (a as string) : (b as string);
+  }
+  return text(a) >= text(b) ? (a as string) : (b as string);
+}
+
+/** A key that ends in `*` in `DEFAULT_MERGERS` (or a `SyncEngineDeps.mergers`) merges every key it starts. */
+const PREFIX_MARK = "*";
+
+/** Merge functions by logical key, for `SyncEngineDeps.mergers`; a key ending in `*` is a prefix (`mergerFor`). */
 export const DEFAULT_MERGERS: Readonly<Record<string, (local: unknown, remote: unknown) => string>> = {
   "ls:mc-unlocks": mergeUnlocks,
   "ls:mc-mod-installs": mergeModInstalls,
+  [`ls:${RETAINED_PROGRESS_PREFIX}${PREFIX_MARK}`]: mergeRetainedRow,
 };
+
+/** The merger for a logical key: the one named for it exactly, else the one whose `*` prefix it starts with. */
+export function mergerFor(
+  key: string,
+  mergers: Readonly<Record<string, (local: unknown, remote: unknown) => string>> = DEFAULT_MERGERS,
+): ((local: unknown, remote: unknown) => string) | undefined {
+  if (Object.hasOwn(mergers, key)) return mergers[key];
+  for (const [name, merge] of Object.entries(mergers)) {
+    if (name.endsWith(PREFIX_MARK) && key.startsWith(name.slice(0, -PREFIX_MARK.length))) return merge;
+  }
+  return undefined;
+}

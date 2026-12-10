@@ -163,6 +163,7 @@ describe("the join prompt (issue #1159)", () => {
     gamesInProgress: 3,
     campaigns: 4,
     decks: 12,
+    keptProgress: 0,
     other: 0,
     ...over,
   });
@@ -179,6 +180,23 @@ describe("the join prompt (issue #1159)", () => {
     );
     expect(deviceSavesText(device({ games: 0, finishedGames: 0, gamesInProgress: 0, campaigns: 0 }))).toBe("12 decks");
     expect(deviceSavesText(device({ gamesInProgress: 0, finishedGames: 42 }))).toBe("42 games, 4 campaigns, 12 decks");
+  });
+
+  test("discloses the kept progress of removed games, alone or after the rest", () => {
+    expect(deviceSavesText(device({ keptProgress: 7 }))).toBe(
+      "42 games (3 in progress), 4 campaigns, 12 decks, progress from 7 removed games",
+    );
+    const keptOnly = device({
+      games: 0,
+      finishedGames: 0,
+      gamesInProgress: 0,
+      campaigns: 0,
+      decks: 0,
+      keptProgress: 1,
+    });
+    expect(joinExistingDeviceLine({ device: keptOnly, spaceBytes: 0 })).toBe(
+      "This device: progress from 1 removed game.",
+    );
   });
 
   test("says how big the synced space is", () => {

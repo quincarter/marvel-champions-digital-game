@@ -18,7 +18,15 @@ describe("countDeviceSaves", () => {
       ...game("e", "abandoned"),
       ...game("f", "incompatible"),
     ]);
-    expect(counts).toEqual({ games: 6, finishedGames: 4, gamesInProgress: 2, campaigns: 0, decks: 0, other: 0 });
+    expect(counts).toEqual({
+      games: 6,
+      finishedGames: 4,
+      gamesInProgress: 2,
+      campaigns: 0,
+      decks: 0,
+      keptProgress: 0,
+      other: 0,
+    });
   });
 
   test("counts campaigns, decks and other records; skips per-device settings", () => {
@@ -31,7 +39,15 @@ describe("countDeviceSaves", () => {
       { key: "ls:mc-settings", value: "{}" },
       { key: "ls:mc-break-time-start", value: "1" },
     ]);
-    expect(counts).toEqual({ games: 0, finishedGames: 0, gamesInProgress: 0, campaigns: 1, decks: 2, other: 2 });
+    expect(counts).toEqual({
+      games: 0,
+      finishedGames: 0,
+      gamesInProgress: 0,
+      campaigns: 1,
+      decks: 2,
+      keptProgress: 0,
+      other: 2,
+    });
   });
 
   test("an empty device has no saves; settings alone don't ask, a deck does", () => {
@@ -39,6 +55,24 @@ describe("countDeviceSaves", () => {
     expect(hasDeviceSaves(countDeviceSaves([{ key: "ls:mc-settings", value: "{}" }]))).toBe(false);
     expect(hasDeviceSaves(countDeviceSaves([{ key: "ls:mc-guide", value: "{}" }]))).toBe(false);
     expect(hasDeviceSaves(countDeviceSaves([{ key: "db:mc-decks:decks:d1", value: {} }]))).toBe(true);
+  });
+
+  test("kept progress of removed games counts, and asks, with no games, campaigns or decks left (Codex P2)", () => {
+    const counts = countDeviceSaves([
+      { key: "ls:mc-retained-progress:g1", value: '{"id":"g1"}' },
+      { key: "ls:mc-retained-progress:g2", value: '{"id":"g2"}' },
+      { key: "ls:mc-unlocks", value: "{}" },
+    ]);
+    expect(counts).toEqual({
+      games: 0,
+      finishedGames: 0,
+      gamesInProgress: 0,
+      campaigns: 0,
+      decks: 0,
+      keptProgress: 2,
+      other: 1,
+    });
+    expect(hasDeviceSaves(counts)).toBe(true);
   });
 });
 
@@ -50,7 +84,7 @@ test("isSyncedKey leaves out only the per-device localStorage entries", () => {
 
 test("joinPreviewOf pairs the device's counts with the space's bytes", () => {
   expect(joinPreviewOf(game("a", "won"), { bytes: 2048 })).toEqual({
-    device: { games: 1, finishedGames: 1, gamesInProgress: 0, campaigns: 0, decks: 0, other: 0 },
+    device: { games: 1, finishedGames: 1, gamesInProgress: 0, campaigns: 0, decks: 0, keptProgress: 0, other: 0 },
     spaceBytes: 2048,
   });
 });

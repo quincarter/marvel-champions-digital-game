@@ -11,6 +11,7 @@
 import { CARDS_BY_ID, POOL_SCENARIOS, POOL_STARTER_DECKS, POOL_VERSION } from "../content/pool.js";
 import { appSession } from "../session.js";
 import { setBeforeResume } from "../store/resume-hook.js";
+import { setSaveRemovalGuard } from "../store/save-removal-guard.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import { gameLabelOf, type ContinueLabelNames } from "../view/continue-label.js";
 import type { SessionConfig } from "../engine/host.js";
@@ -85,6 +86,8 @@ export function startDeviceSync(onTable: () => boolean): void {
     openGame.begin(gameId);
     return result;
   });
+  // Past games' removal writes a game's kept progress, then deletes it: no sync run may fall between the two.
+  setSaveRemovalGuard((work) => sync.whileSyncPaused(work));
   // Records another device changed were written under the in-memory copies of unlocks and guide prefs: read them again
   // so the next local edit builds on what is stored, then tell the screens that list saves.
   sync.onApplied(() => {
