@@ -144,9 +144,9 @@ describe("campaign-between", () => {
     expect(bo.of("campaign-between").map((m) => m.proposals)).toEqual([["new driver"]]);
     expect((await join("Late")).last("campaign-between")).toMatchObject({ rev: 3, seq: 9, proposals: ["new driver"] });
     // An equal or higher seq still replaces, and a send with no seq on either side keeps the old rule (equal rev replaces).
-    await between(h, 3, { seq: 9, proposals: ["same seq"] });
+    await between(h, 3, { seq: 9, proposals: ["new driver"] });
     await between(h, 3, { proposals: ["no seq"] });
-    expect(bo.of("campaign-between").map((m) => m.proposals)).toEqual([["new driver"], ["same seq"], ["no seq"]]);
+    expect(bo.of("campaign-between").map((m) => m.proposals)).toEqual([["new driver"], ["new driver"], ["no seq"]]);
   });
 
   it("tells a sender below the kept seq what the room keeps, to it alone, so it can number above it", async () => {
@@ -168,6 +168,18 @@ describe("campaign-between", () => {
         .map((m) => m.seq),
     ).toEqual([901, 901]);
     expect(ann.last("campaign-between")).toMatchObject({ seq: 901, proposals: ["new"] });
+  });
+
+  it("an equal seq with other content (two tabs numbering alike) is bounced, and the kept state stays", async () => {
+    const { withTable, between, join } = await setup();
+    const { h, ann } = await withTable();
+    // Tab B stored its open state as 41; tab A's stopped `done`, also numbered 41, arrives later.
+    await between(h, 3, { seq: 41, step: "aftermath", proposals: ["tab B"] });
+    const heard = ann.of("campaign-between").length;
+    await between(h, 3, { seq: 41, step: "done", proposals: ["tab A"] });
+    expect(h.last("campaign-between")).toMatchObject({ seq: 41, step: "aftermath", proposals: ["tab B"] });
+    expect(ann.of("campaign-between")).toHaveLength(heard);
+    expect((await join("Late")).last("campaign-between")).toMatchObject({ step: "aftermath", proposals: ["tab B"] });
   });
 
   it("a newer driver that numbers above the kept seq is accepted at once, and the old driver's done retry never overtakes it", async () => {

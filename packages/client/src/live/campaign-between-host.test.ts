@@ -307,7 +307,7 @@ describe("publish acknowledgement", () => {
   beforeEach(() => resetPublishHighWater());
   const rigAcked = () => {
     const r = rig();
-    let ack: ((a: { runId: string; rev: number; seq: number }) => void) | null = null;
+    let ack: Parameters<NonNullable<BetweenHostDeps["onPublishAcked"]>>[0] | null = null;
     const deps: BetweenHostDeps = {
       ...r.deps,
       onPublishAcked: (handler) => {
@@ -315,7 +315,13 @@ describe("publish acknowledgement", () => {
         return () => void (ack = null);
       },
     };
-    return { r, deps, ack: (seq: number) => ack?.({ runId: "run1", rev: 7, seq }), subscribed: () => ack !== null };
+    return {
+      r,
+      deps,
+      ack: (seq: number) => ack?.({ runId: "run1", rev: 7, seq }),
+      deliver: (a: Parameters<NonNullable<typeof ack>>[0]) => ack?.(a),
+      subscribed: () => ack !== null,
+    };
   };
   const seqs = (r: ReturnType<typeof rig>) => r.publishes().map((m) => m.seq);
 
@@ -507,13 +513,123 @@ describe("publish acknowledgement", () => {
     for (let i = 0; i < PUBLISH_BURST; i++) r.set({ pending: choiceOf({ slot: `w${i}` }) });
     r.set({ step: "done", pending: null });
     host.stop();
+    // The next visit's driver starts on an open question while the old driver's done is still waiting for a send.
+    r.set({ step: "aftermath", pending: choiceOf() });
+    const before = r.publishes().length;
     const next = startBetweenHost({ ...deps });
-    const freshSeq = r.publishes().at(-1)!.seq!;
+    const freshSeq = r.publishes()[before]!.seq!;
     r.advance(PUBLISH_REFILL_MS * 4);
-    const doneSends = r.publishes().filter((m) => m.step === "done" && m.seq !== undefined);
-    for (const m of doneSends) expect(m.seq!).toBeLessThan(freshSeq + 1000);
-    expect(doneSends.every((m) => m.seq! <= freshSeq)).toBe(true);
+    const doneSends = r
+      .publishes()
+      .slice(before)
+      .filter((m) => m.step === "done");
+    expect(doneSends.length).toBeGreaterThan(0);
+    for (const m of doneSends) expect(m.seq!).toBeLessThan(freshSeq);
     next.stop();
+  });
+
+  test("two tabs numbering different states alike: the stale done never wins, and the other tab's state is kept", () => {
+    const room = (() => {
+      let kept: (BetweenOutgoing & { kind: "campaign-between" }) | null = null;
+      return {
+        // The room's rule: lower seq, or equal seq with other content, is bounced (the kept state goes back to the sender).
+        take: (m: Extract<BetweenOutgoing, { kind: "campaign-between" }>) => {
+          const key = (x: typeof m) => JSON.stringify([x.step, x.prompts, x.proposals, x.locked, x.seats]);
+          if (kept && m.rev === kept.rev && (m.seq! < kept.seq! || (m.seq === kept.seq && key(m) !== key(kept)))) {
+            return kept;
+          }
+          kept = m;
+          return null;
+        },
+        kept: () => kept,
+      };
+    })();
+    // Tab A: stored seq 40, then stop() stamps its `done` as 41 and the send fails.
+    const a = rigAcked();
+    const hostA = startBetweenHost(a.deps);
+    room.take(a.r.publishes()[0]!);
+    a.r.setOnline(false);
+    a.r.set({ step: "done", pending: null });
+    hostA.stop();
+    // Tab B has its own high-water mark and reads kept 40 (rigged to the number tab A's stop used).
+    const sentA = a.r.publishes().length;
+    const doneSeq = a.r.publishes()[0]!.seq! + 1;
+    resetPublishHighWater();
+    const b = rigAcked();
+    const hostB = startBetweenHost({ ...b.deps, kept: () => ({ runId: "run1", rev: 7, seq: doneSeq - 1 }) });
+    const stateB = b.r.publishes()[0]!;
+    expect(stateB.seq).toBe(doneSeq);
+    expect(room.take(stateB)).toBeNull();
+    // A reconnects and resends its done 41: the room bounces it, and A sees kept 41 with other content.
+    a.r.setOnline(true);
+    a.r.advance(PUBLISH_REFILL_MS * 2);
+    const resent = a.r.publishes().slice(sentA);
+    expect(resent.length).toBeGreaterThan(0);
+    for (const m of resent) {
+      expect(m.seq).toBe(doneSeq);
+      const bounced = room.take(m);
+      expect(bounced).not.toBeNull();
+      a.deliver({ runId: "run1", rev: 7, seq: bounced!.seq!, content: bounced! });
+    }
+    expect(room.kept()).toMatchObject({ step: "aftermath" });
+    // A is stopped: it takes the bounce as outranked and stops, not as its ack.
+    const count = a.r.publishes().length;
+    a.r.advance(ACK_MAX_MS * 4);
+    expect(a.r.publishes()).toHaveLength(count);
+    hostB.stop();
+  });
+
+  test("two running drivers sharing one room both publish at the same rev: their resends stop and one state is kept", () => {
+    const state = { kept: null as Extract<BetweenOutgoing, { kind: "campaign-between" }> | null };
+    const key = (x: Extract<BetweenOutgoing, { kind: "campaign-between" }>) =>
+      JSON.stringify([x.step, x.prompts, x.proposals, x.locked, x.seats]);
+    const make = () => {
+      const r = rig();
+      const acks = new Set<(a: { runId: string; rev: number; seq: number; content?: never }) => void>();
+      const deps: BetweenHostDeps = {
+        ...r.deps,
+        onPublishAcked: (handler) => {
+          acks.add(handler as never);
+          return () => void acks.delete(handler as never);
+        },
+        kept: () => state.kept && { runId: "run1", rev: state.kept.rev, seq: state.kept.seq! },
+      };
+      return { r, deps, acks };
+    };
+    const one = make();
+    const two = make();
+    two.r.setHolders([
+      { seatNumber: 1, holder: "host", holderName: "Other", away: false },
+      { seatNumber: 2, holder: "guest", holderName: "Guest", away: false },
+    ]);
+    const hosts = [startBetweenHost(one.deps), startBetweenHost(two.deps)];
+    const rigs = [one, two];
+    const delivered = [0, 0];
+    // Every publish goes through the one room, and the room echoes the kept state to everyone (the sender included).
+    const pump = (): void => {
+      for (let i = 0; i < 2; i++) {
+        const sent = rigs[i]!.r.publishes();
+        for (const m of sent.slice(delivered[i])) {
+          const k = state.kept;
+          if (!(k && m.rev === k.rev && (m.seq! < k.seq! || (m.seq === k.seq && key(m) !== key(k))))) state.kept = m;
+          for (const rg of rigs)
+            for (const ack of rg.acks)
+              ack({ runId: "run1", rev: state.kept!.rev, seq: state.kept!.seq!, content: state.kept as never });
+        }
+        delivered[i] = sent.length;
+      }
+    };
+    for (let i = 0; i < 40; i++) {
+      pump();
+      for (const rg of rigs) rg.r.advance(ACK_MAX_MS);
+    }
+    pump();
+    const totals = rigs.map((rg) => rg.r.publishes().length);
+    for (const rg of rigs) rg.r.advance(ACK_MAX_MS * 8);
+    pump();
+    expect(rigs.map((rg) => rg.r.publishes().length)).toEqual(totals);
+    expect(state.kept).not.toBeNull();
+    for (const h of hosts) h.stop();
   });
 
   test("without the echo hook the publishes carry no seq and are never resent", () => {

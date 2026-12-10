@@ -42,7 +42,7 @@ import {
   type SeatOfPlayer,
   type TeamId,
 } from "../live/room-state.js";
-import type { CampaignEditMsg, CampaignMark } from "../live/campaign-between-types.js";
+import type { CampaignBetweenState, CampaignEditMsg, CampaignMark } from "../live/campaign-between-types.js";
 import { CampaignRequestTracker, type CampaignRequestOutcome } from "../live/campaign-requests.js";
 import { observeSeatedGame } from "./watch-history.js";
 import { RoomPlayBindings } from "./room-play-binding.js";
@@ -427,7 +427,9 @@ export function sendCampaignBetween(between: CampaignBetweenOut): boolean {
  * Host only: calls `handler` with the room's echo of this host's own `campaign-between` (the `seq` it sent, relayed back once
  * the room stored the state) each time a new one arrives; returns the unsubscribe. This is the driver's `onPublishAcked`.
  */
-export function onCampaignBetweenAck(handler: (ack: { runId: string; rev: number; seq: number }) => void): () => void {
+export function onCampaignBetweenAck(
+  handler: (ack: { runId: string; rev: number; seq: number; content: CampaignBetweenState }) => void,
+): () => void {
   let seen: string | null = null;
   const look = (room: RoomState): void => {
     const between = room.campaignBetween;
@@ -435,7 +437,7 @@ export function onCampaignBetweenAck(handler: (ack: { runId: string; rev: number
     const key = `${between.runId}|${between.rev}|${between.seq}`;
     if (key === seen) return;
     seen = key;
-    handler({ runId: between.runId, rev: between.rev, seq: between.seq });
+    handler({ runId: between.runId, rev: between.rev, seq: between.seq, content: between });
   };
   look(state);
   return onRoomState(look);

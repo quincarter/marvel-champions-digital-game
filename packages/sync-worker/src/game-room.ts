@@ -273,6 +273,10 @@ const CAMPAIGN_REQUEST_BURST = 10;
 const CAMPAIGN_RESULT_BURST = 20;
 type CampaignKind = "campaign-between" | "campaign-answer" | "campaign-edit" | "campaign-mark" | "campaign-result";
 type CampaignBetween = Extract<ServerMessage, { kind: "campaign-between" }>;
+
+/** The stored fields of a between state, to tell a retry of the kept state from another state numbered alike. */
+const betweenContentKey = (m: Pick<CampaignBetween, "step" | "prompts" | "proposals" | "locked" | "seats">): string =>
+  JSON.stringify([m.step, m.prompts, m.proposals, m.locked, m.seats]);
 const newCompetitive = (previous?: CompetitiveRow): CompetitiveRow => ({
   submitted: { registration: false, resistance: false },
   ready: { registration: false, resistance: false },
@@ -2587,6 +2591,7 @@ export class GameRoomLogic {
       if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
       await this.loadCampaignBetween();
       const kept = this.campaignBetween;
+      let staleSeq = false;
       if (kept !== null && kept.runId === message.runId) {
         if (message.rev < kept.rev) return;
         // Order inside one rev is the publish number `seq`, which a driver keeps fixed across the retries of one state and
@@ -2595,13 +2600,21 @@ export class GameRoomLogic {
         // and never replaces the kept state. It is not dropped silently: the sender gets the kept state back (to it alone),
         // so a driver that started below what the room keeps (another device, a clock that ran differently) learns the number
         // to go above and sends again, and a stopped driver learns it was outranked and stops.
-        if (message.rev === kept.rev && message.seq !== undefined && kept.seq !== undefined && message.seq < kept.seq) {
-          this.sendSocket(socket, kept);
-          return;
-        }
+        // An equal number is a retry only when it carries the same state: two drivers (two tabs) can number different states
+        // alike, and the one that is not the kept state must not replace it. It is bounced the same way.
+        staleSeq =
+          message.rev === kept.rev &&
+          message.seq !== undefined &&
+          kept.seq !== undefined &&
+          (message.seq < kept.seq ||
+            (message.seq === kept.seq && betweenContentKey(message) !== betweenContentKey(kept)));
       }
       if (!takeToken(this.campaignBetweenBucket, who.id, CAMPAIGN_BETWEEN_BURST, 1, this.clock())) {
         return this.refuse(socket, "rate-limited");
+      }
+      if (staleSeq && kept) {
+        this.sendSocket(socket, kept);
+        return;
       }
       // Only the fields of the protocol are kept, never the caller's object.
       const next: CampaignBetween = {

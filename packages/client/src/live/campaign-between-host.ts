@@ -147,7 +147,9 @@ export interface BetweenHostDeps {
    * until an echo with a `seq` at least as high arrives (a failed room write is never echoed), the run's `done` state
    * included after `stop`. Without it a publish is fire and forget.
    */
-  readonly onPublishAcked?: (handler: (ack: { runId: string; rev: number; seq: number }) => void) => () => void;
+  readonly onPublishAcked?: (
+    handler: (ack: { runId: string; rev: number; seq: number; content?: CampaignBetweenState }) => void,
+  ) => () => void;
   /**
    * The state the room holds now (`RoomState.campaignBetween`, which the room sends to a joiner and on a reconnect): a new
    * driver numbers its publishes above the kept `seq`, whoever sent it (an earlier visit, another device, a clock that ran
@@ -190,6 +192,10 @@ let publishHighWater = 0;
 export const resetPublishHighWater = (): void => {
   publishHighWater = 0;
 };
+
+/** What of a between state the room stores and echoes (not `seq`): an echo is this driver's only if this matches. */
+const contentKeyOf = (state: CampaignBetweenState): string =>
+  JSON.stringify([state.runId, state.rev, state.step, state.prompts, state.proposals, state.locked, state.seats]);
 
 const isStringList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -268,6 +274,7 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
   let frozen: CampaignBetweenState | null = null;
   let awaitingSeq: number | null = null;
   let awaitingRev = 0;
+  let awaitingKey = "";
   let ackAttempts = 0;
   let cancelAck: (() => void) | null = null;
   let unsubscribeAck: (() => void) | undefined;
@@ -358,14 +365,14 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
       return;
     }
     unsentRetries = 0;
-    if (seq !== null) armAck(seq, msg.rev);
+    if (seq !== null) armAck(seq, msg.rev, contentKeyOf(msg));
   }
 
   // ----- Waiting for the room's echo ----------------------------------------------------------------------------------
   /** After `stop` only the run's `done` state is still worth sending again: an older one could replace a new driver's. */
   const worthResending = (): boolean => !stopped || step === "done";
 
-  function armAck(seq: number, rev: number): void {
+  function armAck(seq: number, rev: number, key: string): void {
     cancelAck?.();
     cancelAck = null;
     if (!worthResending()) {
@@ -374,6 +381,7 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     }
     awaitingSeq = seq;
     awaitingRev = rev;
+    awaitingKey = key;
     cancelAck = deps.after(Math.min(ACK_MAX_MS, ACK_BASE_MS * 2 ** ackAttempts), onAckTimeout);
   }
 
@@ -403,20 +411,23 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     if (!cancelTimer) flush();
   }
 
-  const onAcked = (ack: { runId: string; rev: number; seq: number }): void => {
+  const onAcked = (ack: { runId: string; rev: number; seq: number; content?: CampaignBetweenState }): void => {
     if (awaitingSeq === null || !record || ack.runId !== (record.id as string)) return;
-    if (ack.seq === awaitingSeq) {
+    // The same number with other content is another driver's state (two tabs number alike): not this publish's echo, and the
+    // room keeps it, so it is handled like a higher number below.
+    if (ack.seq === awaitingSeq && (!ack.content || contentKeyOf(ack.content) === awaitingKey)) {
       dropAck();
       return;
     }
     if (ack.seq < awaitingSeq) return;
-    // The room holds a higher number than the one awaited. After `stop` that is a newer driver's state, which outranks this
+    // The room holds a higher (or equal, with other content) number than the one awaited. After `stop` that is a newer driver's state, which outranks this
     // `done` resend: stop sending it. A running driver was numbered below what the room keeps (it started without knowing
     // it): the room says so by sending its kept state back, so take a number above that and send the newest state again.
     if (stopped) {
       dropAck();
       return;
     }
+    // A kept state of a higher rev means the room drops ours: the resends are wasted until ACK_RETRIES, which bounds them.
     if (ack.rev !== awaitingRev) return;
     publishHighWater = Math.max(publishHighWater, ack.seq);
     current = null;

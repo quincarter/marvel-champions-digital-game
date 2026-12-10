@@ -122,8 +122,8 @@ describe("the between-scenarios sends", () => {
     off();
     echoed(7);
     expect(heard).toEqual([
-      { runId: "r1", rev: 2, seq: 5 },
-      { runId: "r1", rev: 2, seq: 6 },
+      { runId: "r1", rev: 2, seq: 5, content: expect.objectContaining({ runId: "r1", seq: 5 }) },
+      { runId: "r1", rev: 2, seq: 6, content: expect.objectContaining({ runId: "r1", seq: 6 }) },
     ]);
   });
 
