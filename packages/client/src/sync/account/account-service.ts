@@ -153,6 +153,11 @@ export class AccountService implements AccountController {
   #attempt = 0;
   /** The last device list shown, so an error over a signed-in page can go back to it without a request. */
   #devicesShown: AccountDevice[] = [];
+  /**
+   * Link and unlink calls to sync run one after another, so a cancelled attempt's late `linkAccount` can't land after a
+   * newer attempt's link and leave sync on the cancelled attempt's (revoked) session.
+   */
+  #syncQueue: Promise<void> = Promise.resolve();
   readonly #listeners = new Set<Listener>();
 
   /** Reads local storage only: no Clerk, no network. */
@@ -485,9 +490,8 @@ export class AccountService implements AccountController {
     }
     this.#session = stored;
     this.#currentDeviceId = made.session.currentDeviceId;
-    await this.#d.sync.linkAccount(credentials);
-    // Cancelled while sync linked: the session is already kept, so undo it the way a sign-out does.
-    if (cancelled()) return this.signOut(true);
+    await this.#linked(() => this.#d.sync.linkAccount(credentials));
+    if (cancelled()) return this.#dropCancelled(stored);
     if (replacing) {
       const { pendingReplace: _pending, ...settled } = stored;
       saveAccountSession(this.#d.storage, settled);
@@ -496,6 +500,29 @@ export class AccountService implements AccountController {
     // Our own session is what the device keeps; Clerk's is dropped so the next sign-in starts clean.
     void clerk.signOut().catch(() => undefined);
     this.#set(this.#signedIn(made.session.devices, made.session.currentDeviceId));
+  }
+
+  /** Runs a sync link or unlink after the ones before it. */
+  #linked(run: () => Promise<void>): Promise<void> {
+    const next = this.#syncQueue.then(run);
+    this.#syncQueue = next.catch(() => undefined);
+    return next;
+  }
+
+  /**
+   * Cancelled while sync linked: the attempt's session was already kept. Its own token is revoked, and the local session
+   * and sync link are undone only while they are still this attempt's: a newer sign-in that has since stored its own
+   * session is left alone (never `signOut`, which acts on whatever session is current).
+   */
+  async #dropCancelled(stored: StoredAccountSession): Promise<void> {
+    if (this.#session?.token === stored.token) {
+      if (loadAccountSession(this.#d.storage)?.token === stored.token) clearAccountSession(this.#d.storage);
+      this.#session = null;
+      this.#currentDeviceId = null;
+      this.#devicesShown = [];
+      await this.#linked(() => this.#d.sync.unlinkAccount());
+    }
+    await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
   }
 
   #signedIn(devices: readonly WireDevice[], currentDeviceId: string): AccountStatus {
@@ -547,7 +574,7 @@ export class AccountService implements AccountController {
     this.#session = null;
     this.#currentDeviceId = null;
     this.#devicesShown = [];
-    await this.#d.sync.unlinkAccount();
+    await this.#linked(() => this.#d.sync.unlinkAccount());
     void this.#clerk?.signOut().catch(() => undefined);
     this.#set(after ?? this.#signedOutStatus());
   }
