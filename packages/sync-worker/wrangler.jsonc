@@ -312,9 +312,10 @@
         "MAX_ROOM_MESSAGE_BYTES": "65536",
         "MAX_ROOM_LOG_BYTES": "8388608",
         "ROOMS_TURNSTILE": "false",
-        "ACCOUNTS_ENABLED": "false",
-        "CLERK_ISSUER": "",
-        "CLERK_AUTHORIZED_PARTIES": "",
+        // Staging uses the Clerk Development instance; it stays closed (503) until ACCOUNT_KEY_SECRET is put.
+        "ACCOUNTS_ENABLED": "true",
+        "CLERK_ISSUER": "https://select-liger-6882.clerk.accounts.dev",
+        "CLERK_AUTHORIZED_PARTIES": "https://*--marvel-champions-digital-game.netlify.app,http://localhost:*,http://127.0.0.1:*",
         "ALLOWED_ORIGINS": "https://marvel-champions-digital-game.netlify.app,https://*--marvel-champions-digital-game.netlify.app,http://localhost:*,http://127.0.0.1:*,https://localhost,capacitor://localhost,tauri://localhost,http://tauri.localhost,https://tauri.localhost",
       },
     },
