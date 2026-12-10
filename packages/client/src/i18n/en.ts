@@ -1622,6 +1622,7 @@ export const en = {
   "room.resume.blocked.heading": "Start is blocked",
   "room.resume.blocked.newer": "{name}'s copy is newer than yours.",
   "room.resume.blocked.diverged": "{name}'s copy is a different line from yours.",
+  "room.resume.blocked.waiting": "Waiting for {name}'s copy.",
   "room.resume.how.diverged":
     "To clear it, ask {names} to replace their copy with yours (they are asked), or hand the table to them.",
   "room.resume.hostBehind": "Your copy is older than {names}'s.",
@@ -4490,5 +4491,5 @@ export const en = {
   "online.copy.deleteLabel": "Delete the online copy of {name}",
   "online.copy.deleteFailed": "That online copy could not be deleted. Try again.",
   "online.copy.continue": "Continue online",
-  "online.copy.back": "◂ The saga",
+  "online.copy.back": "◂ Saga",
 } as const;

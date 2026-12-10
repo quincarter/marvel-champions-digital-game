@@ -13,9 +13,11 @@ const MARK: Record<LobbyResumeRowModel["tone"], string> = { ok: "✓", wait: "~"
 
 /**
  * # Lobby resume section
- * Whose copy of a campaign run is where, under a campaign room's banner (docs/online-campaigns.md 6.4). The host sees one row
+ * Whose copy of a campaign run is where, under a campaign room's banner (docs/online-campaigns.md 6.4). The host sees
+ * one row
  * per seat holder (hero, holder, how their copy stands against the table's, the seat they held last time), why Start is
- * blocked and how to clear it, and, when another holder's copy is the newest, who should host instead. A guest sees what this
+ * blocked and how to clear it, and, when another holder's copy is the newest, who should host instead. A guest sees
+ * what this
  * device's copy is doing, the "no copy is kept" line, and, when the copy is another line than the table's, the conflict
  * prompt with Replace and Keep mine. Every press is an `mc-lobby-button`, relayed by this section's `FeatureRelay`.
  *

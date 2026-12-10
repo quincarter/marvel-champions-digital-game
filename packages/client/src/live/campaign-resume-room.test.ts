@@ -39,6 +39,15 @@ describe("resumeOfRoom", () => {
     expect(status?.handTo).toEqual(["g1"]);
   });
 
+  test("Start waits for a seated guest's have, and clears once it arrives", () => {
+    const hostOnly = [{ from: "host", stamp: stamp(3) }];
+    const waiting = resumeOfRoom(room(hostOnly));
+    expect(waiting?.blocked).toBe(true);
+    expect(waiting?.blocks[0]).toMatchObject({ holder: "g1", reason: "waiting" });
+    // A null stamp is an answer: no copy.
+    expect(resumeOfRoom(room([...hostOnly, { from: "g1", stamp: null }]))?.blocked).toBe(false);
+  });
+
   test("the host's own newest stamp beats the room's echo of an older one", () => {
     const haves = [
       { from: "host", stamp: stamp(3) },

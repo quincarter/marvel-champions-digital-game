@@ -83,9 +83,10 @@ describe("the host's Resume panel", () => {
     expect(m.rows.map((r) => r.standing)).toEqual(["Up to date", "Catching up"]);
   });
 
-  it("says a holder with no copy and one not heard from", () => {
+  it("says a holder with no copy and one not heard from, and waits for the one not heard from", () => {
     const m = resumeModel(ctx({ host: true, haves: [HOST_HAVE, { from: "p1", stamp: null }] }))!;
     expect(m.rows.map((r) => r.standing)).toEqual(["No copy", "Not heard from yet"]);
+    expect(m.blocked?.reasons).toEqual(["Waiting for Ben's copy."]);
   });
 
   it("draws nothing in a room with no run, or the host alone with no holders", () => {
@@ -129,6 +130,12 @@ describe("the guest's status line", () => {
     const m = guest(stamp(5), { notKept: { outcome } })!;
     expect(m.own?.notKept).toContain("No copy is kept");
     expect(m.own?.notKept).toContain(words);
+  });
+
+  it("does not offer Replace when this device's row is its own run, and says so instead", () => {
+    const m = guest(stamp(5, "other"), { notKept: { outcome: "own-run" } })!;
+    expect(m.prompt).toBeNull();
+    expect(m.own?.notKept).toContain("holds the run as its own");
   });
 
   it("says nothing for a watcher, or before the host's copy is heard", () => {

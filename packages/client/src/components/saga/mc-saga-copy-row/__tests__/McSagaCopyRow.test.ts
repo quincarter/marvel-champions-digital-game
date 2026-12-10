@@ -57,6 +57,7 @@ describe("mc-saga-copy-row", () => {
     const el = await mount("mc-saga-copy-row", {
       model: { ...copy, confirming: true, deleteLabel: "Delete? Tap again" },
     });
+    expect(wordsOf(el)).toContain("DELETE? TAP AGAIN");
     expect(findAll(el, "[data-stop='copy-delete:run-9']")[0]?.getAttribute("kind")).toBe("primary");
     expect(findAll(el, "[data-stop='copy-delete:run-9']")[0]?.getAttribute("accessible-label")).toBe(copy.deleteName);
   });

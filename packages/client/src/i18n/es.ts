@@ -1649,6 +1649,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.resume.blocked.heading": "Empezar está bloqueado",
   "room.resume.blocked.newer": "La copia de {name} es más reciente que la tuya.",
   "room.resume.blocked.diverged": "La copia de {name} es otra línea distinta de la tuya.",
+  "room.resume.blocked.waiting": "Esperando la copia de {name}.",
   "room.resume.how.diverged":
     "Para resolverlo, pide a {names} que reemplacen su copia por la tuya (se les preguntará) o cédeles la mesa.",
   "room.resume.hostBehind": "Tu copia es más antigua que la de {names}.",
@@ -4570,5 +4571,5 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.copy.deleteLabel": "Borrar la copia en línea de {name}",
   "online.copy.deleteFailed": "No se pudo borrar esa copia en línea. Inténtalo de nuevo.",
   "online.copy.continue": "Continuar en línea",
-  "online.copy.back": "◂ La saga",
+  "online.copy.back": "◂ Saga",
 };

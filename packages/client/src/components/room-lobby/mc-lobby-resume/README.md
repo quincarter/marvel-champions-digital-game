@@ -4,7 +4,8 @@ The Resume section of a campaign room's banner (`mc-lobby-campaign` draws it): w
 (docs/online-campaigns.md 6.4). Local to the lobby.
 
 - **Host:** one row per seat holder (hero, holder, standing: up to date, catching up, newer than yours, different from
-  yours, no copy; the seat they held last time), a boxed "Start is blocked" note with why and how to clear it, a line when the
+  yours, no copy; the seat they held last time), a boxed "Start is blocked" note with why and how to clear it, a line
+  when the
   host's own copy is older, and who should host instead (the newest holder).
 - **Guest:** a status line for this device's copy, the "no copy is kept" line with its way out, and, when the copy is
   another line than the table's, the conflict prompt with Replace and Keep mine.

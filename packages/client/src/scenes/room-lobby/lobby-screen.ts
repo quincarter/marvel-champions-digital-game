@@ -281,6 +281,8 @@ export class LobbyScreen {
     const { st } = this.#d.store;
     if (!this.alive()) return;
     st.room = state;
+    // A run is bound now: the earlier failure to bind one is no longer worth saying.
+    if (state.settings?.campaign) st.bindFailed = null;
     if (state.role === "none") return;
     this.#bindCampaign(state);
     // A guest whose host has begun the steps between scenarios is taken to its page (`campaign-between/entry.ts`), once.

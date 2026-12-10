@@ -1,7 +1,10 @@
 /**
- * The Resume panel's input read off a room's state (docs/online-campaigns.md 6.4): who hosts, which copy each participant
- * holds, and which holders are diverged. Pure over `RoomState`, light enough for the lobby to import statically (it pulls in
- * only the comparison, never the copy keeper, the storage or the room): `platform/campaign-room.ts` uses the same function for
+ * The Resume panel's input read off a room's state (docs/online-campaigns.md 6.4): who hosts, which copy each
+ * participant
+ * holds, and which holders are diverged. Pure over `RoomState`, light enough for the lobby to import statically (it
+ * pulls in
+ * only the comparison, never the copy keeper, the storage or the room): `platform/campaign-room.ts` uses the same
+ * function for
  * the hard Start gate.
  */
 import type { CampaignStamp } from "../campaign/campaign-stamp.js";
@@ -16,7 +19,8 @@ export const hostIdOf = (room: Pick<RoomState, "participants">): string | null =
 
 /**
  * The room's resume status for the bound run, or null when the room plays no campaign or names no host yet.
- * `hostStamp` is this device's own copy when it hosts (fresher than the room's echo of its last `campaign-have`; `undefined`:
+ * `hostStamp` is this device's own copy when it hosts (fresher than the room's echo of its last `campaign-have`;
+ * `undefined`:
  * use the room's).
  */
 export function resumeOfRoom(room: ResumeRoom, hostStamp?: CampaignStamp | null): ResumeStatus | null {
@@ -35,7 +39,8 @@ export function resumeOfRoom(room: ResumeRoom, hostStamp?: CampaignStamp | null)
   });
 }
 
-/** A holder whose copy is a different line from the table's: the conflict prompt asks about it before it is replaced. */
+/** A holder whose copy is a different line from the table's: the conflict prompt asks about it before it is replaced.
+ * */
 export interface DivergedHolder {
   readonly holder: string;
   readonly name: string;

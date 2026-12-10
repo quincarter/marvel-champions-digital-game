@@ -76,6 +76,16 @@ describe("LobbyScreen", () => {
     expect(store.st.room).toBe(room);
   });
 
+  it("a failed bind is remembered until a run is bound, then forgotten", () => {
+    const { screen, store } = setup();
+    store.st.bindFailed = "mods";
+    const room = store.st.room;
+    screen.onState({ ...room, role: "none", settings: null } as never);
+    expect(store.st.bindFailed).toBe("mods");
+    screen.onState({ ...room, role: "none", settings: { campaign: { runId: "run" } } } as never);
+    expect(store.st.bindFailed).toBeNull();
+  });
+
   it("a room update while the scene is down is ignored", () => {
     const { screen, store, alive } = setup();
     alive.up = false;

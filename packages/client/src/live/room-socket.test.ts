@@ -123,7 +123,14 @@ describe("room socket", () => {
   });
 
   it("reads the between-scenarios messages of the campaign room", () => {
-    for (const kind of ["campaign-between", "campaign-answer", "campaign-edit", "campaign-mark", "campaign-result"]) {
+    for (const kind of [
+      "campaign-have",
+      "campaign-between",
+      "campaign-answer",
+      "campaign-edit",
+      "campaign-mark",
+      "campaign-result",
+    ]) {
       const message = { v: 1, ch: "room", kind, runId: "r1", rev: 1 };
       expect(parseServerMessage(JSON.stringify(message))).toEqual(message);
     }

@@ -67,18 +67,34 @@ describe("resumeStatus", () => {
     expect(s.handTo).toEqual([]);
   });
 
-  test("none and unknown never block", () => {
+  test("no copy (a null have) does not block; a holder not heard from yet does, as waiting", () => {
     const s = resumeStatus({ hostId: "host", haves: [have("host", stamp(5)), have("g1", null)], seats });
     expect(s.standingOf("g1")).toBe("none");
     expect(s.standingOf("nobody")).toBe("unknown");
     expect(s.blocked).toBe(false);
-    expect(resumeStatus({ hostId: "host", haves: [have("host", stamp(5))], seats }).standingOf("g1")).toBe("unknown");
+    const waiting = resumeStatus({ hostId: "host", haves: [have("host", stamp(5))], seats });
+    expect(waiting.standingOf("g1")).toBe("unknown");
+    expect(waiting.blocked).toBe(true);
+    expect(waiting.blocks).toEqual([{ holder: "g1", reason: "waiting", seats: ["h2"] }]);
+  });
+
+  test("a seat that changes hands waits for its new holder's have, and a watcher never waits", () => {
+    const haves = [have("host", stamp(5)), have("g1", stamp(5))];
+    expect(resumeStatus({ hostId: "host", haves, seats }).blocked).toBe(false);
+    const moved = [
+      { id: "h1", holder: "host" },
+      { id: "h2", holder: "g2" },
+    ];
+    expect(resumeStatus({ hostId: "host", haves, seats: moved }).blocks).toEqual([
+      { holder: "g2", reason: "waiting", seats: ["h2"] },
+    ]);
+    expect(resumeStatus({ hostId: "host", haves: [...haves, have("g2", null)], seats: moved }).blocked).toBe(false);
   });
 
   test("a watcher with a newer copy but no seat does not block", () => {
     const s = resumeStatus({
       hostId: "host",
-      haves: [have("host", stamp(3)), have("w", stamp(9))],
+      haves: [have("host", stamp(3)), have("g1", stamp(3)), have("w", stamp(9))],
       seats,
     });
     expect(s.blocked).toBe(false);

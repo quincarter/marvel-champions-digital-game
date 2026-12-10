@@ -2,7 +2,9 @@
 
 `<mc-saga-copy-row>`
 
-A stored online copy of a campaign, listed under the volumes: the name, an "Online copy" chip, the box and place, whose table it came from and the seat this device held, then Open (the read-only Dossier) and Delete (which asks twice). The buttons sit beside the text, never over it.
+A stored online copy of a campaign, listed under the volumes: the name, an "Online copy" chip, the box and place, whose
+table it came from and the seat this device held, then Open (the read-only Dossier) and Delete (which asks twice). The
+buttons sit beside the text, never over it.
 
 ## Usage
 

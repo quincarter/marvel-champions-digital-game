@@ -720,6 +720,8 @@ export class RoomModel {
       // Only participants still in the room: the room forgets a leaver's have without telling anyone.
       campaignHaves: [...this.#campaignHaves.values()]
         .filter((have) => this.#participants.some((p) => p.id === have.from))
+        // Only a have for the bound run counts: another run's is a stale answer.
+        .filter((have) => have.runId === lobby?.settings.campaign?.runId)
         .map(({ runId: _runId, ...have }) => have),
       refusal: this.#refusal,
       requests: this.#role === "host" || this.isHost ? this.#requests : [],

@@ -7,10 +7,14 @@ import { McSagaCopyRowStyles } from "./mc-saga-copy-row.styles.js";
 
 /**
  * # Saga copy row
- * A stored online copy of a campaign (docs/online-campaigns.md 6.4): its name, the "Online copy" chip (a word, not only a
- * colour), the box and where the run stands, whose table it came from and the seat this device held, then two buttons that
- * sit beside the text, never over it: Open (the read-only Dossier) and Delete. Delete asks twice: the scene keeps the first
- * tap and the model's `confirming` changes its words. Both are `mc-button`s, so a swipe that lifts over one presses nothing.
+ * A stored online copy of a campaign (docs/online-campaigns.md 6.4): its name, the "Online copy" chip (a word, not only
+ * a
+ * colour), the box and where the run stands, whose table it came from and the seat this device held, then two buttons
+ * that
+ * sit beside the text, never over it: Open (the read-only Dossier) and Delete. Delete asks twice: the scene keeps the
+ * first
+ * tap and the model's `confirming` changes its words. Both are `mc-button`s, so a swipe that lifts over one presses
+ * nothing.
  *
  * @element mc-saga-copy-row
  * @prop model - `SagaCopyModel`.
