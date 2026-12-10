@@ -12,6 +12,7 @@
  *   DELETE /auth/devices/:id   sign another device out (or this one) -> 204
  *   DELETE /auth/devices?others=1  sign every other device out, keeping this one -> { devices, currentDeviceId }
  *   DELETE /auth/session       sign this device out -> 204
+ *   DELETE /auth/account       delete the whole account (see AccountDeleted) -> 200; retry after a 502 or 500
  * All but the first carry `Authorization: Bearer <sessionToken>`. A device session also authenticates
  * `/sync/<spaceId>...` for its account's own space, in place of a recovery-code token.
  */
@@ -78,6 +79,16 @@ export interface AccountSession {
   readonly currentDeviceId: string;
 }
 
+/**
+ * The answer to `DELETE /auth/account`: the sync space, the identity mappings and the account are gone, and so is every
+ * device session. `clerk` is "deleted" when the Worker removed the Clerk user (a user Clerk no longer knew counts), and
+ * "skipped" when the Worker has no CLERK_SECRET_KEY, so the client must delete the Clerk user itself (`user.delete()`).
+ */
+export interface AccountDeleted {
+  readonly deleted: true;
+  readonly clerk: "deleted" | "skipped";
+}
+
 export interface DeviceList {
   readonly devices: readonly AccountDevice[];
   readonly currentDeviceId: string;
@@ -89,7 +100,9 @@ export type AccountErrorReason =
       TransferErrorReason,
       "disabled" | "origin" | "bad-request" | "rate-limited" | "turnstile" | "not-found" | "server"
     >
-  | "unauthorized";
+  | "unauthorized"
+  /** 502: Clerk refused or failed the user deletion; nothing else was removed past the sync space, so retry. */
+  | "upstream";
 
 export interface AccountError {
   readonly reason: AccountErrorReason;

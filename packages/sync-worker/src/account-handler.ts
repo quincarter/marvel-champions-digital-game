@@ -15,6 +15,7 @@ import {
   cleanDeviceInfo,
   cleanDeviceName,
   parseSessionToken,
+  type AccountDeleted,
   type AccountError,
   type AccountErrorReason,
 } from "./account-protocol.js";
@@ -28,8 +29,8 @@ import { TURNSTILE_HEADER } from "./protocol.js";
 import { readCappedText } from "./read-capped.js";
 import { turnstileOk } from "./turnstile.js";
 
-/** `/auth/session`, `/auth/devices`, `/auth/devices/<id>`; group 1 is the first segment, group 2 the device id. */
-export const AUTH_PATH = /^\/auth\/(session|devices)(?:\/([^/]+))?$/;
+/** `/auth/session`, `/auth/devices`, `/auth/devices/<id>`, `/auth/account`; group 1 is the first segment, group 2 the device id. */
+export const AUTH_PATH = /^\/auth\/(session|devices|account)(?:\/([^/]+))?$/;
 
 const MAX_BODY_BYTES = 16 * 1024;
 /** A Clerk session token is a few hundred characters; this leaves room for custom claims. */
@@ -44,6 +45,7 @@ const MESSAGES: Record<AccountErrorReason, string> = {
   unauthorized: "Sign in again to continue.",
   "not-found": "No such account route or device.",
   server: "Accounts hit a problem. Try again.",
+  upstream: "The sign-in service could not delete the account. Try again.",
 };
 
 const STATUS: Record<AccountErrorReason, number> = {
@@ -55,6 +57,7 @@ const STATUS: Record<AccountErrorReason, number> = {
   unauthorized: 401,
   "not-found": 404,
   server: 500,
+  upstream: 502,
 };
 
 function fail(reason: AccountErrorReason, headers: Record<string, string>, retryAfterMs?: number): Response {
@@ -135,6 +138,14 @@ export async function handleAuth(
     // Everything else acts on an existing session.
     const token = bearerOf(request);
     const session = parseSessionToken(token);
+    if (first === "account") {
+      if (deviceId !== undefined || request.method !== "DELETE") return fail("not-found", cors);
+      if (!session) return fail("unauthorized", cors);
+      const allowance = await limiter("/auth-read");
+      if (allowance.status === 429) return fail("rate-limited", cors, await retryAfterOf(allowance));
+      if (!allowance.ok) return fail("server", cors);
+      return await deleteAccount(env, deps, cors, token, session.accountId, now);
+    }
     const route =
       first === "devices" && deviceId === undefined && request.method === "GET"
         ? { path: "/devices", method: "GET" }
@@ -184,6 +195,72 @@ export async function handleAuth(
   } catch {
     return fail("server", cors);
   }
+}
+
+/**
+ * `DELETE /auth/account`, in an order a retry can finish from any point: (1) the account is marked deleting (its
+ * devices stay, so the same session can try again; nothing else works for it), (2) the sync space is wiped, (3) the
+ * Clerk user is deleted when CLERK_SECRET_KEY is set, (4) the identity mappings are dropped, (5) the account object
+ * clears every row, which signs every device out. A failure before step 5 leaves the session valid for the retry.
+ */
+async function deleteAccount(
+  env: Env,
+  deps: HandlerDeps,
+  cors: Record<string, string>,
+  token: string,
+  accountId: string,
+  now: number,
+): Promise<Response> {
+  const account = stubFor(env.ACCOUNT!, accountId);
+  const headers = { Authorization: `Bearer ${token}`, "X-Account-Id": accountId, "X-Now": String(now) };
+  const begun = await account.fetch(new Request("https://account/delete/begin", { method: "POST", headers }));
+  if (begun.status === 401) return fail("unauthorized", cors);
+  if (!begun.ok) return fail("server", cors);
+  const plan = (await begun.json()) as { spaceId: string; spaceToken: string; identities: string[] };
+
+  // A space that never existed or is already gone answers 404, which is as good as wiped.
+  const wiped = await stubFor(env.SYNC_SPACE, plan.spaceId).fetch(
+    new Request("https://space/wipe", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${plan.spaceToken}`, "X-Now": String(now) },
+    }),
+  );
+  if (!wiped.ok && wiped.status !== 404) return fail("server", cors);
+
+  let clerk: AccountDeleted["clerk"] = "skipped";
+  const secret = (env.CLERK_SECRET_KEY ?? "").trim();
+  if (secret) {
+    for (const identity of plan.identities) {
+      const userId = /^clerk:([A-Za-z0-9_-]{1,128})$/.exec(identity)?.[1];
+      if (!userId) continue;
+      let status: number;
+      try {
+        const answer = await deps.fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(userId)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${secret}` },
+        });
+        status = answer.status;
+        await answer.body?.cancel();
+      } catch {
+        return fail("upstream", cors);
+      }
+      // 404: Clerk no longer knows the user (an earlier try got that far, or the player deleted it themselves).
+      if (!(status >= 200 && status < 300) && status !== 404) return fail("upstream", cors);
+      clerk = "deleted";
+    }
+  }
+
+  for (const identity of plan.identities) {
+    const forgotten = await stubFor(env.ACCOUNT_DIRECTORY!, identity).fetch(
+      new Request("https://directory/forget", { method: "POST", headers: { "X-Account-Id": accountId } }),
+    );
+    if (!forgotten.ok) return fail("server", cors);
+  }
+
+  const finished = await account.fetch(new Request("https://account/delete/finish", { method: "POST", headers }));
+  if (!finished.ok) return fail("server", cors);
+  const body: AccountDeleted = { deleted: true, clerk };
+  return Response.json(body, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
 }
 
 function safeJson(text: string | null): unknown {

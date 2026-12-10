@@ -6,6 +6,8 @@
  *            `kv`, and the data key and the space's bearer token (random) sealed under the Worker secret
  *            (see account-crypto.ts)
  *   `d:<id>` one device session: the SHA-256 of its token (never the token), platform, name, createdAt, lastSeen
+ *            `deleting` is set when the owner asks to delete the account (see `beginDelete`): from then on only the
+ *            delete route authenticates, and `finishDelete` clears the whole object
  * `AccountDirectoryLogic` is one sign-in identity (the object named by `clerk:<user id>`): one row, the account id it
  * points at, chosen by the first caller and then fixed.
  */
@@ -49,6 +51,8 @@ interface AccountMeta {
   readonly key: SealedKey;
   /** The account space's bearer token (random), sealed. */
   readonly spaceToken: SealedKey;
+  /** Set once deletion has begun; a deleting account answers every route but the delete ones as signed out. */
+  readonly deleting?: true;
 }
 
 interface Unlocked {
@@ -134,7 +138,7 @@ export class AccountLogic {
    */
   async open(accountId: string, identity: string, device: DeviceInfo, now: number): Promise<AccountSession | null> {
     let meta = await this.storage.get<AccountMeta>("meta");
-    if (meta && meta.accountId !== accountId) return null;
+    if (meta && (meta.accountId !== accountId || meta.deleting)) return null;
     let unlocked: Unlocked | null = null;
     if (!meta) {
       // Seal first (these awaits let a second first sign-in run), then re-read right before writing: the first writer
@@ -205,6 +209,7 @@ export class AccountLogic {
     accountId: string,
     token: string,
     now: number,
+    allowDeleting = false,
   ): Promise<{ meta: AccountMeta; device: DeviceRow } | null> {
     const parsed = parseSessionToken(token);
     if (!parsed || parsed.accountId !== accountId) return null;
@@ -214,6 +219,7 @@ export class AccountLogic {
       this.storage.get<DeviceRow>(`d:${parsed.deviceId}`),
     ]);
     if (!meta || meta.accountId !== accountId || !device) return null;
+    if (meta.deleting && !allowDeleting) return null;
     if (!constantTimeEqual(hash, device.hash)) return null;
     // Idle past DEVICE_IDLE_EXPIRY_MS since `lastSeen`: signed out, and the row goes.
     if (now - device.lastSeen >= DEVICE_IDLE_EXPIRY_MS) {
@@ -275,6 +281,38 @@ export class AccountLogic {
     return (await this.unlock(accountId, auth.meta))?.spaceToken ?? null;
   }
 
+  /**
+   * Step one of deleting the account: marks it `deleting` (so no other route works and no device can sync or sign in)
+   * and returns what the Worker needs to remove the rest: the space id with its bearer token and the linked identities.
+   * Safe to call again after a crash or a failed step: the devices are still there, so the same session authenticates.
+   * Null when the session is bad.
+   */
+  async beginDelete(
+    accountId: string,
+    token: string,
+    now: number,
+  ): Promise<{ spaceId: string; spaceToken: string; identities: string[] } | null> {
+    const auth = await this.authenticate(accountId, token, now, true);
+    if (!auth) return null;
+    const unlocked = await this.unlock(accountId, auth.meta);
+    if (!unlocked) return null;
+    const marked = await this.updateMeta((current) => (current.deleting ? null : { ...current, deleting: true }));
+    const meta = marked ?? unlocked.meta;
+    return { spaceId: meta.spaceId, spaceToken: unlocked.spaceToken, identities: meta.identities };
+  }
+
+  /**
+   * The last step: removes every row (devices, sealed keys, meta). Only a session of an account that is `deleting`
+   * may do it, so it cannot be skipped past `beginDelete`. False when the session is bad or deletion never began.
+   */
+  async finishDelete(accountId: string, token: string, now: number): Promise<boolean> {
+    const auth = await this.authenticate(accountId, token, now, true);
+    if (!auth?.meta.deleting) return false;
+    await this.storage.deleteAll();
+    await this.storage.deleteAlarm();
+    return true;
+  }
+
   /** Test and diagnostics: the account's meta with the key left sealed. */
   async peek(): Promise<{ identities: string[]; spaceId: string } | null> {
     const meta = await this.storage.get<AccountMeta>("meta");
@@ -291,5 +329,10 @@ export class AccountDirectoryLogic {
     if (existing) return existing;
     await this.storage.put("account", candidate);
     return candidate;
+  }
+
+  /** Drops the mapping if it still points at `accountId` (a mapping made since for another account stays). */
+  async forget(accountId: string): Promise<void> {
+    if ((await this.storage.get<string>("account")) === accountId) await this.storage.delete("account");
   }
 }

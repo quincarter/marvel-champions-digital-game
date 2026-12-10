@@ -32,6 +32,7 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
   },
   "sign-out-others": {},
   "sign-out-this": {},
+  "delete-account": {},
   confirm: {
     answer: oneOfAt<AccountEventDetail, "confirm", "answer">()(["cancel", "ok"]),
   },

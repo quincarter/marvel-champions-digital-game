@@ -572,6 +572,8 @@ const unauthorized = () => Response.json({ reason: "unauthorized" }, { status: 4
  *   PATCH /devices/<id> {name}      200 DeviceList, 404 no such device
  *   DELETE /devices/<id>            204, 404 no such device
  *   DELETE /devices?others=1        200 DeviceList of this device alone (every other device signed out)
+ *   POST /delete/begin              200 {spaceId, spaceToken, identities}, marking the account deleting (repeatable)
+ *   POST /delete/finish             204, clearing every row; 401 unless deletion began
  *   POST /authorize                 `X-Space-Id`: 200 {spaceToken} when the session may use that space
  * A bad, unknown or signed-out session is 401 on everything but `/open`, and `/authorize` answers 401 for a wrong
  * space too.
@@ -623,6 +625,15 @@ export class Account {
       if (removed === null) return unauthorized();
       return new Response(null, { status: removed ? 204 : 404 });
     }
+    if (pathname === "/delete/begin" && request.method === "POST") {
+      const plan = await this.account.beginDelete(accountId, token, now);
+      return plan ? Response.json(plan) : unauthorized();
+    }
+    if (pathname === "/delete/finish" && request.method === "POST") {
+      return (await this.account.finishDelete(accountId, token, now))
+        ? new Response(null, { status: 204 })
+        : unauthorized();
+    }
     if (pathname === "/authorize" && request.method === "POST") {
       const spaceToken = await this.account.authorizeSpace(
         accountId,
@@ -638,7 +649,8 @@ export class Account {
 
 /**
  * One sign-in identity (`clerk:<user id>`), named by it: `POST /resolve` with `X-Account-Id` (a fresh random id) answers
- * `{ accountId }`, the id the first caller proposed, forever. One tiny object per sign-in method keeps the directory off
+ * `{ accountId }`, the id the first caller proposed, until `POST /forget` (same header, 204) drops it when it still
+ * points at that account. One tiny object per sign-in method keeps the directory off
  * any hot shared instance.
  */
 export class AccountDirectory {
@@ -654,6 +666,12 @@ export class AccountDirectory {
       const candidate = request.headers.get("X-Account-Id") ?? "";
       if (!ACCOUNT_ID_PATTERN.test(candidate)) return new Response(null, { status: 400 });
       return Response.json({ accountId: await this.directory.resolve(candidate) });
+    }
+    if (pathname === "/forget" && request.method === "POST") {
+      const accountId = request.headers.get("X-Account-Id") ?? "";
+      if (!ACCOUNT_ID_PATTERN.test(accountId)) return new Response(null, { status: 400 });
+      await this.directory.forget(accountId);
+      return new Response(null, { status: 204 });
     }
     return new Response(null, { status: 404 });
   }

@@ -4456,6 +4456,15 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.fail.storage":
     "Este navegador no puede guardar el inicio de sesión (su almacenamiento está bloqueado), así que no se inició sesión.",
   "account.fail.key": "Este dispositivo no pudo usar la clave de tu cuenta, así que no se inició sesión.",
+  // Spanish wording to review (#1159).
+  "account.devices.delete": "Eliminar mi cuenta",
+  "account.delete.title": "¿Eliminar tu cuenta?",
+  "account.delete.body":
+    "Se eliminan tu cuenta, sus dispositivos y sus partidas guardadas sincronizadas en la nube. Las partidas guardadas en este dispositivo se quedan en él. No se puede deshacer.",
+  "account.delete.confirm": "Eliminar cuenta",
+  "account.deleted": "Tu cuenta se eliminó. Las partidas guardadas en este dispositivo se quedan en él.",
+  "account.fail.delete": "No se pudo eliminar tu cuenta ahora mismo. No se cambió nada. Inténtalo más tarde.",
+  "account.fail.deleteOffline": "Eliminar tu cuenta necesita conexión. No se cambió nada.",
   "sync.accountLinked":
     "Sincronizado con tu cuenta. Cierra sesión desde la página Cuenta, o desvincula este dispositivo aquí.",
   "sync.unlinkAccountBody":

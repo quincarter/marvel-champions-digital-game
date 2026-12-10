@@ -46,6 +46,8 @@ const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = 
   "sign-in-incomplete": "account.fail.incomplete",
   "storage-blocked": "account.fail.storage",
   "key-damaged": "account.fail.key",
+  "delete-failed": "account.fail.delete",
+  "delete-offline": "account.fail.deleteOffline",
 };
 
 /** A moment for the card language: "Dec 10, 2026, 9:41 AM". */
@@ -89,6 +91,17 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
           ],
         }
       : null;
+  const deleting =
+    status.kind === "signed-in" && state.confirmDelete
+      ? {
+          heading: t("account.delete.title"),
+          body: t("account.delete.body"),
+          buttons: [
+            { key: "cancel", label: t("account.cancel"), kind: "secondary" as const },
+            { key: "ok", label: t("account.delete.confirm"), kind: "primary" as const },
+          ],
+        }
+      : null;
   const base = {
     phone,
     bar: {
@@ -100,7 +113,7 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
     notice: null,
     signIn: null,
     devices: null,
-    confirm,
+    confirm: confirm ?? deleting,
   } satisfies AccountPageModel;
   switch (status.kind) {
     case "unavailable":
@@ -142,9 +155,14 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
             disabled: !status.devices.some((device) => !device.current),
           },
           signOutThis: t("account.devices.signOutThis"),
+          deleteAccount: t("account.devices.delete"),
         },
       };
     default: {
+      const notice =
+        status.kind === "signed-out" && status.deleted
+          ? { tone: "info" as const, text: t("account.deleted"), action: null }
+          : null;
       const emailCode = status.kind === "signing-in" && status.method === "email" && status.emailSentTo !== undefined;
       const step =
         status.kind === "signing-in" && !emailCode
@@ -158,6 +176,7 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
         status.kind === "signing-in" && status.method !== "email" ? t(`account.provider.${status.method}`) : "";
       return {
         ...base,
+        notice,
         signIn: {
           step,
           heading: t("account.signIn.heading"),

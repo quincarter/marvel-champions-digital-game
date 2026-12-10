@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ClerkTokenResult, VerifyClerkTokenOptions } from "./clerk-token.js";
 import { openDataKey, openSpaceToken, fromBase64 } from "./account-crypto.js";
-import type { AccountError, AccountSession, DeviceList } from "./account-protocol.js";
+import type { AccountDeleted, AccountError, AccountSession, DeviceList } from "./account-protocol.js";
 import { handleRequest, type HandlerDeps } from "./handler.js";
 import type { SpaceInfo, SyncBatchResult, SyncChanges } from "./sync-protocol.js";
 import { AccountLogic } from "./account.js";
@@ -19,7 +19,7 @@ interface Seen {
   options: VerifyClerkTokenOptions;
 }
 
-function setup(overrides: Parameters<typeof makeEnv>[0] = {}) {
+function setup(overrides: Parameters<typeof makeEnv>[0] = {}, fetchFake?: typeof fetch) {
   const clock = { now: 1_000_000 };
   const seen: Seen[] = [];
   /** Clerk tokens the fake accepts: `good:<user id>`. */
@@ -38,7 +38,7 @@ function setup(overrides: Parameters<typeof makeEnv>[0] = {}) {
   const deps: HandlerDeps = {
     now: () => clock.now,
     randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
-    fetch: async () => Response.json({ success: true }),
+    fetch: fetchFake ?? (async () => Response.json({ success: true })),
     verifyClerkToken: verify,
   };
   const call = (request: Request, e: TestEnv = env) => handleRequest(request, e, deps);
@@ -696,5 +696,189 @@ describe("DELETE /auth/devices?others=1", () => {
     expect((await call(req("DELETE", "/auth/devices", a.sessionToken))).status).toBe(404);
     expect((await call(req("DELETE", "/auth/devices?others=0", a.sessionToken))).status).toBe(404);
     expect((await call(req("GET", "/auth/devices", a.sessionToken))).status).toBe(200);
+  });
+});
+
+describe("DELETE /auth/account", () => {
+  const op = (n: number) => ({ key: String(n).padStart(43, "k"), baseVersion: 0, data: "AAAA" });
+  const SK = "sk_test_" + "x".repeat(30);
+
+  /** A Clerk fake: records each call and answers with the next queued status (200 when the queue is empty). */
+  function clerkFake(...statuses: number[]) {
+    const calls: { url: string; method: string; auth: string | null }[] = [];
+    const fake = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({
+        url: String(input),
+        method: init?.method ?? "GET",
+        auth: new Headers(init?.headers).get("Authorization"),
+      });
+      const status = statuses.shift() ?? 200;
+      return new Response(status === 200 ? JSON.stringify({ deleted: true }) : null, { status });
+    }) as typeof fetch;
+    return { calls, fake };
+  }
+
+  async function withSpace(call: Call, clerkToken: string, name = "PC") {
+    const s = await session(call, clerkToken, device(name));
+    expect((await call(req("POST", `/sync/${s.spaceId}`, s.sessionToken))).status).toBe(201);
+    const pushed = await call(req("POST", `/sync/${s.spaceId}/batch`, s.sessionToken, { ops: [op(1), op(2)] }));
+    expect(pushed.status).toBe(200);
+    return s;
+  }
+
+  const internal = (path: string, token: string, accountId: string) =>
+    new Request(`https://account${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "X-Account-Id": accountId, "X-Now": "1000000" },
+    });
+
+  const del = (call: Call, token: string | null) => call(req("DELETE", "/auth/account", token));
+
+  it("removes the space, devices, mapping and meta, and signs every device out", async () => {
+    const clerk = clerkFake();
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await withSpace(call, "good:user_a");
+    const phone = await session(call, "good:user_a", device("Phone", "android"));
+    const accountStorage = env.ACCOUNT.instances.get(a.accountId)!.storage;
+    const spaceStorage = env.SYNC_SPACE.instances.get(a.spaceId)!.storage;
+    expect(spaceStorage.map.size).toBeGreaterThan(0);
+
+    const res = await del(call, a.sessionToken);
+    expect(res.status).toBe(200);
+    expect((await res.json()) as AccountDeleted).toEqual({ deleted: true, clerk: "deleted" });
+
+    expect(spaceStorage.map.size).toBe(0);
+    expect(accountStorage.map.size).toBe(0);
+    expect(env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.size).toBe(0);
+    for (const token of [a.sessionToken, phone.sessionToken]) {
+      expect((await call(req("GET", "/auth/devices", token))).status).toBe(401);
+      expect((await call(req("GET", `/sync/${a.spaceId}`, token))).status).toBe(404);
+      expect((await del(call, token)).status).toBe(401);
+    }
+  });
+
+  it("calls Clerk's Backend API with the user id and the secret", async () => {
+    const clerk = clerkFake();
+    const { call } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await session(call, "good:user_a");
+    await del(call, a.sessionToken);
+    expect(clerk.calls).toEqual([
+      { url: "https://api.clerk.com/v1/users/user_a", method: "DELETE", auth: `Bearer ${SK}` },
+    ]);
+  });
+
+  it("counts a 404 from Clerk as deleted", async () => {
+    const clerk = clerkFake(404);
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await session(call);
+    const res = await del(call, a.sessionToken);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as AccountDeleted).clerk).toBe("deleted");
+    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+  });
+
+  it("answers 502 when Clerk fails, keeps the account, and a retry finishes", async () => {
+    const clerk = clerkFake(500);
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await withSpace(call, "good:user_a");
+    const failed = await del(call, a.sessionToken);
+    expect(failed.status).toBe(502);
+    expect(((await failed.json()) as AccountError).reason).toBe("upstream");
+    // Nothing below the Clerk step ran: the mapping and the account are still there.
+    expect(env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.size).toBe(1);
+    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBeGreaterThan(0);
+
+    const retried = await del(call, a.sessionToken);
+    expect(retried.status).toBe(200);
+    expect(clerk.calls).toHaveLength(2);
+    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+    expect(env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.size).toBe(0);
+  });
+
+  it("answers 502 when the Clerk request itself throws", async () => {
+    const { call } = setup({ CLERK_SECRET_KEY: SK }, (async () => {
+      throw new Error("offline");
+    }) as typeof fetch);
+    const a = await session(call);
+    expect((await del(call, a.sessionToken)).status).toBe(502);
+  });
+
+  it("skips Clerk without a secret and says so", async () => {
+    const clerk = clerkFake();
+    const { call, env } = setup({}, clerk.fake);
+    const a = await withSpace(call, "good:user_a");
+    const res = await del(call, a.sessionToken);
+    expect(res.status).toBe(200);
+    expect((await res.json()) as AccountDeleted).toEqual({ deleted: true, clerk: "skipped" });
+    expect(clerk.calls).toHaveLength(0);
+    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+  });
+
+  it("lets a crash after the deleting mark be retried to the end", async () => {
+    const clerk = clerkFake();
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await withSpace(call, "good:user_a");
+    const other = await session(call, "good:user_a", device("Phone", "android"));
+    // The mark alone, as if the Worker died right after step one.
+    const marked = await env.ACCOUNT.get(env.ACCOUNT.idFromName(a.accountId)).fetch(
+      internal("/delete/begin", a.sessionToken, a.accountId),
+    );
+    expect(marked.status).toBe(200);
+    // A deleting account accepts only the delete route: sync, device routes and sign-in are refused.
+    expect((await call(req("GET", `/sync/${a.spaceId}`, other.sessionToken))).status).toBe(404);
+    expect((await call(req("GET", "/auth/devices", other.sessionToken))).status).toBe(401);
+    expect((await signIn(call, "good:user_a")).status).toBe(500);
+    // The finish step cannot run for an account that is not deleting.
+    const b = await session(call, "good:user_b");
+    const early = await env.ACCOUNT.get(env.ACCOUNT.idFromName(b.accountId)).fetch(
+      internal("/delete/finish", b.sessionToken, b.accountId),
+    );
+    expect(early.status).toBe(401);
+
+    const res = await del(call, other.sessionToken);
+    expect(res.status).toBe(200);
+    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+    expect(env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.size).toBe(0);
+    expect((await call(req("GET", "/auth/devices", b.sessionToken))).status).toBe(200);
+  });
+
+  it("leaves another account alone", async () => {
+    const { call } = setup({ CLERK_SECRET_KEY: SK });
+    const a = await withSpace(call, "good:user_a");
+    const b = await withSpace(call, "good:user_b");
+    expect((await del(call, a.sessionToken)).status).toBe(200);
+    expect((await call(req("GET", "/auth/devices", b.sessionToken))).status).toBe(200);
+    const pulled = await call(req("GET", `/sync/${b.spaceId}/changes?since=0`, b.sessionToken));
+    expect(((await pulled.json()) as SyncChanges).records).toHaveLength(2);
+    // And a's session cannot delete b.
+    expect((await del(call, a.sessionToken)).status).toBe(401);
+  });
+
+  it("gives the same Clerk identity a fresh account afterwards", async () => {
+    const { call } = setup();
+    const a = await withSpace(call, "good:user_a");
+    await del(call, a.sessionToken);
+    const again = await session(call, "good:user_a");
+    expect(again.accountId).not.toBe(a.accountId);
+    expect(again.spaceId).not.toBe(a.spaceId);
+    expect(again.devices).toHaveLength(1);
+  });
+
+  it("needs a live device session", async () => {
+    const clerk = clerkFake();
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await session(call);
+    expect((await del(call, null)).status).toBe(401);
+    expect((await del(call, CODE_TOKEN)).status).toBe(401);
+    expect((await del(call, a.sessionToken.slice(0, -1) + "A")).status).toBe(401);
+    expect(clerk.calls).toHaveLength(0);
+    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBeGreaterThan(0);
+    // Only DELETE is a route.
+    expect((await call(req("GET", "/auth/account", a.sessionToken))).status).toBe(404);
+  });
+
+  it("is off (503) when accounts are off", async () => {
+    const { call } = setup({ ACCOUNTS_ENABLED: "false" });
+    expect((await del(call, "x")).status).toBe(503);
   });
 });

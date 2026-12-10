@@ -35,6 +35,7 @@ function fake(initial: AccountStatus) {
     signOutDevice: log("signOutDevice"),
     signOutOthers: log("signOutOthers"),
     refreshDevices: log("refreshDevices"),
+    deleteAccount: log("deleteAccount"),
   };
   return { controller, calls, status };
 }
@@ -133,6 +134,36 @@ describe("AccountFlow", () => {
     t.flow.heard({ type: "sign-out-this" });
     t.flow.heard({ type: "confirm", answer: "ok" });
     await vi.waitFor(() => expect(t.calls).toEqual(["signOut:true"]));
+  });
+
+  it("asks before deleting the account, and Cancel deletes nothing", async () => {
+    const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES });
+    t.flow.heard({ type: "delete-account" });
+    expect(t.flow.confirming).toBe(true);
+    const model = t.flow.build(size, glyphs);
+    expect(model.confirm?.heading).toBe("Delete your account?");
+    expect(model.confirm?.buttons.map((b) => b.key)).toEqual(["cancel", "ok"]);
+    t.flow.heard({ type: "confirm", answer: "cancel" });
+    expect(t.flow.confirming).toBe(false);
+    expect(t.calls).toEqual([]);
+    t.flow.heard({ type: "delete-account" });
+    t.flow.cancel();
+    expect(t.flow.confirming).toBe(false);
+    expect(t.leave).not.toHaveBeenCalled();
+    t.flow.heard({ type: "delete-account" });
+    t.flow.heard({ type: "confirm", answer: "ok" });
+    await vi.waitFor(() => expect(t.calls).toEqual(["deleteAccount"]));
+  });
+
+  it("is busy while the account is being deleted", async () => {
+    const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES });
+    let finish: () => void = () => undefined;
+    t.controller.deleteAccount = () => new Promise<void>((resolve) => (finish = resolve));
+    t.flow.heard({ type: "delete-account" });
+    t.flow.heard({ type: "confirm", answer: "ok" });
+    expect(t.flow.build(size, glyphs).devices?.busy).toBe(true);
+    finish();
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
   });
 
   it("answers the recovery-code question", async () => {

@@ -31,6 +31,8 @@ export type AccountEventDetail =
   | { readonly type: "sign-out-others" }
   /** "Sign out of this device": asks first. */
   | { readonly type: "sign-out-this" }
+  /** "Delete my account": asks first. */
+  | { readonly type: "delete-account" }
   /** The answer to that question: Sign out (this device's saves always stay) or Cancel. */
   | { readonly type: "confirm"; readonly answer: "ok" | "cancel" }
   /** This device syncs by recovery code: use the account instead (`replace`), or keep the code. */

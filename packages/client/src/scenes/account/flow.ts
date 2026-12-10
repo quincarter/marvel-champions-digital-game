@@ -35,9 +35,9 @@ export class AccountFlow {
     return this.#deps.store.st;
   }
 
-  /** Whether the "Sign out of this device?" question is up. */
+  /** Whether the "Sign out of this device?" or the "Delete your account?" question is up. */
   get confirming(): boolean {
-    return this.#st.confirmSignOut;
+    return this.#st.confirmSignOut || this.#st.confirmDelete;
   }
 
   build(size: { readonly width: number; readonly height: number }, glyphs: ControlGlyphs): AccountPageModel {
@@ -55,6 +55,7 @@ export class AccountFlow {
     if (status.kind !== "signed-in" && status.kind !== "error") {
       st.renaming = null;
       st.confirmSignOut = false;
+      st.confirmDelete = false;
     }
     return buildAccountPage({
       status,
@@ -80,8 +81,10 @@ export class AccountFlow {
   /** B or Escape: the question, a rename, or the email step closes first, then the page is left. */
   cancel(): void {
     const st = this.#st;
-    if (st.confirmSignOut) st.confirmSignOut = false;
-    else if (st.renaming) st.renaming = null;
+    if (st.confirmSignOut || st.confirmDelete) {
+      st.confirmSignOut = false;
+      st.confirmDelete = false;
+    } else if (st.renaming) st.renaming = null;
     else if (st.emailOpen && accountStatus().kind === "signed-out") st.emailOpen = false;
     else return this.back();
     this.#deps.store.changed();
@@ -129,10 +132,16 @@ export class AccountFlow {
       case "sign-out-this":
         st.confirmSignOut = true;
         return changed();
+      case "delete-account":
+        st.confirmDelete = true;
+        return changed();
       case "confirm": {
+        const deleting = st.confirmDelete;
         st.confirmSignOut = false;
+        st.confirmDelete = false;
         changed();
         if (detail.answer !== "ok" || !controller) return;
+        if (deleting) return void this.#run(() => controller.deleteAccount());
         // Signing out of this device always keeps its saves.
         return void this.#run(() => controller.signOut(true));
       }

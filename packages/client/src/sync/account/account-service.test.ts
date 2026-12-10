@@ -292,6 +292,53 @@ describe("account service", () => {
     expect(h.clearLocalData).toHaveBeenCalledTimes(1);
   });
 
+  describe("delete account", () => {
+    const route = (answer: Response) => (url: string, init: RequestInit) =>
+      url.endsWith("/auth/account") && init.method === "DELETE" ? answer : undefined;
+
+    it("clears the session, unlinks sync, keeps local saves and says the account was deleted", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(200, { deleted: true, clerk: "deleted" })) });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+      expect(h.sync.unlinkAccount).toHaveBeenCalled();
+      expect(h.clearLocalData).not.toHaveBeenCalled();
+      const call = h.fetch.mock.calls.find(([url]) => String(url).endsWith("/auth/account"))!;
+      expect(call[1].headers.Authorization).toBe(`Bearer ${TOKEN}`);
+    });
+
+    it("forgets the notice on the next visit", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(200, { deleted: true, clerk: "skipped" })) });
+      await h.service.deleteAccount();
+      await h.service.open();
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+    });
+
+    it("keeps the session on a 502 and says it failed", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(502, { error: "clerk", reason: "clerk" })) });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "delete-failed" });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+    });
+
+    it("says offline without asking the Worker, and keeps the session", async () => {
+      const h = harness({ stored: true });
+      h.online = false;
+      await h.service.deleteAccount();
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "delete-offline" });
+      expect(h.fetch).not.toHaveBeenCalled();
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+    });
+
+    it("signs out quietly on a 401", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(401, { reason: "unauthorized", error: "no" })) });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(h.sync.unlinkAccount).toHaveBeenCalled();
+    });
+  });
+
   it("does not drop a recovery-code link without asking", async () => {
     const h = harness({ recovery: true });
     await h.service.open();

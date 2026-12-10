@@ -122,6 +122,18 @@ export function signOutDevice(deps: AccountApiDeps, token: string, id: string) {
   return call(deps, `/auth/devices/${encodeURIComponent(id)}`, { method: "DELETE" }, token, 204, none);
 }
 
+/**
+ * Deletes the signed-in account on the Worker, which deletes the Clerk user itself (`DELETE /auth/account`): the account,
+ * its devices and its synced saves in the cloud. A 502 means Clerk's deletion failed and nothing was deleted.
+ */
+export function deleteAccount(deps: AccountApiDeps, token: string) {
+  return call(deps, "/auth/account", { method: "DELETE" }, token, 200, (body) =>
+    isObject(body) && body.deleted === true
+      ? { deleted: true as const, clerk: body.clerk === "skipped" ? "skipped" : "deleted" }
+      : null,
+  ).then((got) => (got.ok ? { ok: true as const, clerk: got.value.clerk } : got));
+}
+
 export function signOutOthers(deps: AccountApiDeps, token: string) {
   return call(deps, "/auth/devices?others=1", { method: "DELETE" }, token, 200, (b) =>
     isDeviceList(b) ? b : null,

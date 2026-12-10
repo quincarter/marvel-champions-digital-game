@@ -110,6 +110,12 @@ export interface Env {
    * can be listed by pattern). Required: empty turns accounts off.
    */
   CLERK_AUTHORIZED_PARTIES?: string;
+  /**
+   * A secret, not a var, optional: Clerk's Backend API key for the instance (`sk_live_...`, or `sk_test_...` on
+   * staging). `wrangler secret put CLERK_SECRET_KEY` (and `--env staging`). With it, `DELETE /auth/account` also deletes
+   * the Clerk user (`DELETE https://api.clerk.com/v1/users/<id>`); without it that step is skipped and the answer says so.
+   */
+  CLERK_SECRET_KEY?: string;
   /** The R2 bucket replay share links are stored in. */
   REPLAYS: R2BucketLike;
   /** One instance, "replays": the account-wide daily cap on replay uploads. */

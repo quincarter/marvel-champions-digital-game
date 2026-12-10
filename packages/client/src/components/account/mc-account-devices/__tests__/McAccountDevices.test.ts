@@ -24,6 +24,7 @@ const model = (over: Partial<AccountDevicesModel> = {}): AccountDevicesModel => 
   rows: [row({ id: "me", name: "Laptop", current: true, signOut: "" }), row()],
   signOutOthers: { label: "Sign out all other devices", disabled: false },
   signOutThis: "Sign out of this device",
+  deleteAccount: "Delete my account",
   ...over,
 });
 
@@ -62,7 +63,15 @@ describe("mc-account-devices", () => {
       "device:d1:sign-out",
       "sign-out-others",
       "sign-out-this",
+      "delete-account",
     ]);
+  });
+
+  it("says Delete my account in the destructive style, and asks it only once idle", async () => {
+    const { el, seen } = await mount(model());
+    expect(stop(el, "delete-account").classList.contains("danger")).toBe(true);
+    press(el, "delete-account");
+    expect(seen).toEqual([{ type: "delete-account" }]);
   });
 
   it("says what was pressed, with the device id", async () => {

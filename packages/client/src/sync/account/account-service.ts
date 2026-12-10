@@ -263,6 +263,24 @@ export class AccountService implements AccountController {
     await this.#devices((token) => api.listDevices(this.#api(), token));
   }
 
+  async deleteAccount(): Promise<void> {
+    const token = this.#session?.token;
+    if (!token) return;
+    if (!this.#d.isOnline()) return this.#set(failed("delete-offline", "Deleting the account needs a connection."));
+    const done = await api.deleteAccount(this.#api(), token);
+    if (done.ok) return this.#leave({ kind: "signed-out", deleted: true });
+    const { failure } = done;
+    if (failure.kind === "unauthorized") return this.#leave();
+    if (failure.kind === "unavailable") {
+      return this.#set(
+        this.#d.isOnline()
+          ? failed("delete-failed", "The account could not be deleted. Nothing was changed.")
+          : failed("delete-offline", "Deleting the account needs a connection."),
+      );
+    }
+    this.#set(failure.kind === "error" ? failed("delete-failed", failure.message) : errorOf(failure, "request-limit"));
+  }
+
   // ---- internals ---------------------------------------------------------------------------------------------------
 
   #api(): AccountApiDeps {
@@ -298,6 +316,7 @@ export class AccountService implements AccountController {
     if (!callback) {
       // Opening the page, or Try again after a failure, goes back to the ways in. The SDK waits for a sign-in press.
       const { kind } = this.#status;
+      if (this.#status.kind === "signed-out" && this.#status.deleted) this.#set({ kind: "signed-out" });
       if (kind === "error" || kind === "offline" || kind === "unavailable") this.#set({ kind: "signed-out" });
       return;
     }
@@ -447,15 +466,15 @@ export class AccountService implements AccountController {
     this.#set(errorOf(failure, "request-limit"));
   }
 
-  /** Forgets the device session and unlinks sync; local saves stay. */
-  async #leave(): Promise<void> {
+  /** Forgets the device session and unlinks sync; local saves stay. `after` is the status to land on. */
+  async #leave(after?: AccountStatus): Promise<void> {
     clearAccountSession(this.#d.storage);
     this.#session = null;
     this.#currentDeviceId = null;
     this.#devicesShown = [];
     await this.#d.sync.unlinkAccount();
     void this.#clerk?.signOut().catch(() => undefined);
-    this.#set({ kind: this.#d.publishableKey ? "signed-out" : "unavailable" });
+    this.#set(after ?? { kind: this.#d.publishableKey ? "signed-out" : "unavailable" });
   }
 }
 

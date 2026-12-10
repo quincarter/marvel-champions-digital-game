@@ -39,14 +39,19 @@ export type AccountErrorCode =
   /** This browser refused to keep the sign-in (storage blocked). */
   | "storage-blocked"
   /** The account's data key could not be used (damaged, or no WebCrypto). */
-  | "key-damaged";
+  | "key-damaged"
+  /** "Delete my account" was refused or failed on the service (nothing was deleted; try again later). */
+  | "delete-failed"
+  /** "Delete my account" needs the network. */
+  | "delete-offline";
 
 export type AccountStatus =
   /** Accounts aren't offered: not configured in this build, or the service says they're off. Recovery codes still work. */
   | { readonly kind: "unavailable" }
   /** No network: the page says so; nothing else changes. */
   | { readonly kind: "offline" }
-  | { readonly kind: "signed-out" }
+  /** `deleted`: the account was just deleted from this page (a one-time notice; the next visit forgets it). */
+  | { readonly kind: "signed-out"; readonly deleted?: true }
   /** A sign-in is under way (a provider's page is open, or a code was sent). */
   | { readonly kind: "signing-in"; readonly method: SignInMethod; readonly emailSentTo?: string }
   | {
@@ -89,4 +94,10 @@ export interface AccountController {
   signOutDevice(id: string): Promise<void>;
   signOutOthers(): Promise<void>;
   refreshDevices(): Promise<void>;
+  /**
+   * Deletes the account, its devices and its synced saves in the cloud (asked first by the page). On success this device
+   * signs out, keeps its own saves and the status is `signed-out` with `deleted`; on a failure nothing changed and the
+   * status is an `error`.
+   */
+  deleteAccount(): Promise<void>;
 }

@@ -4376,6 +4376,14 @@ export const en = {
   "account.fail.incomplete": "Sign-in did not finish. Try again.",
   "account.fail.storage": "This browser can't keep the sign-in (its storage is blocked), so nothing was signed in.",
   "account.fail.key": "This device could not use your account's key, so nothing was signed in.",
+  "account.devices.delete": "Delete my account",
+  "account.delete.title": "Delete your account?",
+  "account.delete.body":
+    "This deletes your account, its devices and its synced saves in the cloud. The saves on this device stay on it. This cannot be undone.",
+  "account.delete.confirm": "Delete account",
+  "account.deleted": "Your account was deleted. The saves on this device stay on it.",
+  "account.fail.delete": "Your account could not be deleted right now. Nothing was changed. Try again later.",
+  "account.fail.deleteOffline": "Deleting your account needs a connection. Nothing was changed.",
   "sync.accountLinked": "Synced with your account. Sign out of it from the Account page, or unlink this device here.",
   "sync.unlinkAccountBody":
     "This device signs out of your account and stops syncing. Its saves stay on it, and your cloud copy stays for your other devices. Sign in again from the Account page to sync it again.",

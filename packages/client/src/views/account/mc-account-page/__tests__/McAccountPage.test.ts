@@ -129,6 +129,41 @@ describe("mc-account-page", () => {
     ]);
   });
 
+  it("puts Delete my account at the bottom, asks what goes, and answers the question", async () => {
+    const devices = [{ id: "a", name: "Desk", platform: "windows", createdAt: 1, lastSeen: 2, current: true }] as const;
+    const first = await mount({ kind: "signed-in", accountId: "x", devices });
+    press(first.el, "delete-account");
+    expect(first.seen).toEqual([{ type: "delete-account" }]);
+    expect(deep(first.el.shadowRoot!, "cancel")).toBeNull();
+    document.body.replaceChildren();
+    const { el, seen } = await mount({ kind: "signed-in", accountId: "x", devices }, (st) => (st.confirmDelete = true));
+    expect(text(el)).toMatch(/Delete your account\?/);
+    expect(text(el)).toMatch(/cannot be undone/);
+    const prompt = el.shadowRoot!.querySelector("mc-confirm-prompt")!;
+    prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key: "ok" }, bubbles: true, composed: true }));
+    prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key: "cancel" }, bubbles: true, composed: true }));
+    expect(seen).toEqual([
+      { type: "confirm", answer: "ok" },
+      { type: "confirm", answer: "cancel" },
+    ]);
+  });
+
+  it("disables Delete my account while an action is out", async () => {
+    const devices = [{ id: "a", name: "Desk", platform: "windows", createdAt: 1, lastSeen: 2, current: true }] as const;
+    const { el, seen } = await mount({ kind: "signed-in", accountId: "x", devices }, (st) => (st.busy = true));
+    press(el, "delete-account");
+    expect(seen).toEqual([]);
+  });
+
+  it("tells a deleted account once, over the ways in", async () => {
+    const { el } = await mount({ kind: "signed-out", deleted: true });
+    expect(text(el)).toMatch(/Your account was deleted/);
+    expect(deep(el.shadowRoot!, "google") ?? deep(el.shadowRoot!, "email")).not.toBeNull();
+    document.body.replaceChildren();
+    const plain = await mount({ kind: "signed-out" });
+    expect(text(plain.el)).not.toMatch(/was deleted/);
+  });
+
   it("goes Back from the bar", async () => {
     const { el, seen } = await mount({ kind: "unavailable" });
     el.shadowRoot!.querySelector("mc-top-bar")!.dispatchEvent(new CustomEvent("mc-press"));
