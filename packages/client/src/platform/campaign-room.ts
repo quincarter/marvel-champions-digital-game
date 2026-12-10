@@ -35,7 +35,21 @@ import { readHostSettings } from "../view/host-settings-memory.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import { ROOM_SEATS_DEFAULT, clampSeatCount, seatSpecsOf } from "../view/room-table-setup.js";
 import { startBlock } from "../view/room-lobby-model.js";
-import { onRoomState, roomState, seatMappingAt, sendCampaignCopy, setLobby, startGame } from "./room.js";
+import { stampOfRecord } from "../engine/campaign-storage.js";
+import { createResumeWiring } from "../live/campaign-resume-wiring.js";
+import { divergedHoldersOf, resumeOfRoom, type DivergedHolder } from "../live/campaign-resume-room.js";
+import type { ResumeStatus } from "../live/campaign-resume.js";
+import type { KeepReport } from "../live/campaign-copy-keeper.js";
+import {
+  onRoomState,
+  requestSeat,
+  roomState,
+  seatMappingAt,
+  sendCampaignCopy,
+  sendCampaignHave,
+  setLobby,
+  startGame,
+} from "./room.js";
 import { watchGameNotAdmitted } from "./live-watch.js";
 
 export { currentBetweenHost } from "./campaign-between-room.js";
@@ -78,6 +92,50 @@ export const boundCampaignRunId = (): string | null => visibleBound(roomState())
 
 /** The newest run published for the bound room, sent again whenever the room connects (an equal revision is ignored). */
 let latest: CampaignRecord | null = null;
+
+/**
+ * Keeps this device's copy of the bound run and says which copy it holds (`live/campaign-resume-wiring.ts`): a seat holder
+ * stores the room's copy once the room is quiet and again on leaving, the host and every seat holder send `campaign-have`,
+ * and a device asks for the seat its copy remembers.
+ */
+const resumeWiring = createResumeWiring({
+  store: (record, mark) => campaignService().storeCopy(record, mark),
+  deleteCopy: (runId) => campaignService().deleteCopy(runId),
+  stored: async (runId) => {
+    const record = await campaignService().load(runId);
+    return record
+      ? { stamp: stampOfRecord(record), ...(record.online ? { online: record.online } : {}) }
+      : { stamp: null };
+  },
+  sendHave: sendCampaignHave,
+  requestSeat,
+  now: () => Date.now(),
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+});
+
+/** The Resume panel's input for the bound run: per seat standing, the Start blocks, who to hand the table to. Null: no run. */
+export function campaignResume(state: RoomState = roomState()): ResumeStatus | null {
+  const bound = state.settings?.campaign?.runId;
+  return resumeOfRoom(state, state.role === "host" && bound ? resumeWiring.hostStamp(bound) : undefined);
+}
+
+/** The holders whose copy is another line than the table's (the conflict prompt's inputs, host side), or none. */
+export function divergedHolders(state: RoomState = roomState()): readonly DivergedHolder[] {
+  return divergedHoldersOf(campaignResume(state), state);
+}
+
+/** What came of the latest store of the room's copy on this device, or null before one (guest side). */
+export const copyKeepReport = (): KeepReport | null => resumeWiring.keepReport();
+/** The latest store that kept no copy (`cap`, `diverged`, `newer`, `own-run`, `too-big`, `failed`): the "no copy is kept" line. */
+export const copyNotKept = (): KeepReport | null => resumeWiring.notKept();
+/** Calls `listener` whenever the keeper reports; returns the unsubscribe. */
+export const onCopyKeep = (listener: (report: KeepReport | null) => void): (() => void) =>
+  resumeWiring.onKeep(listener);
+/** The conflict prompt's Replace (guest side): swaps this device's diverged copy for the table's. */
+export const replaceCopyWithTable = (runId: string): Promise<boolean> => resumeWiring.replaceWithTable(runId);
 
 const lobbyNames = {
   heroName,
@@ -152,6 +210,7 @@ export function publishCampaignCopy(record: CampaignRecord): void {
   if (latest && latest.id === record.id && (latest.revision ?? 0) > (record.revision ?? 0)) return;
   latest = record;
   sender.push(record);
+  resumeWiring.hostHave(record.id, stampOfRecord(record));
   // A won run is the campaign's end: its last copy goes out, then the room no longer counts as playing it.
   if (record.status === "won") {
     finished.add(record.id);
@@ -188,6 +247,7 @@ function subscribe(): void {
     if (state.campaignCopy) sender.ack(state.campaignCopy.runId, state.campaignCopy.rev);
     reconciler.reconcile();
     resync.observe();
+    resumeWiring.observe(state);
   });
   resync.observe();
   onCampaignWritten(publishCampaignCopy);
@@ -227,8 +287,19 @@ export async function hostCampaignRun(runId: string): Promise<HostCampaignResult
     },
     runId,
   );
-  // The guests read the run's log from this copy, so it goes out as soon as the room is bound.
-  if (result.ok && loaded) publishCampaignCopy(loaded);
+  // `loaded` is assigned inside the dependency above, which the compiler's flow analysis cannot see.
+  const bound = loaded as CampaignRecord | null;
+  if (result.ok && bound) {
+    let record = bound;
+    // A copy this device holds becomes the run it writes once a room is bound to it (not before): the promotion is the
+    // host's only write until the table plays on, and its stamp stays the copy's own (docs/online-campaigns.md 6.2).
+    if (record.online?.role === "copy") {
+      const promoted = await campaignService().promoteCopy(runId);
+      if (promoted.status === "ok") record = promoted.record;
+    }
+    // The guests read the run's log from this copy, so it goes out as soon as the room is bound.
+    publishCampaignCopy(record);
+  }
   return result;
 }
 
@@ -278,6 +349,8 @@ export function startCampaignIssue(
       launchConfig: (run) => campaignService().launchConfig(run),
       ready: () => {
         const room = roomState();
+        // A seat holder's copy is newer than or another line from the table's: the host chooses first (docs 6.5).
+        if (campaignResume(room)?.blocked) return { key: "room.start.resumeBlocked" };
         // A finished game of the table's last issue is over: the next issue may start (`startGame` allows it too).
         return startBlock({ ...room, started: room.started && !room.gameOver }, { tableReady: true, packsUsed: [] });
       },

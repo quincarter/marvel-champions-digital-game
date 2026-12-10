@@ -1156,6 +1156,8 @@ export const en = {
     "This room may be open in the desktop app. Use the same version as the host: the app and the web version can run different code.",
   "join.link.continue": "Continue in the browser",
   "room.start.holderAway": "{name} is away.",
+  "room.start.resumeBlocked":
+    "A player's copy of this campaign is newer than yours or differs from it. Choose a copy first.",
   "room.start.modNotAllowed": "This table uses a pack the room does not allow: {name}.",
   "room.start.guestWait": "Waiting for the host to start.",
   "room.state.connecting": "Connecting…",

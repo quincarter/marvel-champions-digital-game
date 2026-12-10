@@ -14,6 +14,7 @@
 import {
   FIRST_TABLE,
   ROOM_PROTOCOL_VERSION,
+  type CampaignStamp,
   type ClientMessage,
   type LobbyPod,
   type LobbyTableSpec,
@@ -1058,6 +1059,15 @@ export class RoomSession {
   campaignCopy(runId: string, rev: number, record: string): void {
     if (this.role !== "host") return;
     this.#say({ ch: "room", kind: "campaign-copy", runId, rev, record });
+  }
+
+  /**
+   * The host or a seat holder: which copy of the bound run this device holds (`null`: none). A device with no seat says
+   * nothing (the room would refuse it).
+   */
+  campaignHave(runId: string, stamp: CampaignStamp | null, seatHint?: string): void {
+    if (this.role !== "host" && this.#model.state().mySeats.length === 0) return;
+    this.#say({ ch: "room", kind: "campaign-have", runId, stamp, ...(seatHint === undefined ? {} : { seatHint }) });
   }
 
   /** Host only: the between-scenarios state; the room keeps the latest and relays it to everyone. */

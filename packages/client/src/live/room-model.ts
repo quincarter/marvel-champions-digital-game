@@ -32,6 +32,7 @@ import {
 } from "./room-state.js";
 import type { LobbyState } from "@mc/sync-worker/room-protocol";
 import type { CampaignBetweenState } from "./campaign-between-types.js";
+import type { CampaignHave } from "./campaign-resume.js";
 import { epicStateOf, hostedTableOf } from "./epic-view.js";
 import { readPodState, type PodStateWire } from "./pod-wire.js";
 
@@ -154,6 +155,8 @@ export class RoomModel {
   #tablePlan: TablePlan | null = null;
   #campaignCopy: { runId: string; rev: number; record: string } | null = null;
   #campaignBetween: CampaignBetweenState | null = null;
+  /** The newest `campaign-have` per participant id (the room stamps `from`). */
+  readonly #campaignHaves = new Map<string, CampaignHave & { runId: string }>();
   #refusal: RoomRefusal | null = null;
   #refusalSeq = 0;
   #lastSeat: string | undefined;
@@ -541,6 +544,17 @@ export class RoomModel {
         }
         this.#campaignCopy = { runId: message.runId, rev: message.rev, record: message.record };
         return true;
+      case "campaign-have":
+        // `gone`: the room dropped this participant's have (they left or released their last seat).
+        if (message.gone === true) return this.#campaignHaves.delete(message.from);
+        // One per participant, the newest wins (the room relays each change; a joiner gets the kept ones after welcome).
+        this.#campaignHaves.set(message.from, {
+          runId: message.runId,
+          from: message.from,
+          stamp: message.stamp === null ? null : { ...message.stamp, ancestry: [...message.stamp.ancestry] },
+          ...(message.seatHint === undefined ? {} : { seatHint: message.seatHint }),
+        });
+        return true;
       case "campaign-between": {
         // The room keeps the latest per run; for one run a lower `rev` is older (an equal or higher one replaces it).
         if (!isBetweenShape(message)) return false;
@@ -576,6 +590,10 @@ export class RoomModel {
         }
         if (this.#campaignBetween && this.#campaignBetween.runId !== message.settings.campaign?.runId) {
           this.#campaignBetween = null;
+        }
+        // Haves are the room's per bound run: another run, or none, forgets them.
+        for (const [from, have] of this.#campaignHaves) {
+          if (have.runId !== message.settings.campaign?.runId) this.#campaignHaves.delete(from);
         }
         return true;
       case "refused": {
@@ -699,6 +717,10 @@ export class RoomModel {
       tablePlan: this.#tablePlan,
       campaignCopy: this.#campaignCopy,
       campaignBetween: this.#campaignBetween,
+      // Only participants still in the room: the room forgets a leaver's have without telling anyone.
+      campaignHaves: [...this.#campaignHaves.values()]
+        .filter((have) => this.#participants.some((p) => p.id === have.from))
+        .map(({ runId: _runId, ...have }) => have),
       refusal: this.#refusal,
       requests: this.#role === "host" || this.isHost ? this.#requests : [],
       myRequest: this.#role === "guest" && !this.isHost ? this.#ask : null,

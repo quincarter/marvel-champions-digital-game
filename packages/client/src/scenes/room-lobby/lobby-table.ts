@@ -11,6 +11,7 @@ import { roomBaseConfig, roomDraft } from "../../view/room-table-setup.js";
 import { startBlock, type Words } from "../../view/room-lobby-model.js";
 import type { LobbyState } from "./lobby-state.js";
 import { campaignFinished } from "./lobby-campaign-model.js";
+import { resumeOfRoom } from "../../live/campaign-resume-room.js";
 
 export const installedPacks = (): readonly { id: string; version: string; name: string }[] =>
   loadedPacks().map((p) => ({ id: p.id, version: p.version, name: p.name }));
@@ -66,6 +67,8 @@ export class LobbyTable {
     // A campaign room opens the run's Briefing: the table is the run's, so only the seats and the build can stop it.
     if (room.settings?.campaign) {
       if (campaignFinished(room.settings.campaign)) return { key: "room.campaign.finished" };
+      // A seat holder's copy is newer than the table's or another line: the host chooses before the run goes on.
+      if (resumeOfRoom(room)?.blocked) return { key: "room.start.resumeBlocked" };
       // The last issue's game being over does not refuse the next: only a game still running does.
       return startBlock({ ...room, started: room.started && !room.gameOver }, { tableReady: true, packsUsed: [] });
     }

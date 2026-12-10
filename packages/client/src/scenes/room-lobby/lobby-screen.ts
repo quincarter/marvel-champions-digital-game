@@ -308,7 +308,8 @@ export class LobbyScreen {
 
   /** A host in a room that already plays a run (rejoined after a reload) loads the binding without any picker. */
   #bindCampaign(state: RoomState): void {
-    if (state.role === "host" && state.settings?.campaign && !this.#d.store.st.preview) {
+    // A seat holder loads it too: it keeps the room's copy of the run and says which copy the device holds.
+    if (state.role !== "none" && state.settings?.campaign && !this.#d.store.st.preview) {
       loadCampaignBinding().catch(() => undefined);
     }
   }

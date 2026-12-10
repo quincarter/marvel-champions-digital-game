@@ -1,0 +1,271 @@
+/**
+ * Ties one device to the copy of a campaign run its room plays (docs/online-campaigns.md 6.2 to 6.5): a seat holder keeps
+ * the room's copy through the copy keeper, and the host and every seat holder say which copy they hold (`campaign-have`).
+ * Driven by room state snapshots (`observe`), with the room, the storage, the clock and the timers injected, so the wiring is
+ * tested with no room. `platform/campaign-room.ts` supplies the real ones; nothing here imports the room or the storage.
+ *
+ * Per (room, run) there is one session. It ends when the device leaves the room, the room closes or the lobby names another
+ * run: the keeper stores the waiting copy first (`leave`).
+ */
+import type { CampaignStamp, OnlineCopyMark, OnlineMark } from "../campaign/campaign-stamp.js";
+import type { CampaignRecord, StoreCopyOutcome } from "../engine/campaign-storage.js";
+import { createCopyKeeper, type CopyKeeper, type KeepReport } from "./campaign-copy-keeper.js";
+import { seatHintOf, seatToRequest } from "./campaign-resume.js";
+import { campaignSeatId } from "./campaign-room.js";
+import { hostIdOf } from "./campaign-resume-room.js";
+import type { RoomState } from "./room-state.js";
+
+/** A device sends `campaign-have` at most this often once its burst is used (the room allows a burst of 4, then 1 per 2 s). */
+export const HAVE_GAP_MS = 2000;
+
+/** The part of the room's state the wiring reads. */
+export type WiringRoom = Pick<
+  RoomState,
+  "role" | "connection" | "roomId" | "me" | "participants" | "seats" | "mySeats" | "settings" | "campaignCopy"
+>;
+
+/** What this device has stored for a run: its stamp and its online mark, or null when it holds nothing. */
+export interface StoredRun {
+  readonly stamp: CampaignStamp | null;
+  readonly online?: OnlineMark;
+}
+
+export interface ResumeWiringDeps {
+  /** `CampaignService.storeCopy`. */
+  readonly store: (record: CampaignRecord, mark: OnlineCopyMark) => Promise<StoreCopyOutcome>;
+  /** `CampaignService.deleteCopy`. */
+  readonly deleteCopy: (runId: string) => Promise<boolean>;
+  /** What this device holds of the run now (`CampaignService.load`, with its stamp). */
+  readonly stored: (runId: string) => Promise<StoredRun>;
+  /** Sends `campaign-have`. */
+  readonly sendHave: (runId: string, stamp: CampaignStamp | null, seatHint?: string) => void;
+  /** Asks the room for a lobby seat. */
+  readonly requestSeat: (seatId: string) => void;
+  readonly now: () => number;
+  readonly after: (ms: number, run: () => void) => () => void;
+  /** Overrides {@link HAVE_GAP_MS} (tests). */
+  readonly haveGapMs?: number;
+  /** Overrides the keeper's quiet time (tests). */
+  readonly quietMs?: number;
+}
+
+export interface ResumeWiring {
+  /** Feed every room state (and call once at start). */
+  observe(room: WiringRoom): void;
+  /**
+   * The host wrote the bound run: says its new stamp (throttled to the room's limit). The stamp is also what the Start gate
+   * compares guests' copies against (`hostStamp`).
+   */
+  hostHave(runId: string, stamp: CampaignStamp | null): void;
+  /** The host's own newest stamp for the bound run, or `undefined` before it has said one. */
+  hostStamp(runId: string): CampaignStamp | null | undefined;
+  /** What came of the latest store for the bound run, or null before one. `stored` clears an earlier refusal. */
+  keepReport(): KeepReport | null;
+  /** The latest store for the bound run that did not store a copy (the lobby's "no copy is kept" line), or null. */
+  notKept(): KeepReport | null;
+  /** Calls `listener` whenever `keepReport` changes; returns the unsubscribe. */
+  onKeep(listener: (report: KeepReport | null) => void): () => void;
+  /**
+   * The conflict prompt's Replace: removes this device's diverged copy of the run and stores the table's in its place.
+   * False: there is no table copy waiting, or the device's row is its own run (never removed).
+   */
+  replaceWithTable(runId: string): Promise<boolean>;
+  /** Ends the session and stores what is waiting (the module is going away). */
+  stop(): Promise<void>;
+}
+
+interface Session {
+  readonly key: string;
+  readonly runId: string;
+  keeper: CopyKeeper;
+  /** The room's copy last handed to the keeper (by identity), so a repeated state does not offer it twice. */
+  lastCopy: object | null;
+  /** The newest copy of this room, kept so Replace can store it again. */
+  tableCopy: { record: CampaignRecord; hostName: string } | null;
+  /** `me.id|holds`: what the last `campaign-have` was sent for. */
+  haveKey: string | null;
+  /** The seat request was looked up for this session. */
+  requested: boolean;
+  /** The seat number this device holds (the keeper's mark), or null. */
+  seatNumber: number | null;
+  wasConnected: boolean;
+}
+
+const SEAT_ID = /^h(\d+)$/;
+
+export function seatNumberOfId(seatId: string): number | null {
+  const match = SEAT_ID.exec(seatId);
+  return match ? Number(match[1]) : null;
+}
+
+export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
+  const gap = deps.haveGapMs ?? HAVE_GAP_MS;
+  let session: Session | null = null;
+  let report: KeepReport | null = null;
+  const listeners = new Set<(report: KeepReport | null) => void>();
+  let hostStamps: { runId: string; stamp: CampaignStamp | null } | null = null;
+
+  const setReport = (next: KeepReport | null): void => {
+    report = next;
+    for (const listener of [...listeners]) listener(next);
+  };
+
+  // ---- campaign-have, throttled -------------------------------------------------------------------------------------
+  let lastSentAt = Number.NEGATIVE_INFINITY;
+  let cancelHave: (() => void) | null = null;
+  let nextHave: { runId: string; stamp: CampaignStamp | null; hint?: string } | null = null;
+  const flushHave = (): void => {
+    cancelHave = null;
+    const have = nextHave;
+    nextHave = null;
+    if (!have) return;
+    lastSentAt = deps.now();
+    deps.sendHave(have.runId, have.stamp, have.hint);
+  };
+  const pushHave = (runId: string, stamp: CampaignStamp | null, hint?: string): void => {
+    nextHave = { runId, stamp, ...(hint === undefined ? {} : { hint }) };
+    if (cancelHave) return;
+    const wait = Math.max(0, lastSentAt + gap - deps.now());
+    if (wait === 0) flushHave();
+    else cancelHave = deps.after(wait, flushHave);
+  };
+  const dropHave = (): void => {
+    cancelHave?.();
+    cancelHave = null;
+    nextHave = null;
+  };
+
+  const hintOf = (current: Session): string | undefined =>
+    current.seatNumber === null ? undefined : campaignSeatId(current.seatNumber);
+
+  function sayOwnHave(current: Session): void {
+    void deps.stored(current.runId).then((held) => {
+      if (session !== current) return;
+      // The host's own newest stamp (a write since the lookup began) beats what the storage said.
+      const stamp = hostStamps?.runId === current.runId ? hostStamps.stamp : held.stamp;
+      pushHave(current.runId, stamp, hintOf(current) ?? seatHintOf(held.online, campaignSeatId));
+    });
+  }
+
+  function requestRememberedSeat(current: Session, room: WiringRoom): void {
+    current.requested = true;
+    void deps.stored(current.runId).then((held) => {
+      if (session !== current) return;
+      const seats = room.seats.map((seat) => ({ id: seat.id, holder: seat.holder }));
+      const wanted = seatToRequest(held.online, seats, campaignSeatId);
+      if (wanted !== null) deps.requestSeat(wanted);
+    });
+  }
+
+  const makeKeeper = (owner: () => Session | null): CopyKeeper =>
+    createCopyKeeper({
+      store: deps.store,
+      now: deps.now,
+      after: deps.after,
+      ...(deps.quietMs === undefined ? {} : { quietMs: deps.quietMs }),
+      onReport: (next) => {
+        const made = owner();
+        if (made === null || session !== made) return;
+        setReport(next);
+        // The stored copy is this device's new stamp: tell the room.
+        if (next.outcome === "stored") pushHave(next.runId, next.stamp, hintOf(made));
+      },
+    });
+
+  function begin(room: WiringRoom, key: string, runId: string): Session {
+    let made: Session | null = null;
+    made = {
+      key,
+      runId,
+      keeper: makeKeeper(() => made),
+      lastCopy: null,
+      tableCopy: null,
+      haveKey: null,
+      requested: false,
+      seatNumber: null,
+      wasConnected: room.connection === "connected",
+    };
+    return made;
+  }
+
+  async function end(): Promise<void> {
+    const old = session;
+    session = null;
+    dropHave();
+    if (!old) return;
+    // Late reports of this session still say what the leave stored; they are for a run this device left, so the lobby
+    // line is cleared first and the stored copy is not reported again.
+    setReport(null);
+    await old.keeper.leave();
+  }
+
+  return {
+    observe(room) {
+      const runId = room.settings?.campaign?.runId ?? null;
+      const live = room.role !== "none" && room.connection !== "idle" && room.connection !== "ended";
+      const key = live && runId !== null && room.me !== null ? `${room.roomId ?? ""}|${runId}` : null;
+      if (session && session.key !== key) void end();
+      if (key === null || runId === null || room.me === null) return;
+      if (!session) session = begin(room, key, runId);
+      const current = session;
+      const connected = room.connection === "connected";
+      const reconnected = connected && !current.wasConnected;
+      current.wasConnected = connected;
+      const isHost = room.role === "host";
+      const held = room.mySeats[0];
+      const before = current.seatNumber;
+      current.seatNumber = isHost || held === undefined ? null : seatNumberOfId(held);
+      // A copy that arrived before the device held a seat was not kept: offer it again once it does.
+      if (before === null && current.seatNumber !== null) current.lastCopy = null;
+      if (!isHost) {
+        current.keeper.setSeat(current.seatNumber);
+        const copy = room.campaignCopy;
+        if (copy && copy.runId === runId && copy !== current.lastCopy) {
+          current.lastCopy = copy;
+          try {
+            const record = JSON.parse(copy.record) as CampaignRecord;
+            const hostName = room.participants.find((p) => p.id === hostIdOf(room))?.name ?? "";
+            current.tableCopy = { record, hostName };
+            current.keeper.offer({ record, ...(hostName ? { hostName } : {}) });
+          } catch {
+            // An unreadable copy is not kept; the next one replaces it.
+          }
+        }
+        if (!current.requested && held === undefined && room.seats.length > 0 && connected) {
+          requestRememberedSeat(current, room);
+        }
+      }
+      // Say which copy this device holds: the host always, a guest once it holds a seat (the room refuses a watcher).
+      const holds = isHost || held !== undefined;
+      const haveKey = `${room.me.id}|${holds}`;
+      if (connected && holds && (current.haveKey !== haveKey || reconnected)) {
+        current.haveKey = haveKey;
+        sayOwnHave(current);
+      }
+    },
+    hostHave(runId, stamp) {
+      hostStamps = { runId, stamp };
+      if (session?.runId === runId) pushHave(runId, stamp);
+    },
+    hostStamp: (runId) => (hostStamps?.runId === runId ? hostStamps.stamp : undefined),
+    keepReport: () => report,
+    notKept: () => (report && report.outcome !== "stored" ? report : null),
+    onKeep(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    async replaceWithTable(runId) {
+      const current = session;
+      if (!current || current.runId !== runId || !current.tableCopy) return false;
+      if (!(await deps.deleteCopy(runId))) return false;
+      // A fresh keeper: the old one remembers the table's copy as already tried (and refused).
+      current.keeper.cancel();
+      current.keeper = makeKeeper(() => current);
+      current.keeper.setSeat(current.seatNumber);
+      current.keeper.offer(current.tableCopy);
+      await current.keeper.flush();
+      return true;
+    },
+    stop: end,
+  };
+}

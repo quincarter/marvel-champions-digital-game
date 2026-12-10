@@ -380,6 +380,9 @@ export class LiveRoomController {
       case "room-campaign-copy":
         this.#session?.campaignCopy(message.runId, message.rev, message.record);
         return;
+      case "room-campaign-have":
+        this.#session?.campaignHave(message.runId, message.stamp, message.seatHint);
+        return;
       case "room-campaign-between": {
         this.#session?.campaignBetween({ ...withoutKind(message), kind: "campaign-between" });
         return;

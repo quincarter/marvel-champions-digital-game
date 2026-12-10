@@ -1178,6 +1178,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Puede que esta sala esté abierta en la app de escritorio. Usen la misma versión que el anfitrión: la app y la versión web pueden ejecutar otro código.",
   "join.link.continue": "Continuar en el navegador",
   "room.start.holderAway": "{name} está ausente.",
+  "room.start.resumeBlocked":
+    "La copia de la campaña de un jugador es más reciente que la tuya o es distinta. Elige una copia primero.",
   "room.start.modNotAllowed": "Esta mesa usa un paquete que la sala no permite: {name}.",
   "room.start.guestWait": "Esperando a que el anfitrión empiece.",
   "room.state.connecting": "Conectando…",
