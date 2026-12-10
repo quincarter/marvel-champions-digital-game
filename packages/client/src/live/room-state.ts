@@ -248,6 +248,8 @@ export interface RoomRefusal {
   readonly reason: RefusalReason;
   /** The seat the refused request named, when it named one. */
   readonly seat?: string;
+  /** The admission id of the game start the refusal is about, when it is about one. */
+  readonly gid?: string;
   readonly seq: number;
 }
 

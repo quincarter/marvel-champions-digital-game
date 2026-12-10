@@ -641,6 +641,104 @@ describe("startCampaignIssueWith", () => {
     expect(start).toHaveBeenCalledWith({ ...config, seed: 7, roomLobbyRev: 4 }, undefined);
   });
 
+  describe("a room switch or a rebound run while the start waits is superseded and retires nothing", () => {
+    const offline = [{ id: "offline", room: null }];
+    const own = [...offline, { id: "mine", room: "room-1" }];
+    // One mutable view the fakes change from inside their awaits.
+    function switching() {
+      let current = view();
+      return {
+        room: () => current,
+        change: {
+          room: () => void (current = view({ roomId: "room-2" })),
+          run: () => void (current = view({ boundRunId: "run-2" })),
+        },
+      };
+    }
+    for (const how of ["room", "run"] as const) {
+      test(`${how} changes while the games load`, async () => {
+        const s = switching();
+        const d = deps({
+          room: s.room,
+          attemptGames: async () => {
+            s.change[how]();
+            return offline;
+          },
+        });
+        expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: false, reason: "superseded" });
+        expect(d.mapSeats).not.toHaveBeenCalled();
+        expect(d.start).not.toHaveBeenCalled();
+        expect(d.retire).not.toHaveBeenCalled();
+      });
+
+      test(`${how} changes while this room's own game resumes`, async () => {
+        const s = switching();
+        const d = deps({
+          room: s.room,
+          attemptGames: async () => own,
+          resume: vi.fn(async () => {
+            s.change[how]();
+            return true;
+          }),
+        });
+        expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: false, reason: "superseded" });
+        expect(d.start).not.toHaveBeenCalled();
+        expect(d.retire).not.toHaveBeenCalled();
+      });
+
+      test(`${how} changes while the seats are mapped`, async () => {
+        const s = switching();
+        const d = deps({
+          room: s.room,
+          attemptGames: async () => offline,
+          mapSeats: vi.fn(async (rev: number) => {
+            s.change[how]();
+            return rev;
+          }),
+        });
+        expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: false, reason: "superseded" });
+        expect(d.start).not.toHaveBeenCalled();
+        expect(d.retire).not.toHaveBeenCalled();
+      });
+
+      test(`${how} changes during the start, and the waiter was handed the room the start was made in`, async () => {
+        const s = switching();
+        const asked: (string | null)[] = [];
+        const d = deps({
+          room: s.room,
+          attemptGames: async () => offline,
+          start: vi.fn(async () => {
+            s.change[how]();
+            return true;
+          }),
+          watchAdmission: (roomId) => {
+            asked.push(roomId);
+            return async () => "accepted";
+          },
+        });
+        expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: false, reason: "superseded" });
+        expect(asked).toEqual(["room-1"]);
+        expect(d.retire).not.toHaveBeenCalled();
+      });
+
+      test(`${how} changes during the admission wait, even when the Worker then accepts or refuses`, async () => {
+        for (const answer of ["accepted", "refused"] as const) {
+          const s = switching();
+          const d = deps({
+            room: s.room,
+            attemptGames: async () => offline,
+            watchAdmission: () => async () => {
+              s.change[how]();
+              return answer;
+            },
+          });
+          expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: false, reason: "superseded" });
+          expect(d.retire).not.toHaveBeenCalled();
+        }
+      });
+    }
+  });
+
   test("a start that lost the session is superseded; a failed start carries the store's reason", async () => {
     const lost = deps({ start: vi.fn(async () => false) });
     expect(await startCampaignIssueWith(lost.made, record())).toEqual({ ok: false, reason: "superseded" });

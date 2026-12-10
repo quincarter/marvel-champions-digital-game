@@ -242,17 +242,22 @@ export function clearCampaignRun(): void {
 const admissionViewOf = (state: RoomState): AdmissionView => ({
   roomId: state.roomId,
   gid: state.gid,
-  refusal: state.refusal ? { seq: state.refusal.seq, reason: state.refusal.reason } : null,
+  refusal: state.refusal
+    ? { seq: state.refusal.seq, reason: state.refusal.reason, gid: state.refusal.gid ?? null }
+    : null,
 });
 
 /** Snapshots the room's refusals now; see `watchAdmissionWith`. */
-const watchAdmission = (): ReturnType<typeof watchAdmissionWith> =>
-  watchAdmissionWith({
-    roomState: () => admissionViewOf(roomState()),
-    onRoomState: (listener) => onRoomState((state) => listener(admissionViewOf(state))),
-    setTimeout: (run, ms) => setTimeout(run, ms),
-    clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
-  });
+const watchAdmission = (roomId: string | null): ReturnType<typeof watchAdmissionWith> =>
+  watchAdmissionWith(
+    {
+      roomState: () => admissionViewOf(roomState()),
+      onRoomState: (listener) => onRoomState((state) => listener(admissionViewOf(state))),
+      setTimeout: (run, ms) => setTimeout(run, ms),
+      clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+    },
+    roomId,
+  );
 
 /**
  * Host only: starts the composed issue as the room's game: the checks first (the host, a composed issue, the room's

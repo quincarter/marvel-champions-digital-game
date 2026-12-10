@@ -23,15 +23,21 @@ describe("admissionAnswer", () => {
     expect(admissionAnswer(null, view("g-old"), null)).toBeNull();
     expect(admissionAnswer(null, view(null), null)).toBeNull();
     expect(admissionAnswer(null, view("g-unrelated"), null)).toBeNull();
-    expect(admissionAnswer(2, view("g-unrelated", { seq: 3, reason: "not-saved" }), null)).toBe("refused");
+    // Nothing ties a refusal to a game that has no id: only the timeout answers.
+    expect(admissionAnswer(2, view("g-unrelated", { seq: 3, reason: "lobby-changed", gid: "g-new" }), null)).toBeNull();
   });
 
-  test("a new refusal a start can get is a refusal; others are not", () => {
-    for (const reason of ["lobby-changed", "not-saved", "not-allowed"]) {
-      expect(admissionAnswer(2, view("g-old", { seq: 3, reason }), "g-new")).toBe("refused");
-    }
-    for (const reason of ["out-of-order", "rate-limited", "too-large"]) {
+  test("only a definitive refusal naming this game refuses; others are waited past", () => {
+    for (const reason of ["lobby-changed", "not-allowed"]) {
+      expect(admissionAnswer(2, view("g-old", { seq: 3, reason, gid: "g-new" }), "g-new")).toBe("refused");
+      // No id, or another game's: not this start's.
       expect(admissionAnswer(2, view("g-old", { seq: 3, reason }), "g-new")).toBeNull();
+      expect(admissionAnswer(2, view("g-old", { seq: 3, reason, gid: "g-other" }), "g-new")).toBeNull();
+    }
+    // A storage failure is retried by the publisher; the game can still be admitted after it.
+    expect(admissionAnswer(2, view("g-old", { seq: 3, reason: "not-saved", gid: "g-new" }), "g-new")).toBeNull();
+    for (const reason of ["out-of-order", "rate-limited", "too-large"]) {
+      expect(admissionAnswer(2, view("g-old", { seq: 3, reason, gid: "g-new" }), "g-new")).toBeNull();
     }
   });
 });
@@ -68,19 +74,27 @@ describe("watchAdmissionWith", () => {
 
   test("a state of another room aborts the wait, and an id changing unrelatedly never admits an unidentified game", async () => {
     const r = room(view("g-old"));
-    const wait = watchAdmissionWith(r.deps)("g-new");
+    const wait = watchAdmissionWith(r.deps, "room-1")("g-new");
     r.set(view("g-new", null, "room-2"));
     expect(await wait).toBe("aborted");
     const r2 = room(view("g-old"));
-    const unknown = watchAdmissionWith(r2.deps)(null);
+    const unknown = watchAdmissionWith(r2.deps, "room-1")(null);
     r2.set(view("g-unrelated"));
     for (const timer of [...r2.timers.values()]) timer();
     expect(await unknown).toBe("timeout");
   });
 
+  test("a waiter is scoped to the room it is handed, not the one showing when it is built", async () => {
+    // The host switched rooms before the waiter was made: the new room's game must not be validated as the old room's.
+    const r = room(view("g-new", null, "room-2"));
+    expect(await watchAdmissionWith(r.deps, "room-1")("g-new")).toBe("aborted");
+    expect(r.listeners.size).toBe(0);
+    expect(r.timers.size).toBe(0);
+  });
+
   test("accepts when the room shows the game's id later, and leaves no listener or timer", async () => {
     const r = room(view("g-old"));
-    const wait = watchAdmissionWith(r.deps)("g-new");
+    const wait = watchAdmissionWith(r.deps, "room-1")("g-new");
     expect(r.listeners.size).toBe(1);
     r.set(view("g-new"));
     expect(await wait).toBe("accepted");
@@ -90,14 +104,14 @@ describe("watchAdmissionWith", () => {
 
   test("a room that already shows the id answers at once and unsubscribes though it answered while subscribing", async () => {
     const r = room(view("g-new"));
-    expect(await watchAdmissionWith(r.deps)("g-new")).toBe("accepted");
+    expect(await watchAdmissionWith(r.deps, "room-1")("g-new")).toBe("accepted");
     expect(r.listeners.size).toBe(0);
     expect(r.timers.size).toBe(0);
   });
 
   test("a refusal after the snapshot refuses; one from before it, or an unrelated one, does not", async () => {
     const r = room(view("g-old", { seq: 4, reason: "lobby-changed" }));
-    const watch = watchAdmissionWith(r.deps);
+    const watch = watchAdmissionWith(r.deps, "room-1");
     const wait = watch("g-new");
     r.set(view("g-old", { seq: 5, reason: "rate-limited" }));
     r.set(view("g-old", { seq: 6, reason: "out-of-order" }));
@@ -105,14 +119,22 @@ describe("watchAdmissionWith", () => {
     void wait.then(() => (settled = true));
     await Promise.resolve();
     expect(settled).toBe(false);
-    r.set(view("g-old", { seq: 7, reason: "lobby-changed" }));
+    r.set(view("g-old", { seq: 7, reason: "lobby-changed", gid: "g-new" }));
     expect(await wait).toBe("refused");
     expect(r.listeners.size).toBe(0);
   });
 
+  test("a failed storage write followed by the admission is accepted, not refused", async () => {
+    const r = room(view("g-old"));
+    const wait = watchAdmissionWith(r.deps, "room-1")("g-new");
+    r.set(view("g-old", { seq: 1, reason: "not-saved", gid: "g-new" }));
+    r.set(view("g-new", { seq: 1, reason: "not-saved", gid: "g-new" }));
+    expect(await wait).toBe("accepted");
+  });
+
   test("a resume ignoring refusals is only accepted or timed out", async () => {
     const r = room(view("g-old"));
-    const wait = watchAdmissionWith(r.deps)("g-mine", undefined, { ignoreRefusals: true });
+    const wait = watchAdmissionWith(r.deps, "room-1")("g-mine", undefined, { ignoreRefusals: true });
     r.set(view("g-old", { seq: 1, reason: "not-allowed" }));
     r.set(view("g-mine", { seq: 2, reason: "lobby-changed" }));
     expect(await wait).toBe("accepted");
@@ -120,19 +142,19 @@ describe("watchAdmissionWith", () => {
 
   test("times out after the window, and aborts with the visit", async () => {
     const r = room(view("g-old"));
-    const wait = watchAdmissionWith(r.deps)("g-new");
+    const wait = watchAdmissionWith(r.deps, "room-1")("g-new");
     expect(ADMISSION_TIMEOUT_MS).toBeGreaterThan(0);
     [...r.timers.values()][0]!();
     expect(await wait).toBe("timeout");
     expect(r.listeners.size).toBe(0);
 
     const visit = new AbortController();
-    const second = watchAdmissionWith(r.deps)("g-new", visit.signal);
+    const second = watchAdmissionWith(r.deps, "room-1")("g-new", visit.signal);
     visit.abort();
     expect(await second).toBe("aborted");
     expect(r.listeners.size).toBe(0);
     expect(r.timers.size).toBe(0);
     visit.abort();
-    expect(await watchAdmissionWith(r.deps)("g-new", visit.signal)).toBe("aborted");
+    expect(await watchAdmissionWith(r.deps, "room-1")("g-new", visit.signal)).toBe("aborted");
   });
 });

@@ -505,7 +505,12 @@ export class RoomModel {
         ) {
           this.#ask = null;
         }
-        this.#refusal = { reason: message.reason, ...(seat ? { seat } : {}), seq: ++this.#refusalSeq };
+        this.#refusal = {
+          reason: message.reason,
+          ...(seat ? { seat } : {}),
+          ...(message.gid === undefined ? {} : { gid: message.gid }),
+          seq: ++this.#refusalSeq,
+        };
         return true;
       }
       case "closed":

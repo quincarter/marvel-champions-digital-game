@@ -1544,7 +1544,7 @@ export class GameRoomLogic {
   private refuse(
     socket: RoomSocket,
     reason: Refusal,
-    ask: { pid?: number | undefined; rid?: number | undefined } = {},
+    ask: { pid?: number | undefined; rid?: number | undefined; gid?: string | undefined } = {},
   ): void {
     this.sendSocket(socket, {
       v: 1,
@@ -1553,6 +1553,7 @@ export class GameRoomLogic {
       reason,
       ...(ask.pid === undefined ? {} : { pid: ask.pid }),
       ...(ask.rid === undefined ? {} : { rid: ask.rid }),
+      ...(ask.gid === undefined ? {} : { gid: ask.gid }),
     });
     if (!HARD_REFUSALS.has(reason)) {
       const now = this.clock();
@@ -1861,20 +1862,22 @@ export class GameRoomLogic {
         // got here first), refuse before anything is stored, so the host's game is never the room's table.
         if (message.lobbyRev !== undefined) {
           const lobby = await this.loadLobby();
-          if (lobby && this.lobbyRevStale(lobby, message.lobbyRev, table)) return this.refuse(socket, "lobby-changed");
+          if (lobby && this.lobbyRevStale(lobby, message.lobbyRev, table))
+            return this.refuse(socket, "lobby-changed", { gid: message.gid });
         }
         // A Competitive game starts only after the host has had both teams' sealed scenarios (and nobody changed since).
         // Judged and saved inside the lobby turn, so a reveal or team change cannot land between the check and the write.
         const notStarted = await this.lobbyTurn_(lockHeld, () =>
           this.admitCompetitive(message.lobbyRev, table, message.gid),
         );
-        if (notStarted) return this.refuse(socket, notStarted);
+        if (notStarted) return this.refuse(socket, notStarted, { gid: message.gid });
         try {
           // A message without a gid never erases the admitted one; a repair keeps it.
           const gid = message.gid ?? table.gid;
           // A lobby room hosts one game after another (a rematch): `start` on an ended table reopens it first. Any other
           // room's ended table stays ended.
-          if (table.ended && this.meta?.code === undefined) return this.refuse(socket, "not-allowed");
+          if (table.ended && this.meta?.code === undefined)
+            return this.refuse(socket, "not-allowed", { gid: message.gid });
           // The new admission is committed first, under the next generation: a failed put leaves the old game whole
           // (header, rows and lifecycle), and the old rows are deleted only once the new header is stored.
           const storeGen = nextGen(table);
@@ -1969,7 +1972,7 @@ export class GameRoomLogic {
           const notAdmitted = await this.lobbyTurn_(lockHeld, () =>
             this.admitCompetitive(message.lobbyRev, table, message.gid),
           );
-          if (notAdmitted) return this.refuse(socket, notAdmitted);
+          if (notAdmitted) return this.refuse(socket, notAdmitted, { gid: message.gid });
         }
         if (table.overflow) return this.refuse(socket, "too-large");
         const bytes = sizeOfAll(message.commands);

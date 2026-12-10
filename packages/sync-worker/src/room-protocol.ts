@@ -1106,6 +1106,8 @@ export type ServerMessage =
       readonly reason: RefusalReason;
       readonly pid?: number;
       readonly rid?: number;
+      /** The admission id of the `start` / `log` a refusal is about, so its sender can tell it from another game's. */
+      readonly gid?: string;
     }
   /** Lobby rooms: everyone, after each change (and the joiner, after `welcome`). */
   | ({ readonly v: 1; readonly ch: "room"; readonly kind: "lobby" } & LobbyState)
