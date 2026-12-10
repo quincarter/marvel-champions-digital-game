@@ -2,7 +2,8 @@
  * One sync space (issue #276, step 2): a player's encrypted records, versioned by a single counter. The logic works over
  * a plain storage interface (the Durable Object class is a thin wrapper), so tests run it without workerd.
  *
- * Storage layout, three kinds of row (and `retired`, which replaces them all once the space's account is deleted):
+ * Storage layout, three kinds of row (and `retired`, which replaces them all once the space's account is deleted; it is
+ * written before the others go, every reader checks it first, and nothing ever removes it):
  *   `meta`          the SHA-256 of the bearer token (never the token), counters, and the recent batches
  *   `r:<key>`       a record's small stub: version, deleted, counted size. Read to check a write's base version.
  *   `v:<version>`   the version index: `<version>` zero-padded so keys sort numerically, holding the record's key and its
@@ -20,6 +21,7 @@
  */
 
 import type { KeyValueStorage } from "./env.js";
+import { deleteAllExcept } from "./storage-fence.js";
 import type { TransferErrorReason } from "./protocol.js";
 import { constantTimeEqual, hashProof } from "./room.js";
 import type {
@@ -142,6 +144,8 @@ export class SyncSpaceLogic {
    */
   private async authenticate(token: string, now: number): Promise<SpaceMeta | null> {
     const tokenHash = await hashProof(token);
+    // A retirement that failed part-way leaves `retired` beside old rows: the space is gone all the same.
+    if (await this.storage.get("retired")) return null;
     const meta = await this.storage.get<SpaceMeta>("meta");
     if (!meta) return null;
     if (meta.lastSeenAt + SPACE_IDLE_TTL_MS <= now) {
@@ -184,6 +188,8 @@ export class SyncSpaceLogic {
   async create(token: string, now: number, maxBytes: number, existingOnly = false): Promise<SyncOutcome<SpaceInfo>> {
     const tally: Tally = { rows: 0 };
     const tokenHash = await hashProof(token);
+    // An account's deleted space is never made or confirmed again, even by a request authorized before the deletion.
+    if (await this.storage.get("retired")) return existingOnly ? quotaRefusal : notFound;
     const existing = await this.storage.get<SpaceMeta>("meta");
     if (existing && existing.lastSeenAt + SPACE_IDLE_TTL_MS > now) {
       if (!constantTimeEqual(tokenHash, existing.tokenHash)) return existingOnly ? quotaRefusal : notFound;
@@ -192,8 +198,6 @@ export class SyncSpaceLogic {
     }
     // Over the IP's creation quota: an existing space still confirms, nothing new is made.
     if (existingOnly) return quotaRefusal;
-    // An account's deleted space is never made again, even by a request authorized before the deletion.
-    if (await this.storage.get("retired")) return notFound;
     if (existing) await this.wipeAll();
     const meta: SpaceMeta = {
       tokenHash,
@@ -409,13 +413,25 @@ export class SyncSpaceLogic {
     if (meta && meta.lastSeenAt + SPACE_IDLE_TTL_MS > now && !constantTimeEqual(tokenHash, meta.tokenHash)) {
       return notFound;
     }
-    await this.wipeAll();
+    // The tombstone first, then the rest: a failure part-way never leaves old rows without it, and a retry (or the
+    // alarm) finishes the job. The alarm goes last.
     await this.storage.put("retired", true);
+    await deleteAllExcept(this.storage, "retired");
+    await this.storage.deleteAlarm();
     return { ok: true, value: null, rows: 1 };
   }
 
-  /** The alarm: the space has been idle for the whole TTL. */
+  /**
+   * The alarm: the space has been idle for the whole TTL. An alarm that was already on its way when the space was
+   * retired must not erase the `retired` tombstone, so a retired space keeps it (and loses anything a failed
+   * retirement left behind).
+   */
   async expire(): Promise<void> {
+    if (await this.storage.get("retired")) {
+      await deleteAllExcept(this.storage, "retired");
+      await this.storage.deleteAlarm();
+      return;
+    }
     await this.wipeAll();
   }
 }
