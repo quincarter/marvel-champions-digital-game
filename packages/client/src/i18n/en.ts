@@ -4327,7 +4327,7 @@ export const en = {
   "account.tryAgain": "Try again",
   "account.cancel": "Cancel",
   "account.signIn.heading": "Sign in",
-  "account.signIn.google": "Continue with Google",
+  "account.signIn.google": "Sign in with Google",
   "account.signIn.discord": "Continue with Discord",
   "account.signIn.email": "Email me a code",
   "account.provider.google": "Google",

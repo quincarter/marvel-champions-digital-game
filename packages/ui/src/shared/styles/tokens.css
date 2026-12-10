@@ -100,8 +100,16 @@
   --mc-z-popover: 10;
   --mc-motion-fast: 120ms;
   --mc-motion-slow: 240ms;
+  /* Sign-in provider looks: Google's light button (its branding guidelines; the dark one is under data-theme) and Discord's blurple. */
+  --mc-brand-google-fill: #ffffff;
+  --mc-brand-google-ink: #1f1f1f;
+  --mc-brand-google-line: #747775;
+  --mc-brand-discord-fill: #5865f2;
 }
 :root[data-theme="dark"] {
+  --mc-brand-google-fill: #131314;
+  --mc-brand-google-ink: #e3e3e3;
+  --mc-brand-google-line: #8e918f;
   --mc-text-ink: #f0e9db;
   --mc-line-ink: #d8cfbd;
   --mc-fill-paper: #3a342d;

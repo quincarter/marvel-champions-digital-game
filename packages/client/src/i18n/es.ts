@@ -4403,7 +4403,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.tryAgain": "Reintentar",
   "account.cancel": "Cancelar",
   "account.signIn.heading": "Iniciar sesión",
-  "account.signIn.google": "Continuar con Google",
+  "account.signIn.google": "Iniciar sesión con Google",
   "account.signIn.discord": "Continuar con Discord",
   "account.signIn.email": "Enviarme un código por correo",
   "account.provider.google": "Google",

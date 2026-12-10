@@ -27,6 +27,9 @@ export const McAccountSignInStyles = css`
     --mc-button-size: 16px;
     width: 100%;
   }
+  mc-account-provider-button {
+    width: 100%;
+  }
   mc-text-field {
     height: 52px;
     min-width: 0;
