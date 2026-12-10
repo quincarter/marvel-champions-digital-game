@@ -5,6 +5,10 @@
  * the device did; no names, tokens or links.
  */
 import { ROOM_IDLE_MS } from "@mc/sync-worker/room-protocol";
+import { roomServiceUrlOf } from "../live/room-server.js";
+import { appSession } from "../session.js";
+import { onCurrentServer, serverStampFor, type ServerStamped } from "../live/room-server-scope.js";
+import { syncServiceUrl } from "../save-data/transfer-config.js";
 import type { RecentRoom } from "../view/online-model.js";
 
 const KEY = "mc-recent-rooms";
@@ -19,22 +23,43 @@ const ROOM_OVER: ReadonlySet<string> = new Set([
   "closed-disabled",
   "closed-host",
 ]);
+/** A remembered room with the room server it was on (#1395); absent means the official server. */
+type StoredRoom = RecentRoom & ServerStamped;
+/** Which server the list is for: rooms of another room server are kept in storage but not shown. */
+export interface RoomScope {
+  readonly current: string | null;
+  readonly official: string | null;
+}
+/** Read from the setting directly: `platform/room-server.ts` pulls in the live-watch worker, which a list has no use for. */
+const nowScope = (): RoomScope => {
+  const official = syncServiceUrl();
+  try {
+    return { current: roomServiceUrlOf(appSession().settings.roomServer, official), official };
+  } catch {
+    // No session (a test, or a worker): the official server.
+    return { current: official, official };
+  }
+};
+
 export const roomIsOver = (problem: string | null): boolean => problem !== null && ROOM_OVER.has(problem);
 
-export function recentRoomsFrom(raw: string | null, now: number): RecentRoom[] {
+/** The list from storage; with a `scope`, only the rooms of that server. */
+export function recentRoomsFrom(raw: string | null, now: number, scope?: RoomScope): RecentRoom[] {
   if (!raw) return [];
   try {
     const list: unknown = JSON.parse(raw);
     if (!Array.isArray(list)) return [];
     return list
       .filter(
-        (r): r is RecentRoom =>
+        (r): r is StoredRoom =>
           typeof r === "object" &&
           r !== null &&
           typeof r.code === "string" &&
           r.role === "guest" &&
           typeof r.at === "number" &&
-          now - r.at < ROOM_IDLE_MS,
+          now - r.at < ROOM_IDLE_MS &&
+          (r.server === undefined || typeof r.server === "string") &&
+          (!scope || onCurrentServer(r.server, scope.current, scope.official)),
       )
       .slice(0, RECENT_ROOMS_MAX);
   } catch {
@@ -42,22 +67,35 @@ export function recentRoomsFrom(raw: string | null, now: number): RecentRoom[] {
   }
 }
 
-export function withRecentRoom(list: readonly RecentRoom[], room: RecentRoom): RecentRoom[] {
-  return [room, ...list.filter((r) => r.code !== room.code)].slice(0, RECENT_ROOMS_MAX);
+export function withRecentRoom(list: readonly StoredRoom[], room: StoredRoom): StoredRoom[] {
+  return [room, ...list.filter((r) => r.code !== room.code || r.server !== room.server)].slice(0, RECENT_ROOMS_MAX);
 }
 
-export function recentRooms(now = Date.now()): RecentRoom[] {
+/** Every stored room, whichever server it was on (what a write must keep). */
+const allRooms = (now: number): StoredRoom[] => {
   try {
-    return recentRoomsFrom(globalThis.localStorage?.getItem(KEY) ?? null, now);
+    return recentRoomsFrom(globalThis.localStorage?.getItem(KEY) ?? null, now) as StoredRoom[];
   } catch {
     return [];
   }
+};
+
+/** The rooms of the room server in use now (#1395). */
+export function recentRooms(now = Date.now()): RecentRoom[] {
+  const scope = nowScope();
+  return allRooms(now).filter((r) => onCurrentServer(r.server, scope.current, scope.official));
 }
 
 export function rememberRoom(code: string, role: "host" | "guest", now = Date.now()): void {
   if (role !== "guest") return;
+  const scope = nowScope();
   try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(withRecentRoom(recentRooms(now), { code, role, at: now })));
+    globalThis.localStorage?.setItem(
+      KEY,
+      JSON.stringify(
+        withRecentRoom(allRooms(now), { code, role, at: now, ...serverStampFor(scope.current, scope.official) }),
+      ),
+    );
   } catch {
     // Storage full or blocked: the list is a convenience.
   }
@@ -66,7 +104,10 @@ export function rememberRoom(code: string, role: "host" | "guest", now = Date.no
 /** Forgets a room (it closed, or no longer exists). */
 export function forgetRoom(code: string, now = Date.now()): void {
   try {
-    const kept = recentRooms(now).filter((r) => r.code !== code);
+    const scope = nowScope();
+    const kept = allRooms(now).filter(
+      (r) => r.code !== code || !onCurrentServer(r.server, scope.current, scope.official),
+    );
     globalThis.localStorage?.setItem(KEY, JSON.stringify(kept));
   } catch {
     // Storage blocked: the list is a convenience.

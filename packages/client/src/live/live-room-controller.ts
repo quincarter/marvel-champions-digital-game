@@ -25,6 +25,7 @@ import type { ClientMessage, RoomBuild, RoomDevice } from "@mc/sync-worker/room-
 import type { LiveControlMessage, LiveGameMessage, LiveRoomIn } from "./live-room-protocol.js";
 import type { EpicLogStore } from "./epic-coordinator.js";
 import { PodLink } from "./pod-link.js";
+import { ServerScopedRoomStore } from "./room-server-scope.js";
 import { lobbyRecordKey, recordFresh, type LiveRoomRecord, type LiveRoomStore } from "./live-room-store.js";
 import { RoomSession, type FeedPort, type GameHooks, type RoomSessionDeps } from "./room-session.js";
 import type { SeatTokenStore } from "./room-seat-store.js";
@@ -34,6 +35,8 @@ type GameMessage = Extract<LiveGameMessage, { kind: "game" }>;
 
 export interface LiveRoomControllerDeps {
   readonly syncUrl: string | null;
+  /** The build's own room server (`syncServiceUrl()`): the server a record with none was made on. Default: `syncUrl` at construction. */
+  readonly officialUrl?: string | null;
   readonly watchBase: string;
   readonly onStatus: (status: LiveStatus) => void;
   /** Tells the engine worker the stream is up (or not). */
@@ -122,7 +125,7 @@ interface Live {
 }
 
 export class LiveRoomController {
-  readonly #deps: LiveRoomControllerDeps;
+  #deps: LiveRoomControllerDeps;
   readonly #timers: RoomSocketDeps;
   #enabled = false;
   #pending: GameMessage | null = null;
@@ -142,8 +145,17 @@ export class LiveRoomController {
   #lobbyStampAt = 0;
 
   constructor(deps: LiveRoomControllerDeps) {
-    this.#deps = deps;
+    // Saved records are scoped to the room server they were made on (#1395, `room-server-scope.ts`).
+    const official = deps.officialUrl === undefined ? deps.syncUrl : deps.officialUrl;
+    this.#deps = deps.store
+      ? { ...deps, store: new ServerScopedRoomStore(deps.store, () => this.#deps.syncUrl, official) }
+      : deps;
     this.#timers = deps.socket ?? defaultSocketDeps();
+  }
+
+  /** The room server (#1395). Settings refuses the change while a room is open or a game streams to watchers (`roomServerLocked`). */
+  setSyncUrl(syncUrl: string | null): void {
+    this.#deps = { ...this.#deps, syncUrl };
   }
 
   setEnabled(on: boolean): void {

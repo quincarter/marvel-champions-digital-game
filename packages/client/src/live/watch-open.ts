@@ -12,7 +12,7 @@ import { replayErrorKey } from "../replay/replay-files.js";
 import { ReplayHost, WorkerReplayBackend } from "../replay/replay-host.js";
 import type { SharedReplayResult } from "../replay/shared-replay.js";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
-import { syncServiceUrl } from "../save-data/transfer-config.js";
+import { roomServiceUrl } from "../platform/room-server.js";
 import { appSession } from "../session.js";
 
 export interface WatchOpenDeps {
@@ -25,7 +25,10 @@ export interface WatchOpenDeps {
 }
 
 const defaultDeps: WatchOpenDeps = {
-  syncUrl: syncServiceUrl(),
+  // Read at each use: the room server can change in Settings (#1395).
+  get syncUrl() {
+    return roomServiceUrl();
+  },
   open: async (roomId, syncUrl, table) => {
     const host = new ReplayHost(new WorkerReplayBackend());
     try {

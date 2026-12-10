@@ -79,7 +79,7 @@ A Cloudflare Tunnel or any other reverse proxy works the same way, as long as it
 
 ## 3. Use it in the game
 
-In the game, open **Settings > Online > Server**, choose **Custom**, and enter your address (`https://rooms.example.com`).
+In the game, open **Settings > More > Room server**, choose **Custom**, and enter your address (`https://rooms.example.com`).
 The game checks it and shows the server's name and version before saving. Everyone who wants to play together picks
 the same server. Rooms on your server are not listed on the official Live now list.
 

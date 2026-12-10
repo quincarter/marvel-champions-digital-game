@@ -1,5 +1,5 @@
 import { ROOM_IDLE_MS } from "@mc/sync-worker/room-protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   RECENT_ROOMS_MAX,
   forgetRoom,
@@ -9,6 +9,12 @@ import {
   roomIsOver,
   withRecentRoom,
 } from "./recent-rooms.js";
+
+const server = vi.hoisted(() => ({ current: "https://official.example" as string | null }));
+vi.mock("../session.js", () => ({
+  appSession: () => ({ settings: { roomServer: server.current === "https://official.example" ? "" : server.current } }),
+}));
+vi.mock("../save-data/transfer-config.js", () => ({ syncServiceUrl: () => "https://official.example" }));
 
 describe("recent rooms", () => {
   it("puts the newest first and keeps one entry per code", () => {
@@ -59,5 +65,39 @@ describe("recent rooms", () => {
     expect(roomIsOver("closed-host")).toBe(true);
     expect(roomIsOver("full")).toBe(false);
     expect(roomIsOver(null)).toBe(false);
+  });
+});
+
+describe("recent rooms belong to their room server (#1395)", () => {
+  it("shows only the current server's rooms, keeps the others, and forgets per server", () => {
+    const store = new Map<string, string>();
+    (globalThis as { localStorage?: unknown }).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    };
+    try {
+      server.current = "https://official.example";
+      rememberRoom("SAME12", "guest", 10);
+      server.current = "https://mine.example";
+      rememberRoom("SAME12", "guest", 11);
+      rememberRoom("MINE12", "guest", 12);
+      expect(recentRooms(13).map((r) => r.code)).toEqual(["MINE12", "SAME12"]);
+      server.current = "https://official.example";
+      expect(recentRooms(13).map((r) => r.code)).toEqual(["SAME12"]);
+      forgetRoom("SAME12", 13);
+      expect(recentRooms(13)).toEqual([]);
+      server.current = "https://mine.example";
+      expect(recentRooms(13).map((r) => r.code)).toEqual(["MINE12", "SAME12"]);
+    } finally {
+      server.current = "https://official.example";
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  });
+
+  it("reads an entry saved before the setting as the official server's", () => {
+    const raw = JSON.stringify([{ code: "OLD123", role: "guest", at: 5 }]);
+    const scope = { current: "https://mine.example", official: "https://official.example" };
+    expect(recentRoomsFrom(raw, 6, scope)).toEqual([]);
+    expect(recentRoomsFrom(raw, 6, { ...scope, current: scope.official }).map((r) => r.code)).toEqual(["OLD123"]);
   });
 });

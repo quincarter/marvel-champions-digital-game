@@ -31,7 +31,7 @@ export type LiveRoomIn =
   | {
       readonly kind: "init";
       readonly enabled: boolean;
-      /** `syncServiceUrl()`, read on main where the build's env is. */
+      /** `roomServiceUrl()`: the chosen room server (#1395), else `syncServiceUrl()`; read on main. */
       readonly syncUrl: string | null;
       /** The web version's address a watch link hangs off (the page's own, or the web version in the apps). */
       readonly watchBase: string;
@@ -47,6 +47,8 @@ export type LiveRoomIn =
       readonly presencePort?: MessagePort;
     }
   | { readonly kind: "enabled"; readonly on: boolean }
+  /** The player chose another room server in Settings (#1395): rooms made from now on use it. */
+  | { readonly kind: "server"; readonly syncUrl: string | null }
   // Rooms and the lobby (issue #880). Each is one call of `platform/room.ts`; the answer is a `room` state.
   | { readonly kind: "room-host"; readonly name: string }
   /** `target` is a room code or a room id. */

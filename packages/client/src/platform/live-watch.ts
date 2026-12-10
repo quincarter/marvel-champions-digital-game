@@ -10,7 +10,7 @@
  */
 import { appSession } from "../session.js";
 import { WorkerEngineHost } from "../engine/worker-host.js";
-import { syncServiceUrl } from "../save-data/transfer-config.js";
+import { roomServiceUrl } from "./room-server.js";
 import { WEB_VERSION_URL } from "../view/language-button.js";
 import { NO_LIVE_STATUS, type LiveStatus } from "../live/live-publisher.js";
 import type { RoomGameSalvage } from "../live/room-game-mirror.js";
@@ -124,7 +124,15 @@ export function postRoomCommand(message: LiveRoomIn, transfer: Transferable[] = 
   return true;
 }
 
+/** Tells a running worker the room server changed (#1395); a worker spawned later reads the setting at init. */
+export function postRoomServerChange(syncUrl: string | null): void {
+  worker?.postMessage({ kind: "server", syncUrl } satisfies LiveRoomIn);
+}
+
 export const liveStatus = (): LiveStatus => status;
+
+/** Whether this device is in a room right now (host, seat or watcher of a lobby room). */
+export const inLiveRoom = (): boolean => inRoom;
 
 /** Calls `listener` whenever the room's link, watcher count or connection changes. Returns the unsubscribe. */
 export function onLiveStatus(listener: (status: LiveStatus) => void): () => void {
@@ -212,7 +220,7 @@ function spawn(): boolean {
   const init: LiveRoomIn = {
     kind: "init",
     enabled: true,
-    syncUrl: syncServiceUrl(),
+    syncUrl: roomServiceUrl(),
     watchBase: watchBaseOf(detectPlatform() !== "web"),
     gamePort: channel.port2,
     // The beta site gives `1.0.0-<commit>` (`roomAppVersion`), so rooms tell it apart from the release it names.

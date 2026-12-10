@@ -44,6 +44,7 @@ vi.mock("../../platform/room-address.js", () => ({ clearRoomAddress: vi.fn() }))
 vi.mock("../../platform/seat-play.js", () => ({ leaveSeatGame: vi.fn() }));
 vi.mock("../../guide/guide-store.js", () => ({ setGuideRunLevelOverride: vi.fn() }));
 vi.mock("../../save-data/transfer-config.js", () => ({ syncServiceUrl: () => "https://sync.example" }));
+vi.mock("../../platform/room-server.js", () => ({ roomServiceUrl: () => "https://sync.example" }));
 vi.mock("../../session.js", () => ({ appSession: () => session }));
 vi.mock("../resume-save.js", () => ({ resumeLocalSave: vi.fn(async () => null) }));
 

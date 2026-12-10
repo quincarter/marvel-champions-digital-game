@@ -23,7 +23,7 @@ import { loadedPacks } from "../packs/pack-registry.js";
 import { startupPacksLoaded, startupPacksPending } from "../packs/startup-packs.js";
 import type { ReplayHost } from "../replay/replay-host.js";
 import { ReplayHost as ReplayHostClass, WorkerReplayBackend } from "../replay/replay-host.js";
-import { syncServiceUrl } from "../save-data/transfer-config.js";
+import { roomServiceUrl } from "./room-server.js";
 import { appSession } from "../session.js";
 import type { PendingChoice, PlayerId } from "@mc/engine";
 import { undoOf } from "../view/undo.js";
@@ -878,7 +878,10 @@ export async function startGame(config: SessionConfig): Promise<boolean> {
 let lastFeedId = 0;
 
 const followDeps: WatchOpenDeps = {
-  syncUrl: syncServiceUrl(),
+  // Read at each use: the room server can change in Settings (#1395).
+  get syncUrl() {
+    return roomServiceUrl();
+  },
   packsPending: startupPacksPending,
   packsLoaded: startupPacksLoaded,
   open: async (roomId, syncUrl) => {

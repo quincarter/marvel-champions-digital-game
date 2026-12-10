@@ -188,6 +188,12 @@ export interface Settings {
   readonly liveWatch: boolean;
   /** "Online name" (issue #880): the display name shown on your seats and in chat when you host or join a live room, at most `MAX_ONLINE_NAME_LENGTH` characters. Empty until asked (`platform/room.ts` reads it). */
   readonly onlineName: string;
+  /**
+   * "Room server" (issue #1395): the address of a self-hosted room server (docs/self-hosted-room-server.md) that
+   * hosting, joining, watching rooms and Live now use, or "" for the official server. Stored normalized
+   * (`normalizeRoomServer`); `platform/room-server.ts` reads it.
+   */
+  readonly roomServer: string;
   /** Stop on each encounter card dealt facedown and show its back until the player presses Flip Encounter Card (#287). Defaults on. */
   readonly flipEncounterCards: boolean;
   /** How long Flip Encounter Card takes to turn the card over: 1 s, 0.5 s, or instantly (`flipDurationMs`). Defaults normal. */
@@ -624,6 +630,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     discordPresence: true,
     liveWatch: false,
     onlineName: "",
+    roomServer: "",
     flipEncounterCards: true,
     flipEncounterSpeed: "normal",
     villainBeatSpeed: "normal",

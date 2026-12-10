@@ -1,0 +1,52 @@
+/**
+ * The room server setting on the main thread (issue #1395): which server hosting, joining, watching a room and Live
+ * now use. The pure rules are in `live/room-server.ts`; this reads and writes the `roomServer` setting and tells the
+ * live-room worker when it changes.
+ */
+import { checkRoomServer, normalizeRoomServer, roomServiceUrlOf, type RoomServerCheck } from "../live/room-server.js";
+import { syncServiceUrl } from "../save-data/transfer-config.js";
+import { appSession } from "../session.js";
+import { inLiveRoom, liveStatus, postRoomServerChange } from "./live-watch.js";
+
+/** The base URL rooms use now: the saved custom server, else the official one (null when this build has none). */
+export function roomServiceUrl(): string | null {
+  return roomServiceUrlOf(appSession().settings.roomServer, syncServiceUrl());
+}
+
+/** The saved custom server, or "" for the official one. */
+export function roomServerSetting(): string {
+  return appSession().settings.roomServer;
+}
+
+/** Whether rooms use a server the player chose rather than the official one. */
+export function usesCustomRoomServer(): boolean {
+  return roomServerSetting() !== "";
+}
+
+/** Whether the server can't change now: this device is in a room, or streaming a game to watchers on its link. */
+export function roomServerLocked(): boolean {
+  return inLiveRoom() || liveStatus().watchUrl !== null;
+}
+
+/**
+ * Saves the room server ("" for the official one). Refused (false) while this device is in a room or streaming a game
+ * to watchers (`roomServerLocked`): a reconnect would move them to the other server and break their links. The settings
+ * screen says to leave the room first.
+ */
+export function setRoomServer(address: string): boolean {
+  if (roomServerLocked()) return false;
+  const kept = address === "" ? "" : (normalizeRoomServer(address) ?? "");
+  const session = appSession();
+  if (session.settings.roomServer === kept) return true;
+  session.settings = { ...session.settings, roomServer: kept };
+  postRoomServerChange(roomServiceUrl());
+  return true;
+}
+
+/** Checks an address before it is saved: the server's name and version, or why it can't be used. */
+export function checkRoomServerAddress(address: string): Promise<RoomServerCheck> {
+  return checkRoomServer(address, {
+    fetch: (url, init) => fetch(url, init),
+    pageProtocol: typeof location === "undefined" ? "https:" : location.protocol,
+  });
+}

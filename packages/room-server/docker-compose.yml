@@ -2,7 +2,7 @@
 #
 #   docker compose up -d
 #
-# Then put it behind HTTPS (the guide shows Caddy) and enter its address in the game: Settings > Online > Server.
+# Then put it behind HTTPS (the guide shows Caddy) and enter its address in the game: Settings > More > Room server.
 # Pin the image to the game version your players run (the tag is the version, such as 1.7.0): a server only takes
 # rooms from games of the same protocol, and the game shows the server's version when you add it.
 services:
