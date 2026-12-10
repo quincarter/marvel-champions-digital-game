@@ -10,6 +10,7 @@
  */
 import { CUSTOM_PLACEMENT_VALUES } from "./packs/custom-content-prefs.js";
 import { isCardLanguage } from "./art/card-language.js";
+import { normalizeRoomServer } from "./live/room-server.js";
 import {
   ACHIEVEMENT_POPUP_PLACE_VALUES,
   HERO_ART_VALUES,
@@ -194,6 +195,8 @@ export function parseSettingsOverrides(raw: string | null): SettingsOverrides {
   if (typeof cardLanguage === "string" && isCardLanguage(cardLanguage)) out.cardLanguage = cardLanguage;
   const onlineName = source["onlineName"];
   if (typeof onlineName === "string") out.onlineName = cleanOnlineName(onlineName);
+  const roomServer = source["roomServer"];
+  if (typeof roomServer === "string") out.roomServer = roomServer === "" ? "" : (normalizeRoomServer(roomServer) ?? "");
   const resolution = source["textResolution"];
   if (typeof resolution === "number" && Number.isFinite(resolution)) {
     out.textResolution = Math.min(SHARP_TEXT_RESOLUTION_CEILING, Math.max(1, resolution));

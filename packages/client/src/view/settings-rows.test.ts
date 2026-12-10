@@ -6,6 +6,7 @@ import {
   nextSettingsAfterRenderScale,
   nextSettingsAfterCouchMode,
   couchModeRowInfoOf,
+  roomServerRowInfoOf,
   renderScaleRowInfoOf,
   renderScaleRowShown,
   nextSettingsAfterDisplayMode,
@@ -131,6 +132,7 @@ const BASE: Settings = {
   discordPresence: true,
   liveWatch: false,
   onlineName: "",
+  roomServer: "",
   glyphSize: 130,
   keyboardHand: "left",
   renderScale: "native",
@@ -208,6 +210,7 @@ describe("settingsRowInfoOf", () => {
       discordPresence: true,
       liveWatch: false,
       onlineName: "",
+      roomServer: "",
       glyphSize: 130,
       keyboardHand: "left",
       renderScale: "1x",
@@ -919,5 +922,15 @@ describe("the rows in Spanish (#390)", () => {
       "Limita el juego a 30 fps, lo que ahorra batería y calor. " + powerSavingRowNote(),
     );
     expect(powerSavingRowNote()).toMatch(/^El modo de ahorro de energía está activado/);
+  });
+});
+
+describe("roomServerRowInfoOf", () => {
+  test("shows Official until a custom server is saved, then its host", () => {
+    expect(roomServerRowInfoOf(defaultSettings()).options[0]!.label).toBe("Official");
+    const custom = { ...defaultSettings(), roomServer: "https://rooms.example.com" };
+    expect(roomServerRowInfoOf(custom).options[0]!.label).toBe("rooms.example.com");
+    const port = { ...defaultSettings(), roomServer: "http://192.168.1.5:8787/rooms" };
+    expect(roomServerRowInfoOf(port).options[0]!.label).toBe("192.168.1.5:8787");
   });
 });
