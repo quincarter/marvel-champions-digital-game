@@ -27,6 +27,7 @@ export interface JoinPreview {
 
 const GAME_META = /^game:.+:meta$/;
 const GAME_PART = /^game:.+:(baseline|log:\d+)$/;
+const CAMPAIGN_PREFIX = "db:mc-campaigns:campaigns:";
 const FINISHED = new Set(["won", "lost", "tie", "abandoned"]);
 
 /** Whether sync carries the record under `key` (a per-device `mc-*` setting it doesn't). */
@@ -51,7 +52,7 @@ export function countDeviceSaves(
       else gamesInProgress++;
     } else if (GAME_PART.test(key)) {
       // Part of a game counted by its meta.
-    } else if (key.startsWith("db:mc-campaigns:campaigns:")) campaigns++;
+    } else if (key.startsWith(CAMPAIGN_PREFIX)) campaigns++;
     else if (key.startsWith("db:mc-decks:decks:")) decks++;
     else other++;
   }
@@ -76,8 +77,12 @@ const keyPart = (id: string): string => id.replace(/%/g, "%25").replace(/\//g, "
 
 /**
  * The records a join's "replace" deletes from this device (issue #1159): every synced record except the game open on
- * it, and what that game's meta names: its campaign run (`SaveMeta.campaignId`) and each seat's saved deck
- * (`SessionConfig.players[].deckId`), so the game still finishes into its campaign and its seats keep their decks.
+ * it, and what that game's meta names: its campaign and each seat's saved deck (`SessionConfig.players[].deckId`), so
+ * the game still finishes into its campaign and its seats keep their decks.
+ *
+ * `SaveMeta.campaignId` is the campaign box's id ("trors"), not the run's: a run is keyed by its own id
+ * (`campaign-<time>-<rand>`) and carries the box id in its value (`CampaignRecord.campaignId`). The meta can't tell
+ * which run of that box the game belongs to, so every run of the box is spared.
  */
 export function keysToReplace(
   records: readonly { readonly key: string; readonly value: unknown }[],
@@ -89,7 +94,14 @@ export function keysToReplace(
       | { campaignId?: unknown; config?: { players?: unknown } }
       | null
       | undefined;
-    if (typeof meta?.campaignId === "string") kept.add(`db:mc-campaigns:campaigns:${keyPart(meta.campaignId)}`);
+    const box = meta?.campaignId;
+    if (typeof box === "string") {
+      for (const { key, value } of records) {
+        if (key.startsWith(CAMPAIGN_PREFIX) && (value as { campaignId?: unknown } | null)?.campaignId === box) {
+          kept.add(key);
+        }
+      }
+    }
     const players = meta?.config?.players;
     for (const player of Array.isArray(players) ? players : []) {
       const deckId = (player as { deckId?: unknown } | null)?.deckId;

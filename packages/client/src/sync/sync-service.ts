@@ -113,11 +113,22 @@ export type SyncServiceFailure =
 /**
  * What to do with this device's saves when the space being joined already holds saves too (issue #1159):
  *  - "merge" keeps both: the first sync pulls the space's records and pushes this device's.
- *  - "replace" deletes this device's synced records first (never the game open on it, nor its campaign run and
- *    decks: `keysToReplace`), so the space's arrive alone. It leaves the old space first: a replace that fails while
- *    deleting (the join answers `error`) leaves this device unlinked, its old space untouched (no deletion is pushed),
- *    the new code unsaved, and some of its saves possibly already gone. The player can join again.
+ *  - "replace" deletes this device's synced records first (never the game open on it, nor its campaign's runs and
+ *    its seats' decks: `keysToReplace`), so the space's arrive alone.
  *  - "cancel" joins nothing and changes nothing.
+ *
+ * After the choice, a merge or a replace runs in this order, each step only once the one before it succeeded:
+ *  1. Storage check: the new code is written to storage and the old one (or none) put back at once. A browser that
+ *     refuses it answers `storage` with nothing changed: no record deleted, the old link kept and still syncing.
+ *  2. The old space is left (a run in progress is waited out, its code and sync state forgotten). Nothing is pushed to
+ *     it, so it keeps every record.
+ *  3. Replace only: one snapshot of this device's records is taken, the sync state cleared and the records
+ *     `keysToReplace` names deleted. The new space's first sync then only pulls: a record gone here has no state entry,
+ *     so no deletion is pushed.
+ *  4. The new code is saved and the first sync started.
+ * If step 3 or 4 fails, the records step 3 deleted are written back from its snapshot and the old space (if any) is
+ * linked again, and the join answers `error` (or `storage`). Its sync state was cleared, so the old space's next sync
+ * is a plain merge of the same records; it also pulls back anything the write-back could not restore.
  */
 export type JoinChoice = "merge" | "replace" | "cancel";
 
@@ -247,12 +258,27 @@ export class SyncService {
     // Another join or setup may have linked this very space while the player was deciding: nothing is left to do, and a
     // replace now would delete records that space's sync already counts as this device's.
     if (this.#code === code) return { ok: true };
-    if (this.#code !== null) await this.#stopSyncing();
+    const previous = this.#code;
+    if (!this.#canKeepCode(code, previous)) return STORAGE_FAILURE;
+    if (previous !== null) await this.#stopSyncing();
+    let deleted: readonly { key: string; value: unknown }[] = [];
     if (choice === "replace") {
       const cleared = await this.#clearLocalSaves();
-      if (!cleared.ok) return cleared;
+      if (!cleared.ok) {
+        await this.#rollBack(cleared.deleted, previous);
+        return { ok: false, failure: cleared.failure };
+      }
+      deleted = cleared.deleted;
     }
-    return (await this.#adopt(creds)) ? { ok: true } : STORAGE_FAILURE;
+    let adopted = false;
+    try {
+      adopted = await this.#adopt(creds);
+    } catch {
+      // Treated as a refusal to keep the code: rolled back below.
+    }
+    if (adopted) return { ok: true };
+    await this.#rollBack(deleted, previous);
+    return STORAGE_FAILURE;
   }
 
   /** A second device's QR code: puts the recovery code in a transfer room under a long key. */
@@ -406,22 +432,79 @@ export class SyncService {
   }
 
   /**
+   * Whether storage takes `code`: writes it, then puts `previous` back (or clears it), so a join can refuse before it
+   * leaves the old space or deletes anything (`JoinChoice`, step 1).
+   */
+  #canKeepCode(code: string, previous: string | null): boolean {
+    if (!saveSyncCode(this.#d.storage, code)) return false;
+    if (previous === null) clearSyncCode(this.#d.storage);
+    else saveSyncCode(this.#d.storage, previous);
+    return true;
+  }
+
+  /**
    * A join's "replace": deletes every synced record on this device except the open game's and what it names
    * (`keysToReplace`), once sync is off. The sync state is cleared first, so the first sync of the new space starts
    * with no entries and a record gone here is not pushed as a deletion (the engine tombstones only keys it has an entry
-   * for): it only pulls.
+   * for): it only pulls. Answers the records it set out to delete, from one snapshot, so a failure here or later can
+   * write them back (`#rollBack`); on a failure, `deleted` is what may already be gone.
    */
-  async #clearLocalSaves(): Promise<ServiceResult> {
+  async #clearLocalSaves(): Promise<
+    | { readonly ok: true; readonly deleted: readonly { key: string; value: unknown }[] }
+    | {
+        readonly ok: false;
+        readonly failure: SyncServiceFailure;
+        readonly deleted: readonly { key: string; value: unknown }[];
+      }
+  > {
+    let deleted: { key: string; value: unknown }[] = [];
     try {
+      const records = await this.#d.local.snapshot();
+      const keys = new Set(keysToReplace(records, this.#d.local.openGameId()));
+      deleted = records.filter((record) => keys.has(record.key)).map(({ key, value }) => ({ key, value }));
       await this.#d.state.clear();
-      const keys = keysToReplace(await this.#d.local.snapshot(), this.#d.local.openGameId());
-      if (keys.length === 0) return { ok: true };
-      await this.#d.local.apply([], keys);
+      if (deleted.length > 0)
+        await this.#d.local.apply(
+          [],
+          deleted.map((record) => record.key),
+        );
     } catch (error) {
-      return { ok: false, failure: { kind: "error", message: error instanceof Error ? error.message : String(error) } };
+      return {
+        ok: false,
+        failure: { kind: "error", message: error instanceof Error ? error.message : String(error) },
+        deleted,
+      };
     }
-    for (const listener of [...this.#appliedListeners]) listener();
-    return { ok: true };
+    if (deleted.length > 0) for (const listener of [...this.#appliedListeners]) listener();
+    return { ok: true, deleted };
+  }
+
+  /**
+   * Undoes a join that failed after leaving the old space (`JoinChoice`): writes back the records a replace deleted and
+   * links the old space again. Best effort: a write-back that fails leaves those records to the old space's next sync,
+   * which pulls them (the sync state is clear, so none is pushed as a deletion).
+   */
+  async #rollBack(deleted: readonly { key: string; value: unknown }[], previous: string | null): Promise<void> {
+    this.#engine = null;
+    this.#inFlight = null;
+    this.#code = null;
+    clearSyncCode(this.#d.storage);
+    if (deleted.length > 0) {
+      try {
+        await this.#d.local.apply(deleted, []);
+      } catch {
+        // Left to the old space's next sync, below.
+      }
+      for (const listener of [...this.#appliedListeners]) listener();
+    }
+    if (previous === null) return;
+    let relinked = false;
+    try {
+      relinked = await this.#adopt(await (this.#d.derive ?? deriveCredentials)(previous));
+    } catch {
+      // WebCrypto is gone: this device stays unlinked, as `start()` leaves it.
+    }
+    if (!relinked) for (const listener of [...this.#changeListeners]) listener();
   }
 
   async #engageWith(code: string): Promise<void> {

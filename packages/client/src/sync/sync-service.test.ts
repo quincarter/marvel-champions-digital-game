@@ -298,17 +298,18 @@ describe("join when both sides hold saves (issue #1159)", () => {
     const b = make(server);
     b.local.setDeck("d1", "Played deck", 6);
     b.local.setDeck("d2", "Other deck", 6);
-    b.local.values.set("db:mc-campaigns:campaigns:run1", { id: "run1" });
-    b.local.values.set("db:mc-campaigns:campaigns:run2", { id: "run2" });
-    await b.local.setGame("open", 3, { updatedAt: 50, campaignId: "run1" });
+    // SaveMeta.campaignId is the box id; a run is keyed by its own id and names its box in its value.
+    b.local.values.set("db:mc-campaigns:campaigns:campaign-1-abc", { id: "campaign-1-abc", campaignId: "trors" });
+    b.local.values.set("db:mc-campaigns:campaigns:campaign-2-def", { id: "campaign-2-def", campaignId: "gmw" });
+    await b.local.setGame("open", 3, { updatedAt: 50, campaignId: "trors" });
     const meta = b.local.values.get("game:open:meta") as { config: object };
     b.local.values.set("game:open:meta", { ...meta, config: { ...meta.config, players: [{ deckId: "d1" }, {}] } });
     b.local.open = "open";
     expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: true });
     await settle();
-    expect(b.local.values.has("db:mc-campaigns:campaigns:run1")).toBe(true);
+    expect(b.local.values.has("db:mc-campaigns:campaigns:campaign-1-abc")).toBe(true);
     expect(b.local.values.has("db:mc-decks:decks:d1")).toBe(true);
-    expect(b.local.values.has("db:mc-campaigns:campaigns:run2")).toBe(false);
+    expect(b.local.values.has("db:mc-campaigns:campaigns:campaign-2-def")).toBe(false);
     expect(b.local.values.has("db:mc-decks:decks:d2")).toBe(false);
     expect(b.local.values.has("db:mc-decks:decks:a")).toBe(true);
     expect(b.local.gameCommands("open")).toEqual(["c0", "c1", "c2"]);
@@ -342,19 +343,104 @@ describe("join when both sides hold saves (issue #1159)", () => {
     expect(loadSyncCode(b.storage)).toBe(CODE);
   });
 
-  test("a replace that fails while deleting leaves this device unlinked, the new code unsaved, nothing deleted", async () => {
+  test("a replace that fails before deleting anything relinks the old space, nothing deleted", async () => {
     const { b, target, own } = await linkedElsewhere();
     b.local.failApply = true;
     const result = await b.service.join(CODE, asking("replace"));
+    b.local.failApply = false;
     expect(result).toEqual({ ok: false, failure: { kind: "error", message: "disk full" } });
     await settle();
-    expect(loadSyncCode(b.storage)).toBeNull();
-    expect(b.service.isOn()).toBe(false);
-    expect(b.service.status.get().state).toBe("off");
-    expect(await b.service.syncNow()).toBeNull();
+    expect(loadSyncCode(b.storage)).toBe(OTHER);
+    expect(b.service.isOn()).toBe(true);
     expect(tombstones(own)).toBe(0);
     expect(tombstones(target)).toBe(0);
-    expect(b.local.values.has("db:mc-decks:decks:b")).toBe(true);
+    expect([...b.local.values.keys()]).toEqual(["db:mc-decks:decks:b"]);
+  });
+
+  test("storage that refuses the new code: nothing deleted, the old link kept", async () => {
+    const { b, target, own } = await linkedElsewhere();
+    b.local.setDeck("c", "Deck C", 7);
+    const before = new Map(b.local.values);
+    const stateBefore = new Map(b.state.map);
+    b.storage.setItem = (key: string, value: string) => {
+      if (value === CODE) throw new Error("quota");
+      b.storage.map.set(key, value);
+    };
+    expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "storage" } });
+    expect(b.local.applied.flatMap((a) => a.deletes)).toEqual([]);
+    expect(b.local.values).toEqual(before);
+    expect(b.state.map).toEqual(stateBefore);
+    expect(loadSyncCode(b.storage)).toBe(OTHER);
+    expect(b.service.recoveryCode()).toBe(OTHER);
+    expect(await b.service.syncNow()).not.toBeNull();
+    expect(own.liveCount()).toBe(2);
+    expect(tombstones(own)).toBe(0);
+    expect(tombstones(target)).toBe(0);
+  });
+
+  test("a replace whose delete fails part-way writes the records back and relinks the old space", async () => {
+    const { b, target, own } = await linkedElsewhere();
+    b.local.setDeck("c", "Deck C", 7);
+    await b.local.setGame("g1", 3, { updatedAt: 50 });
+    const before = new Map(b.local.values);
+    const apply = b.local.apply.bind(b.local);
+    let calls = 0;
+    b.local.apply = async (write, deleted) => {
+      if (++calls === 1) {
+        // Some databases' shares are already deleted when one throws (`LocalSaveData.apply`).
+        for (const key of deleted.slice(0, 2)) b.local.values.delete(key);
+        throw new Error("disk full");
+      }
+      return apply(write, deleted);
+    };
+    const result = await b.service.join(CODE, asking("replace"));
+    expect(result).toEqual({ ok: false, failure: { kind: "error", message: "disk full" } });
+    await settle();
+    expect(b.local.values).toEqual(before);
+    expect(loadSyncCode(b.storage)).toBe(OTHER);
+    expect(b.service.isOn()).toBe(true);
+    expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+    expect(tombstones(own)).toBe(0);
+    expect(tombstones(target)).toBe(0);
+  });
+
+  test("a replace whose new code can't be saved after the delete writes the records back and relinks", async () => {
+    const { b, target, own } = await linkedElsewhere();
+    b.local.setDeck("c", "Deck C", 7);
+    const before = new Map(b.local.values);
+    let writes = 0;
+    b.storage.setItem = (key: string, value: string) => {
+      // The storage check passes; the save after the delete is refused.
+      if (value === CODE && ++writes > 1) throw new Error("quota");
+      b.storage.map.set(key, value);
+    };
+    expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "storage" } });
+    await settle();
+    expect(b.local.applied.some((a) => a.deletes.length > 0)).toBe(true);
+    expect(b.local.values).toEqual(before);
+    expect(loadSyncCode(b.storage)).toBe(OTHER);
+    expect(b.service.isOn()).toBe(true);
+    expect(tombstones(own)).toBe(0);
+    expect(tombstones(target)).toBe(0);
+    expect(own.liveCount()).toBe(2);
+  });
+
+  test("a failed replace on a device that was not linked writes the records back and stays unlinked", async () => {
+    const server = await spaceWithDeckA();
+    const b = make(server);
+    b.local.setDeck("b", "Deck B", 6);
+    const before = new Map(b.local.values);
+    let writes = 0;
+    b.storage.setItem = (key: string, value: string) => {
+      if (++writes > 1) throw new Error("quota");
+      b.storage.map.set(key, value);
+    };
+    expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "storage" } });
+    await settle();
+    expect(b.local.values).toEqual(before);
+    expect(loadSyncCode(b.storage)).toBeNull();
+    expect(b.service.isOn()).toBe(false);
+    expect(tombstones(server)).toBe(0);
   });
 
   test("a join that linked the same space while the player decided is not replaced over", async () => {

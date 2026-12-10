@@ -59,8 +59,9 @@ describe("keysToReplace", () => {
   const rows = [
     ...game("open", "active"),
     ...game("done", "won"),
-    { key: "db:mc-campaigns:campaigns:run%2F1", value: {} },
-    { key: "db:mc-campaigns:campaigns:other", value: {} },
+    { key: "db:mc-campaigns:campaigns:campaign-1-abc", value: { id: "campaign-1-abc", campaignId: "trors" } },
+    { key: "db:mc-campaigns:campaigns:campaign-2-def", value: { id: "campaign-2-def", campaignId: "gmw" } },
+    { key: "db:mc-campaigns:campaigns:campaign-3-ghi", value: { id: "campaign-3-ghi", campaignId: "trors" } },
     { key: "db:mc-decks:decks:d1", value: {} },
     { key: "db:mc-decks:decks:d2", value: {} },
     { key: "ls:mc-unlocks", value: "[]" },
@@ -71,22 +72,33 @@ describe("keysToReplace", () => {
     expect(keysToReplace(rows, null)).toEqual(rows.map((r) => r.key).filter((key) => key !== "ls:mc-settings"));
   });
 
-  test("spares the open game, its campaign run and its seats' decks", () => {
-    const meta = { id: "open", status: "active", campaignId: "run/1", config: { players: [{ deckId: "d1" }, {}] } };
+  test("spares the open game, every run of its campaign box and its seats' decks", () => {
+    // SaveMeta.campaignId is the box id; runs are keyed by their own id and carry the box id in their value.
+    const meta = { id: "open", status: "active", campaignId: "trors", config: { players: [{ deckId: "d1" }, {}] } };
     const withMeta = rows.map((r) => (r.key === "game:open:meta" ? { ...r, value: meta } : r));
     expect(keysToReplace(withMeta, "open")).toEqual([
       ...game("done", "won").map((r) => r.key),
-      "db:mc-campaigns:campaigns:other",
+      "db:mc-campaigns:campaigns:campaign-2-def",
       "db:mc-decks:decks:d2",
       "ls:mc-unlocks",
     ]);
   });
 
+  test("a campaign row keyed by the box id but of another box is not spared", () => {
+    const meta = { id: "open", status: "active", campaignId: "trors", config: {} };
+    const withMeta = [
+      ...rows.map((r) => (r.key === "game:open:meta" ? { ...r, value: meta } : r)),
+      { key: "db:mc-campaigns:campaigns:trors", value: { id: "trors", campaignId: "gmw" } },
+    ];
+    expect(keysToReplace(withMeta, "open")).toContain("db:mc-campaigns:campaigns:trors");
+  });
+
   test("an open game without a campaign or saved decks spares only itself", () => {
     expect(keysToReplace(rows, "open")).toEqual([
       ...game("done", "won").map((r) => r.key),
-      "db:mc-campaigns:campaigns:run%2F1",
-      "db:mc-campaigns:campaigns:other",
+      "db:mc-campaigns:campaigns:campaign-1-abc",
+      "db:mc-campaigns:campaigns:campaign-2-def",
+      "db:mc-campaigns:campaigns:campaign-3-ghi",
       "db:mc-decks:decks:d1",
       "db:mc-decks:decks:d2",
       "ls:mc-unlocks",
