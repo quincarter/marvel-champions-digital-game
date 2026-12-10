@@ -154,6 +154,12 @@ export class AccountService implements AccountController {
   /** The last device list shown, so an error over a signed-in page can go back to it without a request. */
   #devicesShown: AccountDevice[] = [];
   readonly #listeners = new Set<Listener>();
+  /**
+   * The operations in flight (sign-in, exchange, sign-out, deletion, a device change), kept here and not on a page so a
+   * page opened again while one runs still sees it. A second one is refused while any runs (`#solo`); a sign-in is
+   * `signin` so Cancel can let go of it at once (its late answers are already ignored by the attempt check).
+   */
+  readonly #running = new Map<object, "signin" | "other">();
 
   /** Reads local storage only: no Clerk, no network. */
   constructor(deps: AccountServiceDeps) {
@@ -177,14 +183,40 @@ export class AccountService implements AccountController {
     return () => this.#listeners.delete(listener);
   }
 
+  /** True while an operation runs: the page draws its actions inert, and the service refuses another. */
+  busy(): boolean {
+    return this.#running.size > 0;
+  }
+
+  /** Runs `work` only when nothing else runs; a conflicting call resolves at once and changes nothing. */
+  async #solo(kind: "signin" | "other", work: () => Promise<void>): Promise<void> {
+    if (this.#running.size > 0) return;
+    const token = {};
+    this.#running.set(token, kind);
+    this.#changed();
+    try {
+      await work();
+    } finally {
+      if (this.#running.delete(token)) this.#changed();
+    }
+  }
+
+  #changed(): void {
+    for (const listener of [...this.#listeners]) listener();
+  }
+
   open(): Promise<void> {
-    this.#opening ??= this.#open().finally(() => {
+    this.#opening ??= this.#solo("other", () => this.#open()).finally(() => {
       this.#opening = null;
     });
     return this.#opening;
   }
 
-  async signInWith(method: "google" | "discord"): Promise<void> {
+  signInWith(method: "google" | "discord"): Promise<void> {
+    return this.#solo("signin", () => this.#signInWith(method));
+  }
+
+  async #signInWith(method: "google" | "discord"): Promise<void> {
     const clerk = await this.#ready();
     if (!clerk) return;
     const attempt = ++this.#attempt;
@@ -200,7 +232,11 @@ export class AccountService implements AccountController {
     }
   }
 
-  async emailStart(address: string): Promise<void> {
+  emailStart(address: string): Promise<void> {
+    return this.#solo("signin", () => this.#emailStart(address));
+  }
+
+  async #emailStart(address: string): Promise<void> {
     const clerk = await this.#ready();
     if (!clerk) return;
     const to = address.trim();
@@ -214,7 +250,11 @@ export class AccountService implements AccountController {
     }
   }
 
-  async emailVerify(code: string): Promise<void> {
+  emailVerify(code: string): Promise<void> {
+    return this.#solo("signin", () => this.#emailVerify(code));
+  }
+
+  async #emailVerify(code: string): Promise<void> {
     const clerk = this.#clerk;
     if (!clerk) return;
     const attempt = this.#attempt;
@@ -235,6 +275,8 @@ export class AccountService implements AccountController {
     if (this.#status.kind !== "signing-in" && !this.#awaitingRecoveryChoice) return;
     this.#awaitingRecoveryChoice = false;
     this.#attempt++;
+    // The attempt is over: its pending answer changes nothing, so a new sign-in need not wait for it.
+    for (const [token, kind] of this.#running) if (kind === "signin") this.#running.delete(token);
     void this.#clerk?.signOut().catch(() => undefined);
     this.#set({ kind: "signed-out" });
   }
@@ -247,10 +289,14 @@ export class AccountService implements AccountController {
     if (!this.#awaitingRecoveryChoice) return;
     const clerk = this.#clerk;
     if (!replace || !clerk) return this.cancelSignIn();
-    await this.#exchange(clerk, this.#attempt);
+    await this.#solo("signin", () => this.#exchange(clerk, this.#attempt));
   }
 
-  async signOut(keepLocal: boolean): Promise<void> {
+  signOut(keepLocal: boolean): Promise<void> {
+    return this.#solo("other", () => this.#signOut(keepLocal));
+  }
+
+  async #signOut(keepLocal: boolean): Promise<void> {
     const session = this.#session;
     // Told to the Worker first, but never waited on for long or required: offline, the device still signs out here.
     if (session) await within(api.deleteSession(this.#api(), session.token), SIGN_OUT_WAIT_MS);
@@ -264,28 +310,38 @@ export class AccountService implements AccountController {
     }
   }
 
-  async renameDevice(id: string, name: string): Promise<void> {
-    await this.#devices((token) => api.renameDevice(this.#api(), token, id, name));
+  renameDevice(id: string, name: string): Promise<void> {
+    return this.#solo("other", () => this.#devices((token) => api.renameDevice(this.#api(), token, id, name)));
   }
 
-  async signOutDevice(id: string): Promise<void> {
-    if (id === this.#currentDeviceId) return this.signOut(true);
-    const token = this.#session?.token;
-    if (!token) return;
-    const done = await api.signOutDevice(this.#api(), token, id);
-    if (!done.ok) return this.#sessionFailure(done.failure);
-    await this.refreshDevices();
+  signOutDevice(id: string): Promise<void> {
+    return this.#solo("other", async () => {
+      if (id === this.#currentDeviceId) return this.#signOut(true);
+      const token = this.#session?.token;
+      if (!token) return;
+      const done = await api.signOutDevice(this.#api(), token, id);
+      if (!done.ok) return this.#sessionFailure(done.failure);
+      await this.#refreshDevices();
+    });
   }
 
-  async signOutOthers(): Promise<void> {
-    await this.#devices((token) => api.signOutOthers(this.#api(), token));
+  signOutOthers(): Promise<void> {
+    return this.#solo("other", () => this.#devices((token) => api.signOutOthers(this.#api(), token)));
   }
 
-  async refreshDevices(): Promise<void> {
-    await this.#devices((token) => api.listDevices(this.#api(), token));
+  refreshDevices(): Promise<void> {
+    return this.#solo("other", () => this.#refreshDevices());
   }
 
-  async deleteAccount(): Promise<void> {
+  #refreshDevices(): Promise<void> {
+    return this.#devices((token) => api.listDevices(this.#api(), token));
+  }
+
+  deleteAccount(): Promise<void> {
+    return this.#solo("other", () => this.#deleteAccount());
+  }
+
+  async #deleteAccount(): Promise<void> {
     const token = this.#session?.token;
     if (!token) return this.#set(this.#signedOutStatus());
     if (!this.#d.isOnline()) return this.#set(failed("delete-offline", "Deleting the account needs a connection."));
@@ -345,7 +401,7 @@ export class AccountService implements AccountController {
       if (this.#status.kind === "error") this.#set(this.#signedInStatus());
       // A deletion that did not finish stays on its page; the refresh below says whether it still stands.
       // Offline keeps the last known state.
-      if (this.#d.isOnline()) await this.refreshDevices();
+      if (this.#d.isOnline()) await this.#refreshDevices();
       return;
     }
     if (!this.#d.publishableKey) {
@@ -487,7 +543,7 @@ export class AccountService implements AccountController {
     this.#currentDeviceId = made.session.currentDeviceId;
     await this.#d.sync.linkAccount(credentials);
     // Cancelled while sync linked: the session is already kept, so undo it the way a sign-out does.
-    if (cancelled()) return this.signOut(true);
+    if (cancelled()) return this.#signOut(true);
     if (replacing) {
       const { pendingReplace: _pending, ...settled } = stored;
       saveAccountSession(this.#d.storage, settled);

@@ -17,6 +17,8 @@ const DEVICES = [
 function fake(initial: AccountStatus) {
   const status = state<AccountStatus>(initial);
   const calls: string[] = [];
+  // The service's own busy flag: it outlives a page, so a test sets it from outside any flow.
+  const busy = state(false);
   const log =
     (name: string) =>
     async (...args: unknown[]) => {
@@ -24,6 +26,7 @@ function fake(initial: AccountStatus) {
     };
   const controller: AccountController = {
     status: () => status.get(),
+    busy: () => busy.get(),
     open: log("open"),
     signInWith: log("signInWith"),
     emailStart: log("emailStart"),
@@ -38,7 +41,7 @@ function fake(initial: AccountStatus) {
     refreshDevices: log("refreshDevices"),
     deleteAccount: log("deleteAccount"),
   };
-  return { controller, calls, status };
+  return { controller, calls, status, busy };
 }
 
 function setup(initial: AccountStatus, from?: string) {
@@ -174,6 +177,33 @@ describe("AccountFlow", () => {
     await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
   });
 
+  it("stays busy for a page opened again while the service's operation runs, and ignores actions and links", async () => {
+    const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES });
+    let finish: () => void = () => undefined;
+    t.controller.deleteAccount = () => {
+      t.busy.set(true);
+      return new Promise<void>((resolve) => (finish = () => (t.busy.set(false), resolve())));
+    };
+    t.flow.heard({ type: "delete-account" });
+    t.flow.heard({ type: "confirm", answer: "ok" });
+    // Back, then Account again: a new store and flow over the same controller.
+    const calls: string[] = [];
+    const host = { isActive: () => false, launch: () => calls.push("launch"), leave: () => calls.push("leave") };
+    const again = new AccountFlow({ host: host as unknown as ScreenHost, store: new AccountStore() });
+    expect(again.build(size, glyphs).profile.busy).toBe(true);
+    expect(again.build(size, glyphs).devices?.busy).toBe(true);
+    again.heard({ type: "profile-link", target: "cloud-sync" });
+    again.heard({ type: "profile-link", target: "stats" });
+    again.heard({ type: "sign-out-others" });
+    expect(calls).toEqual([]);
+    expect(t.calls).not.toContain("signOutOthers");
+    finish();
+    expect(again.build(size, glyphs).profile.busy).toBe(false);
+    again.heard({ type: "profile-link", target: "cloud-sync" });
+    expect(calls).toEqual(["launch"]);
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+  });
+
   it("answers the recovery-code question", async () => {
     const t = setup({ kind: "recovery-link" });
     const notice = t.flow.build(size, glyphs).notice;
@@ -302,7 +332,7 @@ describe("AccountFlow", () => {
       const calls: string[] = [];
       const host = { isActive: () => false, launch: () => calls.push("launch"), leave: () => calls.push("leave") };
       const store = new AccountStore();
-      store.st.busy = true;
+      store.st.busy = true; // this visit's own load, before the controller exists
       const flow = new AccountFlow({ host: host as unknown as ScreenHost, store });
       expect(flow.build(size, glyphs).profile.busy).toBe(true);
       for (const target of ["cloud-sync", "save-data", "stats", "trophies", "past-games"] as const)

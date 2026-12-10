@@ -754,6 +754,43 @@ describe("account service", () => {
     });
   });
 
+  describe("one operation at a time", () => {
+    it("is busy while an operation runs, refuses a second one, and clears when it ends", async () => {
+      const h = harness({ stored: true });
+      await h.service.open();
+      let release!: (value: Response) => void;
+      h.fetch.mockImplementationOnce(() => new Promise<Response>((r) => (release = r)));
+      const changes = vi.fn();
+      h.service.onChange(changes);
+      expect(h.service.busy()).toBe(false);
+      const deleting = h.service.deleteAccount();
+      expect(h.service.busy()).toBe(true);
+      expect(changes).toHaveBeenCalled();
+      const calls = h.fetch.mock.calls.length;
+      await h.service.signOut(true);
+      await h.service.signOutOthers();
+      await h.service.deleteAccount();
+      expect(h.fetch.mock.calls.length).toBe(calls);
+      expect(h.service.status().kind).toBe("signed-in");
+      release(jsonResponse(200, { deleted: true }));
+      await deleting;
+      expect(h.service.busy()).toBe(false);
+      expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
+    });
+
+    it("Cancel lets go of a sign-in at once, so a new one is not refused", async () => {
+      const h = harness();
+      await h.service.open();
+      const sent = new Promise<void>(() => undefined);
+      vi.mocked(h.clerk.port.emailStart).mockReturnValueOnce(sent);
+      void h.service.emailStart("me@example.com");
+      await vi.waitFor(() => expect(h.clerk.port.emailStart).toHaveBeenCalled());
+      expect(h.service.busy()).toBe(true);
+      h.service.cancelSignIn();
+      expect(h.service.busy()).toBe(false);
+    });
+  });
+
   describe("Cancel during a sign-in", () => {
     const deferred = <T>() => {
       let resolve!: (value: T) => void;

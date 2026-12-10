@@ -8,7 +8,7 @@ import type { AccountProfileTarget } from "../../components/account/mc-account-p
 import type { AccountEventDetail } from "../../components/account/shared/account-events.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ScreenHost } from "../../services/screen-host.js";
-import { accountController, accountStatus, type AccountStore } from "../../shared/stores/account.store.js";
+import { accountBusy, accountController, accountStatus, type AccountStore } from "../../shared/stores/account.store.js";
 import { isNativeShell } from "../../platform/platform.js";
 import type { AccountController } from "../../shared/stores/account.store.types.js";
 import type { AccountPageModel } from "../../views/account/mc-account-page/mc-account-page.types.js";
@@ -64,7 +64,8 @@ export class AccountFlow {
     }
     return buildAccountPage({
       status,
-      state: st,
+      // Busy follows the account operation (the service's, which outlives this visit) or this visit's own load.
+      state: { ...st, busy: this.#busy() },
       size,
       backGlyph: glyphs.glyph("back", ["cancel"], "ink", 44),
       providers: !isNativeShell(),
@@ -144,7 +145,7 @@ export class AccountFlow {
         return controller ? void this.#run(() => controller.deleteAccount()) : undefined;
       case "profile-link":
         // Never while an account action runs: a link mid sign-in or deletion would leave it half done.
-        return st.busy ? undefined : this.#openProfile(detail.target);
+        return this.#busy() ? undefined : this.#openProfile(detail.target);
       case "confirm": {
         const deleting = st.confirmDelete;
         st.confirmSignOut = false;
@@ -156,7 +157,7 @@ export class AccountFlow {
         return void this.#run(() => controller.signOut(true));
       }
     }
-    if (!controller || st.busy) return;
+    if (!controller || this.#busy()) return;
     this.#heardWithController(detail, controller);
   }
 
@@ -217,6 +218,10 @@ export class AccountFlow {
       case "trophies":
         return host.leave(SCENES.trophyRoom, {});
     }
+  }
+
+  #busy(): boolean {
+    return this.#st.busy || accountBusy();
   }
 
   #devices() {

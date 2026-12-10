@@ -45,6 +45,12 @@ export function accountSignedIn(): boolean {
   }
 }
 
+/** Whether an account operation is running (the controller's, so it outlives any one visit to the page); a tracked read. */
+export function accountBusy(): boolean {
+  void changes.get();
+  return controller.get()?.busy() ?? false;
+}
+
 /** What the page draws: the controller's status, or `unavailable` when there is no controller. */
 export function accountStatus(): AccountStatus {
   void changes.get();
