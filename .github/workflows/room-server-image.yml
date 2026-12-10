@@ -2,7 +2,8 @@
 #
 # release-on-merge.yml calls this as its `room-server` job once it has tagged a release: it builds the image for
 # linux/amd64 and linux/arm64 (a Raspberry Pi), starts it, checks that /health reports the release's version, and
-# pushes it tagged with the version (1.7.0) and `latest`. That workflow publishes releases with GITHUB_TOKEN, which
+# pushes it tagged with the version (1.7.0) and `latest` (a draft release pushes nothing; a pre-release never moves
+# `latest`). That workflow publishes releases with GITHUB_TOKEN, which
 # starts no other workflow, so the `release: published` trigger only fires for a release published by hand.
 #
 # A pull request that changes the server, the room code it runs or this file builds the amd64 image and runs the same
@@ -56,6 +57,8 @@ jobs:
       TAG: ${{ inputs.tag || github.event.release.tag_name || '' }}
       # A release (by call, by hand, or a manual run that asks) pushes; a pull request never does.
       PUSH: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.push) }}
+      # `latest` follows full releases only: a pre-release published by hand gets its version tag and nothing more.
+      LATEST: ${{ !(github.event_name == 'release' && github.event.release.prerelease) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -132,6 +135,6 @@ jobs:
           push: true
           tags: |
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
-            ${{ steps.meta.outputs.image }}:latest
+            ${{ env.LATEST == 'true' && format('{0}:latest', steps.meta.outputs.image) || '' }}
           cache-from: type=gha,scope=room-server
           cache-to: type=gha,scope=room-server,mode=max

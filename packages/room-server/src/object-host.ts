@@ -158,7 +158,7 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
     this.instances.set(name, entry);
     // The constructor runs once the entry exists, so an alarm it sets finds it.
     (entry as { object: T }).object = this.make(state);
-    this.arm(name, this.store.getAlarm(this.kind, name));
+    this.arm(name, this.store.pendingAlarm(this.kind, name));
     return entry;
   }
 
@@ -266,10 +266,11 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
       return;
     }
     // Like the runtime, the alarm row is cleared before the handler runs; the handler may set a new one. A handler
-    // that throws is retried with backoff, as Cloudflare retries a failed alarm (up to ALARM_RETRIES times).
+    // that throws is retried with backoff, as Cloudflare retries a failed alarm (up to ALARM_RETRIES times). An
+    // in-flight row stays until the handler settles, so a process that dies inside it runs the alarm again on restart.
     void this.post(name, "alarm", async (object, current) => {
       if (current.alarmAt !== at) return;
-      this.store.deleteAlarm(this.kind, name);
+      this.store.startAlarmRun(this.kind, name, at);
       current.alarmAt = null;
       try {
         await object.alarm?.();
@@ -282,6 +283,8 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
           current.alarmRetries = 0;
         }
         throw error;
+      } finally {
+        if (!this.closed) this.store.endAlarmRun(this.kind, name);
       }
     });
   }

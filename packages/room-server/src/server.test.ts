@@ -5,7 +5,7 @@ import { connect as tcpConnect } from "node:net";
 import { WebSocket } from "ws";
 import { clientKey } from "@mc/sync-worker/handler";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
-import { createRoomServer, type RoomServer } from "./server.js";
+import { createRoomServer, type RoomServer, type RoomServerOptions } from "./server.js";
 
 const BUILD = { appVersion: "1.6.0", contentVersion: "c1" };
 const ORIGIN = "https://marvel.champions-digital-game.com";
@@ -27,8 +27,19 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-async function start(database = ":memory:", name = "Test server", trustProxy = false) {
-  const server = createRoomServer({ database, name, trustProxy, log: () => {} });
+async function start(
+  database = ":memory:",
+  name = "Test server",
+  trustProxy = false,
+  queueLimits?: RoomServerOptions["queueLimits"],
+) {
+  const server = createRoomServer({
+    database,
+    name,
+    trustProxy,
+    log: () => {},
+    ...(queueLimits ? { queueLimits } : {}),
+  });
   servers.push(server);
   const port = await server.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${port}`;
@@ -246,6 +257,30 @@ describe("the room server under hostile or broken clients", () => {
         break;
       }
     }
+    await host.close();
+  });
+
+  it("cuts off a socket that floods its room faster than the room keeps up, and the room goes on", async () => {
+    const { server, base, ws } = await start(":memory:", "Test server", false, { messagesPerSocket: 8 });
+    const room = await createRoom(base);
+    const host = await connect(`${ws}/room/${room.roomId}/ws`);
+    host.send({ kind: "hello", token: room.hostToken, name: "Host", build: BUILD, caps: ["watch", "chat", "seats"] });
+    await host.next("welcome");
+    const flood = await connect(`${ws}/room/${room.roomId}/ws`);
+    // Hold the room busy, as a slow handler would, while the flood arrives.
+    let release = () => {};
+    const rooms = server.env.GAME_ROOM as unknown as {
+      post(name: string, where: string, event: () => Promise<void>): void;
+    };
+    rooms.post(room.roomId, "test", () => new Promise<void>((done) => (release = done)));
+    const closed = new Promise<number>((done) => flood.ws.once("close", (code) => done(code)));
+    for (let i = 0; i < 50; i++) flood.ws.send(JSON.stringify({ v: 1, ch: "room", kind: "ping" }));
+    expect(await closed, "the flooding socket is dropped").toBe(1006);
+    release();
+    // The room still answers its other participants.
+    const mark = host.messages.length;
+    host.ws.send(JSON.stringify({ v: 1, ch: "chat", kind: "say", text: "still here" }));
+    await host.next("said", mark);
     await host.close();
   });
 
