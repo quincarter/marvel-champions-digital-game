@@ -387,13 +387,16 @@ export const MAX_CAMPAIGN_CHARS = 80;
 
 /**
  * The campaign run a room plays (docs/online-campaigns.md section 4.1), display only: the room stores and relays it and
- * never reads the run. `heroes` names the run's heroes, one seat each; `issue` is the issue the run is on, when it has one.
+ * never reads the run. `heroes` names the run's heroes, one seat each; `issue` names the issue the run plays next (or a
+ * generic "chosen in the Briefing" label for a choice graph), and its absence only means unknown, never finished.
+ * `finished` is true once the campaign is over (won or lost): the only state that says there is nothing left to open.
  */
 export interface LobbyCampaign {
   readonly runId: string;
   readonly campaignId: string;
   readonly name: string;
   readonly issue?: string;
+  readonly finished?: true;
   readonly heroes: readonly string[];
 }
 
@@ -1522,6 +1525,7 @@ export function isLobbyCampaign(v: unknown): v is LobbyCampaign {
     shortString(v.name, MAX_CAMPAIGN_CHARS) &&
     v.name.length > 0 &&
     (v.issue === undefined || (shortString(v.issue, MAX_CAMPAIGN_CHARS) && v.issue.length > 0)) &&
+    (v.finished === undefined || v.finished === true) &&
     Array.isArray(v.heroes) &&
     v.heroes.length >= 1 &&
     v.heroes.length <= MAX_CAMPAIGN_HEROES &&

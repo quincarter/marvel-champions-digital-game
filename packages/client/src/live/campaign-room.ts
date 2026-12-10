@@ -3,7 +3,8 @@
  * campaign summary, the mods the run needs, the checks before a start, and the copy of the run sent to guests.
  * No DOM, no workers, nothing from `platform/`: the room screens and `platform/room.ts` call these.
  */
-import type { LobbySeatSpec } from "@mc/sync-worker/room-protocol";
+import { MAX_LOG_BYTES, type LobbySeatSpec } from "@mc/sync-worker/room-protocol";
+import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { runPacksOf } from "../campaign/run-packs.js";
 
@@ -38,25 +39,38 @@ export interface LobbyCampaignSummary {
   readonly runId: string;
   readonly campaignId: string;
   readonly name: string;
+  /** The issue played next, or the "chosen in the Briefing" label; absent only means unknown, never finished. */
   readonly issue?: string;
-  readonly heroes: string[];
+  /** The campaign is over (won or lost): the one state with nothing left to open. */
+  readonly finished?: true;
+  readonly heroes: readonly string[];
 }
 
-/** The room's display summary of a run: its id, campaign, name, the composed issue (when named) and its heroes. */
+/**
+ * The room's display summary of a run: its id, campaign, name, heroes and where it stands. An active run names its next
+ * issue even before the Briefing composes it (`record.attempt` is null for a fresh or just folded run): the composed
+ * attempt's node, else the position's next node (what `currentNodeIdOf` reads), else, for a choice graph that has not drawn
+ * one, `names.choiceLabel`. A run that is not active is `finished`.
+ */
 export function lobbyCampaignOf(
-  record: Pick<CampaignRecord, "id" | "campaignId" | "name" | "seats" | "attempt">,
+  record: Pick<CampaignRecord, "id" | "campaignId" | "name" | "seats" | "attempt" | "position" | "status">,
   names: {
     readonly heroName: (identityCardId: string) => string;
     /** The display name of an issue (campaign node); undefined or empty leaves `issue` off. */
     readonly issueName: (nodeId: string) => string | undefined;
+    /** What a choice graph's next issue is called before it is picked. */
+    readonly choiceLabel: string;
   },
 ): LobbyCampaignSummary {
-  const issue = record.attempt ? names.issueName(record.attempt.nodeId) : undefined;
+  const finished = record.status !== "active";
+  const nodeId = record.attempt?.nodeId ?? record.position.nextNodeId;
+  const issue = finished ? undefined : nodeId ? names.issueName(nodeId) : names.choiceLabel;
   return {
     runId: record.id,
     campaignId: record.campaignId as string,
     name: clip(record.name),
     ...(issue ? { issue: clip(issue) } : {}),
+    ...(finished ? { finished: true as const } : {}),
     heroes: record.seats.map((seat) => clip(names.heroName(seat.identityCardId as string))),
   };
 }
@@ -110,12 +124,72 @@ export function campaignStartBlock(
   return open.length > 0 ? { reason: "unfilled", seatIds: open } : null;
 }
 
+type PackRef = Pick<PackRuntime, "id" | "version" | "name">;
+
+/** A pack as the copy carries it: its id, version and name, with nothing a guest does not have installed. */
+const refOf = (pack: PackRef): PackRuntime =>
+  ({
+    id: pack.id,
+    version: pack.version,
+    name: pack.name,
+    requires: [],
+    cards: [],
+    abilities: {},
+    decks: [],
+  }) as PackRuntime;
+
 /**
- * The `campaign-copy` message body: the run as JSON. `rev` is the record's `revision`, the counter the storage advances
- * on every write (monotonic; a record stored before revisions reads as 0, as the storage does). `updatedAt` is not
- * used: it is a clock that can repeat, a status change leaves it alone, and mixing it with revisions would let a
- * legacy record's huge value outrank every later revision.
+ * The run as the copy carries it: the whole log, but each carried pack (`pack`, `heroPacks`, `houseRulePacks`) reduced to
+ * its id, version and name. Guests have the packs (the lobby's mods check), and `hydrateCampaignRecord` puts them back from
+ * what is installed; the packs' cards are what would otherwise make a modded run too large for one message.
+ */
+export function projectedCampaignRecord(record: CampaignRecord): CampaignRecord {
+  const { pack, heroPacks, houseRulePacks, ...rest } = record;
+  return {
+    ...rest,
+    ...(pack ? { pack: { ...pack, packs: pack.packs.map(refOf) } } : {}),
+    ...(heroPacks ? { heroPacks: heroPacks.map(refOf) } : {}),
+    ...(houseRulePacks ? { houseRulePacks: houseRulePacks.map(refOf) } : {}),
+  };
+}
+
+/**
+ * A guest's read of a copied run: each pack the copy names is swapped for the installed pack of the same id and version
+ * (its cards and names), and one that is not installed stays an empty reference, so the log still reads without that
+ * pack's cards.
+ */
+export function hydrateCampaignRecord(record: CampaignRecord, installed: readonly PackRuntime[]): CampaignRecord {
+  const full = (pack: PackRuntime): PackRuntime =>
+    installed.find((have) => have.id === pack.id && have.version === pack.version) ?? pack;
+  const { pack, heroPacks, houseRulePacks, ...rest } = record;
+  return {
+    ...rest,
+    ...(pack ? { pack: { ...pack, packs: (pack.packs ?? []).map(full) } } : {}),
+    ...(heroPacks ? { heroPacks: heroPacks.map(full) } : {}),
+    ...(houseRulePacks ? { houseRulePacks: houseRulePacks.map(full) } : {}),
+  };
+}
+
+/** The message a copy rides in, as `GameRoom` receives it (the record is escaped a second time inside it). */
+export function campaignCopyBytes(copy: { runId: string; rev: number; record: string }): number {
+  const message = JSON.stringify({ v: 1, ch: "room", kind: "campaign-copy", ...copy });
+  return new TextEncoder().encode(message).length;
+}
+
+/** Whether the copy fits the room's one-message limit (`MAX_LOG_BYTES`, like `start`). */
+export const campaignCopyFits = (copy: { runId: string; rev: number; record: string }): boolean =>
+  campaignCopyBytes(copy) <= MAX_LOG_BYTES;
+
+/**
+ * The `campaign-copy` message body: the run's projection as JSON (`projectedCampaignRecord`). `rev` is the record's
+ * `revision`, the counter the storage advances on every write (monotonic; a record stored before revisions reads as 0, as
+ * the storage does). `updatedAt` is not used: it is a clock that can repeat, a status change leaves it alone, and mixing it
+ * with revisions would let a legacy record's huge value outrank every later revision.
  */
 export function campaignCopyOf(record: CampaignRecord): { runId: string; rev: number; record: string } {
-  return { runId: record.id as string, rev: record.revision ?? 0, record: JSON.stringify(record) };
+  return {
+    runId: record.id as string,
+    rev: record.revision ?? 0,
+    record: JSON.stringify(projectedCampaignRecord(record)),
+  };
 }

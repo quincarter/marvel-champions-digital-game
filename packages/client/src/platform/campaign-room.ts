@@ -9,19 +9,21 @@ import { activeAttemptGamesOf } from "../campaign/unfolded-game.js";
 import { issueTitleIn } from "../campaign/campaign-text.js";
 import { issueStoryFor } from "../campaign/story.js";
 import { onCampaignWritten } from "../campaign/campaign-writes.js";
-import { setRoomBoundRunId } from "../campaign/room-binding.js";
+import { setCampaignCopyTooLarge, setRoomBoundRunId } from "../campaign/room-binding.js";
 import { campaignCardsById } from "../content/campaign-pool.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
+import { t } from "../i18n/translate.js";
 import { createCopySender } from "../live/campaign-copy-sender.js";
 import {
   boundCampaignRunOf,
+  createLobbyReconciler,
   hostCampaignRunWith,
   startCampaignIssueWith,
   type CampaignIssueStart,
   type CampaignRoomView,
   type HostCampaignResult,
 } from "../live/campaign-room-host.js";
-import { campaignCopyOf, campaignSeatsOf, lobbyCampaignOf } from "../live/campaign-room.js";
+import { campaignCopyFits, campaignCopyOf } from "../live/campaign-room.js";
 import type { RoomState } from "../live/room-state.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import { appSession, campaignService } from "../session.js";
@@ -50,6 +52,8 @@ const viewOf = (state: RoomState): CampaignRoomView => ({
   refusalSeq: state.refusal?.seq ?? null,
   roomId: state.roomId,
   rev: state.rev,
+  campaign: state.settings?.campaign ?? null,
+  mods: state.settings?.mods ?? [],
   // A room that ended or never came up binds nothing: the Aftermath goes on to the opener, the Briefing starts offline.
   boundRunId: boundCampaignRunOf(state),
 });
@@ -69,6 +73,21 @@ export const boundCampaignRunId = (): string | null => visibleBound(roomState())
 /** The newest run published for the bound room, sent again whenever the room connects (an equal revision is ignored). */
 let latest: CampaignRecord | null = null;
 
+const lobbyNames = {
+  heroName,
+  issueName,
+  get choiceLabel(): string {
+    return t("briefing.room.issueChosen");
+  },
+};
+
+const reconciler = createLobbyReconciler({
+  room: () => viewOf(roomState()),
+  latest: () => latest,
+  names: lobbyNames,
+  setLobby,
+});
+
 const sender = createCopySender({
   send: (record) => {
     const room = roomState();
@@ -77,7 +96,10 @@ const sender = createCopySender({
     // The room's socket drops a message sent while it is not connected: keep the record and send it on reconnect.
     if (room.connection !== "connected") return false;
     const copy = campaignCopyOf(record);
-    sendCampaignCopy(copy.runId, copy.rev, copy.record);
+    // Over the room's one-message limit: never sent (it would be refused, and again on every write). The lobby says so.
+    const fits = campaignCopyFits(copy);
+    setCampaignCopyTooLarge(!fits);
+    if (fits) sendCampaignCopy(copy.runId, copy.rev, copy.record);
     return true;
   },
   now: () => Date.now(),
@@ -100,16 +122,8 @@ export function publishCampaignCopy(record: CampaignRecord): void {
     finished.add(record.id);
     setRoomBoundRunId(visibleBound(roomState()));
   }
-  // The lobby names the run's issue and heroes: keep that summary current (a fold, a deck edit, a composed issue).
-  const next = lobbyCampaignOf(record, { heroName, issueName: (nodeId) => issueName(record, nodeId) });
-  const shown = roomState().settings?.campaign;
-  if (JSON.stringify(shown) === JSON.stringify(next)) return;
-  const heroesChanged = JSON.stringify(shown?.heroes) !== JSON.stringify(next.heroes);
-  setLobby({
-    settings: { campaign: next },
-    ...(heroesChanged ? { seats: campaignSeatsOf(record, heroName) } : {}),
-    keep: false,
-  });
+  // The lobby names the run's issue, heroes and mods: keep them current (a fold, a deck edit, a composed issue).
+  reconciler.reconcile();
 }
 
 let subscribed = false;
@@ -124,13 +138,17 @@ function subscribe(): void {
     const raw = viewOf(state).boundRunId;
     if (raw === null) {
       sender.cancel();
+      reconciler.reset();
       latest = null;
       finished.clear();
+      setCampaignCopyTooLarge(false);
     }
-    // Back from a drop: whatever was lost or kept waiting goes out again.
+    // Back from a drop: whatever was lost or kept waiting goes out again, the lobby summary included.
     const now = state.connection === "connected";
+    if (now && !connected) reconciler.reset();
     if (now && !connected && raw !== null && latest?.id === raw) sender.push(latest);
     connected = now;
+    reconciler.reconcile();
   });
   onCampaignWritten(publishCampaignCopy);
 }
@@ -162,8 +180,7 @@ export async function hostCampaignRun(runId: string): Promise<HostCampaignResult
     {
       room: () => viewOf(roomState()),
       load: async (id) => (loaded = await campaignService().load(id)),
-      heroName,
-      issueName,
+      ...lobbyNames,
       installed: loadedPacks,
       setLobby,
       settled,
@@ -212,7 +229,7 @@ export function startCampaignIssue(
         })),
       retire: (gameId) => store.retireSave(gameId),
       resume: (gameId, signal) => store.resume(gameId, signal ? { signal } : undefined),
-      start: startGame,
+      start: (config, signal) => startGame(config, signal ? { signal } : undefined),
       storeState: () => ({
         status: store.state.status,
         error: store.state.error ?? null,

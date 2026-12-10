@@ -4,6 +4,7 @@ import type { CampaignRecord } from "../engine/campaign-storage.js";
 import {
   boundCampaignRunOf,
   campaignStartWords,
+  createLobbyReconciler,
   hostCampaignRunWith,
   missingCampaignMods,
   startCampaignIssueWith,
@@ -22,6 +23,8 @@ const record = (extra: Record<string, unknown> = {}): CampaignRecord =>
       { seatNumber: 2, identityCardId: "b" },
     ],
     attempt: { nodeId: "n1" },
+    position: { nextNodeId: "n2", resolved: {} },
+    status: "active",
     ...extra,
   }) as unknown as CampaignRecord;
 
@@ -36,6 +39,8 @@ const view = (over: Partial<CampaignRoomView> = {}): CampaignRoomView => ({
   roomId: "room-1",
   rev: 4,
   boundRunId: null,
+  campaign: null,
+  mods: [],
   ...over,
 });
 
@@ -64,6 +69,7 @@ describe("hostCampaignRunWith", () => {
       load: async () => record(),
       heroName: (id) => `Hero ${id}`,
       issueName: () => "Issue One",
+      choiceLabel: "chosen in the Briefing",
       installed: () => [],
       setLobby,
       settled: async () => true,
@@ -122,8 +128,98 @@ describe("hostCampaignRunWith", () => {
         { id: "h1", label: "Hero a", player: "p1" },
         { id: "h2", label: "Hero b", player: "p2" },
       ],
+      ifRev: 4,
       keep: false,
     });
+  });
+
+  test("a lobby that already shows the run as it is sends nothing", async () => {
+    const shown = view({
+      boundRunId: "run-1",
+      campaign: { runId: "run-1", campaignId: "rise", name: "Rise", issue: "Issue One", heroes: ["Hero a", "Hero b"] },
+      seats: [
+        { id: "h1", holder: "u1", label: "Hero a" },
+        { id: "h2", holder: "u2", label: "Hero b" },
+      ],
+    });
+    const { made, setLobby } = deps({}, () => shown);
+    expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: true });
+    expect(setLobby).not.toHaveBeenCalled();
+  });
+
+  test("a host who left for another room while the run loaded changes neither room", async () => {
+    let current = view();
+    let release!: () => void;
+    const loading = new Promise<void>((resolve) => (release = resolve));
+    const { made, setLobby } = deps(
+      {
+        load: async () => {
+          await loading;
+          return record();
+        },
+      },
+      () => current,
+    );
+    const pending = hostCampaignRunWith(made, "run-1");
+    current = view({ roomId: "room-2" });
+    release();
+    expect(await pending).toEqual({ ok: false, reason: "superseded" });
+    expect(setLobby).not.toHaveBeenCalled();
+  });
+
+  test("a room that dropped or was handed over while the run loaded is not written either", async () => {
+    for (const next of [{ connection: "reconnecting" }, { role: "guest" as const }]) {
+      let current = view();
+      const { made, setLobby } = deps(
+        {
+          load: async () => {
+            current = view(next);
+            return record();
+          },
+        },
+        () => current,
+      );
+      expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: false, reason: "superseded" });
+      expect(setLobby).not.toHaveBeenCalled();
+    }
+  });
+
+  test("a newer pick supersedes an older one still loading; only the newer one binds", async () => {
+    const releases: (() => void)[] = [];
+    const { made, setLobby } = deps({
+      load: (id) =>
+        new Promise((resolve) => {
+          releases.push(() => resolve(record({ id })));
+        }),
+      settled: async () => true,
+    });
+    const first = hostCampaignRunWith(made, "run-1");
+    const second = hostCampaignRunWith(made, "run-2");
+    releases[0]!();
+    expect(await first).toEqual({ ok: false, reason: "superseded" });
+    expect(setLobby).not.toHaveBeenCalled();
+    releases[1]!();
+    await second;
+    expect(setLobby).toHaveBeenCalledTimes(1);
+    expect(setLobby.mock.calls[0]![0].settings.campaign.runId).toBe("run-2");
+  });
+
+  test("the acknowledgement only counts for the room the pick was made in", async () => {
+    let current = view();
+    const { made } = deps(
+      {
+        settled: async (done) => {
+          // Another room names the same run and has moved on: that is not this pick's answer.
+          expect(done(view({ roomId: "room-2", boundRunId: "run-1", rev: 9 }))).toBe(false);
+          expect(done(view({ boundRunId: "run-1", rev: 5 }))).toBe(true);
+          expect(done(view({ boundRunId: "run-1", rev: 4 }))).toBe(false);
+          current = view({ boundRunId: "run-1", rev: 5 });
+          return true;
+        },
+      },
+      () => current,
+    );
+    expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: true });
   });
 
   test("a room that answers with a refusal, or not at all, is a lobby failure", async () => {
@@ -194,7 +290,7 @@ describe("startCampaignIssueWith", () => {
   test("starts the run's launch config as the room's game at the mapped lobby revision", async () => {
     const { made, start, mapSeats } = deps({ mapSeats: vi.fn(async (rev: number) => rev + 1) });
     expect(await startCampaignIssueWith(made, record())).toEqual({ ok: true, resumed: false });
-    expect(start).toHaveBeenCalledWith({ ...config, roomLobbyRev: 5 });
+    expect(start).toHaveBeenCalledWith({ ...config, roomLobbyRev: 5 }, undefined);
     expect(mapSeats).not.toHaveBeenCalled();
   });
 
@@ -227,6 +323,104 @@ describe("startCampaignIssueWith", () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
+  describe("an existing offline game of the issue is kept until the replacement has started", () => {
+    const offline = [{ id: "offline", room: null }];
+
+    test("a lobby that moved on while the seats were mapped", async () => {
+      const d = deps({ attemptGames: async () => offline, mapSeats: vi.fn(async () => null) });
+      expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: false, reason: "lobby-changed" });
+      expect(d.retire).not.toHaveBeenCalled();
+      expect(d.start).not.toHaveBeenCalled();
+    });
+
+    test("a start the engine refused", async () => {
+      const d = deps({
+        attemptGames: async () => offline,
+        storeState: () => ({ status: "failed", error: "bad deck" }),
+      });
+      expect((await startCampaignIssueWith(d.made, record())).ok).toBe(false);
+      expect(d.retire).not.toHaveBeenCalled();
+    });
+
+    test("a start that lost the session to a newer open", async () => {
+      const d = deps({ attemptGames: async () => offline, start: vi.fn(async () => false) });
+      expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: false, reason: "superseded" });
+      expect(d.retire).not.toHaveBeenCalled();
+    });
+
+    test("a start that throws", async () => {
+      const d = deps({
+        attemptGames: async () => offline,
+        start: vi.fn(async () => {
+          throw new Error("no config");
+        }),
+      });
+      await expect(startCampaignIssueWith(d.made, record())).rejects.toThrow("no config");
+      expect(d.retire).not.toHaveBeenCalled();
+    });
+
+    test("a visit that ends while the games are listed starts and maps nothing", async () => {
+      const visit = new AbortController();
+      const d = deps({
+        attemptGames: async () => {
+          visit.abort();
+          return offline;
+        },
+      });
+      expect(await startCampaignIssueWith(d.made, record(), { signal: visit.signal })).toEqual({
+        ok: false,
+        reason: "superseded",
+      });
+      expect(d.mapSeats).not.toHaveBeenCalled();
+      expect(d.start).not.toHaveBeenCalled();
+      expect(d.retire).not.toHaveBeenCalled();
+    });
+
+    test("a visit that ends while the seats are mapped starts nothing", async () => {
+      const visit = new AbortController();
+      const d = deps({
+        attemptGames: async () => offline,
+        mapSeats: vi.fn(async (rev: number) => {
+          visit.abort();
+          return rev;
+        }),
+      });
+      expect((await startCampaignIssueWith(d.made, record(), { signal: visit.signal })).ok).toBe(false);
+      expect(d.start).not.toHaveBeenCalled();
+      expect(d.retire).not.toHaveBeenCalled();
+    });
+
+    test("a visit that ends during the start retires nothing, and the start was given its signal", async () => {
+      const visit = new AbortController();
+      const d = deps({
+        attemptGames: async () => offline,
+        start: vi.fn(async (_config: SessionConfig, _signal?: AbortSignal) => {
+          visit.abort();
+          return true;
+        }),
+      });
+      expect(await startCampaignIssueWith(d.made, record(), { signal: visit.signal })).toEqual({
+        ok: false,
+        reason: "superseded",
+      });
+      expect(d.made.start).toHaveBeenCalledWith(expect.anything(), visit.signal);
+      expect(d.retire).not.toHaveBeenCalled();
+    });
+
+    test("a visit that ends while this room's own game resumes retires nothing", async () => {
+      const visit = new AbortController();
+      const d = deps({
+        attemptGames: async () => [...offline, { id: "mine", room: "room-1" }],
+        resume: vi.fn(async () => {
+          visit.abort();
+          return true;
+        }),
+      });
+      expect((await startCampaignIssueWith(d.made, record(), { signal: visit.signal })).ok).toBe(false);
+      expect(d.retire).not.toHaveBeenCalled();
+    });
+  });
+
   test("a resume that fails to open starts the issue; a resume that lost the session is superseded", async () => {
     let status = "failed";
     const failed = deps({ attemptGames: async () => [{ id: "mine", room: "room-1" }], storeState: () => ({ status }) });
@@ -247,7 +441,7 @@ describe("startCampaignIssueWith", () => {
     await startCampaignIssueWith(made, record(), { replaySeed: 7 });
     expect(resume).not.toHaveBeenCalled();
     expect(retire).not.toHaveBeenCalled();
-    expect(start).toHaveBeenCalledWith({ ...config, seed: 7, roomLobbyRev: 4 });
+    expect(start).toHaveBeenCalledWith({ ...config, seed: 7, roomLobbyRev: 4 }, undefined);
   });
 
   test("a start that lost the session is superseded; a failed start carries the store's reason", async () => {
@@ -260,6 +454,74 @@ describe("startCampaignIssueWith", () => {
       error: "boom",
       illegalDeck: true,
     });
+  });
+});
+
+describe("createLobbyReconciler", () => {
+  const names = {
+    heroName: (id: string) => `Hero ${id}`,
+    issueName: (_record: unknown, nodeId: string) => `Issue ${nodeId}`,
+    choiceLabel: "chosen in the Briefing",
+  };
+  function rig() {
+    let room = view({ boundRunId: "run-1" });
+    let latest: CampaignRecord | null = null;
+    const setLobby = vi.fn();
+    const reconciler = createLobbyReconciler({ room: () => room, latest: () => latest, names, setLobby });
+    return {
+      reconciler,
+      setLobby,
+      setRoom: (next: Partial<CampaignRoomView>) => (room = { ...room, ...next }),
+      write: (next: CampaignRecord) => (latest = next),
+    };
+  }
+
+  test("a write while disconnected reaches the lobby on reconnect with no further write", () => {
+    const r = rig();
+    r.setRoom({ connection: "reconnecting" });
+    r.write(record());
+    r.reconciler.reconcile();
+    expect(r.setLobby).not.toHaveBeenCalled();
+    r.setRoom({ connection: "connected" });
+    r.reconciler.reset();
+    r.reconciler.reconcile();
+    expect(r.setLobby).toHaveBeenCalledTimes(1);
+    const change = r.setLobby.mock.calls[0]![0];
+    expect(change.ifRev).toBe(4);
+    expect(change.settings.campaign.issue).toBe("Issue n1");
+    expect(change.seats.map((seat: { label: string }) => seat.label)).toEqual(["Hero a", "Hero b"]);
+  });
+
+  test("sends once per lobby revision, again when the room moves or the socket comes back", () => {
+    const r = rig();
+    r.write(record());
+    r.reconciler.reconcile();
+    r.reconciler.reconcile();
+    expect(r.setLobby).toHaveBeenCalledTimes(1);
+    r.reconciler.reset();
+    r.reconciler.reconcile();
+    expect(r.setLobby).toHaveBeenCalledTimes(2);
+    r.setRoom({ rev: 5 });
+    r.reconciler.reconcile();
+    expect(r.setLobby).toHaveBeenCalledTimes(3);
+    expect(r.setLobby.mock.calls[2]![0].ifRev).toBe(5);
+  });
+
+  test("does nothing for another room's run, a guest, or a lobby that already shows the run", () => {
+    const r = rig();
+    r.write(record({ id: "other" }));
+    r.reconciler.reconcile();
+    r.setRoom({ role: "guest" });
+    r.write(record());
+    r.reconciler.reconcile();
+    expect(r.setLobby).not.toHaveBeenCalled();
+  });
+
+  test("a changed hero or carried pack is sent with the summary", () => {
+    const r = rig();
+    r.write(record({ houseRulePacks: [{ id: "hr", version: "1.0.0" }] }));
+    r.reconciler.reconcile();
+    expect(r.setLobby.mock.calls[0]![0].settings.mods).toEqual([{ id: "hr", version: "1.0.0" }]);
   });
 });
 

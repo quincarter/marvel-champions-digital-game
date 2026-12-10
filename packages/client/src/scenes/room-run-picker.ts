@@ -96,6 +96,8 @@ export class RoomRunPickerOverlay extends OverlayScene<"mc-room-run-picker"> {
     if (!this.sys.isActive()) return;
     this.#busy = false;
     if (result.ok) return this.#stop();
+    // A newer pick took over: it owns the picker now, so this one says nothing.
+    if (result.reason === "superseded") return;
     this.#failure = result.reason;
     this.#draw();
   }

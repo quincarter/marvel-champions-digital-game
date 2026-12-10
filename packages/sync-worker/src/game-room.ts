@@ -2809,10 +2809,17 @@ export class GameRoomLogic {
       const { campaign: _cleared, ...rest } = next;
       next = rest;
     } else if (patch?.campaign !== undefined) {
-      const { runId, campaignId, name, issue, heroes } = patch.campaign;
+      const { runId, campaignId, name, issue, finished, heroes } = patch.campaign;
       next = {
         ...next,
-        campaign: { runId, campaignId, name, ...(issue !== undefined ? { issue } : {}), heroes: [...heroes] },
+        campaign: {
+          runId,
+          campaignId,
+          name,
+          ...(issue !== undefined ? { issue } : {}),
+          ...(finished === true ? { finished } : {}),
+          heroes: [...heroes],
+        },
       };
     }
     const wasEpic = settings.mode === "epic";

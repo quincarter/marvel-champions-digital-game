@@ -31,13 +31,15 @@ export const McLobbyCampaignStyles = css`
     overflow-wrap: anywhere;
   }
   .issue,
-  .heroes {
+  .heroes,
+  .note {
     margin: 0;
     font-family: var(--mc-font-body);
     font-size: 14px;
     overflow-wrap: anywhere;
   }
-  .issue {
+  .issue,
+  .note {
     font-weight: 800;
   }
   .buttons {

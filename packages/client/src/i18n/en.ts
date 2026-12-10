@@ -1566,6 +1566,7 @@ export const en = {
   "room.campaign.hostHint":
     "Share the code or the link. Players take an open seat to play that hero with the run's deck.",
   "room.campaign.finished": "This run has no issue left to open.",
+  "room.campaign.tooLarge": "The campaign log is too large to share with the room.",
   "room.campaign.guestWait": "Waiting for the host to open the Briefing.",
   "room.campaign.seatDeck": "This hero plays the run's own deck.",
   "room.campaign.logBack": "◂ Room",
@@ -3654,6 +3655,7 @@ export const en = {
   "briefing.room.noIssue": "this issue has no composed mission yet",
   "briefing.room.seatsChanged": "the room's seats no longer match the run's heroes",
   "briefing.room.lobbyChanged": "the room changed while the issue was opening; press Open again",
+  "briefing.room.issueChosen": "chosen in the Briefing",
   "briefing.room.unfilled": "every hero needs a player before the issue opens",
   "briefing.error.mode": "Couldn't save the mode",
   "briefing.error.easier": "Couldn't save the easier start",

@@ -1590,6 +1590,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.campaign.hostHint":
     "Comparte el código o el enlace. Los jugadores toman un asiento libre para jugar con ese héroe y el mazo de la campaña.",
   "room.campaign.finished": "Esta campaña no tiene ningún número por abrir.",
+  "room.campaign.tooLarge": "El registro de la campaña es demasiado grande para compartirlo con la sala.",
   "room.campaign.guestWait": "Esperando a que el anfitrión abra el informe.",
   "room.campaign.seatDeck": "Este héroe juega con el mazo de la campaña.",
   "room.campaign.logBack": "◂ Sala",
@@ -3725,6 +3726,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "briefing.room.noIssue": "este número aún no está preparado",
   "briefing.room.seatsChanged": "los asientos de la sala ya no coinciden con los héroes de la campaña",
   "briefing.room.lobbyChanged": "la sala cambió mientras se abría el número; pulsa Abrir de nuevo",
+  "briefing.room.issueChosen": "se elige en el informe",
   "briefing.room.unfilled": "cada héroe necesita un jugador antes de abrir el número",
   "briefing.error.mode": "No se pudo guardar el modo",
   "briefing.error.easier": "No se pudo guardar el inicio más fácil",

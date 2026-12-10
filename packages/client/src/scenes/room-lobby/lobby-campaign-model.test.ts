@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelCtx } from "./lobby-buttons.js";
+import { setCampaignCopyTooLarge } from "../../campaign/room-binding.js";
 import { campaignBannerModel } from "./lobby-campaign-model.js";
 
 const CAMPAIGN = { runId: "run-1", campaignId: "box", name: "Mutants", issue: "Rise", heroes: ["Storm", "Cyclops"] };
@@ -39,6 +40,24 @@ describe("the campaign banner", () => {
     expect(stops(ctx({ host: false, copy: true }))).toEqual(["campaign-log"]);
     expect(stops(ctx({ host: true }))).toEqual(["campaign-stop"]);
     expect(stops(ctx({ host: true, copy: true }))).toEqual(["campaign-log", "campaign-stop"]);
+  });
+
+  it("tells the host, and only the host, while the log is too large to share", () => {
+    setCampaignCopyTooLarge(true);
+    try {
+      expect(campaignBannerModel(ctx({ host: true }))!.note).toBe(
+        "The campaign log is too large to share with the room.",
+      );
+      expect(campaignBannerModel(ctx({ host: false }))!.note).toBeNull();
+    } finally {
+      setCampaignCopyTooLarge(false);
+    }
+    expect(campaignBannerModel(ctx({ host: true }))!.note).toBeNull();
+  });
+
+  it("shows the finished line instead of the next issue for a finished run", () => {
+    const finished = ctx({ host: false, campaign: { ...CAMPAIGN, finished: true } as never });
+    expect(campaignBannerModel(finished)!.issue).toBe("This run has no issue left to open.");
   });
 
   it("ignores a copy of another run", () => {

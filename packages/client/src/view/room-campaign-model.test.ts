@@ -64,6 +64,18 @@ describe("the room's copy of a run", () => {
     expect(recordOfCopy({ record: JSON.stringify(record) })?.id).toBe("run-1");
   });
 
+  it("gives each carried pack back from the installed ones, and reads the log without one that is missing", () => {
+    const ref = (id: string) => ({ id, version: "1.0.0", name: id, requires: [], cards: [], abilities: {}, decks: [] });
+    const withPacks = { ...record, heroPacks: [ref("hero"), ref("gone")] };
+    const installed = [{ ...ref("hero"), cards: [{ id: "h-1" }] }] as never;
+    const read = recordOfCopy({ record: JSON.stringify(withPacks) }, installed);
+    expect(read?.heroPacks?.map((pack) => [pack.id, pack.cards.length])).toEqual([
+      ["hero", 1],
+      ["gone", 0],
+    ]);
+    expect(read?.id).toBe("run-1");
+  });
+
   it("reads nothing from no copy, text that is not JSON or JSON that is not a run", () => {
     expect(recordOfCopy(null)).toBeNull();
     expect(recordOfCopy({ record: "{not json" })).toBeNull();

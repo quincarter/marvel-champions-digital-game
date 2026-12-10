@@ -259,6 +259,8 @@ export interface LobbyCampaignModel {
   readonly issue: string | null;
   /** "Heroes: Storm, Cyclops". */
   readonly heroes: string;
+  /** A line under the buttons (the log is too large to share), or null. */
+  readonly note?: string | null;
   /** The campaign log (when the room holds a copy) and, for the host, Stop the campaign. */
   readonly buttons: readonly LobbyButtonModel[];
 }

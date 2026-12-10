@@ -1,8 +1,13 @@
 import { describe, expect, test } from "vitest";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
+import { MAX_LOG_BYTES } from "@mc/sync-worker/room-protocol";
 import {
+  campaignCopyBytes,
+  campaignCopyFits,
   campaignCopyOf,
+  hydrateCampaignRecord,
+  projectedCampaignRecord,
   campaignRoomMods,
   campaignSeatsOf,
   campaignStartBlock,
@@ -20,6 +25,8 @@ const record = (seatNumbers: number[], extra: Record<string, unknown> = {}): Cam
     updatedAt: 500,
     seats: seatNumbers.map((n) => ({ seatNumber: n, identityCardId: `id${n}` })),
     attempt: { nodeId: "n1" },
+    position: { nextNodeId: "n2", resolved: {} },
+    status: "active",
     ...extra,
   }) as unknown as CampaignRecord;
 const room = (ids: string[], held: string[], role: CampaignStartRoom["role"] = "host"): CampaignStartRoom => ({
@@ -45,7 +52,11 @@ describe("campaignSeatsOf", () => {
 });
 
 describe("lobbyCampaignOf", () => {
-  const names = { heroName, issueName: (n: string) => (n === "n1" ? "Issue One" : undefined) };
+  const names = {
+    heroName,
+    issueName: (n: string) => ({ n1: "Issue One", n2: "Issue Two" })[n],
+    choiceLabel: "chosen in the Briefing",
+  };
   test("summarises the run", () => {
     expect(lobbyCampaignOf(record([1, 2]), names)).toEqual({
       runId: "run-1",
@@ -55,9 +66,33 @@ describe("lobbyCampaignOf", () => {
       heroes: ["Hero id1", "Hero id2"],
     });
   });
-  test("leaves issue off with no attempt or no name", () => {
-    expect("issue" in lobbyCampaignOf(record([1], { attempt: undefined }), names)).toBe(false);
-    expect("issue" in lobbyCampaignOf(record([1], { attempt: { nodeId: "zz" } }), names)).toBe(false);
+  test("an active run with no composed attempt names the position's next issue", () => {
+    const summary = lobbyCampaignOf(record([1], { attempt: null }), names);
+    expect(summary.issue).toBe("Issue Two");
+    expect("finished" in summary).toBe(false);
+  });
+  test("a choice graph that has drawn no issue yet gets the generic label, not a finished run", () => {
+    const summary = lobbyCampaignOf(
+      record([1], { attempt: null, position: { nextNodeId: null, resolved: {} } }),
+      names,
+    );
+    expect(summary.issue).toBe("chosen in the Briefing");
+    expect("finished" in summary).toBe(false);
+  });
+  test("a name the story does not know leaves issue off (unknown), never finished", () => {
+    const summary = lobbyCampaignOf(record([1], { attempt: { nodeId: "zz" } }), names);
+    expect("issue" in summary).toBe(false);
+    expect("finished" in summary).toBe(false);
+  });
+  test("a won or lost run is finished and names no issue", () => {
+    for (const status of ["won", "lost"]) {
+      const summary = lobbyCampaignOf(
+        record([1], { status, attempt: null, position: { nextNodeId: null, resolved: {} } }),
+        names,
+      );
+      expect(summary.finished).toBe(true);
+      expect("issue" in summary).toBe(false);
+    }
   });
   test("clips long names", () => {
     const s = lobbyCampaignOf(record([1], { name: "n".repeat(120) }), { ...names, issueName: () => "i".repeat(99) });
@@ -124,5 +159,57 @@ describe("campaignCopyOf", () => {
   });
   test("a record from before revisions reads as 0", () => {
     expect(campaignCopyOf(record([1])).rev).toBe(0);
+  });
+});
+
+describe("the copy's size", () => {
+  const bigPack = (id: string): PackRuntime =>
+    ({
+      id,
+      version: "1.0.0",
+      name: id,
+      requires: [],
+      cards: Array.from({ length: 3000 }, (_, n) => ({ id: `${id}-${n}`, name: "c".repeat(200) })),
+      abilities: {},
+      decks: [],
+    }) as unknown as PackRuntime;
+  const modded = (): CampaignRecord =>
+    record([1], {
+      revision: 3,
+      pack: { id: "camp", version: "1.0.0", name: "camp", packs: [bigPack("camp")] },
+      heroPacks: [bigPack("hero")],
+      houseRulePacks: [bigPack("rule")],
+    });
+
+  test("carried packs go out as references, so a large modded run fits", () => {
+    const run = modded();
+    expect(campaignCopyBytes({ runId: "r", rev: 1, record: JSON.stringify(run) })).toBeGreaterThan(MAX_LOG_BYTES);
+    const copy = campaignCopyOf(run);
+    expect(campaignCopyFits(copy)).toBe(true);
+    const sent = JSON.parse(copy.record) as CampaignRecord;
+    expect(sent.heroPacks).toEqual([
+      { id: "hero", version: "1.0.0", name: "hero", requires: [], cards: [], abilities: {}, decks: [] },
+    ]);
+    expect(sent.pack?.packs.map((p) => [p.id, p.cards.length])).toEqual([["camp", 0]]);
+    expect(sent.houseRulePacks?.[0]?.cards).toEqual([]);
+  });
+
+  test("a guest gets installed packs back by id and version; a missing one stays an empty reference", () => {
+    const run = modded();
+    const sent = projectedCampaignRecord(run);
+    const installed = [bigPack("hero"), { ...bigPack("rule"), version: "2.0.0" }];
+    const read = hydrateCampaignRecord(sent, installed);
+    expect(read.heroPacks?.[0]?.cards).toHaveLength(3000);
+    expect(read.houseRulePacks?.[0]?.cards).toEqual([]);
+    expect(read.pack?.packs[0]?.cards).toEqual([]);
+    expect(read.seats).toEqual(run.seats);
+  });
+
+  test("a log too large even without packs does not fit, counting the envelope's own escaping", () => {
+    const huge = record([1], { notes: "q".repeat(MAX_LOG_BYTES) });
+    expect(campaignCopyFits(campaignCopyOf(huge))).toBe(false);
+    // Quotes are escaped twice (once in the record, once in the envelope): half as many still overflow.
+    const quotes = record([1], { notes: '"'.repeat(Math.ceil(MAX_LOG_BYTES / 3)) });
+    expect(campaignCopyFits(campaignCopyOf(quotes))).toBe(false);
   });
 });

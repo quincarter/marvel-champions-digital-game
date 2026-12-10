@@ -11,3 +11,24 @@ export const roomBoundRunId = (): string | null => bound;
 export function setRoomBoundRunId(runId: string | null): void {
   bound = runId;
 }
+
+let tooLarge = false;
+const tooLargeListeners = new Set<(tooLarge: boolean) => void>();
+
+/**
+ * True while the host's newest campaign log is too large for the room's single message, so guests cannot read it: the
+ * lobby shows "the log is too large to share". It clears when a later copy fits (or the room's campaign ends).
+ */
+export const campaignCopyTooLarge = (): boolean => tooLarge;
+
+export function setCampaignCopyTooLarge(next: boolean): void {
+  if (tooLarge === next) return;
+  tooLarge = next;
+  for (const listener of [...tooLargeListeners]) listener(next);
+}
+
+/** Calls `listener` whenever the flag changes; returns the unsubscribe. */
+export function onCampaignCopyTooLarge(listener: (tooLarge: boolean) => void): () => void {
+  tooLargeListeners.add(listener);
+  return () => void tooLargeListeners.delete(listener);
+}

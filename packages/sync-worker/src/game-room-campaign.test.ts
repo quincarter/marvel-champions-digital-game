@@ -92,6 +92,8 @@ describe("campaign settings", () => {
       { ...campaign, heroes: ["a", "b", "c", "d", "e"] },
       { ...campaign, heroes: ["x".repeat(81)] },
       { ...campaign, heroes: [3] },
+      { ...campaign, finished: false },
+      { ...campaign, finished: "yes" },
     ];
     for (const c of bad) await lobbySet(h, { settings: { campaign: c }, seats: seats(2) });
     expect(h.refusals).toEqual(bad.map(() => "bad-message"));
@@ -123,6 +125,17 @@ describe("campaign settings", () => {
       ],
     });
     expect(h.refusals).toEqual(["campaign", "campaign"]);
+  });
+
+  it("keeps `finished` as the host set it, and a campaign with no issue is not finished", async () => {
+    const { withCampaign, lobbySet } = await setup();
+    const { h, g } = await withCampaign();
+    const done = { ...campaign, finished: true as const };
+    await lobbySet(h, { settings: { campaign: done } });
+    expect(g.last("lobby")!.settings.campaign).toEqual(done);
+    const { issue: _issue, finished: _finished, ...unknown } = done;
+    await lobbySet(h, { settings: { campaign: unknown } });
+    expect(g.last("lobby")!.settings.campaign).toEqual(unknown);
   });
 
   it("keeps the campaign when a lobby-set omits it, and null clears it", async () => {

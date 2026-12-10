@@ -27,27 +27,66 @@ export interface CampaignRoomView extends CampaignStartRoom {
   readonly rev: number;
   /** The run the room's settings name now. */
   readonly boundRunId: string | null;
+  /** The campaign summary and the allowed mods the room's settings show now. */
+  readonly campaign: LobbyCampaignSummary | null;
+  readonly mods: readonly { readonly id: string; readonly version: string }[];
 }
 
 export type HostCampaignResult =
   | { readonly ok: true }
+  /** A newer pick, or another room, took over while this one loaded: nothing was changed and nothing should be shown. */
+  | { readonly ok: false; readonly reason: "superseded" }
   | { readonly ok: false; readonly reason: "not-host" | "no-run" | "mods" | "lobby" };
 
-export interface HostCampaignDeps {
-  readonly room: () => CampaignRoomView;
-  readonly load: (runId: string) => Promise<CampaignRecord | null>;
+/** What a lobby change for a run carries (`LobbySettingsPatch` and the seat list), each part only when it differs. */
+export interface CampaignLobbyChange {
+  readonly settings?: {
+    readonly campaign?: LobbyCampaignSummary;
+    readonly mods?: readonly { readonly id: string; readonly version: string }[];
+  };
+  readonly seats?: readonly LobbySeatSpec[];
+}
+
+export interface CampaignLobbyNames {
   readonly heroName: (identityCardId: string) => string;
   readonly issueName: (record: Pick<CampaignRecord, "campaignId">, nodeId: string) => string | undefined;
+  readonly choiceLabel: string;
+}
+
+/**
+ * What the room's lobby must change to show `record`: its summary, its heroes as the seats and its mods, each only where
+ * it differs from `room`; null when the lobby already shows the run as it is.
+ */
+export function campaignLobbyChange(
+  record: CampaignRecord,
+  room: Pick<CampaignRoomView, "campaign" | "mods" | "seats">,
+  names: CampaignLobbyNames,
+): CampaignLobbyChange | null {
+  const summary = lobbyCampaignOf(record, {
+    heroName: names.heroName,
+    issueName: (nodeId) => names.issueName(record, nodeId),
+    choiceLabel: names.choiceLabel,
+  });
+  const mods = campaignRoomMods(record);
+  const seats = campaignSeatsOf(record, names.heroName);
+  const sameSeats =
+    room.seats.length === seats.length &&
+    seats.every((seat, index) => room.seats[index]!.id === seat.id && room.seats[index]!.label === seat.label);
+  const settings = {
+    ...(JSON.stringify(room.campaign) === JSON.stringify(summary) ? {} : { campaign: summary }),
+    ...(JSON.stringify(room.mods) === JSON.stringify(mods) ? {} : { mods }),
+  };
+  const hasSettings = Object.keys(settings).length > 0;
+  if (!hasSettings && sameSeats) return null;
+  return { ...(hasSettings ? { settings } : {}), ...(sameSeats ? {} : { seats }) };
+}
+
+export interface HostCampaignDeps extends CampaignLobbyNames {
+  readonly room: () => CampaignRoomView;
+  readonly load: (runId: string) => Promise<CampaignRecord | null>;
   /** The packs installed and loaded on this device. */
   readonly installed: () => readonly { readonly id: string; readonly version: string }[];
-  readonly setLobby: (change: {
-    readonly settings: {
-      readonly campaign: LobbyCampaignSummary;
-      readonly mods: readonly { readonly id: string; readonly version: string }[];
-    };
-    readonly seats: readonly LobbySeatSpec[];
-    readonly keep: false;
-  }) => void;
+  readonly setLobby: (change: CampaignLobbyChange & { readonly ifRev: number; readonly keep: false }) => void;
   /** Resolves true once `done` holds of the room's state, false after `ms`. */
   readonly settled: (done: (room: CampaignRoomView) => boolean, ms: number) => Promise<boolean>;
 }
@@ -76,31 +115,40 @@ export function missingCampaignMods(
   return needed.filter((mod) => !installed.some((have) => have.id === mod.id && have.version === mod.version));
 }
 
+/** The newest pick; an older one that is still loading was superseded and changes nothing. */
+let pickSeq = 0;
+
 export async function hostCampaignRunWith(deps: HostCampaignDeps, runId: string): Promise<HostCampaignResult> {
+  const token = ++pickSeq;
   const before = deps.room();
   if (before.role !== "host") return { ok: false, reason: "not-host" };
   if (before.connection !== "connected") return { ok: false, reason: "lobby" };
+  const roomId = before.roomId;
+  // Still this pick, in this room, with this device its host and connected: checked after every wait.
+  const current = (): CampaignRoomView | null => {
+    const room = deps.room();
+    return token === pickSeq && room.role === "host" && room.connection === "connected" && room.roomId === roomId
+      ? room
+      : null;
+  };
   const record = await deps.load(runId);
+  if (!current()) return { ok: false, reason: "superseded" };
   if (!record) return { ok: false, reason: "no-run" };
-  const mods = campaignRoomMods(record);
-  if (missingCampaignMods(mods, deps.installed()).length > 0) return { ok: false, reason: "mods" };
-  const baseline = deps.room().refusalSeq;
-  deps.setLobby({
-    settings: {
-      campaign: lobbyCampaignOf(record, {
-        heroName: deps.heroName,
-        issueName: (nodeId) => deps.issueName(record, nodeId),
-      }),
-      mods,
-    },
-    seats: campaignSeatsOf(record, deps.heroName),
-    keep: false,
-  });
-  const bound = await deps.settled(
-    (room) => room.boundRunId === runId || room.refusalSeq !== baseline,
+  if (missingCampaignMods(campaignRoomMods(record), deps.installed()).length > 0) return { ok: false, reason: "mods" };
+  const room = current()!;
+  const change = campaignLobbyChange(record, room, deps);
+  // The lobby already shows this run as it is.
+  if (!change) return { ok: true };
+  const baseline = room.refusalSeq;
+  const rev = room.rev;
+  deps.setLobby({ ...change, ifRev: rev, keep: false });
+  const answered = await deps.settled(
+    (now) => now.roomId === roomId && ((now.boundRunId === runId && now.rev > rev) || now.refusalSeq !== baseline),
     BIND_TIMEOUT_MS,
   );
-  return bound && deps.room().boundRunId === runId ? { ok: true } : { ok: false, reason: "lobby" };
+  const after = current();
+  if (!after) return { ok: false, reason: "superseded" };
+  return answered && after.boundRunId === runId ? { ok: true } : { ok: false, reason: "lobby" };
 }
 
 /** What `startCampaignIssue` answers; the Briefing shows `campaignStartWords` of a failure. */
@@ -135,7 +183,7 @@ export interface CampaignIssueStartDeps {
   /** Picks that game up; false: a newer open took the session first. */
   readonly resume: (gameId: string, signal?: AbortSignal) => Promise<boolean>;
   /** The room's `startGame`; false: a newer open took the session first. */
-  readonly start: (config: SessionConfig) => Promise<boolean>;
+  readonly start: (config: SessionConfig, signal?: AbortSignal) => Promise<boolean>;
   /** The store's state after an open or start. */
   readonly storeState: () => {
     readonly status: string;
@@ -149,6 +197,9 @@ export async function startCampaignIssueWith(
   record: CampaignRecord,
   options: { readonly replaySeed?: number; readonly signal?: AbortSignal } = {},
 ): Promise<CampaignIssueStart> {
+  const superseded = { ok: false, reason: "superseded" } as const;
+  // The visit ended: nothing more is mapped, retired or started on its behalf.
+  const gone = (): boolean => options.signal?.aborted === true;
   const room = deps.room();
   const block = campaignStartBlock(record, room);
   if (block) {
@@ -158,25 +209,37 @@ export async function startCampaignIssueWith(
   }
   const words = deps.ready();
   if (words) return { ok: false, reason: "not-ready", words };
+  // Games of this issue that are not this room's own, retired only once the replacement has really started: a failed or
+  // abandoned start must leave the player's game where it was.
+  let others: readonly { readonly id: string }[] = [];
+  const retireOthers = async (): Promise<void> => {
+    for (const game of others) await deps.retire(game.id).catch(() => undefined);
+  };
   if (options.replaySeed === undefined) {
     // Only a game this very room already deals (a refresh of the host's tab) is picked up. A game of this issue from
-    // anywhere else (an offline game, an older room) does not stream to this room, so it is retired and the issue deals anew.
+    // anywhere else (an offline game, an older room) does not stream to this room, so the issue deals anew.
     const games = await deps.attemptGames(record);
+    if (gone()) return superseded;
     const own = room.roomId === null ? undefined : games.find((game) => game.room === room.roomId);
-    for (const game of games) if (game !== own) await deps.retire(game.id).catch(() => undefined);
+    others = games.filter((game) => game !== own);
     if (own) {
-      if (!(await deps.resume(own.id, options.signal))) return { ok: false, reason: "superseded" };
-      if (deps.storeState().status !== "failed") return { ok: true, resumed: true };
+      if (!(await deps.resume(own.id, options.signal))) return superseded;
+      if (gone()) return superseded;
+      if (deps.storeState().status !== "failed") {
+        await retireOthers();
+        return { ok: true, resumed: true };
+      }
     }
   }
   const startRev = await deps.mapSeats(room.rev);
+  if (gone()) return superseded;
   if (startRev === null) return { ok: false, reason: "lobby-changed" };
   const composed = deps.launchConfig(record);
   const config = {
     ...(options.replaySeed === undefined ? composed : { ...composed, seed: options.replaySeed }),
     roomLobbyRev: startRev,
   };
-  if (!(await deps.start(config))) return { ok: false, reason: "superseded" };
+  if (!(await deps.start(config, options.signal))) return superseded;
   const after = deps.storeState();
   if (after.status === "failed") {
     return {
@@ -186,6 +249,8 @@ export async function startCampaignIssueWith(
       illegalDeck: (after.illegalDecks ?? 0) > 0,
     };
   }
+  if (gone()) return superseded;
+  await retireOthers();
   return { ok: true, resumed: false };
 }
 
@@ -209,4 +274,40 @@ export function campaignStartWords(result: Exclude<CampaignIssueStart, { ok: tru
     case "superseded":
       return null;
   }
+}
+
+/**
+ * Keeps the room's lobby showing the newest run the host has: after each write, after each lobby change and after each
+ * reconnect, it compares the run with what the room shows and sends the difference (`campaignLobbyChange`). A send is
+ * guarded by the lobby revision it was worked out against (`ifRev`) and by the room it was bound to, and is tried once per
+ * revision, so a refusal never loops; a reconnect tries again, because a message sent while the socket was down is lost.
+ */
+export function createLobbyReconciler(deps: {
+  readonly room: () => CampaignRoomView;
+  /** The newest run published for this room, if any. */
+  readonly latest: () => CampaignRecord | null;
+  readonly names: CampaignLobbyNames;
+  readonly setLobby: (change: CampaignLobbyChange & { readonly ifRev: number; readonly keep: false }) => void;
+}): { reconcile(): void; reset(): void } {
+  let attempted: string | null = null;
+  return {
+    reconcile() {
+      const record = deps.latest();
+      const room = deps.room();
+      if (!record || room.role !== "host" || room.connection !== "connected" || room.boundRunId !== record.id) return;
+      const change = campaignLobbyChange(record, room, deps.names);
+      if (!change) {
+        attempted = null;
+        return;
+      }
+      const key = `${room.roomId}:${room.rev}`;
+      if (attempted === key) return;
+      attempted = key;
+      deps.setLobby({ ...change, ifRev: room.rev, keep: false });
+    },
+    /** The socket came back (or another room): a send that was in flight is lost, so the next reconcile sends again. */
+    reset() {
+      attempted = null;
+    },
+  };
 }

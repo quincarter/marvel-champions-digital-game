@@ -3,6 +3,9 @@
  * not be bound, and the run's record out of the room's copy. Plain data; the lobby, the run picker and the read-only log
  * call these. The campaign logic itself is `live/campaign-room.ts`.
  */
+import { hydrateCampaignRecord } from "../live/campaign-room.js";
+import { loadedPacks } from "../packs/pack-registry.js";
+import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { CampaignRecord, CampaignSummary } from "../engine/campaign-storage.js";
 import type { MessageKey } from "../i18n/translate.js";
 import { campaignListRows } from "./campaign-list-model.js";
@@ -56,7 +59,10 @@ export function runPickRows(
  * The run the room's guests are shown: the copy's record, read as the campaign log expects it. Null for no copy, text that
  * is not JSON or JSON that is not a run (a guest never trusts the copy further than it can read it).
  */
-export function recordOfCopy(copy: { readonly record: string } | null): CampaignRecord | null {
+export function recordOfCopy(
+  copy: { readonly record: string } | null,
+  installed: readonly PackRuntime[] = loadedPacks(),
+): CampaignRecord | null {
   if (!copy) return null;
   try {
     const value: unknown = JSON.parse(copy.record);
@@ -65,7 +71,8 @@ export function recordOfCopy(copy: { readonly record: string } | null): Campaign
     if (typeof record.id !== "string" || !Array.isArray(record.seats) || !record.position || !record.campaignId) {
       return null;
     }
-    return record as CampaignRecord;
+    // The copy carries each pack by reference: the installed ones give their cards back, a missing one stays empty.
+    return hydrateCampaignRecord(record as CampaignRecord, installed);
   } catch {
     return null;
   }
