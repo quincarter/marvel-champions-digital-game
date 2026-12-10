@@ -87,7 +87,7 @@ describe("creating and joining", () => {
     const h = await host();
     const welcome = h.last("welcome")!;
     expect(welcome.caps).toEqual(ROOM_CAPS);
-    expect(welcome.caps).toEqual(["watch"]);
+    expect(welcome.caps).toEqual(["watch", "ping"]);
     expect(welcome.you).toMatchObject({ role: "host", table: "t1" });
     expect(welcome.tables).toEqual([
       { id: "t1", hostConnected: true, commands: 0, ended: false, hasHeader: false, checkpoint: null },

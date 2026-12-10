@@ -4,7 +4,7 @@
  * `state()` to the main thread whenever a call says something changed.
  */
 import type { Participant, RoomBuild, ServerMessage, TableInfo } from "@mc/sync-worker/room-protocol";
-import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
+import { FIRST_TABLE, pingQuality } from "@mc/sync-worker/room-protocol";
 import { compareVersions, isBetaVersion } from "../engine/app-version.js";
 import {
   MAX_CHAT_KEPT,
@@ -18,6 +18,8 @@ import {
   type TablePlan,
   type RoomDeckProblem,
   type RoomConnection,
+  type RoomConnectionNote,
+  MAX_CONNECTION_NOTES,
   type RoomParticipant,
   type RoomProblem,
   type RoomRefusal,
@@ -74,7 +76,14 @@ export interface RoomModelOptions {
   readonly linkBase: string;
   readonly roomId?: string;
   readonly code?: string;
+  /** Wall-clock time for the connection log; `Date.now` when absent. */
+  readonly now?: () => number;
 }
+
+/** A ping move smaller than this is not worth a new state of its own (#1419). */
+const PING_SHOWN_STEP_MS = 10;
+
+const pingOf = (ping: number | undefined): { ping?: number } => (ping === undefined ? {} : { ping });
 
 const TEAM_IDS: readonly TeamId[] = ["registration", "resistance"];
 
@@ -176,7 +185,12 @@ export class RoomModel {
    */
   readonly #deckProblems = new Map<string, RoomDeckProblem & { readonly key: string }>();
 
+  #now: () => number;
+  #myPing: number | null = null;
+  #connectionLog: RoomConnectionNote[] = [];
+
   constructor(options: RoomModelOptions) {
+    this.#now = options.now ?? (() => Date.now());
     this.#role = options.role;
     this.#name = options.name;
     this.#build = options.build;
@@ -352,8 +366,30 @@ export class RoomModel {
     this.#problem = null;
   }
 
+  #note(kind: RoomConnectionNote["kind"], ping?: number): void {
+    const note: RoomConnectionNote = { at: this.#now(), kind, ...(ping !== undefined ? { ping } : {}) };
+    this.#connectionLog = [...this.#connectionLog, note].slice(-MAX_CONNECTION_NOTES);
+  }
+
+  /**
+   * A keepalive measurement (#1419). True when it is worth publishing: the first one, a change of quality, or a move of
+   * at least `PING_SHOWN_STEP_MS` (a wobble of a few milliseconds waits for the next publish). Logs a change of quality.
+   */
+  latency(ms: number): boolean {
+    const before = this.#myPing;
+    if (before === ms) return false;
+    this.#myPing = ms;
+    const newBand = before === null || pingQuality(before) !== pingQuality(ms);
+    if (newBand) this.#note("ping", ms);
+    return newBand || Math.abs(ms - (this.#shownPing ?? ms)) >= PING_SHOWN_STEP_MS;
+  }
+
+  /** The ping the last published state carried, so small moves are not published one by one. */
+  #shownPing: number | null = null;
+
   /** The socket dropped (it retries by itself). */
   dropped(): void {
+    if (this.#connection === "connected") this.#note("dropped");
     // The room resends the host's step to a rejoining socket; an old one must not outlive the connection.
     this.#hostActivity = null;
     // The room resends the host's cursor to a rejoining guest; an old one must not outlive the connection.
@@ -447,6 +483,9 @@ export class RoomModel {
       case "welcome":
         this.#requests = [];
         this.#welcomed = true;
+        // A ping belongs to its connection (#1419): the reconnecting line keeps the last one as "Last ping", but a new
+        // connection measures afresh, and one to a server without the ping capability never shows a stale one as current.
+        this.#myPing = null;
         this.#me = { id: message.you.id, name: message.you.name ?? this.#name };
         this.#participants = message.participants;
         this.#tableInfos.clear();
@@ -454,6 +493,7 @@ export class RoomModel {
         this.#table = this.#tableInfos.get(this.#view) ?? null;
         this.#connection = "connected";
         this.#problem = null;
+        this.#note("connected");
         return true;
       case "roster":
         this.#participants = message.participants;
@@ -628,6 +668,8 @@ export class RoomModel {
         ...gapOf(p.build, p.role === "host" || buildMatches(p)),
         ...(p.device ? { device: p.device } : {}),
         seats: seats.filter((s) => s.holder === p.id).map((s) => s.id),
+        // My own row shows this device's latest measurement, fresher than what it last told the room.
+        ...pingOf(p.id === meId && this.#myPing !== null ? this.#myPing : p.ping),
       }));
     const me = this.#participants.find((p) => p.id === meId);
     const code = this.#code;
@@ -642,6 +684,8 @@ export class RoomModel {
       link: joinTarget ? `${this.#linkBase}#join=${joinTarget}` : null,
       me: this.#me,
       participants,
+      myPing: (this.#shownPing = this.#myPing),
+      connectionLog: this.#connectionLog,
       settings: lobby?.settings ?? null,
       rev: lobby?.rev ?? 0,
       seats,

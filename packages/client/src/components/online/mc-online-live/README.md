@@ -6,9 +6,9 @@ Play online's "Live now" panel: this device's recent rooms and the public ones, 
 Join / Watch button in the row's `trailing` slot; or two lines saying there are no rooms yet. Each button is the focus
 stop `live:<code>:<action>`.
 
-| Property | Type            | Notes                         |
-| -------- | --------------- | ----------------------------- |
-| `model`  | OnlineLiveModel | heading, rows, the empty note |
+| Property | Type            | Notes                                                                                     |
+| -------- | --------------- | ----------------------------------------------------------------------------------------- |
+| `model`  | OnlineLiveModel | heading, `ping` (a small line under the heading, nothing when null), rows, the empty note |
 
 | Event       | Detail                     |
 | ----------- | -------------------------- |

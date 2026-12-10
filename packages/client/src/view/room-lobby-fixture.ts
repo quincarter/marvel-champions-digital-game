@@ -48,6 +48,8 @@ export const FIXTURE_TABLE_PLAN: TablePlan = {
   difficulty: "standard",
 };
 
+const FIXTURE_PINGS: readonly (number | undefined)[] = [72, 164, 312];
+
 export function roomLobbyFixture(
   as: "host" | "guest",
   variant: FixtureVariant = "decks",
@@ -63,6 +65,7 @@ export function roomLobbyFixture(
       buildMatches: true,
       device: { platform: "windows", form: "desktop" },
       seats: [],
+      ping: 38,
     },
     ...NAMES.map((name, i): RoomParticipant => ({
       id: `p${i + 1}`,
@@ -72,6 +75,8 @@ export function roomLobbyFixture(
       buildMatches: i !== 3,
       ...(DEVICES[i] ? { device: DEVICES[i] } : {}),
       seats: i === 0 ? ["s1"] : [],
+      // A spread of connections for the People list's ping lines (#1419); the last joiner has not reported yet.
+      ...(FIXTURE_PINGS[i] !== undefined ? { ping: FIXTURE_PINGS[i] } : {}),
     })),
   ];
   const deck = (
@@ -190,6 +195,7 @@ export function roomLobbyFixture(
     link: "https://marvel.champions-digital-game.com/#join=8F2CH9",
     me: { id: host ? "p0" : "p1", name: host ? "Mara (host)" : "Ava" },
     participants,
+    myPing: host ? 38 : (FIXTURE_PINGS[0] ?? null),
     settings: {
       playMode: "host",
       undo: "ask",

@@ -15,6 +15,7 @@ import type {
 } from "../../components/room-lobby/room-lobby.types.js";
 import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
 import { t, tPlural } from "../../i18n/translate.js";
+import { pingQuality, pingShort, pingValue } from "../../view/connection-ping.js";
 import { planPicturesCached } from "../../view/room-table-plan.js";
 import {
   myBuildReason,
@@ -192,6 +193,7 @@ export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
       const more = [...person.seats];
       if (person.differentVersion) more.push(t(person.buildBadge));
       const seats = person.seats.length > 0 ? ` · ${person.seats.join(", ")}` : "";
+      const ping = person.ping === null ? null : pingShort(person.ping);
       return {
         id: person.id,
         name,
@@ -199,7 +201,9 @@ export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
         device: person.device,
         platform: person.platform,
         more: more.length > 0 ? more.join(" · ") : null,
-        line: `${name} · ${t(person.roleKey)}${seats}`,
+        ping,
+        pingQuality: person.ping === null ? null : pingQuality(person.ping),
+        line: `${name} · ${t(person.roleKey)}${seats}${person.ping === null ? "" : ` · ${pingValue(person.ping)}`}`,
       };
     }),
   };

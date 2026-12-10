@@ -11,6 +11,7 @@ const model = (over: Partial<OnlineLiveModel> = {}): OnlineLiveModel => ({
   heading: "Live now",
   emptyTitle: "No rooms yet.",
   emptyBody: "Rooms you host appear here.",
+  ping: null,
   rows: [
     {
       key: "live:ABC123:rejoin",
@@ -45,6 +46,12 @@ async function mount(m: OnlineLiveModel): Promise<McOnlineLive> {
 const chips = (el: HTMLElement) => [...el.shadowRoot!.querySelectorAll<HTMLElement>("mc-chip")];
 
 describe("mc-online-live", () => {
+  it("shows the ping line in words, and nothing when there is none", async () => {
+    const el = await mount(model({ ping: "Ping to the server 35 ms · Good" }));
+    expect(el.shadowRoot!.querySelector(".ping")!.textContent).toBe("Ping to the server 35 ms · Good");
+    expect((await mount(model())).shadowRoot!.querySelector(".ping")).toBeNull();
+  });
+
   it("draws a row and a stop per room, keyed by code and action", async () => {
     const el = await mount(model());
     expect(el.shadowRoot!.querySelectorAll("mc-list-row")).toHaveLength(2);

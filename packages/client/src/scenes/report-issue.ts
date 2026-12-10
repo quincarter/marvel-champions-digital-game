@@ -26,6 +26,7 @@ import {
   issueReportFileName,
   issueReportText,
   newIssueUrl,
+  networkLinesOf,
   playLineOf,
   screenshotDeviceOf,
   screenshotTipOf,
@@ -114,6 +115,7 @@ export class ReportIssueOverlay extends OverlayScene<"mc-report-issue"> {
       ...displayLineOf(width, height),
       layout: layoutLinesOf(this.game),
       play: playLineOf(roomState(), this.#viewing()),
+      network: networkLinesOf(roomState()),
       screens: this.scene.manager
         .getScenes(true)
         .filter((scene) => scene !== this && scene.sys.settings.visible && scene.scene.key !== SCENES.reportButton)

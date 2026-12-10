@@ -9,6 +9,8 @@ const context = (over: Partial<PauseContext> = {}): PauseContext => ({
   hasGame: true,
   status: "Round 2 · player phase · Spider-Man",
   blindLines: [],
+  roomConnection: "",
+  roomPeople: [],
   adjusted: false,
   seatGame: false,
   roomChat: false,

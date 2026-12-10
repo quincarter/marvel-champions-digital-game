@@ -47,13 +47,22 @@ export class McLobbyPeople extends LitElement {
     </div>`;
   }
 
+  #ping(person: LobbyPersonModel) {
+    if (!person.ping) return nothing;
+    return html`<div class="ping" data-quality=${person.pingQuality ?? "none"}>
+      <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>${person.ping}</span>
+    </div>`;
+  }
+
   #person(person: LobbyPersonModel) {
     return html`<li class="person" data-person=${person.id}>
       <div class="top">
         <span class="name">${person.name}</span>
         <span class="role">${person.role}</span>
       </div>
-      ${this.#device(person)} ${person.more ? html`<div class="more">${person.more}</div>` : nothing}
+      ${this.#device(person)} ${this.#ping(person)}
+      ${person.more ? html`<div class="more">${person.more}</div>` : nothing}
     </li>`;
   }
 

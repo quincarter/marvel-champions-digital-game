@@ -105,7 +105,25 @@ export interface RoomParticipant {
   readonly device?: RoomDevice;
   /** Ids of the seats this participant holds. */
   readonly seats: readonly string[];
+  /**
+   * Their round trip to the room server in milliseconds, as they last reported it (#1419); for me, this device's own
+   * latest measurement. Absent until known (an older client, or a room server without `ping`).
+   */
+  readonly ping?: number;
 }
+
+/**
+ * One line of the room's connection log (#1419), for the issue report: this device's connection coming up, dropping,
+ * or its ping changing quality. `at` is wall-clock milliseconds; `ping` the measurement that moved it, when there was one.
+ */
+export interface RoomConnectionNote {
+  readonly at: number;
+  readonly kind: "connected" | "dropped" | "ping";
+  readonly ping?: number;
+}
+
+/** At most this many connection notes are kept (`RoomState.connectionLog`). */
+export const MAX_CONNECTION_NOTES = 20;
 
 export interface RoomSeatRequest {
   readonly participant: string;
@@ -401,6 +419,13 @@ export interface RoomState {
   readonly me: { readonly id: string; readonly name: string } | null;
   /** Everyone in the room now (the host first), including me. */
   readonly participants: readonly RoomParticipant[];
+  /**
+   * This device's round trip to the room server in milliseconds (#1419): the latest keepalive measurement, kept while
+   * reconnecting so the line can say what it was. Null before the first one (or with a room server without `ping`).
+   */
+  readonly myPing: number | null;
+  /** This device's connection history in this room, oldest first (#1419). */
+  readonly connectionLog: readonly RoomConnectionNote[];
   /** Null until the room's first `lobby` message. */
   readonly settings: LobbySettings | null;
   /** The lobby's revision (`LobbyState.rev`): changes whenever a seat's holder or deck, or the settings, change. */
@@ -463,6 +488,8 @@ export const NO_ROOM: RoomState = {
   link: null,
   me: null,
   participants: [],
+  myPing: null,
+  connectionLog: [],
   settings: null,
   rev: 0,
   seats: [],

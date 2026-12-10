@@ -7,6 +7,9 @@ import { showHandToggleOf } from "../../view/hand-privacy.js";
 import { handoverOn, roomChatOn } from "../../view/room-prompts.js";
 import { roomCheatsOf } from "../../view/room-strict.js";
 import { inRoomGame } from "../../view/whose-turn.js";
+import { connectionWords, myPingText, participantRows, wordsText } from "../../view/room-lobby-model.js";
+import { pingShort } from "../../view/connection-ping.js";
+import type { RoomState } from "../../live/room-state.js";
 
 /** This device plays a room's game from a seat (a guest): Pause leaves instead of saving, and Concede leaves the seat. */
 export const seatGame = (): boolean => activeSeat() !== null;
@@ -48,3 +51,26 @@ export function flipShowHand(): void {
 
 /** A change to the room's hand sharing or seats, as a string, so Pause redraws only when it matters. */
 export const showHandKey = (): string => JSON.stringify(showHandToggleOf(roomState()));
+
+/**
+ * Pause's connection lines in a room game (#1419): this device's ping (or the reconnecting line), and everyone else at
+ * the room with theirs, "Ann · Player · 40 ms · Good". Empty outside a room (Pause in a room is its game, or one it
+ * is watching).
+ */
+export function roomConnectionOf(room: RoomState = roomState()): { readonly line: string; readonly people: string[] } {
+  if (room.role === "none") return { line: "", people: [] };
+  const words = connectionWords(room);
+  const ping = myPingText(room);
+  const line = [words ? wordsText(words) : "", ping ?? ""].filter((part) => part !== "").join(" · ");
+  const people = participantRows(room)
+    .filter((person) => !person.me)
+    .map((person) =>
+      [person.name, t(person.roleKey), person.ping === null ? "" : pingShort(person.ping)]
+        .filter((part) => part !== "")
+        .join(" · "),
+    );
+  return { line, people };
+}
+
+/** The connection lines as a string, so Pause redraws when a ping or a person changes. */
+export const roomConnectionKey = (): string => JSON.stringify(roomConnectionOf());

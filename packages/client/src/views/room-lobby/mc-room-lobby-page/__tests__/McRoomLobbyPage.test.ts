@@ -24,6 +24,7 @@ const MODEL: LobbyPageModel = {
     copy: BUTTON,
     listed: null,
     connection: null,
+    ping: null,
     hidden: false,
   },
   tabs: null,

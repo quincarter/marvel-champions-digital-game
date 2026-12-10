@@ -216,7 +216,13 @@ export class RoomSession {
     this.#name = name;
     this.#deps = deps;
     this.#timers = deps.socket ?? defaultSocketDeps();
-    this.#model = new RoomModel({ role, name, build: deps.build, linkBase: deps.linkBase });
+    this.#model = new RoomModel({
+      role,
+      name,
+      build: deps.build,
+      linkBase: deps.linkBase,
+      ...(deps.now ? { now: deps.now } : {}),
+    });
     // Records of rooms never come back to would pile up: drop the ones past the room's own idle limit.
     void deps.seatStore.sweep?.((deps.now ?? Date.now)()).catch(() => {});
   }
@@ -1208,6 +1214,9 @@ export class RoomSession {
       },
       onMessage: (message) => {
         if (this.#socket === socket) this.#onMessage(message);
+      },
+      onLatency: (ms) => {
+        if (this.#socket === socket && this.#model.latency(ms)) this.#publish();
       },
       onReplaced: () => this.#over("replaced"),
       onGone: () => this.#over(this.role === "host" ? "gone" : "not-found"),
