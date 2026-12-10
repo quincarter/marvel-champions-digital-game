@@ -32,7 +32,13 @@ async function startWithDeckAboutToRunOut(page: Page): Promise<void> {
   await page.addInitScript(() => {
     localStorage.setItem(
       "mc-settings",
-      JSON.stringify({ version: 1, villainAutoAdvance: "off", flipEncounterCards: false }),
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "off",
+        boostSpotlight: "auto",
+        boostSpotlightTime: "1.5s",
+        flipEncounterCards: false,
+      }),
     );
   });
   await installWave6Helpers(page);

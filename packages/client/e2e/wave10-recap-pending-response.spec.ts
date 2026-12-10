@@ -72,7 +72,10 @@ test("the recap's CONTINUE closes it and shows the response that opened with the
   // The game's default (the suite runs with Auto-advance on): the recap is held open, and the docked phase waits on
   // START and ANSWER on the way to it.
   await page.addInitScript(() =>
-    localStorage.setItem("mc-settings", JSON.stringify({ version: 1, villainAutoAdvance: "off" })),
+    localStorage.setItem(
+      "mc-settings",
+      JSON.stringify({ version: 1, villainAutoAdvance: "off", boostSpotlight: "auto", boostSpotlightTime: "1.5s" }),
+    ),
   );
   await installWave6Helpers(page);
   await openApp(page);

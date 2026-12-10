@@ -11,14 +11,18 @@ import {
 import { GAME_URL } from "./site-urls.js";
 
 describe("siteNavLinks", () => {
-  it("links Home, Download stats and Releases in every page language, marking the current page", () => {
+  it("links Home, Download stats, Releases and Docs in every page language, marking the current page", () => {
     const html = siteNavLinks("stats");
-    expect(html.match(/<a /g)).toHaveLength(3);
+    expect(html.match(/<a /g)).toHaveLength(5);
     expect(html).toContain('href="/" data-page="home">');
     expect(html).toContain('href="/stats/" data-page="stats" aria-current="page">');
     expect(html).toContain('href="/releases/" data-page="releases">');
     expect(html).toContain('<span lang="en">Download stats</span><span lang="es">Descargas</span>');
     expect(html).toContain('<span lang="en">Releases</span><span lang="es">Novedades</span>');
+    expect(html).toContain('<a href="https://docs.champions-digital-game.com/" lang="en" data-page="docs">Docs</a>');
+    expect(html).toContain(
+      '<a href="https://docs.champions-digital-game.com/es/" lang="es" data-page="docs">Ayuda</a>',
+    );
   });
 
   it("marks no page on a page outside the three", () => {

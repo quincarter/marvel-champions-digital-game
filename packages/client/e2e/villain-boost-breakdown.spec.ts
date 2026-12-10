@@ -53,7 +53,10 @@ for (const [seed, shape] of [
     test.skip(info.project.name !== "phone", "the bug is the phone's docked panel");
     const errors = trackErrors(page);
     await page.addInitScript(() =>
-      localStorage.setItem("mc-settings", JSON.stringify({ version: 1, villainAutoAdvance: "off" })),
+      localStorage.setItem(
+        "mc-settings",
+        JSON.stringify({ version: 1, villainAutoAdvance: "off", boostSpotlight: "auto", boostSpotlightTime: "1.5s" }),
+      ),
     );
     await installWave6Helpers(page);
     await page.goto(`/?screen=villain-boost-interrupt&seed=${seed}`);
