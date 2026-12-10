@@ -83,3 +83,126 @@ Out of scope: Epic Multiplayer and Civil War Competitive campaigns.
 Unit tests beside each module; worker tests for the settings and the copy relay; one e2e spec: host and guest play a
 campaign issue's start in a room, the host folds and the guest reads the copied log. Screenshots at the usual sizes plus
 Pixel landscape.
+
+## 5. Phase 2 design
+
+Goal: after a scenario, each player handles their own hero on their own device while the host stays the only device that
+runs and writes the campaign (decision 1). Nothing here adds a second writer: guests send requests, the host checks them
+with the same `CampaignService` calls it uses offline, and the room only relays.
+
+### 5.1 The steps today
+
+- **Aftermath (after a game).** `AftermathFlow` folds the result (`fold`), then runs the afterGame step list. Each pending
+  question is a `CampaignPendingChoice` (`chooser`, `seatNumber`, `options`, `min/maxSelections`, `source`, `exclusive`,
+  `random`). `eachSeat` choices ask one seat at a time in seat order (rewards, an obligation draw, a collection pick or a
+  dealt hand: AoA, Mojo, Mutant Genesis, Shadowland, Sinister Motives, Rise of Red Skull, GMW). `group` choices have
+  `seatNumber: null` (the fne.ts playthrough and flip, Mojo's less-picked pick, GMW
+  Balanced, Next Evolution). No shipped definition sets `firstPlayer` as a campaign chooser yet; the type allows it.
+  The screen groups answers into `AftermathChoiceGroup` columns (`decideForSeat`, `readyToCommit`) and commits them
+  with `answerForPending`; `exclusive` choices (one printed copy) make a seat's pick change what later seats see.
+  Then the summary, and the destination (`postFoldDestination`: finale, campaignLost or summary).
+- **Between scenarios, per seat.** `setSeatDeck` (deck edit, identity locked), `setSeatRewardIncluded` (a reward in or out
+  of the deck), `switchSeatHero` (only a `HeroSwitchOffer` the box made), `optIntoDeckFreeze`. All refuse while
+  `record.attempt` is set and write with `putIfUnchanged`.
+- **Briefing (before a game).** Pending choices of the beforeGame list (villain, modulars, roles, setup variants, playthrough),
+  `setEasierStart`, `setSetupVariant`, `setIssueModes`, then `compose` and `launchConfig`. These are group-wide today and
+  stay with the host in phase 2, except `eachSeat` choices in that list, which use the same prompt path as 5.3.
+
+### 5.2 Rules of the phase
+
+- The host's device runs the steps, in the order it runs them offline. Guests never call the service or hold a writable record.
+- A prompt is addressed to a seat (`seatNumber`) and answered by whoever holds that seat now (the room knows the holder).
+  The host's own seats are answered on the host's screen.
+- Group choices and the host's own pending question are shown to everyone first (a proposal), then lock. Seats can mark
+  "fine" or "wait" on a proposal; this is advisory. The host presses Lock (nothing locks by itself on a timer).
+- The hero count and identities cannot change. A deck edit keeps the identity (MC10 p. 3); a switch is only offered where the
+  box offers it, and the host refuses any other.
+- Sealed values (`sealedSlots`, random draws) are never put in a prompt or a proposal: only options the rules show the seat.
+
+### 5.3 Room messages (`packages/sync-worker/src/room-protocol.ts`)
+
+All carry `runId` and the record `rev` they were made against, are size capped and rate limited like `campaign-copy`,
+and are opaque JSON to the room beyond that.
+
+- `campaign-between` (host to room, kept latest per room, relayed to all and to later joiners): the between state:
+  `{ runId, rev, step: "aftermath" | "edit" | "briefing" | "done", prompts, proposals, locked }`. `prompts` lists the open
+  per-seat questions (a `CampaignPendingChoice` for that seat, minus anything sealed). `proposals` lists open group
+  choices with each seat's mark. It is the only thing a guest renders.
+- `campaign-answer` (guest to host): `{ seat, key, picked }` for a pending choice (`key` = `campaignChoiceKey`).
+- `campaign-edit` (guest to host): `{ seat, kind: "deck" | "reward" | "switch" | "freeze", payload }`. A deck payload is
+  the same `RoomDeck` shape `seat-deck` uses; `switch` names the offered identity.
+- `campaign-mark` (guest to host): `{ seat, proposalKey, mark: "fine" | "wait" }`.
+- `campaign-result` (host to the asking seat): `{ ok } | { refused: "stale" | "not-offered" | "illegal" | "not-yours" }`
+  with a reason line. The room stamps `seat` from the sender's seat and drops a message from a non-holder
+  (refusal `campaign`), so a guest cannot answer for another seat.
+- Done is a `campaign-between` with `step: "done"` followed by the usual `campaign-copy` at the new `rev`. The host's next
+  step is `startCampaignIssue`, as in phase 1.
+
+### 5.4 Host and guest screens
+
+- Host: the Aftermath and Briefing run as offline, with two changes. A seat held by a guest shows as "waiting for
+  <name>" (not a pick column) until its answer or an edit arrives; the host's `fold`, `answerForPending` and
+  `setSeatDeck` calls take the guest's validated request as input. Every change republishes `campaign-between`.
+- Guest: a "Between scenarios" page in the room (a Lit page over the lobby, not the host's Aftermath). It shows the
+  result summary from the copy, the guest's own prompt with the printed text and options, their deck edit and
+  switch controls, the other seats' status (done, deciding, away), and open group proposals with Fine/Wait. When it is
+  not their turn (an `eachSeat` question for an earlier seat) it shows that seat's pick read-only.
+- Seat order stays strict for `eachSeat` choices that are `exclusive` (a pick changes what later seats see). For other
+  `eachSeat` choices the host may open every seat's prompt at once, since answers do not depend on each other.
+
+### 5.5 Away seats, timeouts
+
+- A seat is away when its holder is disconnected (the room's roster). The host sees "Answer for <hero>" and "Hand to
+  <player>" on that seat. Answering uses the room's `take-over` / `give-back` seat flow; handing over uses `seat-assign` for a
+  waiting player. Everything the away seat already answered stays.
+- A guest who returns before the host acts gets the latest `campaign-between` after `welcome` and sees their prompt.
+- No automatic timeout in phase 2. The step waits; the lobby shows who is holding it up. The room's 12 hour idle close
+  still applies. If the host disappears the room cannot continue (phase 3: any up-to-date copy can host a resume).
+- Stale edits: a request with an old `rev` is refused `stale` and the guest's page reloads from the latest state.
+
+### 5.6 Build tasks (separate files, so agents do not overlap)
+
+1. **Protocol and relay.** Add the five messages, caps, rate limit, seat stamping, the stored `campaign-between`, and
+   worker tests. Files: `packages/sync-worker/src/room-protocol.ts`, `room-protocol.test.ts`, the room Durable Object
+   file and its test. Agent: netcode.
+2. **Between-state model (plain logic).** `BetweenState` (prompts, proposals, marks), building it from the host's
+   pending choice and `AftermathChoiceGroup`, stripping sealed values, validating an incoming answer or edit (`offersAnswer`,
+   seat holder, `rev`, the offer for a switch). Files: new `packages/client/src/live/campaign-between.ts` and its test.
+3. **Host driver.** Feed guest answers and edits into `AftermathFlow` / `CampaignService` for held seats, publish
+   `campaign-between` on every change, `campaign-result` replies, away-seat answer and hand-over. Files: new
+   `packages/client/src/live/campaign-between-host.ts` and test; a small seam in `scenes/campaign/aftermath/flow.ts` and
+   `scenes/campaign/aftermath/screen.ts` (only an agent that owns these two files).
+4. **Guest client link.** Expose `RoomState.campaignBetween`, send answers, edits and marks, track pending results.
+   Files: `packages/client/src/platform/campaign-room.ts` (the other agent's files in phase 1 must be merged first),
+   the room worker's state file.
+5. **Guest page (Lit).** The "Between scenarios" page, its model and styles, Spanish text. Files: new
+   `packages/client/src/views/campaign-between/` and `packages/client/src/router/` entry for it. Agent: lit-expert.
+6. **Host screen additions.** "Waiting for", Answer-for and Hand-to controls in the Aftermath and the lobby seat rows, and
+   the Lock button for proposals. Files: `packages/client/src/scenes/campaign/aftermath/page-model.ts` and its Lit page,
+   `scenes/room/` seat rows. Agent: lit-expert, after 3.
+7. **E2e and screenshots.** Host and one guest finish an issue, the guest picks a reward and edits a deck, the host locks a
+   group choice; plus an away-seat case. Files: `packages/client/e2e/online-campaign-between.spec.ts`. Sizes `se`,
+   `pixel`, `tablet-portrait`, `tablet`, `desktop` and Pixel landscape for the guest page.
+
+Order: 1 and 2 in parallel, then 3 and 4, then 5 and 6, then 7. Phase 2 does not change the copy format, so phase 3 can
+start from the same `campaign-copy`.
+
+### 5.7 Open questions for the owner
+
+1. **Group choice lock.** The host presses Lock after seeing the marks.
+   - A (recommended): the host locks; Fine/Wait are advisory.
+   - B: it locks only when every seat has marked Fine.
+   - C: the host locks, and a Wait stops the Lock button for 10 seconds.
+2. **Parallel prompts.** Non-exclusive `eachSeat` choices (a reward each, a hand each).
+   - A (recommended): ask every seat at once; exclusive ones stay in seat order.
+   - B: always in seat order, as offline.
+3. **Away seat.** When a holder is away at a prompt.
+   - A (recommended): the step waits, the host may answer or hand the hero on at any time.
+   - B: after 5 minutes the host is offered the answer automatically.
+   - C: a seat's default answer (decline or the first option) applies after a timeout.
+4. **Deck edits by guests.** Hero decks are the host's record.
+   - A (recommended): a guest edits their own deck and it applies when the host accepts after a legality check.
+   - B: the host must also approve each edit in the UI.
+5. **Seeing other seats' picks.**
+   - A (recommended): everyone sees every seat's prompt and answer, as at one table.
+   - B: a seat's pick stays private until the group choice locks.
