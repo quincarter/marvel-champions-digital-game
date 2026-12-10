@@ -10,7 +10,7 @@ import { openApp } from "./wave6-helpers-b.js";
  * saves and goes back. The server here is a routed stand-in; the real one is `packages/room-server`.
  */
 
-const SETTINGS = "Settings";
+const SETTINGS = "SettingsOverlay";
 const SERVER = "https://rooms.example.test";
 
 const dialog = (page: Page) => page.locator('#mc-ui [data-scene="RoomServerOverlay"] mc-room-server-dialog');
@@ -72,7 +72,8 @@ test("a custom room server is checked before it saves, a page that isn't one is 
   await field.fill("rooms.example.test/");
   await prompt.locator('[data-stop="check"]').click();
   await expect(prompt.locator('.note[data-tone="error"]')).toBeVisible();
-  await expect(prompt.locator('[data-stop="save"]')).toBeDisabled();
+  // The button inside the mc-button host carries the disabled state.
+  await expect(prompt.locator('[data-stop="save"] button')).toBeDisabled();
 
   healthy = true;
   await prompt.locator('[data-stop="check"]').click();
