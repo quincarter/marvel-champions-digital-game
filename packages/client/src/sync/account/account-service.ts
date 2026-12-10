@@ -158,11 +158,18 @@ export class AccountService implements AccountController {
    * newer attempt's link and leave sync on the cancelled attempt's (revoked) session.
    */
   #syncQueue: Promise<void> = Promise.resolve();
+  /**
+   * The sync link the current sign-in started, and the undo of it if that sign-in is cancelled. Cancel lets go of the
+   * sign-in at once, but while this is out it holds the busy fence (`#running`) until it settles, so nothing else that
+   * touches the link (a profile link, sign-out, a new sign-in) runs beside it.
+   */
+  #signInLink: Promise<void> | null = null;
   readonly #listeners = new Set<Listener>();
   /**
    * The operations in flight (sign-in, exchange, sign-out, deletion, a device change), kept here and not on a page so a
    * page opened again while one runs still sees it. A second one is refused while any runs (`#solo`); a sign-in is
-   * `signin` so Cancel can let go of it at once (its late answers are already ignored by the attempt check).
+   * `signin` so Cancel can let go of it at once (its late answers are already ignored by the attempt check), unless it
+   * has started a sync link: then Cancel holds the fence until that link and its undo settle (`#signInLink`).
    */
   readonly #running = new Map<object, "signin" | "other">();
 
@@ -280,8 +287,19 @@ export class AccountService implements AccountController {
     if (this.#status.kind !== "signing-in" && !this.#awaitingRecoveryChoice) return;
     this.#awaitingRecoveryChoice = false;
     this.#attempt++;
-    // The attempt is over: its pending answer changes nothing, so a new sign-in need not wait for it.
+    // The attempt is over: its pending answer changes nothing, so a new sign-in need not wait for it, unless it is
+    // changing the sync link. That holds the fence until the link and its undo settle; a network wait alone does not.
     for (const [token, kind] of this.#running) if (kind === "signin") this.#running.delete(token);
+    const linking = this.#signInLink;
+    if (linking) {
+      const hold = {};
+      this.#running.set(hold, "other");
+      void linking
+        .catch(() => undefined)
+        .finally(() => {
+          if (this.#running.delete(hold)) this.#changed();
+        });
+    }
     void this.#clerk?.signOut().catch(() => undefined);
     this.#set({ kind: "signed-out" });
   }
@@ -546,8 +564,21 @@ export class AccountService implements AccountController {
     }
     this.#session = stored;
     this.#currentDeviceId = made.session.currentDeviceId;
-    await this.#linked(() => this.#d.sync.linkAccount(credentials));
-    if (cancelled()) return this.#dropCancelled(stored);
+    const linking = (async () => {
+      await this.#linked(() => this.#d.sync.linkAccount(credentials));
+      if (cancelled()) await this.#undoCancelled(stored);
+    })();
+    this.#signInLink = linking;
+    try {
+      await linking;
+    } finally {
+      if (this.#signInLink === linking) this.#signInLink = null;
+    }
+    if (cancelled()) {
+      // The link is settled, so the fence is already let go: only the server is told, which may take a while.
+      await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
+      return;
+    }
     if (replacing) {
       const { pendingReplace: _pending, ...settled } = stored;
       saveAccountSession(this.#d.storage, settled);
@@ -566,11 +597,11 @@ export class AccountService implements AccountController {
   }
 
   /**
-   * Cancelled while sync linked: the attempt's session was already kept. Its own token is revoked, and the local session
-   * and sync link are undone only while they are still this attempt's: a newer sign-in that has since stored its own
-   * session is left alone (never `signOut`, which acts on whatever session is current).
+   * Cancelled while sync linked: the attempt's session was already kept. The local session and sync link are undone
+   * only while they are still this attempt's: a newer sign-in that has since stored its own session is left alone
+   * (never `signOut`, which acts on whatever session is current). The caller revokes the attempt's token afterwards.
    */
-  async #dropCancelled(stored: StoredAccountSession): Promise<void> {
+  async #undoCancelled(stored: StoredAccountSession): Promise<void> {
     if (this.#session?.token === stored.token) {
       if (loadAccountSession(this.#d.storage)?.token === stored.token) clearAccountSession(this.#d.storage);
       this.#session = null;
@@ -578,7 +609,6 @@ export class AccountService implements AccountController {
       this.#devicesShown = [];
       await this.#linked(() => this.#d.sync.unlinkAccount());
     }
-    await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
   }
 
   #signedIn(devices: readonly WireDevice[], currentDeviceId: string): AccountStatus {

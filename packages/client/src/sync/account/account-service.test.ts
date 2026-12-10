@@ -778,7 +778,7 @@ describe("account service", () => {
       expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
     });
 
-    it("Cancel lets go of a sign-in at once, so a new one is not refused", async () => {
+    it("Cancel during an email send lets go of the sign-in at once, so a new one is not refused", async () => {
       const h = harness();
       await h.service.open();
       const sent = new Promise<void>(() => undefined);
@@ -830,7 +830,7 @@ describe("account service", () => {
       expect(new Headers((revoke![1] as RequestInit).headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
     });
 
-    it("a cancelled sign-in whose sync link answers late revokes only its own session, never a newer one", async () => {
+    it("Cancel during a sync link keeps the fence up until the link and its undo settle, then a new sign-in runs", async () => {
       const h = harness();
       await h.service.open();
       const linkA = deferred<undefined>();
@@ -841,30 +841,58 @@ describe("account service", () => {
       expect(loadAccountSession(h.storage)?.token).toBe(TOKEN);
       h.service.cancelSignIn();
 
-      // A second sign-in (B) trades its own session and stores it while A's link is still out.
+      // The sign-in page is back at once, but nothing that touches the link runs beside A's late link.
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(h.service.busy()).toBe(true);
+      const fetches = h.fetch.mock.calls.length;
+      await h.service.emailStart("me@example.com");
+      await h.service.signOut(true);
+      await h.service.resolveRecoveryLink(true);
+      expect(h.clerk.port.emailStart).toHaveBeenCalledTimes(1);
+      expect(h.fetch.mock.calls.length).toBe(fetches);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+      expect(h.service.busy()).toBe(true);
+
+      linkA.resolve(undefined);
+      await vi.waitFor(() => expect(h.service.busy()).toBe(false));
+      // A's link was undone before the fence came down.
+      expect(h.sync.unlinkAccount).toHaveBeenCalledTimes(1);
+      await a;
+
+      // A second sign-in (B) now runs and keeps its own session.
       const deviceB = "e".repeat(16);
       const tokenB = `mca.${ACCOUNT_ID}.${deviceB}.${"t".repeat(43)}`;
       h.fetch.mockImplementationOnce(async () =>
         jsonResponse(201, { ...SESSION, sessionToken: tokenB, currentDeviceId: deviceB }),
       );
       await h.service.emailStart("me@example.com");
-      const b = h.service.emailVerify("123456");
-      await vi.waitFor(() => expect(loadAccountSession(h.storage)?.token).toBe(tokenB));
-      // B's link waits for A's, so A's late link can't land over it.
-      expect(h.sync.linkAccount).toHaveBeenCalledTimes(1);
-      linkA.resolve(undefined);
-      await a;
-      await b;
+      await h.service.emailVerify("123456");
 
       expect(h.service.status().kind).toBe("signed-in");
       expect(loadAccountSession(h.storage)?.token).toBe(tokenB);
       expect(h.sync.linkAccount).toHaveBeenCalledTimes(2);
       expect((h.sync.linkAccount.mock.calls[1]![0] as { token: string }).token).toBe(tokenB);
-      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+      expect(h.sync.unlinkAccount).toHaveBeenCalledTimes(1);
       const revoked = h.fetch.mock.calls
         .filter(([, init]) => (init as RequestInit | undefined)?.method === "DELETE")
         .map(([, init]) => new Headers((init as RequestInit).headers).get("authorization"));
       expect(revoked).toEqual([`Bearer ${TOKEN}`]);
+    });
+
+    it("Cancel during a sync link lets go of the fence before the slow revoke answers", async () => {
+      const h = harness();
+      await h.service.open();
+      const linkA = deferred<undefined>();
+      h.sync.linkAccount.mockImplementationOnce(() => linkA.promise);
+      await h.service.emailStart("me@example.com");
+      const a = h.service.emailVerify("123456");
+      await vi.waitFor(() => expect(h.sync.linkAccount).toHaveBeenCalledTimes(1));
+      h.service.cancelSignIn();
+      h.fetch.mockImplementationOnce(() => new Promise<Response>(() => undefined));
+      linkA.resolve(undefined);
+      await vi.waitFor(() => expect(h.service.busy()).toBe(false));
+      expect(h.sync.unlinkAccount).toHaveBeenCalledTimes(1);
+      void a;
     });
 
     it("a cancelled sign-in whose sync link answers late, with no newer sign-in, undoes its own link", async () => {
