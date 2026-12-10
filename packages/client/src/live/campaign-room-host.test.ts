@@ -147,7 +147,7 @@ describe("hostCampaignRunWith", () => {
     expect(setLobby).not.toHaveBeenCalled();
   });
 
-  test("a host who left for another room while the run loaded changes neither room", async () => {
+  test("a host who left for another room while the run loaded changes neither room and sees a lobby failure", async () => {
     let current = view();
     let release!: () => void;
     const loading = new Promise<void>((resolve) => (release = resolve));
@@ -163,7 +163,7 @@ describe("hostCampaignRunWith", () => {
     const pending = hostCampaignRunWith(made, "run-1");
     current = view({ roomId: "room-2" });
     release();
-    expect(await pending).toEqual({ ok: false, reason: "superseded" });
+    expect(await pending).toEqual({ ok: false, reason: "lobby" });
     expect(setLobby).not.toHaveBeenCalled();
   });
 
@@ -179,7 +179,7 @@ describe("hostCampaignRunWith", () => {
         },
         () => current,
       );
-      expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: false, reason: "superseded" });
+      expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: false, reason: "lobby" });
       expect(setLobby).not.toHaveBeenCalled();
     }
   });

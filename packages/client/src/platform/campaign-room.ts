@@ -92,15 +92,17 @@ const sender = createCopySender({
   send: (record) => {
     const room = roomState();
     // The run may have been unbound while this waited: nothing to send, nothing to keep.
-    if (viewOf(room).boundRunId !== record.id) return true;
+    if (viewOf(room).boundRunId !== record.id) return "dropped";
     // The room's socket drops a message sent while it is not connected: keep the record and send it on reconnect.
-    if (room.connection !== "connected") return false;
+    if (room.connection !== "connected") return "wait";
     const copy = campaignCopyOf(record);
     // Over the room's one-message limit: never sent (it would be refused, and again on every write). The lobby says so.
     const fits = campaignCopyFits(copy);
     setCampaignCopyTooLarge(!fits);
-    if (fits) sendCampaignCopy(copy.runId, copy.rev, copy.record);
-    return true;
+    if (!fits) return "dropped";
+    sendCampaignCopy(copy.runId, copy.rev, copy.record);
+    // Delivered only once the room echoes it (`onRoomState` below tells the sender); until then it is sent again.
+    return "sent";
   },
   now: () => Date.now(),
   after: (ms, run) => {
@@ -148,6 +150,8 @@ function subscribe(): void {
     if (now && !connected) reconciler.reset();
     if (now && !connected && raw !== null && latest?.id === raw) sender.push(latest);
     connected = now;
+    // The room relays every accepted copy back to the host: that echo is the delivery.
+    if (state.campaignCopy) sender.ack(state.campaignCopy.runId, state.campaignCopy.rev);
     reconciler.reconcile();
   });
   onCampaignWritten(publishCampaignCopy);

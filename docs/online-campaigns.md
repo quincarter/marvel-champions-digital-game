@@ -42,7 +42,8 @@ Out of scope: Epic Multiplayer and Civil War Competitive campaigns.
    are made on the holder's device and sent to the host, which checks and applies them. `group` choices are proposed by
    the host and shown to every seat before they lock; `firstPlayer` goes to the first player's holder.
 3. **Copies and resuming.** Every seat stores the copy as a run of its own, marked as an online copy (its seat, the host,
-   the record's revision). Continue online from any up-to-date copy opens a new room with the run's heroes waiting;
+   the record's revision). The room's copy carries pack references, not pack contents (§4.1), so a stored copy rebuilds
+   its packs from the installed ones and needs the full packs sent once before it can host a resume. Continue online from any up-to-date copy opens a new room with the run's heroes waiting;
    a stale copy is told which revision is newer. Each device counts the run for its own hero (decision 6).
 4. **Your hero comes back to you** after accounts (#1159) and seat reconnect (#886): a returning player's device takes
    its hero's seat without the host.
@@ -52,13 +53,17 @@ Out of scope: Epic Multiplayer and Civil War Competitive campaigns.
 ### 4.1 Room protocol (`packages/sync-worker`)
 
 - `LobbySettings.campaign?: LobbyCampaign`, set by the host with `lobby-set` on a standard room (refused on Epic and
-  Competitive): `{ runId, campaignId, name, issue?, heroes: string[] }`, display only, opaque to the room beyond size
-  limits (strings at most 80 characters, 1 to 4 heroes; refusal `campaign`). While it is set, the room's seat count is the number of heroes.
-- `campaign-copy` (host to room): `{ rev: number, record: string }`, the run as JSON, at most the `start` message cap.
+  Competitive): `{ runId, campaignId, name, issue?, finished?: true, heroes: string[] }`, display only, opaque to the room beyond size
+  limits (strings at most 80 characters, 1 to 4 heroes; refusal `campaign`). While it is set, the room's seat count is the number of heroes. `issue` is the next issue's name (or a "chosen
+  in the Briefing" label); its absence means unknown, never finished. Only `finished: true` marks a run that has ended.
+- `campaign-copy` (host to room): `{ runId, rev: number, record: string }`: the run as JSON with its embedded packs
+  replaced by `{ id, version, name }` references (guests rebuild them from their installed packs, which the lobby's mods
+  check guarantees). The host checks the encoded message against the `start` cap first and never sends a copy over it
+  (the lobby says the log is too large to share). Rate limited: a burst of 4, then one every 5 seconds.
   The room keeps the latest one per room (a higher `rev` replaces it, a lower or equal one is ignored), relays it to
   every participant, and sends it after `welcome` to anyone who joins later. Dropped when the host clears the
   campaign (`settings: { campaign: null }`; a `lobby-set` that omits `campaign` keeps it, as for other settings).
-- The guest's room worker exposes it as `RoomState.campaignCopy: { rev, record } | null`.
+- The guest's room worker exposes it as `RoomState.campaignCopy: { runId, rev, record } | null`.
 
 ### 4.2 Client (`packages/client`)
 

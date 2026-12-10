@@ -4,6 +4,7 @@
  * No DOM, no workers, nothing from `platform/`: the room screens and `platform/room.ts` call these.
  */
 import { MAX_LOG_BYTES, type LobbySeatSpec } from "@mc/sync-worker/room-protocol";
+import { currentNodeIdOf } from "../view/campaign-issue-pick.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { runPacksOf } from "../campaign/run-packs.js";
@@ -63,7 +64,7 @@ export function lobbyCampaignOf(
   },
 ): LobbyCampaignSummary {
   const finished = record.status !== "active";
-  const nodeId = record.attempt?.nodeId ?? record.position.nextNodeId;
+  const nodeId = currentNodeIdOf(record);
   const issue = finished ? undefined : nodeId ? names.issueName(nodeId) : names.choiceLabel;
   return {
     runId: record.id,

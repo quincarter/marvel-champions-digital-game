@@ -34,7 +34,7 @@ export interface CampaignRoomView extends CampaignStartRoom {
 
 export type HostCampaignResult =
   | { readonly ok: true }
-  /** A newer pick, or another room, took over while this one loaded: nothing was changed and nothing should be shown. */
+  /** A newer pick took over while this one loaded: nothing was changed and nothing should be shown. */
   | { readonly ok: false; readonly reason: "superseded" }
   | { readonly ok: false; readonly reason: "not-host" | "no-run" | "mods" | "lobby" };
 
@@ -124,15 +124,16 @@ export async function hostCampaignRunWith(deps: HostCampaignDeps, runId: string)
   if (before.role !== "host") return { ok: false, reason: "not-host" };
   if (before.connection !== "connected") return { ok: false, reason: "lobby" };
   const roomId = before.roomId;
-  // Still this pick, in this room, with this device its host and connected: checked after every wait.
+  // Checked after every wait. Only a newer pick supersedes this one (nothing to show); a room that dropped, was handed
+  // over or was replaced is a failure of this pick's own.
+  const newer = (): boolean => token !== pickSeq;
   const current = (): CampaignRoomView | null => {
     const room = deps.room();
-    return token === pickSeq && room.role === "host" && room.connection === "connected" && room.roomId === roomId
-      ? room
-      : null;
+    return room.role === "host" && room.connection === "connected" && room.roomId === roomId ? room : null;
   };
   const record = await deps.load(runId);
-  if (!current()) return { ok: false, reason: "superseded" };
+  if (newer()) return { ok: false, reason: "superseded" };
+  if (!current()) return { ok: false, reason: "lobby" };
   if (!record) return { ok: false, reason: "no-run" };
   if (missingCampaignMods(campaignRoomMods(record), deps.installed()).length > 0) return { ok: false, reason: "mods" };
   const room = current()!;
@@ -146,8 +147,9 @@ export async function hostCampaignRunWith(deps: HostCampaignDeps, runId: string)
     (now) => now.roomId === roomId && ((now.boundRunId === runId && now.rev > rev) || now.refusalSeq !== baseline),
     BIND_TIMEOUT_MS,
   );
+  if (newer()) return { ok: false, reason: "superseded" };
   const after = current();
-  if (!after) return { ok: false, reason: "superseded" };
+  if (!after) return { ok: false, reason: "lobby" };
   return answered && after.boundRunId === runId ? { ok: true } : { ok: false, reason: "lobby" };
 }
 
