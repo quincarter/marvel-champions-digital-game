@@ -133,7 +133,6 @@ const failed = (code: AccountErrorCode, message: string): AccountStatus => ({ ki
 
 type Listener = () => void;
 
-
 /** Clerk's "You're already signed in" (`session_exists`), with the session it means in hand. */
 const alreadySignedIn = (error: unknown, clerk: ClerkPort): boolean =>
   (error as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code === "session_exists" && !!clerk.session;
