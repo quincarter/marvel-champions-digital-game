@@ -11,7 +11,7 @@
  */
 import { LIVE_PING, LIVE_ROOMS_SOCKET_PATH, parseLiveRoomsMessage } from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
-import { syncServiceUrl } from "../save-data/transfer-config.js";
+import { roomServiceUrl } from "./room-server.js";
 import { pollLiveRooms, type LiveRoomsPoll } from "./live-rooms.js";
 
 export const LIVE_SOCKET_PING_MS = 30_000;
@@ -49,7 +49,7 @@ export interface LiveRoomsSocketDeps {
 }
 
 const realDeps: LiveRoomsSocketDeps = {
-  baseUrl: () => syncServiceUrl(),
+  baseUrl: () => roomServiceUrl(),
   openSocket: (url) => {
     if (typeof WebSocket === "undefined") return null;
     try {

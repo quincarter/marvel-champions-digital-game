@@ -71,6 +71,7 @@ describe("regionTakesEvents", () => {
       "mc-settings",
       "mc-online",
       "mc-online-name",
+      "mc-room-server",
       "mc-modular-combos",
       "mc-rejoin",
       "mc-room-mode",
