@@ -73,7 +73,7 @@ import { presenceGameOf } from "../view/discord-presence-game.js";
 import { liveGameOf } from "../live/live-game.js";
 import { judgeProposal } from "../live/proposal-judge.js";
 import type { ProposalRefusal } from "@mc/sync-worker/room-protocol";
-import type { LiveGame } from "../live/live-publisher.js";
+import { gidOfGame, type LiveGame } from "../live/live-publisher.js";
 import { isChecksumPosition, replayChecksum } from "../replay/replay-file.js";
 import type { PaymentState } from "../view/payment-model.js";
 import { judgePayment, type JudgedPayment } from "../view/payment-verdict.js";
@@ -138,6 +138,12 @@ export interface Snapshot {
   readonly saveError: string | null;
   /** The id this game is stored under, or null when it isn't being saved; device sync leaves the open game alone. */
   readonly gameId?: string | null;
+  /**
+   * The admission id a live room gives this game (`gidOfGame`, from the key the publisher streams it under and its start
+   * time): known with or without a save, so a host can tell the room's `started` for this very game. Absent when the game
+   * is not `watchable`.
+   */
+  readonly liveGid?: string;
   /** A resumed game only: every event the replay produced (setup, then each command), so the board's log can show the game so far. Absent otherwise. */
   readonly history?: readonly GameEvent[];
   /** A resumed game only: each replayed command with its events and RNG draw counts (`EngineUpdate.trail`). */
@@ -1258,8 +1264,14 @@ export class EngineSessionCore {
       saveError: this.#saveError,
       config: this.#config,
       gameId: this.#gameId,
+      ...this.#liveGidField(),
       ...this.#adjustedField(),
     };
+  }
+
+  #liveGidField(): { readonly liveGid?: string } {
+    const key = this.liveGameKey();
+    return key ? { liveGid: gidOfGame(key, this.#createdAt) } : {};
   }
 
   /**

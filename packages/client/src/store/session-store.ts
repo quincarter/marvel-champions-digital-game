@@ -142,6 +142,8 @@ export interface SessionState {
   readonly config: SessionConfig | null;
   /** The id the current game is stored under (null before a game or when it isn't saved): what device sync must not overwrite. */
   readonly gameId: string | null;
+  /** The live room's admission id for the current game (`gidOfGame`), null when it is not streamed or before a game. */
+  readonly liveGid: string | null;
   /**
    * Every command this store has dispatched since the game started or was resumed, one entry per command, in
    * order — what `view/back-out.ts`'s `backOutTargetOf` reads to decide whether "Back out" applies to the choice
@@ -179,6 +181,7 @@ const INITIAL: SessionState = {
   saveError: null,
   config: null,
   gameId: null,
+  liveGid: null,
   commandTrail: [],
   adjusted: false,
 };
@@ -710,6 +713,7 @@ export class SessionStore {
       saveError: update.saveError,
       config: update.config,
       gameId: update.gameId !== undefined ? update.gameId : this.#state.gameId,
+      liveGid: update.liveGid ?? null,
       // A resumed game's first update carries the replayed commands' own trail, so `commandTrail.length === version`
       // holds from the first frame and a trail index is always a command count (`rewindTo`'s argument).
       commandTrail:

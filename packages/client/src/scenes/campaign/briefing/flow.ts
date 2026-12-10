@@ -10,10 +10,12 @@
 import type Phaser from "phaser";
 import type { PlayerSetup } from "@mc/engine";
 import { issueStoryFor } from "../../../campaign/story.js";
+import { roomBoundRunId } from "../../../campaign/room-binding.js";
 import { gameInProgressOf } from "../../../campaign/unfolded-game.js";
 import { campaignCardsById, campaignPool } from "../../../content/campaign-pool.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
+import { campaignStartWords } from "../../../live/campaign-room-host.js";
 import { appSession, campaignService } from "../../../session.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { answersOfAttempt, deckProblemsOf } from "../../../view/campaign-briefing-model.js";
@@ -336,6 +338,27 @@ export class BriefingFlow {
     };
     try {
       const { store } = appSession();
+      // A room bound to this run starts the issue as the room's game, after the room's own checks. The room code is
+      // loaded only then: single player and offline play never import it.
+      if (roomBoundRunId() === record.id) {
+        const { startCampaignIssue } = await import("../../../platform/campaign-room.js");
+        if (!this.#alive) return;
+        const replaySeed = state.data.replaySeed;
+        const result = await startCampaignIssue(record, {
+          ...(replaySeed === undefined ? {} : { replaySeed }),
+          signal: this.#host.signal,
+        });
+        if (!this.#alive) return;
+        if (!result.ok) {
+          const { wordsText } = await import("../../../view/room-lobby-model.js");
+          const words = campaignStartWords(result);
+          // Superseded: a newer open took the session, so nothing failed. Open works again.
+          return void (words === null ? this.#release() : fail(wordsText(words)));
+        }
+        const board = result.resumed && store.state.game?.step.phase !== "setup" ? SCENES.board : SCENES.setupDeal;
+        if (!(await this.#go(board)) && this.#alive) fail(t("briefing.error.setup"));
+        return;
+      }
       // This issue is already on the table (left by a refresh or Back to title): pick that game up, never deal anew.
       // Not on Rewind's "Same hands", which deals the issue again on purpose.
       const saves = state.data.replaySeed === undefined ? await store.listSaves() : [];

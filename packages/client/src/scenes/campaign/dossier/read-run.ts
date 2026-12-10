@@ -34,3 +34,16 @@ export async function readRun(deps: RunReadDeps, runId: string, signal: AbortSig
   if (route.kind === "refused") return { kind: "refused" };
   return { kind: "record", record };
 }
+
+/**
+ * The room's copy of a run, for a guest's read-only Dossier: the record parsed from `RoomState.campaignCopy` when it is the run
+ * asked for. Storage is not read and nothing is routed (a guest's device has no game of this run to recover).
+ */
+export function readRoomCopy(
+  copy: { readonly runId: string; readonly record: string } | null,
+  runId: string,
+  parse: (copy: { readonly record: string }) => CampaignRecord | null,
+): RunRead {
+  const record = copy && copy.runId === runId ? parse(copy) : null;
+  return record ? { kind: "record", record } : { kind: "notFound" };
+}

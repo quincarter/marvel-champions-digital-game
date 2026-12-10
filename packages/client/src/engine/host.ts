@@ -419,6 +419,8 @@ export interface EngineUpdate {
   readonly config: SessionConfig | null;
   /** The id this game is stored under, or null/absent when it isn't saved (device sync leaves the open game alone). */
   readonly gameId?: string | null;
+  /** The live room's admission id for this game (`Snapshot.liveGid`); absent when it is not streamed. */
+  readonly liveGid?: string;
   /** A resumed game's first update only: every event the replay produced, oldest first, for the board's log. */
   readonly history?: readonly GameEvent[];
   /**

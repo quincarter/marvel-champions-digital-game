@@ -8,7 +8,7 @@ import type { RoomModePickerModel } from "../mc-room-mode-picker.types.js";
 
 afterEach(() => document.body.replaceChildren());
 
-const tile = (mode: "standard" | "epic" | "competitive", picked: boolean) => ({
+const tile = (mode: "standard" | "epic" | "competitive" | "campaign", picked: boolean) => ({
   mode,
   title: mode,
   tagline: "t",
@@ -19,7 +19,7 @@ const tile = (mode: "standard" | "epic" | "competitive", picked: boolean) => ({
 
 const model = (over: Partial<RoomModePickerModel> = {}): RoomModePickerModel => ({
   title: "Choose a game mode",
-  tiles: [tile("standard", true), tile("epic", false), tile("competitive", false)],
+  tiles: [tile("standard", true), tile("epic", false), tile("competitive", false), tile("campaign", false)],
   info: { title: "Standard", tagline: "One table.", facts: [{ label: "Who plays", text: "One to four." }] },
   cancelLabel: "Close",
   playLabel: "Now: Standard",
@@ -49,12 +49,13 @@ async function mount(m: RoomModePickerModel) {
 const stopOf = (el: HTMLElement, key: string) => collectStops(el).find((s) => s.key === key)!.element;
 
 describe("mc-room-mode-picker", () => {
-  it("offers the three boxes, then Close and Play, as the stops", async () => {
+  it("offers the four boxes, then Close and Play, as the stops", async () => {
     const { el } = await mount(model());
     expect(collectStops(el).map((s) => s.key)).toEqual([
       "mode:standard",
       "mode:epic",
       "mode:competitive",
+      "mode:campaign",
       "cancel",
       "play",
     ]);

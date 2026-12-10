@@ -30,10 +30,13 @@ import type { ModStoreSceneData } from "../mod-store.js";
 import type { OnlineData } from "../online.js";
 import type { RoomDeckPickerData } from "../room-deck-picker.js";
 import type { RoomModePickerData } from "../room-mode-picker.js";
+import type { RoomRunPickerData } from "../room-run-picker.js";
+import type { CampaignDossierData } from "../campaign/routes.js";
 import type { ScenarioSelectData } from "../scenario-select.js";
 import type { TableSetupData } from "../table-setup.js";
 import { newGameDraft } from "../title.js";
 import { recordCall } from "./lobby-api.js";
+import { loadCampaignBinding } from "./lobby-campaign-binding.js";
 import type { LobbyOps } from "./lobby-buttons.js";
 import type { LobbyFlows } from "./lobby-start.js";
 import type { LobbyHost } from "./lobby-state.js";
@@ -143,6 +146,44 @@ export class LobbyNav implements LobbyOps {
       onChoose: choose,
       watch: !st.preview,
     } satisfies RoomModePickerData);
+  }
+
+  /** Campaign mode: the host chooses which of their runs the room plays (the picker binds it). */
+  openRunPicker(): void {
+    const { host, st } = this.#d;
+    if (host.isActive(SCENES.roomRunPicker)) return;
+    host.launch(SCENES.roomRunPicker, { watch: !st.preview } satisfies RoomRunPickerData);
+  }
+
+  /** The host stops the campaign: the room plays no run, with the seats and mods a plain host lobby has. */
+  /** True once the room is told to stop; false when the code did not load (the player is told and may try again). */
+  async stopCampaign(): Promise<boolean> {
+    if (this.#d.st.preview) {
+      recordCall("clearCampaignRun()");
+      return true;
+    }
+    // Loaded here: a room that never plays a campaign never loads the campaign room's code.
+    try {
+      (await loadCampaignBinding()).clearCampaignRun();
+      return true;
+    } catch {
+      this.#d.say(t("room.campaign.fail.lobby"));
+      this.#d.redraw();
+      return false;
+    }
+  }
+
+  /** The campaign log, read from the copy the host sent (no run of this device's own is opened or stored). */
+  openCampaignLog(): void {
+    const { st, host } = this.#d;
+    const copy = st.room.campaignCopy;
+    if (!copy) return;
+    if (st.preview) return recordCall("openCampaignLog()");
+    host.leave(SCENES.campaignDossier, {
+      runId: copy.runId,
+      tab: "log",
+      fromRoom: true,
+    } satisfies CampaignDossierData);
   }
 
   epicSheet(data: EpicSheetData): void {

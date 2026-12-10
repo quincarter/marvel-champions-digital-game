@@ -13,6 +13,8 @@ export type RoomModeEventDetail =
   | { readonly type: "over"; readonly mode: RoomModeId | null }
   /** Play: hand the pick to the lobby. */
   | { readonly type: "play" }
+  /** The run picker (Campaign mode): the host chose this run. */
+  | { readonly type: "run"; readonly runId: string }
   /** Close, or a tap on the scrim. */
   | { readonly type: "cancel" };
 
