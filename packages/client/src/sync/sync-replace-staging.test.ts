@@ -7,7 +7,7 @@ import { IdbReplaceStaging, REPLACE_STAGING_DB, type StagedReplace } from "./syn
 const staged: StagedReplace = {
   previous: "OLD",
   next: "NEW",
-  records: [{ key: "db:mc-decks:decks:b", value: { id: "b", name: "Deck B" } }],
+  records: [{ key: "db:mc-decks:decks:b", value: { id: "b", name: "Deck B" }, hash: "hb" }],
   before: ["db:mc-decks:decks:b", "ls:mc-guide"],
   kept: {
     meta: { cursor: 4, lastSyncedAt: 30, spaceId: "space", epoch: 2 },
