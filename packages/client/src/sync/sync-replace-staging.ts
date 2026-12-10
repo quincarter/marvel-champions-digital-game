@@ -1,8 +1,9 @@
 /**
- * A join's "replace" staged durably (issue #1159, Codex review of PR #1403): before the replace deletes this device's
- * records, the records it is about to delete, the keys the device held, the old space's code and its sync state are
- * written here, and they stay until the new space's first sync has pulled. A replace that fails puts them back in the
- * same session; one the app never finished (the tab closed, the app was killed) is put back at the next start
+ * A join staged durably (issue #1159, Codex reviews of PR #1403): before a join leaves the old space (its code and sync
+ * state cleared) or a replace deletes anything, what it is about to change is written here: the old space's code and
+ * sync state and, for a replace, the records it deletes and the keys the device held. A replace's row stays until
+ * the new space's first sync has pulled; a merge's until the new code is saved. A join that fails puts them back in
+ * the same session; one the app never finished (the tab closed, the app was killed) is put back at the next start
  * (`SyncService.start`).
  *
  * Kept in its own IndexedDB database, `mcsync-replace`, which (like `mcsync-state`) does not start with `mc-` and is not
@@ -16,15 +17,23 @@ const DB_VERSION = 1;
 const STORE = "staging";
 const ROW = "replace";
 
-/** What a replace in progress set aside, so it can be undone. */
+/** What a join in progress set aside, so it can be undone. */
 export interface StagedReplace {
+  /**
+   * "replace" deletes records and waits for the first sync; "merge" (staged only when leaving a linked space) deletes
+   * nothing, so only its old link and sync state are kept. A row without one (written before this field) is a replace.
+   */
+  readonly mode?: "merge" | "replace";
   /** The space this device was linked to before the join (null: none). */
   readonly previous: string | null;
   /** The space being joined. */
   readonly next: string;
-  /** The records the replace deletes, as they were. */
+  /** The records the replace deletes, as they were (none for a merge). */
   readonly records: readonly { readonly key: string; readonly value: unknown }[];
-  /** Every key the device held before the replace: anything else found on undo came from the new space. */
+  /**
+   * Every key the device held before the replace: anything else found on undo came from the new space (none for a
+   * merge).
+   */
   readonly before: readonly string[];
   /** The old space's sync state, put back with its link (null: none, or it could not be read). */
   readonly kept: { readonly meta: SyncMeta; readonly entries: readonly SyncedEntry[] } | null;
