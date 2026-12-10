@@ -10,7 +10,7 @@ import { packUpdateCount } from "../packs/pack-updates.js";
 import { hasDesktopWindow } from "../platform/desktop-window.js";
 import { detectPlatform } from "../platform/platform.js";
 import { powerSavingState } from "../platform/power-saving.js";
-import { syncServiceUrl } from "../save-data/transfer-config.js";
+import { roomServiceUrl } from "../platform/room-server.js";
 import { lifetimeChampionPoints, unlocks } from "../progression/progression.js";
 import { CLIENT_VERSION } from "../version.js";
 import { appVersionText, buildCommit, channelBadgeOf } from "../view/app-version.js";
@@ -63,7 +63,7 @@ export interface TitleFactsResult {
 /** Whether online play can be tried from here: a connection and a service. Anything else reads as unavailable. */
 function onlineAvailable(): boolean {
   const noNetwork = typeof navigator !== "undefined" && navigator.onLine === false;
-  return !noNetwork && syncServiceUrl() !== null;
+  return !noNetwork && roomServiceUrl() !== null;
 }
 
 export function titleFactsOf(source: TitleFactsSource): TitleFactsResult {

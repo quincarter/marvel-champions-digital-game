@@ -11,7 +11,7 @@ import { clearRoomAddress } from "../../platform/room-address.js";
 import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } from "../../platform/room.js";
 import { leaveSeatGame } from "../../platform/seat-play.js";
 import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
-import { syncServiceUrl } from "../../save-data/transfer-config.js";
+import { roomServiceUrl } from "../../platform/room-server.js";
 import { isVisitEnded, type RouteVisit } from "../../router/route-visit.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { appSession } from "../../session.js";
@@ -181,7 +181,7 @@ export class OnlineFlow {
 
   #offline(): boolean {
     const noNetwork = typeof navigator !== "undefined" && navigator.onLine === false;
-    if (noNetwork || !syncServiceUrl()) {
+    if (noNetwork || !roomServiceUrl()) {
       this.#d.store.message = t(noNetwork ? "online.offline" : "room.problem.noService");
       this.#d.store.changed();
       return true;
@@ -273,13 +273,14 @@ export class OnlineFlow {
           this.#hostGame.settle();
           return;
         }
-        if (state.code && (state.role === "host" || state.role === "guest")) rememberRoom(state.code, state.role);
+        if (state.code && (state.role === "host" || state.role === "guest"))
+          rememberRoom(state.code, state.role, Date.now(), state.server);
         this.#stopWaiting();
         this.#goTo(SCENES.roomLobby);
       } else if (state.connection === "ended") {
         this.#hostGame.abandon();
         this.#stopWaiting();
-        if (store.joining && roomIsOver(state.problem)) forgetRoom(store.joining);
+        if (store.joining && roomIsOver(state.problem)) forgetRoom(store.joining, Date.now(), state.server);
         store.message = wordsText(problemWords(state.problem ?? "unavailable"));
         store.busy = null;
         leaveRoom();
