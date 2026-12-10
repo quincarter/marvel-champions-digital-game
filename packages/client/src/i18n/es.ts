@@ -3167,6 +3167,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "sync.joinExisting.replace": "Usar los datos sincronizados",
   "sync.joinExisting.replaceDetail":
     "Las partidas, campañas y mazos de este dispositivo se borran y se sustituyen por los sincronizados.",
+  "sync.joinExisting.replaceDetailKept":
+    "Las partidas, campañas, mazos y el progreso guardado de partidas eliminadas de este dispositivo se borran y se sustituyen por los sincronizados.",
   "sync.joinExisting.merge": "Añadir los datos de este dispositivo",
   "sync.joinExisting.mergeDetail": "Se añaden al espacio y todos los dispositivos enlazados los reciben.",
   "sync.joinExisting.backup": "Guardar antes una copia en un archivo",
@@ -3244,6 +3246,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Este navegador no guardó el código de recuperación, así que no se pudo activar la sincronización aquí.",
   "sync.notOn": "La sincronización está desactivada en este dispositivo.",
   "sync.error": "La sincronización tuvo un problema. Inténtalo de nuevo en un momento.",
+  "sync.linkChanged": "El enlace de sincronización cambió mientras elegías. Inténtalo de nuevo.",
   "sync.link.damaged": "No se pudo leer el enlace ({detail}). Crea uno nuevo en el otro dispositivo.",
   "sync.copied": "Código copiado.",
   "sync.copyFailed": "No se pudo copiar al portapapeles. Lee el código en la pantalla.",

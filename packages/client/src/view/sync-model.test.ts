@@ -94,12 +94,21 @@ describe("failures", () => {
       { kind: "error", message: "boom" },
       { kind: "link", failure: { kind: "not-found" } },
       { kind: "link", failure: { kind: "damaged", detail: "x" } },
+      { kind: "link-changed" },
     ] as const;
     for (const failure of kinds) {
       const status = syncFailureStatusOf(failure);
       expect(status.tone).toBe("error");
       expect(status.text.length).toBeGreaterThan(3);
     }
+  });
+
+  test("a declined join says nothing; a stale answer says the link changed (#1159)", () => {
+    expect(syncFailureStatusOf({ kind: "cancelled" }).text).toBe("");
+    expect(syncFailureStatusOf({ kind: "link-changed" })).toEqual({
+      tone: "error",
+      text: "The sync link changed while you were choosing. Try again.",
+    });
   });
 });
 
@@ -208,6 +217,15 @@ describe("the join prompt (issue #1159)", () => {
   test("offers replace first (the default), then merge, then cancel", () => {
     expect(joinExistingButtons().map((b) => b.choice)).toEqual(["replace", "merge", "cancel"]);
     expect(joinExistingButtons()[0]!.label).toBe("Use the synced saves");
+  });
+
+  test("replace's detail names removed games' kept progress only when this device holds some", () => {
+    expect(joinExistingButtons({ device: device(), spaceBytes: 1 })[0]!.detail).toBe(
+      "This device's games, campaigns and decks are removed and replaced by the synced ones.",
+    );
+    expect(joinExistingButtons({ device: device({ keptProgress: 2 }), spaceBytes: 1 })[0]!.detail).toBe(
+      "This device's games, campaigns, decks and progress kept from removed games are removed and replaced by the synced ones.",
+    );
   });
 
   test("a prompt waiting on the player is not 'working'; a backup running is", () => {

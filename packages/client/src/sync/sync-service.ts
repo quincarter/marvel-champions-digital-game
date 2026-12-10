@@ -52,7 +52,14 @@ import {
   type Timers,
 } from "./sync-scheduler.js";
 import { OFF_STATUS, SyncStatusStore } from "./sync-status.js";
-import type { ConflictChoice, GameConflict, LocalSaveData, SyncStateStore } from "./sync-types.js";
+import type {
+  ConflictChoice,
+  GameConflict,
+  LocalSaveData,
+  SyncedEntry,
+  SyncMeta,
+  SyncStateStore,
+} from "./sync-types.js";
 
 /** What the service's own calls to the space need (the engine has its own, `SyncEngineApi`). */
 export interface SyncServiceApi {
@@ -112,6 +119,11 @@ export type SyncServiceFailure =
   | { readonly kind: "not-on" }
   /** The player chose not to join when asked what to do with this device's saves (`JoinOptions.onExisting`). */
   | { readonly kind: "cancelled" }
+  /**
+   * The player answered the join question, but the link changed while they were choosing (another join, a setup, an
+   * unlink, the cloud copy deleted): the answer was about a device and a space no longer at stake, so nothing changed.
+   */
+  | { readonly kind: "link-changed" }
   | { readonly kind: "error"; readonly message: string };
 
 /**
@@ -121,22 +133,25 @@ export type SyncServiceFailure =
  *    its seats' decks: `keysToReplace`), so the space's arrive alone.
  *  - "cancel" joins nothing and changes nothing.
  *
- * After the choice, the join waits for any other link change in progress, then, if the link changed for any reason since
- * the join began (another join, a setup, an unlink, the cloud copy deleted), answers `cancelled` and changes nothing:
- * the question described a device and a space that are no longer the ones at stake. (Another join that linked this very
- * space answers ok: there is nothing left to do.) Otherwise a merge or a replace runs in this order, each step only once
- * the one before it succeeded:
+ * After the choice, the join waits for any other link change in progress, then, if the link changed for any reason
+ * since the join began (another join, a setup, an unlink, the cloud copy deleted), answers `link-changed` and changes
+ * nothing: the question described a device and a space that are no longer the ones at stake. (Another join that
+ * linked this very space answers ok: there is nothing left to do.) Otherwise a merge or a replace runs in this order, each step
+ * only once the one before it succeeded:
  *  1. Storage check: the new code is written to storage and the old one (or none) put back at once. A browser that
- *     refuses it answers `storage` with nothing changed: no record deleted, the old link kept and still syncing.
+ *     refuses either write answers `storage` with nothing changed: no record deleted, the old link kept and still
+ *     syncing (if the old code could not be put back, storage is cleared rather than left naming the new space).
  *  2. The old space is left (a run in progress is waited out, its code and sync state forgotten). Nothing is pushed to
- *     it, so it keeps every record.
+ *     it, so it keeps every record. Its sync state is read first and kept aside for a rollback.
  *  3. Replace only: one snapshot of this device's records is taken, the sync state cleared and the records
  *     `keysToReplace` names deleted. The new space's first sync then only pulls: a record gone here has no state entry,
  *     so no deletion is pushed.
  *  4. The new code is saved and the first sync started.
- * If step 3 or 4 fails, the records step 3 deleted are written back from its snapshot and the old space (if any) is
- * linked again, and the join answers `error` (or `storage`). Its sync state was cleared, so the old space's next sync
- * is a plain merge of the same records; it also pulls back anything the write-back could not restore.
+ * If step 3 or 4 fails, the records step 3 deleted are written back from its snapshot, the old space's sync state kept
+ * at step 2 is put back, and the old space (if any) is linked again; the join answers `error` (or `storage`). With its
+ * state back, the old space's next sync pushes this device's edits it had not pushed yet, rather than letting the
+ * space's older copies overwrite them. If the write-back failed, the state is left clear instead, so that sync is a
+ * plain merge that pulls back what the write-back could not restore (a kept entry would push those records as deleted).
  */
 export type JoinChoice = "merge" | "replace" | "cancel";
 
@@ -242,7 +257,9 @@ export class SyncService {
     return this.#adopt(creds).then((ok) => (ok ? { ok: true, recoveryCode: creds.recoveryCode } : STORAGE_FAILURE));
   }
 
-  /** Joins the space a typed recovery code belongs to. A code no space belongs to is `wrong-code`: nothing is created. */
+  /**
+   * Joins the space a typed recovery code belongs to. A code no space belongs to is `wrong-code`: nothing is created.
+   */
   async join(recoveryCode: string, options: JoinOptions = {}): Promise<ServiceResult> {
     const code = parseRecoveryCode(recoveryCode);
     if (!code) return { ok: false, failure: { kind: "invalid-code" } };
@@ -288,15 +305,15 @@ export class SyncService {
     if (this.#code === code) return { ok: true };
     // Any other change to the link meanwhile (a join or setup of another space, an unlink, the cloud copy deleted):
     // the question described what was at stake then, so this join changes nothing (Codex review, PR #1403).
-    if (this.#linkGeneration !== generation) return { ok: false, failure: { kind: "cancelled" } };
+    if (this.#linkGeneration !== generation) return { ok: false, failure: { kind: "link-changed" } };
     const previous = this.#code;
     if (!this.#canKeepCode(code, previous)) return STORAGE_FAILURE;
-    if (previous !== null) await this.#stopSyncing();
+    const kept = previous !== null ? await this.#stopSyncing({ keepState: true }) : null;
     let deleted: readonly { key: string; value: unknown }[] = [];
     if (choice === "replace") {
       const cleared = await this.#clearLocalSaves();
       if (!cleared.ok) {
-        await this.#rollBack(cleared.deleted, previous);
+        await this.#rollBack(cleared.deleted, previous, kept);
         return { ok: false, failure: cleared.failure };
       }
       deleted = cleared.deleted;
@@ -308,7 +325,7 @@ export class SyncService {
       // Treated as a refusal to keep the code: rolled back below.
     }
     if (adopted) return { ok: true };
-    await this.#rollBack(deleted, previous);
+    await this.#rollBack(deleted, previous, kept);
     return STORAGE_FAILURE;
   }
 
@@ -387,7 +404,9 @@ export class SyncService {
 
   /** Stops syncing on this device. Local saves stay; the cloud copy stays for other devices. */
   unlink(): Promise<void> {
-    return this.#exclusiveLink(() => this.#stopSyncing());
+    return this.#exclusiveLink(async () => {
+      await this.#stopSyncing();
+    });
   }
 
   /**
@@ -395,13 +414,22 @@ export class SyncService {
    * first (answering its questions is the player's, as ever). Past games' removal (#1159) writes a removed game's kept
    * progress and deletes the game in here, so no run's snapshot or apply falls between the two. With sync off it only
    * runs `work`.
+   *
+   * The wait for a run in progress has no limit: a run blocked on a conflict question holds the removal until the
+   * player answers it (or unlinks, which answers "later"). The pause itself is bounded once `work` starts: after
+   * `PAUSE_LIMIT_MS` runs may start again even if `work` never settles, so a stuck removal can't keep sync paused for
+   * the rest of the session.
    */
   async whileSyncPaused<T>(work: () => Promise<T>): Promise<T> {
     const release = this.#scheduler.pauseRuns();
+    const timers = this.#d.timers ?? platformTimers;
+    let limit: unknown = null;
     try {
       await this.#scheduler.idle();
+      limit = timers.set(release, PAUSE_LIMIT_MS);
       return await work();
     } finally {
+      if (limit !== null) timers.clear(limit);
       release();
     }
   }
@@ -492,13 +520,20 @@ export class SyncService {
 
   /**
    * Whether storage takes `code`: writes it, then puts `previous` back (or clears it), so a join can refuse before it
-   * leaves the old space or deletes anything (`JoinChoice`, step 1).
+   * leaves the old space or deletes anything (`JoinChoice`, step 1). Storage that took the new code but refuses the old
+   * one back is cleared and refused too: it must never be left naming a space this device did not join (the device
+   * keeps syncing the old space this session, and reads as unlinked at the next start).
    */
   #canKeepCode(code: string, previous: string | null): boolean {
-    if (!saveSyncCode(this.#d.storage, code)) return false;
-    if (previous === null) clearSyncCode(this.#d.storage);
-    else saveSyncCode(this.#d.storage, previous);
-    return true;
+    const storage = this.#d.storage;
+    if (!saveSyncCode(storage, code)) return false;
+    if (previous !== null) {
+      if (saveSyncCode(storage, previous) && loadSyncCode(storage) === previous) return true;
+      clearSyncCode(storage);
+      return false;
+    }
+    clearSyncCode(storage);
+    return loadSyncCode(storage) === null;
   }
 
   /**
@@ -539,24 +574,36 @@ export class SyncService {
   }
 
   /**
-   * Undoes a join that failed after leaving the old space (`JoinChoice`): writes back the records a replace deleted and
-   * links the old space again. Best effort: a write-back that fails leaves those records to the old space's next sync,
-   * which pulls them (the sync state is clear, so none is pushed as a deletion).
+   * Undoes a join that failed after leaving the old space (`JoinChoice`): writes back the records a replace deleted,
+   * puts the old space's sync state back (`kept`) and links the old space again, so its next sync pushes the edits this
+   * device had not pushed yet instead of taking the space's older copies. Best effort: a write-back that fails leaves
+   * those records to the old space's next sync, which pulls them; the state then stays clear, so none of them is
+   * pushed as a deletion.
    */
-  async #rollBack(deleted: readonly { key: string; value: unknown }[], previous: string | null): Promise<void> {
+  async #rollBack(
+    deleted: readonly { key: string; value: unknown }[],
+    previous: string | null,
+    kept: KeptSyncState | null,
+  ): Promise<void> {
     this.#engine = null;
     this.#inFlight = null;
     this.#code = null;
     clearSyncCode(this.#d.storage);
+    let restored = true;
     if (deleted.length > 0) {
       try {
         await this.#d.local.apply(deleted, []);
       } catch {
         // Left to the old space's next sync, below.
+        restored = false;
       }
       for (const listener of [...this.#appliedListeners]) listener();
     }
-    if (previous === null) return;
+    if (previous === null) {
+      for (const listener of [...this.#changeListeners]) listener();
+      return;
+    }
+    if (kept && restored) await this.#restoreState(kept);
     let relinked = false;
     try {
       relinked = await this.#adopt(await (this.#d.derive ?? deriveCredentials)(previous));
@@ -618,8 +665,30 @@ export class SyncService {
     });
   }
 
-  /** Waits out a run in progress (answering its questions), then forgets the space, the code and the sync state. */
-  async #stopSyncing(): Promise<void> {
+  /**
+   * Puts back the sync state `#stopSyncing` kept. Entries go first and the meta last, so a failure part-way never
+   * leaves a cursor without the entries it stands for: on any failure the state is cleared again (a plain merge).
+   */
+  async #restoreState(kept: KeptSyncState): Promise<void> {
+    try {
+      await this.#d.state.clear();
+      await this.#d.state.putEntries(kept.entries);
+      await this.#d.state.setMeta(kept.meta);
+    } catch {
+      try {
+        await this.#d.state.clear();
+      } catch {
+        // The state is keyed by space id: a leftover is discarded at the next link.
+      }
+    }
+  }
+
+  /**
+   * Waits out a run in progress (answering its questions), then forgets the space, the code and the sync state. With
+   * `keepState` it reads the sync state just before clearing it and answers it (null if it could not be read), for a
+   * join's rollback (`#rollBack`).
+   */
+  async #stopSyncing(options: { readonly keepState?: boolean } = {}): Promise<KeptSyncState | null> {
     this.#linkGeneration++;
     for (const pending of [...this.#queue]) pending.answer("later");
     const running = this.#inFlight;
@@ -635,6 +704,14 @@ export class SyncService {
     this.#inFlight = null;
     clearSyncCode(this.#d.storage);
     this.#code = null;
+    let kept: KeptSyncState | null = null;
+    if (options.keepState) {
+      try {
+        kept = { meta: await this.#d.state.meta(), entries: [...(await this.#d.state.entries()).values()] };
+      } catch {
+        // Nothing to put back on a rollback: the old space's next sync is a plain merge.
+      }
+    }
     try {
       await this.#d.state.clear();
     } catch {
@@ -642,8 +719,23 @@ export class SyncService {
     }
     this.status.set({ state: "off", lastSyncedAt: null });
     for (const listener of [...this.#changeListeners]) listener();
+    return kept;
   }
 }
+
+/** The old space's sync state, read as a join leaves it, so a failed join can put it back (`#rollBack`). */
+interface KeptSyncState {
+  readonly meta: SyncMeta;
+  readonly entries: readonly SyncedEntry[];
+}
+
+/** How long `whileSyncPaused` keeps runs from starting once its work has begun. */
+const PAUSE_LIMIT_MS = 60_000;
+
+const platformTimers: Timers = {
+  set: (fn, ms) => globalThis.setTimeout(fn, ms),
+  clear: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
 
 const STORAGE_FAILURE: { readonly ok: false; readonly failure: SyncServiceFailure } = {
   ok: false,

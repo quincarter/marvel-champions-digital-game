@@ -435,12 +435,60 @@ describe("join when both sides hold saves (issue #1159)", () => {
       if (++writes > 1) throw new Error("quota");
       b.storage.map.set(key, value);
     };
+    let changes = 0;
+    b.service.onLinkChange(() => changes++);
     expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "storage" } });
     await settle();
     expect(b.local.values).toEqual(before);
     expect(loadSyncCode(b.storage)).toBeNull();
     expect(b.service.isOn()).toBe(false);
     expect(tombstones(server)).toBe(0);
+    // Screens that showed the join under way hear that it ended unlinked.
+    expect(changes).toBe(1);
+  });
+
+  test("a failed replace puts the old space's sync state back, so an unpushed preference edit survives the relink", async () => {
+    const { b, own } = await linkedElsewhere();
+    b.local.values.set("ls:mc-music-volume", "0.5");
+    await b.service.syncNow();
+    await settle();
+    expect(own.liveCount()).toBe(2);
+    // Changed here and not pushed yet when the player joins another space.
+    b.local.values.set("ls:mc-music-volume", "0.9");
+    const stateBefore = new Map(b.state.map);
+    let writes = 0;
+    b.storage.setItem = (key: string, value: string) => {
+      // The storage check passes; the save after the delete is refused, so the join rolls back.
+      if (value === CODE && ++writes > 1) throw new Error("quota");
+      b.storage.map.set(key, value);
+    };
+    expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "storage" } });
+    await settle();
+    expect(b.service.recoveryCode()).toBe(OTHER);
+    expect(b.local.values.get("ls:mc-music-volume")).toBe("0.9");
+    // The relink's sync pushed the edit: a fresh device on the old space pulls 0.9, not the space's older 0.5.
+    const c = make(own, { code: OTHER });
+    await c.service.start();
+    await settle();
+    expect(c.local.values.get("ls:mc-music-volume")).toBe("0.9");
+    expect(b.state.map.get("ls:mc-music-volume")?.hash).not.toBe(stateBefore.get("ls:mc-music-volume")?.hash);
+  });
+
+  test("storage that takes the new code but refuses the old one back refuses the join and never names the new space", async () => {
+    const { b, target, own } = await linkedElsewhere();
+    const before = new Map(b.local.values);
+    b.storage.setItem = (key: string, value: string) => {
+      if (value === OTHER) throw new Error("quota");
+      b.storage.map.set(key, value);
+    };
+    expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "storage" } });
+    expect(loadSyncCode(b.storage)).not.toBe(CODE);
+    expect(b.local.applied.flatMap((a) => a.deletes)).toEqual([]);
+    expect(b.local.values).toEqual(before);
+    // This session keeps syncing the old space.
+    expect(b.service.recoveryCode()).toBe(OTHER);
+    expect(tombstones(own)).toBe(0);
+    expect(tombstones(target)).toBe(0);
   });
 
   test("a join that linked the same space while the player decided is not replaced over", async () => {
@@ -502,7 +550,7 @@ describe("join when both sides hold saves (issue #1159)", () => {
         return "replace";
       },
     });
-    expect(result).toEqual({ ok: false, failure: { kind: "cancelled" } });
+    expect(result).toEqual({ ok: false, failure: { kind: "link-changed" } });
     await settle();
     expect(loadSyncCode(b.storage)).toBe(OTHER);
     expect(b.service.recoveryCode()).toBe(OTHER);
@@ -523,7 +571,7 @@ describe("join when both sides hold saves (issue #1159)", () => {
         return "replace";
       },
     });
-    expect(unlinked).toEqual({ ok: false, failure: { kind: "cancelled" } });
+    expect(unlinked).toEqual({ ok: false, failure: { kind: "link-changed" } });
     expect(b.service.isOn()).toBe(false);
     expect(b.local.applied.flatMap((a) => a.deletes)).toEqual([]);
     expect(tombstones(own)).toBe(0);
@@ -536,7 +584,7 @@ describe("join when both sides hold saves (issue #1159)", () => {
         return "merge";
       },
     });
-    expect(merged).toEqual({ ok: false, failure: { kind: "cancelled" } });
+    expect(merged).toEqual({ ok: false, failure: { kind: "link-changed" } });
     expect(b.service.recoveryCode()).toBe(OTHER);
   });
 
@@ -750,6 +798,60 @@ describe("whileSyncPaused (Past games' removal, Codex P1)", () => {
     gate.open();
     await settle();
     expect(d.service.status.get().state).toBe("synced");
+  });
+
+  test("a removal that never settles lifts the pause after a minute; the wait for the run before it has no limit", async () => {
+    const server = new FakeServer();
+    server.exists = true;
+    const timers: { fn: () => void; ms: number; cleared: boolean }[] = [];
+    const fake: Timers = {
+      set: (fn, ms) => {
+        const timer = { fn, ms, cleared: false };
+        timers.push(timer);
+        return timer;
+      },
+      clear: (handle) => {
+        if (handle) (handle as { cleared: boolean }).cleared = true;
+      },
+    };
+    const gate = gatedEngine(server);
+    const d = make(server, { code: CODE, engineApi: gate.engineApi, timers: fake });
+    await d.service.start();
+    await settle();
+    expect(gate.runs()).toBe(1);
+    const limits = () => timers.filter((t) => t.ms === 60_000);
+    void d.service.whileSyncPaused(() => new Promise<never>(() => {}));
+    await settle();
+    // Still waiting on the run in progress: no limit yet.
+    expect(limits()).toEqual([]);
+    gate.open();
+    await settle();
+    expect(limits()).toHaveLength(1);
+    void d.service.syncNow();
+    await settle();
+    expect(gate.runs()).toBe(1);
+    limits()[0]!.fn();
+    await settle();
+    expect(gate.runs()).toBe(2);
+    gate.open();
+    await settle();
+  });
+
+  test("a removal that settles clears its limit", async () => {
+    const timers: { ms: number; cleared: boolean }[] = [];
+    const fake: Timers = {
+      set: (_fn, ms) => {
+        const timer = { ms, cleared: false };
+        timers.push(timer);
+        return timer;
+      },
+      clear: (handle) => {
+        if (handle) (handle as { cleared: boolean }).cleared = true;
+      },
+    };
+    const d = make(new FakeServer(), { timers: fake });
+    expect(await d.service.whileSyncPaused(async () => 1)).toBe(1);
+    expect(timers.filter((t) => t.ms === 60_000).map((t) => t.cleared)).toEqual([true]);
   });
 
   test("with sync off it just runs the work; a failure is passed on and releases the pause", async () => {

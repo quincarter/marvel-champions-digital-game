@@ -3114,6 +3114,8 @@ export const en = {
   "sync.joinExisting.replace": "Use the synced saves",
   "sync.joinExisting.replaceDetail":
     "This device's games, campaigns and decks are removed and replaced by the synced ones.",
+  "sync.joinExisting.replaceDetailKept":
+    "This device's games, campaigns, decks and progress kept from removed games are removed and replaced by the synced ones.",
   "sync.joinExisting.merge": "Add this device's saves",
   "sync.joinExisting.mergeDetail": "They're added to the space, and every linked device gets them.",
   "sync.joinExisting.backup": "Save a backup file first",
@@ -3184,6 +3186,7 @@ export const en = {
   "sync.storage": "This browser wouldn't keep the recovery code, so sync could not be turned on here.",
   "sync.notOn": "Sync is off on this device.",
   "sync.error": "Sync hit a problem. Try again in a moment.",
+  "sync.linkChanged": "The sync link changed while you were choosing. Try again.",
   "sync.link.damaged": "The link couldn't be read ({detail}). Make a new one on the other device.",
   "sync.copied": "Code copied.",
   "sync.copyFailed": "Couldn't copy to the clipboard. Read the code off the screen instead.",

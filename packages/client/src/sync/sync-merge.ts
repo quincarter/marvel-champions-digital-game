@@ -1,7 +1,8 @@
 /**
  * Records that merge instead of one side winning. `mc-unlocks` is the player's unlock picks and the points they spent,
- * and two devices that each opened things must not lose either set. The shape is `UnlockPrefs` (`progression/unlocks.ts`)
- * plus `version`; this module reads it as plain JSON so sync doesn't import the content pool.
+ * and two devices that each opened things must not lose either set. The shape is `UnlockPrefs`
+ * (`progression/unlocks.ts`) plus `version`; this module reads it as plain JSON so sync doesn't import the content
+ * pool.
  */
 import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
 
@@ -88,14 +89,17 @@ export function mergeUnlocks(a: unknown, b: unknown): string {
 /** A stored `freePicksAt`, or 0 when it is missing or not a number. */
 const stampOf = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 
-/** The cap `readModInstalls` keeps (`progression/mod-installs.ts`); a longer merged record would lose entries on read. */
+/**
+ * The cap `readModInstalls` keeps (`progression/mod-installs.ts`); a longer merged record would lose entries on read.
+ */
 const MOD_INSTALLS_MAX_ENTRIES = 500;
 
 /**
  * Merges two stored `mc-mod-installs` values (`{ <pack id>: <pack kind> }`): the install record only grows, so both
  * devices' packs are kept. A pack on both sides keeps the first kind seen (the first value's, as `noteModInstalls`
  * keeps a pack's first kind). Non-string kinds are dropped; the result holds at most 500 entries (the reader's cap),
- * the first value's before the second's. Text that isn't a JSON object loses to text that is; two bad values give the first.
+ * the first value's before the second's. Text that isn't a JSON object loses to text that is; two bad values give the
+ * first.
  */
 export function mergeModInstalls(a: unknown, b: unknown): string {
   const left = parse(a);
@@ -122,14 +126,15 @@ const leafCount = (value: unknown): number =>
       : 1;
 
 /**
- * Picks between two stored rows of one removed game (`mc-retained-progress:<game id>`, `progression/retained-progress.ts`).
- * A row is rewritten while its game is still saved (a removal whose delete failed, then a summary backfill), so two
- * devices can hold different rows for the same game. The newer reading of the save wins, whichever device syncs first:
+ * Picks between two stored rows of one removed game (`mc-retained-progress:<game id>`,
+ * `progression/retained-progress.ts`). A row is rewritten while its game is still saved (a removal whose delete failed,
+ * then a summary backfill), so two devices can hold different rows for the same game. The newer reading of the save
+ * wins, whichever device syncs first:
  *  1. the higher `updatedAt` (the save's stamp: a backfill raises it, `IdbGameStorage.setSummary`);
  *  2. then the row whose summary holds more values (a backfill only adds counters);
  *  3. then the larger text, so a tie still gives the same row in either order.
- * Text that isn't a row's JSON object loses to text that is; two bad values give the larger text. Answers one of the two
- * texts as given, never a new one.
+ * Text that isn't a row's JSON object loses to text that is; of two bad values a string beats a non-string, then the
+ * larger text (a non-string compared by its JSON) wins. Always answers one of the two values as given, never a new one.
  */
 export function mergeRetainedRow(a: unknown, b: unknown): string {
   const left = parse(a);
@@ -138,7 +143,9 @@ export function mergeRetainedRow(a: unknown, b: unknown): string {
   if (!left || !right) {
     if (left) return a as string;
     if (right) return b as string;
-    return text(a) >= text(b) ? text(a) : text(b);
+    if ((typeof a === "string") !== (typeof b === "string")) return (typeof a === "string" ? a : b) as string;
+    const order = (v: unknown): string => (typeof v === "string" ? v : (JSON.stringify(v) ?? String(v)));
+    return (order(a) >= order(b) ? a : b) as string;
   }
   const ranks = [
     (row: Json) => (typeof row.updatedAt === "number" && Number.isFinite(row.updatedAt) ? row.updatedAt : 0),

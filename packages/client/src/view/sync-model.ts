@@ -198,6 +198,9 @@ export function syncFailureStatusOf(failure: SyncServiceFailure): SaveDataStatus
     case "cancelled":
       // The player said no to the join prompt: nothing went wrong, so nothing is said.
       return NO_STATUS;
+    case "link-changed":
+      // The answer to the join prompt came after another link change: the join did nothing, and the player is told.
+      return error(t("sync.linkChanged"));
     case "error":
       // The detail is for the log, never for the player.
       console.warn("device sync:", failure.message);
@@ -277,10 +280,17 @@ export interface JoinExistingButton {
   readonly detail: string;
 }
 
-/** The prompt's three choices in order; the first is the default (replace: the synced saves are the ones to keep). */
-export function joinExistingButtons(): readonly JoinExistingButton[] {
+/**
+ * The prompt's three choices in order; the first is the default (replace: the synced saves are the ones to keep).
+ * Replace's detail also names the kept progress of removed games when this device holds some, since replace removes it.
+ */
+export function joinExistingButtons(preview?: JoinPreview): readonly JoinExistingButton[] {
+  const replaceDetail =
+    preview && preview.device.keptProgress > 0
+      ? t("sync.joinExisting.replaceDetailKept")
+      : t("sync.joinExisting.replaceDetail");
   return [
-    { choice: "replace", label: t("sync.joinExisting.replace"), detail: t("sync.joinExisting.replaceDetail") },
+    { choice: "replace", label: t("sync.joinExisting.replace"), detail: replaceDetail },
     { choice: "merge", label: t("sync.joinExisting.merge"), detail: t("sync.joinExisting.mergeDetail") },
     { choice: "cancel", label: t("saveData.cancel"), detail: "" },
   ];

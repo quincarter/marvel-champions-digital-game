@@ -153,6 +153,15 @@ describe("mergeRetainedRow (Codex review, PR #1403)", () => {
     expect(both("[1]", "{oops")).toEqual(["{oops", "{oops"]);
   });
 
+  it("two bad values that aren't strings give one of them, the same in either order, never empty text", () => {
+    // Compared by their JSON text ("null" > "7"), so either order gives the same one.
+    expect(both(null as unknown as string, 7 as unknown as string)).toEqual([null, null]);
+    expect(both({ a: 1 } as unknown as string, [2] as unknown as string)).toEqual([{ a: 1 }, { a: 1 }]);
+    // A string beats a non-string, even an empty one.
+    expect(both("", 7 as unknown as string)).toEqual(["", ""]);
+    expect(both("{oops", null as unknown as string)).toEqual(["{oops", "{oops"]);
+  });
+
   it("is registered for every kept game's key by prefix; other keys keep their own merger or none", () => {
     expect(mergerFor("ls:mc-retained-progress:g1")).toBe(mergeRetainedRow);
     expect(mergerFor("ls:mc-retained-progress:anything:else")).toBe(mergeRetainedRow);

@@ -1,24 +1,26 @@
 /**
  * Progress kept from games removed from history (#1159; the owner, 2026-12-09, option A): Past games' "Remove from
  * history" deletes a finished game for good, but never takes back what it earned. Before the delete, what progression
- * reads of each game is copied here, and `refreshUnlocks` reads the saves plus these rows (de-duplicated by game id), so
- * unlocks, first wins, champion points and achievements stay. Past games, Your stats, the per-card insights and the
+ * reads of each game is copied here, and `refreshUnlocks` reads the saves plus these rows (de-duplicated by game id),
+ * so unlocks, first wins, champion points and achievements stay. Past games, Your stats, the per-card insights and the
  * results history keep reading the saves alone: the game leaves those.
  *
- * Stored in `localStorage` one key per game, `mc-retained-progress:<game id>` (`retainedKeyOf`), the game's row as JSON.
- * Each key is its own sync record (`ls:mc-retained-progress:<id>`; sync hashes a logical key into the record id, so the
- * ":" and the game id need no escaping), so two devices that each removed different games keep both sets, and no record
- * grows with the history: a row is a few KB, far under sync's 512 KiB per record (`MAX_RECORD_BYTES`,
- * `sync-worker/src/sync-protocol.ts`). Nothing ever removes a key. A row is rewritten only while its game is still saved
- * (see `retainProgressOf`), so two devices may hold different rows for one game: sync keeps the newer reading of the
- * save, the same in either order (`mergeRetainedRow`, `sync/sync-merge.ts`).
+ * Stored in `localStorage` one key per game, `mc-retained-progress:<game id>` (`retainedKeyOf`), the game's row as
+ * JSON. Each key is its own sync record (`ls:mc-retained-progress:<id>`; sync hashes a logical key into the record id,
+ * so the ":" and the game id need no escaping), so two devices that each removed different games keep both sets, and
+ * no record grows with the history: a row is a few KB, far under sync's 512 KiB per record (`MAX_RECORD_BYTES`,
+ * `sync-worker/src/sync-protocol.ts`). Nothing in this module or in Past games removes a key; only a sync join's
+ * "Use the synced saves" (replace) deletes this device's kept rows with its other saves (`keysToReplace`,
+ * `sync/join-preview.ts`), and the joining prompt says so. A row is rewritten only while its game is still saved (see
+ * `retainProgressOf`), so two devices may hold different rows for one game: sync keeps the newer reading of the save,
+ * the same in either order (`mergeRetainedRow`, `sync/sync-merge.ts`).
  *
  * A row is a save's summary row (`SaveMeta`) with the parts progression never reads left out, so it stays small (a
  * four-seat win with every counter set is under 5 KB, `retained-progress.test.ts`): no log, no baseline, no pack cards
  * or scripts (a pack keeps only the ids, names and achievements the mod achievements read), no deck lists, seed or
- * modular sets in the config, none of the summary's counters only the stats and per-card insights read, and a summary seat's deck only
- * for a win, once per card (the Extras card wins count a card once a won game). A new reader of one of those fields
- * must stop this module dropping it (see `DROPPED_SEAT_FIELDS`).
+ * modular sets in the config, none of the summary's counters only the stats and per-card insights read, and a summary
+ * seat's deck only for a win, once per card (the Extras card wins count a card once a won game). A new reader of one
+ * of those fields must stop this module dropping it (see `DROPPED_SEAT_FIELDS`).
  */
 import { isAdjustedSave, isLessonSave, type SaveMeta } from "../engine/game-storage.js";
 import { notifySaveDataChanged } from "../sync/save-data-changed.js";
@@ -170,7 +172,9 @@ export function readRetainedRaw(): string[] {
   }
 }
 
-/** The kept rows by game id in the keys' texts; a text that is not a row is skipped, and a repeated id keeps the first. */
+/**
+ * The kept rows by game id in the keys' texts; a text that is not a row is skipped, and a repeated id keeps the first.
+ */
 export function parseRetainedGames(raws: readonly string[] | null | undefined): ReadonlyMap<string, RetainedGame> {
   const out = new Map<string, RetainedGame>();
   for (const raw of raws ?? []) {

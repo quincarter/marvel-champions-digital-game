@@ -868,7 +868,7 @@ export class SyncDataOverlay extends Phaser.Scene {
     order: string[],
   ): number {
     const heading = this.#heading(joinExistingTitle(), x, top, width);
-    const [replace, merge, cancel] = joinExistingButtons();
+    const [replace, merge, cancel] = joinExistingButtons(step.preview);
     const text = [
       joinExistingDeviceLine(step.preview),
       joinExistingSpaceLine(step.preview),

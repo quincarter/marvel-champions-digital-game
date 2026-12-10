@@ -95,8 +95,9 @@ export interface SyncEngineDeps {
    */
   readonly knowsStore?: (database: string, store: string) => boolean;
   /**
-   * Records that merge when both devices changed them, by logical key or by a prefix ending in `*` (`mergerFor`; default:
-   * `mc-unlocks`, `DEFAULT_MERGERS`): given the local and remote values, the value both devices should end with.
+   * Records that merge when both devices changed them, by logical key or by a prefix ending in `*` (`mergerFor`;
+   * default: `mc-unlocks`, `DEFAULT_MERGERS`): given the local and remote values, the value both devices should end
+   * with.
    */
   readonly mergers?: Readonly<Record<string, (local: unknown, remote: unknown) => string>>;
   /** The build running now; records parked as unreadable are fetched again once when it changes. */
