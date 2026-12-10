@@ -1,4 +1,4 @@
-import { ALARM_RETRIES, IDLE_EVICT_MS, ObjectNamespace, type HostedState } from "./object-host.js";
+import { ALARM_RETRIES, HostedSocket, IDLE_EVICT_MS, ObjectNamespace, type HostedState } from "./object-host.js";
 import { SqliteStore } from "./sqlite-store.js";
 
 /** A stand-in object: `/set?at=` sets its alarm, `/slow` takes a while; it records what ran, in order. */
@@ -19,6 +19,10 @@ class Probe {
     }
     if (url.pathname === "/fast") Probe.log.push("fast");
     return new Response(String(this.id));
+  }
+
+  async webSocketMessage(_ws: unknown, message: string | ArrayBuffer): Promise<void> {
+    Probe.log.push(`message:${String(message)}`);
   }
 
   async alarm(): Promise<void> {
@@ -59,6 +63,17 @@ afterEach(() => {
 });
 
 describe("the object host", () => {
+  it("drops what a cut-off socket still has waiting in the queue", async () => {
+    const probes = ns();
+    const ws = new HostedSocket({ send: () => {}, close: () => {} });
+    probes.adopt("a", ws);
+    const first = probes.socketMessage("a", ws, "one");
+    const second = probes.socketMessage("a", ws, "two");
+    ws.cutOff = true;
+    await Promise.all([first, second]);
+    expect(Probe.log).toEqual([]);
+  });
+
   it("runs one event at a time per object, in arrival order (the input gate)", async () => {
     const probes = ns();
     await Promise.all([call(probes, "a", "/slow"), call(probes, "a", "/fast")]);

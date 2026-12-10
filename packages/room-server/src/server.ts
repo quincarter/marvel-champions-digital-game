@@ -54,7 +54,32 @@ export const DEFAULT_QUEUE_LIMITS = {
   messagesPerSocket: 256,
   bytesPerSocket: 8 * 1024 * 1024,
   bytes: 128 * 1024 * 1024,
+  /** What one socket may have waiting to go out (its peer reads too slowly, or not at all) before it is cut off. */
+  sendBytesPerSocket: 4 * 1024 * 1024,
 };
+
+/** The sockets the server writes to: `ws`'s `WebSocket`, or a stand-in in tests. */
+export interface SendTarget {
+  readonly readyState: number;
+  readonly bufferedAmount: number;
+  send(message: string | ArrayBuffer | Uint8Array): void;
+  terminate(): void;
+}
+
+/**
+ * Sends unless the peer already has `limit` bytes waiting to go out: then it is cut off, so a reader that stops
+ * reading (or a watcher on a slow link) can never pile the process's memory up behind it. Returns whether it sent.
+ */
+export function sendWithin(ws: SendTarget, message: string | ArrayBuffer | Uint8Array, limit: number): boolean {
+  if (ws.readyState !== 1) return false;
+  const size = typeof message === "string" ? Buffer.byteLength(message) : message.byteLength;
+  if (ws.bufferedAmount + size > limit) {
+    ws.terminate();
+    return false;
+  }
+  ws.send(message);
+  return true;
+}
 /** Protocol-level pings find sockets a proxy or a sleeping phone dropped without a close. */
 const HEARTBEAT_MS = 30_000;
 const SWEEP_MS = 60_000;
@@ -270,7 +295,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       const message = text(data, isBinary);
       // The directory's ping is answered by the runtime on Cloudflare, without waking it; the same here.
       if (autoPong && message === LIVE_PING) {
-        ws.send(LIVE_PONG);
+        sendWithin(ws, LIVE_PONG, limits.sendBytesPerSocket);
         return;
       }
       // Messages wait their turn in the object's queue; a peer that sends faster than its room keeps up is cut off
@@ -282,6 +307,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         mine.bytes + bytes > limits.bytesPerSocket ||
         queuedBytes + bytes > limits.bytes
       ) {
+        // Its messages still waiting are dropped at delivery, so the room is free again at once.
+        hosted.cutOff = true;
         ws.terminate();
         return;
       }
@@ -301,7 +328,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
 
   const hostedOf = (ws: WebSocket): HostedSocket =>
     new HostedSocket({
-      send: (message) => ws.send(message),
+      send: (message) => void sendWithin(ws, message, limits.sendBytesPerSocket),
       close: (code, reason) => ws.close(code, reason),
     });
 
