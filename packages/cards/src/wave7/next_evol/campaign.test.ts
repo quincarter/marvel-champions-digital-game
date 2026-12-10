@@ -1,6 +1,7 @@
 import { cardId } from "@mc/content";
 import {
   applyCommand,
+  cardsInPlay,
   characterProfile,
   createGame,
   handSize,
@@ -655,6 +656,22 @@ describe("Mission Prepped (40193b): Action, remove 1 prep counter -> each player
     expect(driven.offered).toEqual([[VEST], [TENACITY]]);
     expect(inst(driven.state, only(driven.state, VEST)).attachedTo).toBe(identityOf(driven.state, P1));
     expect(inst(driven.state, only(driven.state, TENACITY)).attachedTo).toBe(identityOf(driven.state, P2));
+  });
+
+  it("two players: an upgrade that cannot enter play is not offered (Spider-Tracer, no minion), so the pick is not spent on it", () => {
+    // "Attach to a minion." with no minion in play has no legal host (RRG 1.8 "Attach To", p. 8), so it cannot be put
+    // into play, and the required pick goes to one that can (#1401 review).
+    const SPIDER_TRACER = "01007"; // 1, attach to a minion
+    const env = envGame("40193a", [SPIDER_MAN, DOMINO]);
+    const stocked = stock(stock(env.state, P1, [SPIDER_TRACER, VEST]), P2, [], [TENACITY]);
+    expect(cardsInPlay(stocked).some((id) => stocked.cardPool[inst(stocked, id).cardId]?.type === "minion")).toBe(
+      false,
+    );
+    const driven = run(stocked, env.id, { p1: VEST, p2: TENACITY }, P2);
+    expect(driven.offered).toEqual([[VEST], [TENACITY]]);
+    expect(inst(driven.state, only(driven.state, VEST)).attachedTo).toBe(identityOf(driven.state, P1));
+    expect(inst(driven.state, only(driven.state, TENACITY)).attachedTo).toBe(identityOf(driven.state, P2));
+    expect(playCodes(driven.state)).not.toContain(SPIDER_TRACER);
   });
 
   it("any player can do this: the second player uses it during the first player's turn, and each puts one into play", () => {
