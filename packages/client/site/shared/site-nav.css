@@ -16,6 +16,12 @@ html[lang="es"] .site-bar [lang="es"]:not(.site-lang > *),
 html[lang="es"] .site-nav [lang="es"] {
   display: inline;
 }
+/* The Docs link is a link per language (the docs have a page per language), and a link keeps the nav's own layout:
+   specific enough to beat the bar's `display: inline` for a shown label above. */
+html:not([lang="es"]) .site-bar .site-nav a[lang="en"],
+html[lang="es"] .site-bar .site-nav a[lang="es"] {
+  display: inline-flex;
+}
 
 /* ---- The bar ---- */
 .site-bar {

@@ -239,6 +239,21 @@ export function searchTermsOf(text: string | undefined): readonly string[] {
 const textMatch = (card: AnyCard, text: string): boolean =>
   queryScoreOf(text, { primary: [card.name], secondary: searchWordsOf(card) }) !== null;
 
+const packCycles = new WeakMap<readonly PackInfo[], ReadonlyMap<string, string>>();
+
+/**
+ * The wave a card is filed under in the Wave filter: its pack's, as `packs` lists it. A custom pack's cards carry the
+ * pack's own id as their `cycleId`, but the filter lists every custom pack under one "Custom packs" wave (#1387).
+ */
+function cycleOfCard(card: AnyCard, packs: readonly PackInfo[]): string {
+  let byCode = packCycles.get(packs);
+  if (!byCode) {
+    byCode = new Map(packs.map((pack) => [pack.code, pack.cycleId]));
+    packCycles.set(packs, byCode);
+  }
+  return byCode.get(card.setCode as string) ?? (card.cycleId as string);
+}
+
 const matchesFilter = (card: AnyCard, filter: PoolFilter, packs: readonly PackInfo[]): boolean => {
   if (filter.type && card.type !== filter.type) return false;
   if (filter.text && !textMatch(card, filter.text)) return false;
@@ -254,7 +269,7 @@ const matchesFilter = (card: AnyCard, filter: PoolFilter, packs: readonly PackIn
   if ("cost" in card && typeof filter.maxCost === "number" && (card as { cost: number }).cost > filter.maxCost)
     return false;
   if (filter.packCodes?.length && !filter.packCodes.includes(card.setCode as string)) return false;
-  if (filter.cycleIds?.length && !filter.cycleIds.includes(card.cycleId as string)) return false;
+  if (filter.cycleIds?.length && !filter.cycleIds.includes(cycleOfCard(card, packs))) return false;
   if (filter.aspect) {
     const aspect = "aspect" in card ? (card as { aspect: string }).aspect : null;
     if (filter.aspect === "identity" ? !aspect?.startsWith("hero:") : aspect !== filter.aspect) return false;

@@ -182,6 +182,30 @@ describe("pack/cycle filter and sort", () => {
     expect(browsablePool(WAVE1_CARDS, spiderMan, ["justice"], { packCodes: [], cycleIds: [] })).toEqual(all);
   });
 
+  test("a custom pack's cards are in the Custom packs wave, whatever their own cycleId (#1387)", () => {
+    const basic = CORE_CARDS.find((c) => "aspect" in c && c.aspect === "basic" && c.type === "event")!;
+    const modCard = {
+      ...basic,
+      id: "x.my-mod.01",
+      name: "Mod Card",
+      setCode: "my-mod",
+      cycleId: "my-mod",
+    } as unknown as AnyCard;
+    const packs: readonly PackInfo[] = [
+      ...PACKS,
+      { code: "my-mod", name: "My Mod", cycleId: "custom-packs", cycleName: "Custom packs" },
+    ];
+    const pool = [...CORE_CARDS, modCard];
+    const ids = (filter: Parameters<typeof browsablePool>[3]) =>
+      browsablePool(pool, spiderMan, ["justice"], filter, undefined, packs).map((c) => c.id as string);
+    expect(ids({ cycleIds: ["core", "custom-packs"] })).toContain("x.my-mod.01");
+    expect(ids({ cycleIds: ["core"] })).not.toContain("x.my-mod.01");
+    // Without a listing for its pack, a card keeps its own cycleId.
+    expect(browsablePool(pool, spiderMan, ["justice"], { cycleIds: ["my-mod"] }).map((c) => c.id)).toEqual([
+      "x.my-mod.01",
+    ]);
+  });
+
   test("the Hero and Basic toggles hide those cards, with any aspect (issue #977)", () => {
     const aspectOf = (c: AnyCard): string => ("aspect" in c ? (c.aspect as string) : "");
     const all = browsablePool(CORE_CARDS, spiderMan, ["aggression"]);

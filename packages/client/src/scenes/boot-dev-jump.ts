@@ -1566,6 +1566,19 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `?screen=villain-boost-spotlight[&form=alter-ego]`: the same game with icon-only boost cards, for the boost card
+  // spotlight flying its number to Rhino's ATK (hero form) or the main scheme (alter-ego) (#1388).
+  if (screen === "villain-boost-spotlight") {
+    const { store } = appSession();
+    const { startCardAttackDevGame, BOOST_SPOTLIGHT_DEV_CONFIG } = await import("../store/dev-card-attack-game.js");
+    if (!gameRunning(store)) {
+      const hero = params.get("form") !== "alter-ego";
+      const finish = await startCardAttackDevGame(store, BOOST_SPOTLIGHT_DEV_CONFIG, hero);
+      window.setTimeout(() => void finish(), 1500);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `?screen=defend-allies`: a real Iron Man game on Rhino's attack with War Machine and Mockingbird ready to defend and
   // one of them already hurt, for each defender's health in the defend panel (#298).
   if (screen === "defend-allies") {
