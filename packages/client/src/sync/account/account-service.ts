@@ -141,6 +141,11 @@ export class AccountService implements AccountController {
   #clerkLoading: Promise<ClerkPort> | null = null;
   #opening: Promise<void> | null = null;
   #awaitingRecoveryChoice = false;
+  /**
+   * The sign-in attempt: a press starts one and Cancel ends it, so work still in flight from a cancelled attempt (an
+   * email send, a session trade) sees it is stale after its next await and stops without showing or keeping anything.
+   */
+  #attempt = 0;
   /** The last device list shown, so an error over a signed-in page can go back to it without a request. */
   #devicesShown: AccountDevice[] = [];
   readonly #listeners = new Set<Listener>();
@@ -177,13 +182,15 @@ export class AccountService implements AccountController {
   async signInWith(method: "google" | "discord"): Promise<void> {
     const clerk = await this.#ready();
     if (!clerk) return;
+    const attempt = ++this.#attempt;
     this.#set({ kind: "signing-in", method });
     try {
       const base = this.#d.returnUrl?.() ?? this.#d.currentUrl();
       await clerk.startOAuth(method === "google" ? "oauth_google" : "oauth_discord", withCallbackMarker(base));
     } catch (error) {
+      if (attempt !== this.#attempt) return;
       // Clerk still holds a session from an earlier press: trade that one instead of starting over.
-      if (alreadySignedIn(error, clerk)) return this.#complete(clerk);
+      if (alreadySignedIn(error, clerk)) return this.#complete(clerk, attempt);
       this.#fail(error);
     }
   }
@@ -192,24 +199,27 @@ export class AccountService implements AccountController {
     const clerk = await this.#ready();
     if (!clerk) return;
     const to = address.trim();
+    const attempt = ++this.#attempt;
     this.#set({ kind: "signing-in", method: "email" });
     try {
       await clerk.emailStart(to);
-      this.#set({ kind: "signing-in", method: "email", emailSentTo: to });
+      if (attempt === this.#attempt) this.#set({ kind: "signing-in", method: "email", emailSentTo: to });
     } catch (error) {
-      this.#fail(error);
+      if (attempt === this.#attempt) this.#fail(error);
     }
   }
 
   async emailVerify(code: string): Promise<void> {
     const clerk = this.#clerk;
     if (!clerk) return;
+    const attempt = this.#attempt;
     try {
       await clerk.emailVerify(code.trim());
     } catch (error) {
-      return this.#fail(error);
+      if (attempt === this.#attempt) this.#fail(error);
+      return;
     }
-    await this.#complete(clerk);
+    if (attempt === this.#attempt) await this.#complete(clerk, attempt);
   }
 
   recoveryCode(): string | null {
@@ -219,6 +229,7 @@ export class AccountService implements AccountController {
   cancelSignIn(): void {
     if (this.#status.kind !== "signing-in" && !this.#awaitingRecoveryChoice) return;
     this.#awaitingRecoveryChoice = false;
+    this.#attempt++;
     void this.#clerk?.signOut().catch(() => undefined);
     this.#set({ kind: "signed-out" });
   }
@@ -231,7 +242,7 @@ export class AccountService implements AccountController {
     if (!this.#awaitingRecoveryChoice) return;
     const clerk = this.#clerk;
     if (!replace || !clerk) return this.cancelSignIn();
-    await this.#exchange(clerk);
+    await this.#exchange(clerk, this.#attempt);
   }
 
   async signOut(keepLocal: boolean): Promise<void> {
@@ -312,21 +323,23 @@ export class AccountService implements AccountController {
     // a definitive answer from Clerk, so a stale marker can't loop.
     const clerk = await this.#ready();
     if (!clerk) return;
+    const attempt = ++this.#attempt;
     try {
       await clerk.finishRedirect();
     } catch (error) {
+      if (attempt !== this.#attempt) return;
       // Loading the SDK on the return page can already finish the redirect, and then Clerk answers that the player is
       // signed in: that session is the one to trade.
       if (alreadySignedIn(error, clerk)) {
         this.#stripCallback();
-        return this.#complete(clerk);
+        return this.#complete(clerk, attempt);
       }
       // Clerk's own refusal carries `errors`: final. Anything else (a dropped connection) can be retried.
       if (Array.isArray((error as { errors?: unknown } | null)?.errors)) this.#stripCallback();
       return this.#fail(error);
     }
     this.#stripCallback();
-    await this.#complete(clerk);
+    if (attempt === this.#attempt) await this.#complete(clerk, attempt);
   }
 
   #stripCallback(): void {
@@ -358,25 +371,33 @@ export class AccountService implements AccountController {
   }
 
   /** A completed Clerk sign-in becomes a device session, unless a recovery-code link needs the player's say first. */
-  async #complete(clerk: ClerkPort): Promise<void> {
+  async #complete(clerk: ClerkPort, attempt: number): Promise<void> {
     if (!clerk.session) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
     if (this.#d.sync.hasRecoveryLink()) {
       this.#awaitingRecoveryChoice = true;
       return this.#set({ kind: "recovery-link" });
     }
-    await this.#exchange(clerk);
+    await this.#exchange(clerk, attempt);
   }
 
-  async #exchange(clerk: ClerkPort): Promise<void> {
+  async #exchange(clerk: ClerkPort, attempt: number): Promise<void> {
     this.#awaitingRecoveryChoice = false;
+    const cancelled = () => attempt !== this.#attempt;
     let clerkToken: string | null;
     try {
       clerkToken = (await clerk.session?.getToken()) ?? null;
     } catch (error) {
-      return this.#fail(error);
+      if (!cancelled()) this.#fail(error);
+      return;
     }
+    if (cancelled()) return;
     if (!clerkToken) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
     const made = await api.createSession(this.#api(), clerkToken, this.#d.device());
+    if (cancelled()) {
+      // Cancelled while the Worker made the session: it is not kept here, so it is not left open there either.
+      if (made.ok) await api.deleteSession(this.#api(), made.session.sessionToken);
+      return;
+    }
     if (!made.ok) {
       this.#set(
         made.failure.kind === "unavailable" && !this.#d.isOnline()
@@ -398,7 +419,12 @@ export class AccountService implements AccountController {
       credentials = await accountCredentials(stored);
     } catch (error) {
       await api.deleteSession(this.#api(), stored.token);
-      return this.#set(failed("key-damaged", messageOf(error)));
+      if (!cancelled()) this.#set(failed("key-damaged", messageOf(error)));
+      return;
+    }
+    if (cancelled()) {
+      await api.deleteSession(this.#api(), stored.token);
+      return;
     }
     if (!saveAccountSession(this.#d.storage, stored)) {
       // Storage refused it: the sign-in could not be kept, so it is not left open on the server either.
@@ -408,6 +434,8 @@ export class AccountService implements AccountController {
     this.#session = stored;
     this.#currentDeviceId = made.session.currentDeviceId;
     await this.#d.sync.linkAccount(credentials);
+    // Cancelled while sync linked: the session is already kept, so undo it the way a sign-out does.
+    if (cancelled()) return this.signOut(true);
     if (replacing) {
       const { pendingReplace: _pending, ...settled } = stored;
       saveAccountSession(this.#d.storage, settled);

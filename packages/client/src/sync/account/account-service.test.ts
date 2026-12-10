@@ -600,6 +600,63 @@ describe("account service", () => {
     });
   });
 
+  describe("Cancel during a sign-in", () => {
+    const deferred = <T>() => {
+      let resolve!: (value: T) => void;
+      const promise = new Promise<T>((r) => (resolve = r));
+      return { promise, resolve };
+    };
+
+    it("an email send that answers after Cancel leaves the ways in", async () => {
+      const h = harness();
+      await h.service.open();
+      const sent = deferred<void>();
+      vi.mocked(h.clerk.port.emailStart).mockReturnValueOnce(sent.promise);
+      const start = h.service.emailStart("me@example.com");
+      await vi.waitFor(() => expect(h.clerk.port.emailStart).toHaveBeenCalled());
+      h.service.cancelSignIn();
+      sent.resolve();
+      await start;
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+    });
+
+    it("a session trade that answers after Cancel keeps nothing, links nothing and revokes the session", async () => {
+      const made = deferred<Response>();
+      const h = harness();
+      h.fetch.mockImplementationOnce(() => made.promise);
+      await h.service.open();
+      await h.service.emailStart("me@example.com");
+      const verify = h.service.emailVerify("123456");
+      await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
+      h.service.cancelSignIn();
+      made.resolve(jsonResponse(201, SESSION));
+      await verify;
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(loadAccountSession(h.storage)).toBeNull();
+      expect(h.sync.linkAccount).not.toHaveBeenCalled();
+      const revoke = h.fetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "DELETE");
+      expect(String(revoke?.[0])).toBe("https://sync.test/auth/session");
+      expect(new Headers((revoke![1] as RequestInit).headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+    });
+
+    it("a sign-in after a cancelled one still finishes", async () => {
+      const h = harness();
+      await h.service.open();
+      const sent = deferred<void>();
+      vi.mocked(h.clerk.port.emailStart).mockReturnValueOnce(sent.promise);
+      const first = h.service.emailStart("me@example.com");
+      await vi.waitFor(() => expect(h.clerk.port.emailStart).toHaveBeenCalled());
+      h.service.cancelSignIn();
+      sent.resolve();
+      await first;
+      await h.service.emailStart("me@example.com");
+      await h.service.emailVerify("123456");
+      expect(h.service.status().kind).toBe("signed-in");
+      expect(loadAccountSession(h.storage)?.token).toBe(TOKEN);
+      expect(h.sync.linkAccount).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("recognizes only marked URLs as a callback", () => {
     expect(isClerkCallbackUrl("https://game.test/")).toBe(false);
     expect(isClerkCallbackUrl("https://game.test/account?mc-account=return")).toBe(true);
