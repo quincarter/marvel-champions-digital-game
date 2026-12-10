@@ -25,7 +25,7 @@ import type { ClientMessage, RoomBuild, RoomDevice } from "@mc/sync-worker/room-
 import type { LiveControlMessage, LiveGameMessage, LiveRoomIn } from "./live-room-protocol.js";
 import type { EpicLogStore } from "./epic-coordinator.js";
 import { PodLink } from "./pod-link.js";
-import { ServerScopedRoomStore, ServerScopedSeatStore } from "./room-server-scope.js";
+import { ServerScopedEpicStore, ServerScopedRoomStore, ServerScopedSeatStore } from "./room-server-scope.js";
 import { lobbyRecordKey, recordFresh, type LiveRoomRecord, type LiveRoomStore } from "./live-room-store.js";
 import { RoomSession, type FeedPort, type GameHooks, type RoomSessionDeps } from "./room-session.js";
 import type { SeatTokenStore } from "./room-seat-store.js";
@@ -493,7 +493,7 @@ export class LiveRoomController {
       build: room.build,
       ...(room.device ? { device: room.device } : {}),
       seatStore: new ServerScopedSeatStore(room.seatStore, server, this.#official),
-      ...(room.epicStore ? { epicStore: room.epicStore } : {}),
+      ...(room.epicStore ? { epicStore: new ServerScopedEpicStore(room.epicStore, server, this.#official) } : {}),
       ...(room.previousGameWon ? { previousGameWon: room.previousGameWon } : {}),
       onState: (state) => {
         if (this.#session !== session) return;

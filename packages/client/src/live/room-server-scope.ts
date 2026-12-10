@@ -8,6 +8,7 @@
  * A record also stores its server as `server`; a record without one belongs to the official server, so the official
  * server is never stamped.
  */
+import type { EpicLogRecord, EpicLogStore } from "./epic-coordinator.js";
 import type { LiveRoomRecord, LiveRoomStore } from "./live-room-store.js";
 import type { SeatTokenRecord, SeatTokenStore } from "./room-seat-store.js";
 
@@ -108,5 +109,34 @@ export class ServerScopedSeatStore implements SeatTokenStore {
 
   async sweep(now: number): Promise<void> {
     await this.#inner.sweep?.(now);
+  }
+}
+
+/**
+ * An Epic room's coordinator log on one server (#1395): keyed like the seat tokens, so the same room id on two servers
+ * never restores, replaces or clears the other's. The official server keeps the legacy keys.
+ */
+export class ServerScopedEpicStore implements EpicLogStore {
+  readonly #inner: EpicLogStore;
+  readonly #server: string | null;
+  readonly #official: string | null;
+
+  constructor(inner: EpicLogStore, server: string | null, official: string | null) {
+    this.#inner = inner;
+    this.#server = server;
+    this.#official = official;
+  }
+
+  async load(roomId: string): Promise<EpicLogRecord | null> {
+    const record = await this.#inner.load(scopedKey(roomId, this.#server, this.#official));
+    return record ? { ...record, roomId } : null;
+  }
+
+  async save(record: EpicLogRecord): Promise<void> {
+    await this.#inner.save({ ...record, roomId: scopedKey(record.roomId, this.#server, this.#official) });
+  }
+
+  async clear(roomId: string): Promise<void> {
+    await this.#inner.clear(scopedKey(roomId, this.#server, this.#official));
   }
 }
