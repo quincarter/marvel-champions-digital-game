@@ -1,6 +1,7 @@
 import { cardId } from "@mc/content";
 import {
   applyCommand,
+  cardsInPlay,
   createGame,
   traitsOf,
   type CardInstance,
@@ -752,6 +753,33 @@ describe("Superpower Training (40059): When Defeated each player may fetch an id
     const host = identityOf(state);
     expect(instancesOf(state, PISTOL).filter((i) => inst(state, i).attachedTo === host)).toHaveLength(1);
     expect(inst(state, ally).attachments.some((a) => codeOf(state, a) === PISTOL)).toBe(false);
+  });
+});
+
+describe("Superpower Training (40059) with two players: only upgrades that can enter play are offered", () => {
+  it("Spider-Man's Spider-Tracer (attach to a minion) is not offered with no minion in play; Domino still finds hers", () => {
+    // RRG 1.8 "Attach To" (p. 8): no minion, no legal host, so it cannot be put into play; offering it would waste the
+    // player's search (#1401 review). Each player searches their own deck and discard pile.
+    const SPIDER_TRACER = "01007";
+    const { state: base, id } = put(stacked(heroGame([DOMINO, SPIDER_MAN]), []), TRAINING, 1);
+    const staged = patchInstance(base, id, { threat: 1 });
+    expect(cardsInPlay(staged).some((c) => staged.cardPool[inst(staged, c).cardId]?.type === "minion")).toBe(false);
+    const p2Upgrades = playerOf(staged, P2).deck.map((c) => codeOf(staged, c));
+    expect(p2Upgrades).toContain(SPIDER_TRACER);
+    const offered: Record<string, string[]> = {};
+    const pick: Picker = (s) => {
+      const choice = s.pendingChoice;
+      if (choice?.prompt.kind === "chooseCards" && !offered[choice.playerId])
+        offered[choice.playerId] = choice.options.map((o) => codeOf(s, o.optionId as InstanceId));
+      return choosing(PISTOL)(s);
+    };
+    const { state } = drive(staged, pick, basicThwart(P1, identityOf(staged, P1), id));
+    expect(offered[P1]).toContain(PISTOL);
+    expect(offered[P2] ?? []).not.toContain(SPIDER_TRACER);
+    expect(instancesOf(state, PISTOL).filter((i) => inst(state, i).attachedTo === identityOf(state, P1))).toHaveLength(
+      1,
+    );
+    expect(instancesOf(state, SPIDER_TRACER).some((i) => cardsInPlay(state).includes(i))).toBe(false);
   });
 });
 

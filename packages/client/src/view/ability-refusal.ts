@@ -29,6 +29,7 @@ import {
   type OptionUnavailableReason,
   type Predicate,
   type PlayerId,
+  type PlayerRef,
   type TargetQuery,
   type UnavailableOptions,
   type ValueSpec,
@@ -368,15 +369,14 @@ function removalBlockClause(
   return threatBlockedClause(state, blocks);
 }
 
-type ChooseOneOption = Extract<EffectSpec, { kind: "chooseOne" }>["options"][number];
-
-/** The "choose one" option at `index` with this `label`, anywhere in the ability's plain-data tree. */
-function optionAt(node: unknown, index: number, label: string): ChooseOneOption | null {
+/** The "choose one" whose option at `index` has this `label`, anywhere in the ability's plain-data tree. */
+function chooseOneAt(node: unknown, index: number, label: string): Extract<EffectSpec, { kind: "chooseOne" }> | null {
   if (typeof node !== "object" || node === null) return null;
   const effect = node as Partial<Extract<EffectSpec, { kind: "chooseOne" }>>;
-  if (effect.kind === "chooseOne" && effect.options?.[index]?.label === label) return effect.options[index]!;
+  if (effect.kind === "chooseOne" && effect.options?.[index]?.label === label)
+    return effect as Extract<EffectSpec, { kind: "chooseOne" }>;
   for (const child of Object.values(node)) {
-    const found = optionAt(child, index, label);
+    const found = chooseOneAt(child, index, label);
     if (found) return found;
   }
   return null;
@@ -389,14 +389,21 @@ function optionAt(node: unknown, index: number, label: string): ChooseOneOption 
 function conditionClause(
   state: GameState,
   condition: Predicate | undefined,
-  chooserId: PlayerId | null = null,
+  chooser: { readonly id: PlayerId | null; readonly ref?: PlayerRef } = { id: null },
 ): string | null {
   // "Each player chooses to either place 2 threat here or deal 3 damage to their hero" (Under Attack 01151): the form of
-  // the player choosing (`thatPlayer`, who is the chooser of a per-player choice), named so a second player's log line
-  // says why only one option was left for them.
-  if (condition?.kind === "form" && condition.player.kind === "scoped" && chooserId !== null)
+  // the player choosing, named so a second player's log line says why only one option was left for them. Only when the
+  // form read is the chooser's own (both `thatPlayer`, or both "you"): a choice made by one player about another's form
+  // (Bodyslide's "the form Cable is now in", read for the other players) falls back to the generic words.
+  if (
+    condition?.kind === "form" &&
+    chooser.id !== null &&
+    chooser.ref !== undefined &&
+    (condition.player.kind === "scoped" || condition.player.kind === "controller") &&
+    chooser.ref.kind === condition.player.kind
+  )
     return t(condition.form === "hero" ? "refusal.notInHeroForm" : "refusal.notInAlterEgoForm", {
-      name: playerName(state, chooserId),
+      name: playerName(state, chooser.id),
     });
   // "At least 1 card attached here" (Plot Convenience `deadpool` 44050: "Add 1 card attached here to your hand").
   if (
@@ -451,11 +458,11 @@ export function unavailableOptionReasons(
     // A condition is worded from its own shape; a missing target from what the engine recorded when it barred the
     // option. Neither is re-judged against the state now, which a resumed game's log may read long after (#414 review).
     if (reason === "condition") {
-      why = conditionClause(
-        state,
-        definition ? optionAt(definition.effects, index, label)?.condition : undefined,
-        unavailable.chooserId,
-      );
+      const choice = definition ? chooseOneAt(definition.effects, index, label) : null;
+      why = conditionClause(state, choice?.options[index]?.condition, {
+        id: unavailable.chooserId,
+        ...(choice?.chooser ? { ref: choice.chooser } : {}),
+      });
     }
     if (reason === "noTarget" && missing?.blocked) {
       const { instanceId, status, cause } = missing.blocked;

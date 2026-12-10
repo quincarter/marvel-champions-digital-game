@@ -55,6 +55,7 @@ import {
   superlative,
   takeDamage,
   thatPlayer,
+  canEnterPlay,
   treatAttachedAllyAsMinion,
   whenDefeated,
   whenRevealed,
@@ -97,11 +98,18 @@ const searchAndPutAlly = (): EffectSpec =>
 const searchAndPutUpgradeIntoPlay = (): EffectSpec =>
   forEachPlayer(
     eachPlayer,
-    chooseCards("found", zone(["deck", "discard"], thatPlayer, { filter: query("upgrade", { maxPrintedCost: 2 }) }), {
-      min: 1,
-      max: 1,
-      chooser: thatPlayer,
-    }),
+    chooseCards(
+      "found", // Only one that can enter play now (`canEnterPlay`): a required pick must not be spent on an upgrade with no
+      // legal host or one a unique copy in play keeps out (RRG 1.8 "Unique Icon", pp. 45-46).
+      zone(["deck", "discard"], thatPlayer, {
+        filter: query("upgrade", { maxPrintedCost: 2, ...canEnterPlay(thatPlayer) }),
+      }),
+      {
+        min: 1,
+        max: 1,
+        chooser: thatPlayer,
+      },
+    ),
     putIntoPlay(chosen("found"), thatPlayer),
     shuffleDeck(thatPlayer),
   );

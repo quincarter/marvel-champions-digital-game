@@ -41,6 +41,7 @@ import {
   shuffleDeck,
   theVillain,
   thatPlayer,
+  canEnterPlay,
   topOfDeck,
   totalPrintedResources,
   valueAtLeast,
@@ -180,7 +181,11 @@ export const NEXT_EVOL_PRECON_DOMINO_DECK: AbilityRegistry = defineAbilities({
   "40059.when-defeated": whenDefeatedEachPlayer(
     chooseCards(
       "found",
-      zone(["deck", "discard"], thatPlayer, { filter: query("upgrade", { identitySetOf: thatPlayer }) }),
+      // Only an upgrade that can enter play now (`canEnterPlay`: unique, "Max N", a legal host for its "attach to"
+      // text), so a Spider-Tracer with no enemy to go on is not offered in place of one that can.
+      zone(["deck", "discard"], thatPlayer, {
+        filter: query("upgrade", { identitySetOf: thatPlayer, ...canEnterPlay(thatPlayer) }),
+      }),
       { min: 0, max: 1, chooser: thatPlayer },
     ),
     // "Put it into play": as playing it would (RRG 1.8 "Play, Put into Play", p. 32), so an upgrade with no "attach to"

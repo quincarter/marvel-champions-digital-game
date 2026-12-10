@@ -8,6 +8,7 @@ import type { AbilityId } from "@mc/content";
 import { CORE_DEPS, coreScenario } from "@mc/cards";
 import { createGame, type GameEvent, type GameState, type PlayerId } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
+import { unavailableOptionLines } from "./ability-refusal.js";
 import { logLine } from "./log-lines.js";
 import { playerName } from "./names.js";
 
@@ -54,5 +55,45 @@ describe("Under Attack's only option, in a two-player game (#1401)", () => {
     expect(logLine(onlyThreatFor(second), game, second, CORE_DEPS)?.text).toBe(
       `Only option left for you: Place 2 threat here. Not available: Deal 3 damage to your hero: ${name} is not in hero form.`,
     );
+  });
+});
+
+describe("the form's player is named only when that player is the one choosing (#1401 review)", () => {
+  const ABILITY = "test.form-read-for-another-player" as AbilityId;
+  /** "The first player chooses: … • [only if that player is a hero] Deal 3 damage to their hero", inside a per-player loop. */
+  const deps = {
+    ...CORE_DEPS,
+    abilities: {
+      ...CORE_DEPS.abilities,
+      [ABILITY]: {
+        kind: "action",
+        effects: [
+          {
+            kind: "chooseOne",
+            chooser: { kind: "firstPlayer" },
+            options: [
+              { label: "Place 2 threat here", effects: [] },
+              {
+                label: "Deal 3 damage to their hero",
+                condition: { kind: "form", player: { kind: "scoped" }, form: "hero" },
+                effects: [],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  } as unknown as typeof CORE_DEPS;
+
+  test("a chooser deciding about another player's form gets the generic words, not their own name", () => {
+    const unavailable = {
+      chooserId: first,
+      sourceInstanceId: null,
+      abilityId: ABILITY,
+      options: [{ index: 1, label: "Deal 3 damage to their hero", reason: "condition" as const }],
+    };
+    expect(unavailableOptionLines(game, unavailable, deps)).toEqual([
+      "Deal 3 damage to their hero: its condition is not met",
+    ]);
   });
 });
