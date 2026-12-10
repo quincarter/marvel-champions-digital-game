@@ -22,6 +22,9 @@ import { McTextFieldStyles } from "./mc-text-field.styles.js";
  * @attr maxlength - The longest text in characters (0: no limit).
  * @attr disabled - Inert: the native input is disabled (no typing, pasting or caret), the route cannot focus it and nothing it
  *   raises reaches the screen. The text stays shown.
+ * @attr type - The input type of a one-line field: `text` (default) or `email`.
+ * @attr autocomplete - The browser's autofill hint of a one-line field (`off` by default; `email`, `one-time-code`).
+ * @attr inputmode - The virtual keyboard a one-line field asks for (`numeric`, `email`...); unset by default.
  * @attr submits - Enter in a one-line field also raises `mc-submit` (a name or a code the screen acts on).
  * @fires mc-input - `McInputDetail`.
  * @fires mc-submit - `McTextSubmitDetail`: Enter in a `submits` field.
@@ -38,6 +41,9 @@ export class McTextField extends LitElement {
     submits: { type: Boolean },
     disabled: { type: Boolean, reflect: true },
     maxLength: { type: Number, attribute: "maxlength" },
+    type: { type: String },
+    autocomplete: { type: String },
+    inputMode: { type: String, attribute: "inputmode" },
     focused: { state: true },
   };
 
@@ -48,6 +54,9 @@ export class McTextField extends LitElement {
   declare submits: boolean;
   declare disabled: boolean;
   declare maxLength: number;
+  declare type: "text" | "email";
+  declare autocomplete: string;
+  declare inputMode: string;
   declare focused: boolean;
   #text = "";
   #composing = false;
@@ -61,6 +70,9 @@ export class McTextField extends LitElement {
     this.submits = false;
     this.disabled = false;
     this.maxLength = 0;
+    this.type = "text";
+    this.autocomplete = "off";
+    this.inputMode = "";
     this.focused = false;
   }
 
@@ -153,9 +165,10 @@ export class McTextField extends LitElement {
           @blur=${() => this.#setFocus(false)}
         ></textarea>`
       : html`<input
-          type="text"
+          type=${this.type === "email" ? "email" : "text"}
           enterkeyhint=${this.submits ? "go" : "done"}
-          autocomplete="off"
+          autocomplete=${this.autocomplete || "off"}
+          inputmode=${this.inputMode || nothing}
           autocapitalize="off"
           autocorrect="off"
           spellcheck="false"

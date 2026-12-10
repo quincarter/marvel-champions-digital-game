@@ -4,6 +4,10 @@ import { accountEvent, type AccountEventDetail } from "../shared/account-events.
 import type { AccountSignInModel } from "../shared/account-models.types.js";
 import { McAccountSignInStyles } from "./mc-account-sign-in.styles.js";
 
+/** The longest email address (RFC 5321) and the longest code the field takes (the code is six digits). */
+const EMAIL_MAX = 254;
+const CODE_MAX = 10;
+
 /**
  * # Account sign-in
  * The signed-out and signing-in sections of the Account page: the three ways in (Continue with Google, Continue with
@@ -50,6 +54,7 @@ export class McAccountSignIn extends LitElement {
 
   #field(
     stop: string,
+    hints: { readonly type: string; readonly autocomplete: string; readonly inputmode?: string; readonly max: number },
     value: string,
     placeholder: string,
     typed: (value: string) => AccountEventDetail,
@@ -58,6 +63,10 @@ export class McAccountSignIn extends LitElement {
     return html`<mc-text-field
       data-stop=${stop}
       submits
+      type=${hints.type}
+      autocomplete=${hints.autocomplete}
+      inputmode=${hints.inputmode ?? nothing}
+      maxlength=${hints.max}
       ?disabled=${this.model?.busy ?? false}
       .value=${value}
       .placeholder=${placeholder}
@@ -86,6 +95,7 @@ export class McAccountSignIn extends LitElement {
           <p class="label">${m.address.label}</p>
           ${this.#field(
             "email-field",
+            { type: "email", autocomplete: "email", max: EMAIL_MAX },
             m.address.value,
             m.address.placeholder,
             (value) => ({ type: "email-input", value }),
@@ -97,9 +107,14 @@ export class McAccountSignIn extends LitElement {
         return html`<h2>${m.heading}</h2>
           <p>${m.code.sentTo}</p>
           <p class="label">${m.code.label}</p>
-          ${this.#field("code-field", m.code.value, m.code.placeholder, (value) => ({ type: "code-input", value }), {
-            type: "code-verify",
-          })}
+          ${this.#field(
+            "code-field",
+            { type: "text", autocomplete: "one-time-code", inputmode: "numeric", max: CODE_MAX },
+            m.code.value,
+            m.code.placeholder,
+            (value) => ({ type: "code-input", value }),
+            { type: "code-verify" },
+          )}
           ${this.#button("code-verify", m.code.verify, { type: "code-verify" }, "primary")}
           ${this.#button("code-cancel", m.code.cancel, { type: "cancel" })}`;
       case "waiting":
