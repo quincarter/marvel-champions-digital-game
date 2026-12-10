@@ -134,14 +134,16 @@ test("offline: a single-player game with watching on starts, plays, saves and re
 });
 
 /**
- * Before the player chooses Host or Join, nothing online exists: the Title and the Play online screen start no room
- * worker and open no WebSocket (the room worker is spawned by Host/Join or by a watchable game, never by a visit).
+ * Before the player chooses Host or Join, no room exists: the Title opens no WebSocket at all, and neither screen starts
+ * a room worker or opens a room socket (the room worker is spawned by Host/Join or by a watchable game, never by a
+ * visit). The one socket Play online may open is the read-only Live now list (`/rooms/live/ws`, #1392), and only
+ * there: it is counted on its own.
  */
-test("the Title and Play online start no room worker and open no socket", async ({ page }) => {
+test("the Title opens no socket, and Play online opens only the Live now list, no room", async ({ page }) => {
   await installWave6Helpers(page);
   await quietGuide(page);
   await page.addInitScript(() => {
-    const seen = { workers: [] as string[], sockets: 0 };
+    const seen = { workers: [] as string[], sockets: 0, liveList: 0 };
     (window as unknown as { __mcOnlineSeen: typeof seen }).__mcOnlineSeen = seen;
     const RealWorker = window.Worker;
     window.Worker = class extends RealWorker {
@@ -155,23 +157,32 @@ test("the Title and Play online start no room worker and open no socket", async 
       constructor(url: string | URL, protocols?: string | string[]) {
         super(url, protocols);
         // The dev server's own hot-reload channel (Vite's client, protocol "vite-hmr") is not the game going online.
-        if (![protocols].flat().includes("vite-hmr")) seen.sockets++;
+        if ([protocols].flat().includes("vite-hmr")) return;
+        if (String(url).includes("/rooms/live/ws")) seen.liveList++;
+        else seen.sockets++;
       }
     } as typeof WebSocket;
   });
-  const roomWorkers = (): Promise<{ rooms: number; sockets: number }> =>
+  const roomWorkers = (): Promise<{ rooms: number; sockets: number; liveList: number }> =>
     page.evaluate(() => {
-      const seen = (window as unknown as { __mcOnlineSeen: { workers: string[]; sockets: number } }).__mcOnlineSeen;
-      return { rooms: seen.workers.filter((name) => name.includes("live-room")).length, sockets: seen.sockets };
+      const seen = (window as unknown as { __mcOnlineSeen: { workers: string[]; sockets: number; liveList: number } })
+        .__mcOnlineSeen;
+      return {
+        rooms: seen.workers.filter((name) => name.includes("live-room")).length,
+        sockets: seen.sockets,
+        liveList: seen.liveList,
+      };
     });
   await page.goto("/");
   await waitForScene(page, "Title", 30000);
   await settle(page);
-  expect(await roomWorkers()).toEqual({ rooms: 0, sockets: 0 });
+  expect(await roomWorkers()).toEqual({ rooms: 0, sockets: 0, liveList: 0 });
   await page.evaluate(() => {
     (window as unknown as { __mcGame: { scene: { start: (key: string) => void } } }).__mcGame.scene.start("Online");
   });
   await waitForScene(page, "Online");
   await settle(page);
-  expect(await roomWorkers()).toEqual({ rooms: 0, sockets: 0 });
+  const seen = await roomWorkers();
+  expect({ rooms: seen.rooms, sockets: seen.sockets }).toEqual({ rooms: 0, sockets: 0 });
+  expect(seen.liveList).toBeLessThanOrEqual(1);
 });
