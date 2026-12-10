@@ -301,7 +301,8 @@ function publish(next: RoomState): void {
     // A guest joined or reconnected: the room may have forgotten the cursor while it sat idle, closed included (#1017).
     postRoomCommand({ kind: "room-villain-cursor", ...lastCursor });
   }
-  if (next.connection === "ended" && next.code && roomIsOver(next.problem)) forgetRoom(next.code);
+  if (next.connection === "ended" && next.code && roomIsOver(next.problem))
+    forgetRoom(next.code, Date.now(), next.server);
   // `?room=<CODE>` follows the room, whichever way it was entered (hosted, typed code, link, recent room, reload).
   syncRoomAddress(next);
   // This tab's open pop-out window finds its way back to the new worker after a reload (`chat-popout-token.ts`).
@@ -512,7 +513,7 @@ function unavailable(role: "host" | "guest"): void {
 /** Makes a lobby room and connects as its host. `name` (when given) is saved as the online name; empty: `problem: "no-name"`. */
 export async function hostRoom(name?: string): Promise<void> {
   publish({ ...NO_ROOM, role: "host", connection: "connecting" });
-  if (!postRoomCommand({ kind: "room-host", name: nameFor(name) })) unavailable("host");
+  if (!postRoomCommand({ kind: "room-host", name: nameFor(name), syncUrl: roomServiceUrl() })) unavailable("host");
 }
 
 /**
@@ -521,7 +522,8 @@ export async function hostRoom(name?: string): Promise<void> {
  */
 export async function joinRoom(codeOrId: string, name?: string): Promise<void> {
   publish({ ...NO_ROOM, role: "guest", connection: "connecting" });
-  if (!postRoomCommand({ kind: "room-join", target: codeOrId, name: nameFor(name) })) unavailable("guest");
+  if (!postRoomCommand({ kind: "room-join", target: codeOrId, name: nameFor(name), syncUrl: roomServiceUrl() }))
+    unavailable("guest");
 }
 
 /**
@@ -530,7 +532,8 @@ export async function joinRoom(codeOrId: string, name?: string): Promise<void> {
  */
 export async function rejoinRoom(code: string, name?: string): Promise<void> {
   publish({ ...NO_ROOM, role: "guest", connection: "connecting" });
-  if (!postRoomCommand({ kind: "room-rejoin", code, name: nameFor(name) })) unavailable("guest");
+  if (!postRoomCommand({ kind: "room-rejoin", code, name: nameFor(name), syncUrl: roomServiceUrl() }))
+    unavailable("guest");
 }
 
 /**

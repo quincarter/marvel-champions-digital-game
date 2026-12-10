@@ -94,6 +94,29 @@ describe("recent rooms belong to their room server (#1395)", () => {
     }
   });
 
+  it("stamps a room with the server its session used, not the setting read later", () => {
+    const store = new Map<string, string>();
+    (globalThis as { localStorage?: unknown }).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    };
+    try {
+      // The setting moved to the custom server while the session (and its state) was on the official one.
+      server.current = "https://mine.example";
+      rememberRoom("ABC234", "guest", 10, "https://official.example");
+      expect(recentRooms(11)).toEqual([]);
+      server.current = "https://official.example";
+      expect(recentRooms(11).map((r) => r.code)).toEqual(["ABC234"]);
+      server.current = "https://mine.example";
+      forgetRoom("ABC234", 12, "https://official.example");
+      server.current = "https://official.example";
+      expect(recentRooms(13)).toEqual([]);
+    } finally {
+      server.current = "https://official.example";
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  });
+
   it("reads an entry saved before the setting as the official server's", () => {
     const raw = JSON.stringify([{ code: "OLD123", role: "guest", at: 5 }]);
     const scope = { current: "https://mine.example", official: "https://official.example" };

@@ -273,13 +273,14 @@ export class OnlineFlow {
           this.#hostGame.settle();
           return;
         }
-        if (state.code && (state.role === "host" || state.role === "guest")) rememberRoom(state.code, state.role);
+        if (state.code && (state.role === "host" || state.role === "guest"))
+          rememberRoom(state.code, state.role, Date.now(), state.server);
         this.#stopWaiting();
         this.#goTo(SCENES.roomLobby);
       } else if (state.connection === "ended") {
         this.#hostGame.abandon();
         this.#stopWaiting();
-        if (store.joining && roomIsOver(state.problem)) forgetRoom(store.joining);
+        if (store.joining && roomIsOver(state.problem)) forgetRoom(store.joining, Date.now(), state.server);
         store.message = wordsText(problemWords(state.problem ?? "unavailable"));
         store.busy = null;
         leaveRoom();

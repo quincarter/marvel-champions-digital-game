@@ -41,6 +41,12 @@ const nowScope = (): RoomScope => {
   }
 };
 
+/** The scope of work made on `server` (the session's, when known), else of the setting now. */
+const scopeFor = (server: string | null | undefined): RoomScope => {
+  const now = nowScope();
+  return server === undefined ? now : { current: server, official: now.official };
+};
+
 export const roomIsOver = (problem: string | null): boolean => problem !== null && ROOM_OVER.has(problem);
 
 /** The list from storage; with a `scope`, only the rooms of that server. */
@@ -86,9 +92,10 @@ export function recentRooms(now = Date.now()): RecentRoom[] {
   return allRooms(now).filter((r) => onCurrentServer(r.server, scope.current, scope.official));
 }
 
-export function rememberRoom(code: string, role: "host" | "guest", now = Date.now()): void {
+/** `server` is the room server the session used (`RoomState.server`); absent: the setting now. */
+export function rememberRoom(code: string, role: "host" | "guest", now = Date.now(), server?: string | null): void {
   if (role !== "guest") return;
-  const scope = nowScope();
+  const scope = scopeFor(server);
   try {
     globalThis.localStorage?.setItem(
       KEY,
@@ -102,9 +109,9 @@ export function rememberRoom(code: string, role: "host" | "guest", now = Date.no
 }
 
 /** Forgets a room (it closed, or no longer exists). */
-export function forgetRoom(code: string, now = Date.now()): void {
+export function forgetRoom(code: string, now = Date.now(), server?: string | null): void {
   try {
-    const scope = nowScope();
+    const scope = scopeFor(server);
     const kept = allRooms(now).filter(
       (r) => r.code !== code || !onCurrentServer(r.server, scope.current, scope.official),
     );

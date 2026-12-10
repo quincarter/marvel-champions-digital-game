@@ -50,14 +50,21 @@ export type LiveRoomIn =
   /** The player chose another room server in Settings (#1395): rooms made from now on use it. */
   | { readonly kind: "server"; readonly syncUrl: string | null }
   // Rooms and the lobby (issue #880). Each is one call of `platform/room.ts`; the answer is a `room` state.
-  | { readonly kind: "room-host"; readonly name: string }
+  // Each of the three below carries the `syncUrl` the main thread used when it posted (`roomServiceUrl()`), so the worker
+  // and the main thread agree per operation whatever the worker's default is; absent: the worker's default.
+  | { readonly kind: "room-host"; readonly name: string; readonly syncUrl?: string | null }
   /** `target` is a room code or a room id. */
-  | { readonly kind: "room-join"; readonly target: string; readonly name: string }
+  | { readonly kind: "room-join"; readonly target: string; readonly name: string; readonly syncUrl?: string | null }
   /**
    * Back into the room named by the address's `?room=<CODE>` after a reload: as the host when this device holds that
    * room's host token (`live-room-store.ts`), otherwise as a guest with its stored seat tokens.
    */
-  | { readonly kind: "room-rejoin"; readonly code: string; readonly name: string }
+  | {
+      readonly kind: "room-rejoin";
+      readonly code: string;
+      readonly name: string;
+      readonly syncUrl?: string | null;
+    }
   /** `closeRoom`: a host who confirmed closing the lobby for everyone asks the room to shut down first. */
   | { readonly kind: "room-leave"; readonly closeRoom?: boolean }
   | {

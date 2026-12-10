@@ -106,6 +106,8 @@ const MAX_SAVES = 5;
 
 interface Live {
   readonly gameKey: string;
+  /** The room server this stream was made on (#1395): its records, create and connect all use it, whatever the setting is later. */
+  readonly server: string | null;
   /** The lobby room this game was started in (`SessionConfig.room`); only a host session for that room takes it. */
   readonly roomId: string | undefined;
   readonly publisher: LivePublisher;
@@ -144,8 +146,6 @@ export class LiveRoomController {
   /** When the lobby record's stamp was last written while hosting in the lobby. */
   #lobbyStampAt = 0;
 
-  /** A server change that came while a stream or room was open; applied when the worker next goes idle. */
-  #wantedServer: { readonly url: string | null } | null = null;
   readonly #official: string | null;
   readonly #scopedStore: ServerScopedRoomStore | null;
 
@@ -160,20 +160,35 @@ export class LiveRoomController {
   }
 
   /**
-   * The room server (#1395). While a stream is starting or live or a room is open, the change waits (the last one wins)
-   * and applies when this goes idle: a create, connect or resume in flight keeps the server it started on, so no host
-   * or seat token is ever sent to a server other than the one that issued it. (Settings also refuses the change while
-   * it knows of a room or a stream, `roomServerLocked`; this covers the window it cannot see.)
+   * The default room server (#1395), for work that carries none of its own (a game that starts streaming). Every
+   * session and stream pins the server it was made on (`Live.server`, `RoomSession.server`) and its records, create,
+   * connect and resume all use that one, never this value read later, so a change here moves nothing already running
+   * and no host or seat token is ever sent to a server other than the one that issued it.
    */
   setSyncUrl(syncUrl: string | null): void {
-    this.#wantedServer = { url: syncUrl };
-    this.#applyServer();
+    this.#deps = { ...this.#deps, syncUrl };
   }
 
-  #applyServer(): void {
-    if (!this.#wantedServer || this.#live || this.#session) return;
-    this.#deps = { ...this.#deps, syncUrl: this.#wantedServer.url };
-    this.#wantedServer = null;
+  /** The record store of `server`: its keys and stamps only. */
+  #storeAt(server: string | null): LiveRoomStore | undefined {
+    return this.#scopedStore?.at(server);
+  }
+
+  /** The server an operation uses: the one the command carried, else the default. */
+  #serverOf(sent: string | null | undefined): string | null {
+    return sent === undefined ? this.#deps.syncUrl : sent;
+  }
+
+  /**
+   * Resumes `session` as the host of a room from `record`, which was loaded from the store of `recordServer`. The one
+   * place a host token meets a session: refused when the session is on another server than the record's.
+   */
+  #resumeHostOn(session: RoomSession, record: LiveRoomRecord, recordServer: string | null, code: string): void {
+    if (session.server !== recordServer) {
+      session.failWith("unavailable");
+      return;
+    }
+    session.resumeHost(record.roomId, record.hostToken, code);
   }
 
   setEnabled(on: boolean): void {
@@ -263,17 +278,17 @@ export class LiveRoomController {
     switch (message.kind) {
       case "room-host": {
         this.#lastName = message.name.trim();
-        const session = this.#newSession("host", message.name);
+        const session = this.#newSession("host", message.name, this.#serverOf(message.syncUrl));
         if (message.name.trim() === "") session.failWith("no-name");
         else void session.startHost().then(() => this.#saveLobbyRecord(session));
         return;
       }
       case "room-rejoin":
-        void this.#rejoin(message.code, message.name);
+        void this.#rejoin(message.code, message.name, this.#serverOf(message.syncUrl));
         return;
       case "room-join": {
         this.#lastName = message.name.trim();
-        const session = this.#newSession("guest", message.name);
+        const session = this.#newSession("guest", message.name, this.#serverOf(message.syncUrl));
         if (message.name.trim() === "") session.failWith("no-name");
         else void session.startGuest(message.target);
         return;
@@ -400,37 +415,35 @@ export class LiveRoomController {
    * `?room=<CODE>` after a reload: the host token saved for that code puts this device back as the room's host (lobby
    * and game), otherwise it joins as a guest (the stored seat tokens give its seats back).
    */
-  async #rejoin(rawCode: string, rawName: string): Promise<void> {
+  async #rejoin(rawCode: string, rawName: string, server: string | null): Promise<void> {
     const name = rawName.trim();
     this.#lastName = name;
     const target = parseJoinTarget(rawCode);
     const code = target && "code" in target ? target.code : null;
     const ticket = ++this.#rejoinTicket;
-    // The record is read from this server's keys; a server change while it is read (#1395) makes it another server's.
-    const server = this.#deps.syncUrl;
+    // The record is read from the keys of `server`, and the session built below is on that same server (#1395).
+    const store = this.#storeAt(server);
     let record: LiveRoomRecord | null = null;
     if (code && name !== "") {
       try {
-        record = (await this.#deps.store?.load(lobbyRecordKey(code))) ?? null;
+        record = (await store?.load(lobbyRecordKey(code))) ?? null;
       } catch {
         record = null;
       }
     }
     // Another call (a leave, a new host or join) came while the record was being read: that one wins.
     if (ticket !== this.#rejoinTicket || !this.#deps.room) return;
-    // Its host token never goes to the new server, and the record is left for a switch back.
-    if (this.#deps.syncUrl !== server) record = null;
     const now = (this.#deps.now ?? Date.now)();
     if (record && code && recordFresh(record, now)) {
-      const session = this.#newSession("host", name);
+      const session = this.#newSession("host", name, server);
       this.#hostFallback = { session, name, code };
-      session.resumeHost(record.roomId, record.hostToken, code);
+      this.#resumeHostOn(session, record, server, code);
       // The game in progress for this room: the screen resumes that save before the room even answers.
       if (record.liveGameKey) this.#deps.room.onResumeGame?.(record.liveGameKey);
       return;
     }
-    if (record && code) void this.#deps.store?.clear(lobbyRecordKey(code)).catch(() => {});
-    const session = this.#newSession("guest", name);
+    if (record && code) void store?.clear(lobbyRecordKey(code)).catch(() => {});
+    const session = this.#newSession("guest", name, server);
     if (name === "") session.failWith("no-name");
     else void session.startGuest(code ?? rawCode);
   }
@@ -447,7 +460,7 @@ export class LiveRoomController {
 
   /** Remembers a hosted lobby room under its code so a reload can find its host token (see `lobbyRecordKey`). */
   #saveLobbyRecord(session: RoomSession, liveGameKey?: string): void {
-    const store = this.#deps.store;
+    const store = this.#storeAt(session.server);
     const { roomId, hostToken, code } = session;
     if (!store || session.role !== "host" || session.ended || !roomId || !hostToken || !code) return;
     const at = (this.#deps.now ?? Date.now)();
@@ -470,16 +483,16 @@ export class LiveRoomController {
   }
 
   /** Starts a session in place of any earlier one (a host leaving its room ends its game's stream first). */
-  #newSession(role: "host" | "guest", name: string): RoomSession {
+  #newSession(role: "host" | "guest", name: string, server: string | null): RoomSession {
     this.#closeSession();
     const room = this.#deps.room;
     if (!room) throw new Error("rooms are not set up in this worker");
     const session: RoomSession = new RoomSession(role, name, {
-      syncUrl: this.#deps.syncUrl,
+      syncUrl: server,
       linkBase: this.#deps.watchBase,
       build: room.build,
       ...(room.device ? { device: room.device } : {}),
-      seatStore: new ServerScopedSeatStore(room.seatStore, this.#deps.syncUrl, this.#official),
+      seatStore: new ServerScopedSeatStore(room.seatStore, server, this.#official),
       ...(room.epicStore ? { epicStore: room.epicStore } : {}),
       ...(room.previousGameWon ? { previousGameWon: room.previousGameWon } : {}),
       onState: (state) => {
@@ -492,14 +505,18 @@ export class LiveRoomController {
         ) {
           // The saved host token is no use (the room is gone, or no longer honours it): try the code as a guest.
           this.#hostFallback = null;
-          void this.#deps.store?.clear(lobbyRecordKey(fallback.code)).catch(() => {});
-          void this.#newSession("guest", fallback.name).startGuest(fallback.code);
+          void this.#storeAt(server)
+            ?.clear(lobbyRecordKey(fallback.code))
+            .catch(() => {});
+          void this.#newSession("guest", fallback.name, server).startGuest(fallback.code);
           return;
         }
         if (role === "host" && state.code && state.connection === "ended" && HOST_ROOM_OVER.has(state.problem ?? "")) {
-          void this.#deps.store?.clear(lobbyRecordKey(state.code)).catch(() => {});
+          void this.#storeAt(server)
+            ?.clear(lobbyRecordKey(state.code))
+            .catch(() => {});
         }
-        this.#postRoom(state);
+        this.#postRoom(state, server);
       },
       ...(room.onSealed
         ? {
@@ -534,16 +551,14 @@ export class LiveRoomController {
     // (`#resumeEarly`, `#begin`). Written after the leave above, which saves the lobby record once more.
     if (session.role === "host" && session.code) {
       if (session.roomId) this.#leftRooms.add(session.roomId);
-      void this.#forgetHostedRoom(session.code, liveKey);
+      void this.#forgetHostedRoom(session.code, session.server, liveKey);
     }
     this.#postRoom(NO_ROOM);
-    this.#applyServer();
   }
 
   /** Drops the lobby record of a room this device left as host, and the record of the game it named. */
-  async #forgetHostedRoom(code: string, liveKey?: string): Promise<void> {
-    // Pinned to the server the room was on: a server change that applies right after must not redirect the cleanup.
-    const store = this.#scopedStore?.at(this.#deps.syncUrl) ?? this.#deps.store;
+  async #forgetHostedRoom(code: string, server: string | null, liveKey?: string): Promise<void> {
+    const store = this.#storeAt(server);
     if (!store) return;
     try {
       const record = await store.load(lobbyRecordKey(code));
@@ -559,9 +574,11 @@ export class LiveRoomController {
     return record !== null && this.#leftRooms.has(record.roomId);
   }
 
-  #postRoom(state: RoomState): void {
-    this.#roomState = state;
-    this.#deps.room?.onState(state);
+  #postRoom(state: RoomState, server: string | null | undefined = this.#session?.server): void {
+    // The state says which server it is on, so the main thread stamps recent rooms with the one the session used.
+    const stamped = state.roomId !== null || state.code !== null ? { ...state, server: server ?? null } : state;
+    this.#roomState = stamped;
+    this.#deps.room?.onState(stamped);
   }
 
   #openPending(gameKey: string): void {
@@ -574,12 +591,14 @@ export class LiveRoomController {
   async #resumeEarly(gameKey: string): Promise<void> {
     let record: LiveRoomRecord | null = null;
     try {
-      record = (await this.#deps.store?.load(gameKey)) ?? null;
+      record = (await this.#storeAt(this.#deps.syncUrl)?.load(gameKey)) ?? null;
     } catch {
       return;
     }
     if (this.#left(record)) {
-      void this.#deps.store?.clear(gameKey).catch(() => {});
+      void this.#storeAt(this.#deps.syncUrl)
+        ?.clear(gameKey)
+        .catch(() => {});
       return;
     }
     if (record?.code && recordFresh(record, (this.#deps.now ?? Date.now)())) this.#openPending(gameKey);
@@ -591,6 +610,7 @@ export class LiveRoomController {
     const table = session && this.#takesGame(session, game.room) ? session.hostedTable : null;
     const live: Live = {
       gameKey: game.gameKey,
+      server: table ? (session?.server ?? this.#deps.syncUrl) : this.#deps.syncUrl,
       roomId: game.room,
       pod: game.pod
         ? this.#podLink(
@@ -617,7 +637,7 @@ export class LiveRoomController {
           // The gid is deterministic (`gidOfGame`), so this record is a convenience: a failed write is not marked as
           // persisted and the next callback (ack, welcome, repair) tries again.
           const next = { ...record, gid };
-          const store = this.#deps.store;
+          const store = this.#storeAt(live.server);
           if (!store) {
             live.record = next;
             return;
@@ -673,7 +693,7 @@ export class LiveRoomController {
 
   /** A resumed game goes back to the room it had (as host); otherwise, or when that room is no use, a new one. */
   async #begin(live: Live, lookups = 0): Promise<void> {
-    const store = this.#deps.store;
+    const store = this.#storeAt(live.server);
     const now = (this.#deps.now ?? Date.now)();
     let record = null;
     if (store) {
@@ -699,7 +719,7 @@ export class LiveRoomController {
     }
     if (this.#live !== live) return;
     const session = this.#session;
-    if (session && this.#takesGame(session, live.roomId)) {
+    if (session && session.server === live.server && this.#takesGame(session, live.roomId)) {
       // The lobby's room may still be being made (the game was started at once): wait for it, never make a plain room.
       await session.ready;
       if (this.#live !== live) return;
@@ -729,8 +749,8 @@ export class LiveRoomController {
       const name = (record.name?.trim() || this.#lastName || this.#deps.room?.onlineName?.trim()) ?? "";
       if (name && record.gameKey === live.gameKey && recordFresh(record, now) && this.#deps.room) {
         // A lobby room's host after a reload: back into the same room, lobby and game.
-        const resumed = this.#newSession("host", name);
-        resumed.resumeHost(record.roomId, record.hostToken, record.code);
+        const resumed = this.#newSession("host", name, live.server);
+        this.#resumeHostOn(resumed, record, live.server, record.code);
         live.publisher.requireAdmittedRoom();
         if (record.gid) live.publisher.adoptGid(record.gid);
         this.#attachRoom(live, resumed, record.gid);
@@ -781,7 +801,9 @@ export class LiveRoomController {
       // The lobby room's record follows the host's activity too (#touch), so a reload past 12 hours finds it fresh.
       live.record = record;
       live.touchedAt = at;
-      void this.#deps.store?.save(record).catch(() => {});
+      void this.#storeAt(live.server)
+        ?.save(record)
+        .catch(() => {});
       this.#saveLobbyRecord(room, live.gameKey);
     }
     const hooks: GameHooks = {
@@ -807,12 +829,12 @@ export class LiveRoomController {
   async #create(live: Live): Promise<void> {
     const create = this.#deps.createRoom ?? defaultCreateRoom;
     const result = await create({
-      baseUrl: this.#deps.syncUrl,
+      baseUrl: live.server,
       fetch: this.#deps.fetch ?? ((...args) => globalThis.fetch(...args)),
     });
     if (this.#live !== live) return;
     if (!result.ok) {
-      if (result.failure === "unavailable" && this.#deps.syncUrl) {
+      if (result.failure === "unavailable" && live.server) {
         live.retry = this.#timers.setTimer(
           () => {
             live.retry = null;
@@ -846,7 +868,7 @@ export class LiveRoomController {
    * room, never announced, idles out on its own).
    */
   async #persistThenConnect(live: Live, record: LiveRoomRecord, saves = 0): Promise<void> {
-    const store = this.#deps.store;
+    const store = this.#storeAt(live.server);
     if (store) {
       try {
         await store.save(record);
@@ -873,7 +895,7 @@ export class LiveRoomController {
 
   /** Host activity keeps the room alive on the server, so the saved record's stamp follows it (throttled). */
   #touch(live: Live): void {
-    const store = this.#deps.store;
+    const store = this.#storeAt(live.server);
     const record = live.record;
     if (!store || !record) return;
     const at = (this.#deps.now ?? Date.now)();
@@ -885,7 +907,7 @@ export class LiveRoomController {
   }
 
   #connect(live: Live, roomId: string, hostToken: string): void {
-    const baseUrl = this.#deps.syncUrl;
+    const baseUrl = live.server;
     if (!baseUrl) return;
     live.publisher.roomOpened(roomId);
     const socket: RoomSocket = new RoomSocket({
@@ -944,14 +966,19 @@ export class LiveRoomController {
     live.publisher.onDisconnected();
     if (this.#live !== live) return;
     live.record = null;
-    void this.#deps.store?.clear(live.gameKey).catch(() => {});
+    void this.#storeAt(live.server)
+      ?.clear(live.gameKey)
+      .catch(() => {});
     if (live.rooms < MAX_ROOMS_PER_GAME) void this.#create(live);
     else live.failed = true;
   }
 
   /** This game's stream is over (the room closed, was taken over, or refused the log): the next game starts clean. */
   #end(live: Live, keepRecords = false): void {
-    if (!keepRecords) void this.#deps.store?.clear(live.gameKey).catch(() => {});
+    if (!keepRecords)
+      void this.#storeAt(live.server)
+        ?.clear(live.gameKey)
+        .catch(() => {});
     if (live.retry !== null) this.#timers.clearTimer(live.retry);
     live.socket?.close();
     live.socket = null;
@@ -967,7 +994,6 @@ export class LiveRoomController {
     this.#live = null;
     this.#pending = null;
     this.#report(NO_LIVE_STATUS);
-    this.#applyServer();
   }
 
   /** Leaves the current game's room (a new game, the stream switched off), telling it the table is over. */

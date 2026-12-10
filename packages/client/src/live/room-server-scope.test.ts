@@ -45,7 +45,7 @@ const flush = async (): Promise<void> => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
 };
 
-function setup(store: MemoryRoomStore, syncUrl: string, officialUrl = OFFICIAL) {
+function setup(store: MemoryRoomStore, syncUrl: string, officialUrl = OFFICIAL, codes: string[] = []) {
   FakeSocket.all = [];
   const states: RoomState[] = [];
   const socket: RoomSocketDeps = {
@@ -60,7 +60,7 @@ function setup(store: MemoryRoomStore, syncUrl: string, officialUrl = OFFICIAL) 
       roomId: `room-on-${(deps.baseUrl ?? "").includes("mine") ? "mine" : "official"}`,
       hostToken: "h".repeat(32),
       table: "t1",
-      code: "ABC234",
+      code: codes.shift() ?? "ABC234",
     },
   }));
   const resolveRoomCode = vi.fn(async (_deps: CreateRoomDeps, _code: string) => ({
@@ -145,12 +145,11 @@ describe("rejoining after the room server changed", () => {
     expect(FakeSocket.all[0]!.url).toBe(`wss://official.example/room/room-on-official/ws`);
   });
 
-  it("a server change while a reload's host record is being read never sends its token to the new server", async () => {
+  it("a server change while a reload's host record is being read leaves the operation on the server its command named", async () => {
     const store = new MemoryRoomStore();
     const hosted = setup(store, OFFICIAL);
     hosted.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
     await flush();
-    // The reload's read of the record is held until the server has changed.
     let release = () => {};
     const held = new Promise<void>((done) => (release = done));
     let reading = () => {};
@@ -162,23 +161,51 @@ describe("rejoining after the room server changed", () => {
       return load(key);
     };
     const t = setup(store, OFFICIAL);
-    t.controller.onRoomCommand({ kind: "room-rejoin", code: "ABC234", name: "Hosty" });
+    t.controller.onRoomCommand({ kind: "room-rejoin", code: "ABC234", name: "Hosty", syncUrl: OFFICIAL });
     await started;
     t.controller.setSyncUrl(MINE);
     release();
     await flush();
-    // A plain guest join on the new server, never a resume of the official room there.
-    expect(t.resolveRoomCode).toHaveBeenCalledTimes(1);
-    expect(t.resolveRoomCode.mock.calls[0]![0].baseUrl).toBe(MINE);
+    // The command named the official server: its record, its session and its socket are all that server's.
+    expect(t.resolveRoomCode).not.toHaveBeenCalled();
     expect(FakeSocket.all.length).toBeGreaterThan(0);
-    expect(FakeSocket.all.map((socket) => socket.url).join(" ")).not.toContain("room-on-official");
-    for (const socket of FakeSocket.all) {
-      expect(socket.url.startsWith("wss://mine.example/")).toBe(true);
-      expect(JSON.stringify(socket.sent)).not.toContain("h".repeat(32));
+    for (const socket of FakeSocket.all) expect(socket.url.startsWith("wss://official.example/")).toBe(true);
+  });
+
+  it("an old session on A with B wanted: a rejoin of a saved A room sends no A credential to a B socket", async () => {
+    const store = new MemoryRoomStore();
+    const hosted = setup(store, OFFICIAL);
+    hosted.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    const t = setup(store, OFFICIAL, OFFICIAL, ["ZZZ999"]);
+    t.controller.onRoomCommand({ kind: "room-host", name: "Other" });
+    await flush();
+    t.controller.setSyncUrl(MINE);
+    for (const command of [
+      { kind: "room-rejoin" as const, code: "ABC234", name: "Hosty", syncUrl: MINE },
+      { kind: "room-rejoin" as const, code: "ABC234", name: "Hosty" },
+    ]) {
+      FakeSocket.all = [];
+      t.controller.onRoomCommand(command);
+      await flush();
+      expect(t.resolveRoomCode.mock.calls.at(-1)![0].baseUrl).toBe(MINE);
+      for (const socket of FakeSocket.all) {
+        expect(socket.url.startsWith("wss://mine.example/")).toBe(true);
+        expect(JSON.stringify(socket.sent)).not.toContain("h".repeat(32));
+      }
     }
-    expect(store.records.get(lobbyRecordKey("ABC234")), "left for a switch back").toMatchObject({
-      roomId: "room-on-official",
-    });
+    expect(store.records.get(lobbyRecordKey("ABC234"))).toMatchObject({ roomId: "room-on-official" });
+  });
+
+  it("a room state names the server its session used", async () => {
+    const t = setup(new MemoryRoomStore(), OFFICIAL);
+    t.controller.setSyncUrl(MINE);
+    t.controller.onRoomCommand({ kind: "room-host", name: "Hosty", syncUrl: OFFICIAL });
+    await flush();
+    expect(t.states.at(-1)).toMatchObject({ roomId: "room-on-official", server: OFFICIAL });
+    t.controller.onRoomCommand({ kind: "room-host", name: "Hosty", syncUrl: MINE });
+    await flush();
+    expect(t.states.at(-1)).toMatchObject({ roomId: "room-on-mine", server: MINE });
   });
 
   it("a custom server's record is not resumed on the official server", async () => {
@@ -305,5 +332,53 @@ describe("a server change while a stream is being created", () => {
     controller.onGameMessage({ kind: "command", gameKey: "g2", command: {} as never, count: 1 });
     await flush();
     expect(createRoom.mock.calls[1]![0].baseUrl).toBe(MINE);
+  });
+  it("a join command for B while a stream is still being created on A joins on B and leaves the stream on A", async () => {
+    FakeSocket.all = [];
+    const store = new MemoryRoomStore();
+    let release: (r: CreateRoomResult) => void = () => undefined;
+    const createRoom = vi.fn(
+      (_deps: CreateRoomDeps) => new Promise<CreateRoomResult>((resolve) => (release = resolve)),
+    );
+    const resolveRoomCode = vi.fn(async (_deps: CreateRoomDeps, _code: string) => ({
+      ok: true as const,
+      roomId: "room-b",
+    }));
+    const controller = new LiveRoomController({
+      syncUrl: OFFICIAL,
+      officialUrl: OFFICIAL,
+      watchBase: "https://web.example/",
+      onStatus: () => undefined,
+      socket: { WebSocket: FakeSocket, setTimer: (run) => ({ run }), clearTimer: () => undefined, random: () => 0.5 },
+      store,
+      createRoom,
+      room: {
+        build: { appVersion: "1.0.0", contentVersion: "p1" },
+        seatStore: new MemorySeatTokenStore(),
+        onState: () => undefined,
+        onDecks: () => undefined,
+        onSalvage: () => undefined,
+        resolveRoomCode,
+      },
+    });
+    controller.setEnabled(true);
+    controller.onGameMessage({ kind: "game", gameKey: "g1", game: gameOf() });
+    controller.onGameMessage({ kind: "command", gameKey: "g1", command: {} as never, count: 1 });
+    await flush();
+    controller.setSyncUrl(MINE);
+    controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "Guest", syncUrl: MINE });
+    await flush();
+    expect(resolveRoomCode.mock.calls[0]![0].baseUrl).toBe(MINE);
+    release({ ok: true, room: { roomId: "room-old", hostToken: "OLD-HOST-TOKEN".padEnd(32, "x"), table: "t1" } });
+    await flush();
+    for (const socket of FakeSocket.all) {
+      if (socket.url.startsWith("wss://mine.example/")) {
+        expect(socket.url + JSON.stringify(socket.sent)).not.toContain("OLD-HOST-TOKEN");
+      }
+    }
+    expect(FakeSocket.all.some((socket) => socket.url === "wss://official.example/room/room-old/ws")).toBe(true);
+    expect(FakeSocket.all.some((socket) => socket.url === "wss://mine.example/room/room-b/ws")).toBe(true);
+    expect(store.records.get("g1")).toMatchObject({ roomId: "room-old" });
+    expect(store.records.get(`${MINE}|g1`)).toBeUndefined();
   });
 });

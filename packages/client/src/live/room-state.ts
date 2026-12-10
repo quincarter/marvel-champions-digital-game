@@ -379,6 +379,11 @@ export interface CompetitiveState {
 }
 
 export interface RoomState {
+  /**
+   * The room server the session is on (#1395), set by the live-room worker on every state of a room it has: the main
+   * thread stamps recent rooms with it rather than re-reading the setting. Absent: no room, or a preview.
+   */
+  readonly server?: string | null;
   readonly role: RoomRole;
   readonly connection: RoomConnection;
   readonly problem: RoomProblem | null;

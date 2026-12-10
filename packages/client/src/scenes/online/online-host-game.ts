@@ -111,7 +111,7 @@ export class HostGameResume {
     if (step.kind === "wait") return;
     this.#pending = null;
     if (step.kind === "open") {
-      if (state.code) rememberRoom(state.code, "host");
+      if (state.code) rememberRoom(state.code, "host", Date.now(), state.server);
       this.#host.stopWaiting();
       // A save that could not be resumed (no screen): the room itself stands, so the host lands in its lobby.
       this.#host.goTo(step.toLobby ? SCENES.roomLobby : (pending.screen ?? SCENES.roomLobby));
@@ -121,7 +121,7 @@ export class HostGameResume {
     // put away; a guest session that is still connecting takes the normal path to the lobby once it is up.
     this.#putAway(pending.gameId);
     if (step.toLobby) {
-      if (state.code) rememberRoom(state.code, "guest");
+      if (state.code) rememberRoom(state.code, "guest", Date.now(), state.server);
       this.#host.stopWaiting();
       this.#host.goTo(SCENES.roomLobby);
     }
