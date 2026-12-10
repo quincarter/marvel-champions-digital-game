@@ -15,6 +15,7 @@ import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { t } from "../i18n/translate.js";
 import { watchAdmissionWith, type AdmissionView } from "../live/campaign-admission.js";
 import { gidOfGame } from "../live/live-publisher.js";
+import { createCopyResync } from "../live/campaign-resync.js";
 import { createCopySender } from "../live/campaign-copy-sender.js";
 import {
   boundCampaignRunOf,
@@ -113,6 +114,29 @@ const sender = createCopySender({
   },
 });
 
+/** Compares the saved run with what the room keeps whenever this device is the connected host of a bound room. */
+const resync = createCopyResync({
+  room: () => {
+    const state = roomState();
+    return { ...viewOf(state), copy: state.campaignCopy };
+  },
+  load: async (id) => campaignService().load(id),
+  publish: (record) => publishCampaignCopy(record),
+  adopt: (record) => {
+    // The room's copy is current; only the lobby summary may be stale (a fold, a deck edit, a composed issue).
+    latest = record;
+    if (record.status === "won") {
+      finished.add(record.id);
+      setRoomBoundRunId(visibleBound(roomState()));
+    }
+    reconciler.reconcile();
+  },
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+});
+
 /**
  * Host only: sends the run to the room (after a short wait for more writes, within the room's rate limit). Does nothing
  * unless this device hosts a room bound to `record.id`.
@@ -155,7 +179,9 @@ function subscribe(): void {
     // The room relays every accepted copy back to the host: that echo is the delivery.
     if (state.campaignCopy) sender.ack(state.campaignCopy.runId, state.campaignCopy.rev);
     reconciler.reconcile();
+    resync.observe();
   });
+  resync.observe();
   onCampaignWritten(publishCampaignCopy);
 }
 subscribe();
