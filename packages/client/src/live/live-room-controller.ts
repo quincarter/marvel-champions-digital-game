@@ -550,7 +550,7 @@ export class LiveRoomController {
     // the room, are no use any more. A save that is still loading from a rejoin then finds nothing to reattach to
     // (`#resumeEarly`, `#begin`). Written after the leave above, which saves the lobby record once more.
     if (session.role === "host" && session.code) {
-      if (session.roomId) this.#leftRooms.add(session.roomId);
+      if (session.roomId) this.#leftRooms.add(leftRoomKey(session.server, session.roomId));
       void this.#forgetHostedRoom(session.code, session.server, liveKey);
     }
     this.#postRoom(NO_ROOM);
@@ -569,9 +569,9 @@ export class LiveRoomController {
     }
   }
 
-  /** Whether a saved record names a room this device already left as host. */
-  #left(record: LiveRoomRecord | null): boolean {
-    return record !== null && this.#leftRooms.has(record.roomId);
+  /** Whether a saved record, read from `server`'s keys, names a room this device already left as host there. */
+  #left(record: LiveRoomRecord | null, server: string | null): boolean {
+    return record !== null && this.#leftRooms.has(leftRoomKey(server, record.roomId));
   }
 
   #postRoom(state: RoomState, server: string | null | undefined = this.#session?.server): void {
@@ -589,18 +589,22 @@ export class LiveRoomController {
 
   /** A saved game whose record names a lobby room joins it before its first command. */
   async #resumeEarly(gameKey: string): Promise<void> {
+    // The server the record is read from, kept for the clear below: a change in Settings meanwhile must not clear
+    // another server's record for the same game (#1395).
+    const server = this.#deps.syncUrl;
+    const store = this.#storeAt(server);
     let record: LiveRoomRecord | null = null;
     try {
-      record = (await this.#storeAt(this.#deps.syncUrl)?.load(gameKey)) ?? null;
+      record = (await store?.load(gameKey)) ?? null;
     } catch {
       return;
     }
-    if (this.#left(record)) {
-      void this.#storeAt(this.#deps.syncUrl)
-        ?.clear(gameKey)
-        .catch(() => {});
+    if (this.#left(record, server)) {
+      void store?.clear(gameKey).catch(() => {});
       return;
     }
+    // A record from a server that is no longer the default opens nothing early; `#begin` decides on the new one.
+    if (this.#deps.syncUrl !== server) return;
     if (record?.code && recordFresh(record, (this.#deps.now ?? Date.now)())) this.#openPending(gameKey);
   }
 
@@ -743,7 +747,7 @@ export class LiveRoomController {
         return;
       }
     }
-    if (this.#left(record)) {
+    if (this.#left(record, live.server)) {
       void store?.clear(live.gameKey).catch(() => {});
       record = null;
     }
@@ -1016,3 +1020,6 @@ export class LiveRoomController {
     this.#deps.onStatus(status);
   }
 }
+
+/** A room this device left as host, by server and room id: the same id on another server is another room (#1395). */
+const leftRoomKey = (server: string | null, roomId: string): string => `${server ?? ""}|${roomId}`;

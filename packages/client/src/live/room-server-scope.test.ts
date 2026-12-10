@@ -4,7 +4,13 @@ import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
 import { liveGameOf } from "./live-game.js";
 import { MemoryRoomStore, lobbyRecordKey } from "./live-room-store.js";
 import { LiveRoomController } from "./live-room-controller.js";
-import { ServerScopedRoomStore, ServerScopedSeatStore, onCurrentServer, serverStampFor } from "./room-server-scope.js";
+import {
+  ServerScopedRoomStore,
+  ServerScopedSeatStore,
+  onCurrentServer,
+  scopedKey,
+  serverStampFor,
+} from "./room-server-scope.js";
 import type { CreateRoomDeps, CreateRoomResult, RoomSocketDeps, WebSocketLike } from "./room-socket.js";
 import type { RoomState } from "./room-state.js";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
@@ -195,6 +201,51 @@ describe("rejoining after the room server changed", () => {
       }
     }
     expect(store.records.get(lobbyRecordKey("ABC234"))).toMatchObject({ roomId: "room-on-official" });
+  });
+
+  it("a reload's early resume clears only the record of the server it read, and a left room is left only on its own server", async () => {
+    const store = new MemoryRoomStore();
+    // Host a lobby on the official server, then leave it as host: that room is left on the official server.
+    const t = setup(store, OFFICIAL);
+    t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    t.controller.onRoomCommand({ kind: "room-leave" });
+    await flush();
+    // One saved game with a record on each server, both naming a room with the same id.
+    await store.save({
+      gameKey: "gk",
+      roomId: "room-on-official",
+      hostToken: "a",
+      code: "ABC234",
+      createdAt: Date.now(),
+    });
+    await store.save({
+      gameKey: scopedKey("gk", MINE, OFFICIAL),
+      roomId: "room-on-official",
+      hostToken: "b",
+      code: "ABC234",
+      createdAt: Date.now(),
+      server: MINE,
+    } as never);
+    // The reload reads the official record; the server changes to mine before the read comes back.
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    let reading = () => {};
+    const started = new Promise<void>((done) => (reading = done));
+    const load = store.load.bind(store);
+    store.load = async (key) => {
+      reading();
+      await held;
+      return load(key);
+    };
+    t.controller.onGameMessage({ kind: "game", gameKey: "gk", room: "none", game: gameOf() } as never);
+    await started;
+    t.controller.setSyncUrl(MINE);
+    release();
+    await flush();
+    store.load = load;
+    expect(store.records.get("gk"), "the official record of the room left there is cleared").toBeUndefined();
+    expect(store.records.get(scopedKey("gk", MINE, OFFICIAL)), "mine is kept").toMatchObject({ hostToken: "b" });
   });
 
   it("a room state names the server its session used", async () => {
