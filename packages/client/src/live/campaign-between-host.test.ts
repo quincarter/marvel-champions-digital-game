@@ -1,0 +1,561 @@
+import { describe, expect, test, vi } from "vitest";
+import type { CampaignChoiceAnswer, CampaignPendingChoice } from "@mc/engine";
+import type { BetweenSession, BetweenSessionView } from "../campaign/between-session.js";
+import type { CampaignRecord } from "../engine/campaign-storage.js";
+import {
+  PUBLISH_BURST,
+  PUBLISH_REFILL_MS,
+  startBetweenHost,
+  type BetweenHostDeps,
+  type BetweenOutgoing,
+  type BetweenWireRequest,
+} from "./campaign-between-host.js";
+import { betweenKeyOf, type BetweenSeatHolder } from "./campaign-between.js";
+
+const recordOf = (revision = 7, extra: Record<string, unknown> = {}): CampaignRecord =>
+  ({
+    id: "run1",
+    campaignId: "trors",
+    revision,
+    seats: [1, 2].map((seatNumber) => ({
+      seatNumber,
+      identityCardId: `hero${seatNumber}`,
+      deck: { identityCardId: `hero${seatNumber}`, aspects: [], cards: [] },
+      grants: [{ cardId: "reward1", optional: true }],
+      fields: {},
+    })),
+    attempt: null,
+    ...extra,
+  }) as unknown as CampaignRecord;
+
+const choiceOf = (extra: Partial<CampaignPendingChoice> = {}): CampaignPendingChoice => ({
+  instructionId: "i1",
+  slot: "s1",
+  seatNumber: 2,
+  text: "Pick one.",
+  citation: "MC10 p. 1",
+  chooser: "eachSeat",
+  options: ["a", "b"],
+  count: 1,
+  optional: false,
+  minSelections: 1,
+  maxSelections: 1,
+  ...extra,
+});
+
+const roomDeck = (hero: string) => ({
+  name: "d",
+  hero,
+  heroName: hero,
+  aspects: ["justice"],
+  cards: [{ cardId: "c1", quantity: 2 }],
+  mods: [],
+});
+
+function rig(
+  initial: { record?: CampaignRecord; pending?: CampaignPendingChoice | null; step?: "aftermath" | "edit" } = {},
+) {
+  let view: BetweenSessionView = {
+    step: initial.step ?? "aftermath",
+    pending: initial.pending === undefined ? choiceOf() : initial.pending,
+    record: initial.record ?? recordOf(),
+  };
+  const listeners = new Set<(next: BetweenSessionView) => void>();
+  const set = (next: Partial<BetweenSessionView>): void => {
+    view = { ...view, ...next };
+    for (const listener of [...listeners]) listener(view);
+  };
+  const answers: CampaignChoiceAnswer[] = [];
+  let answerTakes = true;
+  const session: BetweenSession = {
+    runId: "run1",
+    view: () => view,
+    onChange: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    answer: async (answer) => {
+      if (!answerTakes) return false;
+      answers.push(answer);
+      // The fold asks the next question (or finishes) once it has the answer.
+      set({ pending: null, step: "edit" });
+      return true;
+    },
+  };
+  const sent: BetweenOutgoing[] = [];
+  let handler: ((msg: BetweenWireRequest, from?: string) => void) | null = null;
+  let clock = 0;
+  const timers: { at: number; run: () => void; live: boolean }[] = [];
+  let holders: BetweenSeatHolder[] = [
+    { seatNumber: 1, holder: "host", holderName: "Host", away: false },
+    { seatNumber: 2, holder: "guest", holderName: "Guest", away: false },
+  ];
+  const service = {
+    load: vi.fn(async () => recordOf(8)),
+    setSeatDeck: vi.fn(async (r: CampaignRecord, ..._rest: unknown[]) => recordOf((r.revision ?? 0) + 1)),
+    switchSeatHero: vi.fn(async (r: CampaignRecord) => recordOf((r.revision ?? 0) + 1)),
+    setSeatRewardIncluded: vi.fn(async (r: CampaignRecord, ..._rest: unknown[]) => recordOf((r.revision ?? 0) + 1)),
+    optIntoDeckFreeze: vi.fn(async (r: CampaignRecord) => recordOf((r.revision ?? 0) + 1)),
+  };
+  const deps: BetweenHostDeps = {
+    session,
+    service: service as unknown as BetweenHostDeps["service"],
+    send: (msg) => void sent.push(msg),
+    onRequest: (next) => {
+      handler = next;
+      return () => void (handler = null);
+    },
+    holders: () => ({ hostId: "host", seats: holders }),
+    judge: () => ({ deck: () => null, switched: () => null }),
+    now: () => clock,
+    after: (ms, run) => {
+      const timer = { at: clock + ms, run, live: true };
+      timers.push(timer);
+      return () => void (timer.live = false);
+    },
+  };
+  const advance = (ms: number): void => {
+    clock += ms;
+    for (const timer of timers.filter((candidate) => candidate.live && candidate.at <= clock)) {
+      timer.live = false;
+      timer.run();
+    }
+  };
+  /** Delivers a request and waits for the driver to finish it (requests are queued). */
+  const ask = async (msg: BetweenWireRequest, from?: string): Promise<void> => {
+    handler!(msg, from);
+    await vi.waitFor(() => expect(sent.some((m) => m.kind === "campaign-result" && m.ref === msg.ref)).toBe(true));
+  };
+  const results = () =>
+    sent.filter((m): m is Extract<BetweenOutgoing, { kind: "campaign-result" }> => m.kind === "campaign-result");
+  const publishes = () =>
+    sent.filter((m): m is Extract<BetweenOutgoing, { kind: "campaign-between" }> => m.kind === "campaign-between");
+  return {
+    view: () => view,
+    set,
+    session,
+    answers,
+    takeAnswers: (take: boolean) => void (answerTakes = take),
+    sent,
+    results,
+    publishes,
+    service,
+    deps,
+    advance,
+    ask,
+    setHolders: (next: BetweenSeatHolder[]) => void (holders = next),
+    handler: () => handler,
+  };
+}
+
+const answerMsg = (key: string, picked: unknown, extra: Record<string, unknown> = {}): BetweenWireRequest =>
+  ({ kind: "campaign-answer", runId: "run1", rev: 7, ref: 1, seat: "h2", key, picked, ...extra }) as BetweenWireRequest;
+
+describe("publishing", () => {
+  test("publishes the between state at start and on each change of the host's screen", () => {
+    const r = rig();
+    startBetweenHost(r.deps);
+    expect(r.publishes()).toHaveLength(1);
+    expect(r.publishes()[0]).toMatchObject({ runId: "run1", rev: 7, step: "aftermath" });
+    expect(r.publishes()[0]!.prompts).toHaveLength(1);
+    expect(r.publishes()[0]!.seats.map((seat) => [seat.seat, seat.status])).toEqual([
+      ["h1", "done"],
+      ["h2", "deciding"],
+    ]);
+    r.set({ pending: choiceOf({ seatNumber: 1, slot: "s2" }) });
+    expect(r.publishes()).toHaveLength(2);
+  });
+
+  test("sends nothing until the run has loaded, and an unchanged state is not sent twice", () => {
+    const r = rig();
+    const view = r.view();
+    r.set({ record: null });
+    const host = startBetweenHost({ ...r.deps, session: { ...r.session, view: () => ({ ...view, record: null }) } });
+    expect(r.publishes()).toHaveLength(0);
+    r.set({ record: recordOf() });
+    expect(r.publishes()).toHaveLength(1);
+    host.holdersChanged();
+    expect(r.publishes()).toHaveLength(1);
+  });
+
+  test("past a burst it waits and sends only the latest state when a send is free", () => {
+    const r = rig();
+    startBetweenHost(r.deps);
+    for (let i = 0; i < PUBLISH_BURST + 4; i++) r.set({ pending: choiceOf({ slot: `s${i + 2}` }) });
+    expect(r.publishes()).toHaveLength(PUBLISH_BURST);
+    r.advance(PUBLISH_REFILL_MS - 1);
+    expect(r.publishes()).toHaveLength(PUBLISH_BURST);
+    r.advance(1);
+    expect(r.publishes()).toHaveLength(PUBLISH_BURST + 1);
+    expect((r.publishes().at(-1)!.prompts[0] as { slot: string }).slot).toBe(`s${PUBLISH_BURST + 4 + 1}`);
+    r.advance(PUBLISH_REFILL_MS * 5);
+    expect(r.publishes()).toHaveLength(PUBLISH_BURST + 1);
+  });
+
+  test("a roster change republishes the seat statuses", () => {
+    const r = rig();
+    const host = startBetweenHost(r.deps);
+    r.setHolders([
+      { seatNumber: 1, holder: "host", away: false },
+      { seatNumber: 2, holder: null, away: true },
+    ]);
+    host.holdersChanged();
+    expect(r.publishes().at(-1)!.seats[1]).toMatchObject({ status: "away", holder: null });
+  });
+
+  test("stop sends a state still waiting when a send is free, then goes quiet", () => {
+    const r = rig();
+    const host = startBetweenHost(r.deps);
+    r.set({ step: "done", pending: null });
+    host.stop();
+    expect(r.publishes().at(-1)!.step).toBe("done");
+    r.set({ pending: choiceOf() });
+    expect(r.handler()).toBeNull();
+  });
+});
+
+describe("answers", () => {
+  const mine = choiceOf();
+  const key = betweenKeyOf(mine);
+
+  test("a holder's legal answer goes into the fold and is answered ok with its ref", async () => {
+    const r = rig();
+    startBetweenHost(r.deps);
+    await r.ask(answerMsg(key, ["a"], { ref: 5 }));
+    expect(r.answers).toEqual([{ instructionId: "i1", slot: "s1", seatNumber: 2, picked: ["a"] }]);
+    expect(r.results()[0]).toEqual({ kind: "campaign-result", runId: "run1", rev: 7, ref: 5, seat: "h2" });
+  });
+
+  test("the seat's pick stays shown beside the next question of the same printed choice", async () => {
+    const r = rig({ pending: choiceOf({ seatNumber: 2, exclusive: true }) });
+    startBetweenHost(r.deps);
+    r.session.answer = async (answer) => {
+      r.answers.push(answer);
+      r.set({ pending: choiceOf({ seatNumber: 1, exclusive: true }) });
+      return true;
+    };
+    await r.ask(answerMsg(betweenKeyOf(choiceOf({ seatNumber: 2 })), ["b"]));
+    const prompts = r.publishes().at(-1)!.prompts as unknown as { seatNumber: number; picked: string[] | null }[];
+    expect(prompts.map((prompt) => [prompt.seatNumber, prompt.picked])).toEqual([
+      [2, ["b"]],
+      [1, null],
+    ]);
+    r.set({ pending: choiceOf({ instructionId: "other" }) });
+    expect(r.publishes().at(-1)!.prompts).toHaveLength(1);
+  });
+
+  test("a refused answer is answered with the reason and nothing reaches the fold", async () => {
+    const r = rig();
+    startBetweenHost(r.deps);
+    await r.ask(answerMsg(key, ["zzz"], { ref: 2 }));
+    await r.ask(answerMsg(key, ["a"], { ref: 3, rev: 6 }));
+    await r.ask(answerMsg(key, ["a"], { ref: 4, seat: "h1" }));
+    await r.ask(answerMsg("nope", ["a"], { ref: 5 }));
+    await r.ask(answerMsg(key, "a", { ref: 6 }));
+    expect(r.answers).toEqual([]);
+    expect(r.results().map((m) => [m.ref, m.refused])).toEqual([
+      [2, "illegal"],
+      [3, "stale"],
+      [4, "not-yours"],
+      [5, "not-offered"],
+      [6, "illegal"],
+    ]);
+    expect(r.results().every((m) => typeof m.reason === "string" && m.reason.length > 0)).toBe(true);
+  });
+
+  test("a screen that cannot take the answer refuses it as stale and forgets the pick", async () => {
+    const r = rig();
+    startBetweenHost(r.deps);
+    r.takeAnswers(false);
+    await r.ask(answerMsg(key, ["a"], { ref: 8 }));
+    expect(r.results()[0]).toMatchObject({ ref: 8, refused: "stale" });
+    expect((r.publishes().at(-1)!.prompts[0] as { picked: unknown }).picked).toBeNull();
+  });
+
+  test("a request the driver cannot read still gets its result, and a bad ref gets none", async () => {
+    const r = rig();
+    startBetweenHost(r.deps);
+    r.handler()!(
+      { kind: "campaign-edit", runId: "run1", rev: 7, ref: 9, seat: "h2", edit: "deck", payload: { hero: 3 } },
+      "guest",
+    );
+    await vi.waitFor(() => expect(r.results()).toHaveLength(1));
+    expect(r.results()[0]).toMatchObject({ ref: 9, refused: "illegal" });
+    r.handler()!(answerMsg(key, ["a"], { ref: 1.5 }), "guest");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(r.results()).toHaveLength(1);
+  });
+
+  test("the sender comes from the room when it says, else from the seat's holder", async () => {
+    const r = rig();
+    startBetweenHost(r.deps);
+    await r.ask(answerMsg(key, ["a"], { ref: 1 }), "intruder");
+    expect(r.results()[0]).toMatchObject({ refused: "not-yours" });
+    await r.ask(answerMsg(key, ["a"], { ref: 2 }));
+    expect(r.results()[1]).not.toHaveProperty("refused");
+  });
+});
+
+describe("edits", () => {
+  const editStep = () => rig({ pending: null, step: "edit" });
+
+  test("a legal deck edit is written through the service and the new revision published", async () => {
+    const r = editStep();
+    startBetweenHost(r.deps);
+    await r.ask({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev: 7,
+      ref: 1,
+      seat: "h2",
+      edit: "deck",
+      payload: roomDeck("hero2"),
+    });
+    expect(r.service.setSeatDeck).toHaveBeenCalledOnce();
+    expect(r.service.setSeatDeck.mock.calls[0]![1]).toBe(2);
+    expect(r.results()[0]).toMatchObject({ ref: 1, rev: 8 });
+    expect(r.results()[0]).not.toHaveProperty("refused");
+    expect(r.publishes().at(-1)!.rev).toBe(8);
+  });
+
+  test("another hero's deck, a refused deck and an edit with the issue composed write nothing", async () => {
+    const r = editStep();
+    startBetweenHost({ ...r.deps, judge: () => ({ deck: () => "Too many copies.", switched: () => null }) });
+    await r.ask({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev: 7,
+      ref: 1,
+      seat: "h2",
+      edit: "deck",
+      payload: roomDeck("hero1"),
+    });
+    await r.ask({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev: 7,
+      ref: 2,
+      seat: "h2",
+      edit: "deck",
+      payload: roomDeck("hero2"),
+    });
+    expect(r.results().map((m) => [m.ref, m.refused])).toEqual([
+      [1, "illegal"],
+      [2, "illegal"],
+    ]);
+    expect(r.results()[1]!.reason).toBe("Too many copies.");
+    expect(r.service.setSeatDeck).not.toHaveBeenCalled();
+    r.set({ record: recordOf(7, { attempt: { nodeId: "n1" } }) });
+    await r.ask({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev: 7,
+      ref: 3,
+      seat: "h2",
+      edit: "reward",
+      payload: { cardId: "reward1", included: true },
+    });
+    expect(r.results()[2]).toMatchObject({ refused: "illegal" });
+    expect(r.service.setSeatRewardIncluded).not.toHaveBeenCalled();
+  });
+
+  test("a reward and a freeze go through their own service calls; an unoffered switch does not", async () => {
+    const r = editStep();
+    startBetweenHost(r.deps);
+    await r.ask({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev: 7,
+      ref: 1,
+      seat: "h2",
+      edit: "reward",
+      payload: { cardId: "reward1", included: false },
+    });
+    expect(r.service.setSeatRewardIncluded.mock.calls[0]!.slice(1)).toEqual([2, "reward1", false]);
+    await r.ask({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev: 8,
+      ref: 2,
+      seat: "h2",
+      edit: "switch",
+      payload: roomDeck("namor"),
+    });
+    expect(r.results()[1]).toMatchObject({ refused: "not-offered" });
+    expect(r.service.switchSeatHero).not.toHaveBeenCalled();
+  });
+
+  test("a write that fails reloads the run: a moved revision is stale, otherwise illegal with the service's line", async () => {
+    const r = editStep();
+    startBetweenHost(r.deps);
+    r.service.setSeatDeck.mockRejectedValueOnce(new Error("the run changed"));
+    await r.ask({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev: 7,
+      ref: 1,
+      seat: "h2",
+      edit: "deck",
+      payload: roomDeck("hero2"),
+    });
+    expect(r.results()[0]).toMatchObject({ refused: "stale" });
+    expect(r.publishes().at(-1)!.rev).toBe(8);
+    r.service.load.mockResolvedValueOnce(recordOf(8));
+    r.service.setSeatDeck.mockRejectedValueOnce(new Error("pack version clash"));
+    await r.ask({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev: 8,
+      ref: 2,
+      seat: "h2",
+      edit: "deck",
+      payload: roomDeck("hero2"),
+    });
+    expect(r.results()[1]).toMatchObject({ refused: "illegal", reason: "pack version clash" });
+  });
+
+  test("the screen's older copy of the run never replaces the driver's newer one", async () => {
+    const r = editStep();
+    startBetweenHost(r.deps);
+    await r.ask({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev: 7,
+      ref: 1,
+      seat: "h2",
+      edit: "reward",
+      payload: { cardId: "reward1", included: true },
+    });
+    r.set({ step: "done", record: recordOf(7) });
+    expect(r.publishes().at(-1)).toMatchObject({ step: "done", rev: 8 });
+  });
+
+  test("requests are handled in arrival order, one at a time", async () => {
+    const r = editStep();
+    startBetweenHost(r.deps);
+    const order: number[] = [];
+    r.service.setSeatDeck.mockImplementation(async (record: CampaignRecord) => {
+      order.push(record.revision as number);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return recordOf((record.revision as number) + 1);
+    });
+    const deck = (ref: number, rev: number): BetweenWireRequest => ({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev,
+      ref,
+      seat: "h2",
+      edit: "deck",
+      payload: roomDeck("hero2"),
+    });
+    r.handler()!(deck(1, 7), "guest");
+    r.handler()!(deck(2, 7), "guest");
+    await vi.waitFor(() => expect(r.results()).toHaveLength(2));
+    // The second was made against revision 7, which the first write moved on.
+    expect(order).toEqual([7]);
+    expect(r.results().map((m) => m.refused)).toEqual([undefined, "stale"]);
+  });
+});
+
+describe("group proposals", () => {
+  const group = choiceOf({ chooser: "group", seatNumber: null });
+  const key = betweenKeyOf(group);
+
+  test("a mark is recorded and published; a locked proposal takes no more marks", async () => {
+    const r = rig({ pending: group });
+    const host = startBetweenHost(r.deps);
+    await r.ask({ kind: "campaign-mark", runId: "run1", rev: 7, ref: 1, seat: "h2", proposalKey: key, mark: "wait" });
+    expect(r.publishes().at(-1)!.proposals[0]!.marks).toEqual({ 2: "wait" });
+    host.propose(key, ["a"]);
+    r.takeAnswers(false);
+    await host.lock(key);
+    r.takeAnswers(true);
+    expect(r.results()).toHaveLength(1);
+  });
+
+  test("the host proposes, seats see it, and Lock puts the pick into the fold whatever the marks say", async () => {
+    const r = rig({ pending: group });
+    const host = startBetweenHost(r.deps);
+    expect(host.propose(key, ["zzz"])).toMatchObject({ refused: "illegal" });
+    expect(host.propose(key, ["b"])).toEqual({ ok: true });
+    expect(r.publishes().at(-1)!.proposals[0]).toMatchObject({ proposed: ["b"], locked: false });
+    await r.ask({ kind: "campaign-mark", runId: "run1", rev: 7, ref: 1, seat: "h2", proposalKey: key, mark: "wait" });
+    expect(await host.lock(key)).toEqual({ ok: true });
+    expect(r.answers).toEqual([{ instructionId: "i1", slot: "s1", seatNumber: null, picked: ["b"] }]);
+  });
+
+  test("Lock needs a proposal, and a fold that will not take it leaves the proposal unlocked", async () => {
+    const r = rig({ pending: group });
+    const host = startBetweenHost(r.deps);
+    expect(await host.lock(key)).toMatchObject({ refused: "illegal" });
+    host.propose(key, ["a"]);
+    r.takeAnswers(false);
+    expect(await host.lock(key)).toMatchObject({ refused: "stale" });
+    expect(r.publishes().at(-1)!.proposals[0]!.locked).toBe(false);
+    expect(await host.lock("nope")).toMatchObject({ refused: "not-offered" });
+  });
+
+  test("a guest cannot answer a group question", async () => {
+    const r = rig({ pending: group });
+    startBetweenHost(r.deps);
+    await r.ask(answerMsg(key, ["a"]));
+    expect(r.results()[0]).toMatchObject({ refused: "not-yours" });
+  });
+
+  test("a first-player question is answered by its seat's holder and locks as it goes in", async () => {
+    const first = choiceOf({ chooser: "firstPlayer", seatNumber: null });
+    const r = rig({ pending: first });
+    startBetweenHost({ ...r.deps, firstPlayerSeat: () => 2 });
+    r.session.answer = async (answer) => {
+      r.answers.push(answer);
+      return true;
+    };
+    await r.ask(answerMsg(betweenKeyOf(first), ["a"]));
+    expect(r.answers).toHaveLength(1);
+    expect(r.publishes().at(-1)!.locked).toEqual([betweenKeyOf(first)]);
+  });
+});
+
+describe("the host answering for an away seat", () => {
+  const mine = choiceOf();
+  const key = betweenKeyOf(mine);
+  const away: BetweenSeatHolder[] = [
+    { seatNumber: 1, holder: "host", away: false },
+    { seatNumber: 2, holder: "guest", away: true },
+  ];
+
+  test("the host's answer for an away seat goes through the same checks and the fold", async () => {
+    const r = rig();
+    const host = startBetweenHost(r.deps);
+    r.setHolders(away);
+    expect(await host.submitAsHost({ kind: "campaign-answer", seat: "h2", key, picked: ["b"] })).toEqual({ ok: true });
+    expect(r.answers).toEqual([{ instructionId: "i1", slot: "s1", seatNumber: 2, picked: ["b"] }]);
+    // Nobody holds the seat to read a result.
+    expect(r.results()).toHaveLength(0);
+  });
+
+  test("the host cannot answer for a seat whose holder is present, nor with a bad pick", async () => {
+    const r = rig();
+    const host = startBetweenHost(r.deps);
+    expect(await host.submitAsHost({ kind: "campaign-answer", seat: "h2", key, picked: ["a"] })).toMatchObject({
+      refused: "not-yours",
+    });
+    r.setHolders(away);
+    expect(await host.submitAsHost({ kind: "campaign-answer", seat: "h2", key, picked: ["zzz"] })).toMatchObject({
+      refused: "illegal",
+    });
+    expect(r.answers).toEqual([]);
+  });
+
+  test("the host edits an away seat's deck through the service", async () => {
+    const r = rig({ pending: null, step: "edit" });
+    const host = startBetweenHost(r.deps);
+    r.setHolders(away);
+    expect(
+      await host.submitAsHost({ kind: "campaign-edit", seat: "h2", edit: "deck", payload: roomDeck("hero2") }),
+    ).toEqual({
+      ok: true,
+    });
+    expect(r.service.setSeatDeck).toHaveBeenCalledOnce();
+  });
+});

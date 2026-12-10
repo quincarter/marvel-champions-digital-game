@@ -20,6 +20,8 @@
  * Finale) is awaited: if it is refused the screen says so and Retry only tries the hand-over again, never the fold.
  */
 import type { CardId } from "@mc/content";
+import type { CampaignChoiceAnswer, CampaignPendingChoice } from "@mc/engine";
+import type { BetweenSession, BetweenSessionStep, BetweenSessionView } from "../../../campaign/between-session.js";
 import { isAttemptGame, unfoldedGameOf } from "../../../campaign/unfolded-game.js";
 import { issueStoryFor, storyFor } from "../../../campaign/story.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
@@ -67,6 +69,79 @@ export class AftermathFlow {
     private readonly draw: () => void,
     private readonly host: AftermathFlowHost,
   ) {}
+
+  // ----- The room seam (docs/online-campaigns.md section 5.6 task 3): a room-bound run's host driver watches the fold's open
+  // question and feeds a guest's validated answer back in. Nothing here runs unless a driver subscribes.
+  #pending: CampaignPendingChoice | null = null;
+  #step: BetweenSessionStep = "aftermath";
+  #listeners = new Set<(view: BetweenSessionView) => void>();
+  #answering = false;
+
+  #viewOf = (): BetweenSessionView => ({ step: this.#step, pending: this.#pending, record: this.state.record });
+
+  /** Records what the fold is blocked on (null: nothing) and tells the room driver, if one is listening. */
+  #setView(step: BetweenSessionStep, pending: CampaignPendingChoice | null): void {
+    this.#step = step;
+    this.#pending = pending;
+    if (this.#listeners.size === 0) return;
+    const view = this.#viewOf();
+    for (const listener of [...this.#listeners]) listener(view);
+  }
+
+  /** The between-scenarios session a room's host driver attaches to. */
+  betweenSession(): BetweenSession {
+    return {
+      runId: this.state.data.runId,
+      view: this.#viewOf,
+      onChange: (listener) => {
+        this.#listeners.add(listener);
+        return () => void this.#listeners.delete(listener);
+      },
+      answer: (answer) => this.#answerFromRoom(answer),
+    };
+  }
+
+  /** The host is leaving the Aftermath for the lobby or the next Briefing: guests are told the between steps are done. */
+  finishBetween(): void {
+    this.#setView("done", null);
+  }
+
+  /**
+   * A guest's answer, already checked by the host driver, goes in as if it were picked here: the seat's decision is shown on
+   * the host's own columns and the fold is asked again with it. Refused (false) when it is not an answer to the question the
+   * fold is blocked on or another call is running; the engine's own check (`offersAnswer`) is repeated first.
+   */
+  async #answerFromRoom(answer: CampaignChoiceAnswer): Promise<boolean> {
+    const state = this.state;
+    const pending = this.#pending;
+    if (!pending || this.#answering || state.busy || state.exit || !state.record || !state.saved) return false;
+    if (
+      answer.instructionId !== pending.instructionId ||
+      answer.slot !== pending.slot ||
+      answer.seatNumber !== pending.seatNumber ||
+      !offersAnswer(pending, answer)
+    ) {
+      return false;
+    }
+    this.#answering = true;
+    try {
+      const { group } = state;
+      if (group && continuesGroup(group, pending) && answer.seatNumber !== null) {
+        const first = answer.picked[0];
+        state.group = decideForSeat(
+          group,
+          answer.seatNumber,
+          first === undefined ? { kind: "declined" } : { kind: "picked", cardId: first as CardId },
+        );
+      }
+      state.answers = [...state.answers, answer];
+      this.#pending = null;
+      await this.advance();
+      return true;
+    } finally {
+      this.#answering = false;
+    }
+  }
 
   /** The game being folded was adjusted by hand or undone past a reveal (issue #791): the run stops earning rewards. */
   #adjusted(): boolean {
@@ -234,6 +309,7 @@ export class AftermathFlow {
         state.busy = false;
         if (result.kind === "done") return this.#onFolded(result.record);
         const pending = result.choice;
+        this.#setView("aftermath", pending);
         if (state.group && continuesGroup(state.group, pending)) {
           const lastConfirmed = state.answers.at(-1)?.seatNumber ?? state.group.currentSeatNumber;
           state.group = advanceAftermathGroup(state.group, lastConfirmed, pending, this.#optionOf) ?? state.group;
@@ -250,6 +326,7 @@ export class AftermathFlow {
   async #onFolded(record: CampaignRecord): Promise<void> {
     const state = this.state;
     state.record = record;
+    this.#pending = null;
     const nodeId = state.nodeId;
     const pages = storyFor(record.campaignId as string)?.pages;
     const story = nodeId ? issueStoryFor(record.campaignId as string, nodeId) : null;
@@ -265,6 +342,7 @@ export class AftermathFlow {
     state.comicSteps = comicSteps;
     state.comicCurrent = 0;
     state.phase = "summary";
+    this.#setView("edit", null);
     this.draw();
   }
 
@@ -317,6 +395,7 @@ export class AftermathFlow {
         if (outcome.kind === "done") return this.#onFolded(outcome.record);
         if (outcome.kind === "next" || outcome.kind === "reset") {
           // This group is fully resolved (the engine moved on to a different instruction), or the guess was wrong: the real prompt.
+          this.#setView("aftermath", outcome.pending);
           state.group = this.#startGroup(outcome.pending);
           state.phase = "group";
           return this.draw();
@@ -355,6 +434,7 @@ export class AftermathFlow {
         state.answers = answers;
         if (result.kind === "done") return this.#onFolded(result.record);
         const pending = result.choice;
+        this.#setView("aftermath", pending);
         if (continuesGroup(group, pending)) {
           state.group = advanceAftermathGroup(group, seatNumber, pending, this.#optionOf) ?? group;
           // A fresh turn (the next seat's own real prompt): the picker's filter shouldn't carry over from the last seat.

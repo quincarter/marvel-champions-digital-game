@@ -1,0 +1,36 @@
+/**
+ * The seam between the Aftermath's fold (`scenes/campaign/aftermath/flow.ts`) and an online room's host driver
+ * (`live/campaign-between-host.ts`, docs/online-campaigns.md section 5.6 task 3). Plain types only: the flow offers a
+ * `BetweenSession` while a room-bound run is between scenarios, and the room wiring registers a `BetweenHostStarter`
+ * (`campaign/room-binding.ts`) that turns a session into a running driver. Offline and single player register nothing, so
+ * none of the driver's code is loaded for them.
+ */
+import type { CampaignChoiceAnswer, CampaignPendingChoice } from "@mc/engine";
+import type { CampaignRecord } from "../engine/campaign-storage.js";
+
+/** Where the run is between scenarios: the fold's questions, the deck and hero edits after it, then done. */
+export type BetweenSessionStep = "aftermath" | "edit" | "done";
+
+/** What the host's screen is showing right now. */
+export interface BetweenSessionView {
+  readonly step: BetweenSessionStep;
+  /** The question the fold is blocked on, or null when it asks nothing (the fold is done, or has not started). */
+  readonly pending: CampaignPendingChoice | null;
+  /** The run as the screen holds it, or null before it has loaded. */
+  readonly record: CampaignRecord | null;
+}
+
+export interface BetweenSession {
+  readonly runId: string;
+  view(): BetweenSessionView;
+  /** Calls `listener` after every change of the view; returns the unsubscribe. */
+  onChange(listener: (view: BetweenSessionView) => void): () => void;
+  /**
+   * Feeds an answer to the pending question into the fold, as if it were picked on the host's screen. False when the
+   * screen cannot take it now (nothing is pending, the answer is not for the pending question, or a fold is running).
+   */
+  answer(answer: CampaignChoiceAnswer): Promise<boolean>;
+}
+
+/** Starts the host driver for a session and returns its stop. Registered by the room wiring once the room is loaded. */
+export type BetweenHostStarter = (session: BetweenSession) => () => void;

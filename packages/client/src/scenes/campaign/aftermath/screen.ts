@@ -12,7 +12,7 @@ import type { CardId } from "@mc/content";
 import { AFTERMATH_EVENT, type AftermathEvent } from "../../../components/aftermath/aftermath.types.js";
 import { POOL_VERSION } from "../../../content/pool.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
-import { roomBoundRunId } from "../../../campaign/room-binding.js";
+import { betweenHostStarter, roomBoundRunId } from "../../../campaign/room-binding.js";
 import { appSession } from "../../../session.js";
 import { campaignPagePicture } from "../../../ui/campaign-chrome.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
@@ -106,10 +106,16 @@ export function startAftermathScreen(
     go: (key, to) => scope.navigate(() => requestScreenAsync(scene, key, to)),
   });
 
+  // A run bound to a room: its host driver (registered by the room wiring, so offline play never loads it) publishes the
+  // between-scenarios state and feeds guests' checked answers into this flow.
+  const startBetweenHost = roomBoundRunId() === data.runId ? betweenHostStarter() : null;
+  if (startBetweenHost) host.own(startBetweenHost(flow.betweenSession()));
+
   /** "On to issue #N ▸" (or the finale, past the last issue). */
   const leaveToNext = (): void => {
     const record = state.record;
     if (!record || state.busy) return;
+    if (startBetweenHost) flow.finishBetween();
     // A room bound to this run: the host lands back in the room's lobby, not at the next Briefing.
     if (leavesToRoomLobby(roomBoundRunId(), record.id, record.status)) {
       void host.navigate(() => requestScreenAsync(scene, SCENES.roomLobby));
