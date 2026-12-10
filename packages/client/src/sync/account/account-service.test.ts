@@ -403,6 +403,23 @@ describe("account service", () => {
       expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
     });
 
+    it("Finish deleting on an account that finished elsewhere says it was deleted", async () => {
+      let gone = false;
+      const h = harness({
+        stored: true,
+        routes: (url, init) =>
+          gone && url.endsWith("/auth/account") && init.method === "DELETE"
+            ? jsonResponse(401, { reason: "unauthorized", error: "x" })
+            : deleting(url),
+      });
+      await h.service.open();
+      expect(h.service.status().kind).toBe("deleting");
+      gone = true;
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    });
+
     it("sign-in 410 says the account was deleted, and sign-in 409 asks to try later", async () => {
       const gone = harness({
         routes: (url, init) =>

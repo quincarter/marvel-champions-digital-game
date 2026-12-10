@@ -275,7 +275,10 @@ export class AccountService implements AccountController {
     const done = await api.deleteAccount(this.#api(), token);
     if (done.ok) return this.#leave({ kind: "signed-out", deleted: true });
     const { failure } = done;
-    if (failure.kind === "unauthorized") return this.#leave();
+    // Finishing a delete that the hourly retry or another device's sign-in already finished: the account is gone.
+    if (failure.kind === "unauthorized") {
+      return this.#leave(this.#status.kind === "deleting" ? { kind: "signed-out", deleted: true } : undefined);
+    }
     if (failure.kind === "deleting") return this.#set(this.#deletingStatus());
     if (failure.kind === "delete-unavailable") {
       return this.#set(

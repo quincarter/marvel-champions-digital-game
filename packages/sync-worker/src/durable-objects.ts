@@ -681,7 +681,11 @@ export class Account {
     const removed = await removeAccountData(env, (input, init) => fetch(input, init), plan, now).catch(
       () => "server" as const,
     );
-    if (removed === "ok" && (await this.account.completeDelete(null))) return;
+    // A sign-in may have finished the delete while this ran; either way nothing is left to retry.
+    if (removed === "ok") {
+      await this.account.completeDelete(null);
+      return;
+    }
     await this.storage.setAlarm(now + DELETE_RETRY_MS);
   }
 }

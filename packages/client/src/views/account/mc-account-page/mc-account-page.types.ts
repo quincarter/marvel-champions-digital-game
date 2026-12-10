@@ -25,7 +25,7 @@ export interface AccountConfirmModel {
   readonly heading: string;
   readonly body: string;
   readonly buttons: readonly PopupButton[];
-  /** `ink`: the destructive look Pause's Concede uses (Delete account). Default paper. */
+  /** `ink`: the dark, destructive tone (Delete account), drawn as a plain one-time question. Default paper. */
   readonly tone?: "paper" | "ink";
 }
 
