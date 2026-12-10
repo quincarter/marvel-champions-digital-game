@@ -1200,10 +1200,23 @@ describe("join when both sides hold saves (issue #1159)", () => {
       expect(b.service.isOn()).toBe(false);
     });
 
-    test("a staging left after the first sync finished is only dropped", async () => {
+    test("a staging left after the first sync finished but never committed is undone", async () => {
+      const { b, deckB } = await interrupted(OTHER);
+      const { spaceId } = await deriveCredentials(CODE);
+      // The engine wrote the new space's finished sync state; the service never checked the result.
+      b.state.metaValue = { cursor: 1, lastSyncedAt: 99, spaceId, epoch: 1 };
+      await b.service.start();
+      expect(b.staging.value).toBeNull();
+      expect(b.local.values.get("db:mc-decks:decks:b")).toEqual(deckB);
+      expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+      expect(b.service.recoveryCode()).toBe(OTHER);
+    });
+
+    test("a committed staging left behind is only dropped", async () => {
       const { b } = await interrupted(OTHER);
       const { spaceId } = await deriveCredentials(CODE);
       b.state.metaValue = { cursor: 1, lastSyncedAt: 99, spaceId, epoch: 1 };
+      await b.staging.commit();
       const before = new Map(b.local.values);
       await b.service.start();
       expect(b.staging.value).toBeNull();
@@ -1271,6 +1284,30 @@ describe("join when both sides hold saves (issue #1159)", () => {
       await settle();
       expect(tombstones(own)).toBe(0);
       expect(tombstones(target)).toBe(0);
+    });
+
+    test("a space recreated between the first sync's pull and its push fails the replace after the batch", async () => {
+      const { b, target, own, spaces } = await linkedElsewhere();
+      // The open game is kept by the replace and new to the space: the first sync pushes it.
+      await b.local.setGame("open", 3, { updatedAt: 50 });
+      b.local.open = "open";
+      await b.service.syncNow();
+      const before = new Map(b.local.values);
+      const batch = spaces.engineApi.batch;
+      let batches = 0;
+      const recreating: SyncEngineApi["batch"] = (creds, ops) => {
+        // Another device deletes and recreates the space after this one pulled, before it pushes.
+        if (creds.recoveryCode === CODE && batches++ === 0) target.recreate();
+        return batch(creds, ops);
+      };
+      Object.assign(spaces.engineApi, { batch: recreating });
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "not-found" } });
+      expect(batches).toBe(1);
+      expect(b.local.values).toEqual(before);
+      expect(b.staging.value).toBeNull();
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
     });
 
     test("once the replace succeeded, the space's later syncs are not held to the question's epoch", async () => {
@@ -1557,13 +1594,13 @@ describe("join when both sides hold saves (issue #1159)", () => {
       expect(tombstones(target)).toBe(0);
     });
 
-    test("replace closed after its first sync finished, before the staging was dropped: only dropped", async () => {
+    test("replace closed after its commit marker, before the staging was dropped: only dropped", async () => {
       const { b, target, own } = await linkedWithTwoDecks();
       const clear = b.staging.clear.bind(b.staging);
       b.staging.clear = never;
       void b.service.join(CODE, asking("replace"));
       await settle();
-      expect(b.staging.value).not.toBeNull();
+      expect(b.staging.value?.committed).toBe(true);
       expect([...b.local.values.keys()]).toEqual(["db:mc-decks:decks:a"]);
       b.staging.clear = clear;
       const next = restart(b, target, own);
@@ -1573,6 +1610,57 @@ describe("join when both sides hold saves (issue #1159)", () => {
       expect(b.local.applied.length).toBe(applied);
       expect(next.service.recoveryCode()).toBe(CODE);
       expect([...b.local.values.keys()]).toEqual(["db:mc-decks:decks:a"]);
+    });
+
+    test("replace closed after its first sync wrote the sync state, before the check: undone at start", async () => {
+      const { b, target, own, before } = await linkedWithTwoDecks();
+      // A record of the new space that never opens: the check fails the replace, but the app closes first.
+      target.cursor++;
+      target.records.set("unreadable", { version: target.cursor, deleted: false, data: "AAAA" });
+      const { spaceId } = await deriveCredentials(CODE);
+      const setMeta = b.state.setMeta.bind(b.state);
+      b.state.setMeta = async (meta) => {
+        await setMeta(meta);
+        // The engine's finished sync state is written; the app closes before the service sees the run's result.
+        if (meta.spaceId === spaceId && meta.lastSyncedAt !== null) return never();
+      };
+      void b.service.join(CODE, asking("replace"));
+      await settle();
+      expect(b.state.metaValue).toMatchObject({ spaceId });
+      expect(b.state.metaValue.lastSyncedAt).not.toBeNull();
+      expect(b.staging.value).not.toBeNull();
+      expect(b.staging.value?.committed).toBeUndefined();
+      expect(loadSyncCode(b.storage)).toBe(CODE);
+      b.state.setMeta = setMeta;
+      const next = restart(b, target, own);
+      await next.service.start();
+      expect(next.staging.value).toBeNull();
+      expect(b.local.values).toEqual(before);
+      expect(loadSyncCode(b.storage)).toBe(OTHER);
+      expect(next.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
+      expect(own.liveCount()).toBe(2);
+    });
+
+    test("a replace whose commit can't be written at all is undone now: the start would undo it anyway", async () => {
+      const { b, own, before } = await linkedWithTwoDecks();
+      b.staging.commit = async () => {
+        throw new Error("quota");
+      };
+      const clear = b.staging.clear.bind(b.staging);
+      let clears = 0;
+      b.staging.clear = async () => {
+        // The commit's drop fails; the rollback's drop works.
+        if (clears++ === 0) throw new Error("quota");
+        return clear();
+      };
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: false, failure: { kind: "storage" } });
+      expect(b.local.values).toEqual(before);
+      expect(b.staging.value).toBeNull();
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      await settle();
+      expect(tombstones(own)).toBe(0);
     });
 
     test("merge stages the old link before clearing it, and drops it once the new code is saved", async () => {

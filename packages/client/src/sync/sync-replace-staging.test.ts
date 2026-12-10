@@ -55,4 +55,25 @@ describe("IdbReplaceStaging", () => {
     await store.clear();
     expect(await store.read()).toBeNull();
   });
+
+  test("a commit marks the staged join across instances; a new staging forgets it, a clear drops it", async () => {
+    const factory = new IDBFactory();
+    const store = new IdbReplaceStaging(factory);
+    await store.commit();
+    expect(await store.read()).toBeNull();
+    await store.write(staged);
+    await store.recordWrites([{ key: "db:mc-decks:decks:a", hash: "h1" }]);
+    await store.commit();
+    await store.commit();
+    expect(await new IdbReplaceStaging(factory).read()).toEqual({
+      ...staged,
+      committed: true,
+      writes: [{ key: "db:mc-decks:decks:a", hash: "h1" }],
+    });
+    await store.write({ ...staged, committed: true });
+    expect(await store.read()).toEqual(staged);
+    await store.commit();
+    await store.clear();
+    expect(await new IdbReplaceStaging(factory).read()).toBeNull();
+  });
 });

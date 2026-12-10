@@ -186,9 +186,10 @@ export type SyncServiceFailure =
  *     pulls: a record gone here has no state entry, so no deletion is pushed.
  *  5. The new code is saved and the first sync started. A merge answers ok here (the status shows the sync) and drops
  *     its staging. A replace waits for that first sync (a conflict it raises is the player's to answer first) and
- *     answers ok only once it succeeded, then drops the staging. That sync must find the space the question showed: it
- *     creates none, and a space gone or recreated since fails it (`not-found`), as does a record of the space it could
- *     not read (`replace-incomplete`).
+ *     answers ok only once it succeeded and was checked, then marks the staging committed and drops it. That sync must
+ *     find the space the question showed: it creates none, and a space gone or recreated since (seen by a page of
+ *     changes, the lookup, or the check after each push) fails it (`not-found`), as does a record of the space it
+ *     could not read (`replace-incomplete`).
  * If step 4 or 5 fails (for a replace, also a first sync that fails: offline, the service down, a rate limit), the
  * records step 4 deleted are written back from the snapshot, each only where its key is gone or still holds exactly
  * what the first sync wrote there (as recorded): a value the player changed meanwhile (another tab) is newer than the
@@ -209,8 +210,8 @@ export type SyncServiceFailure =
  *
  * A join the app never finished (closed or killed after step 3) is settled at the next `start()` from the staging, by
  * how far it got: the old code still saved means nothing was left yet (or a rollback finished), and the staging is
- * only dropped; the new code saved means a merge was done, and so was a replace whose new space's sync state shows a
- * finished sync (only dropped); otherwise (no code saved, or a replace's first sync unfinished) it is undone as above:
+ * only dropped; a replace marked committed, or the new code saved by a merge, was done (only dropped); otherwise (no
+ * code saved, or a replace never committed, even with a finished first sync) it is undone as above:
  * the staged records written back where their keys are gone or hold what the new space's sync wrote there (the device
  * is going back to the old space, and those copies belong to the new one), never over a value changed since, the other
  * records the first sync wrote (as recorded) deleted, the old code and sync state put back, and the staging dropped. If
@@ -534,9 +535,13 @@ export class SyncService {
     await this.#scheduler.idle();
     const first = await this.#scheduler.syncNow();
     if (first?.ok && !(first.unreadable && first.unreadable > 0)) {
+      // Committed only now, after the checks: the engine wrote the new space's sync state before them, so a start
+      // after a crash here must find the marker, not that state, to keep the replace (Codex review, PR #1403).
+      if (!(await this.#commitStaging())) {
+        return this.#failReplace({ records, pulled: { before, writes } }, previous, kept, STORAGE);
+      }
       this.#replaceWrites = null;
       this.#replaceSpace = null;
-      await this.#dropStaging();
       return { ok: true };
     }
     const failure: SyncServiceFailure =
@@ -567,7 +572,28 @@ export class SyncService {
     try {
       await this.#staging.clear();
     } catch {
-      // A staging left behind is recognised at the next start: the new space's code and finished sync state drop it.
+      // A staging left behind is settled at the next start (`#recoverReplace`): kept only when nothing is left to undo.
+    }
+  }
+
+  /**
+   * A checked replace's last step: marks its staging committed, then drops it. A crash between the two leaves a
+   * committed staging, which the next start only drops. False when neither could be written: the staging still reads
+   * as uncommitted, the next start would undo the replace, so the caller undoes it now.
+   */
+  async #commitStaging(): Promise<boolean> {
+    let marked = false;
+    try {
+      await this.#staging.commit();
+      marked = true;
+    } catch {
+      // Dropping the staging below commits the replace as well.
+    }
+    try {
+      await this.#staging.clear();
+      return true;
+    } catch {
+      return marked;
     }
   }
 
@@ -924,10 +950,11 @@ export class SyncService {
    * to (the transitions are in order, and each check reads what the one after it would have changed):
    *  - the old code is still saved: the join stopped before it left the old space (or a rollback already put
    *    everything back), so nothing changed: dropped.
-   *  - the new code is saved: a merge was done (its first sync is an ordinary sync), and so was a replace whose first
-   *    sync finished (the new space's state has synced): dropped. A replace whose first sync had not finished is
-   *    undone.
-   *  - no code (the old link was cleared, the records maybe partly deleted): undone.
+   *  - the replace was committed (`#commitStaging`: its first sync succeeded and was checked), or the new code is saved
+   *    by a merge (its first sync is an ordinary sync): dropped.
+   *  - otherwise (no code, or a replace never committed): undone. The new space's sync state is no sign of a finished
+   *    replace: the engine writes it before the service checks the sync (a record it could not read, a recreated
+   *    space), so a crash in between would keep a replace that check fails (Codex review, PR #1403).
    * Undoing writes the staged records back (never over a value changed since: `#undoReplace`), deletes what the new
    * space's sync pulled, puts the old sync state and code back and drops the staging. If the write-back, the state's
    * restore or saving the old code fails, the staging stays, the device is unlinked and sync stays off
@@ -952,21 +979,9 @@ export class SyncService {
       await this.#dropStaging();
       return;
     }
-    if (saved === staged.next) {
-      if (!replace) {
-        await this.#dropStaging();
-        return;
-      }
-      try {
-        const meta = await this.#d.state.meta();
-        const creds = await (this.#d.derive ?? deriveCredentials)(staged.next);
-        if (meta.spaceId === creds.spaceId && meta.lastSyncedAt !== null) {
-          await this.#dropStaging();
-          return;
-        }
-      } catch {
-        // Unknown whether the first sync finished: undone below, which loses nothing of this device's.
-      }
+    if ((replace && staged.committed) || (!replace && saved === staged.next)) {
+      await this.#dropStaging();
+      return;
     }
     const undone =
       !replace ||
@@ -1047,7 +1062,10 @@ export class SyncService {
    * engine's "create the space" (it calls that whenever its sync state is new) only looks the space up, and a space
    * that is gone, or was recreated (another epoch) since the question, answers `not-found`, as does a page of changes
    * from another epoch. The engine would otherwise make an empty space, or start over in a recreated one, and the
-   * replace would trade this device's saves for nothing (Codex review, PR #1403). At any other time it is `api` as is.
+   * replace would trade this device's saves for nothing (Codex review, PR #1403). A batch answers no epoch, so each one
+   * is followed by a lookup: a space recreated since the last page (before or during the push) fails the run there,
+   * before the engine writes its sync state, and the replace is undone (Codex re-review, PR #1403). At any other time
+   * it is `api` as is.
    */
   #guardedApi(api: SyncEngineApi): SyncEngineApi {
     const gone = { ok: false, failure: { kind: "not-found" } } as const;
@@ -1066,6 +1084,14 @@ export class SyncService {
         const expected = this.#replaceSpace;
         if (expected !== null && got.ok && got.changes.epoch !== expected.epoch) return gone;
         return got;
+      },
+      batch: async (creds, ops) => {
+        const sent = await api.batch(creds, ops);
+        const expected = this.#replaceSpace;
+        if (expected === null || !sent.ok) return sent;
+        const found = await this.#api.spaceInfo(creds);
+        if (!found.ok) return found;
+        return found.info.epoch === expected.epoch ? sent : gone;
       },
     };
   }

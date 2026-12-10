@@ -16,10 +16,15 @@
  * (Codex review, PR #1403). A protected record (kept by the replace, not deleted) is put back only where the sync wrote
  * or deleted it and nothing changed it since.
  *
+ * A replace is committed (`commit`) only once the service has checked its first sync's result (the space it showed,
+ * every record read): the marker, not the new space's sync state (which the engine writes before that check), is what
+ * lets the next start drop a staging left behind rather than undo it (Codex review, PR #1403).
+ *
  * Kept in its own IndexedDB database, `mcsync-replace`, which (like `mcsync-state`) does not start with `mc-` and is
  * not
- * in `SAVED_DATABASES`: it is neither exported nor synced. One store: the staged join (`id: "replace"`) and the first
- * sync's writes (`id: "writes"`), apart so recording a write never rewrites the staged records.
+ * in `SAVED_DATABASES`: it is neither exported nor synced. One store: the staged join (`id: "replace"`), the first
+ * sync's writes (`id: "writes"`), apart so recording a write never rewrites the staged records, and the commit marker
+ * (`id: "commit"`, naming the space joined).
  */
 import { committed, settle } from "../save-data/save-data.js";
 import type { SyncedEntry, SyncMeta } from "./sync-types.js";
@@ -29,6 +34,7 @@ const DB_VERSION = 1;
 const STORE = "staging";
 const ROW = "replace";
 const WRITES_ROW = "writes";
+const COMMIT_ROW = "commit";
 
 /**
  * A record the replacement sync wrote, and the hash (`hashValue`) of the value it wrote; `DELETED_HASH` when the sync
@@ -79,6 +85,11 @@ export interface StagedReplace {
   readonly writes?: readonly StagedWrite[];
   /** The old space's sync state, put back with its link (null: none, or it could not be read). */
   readonly kept: { readonly meta: SyncMeta; readonly entries: readonly SyncedEntry[] } | null;
+  /**
+   * The replace's first sync was checked and accepted (`commit`): nothing is left to undo, and a staging left behind is
+   * only dropped. Missing: not committed (never set by `write`).
+   */
+  readonly committed?: true;
 }
 
 export interface ReplaceStagingStore {
@@ -88,6 +99,8 @@ export interface ReplaceStagingStore {
   write(staged: StagedReplace): Promise<void>;
   /** Adds what the replacement sync is about to write (a later write of a key replaces its hash). */
   recordWrites(writes: readonly StagedWrite[]): Promise<void>;
+  /** Marks the staged join committed (`StagedReplace.committed`); a later `write` forgets the mark. */
+  commit(): Promise<void>;
   clear(): Promise<void>;
 }
 
@@ -104,11 +117,14 @@ export class MemoryReplaceStaging implements ReplaceStagingStore {
     return this.value;
   }
   async write(staged: StagedReplace) {
-    const { writes: _writes, ...rest } = staged;
+    const { writes: _writes, committed: _committed, ...rest } = staged;
     this.value = rest;
   }
   async recordWrites(writes: readonly StagedWrite[]) {
     if (this.value) this.value = { ...this.value, writes: mergeWrites(this.value.writes ?? [], writes) };
+  }
+  async commit() {
+    if (this.value) this.value = { ...this.value, committed: true };
   }
   async clear() {
     this.value = null;
@@ -118,6 +134,12 @@ export class MemoryReplaceStaging implements ReplaceStagingStore {
 interface WritesRow {
   readonly id: typeof WRITES_ROW;
   readonly writes: readonly StagedWrite[];
+}
+
+interface CommitRow {
+  readonly id: typeof COMMIT_ROW;
+  /** The space the committed join linked (`StagedReplace.next`): a marker for another join counts for nothing. */
+  readonly next: string;
 }
 
 export class IdbReplaceStaging implements ReplaceStagingStore {
@@ -133,13 +155,15 @@ export class IdbReplaceStaging implements ReplaceStagingStore {
     const transaction = db.transaction(STORE, "readonly");
     const done = committed(transaction);
     const store = transaction.objectStore(STORE);
-    const [row, written] = await Promise.all([
+    const [row, written, marker] = await Promise.all([
       settle(store.get(ROW) as IDBRequest<(StagedReplace & { id: string }) | undefined>),
       settle(store.get(WRITES_ROW) as IDBRequest<WritesRow | undefined>),
+      settle(store.get(COMMIT_ROW) as IDBRequest<CommitRow | undefined>),
     ]);
     await done;
     if (!row) return null;
-    const { id: _id, writes: _writes, ...staged } = row;
+    const { id: _id, writes: _writes, committed: _committed, ...rest } = row;
+    const staged: StagedReplace = marker?.next === rest.next ? { ...rest, committed: true } : rest;
     return written && written.writes.length > 0 ? { ...staged, writes: written.writes } : staged;
   }
 
@@ -147,10 +171,11 @@ export class IdbReplaceStaging implements ReplaceStagingStore {
     const db = await this.#open();
     const transaction = db.transaction(STORE, "readwrite");
     const done = committed(transaction);
-    const { writes: _writes, ...rest } = staged;
+    const { writes: _writes, committed: _committed, ...rest } = staged;
     const store = transaction.objectStore(STORE);
     store.put({ ...rest, id: ROW });
     store.delete(WRITES_ROW);
+    store.delete(COMMIT_ROW);
     await done;
   }
 
@@ -161,6 +186,16 @@ export class IdbReplaceStaging implements ReplaceStagingStore {
     const store = transaction.objectStore(STORE);
     const row = await settle(store.get(WRITES_ROW) as IDBRequest<WritesRow | undefined>);
     store.put({ id: WRITES_ROW, writes: mergeWrites(row?.writes ?? [], writes) } satisfies WritesRow);
+    await done;
+  }
+
+  async commit(): Promise<void> {
+    const db = await this.#open();
+    const transaction = db.transaction(STORE, "readwrite");
+    const done = committed(transaction);
+    const store = transaction.objectStore(STORE);
+    const row = await settle(store.get(ROW) as IDBRequest<StagedReplace | undefined>);
+    if (row) store.put({ id: COMMIT_ROW, next: row.next } satisfies CommitRow);
     await done;
   }
 
