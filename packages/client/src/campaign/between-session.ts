@@ -26,6 +26,11 @@ export interface BetweenSession {
   /** Calls `listener` after every change of the view; returns the unsubscribe. */
   onChange(listener: (view: BetweenSessionView) => void): () => void;
   /**
+   * The driver wrote the run (a seat's deck, reward, switch or freeze edit): the screen takes that newer record in place of
+   * its own, so what it shows and writes next is never older than the room's.
+   */
+  adoptRecord(record: CampaignRecord): void;
+  /**
    * Feeds an answer to the pending question into the fold, as if it were picked on the host's screen. False when the
    * screen cannot take it now (nothing is pending, the answer is not for the pending question, or a fold is running).
    */

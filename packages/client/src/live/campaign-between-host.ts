@@ -39,6 +39,7 @@ import type {
   CampaignRefusal,
   CampaignResultMsg,
 } from "./campaign-between-types.js";
+import { campaignSeatId } from "./campaign-room.js";
 import {
   validateBetweenAnswer,
   validateBetweenEdit,
@@ -117,6 +118,11 @@ export interface BetweenHostDeps {
   readonly freezeEligible?: (record: CampaignRecord) => (seatNumber: number) => boolean;
   /** The seat that answers a first-player question; absent or null: the host decides it. */
   readonly firstPlayerSeat?: () => number | null;
+  /**
+   * Subscribes to the room refusing one of this driver's publishes as rate limited (it is lost); the driver sends the newest
+   * state again after a second. Optional: without it a lost publish is only repaired by the next change.
+   */
+  readonly onPublishRefused?: (handler: () => void) => () => void;
   readonly now: () => number;
   readonly after: (ms: number, run: () => void) => () => void;
 }
@@ -236,10 +242,24 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     refilledAt += earned * PUBLISH_REFILL_MS;
   };
 
+  // The room's own bucket is per room and outlives this driver (a new visit starts a new driver with a full local budget while
+  // the room may have little left), so a publish the room refused as rate limited (`onPublishRefused`) is sent again, as the
+  // newest state, after one refill.
+  const resendAfterRefusal = (): void => {
+    if (stopped && !dirty) return;
+    lastSent = null;
+    dirty = true;
+    tokens = 0;
+    refilledAt = deps.now();
+    clearTimer();
+    cancelTimer = deps.after(PUBLISH_REFILL_MS, flush);
+  };
+
   /** Sends the newest state if a send is free, else waits until one is: only the latest is ever sent. */
   function flush(): void {
     cancelTimer = null;
-    if (stopped || !dirty) return;
+    // After `stop` this still runs once more for a state waiting to go out (the run's `done`): its timer is left alive.
+    if (!dirty) return;
     refill();
     if (tokens < 1) {
       cancelTimer = deps.after(Math.max(0, refilledAt + PUBLISH_REFILL_MS - deps.now()), flush);
@@ -263,6 +283,7 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
   };
 
   const publish = (): void => {
+    if (stopped) return;
     dirty = true;
     if (!cancelTimer) flush();
   };
@@ -318,6 +339,7 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     try {
       const next = await writeEdit(current, edit);
       record = next;
+      session.adoptRecord(next);
       publish();
       return accepted;
     } catch (error) {
@@ -345,12 +367,11 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
 
   /** Feeds a checked answer into the fold; the seat's pick stays visible to everyone until its printed choice is done. */
   async function applyAnswer(choice: CampaignPendingChoice, answer: CampaignChoiceAnswer): Promise<BetweenVerdict> {
-    const before = { answered, local };
+    const before = answered;
     if (choice.chooser === "eachSeat") answered = [...answered, { choice, picked: answer.picked }];
     const took = await session.answer(answer);
     if (!took) {
-      answered = before.answered;
-      local = before.local;
+      answered = before;
       return refused("stale", "The host is busy with another step; try again.");
     }
     return accepted;
@@ -359,6 +380,7 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
   async function run(msg: BetweenWireRequest, sender: string): Promise<BetweenVerdict> {
     const current = record;
     if (!current || stopped) return refused("stale", "The campaign is not between scenarios.");
+    if (step === "done") return refused("stale", "The between-scenarios steps are over.");
     const ctx = contextOf(current);
     switch (msg.kind) {
       case "campaign-answer": {
@@ -368,8 +390,16 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
         if (verdict.choice.chooser === "firstPlayer") {
           // The first player's pick is its holder's call, so it locks as it goes in.
           const key = betweenKeyOf(verdict.choice);
+          const unlocked = local;
           local = withLock(withProposed(local, key, verdict.answer.picked), key);
           publish();
+          const took = await applyAnswer(verdict.choice, verdict.answer);
+          // A refused answer takes its lock (and the proposal) back, so the seat can answer again.
+          if (!took.ok) {
+            local = unlocked;
+            publish();
+          }
+          return took;
         }
         return applyAnswer(verdict.choice, verdict.answer);
       }
@@ -409,7 +439,8 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
 
   const handle = (msg: BetweenWireRequest, from?: string): Promise<BetweenVerdict> =>
     enqueue(async () => {
-      const sender = from ?? deps.holders().seats.find((seat) => `h${seat.seatNumber}` === msg.seat)?.holder ?? "";
+      const sender =
+        from ?? deps.holders().seats.find((seat) => campaignSeatId(seat.seatNumber) === msg.seat)?.holder ?? "";
       let verdict: BetweenVerdict;
       try {
         verdict = await run(msg, sender);
@@ -423,6 +454,7 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
 
   const unsubscribeRequests = deps.onRequest((msg, from) => void handle(msg, from));
   const unsubscribeSession = session.onChange(follow);
+  const unsubscribeRefused = deps.onPublishRefused?.(resendAfterRefusal);
   follow(session.view());
 
   return {
@@ -476,12 +508,14 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     stop() {
       if (stopped) return;
       // A last state still waiting (the run's `done`) goes out now if a send is free; the room keeps it for later joiners.
-      clearTimer();
-      if (dirty) flush();
-      stopped = true;
-      clearTimer();
       unsubscribeRequests();
       unsubscribeSession();
+      unsubscribeRefused?.();
+      // The last state (the run's `done`) always goes out: now if a send is free, else when the pending timer fires, which is
+      // left alive on purpose. Requests still queued or in flight at stop get no `campaign-result` (the guest's page is
+      // leaving the step with the `done` state).
+      stopped = true;
+      if (dirty && !cancelTimer) flush();
     },
   };
 }

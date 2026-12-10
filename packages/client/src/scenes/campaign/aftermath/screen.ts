@@ -107,15 +107,22 @@ export function startAftermathScreen(
   });
 
   // A run bound to a room: its host driver (registered by the room wiring, so offline play never loads it) publishes the
-  // between-scenarios state and feeds guests' checked answers into this flow.
+  // between-scenarios state and feeds guests' checked answers into this flow. `roomBoundRunId` is set only on the room's
+  // host (`boundCampaignRunOf` needs `role === "host"`), so a guest or a solo run never starts a driver. However the visit
+  // ends (the lobby, the Briefing, the finale, Rewind, back to the run) guests are told the between steps are done first.
   const startBetweenHost = roomBoundRunId() === data.runId ? betweenHostStarter() : null;
-  if (startBetweenHost) host.own(startBetweenHost(flow.betweenSession()));
+  if (startBetweenHost) {
+    const stop = startBetweenHost(flow.betweenSession());
+    host.own(() => {
+      flow.finishBetween();
+      stop();
+    });
+  }
 
   /** "On to issue #N ▸" (or the finale, past the last issue). */
   const leaveToNext = (): void => {
     const record = state.record;
     if (!record || state.busy) return;
-    if (startBetweenHost) flow.finishBetween();
     // A room bound to this run: the host lands back in the room's lobby, not at the next Briefing.
     if (leavesToRoomLobby(roomBoundRunId(), record.id, record.status)) {
       void host.navigate(() => requestScreenAsync(scene, SCENES.roomLobby));

@@ -97,11 +97,15 @@ export class AftermathFlow {
         this.#listeners.add(listener);
         return () => void this.#listeners.delete(listener);
       },
+      adoptRecord: (record) => {
+        const held = this.state.record;
+        if (held && held.id === record.id && (record.revision ?? 0) >= (held.revision ?? 0)) this.state.record = record;
+      },
       answer: (answer) => this.#answerFromRoom(answer),
     };
   }
 
-  /** The host is leaving the Aftermath for the lobby or the next Briefing: guests are told the between steps are done. */
+  /** The host is leaving the Aftermath (any exit): guests are told the between steps are done. */
   finishBetween(): void {
     this.#setView("done", null);
   }
@@ -136,6 +140,9 @@ export class AftermathFlow {
       }
       state.answers = [...state.answers, answer];
       this.#pending = null;
+      // The fold is in flight: the host's own Confirm waits, as it does for its own commit (never a second answer for the next seat).
+      state.busy = true;
+      this.draw();
       await this.advance();
       return true;
     } finally {

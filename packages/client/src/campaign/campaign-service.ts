@@ -700,7 +700,11 @@ export class CampaignService {
       deckFreezeOptIns: [...(record.deckFreezeOptIns ?? []), seatNumber],
       updatedAt: this.#now(),
     };
-    return this.storage.put(next);
+    // Written against the revision the caller read, as the other between-scenario edits are: a stale read never overwrites.
+    const outcome = await this.putIfUnchanged(record, next);
+    if (outcome.status === "conflict")
+      throw new Error("the run changed since the freeze was offered; nothing was written");
+    return outcome.record;
   }
 
   /**

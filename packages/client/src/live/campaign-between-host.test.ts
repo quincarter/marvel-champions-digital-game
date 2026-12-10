@@ -66,6 +66,7 @@ function rig(
     for (const listener of [...listeners]) listener(view);
   };
   const answers: CampaignChoiceAnswer[] = [];
+  const adopted: CampaignRecord[] = [];
   let answerTakes = true;
   const session: BetweenSession = {
     runId: "run1",
@@ -74,6 +75,7 @@ function rig(
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    adoptRecord: (next) => void adopted.push(next),
     answer: async (answer) => {
       if (!answerTakes) return false;
       answers.push(answer);
@@ -135,6 +137,7 @@ function rig(
     set,
     session,
     answers,
+    adopted,
     takeAnswers: (take: boolean) => void (answerTakes = take),
     sent,
     results,
@@ -201,6 +204,36 @@ describe("publishing", () => {
     ]);
     host.holdersChanged();
     expect(r.publishes().at(-1)!.seats[1]).toMatchObject({ status: "away", holder: null });
+  });
+
+  test("stop with the send budget used up still sends the final state when a send is free again", () => {
+    const r = rig();
+    const host = startBetweenHost(r.deps);
+    for (let i = 0; i < PUBLISH_BURST + 2; i++) r.set({ pending: choiceOf({ slot: `s${i + 2}` }) });
+    expect(r.publishes()).toHaveLength(PUBLISH_BURST);
+    r.set({ step: "done", pending: null });
+    host.stop();
+    expect(r.publishes()).toHaveLength(PUBLISH_BURST);
+    r.advance(PUBLISH_REFILL_MS);
+    expect(r.publishes().at(-1)).toMatchObject({ step: "done" });
+    expect(r.publishes()).toHaveLength(PUBLISH_BURST + 1);
+  });
+
+  test("a publish the room refused as rate limited is sent again after a second", () => {
+    let refused: (() => void) | null = null;
+    const r = rig();
+    startBetweenHost({
+      ...r.deps,
+      onPublishRefused: (handler) => {
+        refused = handler;
+        return () => void (refused = null);
+      },
+    });
+    expect(r.publishes()).toHaveLength(1);
+    refused!();
+    expect(r.publishes()).toHaveLength(1);
+    r.advance(PUBLISH_REFILL_MS);
+    expect(r.publishes()).toHaveLength(2);
   });
 
   test("stop sends a state still waiting when a send is free, then goes quiet", () => {
@@ -414,6 +447,33 @@ describe("edits", () => {
     expect(r.results()[1]).toMatchObject({ refused: "illegal", reason: "pack version clash" });
   });
 
+  test("an accepted edit hands the newer record to the screen; edits after done are refused", async () => {
+    const r = editStep();
+    startBetweenHost(r.deps);
+    await r.ask({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev: 7,
+      ref: 1,
+      seat: "h2",
+      edit: "reward",
+      payload: { cardId: "reward1", included: true },
+    });
+    expect(r.adopted.map((record) => record.revision)).toEqual([8]);
+    r.set({ step: "done" });
+    await r.ask({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev: 8,
+      ref: 2,
+      seat: "h2",
+      edit: "reward",
+      payload: { cardId: "reward1", included: false },
+    });
+    expect(r.results()[1]).toMatchObject({ refused: "stale" });
+    expect(r.service.setSeatRewardIncluded).toHaveBeenCalledOnce();
+  });
+
   test("the screen's older copy of the run never replaces the driver's newer one", async () => {
     const r = editStep();
     startBetweenHost(r.deps);
@@ -467,10 +527,16 @@ describe("group proposals", () => {
     await r.ask({ kind: "campaign-mark", runId: "run1", rev: 7, ref: 1, seat: "h2", proposalKey: key, mark: "wait" });
     expect(r.publishes().at(-1)!.proposals[0]!.marks).toEqual({ 2: "wait" });
     host.propose(key, ["a"]);
-    r.takeAnswers(false);
-    await host.lock(key);
-    r.takeAnswers(true);
-    expect(r.results()).toHaveLength(1);
+    // The fold takes the answer but the question stays on the host's screen (it has not moved on yet).
+    r.session.answer = async (answer) => {
+      r.answers.push(answer);
+      return true;
+    };
+    expect(await host.lock(key)).toEqual({ ok: true });
+    expect(r.publishes().at(-1)!.locked).toEqual([key]);
+    await r.ask({ kind: "campaign-mark", runId: "run1", rev: 7, ref: 2, seat: "h2", proposalKey: key, mark: "fine" });
+    expect(r.results()[1]).toMatchObject({ ref: 2, refused: "stale" });
+    expect(r.publishes().at(-1)!.proposals[0]!.marks).toEqual({ 2: "wait" });
   });
 
   test("the host proposes, seats see it, and Lock puts the pick into the fold whatever the marks say", async () => {
@@ -500,6 +566,19 @@ describe("group proposals", () => {
     startBetweenHost(r.deps);
     await r.ask(answerMsg(key, ["a"]));
     expect(r.results()[0]).toMatchObject({ refused: "not-yours" });
+  });
+
+  test("a first-player answer the fold refuses takes its lock back", async () => {
+    const first = choiceOf({ chooser: "firstPlayer", seatNumber: null });
+    const r = rig({ pending: first });
+    startBetweenHost({ ...r.deps, firstPlayerSeat: () => 2 });
+    r.takeAnswers(false);
+    await r.ask(answerMsg(betweenKeyOf(first), ["a"], { ref: 1 }));
+    expect(r.results()[0]).toMatchObject({ refused: "stale" });
+    expect(r.publishes().at(-1)!.locked).toEqual([]);
+    r.takeAnswers(true);
+    await r.ask(answerMsg(betweenKeyOf(first), ["a"], { ref: 2 }));
+    expect(r.results()[1]).not.toHaveProperty("refused");
   });
 
   test("a first-player question is answered by its seat's holder and locks as it goes in", async () => {
