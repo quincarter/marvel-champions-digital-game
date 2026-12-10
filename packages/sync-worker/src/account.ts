@@ -189,14 +189,6 @@ export class AccountLogic {
     }
     unlocked ??= await this.unlock(accountId, meta);
     if (!unlocked) return null;
-    meta = unlocked.meta;
-    if (!meta.identities.includes(identity)) {
-      // Re-read at the write, so two sign-ins linking different identities both land.
-      meta =
-        (await this.updateMeta((current) =>
-          current.identities.includes(identity) ? null : { ...current, identities: [...current.identities, identity] },
-        )) ?? meta;
-    }
     const dataKey = unlocked.dataKey;
 
     const id = toHex(crypto.getRandomValues(new Uint8Array(8)));
@@ -210,12 +202,23 @@ export class AccountLogic {
       createdAt: now,
       lastSeen: now,
     };
-    // The hashing above can let a deletion finish; write no session into what it left.
+    // That was the last crypto await. The crypto above can let a deletion begin (`beginDelete` marks `deleting`) or
+    // finish, so re-check both here: from this read to the session write below there are only storage awaits, which
+    // a Durable Object's input gate never interleaves with another request, so `beginDelete`'s mark lands either
+    // before this check (refused) or after the session is written (and the deletion removes it with the rest). A
+    // sign-in mid-deletion therefore never signs a device out, the deleting device included.
     const [tombstone, current] = await Promise.all([
       this.storage.get("deleted"),
       this.storage.get<AccountMeta>("meta"),
     ]);
     if (tombstone || !current) return "deleted";
+    if (current.deleting) return "deleting";
+    meta = current;
+    if (!meta.identities.includes(identity)) {
+      // Linked from what is stored now, so two sign-ins linking different identities both land.
+      meta = { ...meta, identities: [...meta.identities, identity] };
+      await this.storage.put("meta", meta);
+    }
     const all = await this.devices();
     const expired = all.filter((d) => now - d.lastSeen >= DEVICE_IDLE_EXPIRY_MS);
     if (expired.length > 0) await this.storage.delete(expired.map((d) => `d:${d.id}`));
