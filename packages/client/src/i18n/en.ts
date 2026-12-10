@@ -4318,6 +4318,9 @@ export const en = {
   "account.confirm.body": "This device stops using your account. Its saves stay on it.",
   "account.confirm.signOut": "Sign out",
   "account.error": "Something went wrong. Try again.",
+  "account.limit.signIn":
+    "Too many sign-ins from this network today. Try again tomorrow. Your games and recovery-code sync keep working.",
+  "account.limit.requests": "Too many requests. Try again later.",
   "account.recovery.text":
     "This device syncs with a recovery code. Use your account instead? Your saves stay; this device forgets the code.",
   "account.recovery.use": "Use my account",

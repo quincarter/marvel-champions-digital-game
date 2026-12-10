@@ -4394,6 +4394,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.confirm.body": "Este dispositivo deja de usar tu cuenta. Sus partidas guardadas se quedan en él.",
   "account.confirm.signOut": "Cerrar sesión",
   "account.error": "Algo salió mal. Inténtalo de nuevo.",
+  // Spanish wording to review (#1159).
+  "account.limit.signIn":
+    "Demasiados inicios de sesión desde esta red hoy. Inténtalo de nuevo mañana. Tus partidas y la sincronización con código de recuperación siguen funcionando.",
+  "account.limit.requests": "Demasiadas solicitudes. Inténtalo más tarde.",
   "account.recovery.text":
     "Este dispositivo se sincroniza con un código de recuperación. ¿Usar tu cuenta en su lugar? Tus partidas guardadas se quedan; este dispositivo olvida el código.",
   "account.recovery.use": "Usar mi cuenta",

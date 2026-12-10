@@ -20,6 +20,16 @@ export interface AccountDevice {
   readonly current: boolean;
 }
 
+/**
+ * A failure the page words itself, in the player's language (an `error` status's `message` stays the service's English,
+ * for logs and the detail line).
+ */
+export type AccountErrorCode =
+  /** `POST /auth/session` refused by the Worker's sign-in limit for this network (30 a day per address). */
+  | "sign-in-limit"
+  /** A device route (list, rename, sign out) refused by the Worker's request limit (120 an hour per address). */
+  | "request-limit";
+
 export type AccountStatus =
   /** Accounts aren't offered: not configured in this build, or the service says they're off. Recovery codes still work. */
   | { readonly kind: "unavailable" }
@@ -39,7 +49,7 @@ export type AccountStatus =
    * until it answers.
    */
   | { readonly kind: "recovery-link" }
-  | { readonly kind: "error"; readonly message: string };
+  | { readonly kind: "error"; readonly message: string; readonly code?: AccountErrorCode };
 
 /** What the Account page reads and calls. Every action resolves; failures land in `status` as `error`. */
 export interface AccountController {

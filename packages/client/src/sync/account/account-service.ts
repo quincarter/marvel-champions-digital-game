@@ -14,7 +14,12 @@
  * stay, and the status is `signed-out`.
  */
 import type { AccountDevice as WireDevice, DeviceInfo, DevicePlatform } from "@mc/sync-worker/account-protocol";
-import type { AccountController, AccountDevice, AccountStatus } from "../../shared/stores/account.store.types.js";
+import type {
+  AccountController,
+  AccountDevice,
+  AccountErrorCode,
+  AccountStatus,
+} from "../../shared/stores/account.store.types.js";
 import type { CodeStorage, SyncCredentials } from "../sync-credentials.js";
 import * as api from "./account-api.js";
 import type { AccountApiDeps, AccountFailure } from "./account-api.js";
@@ -99,13 +104,29 @@ const failureMessage = (failure: AccountFailure): string => {
     case "disabled":
       return "Accounts are turned off on this service.";
     case "rate-limited":
-      return "Too many tries. Wait a moment and try again.";
+      return "Too many requests. Try again later.";
     case "error":
       return failure.message;
     default:
       return "Signed out.";
   }
 };
+
+/**
+ * A failure as the page's `error` status. A 429 says which Worker limit refused it, so the page can say what to do:
+ * the sign-in route's daily limit per network, or the device routes' hourly one.
+ */
+const errorOf = (failure: AccountFailure, limit: AccountErrorCode): AccountStatus =>
+  failure.kind === "rate-limited"
+    ? {
+        kind: "error",
+        code: limit,
+        message:
+          limit === "sign-in-limit"
+            ? "Too many sign-ins from this network today. Try again tomorrow."
+            : failureMessage(failure),
+      }
+    : { kind: "error", message: failureMessage(failure) };
 
 type Listener = () => void;
 
@@ -262,7 +283,12 @@ export class AccountService implements AccountController {
     if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
     const callback = isClerkCallbackUrl(this.#d.currentUrl());
     const clerk = await this.#ready();
-    if (!clerk || !callback) return;
+    if (!clerk) return;
+    if (!callback) {
+      // Try again after an error (a refused sign-in, say) goes back to the ways in.
+      if (this.#status.kind === "error") this.#set({ kind: "signed-out" });
+      return;
+    }
     // The player came back from a provider: finish the redirect, then trade the session.
     this.#d.replaceUrl(withoutCallbackMarker(this.#d.currentUrl()));
     try {
@@ -323,7 +349,7 @@ export class AccountService implements AccountController {
           ? { kind: "offline" }
           : made.failure.kind === "disabled"
             ? { kind: "unavailable" }
-            : { kind: "error", message: failureMessage(made.failure) },
+            : errorOf(made.failure, "sign-in-limit"),
       );
       return;
     }
@@ -381,7 +407,7 @@ export class AccountService implements AccountController {
     if (failure.kind === "unauthorized") return this.#leave();
     // Offline with a stored session: the last known state stands, nothing to show.
     if (failure.kind === "unavailable" && !this.#d.isOnline()) return;
-    this.#set({ kind: "error", message: failureMessage(failure) });
+    this.#set(errorOf(failure, "request-limit"));
   }
 
   /** Forgets the device session and unlinks sync; local saves stay. */

@@ -356,6 +356,41 @@ describe("account service", () => {
     expect(h.service.status().kind).toBe("signed-in");
   });
 
+  it("says a refused sign-in hit the network's daily limit, and Try again goes back to the ways in", async () => {
+    const limited = jsonResponse(429, { reason: "rate-limited", error: "x" });
+    const h = harness({
+      routes: (url, init) => (url.endsWith("/auth/session") && init.method === "POST" ? limited : undefined),
+    });
+    await h.service.open();
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    expect(h.service.status()).toMatchObject({ kind: "error", code: "sign-in-limit" });
+    expect(h.sync.linkAccount).not.toHaveBeenCalled();
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+  });
+
+  it("says a refused device request hit the hourly request limit", async () => {
+    const h = harness({
+      stored: true,
+      routes: (url) =>
+        url.endsWith("/auth/devices") ? jsonResponse(429, { reason: "rate-limited", error: "x" }) : undefined,
+    });
+    await h.service.open();
+    expect(h.service.status()).toMatchObject({ kind: "error", code: "request-limit" });
+    expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+  });
+
+  it("leaves other failures uncoded, with the service's message", async () => {
+    const h = harness({
+      stored: true,
+      routes: (url) =>
+        url.endsWith("/auth/devices") ? jsonResponse(400, { reason: "bad-request", error: "Nope." }) : undefined,
+    });
+    await h.service.open();
+    expect(h.service.status()).toEqual({ kind: "error", message: "Nope." });
+  });
+
   it("recognizes only marked URLs as a callback", () => {
     expect(isClerkCallbackUrl("https://game.test/")).toBe(false);
     expect(isClerkCallbackUrl("https://game.test/account?mc-account=return")).toBe(true);

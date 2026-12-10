@@ -132,6 +132,18 @@ describe("AccountFlow", () => {
     await vi.waitFor(() => expect(t.calls).toEqual(["open"]));
   });
 
+  it("words a rate limit itself: the daily sign-in limit and the hourly request limit, no raw detail", () => {
+    const signIn = setup({ kind: "error", message: "x", code: "sign-in-limit" }).flow.build(size, glyphs).notice;
+    expect(signIn).toMatchObject({
+      tone: "error",
+      text: "Too many sign-ins from this network today. Try again tomorrow. Your games and recovery-code sync keep working.",
+      action: "Try again",
+    });
+    expect(signIn?.detail ?? null).toBeNull();
+    const requests = setup({ kind: "error", message: "x", code: "request-limit" }).flow.build(size, glyphs).notice;
+    expect(requests).toMatchObject({ text: "Too many requests. Try again later.", action: "Try again" });
+  });
+
   it("says offline and unavailable in one line, with Back to where the player came from", () => {
     const t = setup({ kind: "offline" }, "Title");
     expect(t.flow.build(size, glyphs).notice?.text).toMatch(/need a connection/);

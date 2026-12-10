@@ -10,7 +10,7 @@ import type { AccountPageModel } from "../../views/account/mc-account-page/mc-ac
 import { artLanguageNow } from "../../art/art-source.js";
 import { t } from "../../i18n/translate.js";
 import type { AccountState } from "../../shared/stores/account.store.js";
-import type { AccountDevice, AccountStatus } from "../../shared/stores/account.store.types.js";
+import type { AccountDevice, AccountErrorCode, AccountStatus } from "../../shared/stores/account.store.types.js";
 import { campaignFrameOf } from "../../view/campaign-frame.js";
 
 export interface AccountPageInput {
@@ -29,6 +29,12 @@ const PLATFORM_KEYS: Readonly<Record<DevicePlatform, Parameters<typeof t>[0]>> =
   macos: "account.platform.macos",
   linux: "account.platform.linux",
   other: "account.platform.other",
+};
+
+/** The failures the page words itself, instead of the generic line over the service's raw message. */
+const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = {
+  "sign-in-limit": "account.limit.signIn",
+  "request-limit": "account.limit.requests",
 };
 
 /** A moment for the card language: "Dec 10, 2026, 9:41 AM". */
@@ -91,6 +97,8 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
     case "offline":
       return { ...base, notice: { tone: "info", text: t("account.offline"), action: null } };
     case "error":
+      if (status.code)
+        return { ...base, notice: { tone: "error", text: t(ERROR_KEYS[status.code]), action: t("account.tryAgain") } };
       // The raw message is the service's (English); the line above it is ours, in the player's language.
       return {
         ...base,
