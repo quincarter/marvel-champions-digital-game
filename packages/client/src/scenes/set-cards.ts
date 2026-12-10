@@ -61,6 +61,11 @@ export interface SetCardsSection {
   readonly note: string;
   /** The chosen set: its heading is drawn in Hero Red. */
   readonly chosen: boolean;
+  /**
+   * The section's cards, worked out by the caller (a scenario's villain and main scheme stages, #1387). Absent: the
+   * cards of the set `setId` names.
+   */
+  readonly sheet?: SetSheetView;
 }
 
 /** Event emitted on `game.events` when the footer button is pressed; the payload is the set id. */
@@ -205,7 +210,7 @@ export class SetCardsOverlay extends Phaser.Scene {
     const ctx = { cards: currentCardsById(), encounterSets: currentEncounterSets() };
     const { sections, setId } = this.#data;
     if (!sections || sections.length === 0) return [{ section: null, sheet: setSheetFor(ctx, setId) }];
-    return sections.map((section) => ({ section, sheet: setSheetFor(ctx, section.setId) }));
+    return sections.map((section) => ({ section, sheet: section.sheet ?? setSheetFor(ctx, section.setId) }));
   }
 
   #layoutNow(): SectionedSheetLayout {

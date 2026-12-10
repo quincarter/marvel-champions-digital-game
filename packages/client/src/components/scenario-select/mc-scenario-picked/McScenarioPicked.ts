@@ -18,7 +18,7 @@ import type { ScenarioPickedModel } from "./mc-scenario-picked.types.js";
  * @element mc-scenario-picked
  * @prop model - `ScenarioPickedModel`.
  * @attr wide - The side column's arrangement (set by the page).
- * @fires mc-scenario-select - `{ type: "press", key: "stages-toggle" }`.
+ * @fires mc-scenario-select - `{ type: "press", key: "stages-toggle" }`, `{ type: "press", key: "scenario-cards" }`.
  */
 export class McScenarioPicked extends LitElement {
   static override styles = [ThemeStyles, McScenarioPickedStyles];
@@ -89,6 +89,18 @@ export class McScenarioPicked extends LitElement {
         (set) => set.heading,
         (set) => html`<mc-fact size="compact" .label=${set.heading} .text=${set.value}></mc-fact>`,
       )}
+      ${
+        m.cardsLabel
+          ? html`<mc-button
+              class="cards"
+              data-stop="scenario-cards"
+              kind="onInk"
+              plain
+              .label=${m.cardsLabel}
+              @mc-press=${pressOf(this, "scenario-cards")}
+            ></mc-button>`
+          : nothing
+      }
     `;
   }
 

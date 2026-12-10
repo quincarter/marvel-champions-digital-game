@@ -94,6 +94,7 @@ export function pickedModelOf(input: PickedInput): ScenarioPickedModel {
       stages: [],
       record: null,
       sets: [],
+      cardsLabel: "",
       stats: [],
     };
   }
@@ -146,6 +147,8 @@ export function pickedModelOf(input: PickedInput): ScenarioPickedModel {
             value: detail.recommendedModularSetNames.join(", ") || t("scenario.none"),
           },
     ],
+    // "Every card ▸": the villain's stages and its sets' cards in one sheet (#1387).
+    cardsLabel: t("scenario.everyCard"),
     stats: statCellsOf(detail),
   };
 }

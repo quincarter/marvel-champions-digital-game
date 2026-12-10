@@ -79,7 +79,34 @@ describe("mc-setup-modulars", () => {
     chip.press();
     expect(seen).toEqual([{ type: "modular-random" }]);
     const none = await make(input({ randomSets: false }));
-    expect(none.el.shadowRoot!.querySelector("mc-chip")).toBeNull();
+    expect(none.el.shadowRoot!.querySelector('mc-chip[data-stop="modular:random-draw"]')).toBeNull();
+  });
+
+  it("the villain's own set has a CARDS chip that raises villain-cards (#1387), wide and on a phone", async () => {
+    for (const mode of ["wide", "phone"] as const) {
+      const { el, seen } = await make(
+        input({ required: [...input().required, { id: "two", name: "Two", cardCount: 3, descriptor: null }] }),
+        mode,
+      );
+      const chips = el.shadowRoot!.querySelectorAll('mc-chip[data-stop="modular:villain-cards"]');
+      expect(chips, mode).toHaveLength(1);
+      press(chips[0]);
+      expect(seen, mode).toEqual([{ type: "villain-cards" }]);
+    }
+  });
+
+  it("with no required row (The Wrecking Crew) or a Civil War summary, the CARDS chip sits on a line of its own", async () => {
+    for (const mode of ["wide", "phone"] as const)
+      for (const extra of [
+        { required: [] },
+        { cw: { build: "B", rows: [], editLabel: "Edit", setCount: 0 } as never },
+      ]) {
+        const { el, seen } = await make(input(extra), mode);
+        const chips = el.shadowRoot!.querySelectorAll('.required-cards mc-chip[data-stop="modular:villain-cards"]');
+        expect(chips, mode).toHaveLength(1);
+        press(chips[0]);
+        expect(seen, mode).toEqual([{ type: "villain-cards" }]);
+      }
   });
 
   it("offers Save and Load for saved combinations under the header, each a focus stop, and says what the last one did", async () => {

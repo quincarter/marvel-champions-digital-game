@@ -393,7 +393,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Held every frame while covered, not only when it changes: a redraw's `OverlayMotion.enter` switches input back
     // on, and the sheet's full-screen modal zone then swallowed every press and hover on the table beside the docked
     // villain phase.
-    const covered = this.#covered();
+    // Under the boost spotlight over the table (#1404) too: a decision the attack opened (Drax's response) or one a
+    // followed host opened while a card waits for a press takes no pointer until it has played (its keys and pad wait
+    // through `binding.blocked`).
+    const covered = this.#covered() || this.scene.isActive(SCENES.turnBoostSpotlight);
     if (covered) {
       this.input.enabled = false;
       this.sys.setVisible(false);
@@ -498,6 +501,8 @@ export class ChoiceOverlay extends Phaser.Scene {
         this.scene.isActive(SCENES.pileView) ||
         this.scene.isActive(SCENES.deckLeft) ||
         this.scene.isActive(SCENES.schemeFan) ||
+        // The boost spotlight over the table (#1404): its Enter and A send the card on, never answer this.
+        this.scene.isActive(SCENES.turnBoostSpotlight) ||
         this.#covered(),
       onIntent: (intent: GamepadIntent, source?: "key") => this.#onIntent(intent, source),
       // A trigger or a bumper held with a face button picks a target tile outright, as on the table's targeting panel.
