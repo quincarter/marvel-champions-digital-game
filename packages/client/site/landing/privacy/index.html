@@ -37,8 +37,10 @@
             <p class="legal-lead">
               Marvel Champions: Digital Edition is a free, unofficial fan project. Single player works fully offline and
               keeps everything on your device. Your saves and progress never leave it unless you use one of the online
-              features below, none of which is required to play. The only requests the game makes on its own are update
-              checks, which carry nothing about you.
+              features below, none of which is required to play. A few things run on their own: update checks for the
+              app and your installed packs; sync and result sharing in the background once you turn them on; and, in the
+              desktop app, a status for the Discord app on your computer, on until you turn it off. Like any web
+              request, each one reaches the server with your network address.
             </p>
           </div>
         </section>
@@ -98,7 +100,8 @@
           <div class="wrap legal-body">
             <h2>When the game goes online</h2>
             <p>
-              Each of these runs only when you use it, except the update checks under Mod store, updates and downloads.
+              Each of these runs only once you turn it on or use it, except the update checks (under Mod store, updates
+              and downloads) and the Discord status, which are on from the start.
             </p>
 
             <h3>Sync across devices, with a recovery code</h3>
@@ -117,8 +120,9 @@
               name and profile picture your Google or Discord account shares, along with the sign-in records it keeps
               for security. Our server stores only a random account id, the Clerk user id it is linked to, and for each
               signed-in device its platform, the name you give it, when it signed in and when it last synced. A device
-              that hasn't synced for a year is signed out, and its record is removed the next time the account is used.
-              The account record itself (its ids and sealed key) stays until the account is deleted.
+              that hasn't synced for a year is signed out. Its record stays on the server, and in the account's device
+              list, until that device tries to connect again, a device signs in to the account, or you sign it out. The
+              account record itself (its ids and sealed key) stays until the account is deleted.
             </p>
             <p>
               Saves synced through an account are encrypted before they are stored, but with a key our server keeps for
@@ -154,7 +158,8 @@
               When you share a replay, the game uploads that game's replay (its setup and every move) and you get a
               link. Anyone with the link can watch it. Replay links have no expiry date yet; ask us (below) and we will
               remove one from our server. A copy someone has already opened can stay in their browser's or network's
-              cache for a while after that, so share a replay only if you are happy for it to be seen.
+              cache for up to a year after that, since the server lets replays be cached that long, so share a replay
+              only if you are happy for it to be seen.
             </p>
 
             <h3>Anonymous game results</h3>
@@ -281,8 +286,8 @@
                   <tr>
                     <td>A signed-in device</td>
                     <td>
-                      You sign it out; after a year without a sync it is signed out, and its record goes the next time
-                      the account is used
+                      You sign it out. After a year without a sync it is signed out, and its record goes when that
+                      device next tries to connect or a device signs in to the account
                     </td>
                   </tr>
                   <tr>
@@ -325,7 +330,8 @@
             <ul>
               <li>
                 <b>Get a copy:</b> Settings ▸ Save data ▸ Export saves everything on the device to a file, except
-                installed community packs (install them again from the Mod Store).
+                installed community packs (install them again from the Mod Store) and your sync recovery code, which you
+                keep yourself.
               </li>
               <li>
                 <b>Delete synced data:</b> Settings ▸ Save data ▸ Sync across devices ▸ Delete cloud data deletes it
@@ -399,8 +405,11 @@
             <p class="legal-lead">
               Marvel Champions: Digital Edition es un proyecto de fans, gratuito y no oficial. El modo de un jugador
               funciona sin conexión y guarda todo en tu dispositivo. Tus partidas y tu progreso nunca salen de él salvo
-              que uses alguna de las funciones en línea que se explican abajo, y ninguna es necesaria para jugar. Lo
-              único que el juego pide por su cuenta son comprobaciones de actualizaciones, que no llevan nada sobre ti.
+              que uses alguna de las funciones en línea que se explican abajo, y ninguna es necesaria para jugar.
+              Algunas cosas funcionan solas: las comprobaciones de actualizaciones de la app y de tus paquetes
+              instalados; la sincronización y el envío de resultados en segundo plano, una vez que los activas, y, en la
+              app de escritorio, un estado para la app de Discord de tu ordenador, activado hasta que lo desactives.
+              Como cualquier petición web, cada una llega al servidor con tu dirección de red.
             </p>
           </div>
         </section>
@@ -463,8 +472,9 @@
           <div class="wrap legal-body">
             <h2>Cuando el juego se conecta</h2>
             <p>
-              Cada una de estas funciones solo se activa cuando la usas, salvo las comprobaciones de actualizaciones de
-              Tienda de mods, actualizaciones y descargas.
+              Cada una de estas funciones solo funciona una vez que la activas o la usas, salvo las comprobaciones de
+              actualizaciones (en Tienda de mods, actualizaciones y descargas) y el estado en Discord, que vienen
+              activados.
             </p>
 
             <h3>Sincronizar entre dispositivos, con un código de recuperación</h3>
@@ -484,9 +494,10 @@
               registros de inicio de sesión que conserva por seguridad. Nuestro servidor solo guarda un identificador de
               cuenta aleatorio, el identificador de Clerk al que está vinculado y, de cada dispositivo con sesión
               iniciada, su plataforma, el nombre que le pongas, cuándo inició sesión y cuándo sincronizó por última vez.
-              Un dispositivo que no sincroniza en un año pierde la sesión, y su registro se borra la próxima vez que se
-              usa la cuenta. El registro de la propia cuenta (sus identificadores y su clave sellada) se guarda hasta
-              que se borra la cuenta.
+              Un dispositivo que no sincroniza en un año pierde la sesión. Su registro sigue en el servidor, y en la
+              lista de dispositivos de la cuenta, hasta que ese dispositivo intenta conectarse otra vez, otro
+              dispositivo inicia sesión en la cuenta o tú cierras su sesión. El registro de la propia cuenta (sus
+              identificadores y su clave sellada) se guarda hasta que se borra la cuenta.
             </p>
             <p>
               Las partidas que se sincronizan con una cuenta se cifran antes de guardarse, pero con una clave que
@@ -524,8 +535,9 @@
             <p>
               Cuando compartes una repetición, el juego sube la repetición de esa partida (su preparación y cada jugada)
               y te da un enlace. Cualquiera con el enlace puede verla. Los enlaces aún no caducan; pídenoslo (abajo) y
-              lo quitaremos de nuestro servidor. Una copia que alguien ya haya abierto puede seguir un tiempo en la
-              caché de su navegador o de su red, así que comparte una repetición solo si no te importa que se vea.
+              lo quitaremos de nuestro servidor. Una copia que alguien ya haya abierto puede seguir hasta un año en la
+              caché de su navegador o de su red, porque el servidor permite guardar las repeticiones en caché ese
+              tiempo, así que comparte una repetición solo si no te importa que se vea.
             </p>
 
             <h3>Resultados anónimos de partidas</h3>
@@ -660,8 +672,8 @@
                   <tr>
                     <td>Un dispositivo con sesión iniciada</td>
                     <td>
-                      Que cierres su sesión; tras un año sin sincronizar pierde la sesión, y su registro se borra la
-                      próxima vez que se usa la cuenta
+                      Que cierres su sesión. Tras un año sin sincronizar pierde la sesión, y su registro se borra cuando
+                      ese dispositivo intenta conectarse otra vez u otro dispositivo inicia sesión en la cuenta
                     </td>
                   </tr>
                   <tr>
@@ -704,7 +716,8 @@
             <ul>
               <li>
                 <b>Obtener una copia:</b> Ajustes ▸ Datos guardados ▸ Exportar guarda todo lo del dispositivo en un
-                archivo, salvo los paquetes de la comunidad instalados (vuelve a instalarlos desde la Tienda de mods).
+                archivo, salvo los paquetes de la comunidad instalados (vuelve a instalarlos desde la Tienda de mods) y
+                tu código de recuperación de la sincronización, que guardas tú.
               </li>
               <li>
                 <b>Borrar los datos sincronizados:</b> Ajustes ▸ Datos guardados ▸ Sincronizar entre dispositivos ▸
