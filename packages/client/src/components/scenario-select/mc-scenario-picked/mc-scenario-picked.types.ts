@@ -40,6 +40,8 @@ export interface ScenarioPickedModel {
   readonly stages: readonly ScenarioStageModel[];
   readonly record: ScenarioRecordModel | null;
   readonly sets: readonly ScenarioSetModel[];
+  /** "Every card ▸" under the sets: opens every card the villain brings (`scenario-cards`). Empty: no such control. */
+  readonly cardsLabel: string;
   /** The stat strip inside the open narrow sheet; a wide screen draws it under the shelves instead. */
   readonly stats: readonly ScenarioStatCell[];
 }

@@ -47,6 +47,12 @@ export const McScenarioPickedStyles = css`
     text-transform: uppercase;
     opacity: 0.6;
   }
+  /* "Every card ▸" under the sets: a full-width touch target, as tall as the other buttons on the panel. */
+  .cards {
+    flex: none;
+    height: 44px;
+    margin-top: 4px;
+  }
   .stages {
     display: flex;
     flex-direction: column;

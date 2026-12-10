@@ -56,6 +56,7 @@ const model = (over: Partial<ScenarioSelectPageModel> = {}): ScenarioSelectPageM
     stages: [],
     record: null,
     sets: [],
+    cardsLabel: "",
     stats: [],
   },
   actions: { customize: null, next: "Go", nextDisabled: null, nextGlyph: null, caption: "", captionIsLock: false },

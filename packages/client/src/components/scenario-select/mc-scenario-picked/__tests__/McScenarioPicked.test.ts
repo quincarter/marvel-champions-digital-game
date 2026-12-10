@@ -20,10 +20,22 @@ const base = {
   ],
   record: { label: "Record", tally: "Not played yet", subline: "", tone: "unplayed" },
   sets: [{ heading: "Encounter sets", value: "Rhino" }],
+  cardsLabel: "",
   stats: [{ label: "Main scheme", value: "x" }],
 };
 
 describe("mc-scenario-picked", () => {
+  it("Every card is a stop under the sets that presses scenario-cards (#1387), and absent without a label", async () => {
+    const el = await mount("mc-scenario-picked", { wide: true, model: { ...base, cardsLabel: "Every card ▸" } });
+    const seen = selectEvents(el);
+    const cards = inner<HTMLElement & { label: string }>(el, '[data-stop="scenario-cards"]')!;
+    expect(cards.label).toBe("Every card ▸");
+    press(cards);
+    expect(seen).toEqual([{ type: "press", key: "scenario-cards" }]);
+    const none = await mount("mc-scenario-picked", { wide: true, model: base });
+    expect(inner(none, '[data-stop="scenario-cards"]')).toBeNull();
+  });
+
   it("a wide panel shows its stages, record and sets, and no toggle", async () => {
     const el = await mount("mc-scenario-picked", { wide: true, model: base });
     expect(el.shadowRoot!.querySelectorAll("mc-scenario-stage")).toHaveLength(2);
