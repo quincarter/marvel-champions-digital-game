@@ -2591,6 +2591,7 @@ export class GameRoomLogic {
         prompts: message.prompts,
         proposals: message.proposals,
         locked: message.locked,
+        seats: message.seats,
       };
       this.campaignBetween = next;
       try {
@@ -2629,7 +2630,19 @@ export class GameRoomLogic {
       if (!takeToken(this.campaignRequestBucket, who.id, CAMPAIGN_REQUEST_BURST, 0.5, this.clock())) {
         return this.refuse(socket, "rate-limited");
       }
-      this.sendTo(host.id, { ...message, seat } as ServerMessage);
+      const base = { v: 1, ch: "room", runId: message.runId, rev: message.rev, ref: message.ref, seat } as const;
+      if (message.kind === "campaign-answer") {
+        this.sendTo(host.id, { ...base, kind: message.kind, key: message.key, picked: message.picked });
+      } else if (message.kind === "campaign-edit") {
+        this.sendTo(host.id, {
+          ...base,
+          kind: message.kind,
+          edit: message.edit,
+          ...(message.payload === undefined ? {} : { payload: message.payload }),
+        });
+      } else {
+        this.sendTo(host.id, { ...base, kind: message.kind, proposalKey: message.proposalKey, mark: message.mark });
+      }
     });
   }
 
@@ -2652,7 +2665,19 @@ export class GameRoomLogic {
       if (!takeToken(this.campaignResultBucket, who.id, CAMPAIGN_RESULT_BURST, 5, this.clock())) {
         return this.refuse(socket, "rate-limited");
       }
-      if (seat.holder) this.sendTo(seat.holder, message as ServerMessage);
+      if (seat.holder) {
+        this.sendTo(seat.holder, {
+          v: 1,
+          ch: "room",
+          kind: "campaign-result",
+          runId: message.runId,
+          rev: message.rev,
+          ref: message.ref,
+          seat: message.seat,
+          ...(message.refused === undefined ? {} : { refused: message.refused }),
+          ...(message.reason === undefined ? {} : { reason: message.reason }),
+        });
+      }
     });
   }
 

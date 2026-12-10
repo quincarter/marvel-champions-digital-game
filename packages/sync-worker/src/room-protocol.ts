@@ -386,8 +386,8 @@ export const MAX_CAMPAIGN_HEROES = 4;
 export const MAX_CAMPAIGN_CHARS = 80;
 /** `campaign-between`: the state's JSON at most this long (one storage row, rewritten per accepted change). */
 export const MAX_CAMPAIGN_BETWEEN_BYTES = 96 * 1024;
-/** `campaign-between`: at most this many prompts, proposals and locked keys each. */
-export const MAX_CAMPAIGN_BETWEEN_ITEMS = 16;
+/** `campaign-between`: at most this many prompts, proposals and locked keys each (`seats` is capped at `MAX_CAMPAIGN_HEROES`). */
+export const MAX_CAMPAIGN_BETWEEN_ITEMS = 64;
 /** A guest request's `payload` / `picked` / `detail` JSON, at most this long (a deck edit is the largest). */
 export const MAX_CAMPAIGN_REQUEST_BYTES = 32 * 1024;
 /** The longest `key`, `proposalKey` or `reason` in the between-scenarios messages. */
@@ -856,7 +856,7 @@ export type ClientMessage =
    * room keeps the latest per room in its own storage row (written before it relays), relays it as `campaign-between` to
    * everyone, and sends it to a joiner after `welcome`. A different `runId` replaces it; for the same run a lower `rev`
    * than the kept one is ignored (an equal or higher one replaces: the state changes many times within one `rev`).
-   * `prompts`, `proposals` and `locked` are opaque JSON to the room (at most `MAX_CAMPAIGN_BETWEEN_ITEMS` each); the
+   * `prompts`, `proposals`, `locked` and `seats` (one per hero) are opaque JSON to the room (at most `MAX_CAMPAIGN_BETWEEN_ITEMS` each); the
    * whole state is at most `MAX_CAMPAIGN_BETWEEN_BYTES`. Dropped with the campaign.
    */
   | {
@@ -869,6 +869,7 @@ export type ClientMessage =
       readonly prompts: readonly unknown[];
       readonly proposals: readonly unknown[];
       readonly locked: readonly unknown[];
+      readonly seats: readonly unknown[];
     }
   /**
    * Guest to the host, through the room: an answer to a pending choice `key` (`campaignChoiceKey`). `seat` is a room seat
@@ -897,7 +898,7 @@ export type ClientMessage =
       readonly ref: number;
       readonly seat?: string;
       readonly edit: CampaignEditKind;
-      readonly payload: unknown;
+      readonly payload?: unknown;
     }
   /** Guest to the host, through the room: the seat's advisory mark on a group proposal. Stamped as `campaign-answer`. */
   | {
@@ -1263,6 +1264,7 @@ export type ServerMessage =
       readonly prompts: readonly unknown[];
       readonly proposals: readonly unknown[];
       readonly locked: readonly unknown[];
+      readonly seats: readonly unknown[];
     }
   /** To the host only: a seat holder's request, with `seat` stamped by the room from the seats the sender holds. */
   | {
@@ -1285,7 +1287,7 @@ export type ServerMessage =
       readonly ref: number;
       readonly seat: string;
       readonly edit: CampaignEditKind;
-      readonly payload: unknown;
+      readonly payload?: unknown;
     }
   | {
       readonly v: 1;
@@ -1840,7 +1842,9 @@ export function parseClientMessage(text: string): ClientMessage | null {
           isBoundedList(m.prompts) &&
           isBoundedList(m.proposals) &&
           isBoundedList(m.locked) &&
-          jsonWithin([m.prompts, m.proposals, m.locked], MAX_CAMPAIGN_BETWEEN_BYTES),
+          Array.isArray(m.seats) &&
+          m.seats.length <= MAX_CAMPAIGN_HEROES &&
+          jsonWithin([m.prompts, m.proposals, m.locked, m.seats], MAX_CAMPAIGN_BETWEEN_BYTES),
       );
     case "room:campaign-answer":
       return ok(
@@ -1854,8 +1858,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return ok(
         isCampaignRequest(m) &&
           CAMPAIGN_EDIT_KINDS.some((x) => x === m.edit) &&
-          m.payload !== undefined &&
-          jsonWithin(m.payload, MAX_CAMPAIGN_REQUEST_BYTES),
+          // A freeze has nothing to carry; every other edit names what it changes.
+          (m.payload === undefined ? m.edit === "freeze" : jsonWithin(m.payload, MAX_CAMPAIGN_REQUEST_BYTES)),
       );
     case "room:campaign-mark":
       return ok(

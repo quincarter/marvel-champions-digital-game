@@ -33,6 +33,8 @@ class FakeSocket implements RoomSocket {
   }
 }
 
+const deck = { identity: "spider-man", name: "Web", cards: [{ id: "01001", count: 1 }] };
+
 const campaign = {
   runId: "run-1",
   campaignId: "rise-of-red-skull",
@@ -59,7 +61,7 @@ async function setup() {
     return s;
   };
   const lobbySet = (s: RoomSocket, patch: object) => send(s, { ch: "room", kind: "lobby-set", ...patch });
-  const seats = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i + 1}`, label: `Hero ${i + 1}` }));
+  const seats = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `h${i + 1}`, label: `Hero ${i + 1}` }));
   const between = (s: RoomSocket, rev: number, extra: object = {}, runId = campaign.runId) =>
     send(s, {
       ch: "room",
@@ -70,22 +72,23 @@ async function setup() {
       prompts: [],
       proposals: [],
       locked: [],
+      seats: [],
       ...extra,
     });
   const request = (s: RoomSocket, kind: string, extra: object = {}) =>
     send(s, { ch: "room", kind, runId: campaign.runId, rev: 1, ref: 7, ...extra });
   const answer = (s: RoomSocket, extra: object = {}) =>
     request(s, "campaign-answer", { key: "reward:1", picked: ["a"], ...extra });
-  /** A host with a two-hero campaign, and guests Ann (seat s1) and Bo (seat s2). */
+  /** A host with a two-hero campaign, and guests Ann (seat h1) and Bo (seat h2). */
   const withTable = async () => {
     const h = await join("Hosty", TOKEN);
     const ann = await join("Ann");
     const bo = await join("Bo");
     await lobbySet(h, { settings: { campaign }, seats: seats(2) });
-    await send(ann, { ch: "room", kind: "seat-request", seat: "s1" });
-    await send(bo, { ch: "room", kind: "seat-request", seat: "s2" });
-    await send(h, { ch: "room", kind: "seat-assign", seat: "s1", participant: ann.attachment!.id });
-    await send(h, { ch: "room", kind: "seat-assign", seat: "s2", participant: bo.attachment!.id });
+    await send(ann, { ch: "room", kind: "seat-request", seat: "h1" });
+    await send(bo, { ch: "room", kind: "seat-request", seat: "h2" });
+    await send(h, { ch: "room", kind: "seat-assign", seat: "h1", participant: ann.attachment!.id });
+    await send(h, { ch: "room", kind: "seat-assign", seat: "h2", participant: bo.attachment!.id });
     return { h, ann, bo };
   };
   return { storage, room, make, send, join, lobbySet, seats, between, request, answer, withTable, clock };
@@ -96,7 +99,7 @@ describe("campaign-between", () => {
     const { withTable, between, join } = await setup();
     const { h, ann, bo } = await withTable();
     expect(ann.attachment).not.toBeNull();
-    await between(h, 2, { step: "edit", prompts: [{ seat: "s1", key: "k" }], locked: ["g1"] });
+    await between(h, 2, { step: "edit", prompts: [{ seat: "h1", key: "k" }], locked: ["g1"] });
     for (const s of [h, ann, bo]) {
       expect(s.last("campaign-between")).toEqual({
         v: 1,
@@ -105,9 +108,10 @@ describe("campaign-between", () => {
         runId: "run-1",
         rev: 2,
         step: "edit",
-        prompts: [{ seat: "s1", key: "k" }],
+        prompts: [{ seat: "h1", key: "k" }],
         proposals: [],
         locked: ["g1"],
+        seats: [],
       });
     }
     const late = await join("Late");
@@ -182,21 +186,21 @@ describe("campaign requests", () => {
       runId: "run-1",
       rev: 1,
       ref: 7,
-      seat: "s1",
+      seat: "h1",
       key: "reward:1",
       picked: ["a"],
     });
     expect(bo.of("campaign-answer")).toHaveLength(0);
     expect(ann.of("campaign-answer")).toHaveLength(0);
-    await answer(bo, { seat: "s2" });
-    expect(h.last("campaign-answer")).toMatchObject({ seat: "s2" });
+    await answer(bo, { seat: "h2" });
+    expect(h.last("campaign-answer")).toMatchObject({ seat: "h2" });
   });
 
   it("drops a request for a seat the sender does not hold", async () => {
     const { withTable, answer, request } = await setup();
     const { h, ann } = await withTable();
-    await answer(ann, { seat: "s2" });
-    await request(ann, "campaign-edit", { edit: "deck", payload: {}, seat: "s2" });
+    await answer(ann, { seat: "h2" });
+    await request(ann, "campaign-edit", { edit: "deck", payload: {}, seat: "h2" });
     await request(ann, "campaign-mark", { proposalKey: "p", mark: "fine", seat: "nope" });
     expect(ann.refusals).toEqual(["campaign", "campaign", "campaign"]);
     expect(h.of("campaign-answer")).toHaveLength(0);
@@ -219,10 +223,10 @@ describe("campaign requests", () => {
   it("relays edits and marks, and rate limits a flood", async () => {
     const { withTable, request, clock } = await setup();
     const { h, ann } = await withTable();
-    await request(ann, "campaign-edit", { edit: "switch", payload: { identity: "x" } });
+    await request(ann, "campaign-edit", { edit: "switch", payload: deck });
     await request(ann, "campaign-mark", { proposalKey: "p1", mark: "wait" });
-    expect(h.last("campaign-edit")).toMatchObject({ seat: "s1", edit: "switch", payload: { identity: "x" } });
-    expect(h.last("campaign-mark")).toMatchObject({ seat: "s1", proposalKey: "p1", mark: "wait" });
+    expect(h.last("campaign-edit")).toMatchObject({ seat: "h1", edit: "switch", payload: deck });
+    expect(h.last("campaign-mark")).toMatchObject({ seat: "h1", proposalKey: "p1", mark: "wait" });
     for (let i = 0; i < 9; i++) await request(ann, "campaign-mark", { proposalKey: "p", mark: "fine" });
     expect(ann.refusals).toEqual(["rate-limited"]);
     clock.now += 2_000;
@@ -238,7 +242,7 @@ describe("campaign-result", () => {
     runId: "run-1",
     rev: 1,
     ref: 7,
-    seat: "s2",
+    seat: "h2",
     ...extra,
   });
 
@@ -247,7 +251,7 @@ describe("campaign-result", () => {
     const { h, ann, bo } = await withTable();
     await send(h, result({ refused: "stale", reason: "Newer revision" }));
     expect(bo.last("campaign-result")).toMatchObject({
-      seat: "s2",
+      seat: "h2",
       ref: 7,
       refused: "stale",
       reason: "Newer revision",
@@ -261,7 +265,7 @@ describe("campaign-result", () => {
     const { h, ann, bo } = await withTable();
     await send(ann, result());
     expect(ann.refusals).toEqual(["not-allowed"]);
-    await send(h, result({ seat: "s9" }));
+    await send(h, result({ seat: "h9" }));
     await send(h, result({ runId: "other" }));
     expect(h.refusals).toEqual(["no-such-seat", "out-of-order"]);
     expect(bo.of("campaign-result")).toHaveLength(0);
@@ -270,9 +274,47 @@ describe("campaign-result", () => {
   it("is dropped quietly when the seat has no holder", async () => {
     const { withTable, send } = await setup();
     const { h, bo } = await withTable();
-    await send(bo, { ch: "room", kind: "seat-release", seat: "s2" });
+    await send(bo, { ch: "room", kind: "seat-release", seat: "h2" });
     await send(h, result());
     expect(h.refusals).toEqual([]);
     expect(bo.of("campaign-result")).toHaveLength(0);
+  });
+});
+
+describe("campaign-between seats and limits", () => {
+  it("keeps and relays the seats list, at most one per hero", async () => {
+    const { withTable, between, join } = await setup();
+    const { h, ann } = await withTable();
+    const seats = [
+      { seatNumber: 1, status: "deciding" },
+      { seatNumber: 2, status: "done" },
+    ];
+    await between(h, 1, { seats });
+    expect(ann.last("campaign-between")!.seats).toEqual(seats);
+    expect((await join("Late")).last("campaign-between")!.seats).toEqual(seats);
+    await between(h, 2, { seats: [1, 2, 3, 4, 5] });
+    expect(h.refusals).toEqual(["bad-message"]);
+    await between(h, 2, { seats: undefined });
+    expect(h.refusals).toEqual(["bad-message", "bad-message"]);
+  });
+
+  it("accepts 64 entries per list and a freeze edit without a payload", async () => {
+    const { withTable, between, request } = await setup();
+    const { h, ann } = await withTable();
+    const many = Array.from({ length: 64 }, (_, i) => ({ i }));
+    await between(h, 1, { prompts: many, proposals: many, locked: many });
+    await between(h, 1, { prompts: [...many, 1] });
+    expect(h.refusals).toEqual(["bad-message"]);
+    await request(ann, "campaign-edit", { edit: "freeze" });
+    expect(h.last("campaign-edit")).toEqual({
+      v: 1,
+      ch: "room",
+      kind: "campaign-edit",
+      runId: "run-1",
+      rev: 1,
+      ref: 7,
+      seat: "h1",
+      edit: "freeze",
+    });
   });
 });

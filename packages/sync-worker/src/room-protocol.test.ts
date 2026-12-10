@@ -76,6 +76,7 @@ describe("between-scenarios campaign messages: parsing", () => {
     prompts: [{ seat: "s1" }],
     proposals: [],
     locked: [],
+    seats: [],
   };
   const req = { ch: "room", runId: "run-1", rev: 3, ref: 1 };
 
@@ -83,6 +84,8 @@ describe("between-scenarios campaign messages: parsing", () => {
     expect(parse(between)).not.toBeNull();
     expect(parse({ ...between, step: "lobby" })).toBeNull();
     expect(parse({ ...between, locked: undefined })).toBeNull();
+    expect(parse({ ...between, seats: undefined })).toBeNull();
+    expect(parse({ ...between, seats: [1, 2, 3, 4, 5] })).toBeNull();
     expect(parse({ ...between, rev: -1 })).toBeNull();
     expect(parse({ ...between, runId: "" })).toBeNull();
     expect(parse({ ...between, prompts: Array.from({ length: MAX_CAMPAIGN_BETWEEN_ITEMS }, () => 1) })).not.toBeNull();
@@ -102,7 +105,8 @@ describe("between-scenarios campaign messages: parsing", () => {
     expect(parse({ ...req, ref: 1.5, kind: "campaign-answer", key: "k", picked: [] })).toBeNull();
     expect(parse({ ...req, kind: "campaign-edit", edit: "deck", payload: { cards: [] } })).not.toBeNull();
     expect(parse({ ...req, kind: "campaign-edit", edit: "trade", payload: {} })).toBeNull();
-    expect(parse({ ...req, kind: "campaign-edit", edit: "freeze" })).toBeNull();
+    expect(parse({ ...req, kind: "campaign-edit", edit: "freeze" })).not.toBeNull();
+    expect(parse({ ...req, kind: "campaign-edit", edit: "deck" })).toBeNull();
     expect(parse({ ...req, kind: "campaign-mark", proposalKey: "p", mark: "wait" })).not.toBeNull();
     expect(parse({ ...req, kind: "campaign-mark", proposalKey: "p", mark: "maybe" })).toBeNull();
   });
