@@ -1037,7 +1037,7 @@ export class EngineSessionCore {
    * Deletes finished games from this device's history ("Remove from history", #1159): the summary row, baseline and
    * log of each, so the game leaves Past games and Your stats, and device sync sends the delete on. Progress it
    * already earned stays (the owner, 2026-12-09): before this runs, the main thread's `SessionStore.deleteSaves` copies
-   * what progression reads of each game into `mc-retained-progress` (`progression/retained-progress.ts`), and unlocks,
+   * what progression reads of each game into `mc-retained-progress:<id>` keys (`progression/retained-progress.ts`), and unlocks,
    * champion points and achievements read the saves plus that record. A game still in progress, the one being played
    * and an id not stored are left alone. A campaign game whose result no campaign log holds yet (the player left Game
    * over by "Back to title") is kept too, since `unfoldedGameOf` finds that result only by the save; while the campaign

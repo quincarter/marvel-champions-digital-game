@@ -10,10 +10,10 @@ export interface ProgressRequest {
   readonly inputs: ProgressInputs;
   readonly saves: ProgressSaves;
   /**
-   * The raw `mc-retained-progress` record (`retained-progress.ts`; the worker has no `localStorage`): the worker parses
-   * it and adds the kept rows of games removed from history to `saves`.
+   * The raw text of every `mc-retained-progress:<id>` key (`retained-progress.ts`; the worker has no `localStorage`): the
+   * worker parses them and adds the kept rows of games removed from history to `saves`.
    */
-  readonly retained?: string | null;
+  readonly retained?: readonly string[] | null;
 }
 
 export interface ProgressReply {
@@ -83,7 +83,7 @@ export function resetProgressWorkerForTests(): void {
 export function progressOffMain(
   inputs: ProgressInputs,
   saves: ProgressSaves,
-  retained: string | null = null,
+  retained: readonly string[] | null = null,
 ): Promise<ProgressResult | null> {
   const computer = progressWorker();
   if (!computer) return Promise.resolve(null);

@@ -133,9 +133,8 @@ const PROGRESS_KEYS: ReadonlySet<string> = new Set([
   "mc-unlocked-everything",
   "mc-deck-feats",
   "mc-mod-installs",
-  "mc-retained-progress",
 ]);
-const PROGRESS_KEY_PREFIXES: readonly string[] = ["mc-deck-freeze-optin:"];
+const PROGRESS_KEY_PREFIXES: readonly string[] = ["mc-deck-freeze-optin:", "mc-retained-progress:"];
 
 /** Whether any of these `localStorage` keys is real progress (see `PROGRESS_KEYS`). */
 export function hasProgressKeys(keys: Iterable<string>): boolean {

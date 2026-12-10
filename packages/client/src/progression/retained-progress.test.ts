@@ -4,16 +4,18 @@ import { SAVE_SCHEMA, type SaveMeta } from "../engine/game-storage.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
 import { TOGETHER_COUNTERS } from "../engine/record-together.js";
 import { SessionStore } from "../store/session-store.js";
-import { DEFAULT_MERGERS, mergeRetainedProgress } from "../sync/sync-merge.js";
+import { DEFAULT_MERGERS } from "../sync/sync-merge.js";
 import { SYNC_EXCLUDED_KEYS } from "../sync/sync-local.js";
+import { hasProgressKeys } from "../view/sync-setup-prompt.js";
 import { playerStatsOf, type StatsNames } from "../view/player-stats-model.js";
 import { NO_DECK_FEATS } from "./deck-feats.js";
 import { computeProgress, type ProgressInputs, type ProgressSaves } from "./progress-compute.js";
 import {
-  RETAINED_PROGRESS_KEY,
-  RETAINED_PROGRESS_MAX_BYTES,
+  RETAINED_PROGRESS_PREFIX,
   parseRetainedGames,
   readRetainedGames,
+  readRetainedRaw,
+  retainedKeyOf,
   retainedGameOf,
   retainProgressOf,
   withRetainedGames,
@@ -103,6 +105,24 @@ const NAMES: StatsNames = {
   starterDeck: () => undefined,
 };
 
+/** A `localStorage` over `data`; `failOn` makes `setItem` throw for the keys it matches (a full quota). */
+const storageOf = (data: Map<string, string>, failOn: (key: string) => boolean = () => false) => ({
+  get length() {
+    return data.size;
+  },
+  key: (index: number) => [...data.keys()][index] ?? null,
+  getItem: (key: string) => data.get(key) ?? null,
+  setItem: (key: string, value: string) => {
+    if (failOn(key)) throw new Error("quota");
+    data.set(key, value);
+  },
+  removeItem: (key: string) => void data.delete(key),
+});
+
+/** The kept games' keys in `data`. */
+const shardKeys = (data: Map<string, string>): string[] =>
+  [...data.keys()].filter((key) => key.startsWith(RETAINED_PROGRESS_PREFIX)).sort();
+
 /** A fake engine host holding `saves`: only what `SessionStore.deleteSaves` uses. */
 function hostOf(saves: SaveMeta[]): EngineHost {
   return {
@@ -120,11 +140,7 @@ describe("progress kept from games removed from history (#1159, the owner 2026-1
   let data: Map<string, string>;
   beforeEach(() => {
     data = new Map();
-    vi.stubGlobal("localStorage", {
-      getItem: (key: string) => data.get(key) ?? null,
-      setItem: (key: string, value: string) => void data.set(key, value),
-      removeItem: (key: string) => void data.delete(key),
-    });
+    vi.stubGlobal("localStorage", storageOf(data));
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -168,13 +184,39 @@ describe("progress kept from games removed from history (#1159, the owner 2026-1
     expect(unlocksFrom(saves, prefs).points()).toEqual({ earned, spent: earned, total: 0 });
   });
 
-  it("deletes nothing when the record cannot be written", async () => {
-    vi.stubGlobal("localStorage", {
-      getItem: () => null,
-      setItem: () => {
-        throw new Error("quota");
-      },
-    });
+  it("writes one key per removed game, each holding that game's row", async () => {
+    const one = meta();
+    const two = meta({ config: { ...CONFIG, scenarioId: "klaw" } });
+    const lesson = meta({ guided: { kind: "aspect" } as NonNullable<SaveMeta["guided"]> });
+    const saves = [one, two, lesson];
+    await expect(new SessionStore(hostOf(saves)).deleteSaves([one.id, two.id, lesson.id])).resolves.toBe(3);
+    expect(shardKeys(data)).toEqual([retainedKeyOf(one.id), retainedKeyOf(two.id)].sort());
+    expect(JSON.parse(data.get(retainedKeyOf(one.id))!)).toEqual(retainedGameOf(one));
+    expect(JSON.parse(data.get(retainedKeyOf(two.id))!)).toEqual(retainedGameOf(two));
+  });
+
+  it("a write that fails (a full quota) deletes nothing and leaves no new key; a key kept before is put back", async () => {
+    const old = meta();
+    const fresh = meta({ config: { ...CONFIG, scenarioId: "klaw" } });
+    const last = meta({ config: { ...CONFIG, scenarioId: "ultron" } });
+    // `old` was kept by a removal whose delete then failed; its row is rewritten now, then rolled back.
+    const oldRow = JSON.stringify({ ...retainedGameOf(old)!, round: 1 });
+    data.set(retainedKeyOf(old.id), oldRow);
+    data.set("mc-unlocks", "{}");
+    vi.stubGlobal(
+      "localStorage",
+      storageOf(data, (key) => key === retainedKeyOf(last.id)),
+    );
+    const saves = [old, fresh, last];
+    await expect(new SessionStore(hostOf(saves)).deleteSaves(saves.map((s) => s.id))).rejects.toThrow();
+    expect(saves).toHaveLength(3);
+    expect(shardKeys(data)).toEqual([retainedKeyOf(old.id)]);
+    expect(data.get(retainedKeyOf(old.id))).toBe(oldRow);
+    expect(data.get("mc-unlocks")).toBe("{}");
+  });
+
+  it("deletes nothing when storage cannot be read", async () => {
+    vi.stubGlobal("localStorage", undefined);
     const saves = [meta()];
     await expect(new SessionStore(hostOf(saves)).deleteSaves([saves[0]!.id])).rejects.toThrow();
     expect(saves).toHaveLength(1);
@@ -232,27 +274,26 @@ describe("progress kept from games removed from history (#1159, the owner 2026-1
     expect(withRetainedGames([]).map((s) => s.id)).toEqual([win.id]);
   });
 
-  it("never overwrites a record it cannot parse, and writes back rows it cannot read as they were", async () => {
-    data.set(RETAINED_PROGRESS_KEY, "{not json");
-    const saves = [meta()];
-    expect(retainProgressOf(saves)).toBe("failed");
-    await expect(new SessionStore(hostOf(saves)).deleteSaves([saves[0]!.id])).rejects.toThrow();
-    expect(saves).toHaveLength(1);
-    expect(data.get(RETAINED_PROGRESS_KEY)).toBe("{not json");
-    data.set(RETAINED_PROGRESS_KEY, "[1]");
-    expect(retainProgressOf(saves)).toBe("failed");
-
-    // A row from a newer build (or a hand edit) this one cannot read survives this one's removal unchanged.
-    const odd = { id: "odd", shape: "from a newer build" };
-    data.set(RETAINED_PROGRESS_KEY, JSON.stringify({ odd, n: 7 }));
-    expect(retainProgressOf(saves)).toBe("kept");
-    const stored = JSON.parse(data.get(RETAINED_PROGRESS_KEY)!) as Record<string, unknown>;
-    expect(stored.odd).toEqual(odd);
-    expect(stored.n).toBe(7);
-    expect(parseRetainedGames(data.get(RETAINED_PROGRESS_KEY)).has(saves[0]!.id)).toBe(true);
+  it("reads every kept key with the saves: a bad key is skipped, a saved game counts once, as its save", () => {
+    const one = meta();
+    const two = meta({ config: { ...CONFIG, scenarioId: "klaw" } });
+    expect(retainProgressOf([one, two])).toBe("kept");
+    data.set(retainedKeyOf("bad"), "{not json");
+    data.set(retainedKeyOf("odd"), JSON.stringify({ id: "odd", shape: "from a newer build" }));
+    data.set("mc-retained-progressive", JSON.stringify(retainedGameOf(meta())));
+    expect(readRetainedRaw()).toHaveLength(4);
+    expect([...readRetainedGames().keys()].sort()).toEqual([one.id, two.id].sort());
+    // `one` is still a save (its delete failed, say): the save counts, the kept row of `two` adds to it.
+    const changed = { ...one, round: 9 };
+    const merged = withRetainedGames([changed]);
+    expect(merged.map((s) => s.id).sort()).toEqual([one.id, two.id].sort());
+    expect(merged.find((s) => s.id === one.id)).toBe(changed);
+    expect([...progressFrom([]).progress.wonScenarioIds].sort()).toEqual(["klaw", "rhino"]);
+    // The worker gets the raw texts and parses them the same way.
+    expect([...parseRetainedGames(readRetainedRaw()).keys()].sort()).toEqual([one.id, two.id].sort());
   });
 
-  it("keeps a four-seat win in under 5 KB, every counter set; refuses a removal past sync's limit", async () => {
+  it("keeps a four-seat win in under 5 KB, every counter set", () => {
     const codes = (seat: number): string[] =>
       Array.from(
         { length: 40 },
@@ -347,7 +388,7 @@ describe("progress kept from games removed from history (#1159, the owner 2026-1
     const sizeOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
     const bytes = sizeOf(row);
     // Every seat with every together, feat and boost counter set: the most a four-seat game's row holds, about 4.3 KB
-    // (the summary seats' decks are some 0.8 KB of it). Some 95 such games fit the record; a solo win is about 1.2 KB.
+    // (the summary seats' decks are some 0.8 KB of it), each in its own key, far under sync's 512 KiB per record.
     expect(bytes).toBeLessThan(5 * 1024);
     const lossOf = meta({
       ...big,
@@ -363,42 +404,21 @@ describe("progress kept from games removed from history (#1159, the owner 2026-1
     expect(row.summary?.seats?.[0]?.deck).toHaveLength(25);
     expect(row.summary?.seats?.[0]?.allyDamage).toEqual({ "01010": 6, "01011": 2 });
     expect(row.summary?.seats?.[0]?.starterDeckId).toBe("deck-0");
-
-    // A record one game short of the limit refuses the next removal, and nothing is deleted.
-    const filler = JSON.stringify({ pad: "x".repeat(RETAINED_PROGRESS_MAX_BYTES - bytes / 2) });
-    data.set(RETAINED_PROGRESS_KEY, filler);
-    const saves = [big];
-    expect(retainProgressOf(saves)).toBe("full");
-    await expect(new SessionStore(hostOf(saves)).deleteSaves([big.id])).rejects.toThrow(/size limit/);
-    expect(saves).toHaveLength(1);
-    expect(data.get(RETAINED_PROGRESS_KEY)).toBe(filler);
   });
 
-  it("ignores a bad record or row instead of breaking progress", () => {
-    data.set(RETAINED_PROGRESS_KEY, "not json");
+  it("ignores a bad key or row instead of breaking progress", () => {
+    data.set(retainedKeyOf("a"), "not json");
+    data.set(retainedKeyOf("b"), JSON.stringify({ id: "b" }));
+    data.set(retainedKeyOf("c"), "7");
     expect(readRetainedGames().size).toBe(0);
-    data.set(RETAINED_PROGRESS_KEY, JSON.stringify({ a: { id: "a" }, b: 7, c: { id: "other", status: "won" } }));
-    expect(readRetainedGames().size).toBe(0);
+    expect(parseRetainedGames(null).size).toBe(0);
   });
 
-  it("syncs: the key is not per-device, and two devices' removals merge by game id", () => {
-    expect(SYNC_EXCLUDED_KEYS.has(RETAINED_PROGRESS_KEY)).toBe(false);
-    expect(RETAINED_PROGRESS_KEY.startsWith("mc-")).toBe(true);
-    expect(DEFAULT_MERGERS[`ls:${RETAINED_PROGRESS_KEY}`]).toBe(mergeRetainedProgress);
-
-    const one = retainedGameOf(meta())!;
-    const two = retainedGameOf(meta({ config: { ...CONFIG, scenarioId: "klaw" } }))!;
-    const local = JSON.stringify({ [one.id]: one });
-    const remote = JSON.stringify({ [two.id]: two, [one.id]: { ...one, round: 1 } });
-    const merged = mergeRetainedProgress(local, remote);
-    // Round trip: what sync writes back is read as both devices' kept games.
-    data.set(RETAINED_PROGRESS_KEY, merged);
-    const read = readRetainedGames();
-    expect([...read.keys()].sort()).toEqual([one.id, two.id].sort());
-    expect(read.get(one.id)?.round).toBe(5);
-    expect([...progressFrom([]).progress.wonScenarioIds].sort()).toEqual(["klaw", "rhino"]);
-
-    expect(mergeRetainedProgress(local, "garbage")).toBe(local);
-    expect(mergeRetainedProgress("garbage", local)).toBe(local);
+  it("syncs: one record per game, not per-device, with no merger, and counts as progress for the sync prompt", () => {
+    const key = retainedKeyOf("g");
+    expect(key.startsWith("mc-")).toBe(true);
+    expect(SYNC_EXCLUDED_KEYS.has(key)).toBe(false);
+    expect(Object.keys(DEFAULT_MERGERS).some((k) => k.includes("retained"))).toBe(false);
+    expect(hasProgressKeys([key])).toBe(true);
   });
 });

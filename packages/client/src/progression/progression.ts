@@ -255,7 +255,7 @@ export async function refreshUnlocks(): Promise<boolean> {
 async function progressOnMain(
   inputs: ProgressInputs,
   saves: ProgressSaves,
-  retained: string | null,
+  retained: readonly string[],
 ): Promise<ProgressResult> {
   const [campaigns, savedDecks] = await Promise.all([
     campaignService()

@@ -112,30 +112,8 @@ export function mergeModInstalls(a: unknown, b: unknown): string {
   return JSON.stringify(out);
 }
 
-/**
- * Merges two stored `mc-retained-progress` values (`{ <game id>: <kept row> }`, `progression/retained-progress.ts`):
- * what removed games earned only grows, so two devices that each removed games keep both sets. A game on both sides
- * keeps the first value's row (a game's row never changes once kept). Entries that are not objects are dropped. Text
- * that isn't a JSON object loses to text that is; two bad values give the first.
- */
-export function mergeRetainedProgress(a: unknown, b: unknown): string {
-  const left = parse(a);
-  const right = parse(b);
-  if (!left && !right) return typeof a === "string" ? a : "{}";
-  if (!right) return a as string;
-  if (!left) return b as string;
-  const out: Json = {};
-  for (const record of [left, right]) {
-    for (const [id, row] of Object.entries(record)) {
-      if (typeof row === "object" && row !== null && !Array.isArray(row) && !Object.hasOwn(out, id)) out[id] = row;
-    }
-  }
-  return JSON.stringify(out);
-}
-
 /** Merge functions by logical key, for `SyncEngineDeps.mergers`. */
 export const DEFAULT_MERGERS: Readonly<Record<string, (local: unknown, remote: unknown) => string>> = {
   "ls:mc-unlocks": mergeUnlocks,
   "ls:mc-mod-installs": mergeModInstalls,
-  "ls:mc-retained-progress": mergeRetainedProgress,
 };

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { RETAINED_PROGRESS_KEY } from "./retained-progress.js";
+import { retainedKeyOf } from "./retained-progress.js";
 import { UNLOCK_HEROES } from "./unlocks.js";
 
 // Each `listSaves` call hands back a promise this test settles itself, so it decides which read lands first.
@@ -59,8 +59,12 @@ describe("progress kept from games removed from history (#1159)", () => {
   test("a kept Rhino win counts with no saves at all", async () => {
     const won = { id: "gone", status: "won", round: 4, updatedAt: 1, outcome: null };
     const row = { ...won, config: { scenarioId: "rhino", difficulty: "standard", players: [] } };
-    const data = new Map([[RETAINED_PROGRESS_KEY, JSON.stringify({ gone: row })]]);
+    const data = new Map([[retainedKeyOf("gone"), JSON.stringify(row)]]);
     vi.stubGlobal("localStorage", {
+      get length() {
+        return data.size;
+      },
+      key: (index: number) => [...data.keys()][index] ?? null,
       getItem: (key: string) => data.get(key) ?? null,
       setItem: (key: string, value: string) => void data.set(key, value),
       removeItem: (key: string) => void data.delete(key),

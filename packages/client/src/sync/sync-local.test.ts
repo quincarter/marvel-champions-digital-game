@@ -237,6 +237,19 @@ describe("IdbLocalSaveData", () => {
     expect((await d.local.snapshot()).map((r) => r.key)).toEqual(["ls:mc-guide"]);
   });
 
+  test("kept progress of removed games syncs one record per game (`mc-retained-progress:<id>`)", async () => {
+    const d = device();
+    d.storage.setItem("mc-retained-progress:g1", '{"id":"g1"}');
+    d.storage.setItem("mc-retained-progress:a:b/c", '{"id":"a:b/c"}');
+    expect((await d.local.snapshot()).map((r) => r.key)).toEqual([
+      "ls:mc-retained-progress:a:b/c",
+      "ls:mc-retained-progress:g1",
+    ]);
+    const other = device();
+    await other.local.apply([{ key: "ls:mc-retained-progress:g1", value: '{"id":"g1"}' }], []);
+    expect(other.storage.getItem("mc-retained-progress:g1")).toBe('{"id":"g1"}');
+  });
+
   test("the open game is refused, for writes and deletes, and nothing else is written either", async () => {
     const d = device();
     await makeGame(d, "g", 2);
