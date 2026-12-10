@@ -13,6 +13,8 @@ import { setCampaignCopyTooLarge, setRoomBoundRunId } from "../campaign/room-bin
 import { campaignCardsById } from "../content/campaign-pool.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { t } from "../i18n/translate.js";
+import { watchAdmissionWith, type AdmissionView } from "../live/campaign-admission.js";
+import { gidOfGame } from "../live/live-publisher.js";
 import { createCopySender } from "../live/campaign-copy-sender.js";
 import {
   boundCampaignRunOf,
@@ -206,6 +208,20 @@ export function clearCampaignRun(): void {
   });
 }
 
+const admissionViewOf = (state: RoomState): AdmissionView => ({
+  gid: state.gid,
+  refusal: state.refusal ? { seq: state.refusal.seq, reason: state.refusal.reason } : null,
+});
+
+/** Snapshots the room's refusals now; see `watchAdmissionWith`. */
+const watchAdmission = (): ReturnType<typeof watchAdmissionWith> =>
+  watchAdmissionWith({
+    roomState: () => admissionViewOf(roomState()),
+    onRoomState: (listener) => onRoomState((state) => listener(admissionViewOf(state))),
+    setTimeout: (run, ms) => setTimeout(run, ms),
+    clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+  });
+
 /**
  * Host only: starts the composed issue as the room's game: the checks first (the host, a composed issue, the room's
  * seats still the run's heroes, every hero held), then `startGame(launchConfig(record))`, or picks up the issue's game
@@ -234,8 +250,14 @@ export function startCampaignIssue(
       retire: (gameId) => store.retireSave(gameId),
       resume: (gameId, signal) => store.resume(gameId, signal ? { signal } : undefined),
       start: (config, signal) => startGame(config, signal ? { signal } : undefined),
+      watchAdmission,
+      gidOf: async (gameId) => {
+        const save = (await store.listSaves()).find((one) => one.id === gameId);
+        return save ? gidOfGame(save.id, save.createdAt) : null;
+      },
       storeState: () => ({
         status: store.state.status,
+        gameId: store.state.gameId,
         error: store.state.error ?? null,
         illegalDecks: store.state.setupError?.illegalDecks.length ?? 0,
       }),

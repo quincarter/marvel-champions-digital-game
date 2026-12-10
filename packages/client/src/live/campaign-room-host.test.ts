@@ -246,7 +246,9 @@ describe("startCampaignIssueWith", () => {
       retire,
       resume,
       start,
-      storeState: () => ({ status: "ready" }),
+      watchAdmission: () => async () => "accepted",
+      gidOf: async (id) => `gid-${id}`,
+      storeState: () => ({ status: "ready", gameId: "new-game" }),
       ...over,
     };
     return { made, start, resume, retire, mapSeats };
@@ -342,6 +344,79 @@ describe("startCampaignIssueWith", () => {
       expect(d.retire).not.toHaveBeenCalled();
     });
 
+    test("a start the room refuses retires only the new game's own save; one it never confirms retires nothing", async () => {
+      const refused = deps({ attemptGames: async () => offline, watchAdmission: () => async () => "refused" });
+      expect(await startCampaignIssueWith(refused.made, record())).toEqual({ ok: false, reason: "lobby-changed" });
+      expect(refused.start).toHaveBeenCalledTimes(1);
+      expect(refused.retire.mock.calls.map((call) => call[0])).toEqual(["new-game"]);
+      const silent = deps({ attemptGames: async () => offline, watchAdmission: () => async () => "timeout" });
+      expect(await startCampaignIssueWith(silent.made, record())).toEqual({ ok: false, reason: "not-confirmed" });
+      expect(silent.retire).not.toHaveBeenCalled();
+    });
+
+    test("a start the room admits retires the older games, and the watch begins before the start", async () => {
+      const order: string[] = [];
+      const d = deps({
+        attemptGames: async () => offline,
+        watchAdmission: () => {
+          order.push("watch");
+          return async () => "accepted";
+        },
+        start: vi.fn(async () => {
+          order.push("start");
+          return true;
+        }),
+      });
+      expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: true, resumed: false });
+      expect(order).toEqual(["watch", "start"]);
+      expect(d.retire).toHaveBeenCalled();
+    });
+
+    test("the room's own unadmitted game is retired and the issue deals anew; the others go once that is admitted", async () => {
+      const own = [...offline, { id: "mine", room: "room-1" }];
+      for (const stale of ["refused", "timeout"] as const) {
+        const answers: (string | null)[] = [];
+        let first = true;
+        const d = deps({
+          attemptGames: async () => own,
+          watchAdmission: () => async (gid) => {
+            answers.push(gid);
+            if (!first) return "accepted";
+            first = false;
+            return stale;
+          },
+        });
+        // An Open after the refusal reaches `start`, and the games of other rooms stay until it is admitted.
+        expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: true, resumed: false });
+        expect(d.resume).toHaveBeenCalledWith("mine", undefined);
+        expect(d.start).toHaveBeenCalledTimes(1);
+        expect(d.retire.mock.calls.map((call) => call[0])).toEqual(["mine", "offline"]);
+        expect(answers).toEqual(["gid-mine", "gid-new-game"]);
+      }
+      const admitted = deps({ attemptGames: async () => own });
+      expect(await startCampaignIssueWith(admitted.made, record())).toEqual({ ok: true, resumed: true });
+      expect(admitted.start).not.toHaveBeenCalled();
+      expect(admitted.retire.mock.calls.map((call) => call[0])).toEqual(["offline"]);
+    });
+
+    test("a game with no save is admitted by the room alone and retires nothing of its own; an open that ends retires nothing", async () => {
+      const asked: (string | null)[] = [];
+      const unsaved = deps({
+        attemptGames: async () => offline,
+        storeState: () => ({ status: "ready", gameId: null }),
+        watchAdmission: () => async (gid) => {
+          asked.push(gid);
+          return "accepted";
+        },
+      });
+      expect(await startCampaignIssueWith(unsaved.made, record())).toEqual({ ok: true, resumed: false });
+      expect(asked).toEqual([null]);
+      expect(unsaved.retire.mock.calls.map((call) => call[0])).toEqual(["offline"]);
+      const aborted = deps({ attemptGames: async () => offline, watchAdmission: () => async () => "aborted" });
+      expect(await startCampaignIssueWith(aborted.made, record())).toEqual({ ok: false, reason: "superseded" });
+      expect(aborted.retire).not.toHaveBeenCalled();
+    });
+
     test("a start that lost the session to a newer open", async () => {
       const d = deps({ attemptGames: async () => offline, start: vi.fn(async () => false) });
       expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: false, reason: "superseded" });
@@ -423,7 +498,10 @@ describe("startCampaignIssueWith", () => {
 
   test("a resume that fails to open starts the issue; a resume that lost the session is superseded", async () => {
     let status = "failed";
-    const failed = deps({ attemptGames: async () => [{ id: "mine", room: "room-1" }], storeState: () => ({ status }) });
+    const failed = deps({
+      attemptGames: async () => [{ id: "mine", room: "room-1" }],
+      storeState: () => ({ status, gameId: "new-game" }),
+    });
     failed.start.mockImplementation(async () => {
       status = "ready";
       return true;
@@ -534,6 +612,7 @@ describe("campaignStartWords", () => {
       key: "briefing.room.unfilled",
     });
     expect(campaignStartWords({ ok: false, reason: "lobby-changed" })).toEqual({ key: "briefing.room.lobbyChanged" });
+    expect(campaignStartWords({ ok: false, reason: "not-confirmed" })).toEqual({ key: "briefing.room.notConfirmed" });
     expect(campaignStartWords({ ok: false, reason: "not-ready", words: { key: "room.start.notConnected" } })).toEqual({
       key: "room.start.notConnected",
     });

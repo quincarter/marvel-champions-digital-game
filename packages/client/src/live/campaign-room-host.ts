@@ -7,6 +7,7 @@ import type { LobbySeatSpec } from "@mc/sync-worker/room-protocol";
 import type { SessionConfig } from "../engine/host.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { Words } from "../view/room-lobby-model.js";
+import type { RoomAdmission } from "./campaign-admission.js";
 import {
   campaignRoomMods,
   campaignSeatsOf,
@@ -158,6 +159,8 @@ export type CampaignIssueStart =
   | { readonly ok: true; readonly resumed: boolean }
   | { readonly ok: false; readonly reason: "superseded" }
   | { readonly ok: false; readonly reason: "lobby-changed" }
+  /** The room did not confirm the game in time (or its id could not be told): nothing was retired; Open again. */
+  | { readonly ok: false; readonly reason: "not-confirmed" }
   | { readonly ok: false; readonly reason: Exclude<CampaignStartBlock["reason"], "unfilled"> }
   | { readonly ok: false; readonly reason: "unfilled"; readonly seatIds: readonly string[] }
   /** The room itself is not ready (not connected, a holder away, a build mismatch, ...): `words` say why. */
@@ -186,9 +189,19 @@ export interface CampaignIssueStartDeps {
   readonly resume: (gameId: string, signal?: AbortSignal) => Promise<boolean>;
   /** The room's `startGame`; false: a newer open took the session first. */
   readonly start: (config: SessionConfig, signal?: AbortSignal) => Promise<boolean>;
+  /**
+   * Called before a resume or `start`: remembers the room's newest refusal and answers how to wait for the Worker to admit
+   * the game with that admission id (`gidOfGame`): accepted (the room shows it now or soon), refused, timeout, aborted.
+   * `start` and `resume` resolve on the local game alone, so only this says the room took the game.
+   */
+  readonly watchAdmission: () => (gid: string | null, signal?: AbortSignal) => Promise<RoomAdmission>;
+  /** The admission id the game with this save id derives (`gidOfGame(id, createdAt)`); null when it has no save. */
+  readonly gidOf: (gameId: string) => Promise<string | null>;
   /** The store's state after an open or start. */
   readonly storeState: () => {
     readonly status: string;
+    /** The save the store has open (the new game after a start). */
+    readonly gameId?: string | null;
     readonly error?: string | null;
     readonly illegalDecks?: number;
   };
@@ -202,6 +215,9 @@ export async function startCampaignIssueWith(
   const superseded = { ok: false, reason: "superseded" } as const;
   // The visit ended: nothing more is mapped, retired or started on its behalf.
   const gone = (): boolean => options.signal?.aborted === true;
+  const dropGame = async (gameId: string | null): Promise<void> => {
+    if (gameId !== null) await deps.retire(gameId).catch(() => undefined);
+  };
   const room = deps.room();
   const block = campaignStartBlock(record, room);
   if (block) {
@@ -225,15 +241,26 @@ export async function startCampaignIssueWith(
     const own = room.roomId === null ? undefined : games.find((game) => game.room === room.roomId);
     others = games.filter((game) => game !== own);
     if (own) {
+      const admission = deps.watchAdmission();
       if (!(await deps.resume(own.id, options.signal))) return superseded;
       if (gone()) return superseded;
       if (deps.storeState().status !== "failed") {
-        await retireOthers();
-        return { ok: true, resumed: true };
+        // A game an earlier refused or unconfirmed start left is this room's own too: it is picked up only once the room
+        // shows its admission id (the publisher sends the start again on resume). A resume can never be admitted by a
+        // room that refused or never heard the game (it has no lobby revision to start at), and the game never reached
+        // the board, so it is retired and the issue deals anew; the other games stay until that start is admitted.
+        const gid = await deps.gidOf(own.id);
+        const admitted = gid === null ? "timeout" : await admission(gid, options.signal);
+        if (gone() || admitted === "aborted") return superseded;
+        if (admitted === "accepted") {
+          await retireOthers();
+          return { ok: true, resumed: true };
+        }
+        await dropGame(own.id);
       }
     }
   }
-  const startRev = await deps.mapSeats(room.rev);
+  const startRev = await deps.mapSeats(deps.room().rev);
   if (gone()) return superseded;
   if (startRev === null) return { ok: false, reason: "lobby-changed" };
   const composed = deps.launchConfig(record);
@@ -241,6 +268,7 @@ export async function startCampaignIssueWith(
     ...(options.replaySeed === undefined ? composed : { ...composed, seed: options.replaySeed }),
     roomLobbyRev: startRev,
   };
+  const startAdmission = deps.watchAdmission();
   if (!(await deps.start(config, options.signal))) return superseded;
   const after = deps.storeState();
   if (after.status === "failed") {
@@ -252,6 +280,18 @@ export async function startCampaignIssueWith(
     };
   }
   if (gone()) return superseded;
+  // The local start is not the room's: the Worker can still refuse it, and then the older games stay where they were.
+  const gameId = after.gameId ?? null;
+  // No save (storage failed): the game still streams, under an id only the room can tell.
+  const admitted = await startAdmission(gameId === null ? null : await deps.gidOf(gameId), options.signal);
+  if (gone() || admitted === "aborted") return superseded;
+  if (admitted === "refused") {
+    // Refused: the game is no room game and must not be picked up as one; the next Open deals anew.
+    await dropGame(gameId);
+    return { ok: false, reason: "lobby-changed" };
+  }
+  // Unconfirmed: kept, for the next Open to find the room showing it, or to retire it.
+  if (admitted === "timeout") return { ok: false, reason: "not-confirmed" };
   await retireOthers();
   return { ok: true, resumed: false };
 }
@@ -269,6 +309,8 @@ export function campaignStartWords(result: Exclude<CampaignIssueStart, { ok: tru
       return { key: "briefing.room.unfilled" };
     case "lobby-changed":
       return { key: "briefing.room.lobbyChanged" };
+    case "not-confirmed":
+      return { key: "briefing.room.notConfirmed" };
     case "not-ready":
       return result.words;
     case "start-failed":
