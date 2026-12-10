@@ -2,8 +2,9 @@
 #
 # release-on-merge.yml calls this as its `room-server` job once it has tagged a release: it builds the image for
 # linux/amd64 and linux/arm64 (a Raspberry Pi), starts it, checks that /health reports the release's version, and
-# pushes it tagged with the version (1.7.0) and `latest` (a draft release pushes nothing; a pre-release never moves
-# `latest`). That workflow publishes releases with GITHUB_TOKEN, which
+# pushes it tagged with the version (1.7.0). `latest` moves only when that tag is the repository's latest published
+# full release at the time of the push (GitHub's "Latest" release): a draft pushes nothing, and a pre-release, a manual
+# build of a branch, an older tag or a rerun of a superseded release gets its version tag alone. That workflow publishes releases with GITHUB_TOKEN, which
 # starts no other workflow, so the `release: published` trigger only fires for a release published by hand.
 #
 # A pull request that changes the server, the room code it runs or this file builds the amd64 image and runs the same
@@ -42,7 +43,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: room-server-image-${{ inputs.tag || github.event.release.tag_name || github.ref }}
+  # One push at a time, so two releases' runs never race for `latest`; pull requests keep their own group.
+  group: room-server-image-${{ github.event_name == 'pull_request' && github.ref || 'push' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -57,8 +59,6 @@ jobs:
       TAG: ${{ inputs.tag || github.event.release.tag_name || '' }}
       # A release (by call, by hand, or a manual run that asks) pushes; a pull request never does.
       PUSH: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.push) }}
-      # `latest` follows full releases only: a pre-release published by hand gets its version tag and nothing more.
-      LATEST: ${{ !(github.event_name == 'release' && github.event.release.prerelease) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,6 +75,18 @@ jobs:
             echo "version=${VERSION}"
             echo "image=ghcr.io/${OWNER}/mc-room-server"
           } >> "$GITHUB_OUTPUT"
+
+      # Only the release GitHub marks Latest (the newest published, non-draft, non-pre-release one) moves `latest`.
+      - name: Is this the latest release
+        id: latest
+        if: env.PUSH == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          if [ -n "$TAG" ] && [ "$TAG" = "$current" ]; then echo "latest=true" >> "$GITHUB_OUTPUT"; else echo "latest=false" >> "$GITHUB_OUTPUT"; fi
+          echo "This tag: ${TAG:-none}; latest release: ${current:-none}"
 
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
@@ -135,6 +147,6 @@ jobs:
           push: true
           tags: |
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
-            ${{ env.LATEST == 'true' && format('{0}:latest', steps.meta.outputs.image) || '' }}
+            ${{ steps.latest.outputs.latest == 'true' && format('{0}:latest', steps.meta.outputs.image) || '' }}
           cache-from: type=gha,scope=room-server
           cache-to: type=gha,scope=room-server,mode=max

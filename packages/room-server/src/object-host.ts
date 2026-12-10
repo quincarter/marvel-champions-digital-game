@@ -43,6 +43,8 @@ export interface RawSocket {
 export class HostedSocket implements WebSocketLike {
   private attachment: unknown = null;
   open = true;
+  /** Cut off by the server (a flood): what it sent and is still waiting in the queue is dropped. */
+  cutOff = false;
 
   constructor(private readonly raw: RawSocket) {}
 
@@ -202,7 +204,10 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
 
   /** A socket's message, close or error, delivered to its instance in order with everything else. */
   socketMessage(name: string, ws: HostedSocket, message: string | ArrayBuffer): Promise<void> {
-    return this.post(name, "webSocketMessage", (object) => object.webSocketMessage?.(ws, message));
+    // A socket the server already cut off (a flood) has what it still has waiting dropped here.
+    return this.post(name, "webSocketMessage", (object) =>
+      ws.cutOff ? undefined : object.webSocketMessage?.(ws, message),
+    );
   }
 
   socketClosed(name: string, ws: HostedSocket, code?: number, reason?: string): Promise<void> {
