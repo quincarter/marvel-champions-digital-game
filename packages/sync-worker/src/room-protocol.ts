@@ -439,6 +439,20 @@ export type CampaignEditKind = (typeof CAMPAIGN_EDIT_KINDS)[number];
 /** A seat's advisory mark on a group proposal. */
 export const CAMPAIGN_MARKS = ["fine", "wait"] as const;
 export type CampaignMark = (typeof CAMPAIGN_MARKS)[number];
+/** `campaign-have`: the longest `ancestry` a stamp may carry (older entries are dropped by the sender). */
+export const MAX_CAMPAIGN_ANCESTRY = 32;
+/** `campaign-have`: the whole message's JSON at most this long. */
+export const MAX_CAMPAIGN_HAVE_BYTES = 4 * 1024;
+/**
+ * A copy's portable "which line is newest" stamp (docs/online-campaigns.md section 6.2): `branch` a line of writes, `rev`
+ * the counter on it, `writeId` the write at that revision, `ancestry` the lines it grew out of, newest first.
+ */
+export interface CampaignStamp {
+  readonly branch: string;
+  readonly rev: number;
+  readonly writeId: string;
+  readonly ancestry: readonly { readonly branch: string; readonly atRev: number }[];
+}
 /** Why the host refused a request (`campaign-result`). */
 export const CAMPAIGN_RESULT_REFUSALS = ["stale", "not-offered", "illegal", "not-yours"] as const;
 export type CampaignResultRefusal = (typeof CAMPAIGN_RESULT_REFUSALS)[number];
@@ -979,6 +993,20 @@ export type ClientMessage =
       readonly refused?: CampaignResultRefusal;
       readonly reason?: string;
     }
+  /**
+   * Host or a seat holder, rooms with `settings.campaign` (docs/online-campaigns.md section 6.3): which copy of the run
+   * this device holds. `stamp: null` means none. The room stamps `from`, keeps the latest per participant in memory only
+   * (no storage row), relays it as `campaign-have` to everyone and sends the kept ones to a joiner after `welcome`. Refused
+   * `campaign` for another `runId` than the lobby names, `not-allowed` from a watcher. A burst of 4, then one every 2 seconds.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-have";
+      readonly runId: string;
+      readonly stamp: CampaignStamp | null;
+      readonly seatHint?: string;
+    }
   /** Ask for a seat (the host's own request is granted at once); needs the host's build and fewer seats than allowed. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-request"; readonly seat: string }
   /** Give up a seat you hold, or withdraw a request. */
@@ -1377,6 +1405,16 @@ export type ServerMessage =
       readonly refused?: CampaignResultRefusal;
       readonly reason?: string;
     }
+  /** A participant's `campaign-have`, with `from` stamped by the room: to everyone when it changes and to a joiner after `welcome`. Memory only. */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-have";
+      readonly runId: string;
+      readonly from: string;
+      readonly stamp: CampaignStamp | null;
+      readonly seatHint?: string;
+    }
   /** To the one participant given the seat, never broadcast: keep it and present it in `hello.seatTokens`. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-token"; readonly seat: string; readonly token: string }
   /** To each holder of a seat the host's Start covers: answer with a `seat-fact` per seat you hold, carrying `req`. */
@@ -1640,6 +1678,24 @@ const isCampaignRequest = (m: Record<string, unknown>): boolean =>
   Number.isInteger(m.ref) &&
   m.ref >= 0 &&
   (m.seat === undefined || isSeatId(m.seat));
+
+/** A `CampaignStamp`: short strings, integer revisions, at most `MAX_CAMPAIGN_ANCESTRY` ancestry entries. */
+export function isCampaignStamp(v: unknown): v is CampaignStamp {
+  const count = (n: unknown): boolean => typeof n === "number" && Number.isInteger(n) && n >= 0;
+  return (
+    isRecord(v) &&
+    shortString(v.branch, MAX_CAMPAIGN_CHARS) &&
+    v.branch.length > 0 &&
+    count(v.rev) &&
+    shortString(v.writeId, MAX_CAMPAIGN_CHARS) &&
+    v.writeId.length > 0 &&
+    Array.isArray(v.ancestry) &&
+    v.ancestry.length <= MAX_CAMPAIGN_ANCESTRY &&
+    v.ancestry.every(
+      (a) => isRecord(a) && shortString(a.branch, MAX_CAMPAIGN_CHARS) && a.branch.length > 0 && count(a.atRev),
+    )
+  );
+}
 
 export function isTablePlan(v: unknown): v is TablePlan {
   return (
@@ -1935,6 +1991,14 @@ export function parseClientMessage(text: string): ClientMessage | null {
           shortString(m.proposalKey, MAX_CAMPAIGN_KEY_CHARS) &&
           m.proposalKey.length > 0 &&
           CAMPAIGN_MARKS.some((x) => x === m.mark),
+      );
+    case "room:campaign-have":
+      return ok(
+        shortString(m.runId, MAX_CAMPAIGN_CHARS) &&
+          m.runId.length > 0 &&
+          (m.stamp === null || isCampaignStamp(m.stamp)) &&
+          (m.seatHint === undefined || (shortString(m.seatHint, MAX_CAMPAIGN_CHARS) && m.seatHint.length > 0)) &&
+          jsonWithin(m, MAX_CAMPAIGN_HAVE_BYTES),
       );
     case "room:campaign-result":
       return ok(

@@ -274,6 +274,9 @@ const CAMPAIGN_BETWEEN_BURST = 8;
 const CAMPAIGN_REQUEST_BURST = 10;
 /** The host may send this many `campaign-result` replies in a burst, then five a second (relayed, never stored). */
 const CAMPAIGN_RESULT_BURST = 20;
+/** A participant may send this many `campaign-have` messages in a burst, then one every 2 seconds (relayed, never stored). */
+const CAMPAIGN_HAVE_BURST = 4;
+type CampaignHave = Extract<ServerMessage, { kind: "campaign-have" }>;
 type CampaignKind = "campaign-between" | "campaign-answer" | "campaign-edit" | "campaign-mark" | "campaign-result";
 type CampaignBetween = Extract<ServerMessage, { kind: "campaign-between" }>;
 
@@ -647,6 +650,9 @@ export class GameRoomLogic {
   private readonly campaignBetweenBucket = new Map<string, { tokens: number; at: number }>();
   private readonly campaignRequestBucket = new Map<string, { tokens: number; at: number }>();
   private readonly campaignResultBucket = new Map<string, { tokens: number; at: number }>();
+  /** Each participant's newest `campaign-have` (memory only, no storage row), by participant id. */
+  private readonly campaignHaves = new Map<string, CampaignHave>();
+  private readonly campaignHaveBucket = new Map<string, { tokens: number; at: number }>();
   private readonly planBucket = new Map<string, { tokens: number; at: number }>();
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly activityBucket = new Map<string, { tokens: number; at: number }>();
@@ -1546,6 +1552,7 @@ export class GameRoomLogic {
       return this.campaignRequestIn(socket, who, message);
     }
     if (message.ch === "room" && message.kind === "campaign-result") return this.campaignResultIn(socket, who, message);
+    if (message.ch === "room" && message.kind === "campaign-have") return this.campaignHaveIn(socket, who, message);
     if (message.ch === "room" && message.kind === "follow") return this.follow(socket, who, message.tables);
     if (message.ch === "room") return this.lobbyMessage(socket, who, message);
     if (message.kind === "propose" || message.kind === "request") return this.fromSeat(socket, who, message);
@@ -2590,6 +2597,10 @@ export class GameRoomLogic {
     if (this.campaignBetween && this.campaignBetween.runId === lobby.settings.campaign?.runId) {
       this.sendSocket(socket, this.campaignBetween);
     }
+    // The copies the others hold (the host's included), so a joiner can compare its own with the table's.
+    for (const have of this.campaignHaves.values()) {
+      if (have.runId === lobby.settings.campaign?.runId) this.sendSocket(socket, have);
+    }
   }
 
   /** Loads the stored between-scenarios state once per lifetime, unless one arrived since the wake. */
@@ -2727,6 +2738,55 @@ export class GameRoomLogic {
     });
   }
 
+  /**
+   * Which copy of the run a participant holds (docs/online-campaigns.md section 6.3). The host or a seat holder, only
+   * while the lobby names that run (`out-of-order` before a binding, `campaign` for another run). The room stamps `from`,
+   * keeps the newest per participant in memory (no storage row) and relays it to everyone, the sender included.
+   */
+  private campaignHaveIn(
+    socket: RoomSocket,
+    who: Participant,
+    message: Extract<ClientMessage, { kind: "campaign-have" }>,
+  ): Promise<void> {
+    if (this.meta?.code === undefined) {
+      this.refuse(socket, "not-allowed");
+      return Promise.resolve();
+    }
+    return this.lobbyLock(async () => {
+      if (!this.participants.has(who.id)) return;
+      const lobby = await this.loadLobby();
+      const bound = lobby?.settings.campaign?.runId;
+      if (bound === undefined) return this.refuse(socket, "out-of-order");
+      if (bound !== message.runId) return this.refuse(socket, "campaign");
+      if (!this.isOrganizer(who) && !lobby?.seats.some((seat) => seat.holder === who.id)) {
+        return this.refuse(socket, "not-allowed");
+      }
+      if (!takeToken(this.campaignHaveBucket, who.id, CAMPAIGN_HAVE_BURST, 0.5, this.clock())) {
+        return this.refuse(socket, "rate-limited");
+      }
+      // Only the protocol's fields are kept, never the caller's object, and `from` is the room's.
+      const next: CampaignHave = {
+        v: 1,
+        ch: "room",
+        kind: "campaign-have",
+        runId: message.runId,
+        from: who.id,
+        stamp:
+          message.stamp === null
+            ? null
+            : {
+                branch: message.stamp.branch,
+                rev: message.stamp.rev,
+                writeId: message.stamp.writeId,
+                ancestry: message.stamp.ancestry.map((a) => ({ branch: a.branch, atRev: a.atRev })),
+              },
+        ...(message.seatHint === undefined ? {} : { seatHint: message.seatHint }),
+      };
+      this.campaignHaves.set(who.id, next);
+      this.broadcast(next);
+    });
+  }
+
   /** The host's reply to a request, sent to the participant that asked (`to`; nobody when they are gone). */
   private campaignResultIn(
     socket: RoomSocket,
@@ -2822,6 +2882,8 @@ export class GameRoomLogic {
     this.campaignBetweenLoad ??= Promise.resolve();
     this.campaignBetween = null;
     void this.storage.delete(CAMPAIGN_BETWEEN_KEY).catch(() => undefined);
+    // So do the copies the participants said they hold (memory only).
+    this.campaignHaves.clear();
   }
 
   /** Loads the stored plan once per lifetime, unless a plan was set since the wake. */
@@ -4223,6 +4285,8 @@ export class GameRoomLogic {
     this.campaignBetweenBucket.delete(participant.id);
     this.campaignRequestBucket.delete(participant.id);
     this.campaignResultBucket.delete(participant.id);
+    this.campaignHaveBucket.delete(participant.id);
+    this.campaignHaves.delete(participant.id);
     this.broadcastRoster();
     // The host leaving ends its setup status line and its listing.
     if (participant.role === "host") {
@@ -4342,6 +4406,8 @@ export class GameRoomLogic {
       this.campaignBetweenBucket.clear();
       this.campaignRequestBucket.clear();
       this.campaignResultBucket.clear();
+      this.campaignHaveBucket.clear();
+      this.campaignHaves.clear();
       this.planBucket.clear();
       this.campaignBucket.clear();
       this.chatBuckets.clear();

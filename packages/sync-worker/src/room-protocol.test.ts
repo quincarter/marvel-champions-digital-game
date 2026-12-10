@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_CAMPAIGN_ANCESTRY,
   MAX_CAMPAIGN_BETWEEN_BYTES,
   MAX_CAMPAIGN_BETWEEN_ITEMS,
   MAX_CAMPAIGN_KEY_CHARS,
@@ -120,5 +121,26 @@ describe("between-scenarios campaign messages: parsing", () => {
     expect(parse({ ...res, seat: undefined })).toBeNull();
     expect(parse({ ...res, to: undefined })).toBeNull();
     expect(parse({ ...res, to: "" })).toBeNull();
+  });
+
+  it("reads a campaign-have: a stamp or null, a short seat hint, a capped ancestry", () => {
+    const stamp = { branch: "b", rev: 3, writeId: "w", ancestry: [{ branch: "a", atRev: 1 }] };
+    const have = { ch: "room", kind: "campaign-have", runId: "run-1", stamp };
+    expect(parse(have)).not.toBeNull();
+    expect(parse({ ...have, stamp: null, seatHint: "h1" })).not.toBeNull();
+    expect(parse({ ...have, stamp: undefined })).toBeNull();
+    expect(parse({ ...have, runId: "" })).toBeNull();
+    expect(parse({ ...have, seatHint: "" })).toBeNull();
+    expect(parse({ ...have, seatHint: "x".repeat(81) })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, rev: 1.5 } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, rev: -1 } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, branch: "x".repeat(81) } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, writeId: undefined } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, ancestry: "no" } })).toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, ancestry: [{ branch: "a" }] } })).toBeNull();
+    const full = Array.from({ length: MAX_CAMPAIGN_ANCESTRY }, (_, i) => ({ branch: `b${i}`, atRev: i }));
+    expect(parse({ ...have, stamp: { ...stamp, ancestry: full } })).not.toBeNull();
+    expect(parse({ ...have, stamp: { ...stamp, ancestry: [...full, { branch: "z", atRev: 0 }] } })).toBeNull();
+    expect(parse({ ...have, extra: "x".repeat(4096) })).toBeNull();
   });
 });
