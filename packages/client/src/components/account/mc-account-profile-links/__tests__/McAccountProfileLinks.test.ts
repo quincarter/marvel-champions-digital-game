@@ -48,6 +48,17 @@ describe("mc-account-profile-links", () => {
     expect(seen).toEqual(model.links.map((link) => ({ type: "profile-link", target: link.target })));
   });
 
+  it("disables the links and ignores presses while busy", async () => {
+    const { el, seen } = await mount();
+    el.model = { ...model, busy: true };
+    await el.updateComplete;
+    for (const button of el.shadowRoot!.querySelectorAll("mc-button")) {
+      expect(button.hasAttribute("disabled")).toBe(true);
+      button.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    }
+    expect(seen).toEqual([]);
+  });
+
   it("draws nothing without a model", async () => {
     const el = document.createElement("mc-account-profile-links");
     document.body.append(el);

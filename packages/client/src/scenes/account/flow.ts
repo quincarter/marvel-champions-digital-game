@@ -143,7 +143,8 @@ export class AccountFlow {
       case "delete-finish":
         return controller ? void this.#run(() => controller.deleteAccount()) : undefined;
       case "profile-link":
-        return this.#openProfile(detail.target);
+        // Never while an account action runs: a link mid sign-in or deletion would leave it half done.
+        return st.busy ? undefined : this.#openProfile(detail.target);
       case "confirm": {
         const deleting = st.confirmDelete;
         st.confirmSignOut = false;

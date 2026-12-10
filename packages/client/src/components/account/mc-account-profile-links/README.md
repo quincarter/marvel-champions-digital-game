@@ -7,9 +7,9 @@ player (Cloud sync, Save data, Your stats, Trophy Room, Past games). Always draw
 accounts are offered. It holds no state and opens nothing itself: a press says which target, and the Account screen
 (`scenes/account/flow.ts`) opens it.
 
-| Property | Type                       | Notes                                                                |
-| -------- | -------------------------- | -------------------------------------------------------------------- |
-| `model`  | `AccountProfileLinksModel` | `mc-account-profile-links.types.ts`: heading, links (target, label). |
+| Property | Type                       | Notes                                                                                                                               |
+| -------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `model`  | `AccountProfileLinksModel` | `mc-account-profile-links.types.ts`: heading, links (target, label), busy (links disabled and silent while an account action runs). |
 
 | Event        | Detail                                                                                                       |
 | ------------ | ------------------------------------------------------------------------------------------------------------ |

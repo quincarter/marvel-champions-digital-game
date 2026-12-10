@@ -297,6 +297,19 @@ describe("AccountFlow", () => {
       ]);
     });
 
+    it("ignores the links while an account action runs, and draws them disabled", () => {
+      setAccountController(null);
+      const calls: string[] = [];
+      const host = { isActive: () => false, launch: () => calls.push("launch"), leave: () => calls.push("leave") };
+      const store = new AccountStore();
+      store.st.busy = true;
+      const flow = new AccountFlow({ host: host as unknown as ScreenHost, store });
+      expect(flow.build(size, glyphs).profile.busy).toBe(true);
+      for (const target of ["cloud-sync", "save-data", "stats", "trophies", "past-games"] as const)
+        flow.heard({ type: "profile-link", target });
+      expect(calls).toEqual([]);
+    });
+
     it("opens the Trophy Room", () => {
       const { flow, calls } = hub();
       flow.heard({ type: "profile-link", target: "trophies" });

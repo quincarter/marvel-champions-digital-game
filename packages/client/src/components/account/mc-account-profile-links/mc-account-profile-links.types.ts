@@ -9,5 +9,7 @@ export interface AccountProfileLinkModel {
 
 export interface AccountProfileLinksModel {
   readonly heading: string;
+  /** True while an account action runs: the links are disabled, so no other screen opens mid-action. */
+  readonly busy?: boolean;
   readonly links: readonly AccountProfileLinkModel[];
 }

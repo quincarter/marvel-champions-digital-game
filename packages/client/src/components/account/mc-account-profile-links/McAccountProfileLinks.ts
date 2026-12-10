@@ -39,8 +39,10 @@ export class McAccountProfileLinks extends LitElement {
               data-stop=${`profile:${link.target}`}
               kind="secondary"
               .label=${link.label}
+              ?disabled=${m.busy ?? false}
               @mc-press=${(event: Event) => {
                 event.stopPropagation();
+                if (m.busy) return;
                 this.dispatchEvent(accountEvent({ type: "profile-link", target: link.target }));
               }}
             ></mc-button>`,

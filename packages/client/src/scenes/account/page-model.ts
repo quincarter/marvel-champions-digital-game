@@ -118,6 +118,7 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
     devices: null,
     profile: {
       heading: t("account.profile.heading"),
+      busy: state.busy,
       links: [
         { target: "cloud-sync", label: t("account.profile.cloudSync") },
         { target: "save-data", label: t("settings.saveData.title") },
