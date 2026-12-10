@@ -23,7 +23,14 @@ import {
 } from "./protocol.js";
 import { GLOBAL_PATH, handleGlobal } from "./global-handler.js";
 import { handleReplay, REPLAY_PATH } from "./replay-handler.js";
-import { handleLiveRooms, handleRoom, LIVE_ROOMS_PATH, ROOM_PATH } from "./room-handler.js";
+import {
+  handleLiveRooms,
+  handleLiveRoomsSocket,
+  handleRoom,
+  LIVE_ROOMS_PATH,
+  LIVE_ROOMS_SOCKET,
+  ROOM_PATH,
+} from "./room-handler.js";
 import { handleSync, SYNC_PATH } from "./sync-handler.js";
 import { turnstileOk } from "./turnstile.js";
 import { defaultRandomBytes, generateRoomCode, type RandomBytes } from "./room-code.js";
@@ -149,6 +156,7 @@ export async function handleRequest(request: Request, env: Env, deps: HandlerDep
   const replayMatch = REPLAY_PATH.exec(url.pathname);
   if (replayMatch) return handleReplay(request, env, deps, cors, origin, replayMatch);
 
+  if (LIVE_ROOMS_SOCKET.test(url.pathname)) return handleLiveRoomsSocket(request, env, cors, origin);
   if (LIVE_ROOMS_PATH.test(url.pathname)) return handleLiveRooms(request, env, deps, cors, origin);
 
   const gameRoomMatch = ROOM_PATH.exec(url.pathname);

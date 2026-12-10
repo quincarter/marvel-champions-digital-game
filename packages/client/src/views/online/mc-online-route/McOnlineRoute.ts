@@ -7,7 +7,7 @@ import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { bindStopFocus } from "../../../dom/element-stops.js";
 import { t } from "../../../i18n/translate.js";
-import { pollLiveRooms } from "../../../platform/live-rooms.js";
+import { watchLiveRooms } from "../../../platform/live-rooms-socket.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import { SCENES } from "../../../scenes/keys.js";
@@ -129,8 +129,9 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
     // Real DOM focus on a stop (a screen reader, a key) moves the route there too.
     visit.add(bindStopFocus(this, (key) => void this.#focus.focus(key)));
-    // The public "Live now" rooms: polled while the screen is up, and fetched again when the tab comes back.
-    const poll = pollLiveRooms((rooms) => {
+    // The public "Live now" rooms: live over a socket while the screen is up (the poll is the fallback), reopened
+    // when the tab comes back.
+    const poll = watchLiveRooms((rooms) => {
       if (!alive() || JSON.stringify(rooms) === JSON.stringify(store.live)) return;
       store.live = rooms;
       store.changed();
