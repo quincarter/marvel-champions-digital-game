@@ -61,6 +61,7 @@ export const proposal: BetweenProposalModel = {
 
 export const mine: BetweenMineModel = {
   seat: "s1",
+  heading: "Your hero",
   heroName: "Spider-Man",
   hero: "01001a",
   rewards: [
@@ -98,5 +99,4 @@ export const page: BetweenPageModel = {
   proposalsHeading: "For the whole group",
   proposals: [proposal],
   mine: [mine],
-  mineHeading: "Your hero",
 };

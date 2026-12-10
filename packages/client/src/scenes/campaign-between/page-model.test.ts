@@ -126,6 +126,7 @@ describe("betweenPageModelOf", () => {
 
   it("offers my optional rewards from the host's copy, the switch and the freeze, never anything sealed", () => {
     const m = model(campaignBetweenFixture()).mine[0]!;
+    expect(m.heading).toBe("Your hero");
     expect(m.rewards.map((reward) => [reward.id, reward.included])).toEqual([
       ["27044", true],
       ["27045", false],
@@ -137,6 +138,7 @@ describe("betweenPageModelOf", () => {
 
   it("gives one edit panel per held seat, each naming its own seat in every stop and reward", () => {
     const panels = model(campaignBetweenFixture("two")).mine;
+    expect(panels.map((panel) => panel.heading)).toEqual(["Your hero: Spider-Man", "Your hero: Captain Marvel"]);
     expect(panels.map((panel) => [panel.seat, panel.heroName])).toEqual([
       ["s1", "Spider-Man"],
       ["s3", "Captain Marvel"],

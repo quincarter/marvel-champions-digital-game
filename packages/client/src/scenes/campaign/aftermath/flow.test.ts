@@ -198,4 +198,23 @@ describe("Aftermath room seam", () => {
     expect(views.at(-1)).toEqual(["edit", null]);
     storeState.game = { outcome: { result: "loss" } };
   });
+
+  it("reports a failed fold's reason only for that answer: a later refusal for another cause carries none", async () => {
+    storeState.game = { outcome: { result: "win" } };
+    load.mockResolvedValue(wonRecord);
+    fold.mockImplementation(async (_record, _saved, answers: unknown[]) => {
+      if (answers.length === 0) return { kind: "pending", choice: question };
+      throw new Error("disk full");
+    });
+    const { flow } = setup(vi.fn().mockResolvedValue(true));
+    const session = flow.betweenSession();
+    await flow.load();
+    const answer = { instructionId: "i1", slot: "s1", seatNumber: 1, picked: ["a"] };
+    expect(await session.answer(answer)).toBe(false);
+    expect(session.answerRefusal?.()).toBe("aftermath.room.foldFailed");
+    // The next answer is for a question that is not the open one: refused, and the old reason is not held over.
+    expect(await session.answer({ ...answer, slot: "other" })).toBe(false);
+    expect(session.answerRefusal?.()).toBeNull();
+    storeState.game = { outcome: { result: "loss" } };
+  });
 });

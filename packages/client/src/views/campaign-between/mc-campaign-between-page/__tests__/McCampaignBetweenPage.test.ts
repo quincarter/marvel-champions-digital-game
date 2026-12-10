@@ -15,8 +15,9 @@ describe("mc-campaign-between-page", () => {
   });
 
   it("draws one panel per held seat, named by its hero, each for its own seat", async () => {
-    const second = { ...mine, seat: "s3", heroName: "Captain Marvel" };
-    const el = await mount("mc-campaign-between-page", { model: { ...page, mine: [mine, second] } });
+    const first = { ...mine, heading: "Your hero: Spider-Man" };
+    const second = { ...mine, seat: "s3", heroName: "Captain Marvel", heading: "Your hero: Captain Marvel" };
+    const el = await mount("mc-campaign-between-page", { model: { ...page, mine: [first, second] } });
     expect(findAll(el, "mc-between-mine")).toHaveLength(2);
     expect(wordsOf(el)).toContain("Your hero: Spider-Man");
     expect(wordsOf(el)).toContain("Your hero: Captain Marvel");

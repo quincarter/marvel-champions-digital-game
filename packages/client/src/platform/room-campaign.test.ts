@@ -96,6 +96,15 @@ describe("the between-scenarios sends", () => {
     await expect(mine).resolves.toEqual({ ok: true });
   });
 
+  it("a result with no addressee settles the request when this device has an id", async () => {
+    const r = await import("./room.js");
+    stateListener?.({ ...room("guest"), me: { id: "p1" } as RoomState["me"] });
+    const mine = r.sendCampaignAnswer({ runId: "r1", rev: 2, key: "k", picked: ["a"] });
+    const ref = posted.at(-1)!.ref;
+    relay?.({ kind: "campaign-result", runId: "r1", rev: 2, ref, seat: "h2" });
+    await expect(mine).resolves.toEqual({ ok: true });
+  });
+
   it("onCampaignBetweenAck reports the room's echo of the host's own publish once per new seq", async () => {
     const r = await import("./room.js");
     const heard: { runId: string; rev: number; seq: number }[] = [];

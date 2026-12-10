@@ -4361,6 +4361,7 @@ export const en = {
   "between.prompts": "Questions for the heroes",
   "between.proposals": "For the whole group",
   "between.mine": "Your hero",
+  "between.mineOf": "Your hero: {hero}",
   "between.you": "You",
   "between.nobody": "Nobody yet",
   "between.status.done": "Done",

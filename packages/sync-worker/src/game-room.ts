@@ -2569,7 +2569,8 @@ export class GameRoomLogic {
   /**
    * The host's between-scenarios state (docs/online-campaigns.md section 5.3): stored in its own row, then relayed to
    * everyone (the host included, as an acknowledgement). Host only, only while the lobby names that campaign run. For
-   * the same run a lower `rev` than the kept one is ignored; an equal or higher one replaces it.
+   * the same run a lower `rev` than the kept one is ignored, and so is an equal `rev` whose `seq` (when both carry one) is lower;
+   * an equal or higher one replaces it.
    */
   private campaignBetweenIn(
     socket: RoomSocket,
@@ -2586,7 +2587,13 @@ export class GameRoomLogic {
       if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
       await this.loadCampaignBetween();
       const kept = this.campaignBetween;
-      if (kept !== null && kept.runId === message.runId && message.rev < kept.rev) return;
+      if (kept !== null && kept.runId === message.runId) {
+        if (message.rev < kept.rev) return;
+        // The same rev from an older send (a stopped driver's `done` resend) never replaces a newer driver's state.
+        if (message.rev === kept.rev && message.seq !== undefined && kept.seq !== undefined && message.seq < kept.seq) {
+          return;
+        }
+      }
       if (!takeToken(this.campaignBetweenBucket, who.id, CAMPAIGN_BETWEEN_BURST, 1, this.clock())) {
         return this.refuse(socket, "rate-limited");
       }

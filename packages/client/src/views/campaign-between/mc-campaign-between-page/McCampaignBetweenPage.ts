@@ -97,9 +97,7 @@ export class McCampaignBetweenPage extends LitElement {
                   ${m.mine.map(
                     (panel) =>
                       html`<section class="section" data-seat=${panel.seat}>
-                        <h2 class="label">
-                          ${m.mine.length > 1 ? `${m.mineHeading}: ${panel.heroName}` : m.mineHeading}
-                        </h2>
+                        <h2 class="label">${panel.heading}</h2>
                         <mc-between-mine .model=${panel}></mc-between-mine>
                       </section>`,
                   )}

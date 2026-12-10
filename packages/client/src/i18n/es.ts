@@ -4437,6 +4437,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "between.prompts": "Preguntas para los héroes",
   "between.proposals": "Para todo el grupo",
   "between.mine": "Tu héroe",
+  "between.mineOf": "Tu héroe: {hero}",
   "between.you": "Tú",
   "between.nobody": "Nadie aún",
   "between.status.done": "Listo",

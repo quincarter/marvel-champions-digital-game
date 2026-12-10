@@ -110,6 +110,8 @@ export interface BetweenProposalModel {
 export interface BetweenMineModel {
   /** The room seat id every edit of this panel is for. */
   readonly seat: string;
+  /** The panel's heading, already translated: "Your hero", or "Your hero: <hero>" when I hold several seats. */
+  readonly heading: string;
   readonly heroName: string;
   readonly hero: string;
   readonly rewards: readonly BetweenOptionModel[];
@@ -147,5 +149,4 @@ export interface BetweenPageModel {
   readonly proposals: readonly BetweenProposalModel[];
   /** One panel per seat I hold, in seat order; empty when I hold none. */
   readonly mine: readonly BetweenMineModel[];
-  readonly mineHeading: string;
 }

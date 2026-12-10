@@ -265,7 +265,8 @@ function mineOf(
   mine: ReadonlySet<string>,
   deps: BetweenDeps,
 ): BetweenMineModel[] {
-  return between.seats.filter((seat) => mine.has(seat.seat)).map((seat) => mineSeatOf(room, between, seat, deps));
+  const held = between.seats.filter((seat) => mine.has(seat.seat));
+  return held.map((seat) => mineSeatOf(room, between, seat, deps, held.length > 1));
 }
 
 function mineSeatOf(
@@ -273,6 +274,7 @@ function mineSeatOf(
   between: CampaignBetweenState,
   seat: CampaignBetweenSeat,
   deps: BetweenDeps,
+  several: boolean,
 ): BetweenMineModel {
   const heroName = heroNameOf(seat, deps);
   // While an issue is being composed (the briefing) the host refuses every deck, reward, switch and freeze edit.
@@ -295,6 +297,8 @@ function mineSeatOf(
   }));
   return {
     seat: seat.seat,
+    // A participant holding several seats tells the panels apart by hero.
+    heading: several ? t("between.mineOf", { hero: heroName }) : t("between.mine"),
     heroName,
     hero: seat.hero,
     rewards,
@@ -343,7 +347,6 @@ export function betweenPageModelOf(input: BetweenInput): BetweenPageModel {
     seatsHeading: t("between.seats"),
     promptsHeading: t("between.prompts"),
     proposalsHeading: t("between.proposals"),
-    mineHeading: t("between.mine"),
   };
   const empty = { seats: [], prompts: [], proposals: [], mine: [], waiting: null };
   if (!between) {

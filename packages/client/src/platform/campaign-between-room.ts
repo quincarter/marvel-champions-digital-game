@@ -56,7 +56,8 @@ function wiringOf(): BetweenRoomWiring {
         const { kind: _kind, ...result } = msg;
         return sendCampaignResult(result);
       },
-      // The room stamped `seat` from the sender's seats; it does not say who sent it, so the driver reads the seat's holder.
+      // The room stamped `seat` from the sender's seats and `from` with who sent it (the driver reads `msg.from`, so the reply
+      // finds the requester even if the seat changed hands); only a relay without `from` falls back to the seat's holder.
       // An edit without a payload (a freeze) simply lacks the key, which the driver reads as undefined.
       onRequest: (handler) => onCampaignRequest((msg) => handler(msg as BetweenWireRequest)),
       onPublishAcked: onCampaignBetweenAck,

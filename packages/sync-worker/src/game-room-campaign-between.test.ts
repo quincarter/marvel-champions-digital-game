@@ -136,6 +136,19 @@ describe("campaign-between", () => {
     expect((await join("Late")).last("campaign-between")).toMatchObject({ rev: 2, proposals: [1, 2] });
   });
 
+  it("ignores an equal rev whose seq is older than the kept one (a stopped driver's resend), when both carry one", async () => {
+    const { withTable, between, join } = await setup();
+    const { h, bo } = await withTable();
+    await between(h, 3, { seq: 9, proposals: ["new driver"] });
+    await between(h, 3, { seq: 4, step: "done", proposals: ["old driver"] });
+    expect(bo.of("campaign-between").map((m) => m.proposals)).toEqual([["new driver"]]);
+    expect((await join("Late")).last("campaign-between")).toMatchObject({ rev: 3, seq: 9, proposals: ["new driver"] });
+    // An equal or higher seq still replaces, and a send with no seq on either side keeps the old rule (equal rev replaces).
+    await between(h, 3, { seq: 9, proposals: ["same seq"] });
+    await between(h, 3, { proposals: ["no seq"] });
+    expect(bo.of("campaign-between").map((m) => m.proposals)).toEqual([["new driver"], ["same seq"], ["no seq"]]);
+  });
+
   it("echoes the host's seq, and leaves it out when the host sent none", async () => {
     const { withTable, between } = await setup();
     const { h, ann } = await withTable();

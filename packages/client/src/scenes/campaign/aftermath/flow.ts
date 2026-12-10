@@ -123,6 +123,8 @@ export class AftermathFlow {
   async #answerFromRoom(answer: CampaignChoiceAnswer): Promise<boolean> {
     const state = this.state;
     const pending = this.#pending;
+    // Each answer starts with no reason held over from an earlier one: a later refusal for another cause never reports it.
+    this.#answerRefusal = null;
     if (!pending || this.#answering || state.busy || state.exit || !state.record || !state.saved) return false;
     if (
       answer.instructionId !== pending.instructionId ||
@@ -147,14 +149,14 @@ export class AftermathFlow {
       }
       state.answers = [...state.answers, answer];
       this.#pending = null;
-      this.#answerRefusal = null;
       // The fold is in flight: the host's own Confirm waits, as it does for its own commit (never a second answer for the next seat).
       state.busy = true;
       this.draw();
       const outcome = await this.advance();
       if (outcome !== "error") return outcome === "ok";
       // The fold failed: the guest is told so (never "accepted"), and the question is back as it was, so the same answer
-      // can be sent again while the host's screen shows what failed with its Retry.
+      // can be sent again. The host's own screen shows nothing of it (no error screen, no note): it goes on showing the open
+      // question, which is still what the table is waiting on.
       state.group = before.group;
       state.answers = before.answers;
       state.phase = before.phase;

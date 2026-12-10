@@ -462,7 +462,7 @@ function listenToCampaignRelay(): void {
   onCampaignRelay((message) => {
     if (message.kind === "campaign-result") {
       // The room sends a result to the requester alone; one addressed to someone else is never ours, whatever its ref.
-      if (state.me && message.to !== state.me.id) return;
+      if (state.me && message.to !== undefined && message.to !== state.me.id) return;
       campaignRequests.result(message);
       return;
     }

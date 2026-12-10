@@ -388,6 +388,30 @@ describe("publish acknowledgement", () => {
     expect(r.publishes()).toHaveLength(1);
   });
 
+  test("a new driver's publishes carry higher seqs than a stopped driver's done resends, so the room can tell them apart", () => {
+    const { r, deps } = rigAcked();
+    const first = startBetweenHost(deps);
+    r.set({ step: "done", pending: null });
+    first.stop();
+    const oldSeqs = () => r.publishes().map((m) => m.seq!);
+    r.advance(ACK_BASE_MS);
+    const lastOld = Math.max(...oldSeqs());
+    // The next visit's driver starts later on the same room (and shares the one clock of this rig).
+    const before = r.publishes().length;
+    startBetweenHost(deps);
+    const fresh = r.publishes()[before]!;
+    expect(fresh.seq!).toBeGreaterThan(lastOld);
+    // The stopped driver's timer is still alive and sends its `done` again: its seq stays below the new driver's, which is
+    // what the room compares for the same rev.
+    r.advance(ACK_BASE_MS * 2);
+    const stale = r
+      .publishes()
+      .slice(before + 1)
+      .filter((m) => m.seq! < fresh.seq!);
+    expect(stale.length).toBeGreaterThan(0);
+    for (const resend of stale) expect(resend.step).toBe("done");
+  });
+
   test("without the echo hook the publishes carry no seq and are never resent", () => {
     const r = rig();
     startBetweenHost(r.deps);
@@ -461,6 +485,21 @@ describe("answers", () => {
     await r.ask(answerMsg(key, ["a"], { ref: 8 }));
     expect(r.results()[0]).toMatchObject({ ref: 8, refused: "stale" });
     expect((r.publishes().at(-1)!.prompts[0] as { picked: unknown }).picked).toBeNull();
+  });
+
+  test("the screen's own reason for refusing an answer reaches the guest's result, and none falls back to the busy line", async () => {
+    const r = rig();
+    let reason: string | null = "The fold failed; try again.";
+    r.session.answerRefusal = () => reason;
+    startBetweenHost(r.deps);
+    r.takeAnswers(false);
+    await r.ask(answerMsg(key, ["a"], { ref: 8 }));
+    reason = null;
+    await r.ask(answerMsg(key, ["a"], { ref: 9 }));
+    const byRef = (ref: number) => r.results().find((m) => m.ref === ref)!;
+    expect(byRef(8)).toMatchObject({ refused: "stale", reason: "The fold failed; try again.", to: "guest" });
+    expect(byRef(9)).toMatchObject({ refused: "stale" });
+    expect(byRef(9).reason).not.toBe("The fold failed; try again.");
   });
 
   test("a request the driver cannot read still gets its result, and a bad ref gets none", async () => {

@@ -32,6 +32,7 @@ import type { CampaignBetweenData } from "../campaign-between.js";
 import { dismissBetween } from "./entry.js";
 import { outcomeWords } from "./outcome-words.js";
 import { betweenPageModelOf, mySeatIdsOf } from "./page-model.js";
+import { routeSeatPress } from "./seat-press.js";
 
 export function startCampaignBetweenScreen(
   start: CampaignRouteStart<"mc-campaign-between-page", CampaignBetweenData>,
@@ -65,8 +66,6 @@ export function startCampaignBetweenScreen(
     !preview && (state.role === "none" || state.campaignBetween === null || state.campaignBetween.step === "done");
 
   const mySeat = (): string | undefined => room.seats.find((seat) => mySeatIdsOf(room).has(seat.id))?.id;
-  /** The seat id when I hold it now (a press names its seat; a stale or foreign one is dropped). */
-  const heldSeat = (id: string): string | undefined => (mySeatIdsOf(room).has(id) ? id : undefined);
   const heroOf = (id: string): string | undefined => {
     const card = campaignCardsById().get(id);
     return card?.name as string | undefined;
@@ -144,28 +143,29 @@ export function startCampaignBetweenScreen(
           `mark(${detail.key},${mark})`,
         );
       }
-      case "reward": {
-        // An edit is for the seat its press names (a participant may hold several), and only one I hold.
-        const own = heldSeat(detail.seat);
-        if (!at || !own) return;
-        const { cardId, included } = detail;
-        return void request(
-          () => sendCampaignEdit({ ...at, seat: own, edit: "reward", payload: { cardId, included } }),
-          `reward(${own},${cardId},${included})`,
-        );
-      }
+      case "reward":
       case "edit": {
-        const own = heldSeat(detail.seat);
-        if (!at || !own) return;
-        if (detail.kind === "freeze")
-          return void request(() => sendCampaignEdit({ ...at, seat: own, edit: "freeze" }), `freeze(${own})`);
+        // An edit is for the seat its press names (a participant may hold several), and only one I hold now.
+        const route = routeSeatPress(mySeatIdsOf(room), detail);
+        if (!at || !route) return;
+        if (route.kind === "send") {
+          const { seat: own, edit } = route;
+          if (route.edit === "reward") {
+            const { cardId, included } = route.payload;
+            return void request(
+              () => sendCampaignEdit({ ...at, seat: own, edit: "reward", payload: route.payload }),
+              `reward(${own},${cardId},${included})`,
+            );
+          }
+          return void request(() => sendCampaignEdit({ ...at, seat: own, edit }), `${edit}(${own})`);
+        }
         // A deck or a switch is a deck: the room's deck picker, which sends it as this edit and returns here.
         leaving = true;
         return void host.navigate(async () => {
           const accepted = await requestScreenAsync(scene, SCENES.roomDeckPicker, {
-            seat: own,
+            seat: route.seat,
             preset: false,
-            campaignEdit: { edit: detail.kind, ...(detail.kind === "switch" ? { hero: detail.hero } : {}) },
+            campaignEdit: { edit: route.edit, ...(route.hero === undefined ? {} : { hero: route.hero }) },
             ...(preview ? { preview: room } : {}),
           });
           if (accepted === false) leaving = false;
