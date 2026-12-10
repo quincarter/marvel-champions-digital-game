@@ -6,6 +6,8 @@ import type { Env } from "./env.js";
 import { handleRequest } from "./handler.js";
 
 export {
+  Account,
+  AccountDirectory,
   GameRoom,
   GlobalStats,
   RateLimiter,

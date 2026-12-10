@@ -4,6 +4,8 @@
  */
 
 import {
+  Account,
+  AccountDirectory,
   GameRoom,
   GlobalStats,
   RateLimiter,
@@ -169,6 +171,8 @@ export interface TestEnv extends Env {
   GAME_ROOM: FakeNamespace<GameRoom>;
   ROOM_CODE: FakeNamespace<RoomCode>;
   ROOM_DIRECTORY: FakeNamespace<RoomDirectory>;
+  ACCOUNT: FakeNamespace<Account>;
+  ACCOUNT_DIRECTORY: FakeNamespace<AccountDirectory>;
 }
 
 export function makeEnv(overrides: Partial<Env> = {}): TestEnv {
@@ -183,6 +187,9 @@ export function makeEnv(overrides: Partial<Env> = {}): TestEnv {
     ),
     ROOM_CODE: fakeNamespace((storage) => new RoomCode({ storage })),
     ROOM_DIRECTORY: fakeNamespace((storage) => new RoomDirectory({ storage })),
+    // The account object reads ACCOUNT_KEY_SECRET from the env itself, as the deployed one does.
+    ACCOUNT: fakeNamespace((storage) => new Account({ storage }, env)),
+    ACCOUNT_DIRECTORY: fakeNamespace((storage) => new AccountDirectory({ storage })),
     REPLAYS: new MemoryR2(),
     REPLAY_QUOTA: fakeNamespace((storage) => new ReplayQuota({ storage })),
     TRANSFERS_ENABLED: "true",
