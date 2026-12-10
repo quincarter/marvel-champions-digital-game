@@ -136,6 +136,41 @@ describe("campaign-between", () => {
     expect((await join("Late")).last("campaign-between")).toMatchObject({ rev: 2, proposals: [1, 2] });
   });
 
+  it("echoes the host's seq, and leaves it out when the host sent none", async () => {
+    const { withTable, between } = await setup();
+    const { h, ann } = await withTable();
+    await between(h, 1, { seq: 41 });
+    expect(h.last("campaign-between")).toMatchObject({ rev: 1, seq: 41 });
+    expect(ann.last("campaign-between")).toMatchObject({ seq: 41 });
+    await between(h, 1);
+    expect(h.last("campaign-between")).not.toHaveProperty("seq");
+    await between(h, 2, { seq: -1 });
+    expect(h.refusals).toEqual(["bad-message"]);
+  });
+
+  it("a failed write means no relay and no echo, keeps the old state, and the same rev is accepted later", async () => {
+    const { withTable, between, storage, join } = await setup();
+    const { h, ann } = await withTable();
+    await between(h, 1, { proposals: ["old"], seq: 1 });
+    const put = storage.put.bind(storage) as (...a: unknown[]) => Promise<void>;
+    let failing = true;
+    (storage as unknown as { put: (...a: unknown[]) => Promise<void> }).put = async (...a) => {
+      if (failing && a[0] === "campaign-between") throw new Error("storage down");
+      return put(...a);
+    };
+    await between(h, 2, { proposals: ["new"], seq: 2 });
+    expect(h.of("campaign-between").map((m) => m.seq)).toEqual([1]);
+    expect(ann.of("campaign-between").map((m) => m.seq)).toEqual([1]);
+    expect(h.refusals).toEqual([]);
+    // The kept state is still the old one for a joiner.
+    expect((await join("Late")).last("campaign-between")).toMatchObject({ rev: 1, proposals: ["old"] });
+    failing = false;
+    await between(h, 2, { proposals: ["new"], seq: 2 });
+    expect(h.last("campaign-between")).toMatchObject({ rev: 2, seq: 2, proposals: ["new"] });
+    expect(ann.last("campaign-between")).toMatchObject({ rev: 2, seq: 2 });
+    expect((await join("Later")).last("campaign-between")).toMatchObject({ rev: 2, proposals: ["new"] });
+  });
+
   it("survives a room wake", async () => {
     const { withTable, between, make, join } = await setup();
     const { h } = await withTable();
@@ -187,6 +222,7 @@ describe("campaign requests", () => {
       rev: 1,
       ref: 7,
       seat: "h1",
+      from: ann.attachment!.id,
       key: "reward:1",
       picked: ["a"],
     });
@@ -253,23 +289,25 @@ describe("campaign requests", () => {
 });
 
 describe("campaign-result", () => {
-  const result = (extra: object = {}) => ({
+  const result = (to: string, extra: object = {}) => ({
     ch: "room",
     kind: "campaign-result",
     runId: "run-1",
     rev: 1,
     ref: 7,
     seat: "h2",
+    to,
     ...extra,
   });
 
-  it("goes to the holder of the asking seat only", async () => {
+  it("goes to the requester only", async () => {
     const { withTable, send } = await setup();
     const { h, ann, bo } = await withTable();
-    await send(h, result({ refused: "stale", reason: "Newer revision" }));
+    await send(h, result(bo.attachment!.id, { refused: "stale", reason: "Newer revision" }));
     expect(bo.last("campaign-result")).toMatchObject({
       seat: "h2",
       ref: 7,
+      to: bo.attachment!.id,
       refused: "stale",
       reason: "Newer revision",
     });
@@ -280,21 +318,54 @@ describe("campaign-result", () => {
   it("refuses a guest's result, an unknown seat and another run", async () => {
     const { withTable, send } = await setup();
     const { h, ann, bo } = await withTable();
-    await send(ann, result());
+    await send(ann, result(bo.attachment!.id));
     expect(ann.refusals).toEqual(["not-allowed"]);
-    await send(h, result({ seat: "h9" }));
-    await send(h, result({ runId: "other" }));
+    await send(h, result(bo.attachment!.id, { seat: "h9" }));
+    await send(h, result(bo.attachment!.id, { runId: "other" }));
     expect(h.refusals).toEqual(["no-such-seat", "out-of-order"]);
     expect(bo.of("campaign-result")).toHaveLength(0);
   });
 
-  it("is dropped quietly when the seat has no holder", async () => {
+  it("is dropped quietly when the requester is gone", async () => {
     const { withTable, send } = await setup();
-    const { h, bo } = await withTable();
+    const { h, ann, bo } = await withTable();
+    const gone = bo.attachment!.id;
     await send(bo, { ch: "room", kind: "seat-release", seat: "h2" });
-    await send(h, result());
+    await send(h, result("no-such-participant"));
+    await send(h, result(gone));
     expect(h.refusals).toEqual([]);
+    expect(ann.of("campaign-result")).toHaveLength(0);
+  });
+
+  it("refuses a result without a requester", async () => {
+    const { withTable, send } = await setup();
+    const { h } = await withTable();
+    await send(h, { ...result("x"), to: undefined });
+    expect(h.refusals).toEqual(["bad-message"]);
+  });
+
+  it("after a seat transfer with overlapping refs, A's result never reaches B and B's request is unaffected", async () => {
+    const { withTable, send, answer } = await setup();
+    const { h, ann, bo } = await withTable();
+    // Ann (h1) asks with ref 1; the host then hands h1 to Bo, who also asks (ref 1, from its own tracker).
+    await answer(ann, { ref: 1 });
+    const fromAnn = h.last("campaign-answer")!;
+    expect(fromAnn.from).toBe(ann.attachment!.id);
+    await send(ann, { ch: "room", kind: "seat-release", seat: "h1" });
+    await send(bo, { ch: "room", kind: "seat-release", seat: "h2" });
+    await send(bo, { ch: "room", kind: "seat-request", seat: "h1" });
+    await send(h, { ch: "room", kind: "seat-assign", seat: "h1", participant: bo.attachment!.id });
+    await answer(bo, { ref: 1, seat: "h1" });
+    const fromBo = h.last("campaign-answer")!;
+    expect(fromBo.from).toBe(bo.attachment!.id);
+    // The host answers Ann's request: it goes to Ann alone, even though Bo holds h1 now.
+    await send(h, result(fromAnn.from, { seat: "h1", ref: 1, refused: "stale", reason: "late" }));
+    expect(ann.of("campaign-result")).toHaveLength(1);
     expect(bo.of("campaign-result")).toHaveLength(0);
+    await send(h, result(fromBo.from, { seat: "h1", ref: 1 }));
+    expect(bo.of("campaign-result")).toHaveLength(1);
+    expect(bo.last("campaign-result")).toMatchObject({ ref: 1, seat: "h1", to: bo.attachment!.id });
+    expect(ann.of("campaign-result")).toHaveLength(1);
   });
 });
 
@@ -331,6 +402,7 @@ describe("campaign-between seats and limits", () => {
       rev: 1,
       ref: 7,
       seat: "h1",
+      from: ann.attachment!.id,
       edit: "freeze",
     });
   });

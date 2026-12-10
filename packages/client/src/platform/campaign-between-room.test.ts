@@ -19,6 +19,7 @@ vi.mock("./room.js", () => ({
     listener(current);
     return () => roomListeners.delete(listener);
   },
+  onCampaignBetweenAck: () => () => {},
   onCampaignRequest: (handler: (message: unknown) => void) => {
     requestHandler = handler;
     return () => {
@@ -120,10 +121,10 @@ describe("syncBetweenHost", () => {
       locked: [],
       seats: [],
     });
-    deps.send({ kind: "campaign-result", runId: "run-1", rev: 1, ref: 2, seat: "h2" });
+    deps.send({ kind: "campaign-result", runId: "run-1", rev: 1, ref: 2, seat: "h2", to: "g1" });
     expect(sent).toEqual([
       { kind: "between", runId: "run-1", rev: 1, step: "done", prompts: [], proposals: [], locked: [], seats: [] },
-      { kind: "result", runId: "run-1", rev: 1, ref: 2, seat: "h2" },
+      { kind: "result", runId: "run-1", rev: 1, ref: 2, seat: "h2", to: "g1" },
     ]);
     const heard: unknown[] = [];
     deps.onRequest((message) => heard.push(message));

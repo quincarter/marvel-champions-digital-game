@@ -97,6 +97,8 @@ export interface CampaignBetweenSeat {
 export interface CampaignBetweenState {
   readonly runId: string;
   readonly rev: number;
+  /** The host's publish number, set on what the room echoes back (the host's proof the state was stored); not part of what a guest renders. */
+  readonly seq?: number;
   readonly step: CampaignBetweenStep;
   readonly prompts: readonly CampaignBetweenPrompt[];
   readonly proposals: readonly CampaignBetweenProposal[];

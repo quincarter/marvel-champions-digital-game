@@ -38,6 +38,11 @@ export interface BetweenSession {
    * screen cannot take it now (nothing is pending, the answer is not for the pending question, or a fold is running).
    */
   answer(answer: CampaignChoiceAnswer): Promise<boolean>;
+  /**
+   * Why the last `answer` call that returned false was refused, in the host's language, when the screen knows (the fold
+   * failed and the question is back); null otherwise. The driver may show it to the guest in place of its generic reason.
+   */
+  answerRefusal?(): string | null;
 }
 
 /** Starts the host driver for a session and returns its stop. Registered by the room wiring once the room is loaded. */

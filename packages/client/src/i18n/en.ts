@@ -4201,6 +4201,7 @@ export const en = {
   "aftermath.room.reason.away": "{hero}'s player is away: answer for them or hand the hero on.",
   "aftermath.room.reason.wrongSeat": "It is another hero's turn.",
   "aftermath.room.refused": "That answer was not accepted: {reason}",
+  "aftermath.room.foldFailed": "The host could not log that answer. Try again in a moment.",
   "aftermath.confirmPicks": "Confirm picks",
   "aftermath.eachDecides": "Each hero decides",
   "aftermath.eachTakes": "Each hero takes one",

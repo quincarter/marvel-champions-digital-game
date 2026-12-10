@@ -510,6 +510,7 @@ export class RoomModel {
         this.#campaignBetween = {
           runId: message.runId,
           rev: message.rev,
+          ...(message.seq === undefined ? {} : { seq: message.seq }),
           step: message.step,
           prompts: message.prompts as CampaignBetweenState["prompts"],
           proposals: message.proposals as CampaignBetweenState["proposals"],

@@ -8,8 +8,9 @@ import type { HintGlyph, PictureSource } from "@mc/ui";
  * - `pick`: a card or answer of an open prompt of my seat is toggled (kept on the screen until Confirm).
  * - `confirm` / `decline`: send the picks of that prompt; `decline` sends none (an optional question).
  * - `mark`: my advisory Fine or Wait on a group proposal.
- * - `reward`: put an optional reward in my deck (`included`) or leave it out.
- * - `edit`: open the deck picker for my seat (`deck`), switch to an offered hero (`switch`, `hero`) or freeze my deck (`freeze`).
+ * - `reward`: put an optional reward in the deck of my seat `seat` (`included`) or leave it out.
+ * - `edit`: for my seat `seat`, open the deck picker (`deck`), switch to an offered hero (`switch`, `hero`) or freeze its deck (`freeze`).
+ *   A participant may hold several seats, so every edit names the seat it is for (a room seat id, `CampaignBetweenSeat.seat`).
  * - `inspect`: a hold on a card. `back`: Back to the room's lobby.
  */
 export const CAMPAIGN_BETWEEN_EVENT = "mc-campaign-between";
@@ -19,8 +20,8 @@ export type CampaignBetweenEvent =
   | { readonly type: "confirm"; readonly key: string }
   | { readonly type: "decline"; readonly key: string }
   | { readonly type: "mark"; readonly key: string; readonly mark: "fine" | "wait" }
-  | { readonly type: "reward"; readonly cardId: string; readonly included: boolean }
-  | { readonly type: "edit"; readonly kind: "deck" | "switch" | "freeze"; readonly hero: string }
+  | { readonly type: "reward"; readonly seat: string; readonly cardId: string; readonly included: boolean }
+  | { readonly type: "edit"; readonly seat: string; readonly kind: "deck" | "switch" | "freeze"; readonly hero: string }
   | { readonly type: "inspect"; readonly cardId: string }
   | { readonly type: "back" };
 
@@ -50,6 +51,8 @@ export interface BetweenOptionModel {
   readonly action: "pick" | "reward" | "none";
   /** For a reward: whether the copy is in the deck now. */
   readonly included?: boolean;
+  /** For a reward: the room seat whose deck it is (every press names it). */
+  readonly seat?: string;
 }
 
 /** A seat's row in the status strip. */
@@ -103,8 +106,10 @@ export interface BetweenProposalModel {
   } | null;
 }
 
-/** My seat's own controls: optional rewards and the deck, switch and freeze entries. */
+/** One seat of mine: its optional rewards and its deck, switch and freeze entries. A participant with several seats gets one each. */
 export interface BetweenMineModel {
+  /** The room seat id every edit of this panel is for. */
+  readonly seat: string;
   readonly heroName: string;
   readonly hero: string;
   readonly rewards: readonly BetweenOptionModel[];
@@ -140,6 +145,7 @@ export interface BetweenPageModel {
   readonly prompts: readonly BetweenPromptModel[];
   readonly proposalsHeading: string;
   readonly proposals: readonly BetweenProposalModel[];
-  readonly mine: BetweenMineModel | null;
+  /** One panel per seat I hold, in seat order; empty when I hold none. */
+  readonly mine: readonly BetweenMineModel[];
   readonly mineHeading: string;
 }

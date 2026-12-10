@@ -1493,6 +1493,7 @@ describe("the between-scenarios messages", () => {
       rev: 2,
       ref: 4,
       seat: "h2",
+      to: "p1",
       refused: "stale",
     });
     expect(hostSocket.sent.at(-1)).toEqual({
@@ -1503,6 +1504,7 @@ describe("the between-scenarios messages", () => {
       rev: 2,
       ref: 4,
       seat: "h2",
+      to: "p1",
       refused: "stale",
     });
     const sent = hostSocket.sent.length;
@@ -1555,9 +1557,9 @@ describe("the between-scenarios messages", () => {
     });
     const before = socket.sent.length;
     guest.controller.onRoomCommand({ kind: "room-campaign-between", ...between });
-    guest.controller.onRoomCommand({ kind: "room-campaign-result", runId: "r1", rev: 2, ref: 1, seat: "h1" });
+    guest.controller.onRoomCommand({ kind: "room-campaign-result", runId: "r1", rev: 2, ref: 1, seat: "h1", to: "p1" });
     expect(socket.sent).toHaveLength(before);
-    const result = { v: 1, ch: "room", kind: "campaign-result", runId: "r1", rev: 2, ref: 1, seat: "h1" };
+    const result = { v: 1, ch: "room", kind: "campaign-result", runId: "r1", rev: 2, ref: 1, seat: "h1", to: "p1" };
     socket.receive(result);
     expect(guest.campaign).toEqual([result]);
   });

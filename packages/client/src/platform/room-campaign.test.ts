@@ -50,13 +50,13 @@ describe("the between-scenarios sends", () => {
     const r = await import("./room.js");
     stateListener?.(room("host"));
     expect(r.sendCampaignBetween(between)).toBe(true);
-    expect(r.sendCampaignResult({ runId: "r1", rev: 2, ref: 1, seat: "h2" })).toBe(true);
+    expect(r.sendCampaignResult({ runId: "r1", rev: 2, ref: 1, seat: "h2", to: "p1" })).toBe(true);
     expect(posted.map((m) => m.kind)).toEqual(["room-campaign-between", "room-campaign-result"]);
     stateListener?.(room("host", "reconnecting"));
     expect(r.sendCampaignBetween(between)).toBe(false);
     stateListener?.(room("guest"));
     expect(r.sendCampaignBetween(between)).toBe(false);
-    expect(r.sendCampaignResult({ runId: "r1", rev: 2, ref: 1, seat: "h2" })).toBe(false);
+    expect(r.sendCampaignResult({ runId: "r1", rev: 2, ref: 1, seat: "h2", to: "p1" })).toBe(false);
     expect(posted).toHaveLength(2);
   });
 
@@ -82,6 +82,40 @@ describe("the between-scenarios sends", () => {
     relay?.({ kind: "campaign-result", runId: "r1", rev: 2, ref: a!.ref, seat: "h2" });
     await expect(second).resolves.toEqual({ ok: false, refused: "stale", reason: "moved" });
     await expect(first).resolves.toEqual({ ok: true });
+  });
+
+  it("a result addressed to another participant never settles this guest's request", async () => {
+    const r = await import("./room.js");
+    stateListener?.({ ...room("guest"), me: { id: "p1" } as RoomState["me"] });
+    const mine = r.sendCampaignAnswer({ runId: "r1", rev: 2, key: "k", picked: ["a"] });
+    const ref = posted.at(-1)!.ref;
+    // Someone else's result that happens to carry the same ref.
+    relay?.({ kind: "campaign-result", runId: "r1", rev: 2, ref, seat: "h2", to: "p2", refused: "stale" });
+    vi.advanceTimersByTime(1);
+    relay?.({ kind: "campaign-result", runId: "r1", rev: 2, ref, seat: "h2", to: "p1" });
+    await expect(mine).resolves.toEqual({ ok: true });
+  });
+
+  it("onCampaignBetweenAck reports the room's echo of the host's own publish once per new seq", async () => {
+    const r = await import("./room.js");
+    const heard: { runId: string; rev: number; seq: number }[] = [];
+    stateListener?.(room("host"));
+    const off = r.onCampaignBetweenAck((ack) => heard.push(ack));
+    const echoed = (seq?: number) =>
+      stateListener?.({
+        ...room("host"),
+        campaignBetween: { ...between, ...(seq === undefined ? {} : { seq }) } as RoomState["campaignBetween"],
+      });
+    echoed();
+    echoed(5);
+    echoed(5);
+    echoed(6);
+    off();
+    echoed(7);
+    expect(heard).toEqual([
+      { runId: "r1", rev: 2, seq: 5 },
+      { runId: "r1", rev: 2, seq: 6 },
+    ]);
   });
 
   it("an unanswered request times out, and one sent outside a connected guest is unsent", async () => {

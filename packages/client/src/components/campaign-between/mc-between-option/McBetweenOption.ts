@@ -13,7 +13,7 @@ import { McBetweenOptionStyles } from "./mc-between-option.styles.js";
  *
  * @element mc-between-option
  * @prop model - `BetweenOptionModel`.
- * @fires mc-pressed - `PressDetail` whose `action` is `{ type: "pick", key, id }` or `{ type: "reward", cardId, included }`, and for a hold `{ type: "inspect", cardId }`.
+ * @fires mc-pressed - `PressDetail` whose `action` is `{ type: "pick", key, id }` or `{ type: "reward", seat, cardId, included }`, and for a hold `{ type: "inspect", cardId }`.
  */
 export class McBetweenOption extends McPress {
   static override styles = [BetweenTextStyles, McBetweenOptionStyles];
@@ -48,7 +48,12 @@ export class McBetweenOption extends McPress {
       m?.pickable && m.action === "pick"
         ? ({ type: "pick", key: m.key, id: m.id } satisfies CampaignBetweenEvent)
         : m?.pickable && m.action === "reward" && m.cardId
-          ? ({ type: "reward", cardId: m.cardId, included: !(m.included ?? false) } satisfies CampaignBetweenEvent)
+          ? ({
+              type: "reward",
+              seat: m.seat ?? "",
+              cardId: m.cardId,
+              included: !(m.included ?? false),
+            } satisfies CampaignBetweenEvent)
           : null;
     this.holdAction = m?.cardId ? ({ type: "inspect", cardId: m.cardId } satisfies CampaignBetweenEvent) : null;
   }

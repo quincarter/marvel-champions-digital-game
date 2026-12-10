@@ -57,6 +57,14 @@ export const PUBLISH_BURST = 6;
 export const PUBLISH_REFILL_MS = 1100;
 /** After `stop`, a state the room would not take (no socket) is tried again this many times, then given up. */
 export const STOPPED_RETRIES = 30;
+/**
+ * A publish the room has not echoed (`onPublishAcked`) is sent again after this long, doubling each time up to the cap, and
+ * given up after `ACK_RETRIES` resends. The echo comes only after the room stored the state, so a lost or unstored publish is
+ * repaired here; after `stop` only the run's `done` state is kept up this way.
+ */
+export const ACK_BASE_MS = 2000;
+export const ACK_MAX_MS = 30_000;
+export const ACK_RETRIES = 8;
 
 /** The wire fields of a guest request as the room relays it to the host (`seat` always set); `picked` and `payload` are unchecked JSON. */
 interface WireRequestBase {
@@ -64,6 +72,8 @@ interface WireRequestBase {
   readonly rev: number;
   readonly ref: number;
   readonly seat: string;
+  /** The participant the room stamped as the sender; the driver's result goes back to them (`to`), not to the seat's holder. */
+  readonly from?: string;
 }
 export type BetweenWireRequest =
   | (WireRequestBase & { readonly kind: "campaign-answer"; readonly key: string; readonly picked: unknown })
@@ -90,10 +100,13 @@ export type BetweenHostRequest =
       readonly mark: CampaignMark;
     };
 
-/** The `campaign-between` message the driver sends (the room's fields plus the seat rows the guest's page needs). */
-export type BetweenPublishMsg = { readonly kind: "campaign-between" } & CampaignBetweenState;
-/** The `campaign-result` message the driver sends to the asking seat. */
-export type BetweenResultMsg = { readonly kind: "campaign-result" } & CampaignResultMsg;
+/**
+ * The `campaign-between` message the driver sends (the room's fields plus the seat rows the guest's page needs). `seq` is
+ * the publish number the room echoes once it stored the state (set when the room can echo, see `onPublishAcked`).
+ */
+export type BetweenPublishMsg = { readonly kind: "campaign-between"; readonly seq?: number } & CampaignBetweenState;
+/** The `campaign-result` message the driver sends to the asking participant (`to`, the request's `from`). */
+export type BetweenResultMsg = { readonly kind: "campaign-result"; readonly to: string } & CampaignResultMsg;
 export type BetweenOutgoing = BetweenPublishMsg | BetweenResultMsg;
 
 export type BetweenHostService = Pick<
@@ -129,6 +142,13 @@ export interface BetweenHostDeps {
    * state again after a second. Optional: without it a lost publish is only repaired by the next change.
    */
   readonly onPublishRefused?: (handler: () => void) => () => void;
+  /**
+   * Subscribes to the room's echo of this host's own `campaign-between` (it carries the `seq` the driver sent, and only comes
+   * once the room stored that state). With it the driver numbers its publishes and sends the newest again, with backoff,
+   * until an echo with a `seq` at least as high arrives (a failed room write is never echoed), the run's `done` state
+   * included after `stop`. Without it a publish is fire and forget.
+   */
+  readonly onPublishAcked?: (handler: (ack: { runId: string; rev: number; seq: number }) => void) => () => void;
   readonly now: () => number;
   readonly after: (ms: number, run: () => void) => () => void;
 }
@@ -225,6 +245,12 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
   let cancelTimer: (() => void) | null = null;
   let lastSent: string | null = null;
   let unsentRetries = 0;
+  // Publish numbers grow across drivers too (the room may hold a higher one from an earlier visit), hence the clock start.
+  let seqCounter = deps.now();
+  let awaitingSeq: number | null = null;
+  let ackAttempts = 0;
+  let cancelAck: (() => void) | null = null;
+  let unsubscribeAck: (() => void) | undefined;
 
   const buildState = (): CampaignBetweenState | null => {
     if (!record) return null;
@@ -279,8 +305,9 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     const state = buildState();
     dirty = false;
     if (!state) return;
-    const msg: BetweenPublishMsg = { kind: "campaign-between", ...state };
-    const text = JSON.stringify(msg);
+    const text = JSON.stringify({ kind: "campaign-between", ...state });
+    const seq = deps.onPublishAcked ? ++seqCounter : null;
+    const msg: BetweenPublishMsg = { kind: "campaign-between", ...state, ...(seq === null ? {} : { seq }) };
     // The room keeps the latest and sends it to anyone who joins: an unchanged state costs a send and says nothing.
     if (text === lastSent) return;
     tokens -= 1;
@@ -293,10 +320,59 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
       dirty = true;
       unsentRetries += 1;
       if (!stopped || unsentRetries <= STOPPED_RETRIES) cancelTimer = deps.after(PUBLISH_REFILL_MS, flush);
+      else dropAck();
       return;
     }
     unsentRetries = 0;
+    if (seq !== null) armAck(seq);
   }
+
+  // ----- Waiting for the room's echo ----------------------------------------------------------------------------------
+  /** After `stop` only the run's `done` state is still worth sending again: an older one could replace a new driver's. */
+  const worthResending = (): boolean => !stopped || step === "done";
+
+  function armAck(seq: number): void {
+    cancelAck?.();
+    cancelAck = null;
+    if (!worthResending()) {
+      awaitingSeq = null;
+      return;
+    }
+    awaitingSeq = seq;
+    cancelAck = deps.after(Math.min(ACK_MAX_MS, ACK_BASE_MS * 2 ** ackAttempts), onAckTimeout);
+  }
+
+  /** Stops waiting for an echo (acknowledged or given up); once the driver is stopped its subscription goes too. */
+  function dropAck(): void {
+    awaitingSeq = null;
+    ackAttempts = 0;
+    cancelAck?.();
+    cancelAck = null;
+    if (stopped) {
+      unsubscribeAck?.();
+      unsubscribeAck = undefined;
+    }
+  }
+
+  function onAckTimeout(): void {
+    cancelAck = null;
+    if (awaitingSeq === null) return;
+    ackAttempts += 1;
+    if (ackAttempts > ACK_RETRIES || !worthResending()) {
+      dropAck();
+      return;
+    }
+    // The newest state, as a new publish, whether or not it changed since the unanswered one.
+    lastSent = null;
+    dirty = true;
+    if (!cancelTimer) flush();
+  }
+
+  const onAcked = (ack: { runId: string; rev: number; seq: number }): void => {
+    if (awaitingSeq === null || !record || ack.runId !== (record.id as string) || ack.seq < awaitingSeq) return;
+    dropAck();
+  };
+  unsubscribeAck = deps.onPublishAcked?.(onAcked);
 
   const clearTimer = (): void => {
     cancelTimer?.();
@@ -395,7 +471,7 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     const took = await session.answer(answer);
     if (!took) {
       answered = before;
-      return refused("stale", "The host is busy with another step; try again.");
+      return refused("stale", session.answerRefusal?.() ?? "The host is busy with another step; try again.");
     }
     return accepted;
   }
@@ -443,8 +519,13 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     }
   }
 
-  const resultOf = (msg: { runId: string; ref: number; seat: string }, verdict: BetweenVerdict): BetweenResultMsg => ({
+  const resultOf = (
+    msg: { runId: string; ref: number; seat: string },
+    verdict: BetweenVerdict,
+    to: string,
+  ): BetweenResultMsg => ({
     kind: "campaign-result",
+    to,
     runId: msg.runId,
     rev: record ? revOf(record) : 0,
     ref: msg.ref,
@@ -462,8 +543,12 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
 
   const handle = (msg: BetweenWireRequest, from?: string): Promise<BetweenVerdict> =>
     enqueue(async () => {
+      // The room names the requester (`msg.from`); only a room that does not falls back to the seat's holder now.
       const sender =
-        from ?? deps.holders().seats.find((seat) => campaignSeatId(seat.seatNumber) === msg.seat)?.holder ?? "";
+        msg.from ??
+        from ??
+        deps.holders().seats.find((seat) => campaignSeatId(seat.seatNumber) === msg.seat)?.holder ??
+        "";
       let verdict: BetweenVerdict;
       try {
         verdict = await run(msg, sender);
@@ -471,7 +556,10 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
         verdict = refused("illegal", error instanceof Error ? error.message : "That request failed.");
       }
       // Every request is answered; a `ref` the room would drop as malformed has nobody to answer.
-      if (!stopped && Number.isInteger(msg.ref) && msg.ref >= 0) deps.send(resultOf(msg, verdict));
+      // The result goes to the requester alone (`to`), never to whoever holds the seat by now.
+      if (!stopped && sender !== "" && Number.isInteger(msg.ref) && msg.ref >= 0) {
+        deps.send(resultOf(msg, verdict, sender));
+      }
       return verdict;
     });
 
@@ -487,6 +575,7 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
       if (stopped) return;
       lastSent = null;
       unsentRetries = 0;
+      ackAttempts = 0;
       dirty = true;
       clearTimer();
       flush();
@@ -550,6 +639,9 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
       // left alive on purpose. Requests still queued or in flight at stop get no `campaign-result` (the guest's page is
       // leaving the step with the `done` state).
       stopped = true;
+      // A `done` state still unechoed (or about to be sent) keeps retrying until the room echoes it, within the bound; any
+      // other unechoed state is dropped with the driver.
+      if (step !== "done" || (awaitingSeq === null && !dirty)) dropAck();
       if (dirty && !cancelTimer) flush();
     },
   };

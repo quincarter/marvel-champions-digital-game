@@ -548,12 +548,13 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       data: { seat: host ? "s2" : "s1", preset: host, preview: roomLobbyFixture(host ? "host" : "guest", "open") },
     };
   }
-  // `?screen=campaign-between&as=guest[&v=waiting]`: a guest's Between scenarios page over a made-up room (`view/campaign-between-fixture.ts`); presses are recorded in `__mcRoomCalls`, never sent.
+  // `?screen=campaign-between&as=guest[&v=waiting|two]`: a guest's Between scenarios page over a made-up room (`view/campaign-between-fixture.ts`); presses are recorded in `__mcRoomCalls`, never sent.
   if (screen === "campaign-between" && __MC_TEST_HOOKS__) {
     const { campaignBetweenFixture } = await import("../view/campaign-between-fixture.js");
+    const variantOf = (v: string | null) => (v === "waiting" || v === "two" ? v : "open");
     return {
       key: SCENES.campaignBetween,
-      data: { preview: campaignBetweenFixture(params.get("v") === "waiting" ? "waiting" : "open") },
+      data: { preview: campaignBetweenFixture(variantOf(params.get("v"))) },
     };
   }
   // `?screen=aftermath-host[&v=guest|away|group]`: the online host's Aftermath over a real fold and a made-up roster (`campaign/dev-host-preview.ts`); nothing is sent.

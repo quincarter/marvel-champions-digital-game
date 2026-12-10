@@ -63,6 +63,9 @@ export interface AftermathFlowHost {
   readonly go: (key: ScreenKey, data?: object) => Promise<boolean>;
 }
 
+/** How a run of the fold ended: "ok" it advanced or committed, "error" it failed (the error screen is up), "stale" the visit moved on. */
+export type RunOutcome = "ok" | "error" | "stale";
+
 export class AftermathFlow {
   constructor(
     private readonly state: AftermathState,
@@ -76,6 +79,7 @@ export class AftermathFlow {
   #step: BetweenSessionStep = "aftermath";
   #listeners = new Set<(view: BetweenSessionView) => void>();
   #answering = false;
+  #answerRefusal: string | null = null;
 
   #viewOf = (): BetweenSessionView => ({ step: this.#step, pending: this.#pending, record: this.state.record });
 
@@ -102,6 +106,7 @@ export class AftermathFlow {
         if (held && held.id === record.id && (record.revision ?? 0) >= (held.revision ?? 0)) this.state.record = record;
       },
       answer: (answer) => this.#answerFromRoom(answer),
+      answerRefusal: () => this.#answerRefusal,
     };
   }
 
@@ -128,6 +133,8 @@ export class AftermathFlow {
       return false;
     }
     this.#answering = true;
+    // What the guest's answer replaces, kept so a fold that fails can put the question back for a retry.
+    const before = { group: state.group, answers: state.answers, phase: state.phase };
     try {
       const { group } = state;
       if (group && continuesGroup(group, pending) && answer.seatNumber !== null) {
@@ -140,11 +147,23 @@ export class AftermathFlow {
       }
       state.answers = [...state.answers, answer];
       this.#pending = null;
+      this.#answerRefusal = null;
       // The fold is in flight: the host's own Confirm waits, as it does for its own commit (never a second answer for the next seat).
       state.busy = true;
       this.draw();
-      await this.advance();
-      return true;
+      const outcome = await this.advance();
+      if (outcome !== "error") return outcome === "ok";
+      // The fold failed: the guest is told so (never "accepted"), and the question is back as it was, so the same answer
+      // can be sent again while the host's screen shows what failed with its Retry.
+      state.group = before.group;
+      state.answers = before.answers;
+      state.phase = before.phase;
+      state.error = null;
+      state.busy = false;
+      this.#answerRefusal = t("aftermath.room.foldFailed");
+      this.#setView("aftermath", pending);
+      this.draw();
+      return false;
     } finally {
       this.#answering = false;
     }
@@ -162,30 +181,31 @@ export class AftermathFlow {
     key: string,
     work: (alive: () => void, signal: AbortSignal) => Promise<T>,
     done: (value: T) => void | Promise<void>,
-  ): Promise<void> {
+  ): Promise<RunOutcome> {
     const outcome = await this.host.load(key, (signal) =>
       work(() => {
         if (signal.aborted) throw new Superseded();
       }, signal),
     );
-    if (outcome.status === "stale") return;
+    if (outcome.status === "stale") return "stale";
     if (outcome.status === "error") {
       this.state.busy = false;
       this.state.phase = "error";
       this.state.error = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
       this.draw();
-      return;
+      return "error";
     }
     await done(outcome.value);
+    return "ok";
   }
 
   /** Loads the run and the finished game, folds a loss at once, and opens a win's first question. */
-  load(): Promise<void> {
+  async load(): Promise<void> {
     const state = this.state;
     state.phase = "loading";
     state.error = null;
     this.draw();
-    return this.#run(
+    await this.#run(
       "fold",
       async (check, signal) => {
         const service = campaignService();
@@ -283,7 +303,7 @@ export class AftermathFlow {
   retry(): Promise<void> {
     const exit = this.state.exit;
     if (exit) return this.#exit(exit.key as ScreenKey, exit.data);
-    return this.state.record && this.state.saved ? this.advance() : this.load();
+    return (this.state.record && this.state.saved ? this.advance() : this.load()).then(() => undefined);
   }
 
   /** `startAftermathGroup`, plus resetting the picker's own search and filter: a fresh group starts with none carried over. */
@@ -298,10 +318,10 @@ export class AftermathFlow {
   }
 
   /** Calls `fold` with the answers accumulated so far and updates the phase from what comes back. */
-  advance(): Promise<void> {
+  advance(): Promise<RunOutcome> {
     const state = this.state;
     const { record, saved } = state;
-    if (!record || !saved || state.exit) return Promise.resolve();
+    if (!record || !saved || state.exit) return Promise.resolve("stale");
     state.phase = state.group ? state.phase : "loading";
     state.error = null;
     return this.#run(
@@ -366,14 +386,14 @@ export class AftermathFlow {
   }
 
   /** The right column's "EACH HERO TAKES ONE" ▸ commit loop: real fold calls, one confirmed seat at a time. */
-  commit(): Promise<void> {
+  async commit(): Promise<void> {
     const state = this.state;
     const initial = state.group;
     const { record, saved } = state;
     if (!initial || !record || !saved || state.busy || state.exit || !readyToCommit(initial)) return Promise.resolve();
     state.busy = true;
     this.draw();
-    return this.#run(
+    await this.#run(
       "fold",
       async (check) => {
         let group: AftermathChoiceGroup = initial;
@@ -418,7 +438,7 @@ export class AftermathFlow {
    * Never `commit`'s peek-ahead loop: a future seat's dealt cards don't exist until the engine reaches that seat, so pre-answering it
    * (even with an "empty, declined" guess) would send a real answer for a choice the player was never shown.
    */
-  confirmSeat(): Promise<void> {
+  async confirmSeat(): Promise<void> {
     const state = this.state;
     const { group, record, saved } = state;
     if (!group || !record || !saved || state.busy || state.exit) return Promise.resolve();
@@ -428,7 +448,7 @@ export class AftermathFlow {
     const answers = [...state.answers, answer];
     state.busy = true;
     this.draw();
-    return this.#run(
+    await this.#run(
       "fold",
       async (check) => {
         check();

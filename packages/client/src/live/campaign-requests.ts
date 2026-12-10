@@ -27,7 +27,16 @@ export type CampaignRoomRefusal = "campaign" | "rate-limited" | "out-of-order" |
 export interface CampaignRequestTrackerDeps {
   readonly after: (ms: number, run: () => void) => () => void;
   readonly timeoutMs?: number;
+  /**
+   * The first `ref` this tracker hands out, in 1..2^31 - 1000000 (default: random per tracker). Refs are numbered per device,
+   * so two guests (or a guest's two sessions) overlap at 1, 2, 3...; the room already delivers a result to the requester
+   * alone (`to`), and a random start means a stray result could not match another tracker's pending ref either.
+   */
+  readonly firstRef?: () => number;
 }
+
+/** A random first ref, leaving room to count up without passing 2^31 (the room takes any non-negative integer). */
+const randomFirstRef = (): number => 1 + Math.floor(Math.random() * (2 ** 31 - 1_000_000));
 
 interface Pending {
   readonly runId: string;
@@ -38,10 +47,11 @@ interface Pending {
 export class CampaignRequestTracker {
   readonly #deps: CampaignRequestTrackerDeps;
   readonly #pending = new Map<number, Pending>();
-  #next = 1;
+  #next: number;
 
   constructor(deps: CampaignRequestTrackerDeps) {
     this.#deps = deps;
+    this.#next = (deps.firstRef ?? randomFirstRef)();
   }
 
   /** How many requests wait for an answer. */

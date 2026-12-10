@@ -422,6 +422,24 @@ export function sendCampaignBetween(between: CampaignBetweenOut): boolean {
   return postRoomCommand({ kind: "room-campaign-between", ...between });
 }
 
+/**
+ * Host only: calls `handler` with the room's echo of this host's own `campaign-between` (the `seq` it sent, relayed back once
+ * the room stored the state) each time a new one arrives; returns the unsubscribe. This is the driver's `onPublishAcked`.
+ */
+export function onCampaignBetweenAck(handler: (ack: { runId: string; rev: number; seq: number }) => void): () => void {
+  let seen: string | null = null;
+  const look = (room: RoomState): void => {
+    const between = room.campaignBetween;
+    if (!between || between.seq === undefined) return;
+    const key = `${between.runId}|${between.rev}|${between.seq}`;
+    if (key === seen) return;
+    seen = key;
+    handler({ runId: between.runId, rev: between.rev, seq: between.seq });
+  };
+  look(state);
+  return onRoomState(look);
+}
+
 /** Host only: the answer to a guest's request `ref` (`refused` absent means accepted). */
 export function sendCampaignResult(result: CampaignResultOut): boolean {
   if (state.role !== "host" || state.connection !== "connected") return false;
@@ -443,6 +461,8 @@ function listenToCampaignRelay(): void {
   campaignRelayOn = true;
   onCampaignRelay((message) => {
     if (message.kind === "campaign-result") {
+      // The room sends a result to the requester alone; one addressed to someone else is never ours, whatever its ref.
+      if (state.me && message.to !== state.me.id) return;
       campaignRequests.result(message);
       return;
     }

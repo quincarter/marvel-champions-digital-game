@@ -4277,6 +4277,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "aftermath.room.reason.away": "El jugador de {hero} está ausente: responde por él o pasa el héroe a otro.",
   "aftermath.room.reason.wrongSeat": "Es el turno de otro héroe.",
   "aftermath.room.refused": "No se aceptó esa respuesta: {reason}",
+  "aftermath.room.foldFailed": "El anfitrión no pudo registrar esa respuesta. Inténtalo de nuevo en un momento.",
   "aftermath.confirmPicks": "Confirmar elecciones",
   "aftermath.eachDecides": "Cada héroe decide",
   "aftermath.eachTakes": "Cada héroe toma una",

@@ -169,4 +169,33 @@ describe("Aftermath room seam", () => {
     expect(views.at(-1)).toEqual(["done", null]);
     storeState.game = { outcome: { result: "loss" } };
   });
+
+  it("refuses a room answer when the fold fails, keeps the question open and takes the same answer on a retry", async () => {
+    storeState.game = { outcome: { result: "win" } };
+    load.mockResolvedValue(wonRecord);
+    let broken = true;
+    fold.mockImplementation(async (_record, _saved, answers: unknown[]) => {
+      if (answers.length === 0) return { kind: "pending", choice: question };
+      if (broken) throw new Error("disk full");
+      return { kind: "done", record: { ...wonRecord, attempt: null, revision: 3 } };
+    });
+    const { state, flow } = setup(vi.fn().mockResolvedValue(true));
+    const session = flow.betweenSession();
+    const views: unknown[] = [];
+    session.onChange((view) => views.push([view.step, view.pending?.slot ?? null]));
+    await flow.load();
+    const answer = { instructionId: "i1", slot: "s1", seatNumber: 1, picked: ["a"] };
+    expect(await session.answer(answer)).toBe(false);
+    expect(session.answerRefusal?.()).toBe("aftermath.room.foldFailed");
+    // The question is back, nothing of the answer is kept, and the host's page is not left on an error screen.
+    expect(views.at(-1)).toEqual(["aftermath", "s1"]);
+    expect(state.answers).toEqual([]);
+    expect(state.phase).toBe("group");
+    expect(state.busy).toBe(false);
+    broken = false;
+    expect(await session.answer(answer)).toBe(true);
+    expect(session.answerRefusal?.()).toBeNull();
+    expect(views.at(-1)).toEqual(["edit", null]);
+    storeState.game = { outcome: { result: "loss" } };
+  });
 });

@@ -125,19 +125,42 @@ describe("betweenPageModelOf", () => {
   });
 
   it("offers my optional rewards from the host's copy, the switch and the freeze, never anything sealed", () => {
-    const m = model(campaignBetweenFixture()).mine!;
+    const m = model(campaignBetweenFixture()).mine[0]!;
     expect(m.rewards.map((reward) => [reward.id, reward.included])).toEqual([
       ["27044", true],
       ["27045", false],
     ]);
-    expect(m.switches).toEqual([{ stop: "edit:switch:01010a", hero: "01010a", label: "Switch to Captain Marvel" }]);
+    expect(m.switches).toEqual([{ stop: "edit:s1:switch:01010a", hero: "01010a", label: "Switch to Captain Marvel" }]);
     expect(m.freeze).not.toBeNull();
     expect(m.deck).not.toBeNull();
   });
 
+  it("gives one edit panel per held seat, each naming its own seat in every stop and reward", () => {
+    const panels = model(campaignBetweenFixture("two")).mine;
+    expect(panels.map((panel) => [panel.seat, panel.heroName])).toEqual([
+      ["s1", "Spider-Man"],
+      ["s3", "Captain Marvel"],
+    ]);
+    expect(panels[0]!.rewards.map((reward) => [reward.id, reward.seat, reward.stop])).toEqual([
+      ["27044", "s1", "reward:s1:27044"],
+      ["27045", "s1", "reward:s1:27045"],
+    ]);
+    expect(panels[1]!.rewards.map((reward) => [reward.id, reward.seat, reward.stop])).toEqual([
+      ["27041", "s3", "reward:s3:27041"],
+    ]);
+    expect(panels[1]!.deck?.stop).toBe("edit:s3:deck");
+    expect(panels[1]!.switches).toEqual([
+      { stop: "edit:s3:switch:01001a", hero: "01001a", label: "Switch to Spider-Man" },
+    ]);
+    expect(panels[1]!.freeze?.stop).toBe("edit:s3:freeze");
+    // One seat held: the one panel, as before.
+    expect(model(campaignBetweenFixture()).mine).toHaveLength(1);
+    expect(model({ ...NO_ROOM, role: "guest" }).mine).toEqual([]);
+  });
+
   it("takes every edit away during the briefing (an issue is about to be composed)", () => {
     const room = campaignBetweenFixture();
-    const m = model({ ...room, campaignBetween: { ...room.campaignBetween!, step: "briefing" } }).mine!;
+    const m = model({ ...room, campaignBetween: { ...room.campaignBetween!, step: "briefing" } }).mine[0]!;
     expect(m.deck).toBeNull();
     expect(m.switches).toEqual([]);
     expect(m.freeze).toBeNull();
@@ -146,7 +169,7 @@ describe("betweenPageModelOf", () => {
 
   it("ignores a run copy of another run", () => {
     const room = campaignBetweenFixture();
-    const m = model({ ...room, campaignCopy: { ...room.campaignCopy!, runId: "other" } }).mine!;
+    const m = model({ ...room, campaignCopy: { ...room.campaignCopy!, runId: "other" } }).mine[0]!;
     expect(m.rewards).toEqual([]);
   });
 

@@ -42,11 +42,11 @@ describe("mc-between-option", () => {
 
   it("flips an optional reward: a press asks for the opposite of what is in the deck now", async () => {
     const el = await mount<McBetweenOption>("mc-between-option", {
-      model: { ...option, action: "reward", included: true, chosen: true },
+      model: { ...option, action: "reward", seat: "s3", included: true, chosen: true },
     });
     const seen = pressed(el);
     el.press();
-    expect(seen).toEqual([{ type: "reward", cardId: "27040", included: false }]);
+    expect(seen).toEqual([{ type: "reward", seat: "s3", cardId: "27040", included: false }]);
   });
 
   it("shows a plain answer with no picture, and keeps its words out of the pointer's way", async () => {

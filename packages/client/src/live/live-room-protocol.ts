@@ -139,6 +139,8 @@ export type LiveRoomIn =
       readonly kind: "room-campaign-between";
       readonly runId: string;
       readonly rev: number;
+      /** The host's publish number; the room echoes it once the state is stored. */
+      readonly seq?: number;
       readonly step: CampaignBetweenStep;
       readonly prompts: readonly unknown[];
       readonly proposals: readonly unknown[];
@@ -182,6 +184,8 @@ export type LiveRoomIn =
       readonly rev: number;
       readonly ref: number;
       readonly seat: string;
+      /** The participant that asked (the request's `from`): the room delivers the result to them alone. */
+      readonly to: string;
       readonly refused?: CampaignResultRefusal;
       readonly reason?: string;
     }

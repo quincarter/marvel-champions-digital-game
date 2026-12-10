@@ -865,6 +865,12 @@ export type ClientMessage =
       readonly kind: "campaign-between";
       readonly runId: string;
       readonly rev: number;
+      /**
+       * The host's own publish number (it must grow from one publish to the next, across drivers too: a timestamp start
+       * does). The room echoes it in the relay once the state is stored, so the host knows that publish was kept; a
+       * publish the room could not store is not echoed, and the host sends it again.
+       */
+      readonly seq?: number;
       readonly step: CampaignBetweenStep;
       readonly prompts: readonly unknown[];
       readonly proposals: readonly unknown[];
@@ -913,8 +919,9 @@ export type ClientMessage =
       readonly mark: CampaignMark;
     }
   /**
-   * Host to the seat that asked: the room sends it to that seat's holder only (dropped when the seat has no holder now).
-   * `ref` and `seat` echo the request; `refused` absent means accepted.
+   * Host to the participant that asked: the room sends it to `to` only (the `from` the room stamped on the request),
+   * dropped when that participant is gone, whoever holds the seat now. `ref` and `seat` echo the request; `refused`
+   * absent means accepted.
    */
   | {
       readonly v: 1;
@@ -924,6 +931,7 @@ export type ClientMessage =
       readonly rev: number;
       readonly ref: number;
       readonly seat: string;
+      readonly to: string;
       readonly refused?: CampaignResultRefusal;
       readonly reason?: string;
     }
@@ -1264,13 +1272,18 @@ export type ServerMessage =
       readonly kind: "campaign-between";
       readonly runId: string;
       readonly rev: number;
+      /** The host's publish number, echoed once the state is stored (absent when the host sent none). */
+      readonly seq?: number;
       readonly step: CampaignBetweenStep;
       readonly prompts: readonly unknown[];
       readonly proposals: readonly unknown[];
       readonly locked: readonly unknown[];
       readonly seats: readonly unknown[];
     }
-  /** To the host only: a seat holder's request, with `seat` stamped by the room from the seats the sender holds. */
+  /**
+   * To the host only: a seat holder's request, with `seat` stamped by the room from the seats the sender holds and `from`
+   * the sender's participant id (the host echoes it as `to` in its `campaign-result`).
+   */
   | {
       readonly v: 1;
       readonly ch: "room";
@@ -1279,6 +1292,7 @@ export type ServerMessage =
       readonly rev: number;
       readonly ref: number;
       readonly seat: string;
+      readonly from: string;
       readonly key: string;
       readonly picked: unknown;
     }
@@ -1290,6 +1304,7 @@ export type ServerMessage =
       readonly rev: number;
       readonly ref: number;
       readonly seat: string;
+      readonly from: string;
       readonly edit: CampaignEditKind;
       readonly payload?: unknown;
     }
@@ -1301,10 +1316,11 @@ export type ServerMessage =
       readonly rev: number;
       readonly ref: number;
       readonly seat: string;
+      readonly from: string;
       readonly proposalKey: string;
       readonly mark: CampaignMark;
     }
-  /** To the holder of `seat` only: the host's answer to its request `ref`. */
+  /** To the requester only (the participant the request came from, never a later holder of the seat): the host's answer to its request `ref`. */
   | {
       readonly v: 1;
       readonly ch: "room";
@@ -1313,6 +1329,7 @@ export type ServerMessage =
       readonly rev: number;
       readonly ref: number;
       readonly seat: string;
+      readonly to: string;
       readonly refused?: CampaignResultRefusal;
       readonly reason?: string;
     }
@@ -1842,6 +1859,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
         shortString(m.runId, MAX_CAMPAIGN_CHARS) &&
           m.runId.length > 0 &&
           isCount(m.rev) &&
+          (m.seq === undefined || isCount(m.seq)) &&
           CAMPAIGN_BETWEEN_STEPS.some((x) => x === m.step) &&
           isBoundedList(m.prompts) &&
           isBoundedList(m.proposals) &&
@@ -1879,6 +1897,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
           isCount(m.rev) &&
           isCount(m.ref) &&
           isSeatId(m.seat) &&
+          shortString(m.to, MAX_CAMPAIGN_CHARS) &&
+          m.to.length > 0 &&
           (m.refused === undefined || CAMPAIGN_RESULT_REFUSALS.some((x) => x === m.refused)) &&
           (m.reason === undefined || shortString(m.reason, MAX_CAMPAIGN_KEY_CHARS)),
       );

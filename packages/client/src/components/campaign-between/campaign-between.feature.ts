@@ -19,10 +19,12 @@ export const CAMPAIGN_BETWEEN_FEATURE = defineFeature<CampaignBetweenEvent>(CAMP
     mark: oneOfAt<CampaignBetweenEvent, "mark", "mark">()(["fine", "wait"]),
   },
   reward: {
+    seat: ["string"],
     cardId: ["string"],
     included: ["boolean"],
   },
   edit: {
+    seat: ["string"],
     kind: oneOfAt<CampaignBetweenEvent, "edit", "kind">()(["deck", "freeze", "switch"]),
     hero: ["string"],
   },

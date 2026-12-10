@@ -2602,13 +2602,16 @@ export class GameRoomLogic {
         proposals: message.proposals,
         locked: message.locked,
         seats: message.seats,
+        ...(message.seq === undefined ? {} : { seq: message.seq }),
       };
-      this.campaignBetween = next;
       try {
         await this.storage.put(CAMPAIGN_BETWEEN_KEY, next);
       } catch {
-        // Memory stays right for this lifetime; the host's next state is stored again.
+        // Not stored, so neither kept in memory nor relayed nor echoed: the host's driver counts only the echo of its `seq`
+        // as delivered and sends this state again, which the unchanged kept state lets through.
+        return;
       }
+      this.campaignBetween = next;
       this.broadcast(next);
     });
   }
@@ -2642,7 +2645,16 @@ export class GameRoomLogic {
       if (!takeToken(this.campaignRequestBucket, who.id, CAMPAIGN_REQUEST_BURST, 0.5, this.clock())) {
         return this.refuse(socket, "rate-limited", { ref: message.ref });
       }
-      const base = { v: 1, ch: "room", runId: message.runId, rev: message.rev, ref: message.ref, seat } as const;
+      // `from` names the requester, so the host's reply finds them even if the seat has changed hands by then.
+      const base = {
+        v: 1,
+        ch: "room",
+        runId: message.runId,
+        rev: message.rev,
+        ref: message.ref,
+        seat,
+        from: who.id,
+      } as const;
       if (message.kind === "campaign-answer") {
         this.sendTo(host.id, { ...base, kind: message.kind, key: message.key, picked: message.picked });
       } else if (message.kind === "campaign-edit") {
@@ -2658,7 +2670,7 @@ export class GameRoomLogic {
     });
   }
 
-  /** The host's reply to a request, sent to the holder of the seat that asked (nobody when it has none now). */
+  /** The host's reply to a request, sent to the participant that asked (`to`; nobody when they are gone). */
   private campaignResultIn(
     socket: RoomSocket,
     who: Participant,
@@ -2677,8 +2689,10 @@ export class GameRoomLogic {
       if (!takeToken(this.campaignResultBucket, who.id, CAMPAIGN_RESULT_BURST, 5, this.clock())) {
         return this.refuse(socket, "rate-limited");
       }
-      if (seat.holder) {
-        this.sendTo(seat.holder, {
+      // To the requester alone, never to whoever holds the seat now (a hand-over must not move a result to another guest);
+      // `sendTo` drops it when that participant is gone. Never to the host itself.
+      if (message.to !== who.id) {
+        this.sendTo(message.to, {
           v: 1,
           ch: "room",
           kind: "campaign-result",
@@ -2686,6 +2700,7 @@ export class GameRoomLogic {
           rev: message.rev,
           ref: message.ref,
           seat: message.seat,
+          to: message.to,
           ...(message.refused === undefined ? {} : { refused: message.refused }),
           ...(message.reason === undefined ? {} : { reason: message.reason }),
         });

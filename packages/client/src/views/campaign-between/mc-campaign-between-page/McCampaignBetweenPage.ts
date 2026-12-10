@@ -94,14 +94,15 @@ export class McCampaignBetweenPage extends LitElement {
               ${m.waiting ? html`<p class="waiting" role="status">${m.waiting}</p>` : nothing}
               <div class="columns">
                 <div class="col">
-                  ${
-                    m.mine
-                      ? html`<section class="section">
-                          <h2 class="label">${m.mineHeading}</h2>
-                          <mc-between-mine .model=${m.mine}></mc-between-mine>
-                        </section>`
-                      : nothing
-                  }
+                  ${m.mine.map(
+                    (panel) =>
+                      html`<section class="section" data-seat=${panel.seat}>
+                        <h2 class="label">
+                          ${m.mine.length > 1 ? `${m.mineHeading}: ${panel.heroName}` : m.mineHeading}
+                        </h2>
+                        <mc-between-mine .model=${panel}></mc-between-mine>
+                      </section>`,
+                  )}
                   ${
                     m.prompts.length > 0
                       ? html`<section class="section">

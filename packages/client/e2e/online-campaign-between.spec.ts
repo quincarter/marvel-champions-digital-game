@@ -343,7 +343,8 @@ test("the guest answers its hero's question on the Between scenarios page, the h
     // The guest's page: the question for its hero, with options to pick and a Confirm, and its deck controls.
     const keys = await stopKeys(guest.page, "CampaignBetween");
     const pickKey = keys.find((k) => k.startsWith("pick:"))!;
-    expect(keys).toContain("edit:deck");
+    // Each edit stop names its seat (a guest may hold several): edit:<seat>:deck.
+    expect(keys.some((k) => /^edit:[^:]+:deck$/.test(k))).toBe(true);
     // A reward the run offers can be taken out of the deck and put back (S.H.I.E.L.D. Tech is not an optional reward).
     const reward = keys.find((k) => k.startsWith("reward:"));
     if (reward) {

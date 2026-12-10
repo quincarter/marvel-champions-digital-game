@@ -2,7 +2,8 @@
  * A made-up room for the Between scenarios page's dev preview (`?screen=campaign-between&as=guest[&v=waiting]`,
  * `scenes/boot-dev-jump.ts`): the guest Ava holds Spider-Man with an open reward question, a hero switch, an optional reward in
  * and one out, and a deck freeze; She-Hulk has answered; Captain Marvel's holder is away; and the host has proposed a group pick
- * that She-Hulk has marked Fine. `v=waiting` leaves the guest nothing to answer (the host's turn). Screenshots and the e2e
+ * that She-Hulk has marked Fine. `v=waiting` leaves the guest nothing to answer (the host's turn). `v=two` has the guest hold two
+ * seats (Spider-Man and Captain Marvel), each with its own rewards, switch and freeze. Screenshots and the e2e
  * specs use it, so no room service has to run. Dev only: a production build never loads it.
  */
 import type {
@@ -14,7 +15,7 @@ import type {
 import type { RoomState } from "../live/room-state.js";
 import { roomLobbyFixture } from "./room-lobby-fixture.js";
 
-export type BetweenVariant = "open" | "waiting";
+export type BetweenVariant = "open" | "waiting" | "two";
 
 const REWARDS = ["27040", "27041", "27043", "27044"] as const;
 
@@ -31,7 +32,8 @@ const seat = (over: Partial<CampaignBetweenSeat> & Pick<CampaignBetweenSeat, "se
 
 export function campaignBetweenFixture(variant: BetweenVariant = "open"): RoomState {
   const room = roomLobbyFixture("guest", "open", { campaign: true });
-  const open = variant === "open";
+  const two = variant === "two";
+  const open = variant !== "waiting";
   const question = {
     instructionId: "reward",
     slot: "victory",
@@ -116,7 +118,18 @@ export function campaignBetweenFixture(variant: BetweenVariant = "open"): RoomSt
         freezeOffered: open,
       }),
       seat({ seatNumber: 2, seat: "s2", hero: "01019a", holder: "p0", holderName: "Mara (host)", status: "done" }),
-      seat({ seatNumber: 3, seat: "s3", hero: "01010a", holder: "gone", holderName: "Cleo", status: "away" }),
+      two
+        ? seat({
+            seatNumber: 3,
+            seat: "s3",
+            hero: "01010a",
+            holder: "p1",
+            holderName: "Ava",
+            status: "waiting",
+            switchOffers: ["01001a"],
+            freezeOffered: true,
+          })
+        : seat({ seatNumber: 3, seat: "s3", hero: "01010a", holder: "gone", holderName: "Cleo", status: "away" }),
     ],
   };
   const record = JSON.stringify({
@@ -128,7 +141,13 @@ export function campaignBetweenFixture(variant: BetweenVariant = "open"): RoomSt
           { cardId: "27045", optional: true, leftOut: true },
         ],
       },
+      ...(two ? [{ seatNumber: 3, grants: [{ cardId: "27041", optional: true }] }] : []),
     ],
   });
-  return { ...room, campaignBetween: between, campaignCopy: { runId: "run-1", rev: 3, record } };
+  return {
+    ...room,
+    ...(two ? { mySeats: ["s1", "s3"] } : {}),
+    campaignBetween: between,
+    campaignCopy: { runId: "run-1", rev: 3, record },
+  };
 }

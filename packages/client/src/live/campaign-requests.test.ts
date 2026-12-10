@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CAMPAIGN_REQUEST_TIMEOUT_MS, CampaignRequestTracker } from "./campaign-requests.js";
 
-function setup() {
+function setup(firstRef: (() => number) | null = () => 1) {
   const timers: { ms: number; run: () => void; live: boolean }[] = [];
   const tracker = new CampaignRequestTracker({
+    ...(firstRef ? { firstRef } : {}),
     after: (ms, run) => {
       const timer = { ms, run, live: true };
       timers.push(timer);
@@ -16,6 +17,20 @@ function setup() {
 }
 
 describe("CampaignRequestTracker", () => {
+  it("starts each tracker at its own ref, so two guests' refs do not overlap by default", () => {
+    const first = (tracker: CampaignRequestTracker) => {
+      let got = 0;
+      void tracker.start("run", (ref) => ((got = ref), true));
+      return got;
+    };
+    const starts = new Set(Array.from({ length: 8 }, () => first(setup(null).tracker)));
+    expect(starts.size).toBeGreaterThan(1);
+    for (const ref of starts) {
+      expect(Number.isInteger(ref)).toBe(true);
+      expect(ref).toBeGreaterThan(0);
+    }
+  });
+
   it("hands out fresh integer refs and settles the one the result names", async () => {
     const { tracker } = setup();
     const refs: number[] = [];

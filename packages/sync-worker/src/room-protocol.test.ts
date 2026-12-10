@@ -112,11 +112,13 @@ describe("between-scenarios campaign messages: parsing", () => {
   });
 
   it("reads a result, accepted or refused with one of the known reasons", () => {
-    const res = { ...req, kind: "campaign-result", seat: "s1" };
+    const res = { ...req, kind: "campaign-result", seat: "s1", to: "p1" };
     expect(parse(res)).not.toBeNull();
     expect(parse({ ...res, refused: "stale", reason: "Newer revision" })).not.toBeNull();
     expect(parse({ ...res, refused: "nope" })).toBeNull();
     expect(parse({ ...res, reason: "x".repeat(MAX_CAMPAIGN_KEY_CHARS + 1) })).toBeNull();
     expect(parse({ ...res, seat: undefined })).toBeNull();
+    expect(parse({ ...res, to: undefined })).toBeNull();
+    expect(parse({ ...res, to: "" })).toBeNull();
   });
 });

@@ -15,15 +15,17 @@ import type { BetweenHostControls, BetweenHostStarter } from "../campaign/betwee
 import { setBetweenHostControls, setBetweenHostStarter } from "../campaign/room-binding.js";
 import { campaignPool } from "../content/campaign-pool.js";
 import { startBetweenHost, type BetweenHost, type BetweenWireRequest } from "../live/campaign-between-host.js";
-import { createBetweenRoomWiring, type BetweenRoomWiring } from "../live/campaign-between-room.js";
+import { createBetweenRoomWiring, firstPlayerSeatOf, type BetweenRoomWiring } from "../live/campaign-between-room.js";
 import { optionalFreezeEligibleOf } from "../live/campaign-between.js";
 import { campaignDeckJudgeOf, type BetweenDeckJudge } from "../live/campaign-between-validate.js";
 import type { RoomState } from "../live/room-state.js";
-import { campaignService } from "../session.js";
+import { appSession, campaignService } from "../session.js";
+import type { BetweenSession } from "../campaign/between-session.js";
 import { assignCandidates } from "../view/room-lobby-model.js";
 import { campaignSeatId } from "../live/campaign-room.js";
 import {
   assignSeat,
+  onCampaignBetweenAck,
   onCampaignRequest,
   onRoomState,
   roomState,
@@ -37,6 +39,8 @@ const refusingJudge: BetweenDeckJudge = { deck: () => NOT_PLAYABLE, switched: ()
 let wiring: BetweenRoomWiring | null = null;
 /** The run the driver was started for: a different bound run (the host switched runs) stops the old one. */
 let boundRun: string | null = null;
+/** The Aftermath's session the running driver reads: the record's seats say which campaign seat the first player is. */
+let activeSession: BetweenSession | null = null;
 
 function wiringOf(): BetweenRoomWiring {
   wiring ??= createBetweenRoomWiring({
@@ -55,6 +59,7 @@ function wiringOf(): BetweenRoomWiring {
       // The room stamped `seat` from the sender's seats; it does not say who sent it, so the driver reads the seat's holder.
       // An edit without a payload (a freeze) simply lacks the key, which the driver reads as undefined.
       onRequest: (handler) => onCampaignRequest((msg) => handler(msg as BetweenWireRequest)),
+      onPublishAcked: onCampaignBetweenAck,
       judge: (record) => {
         const definition = campaignDefinitionIn(record.campaignId as string, record);
         const content = campaignRecordOf(record.campaignId as string, record);
@@ -63,6 +68,10 @@ function wiringOf(): BetweenRoomWiring {
           : refusingJudge;
       },
       pool: campaignPool,
+      // The first-player token's holder in the finished game answers a first-player question, as the one player at the offline
+      // table does; the host answers it when the game is not on the table.
+      firstPlayerSeat: () =>
+        firstPlayerSeatOf(activeSession?.view().record?.seats, appSession().store.state.game?.firstPlayerId),
       freezeEligible: (record) =>
         optionalFreezeEligibleOf(campaignDefinitionIn(record.campaignId as string, record), record),
       // A publish the room refused as over its limit is lost: the driver sends the newest state again. The room's refusal does
@@ -99,9 +108,13 @@ let wrappedStarter: BetweenHostStarter | null = null;
 /** The wiring's starter, plus re-attaching the screens' listeners to the driver it starts (a new run starts a new driver). */
 function starterOf(one: BetweenRoomWiring): BetweenHostStarter {
   wrappedStarter ??= (session) => {
+    activeSession = session;
     const stop = one.starter(session);
     reattachDriverListeners();
-    return stop;
+    return () => {
+      stop();
+      if (activeSession === session) activeSession = null;
+    };
   };
   return wrappedStarter;
 }

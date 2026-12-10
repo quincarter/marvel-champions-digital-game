@@ -3,6 +3,9 @@ import type { CampaignChoiceAnswer, CampaignPendingChoice } from "@mc/engine";
 import type { BetweenSession, BetweenSessionView } from "../campaign/between-session.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import {
+  ACK_BASE_MS,
+  ACK_MAX_MS,
+  ACK_RETRIES,
   PUBLISH_BURST,
   PUBLISH_REFILL_MS,
   STOPPED_RETRIES,
@@ -297,6 +300,103 @@ describe("publishing", () => {
   });
 });
 
+describe("publish acknowledgement", () => {
+  const rigAcked = () => {
+    const r = rig();
+    let ack: ((a: { runId: string; rev: number; seq: number }) => void) | null = null;
+    const deps: BetweenHostDeps = {
+      ...r.deps,
+      onPublishAcked: (handler) => {
+        ack = handler;
+        return () => void (ack = null);
+      },
+    };
+    return { r, deps, ack: (seq: number) => ack?.({ runId: "run1", rev: 7, seq }), subscribed: () => ack !== null };
+  };
+  const seqs = (r: ReturnType<typeof rig>) => r.publishes().map((m) => m.seq);
+
+  test("numbers its publishes, and sends the newest again with backoff until the room echoes it", () => {
+    const { r, deps, ack } = rigAcked();
+    startBetweenHost(deps);
+    const first = r.publishes()[0]!.seq!;
+    expect(first).toBeGreaterThan(0);
+    r.advance(ACK_BASE_MS - 1);
+    expect(r.publishes()).toHaveLength(1);
+    r.advance(1);
+    expect(r.publishes()).toHaveLength(2);
+    expect(r.publishes()[1]).toEqual({ ...r.publishes()[0], seq: first + 1 });
+    // The second wait doubles.
+    r.advance(ACK_BASE_MS * 2 - 1);
+    expect(r.publishes()).toHaveLength(2);
+    r.advance(1);
+    expect(r.publishes()).toHaveLength(3);
+    // An echo of an older publish does not settle the newest one.
+    ack(first);
+    r.advance(ACK_MAX_MS);
+    expect(r.publishes().length).toBeGreaterThan(3);
+    const count = r.publishes().length;
+    ack(r.publishes().at(-1)!.seq!);
+    r.advance(ACK_MAX_MS * 4);
+    expect(r.publishes()).toHaveLength(count);
+  });
+
+  test("the resends are bounded", () => {
+    const { r, deps, subscribed } = rigAcked();
+    startBetweenHost(deps);
+    for (let i = 0; i < ACK_RETRIES + 5; i++) r.advance(ACK_MAX_MS);
+    expect(r.publishes()).toHaveLength(1 + ACK_RETRIES);
+    expect(subscribed()).toBe(true);
+  });
+
+  test("the final done state keeps being sent after stop until it is echoed", () => {
+    const { r, deps, ack, subscribed } = rigAcked();
+    const host = startBetweenHost(deps);
+    ack(r.publishes()[0]!.seq!);
+    r.set({ step: "done", pending: null });
+    host.stop();
+    expect(r.publishes().at(-1)).toMatchObject({ step: "done" });
+    const afterStop = r.publishes().length;
+    r.advance(ACK_BASE_MS);
+    r.advance(ACK_BASE_MS * 2);
+    expect(r.publishes().length).toBe(afterStop + 2);
+    expect(r.publishes().at(-1)).toMatchObject({ step: "done" });
+    expect(subscribed()).toBe(true);
+    ack(r.publishes().at(-1)!.seq!);
+    expect(subscribed()).toBe(false);
+    r.advance(ACK_MAX_MS * 4);
+    expect(r.publishes().length).toBe(afterStop + 2);
+  });
+
+  test("after stop the done state is retried only within the bound", () => {
+    const { r, deps, subscribed } = rigAcked();
+    const host = startBetweenHost(deps);
+    r.set({ step: "done", pending: null });
+    host.stop();
+    for (let i = 0; i < ACK_RETRIES + 5; i++) r.advance(ACK_MAX_MS);
+    expect(subscribed()).toBe(false);
+    const count = r.publishes().length;
+    r.advance(ACK_MAX_MS * 4);
+    expect(r.publishes()).toHaveLength(count);
+  });
+
+  test("a state other than done is not sent again after stop", () => {
+    const { r, deps, subscribed } = rigAcked();
+    const host = startBetweenHost(deps);
+    host.stop();
+    expect(subscribed()).toBe(false);
+    r.advance(ACK_MAX_MS * 4);
+    expect(r.publishes()).toHaveLength(1);
+  });
+
+  test("without the echo hook the publishes carry no seq and are never resent", () => {
+    const r = rig();
+    startBetweenHost(r.deps);
+    r.advance(ACK_MAX_MS * 4);
+    expect(r.publishes()).toHaveLength(1);
+    expect(seqs(r)).toEqual([undefined]);
+  });
+});
+
 describe("answers", () => {
   const mine = choiceOf();
   const key = betweenKeyOf(mine);
@@ -306,7 +406,15 @@ describe("answers", () => {
     startBetweenHost(r.deps);
     await r.ask(answerMsg(key, ["a"], { ref: 5 }));
     expect(r.answers).toEqual([{ instructionId: "i1", slot: "s1", seatNumber: 2, picked: ["a"] }]);
-    expect(r.results()[0]).toEqual({ kind: "campaign-result", runId: "run1", rev: 7, ref: 5, seat: "h2" });
+    expect(r.results()[0]).toEqual({ kind: "campaign-result", runId: "run1", rev: 7, ref: 5, seat: "h2", to: "guest" });
+  });
+
+  test("the result goes to the participant the room stamped as the sender, not the seat's holder now", async () => {
+    const r = rig();
+    startBetweenHost(r.deps);
+    // Seat h2 was handed to "guest" after "ann" asked: the result is still ann's.
+    await r.ask(answerMsg(key, ["a"], { ref: 5, from: "ann" }));
+    expect(r.results()[0]).toMatchObject({ ref: 5, seat: "h2", to: "ann" });
   });
 
   test("the seat's pick stays shown beside the next question of the same printed choice", async () => {

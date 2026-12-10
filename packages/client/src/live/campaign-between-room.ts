@@ -29,6 +29,19 @@ export function campaignSeatNumberOf(seatId: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+/**
+ * The campaign seat that holds the first-player token in the finished game: the engine player `p<n>` is the n-th entry of the
+ * record's seats (`campaignSeatsOf`), so its seat number is that entry's, even when seat numbers have gaps. Null when the
+ * game is not on the table or the id is not a seat's: the host then answers a first-player question itself.
+ */
+export function firstPlayerSeatOf(
+  seats: readonly { readonly seatNumber: number }[] | undefined,
+  firstPlayerId: string | null | undefined,
+): number | null {
+  const match = /^p(\d+)$/.exec(firstPlayerId ?? "");
+  return match ? (seats?.[Number(match[1]) - 1]?.seatNumber ?? null) : null;
+}
+
 /** The roster as the driver reads it: who holds each campaign seat, and the room's host. */
 export function betweenRosterOf(room: RoomRosterView): {
   readonly hostId: string | null;

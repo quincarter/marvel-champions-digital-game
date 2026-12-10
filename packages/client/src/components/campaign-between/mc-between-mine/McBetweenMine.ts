@@ -13,7 +13,7 @@ import { McBetweenMineStyles } from "./mc-between-mine.styles.js";
  *
  * @element mc-between-mine
  * @prop model - `BetweenMineModel`.
- * @fires mc-campaign-between - `{ type: "reward" | "edit" }`.
+ * @fires mc-campaign-between - `{ type: "edit", seat }` (the rewards' own presses are `reward` events naming the same seat).
  */
 export class McBetweenMine extends BetweenElement {
   static override styles = [BetweenTextStyles, McBetweenMineStyles];
@@ -30,7 +30,7 @@ export class McBetweenMine extends BetweenElement {
   #edit(kind: "deck" | "switch" | "freeze", hero: string) {
     return (event: Event) => {
       event.stopPropagation();
-      this.emit({ type: "edit", kind, hero });
+      this.emit({ type: "edit", seat: this.model?.seat ?? "", kind, hero });
     };
   }
 

@@ -258,14 +258,22 @@ function proposalOf(
   };
 }
 
+/** One panel per seat I hold (a participant may hold several), in the host's seat order. */
 function mineOf(
   room: RoomState,
   between: CampaignBetweenState,
   mine: ReadonlySet<string>,
   deps: BetweenDeps,
-): BetweenMineModel | null {
-  const seat = between.seats.find((candidate) => mine.has(candidate.seat));
-  if (!seat) return null;
+): BetweenMineModel[] {
+  return between.seats.filter((seat) => mine.has(seat.seat)).map((seat) => mineSeatOf(room, between, seat, deps));
+}
+
+function mineSeatOf(
+  room: RoomState,
+  between: CampaignBetweenState,
+  seat: CampaignBetweenSeat,
+  deps: BetweenDeps,
+): BetweenMineModel {
   const heroName = heroNameOf(seat, deps);
   // While an issue is being composed (the briefing) the host refuses every deck, reward, switch and freeze edit.
   const editable = between.step !== "briefing";
@@ -281,21 +289,26 @@ function mineOf(
       deps,
     ),
     action: "reward" as const,
-    stop: `reward:${reward.cardId}`,
+    seat: seat.seat,
+    stop: `reward:${seat.seat}:${reward.cardId}`,
     included: reward.included,
   }));
   return {
+    seat: seat.seat,
     heroName,
     hero: seat.hero,
     rewards,
     rewardsHeading: t("between.rewards"),
-    deck: editable ? { stop: "edit:deck", label: t("between.editDeck") } : null,
+    deck: editable ? { stop: `edit:${seat.seat}:deck`, label: t("between.editDeck") } : null,
     switches: (editable ? seat.switchOffers : []).map((hero) => ({
-      stop: `edit:switch:${hero}`,
+      stop: `edit:${seat.seat}:switch:${hero}`,
       hero,
       label: t("between.switchTo", { hero: deps.cardName(hero) ?? hero }),
     })),
-    freeze: editable && seat.freezeOffered && !seat.frozen ? { stop: "edit:freeze", label: t("between.freeze") } : null,
+    freeze:
+      editable && seat.freezeOffered && !seat.frozen
+        ? { stop: `edit:${seat.seat}:freeze`, label: t("between.freeze") }
+        : null,
     frozen: seat.frozen ? t("between.frozen") : null,
   };
 }
@@ -332,7 +345,7 @@ export function betweenPageModelOf(input: BetweenInput): BetweenPageModel {
     proposalsHeading: t("between.proposals"),
     mineHeading: t("between.mine"),
   };
-  const empty = { seats: [], prompts: [], proposals: [], mine: null, waiting: null };
+  const empty = { seats: [], prompts: [], proposals: [], mine: [], waiting: null };
   if (!between) {
     return { ...base, ...empty, status: { message: t("between.waitHost"), busy: true } };
   }

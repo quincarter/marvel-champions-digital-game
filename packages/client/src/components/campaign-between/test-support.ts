@@ -60,15 +60,25 @@ export const proposal: BetweenProposalModel = {
 };
 
 export const mine: BetweenMineModel = {
+  seat: "s1",
   heroName: "Spider-Man",
   hero: "01001a",
   rewards: [
-    { ...option, id: "27044", cardId: "27044", stop: "reward:27044", action: "reward", included: true, chosen: true },
+    {
+      ...option,
+      id: "27044",
+      cardId: "27044",
+      stop: "reward:s1:27044",
+      action: "reward",
+      seat: "s1",
+      included: true,
+      chosen: true,
+    },
   ],
   rewardsHeading: "Optional rewards",
-  deck: { stop: "edit:deck", label: "Edit your deck" },
-  switches: [{ stop: "edit:switch:01010a", hero: "01010a", label: "Switch to Captain Marvel" }],
-  freeze: { stop: "edit:freeze", label: "Freeze my deck" },
+  deck: { stop: "edit:s1:deck", label: "Edit your deck" },
+  switches: [{ stop: "edit:s1:switch:01010a", hero: "01010a", label: "Switch to Captain Marvel" }],
+  freeze: { stop: "edit:s1:freeze", label: "Freeze my deck" },
   frozen: null,
 };
 
@@ -87,6 +97,6 @@ export const page: BetweenPageModel = {
   prompts: [prompt],
   proposalsHeading: "For the whole group",
   proposals: [proposal],
-  mine,
+  mine: [mine],
   mineHeading: "Your hero",
 };
