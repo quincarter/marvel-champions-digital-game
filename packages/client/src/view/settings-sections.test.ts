@@ -20,6 +20,7 @@ describe("settingsSectionsOf", () => {
       "threat-meter-style",
       "hero-art",
       "online-name",
+      "room-server",
       "card-hover",
       "music-volume",
       "effects-volume",
