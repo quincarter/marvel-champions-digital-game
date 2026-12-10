@@ -33,13 +33,17 @@ import type { EngineErrorCode } from "./errors.js";
 import type { GameEvent, GameEventType } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import {
+  activationStat,
   characterProfile,
+  characterStat,
   getInstance,
   mainSchemeValue,
   maxHitPoints,
   remainingHitPoints,
   mainSchemeStateOf,
 } from "./query.js";
+import { attackExtraDamageAgainst } from "./rules.js";
+import { heldBoostCardsOf, villainousFriendlyCharacter } from "./resolve/villainous.js";
 import { cardsInPlay, categoriesOf, hitPointFloor } from "./select.js";
 import type { GameOutcome, GameState, StatusCounts } from "./state.js";
 import { faceHidden, hiddenPileCardIds, zoneHidden } from "./visibility.js";
@@ -93,6 +97,21 @@ export interface PreviewCounter {
   readonly after: CounterSnapshot;
 }
 
+/**
+ * A basic attack or thwart whose value waits on facedown boost cards (RRG 1.8 "Villainous", p. 47: the card is given
+ * facedown as the power is used and turned faceup only as it resolves; a card held for the character's basic powers,
+ * ruling September 10, 2026 - Ruling 3 (A), likewise). Their icons are hidden until then, so the preview stops at
+ * them (issue #1414) and reports the part it may: the stat as it stands, and how many facedown cards add "+ ?" to it.
+ */
+export interface BoostedPowerPreview {
+  readonly characterInstanceId: InstanceId;
+  readonly stat: "atk" | "thw";
+  /** The value before any boost icon: an attack's ATK plus what its target's rules add, or the THW (`boostedPowerOf`). */
+  readonly value: number;
+  /** The facedown boost cards this use turns faceup: those held for its basic powers, and villainous's one. */
+  readonly facedownBoostCards: number;
+}
+
 export interface OutcomePreview {
   readonly stop: PreviewStop;
   /** The probe's own events, in order, truncated where the outcome starts depending on hidden information. */
@@ -101,6 +120,8 @@ export interface OutcomePreview {
   readonly counters: readonly PreviewCounter[];
   /** The game's outcome if this command would end it — null whenever the preview was truncated or rejected. */
   readonly outcome: GameOutcome | null;
+  /** Only on a truncated preview of a basic attack or thwart that resolves facedown boost cards. */
+  readonly boostedPower?: BoostedPowerPreview;
 }
 
 const EMPTY_STATUSES: StatusCounts = { stunned: 0, confused: 0, tough: 0 };
@@ -213,6 +234,10 @@ function certainPrefix(before: GameState, after: GameState, events: readonly Gam
 
   for (const [index, event] of events.entries()) {
     if (piled.size > 0 && namesAny(event, piled)) return index;
+    // A held boost card turned over for its holder's basic power is read even when its Boost ability gives it back
+    // facedown (the Ninja cards' "Otherwise, give this card to Elektra as a facedown boost card"), so it ends the
+    // command facedown and (b) alone would miss it (issue #1414's review).
+    if (event.type === "characterBoostCardFlipped" && revealable.has(event.instanceId)) return index;
     const named = new Set<string>();
     namedInstances(event, before, named);
     for (const id of named) {
@@ -261,7 +286,8 @@ function randomPrefix(
  * right now.
  */
 export function preview(state: GameState, command: Command, deps: EngineDeps = DEFAULT_DEPS): OutcomePreview {
-  const result = applyCommand(state, command, deps);
+  // Every event's state is kept (references, never copies), so a truncated preview can read its counters at the cut.
+  const result = applyCommand(state, command, deps, { recordStates: () => true });
   if (!result.ok) {
     return {
       stop: { kind: "rejected", reason: result.error.code, message: result.error.message },
@@ -279,6 +305,16 @@ export function preview(state: GameState, command: Command, deps: EngineDeps = D
   const events = cut < all.length ? all.slice(0, cut) : all;
   const truncated = cut < all.length;
 
+  // The counters are read where the certain events end: a truncated preview's final state already holds what the
+  // hidden cards did (a villainous attacker's boost icons in its target's damage, issue #1414). The state as the last
+  // certain event left it is the one to read, or the state before the command when nothing is certain. This leans on
+  // the engine changing a card and then emitting the event that says so: an event emitted ahead of its change would
+  // only under-report here, never show a hidden card's work.
+  const atCut = truncated
+    ? cut === 0
+      ? state
+      : (result.states?.find((recorded) => recorded.at === cut - 1)?.state ?? state)
+    : result.state;
   const named = new Set<string>();
   for (const event of events) namedInstances(event, result.state, named);
   const counters: PreviewCounter[] = [];
@@ -287,11 +323,11 @@ export function preview(state: GameState, command: Command, deps: EngineDeps = D
     // A scheme's threat always shows; any other card's only when it holds some, before or after (§3.59).
     const holdsThreat = (s: GameState): boolean =>
       categoriesOf(s, instanceId).includes("scheme") || (getInstance(s, instanceId)?.threat ?? 0) > 0;
-    const showThreat = holdsThreat(state) || holdsThreat(result.state);
+    const showThreat = holdsThreat(state) || holdsThreat(atCut);
     counters.push({
       instanceId,
       before: snapshot(state, instanceId, deps, showThreat),
-      after: snapshot(result.state, instanceId, deps, showThreat),
+      after: snapshot(atCut, instanceId, deps, showThreat),
     });
   }
 
@@ -304,5 +340,52 @@ export function preview(state: GameState, command: Command, deps: EngineDeps = D
       ? { kind: "choice", playerId: pending.playerId, prompt: pending.prompt, soleDecider: pending.soleDecider }
       : { kind: "complete" };
 
-  return { stop, events, counters, outcome: truncated ? null : result.state.outcome };
+  const boosted = truncated ? boostedPowerOf(state, command, all[cut]!, deps) : null;
+  return {
+    stop,
+    events,
+    counters,
+    outcome: truncated ? null : result.state.outcome,
+    ...(boosted ? { boostedPower: boosted } : {}),
+  };
+}
+
+/**
+ * The known part of a basic attack or thwart by a character whose use turns facedown boost cards faceup: its stat as
+ * the use reads it before any icon, and the count of those cards, both public (the count is what shows on the
+ * character; RRG 1.8 "Boost, Boost Icon", p. 11 keeps only the cards' faces hidden). Only when the preview stopped at
+ * one of those cards (`stoppedAt` gives it to the character, or turns a held one over): stopped at anything else, more
+ * than the boost is unknown and the plain caveat stays. Null for any other command, or a character with none.
+ *
+ * The attack's value is its ATK as an attack reads it, uncapped (`activationStat`, as `applyPlayerAttack` adds the
+ * icons and caps the total once), plus what its target's rules add (`attackExtraDamageAgainst`); a bonus an interrupt
+ * would give is not counted, since none has happened yet.
+ */
+function boostedPowerOf(
+  state: GameState,
+  command: Command,
+  stoppedAt: GameEvent,
+  deps: EngineDeps,
+): BoostedPowerPreview | null {
+  const use =
+    command.type === "basicAttack"
+      ? { id: command.attackerInstanceId, stat: "atk" as const }
+      : command.type === "basicThwart"
+        ? { id: command.thwarterInstanceId, stat: "thw" as const }
+        : null;
+  if (!use) return null;
+  const atTheBoost =
+    (stoppedAt.type === "cardMoved" && stoppedAt.to.kind === "boost" && stoppedAt.to.hostInstanceId === use.id) ||
+    (stoppedAt.type === "characterBoostCardFlipped" && stoppedAt.characterInstanceId === use.id);
+  if (!atTheBoost) return null;
+  const facedown = heldBoostCardsOf(state, use.id).length + (villainousFriendlyCharacter(state, deps, use.id) ? 1 : 0);
+  const stat =
+    command.type === "basicAttack"
+      ? activationStat(state, use.id, "atk", deps)
+      : characterStat(state, use.id, "thw", deps);
+  const extra =
+    command.type === "basicAttack" ? attackExtraDamageAgainst(state, deps, use.id, command.targetInstanceId) : 0;
+  if (facedown === 0 || stat === undefined) return null;
+  const value = stat + extra;
+  return { characterInstanceId: use.id, stat: use.stat, value, facedownBoostCards: facedown };
 }

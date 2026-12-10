@@ -21,6 +21,7 @@ import {
   preview,
   remainingHitPoints,
   type BlockedTarget,
+  type BoostedPowerPreview,
   type ChoiceExclusion,
   type Command,
   type EngineDeps,
@@ -295,9 +296,26 @@ export function outcomeLines(
     for (const line of counterOutcome(counter, result.events, breakPoint?.(id) ?? null))
       lines.push(prefix ? `${prefix}: ${line}` : line);
   }
+  // A villainous attacker's or thwarter's facedown boost card (issue #1414): its icons stay hidden until the power
+  // resolves, so the known part is shown with "+ ?" for them, as the defend prompt does for an enemy's.
+  const boosted = result.stop.kind === "hiddenInformation" ? result.boostedPower : undefined;
+  if (boosted) {
+    lines.push(...boostedPowerLines(boosted));
+    return lines;
+  }
   const caveat = stopCaveat(result.stop);
   if (caveat) lines.push(caveat);
   return lines;
+}
+
+/** "Deals 2 + ? damage." and what the "?" stands for: the known stat, and the facedown cards still to turn up. */
+function boostedPowerLines(boosted: BoostedPowerPreview): readonly string[] {
+  const power = boosted.stat === "atk" ? `Deals ${boosted.value} + ? damage.` : `Removes ${boosted.value} + ? threat.`;
+  const cards =
+    boosted.facedownBoostCards === 1
+      ? "? = boost icons on a facedown boost card."
+      : `? = boost icons on ${boosted.facedownBoostCards} facedown boost cards.`;
+  return [power, cards];
 }
 
 /**

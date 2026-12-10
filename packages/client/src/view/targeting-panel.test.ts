@@ -304,6 +304,31 @@ describe("outcomeLines", () => {
     expect(outcomeLines(result, nameOf({}), target)).toEqual(["5 HP → 3 HP", "Depends on hidden cards."]);
   });
 
+  test("a villainous attacker's facedown boost card reads as '+ ?', never as the hit points it will leave (#1414)", () => {
+    const target = id("melter");
+    const attacker = id("elektra");
+    const unchanged = snapshot({ remainingHitPoints: 5, maxHitPoints: 5 });
+    const result: OutcomePreview = {
+      stop: { kind: "hiddenInformation", at: "cardMoved" },
+      events: [],
+      counters: [{ instanceId: target, before: unchanged, after: unchanged }],
+      outcome: null,
+      boostedPower: { characterInstanceId: attacker, stat: "atk", value: 1, facedownBoostCards: 1 },
+    };
+    expect(outcomeLines(result, nameOf({}), target)).toEqual([
+      "Deals 1 + ? damage.",
+      "? = boost icons on a facedown boost card.",
+    ]);
+    const thwart: OutcomePreview = {
+      ...result,
+      boostedPower: { characterInstanceId: attacker, stat: "thw", value: 2, facedownBoostCards: 2 },
+    };
+    expect(outcomeLines(thwart, nameOf({}), target)).toEqual([
+      "Removes 2 + ? threat.",
+      "? = boost icons on 2 facedown boost cards.",
+    ]);
+  });
+
   test("an optional response window stop reads as 'if nobody responds'", () => {
     const target = id("klaw");
     const result: OutcomePreview = {

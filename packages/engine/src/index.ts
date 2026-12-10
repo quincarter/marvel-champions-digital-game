@@ -650,7 +650,7 @@ export { evidenceRowId, evidenceRowsLeft, openEvidenceRows, wrongGuessesOf } fro
 export type { TableContext, ViewerContext } from "./visibility.js";
 
 /** "What would this command do?" — a probe of the real engine, truncated wherever the answer needs hidden information. */
-export type { CounterSnapshot, OutcomePreview, PreviewCounter, PreviewStop } from "./preview.js";
+export type { BoostedPowerPreview, CounterSnapshot, OutcomePreview, PreviewCounter, PreviewStop } from "./preview.js";
 export { preview } from "./preview.js";
 
 /** The defend prompt's options as damage ranges over the facedown boost cards, plus the attack arithmetic they share. */

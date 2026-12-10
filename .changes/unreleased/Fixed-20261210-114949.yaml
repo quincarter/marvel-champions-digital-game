@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'A villainous hero''s or ally''s attack and thwart target picker no longer shows what its facedown boost card will add: it reads "Deals 1 + ? damage" until the card is turned up (#1414).'
+time: 2026-12-10T11:49:49.7980057-05:00
