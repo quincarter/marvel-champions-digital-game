@@ -1,0 +1,30 @@
+{
+  "name": "@mc/room-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The self-hosted room server: the official server's live game rooms, room codes and Live now list, in one Node process over SQLite and WebSockets (issue #1393, epic #973).",
+  "license": "AGPL-3.0-or-later",
+  "bin": {
+    "mc-room-server": "./dist/room-server.mjs"
+  },
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/build.mjs && node dist/room-server.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@mc/sync-worker": "workspace:*",
+    "ws": "^8.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

@@ -56,6 +56,14 @@ describe("SessionStore", () => {
     expect(activeVillain(game!).defeated).toBe(false);
   });
 
+  test("keeps the live admission id the host reports for a watchable game, and none for another", async () => {
+    await store.start({ ...RHINO_SOLO, watchable: true });
+    expect(store.state.liveGid).toMatch(/^g-/);
+    const plain = new SessionStore(new LocalEngineHost());
+    await plain.start(RHINO_SOLO);
+    expect(plain.state.liveGid).toBeNull();
+  });
+
   test("prefetches legal actions for the player who must act", async () => {
     await store.start(RHINO_SOLO);
     const { legal, game, perspectiveId } = store.state;

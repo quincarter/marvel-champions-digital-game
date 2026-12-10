@@ -18,8 +18,9 @@ import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import { heroSwitchOfferOf } from "../../../campaign/hero-switch.js";
 import { dossierPageModelOf } from "./page-model.js";
-import { readRun } from "./read-run.js";
-import { TABS, newDossierState, type LoadedDossier } from "./state.js";
+import { readRoomCopy, readRun } from "./read-run.js";
+import { recordOfCopy } from "../../../view/room-campaign-model.js";
+import { newDossierState, tabsOf, type LoadedDossier } from "./state.js";
 
 const cardName = (id: string): string => campaignCardsById().get(id)?.name ?? id;
 const cardTypeOf = (name: string): { readonly type: string } | undefined => {
@@ -46,19 +47,23 @@ export function startDossierScreen(
   /** Reads the record (and sends an unfolded finished game on to its Aftermath), then builds what the screen shows. */
   const fetch = async (signal: AbortSignal): Promise<Fetched> => {
     const service = campaignService();
-    const read = await readRun(
-      {
-        load: (runId) => service.load(runId),
-        route: (found, own) =>
-          routeUnfoldedGame(scene, found, {
-            alive: () => host.alive && !own.aborted,
-            navigate: (go) => host.navigate(go),
-            signal: own,
-          }),
-      },
-      data.runId,
-      signal,
-    );
+    const read = data.fromRoom
+      ? // A guest reads the room's copy: loaded here only, so a game that never joins a room never loads the room code.
+        readRoomCopy((await import("../../../platform/room.js")).roomState().campaignCopy, data.runId, recordOfCopy)
+      : await readRun(
+          {
+            load: (runId) => service.load(runId),
+            route: (found, own) =>
+              routeUnfoldedGame(scene, found, {
+                alive: () => host.alive && !own.aborted,
+                navigate: (go) => host.navigate(go),
+                signal: own,
+              }),
+          },
+          data.runId,
+          signal,
+        );
+    if (signal.aborted) return { kind: "routed" };
     if (read.kind !== "record") return read;
     const { record } = read;
     const definition = service.definitionFor(record);
@@ -140,6 +145,8 @@ export function startDossierScreen(
   };
 
   const back = (): void => {
+    // A read of the room's copy goes back to the room's lobby (the room stays joined).
+    if (data.fromRoom) return go(SCENES.roomLobby);
     // The cover of *this* run: without `runId` it is a fresh volume's cover ("Sign the roster"). A run that never loaded has no box
     // to show a cover for, so it goes back to the shelf.
     const campaignId = state.loaded?.campaignId;
@@ -196,11 +203,11 @@ export function startDossierScreen(
         state.seatNumber = detail.seat;
         return host.draw();
       case "edit-deck":
-        return editDeck();
+        return data.fromRoom ? undefined : editDeck();
       case "switch-hero":
-        return switchHero();
+        return data.fromRoom ? undefined : switchHero();
       case "issue":
-        return go(SCENES.campaignIssue, { runId: state.data.runId, nodeId: detail.nodeId });
+        return data.fromRoom ? undefined : go(SCENES.campaignIssue, { runId: state.data.runId, nodeId: detail.nodeId });
     }
   };
 
@@ -227,8 +234,9 @@ export function startDossierScreen(
       blocked: () => screen.isActive(SCENES.inspect),
       // LB / RB (and the zone keys) step the tabs, wrapping at the ends.
       onTab: (direction) => {
-        const at = TABS.indexOf(state.tab);
-        const next = TABS[(at + direction + TABS.length) % TABS.length];
+        const tabs = tabsOf(state);
+        const at = tabs.indexOf(state.tab);
+        const next = tabs[(at + direction + tabs.length) % tabs.length];
         if (next && state.loaded) setTab(next);
       },
       // The right stick, Page Up / Down and Home / End scroll whichever column holds the focus.

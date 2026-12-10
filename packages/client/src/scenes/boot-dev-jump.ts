@@ -479,6 +479,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       ...(params.get("unread") ? { unread: Number(params.get("unread")) } : {}),
       // `&plan=none` shows a lobby whose host has not picked the table yet.
       ...(params.get("plan") === "none" ? { tablePlan: null } : {}),
+      // `&campaign=1`: the room plays a campaign run (the banner, hero seats, "Open the Briefing").
+      ...(params.get("campaign") === "1" ? { campaign: true } : {}),
     });
     // `&mismatch=1`: the guest is on another build than the host (the guest's own view), or a seat holder is (the host's).
     // `&mismatch=rules`: the same, as the same version on other rules code: the host is on the Windows app, the guest on the web version.

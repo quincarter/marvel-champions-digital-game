@@ -16,7 +16,7 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
   },
   clear: {},
   "update-all": {
-    action: oneOfAt<ModStoreEventDetail, "update-all", "action">()(["update-all", "stop", "show-failed"]),
+    action: oneOfAt<ModStoreEventDetail, "update-all", "action">()(["stop", "update-all", "show-failed"]),
   },
   bulk: {
     action: oneOfAt<ModStoreEventDetail, "bulk", "action">()([

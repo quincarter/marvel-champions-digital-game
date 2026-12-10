@@ -7,7 +7,7 @@ import type { HintGlyph } from "@mc/ui";
 export const SAVE_DATA_EVENT = "mc-save-data";
 
 /** The six ways to move or share your data, in the order they are listed. */
-export type SaveDataActionId = "export" | "import" | "send" | "receive" | "sync" | "global";
+export type SaveDataActionId = "export" | "import" | "send" | "receive" | "sync" | "global" | "privacy";
 
 export type SaveDataEventDetail =
   | { readonly type: "back" }

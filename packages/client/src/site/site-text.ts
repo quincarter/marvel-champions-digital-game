@@ -81,6 +81,8 @@ const sharedEn = {
     "Marvel Champions: Digital Edition is a fan-made, non-commercial project. Marvel Champions, its card text, artwork and characters belong to Fantasy Flight Games and Marvel.",
   "foot.source": "Source on GitHub",
   "foot.report": "Report a problem",
+  "foot.privacy": "Privacy",
+  "foot.terms": "Terms",
 } as const;
 
 export type SharedKey = keyof typeof sharedEn;
@@ -158,6 +160,8 @@ const sharedEs: Catalog<SharedKey> = {
     "Marvel Champions: Digital Edition es un proyecto hecho por fans y sin ánimo de lucro. Marvel Champions, el texto de sus cartas, sus ilustraciones y sus personajes pertenecen a Fantasy Flight Games y Marvel.",
   "foot.source": "Código en GitHub",
   "foot.report": "Informar de un problema",
+  "foot.privacy": "Privacidad",
+  "foot.terms": "Condiciones",
 };
 
 export const SHARED_TEXT: Readonly<Record<PageLanguage, Catalog<SharedKey>>> = { en: sharedEn, es: sharedEs };

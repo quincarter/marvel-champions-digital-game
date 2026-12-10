@@ -179,6 +179,25 @@ importers:
         specifier: ^0.28.2
         version: 0.28.2
 
+  packages/room-server:
+    dependencies:
+      '@mc/sync-worker':
+        specifier: workspace:*
+        version: link:../sync-worker
+      ws:
+        specifier: ^8.21.0
+        version: 8.21.0
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+
   packages/sync-worker:
     devDependencies:
       wrangler:

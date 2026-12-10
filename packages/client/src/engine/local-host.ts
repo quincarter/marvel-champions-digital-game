@@ -139,6 +139,7 @@ export class LocalEngineHost implements EngineHost {
       saveError: snapshot.saveError,
       config: snapshot.config,
       ...(snapshot.gameId !== undefined ? { gameId: snapshot.gameId } : {}),
+      ...(snapshot.liveGid !== undefined ? { liveGid: snapshot.liveGid } : {}),
       ...(snapshot.adjusted ? { adjusted: snapshot.adjusted } : {}),
       ...(snapshot.history ? { history: snapshot.history } : {}),
       ...(snapshot.trail ? { trail: snapshot.trail } : {}),

@@ -82,14 +82,28 @@ export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: bo
 
   // Standard, Epic (Trickster Takeover) or Competitive: the organizer's choice, everyone's to read.
   const epicOn = state.epic !== null;
-  const modeNow: RoomModeId = state.competitive ? "competitive" : epicOn ? "epic" : "standard";
+  const campaignOn = settings.campaign !== undefined;
+  const modeNow: RoomModeId = campaignOn
+    ? "campaign"
+    : state.competitive
+      ? "competitive"
+      : epicOn
+        ? "epic"
+        : "standard";
   const modeItems: LobbySettingsItem[] = [];
   if (host) {
     const choose = (mode: RoomModeId): void => {
+      // Campaign always opens the run picker (the same mode again changes the run); the picker binds the run itself.
+      if (mode === "campaign") return ops.openRunPicker();
       if (mode === modeNow) return;
-      if (mode === "epic") ops.sendPlan(newEpicPlan());
-      else if (mode === "competitive") ops.sendCompetitive(newCompetitivePlan(1));
-      else set({ mode: "standard" });
+      const take = (): void => {
+        if (mode === "epic") ops.sendPlan(newEpicPlan());
+        else if (mode === "competitive") ops.sendCompetitive(newCompetitivePlan(1));
+        else set({ mode: "standard" });
+      };
+      // Leaving a campaign frees the seats and mods the run set first (the room refuses Epic and Competitive while it holds one).
+      if (modeNow === "campaign") void ops.stopCampaign().then((stopped) => stopped && take());
+      else take();
     };
     const copy = ROOM_MODE_COPY[modeNow];
     modeItems.push({
@@ -119,7 +133,15 @@ export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: bo
     modeItems.push({
       kind: "text",
       bold: true,
-      text: t(state.competitive ? "comp.mode.competitive" : epicOn ? "epic.mode.epic" : "epic.mode.standard"),
+      text: t(
+        campaignOn
+          ? "room.modes.campaign.title"
+          : state.competitive
+            ? "comp.mode.competitive"
+            : epicOn
+              ? "epic.mode.epic"
+              : "epic.mode.standard",
+      ),
     });
     if (state.competitive) {
       const on = (v: boolean): string => (v ? t("room.on") : t("room.off"));
