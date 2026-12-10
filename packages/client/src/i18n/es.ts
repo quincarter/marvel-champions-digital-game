@@ -1062,6 +1062,33 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.nameSetting": "Nombre en línea",
   "online.nameSettingDetail": "El nombre que ven los demás en las salas que creas o a las que te unes.",
   "online.nameSettingNone": "Poner un nombre",
+  "online.roomServerSetting": "Servidor de salas",
+  "online.roomServerSettingDetail":
+    "El servidor que aloja tus salas en línea. Déjalo en Oficial a menos que tú o un amigo tengáis un servidor de salas.",
+  "online.roomServerOfficial": "Oficial",
+  "online.roomServerCustom": "Personalizado",
+  "online.roomServerTitle": "Servidor de salas",
+  "online.roomServerBody":
+    "Personalizado sirve para un servidor de salas que gestionáis tú o un amigo. Todos los jugadores de una sala deben usar el mismo servidor.",
+  "online.roomServerPlaceholder": "salas.ejemplo.com",
+  "online.roomServerCheck": "Comprobar",
+  "online.roomServerChecking": "Comprobando…",
+  "online.roomServerSave": "Guardar",
+  "online.roomServerCancel": "Cancelar",
+  "online.roomServerNeedsCheck": "Comprueba primero la dirección.",
+  "online.roomServerNeedsAddress": "Escribe primero la dirección del servidor.",
+  "online.roomServerFound": "Se ha encontrado {name}, versión {version}.",
+  "online.roomServerVersionDiffers":
+    "Tienes la versión {game} del juego y ese servidor es la {version}. Todos los jugadores de una sala necesitan la misma versión del juego.",
+  "online.roomServerLeaveFirst": "Sal primero de la sala y luego cambia el servidor.",
+  "online.roomServerError.address": "Eso no es una dirección web. Prueba algo como salas.ejemplo.com.",
+  "online.roomServerError.insecure":
+    "Esta página no puede conectarse a un servidor http://. Usa una dirección https://.",
+  "online.roomServerError.unreachable":
+    "Esa dirección no responde. Revísala y comprueba que el servidor está en marcha.",
+  "online.roomServerError.not-room-server": "Esa dirección respondió, pero no es un servidor de salas.",
+  "online.roomServerError.protocol":
+    "Ese servidor usa una versión de salas distinta de la de este juego. Actualiza el servidor o el juego.",
   "room.title": "Sala",
   "room.copyLink": "Copiar enlace",
   "room.linkCopied": "Enlace copiado",
