@@ -52,3 +52,10 @@ rooms through it. The server's owner can read every room's log in the SQLite fil
 `pnpm --filter @mc/room-server test` runs the server's own tests and then the Worker's room tests
 (`packages/sync-worker/src/{game-room,room-}*.test.ts`) again, with every store they make backed by SQLite
 (`test/sqlite-setup.ts`). CI runs them in the sync Worker's job.
+
+## Docker
+
+`Dockerfile` (built from the repository root) and `docker-compose.yml` are here; `docs/self-hosted-room-server.md` is
+the setup guide players read. `.github/workflows/room-server-image.yml` builds the image on pull requests that touch the
+server, and the release workflow pushes it to `ghcr.io/quincarter/mc-room-server` for linux/amd64 and linux/arm64,
+tagged with the game version and `latest`.
