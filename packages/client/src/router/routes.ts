@@ -72,6 +72,8 @@ export const ROUTES: readonly RouteDef[] = [
   panel("side-story", "/extras/story", SCENES.sideStoryReader),
   panel("trophies", "/trophies", SCENES.trophyRoom, true),
   panel("stats", "/stats", SCENES.playerStats, true),
+  // Account (#1159): reached only from Cloud sync's Account button, so never a cold-load start (`standalone` false).
+  panel("account", "/account", SCENES.account),
   panel("games", "/games", SCENES.pastGames, true),
   panel("online", "/online", SCENES.online, true),
   panel("room-lobby", "/online/lobby", SCENES.roomLobby),

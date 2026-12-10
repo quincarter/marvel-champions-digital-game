@@ -43,6 +43,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.extrasReader,
   SCENES.sideStoryReader,
   SCENES.trophyRoom,
+  SCENES.account,
   SCENES.pastGames,
   SCENES.online,
   SCENES.roomLobby,

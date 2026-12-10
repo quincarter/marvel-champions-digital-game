@@ -82,6 +82,8 @@ export interface SyncServiceDeps {
    * "later" at once, the run goes on, and `hasHeldConflicts()` says one is waiting for them to leave the table.
    */
   readonly onTable?: () => boolean;
+  /** The stored account link's credentials (`sync/account/`), read at boot: no Clerk, no network. */
+  readonly accountCredentials?: () => Promise<SyncCredentials | null>;
   readonly newCode?: () => string;
   readonly derive?: (code: string) => Promise<SyncCredentials>;
   readonly onSaveDataChanged?: (listener: (reason: SaveDataChangeReason) => void) => () => void;
@@ -126,6 +128,8 @@ export class SyncService {
   readonly #api: SyncServiceApi;
   readonly #scheduler: SyncScheduler;
   #code: string | null;
+  /** An account link (`sync/account/`): a device session instead of a recovery code. */
+  #account: SyncCredentials | null = null;
   #engine: SchedulerEngine | null = null;
   #inFlight: Promise<unknown> | null = null;
   readonly #conflictListeners = new Set<(pending: PendingConflict) => void>();
@@ -155,7 +159,26 @@ export class SyncService {
 
   /** Whether this device is linked to a sync space (a saved recovery code), before or after the engine is up. */
   isOn(): boolean {
+    return this.#code !== null || this.#account !== null;
+  }
+
+  /** Whether the link is a recovery code (an account link has none to show or hand on). */
+  hasRecoveryLink(): boolean {
     return this.#code !== null;
+  }
+
+  /** Signed in to an account: replaces any recovery-code link and starts syncing with the account's space. */
+  async linkAccount(creds: SyncCredentials): Promise<void> {
+    if (this.isOn()) await this.#stopSyncing();
+    this.#account = creds;
+    this.#install(creds);
+    for (const listener of [...this.#changeListeners]) listener();
+    void this.#scheduler.syncNow();
+  }
+
+  /** Signed out of the account: stops syncing here. Local saves stay. */
+  async unlinkAccount(): Promise<void> {
+    if (this.#account !== null) await this.#stopSyncing();
   }
 
   /** The saved recovery code (ungrouped), for "Show recovery code"; null when sync is off. */
@@ -172,6 +195,16 @@ export class SyncService {
         await this.#engageWith(this.#code);
       } catch {
         // WebCrypto is missing: sync stays off for this session, the code stays saved.
+        this.#engine = null;
+      }
+    } else if (this.#d.accountCredentials) {
+      try {
+        const creds = await this.#d.accountCredentials();
+        if (creds) {
+          this.#account = creds;
+          this.#install(creds);
+        }
+      } catch {
         this.#engine = null;
       }
     }
@@ -428,6 +461,7 @@ export class SyncService {
     this.#inFlight = null;
     clearSyncCode(this.#d.storage);
     this.#code = null;
+    this.#account = null;
     try {
       await this.#d.state.clear();
     } catch {

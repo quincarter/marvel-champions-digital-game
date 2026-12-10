@@ -33,6 +33,12 @@ export type AccountStatus =
       readonly accountId: string;
       readonly devices: readonly AccountDevice[];
     }
+  /**
+   * Signed in with the provider, but this device already syncs by recovery code. The page asks whether to replace the
+   * code with the account (`resolveRecoveryLink(true)`) or keep it (`resolveRecoveryLink(false)`); nothing is dropped
+   * until it answers.
+   */
+  | { readonly kind: "recovery-link" }
   | { readonly kind: "error"; readonly message: string };
 
 /** What the Account page reads and calls. Every action resolves; failures land in `status` as `error`. */
@@ -47,6 +53,8 @@ export interface AccountController {
   emailStart(address: string): Promise<void>;
   /** Email: checks the code typed in. */
   emailVerify(code: string): Promise<void>;
+  /** Answers the `recovery-link` status: true swaps this device's recovery code for the account, false keeps the code. */
+  resolveRecoveryLink(replace: boolean): Promise<void>;
   cancelSignIn(): void;
   /** Signs this device out; `keepLocal` false also clears this device's synced saves (asked first by the page). */
   signOut(keepLocal: boolean): Promise<void>;

@@ -43,6 +43,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.credits]: () => import("./credits.js").then((m) => m.CreditsScene),
   [SCENES.modStore]: () => import("./mod-store.js").then((m) => m.ModStoreScene),
   [SCENES.trophyRoom]: () => import("./trophy-room.js").then((m) => m.TrophyRoomScene),
+  [SCENES.account]: () => import("./account.js").then((m) => m.AccountScene),
   [SCENES.online]: () => import("./online.js").then((m) => m.OnlineScene),
   [SCENES.roomLobby]: () => import("./room-lobby.js").then((m) => m.RoomLobbyScene),
   [SCENES.roomDeckPicker]: () => import("./room-deck-picker.js").then((m) => m.RoomDeckPickerScene),

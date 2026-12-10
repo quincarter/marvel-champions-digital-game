@@ -61,10 +61,13 @@ import { syncNowAvailableAt } from "../view/sync-chip-model.js";
 import { drawBetaTagBeside } from "../ui/beta-tag.js";
 import { isNativeShell, openExternal } from "../platform/platform.js";
 import { SYNC_INFO_LABEL, syncInfoUrl } from "../view/sync-info-link.js";
+import { appRouter } from "../router/app-router.js";
+import { goToScreen } from "../ui/transitions.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { PressGuard } from "./press-guard.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
 import { SCENES } from "./keys.js";
+import type { AccountSceneData } from "./account.js";
 
 const HEADER_HEIGHT = 60;
 const buttonType = { ...typeRole.label, size: 13 };
@@ -601,6 +604,7 @@ export class SyncDataOverlay extends Phaser.Scene {
           label: t("sync.joinWithCode"),
           onClick: () => this.#set({ kind: "join", phase: "typing", input: "" }, NO_STATUS),
         },
+        ...this.#accountButton(),
       ],
       x,
       intro.y + intro.height + 16,
@@ -648,6 +652,7 @@ export class SyncDataOverlay extends Phaser.Scene {
           destructive: true,
           onClick: () => this.#set({ kind: "delete", phase: "asking" }, NO_STATUS),
         },
+        ...this.#accountButton(),
       ],
       x,
       intro.y + intro.height + 16,
@@ -655,6 +660,31 @@ export class SyncDataOverlay extends Phaser.Scene {
       stops,
       order,
     );
+  }
+
+  /**
+   * The screen Account opens over and returns to: the committed screen, when it is a panel that is up (never the table: a
+   * game in progress is not left for Account). Null hides the button.
+   */
+  #accountFrom(): string | null {
+    const route = appRouter().current;
+    if (route.kind !== "panel") return null;
+    return this.scene.isActive(route.scene) ? route.scene : null;
+  }
+
+  /** Account is its own screen: the overlays over the screen close, then it opens; its Back returns to that screen. */
+  #openAccount(): void {
+    const from = this.#accountFrom();
+    const under = from ? this.scene.get(from) : null;
+    if (!from || !under || this.#working) return;
+    for (const key of [SCENES.syncData, SCENES.saveData, SCENES.settings]) this.scene.stop(key);
+    goToScreen(under, SCENES.account, { from } satisfies AccountSceneData);
+  }
+
+  #accountButton(): ButtonSpec[] {
+    return this.#accountFrom()
+      ? [{ id: "sync:account", label: t("sync.account"), onClick: () => this.#openAccount() }]
+      : [];
   }
 
   #startTicker(): void {

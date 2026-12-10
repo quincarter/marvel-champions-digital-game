@@ -1,0 +1,435 @@
+/**
+ * The account service (issue #1159, phase 3): what the Account page calls (`AccountController`,
+ * `shared/stores/account.store.types.ts`). It signs a player in through Clerk, trades the Clerk session token for this
+ * device's own session (`POST /auth/session`), keeps that session, and hands the account's space and data key to the sync
+ * service as its link.
+ *
+ * Accounts are optional and never a gate (the owner's rule, 2026-12-10): nothing here runs, loads or fetches at
+ * construction or at app start. Clerk's SDK is imported the first time `open()` needs it, and only when the build has a
+ * publishable key. A stored device session lets sync run on later starts without Clerk (`storedAccountCredentials`,
+ * wired into `SyncService.start`). Signed out, offline, or with no key, the app plays, saves and syncs by recovery code as
+ * before.
+ *
+ * A 401 from any account route means this device was signed out elsewhere: the session is cleared quietly, local saves
+ * stay, and the status is `signed-out`.
+ */
+import type { AccountDevice as WireDevice, DeviceInfo, DevicePlatform } from "@mc/sync-worker/account-protocol";
+import type { AccountController, AccountDevice, AccountStatus } from "../../shared/stores/account.store.types.js";
+import type { CodeStorage, SyncCredentials } from "../sync-credentials.js";
+import * as api from "./account-api.js";
+import type { AccountApiDeps, AccountFailure } from "./account-api.js";
+import {
+  accountCredentials,
+  clearAccountSession,
+  loadAccountSession,
+  saveAccountSession,
+  storedSessionOf,
+  type StoredAccountSession,
+} from "./account-session.js";
+import type { ClerkLoader, ClerkPort } from "./clerk-port.js";
+
+/** What the service needs of device sync (`SyncService` implements it). */
+export interface AccountSyncLink {
+  /** Whether this device is linked by a recovery code, which an account link would replace. */
+  hasRecoveryLink(): boolean;
+  /** Replaces whatever link there is with the account's, and starts syncing. */
+  linkAccount(credentials: SyncCredentials): Promise<void>;
+  /** Stops syncing on this device. Local saves stay. */
+  unlinkAccount(): Promise<void>;
+}
+
+export interface AccountServiceDeps {
+  readonly storage: CodeStorage;
+  readonly sync: AccountSyncLink;
+  /** The Worker's address (`syncServiceUrl()`), read when a request is made. */
+  readonly baseUrl: () => string | null;
+  readonly fetch: typeof fetch;
+  /** `VITE_CLERK_PUBLISHABLE_KEY`; unset means accounts are not offered in this build. */
+  readonly publishableKey: string | undefined;
+  /** Dynamically imports the SDK; called by `open()` and later calls only. */
+  readonly loadClerk: ClerkLoader;
+  readonly isOnline: () => boolean;
+  readonly device: () => DeviceInfo;
+  /** The page URL (for the provider-return marker) and a way to drop the marker from it. */
+  readonly currentUrl: () => string;
+  readonly replaceUrl: (url: string) => void;
+  /** Where a provider sends the player back to; defaults to the current page. */
+  readonly returnUrl?: () => string;
+  /** Clears this device's saves when a sign-out says not to keep them (`signOut(false)`). */
+  readonly clearLocalData?: () => Promise<void>;
+}
+
+/** The query marker our own redirect URL carries; Clerk's own status parameter counts too. */
+export const CALLBACK_MARKER = "mc-account";
+const CLERK_STATUS_PARAM = "__clerk_status";
+
+/** True only for the page a provider (or Clerk) sent the player back to: never on a normal start. */
+export function isClerkCallbackUrl(url: string): boolean {
+  try {
+    const { searchParams } = new URL(url);
+    return searchParams.get(CALLBACK_MARKER) === "return" || searchParams.has(CLERK_STATUS_PARAM);
+  } catch {
+    return false;
+  }
+}
+
+function withoutCallbackMarker(url: string): string {
+  const parsed = new URL(url);
+  for (const key of [CALLBACK_MARKER, CLERK_STATUS_PARAM, "__clerk_created_session", "__clerk_db_jwt"])
+    parsed.searchParams.delete(key);
+  return parsed.toString();
+}
+
+function withCallbackMarker(url: string): string {
+  const parsed = new URL(url);
+  parsed.hash = "";
+  parsed.searchParams.set(CALLBACK_MARKER, "return");
+  return parsed.toString();
+}
+
+const messageOf = (error: unknown): string => {
+  const first = (error as { errors?: { longMessage?: string; message?: string }[] } | null)?.errors?.[0];
+  return first?.longMessage ?? first?.message ?? (error instanceof Error ? error.message : String(error));
+};
+
+const failureMessage = (failure: AccountFailure): string => {
+  switch (failure.kind) {
+    case "unavailable":
+      return "The account service can't be reached right now.";
+    case "disabled":
+      return "Accounts are turned off on this service.";
+    case "rate-limited":
+      return "Too many tries. Wait a moment and try again.";
+    case "error":
+      return failure.message;
+    default:
+      return "Signed out.";
+  }
+};
+
+type Listener = () => void;
+
+export class AccountService implements AccountController {
+  readonly #d: AccountServiceDeps;
+  #status: AccountStatus;
+  #session: StoredAccountSession | null;
+  #currentDeviceId: string | null = null;
+  #clerk: ClerkPort | null = null;
+  #clerkLoading: Promise<ClerkPort> | null = null;
+  #opening: Promise<void> | null = null;
+  #awaitingRecoveryChoice = false;
+  readonly #listeners = new Set<Listener>();
+
+  /** Reads local storage only: no Clerk, no network. */
+  constructor(deps: AccountServiceDeps) {
+    this.#d = deps;
+    this.#session = loadAccountSession(deps.storage);
+    this.#status = this.#session
+      ? { kind: "signed-in", accountId: this.#session.accountId, devices: [] }
+      : deps.publishableKey
+        ? { kind: "signed-out" }
+        : { kind: "unavailable" };
+  }
+
+  status(): AccountStatus {
+    return this.#status;
+  }
+
+  /** The page store redraws when this fires (the controller's `status()` is a plain read). */
+  onChange(listener: Listener): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  open(): Promise<void> {
+    this.#opening ??= this.#open().finally(() => {
+      this.#opening = null;
+    });
+    return this.#opening;
+  }
+
+  async signInWith(method: "google" | "discord"): Promise<void> {
+    const clerk = await this.#ready();
+    if (!clerk) return;
+    this.#set({ kind: "signing-in", method });
+    try {
+      const base = this.#d.returnUrl?.() ?? this.#d.currentUrl();
+      await clerk.startOAuth(method === "google" ? "oauth_google" : "oauth_discord", withCallbackMarker(base));
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
+
+  async emailStart(address: string): Promise<void> {
+    const clerk = await this.#ready();
+    if (!clerk) return;
+    const to = address.trim();
+    this.#set({ kind: "signing-in", method: "email" });
+    try {
+      await clerk.emailStart(to);
+      this.#set({ kind: "signing-in", method: "email", emailSentTo: to });
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
+
+  async emailVerify(code: string): Promise<void> {
+    const clerk = this.#clerk;
+    if (!clerk) return;
+    try {
+      await clerk.emailVerify(code.trim());
+    } catch (error) {
+      return this.#fail(error);
+    }
+    await this.#complete(clerk);
+  }
+
+  cancelSignIn(): void {
+    if (this.#status.kind !== "signing-in" && !this.#awaitingRecoveryChoice) return;
+    this.#awaitingRecoveryChoice = false;
+    void this.#clerk?.signOut().catch(() => undefined);
+    this.#set({ kind: "signed-out" });
+  }
+
+  /**
+   * The answer to the `recovery-link` status: `true` replaces this device's recovery-code link with the account (the code
+   * is forgotten here, the saves stay), `false` keeps the recovery code and drops the sign-in.
+   */
+  async resolveRecoveryLink(replace: boolean): Promise<void> {
+    if (!this.#awaitingRecoveryChoice) return;
+    const clerk = this.#clerk;
+    if (!replace || !clerk) return this.cancelSignIn();
+    await this.#exchange(clerk);
+  }
+
+  async signOut(keepLocal: boolean): Promise<void> {
+    const session = this.#session;
+    // Told to the Worker first, but never waited on for long or required: offline, the device still signs out here.
+    if (session) await api.deleteSession(this.#api(), session.token);
+    await this.#leave();
+    if (!keepLocal) {
+      try {
+        await this.#d.clearLocalData?.();
+      } catch (error) {
+        this.#fail(error);
+      }
+    }
+  }
+
+  async renameDevice(id: string, name: string): Promise<void> {
+    await this.#devices((token) => api.renameDevice(this.#api(), token, id, name));
+  }
+
+  async signOutDevice(id: string): Promise<void> {
+    if (id === this.#currentDeviceId) return this.signOut(true);
+    const token = this.#session?.token;
+    if (!token) return;
+    const done = await api.signOutDevice(this.#api(), token, id);
+    if (!done.ok) return this.#sessionFailure(done.failure);
+    await this.refreshDevices();
+  }
+
+  async signOutOthers(): Promise<void> {
+    await this.#devices((token) => api.signOutOthers(this.#api(), token));
+  }
+
+  async refreshDevices(): Promise<void> {
+    await this.#devices((token) => api.listDevices(this.#api(), token));
+  }
+
+  // ---- internals ---------------------------------------------------------------------------------------------------
+
+  #api(): AccountApiDeps {
+    return { baseUrl: this.#d.baseUrl(), fetch: (...args) => this.#d.fetch(...args) };
+  }
+
+  #set(status: AccountStatus): void {
+    this.#status = status;
+    for (const listener of [...this.#listeners]) listener();
+  }
+
+  #fail(error: unknown): void {
+    this.#set({ kind: "error", message: messageOf(error) });
+  }
+
+  async #open(): Promise<void> {
+    if (this.#session) {
+      // Signed in on an earlier start: no Clerk. Offline keeps the last known state.
+      if (this.#d.isOnline()) await this.refreshDevices();
+      return;
+    }
+    if (!this.#d.publishableKey) return this.#set({ kind: "unavailable" });
+    if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
+    const callback = isClerkCallbackUrl(this.#d.currentUrl());
+    const clerk = await this.#ready();
+    if (!clerk || !callback) return;
+    // The player came back from a provider: finish the redirect, then trade the session.
+    this.#d.replaceUrl(withoutCallbackMarker(this.#d.currentUrl()));
+    try {
+      await clerk.finishRedirect();
+    } catch (error) {
+      return this.#fail(error);
+    }
+    await this.#complete(clerk);
+  }
+
+  /** The loaded SDK, or null with the status set (`unavailable` without a key, `offline`, or `error`). */
+  async #ready(): Promise<ClerkPort | null> {
+    if (this.#clerk) return this.#clerk;
+    if (!this.#d.publishableKey) {
+      this.#set({ kind: "unavailable" });
+      return null;
+    }
+    if (!this.#d.isOnline()) {
+      this.#set({ kind: "offline" });
+      return null;
+    }
+    try {
+      this.#clerkLoading ??= this.#d.loadClerk(this.#d.publishableKey);
+      this.#clerk = await this.#clerkLoading;
+      if (this.#status.kind === "offline") this.#set({ kind: "signed-out" });
+      return this.#clerk;
+    } catch {
+      // The SDK is fetched on demand: a failed load (no network after all) is the same as offline.
+      this.#clerkLoading = null;
+      this.#set({ kind: "offline" });
+      return null;
+    }
+  }
+
+  /** A completed Clerk sign-in becomes a device session, unless a recovery-code link needs the player's say first. */
+  async #complete(clerk: ClerkPort): Promise<void> {
+    if (!clerk.session) return this.#set({ kind: "error", message: "Sign-in did not finish." });
+    if (this.#d.sync.hasRecoveryLink()) {
+      this.#awaitingRecoveryChoice = true;
+      return this.#set({ kind: "recovery-link" });
+    }
+    await this.#exchange(clerk);
+  }
+
+  async #exchange(clerk: ClerkPort): Promise<void> {
+    this.#awaitingRecoveryChoice = false;
+    let clerkToken: string | null;
+    try {
+      clerkToken = (await clerk.session?.getToken()) ?? null;
+    } catch (error) {
+      return this.#fail(error);
+    }
+    if (!clerkToken) return this.#set({ kind: "error", message: "Sign-in did not finish." });
+    const made = await api.createSession(this.#api(), clerkToken, this.#d.device());
+    if (!made.ok) {
+      this.#set(
+        made.failure.kind === "unavailable" && !this.#d.isOnline()
+          ? { kind: "offline" }
+          : made.failure.kind === "disabled"
+            ? { kind: "unavailable" }
+            : { kind: "error", message: failureMessage(made.failure) },
+      );
+      return;
+    }
+    const stored = storedSessionOf(made.session);
+    let credentials: SyncCredentials;
+    try {
+      credentials = await accountCredentials(stored);
+    } catch (error) {
+      await api.deleteSession(this.#api(), stored.token);
+      return this.#fail(error);
+    }
+    if (!saveAccountSession(this.#d.storage, stored)) {
+      // Storage refused it: the sign-in could not be kept, so it is not left open on the server either.
+      await api.deleteSession(this.#api(), stored.token);
+      return this.#set({ kind: "error", message: "This browser can't keep the sign-in (storage is blocked)." });
+    }
+    this.#session = stored;
+    this.#currentDeviceId = made.session.currentDeviceId;
+    await this.#d.sync.linkAccount(credentials);
+    // Our own session is what the device keeps; Clerk's is dropped so the next sign-in starts clean.
+    void clerk.signOut().catch(() => undefined);
+    this.#set(this.#signedIn(made.session.devices, made.session.currentDeviceId));
+  }
+
+  #signedIn(devices: readonly WireDevice[], currentDeviceId: string): AccountStatus {
+    this.#currentDeviceId = currentDeviceId;
+    const listed: AccountDevice[] = devices.map((device) => ({
+      id: device.id,
+      name: device.name,
+      platform: device.platform as DevicePlatform,
+      createdAt: device.createdAt,
+      lastSeen: device.lastSeen,
+      current: device.id === currentDeviceId,
+    }));
+    return { kind: "signed-in", accountId: this.#session?.accountId ?? "", devices: listed };
+  }
+
+  async #devices(
+    run: (
+      token: string,
+    ) => Promise<
+      | { ok: true; list: { devices: readonly WireDevice[]; currentDeviceId: string } }
+      | { ok: false; failure: AccountFailure }
+    >,
+  ): Promise<void> {
+    const token = this.#session?.token;
+    if (!token) return;
+    const got = await run(token);
+    if (!got.ok) return this.#sessionFailure(got.failure);
+    this.#set(this.#signedIn(got.list.devices, got.list.currentDeviceId));
+  }
+
+  /** A 401 is this device signed out elsewhere (quietly); any other failure is shown. */
+  async #sessionFailure(failure: AccountFailure): Promise<void> {
+    if (failure.kind === "unauthorized") return this.#leave();
+    // Offline with a stored session: the last known state stands, nothing to show.
+    if (failure.kind === "unavailable" && !this.#d.isOnline()) return;
+    this.#set({ kind: "error", message: failureMessage(failure) });
+  }
+
+  /** Forgets the device session and unlinks sync; local saves stay. */
+  async #leave(): Promise<void> {
+    clearAccountSession(this.#d.storage);
+    this.#session = null;
+    this.#currentDeviceId = null;
+    await this.#d.sync.unlinkAccount();
+    void this.#clerk?.signOut().catch(() => undefined);
+    this.#set({ kind: this.#d.publishableKey ? "signed-out" : "unavailable" });
+  }
+}
+
+/** A short device name from the user agent ("Chrome on Windows"), at most 60 characters. */
+export function defaultDeviceInfo(
+  userAgent: string = globalThis.navigator?.userAgent ?? "",
+  shell: "web" | "capacitor" | "tauri" = "web",
+): DeviceInfo {
+  const os = /Windows/i.test(userAgent)
+    ? "windows"
+    : /Android/i.test(userAgent)
+      ? "android"
+      : /iPhone|iPad|iPod/i.test(userAgent)
+        ? "ios"
+        : /Mac OS X|Macintosh/i.test(userAgent)
+          ? "macos"
+          : /Linux|X11/i.test(userAgent)
+            ? "linux"
+            : "other";
+  const label: Record<string, string> = {
+    windows: "Windows",
+    android: "Android",
+    ios: "iOS",
+    macos: "Mac",
+    linux: "Linux",
+    other: "Device",
+  };
+  const browser = /Edg\//.test(userAgent)
+    ? "Edge"
+    : /Firefox\//.test(userAgent)
+      ? "Firefox"
+      : /Chrome\//.test(userAgent)
+        ? "Chrome"
+        : /Safari\//.test(userAgent)
+          ? "Safari"
+          : "";
+  const app = shell === "web" ? browser : "App";
+  const name = (app ? `${app} on ${label[os]}` : label[os]!).slice(0, 60);
+  const native = shell !== "web";
+  return { platform: (native ? os : "web") as DevicePlatform, name };
+}

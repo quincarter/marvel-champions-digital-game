@@ -334,6 +334,7 @@ export const GUARDED_EVENTS = [
   "mc-room-dialog",
   "mc-room-chat",
   "mc-credits",
+  "mc-account",
   "mc-unlocks",
   "mc-save-data",
   "mc-controls",

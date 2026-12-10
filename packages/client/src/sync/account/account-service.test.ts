@@ -1,0 +1,364 @@
+import { describe, expect, it, vi } from "vitest";
+import type { AccountSession } from "@mc/sync-worker/account-protocol";
+import {
+  AccountService,
+  isClerkCallbackUrl,
+  type AccountServiceDeps,
+  type AccountSyncLink,
+} from "./account-service.js";
+import { ACCOUNT_SESSION_STORAGE_KEY, loadAccountSession, storedAccountCredentials } from "./account-session.js";
+import type { ClerkPort } from "./clerk-port.js";
+
+const ACCOUNT_ID = "a".repeat(32);
+const DEVICE_ID = "b".repeat(16);
+const TOKEN = `mca.${ACCOUNT_ID}.${DEVICE_ID}.${"s".repeat(43)}`;
+const DATA_KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
+const SPACE_ID = "c".repeat(32);
+
+const wireDevice = (id: string) => ({
+  id,
+  name: `Device ${id}`,
+  platform: "web" as const,
+  createdAt: 1,
+  lastSeen: 2,
+});
+
+const SESSION: AccountSession = {
+  sessionToken: TOKEN,
+  accountId: ACCOUNT_ID,
+  spaceId: SPACE_ID,
+  dataKey: DATA_KEY,
+  devices: [wireDevice(DEVICE_ID), wireDevice("d".repeat(16))],
+  currentDeviceId: DEVICE_ID,
+};
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+    map,
+  };
+}
+
+const jsonResponse = (status: number, body?: unknown) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status });
+
+interface Harness {
+  readonly service: AccountService;
+  readonly storage: ReturnType<typeof memoryStorage>;
+  readonly fetch: ReturnType<typeof vi.fn>;
+  readonly loadClerk: ReturnType<typeof vi.fn>;
+  readonly clerk: { port: ClerkPort; signOut: ReturnType<typeof vi.fn>; getToken: ReturnType<typeof vi.fn> };
+  readonly sync: AccountSyncLink & {
+    linkAccount: ReturnType<typeof vi.fn>;
+    unlinkAccount: ReturnType<typeof vi.fn>;
+    recovery: boolean;
+  };
+  readonly clearLocalData: ReturnType<typeof vi.fn>;
+  readonly replaceUrl: ReturnType<typeof vi.fn>;
+  online: boolean;
+  url: string;
+}
+
+function harness(
+  options: {
+    stored?: boolean;
+    key?: string | undefined;
+    recovery?: boolean;
+    routes?: (url: string, init: RequestInit) => Response | undefined;
+  } = {},
+): Harness {
+  const storage = memoryStorage(
+    options.stored
+      ? {
+          [ACCOUNT_SESSION_STORAGE_KEY]: JSON.stringify({
+            token: TOKEN,
+            accountId: ACCOUNT_ID,
+            spaceId: SPACE_ID,
+            dataKey: DATA_KEY,
+          }),
+        }
+      : {},
+  );
+  const signOut = vi.fn(async () => undefined);
+  const getToken = vi.fn(async () => "clerk-jwt");
+  const port: ClerkPort = {
+    session: { getToken },
+    startOAuth: vi.fn(async () => undefined),
+    finishRedirect: vi.fn(async () => undefined),
+    emailStart: vi.fn(async () => undefined),
+    emailVerify: vi.fn(async () => undefined),
+    signOut,
+  };
+  const loadClerk = vi.fn(async () => port);
+  const fetchFn = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = String(input);
+    const custom = options.routes?.(url, init);
+    if (custom) return custom;
+    const path = url.replace("https://sync.test", "");
+    const method = init.method ?? "GET";
+    if (path === "/auth/session" && method === "POST") return jsonResponse(201, SESSION);
+    if (path === "/auth/session" && method === "DELETE") return jsonResponse(204);
+    if (path === "/auth/devices" && method === "GET") {
+      return jsonResponse(200, { devices: SESSION.devices, currentDeviceId: DEVICE_ID });
+    }
+    return jsonResponse(404, { reason: "not-found", error: "no" });
+  });
+  const sync = {
+    recovery: options.recovery ?? false,
+    hasRecoveryLink() {
+      return this.recovery;
+    },
+    linkAccount: vi.fn(async () => undefined),
+    unlinkAccount: vi.fn(async () => undefined),
+  };
+  const clearLocalData = vi.fn(async () => undefined);
+  const replaceUrl = vi.fn();
+  const state = { online: true, url: "https://game.test/account" };
+  const deps: AccountServiceDeps = {
+    storage,
+    sync,
+    baseUrl: () => "https://sync.test",
+    fetch: fetchFn as unknown as typeof fetch,
+    publishableKey: "key" in options ? options.key : "pk_test",
+    loadClerk,
+    isOnline: () => state.online,
+    device: () => ({ platform: "web", name: "Test browser" }),
+    currentUrl: () => state.url,
+    replaceUrl,
+    clearLocalData,
+  };
+  const service = new AccountService(deps);
+  return {
+    service,
+    storage,
+    fetch: fetchFn,
+    loadClerk,
+    clerk: { port, signOut, getToken },
+    sync,
+    clearLocalData,
+    replaceUrl,
+    get online() {
+      return state.online;
+    },
+    set online(value: boolean) {
+      state.online = value;
+    },
+    get url() {
+      return state.url;
+    },
+    set url(value: string) {
+      state.url = value;
+    },
+  };
+}
+
+describe("account service", () => {
+  it("imports nothing and fetches nothing until open(), even with a stored session", () => {
+    const h = harness({ stored: true });
+    expect(h.loadClerk).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+    expect(h.service.status().kind).toBe("signed-in");
+  });
+
+  it("is unavailable without a publishable key and never loads Clerk", async () => {
+    const h = harness({ key: undefined });
+    expect(h.service.status().kind).toBe("unavailable");
+    await h.service.open();
+    await h.service.signInWith("google");
+    expect(h.service.status().kind).toBe("unavailable");
+    expect(h.loadClerk).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it("reads offline when there is no network, without loading Clerk or throwing", async () => {
+    const h = harness();
+    h.online = false;
+    await h.service.open();
+    expect(h.service.status().kind).toBe("offline");
+    expect(h.loadClerk).not.toHaveBeenCalled();
+  });
+
+  it("reads offline when the SDK cannot be loaded", async () => {
+    const h = harness();
+    h.loadClerk.mockRejectedValueOnce(new Error("Failed to fetch dynamically imported module"));
+    await h.service.open();
+    expect(h.service.status().kind).toBe("offline");
+  });
+
+  it("opens signed out with a key: loads Clerk once, no request to the Worker", async () => {
+    const h = harness();
+    await h.service.open();
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+    expect(h.loadClerk).toHaveBeenCalledTimes(1);
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it("email sign-in stores the session, links sync and drops the Clerk session", async () => {
+    const h = harness();
+    await h.service.open();
+    await h.service.emailStart(" me@example.com ");
+    expect(h.service.status()).toEqual({ kind: "signing-in", method: "email", emailSentTo: "me@example.com" });
+    await h.service.emailVerify("123456");
+    const status = h.service.status();
+    expect(status.kind).toBe("signed-in");
+    if (status.kind !== "signed-in") return;
+    expect(status.accountId).toBe(ACCOUNT_ID);
+    expect(status.devices.map((d) => [d.id, d.current])).toEqual([
+      [DEVICE_ID, true],
+      ["d".repeat(16), false],
+    ]);
+    expect(loadAccountSession(h.storage)?.token).toBe(TOKEN);
+    expect(h.sync.linkAccount).toHaveBeenCalledTimes(1);
+    const creds = h.sync.linkAccount.mock.calls[0]![0] as { spaceId: string; token: string };
+    expect(creds.spaceId).toBe(SPACE_ID);
+    expect(creds.token).toBe(TOKEN);
+    const post = h.fetch.mock.calls.find(([url]) => String(url).endsWith("/auth/session"))!;
+    expect(JSON.parse((post[1] as RequestInit).body as string)).toEqual({
+      clerkToken: "clerk-jwt",
+      device: { platform: "web", name: "Test browser" },
+    });
+    expect(h.clerk.signOut).toHaveBeenCalled();
+  });
+
+  it("a stored session syncs on a later start without loading Clerk", async () => {
+    const h = harness({ stored: true });
+    const creds = await storedAccountCredentials(h.storage);
+    expect(creds?.spaceId).toBe(SPACE_ID);
+    expect(creds?.token).toBe(TOKEN);
+    expect(h.loadClerk).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it("open() with a stored session lists devices without loading Clerk", async () => {
+    const h = harness({ stored: true });
+    await h.service.open();
+    expect(h.loadClerk).not.toHaveBeenCalled();
+    const status = h.service.status();
+    expect(status.kind === "signed-in" && status.devices.length).toBe(2);
+  });
+
+  it("a 401 clears the session quietly and keeps local saves", async () => {
+    const h = harness({
+      stored: true,
+      routes: (url) =>
+        url.endsWith("/auth/devices") ? jsonResponse(401, { reason: "unauthorized", error: "x" }) : undefined,
+    });
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+    expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    expect(h.sync.unlinkAccount).toHaveBeenCalledTimes(1);
+    expect(h.clearLocalData).not.toHaveBeenCalled();
+  });
+
+  it("stays signed in with the last known state when offline", async () => {
+    const h = harness({ stored: true });
+    h.online = false;
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-in");
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it("sign-out keeps local saves when asked, and tells the Worker", async () => {
+    const h = harness({ stored: true });
+    await h.service.signOut(true);
+    expect(h.service.status().kind).toBe("signed-out");
+    expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    expect(h.sync.unlinkAccount).toHaveBeenCalled();
+    expect(h.clearLocalData).not.toHaveBeenCalled();
+    expect(
+      h.fetch.mock.calls.some(([url, init]) => String(url).endsWith("/auth/session") && init.method === "DELETE"),
+    ).toBe(true);
+  });
+
+  it("sign-out signs out locally even when the Worker is unreachable, and clears saves when told to", async () => {
+    const h = harness({ stored: true });
+    h.fetch.mockRejectedValue(new TypeError("offline"));
+    await h.service.signOut(false);
+    expect(h.service.status().kind).toBe("signed-out");
+    expect(h.clearLocalData).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not drop a recovery-code link without asking", async () => {
+    const h = harness({ recovery: true });
+    await h.service.open();
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    expect(h.service.status().kind).toBe("recovery-link");
+    expect(h.sync.linkAccount).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+    await h.service.resolveRecoveryLink(true);
+    expect(h.service.status().kind).toBe("signed-in");
+    expect(h.sync.linkAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeping the recovery code ends the sign-in and leaves sync alone", async () => {
+    const h = harness({ recovery: true });
+    await h.service.open();
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    await h.service.resolveRecoveryLink(false);
+    expect(h.service.status().kind).toBe("signed-out");
+    expect(h.sync.linkAccount).not.toHaveBeenCalled();
+    expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+    expect(h.clerk.signOut).toHaveBeenCalled();
+  });
+
+  it("handles a provider return only when the URL carries the marker", async () => {
+    const normal = harness();
+    await normal.service.open();
+    expect(normal.clerk.port.finishRedirect).not.toHaveBeenCalled();
+
+    const back = harness();
+    back.url = "https://game.test/account?mc-account=return&__clerk_status=verified";
+    await back.service.open();
+    expect(back.clerk.port.finishRedirect).toHaveBeenCalledTimes(1);
+    expect(back.replaceUrl).toHaveBeenCalledWith("https://game.test/account");
+    expect(back.service.status().kind).toBe("signed-in");
+  });
+
+  it("sends the player to the provider and back to a marked return URL", async () => {
+    const h = harness();
+    await h.service.open();
+    await h.service.signInWith("discord");
+    expect(h.clerk.port.startOAuth).toHaveBeenCalledWith(
+      "oauth_discord",
+      "https://game.test/account?mc-account=return",
+    );
+    expect(h.service.status()).toEqual({ kind: "signing-in", method: "discord" });
+  });
+
+  it("device actions map to the routes", async () => {
+    const other = "d".repeat(16);
+    const h = harness({
+      stored: true,
+      routes: (url, init) => {
+        const list = { devices: SESSION.devices, currentDeviceId: DEVICE_ID };
+        if (url.endsWith(`/auth/devices/${other}`) && init.method === "PATCH") return jsonResponse(200, list);
+        if (url.endsWith(`/auth/devices/${other}`) && init.method === "DELETE") return jsonResponse(204);
+        if (url.endsWith("/auth/devices?others=1")) return jsonResponse(200, list);
+        return undefined;
+      },
+    });
+    await h.service.open();
+    await h.service.renameDevice(other, "Deck");
+    await h.service.signOutDevice(other);
+    await h.service.signOutOthers();
+    const calls = h.fetch.mock.calls.map(
+      ([url, init]) => `${init.method ?? "GET"} ${String(url).replace("https://sync.test", "")}`,
+    );
+    expect(calls).toContain(`PATCH /auth/devices/${other}`);
+    expect(calls).toContain(`DELETE /auth/devices/${other}`);
+    expect(calls).toContain("DELETE /auth/devices?others=1");
+    expect(h.service.status().kind).toBe("signed-in");
+  });
+
+  it("recognizes only marked URLs as a callback", () => {
+    expect(isClerkCallbackUrl("https://game.test/")).toBe(false);
+    expect(isClerkCallbackUrl("https://game.test/account?mc-account=return")).toBe(true);
+    expect(isClerkCallbackUrl("https://game.test/?__clerk_status=verified")).toBe(true);
+  });
+});

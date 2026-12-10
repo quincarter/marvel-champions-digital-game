@@ -1,0 +1,28 @@
+/**
+ * The one real `AccountService`, built on first use. The Account page store calls `accountService()` (it is an
+ * `AccountController`; `onChange` tells the store to redraw). Building it reads `localStorage` only: no Clerk, no fetch.
+ * Not imported by `main.ts`, so a player who never opens the Account page pays nothing for it.
+ */
+import { detectPlatform } from "../../platform/platform.js";
+import { syncServiceUrl } from "../../save-data/transfer-config.js";
+import { syncService } from "../sync-wiring.js";
+import { AccountService, defaultDeviceInfo } from "./account-service.js";
+import { loadClerk } from "./clerk-port.js";
+
+let service: AccountService | null = null;
+
+export function accountService(): AccountService {
+  service ??= new AccountService({
+    storage: localStorage,
+    sync: syncService(),
+    baseUrl: () => syncServiceUrl(),
+    fetch: (...args) => globalThis.fetch(...args),
+    publishableKey: import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim() || undefined,
+    loadClerk,
+    isOnline: () => globalThis.navigator?.onLine !== false,
+    device: () => defaultDeviceInfo(globalThis.navigator?.userAgent, detectPlatform()),
+    currentUrl: () => globalThis.location.href,
+    replaceUrl: (url) => globalThis.history.replaceState(globalThis.history.state, "", url),
+  });
+  return service;
+}

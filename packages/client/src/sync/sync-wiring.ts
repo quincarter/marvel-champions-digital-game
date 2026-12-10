@@ -20,6 +20,7 @@ import { onAppStateChange } from "../platform/app-state.js";
 import { OpenGameTracker } from "./open-game.js";
 import { emitSyncApplied } from "./sync-events.js";
 import { IdbLocalSaveData } from "./sync-local.js";
+import { storedAccountCredentials } from "./account/account-session.js";
 import { SyncService } from "./sync-service.js";
 import { IdbSyncStateStore } from "./sync-state.js";
 
@@ -63,6 +64,8 @@ export function syncService(): SyncService {
     state: new IdbSyncStateStore(),
     describeGame: describeGameMeta,
     contentVersion: POOL_VERSION,
+    // A signed-in device syncs from its stored session at boot: no Clerk, no network beyond sync itself.
+    accountCredentials: () => storedAccountCredentials(localStorage),
     // A conflict about another game is not put to the player mid-game: it waits until they leave the table.
     onTable: () => gameOnScreen(),
     document,
