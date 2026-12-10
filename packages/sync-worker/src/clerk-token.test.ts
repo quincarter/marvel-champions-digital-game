@@ -277,4 +277,121 @@ describe("verifyClerkToken", () => {
       Date.now = realNow;
     }
   });
+
+  it("refuses tokens that are not Clerk session tokens", async () => {
+    const { fetchJwks } = jwks(a);
+    const opts = { issuer: ISS, now: NOW, fetchJwks };
+    const refused = { ok: false, reason: "not-session-token" };
+    // JWT-template shape: signed by the instance, same default claims, no `sid`.
+    expect(await verifyClerkToken(await sign(a, goodClaims({ sid: undefined })), opts)).toEqual(refused);
+    expect(await verifyClerkToken(await sign(a, goodClaims({ sid: "" })), opts)).toEqual(refused);
+    expect(await verifyClerkToken(await sign(a, goodClaims({ sid: 7 })), opts)).toEqual(refused);
+    expect(await verifyClerkToken(await sign(a, goodClaims({ iat: "now" })), opts)).toEqual(refused);
+    expect(await verifyClerkToken(await sign(a, goodClaims({ nbf: "now" })), opts)).toEqual(refused);
+    expect(await verifyClerkToken(await sign(a, goodClaims({ iat: undefined })), opts)).toEqual(refused);
+    expect(await verifyClerkToken(await sign(a, goodClaims({ nbf: undefined })), opts)).toEqual(refused);
+    expect(await verifyClerkToken(await sign(a, goodClaims({ exp: undefined })), opts)).toEqual(refused);
+  });
+
+  it("coalesces concurrent cold-cache verifications into one fetch", async () => {
+    const j = jwks(a);
+    const opts = { issuer: ISS, now: NOW, fetchJwks: j.fetchJwks };
+    const t = await sign(a, goodClaims());
+    const results = await Promise.all(Array.from({ length: 8 }, () => verifyClerkToken(t, opts)));
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(j.state.calls).toBe(1);
+  });
+
+  describe("JWKS outage", () => {
+    const realNow = Date.now;
+    let clock = realNow();
+    beforeEach(() => {
+      clock = realNow();
+      Date.now = () => clock;
+    });
+    const advance = (ms: number) => {
+      clock += ms;
+    };
+    const restore = () => {
+      Date.now = realNow;
+    };
+
+    it("backs off after failures, doubling, and a success resets it", async () => {
+      try {
+        const j = jwks(a);
+        j.state.fail = true;
+        const opts = { issuer: ISS, now: NOW, fetchJwks: j.fetchJwks };
+        const t = await sign(a, goodClaims());
+        expect((await verifyClerkToken(t, opts)).ok).toBe(false);
+        expect(j.state.calls).toBe(1);
+        advance(30_000);
+        expect(await verifyClerkToken(t, opts)).toEqual({ ok: false, reason: "jwks-unavailable" });
+        expect(j.state.calls).toBe(1);
+        advance(31_000); // past 60 s
+        await verifyClerkToken(t, opts);
+        expect(j.state.calls).toBe(2);
+        advance(61_000); // the second backoff is 120 s
+        await verifyClerkToken(t, opts);
+        expect(j.state.calls).toBe(2);
+        advance(60_000);
+        await verifyClerkToken(t, opts);
+        expect(j.state.calls).toBe(3);
+        // Recovery resets the backoff.
+        j.state.fail = false;
+        advance(241_000);
+        expect((await verifyClerkToken(t, opts)).ok).toBe(true);
+        expect(j.state.calls).toBe(4);
+        j.state.fail = true;
+        advance(2 * 60 * 60 * 1000); // expired cache: one attempt, then 60 s again (not 480 s)
+        expect((await verifyClerkToken(t, opts)).ok).toBe(true);
+        expect(j.state.calls).toBe(5);
+        advance(61_000);
+        await verifyClerkToken(t, opts);
+        expect(j.state.calls).toBe(6);
+      } finally {
+        restore();
+      }
+    });
+
+    it("serves stale keys during backoff, never past a day since the last success", async () => {
+      try {
+        const j = jwks(a);
+        const opts = { issuer: ISS, now: NOW, fetchJwks: j.fetchJwks };
+        const t = await sign(a, goodClaims());
+        expect((await verifyClerkToken(t, opts)).ok).toBe(true);
+        j.state.fail = true;
+        advance(2 * 60 * 60 * 1000);
+        for (let i = 0; i < 5; i++) expect((await verifyClerkToken(t, opts)).ok).toBe(true);
+        expect(j.state.calls).toBe(2);
+        // Repeated failed attempts do not push the 24 h limit out.
+        for (let h = 3; h <= 23; h++) {
+          advance(60 * 60 * 1000);
+          expect((await verifyClerkToken(t, opts)).ok).toBe(true);
+        }
+        advance(2 * 60 * 60 * 1000); // 25 h since the success
+        expect(await verifyClerkToken(t, opts)).toEqual({ ok: false, reason: "jwks-unavailable" });
+      } finally {
+        restore();
+      }
+    });
+
+    it("answers no-key for an unknown kid during a backoff, without fetching", async () => {
+      try {
+        const j = jwks(a);
+        const opts = { issuer: ISS, now: NOW, fetchJwks: j.fetchJwks };
+        await verifyClerkToken(await sign(a, goodClaims()), opts);
+        j.state.fail = true;
+        j.state.keys = [a, b];
+        advance(5 * 60 * 1000);
+        const tb = await sign(b, goodClaims());
+        expect(await verifyClerkToken(tb, opts)).toEqual({ ok: false, reason: "jwks-unavailable" });
+        expect(j.state.calls).toBe(2);
+        advance(10_000);
+        expect(await verifyClerkToken(tb, opts)).toEqual({ ok: false, reason: "no-key" });
+        expect(j.state.calls).toBe(2);
+      } finally {
+        restore();
+      }
+    });
+  });
 });
