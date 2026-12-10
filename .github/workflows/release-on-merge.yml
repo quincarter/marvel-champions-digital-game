@@ -603,11 +603,12 @@ jobs:
 
   # The self-hosted room server's Docker image, tagged with the release's version (room-server-image.yml). Called from
   # here because a release this workflow publishes starts no other workflow. Not in finalize-release's needs, so a
-  # registry outage never holds the game's release back.
+  # registry outage never holds the game's release back. A draft release (the publish input off) pushes no image: it
+  # isn't out yet, and `latest` must not move to it. Publishing it by hand runs room-server-image.yml on its own.
   room-server:
     name: Room server image
     needs: check-and-cut-release
-    if: needs.check-and-cut-release.outputs.should_release == 'true'
+    if: needs.check-and-cut-release.outputs.should_release == 'true' && needs.check-and-cut-release.outputs.publish != 'false'
     permissions:
       contents: read
       packages: write

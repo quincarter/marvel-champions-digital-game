@@ -18,7 +18,8 @@ services:
     image: ghcr.io/quincarter/mc-room-server:latest
     restart: unless-stopped
     ports:
-      - "8787:8787"
+      # This machine only, for the check below. Step 2 replaces this with HTTPS.
+      - "127.0.0.1:8787:8787"
     environment:
       SERVER_NAME: "My room server"
     volumes:
@@ -41,26 +42,41 @@ The health check answers with the server's name and version, for example
 The image runs on 64-bit Intel and AMD machines and on 64-bit ARM (a Raspberry Pi 4 or 5 with a 64-bit OS).
 
 **Match the game's version.** Each image is tagged with the game version it was built from (`:1.7.0`), and `:latest`
-is the newest. Players on a different version than the room's host can watch but not take a seat, the same as on the
+is the newest full release (a pre-release or a draft never moves it). Players on a different version than the room's host can watch but not take a seat, the same as on the
 official server. If your group updates the game together, `latest` is fine; otherwise pin the tag your group runs and
 change it when you update.
 
 ## 2. Put it behind HTTPS
 
 The game's website and phone apps only open secure connections (`https://`, `wss://`). Give the server a domain name
-and a certificate with a reverse proxy. With [Caddy](https://caddyserver.com/), which gets the certificate for you, add
-it to the same compose file:
+and a certificate with a reverse proxy. With [Caddy](https://caddyserver.com/), which gets the certificate for you,
+the whole compose file becomes:
 
 ```yaml
-caddy:
-  image: caddy:2
-  restart: unless-stopped
-  ports:
-    - "80:80"
-    - "443:443"
-  volumes:
-    - ./Caddyfile:/etc/caddy/Caddyfile
-    - caddy-data:/data
+services:
+  room-server:
+    image: ghcr.io/quincarter/mc-room-server:latest
+    restart: unless-stopped
+    # No ports: only Caddy reaches it, over the compose network.
+    environment:
+      SERVER_NAME: "My room server"
+      TRUST_PROXY: "true"
+    volumes:
+      - room-data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy-data:/data
+
+volumes:
+  room-data:
+  caddy-data:
 ```
 
 with a `Caddyfile` of:
@@ -71,15 +87,18 @@ rooms.example.com {
 }
 ```
 
-add `caddy-data:` under `volumes:`, and set `TRUST_PROXY: "true"` on the room server so its rate limits see each
-player's own address rather than the proxy's. Only set `TRUST_PROXY` when your own proxy is the only way in: with it
-on, the server believes the `X-Forwarded-For` header.
+`TRUST_PROXY` lets the server's rate limits see each player's own address (from the `X-Forwarded-For` header the
+proxy adds) rather than the proxy's. **Keep the proxy the only way in:** with `TRUST_PROXY` on, anyone who can reach
+port 8787 directly can claim any address and get around the limits. So the room server publishes no port here; with a
+proxy that runs on the host rather than in compose, publish it as `127.0.0.1:8787:8787` so only that machine reaches
+it.
 
-A Cloudflare Tunnel or any other reverse proxy works the same way, as long as it passes WebSocket upgrades through.
+A Cloudflare Tunnel or any other reverse proxy works the same way, as long as it passes WebSocket upgrades through and
+is the only path to the server.
 
 ## 3. Use it in the game
 
-In the game, open **Settings > Online > Server**, choose **Custom**, and enter your address (`https://rooms.example.com`).
+In the game, open **Settings > More > Room server**, choose **Custom**, and enter your address (`https://rooms.example.com`).
 The game checks it and shows the server's name and version before saving. Everyone who wants to play together picks
 the same server. Rooms on your server are not listed on the official Live now list.
 
