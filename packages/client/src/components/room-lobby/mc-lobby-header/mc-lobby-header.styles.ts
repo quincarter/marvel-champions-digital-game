@@ -10,7 +10,7 @@ export const McLobbyHeaderStyles = css`
   .strip {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: "eyebrow listed copy" "code listed copy" "line line line";
+    grid-template-areas: "eyebrow listed copy" "code listed copy" "ping ping ping" "line line line";
     align-items: center;
     column-gap: 10px;
     margin: 12px 16px 0;
@@ -50,6 +50,15 @@ export const McLobbyHeaderStyles = css`
   .listed {
     grid-area: listed;
     width: 210px;
+  }
+  .ping {
+    grid-area: ping;
+    margin-top: 2px;
+    font-family: var(--mc-font-body);
+    font-weight: 700;
+    font-size: var(--mc-small-11, 11px);
+    opacity: 0.8;
+    overflow-wrap: anywhere;
   }
   .connection {
     grid-area: line;

@@ -38,6 +38,23 @@ export const McPauseHeaderStyles = [
       opacity: 0.75;
       overflow-wrap: anywhere;
     }
+    .connection {
+      margin-top: 2px;
+      font-size: var(--mc-small-11, 11px);
+      font-weight: 700;
+      line-height: 1.35;
+      opacity: 0.85;
+      overflow-wrap: anywhere;
+    }
+    .people {
+      margin: 2px 0 0;
+      padding: 0;
+      list-style: none;
+      font-size: var(--mc-small-10, 10px);
+      line-height: 1.35;
+      opacity: 0.75;
+      overflow-wrap: anywhere;
+    }
     .blind {
       margin: 6px 0 0;
       padding: 0;

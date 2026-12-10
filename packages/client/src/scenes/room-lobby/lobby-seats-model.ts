@@ -15,6 +15,7 @@ import type {
 } from "../../components/room-lobby/room-lobby.types.js";
 import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
 import { t, tPlural } from "../../i18n/translate.js";
+import { pingQuality, pingShort, pingValue } from "../../view/connection-ping.js";
 import { planPicturesCached } from "../../view/room-table-plan.js";
 import {
   myBuildReason,
@@ -27,7 +28,7 @@ import {
 } from "../../view/room-lobby-model.js";
 import { ROOM_SEATS_MAX, ROOM_SEATS_MIN, roomDraft } from "../../view/room-table-setup.js";
 import { button, type ModelCtx } from "./lobby-buttons.js";
-import { campaignBannerModel, roomCampaignOf } from "./lobby-campaign-model.js";
+import { campaignBannerModel, roomCampaignOf, seatHoldingUp } from "./lobby-campaign-model.js";
 
 /** Where the face usually is in a hero picture: the upper third. */
 const FACE_FOCUS_Y = 0.22;
@@ -87,6 +88,7 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
     noDeck: t(campaign ? "room.campaign.seatDeck" : "room.deck.none"),
     holder: { text: who, held, connected: row.holderConnected },
     requestedByMe: row.requestedByMe ? t("room.seat.requestedByMe") : null,
+    holdingUp: seatHoldingUp(ctx, row.id),
     mismatch: row.mismatch ? t("room.differentVersion") : null,
     action: action
       ? button(
@@ -191,6 +193,7 @@ export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
       const more = [...person.seats];
       if (person.differentVersion) more.push(t(person.buildBadge));
       const seats = person.seats.length > 0 ? ` · ${person.seats.join(", ")}` : "";
+      const ping = person.ping === null ? null : pingShort(person.ping);
       return {
         id: person.id,
         name,
@@ -198,7 +201,9 @@ export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
         device: person.device,
         platform: person.platform,
         more: more.length > 0 ? more.join(" · ") : null,
-        line: `${name} · ${t(person.roleKey)}${seats}`,
+        ping,
+        pingQuality: person.ping === null ? null : pingQuality(person.ping),
+        line: `${name} · ${t(person.roleKey)}${seats}${person.ping === null ? "" : ` · ${pingValue(person.ping)}`}`,
       };
     }),
   };

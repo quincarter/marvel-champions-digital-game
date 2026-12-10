@@ -4,6 +4,7 @@ import type {
   AftermathColumnModel,
   AftermathComicModel,
   AftermathPickerModel,
+  AftermathRoomModel,
   AftermathStampModel,
   AftermathStoryModel,
 } from "../../../components/aftermath/aftermath.types.js";
@@ -25,6 +26,8 @@ export interface AftermathPageModel {
   readonly story: AftermathStoryModel | null;
   readonly content: AftermathContentModel | null;
   readonly bar: AftermathBarModel | null;
+  /** The online host's seat strip over the columns; null offline and when every hero is the host's own. */
+  readonly room: AftermathRoomModel | null;
   /** The guided comic read that replaces everything else on a page-based box's summary. */
   readonly comic: AftermathComicModel | null;
 }

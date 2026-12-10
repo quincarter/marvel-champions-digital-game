@@ -104,6 +104,16 @@ describe("mc-lobby-seat-row", () => {
     ]);
   });
 
+  it("says a seat is holding the between-scenarios step up", async () => {
+    const element = await mount({ ...ROW, holdingUp: "Holding up the between-scenarios step" });
+    expect(element.shadowRoot!.querySelector("mc-deck-row")!.textContent).toContain(
+      "Holding up the between-scenarios step",
+    );
+    document.body.replaceChildren();
+    const quiet = await mount(ROW);
+    expect(quiet.shadowRoot!.querySelector(".holding")).toBeNull();
+  });
+
   it("draws a bare open seat: a ? frame, the no-deck words, a hollow dot, no buttons", async () => {
     const element = await mount({
       ...ROW,

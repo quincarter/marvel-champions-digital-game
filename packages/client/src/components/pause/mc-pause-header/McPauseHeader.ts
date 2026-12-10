@@ -41,6 +41,14 @@ export class McPauseHeader extends PauseElement {
     return html`<div class="titles">
         <h1 class="title">${input.title}</h1>
         <div class="status">${input.status}</div>
+        ${input.connection ? html`<div class="connection">${input.connection}</div>` : nothing}
+        ${
+          input.people.length > 0
+            ? html`<ul class="people">
+                ${input.people.map((line) => html`<li>${line}</li>`)}
+              </ul>`
+            : nothing
+        }
         ${
           input.blind.length > 0
             ? html`<ul class="blind">

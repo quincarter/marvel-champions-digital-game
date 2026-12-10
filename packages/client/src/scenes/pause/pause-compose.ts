@@ -229,6 +229,8 @@ export function composePause(c: PauseContext): ComposedPause {
       title: t("pause.title"),
       status: c.hasGame ? c.status : t("pause.noGame"),
       blind: c.blindLines,
+      connection: c.roomConnection,
+      people: c.roomPeople,
       note: !phone && c.adjusted ? t("pause.adjusted") : "",
       close: phone ? { label: "✕", ...(c.cancelGlyph ? { glyph: c.cancelGlyph } : {}) } : null,
     },

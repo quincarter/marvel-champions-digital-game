@@ -12,6 +12,7 @@ import { recentRooms } from "../../platform/recent-rooms.js";
 import { backdropUrl } from "../../ui/art-backdrop.js";
 import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import { liveRowKey, liveRowsOf, type LiveRow } from "../../view/online-model.js";
+import { livePingText } from "../../view/connection-ping.js";
 import type { OnlineLiveRowModel } from "../../components/online/mc-online-live/mc-online-live.types.js";
 import type { OnlinePageModel } from "../../views/online/mc-online-page/mc-online-page.types.js";
 
@@ -27,6 +28,8 @@ export interface OnlineModelInput {
   /** Why the last try did not open a room, or null. */
   readonly message: string | null;
   readonly live: readonly LiveRoomEntry[];
+  /** The Live now socket's ping to the service (#1419), or null while it is down. */
+  readonly ping?: number | null;
 }
 
 /** A public row's second line: the host, how many seats are taken, and whether the game is on. */
@@ -89,6 +92,7 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
       rows: liveRowsOf(recentRooms(), live).map((row) => liveRowModel(row, busy)),
       emptyTitle: t("online.liveEmpty"),
       emptyBody: t("online.liveEmptyBody"),
+      ping: input.ping == null ? null : livePingText(input.ping),
     },
   };
 }

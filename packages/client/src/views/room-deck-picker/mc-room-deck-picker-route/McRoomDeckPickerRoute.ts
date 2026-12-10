@@ -14,7 +14,7 @@ import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import { SCENES } from "../../../scenes/keys.js";
 import { whenRoomDeckPickerVisit, type RoomDeckPickerVisit } from "../../../scenes/room-deck-picker.js";
-import { installPickerDebug } from "../../../scenes/room-deck-picker/picker-data.js";
+import { campaignHeroFilter, installPickerDebug } from "../../../scenes/room-deck-picker/picker-data.js";
 import { PickerDecks, reducedMotion } from "../../../scenes/room-deck-picker/picker-decks.js";
 import { bindPickerFields, SEARCH_FIELD } from "../../../scenes/room-deck-picker/picker-fields.js";
 import { PickerFlow } from "../../../scenes/room-deck-picker/picker-flow.js";
@@ -236,6 +236,7 @@ export class McRoomDeckPickerRoute extends SignalWatcher(McRoutePage) {
       seat: store.seat,
       preset: store.preset,
       options: store.decks?.options ?? null,
+      onlyHero: campaignHeroFilter(store.campaignEdit, store.room, store.seat),
       query: store.query,
       view: store.view,
       selected: store.selected,
