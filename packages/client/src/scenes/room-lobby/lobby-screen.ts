@@ -5,6 +5,7 @@
  * asks this for the page's model and tells it when the page has drawn. The room owns every fact on the screen
  * (`platform/room.ts`, `RoomState`); nothing here computes one.
  */
+import { lobbyOpensGame } from "../../view/room-game-over.js";
 import { cancelPressesWithin } from "@mc/ui";
 import { PictureLeases } from "../../dom/picture-leases.js";
 import { lobbyMeanings, staleLobbyButtons } from "../../components/room-lobby/room-lobby.meanings.js";
@@ -292,8 +293,7 @@ export class LobbyScreen {
     }
     if (st.chatWatch.update(state.chat).toEnd) st.chatToEnd += 1;
     void this.#flows.maybeStartTable();
-    if (state.role === "guest" && state.started && !st.opening && performance.now() >= st.openAfter)
-      void this.#flows.openGame();
+    if (lobbyOpensGame(state) && !st.opening && performance.now() >= st.openAfter) void this.#flows.openGame();
     this.#redraw();
   }
 

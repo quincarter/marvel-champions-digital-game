@@ -13,6 +13,7 @@ import { localHeroName } from "../../view/deck-names.js";
 import { setSeatNote } from "../../view/room-seat-note.js";
 import { deckKeyOf, seatNameOf, startResultText, startResultWords, wordsText } from "../../view/room-lobby-model.js";
 import { roomDraft } from "../../view/room-table-setup.js";
+import { lobbyOpensGame } from "../../view/room-game-over.js";
 import {
   startEpicGame,
   startEpicTableRoomGame,
@@ -224,7 +225,7 @@ export class LobbyFlows {
     const { st } = this.#d;
     st.openAfter = this.#d.now() + st.openBackoff;
     this.#d.later(st.openBackoff + 50, () => {
-      if (this.#d.alive() && st.room.role === "guest" && st.room.started && !st.opening) void this.openGame();
+      if (this.#d.alive() && lobbyOpensGame(st.room) && !st.opening) void this.openGame();
     });
     st.openBackoff = Math.min(st.openBackoff * 2, 30_000);
   }

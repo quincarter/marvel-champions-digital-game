@@ -255,6 +255,7 @@ export const en = {
   "stats.more.summary": "{title}: {n} cards",
   "gameOver.watchReplay": "Watch replay",
   "gameOver.backToTitle": "Back to title",
+  "gameOver.backToRoom": "Back to the room",
   "gameOver.finalBlow": "Final blow",
   "gameOver.theTable": "The table",
   "gameOver.tableMvp": "Table MVP",

@@ -20,7 +20,9 @@
  */
 
 import Phaser from "phaser";
-import { activeSeat } from "../platform/seat-play.js";
+import { activeSeat, leaveSeatGame } from "../platform/seat-play.js";
+import { onRoomState, roomState } from "../platform/room.js";
+import { backToRoomOffered, finishedGidOf, followsNextGame } from "../view/room-game-over.js";
 import { activeVillain, type GameOutcome, type GameState, type InstanceId } from "@mc/engine";
 import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps } from "../content/game-deps.js";
@@ -95,6 +97,8 @@ const BAND_FLOOR = 96;
 export class GameOverScene extends Phaser.Scene {
   #buttons: McButton[] = [];
   #busy = false;
+  /** A seated guest is already on the way to the room lobby. */
+  #leaving = false;
   #bandShrink = 0;
   #status: Phaser.GameObjects.Text | null = null;
   /**
@@ -134,6 +138,8 @@ export class GameOverScene extends Phaser.Scene {
 
   create(): void {
     this.#busy = false;
+    this.#leaving = false;
+    this.#followRoom();
     const onResize = (): void => this.#draw();
     // `this.scale` and the art cache outlive this scene; both are released on
     // shutdown, or every visit to this screen would leak a copy of it.
@@ -862,7 +868,11 @@ export class GameOverScene extends Phaser.Scene {
     config: SessionConfig | null,
   ): readonly { label: string; primary: boolean; run: () => void; unavailable: string | undefined }[] {
     // A guest who played from a seat has no game of their own to run again (#881): the host decides what is next.
-    if (activeSeat()) return [];
+    if (activeSeat()) {
+      return backToRoomOffered(roomState(), true)
+        ? [{ label: t("gameOver.backToRoom"), primary: true, run: () => this.#backToRoom(), unavailable: undefined }]
+        : [];
+    }
     if (config?.campaign) {
       const campaign = config.campaign;
       return [
@@ -895,6 +905,33 @@ export class GameOverScene extends Phaser.Scene {
       run: () => config && game && void this.#watchReplay(config, game.outcome ?? null, game.round),
       unavailable: config && game ? undefined : t("replay.error.missing"),
     };
+  }
+
+  /**
+   * A seated guest leaves the finished game for the room's lobby (#1391): the seat is put away (its worker closes and the
+   * device's own session comes back) while the room's connection and the guest's seats stay, then the lobby opens the
+   * host's next game the normal way. Once only: the follow of the next game (`#followRoom`) uses it too.
+   */
+  #backToRoom(): void {
+    if (this.#leaving) return;
+    this.#leaving = true;
+    leaveSeatGame();
+    goToScreen(this, SCENES.roomLobby);
+  }
+
+  /**
+   * A seated guest on the result follows the host into the next game as a guest in the lobby would: the room tells a new
+   * admission id, and this moves to the lobby, which opens it. Nothing is listened to outside a seat game (single player
+   * and watchers never subscribe).
+   */
+  #followRoom(): void {
+    if (!activeSeat()) return;
+    let finished = finishedGidOf(null, roomState());
+    const off = onRoomState((state) => {
+      finished = finishedGidOf(finished, state);
+      if (followsNextGame(finished, state) && this.sys.isActive()) this.#backToRoom();
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
   }
 
   async #watchReplay(config: SessionConfig, outcome: GameOutcome | null, round: number): Promise<void> {
