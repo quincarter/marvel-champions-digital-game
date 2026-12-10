@@ -134,7 +134,9 @@ function rig(
   };
   /** Delivers a request and waits for the driver to finish it (requests are queued). */
   const ask = async (msg: BetweenWireRequest, from?: string): Promise<void> => {
-    handler!(msg, from);
+    // The room stamps who sent it; a test that names nobody is the holder of the seat when it sends.
+    const sender = from ?? msg.from ?? holders.find((seat) => `h${seat.seatNumber}` === msg.seat)?.holder ?? undefined;
+    handler!(msg, sender);
     await vi.waitFor(() => expect(sent.some((m) => m.kind === "campaign-result" && m.ref === msg.ref)).toBe(true));
   };
   const results = () =>
@@ -516,13 +518,59 @@ describe("answers", () => {
     expect(r.results()).toHaveLength(1);
   });
 
-  test("the sender comes from the room when it says, else from the seat's holder", async () => {
+  test("the sender comes from the room; a request it names nobody for is refused and goes unanswered", async () => {
     const r = rig();
     startBetweenHost(r.deps);
     await r.ask(answerMsg(key, ["a"], { ref: 1 }), "intruder");
     expect(r.results()[0]).toMatchObject({ refused: "not-yours" });
-    await r.ask(answerMsg(key, ["a"], { ref: 2 }));
-    expect(r.results()[1]).not.toHaveProperty("refused");
+    r.handler()!(answerMsg(key, ["a"], { ref: 2 }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(r.results()).toHaveLength(1);
+    expect(r.answers).toHaveLength(0);
+  });
+
+  test("a queued request is judged as its sender, not as whoever holds the seat when it runs", async () => {
+    const r = rig({ pending: null, step: "edit" });
+    r.setHolders([
+      { seatNumber: 1, holder: "ann", holderName: "Ann", away: false },
+      { seatNumber: 2, holder: "guest", holderName: "Guest", away: false },
+    ]);
+    startBetweenHost(r.deps);
+    let release!: () => void;
+    r.service.setSeatRewardIncluded.mockImplementationOnce(
+      (rec: CampaignRecord) =>
+        new Promise<CampaignRecord>((resolve) => {
+          release = () => resolve(recordOf((rec.revision ?? 0) + 1));
+        }),
+    );
+    const edit = (ref: number, seat: string, included: boolean, rev: number): BetweenWireRequest => ({
+      kind: "campaign-edit",
+      runId: "run1",
+      rev,
+      ref,
+      seat,
+      edit: "reward",
+      payload: { cardId: "reward1", included },
+    });
+    // The guest's own write is still running when Ann asks for h1.
+    r.handler()!(edit(1, "h2", false, 7), "guest");
+    await vi.waitFor(() => expect(r.service.setSeatRewardIncluded).toHaveBeenCalledOnce());
+    // Ann saw the revision the guest's write produces, so her request is not stale when it runs.
+    r.handler()!(edit(2, "h1", false, 8), "ann");
+    // The seat is handed to Bob before Ann's request gets its turn.
+    r.setHolders([
+      { seatNumber: 1, holder: "bob", holderName: "Bob", away: false },
+      { seatNumber: 2, holder: "guest", holderName: "Guest", away: false },
+    ]);
+    release();
+    await vi.waitFor(() => expect(r.results()).toHaveLength(2));
+    expect(r.results()[1]).toMatchObject({ ref: 2, to: "ann", refused: "not-yours" });
+    expect(r.service.setSeatRewardIncluded).toHaveBeenCalledOnce();
+    // Bob's own request afterwards is accepted.
+    await r.ask(edit(3, "h1", false, 8), "bob");
+    expect(r.results()[2]).toMatchObject({ ref: 3, to: "bob" });
+    expect(r.results()[2]).not.toHaveProperty("refused");
+    expect(r.service.setSeatRewardIncluded).toHaveBeenCalledTimes(2);
   });
 });
 

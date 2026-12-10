@@ -39,7 +39,6 @@ import type {
   CampaignRefusal,
   CampaignResultMsg,
 } from "./campaign-between-types.js";
-import { campaignSeatId } from "./campaign-room.js";
 import {
   validateBetweenAnswer,
   validateBetweenEdit,
@@ -543,15 +542,14 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
 
   const handle = (msg: BetweenWireRequest, from?: string): Promise<BetweenVerdict> =>
     enqueue(async () => {
-      // The room names the requester (`msg.from`); only a room that does not falls back to the seat's holder now.
-      const sender =
-        msg.from ??
-        from ??
-        deps.holders().seats.find((seat) => campaignSeatId(seat.seatNumber) === msg.seat)?.holder ??
-        "";
+      // Who asked is fixed when the room relays the request (`msg.from`, or the relay's `from`), never read from the seat's
+      // holder here: this runs in a queue, and the seat may have changed hands since the guest sent it. A request with no
+      // named sender is refused `not-yours` below (no holder is the empty string) and, with nobody to address, goes unanswered.
+      const sender = msg.from ?? from ?? "";
       let verdict: BetweenVerdict;
       try {
-        verdict = await run(msg, sender);
+        verdict =
+          sender === "" ? refused("not-yours", "That request does not say who sent it.") : await run(msg, sender);
       } catch (error) {
         verdict = refused("illegal", error instanceof Error ? error.message : "That request failed.");
       }
