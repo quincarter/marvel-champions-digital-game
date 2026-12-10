@@ -66,14 +66,16 @@ export async function loadLiveWatch(
 ): Promise<SharedReplayResult> {
   const target = id === "invalid" ? null : parseWatchTarget(id);
   if (!target) return { ok: false, message: "replay.link.invalid" };
-  if (!deps.syncUrl) return { ok: false, message: "replay.link.offline" };
+  // Read once: the room server can change in Settings while the packs load (#1395), and the link is for this one.
+  const syncUrl = deps.syncUrl;
+  if (!syncUrl) return { ok: false, message: "replay.link.offline" };
   if (deps.packsPending()) {
     onLoadingMods();
     await deps.packsLoaded();
   }
   try {
     const table = target.table === FIRST_TABLE ? undefined : target.table;
-    return { ok: true, host: await deps.open(target.roomId, deps.syncUrl, table) };
+    return { ok: true, host: await deps.open(target.roomId, syncUrl, table) };
   } catch (cause) {
     return { ok: false, message: watchFailureKey(cause) };
   }

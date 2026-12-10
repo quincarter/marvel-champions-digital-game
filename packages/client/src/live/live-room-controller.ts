@@ -607,10 +607,12 @@ export class LiveRoomController {
   #open(game: GameMessage): void {
     // A game started in a room streams as the table its device hosts (the first, except in an Epic room).
     const session = this.#session;
-    const table = session && this.#takesGame(session, game.room) ? session.hostedTable : null;
+    const takes = session !== null && this.#takesGame(session, game.room);
+    const table = takes ? session.hostedTable : null;
     const live: Live = {
       gameKey: game.gameKey,
-      server: table ? (session?.server ?? this.#deps.syncUrl) : this.#deps.syncUrl,
+      // The session's server whenever it takes the game, even before an Epic room's model gives its host a table.
+      server: takes ? session.server : this.#deps.syncUrl,
       roomId: game.room,
       pod: game.pod
         ? this.#podLink(
