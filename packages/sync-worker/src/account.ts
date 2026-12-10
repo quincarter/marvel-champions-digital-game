@@ -8,8 +8,12 @@
  *   `d:<id>` one device session: the SHA-256 of its token (never the token), platform, name, createdAt, lastSeen
  *            `deleting` is set when the owner asks to delete the account (see `beginDelete`): from then on only the
  *            delete route authenticates, and `finishDelete` clears the whole object
+ *   `deleted` the tombstone `finishDelete` leaves in place of everything else: `open` refuses the id for good, so a
+ *            sign-in that resolved the id before the deletion finished cannot make the account again. Account ids are
+ *            random and never reused, so it blocks nobody else.
  * `AccountDirectoryLogic` is one sign-in identity (the object named by `clerk:<user id>`): one row, the account id it
- * points at, chosen by the first caller and then fixed.
+ * points at, chosen by the first caller and then fixed. Once the account is deleted the row becomes a `deleted`
+ * tombstone (see `forget`).
  */
 
 import {
@@ -152,8 +156,9 @@ export class AccountLogic {
     identity: string,
     device: DeviceInfo,
     now: number,
-  ): Promise<AccountSession | "deleting" | null> {
+  ): Promise<AccountSession | "deleting" | "deleted" | null> {
     let meta = await this.storage.get<AccountMeta>("meta");
+    if (!meta && (await this.storage.get("deleted"))) return "deleted";
     if (meta && meta.accountId === accountId && meta.deleting) return "deleting";
     if (meta && meta.accountId !== accountId) return null;
     let unlocked: Unlocked | null = null;
@@ -172,6 +177,8 @@ export class AccountLogic {
         spaceToken: await sealSpaceToken(this.secret, accountId, spaceToken),
       };
       meta = await this.storage.get<AccountMeta>("meta");
+      // A deletion may have finished during the awaits above.
+      if (!meta && (await this.storage.get("deleted"))) return "deleted";
       if (!meta) {
         await this.storage.put("meta", created);
         meta = created;
@@ -201,6 +208,8 @@ export class AccountLogic {
       createdAt: now,
       lastSeen: now,
     };
+    // The hashing above can let a deletion finish; write no session into what it left.
+    if (!(await this.storage.get<AccountMeta>("meta"))) return "deleted";
     const all = await this.devices();
     const expired = all.filter((d) => now - d.lastSeen >= DEVICE_IDLE_EXPIRY_MS);
     if (expired.length > 0) await this.storage.delete(expired.map((d) => `d:${d.id}`));
@@ -362,8 +371,10 @@ export class AccountLogic {
     return true;
   }
 
+  /** Removes every row and leaves the `deleted` tombstone, so the id can never be signed in to again. */
   private async clear(): Promise<void> {
     await this.storage.deleteAll();
+    await this.storage.put("deleted", true);
     await this.storage.deleteAlarm();
   }
 
@@ -377,16 +388,28 @@ export class AccountLogic {
 export class AccountDirectoryLogic {
   constructor(private readonly storage: KeyValueStorage) {}
 
-  /** The account this identity points at; the first caller's `candidate` becomes it, and every later call gets the same. */
-  async resolve(candidate: string): Promise<string> {
+  /**
+   * The account this identity points at; the first caller's `candidate` becomes it, and every later call gets the same.
+   * `"deleted"` once the identity's account was deleted.
+   */
+  async resolve(candidate: string): Promise<string | "deleted"> {
     const existing = await this.storage.get<string>("account");
     if (existing) return existing;
+    if (await this.storage.get("deleted")) return "deleted";
     await this.storage.put("account", candidate);
     return candidate;
   }
 
-  /** Drops the mapping if it still points at `accountId` (a mapping made since for another account stays). */
+  /**
+   * Replaces the mapping with a `deleted` tombstone, for good. Deletion only gets here once Clerk has confirmed the
+   * user is gone (deleted, or 404), and Clerk never reuses a user id, so no real sign-in can come from this identity
+   * again; the tombstone stops a Clerk token issued before the deletion from mapping it to a new account. A player who
+   * signs up again gets a new Clerk user id and so a new identity. A mapping to another account is left alone.
+   */
   async forget(accountId: string): Promise<void> {
-    if ((await this.storage.get<string>("account")) === accountId) await this.storage.delete("account");
+    const existing = await this.storage.get<string>("account");
+    if (existing && existing !== accountId) return;
+    await this.storage.delete("account");
+    await this.storage.put("deleted", { accountId });
   }
 }

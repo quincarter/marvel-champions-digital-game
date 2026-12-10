@@ -2,7 +2,7 @@
  * One sync space (issue #276, step 2): a player's encrypted records, versioned by a single counter. The logic works over
  * a plain storage interface (the Durable Object class is a thin wrapper), so tests run it without workerd.
  *
- * Storage layout, three kinds of row:
+ * Storage layout, three kinds of row (and `retired`, which replaces them all once the space's account is deleted):
  *   `meta`          the SHA-256 of the bearer token (never the token), counters, and the recent batches
  *   `r:<key>`       a record's small stub: version, deleted, counted size. Read to check a write's base version.
  *   `v:<version>`   the version index: `<version>` zero-padded so keys sort numerically, holding the record's key and its
@@ -192,6 +192,8 @@ export class SyncSpaceLogic {
     }
     // Over the IP's creation quota: an existing space still confirms, nothing new is made.
     if (existingOnly) return quotaRefusal;
+    // An account's deleted space is never made again, even by a request authorized before the deletion.
+    if (await this.storage.get("retired")) return notFound;
     if (existing) await this.wipeAll();
     const meta: SpaceMeta = {
       tokenHash,
@@ -393,6 +395,23 @@ export class SyncSpaceLogic {
     if (!meta) return notFound;
     await this.wipeAll();
     return { ok: true, value: null, rows: 0 };
+  }
+
+  /**
+   * Account deletion: wipes the space for good, leaving only a `retired` tombstone, so a sync the account authorized
+   * before it was deleted and that arrives afterwards cannot make it again (`create` refuses it) or write to it
+   * (`authenticate` finds no meta). An account's space id is random and never reused, so the tombstone blocks nobody
+   * else. Safe to repeat, and retires a space that was never made too. A space under another token is left alone.
+   */
+  async retire(token: string, now: number): Promise<SyncOutcome<null>> {
+    const tokenHash = await hashProof(token);
+    const meta = await this.storage.get<SpaceMeta>("meta");
+    if (meta && meta.lastSeenAt + SPACE_IDLE_TTL_MS > now && !constantTimeEqual(tokenHash, meta.tokenHash)) {
+      return notFound;
+    }
+    await this.wipeAll();
+    await this.storage.put("retired", true);
+    return { ok: true, value: null, rows: 1 };
   }
 
   /** The alarm: the space has been idle for the whole TTL. */

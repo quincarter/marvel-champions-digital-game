@@ -22,11 +22,10 @@ export async function removeAccountData(
   now: number,
 ): Promise<RemoveResult> {
   try {
-    // A space that never existed or is already gone answers 404, which is as good as wiped. A sync that was already
-    // in flight can still recreate an empty space after this wipe; nothing points at it any more, so its idle TTL
-    // removes it.
+    // Retiring wipes the space and leaves a tombstone, so a sync authorized before the deletion and still in flight
+    // can neither make the space again nor write to it. A space that never existed is retired too.
     const wiped = await stubFor(env.SYNC_SPACE, plan.spaceId).fetch(
-      new Request("https://space/wipe", {
+      new Request("https://space/retire", {
         method: "POST",
         headers: { Authorization: `Bearer ${plan.spaceToken}`, "X-Now": String(now) },
       }),

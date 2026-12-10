@@ -180,7 +180,12 @@ export async function handleSync(
           },
         }),
       );
-      if (authorized.status === 409) return fail("deleting", cors);
+      // The session is the account's own, so this is not a failed attempt: give the reserved failure back.
+      if (authorized.status === 409) {
+        reserved = false;
+        await refund();
+        return fail("deleting", cors);
+      }
       if (!authorized.ok) return fail("not-found", cors);
       token = ((await authorized.json()) as { spaceToken: string }).spaceToken;
     }
