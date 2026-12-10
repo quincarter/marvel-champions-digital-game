@@ -241,6 +241,13 @@ export const UNLINKED_STATUS: SaveDataStatus = {
     return t("sync.unlinked");
   },
 };
+/** Unlink was refused (another tab held the sync lock, or it could not be taken): nothing changed. */
+export const UNLINK_REFUSED_STATUS: SaveDataStatus = {
+  tone: "error",
+  get text() {
+    return t("sync.error");
+  },
+};
 export const DELETED_STATUS: SaveDataStatus = {
   tone: "ok",
   get text() {

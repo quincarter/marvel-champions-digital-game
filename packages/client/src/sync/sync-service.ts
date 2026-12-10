@@ -24,8 +24,21 @@
  * then recovers its journal. Before each link change a tab first settles a journal left that way and takes up the link
  * another tab left in storage (`#catchUp`), so a join answered meanwhile sees the change (`link-changed`) and a setup
  * never makes a second space. Where `navigator.locks` is missing (every webview the app ships in has it) the lock is
- * skipped and only this tab's changes are ordered, as before; the staging's operation fencing
- * (`sync-replace-staging.ts`) still stops one join from overwriting another's journal.
+ * skipped and only this tab's changes are ordered, as before (no single-tab proof exists, so recovery is kept rather
+ * than refused there); the staging's operation fencing (`sync-replace-staging.ts`) still stops one join from
+ * overwriting another's journal. Where `navigator.locks` exists but a request for it fails, nothing destructive runs
+ * unlocked: a link change answers `unavailable`, the startup recovery keeps sync off for the session (its journal stays
+ * for the next start) and an ordinary run is skipped and retried.
+ *
+ * Ordinary sync runs take the same lock (`#runGuarded`) and, once they hold it, check the link in storage is the one
+ * their engine was built for (`#fenced`): a tab whose link another tab changed stops its engine, takes up the stored
+ * link (`#catchUp`) and syncs that, never the old space. A run started by a timer or a change does not wait: if another
+ * tab holds the lock (a link change, or another tab's run) it is skipped and retried later; the Sync now button waits
+ * (without blocking anything else). A tab's own link change aborts its waiting runs, and runs asked for while it is
+ * queued or held are skipped and rerun once it ends, so a run never waits on a lock its own link change holds. The
+ * replace's own first sync is the one run that already holds the lock (`#lockHeldByReplace`). Past games' removal
+ * (`whileSyncPaused`) writes no sync state or link, only this device's saves, which every tab of one space pushes
+ * alike, so it stays outside the lock.
  */
 import { parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
@@ -99,7 +112,16 @@ export const defaultServiceApi: SyncServiceApi = {
 
 /** The Web Locks API's `request`, as far as the service uses it (`navigator.locks`); injectable for tests. */
 export interface LinkLocks {
-  request<T>(name: string, options: { readonly ifAvailable?: boolean }, callback: () => Promise<T>): Promise<T>;
+  /**
+   * Runs `callback` holding the lock `name`. `ifAvailable`: never waits, `callback(false)` runs at once when another
+   * holder has it. `signal`: aborts a request still waiting (the promise rejects). Rejects without running `callback`
+   * when the lock cannot be requested at all.
+   */
+  request<T>(
+    name: string,
+    options: { readonly ifAvailable?: boolean; readonly signal?: AbortSignal },
+    callback: (granted: boolean) => Promise<T>,
+  ): Promise<T>;
 }
 
 /** The lock every tab's link changes and startup recovery hold (`SyncService`). */
@@ -109,7 +131,9 @@ export const LINK_LOCK = "mc-sync-link";
 export function browserLinkLocks(): LinkLocks | null {
   const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
   if (!locks || typeof locks.request !== "function") return null;
-  return { request: (name, options, callback) => locks.request(name, { ...options }, () => callback()) };
+  return {
+    request: (name, options, callback) => locks.request(name, { ...options }, (lock) => callback(lock !== null)),
+  };
 }
 
 export interface SyncServiceDeps {
@@ -289,6 +313,16 @@ export class SyncService {
   readonly #changeListeners = new Set<() => void>();
   readonly #resumeListeners = new Set<(checking: boolean) => void>();
   #started = false;
+  /** The engine's own run behind `#engine`'s guarded `sync`, with the code it was built for (`#runGuarded`). */
+  #inner: { readonly code: string; readonly run: () => Promise<SyncRunResult> } | null = null;
+  /** Link changes of this tab queued or running (`#exclusiveLink`); runs are skipped while any is. */
+  #linkOps = 0;
+  /** Aborts of the runs waiting for the tabs' lock, so this tab's own link change never waits behind them. */
+  readonly #lockWaiters = new Set<AbortController>();
+  /** A run was skipped for this tab's own link change: it is rerun when the last one ends. */
+  #rerunAfterLink = false;
+  /** True while the replace's first sync runs: it holds the tabs' lock already (`#replace`), so it takes none. */
+  #lockHeldByReplace = false;
   #held = false;
   /** Bumped by every link or unlink (`#link`, `#quiesce`), so a join can tell its question went stale. */
   #linkGeneration = 0;
@@ -355,15 +389,21 @@ export class SyncService {
   async start(): Promise<void> {
     if (this.#started) return;
     this.#started = true;
-    await this.#exclusiveLink(async () => {
-      // Another tab may have changed the link while this one waited for the lock: start from what is stored now.
-      const stored = loadSyncCode(this.#d.storage);
-      if (stored !== this.#code) {
-        this.#code = stored;
-        this.#linkGeneration++;
-      }
-      await this.#recoverReplace();
-    }, false);
+    await this.#exclusiveLink(
+      async () => {
+        // Another tab may have changed the link while this one waited for the lock: start from what is stored now.
+        const stored = loadSyncCode(this.#d.storage);
+        if (stored !== this.#code) {
+          this.#code = stored;
+          this.#linkGeneration++;
+        }
+        await this.#recoverReplace();
+      },
+      false,
+      // The lock could not be requested: whether another tab's join is mid-way is unknown, so nothing is recovered or
+      // synced this session (its journal, if any, stays for the next start).
+      () => this.#holdForRecovery(),
+    );
     if (this.#code !== null && this.#engine === null) {
       try {
         await this.#engageWith(this.#code);
@@ -377,7 +417,11 @@ export class SyncService {
 
   /** Turns sync on with a fresh recovery code. Nothing is saved when the space can't be created. */
   setUp(): Promise<ServiceResult<{ readonly recoveryCode: string }>> {
-    return this.#exclusiveLink(() => this.#setUp());
+    return this.#exclusiveLink(
+      () => this.#setUp(),
+      true,
+      () => UNAVAILABLE,
+    );
   }
 
   async #setUp(): Promise<ServiceResult<{ readonly recoveryCode: string }>> {
@@ -430,7 +474,11 @@ export class SyncService {
       }
     }
     if (choice === "cancel") return { ok: false, failure: { kind: "cancelled" } };
-    return this.#exclusiveLink(() => this.#commitJoin(code, creds, choice, { generation, linked }, found.info));
+    return this.#exclusiveLink(
+      () => this.#commitJoin(code, creds, choice, { generation, linked }, found.info),
+      true,
+      () => UNAVAILABLE,
+    );
   }
 
   /** A join's changes, once the player chose (`JoinChoice`), run under the link lock. */
@@ -595,7 +643,13 @@ export class SyncService {
     // The old space's last run has settled (`#quiesce`), but its scheduler bookkeeping may not have: this first
     // sync must be the new space's own run, not the tail of the old one.
     await this.#scheduler.idle();
-    const first = await this.#scheduler.syncNow();
+    this.#lockHeldByReplace = true;
+    let first: SyncRunResult | null;
+    try {
+      first = await this.#scheduler.syncNow();
+    } finally {
+      this.#lockHeldByReplace = false;
+    }
     if (first?.ok && !(first.unreadable && first.unreadable > 0)) {
       // Committed only now, after the checks: the engine wrote the new space's sync state before them, so a start
       // after a crash here must find the marker, not that state, to keep the replace (Codex review, PR #1403).
@@ -733,11 +787,19 @@ export class SyncService {
     }
   }
 
-  /** Stops syncing on this device. Local saves stay; the cloud copy stays for other devices. */
-  unlink(): Promise<void> {
-    return this.#exclusiveLink(async () => {
-      await this.#stopSyncing();
-    });
+  /**
+   * Stops syncing on this device. Local saves stay; the cloud copy stays for other devices. False, changing nothing,
+   * when the tabs' lock cannot be requested.
+   */
+  unlink(): Promise<boolean> {
+    return this.#exclusiveLink(
+      async () => {
+        await this.#stopSyncing();
+        return true;
+      },
+      true,
+      () => false,
+    );
   }
 
   /**
@@ -767,7 +829,11 @@ export class SyncService {
 
   /** Deletes the cloud copy for every device, then unlinks this one. On failure nothing changes. */
   deleteCloudData(): Promise<ServiceResult> {
-    return this.#exclusiveLink(() => this.#deleteCloudData());
+    return this.#exclusiveLink(
+      () => this.#deleteCloudData(),
+      true,
+      () => UNAVAILABLE,
+    );
   }
 
   async #deleteCloudData(): Promise<ServiceResult> {
@@ -831,7 +897,10 @@ export class SyncService {
    * lock (`LinkLocks`), `work` holds it throughout and, unless `catchUp` is false (the startup recovery does its own),
    * first catches up with what other tabs did (`#catchUp`).
    */
-  #exclusiveLink<T>(work: () => Promise<T>, catchUp = true): Promise<T> {
+  #exclusiveLink<T>(work: () => Promise<T>, catchUp = true, refused?: () => T): Promise<T> {
+    this.#linkOps++;
+    // Runs waiting for the lock give way: this change (and a replace's idle wait) must never wait behind them.
+    for (const waiter of [...this.#lockWaiters]) waiter.abort();
     const locked = () =>
       this.#crossTab(async () => {
         if (catchUp && this.#locks !== null) await this.#catchUp();
@@ -839,12 +908,22 @@ export class SyncService {
       });
     const run = this.#linkLock.then(locked, locked);
     this.#linkLock = run.catch(() => undefined);
-    return run;
+    return run
+      .catch((error: unknown) => {
+        if (error instanceof LockRefused && refused) return refused();
+        throw error;
+      })
+      .finally(() => {
+        if (--this.#linkOps > 0 || !this.#rerunAfterLink) return;
+        this.#rerunAfterLink = false;
+        if (this.#engine) void this.#scheduler.syncNow();
+      });
   }
 
   /**
-   * Runs `work` holding the tabs' link lock (`LINK_LOCK`) until it settles. Without Web Locks, or where requesting one
-   * fails before `work` ran (a context that refuses it), `work` runs unlocked, as it did before the lock.
+   * Runs `work` holding the tabs' link lock (`LINK_LOCK`) until it settles. Without Web Locks `work` runs unlocked,
+   * as it did before the lock. Where requesting one fails before `work` ran, `LockRefused` is thrown and `work` never
+   * runs: a destructive change must not go ahead unlocked.
    */
   async #crossTab<T>(work: () => Promise<T>): Promise<T> {
     const locks = this.#locks;
@@ -857,8 +936,60 @@ export class SyncService {
       });
     } catch (error) {
       if (ran) throw error;
-      return work();
+      throw new LockRefused();
     }
+  }
+
+  /**
+   * One ordinary sync run of `self` (the engine built for `code`), under the tabs' lock so it never overlaps another
+   * tab's link change or run, and fenced (`#fenced`). Null: the run was skipped (the scheduler tries again later).
+   * Never waits on this tab's own link change (`#linkOps`) or, unless `wait` (the Sync now button), on another tab.
+   */
+  async #runGuarded(code: string, self: SchedulerEngine, wait: boolean): Promise<SyncRunResult | null> {
+    if (this.#lockHeldByReplace) return this.#fenced(code, self);
+    if (this.#linkOps > 0) {
+      this.#rerunAfterLink = true;
+      return null;
+    }
+    const locks = this.#locks;
+    if (locks === null) return this.#fenced(code, self);
+    const abort = new AbortController();
+    if (wait) this.#lockWaiters.add(abort);
+    let ran = false;
+    try {
+      return await locks.request(
+        LINK_LOCK,
+        wait ? { signal: abort.signal } : { ifAvailable: true },
+        async (granted) => {
+          if (!granted) return null;
+          ran = true;
+          this.#lockWaiters.delete(abort);
+          return this.#fenced(code, self);
+        },
+      );
+    } catch (error) {
+      if (ran) throw error;
+      // Not requested, or given up for this tab's own link change (which reruns it): skipped, never run unlocked.
+      if (abort.signal.aborted) this.#rerunAfterLink = true;
+      return null;
+    } finally {
+      this.#lockWaiters.delete(abort);
+    }
+  }
+
+  /**
+   * Under the tabs' lock, just before a run's snapshot, apply and push: the run goes ahead only if `self` is still this
+   * tab's engine and the link in storage is the one it was built for. Another tab's change to the link stops it
+   * instead: the stored link is taken up (`#catchUp`) and, if there is one, synced in its place; the old space is never
+   * touched again.
+   */
+  async #fenced(code: string, self: SchedulerEngine): Promise<SyncRunResult | null> {
+    if (this.#engine !== self || this.#inner === null) return null;
+    if (loadSyncCode(this.#d.storage) === code) return this.#inner.run();
+    await this.#catchUp();
+    const next = this.#inner;
+    if (!this.#engine || !next || loadSyncCode(this.#d.storage) !== next.code) return null;
+    return next.run();
   }
 
   /**
@@ -1170,8 +1301,12 @@ export class SyncService {
       ...(this.#d.describeGame ? { describeGame: this.#d.describeGame } : {}),
       ...(this.#d.now ? { now: this.#d.now } : {}),
     });
-    this.#engine = {
-      sync: () => {
+    const guarded: SchedulerEngine = {
+      sync: (options) => this.#runGuarded(creds.recoveryCode, guarded, options?.wait === true),
+    };
+    this.#inner = {
+      code: creds.recoveryCode,
+      run: () => {
         const run = engine.sync().then((result) => {
           if (result.applied > 0) for (const listener of [...this.#appliedListeners]) listener();
           return result;
@@ -1180,6 +1315,7 @@ export class SyncService {
         return run;
       },
     };
+    this.#engine = guarded;
   }
 
   /**
@@ -1375,6 +1511,19 @@ function newOperationId(): string {
 }
 
 const STORAGE: SyncServiceFailure = { kind: "storage" };
+
+/** The tabs' lock could not be requested: a link change answers this and changes nothing (fail closed). */
+const UNAVAILABLE: { readonly ok: false; readonly failure: SyncServiceFailure } = {
+  ok: false,
+  failure: { kind: "unavailable" },
+};
+
+/** Thrown by `#crossTab` when the browser refused the lock request; the work behind it never ran. */
+class LockRefused extends Error {
+  constructor() {
+    super("The sync lock could not be requested.");
+  }
+}
 
 const STORAGE_FAILURE: { readonly ok: false; readonly failure: SyncServiceFailure } = {
   ok: false,

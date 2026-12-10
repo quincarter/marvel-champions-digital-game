@@ -33,7 +33,12 @@ import type { SyncRunFailure, SyncRunResult } from "./sync-engine.js";
 import type { SyncStatusStore } from "./sync-status.js";
 
 export interface SchedulerEngine {
-  sync(): Promise<SyncRunResult>;
+  /**
+   * `wait`: the player asked (Sync now), so the run may wait for the lock the app's tabs share (`SyncService`).
+   * Null: the run was skipped, nothing was read or sent (another tab holds the lock, or the link changed): the changes
+   * stay pending and it is retried.
+   */
+  sync(options?: { readonly wait?: boolean }): Promise<SyncRunResult | null>;
 }
 
 export interface EventSource {
@@ -151,8 +156,8 @@ export class SyncScheduler {
     this.#clearTimers();
     // Leaving the table lands here: a run already going may have missed the last commands, so they follow it at once.
     const running = this.#running;
-    if (running) return running.then((result) => (result?.ok && this.#pending ? this.#run(true) : result));
-    return this.#run(true);
+    if (running) return running.then((result) => (result?.ok && this.#pending ? this.#run(true, true) : result));
+    return this.#run(true, true);
   }
 
   /**
@@ -318,11 +323,11 @@ export class SyncScheduler {
 
   // ---- running ---------------------------------------------------------------------------------------------------
 
-  #run(force = false): Promise<SyncRunResult | null> {
+  #run(force = false, wait = false): Promise<SyncRunResult | null> {
     if (this.#running) return this.#running;
     if (this.#resumed) {
       // Paused (`pauseRuns`): the run starts at the release, or joins the one another waiting call started then.
-      return this.#resumed.then(() => this.#run(force));
+      return this.#resumed.then(() => this.#run(force, wait));
     }
     if (!force && this.#now() < this.#rateLimitedUntil) return Promise.resolve(null);
     const engine = this.#d.engine();
@@ -335,9 +340,10 @@ export class SyncScheduler {
     this.#pending = false;
     this.#waitingSince = null;
     this.#lastRunAt = this.#now();
-    this.#d.status.set({ state: "syncing", lastSyncedAt: this.#d.status.get().lastSyncedAt });
+    const before = this.#d.status.get();
+    this.#d.status.set({ state: "syncing", lastSyncedAt: before.lastSyncedAt });
     this.#running = engine
-      .sync()
+      .sync(wait ? { wait } : undefined)
       .catch((error): SyncRunResult => ({
         ok: false,
         failure: { kind: "error", message: error instanceof Error ? error.message : String(error) },
@@ -350,10 +356,27 @@ export class SyncScheduler {
       }))
       .then((result) => {
         this.#running = null;
+        if (result === null) {
+          this.#skipped(before);
+          return null;
+        }
         this.#finished(result);
         return result;
       });
     return this.#running;
+  }
+
+  /** The engine skipped the run (`SchedulerEngine.sync`): the status is as it was, changes still wait, a retry follows. */
+  #skipped(before: ReturnType<SyncStatusStore["get"]>): void {
+    this.#held = null;
+    this.#pending = true;
+    // Whatever the service set meanwhile (off, after an unlink) is not undone.
+    if (this.#d.status.get().state === "syncing") {
+      this.#d.status.set(
+        before.state === "synced" || before.state === "syncing" ? { ...before, state: "pending" } : before,
+      );
+    }
+    if (this.#d.engine()) this.#scheduleRetry();
   }
 
   #finished(result: SyncRunResult): void {

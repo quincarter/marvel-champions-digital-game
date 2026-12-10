@@ -92,6 +92,8 @@ function make(
     storage?: MapStorage;
     /** The tabs' lock; none unless a test shares one (Node has Web Locks, which would outlive a "closed" app). */
     locks?: LinkLocks;
+    /** Replaces the save-data change feed, so a test can fire a change by hand. */
+    onSaveDataChanged?: NonNullable<ConstructorParameters<typeof SyncService>[0]["onSaveDataChanged"]>;
   } = {},
 ) {
   const storage = over.storage ?? new MapStorage();
@@ -109,7 +111,7 @@ function make(
     api,
     ...(over.locks ? { locks: over.locks } : {}),
     engineApi: over.engineApi ?? server.api,
-    onSaveDataChanged: () => () => {},
+    onSaveDataChanged: over.onSaveDataChanged ?? (() => () => {}),
     newCode: () => CODE,
     ...(over.onTable ? { onTable: over.onTable } : {}),
     ...(over.timers ? { timers: over.timers } : {}),
@@ -1817,30 +1819,51 @@ describe("join when both sides hold saves (issue #1159)", () => {
      * order. `closeHolder` is a tab closed or killed while holding it: the lock is released, its work never settles.
      */
     class FakeLocks implements LinkLocks {
-      #tail: Promise<void> = Promise.resolve();
-      #release: (() => void) | null = null;
+      #holder: { freed: boolean } | null = null;
+      readonly #waiting: { go: () => void }[] = [];
       held = false;
-      request<T>(_name: string, _options: object, callback: () => Promise<T>): Promise<T> {
-        const turn = this.#tail;
-        let release!: () => void;
-        const released = new Promise<void>((resolve) => (release = resolve));
-        this.#tail = turn.then(() => released);
-        return turn.then(async () => {
-          this.held = true;
-          this.#release = () => {
-            this.held = false;
-            release();
-          };
-          try {
-            return await callback();
-          } finally {
-            this.#release?.();
-          }
+      /** Every request is refused (the browser threw before running the callback). */
+      refuse = false;
+      /** The names of the requests made, `ifAvailable` ones marked. */
+      readonly requests: string[] = [];
+      request<T>(
+        _name: string,
+        options: { ifAvailable?: boolean; signal?: AbortSignal },
+        callback: (granted: boolean) => Promise<T>,
+      ): Promise<T> {
+        this.requests.push(options.ifAvailable ? "ifAvailable" : options.signal ? "wait" : "exclusive");
+        if (this.refuse) return Promise.reject(new Error("locks refused"));
+        if (this.#holder === null) return this.#run(callback);
+        if (options.ifAvailable) return callback(false);
+        return new Promise<T>((resolve, reject) => {
+          const waiter = { go: () => this.#run(callback).then(resolve, reject) };
+          this.#waiting.push(waiter);
+          options.signal?.addEventListener("abort", () => {
+            const at = this.#waiting.indexOf(waiter);
+            if (at < 0) return;
+            this.#waiting.splice(at, 1);
+            reject(new Error("AbortError"));
+          });
         });
       }
+      #run<T>(callback: (granted: boolean) => Promise<T>): Promise<T> {
+        const hold = { freed: false };
+        this.#holder = hold;
+        this.held = true;
+        return callback(true).finally(() => this.#free(hold));
+      }
+      #free(hold: { freed: boolean }) {
+        if (hold.freed) return;
+        hold.freed = true;
+        const next = this.#waiting.shift();
+        if (next) next.go();
+        else {
+          this.#holder = null;
+          this.held = false;
+        }
+      }
       closeHolder() {
-        this.#release?.();
-        this.#release = null;
+        if (this.#holder) this.#free(this.#holder);
       }
     }
 
@@ -1988,6 +2011,220 @@ describe("join when both sides hold saves (issue #1159)", () => {
       expect([...tab1.local.values.keys()]).toEqual(["db:mc-decks:decks:a"]);
       expect(tombstones(third)).toBe(0);
       expect(tombstones(own)).toBe(0);
+    });
+
+    /** A change feed and timers a test drives by hand: `change()` is a deck saved, `fire()` runs every timer set. */
+    function manual() {
+      let listener: ((reason: "deck") => void) | null = null;
+      const fns = new Map<number, () => void>();
+      let next = 0;
+      return {
+        onSaveDataChanged: (l: (reason: never) => void) => {
+          listener = l as (reason: "deck") => void;
+          return () => {};
+        },
+        timers: {
+          set: (fn: () => void) => {
+            fns.set(++next, fn);
+            return next;
+          },
+          clear: (handle: unknown) => void fns.delete(handle as number),
+        } satisfies Timers,
+        change: () => listener?.("deck"),
+        fire: () => {
+          const due = [...fns.values()];
+          fns.clear();
+          for (const fn of due) fn();
+        },
+      };
+    }
+
+    const snapshotOf = (server: FakeServer) => JSON.stringify([...server.records.entries()]);
+
+    describe("ordinary runs of an open tab are fenced by the same lock (Codex P1, PR #1403)", () => {
+      test("a tab mid-run on the old space holds a replace in another tab off; later runs reach only the new space", async () => {
+        const { b: unlocked, target, own } = await linkedElsewhere();
+        const locks = new FakeLocks();
+        const spaces = { [CODE]: target, [OTHER]: own };
+        const api = twoSpaces(spaces);
+        const feed = manual();
+        // Tab A opens first and idles; tab B's start run on OTHER is held at the server until `go`.
+        const tabA = secondTab(unlocked, spaces, locks);
+        await tabA.service.start();
+        await settle();
+        let go!: () => void;
+        const gate = new Promise<void>((resolve) => (go = resolve));
+        const tabB = make(target, {
+          api: api.api,
+          engineApi: {
+            ...api.engineApi,
+            changes: async (creds, since) => {
+              if (creds.recoveryCode === OTHER) await gate;
+              return api.engineApi.changes(creds, since);
+            },
+          },
+          storage: unlocked.storage,
+          local: unlocked.local,
+          state: unlocked.state,
+          staging: unlocked.staging,
+          locks,
+          ...feed,
+        });
+        await tabB.service.start();
+        await settle();
+        expect(locks.held).toBe(true);
+        const ownBefore = snapshotOf(own);
+        const joined = tabA.service.join(CODE, asking("replace"));
+        await settle();
+        // A waits for B's run: nothing is staged, cleared or linked yet.
+        expect(tabA.staging.value).toBeNull();
+        expect(loadSyncCode(tabA.storage)).toBe(OTHER);
+        expect(tabA.local.values.has("db:mc-decks:decks:b")).toBe(true);
+        go();
+        expect(await joined).toEqual({ ok: true });
+        expect(loadSyncCode(tabA.storage)).toBe(CODE);
+        expect(tabA.local.values.has("db:mc-decks:decks:b")).toBe(false);
+        expect(snapshotOf(own)).toBe(ownBefore);
+        // B's change timer fires after the commit: its engine is still the OLD one, so the run adopts NEW instead.
+        feed.change();
+        feed.fire();
+        await settle();
+        expect(tabB.service.recoveryCode()).toBe(CODE);
+        expect(snapshotOf(own)).toBe(ownBefore);
+        expect(tombstones(own)).toBe(0);
+        expect(own.records.has("db:mc-decks:decks:a")).toBe(false);
+        // Sync now does the same through the other path, and still reaches only NEW.
+        const result = await tabB.service.syncNow();
+        expect(result?.ok).toBe(true);
+        expect(snapshotOf(own)).toBe(ownBefore);
+        expect(tombstones(own)).toBe(0);
+        expect(tabB.service.recoveryCode()).toBe(CODE);
+        expect(tombstones(target)).toBe(0);
+      });
+
+      test("Sync now in a stale tab adopts the new link and runs it; the old space is never written", async () => {
+        const { b: unlocked, target, own } = await linkedElsewhere();
+        const locks = new FakeLocks();
+        const spaces = { [CODE]: target, [OTHER]: own };
+        const tabA = secondTab(unlocked, spaces, locks);
+        const tabB = secondTab(unlocked, spaces, locks);
+        await tabA.service.start();
+        await tabB.service.start();
+        await settle();
+        const ownBefore = snapshotOf(own);
+        expect(await tabA.service.join(CODE, asking("replace"))).toEqual({ ok: true });
+        expect(tabB.service.recoveryCode()).toBe(OTHER);
+        const result = await tabB.service.syncNow();
+        expect(result?.ok).toBe(true);
+        expect(tabB.service.recoveryCode()).toBe(CODE);
+        expect(snapshotOf(own)).toBe(ownBefore);
+      });
+
+      test("a timer run during another tab's replace is skipped and reaches no space", async () => {
+        const { b: unlocked, target, own } = await linkedElsewhere();
+        const locks = new FakeLocks();
+        const spaces = { [CODE]: target, [OTHER]: own };
+        const feed = manual();
+        const tabB = make(target, {
+          ...twoSpaces(spaces),
+          storage: unlocked.storage,
+          local: unlocked.local,
+          state: unlocked.state,
+          staging: unlocked.staging,
+          locks,
+          ...feed,
+        });
+        await tabB.service.start();
+        await settle();
+        let go!: () => void;
+        const gate = new Promise<void>((resolve) => (go = resolve));
+        const api = twoSpaces(spaces);
+        const tabA = make(target, {
+          api: api.api,
+          engineApi: {
+            ...api.engineApi,
+            changes: async (creds, since) => {
+              if (creds.recoveryCode === CODE) await gate;
+              return api.engineApi.changes(creds, since);
+            },
+          },
+          storage: unlocked.storage,
+          local: unlocked.local,
+          state: unlocked.state,
+          staging: unlocked.staging,
+          locks,
+        });
+        await tabA.service.start();
+        const joined = tabA.service.join(CODE, asking("replace"));
+        await settle();
+        expect(locks.held).toBe(true);
+        const [ownBefore, targetBefore] = [snapshotOf(own), snapshotOf(target)];
+        const stateBefore = new Map(tabB.state.map);
+        feed.change();
+        feed.fire();
+        await settle();
+        expect(locks.requests).toContain("ifAvailable");
+        expect(snapshotOf(own)).toBe(ownBefore);
+        expect(snapshotOf(target)).toBe(targetBefore);
+        expect(tabB.state.map).toEqual(stateBefore);
+        expect(tabB.service.status.get().state).not.toBe("syncing");
+        go();
+        expect(await joined).toEqual({ ok: true });
+        // The retry it left behind runs after the commit, on the new link only.
+        feed.fire();
+        await settle();
+        expect(tabB.service.recoveryCode()).toBe(CODE);
+        expect(snapshotOf(own)).toBe(ownBefore);
+        expect(tombstones(own)).toBe(0);
+      });
+
+      test("when the lock cannot be requested a replace and an ordinary run refuse instead of running unlocked", async () => {
+        const { b: unlocked, target, own } = await linkedElsewhere();
+        const locks = new FakeLocks();
+        const spaces = { [CODE]: target, [OTHER]: own };
+        const tab = secondTab(unlocked, spaces, locks);
+        await tab.service.start();
+        await settle();
+        const [ownBefore, targetBefore] = [snapshotOf(own), snapshotOf(target)];
+        const savesBefore = new Map(tab.local.values);
+        locks.refuse = true;
+        expect(await tab.service.join(CODE, asking("replace"))).toEqual({
+          ok: false,
+          failure: { kind: "unavailable" },
+        });
+        expect(await tab.service.syncNow()).toBeNull();
+        expect(await tab.service.unlink()).toBe(false);
+        expect(loadSyncCode(tab.storage)).toBe(OTHER);
+        expect(tab.staging.value).toBeNull();
+        expect(tab.local.values).toEqual(savesBefore);
+        expect(snapshotOf(own)).toBe(ownBefore);
+        expect(snapshotOf(target)).toBe(targetBefore);
+      });
+
+      test("when the lock cannot be requested at start, the journal is left alone and sync stays off", async () => {
+        const { b: unlocked, target, own } = await linkedElsewhere();
+        const locks = new FakeLocks();
+        await unlocked.staging.write({
+          operation: "left-behind",
+          mode: "replace",
+          previous: OTHER,
+          next: CODE,
+          records: [],
+          before: [],
+          kept: null,
+        });
+        locks.refuse = true;
+        const tab = secondTab(unlocked, { [CODE]: target, [OTHER]: own }, locks);
+        await tab.service.start();
+        expect(tab.staging.value?.operation).toBe("left-behind");
+        expect(tab.service.isOn()).toBe(false);
+        expect(tab.service.status.get().state).toBe("off");
+        locks.refuse = false;
+        const next = secondTab(unlocked, { [CODE]: target, [OTHER]: own }, locks);
+        await next.service.start();
+        expect(next.staging.value).toBeNull();
+        expect(next.service.recoveryCode()).toBe(OTHER);
+      });
     });
 
     test("a join never overwrites another join's staging", async () => {

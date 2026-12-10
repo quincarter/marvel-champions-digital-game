@@ -47,6 +47,7 @@ import {
   syncOnIntro,
   syncRowTitle,
   UNLINKED_STATUS,
+  UNLINK_REFUSED_STATUS,
   recoveryCodeText,
   syncFailureStatusOf,
   syncLinkUrlOf,
@@ -332,8 +333,8 @@ export class SyncDataOverlay extends Phaser.Scene {
 
   async #unlink(): Promise<void> {
     if (this.#step.kind !== "unlink") return;
-    await syncService().unlink();
-    if (this.sys.isActive()) this.#set({ kind: "home" }, UNLINKED_STATUS);
+    const unlinked = await syncService().unlink();
+    if (this.sys.isActive()) this.#set({ kind: "home" }, unlinked ? UNLINKED_STATUS : UNLINK_REFUSED_STATUS);
   }
 
   async #delete(): Promise<void> {
