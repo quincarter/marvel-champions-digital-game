@@ -20,6 +20,7 @@
  * A store or database this build doesn't know (written by a newer build) is neither read nor written: records for it
  * are ignored on apply. The spec list, the factory and `localStorage` are injectable so tests run on `fake-indexeddb`.
  */
+import { isOnlineCopy } from "../engine/campaign-storage.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
 import {
   SAVED_DATABASES,
@@ -388,8 +389,13 @@ export class IdbLocalSaveData implements LocalSaveData {
           // revision and a fresh write id (inside this transaction), so any compensation holding the old token conflicts.
           const key = (value as { id?: string }).id;
           const read = rows.get(key as IDBValidKey) as IDBRequest<object | undefined>;
-          read.onsuccess = () =>
-            rows.put(stampedWrite(value as object, read.result as Record<string, unknown> | undefined));
+          read.onsuccess = () => {
+            const previous = read.result as Record<string, unknown> | undefined;
+            // A device's own run is never replaced by an incoming online copy of the same id (docs/online-campaigns.md 6.5); an
+            // incoming own run does replace a local copy.
+            if (previous && !isOnlineCopy(previous) && isOnlineCopy(value as object)) return;
+            rows.put(stampedWrite(value as object, previous));
+          };
         }
       } catch (cause) {
         // One bad record undoes the database's whole share, so a retry starts from where this began.

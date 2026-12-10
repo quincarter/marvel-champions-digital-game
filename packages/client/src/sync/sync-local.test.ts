@@ -509,3 +509,59 @@ describe("Your stats travel with sync (#529)", () => {
     expect(meta?.lastPlayedOn).toEqual({ platform: "android" });
   });
 });
+
+describe("an incoming online copy row and a device's own run", () => {
+  const KEY = "db:mc-campaigns:campaigns:r1";
+  const row = (name: string, online?: object) => ({
+    id: "r1",
+    campaignId: "trors",
+    recordSchema: 1,
+    schema: 1,
+    name,
+    box: "MC10",
+    createdAt: 1,
+    updatedAt: 1,
+    ...(online ? { online } : {}),
+  });
+  const copyMark = {
+    role: "copy",
+    stamp: { branch: "r1", rev: 5, writeId: "w5", ancestry: [] },
+    runId: "r1",
+    receivedAt: 1,
+  };
+
+  function setup() {
+    const factory = new IDBFactory();
+    const storage = new IdbCampaignStorage(factory);
+    const local = new IdbLocalSaveData({ indexedDB: factory, localStorage: null, openGameId: () => null });
+    return { storage, local };
+  }
+
+  test("a device's own run is never replaced by an incoming copy of the same id", async () => {
+    const { storage, local } = setup();
+    await storage.create(row("mine") as never);
+    const before = await storage.load("r1");
+    await local.apply([{ key: KEY, value: row("theirs", copyMark) }], []);
+    const after = await storage.load("r1");
+    expect(after?.name).toBe("mine");
+    expect(after?.online).toBeUndefined();
+    expect(after?.revision).toBe(before?.revision);
+  });
+
+  test("an incoming own run replaces a local copy", async () => {
+    const { storage, local } = setup();
+    await storage.storeCopy(row("copy") as never, copyMark as never);
+    await local.apply([{ key: KEY, value: row("run from my other device") }], []);
+    const after = await storage.load("r1");
+    expect(after?.name).toBe("run from my other device");
+    expect(after?.online).toBeUndefined();
+  });
+
+  test("an incoming copy still creates a row when none exists, and replaces a local copy", async () => {
+    const { storage, local } = setup();
+    await local.apply([{ key: KEY, value: row("first", copyMark) }], []);
+    expect((await storage.load("r1"))?.online?.role).toBe("copy");
+    await local.apply([{ key: KEY, value: row("second", copyMark) }], []);
+    expect((await storage.load("r1"))?.name).toBe("second");
+  });
+});
