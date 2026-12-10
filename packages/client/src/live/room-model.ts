@@ -508,7 +508,7 @@ export class RoomModel {
         this.#refusal = {
           reason: message.reason,
           ...(seat ? { seat } : {}),
-          ...(message.gid === undefined ? {} : { gid: message.gid }),
+          ...(typeof message.gid === "string" ? { gid: message.gid } : {}),
           seq: ++this.#refusalSeq,
         };
         return true;

@@ -1967,7 +1967,8 @@ export class GameRoomLogic {
         // A replacement from a host whose game was never confirmed installs a header like `start` does.
         if (message.lobbyRev !== undefined) {
           const lobby = await this.loadLobby();
-          if (lobby && this.lobbyRevStale(lobby, message.lobbyRev, table)) return this.refuse(socket, "lobby-changed");
+          if (lobby && this.lobbyRevStale(lobby, message.lobbyRev, table))
+            return this.refuse(socket, "lobby-changed", { gid: message.gid });
           // The same admission a `start` gets: a Competitive game needs its reveal, a settled reset and its sides saved.
           const notAdmitted = await this.lobbyTurn_(lockHeld, () =>
             this.admitCompetitive(message.lobbyRev, table, message.gid),
