@@ -601,6 +601,27 @@ jobs:
       # A draft release (the publish input off) is not on npm yet: publishing it by hand later runs mod-sdk.yml again.
       npm: ${{ needs.check-and-cut-release.outputs.publish != 'false' && 'true' || 'false' }}
 
+  # The self-hosted room server's Docker image, tagged with the release's version (room-server-image.yml). Called from
+  # here because a release this workflow publishes starts no other workflow. Not in finalize-release's needs, so a
+  # registry outage never holds the game's release back. A draft release (the publish input off) pushes no image: it
+  # isn't out yet, and `latest` must not move to it. Publishing it by hand runs room-server-image.yml on its own.
+  #
+  # After finalize-release, so the release is published and GitHub's Latest by the time the image workflow checks
+  # (only that release moves the `latest` image tag). A failed finalize-release pushes no image either; publishing the
+  # release by hand then runs room-server-image.yml on its own.
+  room-server:
+    name: Room server image
+    needs: [check-and-cut-release, finalize-release]
+    if: >-
+      !cancelled() && needs.finalize-release.result == 'success' &&
+      needs.check-and-cut-release.outputs.should_release == 'true' && needs.check-and-cut-release.outputs.publish != 'false'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/room-server-image.yml
+    with:
+      tag: ${{ needs.check-and-cut-release.outputs.tag }}
+
   # The pull requests bumping the SDK pin of the Mod Store registry and of the pack template to the version just
   # published to npm (mods-registry-sdk-pr.yml), or the open ones moved to it. Only once npm has it: not for a draft
   # release.

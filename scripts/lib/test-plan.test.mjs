@@ -49,6 +49,11 @@ describe("affectedBy: files outside packages/", () => {
       assert.deepEqual(projects(path), ALL, path);
   });
 
+  it("runs the Worker and room server job, and not the client, for a room server change", () => {
+    assert.deepEqual(projects("packages/room-server/src/server.ts"), ["sync-worker"]);
+    assert.deepEqual(projects("packages/sync-worker/src/game-room.ts"), ["client", "sync-worker"]);
+  });
+
   it("keeps a skipped doc from hiding a package change beside it", () => {
     assert.deepEqual(projects("docs/phase7-wave9.md", "packages/engine/src/x.ts"), [
       "engine",
@@ -156,6 +161,14 @@ describe("ci-test-plan.mjs", () => {
   it("plans the client's jobs for a rulings change", () => {
     const names = plan(["docs/rulings/marvel-champions-rulings-post-rrg-1-7.md"]).include.map((job) => job.name);
     assert.ok(names.length > 0 && names.every((name) => name.startsWith("client")), names.join(", "));
+  });
+
+  it("runs the room server's tests in the sync Worker's job", () => {
+    const jobs = plan(["packages/room-server/src/server.ts"]).include;
+    assert.deepEqual(
+      jobs.map((job) => job.args),
+      ["--project @mc/sync-worker --project @mc/room-server"],
+    );
   });
 
   it("plans every job when there is no list of changed files", () => {

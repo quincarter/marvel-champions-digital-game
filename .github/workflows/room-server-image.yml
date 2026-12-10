@@ -1,0 +1,180 @@
+# The self-hosted room server's Docker image (packages/room-server/Dockerfile, issue #1394): ghcr.io/<owner>/mc-room-server.
+#
+# release-on-merge.yml calls this as its `room-server` job once it has tagged a release: it builds the image for
+# linux/amd64 and linux/arm64 (a Raspberry Pi), starts it, checks that /health reports the release's version, and
+# pushes it tagged with the version (1.7.0). Then `latest` is pointed at the image of the release GitHub marks Latest
+# (the newest published full release), whichever run gets there: a draft pushes nothing, and a pre-release, a manual
+# build of a branch, an older tag or a rerun of a superseded release never moves it. That workflow publishes releases
+# with GITHUB_TOKEN, which
+# starts no other workflow, so the `release: published` trigger only fires for a release published by hand.
+#
+# A pull request that changes the server, the room code it runs or this file builds the amd64 image and runs the same
+# check, pushing nothing. A manual run builds from a tag (or the branch it runs on) and pushes only when asked.
+name: Room server image
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        description: "The release tag to build from (v1.7.0)"
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - packages/room-server/**
+      - packages/sync-worker/**
+      - pnpm-lock.yaml
+      - .github/workflows/room-server-image.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build from (empty: the branch this runs on)"
+        required: false
+        default: ""
+        type: string
+      push:
+        description: "Push the image to GHCR"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run per tag (or branch): every release's version tag is pushed, however many land together.
+  group: room-server-image-${{ inputs.tag || github.event.release.tag_name || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    name: Build, check and push
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      pushed: ${{ env.PUSH }}
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name || '' }}
+      # A release (by call, by hand, or a manual run that asks) pushes; a pull request never does.
+      PUSH: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.push) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG || github.ref }}
+          persist-credentials: false
+
+      - name: Version and image name
+        id: meta
+        shell: bash
+        run: |
+          if [ -n "$TAG" ]; then VERSION="${TAG#v}"; else VERSION="$(node -p "require('./package.json').version")-dev"; fi
+          OWNER="$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          {
+            echo "version=${VERSION}"
+            echo "image=ghcr.io/${OWNER}/mc-room-server"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      # The image as the host runs it (amd64), loaded into the runner's Docker for the check below.
+      - name: Build the amd64 image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: packages/room-server/Dockerfile
+          platforms: linux/amd64
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          load: true
+          tags: mc-room-server:check
+          cache-from: type=gha,scope=room-server
+          cache-to: type=gha,scope=room-server,mode=max
+
+      - name: Start it and check /health
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          docker run -d --name room-server -p 8787:8787 -e SERVER_NAME="CI check" mc-room-server:check
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8787/health > health.json 2>/dev/null; then break; fi
+            sleep 1
+          done
+          cat health.json; echo
+          node -e '
+            const h = JSON.parse(require("fs").readFileSync("health.json", "utf8"));
+            if (h.server !== "mc-room-server" || h.version !== process.env.VERSION || h.name !== "CI check") {
+              console.error("unexpected /health", h); process.exit(1);
+            }'
+          # A room can be created: the full path through the handlers, the objects and SQLite.
+          code=$(curl -s -o room.json -w '%{http_code}' -X POST -H 'Origin: http://localhost:5173' \
+            -H 'Content-Type: application/json' -d '{"lobby":true}' http://127.0.0.1:8787/room)
+          cat room.json; echo
+          [ "$code" = "201" ]
+          docker logs room-server
+
+      - name: Log in to GHCR
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Both architectures, the arm64 half under QEMU; the amd64 half comes from the cache of the build above.
+      - name: Build and push amd64 and arm64
+        if: env.PUSH == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: packages/room-server/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          push: true
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=room-server
+          cache-to: type=gha,scope=room-server,mode=max
+
+  # Points `latest` at the image of the release GitHub marks Latest, not at this run's: any run that pushed converges
+  # on the same answer, so the newest one to finish is always right, and a cancelled pending one loses nothing. If that
+  # release's image is not pushed yet, its own run does this when it is.
+  latest:
+    name: Point latest at the Latest release
+    needs: image
+    if: needs.image.outputs.pushed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: room-server-latest
+      cancel-in-progress: false
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Re-point latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.image.outputs.image }}
+        run: |
+          if ! current="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"; then
+            echo "::warning::Could not read the Latest release; latest left as it is."; exit 0
+          fi
+          version="${current#v}"
+          if ! docker buildx imagetools inspect "${IMAGE}:${version}" > /dev/null 2>&1; then
+            echo "No image for the Latest release ${current} yet; its own run points latest at it."; exit 0
+          fi
+          docker buildx imagetools create -t "${IMAGE}:latest" "${IMAGE}:${version}"
+          echo "latest -> ${version}"
