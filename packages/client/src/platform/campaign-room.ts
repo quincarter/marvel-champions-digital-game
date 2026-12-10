@@ -35,6 +35,7 @@ import { cardDisplayName } from "../view/hero-names.js";
 import { ROOM_SEATS_DEFAULT, clampSeatCount, seatSpecsOf } from "../view/room-table-setup.js";
 import { startBlock } from "../view/room-lobby-model.js";
 import { onRoomState, roomState, seatMappingAt, sendCampaignCopy, setLobby, startGame } from "./room.js";
+import { watchGameNotAdmitted } from "./live-watch.js";
 
 export type { CampaignIssueStart, HostCampaignResult };
 
@@ -282,10 +283,7 @@ export function startCampaignIssue(
       resume: (gameId, signal) => store.resume(gameId, signal ? { signal } : undefined),
       start: (config, signal) => startGame(config, signal ? { signal } : undefined),
       watchAdmission,
-      roomShows: () => {
-        const room = roomState();
-        return { connected: room.connection === "connected", gid: room.gid };
-      },
+      watchNotAdmitted: watchGameNotAdmitted,
       gidOf: async (gameId) => {
         const save = (await store.listSaves()).find((one) => one.id === gameId);
         return save ? gidOfGame(save.id, save.createdAt) : null;

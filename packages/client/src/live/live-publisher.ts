@@ -127,6 +127,11 @@ export interface LivePublisherOptions {
   readonly onResync?: () => void;
   /** The room refused the log as too large (past its cap): this game is no longer streamed. */
   readonly onGiveUp?: () => void;
+  /**
+   * A resumed lobby game (`requireAdmittedRoom`) met a room that does not hold it as its table, so it can never be
+   * admitted from here: definitive, unlike a slow answer. Fires once, together with `onGiveUp`.
+   */
+  readonly onNotAdmitted?: () => void;
   /** The room refused the first `start` because the lobby had changed since the game was built (`lobby-changed`). */
   readonly onLobbyChanged?: () => void;
   /** The room confirmed it admitted this game (`started`): the host persists the admission id to resume it later. */
@@ -179,6 +184,7 @@ export class LivePublisher {
   readonly #table: string;
   readonly #onResync: (() => void) | undefined;
   readonly #onGiveUp: (() => void) | undefined;
+  readonly #onNotAdmitted: (() => void) | undefined;
   readonly #onLobbyChanged: (() => void) | undefined;
   readonly #onAdmitted: ((gid: string) => void) | undefined;
   /**
@@ -229,6 +235,7 @@ export class LivePublisher {
     this.#table = options.table ?? FIRST_TABLE;
     this.#onResync = options.onResync;
     this.#onGiveUp = options.onGiveUp;
+    this.#onNotAdmitted = options.onNotAdmitted;
     this.#onLobbyChanged = options.onLobbyChanged;
     this.#onAdmitted = options.onAdmitted;
     if (options.gid) this.#gid = options.gid;
@@ -490,6 +497,7 @@ export class LivePublisher {
   #mayInstall(): boolean {
     if (!this.#joinOnly || this.#repair) return true;
     this.#gaveUp = true;
+    this.#onNotAdmitted?.();
     this.#onGiveUp?.();
     return false;
   }

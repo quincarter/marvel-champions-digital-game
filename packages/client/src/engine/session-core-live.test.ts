@@ -3,6 +3,7 @@ import type { Command, LegalActions } from "@mc/engine";
 import { MemoryGameStorage, type SaveMeta } from "./game-storage.js";
 import { EngineSessionCore } from "./session-core.js";
 import type { SessionConfig } from "./host.js";
+import { gidOfGame } from "../live/live-publisher.js";
 
 const CONFIG: SessionConfig = {
   scenarioId: "rhino",
@@ -25,6 +26,40 @@ function anyLegalCommand(legal: LegalActions): Command {
   if (legal.kind !== "turn") throw new Error("nothing legal");
   return (legal.legal.find((a) => a.action.kind === "endTurn") ?? legal.legal[0]!).example;
 }
+
+describe("EngineSessionCore live admission id", () => {
+  class FailingCreate extends MemoryGameStorage {
+    override async create(): Promise<void> {
+      throw new Error("disk full");
+    }
+  }
+
+  test("a saved watchable game's snapshot carries gidOfGame(save id, createdAt), unchanged after a resume", async () => {
+    const storage = new MemoryGameStorage();
+    const first = new EngineSessionCore({ storage, now: () => 4242 });
+    const started = await first.start(CONFIG);
+    const meta = (await storage.latestActive()) as SaveMeta;
+    expect(started.snapshot.liveGid).toBe(gidOfGame(meta.id, meta.createdAt));
+    const second = new EngineSessionCore({ storage });
+    const resumed = await second.resume(meta.id);
+    expect(resumed.snapshot.liveGid).toBe(started.snapshot.liveGid);
+  });
+
+  test("when the save fails it is gidOfGame of the engine's nonce, which the live game key is", async () => {
+    const core = new EngineSessionCore({ storage: new FailingCreate(), now: () => 4242 });
+    const started = await core.start(CONFIG);
+    expect(started.snapshot.saveError).not.toBeNull();
+    expect(started.snapshot.gameId ?? null).toBeNull();
+    expect(core.liveGameKey()).toBe("rhino:2026:4242");
+    expect(started.snapshot.liveGid).toBe(gidOfGame("rhino:2026:4242", 4242));
+  });
+
+  test("a game that is not watchable has none", async () => {
+    const core = new EngineSessionCore({ storage: new MemoryGameStorage() });
+    const started = await core.start({ ...CONFIG, watchable: undefined } as unknown as SessionConfig);
+    expect(started.snapshot).not.toHaveProperty("liveGid");
+  });
+});
 
 describe("EngineSessionCore live stream", () => {
   test("a game that is not watchable is never streamed", async () => {

@@ -172,6 +172,8 @@ export type LiveRoomOut =
   | { readonly kind: "room-resume-game"; readonly gameId: string }
   /** The room refused the host's game start as its lobby had changed (`lobby-changed`); the room dropped that game. */
   | { readonly kind: "room-start-refused" }
+  /** A resumed game's publisher found the room does not hold it, so it can never be admitted: its admission id. */
+  | { readonly kind: "room-game-not-admitted"; readonly gid: string }
   /** A guest's room was closed mid-game: the game it held, sent just ahead of the room's ended state. */
   | {
       readonly kind: "room-salvage";

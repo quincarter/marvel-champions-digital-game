@@ -110,6 +110,14 @@ describe("watchAdmissionWith", () => {
     expect(r.listeners.size).toBe(0);
   });
 
+  test("a resume ignoring refusals is only accepted or timed out", async () => {
+    const r = room(view("g-old"));
+    const wait = watchAdmissionWith(r.deps)("g-mine", undefined, { ignoreRefusals: true });
+    r.set(view("g-old", { seq: 1, reason: "not-allowed" }));
+    r.set(view("g-mine", { seq: 2, reason: "lobby-changed" }));
+    expect(await wait).toBe("accepted");
+  });
+
   test("times out after the window, and aborts with the visit", async () => {
     const r = room(view("g-old"));
     const wait = watchAdmissionWith(r.deps)("g-new");

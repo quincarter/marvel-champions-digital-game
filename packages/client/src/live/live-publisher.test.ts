@@ -675,6 +675,29 @@ describe("live publisher", () => {
       expect(other.sent.filter((m) => m.kind === "start")).toHaveLength(0);
     });
 
+    it("says the game is not admitted (once) only when a resumed game meets a room that does not hold it", () => {
+      const held = vi.fn();
+      const make = () => {
+        const sent: ClientMessage[] = [];
+        const publisher = new LivePublisher({
+          game: game([cmd(1)]),
+          watchBase: "https://web.example/",
+          send: (m) => (sent.push(m), true),
+          onStatus: () => {},
+          onNotAdmitted: held,
+        });
+        publisher.adoptGid("mine");
+        return publisher;
+      };
+      // A plain start (no live record) is never a give-up: the Worker may still admit it.
+      make().onWelcome({ commands: 0, ended: false, hasHeader: false });
+      expect(held).not.toHaveBeenCalled();
+      const resumed = make();
+      resumed.requireAdmittedRoom();
+      resumed.onWelcome({ commands: 0, ended: false, hasHeader: false });
+      expect(held).toHaveBeenCalledTimes(1);
+    });
+
     it("keeps its gid on every repair: two reconnects around a divergent log, then a reload", () => {
       const saved: string[] = [];
       const sent: ClientMessage[] = [];

@@ -52,16 +52,17 @@ export interface AdmissionDeps {
 
 /**
  * Snapshots the room's newest refusal now (call it before the start or resume) and answers a waiter for the admission of
- * the game with id `gid` (null: none can be told, so only a refusal or the timeout answers): `accepted` at once if the room already shows it, `refused` on a start refusal after the
- * snapshot, `timeout` after `ADMISSION_TIMEOUT_MS`, `aborted` when `signal` fires or the room is no longer the one the
- * snapshot was of. It never leaves a listener or timer.
+ * the game with id `gid` (null: none can be told, so only a refusal or the timeout answers): `accepted` at once if the
+ * room already shows it, `refused` on a start refusal after the snapshot (unless `ignoreRefusals`: a resume sends no
+ * start, so a refusal says nothing of it), `timeout` after `ADMISSION_TIMEOUT_MS`, `aborted` when `signal` fires or
+ * the room is no longer the one the snapshot was of. It never leaves a listener or timer.
  */
 export function watchAdmissionWith(
   deps: AdmissionDeps,
-): (gid: string | null, signal?: AbortSignal) => Promise<RoomAdmission> {
+): (gid: string | null, signal?: AbortSignal, options?: { readonly ignoreRefusals?: true }) => Promise<RoomAdmission> {
   const before = deps.roomState();
   let seen = before.refusal?.seq ?? null;
-  return (gid, signal) =>
+  return (gid, signal, options) =>
     new Promise((resolve) => {
       if (signal?.aborted) return resolve("aborted");
       let done = false;
@@ -84,7 +85,7 @@ export function watchAdmissionWith(
         // Another room's state says nothing of this start.
         if (before.roomId !== null && state.roomId !== before.roomId) return finish("aborted");
         const answer = admissionAnswer(seen, state, gid);
-        if (answer) return finish(answer);
+        if (answer === "accepted" || (answer && options?.ignoreRefusals !== true)) return finish(answer);
         // An unrelated refusal is seen once and never counts again.
         seen = state.refusal?.seq ?? seen;
       });

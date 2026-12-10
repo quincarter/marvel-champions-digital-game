@@ -52,6 +52,18 @@ export function takeRoomSalvage(): RoomGameSalvage | null {
   return game;
 }
 let startRefusedHandler: (() => void) | null = null;
+/** Games whose publisher found the room does not hold them (`room-game-not-admitted`), each with the count it came at. */
+const notAdmitted = new Map<string, number>();
+let notAdmittedCount = 0;
+
+/**
+ * Remembers now (call it before a resume) and answers whether the live worker has said, since, that the room does not
+ * hold the game with this admission id: the one definitive sign a resume can never be admitted.
+ */
+export function watchGameNotAdmitted(): (gid: string) => boolean {
+  const since = notAdmittedCount;
+  return (gid) => (notAdmitted.get(gid) ?? 0) > since;
+}
 let decksListener: ((id: number, decks: readonly SeatDeckEntry[] | null) => void) | null = null;
 /** Whether the room worker last reported a room (host or guest) this device is in. */
 let inRoom = false;
@@ -171,6 +183,10 @@ function spawn(): boolean {
         commands: event.data.commands,
         ...(event.data.adjusted ? { adjusted: true as const } : {}),
       };
+      return;
+    }
+    if (event.data.kind === "room-game-not-admitted") {
+      notAdmitted.set(event.data.gid, ++notAdmittedCount);
       return;
     }
     if (event.data.kind === "room-start-refused") {
