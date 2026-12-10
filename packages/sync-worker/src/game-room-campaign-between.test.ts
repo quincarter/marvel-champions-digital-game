@@ -208,6 +208,23 @@ describe("campaign requests", () => {
     expect(h.of("campaign-mark")).toHaveLength(0);
   });
 
+  it("a refused request carries its own ref, so its sender can tell which one", async () => {
+    const { withTable, answer, request } = await setup();
+    const { h, ann } = await withTable();
+    await answer(ann, { seat: "h2", ref: 11 });
+    await request(ann, "campaign-mark", { runId: "other", proposalKey: "p", mark: "wait", ref: 12 });
+    await answer(h, { ref: 13 });
+    expect(ann.of("refused").map((m) => [m.reason, m.ref])).toEqual([
+      ["campaign", 11],
+      ["out-of-order", 12],
+    ]);
+    expect(h.of("refused").map((m) => [m.reason, m.ref])).toEqual([["not-allowed", 13]]);
+    for (let i = 0; i < 11; i++) await request(ann, "campaign-mark", { proposalKey: "p", mark: "fine", ref: 20 + i });
+    const limited = ann.of("refused").filter((m) => m.reason === "rate-limited");
+    expect(limited).toHaveLength(1);
+    expect(Number.isInteger(limited[0]!.ref)).toBe(true);
+  });
+
   it("refuses a watcher without a seat, the host, and a run the lobby does not name", async () => {
     const { withTable, answer, join, request } = await setup();
     const { h, ann } = await withTable();

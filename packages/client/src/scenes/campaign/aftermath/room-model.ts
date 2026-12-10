@@ -35,6 +35,8 @@ export interface AftermathRoomInput {
   readonly candidates: readonly { readonly id: string; readonly name: string }[];
   /** What the last refused request said, or null. */
   readonly refusal: string | null;
+  /** Whether the hero being answered for has a card (or "keep none") picked. */
+  readonly answeringDecided?: boolean;
 }
 
 /** What the bar says in a room: the label, whether it can be pressed and why not. `lock`: it locks the host's proposal. */
@@ -43,6 +45,8 @@ export interface AftermathRoomBar {
   readonly enabled: boolean | null;
   readonly reason: string | null;
   readonly lock: string | null;
+  /** The away hero the host is answering for: the bar confirms that hero's picked card (`reason` while none is picked). */
+  readonly answer?: number;
 }
 
 export interface AftermathRoomView {
@@ -190,9 +194,20 @@ export function aftermathRoomViewOf(input: AftermathRoomInput): AftermathRoomVie
 
   // The bar: a group question is locked by the host; a seat's own question is confirmed by whoever holds that seat.
   let bar: AftermathRoomBar = { label: null, enabled: null, reason: null, lock: null };
+  const answeringTone = input.answering === null ? undefined : tones.get(input.answering);
   let lockKey: string | null = null;
   const proposal = pending && input.pendingKey ? between.proposals.find((p) => p.key === input.pendingKey) : undefined;
-  if (pending && pending.chooser !== "eachSeat" && proposal) {
+  if (input.answering !== null && answeringTone === "away" && pending?.chooser === "eachSeat") {
+    // The host is answering for an away hero: its card is confirmed like any hero's, then goes to the driver.
+    const decided = input.answeringDecided === true;
+    bar = {
+      label: null,
+      enabled: decided,
+      reason: decided ? null : t("aftermath.reason.pick"),
+      lock: null,
+      answer: input.answering,
+    };
+  } else if (pending && pending.chooser !== "eachSeat" && proposal) {
     const owner = pending.chooser === "firstPlayer" ? seatOf(proposal.seatNumber) : undefined;
     const ownerTone = owner ? (tones.get(owner.seatNumber) ?? "waiting") : "yours";
     if (owner && ownerTone !== "yours") {
@@ -246,9 +261,9 @@ export function aftermathRoomViewOf(input: AftermathRoomInput): AftermathRoomVie
 /** The bar as a room's host sees it: a group question's Lock, or a hero's own confirm held back while its player decides. */
 export function roomBarOf(bar: AftermathBarModel, room: AftermathRoomView | null, busy: boolean): AftermathBarModel {
   if (!room || bar.action !== "commit") return bar;
-  const { label, enabled, reason, lock } = room.bar;
+  const { label, enabled, reason, lock, answer } = room.bar;
   // Lock stands on its own proposal (the host picks in one column, so the offline "every hero decided" rule does not apply).
-  if (lock !== null) {
+  if (lock !== null || answer !== undefined) {
     return {
       ...bar,
       label: label ?? bar.label,

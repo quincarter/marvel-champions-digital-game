@@ -11,7 +11,7 @@
  * worker only relays (`live-room-protocol.ts`). Moving it would split the fold across threads for no gain.
  */
 import { campaignDefinitionIn, campaignRecordOf } from "../campaign/pack-campaigns.js";
-import type { BetweenHostControls } from "../campaign/between-session.js";
+import type { BetweenHostControls, BetweenHostStarter } from "../campaign/between-session.js";
 import { setBetweenHostControls, setBetweenHostStarter } from "../campaign/room-binding.js";
 import { campaignPool } from "../content/campaign-pool.js";
 import { startBetweenHost, type BetweenHost, type BetweenWireRequest } from "../live/campaign-between-host.js";
@@ -86,6 +86,26 @@ function wiringOf(): BetweenRoomWiring {
   return wiring;
 }
 
+/** The screens' change listeners and the running driver's unsubscribe for each: a driver that restarts is listened to again. */
+const driverListeners = new Map<() => void, (() => void) | undefined>();
+function reattachDriverListeners(): void {
+  for (const [listener, off] of [...driverListeners]) {
+    off?.();
+    driverListeners.set(listener, currentBetweenHost()?.onChange(listener));
+  }
+}
+
+let wrappedStarter: BetweenHostStarter | null = null;
+/** The wiring's starter, plus re-attaching the screens' listeners to the driver it starts (a new run starts a new driver). */
+function starterOf(one: BetweenRoomWiring): BetweenHostStarter {
+  wrappedStarter ??= (session) => {
+    const stop = one.starter(session);
+    reattachDriverListeners();
+    return stop;
+  };
+  return wrappedStarter;
+}
+
 /** What the host's Aftermath reaches: the running driver and the room's seat hand-over (`BetweenHostControls`). */
 const controls: BetweenHostControls = {
   state: () => currentBetweenHost()?.state() ?? null,
@@ -103,10 +123,11 @@ const controls: BetweenHostControls = {
   candidates: () => assignCandidates(roomState()),
   handTo: (seatNumber, participant) => assignSeat(campaignSeatId(seatNumber), participant),
   onChange: (listener) => {
-    const offDriver = currentBetweenHost()?.onChange(listener);
+    driverListeners.set(listener, currentBetweenHost()?.onChange(listener));
     const offRoom = onRoomState(listener);
     return () => {
-      offDriver?.();
+      driverListeners.get(listener)?.();
+      driverListeners.delete(listener);
       offRoom();
     };
   },
@@ -122,7 +143,7 @@ export function syncBetweenHost(state: RoomState, bound: string | null): void {
     const one = wiringOf();
     if (boundRun !== null && boundRun !== bound) one.release();
     boundRun = bound;
-    setBetweenHostStarter(one.starter);
+    setBetweenHostStarter(starterOf(one));
     setBetweenHostControls(controls);
     one.roomChanged(state);
     return;

@@ -129,6 +129,10 @@ export function startAftermathScreen(
   let answeringSeat: number | null = null;
   let handingSeat: number | null = null;
   let refusal: string | null = null;
+  /** A pick, lock or answer is in flight: a second tap waits for it. */
+  let working = false;
+  /** The host's refusal in words: the room's own wording for why (never the driver's free text). */
+  const refusedWords = (why: "stale" | "not-offered" | "illegal" | "not-yours"): string => t(`between.refused.${why}`);
   if (room) {
     host.own(
       room.onChange(() => {
@@ -150,45 +154,65 @@ export function startAftermathScreen(
         t("briefing.seatFallback", { number: seat }),
       cardName: (cardId) => campaignCardsById().get(cardId)?.name ?? cardId,
       answering: answeringSeat,
+      answeringDecided:
+        answeringSeat !== null && (state.group?.decisions[answeringSeat]?.kind ?? "undecided") !== "undecided",
       handing: handingSeat,
       candidates: room.candidates(),
       refusal,
     });
   };
 
-  /** A pick (or "keep none") by the host in a room: its own hero's local pick, an away hero's answer, or a group proposal. */
-  const roomPick = async (seat: number, cardId: string | null): Promise<void> => {
+  /** A pick (or "keep none") by the host in a room: a local pick on its own hero or an away hero it answers for, or a group proposal. */
+  const roomPick = (seat: number, cardId: string | null): void => {
     const between = room?.state();
     const pending = session?.view().pending;
-    if (!room || !between || !pending) return;
-    const picked = cardId === null ? [] : [cardId];
+    if (!room || !between || !pending || working) return;
     refusal = null;
     if (pending.chooser !== "eachSeat") {
       flow.pick(seat, cardId);
-      const verdict = room.propose(campaignChoiceKey(pending), picked);
-      if (!verdict.ok) refusal = verdict.reason;
+      const verdict = room.propose(campaignChoiceKey(pending), cardId === null ? [] : [cardId]);
+      if (!verdict.ok) refusal = refusedWords(verdict.refused);
       return host.draw();
     }
-    if (answeringSeat === seat) {
-      const prompt = between.prompts.find((candidate) => candidate.seatNumber === seat && candidate.picked === null);
-      if (!prompt) return;
-      const verdict = await room.submitAsHost({ kind: "campaign-answer", seat: prompt.seat, key: prompt.key, picked });
-      if (verdict.ok) answeringSeat = null;
-      else refusal = verdict.reason;
-      return host.draw();
-    }
-    // Only the host's own heroes are the host's to pick for; a guest's or an away hero's column takes no pick.
+    // The host's own heroes, and an away hero it is answering for, take a local pick that the bar then confirms.
     const holder = between.seats.find((candidate) => candidate.seatNumber === seat)?.holder;
-    if (holder === room.hostId()) flow.pick(seat, cardId);
+    if (holder === room.hostId() || answeringSeat === seat) flow.pick(seat, cardId);
   };
 
-  /** The bar's press in a room: Lock for a group question, else the one hero's confirm (never the batch of every hero). */
+  /** The bar's press in a room: Lock for a group question, the away hero's answer, else the one hero's confirm (never the batch). */
   const roomCommit = async (): Promise<void> => {
-    const key = roomView()?.lockKey ?? null;
+    if (working) return;
+    const view = roomView();
     refusal = null;
-    if (key !== null && room) {
-      const verdict = await room.lock(key);
-      if (!verdict.ok) refusal = verdict.reason;
+    if (view?.lockKey != null && room) {
+      working = true;
+      try {
+        const verdict = await room.lock(view.lockKey);
+        if (!verdict.ok) refusal = refusedWords(verdict.refused);
+      } finally {
+        working = false;
+      }
+      return host.draw();
+    }
+    const seat = view?.bar.answer;
+    if (seat !== undefined && room) {
+      const between = room.state();
+      const prompt = between?.prompts.find((candidate) => candidate.seatNumber === seat && candidate.picked === null);
+      const decision = state.group?.decisions[seat];
+      if (!prompt || !decision || decision.kind === "undecided") return;
+      working = true;
+      try {
+        const verdict = await room.submitAsHost({
+          kind: "campaign-answer",
+          seat: prompt.seat,
+          key: prompt.key,
+          picked: decision.kind === "picked" ? [decision.cardId as string] : [],
+        });
+        if (verdict.ok) answeringSeat = null;
+        else refusal = refusedWords(verdict.refused);
+      } finally {
+        working = false;
+      }
       return host.draw();
     }
     return flow.confirmSeat();
@@ -245,9 +269,9 @@ export function startAftermathScreen(
     if (state.busy && detail.type !== "inspect") return;
     switch (detail.type) {
       case "pick":
-        return room ? void roomPick(detail.seat, detail.cardId) : flow.pick(detail.seat, detail.cardId);
+        return room ? roomPick(detail.seat, detail.cardId) : flow.pick(detail.seat, detail.cardId);
       case "decline":
-        return room ? void roomPick(detail.seat, null) : flow.pick(detail.seat, null);
+        return room ? roomPick(detail.seat, null) : flow.pick(detail.seat, null);
       case "commit":
         if (room) return void roomCommit();
         return void (state.group?.dealtPerSeat || state.group?.collectionPick ? flow.confirmSeat() : flow.commit());

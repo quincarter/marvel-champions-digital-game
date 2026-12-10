@@ -100,7 +100,7 @@ describe("the between-scenarios sends", () => {
     expect(posted).toHaveLength(before);
   });
 
-  it("a guest with no seat is unsent up front, and a room refusal settles the oldest waiting request", async () => {
+  it("a guest with no seat is unsent up front, and a room refusal settles only the request whose ref it echoes", async () => {
     const r = await import("./room.js");
     stateListener?.(room("guest", "connected", false));
     const before = posted.length;
@@ -112,13 +112,18 @@ describe("the between-scenarios sends", () => {
     stateListener?.(room("guest"));
     const first = r.sendCampaignAnswer({ runId: "r1", rev: 2, key: "k", picked: [] });
     const second = r.sendCampaignAnswer({ runId: "r1", rev: 2, key: "j", picked: [] });
-    stateListener?.({ ...room("guest"), refusal: { reason: "campaign", seq: 1 } });
-    await expect(first).resolves.toEqual({ ok: false, refused: "campaign" });
-    // The same refusal heard again is not a new one; an unrelated reason settles nothing.
-    stateListener?.({ ...room("guest"), refusal: { reason: "campaign", seq: 1 } });
-    stateListener?.({ ...room("guest"), refusal: { reason: "full", seq: 2 } });
-    stateListener?.({ ...room("guest"), refusal: { reason: "rate-limited", seq: 3 } });
-    await expect(second).resolves.toEqual({ ok: false, refused: "rate-limited" });
+    const [a, b] = posted.slice(-2);
+    // Unrelated refusals (no ref) settle nothing, whatever the reason.
+    stateListener?.({ ...room("guest"), refusal: { reason: "rate-limited", seq: 100 } });
+    stateListener?.({ ...room("guest"), refusal: { reason: "campaign", seq: 101 } });
+    stateListener?.({ ...room("guest"), refusal: { reason: "full", ref: a!.ref as number, seq: 102 } });
+    // The refusal that echoes the second request's ref settles that one only.
+    stateListener?.({ ...room("guest"), refusal: { reason: "campaign", ref: b!.ref as number, seq: 103 } });
+    await expect(second).resolves.toEqual({ ok: false, refused: "campaign" });
+    // Heard again with the same seq: nothing more.
+    stateListener?.({ ...room("guest"), refusal: { reason: "out-of-order", ref: a!.ref as number, seq: 103 } });
+    stateListener?.({ ...room("guest"), refusal: { reason: "out-of-order", ref: a!.ref as number, seq: 104 } });
+    await expect(first).resolves.toEqual({ ok: false, refused: "out-of-order" });
   });
 
   it("a room that ends drops the waits, and the host hears each relayed request", async () => {

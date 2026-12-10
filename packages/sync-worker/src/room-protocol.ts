@@ -1202,6 +1202,8 @@ export type ServerMessage =
       readonly reason: RefusalReason;
       readonly pid?: number;
       readonly rid?: number;
+      /** A refused `campaign-answer`, `campaign-edit` or `campaign-mark`: the request's own `ref`, so its sender can tell which one. */
+      readonly ref?: number;
     }
   /** Lobby rooms: everyone, after each change (and the joiner, after `welcome`). */
   | ({ readonly v: 1; readonly ch: "room"; readonly kind: "lobby" } & LobbyState)

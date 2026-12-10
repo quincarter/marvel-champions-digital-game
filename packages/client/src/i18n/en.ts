@@ -4395,8 +4395,9 @@ export const en = {
   "between.refused.not-yours": "That seat is not yours.",
   "between.refused.timeout": "The host did not answer. Try again.",
   "between.refused.unsent": "You are not connected to the room.",
-  "between.refused.campaign": "This room is not running that campaign.",
+  "between.refused.campaign": "That seat is not yours.",
   "between.refused.out-of-order": "That arrived out of order. Try again.",
   "between.refused.rate-limited": "Slow down a moment, then try again.",
+  "between.refused.not-allowed": "You cannot do that here.",
   "between.refused.dropped": "The room closed before the host answered.",
 } as const;

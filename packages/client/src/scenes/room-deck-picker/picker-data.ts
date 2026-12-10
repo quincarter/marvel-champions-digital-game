@@ -34,6 +34,20 @@ export function installPickerDebug(hook: {
   if (__MC_TEST_HOOKS__) (window as unknown as { __mcDeckPickerDebug?: unknown }).__mcDeckPickerDebug = hook;
 }
 
+/**
+ * The one hero the picker lists decks for in an online campaign edit: the offered identity for a switch, the seat's own current
+ * hero for a plain deck edit (a campaign hero cannot change, MC10 p. 3). null for the table deck, which lists everything.
+ */
+export function campaignHeroFilter(
+  campaignEdit: RoomDeckPickerData["campaignEdit"],
+  state: RoomState,
+  seatId: string,
+): string | null {
+  if (!campaignEdit) return null;
+  if (campaignEdit.edit === "switch") return campaignEdit.hero ?? null;
+  return state.campaignBetween?.seats.find((seat) => seat.seat === seatId)?.hero ?? null;
+}
+
 /** The seat cannot take a deck from this device now (taken back, released, or the room ended). */
 export function seatGone(state: RoomState, seatId: string, preset: boolean): boolean {
   if (state.role === "none" || state.connection === "ended") return true;

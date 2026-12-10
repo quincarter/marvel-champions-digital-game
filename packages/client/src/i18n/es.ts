@@ -4471,8 +4471,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "between.refused.not-yours": "Ese asiento no es tuyo.",
   "between.refused.timeout": "El anfitrión no respondió. Inténtalo de nuevo.",
   "between.refused.unsent": "No estás conectado a la sala.",
-  "between.refused.campaign": "Esta sala no está jugando esa campaña.",
+  "between.refused.campaign": "Ese asiento no es tuyo.",
   "between.refused.out-of-order": "Eso llegó fuera de orden. Inténtalo de nuevo.",
   "between.refused.rate-limited": "Más despacio un momento, y vuelve a intentarlo.",
+  "between.refused.not-allowed": "No puedes hacer eso aquí.",
   "between.refused.dropped": "La sala se cerró antes de que el anfitrión respondiera.",
 };

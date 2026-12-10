@@ -64,17 +64,18 @@ describe("CampaignRequestTracker", () => {
     expect(timers[1]!.live).toBe(false);
   });
 
-  it("a refusal by the room settles the oldest waiting request with it", async () => {
+  it("a refusal by the room settles only the request whose ref it echoes", async () => {
     const { tracker, timers } = setup();
-    expect(tracker.refuseOldest("campaign")).toBe(false);
+    expect(tracker.refuse(1, "campaign")).toBe(false);
     const a = tracker.start("run", () => true);
     const b = tracker.start("run", () => true);
-    expect(tracker.refuseOldest("rate-limited")).toBe(true);
-    await expect(a).resolves.toEqual({ ok: false, refused: "rate-limited" });
-    expect(timers[0]!.live).toBe(false);
+    expect(tracker.refuse(9, "rate-limited")).toBe(false);
+    expect(tracker.refuse(2, "rate-limited")).toBe(true);
+    await expect(b).resolves.toEqual({ ok: false, refused: "rate-limited" });
+    expect(timers[1]!.live).toBe(false);
     expect(tracker.size).toBe(1);
-    tracker.result({ runId: "run", ref: 2 });
-    await expect(b).resolves.toEqual({ ok: true });
+    tracker.result({ runId: "run", ref: 1 });
+    await expect(a).resolves.toEqual({ ok: true });
   });
 
   it("clear ends every wait as dropped", async () => {

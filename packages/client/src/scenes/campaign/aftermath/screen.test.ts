@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
     between: Record<string, unknown>;
     calls: unknown[][];
     listeners: (() => void)[];
-    verdict: { ok: boolean; reason?: string };
+    verdict: { ok: boolean; refused?: string; reason?: string };
   },
 }));
 
@@ -46,10 +46,16 @@ vi.mock("../../../campaign/room-binding.js", () => ({
   },
 }));
 vi.mock("./room-model.js", () => ({
-  aftermathRoomViewOf: (input: { pending: { chooser: string } | null; pendingKey: string | null }) => ({
+  aftermathRoomViewOf: (input: {
+    pending: { chooser: string } | null;
+    pendingKey: string | null;
+    answering: number | null;
+    refusal: string | null;
+  }) => ({
     model: null,
     waiting: {},
-    bar: {},
+    refusal: input.refusal,
+    bar: input.answering === null ? {} : { answer: input.answering },
     lockKey: input.pending?.chooser === "group" ? input.pendingKey : null,
   }),
 }));
@@ -259,7 +265,7 @@ const roomOf = (pending: Record<string, unknown> | null) => {
     },
     calls: [] as unknown[][],
     listeners: [] as (() => void)[],
-    verdict: { ok: true } as { ok: boolean; reason?: string },
+    verdict: { ok: true } as { ok: boolean; refused?: string; reason?: string },
   };
   h.room = room;
   return room;
@@ -276,18 +282,33 @@ describe("the Aftermath screen in an online campaign's host", () => {
     expect(flow.calls).toEqual([["pick", 1, "c1"], ["confirmSeat"]]);
   });
 
-  it("answers for an away hero through the driver once Answer for is on, then goes back to ignoring that column", async () => {
+  it("answers for an away hero: the pick is local, the bar confirms it through the driver, and a second press waits", async () => {
     const room = roomOf({ chooser: "eachSeat", seatNumber: 2, instructionId: "i", slot: "s" });
     const { say, flow, state } = open();
     state.phase = "group";
+    say({ type: "pick", seat: 2, cardId: "c1" });
+    expect(flow.calls).toEqual([]);
     say({ type: "room-answer", seat: 2 });
     say({ type: "pick", seat: 2, cardId: "c2" });
+    expect(flow.calls).toEqual([["pick", 2, "c2"]]);
+    state.group = { decisions: { 2: { kind: "picked", cardId: "c2" } } };
+    say({ type: "commit" });
+    say({ type: "commit" });
     await flush();
     expect(room.calls).toEqual([["submitAsHost", { kind: "campaign-answer", seat: "h2", key: "k2", picked: ["c2"] }]]);
-    expect(flow.calls).toEqual([]);
+    // Answered: back to ignoring that column.
     say({ type: "pick", seat: 2, cardId: "c3" });
-    await flush();
-    expect(room.calls).toHaveLength(1);
+    expect(flow.calls).toHaveLength(1);
+  });
+
+  it("words a refusal from its reason code, never the driver's own text", async () => {
+    const room = roomOf({ chooser: "group", seatNumber: null, instructionId: "i", slot: "s" });
+    room.verdict = { ok: false, refused: "stale", reason: "Internal detail" };
+    const { say, state, paint } = open();
+    state.phase = "group";
+    say({ type: "pick", seat: 1, cardId: "c1" });
+    const model = paint() as unknown as { room: { refusal: string } };
+    expect(model.room.refusal).toBe("That was out of date, and the page now shows the latest.");
   });
 
   it("proposes the host's pick for a group question and locks it from the bar", async () => {

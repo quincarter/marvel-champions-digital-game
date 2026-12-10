@@ -1569,7 +1569,7 @@ export class GameRoomLogic {
   private refuse(
     socket: RoomSocket,
     reason: Refusal,
-    ask: { pid?: number | undefined; rid?: number | undefined } = {},
+    ask: { pid?: number | undefined; rid?: number | undefined; ref?: number | undefined } = {},
   ): void {
     this.sendSocket(socket, {
       v: 1,
@@ -1578,6 +1578,7 @@ export class GameRoomLogic {
       reason,
       ...(ask.pid === undefined ? {} : { pid: ask.pid }),
       ...(ask.rid === undefined ? {} : { rid: ask.rid }),
+      ...(ask.ref === undefined ? {} : { ref: ask.ref }),
     });
     if (!HARD_REFUSALS.has(reason)) {
       const now = this.clock();
@@ -2615,20 +2616,22 @@ export class GameRoomLogic {
   ): Promise<void> {
     // The host acts on its own seats on its own screen; a request from it has no meaning.
     if (this.isOrganizer(who) || this.meta?.code === undefined) {
-      this.refuse(socket, "not-allowed");
+      this.refuse(socket, "not-allowed", { ref: message.ref });
       return Promise.resolve();
     }
     return this.lobbyLock(async () => {
       if (!this.participants.has(who.id)) return;
       const lobby = await this.loadLobby();
-      if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
+      if (lobby?.settings.campaign?.runId !== message.runId)
+        return this.refuse(socket, "out-of-order", { ref: message.ref });
       const held = lobby.seats.filter((seat) => seat.holder === who.id);
       const seat = message.seat === undefined && held.length === 1 ? held[0]!.id : message.seat;
-      if (seat === undefined || !held.some((s) => s.id === seat)) return this.refuse(socket, "campaign");
+      if (seat === undefined || !held.some((s) => s.id === seat))
+        return this.refuse(socket, "campaign", { ref: message.ref });
       const host = this.organizerOf();
-      if (!host) return this.refuse(socket, "out-of-order");
+      if (!host) return this.refuse(socket, "out-of-order", { ref: message.ref });
       if (!takeToken(this.campaignRequestBucket, who.id, CAMPAIGN_REQUEST_BURST, 0.5, this.clock())) {
-        return this.refuse(socket, "rate-limited");
+        return this.refuse(socket, "rate-limited", { ref: message.ref });
       }
       const base = { v: 1, ch: "room", runId: message.runId, rev: message.rev, ref: message.ref, seat } as const;
       if (message.kind === "campaign-answer") {

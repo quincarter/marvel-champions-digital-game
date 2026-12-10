@@ -108,10 +108,19 @@ describe("betweenPageModelOf", () => {
     expect(m.deck).not.toBeNull();
   });
 
-  it("takes the deck edit away during the briefing (an issue is about to be composed)", () => {
+  it("takes every edit away during the briefing (an issue is about to be composed)", () => {
     const room = campaignBetweenFixture();
     const m = model({ ...room, campaignBetween: { ...room.campaignBetween!, step: "briefing" } }).mine!;
     expect(m.deck).toBeNull();
+    expect(m.switches).toEqual([]);
+    expect(m.freeze).toBeNull();
+    expect(m.rewards).toEqual([]);
+  });
+
+  it("ignores a run copy of another run", () => {
+    const room = campaignBetweenFixture();
+    const m = model({ ...room, campaignCopy: { ...room.campaignCopy!, runId: "other" } }).mine!;
+    expect(m.rewards).toEqual([]);
   });
 
   it("says who holds the step up when nothing is asked of me, and the host's turn when nobody is", () => {

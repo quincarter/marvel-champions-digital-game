@@ -249,6 +249,8 @@ export interface RoomRefusal {
   readonly reason: RefusalReason;
   /** The seat the refused request named, when it named one. */
   readonly seat?: string;
+  /** A refused between-scenarios request: its own `ref`. Absent for every other refusal. */
+  readonly ref?: number;
   readonly seq: number;
 }
 

@@ -20,13 +20,24 @@ interface CopySeat {
   readonly grants?: unknown;
 }
 
-let memo: { readonly key: string; readonly seats: ReadonlyMap<number, readonly SeatReward[]> } | null = null;
+interface Parsed {
+  readonly seats: ReadonlyMap<number, readonly SeatReward[]>;
+  /** Where the run stands (`position.nextNodeId`): changes when a new issue's steps begin. */
+  readonly node: string;
+}
 
-function parse(record: string): ReadonlyMap<number, readonly SeatReward[]> {
+let memo: { readonly key: string; readonly parsed: Parsed } | null = null;
+
+function parse(record: string): Parsed {
   const seats = new Map<number, readonly SeatReward[]>();
+  let node = "";
   try {
-    const parsed = JSON.parse(record) as { readonly seats?: unknown };
-    if (!Array.isArray(parsed.seats)) return seats;
+    const parsed = JSON.parse(record) as {
+      readonly seats?: unknown;
+      readonly position?: { readonly nextNodeId?: unknown };
+    };
+    if (typeof parsed.position?.nextNodeId === "string") node = parsed.position.nextNodeId;
+    if (!Array.isArray(parsed.seats)) return { seats, node };
     for (const seat of parsed.seats as CopySeat[]) {
       if (typeof seat?.seatNumber !== "number" || !Array.isArray(seat.grants)) continue;
       const rewards = (seat.grants as CopyGrant[]).flatMap((grant): SeatReward[] =>
@@ -39,16 +50,29 @@ function parse(record: string): ReadonlyMap<number, readonly SeatReward[]> {
   } catch {
     // A copy that is not a run: no rewards to show.
   }
-  return seats;
+  return { seats, node };
 }
 
-/** The seat's optional rewards in the copy (`runId`, `rev` and `record` as `RoomState.campaignCopy` carries them). */
+const parsedOf = (copy: { readonly runId: string; readonly rev: number; readonly record: string }): Parsed => {
+  const key = `${copy.runId}:${copy.rev}:${copy.record.length}`;
+  if (memo?.key !== key) memo = { key, parsed: parse(copy.record) };
+  return memo.parsed;
+};
+
+/** Where the run's copy says it stands (an issue's node), "" when it does not say; one parse per copy revision. */
+export const nodeOfCopy = (
+  copy: { readonly runId: string; readonly rev: number; readonly record: string } | null,
+): string => (copy ? parsedOf(copy).node : "");
+
+/**
+ * The seat's optional rewards in the copy (`copy` as `RoomState.campaignCopy` carries it). A copy of another run than `runId`
+ * (the bound run the between state is for) is ignored.
+ */
 export function rewardsOfCopy(
   copy: { readonly runId: string; readonly rev: number; readonly record: string } | null,
   seatNumber: number,
+  runId?: string,
 ): readonly SeatReward[] {
-  if (!copy) return [];
-  const key = `${copy.runId}:${copy.rev}:${copy.record.length}`;
-  if (memo?.key !== key) memo = { key, seats: parse(copy.record) };
-  return memo.seats.get(seatNumber) ?? [];
+  if (!copy || (runId !== undefined && copy.runId !== runId)) return [];
+  return parsedOf(copy).seats.get(seatNumber) ?? [];
 }

@@ -22,7 +22,7 @@ export type CampaignRequestOutcome =
     };
 
 /** A refusal by the room itself (it never reached the host, and carries no `ref`): a seat not held, over the limit, or the run changed. */
-export type CampaignRoomRefusal = "campaign" | "rate-limited" | "out-of-order";
+export type CampaignRoomRefusal = "campaign" | "rate-limited" | "out-of-order" | "not-allowed";
 
 export interface CampaignRequestTrackerDeps {
   readonly after: (ms: number, run: () => void) => () => void;
@@ -81,13 +81,13 @@ export class CampaignRequestTracker {
   }
 
   /**
-   * The room itself turned a request down (its `refused` message names no `ref`): the oldest waiting request is the one it most
-   * likely was, so it settles with that refusal rather than waiting out the timeout. False when nothing waits.
+   * The room itself turned the request `ref` down (its `refused` message echoes the `ref`): that request settles with the
+   * refusal rather than waiting out the timeout. False when no such request waits (a refusal with no `ref` is never this).
    */
-  refuseOldest(refused: CampaignRoomRefusal): boolean {
-    const oldest = this.#pending.values().next();
-    if (oldest.done) return false;
-    oldest.value.settle({ ok: false, refused });
+  refuse(ref: number, refused: CampaignRoomRefusal): boolean {
+    const entry = this.#pending.get(ref);
+    if (!entry) return false;
+    entry.settle({ ok: false, refused });
     return true;
   }
 

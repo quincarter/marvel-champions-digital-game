@@ -270,11 +270,17 @@ function publish(next: RoomState): void {
       setTimeout(resyncTablePlan, PLAN_RETRY_MS);
     }
   }
-  // The room turned a between-scenarios request down (it names no ref): the oldest waiting one is the one refused.
+  // The room turned a between-scenarios request down: it echoes the request's `ref`, which is the one that settles. A refusal
+  // without a ref is some other message's (lobby chatter, a seat claim, a table command) and settles nothing.
   const refusal = next.refusal;
-  if (refusal && refusal.seq !== prev.refusal?.seq && campaignRequests.size > 0) {
-    if (refusal.reason === "campaign" || refusal.reason === "rate-limited" || refusal.reason === "out-of-order") {
-      campaignRequests.refuseOldest(refusal.reason);
+  if (refusal?.ref !== undefined && refusal.seq !== prev.refusal?.seq) {
+    if (
+      refusal.reason === "campaign" ||
+      refusal.reason === "rate-limited" ||
+      refusal.reason === "out-of-order" ||
+      refusal.reason === "not-allowed"
+    ) {
+      campaignRequests.refuse(refusal.ref, refusal.reason);
     }
   }
   if (

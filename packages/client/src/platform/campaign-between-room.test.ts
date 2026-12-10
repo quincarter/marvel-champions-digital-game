@@ -63,6 +63,28 @@ describe("syncBetweenHost", () => {
     current = NO_ROOM;
   });
 
+  it("keeps the Aftermath's change listener on the driver across a driver restart", async () => {
+    const { syncBetweenHost } = await import("./campaign-between-room.js");
+    const { betweenHostControls } = await import("../campaign/room-binding.js");
+    const subscribed: (() => void)[] = [];
+    const off = vi.fn();
+    (host as Record<string, unknown>).onChange = (listener: () => void) => (subscribed.push(listener), off);
+    current = hosting();
+    syncBetweenHost(current, "run-1");
+    const starter = betweenHostStarter()!;
+    starter({ runId: "run-1" } as BetweenSession);
+    const listener = vi.fn();
+    const stop = betweenHostControls()!.onChange(listener);
+    expect(subscribed).toEqual([listener]);
+    // A new run starts a new driver: the same listener is attached to it again, the old subscription dropped.
+    starter({ runId: "run-2" } as BetweenSession);
+    expect(subscribed).toEqual([listener, listener]);
+    expect(off).toHaveBeenCalledTimes(1);
+    stop();
+    expect(off).toHaveBeenCalledTimes(2);
+    syncBetweenHost(current, null);
+  });
+
   it("registers the starter for a host bound to a run, and clears it (stopping the driver) otherwise", async () => {
     const { syncBetweenHost, currentBetweenHost } = await import("./campaign-between-room.js");
     syncBetweenHost(NO_ROOM, null);

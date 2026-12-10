@@ -24,7 +24,7 @@ import type {
   BetweenPromptModel,
   BetweenSeatModel,
 } from "../../components/campaign-between/campaign-between.types.js";
-import { t } from "../../i18n/translate.js";
+import { listAnd, t } from "../../i18n/translate.js";
 import type { CampaignFrame } from "../../view/campaign-frame.js";
 import { rewardsOfCopy } from "./copy-rewards.js";
 
@@ -251,7 +251,9 @@ function mineOf(
   const seat = between.seats.find((candidate) => mine.has(candidate.seat));
   if (!seat) return null;
   const heroName = heroNameOf(seat, deps);
-  const rewards = rewardsOfCopy(room.campaignCopy, seat.seatNumber).map((reward) => ({
+  // While an issue is being composed (the briefing) the host refuses every deck, reward, switch and freeze edit.
+  const editable = between.step !== "briefing";
+  const rewards = (editable ? rewardsOfCopy(room.campaignCopy, seat.seatNumber, between.runId) : []).map((reward) => ({
     ...optionOf(
       `reward:${seat.seatNumber}`,
       reward.cardId,
@@ -271,14 +273,13 @@ function mineOf(
     hero: seat.hero,
     rewards,
     rewardsHeading: t("between.rewards"),
-    // A deck edit is the one thing the host takes between issues; it refuses it while an issue is composed (step briefing).
-    deck: between.step === "briefing" ? null : { stop: "edit:deck", label: t("between.editDeck") },
-    switches: seat.switchOffers.map((hero) => ({
+    deck: editable ? { stop: "edit:deck", label: t("between.editDeck") } : null,
+    switches: (editable ? seat.switchOffers : []).map((hero) => ({
       stop: `edit:switch:${hero}`,
       hero,
       label: t("between.switchTo", { hero: deps.cardName(hero) ?? hero }),
     })),
-    freeze: seat.freezeOffered && !seat.frozen ? { stop: "edit:freeze", label: t("between.freeze") } : null,
+    freeze: editable && seat.freezeOffered && !seat.frozen ? { stop: "edit:freeze", label: t("between.freeze") } : null,
     frozen: seat.frozen ? t("between.frozen") : null,
   };
 }
@@ -288,7 +289,7 @@ function blockersOf(between: CampaignBetweenState, mine: ReadonlySet<string>, de
   const names = between.seats
     .filter((seat) => !mine.has(seat.seat) && (seat.status === "deciding" || seat.status === "away"))
     .map((seat) => seat.holderName ?? heroNameOf(seat, deps));
-  return new Intl.ListFormat(undefined, { style: "long", type: "conjunction" }).format(names);
+  return listAnd(names);
 }
 
 export function betweenPageModelOf(input: BetweenInput): BetweenPageModel {

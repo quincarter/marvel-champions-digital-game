@@ -5,9 +5,13 @@
  * run's between state has ended (`done`) or been cleared and a new one begins.
  */
 import type { RoomState } from "../../platform/room.js";
+import { nodeOfCopy } from "./copy-rewards.js";
 
-/** The runs whose page the guest closed with Back during the current between phase. */
+/** The phases (run and the issue it stands at) whose page the guest closed with Back. */
 const dismissed = new Set<string>();
+
+/** One between phase: the run, and the issue its copy stands at (a new issue's aftermath is a new phase). */
+const phaseOf = (state: RoomState): string => `${state.campaignBetween?.runId ?? ""}:${nodeOfCopy(state.campaignCopy)}`;
 
 /** The between state the page is shown for: the aftermath or edit step of the bound run. */
 export const betweenStepOpen = (state: RoomState): boolean => {
@@ -22,15 +26,16 @@ export function lobbyOpensBetween(state: RoomState): boolean {
     dismissed.clear();
     return false;
   }
-  if (between.step === "done") dismissed.delete(between.runId);
+  // A phase that is over (done, or the briefing that follows the edits) frees the run: the next aftermath opens again.
+  if (between.step === "done" || between.step === "briefing")
+    for (const key of [...dismissed]) if (key.startsWith(`${between.runId}:`)) dismissed.delete(key);
   if (state.role !== "guest" || state.connection !== "connected") return false;
-  return betweenStepOpen(state) && !dismissed.has(between.runId) && state.seats.some((seat) => seat.mine);
+  return betweenStepOpen(state) && !dismissed.has(phaseOf(state)) && state.seats.some((seat) => seat.mine);
 }
 
 /** Back from the page: the lobby stays until this phase ends. */
 export function dismissBetween(state: RoomState): void {
-  const runId = state.campaignBetween?.runId;
-  if (runId) dismissed.add(runId);
+  if (state.campaignBetween) dismissed.add(phaseOf(state));
 }
 
 /** Forgets every dismissal (tests). */
