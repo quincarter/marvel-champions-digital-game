@@ -20,7 +20,7 @@ import type { Participant } from "./room-protocol.js";
 import { RateLimiterLogic } from "./rate-limiter.js";
 import { ReplayQuotaLogic } from "./replay-quota.js";
 import { RoomCodeLogic } from "./room-code-store.js";
-import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH } from "./room-directory-protocol.js";
+import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH, LIVE_SOCKETS_PER_CLIENT } from "./room-directory-protocol.js";
 import { cleanLiveInput, LiveRoomSockets, RoomDirectoryLogic } from "./room-directory.js";
 import { RoomLogic } from "./room.js";
 import { DEFAULT_MAX_SPACE_BYTES } from "./sync-protocol.js";
@@ -305,10 +305,14 @@ export class RoomDirectory {
     if (pathname === LIVE_ROOMS_SOCKET_PATH) {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response(null, { status: 426 });
       if (!this.sockets.hasRoom()) return new Response(null, { status: 503 });
+      // One client may hold only a few sockets, so one page cannot fill the cap.
+      const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+      if (this.sockets.countFor(ip) >= LIVE_SOCKETS_PER_CLIENT) return new Response(null, { status: 429 });
       const { WebSocketPair } = globalThis as unknown as {
         WebSocketPair: new () => { 0: WebSocketLike; 1: WebSocketLike };
       };
       const pair = new WebSocketPair();
+      pair[1].serializeAttachment({ ip });
       this.state.acceptWebSocket?.(pair[1]);
       this.sockets.send(await this.directory.list(now), pair[1]);
       return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
@@ -327,8 +331,15 @@ export class RoomDirectory {
     return new Response(null, { status: 404 });
   }
 
-  /** Clients send nothing we act on (a ping is answered by the runtime). */
-  async webSocketMessage(): Promise<void> {}
+  /** Clients send nothing but `ping`, which the runtime answers itself; anything else closes the socket. */
+  async webSocketMessage(ws: WebSocketLike, message?: string | ArrayBuffer): Promise<void> {
+    if (message === LIVE_PING) return;
+    try {
+      ws.close(1008, "unexpected message");
+    } catch {
+      // Already closed.
+    }
+  }
 
   async webSocketClose(ws: WebSocketLike, code?: number, reason?: string): Promise<void> {
     try {

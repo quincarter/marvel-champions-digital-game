@@ -51,11 +51,18 @@ export function cleanLiveInput(v: unknown): LiveRoomInput | null {
 
 /** The open live-list sockets: the cap, the snapshot a new one gets, and the broadcast of a changed list (#1392). */
 export class LiveRoomSockets {
-  constructor(private readonly open: () => readonly Pick<WebSocketLike, "send" | "close">[]) {}
+  constructor(
+    private readonly open: () => readonly Pick<WebSocketLike, "send" | "close" | "deserializeAttachment">[],
+  ) {}
 
   /** False at `LIVE_SOCKET_MAX` open sockets. */
   hasRoom(): boolean {
     return this.open().length < LIVE_SOCKET_MAX;
+  }
+
+  /** How many open sockets were accepted for this client address (kept in each socket's attachment). */
+  countFor(ip: string): number {
+    return this.open().filter((ws) => (ws.deserializeAttachment() as { ip?: string } | null)?.ip === ip).length;
   }
 
   /** Sends the whole list to one socket or, with no socket, to every open one. A socket that will not take it is closed. */
@@ -75,13 +82,6 @@ export class LiveRoomSockets {
   }
 }
 
-/** Visible fields of an entry: everything but the refresh time. */
-const sameVisible = (a: LiveRoomEntry, b: LiveRoomEntry): boolean => {
-  const { updatedAt: _a, ...x } = a;
-  const { updatedAt: _b, ...y } = b;
-  return JSON.stringify(x, Object.keys(x).sort()) === JSON.stringify(y, Object.keys(y).sort());
-};
-
 export class RoomDirectoryLogic {
   /** `onChange` gets the new visible list after any change to it; a refresh that only bumps `updatedAt` is not one. */
   constructor(
@@ -93,6 +93,16 @@ export class RoomDirectoryLogic {
     if (this.onChange) await this.onChange(await this.list(now));
   }
 
+  /** The visible list as text: codes, order and every visible field, never the refresh time. */
+  private visible(list: readonly LiveRoomEntry[]): string {
+    return JSON.stringify(
+      list.map((e) => {
+        const { updatedAt: _t, ...rest } = e;
+        return Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1)));
+      }),
+    );
+  }
+
   private async entries(): Promise<Record<string, LiveRoomEntry>> {
     return (await this.storage.get<Record<string, LiveRoomEntry>>(ROW)) ?? {};
   }
@@ -100,19 +110,17 @@ export class RoomDirectoryLogic {
   /** Adds or replaces a room's entry: one row, plus the alarm when none is pending. Over the cap, the oldest go. */
   async upsert(input: LiveRoomInput, now: number): Promise<void> {
     const all = await this.entries();
-    const before = all[input.code];
-    const unchanged =
-      before !== undefined &&
-      before.updatedAt + LIVE_ENTRY_TTL_MS > now &&
-      sameVisible(before, { ...input, updatedAt: now });
+    // The list only the newest LIVE_LIST_MAX show, so a refresh that moves an entry in or out of them is a change too.
+    const before = this.onChange ? this.visible(this.newest(all, now)) : "";
     all[input.code] = { ...input, updatedAt: now };
     const live = Object.values(all)
       .filter((e) => e.updatedAt + LIVE_ENTRY_TTL_MS > now)
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, LIVE_DIRECTORY_MAX);
-    await this.storage.put(ROW, Object.fromEntries(live.map((e) => [e.code, e])));
+    const kept = Object.fromEntries(live.map((e) => [e.code, e]));
+    await this.storage.put(ROW, kept);
     if ((await this.storage.getAlarm()) === null) await this.storage.setAlarm(now + LIVE_ENTRY_TTL_MS);
-    if (!unchanged) await this.changed(now);
+    if (this.onChange && this.visible(this.newest(kept, now)) !== before) await this.changed(now);
   }
 
   /** Takes a room's entry out. No write when it is not there. */
@@ -126,7 +134,11 @@ export class RoomDirectoryLogic {
 
   /** The newest entries (at most `LIVE_LIST_MAX`), skipping any whose time has passed. Writes nothing. */
   async list(now: number): Promise<LiveRoomEntry[]> {
-    return Object.values(await this.entries())
+    return this.newest(await this.entries(), now);
+  }
+
+  private newest(all: Record<string, LiveRoomEntry>, now: number): LiveRoomEntry[] {
+    return Object.values(all)
       .filter((e) => e.updatedAt + LIVE_ENTRY_TTL_MS > now)
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, LIVE_LIST_MAX);

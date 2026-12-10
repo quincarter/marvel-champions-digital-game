@@ -3,7 +3,7 @@ import { RoomDirectory } from "./durable-objects.js";
 import type { WebSocketLike } from "./env.js";
 import { handleRequest, type HandlerDeps } from "./handler.js";
 import { cleanLiveInput, LiveRoomSockets, RoomDirectoryLogic, type LiveRoomInput } from "./room-directory.js";
-import { LIVE_SOCKET_MAX, parseLiveRoomsMessage } from "./room-directory-protocol.js";
+import { LIVE_SOCKET_MAX, LIVE_SOCKETS_PER_CLIENT, parseLiveRoomsMessage } from "./room-directory-protocol.js";
 import { LIVE_DIRECTORY_MAX, LIVE_ENTRY_TTL_MS, LIVE_LIST_MAX } from "./room-protocol.js";
 import { makeEnv, MemoryStorage } from "./test-support.js";
 
@@ -155,6 +155,21 @@ describe("live list broadcast", () => {
     expect(codesIn(sockets[0]!.sent[3])).toEqual([]);
   });
 
+  it("broadcasts a time-only refresh that moves an entry into or out of the newest LIST_MAX", async () => {
+    const { sockets, dir } = setupLive();
+    for (let i = 0; i < LIVE_LIST_MAX + 3; i++) await dir.upsert(input(codeOf(i)), 1_000 + i * 10);
+    const sent = sockets[0]!.sent.length;
+    // An unchanged entry that is already shown: no broadcast.
+    await dir.upsert(input(codeOf(LIVE_LIST_MAX + 2)), 5_000);
+    expect(sockets[0]!.sent).toHaveLength(sent);
+    // The oldest entry is not shown; a time-only refresh brings it back in and pushes another out.
+    await dir.upsert(input(codeOf(0)), 6_000);
+    expect(sockets[0]!.sent).toHaveLength(sent + 1);
+    const codes = codesIn(sockets[0]!.sent[sent])!;
+    expect(codes).toHaveLength(LIVE_LIST_MAX);
+    expect(codes[0]).toBe(codeOf(0));
+  });
+
   it("a socket that will not take the message is closed, the others still get it", async () => {
     const bad = fakeSocket();
     bad.send = () => {
@@ -204,6 +219,69 @@ describe("RoomDirectory socket", () => {
     }
     expect(accepted).toEqual([server]);
     expect(codesIn(server.sent[0])).toEqual(["AAAAAA"]);
+  });
+
+  it("refuses a fifth socket from one client address with 429, and counts another address separately", async () => {
+    const mine = Array.from({ length: LIVE_SOCKETS_PER_CLIENT }, () => ({
+      ...fakeSocket(),
+      deserializeAttachment: () => ({ ip: "1.1.1.1" }),
+    }));
+    const dir = make(mine);
+    const from = (ip: string) =>
+      new Request("https://directory/rooms/live/ws", { headers: { Upgrade: "websocket", "CF-Connecting-IP": ip } });
+    expect((await dir.fetch(from("1.1.1.1"))).status).toBe(429);
+    // Another address passes the limit (the missing WebSocketPair in Node fails after it).
+    await expect(dir.fetch(from("2.2.2.2"))).rejects.toThrow();
+  });
+
+  it("closes a socket that sends anything but ping, and leaves a ping alone", async () => {
+    const dir = make([]);
+    const ok = fakeSocket();
+    await dir.webSocketMessage(ok, "ping");
+    expect(ok.closed).toBe(false);
+    const bad = fakeSocket();
+    const closes: number[] = [];
+    bad.close = (code) => void closes.push(code ?? 0);
+    await dir.webSocketMessage(bad, "hello");
+    expect(closes).toEqual([1008]);
+  });
+
+  it("registers the ping/pong auto-response", () => {
+    const g = globalThis as unknown as { WebSocketRequestResponsePair?: unknown };
+    const pairs: unknown[] = [];
+    g.WebSocketRequestResponsePair = class {
+      constructor(
+        public request: string,
+        public response: string,
+      ) {}
+    };
+    try {
+      new RoomDirectory({
+        storage: new MemoryStorage(),
+        setWebSocketAutoResponse: (p) => pairs.push(p),
+      });
+    } finally {
+      delete g.WebSocketRequestResponsePair;
+    }
+    expect(pairs).toMatchObject([{ request: "ping", response: "pong" }]);
+  });
+
+  it("does not forward an outside X-Now to the directory", async () => {
+    const env = makeEnv({ ROOMS_ENABLED: "true" });
+    const seen: (string | null)[] = [];
+    const ns = env.ROOM_DIRECTORY;
+    const real = ns.get.bind(ns);
+    ns.get = (id) => ({
+      fetch: (r: Request) => {
+        seen.push(r.headers.get("X-Now"));
+        return real(id).fetch(r);
+      },
+    });
+    await handleRequest(
+      new Request("https://sync.test/rooms/live/ws", { headers: { Upgrade: "websocket", "X-Now": "1" } }),
+      env,
+    ).catch(() => undefined);
+    expect(seen).toEqual([null]);
   });
 
   it("a plain GET on /rooms/live/ws through the Worker is 426", async () => {

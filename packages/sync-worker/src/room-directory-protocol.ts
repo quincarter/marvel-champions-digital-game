@@ -8,13 +8,16 @@
  *   whole list rather than a diff.
  * - The client never needs to send anything. A `ping` text frame is answered with `pong` (handled by the runtime's
  *   auto-response, so a hibernating directory is not woken for it).
- * - The directory caps open sockets at `LIVE_SOCKET_MAX`; past the cap the upgrade is refused with 503, and the client
- *   falls back to the one-shot `GET /rooms/live` poll.
+ * - The directory caps open sockets at `LIVE_SOCKET_MAX`; past the cap the upgrade is refused with 503 (429 past
+ *   `LIVE_SOCKETS_PER_CLIENT` for one client address), and the client falls back to the one-shot `GET /rooms/live` poll.
  */
 import { LIVE_LIST_MAX, parseLiveRoomEntry, type LiveRoomEntry } from "./room-protocol.js";
 
 /** Most sockets one directory holds open at once. */
 export const LIVE_SOCKET_MAX = 500;
+
+/** Most sockets one client address may hold; past it the upgrade is refused with 429. */
+export const LIVE_SOCKETS_PER_CLIENT = 4;
 
 /** The path the client opens the socket on (relative to the sync service's base URL). */
 export const LIVE_ROOMS_SOCKET_PATH = "/rooms/live/ws";

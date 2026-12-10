@@ -176,7 +176,15 @@ export async function handleLiveRoomsSocket(
   }
   const ns = env.ROOM_DIRECTORY;
   if (!ns) return fail("server", cors);
-  return ns.get(ns.idFromName("live")).fetch(request);
+  try {
+    // The directory trusts `X-Now` on internal calls; an outside caller must not set it. The client's address rides
+    // along for the per-client socket limit.
+    const headers = new Headers(request.headers);
+    headers.delete("X-Now");
+    return await ns.get(ns.idFromName("live")).fetch(new Request(request, { headers }));
+  } catch {
+    return fail("server", cors);
+  }
 }
 
 async function create(request: Request, env: Env, deps: HandlerDeps, cors: Record<string, string>): Promise<Response> {
