@@ -1,0 +1,189 @@
+/**
+ * Clerk session-token verifier for the Worker (WebCrypto only, no dependencies).
+ *
+ * Follows Clerk's manual JWT verification guide
+ * (https://clerk.com/docs/guides/sessions/manual-jwt-verification) and session token claims reference
+ * (https://clerk.com/docs/guides/sessions/session-tokens): RS256 signed, verified against the instance's JWKS
+ * (`<issuer>/.well-known/jwks.json`); `iss` is the Frontend API URL, `sub` the user id (`user_...`), `sid` the
+ * session id, `exp`/`nbf`/`iat` are seconds, and `azp` is the origin that requested the token, which Clerk
+ * recommends checking against the origins you expect to guard against CSRF-style token reuse.
+ * (Written from the documented claim set; the docs could not be re-fetched from this session.)
+ */
+
+export type ClerkTokenFailure =
+  | "malformed"
+  | "bad-signature"
+  | "expired"
+  | "not-yet-valid"
+  | "wrong-issuer"
+  | "wrong-party"
+  | "no-key"
+  | "jwks-unavailable";
+
+export type ClerkTokenResult =
+  | { ok: true; userId: string; sessionId?: string }
+  | { ok: false; reason: ClerkTokenFailure };
+
+export interface VerifyClerkTokenOptions {
+  issuer: string;
+  jwksUrl?: string;
+  authorizedParties?: readonly string[];
+  /** Seconds since the epoch; defaults to the current time. */
+  now?: number;
+  fetchJwks?: (url: string) => Promise<unknown>;
+  clockSkewSec?: number;
+}
+
+const JWKS_TTL_MS = 60 * 60 * 1000;
+const REFETCH_MIN_INTERVAL_MS = 60 * 1000;
+
+interface JwksEntry {
+  fetchedAt: number;
+  keys: Map<string, CryptoKey>;
+}
+
+const cache = new Map<string, JwksEntry>();
+
+/** Test hook: forget every cached JWKS. */
+export function resetClerkJwksCache(): void {
+  cache.clear();
+}
+
+const decoder = new TextDecoder();
+
+function b64urlToBytes(s: string): Uint8Array | null {
+  if (!/^[A-Za-z0-9_-]*$/.test(s)) return null;
+  try {
+    const bin = atob(
+      s
+        .replace(/-/g, "+")
+        .replace(/_/g, "/")
+        .padEnd(Math.ceil(s.length / 4) * 4, "="),
+    );
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function parseJsonPart(s: string): Record<string, unknown> | null {
+  const bytes = b64urlToBytes(s);
+  if (!bytes) return null;
+  try {
+    const v: unknown = JSON.parse(decoder.decode(bytes));
+    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function defaultFetchJwks(url: string): Promise<unknown> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`JWKS fetch failed: ${res.status}`);
+  return res.json();
+}
+
+async function loadKeys(url: string, fetchJwks: (url: string) => Promise<unknown>): Promise<Map<string, CryptoKey>> {
+  const body = await fetchJwks(url);
+  const list = (body as { keys?: unknown } | null)?.keys;
+  if (!Array.isArray(list)) throw new Error("JWKS has no keys");
+  const keys = new Map<string, CryptoKey>();
+  for (const jwk of list as Record<string, unknown>[]) {
+    if (!jwk || jwk.kty !== "RSA" || typeof jwk.kid !== "string") continue;
+    if (jwk.use !== undefined && jwk.use !== "sig") continue;
+    if (jwk.alg !== undefined && jwk.alg !== "RS256") continue;
+    try {
+      const key = await crypto.subtle.importKey(
+        "jwk",
+        jwk as unknown as JsonWebKey,
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        false,
+        ["verify"],
+      );
+      keys.set(jwk.kid, key);
+    } catch {
+      // Skip a key we cannot import; the rest may still be usable.
+    }
+  }
+  return keys;
+}
+
+/** Returns the key for `kid`, or a failure reason. Refetches once (at most per minute) on an unknown kid. */
+async function findKey(
+  url: string,
+  kid: string,
+  fetchJwks: (url: string) => Promise<unknown>,
+): Promise<CryptoKey | "no-key" | "jwks-unavailable"> {
+  const nowMs = Date.now();
+  let entry = cache.get(url);
+  if (!entry || nowMs - entry.fetchedAt > JWKS_TTL_MS) {
+    try {
+      entry = { fetchedAt: nowMs, keys: await loadKeys(url, fetchJwks) };
+    } catch {
+      return "jwks-unavailable";
+    }
+    cache.set(url, entry);
+    return entry.keys.get(kid) ?? "no-key";
+  }
+  const hit = entry.keys.get(kid);
+  if (hit) return hit;
+  if (nowMs - entry.fetchedAt < REFETCH_MIN_INTERVAL_MS) return "no-key";
+  try {
+    entry = { fetchedAt: nowMs, keys: await loadKeys(url, fetchJwks) };
+  } catch {
+    return "jwks-unavailable";
+  }
+  cache.set(url, entry);
+  return entry.keys.get(kid) ?? "no-key";
+}
+
+export async function verifyClerkToken(token: string, opts: VerifyClerkTokenOptions): Promise<ClerkTokenResult> {
+  const fail = (reason: ClerkTokenFailure): ClerkTokenResult => ({ ok: false, reason });
+  if (typeof token !== "string") return fail("malformed");
+  const parts = token.split(".");
+  if (parts.length !== 3) return fail("malformed");
+  const [h, p, s] = parts as [string, string, string];
+  const header = parseJsonPart(h);
+  const claims = parseJsonPart(p);
+  const sig = b64urlToBytes(s);
+  if (!header || !claims || !sig || sig.length === 0) return fail("malformed");
+  if (header.alg !== "RS256") return fail("malformed");
+  if (typeof header.kid !== "string" || header.kid === "") return fail("malformed");
+
+  const url = opts.jwksUrl ?? `${opts.issuer}/.well-known/jwks.json`;
+  const key = await findKey(url, header.kid, opts.fetchJwks ?? defaultFetchJwks);
+  if (key === "no-key" || key === "jwks-unavailable") return fail(key);
+
+  let valid = false;
+  try {
+    valid = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      key,
+      sig as BufferSource,
+      new TextEncoder().encode(`${h}.${p}`),
+    );
+  } catch {
+    valid = false;
+  }
+  if (!valid) return fail("bad-signature");
+
+  if (claims.iss !== opts.issuer) return fail("wrong-issuer");
+  const now = opts.now ?? Math.floor(Date.now() / 1000);
+  const skew = opts.clockSkewSec ?? 10;
+  const { exp, nbf, iat, sub, sid, azp } = claims;
+  if (typeof exp !== "number" || !Number.isFinite(exp)) return fail("malformed");
+  if (exp + skew <= now) return fail("expired");
+  if (nbf !== undefined && (typeof nbf !== "number" || nbf - skew > now)) {
+    return fail(typeof nbf === "number" ? "not-yet-valid" : "malformed");
+  }
+  if (iat !== undefined && (typeof iat !== "number" || iat - skew > now)) {
+    return fail(typeof iat === "number" ? "not-yet-valid" : "malformed");
+  }
+  if (typeof sub !== "string" || sub === "") return fail("malformed");
+  if (opts.authorizedParties && (typeof azp !== "string" || !opts.authorizedParties.includes(azp))) {
+    return fail("wrong-party");
+  }
+  return typeof sid === "string" ? { ok: true, userId: sub, sessionId: sid } : { ok: true, userId: sub };
+}
