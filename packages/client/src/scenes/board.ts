@@ -1784,9 +1784,8 @@ export class BoardScene extends Phaser.Scene {
     // A guest whose screen follows the host's pacing plays no spotlight of its own, as in the villain phase: the host
     // is not waiting on it, and a decision of the guest's must not wait under it (`view/villain-pacing.ts`).
     if (followsHost(seatContext())) return;
-    if (previousGame.step.phase === "villain" || this.scene.isActive(SCENES.villainPhase)) return;
-    // A walkthrough this same command opens (it reached the villain phase) has the table; it is not shared.
-    if (this.#walkthroughLaunching) return;
+    // A command that began in the villain phase is its walkthrough's to tell.
+    if (previousGame.step.phase === "villain") return;
     // Only the flips before the command reached the villain phase, if it did (ending a turn deals boost cards there).
     const villainAt = state.lastEvents.findIndex(
       (event) => event.type === "stepChanged" && event.to.phase === "villain",
@@ -1814,12 +1813,16 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /**
-   * Opens the boost spotlight over the table with the flips waiting for it, once no Team-Up splash is up (the splash in
-   * turn never opens over the spotlight: `#tryOpenTeamUpSplash`). Checked every frame, since the splash closes itself.
+   * Opens the boost spotlight over the table with the flips waiting for it, once no Team-Up splash or villain phase is up
+   * (the splash in turn never opens over the spotlight: `#tryOpenTeamUpSplash`). Checked every frame, since those close
+   * themselves.
    */
   #tryOpenTurnSpotlight(): void {
     if (this.#turnSpotsWaiting.length === 0 || this.#turnSpotlightLaunch !== null) return;
     if (this.scene.isActive(SCENES.teamUpSplash)) return;
+    // A command that turned a card over in the hero phase and then went on into the villain phase (ending the turn):
+    // its walkthrough has the table, and the flips before it play once it has closed, never over it.
+    if (this.#walkthroughLaunching || this.scene.isActive(SCENES.villainPhase)) return;
     const spots = this.#turnSpotsWaiting;
     this.#turnSpotsWaiting = [];
     const launch = { spots: [] as BoostSpotlight[] };

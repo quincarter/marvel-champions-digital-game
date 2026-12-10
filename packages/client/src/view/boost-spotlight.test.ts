@@ -360,6 +360,29 @@ describe("boost cards turned over outside the villain phase (#1404)", () => {
     });
   });
 
+  test("an ignored boost card resolves no Boost ability: icons and all, or only its ability", () => {
+    const ignored = (card: string, abilityOnly: boolean): GameEvent =>
+      ({
+        type: "boostIgnored",
+        enemyInstanceId: rhino,
+        instanceId: id(card),
+        ...(abilityOnly ? { abilityOnly: true } : {}),
+      }) as unknown as GameEvent;
+    const [whole] = turnBoostSpotlightsOf(
+      [trigger("attack", "initiated"), flipped("tiger-shark", 0), ignored("tiger-shark", false)],
+      names,
+      keyOf,
+    );
+    expect(whole).toMatchObject({ amount: "0", adds: false, abilityLine: null });
+    const [ability] = turnBoostSpotlightsOf(
+      [trigger("attack", "initiated"), flipped("tiger-shark", 1), ignored("tiger-shark", true)],
+      names,
+      keyOf,
+    );
+    // Its icons count as usual, and with no ability to wait for they fly to the ATK.
+    expect(ability).toMatchObject({ amount: "1", adds: true, abilityLine: null });
+  });
+
   test("a command that turned no boost card over has no spotlight", () => {
     expect(
       turnBoostSpotlightsOf([trigger("attack", "initiated"), trigger("attack", "resolved")], names, keyOf),

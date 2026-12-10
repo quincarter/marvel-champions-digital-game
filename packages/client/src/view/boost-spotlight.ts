@@ -257,10 +257,18 @@ export function turnBoostSpotlightsOf(
       });
       return;
     }
-    if (event.type === "boostCancelled") {
+    if (event.type === "boostCancelled" || event.type === "boostIgnored") {
+      // An ignored card (RRG v1.8 "Ignore"; `boostIgnored`, said right after its flip) resolves no Boost ability, and
+      // adds nothing unless only its ability is ignored: told as a cancel of the same reach, never as an ability to come.
+      const scope =
+        event.type === "boostCancelled"
+          ? event.scope
+          : event.abilityOnly
+            ? ("ability" as const)
+            : ("discarded" as const);
       for (let at = flips.length - 1; at >= 0; at--) {
         if (flips[at]!.card !== event.instanceId) continue;
-        flips[at]!.cancelled = event.scope;
+        flips[at]!.cancelled = scope;
         break;
       }
     }
