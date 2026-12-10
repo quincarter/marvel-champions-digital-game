@@ -139,7 +139,15 @@ const damaged = (group: string, amount: number): PodOutbound["event"] => ({
   amount,
 });
 
-function setup(options: { epicStore?: MemoryEpicLogStore; seatStore?: MemorySeatTokenStore } = {}) {
+interface SetupOptions {
+  epicStore?: MemoryEpicLogStore;
+  seatStore?: MemorySeatTokenStore;
+  /** The room server this device uses; the official one when absent (#1395). */
+  syncUrl?: string;
+}
+const OFFICIAL_SERVER = "https://sync.example";
+
+function setup(options: SetupOptions = {}) {
   FakeSocket.all = [];
   const states: RoomState[] = [];
   const toEngine: LiveControlMessage[] = [];
@@ -162,7 +170,8 @@ function setup(options: { epicStore?: MemoryEpicLogStore; seatStore?: MemorySeat
   }));
   const seatStore = options.seatStore ?? new MemorySeatTokenStore();
   const controller = new LiveRoomController({
-    syncUrl: "https://sync.example",
+    syncUrl: options.syncUrl ?? OFFICIAL_SERVER,
+    officialUrl: OFFICIAL_SERVER,
     watchBase: "https://web.example/",
     onStatus: () => undefined,
     onProposal: (p) => toEngine.push(p),
@@ -191,7 +200,7 @@ function setup(options: { epicStore?: MemoryEpicLogStore; seatStore?: MemorySeat
 }
 
 /** The organizer, hosting table t1, in an Epic lobby with t2's host (`me`) and t3's host already named. */
-async function organizer(options: { epicStore?: MemoryEpicLogStore; game?: boolean } = {}) {
+async function organizer(options: SetupOptions & { game?: boolean } = {}) {
   const t = setup(options);
   t.controller.onRoomCommand({ kind: "room-host", name: "Olga" });
   await flush();
@@ -638,6 +647,27 @@ describe("the organizer's coordinator", () => {
     // t2 is re-sent what it missed: its two answers, from the log.
     const again = second.sock.of("pod", "inbound").filter((m) => m.table === "t2" && (m.seq as number) > 0);
     expect(again.map((m) => m.seq)).toEqual([1, 2]);
+  });
+
+  it("keeps each room server's coordinator log apart: the same room id elsewhere is never restored, replaced or cleared (#1395)", async () => {
+    const store = new MemoryEpicLogStore();
+    // The official server's room00000001 has a saved log.
+    const official = await organizer({ epicStore: store });
+    official.sock.receive(remoteSync("t2"));
+    await flush();
+    official.sock.receive({ v: 1, ch: "pod", kind: "event", table: "t2", seq: 1, event: damaged("t2", 9) });
+    await flush();
+    const officialLog = store.records.get("room00000001");
+    expect(officialLog?.log).toHaveLength(1);
+
+    // A custom server hands out the same room id: its organizer starts fresh, under its own key.
+    const mine = await organizer({ epicStore: store, syncUrl: "https://mine.example" });
+    mine.sock.receive(remoteSync("t2"));
+    await flush();
+    const state = mine.sock.of("pod", "state").at(-1)!.state as { shared: { villainDamage: number } };
+    expect(state.shared.villainDamage, "nothing restored from the official server's log").toBe(0);
+    expect(store.records.get("https://mine.example|room00000001")?.log).toHaveLength(0);
+    expect(store.records.get("room00000001"), "the official log is left as it was").toBe(officialLog);
   });
 
   it("saves the setup at the first sync, so a reload before any event still has the state for a connected table", async () => {

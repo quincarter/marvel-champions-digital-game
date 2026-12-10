@@ -12,7 +12,7 @@ import { replayErrorKey } from "../replay/replay-files.js";
 import { ReplayHost, WorkerReplayBackend } from "../replay/replay-host.js";
 import type { SharedReplayResult } from "../replay/shared-replay.js";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
-import { syncServiceUrl } from "../save-data/transfer-config.js";
+import { roomServiceUrl } from "../platform/room-server.js";
 import { appSession } from "../session.js";
 
 export interface WatchOpenDeps {
@@ -25,7 +25,10 @@ export interface WatchOpenDeps {
 }
 
 const defaultDeps: WatchOpenDeps = {
-  syncUrl: syncServiceUrl(),
+  // Read at each use: the room server can change in Settings (#1395).
+  get syncUrl() {
+    return roomServiceUrl();
+  },
   open: async (roomId, syncUrl, table) => {
     const host = new ReplayHost(new WorkerReplayBackend());
     try {
@@ -63,14 +66,16 @@ export async function loadLiveWatch(
 ): Promise<SharedReplayResult> {
   const target = id === "invalid" ? null : parseWatchTarget(id);
   if (!target) return { ok: false, message: "replay.link.invalid" };
-  if (!deps.syncUrl) return { ok: false, message: "replay.link.offline" };
+  // Read once: the room server can change in Settings while the packs load (#1395), and the link is for this one.
+  const syncUrl = deps.syncUrl;
+  if (!syncUrl) return { ok: false, message: "replay.link.offline" };
   if (deps.packsPending()) {
     onLoadingMods();
     await deps.packsLoaded();
   }
   try {
     const table = target.table === FIRST_TABLE ? undefined : target.table;
-    return { ok: true, host: await deps.open(target.roomId, deps.syncUrl, table) };
+    return { ok: true, host: await deps.open(target.roomId, syncUrl, table) };
   } catch (cause) {
     return { ok: false, message: watchFailureKey(cause) };
   }
