@@ -111,8 +111,13 @@ export interface BoostedPowerPreview {
   readonly power: "attack" | "thwart";
   /** The stat actually powering the use: a thwart against an Assault scheme, or with `useAtk`, uses ATK. */
   readonly stat: "atk" | "thw";
-  /** That stat before any boost card, as the use reads it (an attack adds what its target's rules add). */
+  /** That stat before any boost card, as the use reads it. */
   readonly value: number;
+  /**
+   * An attack's additional damage against its target (`attackExtraDamageAgainst`, `RuleSpec attacksDealExtraDamage`):
+   * a damage bonus added outside the stat and its cap, not ATK. Present only when above 0.
+   */
+  readonly extraDamage?: number;
   /** The facedown boost cards this use turns faceup: those held for its basic powers, and villainous's one. */
   readonly facedownBoostCards: number;
 }
@@ -365,8 +370,8 @@ export function preview(state: GameState, command: Command, deps: EngineDeps = D
  * Read at the cut, the use is already announced: its stat is the one its record carries (`characterBoost` frame,
  * `stat`: ATK for a thwart against an Assault scheme or with `useAtk`, whatever `setBasicPowerStat` substituted), and
  * the modifiers already public at that point count (a "next basic power" bonus retimed to it, a bonus while this
- * attack or thwart is on the stack). An attack adds what its target's rules add (`attackExtraDamageAgainst`), as
- * `applyPlayerAttack` does. A stat under a "cannot exceed" cap is capped after the icons are added, so "N + ?" would
+ * attack or thwart is on the stack). An attack's additional damage against its target (`attackExtraDamageAgainst`) is
+ * a damage bonus, not ATK, so it is carried apart (`extraDamage`), as `applyPlayerAttack` adds it outside the cap. A stat under a "cannot exceed" cap is capped after the icons are added, so "N + ?" would
  * not be the arithmetic: null then, and the plain caveat stays.
  */
 function boostedPowerOf(
@@ -404,5 +409,12 @@ function boostedPowerOf(
   if (base === undefined) return null;
   const extra =
     command.type === "basicAttack" ? attackExtraDamageAgainst(atCut, deps, use.id, command.targetInstanceId) : 0;
-  return { characterInstanceId: use.id, power: use.power, stat, value: base + extra, facedownBoostCards: facedown };
+  return {
+    characterInstanceId: use.id,
+    power: use.power,
+    stat,
+    value: base,
+    facedownBoostCards: facedown,
+    ...(extra > 0 ? { extraDamage: extra } : {}),
+  };
 }

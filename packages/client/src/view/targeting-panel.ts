@@ -310,7 +310,8 @@ export function outcomeLines(
 /** "ATK 1 + ? for this attack." and what the "?" stands for: the facedown cards still to turn up and all they add. */
 function boostedPowerLines(boosted: BoostedPowerPreview): readonly string[] {
   const stat = boosted.stat === "atk" ? "ATK" : "THW";
-  const power = `${stat} ${boosted.value} + ? for this ${boosted.power}.`;
+  const extra = boosted.extraDamage ? `, then ${boosted.extraDamage} additional damage` : "";
+  const power = `${stat} ${boosted.value} + ? for this ${boosted.power}${extra}.`;
   const cards =
     boosted.facedownBoostCards === 1
       ? "? = what a facedown boost card adds: its icons, any Boost ability, amplify."

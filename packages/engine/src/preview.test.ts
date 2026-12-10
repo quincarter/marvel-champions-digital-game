@@ -476,7 +476,7 @@ describe("a villainous hero's basic power keeps its boost card hidden until it r
     expect(result.boostedPower).toMatchObject({ power: "thwart", stat: "thw", value: 2, facedownBoostCards: 1 });
   });
 
-  test("an attack's known part counts what its target's rules add (attacksDealExtraDamage)", () => {
+  test("an attack's additional damage from its target's rules is carried apart from its ATK (attacksDealExtraDamage)", () => {
     const state = villainousGame(TWO);
     const villain = activeVillain(state).instanceId;
     const extra: LastingEffect = {
@@ -487,7 +487,12 @@ describe("a villainous hero's basic power keeps its boost card hidden until it r
       duration: { kind: "endOfRound" },
     };
     const ruled: GameState = { ...state, lastingEffects: [...state.lastingEffects, extra] };
-    expect(preview(ruled, attack(ruled, villain)).boostedPower?.value).toBe(4);
+    // Additional damage is not ATK: the stat stays 2 and the 2 extra is carried apart.
+    expect(preview(ruled, attack(ruled, villain)).boostedPower).toMatchObject({
+      stat: "atk",
+      value: 2,
+      extraDamage: 2,
+    });
   });
 
   const SCOPE = { selfInstanceId: null, controllerId: null, vars: {}, bindings: {} };

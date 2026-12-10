@@ -320,6 +320,11 @@ describe("outcomeLines", () => {
       "? = what a facedown boost card adds: its icons, any Boost ability, amplify.",
       "Depends on hidden cards.",
     ]);
+    const extra: OutcomePreview = {
+      ...result,
+      boostedPower: { ...result.boostedPower!, extraDamage: 2 },
+    };
+    expect(outcomeLines(extra, nameOf({}), target)[0]).toBe("ATK 1 + ? for this attack, then 2 additional damage.");
     const thwart: OutcomePreview = {
       ...result,
       // A thwart against an assault scheme is powered by ATK.
