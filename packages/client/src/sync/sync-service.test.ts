@@ -2929,6 +2929,33 @@ describe("conflicts", () => {
     expect(b.local.gameCommands("g1")).toEqual(a.local.gameCommands("g1"));
   });
 
+  test("a question asked after a link change queued is answered later at once, so the change goes ahead", async () => {
+    let inner: SyncEngineApi | null = null;
+    let gate: Promise<void> = Promise.resolve();
+    const engineApi: SyncEngineApi = {
+      createSpace: (c) => inner!.createSpace(c),
+      changes: async (c, since) => {
+        await gate;
+        return inner!.changes(c, since);
+      },
+      batch: (c, ops) => inner!.batch(c, ops),
+    };
+    const { server, a, b } = await conflictSetup(undefined, { engineApi });
+    inner = server.api;
+    await a.service.syncNow();
+    let open!: () => void;
+    gate = new Promise<void>((resolve) => (open = resolve));
+    const run = b.service.syncNow();
+    await settle();
+    const unlinking = b.service.unlink();
+    await settle();
+    open();
+    expect(await unlinking).toBe(true);
+    await run;
+    expect(b.service.pendingConflicts()).toHaveLength(0);
+    expect(b.service.isOn()).toBe(false);
+  });
+
   test("unlinking while a question is open answers it and finishes", async () => {
     const { a, b } = await conflictSetup();
     await a.service.syncNow();

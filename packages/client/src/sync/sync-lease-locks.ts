@@ -36,7 +36,14 @@ export interface LeaseOptions {
   /** How often a waiter looks again (default 250 ms). */
   readonly pollMs?: number;
   /** A wake-up channel shared by the instances; the `BroadcastChannel` of this origin by default, when there is one. */
-  readonly channel?: { postMessage(message: unknown): void; onmessage: ((event: unknown) => void) | null } | null;
+  readonly channel?: LeaseChannel | null;
+}
+
+/** The slice of `BroadcastChannel` the lease uses. */
+export interface LeaseChannel {
+  postMessage(message: unknown): void;
+  onmessage: ((event: unknown) => void) | null;
+  close(): void;
 }
 
 interface Lease {
@@ -46,9 +53,20 @@ interface Lease {
 
 const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-function openChannel(): LeaseOptions["channel"] {
+function openChannel(): LeaseChannel | null {
   try {
-    return typeof BroadcastChannel === "function" ? (new BroadcastChannel(LEASE_KEY) as never) : null;
+    if (typeof BroadcastChannel !== "function") return null;
+    const channel = new BroadcastChannel(LEASE_KEY);
+    return {
+      postMessage: (message) => channel.postMessage(message),
+      set onmessage(handler: ((event: unknown) => void) | null) {
+        channel.onmessage = handler;
+      },
+      get onmessage() {
+        return channel.onmessage as ((event: unknown) => void) | null;
+      },
+      close: () => channel.close(),
+    };
   } catch {
     return null;
   }
@@ -63,8 +81,13 @@ export class LeaseLocks implements LinkLocks {
   readonly #pollMs: number;
   readonly #channel: LeaseOptions["channel"];
   readonly #owner = `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
-  /** True while this instance holds the lease: its own requests queue behind it like any other instance's. */
-  #held = false;
+  /**
+   * True from the moment this instance starts acquiring until it has released: claimed synchronously, before any await,
+   * so its own requests queue behind it and `#tryAcquire` only ever competes with other instances.
+   */
+  #busy = false;
+  #holding = false;
+  readonly #onHide = () => this.release();
   readonly #wake = new Set<() => void>();
 
   constructor(storage: LeaseStorage, options: LeaseOptions = {}) {
@@ -76,6 +99,32 @@ export class LeaseLocks implements LinkLocks {
     this.#pollMs = options.pollMs ?? 250;
     this.#channel = options.channel === undefined ? openChannel() : options.channel;
     if (this.#channel) this.#channel.onmessage = () => this.#wakeAll();
+    globalThis.addEventListener?.("pagehide", this.#onHide);
+  }
+
+  /** Stops listening (the channel and the page's hide); a lease still held is released. */
+  dispose(): void {
+    this.release();
+    globalThis.removeEventListener?.("pagehide", this.#onHide);
+    if (this.#channel) {
+      this.#channel.onmessage = null;
+      this.#channel.close();
+    }
+  }
+
+  /**
+   * Gives the lease up if this instance holds it (the page is hiding: a reload must not make the next start wait out
+   * the lease). The work in progress is not stopped; it just no longer holds anything.
+   */
+  release(): void {
+    if (!this.#holding) return;
+    this.#holding = false;
+    try {
+      if (this.#read()?.owner === this.#owner) this.#storage.removeItem(LEASE_KEY);
+    } catch {
+      // The lease then expires by itself.
+    }
+    this.#channel?.postMessage("released");
   }
 
   async request<T>(
@@ -85,19 +134,33 @@ export class LeaseLocks implements LinkLocks {
   ): Promise<T> {
     for (;;) {
       if (options.signal?.aborted) throw new Error("AbortError");
-      // A storage that throws rejects here, before the callback ran: the caller fails closed.
-      if (!this.#held && (await this.#tryAcquire())) return this.#hold(callback);
+      if (!this.#busy) {
+        this.#busy = true;
+        let acquired = false;
+        try {
+          // A storage that throws rejects here, before the callback ran: the caller fails closed.
+          acquired = await this.#tryAcquire();
+        } finally {
+          if (!acquired) {
+            this.#busy = false;
+            this.#wakeAll();
+          }
+        }
+        if (acquired) return this.#hold(callback);
+      }
       if (options.ifAvailable) return callback(false);
       await this.#waitForChange(options.signal);
     }
   }
 
   async #hold<T>(callback: (granted: boolean) => Promise<T>): Promise<T> {
-    this.#held = true;
+    this.#holding = true;
     const renew = setInterval(
       () => {
         try {
-          this.#write();
+          // Only while it is still ours: a lease that lapsed and was taken is not overwritten (the work in progress
+          // cannot be stopped, but it must not take the lease back from the instance that has it).
+          if (this.#read()?.owner === this.#owner) this.#write();
         } catch {
           // A failed renewal lets the lease expire; the work in progress still finishes.
         }
@@ -108,13 +171,8 @@ export class LeaseLocks implements LinkLocks {
       return await callback(true);
     } finally {
       clearInterval(renew);
-      this.#held = false;
-      try {
-        if (this.#read()?.owner === this.#owner) this.#storage.removeItem(LEASE_KEY);
-      } catch {
-        // The lease then expires by itself.
-      }
-      this.#channel?.postMessage("released");
+      this.release();
+      this.#busy = false;
       this.#wakeAll();
     }
   }

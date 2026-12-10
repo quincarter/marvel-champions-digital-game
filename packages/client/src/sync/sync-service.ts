@@ -27,8 +27,11 @@
  * `localStorage` takes its place (`sync-lease-locks.ts`: owner and expiry, written then read back, renewed while held,
  * expiring after a crashed holder), so nothing destructive runs unlocked there either; the staging's operation fencing
  * (`sync-replace-staging.ts`) still stops one join from overwriting another's journal. Where no lock can be requested
- * (the browser's request fails, or storage refuses the lease), nothing destructive runs unlocked: a link change answers `unavailable`, the startup recovery keeps sync off for the session (its journal stays
- * for the next start) and an ordinary run is skipped and retried.
+ * (the browser's request fails, or storage refuses the lease), nothing destructive runs unlocked: a link change
+ * answers `unavailable`, the startup recovery keeps sync off for the session (its journal stays for the next start) and
+ * an ordinary run is skipped and retried. A link change dismisses this tab's open conflict questions ("later") before
+ * it queues for the lock, refused or not, and questions asked while one is queued are answered "later" at once: the
+ * run that asks holds the lock, so a link change waiting on its question would wait for ever.
  *
  * Ordinary sync runs take the same lock (`#runGuarded`) and, once they hold it, check the link in storage is the one
  * their engine was built for (`#fenced`): a tab whose link another tab changed stops its engine, takes up the stored
@@ -831,9 +834,9 @@ export class SyncService {
       // Under the tabs' lock like a link change (`#exclusiveLink`), so no other tab's run interleaves with the rows
       // being written and the games deleted (Codex P1, PR #1403): it waits for a run in another tab without blocking
       // the page (the removal UI shows busy) and, when the lock cannot be requested, throws `SyncLockRefused` with
-      // nothing removed. This tab's runs are skipped
-      // while it is queued and rerun after it (`#rerunAfterLink`), which pushes the removal's tombstones and kept
-      // rows; the pause is released only after that, so that rerun waits for it.
+      // nothing removed. This tab's runs are skipped while it is queued and rerun after it (`#rerunAfterLink`), which
+      // pushes the removal's tombstones and kept rows; the pause is released only after that, so that rerun waits for
+      // it.
       return await this.#exclusiveLink(
         async () => {
           release = this.#scheduler.pauseRuns();
@@ -1417,6 +1420,8 @@ export class SyncService {
       this.#held = true;
       return Promise.resolve("later");
     }
+    // A link change is queued for the lock this run holds: it cannot wait on a player's answer.
+    if (this.#linkOps > 0) return Promise.resolve("later");
     return new Promise<ConflictChoice>((resolve) => {
       let answered = false;
       const pending: PendingConflict = {
