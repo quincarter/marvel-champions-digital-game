@@ -45,6 +45,16 @@ export const DEFAULT_ALLOWED_ORIGINS = [
 const MAX_BODY_BYTES = 16 * 1024;
 /** The largest WebSocket message; the room logic enforces its own, smaller limits per message kind. */
 const MAX_SOCKET_MESSAGE_BYTES = 2 * 1024 * 1024;
+/**
+ * How much one socket may have waiting in its object's queue (messages, bytes), and how many bytes all sockets may
+ * have waiting together, before the server cuts the sending socket off. A room answers a message in well under a
+ * millisecond, so a backlog this deep is a flood, never play.
+ */
+export const DEFAULT_QUEUE_LIMITS = {
+  messagesPerSocket: 256,
+  bytesPerSocket: 8 * 1024 * 1024,
+  bytes: 128 * 1024 * 1024,
+};
 /** Protocol-level pings find sockets a proxy or a sleeping phone dropped without a close. */
 const HEARTBEAT_MS = 30_000;
 const SWEEP_MS = 60_000;
@@ -63,6 +73,8 @@ export interface RoomServerOptions {
   readonly maxRoomLogBytes?: number;
   /** "true" by default; anything else turns the room routes off, like the Worker's kill switch. */
   readonly roomsEnabled?: boolean;
+  /** Overrides `DEFAULT_QUEUE_LIMITS` (tests). */
+  readonly queueLimits?: Partial<typeof DEFAULT_QUEUE_LIMITS>;
   /** Clock and randomness; tests pass their own. */
   readonly deps?: Partial<Pick<HandlerDeps, "now" | "randomBytes">>;
   readonly log?: (line: string) => void;
@@ -239,6 +251,11 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
   };
 
+  /** Messages each socket has waiting in its object's queue, and the bytes all sockets have waiting together. */
+  const limits = { ...DEFAULT_QUEUE_LIMITS, ...options.queueLimits };
+  const queued = new WeakMap<WebSocket, { count: number; bytes: number }>();
+  let queuedBytes = 0;
+
   /** Hands an upgraded socket to an object: its messages, close and errors reach it in order with everything else. */
   const wire = (
     ns: Pick<ObjectNamespace<GameRoom>, "socketMessage" | "socketClosed" | "socketError">,
@@ -256,7 +273,27 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         ws.send(LIVE_PONG);
         return;
       }
-      void ns.socketMessage(objectName, hosted, message);
+      // Messages wait their turn in the object's queue; a peer that sends faster than its room keeps up is cut off
+      // before its backlog (or everyone's together) can hold the process's memory.
+      const bytes = typeof message === "string" ? message.length * 2 : message.byteLength;
+      const mine = queued.get(ws) ?? { count: 0, bytes: 0 };
+      if (
+        mine.count + 1 > limits.messagesPerSocket ||
+        mine.bytes + bytes > limits.bytesPerSocket ||
+        queuedBytes + bytes > limits.bytes
+      ) {
+        ws.terminate();
+        return;
+      }
+      mine.count += 1;
+      mine.bytes += bytes;
+      queued.set(ws, mine);
+      queuedBytes += bytes;
+      void ns.socketMessage(objectName, hosted, message).finally(() => {
+        mine.count -= 1;
+        mine.bytes -= bytes;
+        queuedBytes -= bytes;
+      });
     });
     ws.on("close", (code, reason) => void ns.socketClosed(objectName, hosted, code, reason.toString("utf8")));
     ws.on("error", (error) => void ns.socketError(objectName, hosted, error));
