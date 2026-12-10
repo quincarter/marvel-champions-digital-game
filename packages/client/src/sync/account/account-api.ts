@@ -15,6 +15,12 @@ export type AccountFailure =
   /** 503 `disabled`: the service has accounts off. */
   | { readonly kind: "disabled" }
   | { readonly kind: "rate-limited" }
+  /** 409 `deleting`: this account's deletion started on the service and did not finish. The session stays valid. */
+  | { readonly kind: "deleting" }
+  /** 503 `delete-unavailable`: the service can't delete the sign-in, so nothing was touched. */
+  | { readonly kind: "delete-unavailable" }
+  /** 410 `deleted`: sign-in finished a pending deletion of this identity; the account is gone. */
+  | { readonly kind: "deleted" }
   | { readonly kind: "error"; readonly message: string };
 
 export type AccountResult<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly failure: AccountFailure };
@@ -51,6 +57,9 @@ async function failureOf(response: Response): Promise<AccountFailure> {
   }
   if (response.status === 401 || body?.reason === "unauthorized") return { kind: "unauthorized" };
   if (body?.reason === "disabled") return { kind: "disabled" };
+  if (body?.reason === "deleting") return { kind: "deleting" };
+  if (body?.reason === "delete-unavailable") return { kind: "delete-unavailable" };
+  if (body?.reason === "deleted") return { kind: "deleted" };
   if (response.status === 429 || body?.reason === "rate-limited") return { kind: "rate-limited" };
   if (response.status === 404 || response.status >= 500) return { kind: "unavailable" };
   return { kind: "error", message: typeof body?.error === "string" ? body.error : `HTTP ${response.status}` };
@@ -123,15 +132,14 @@ export function signOutDevice(deps: AccountApiDeps, token: string, id: string) {
 }
 
 /**
- * Deletes the signed-in account on the Worker, which deletes the Clerk user itself (`DELETE /auth/account`): the account,
- * its devices and its synced saves in the cloud. A 502 means Clerk's deletion failed and nothing was deleted.
+ * Deletes the signed-in account on the Worker, which deletes the sign-in itself (`DELETE /auth/account`): the account, its
+ * devices and its synced saves in the cloud. 503 `delete-unavailable` means nothing was touched; a 502 or 500 means the
+ * deletion started and cloud saves may already be gone, so it needs finishing.
  */
 export function deleteAccount(deps: AccountApiDeps, token: string) {
   return call(deps, "/auth/account", { method: "DELETE" }, token, 200, (body) =>
-    isObject(body) && body.deleted === true
-      ? { deleted: true as const, clerk: body.clerk === "skipped" ? "skipped" : "deleted" }
-      : null,
-  ).then((got) => (got.ok ? { ok: true as const, clerk: got.value.clerk } : got));
+    isObject(body) && body.deleted === true ? { deleted: true as const } : null,
+  ).then((got) => (got.ok ? { ok: true as const } : got));
 }
 
 export function signOutOthers(deps: AccountApiDeps, token: string) {

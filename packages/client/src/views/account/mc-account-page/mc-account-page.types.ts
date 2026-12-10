@@ -16,6 +16,8 @@ export interface AccountNoticeModel {
   readonly choices?: { readonly use: string; readonly keep: string; readonly show: string | null } | null;
   /** The recovery code, shown after "Show the code first" (a line with the code in it), or null. */
   readonly code?: string | null;
+  /** "Finish deleting" (a deletion that started and did not finish), or null. `busy` is true while it runs. */
+  readonly finish?: { readonly label: string; readonly busy: boolean } | null;
 }
 
 /** "Sign out of this device?" over the page. */
@@ -23,6 +25,8 @@ export interface AccountConfirmModel {
   readonly heading: string;
   readonly body: string;
   readonly buttons: readonly PopupButton[];
+  /** `ink`: the destructive look Pause's Concede uses (Delete account). Default paper. */
+  readonly tone?: "paper" | "ink";
 }
 
 /** Everything the Account page shows. `scenes/account/page-model.ts` builds it from the controller's status. */

@@ -155,6 +155,13 @@ describe("AccountFlow", () => {
     await vi.waitFor(() => expect(t.calls).toEqual(["deleteAccount"]));
   });
 
+  it("Finish deleting asks the controller again without a second question", async () => {
+    const t = setup({ kind: "deleting", accountId: "x" });
+    expect(t.flow.build(size, glyphs).notice?.finish).toEqual({ label: "Finish deleting", busy: false });
+    t.flow.heard({ type: "delete-finish" });
+    await vi.waitFor(() => expect(t.calls).toEqual(["deleteAccount"]));
+  });
+
   it("is busy while the account is being deleted", async () => {
     const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES });
     let finish: () => void = () => undefined;

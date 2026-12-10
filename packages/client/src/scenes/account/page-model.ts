@@ -47,6 +47,8 @@ const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = 
   "storage-blocked": "account.fail.storage",
   "key-damaged": "account.fail.key",
   "delete-failed": "account.fail.delete",
+  "delete-unavailable": "account.fail.deleteUnavailable",
+  "sign-in-deleting": "account.fail.signInDeleting",
   "delete-offline": "account.fail.deleteOffline",
 };
 
@@ -97,9 +99,10 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
           heading: t("account.delete.title"),
           body: t("account.delete.body"),
           buttons: [
-            { key: "cancel", label: t("account.cancel"), kind: "secondary" as const },
+            { key: "cancel", label: t("account.cancel"), kind: "onInk" as const },
             { key: "ok", label: t("account.delete.confirm"), kind: "primary" as const },
           ],
+          tone: "ink" as const,
         }
       : null;
   const base = {
@@ -127,6 +130,16 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
       return {
         ...base,
         notice: { tone: "error", text: t("account.error"), detail: status.message, action: t("account.tryAgain") },
+      };
+    case "deleting":
+      return {
+        ...base,
+        notice: {
+          tone: "error",
+          text: t("account.deleting.text"),
+          action: null,
+          finish: { label: t("account.deleting.finish"), busy: state.busy },
+        },
       };
     case "recovery-link":
       return {

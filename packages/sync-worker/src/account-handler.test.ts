@@ -519,21 +519,23 @@ describe("one account object, many requests at once", () => {
   it("makes one account when two first sign-ins race", async () => {
     const storage = new MemoryStorage();
     const logic = new AccountLogic(storage, SECRET);
-    const [x, y] = await Promise.all([
+    const [rx, ry] = await Promise.all([
       logic.open(ID, "clerk:u1", dev, 1000),
       logic.open(ID, "clerk:u1", { ...dev, name: "Phone" }, 1000),
     ]);
+    const x = rx as AccountSession;
+    const y = ry as AccountSession;
     expect(x).not.toBeNull();
     expect(y).not.toBeNull();
-    expect(y!.spaceId).toBe(x!.spaceId);
-    expect(y!.dataKey).toBe(x!.dataKey);
-    expect(y!.sessionToken).not.toBe(x!.sessionToken);
+    expect(y.spaceId).toBe(x.spaceId);
+    expect(y.dataKey).toBe(x.dataKey);
+    expect(y.sessionToken).not.toBe(x.sessionToken);
     // Both devices are on the one account, and both reach the one space token.
-    expect((await logic.list(ID, x!.sessionToken, 1000))!.devices).toHaveLength(2);
-    const tokenX = await logic.authorizeSpace(ID, x!.sessionToken, x!.spaceId, 1000);
+    expect(((await logic.list(ID, x.sessionToken, 1000)) as DeviceList).devices).toHaveLength(2);
+    const tokenX = await logic.authorizeSpace(ID, x.sessionToken, x.spaceId, 1000);
     expect(tokenX).not.toBeNull();
-    expect(await logic.authorizeSpace(ID, y!.sessionToken, y!.spaceId, 1000)).toBe(tokenX);
-    expect(((await storage.get("meta")) as { spaceId: string }).spaceId).toBe(x!.spaceId);
+    expect(await logic.authorizeSpace(ID, y.sessionToken, y.spaceId, 1000)).toBe(tokenX);
+    expect(((await storage.get("meta")) as { spaceId: string }).spaceId).toBe(x.spaceId);
   });
 
   it("keeps every identity when sign-ins link them at once", async () => {
@@ -553,7 +555,7 @@ describe("secret rotation", () => {
   it("re-seals under the new secret when the previous one is given, keeping the key and the space token", async () => {
     const storage = new MemoryStorage();
     const before = new AccountLogic(storage, OLD);
-    const s = (await before.open(ID, "clerk:u1", dev, 1000))!;
+    const s = (await before.open(ID, "clerk:u1", dev, 1000)) as AccountSession;
     const spaceToken = (await before.authorizeSpace(ID, s.sessionToken, s.spaceId, 1000))!;
     const sealedBefore = JSON.stringify((await storage.get("meta")) ?? null);
 
@@ -571,15 +573,15 @@ describe("secret rotation", () => {
     // Re-sealed: the new secret alone now works, the old one does not, and the key is the same one.
     const after = new AccountLogic(storage, NEW);
     expect(await after.authorizeSpace(ID, s.sessionToken, s.spaceId, 1000)).toBe(spaceToken);
-    expect((await after.open(ID, "clerk:u1", dev, 1000))!.dataKey).toBe(s.dataKey);
+    expect(((await after.open(ID, "clerk:u1", dev, 1000)) as AccountSession).dataKey).toBe(s.dataKey);
     expect(await new AccountLogic(storage, OLD).authorizeSpace(ID, s.sessionToken, s.spaceId, 1000)).toBeNull();
   });
 
   it("re-seals on a sign-in too, and writes nothing extra when the current secret opens it", async () => {
     const storage = new MemoryStorage();
-    const s = (await new AccountLogic(storage, OLD).open(ID, "clerk:u1", dev, 1000))!;
+    const s = (await new AccountLogic(storage, OLD).open(ID, "clerk:u1", dev, 1000)) as AccountSession;
     const rotating = new AccountLogic(storage, NEW, OLD);
-    expect((await rotating.open(ID, "clerk:u1", dev, 1000))!.dataKey).toBe(s.dataKey);
+    expect(((await rotating.open(ID, "clerk:u1", dev, 1000)) as AccountSession).dataKey).toBe(s.dataKey);
     const written = storage.rowsWritten;
     await rotating.authorizeSpace(ID, s.sessionToken, s.spaceId, 1000);
     await rotating.open(ID, "clerk:u1", dev, 1000);
@@ -590,7 +592,7 @@ describe("secret rotation", () => {
 
   it("the Account object reads ACCOUNT_KEY_SECRET_PREVIOUS from its env", async () => {
     const storage = new MemoryStorage();
-    const s = (await new AccountLogic(storage, OLD).open(ID, "clerk:u1", dev, 1000))!;
+    const s = (await new AccountLogic(storage, OLD).open(ID, "clerk:u1", dev, 1000)) as AccountSession;
     const { Account } = await import("./durable-objects.js");
     const object = new Account({ storage }, makeEnv({ ACCOUNT_KEY_SECRET: NEW, ACCOUNT_KEY_SECRET_PREVIOUS: OLD }));
     const res = await object.fetch(
@@ -745,7 +747,7 @@ describe("DELETE /auth/account", () => {
 
     const res = await del(call, a.sessionToken);
     expect(res.status).toBe(200);
-    expect((await res.json()) as AccountDeleted).toEqual({ deleted: true, clerk: "deleted" });
+    expect((await res.json()) as AccountDeleted).toEqual({ deleted: true });
 
     expect(spaceStorage.map.size).toBe(0);
     expect(accountStorage.map.size).toBe(0);
@@ -773,7 +775,7 @@ describe("DELETE /auth/account", () => {
     const a = await session(call);
     const res = await del(call, a.sessionToken);
     expect(res.status).toBe(200);
-    expect(((await res.json()) as AccountDeleted).clerk).toBe("deleted");
+    expect((await res.json()) as AccountDeleted).toEqual({ deleted: true });
     expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
   });
 
@@ -803,15 +805,114 @@ describe("DELETE /auth/account", () => {
     expect((await del(call, a.sessionToken)).status).toBe(502);
   });
 
-  it("skips Clerk without a secret and says so", async () => {
+  it("answers 503 without a Clerk secret and touches nothing", async () => {
     const clerk = clerkFake();
     const { call, env } = setup({}, clerk.fake);
     const a = await withSpace(call, "good:user_a");
+    const accountRows = env.ACCOUNT.instances.get(a.accountId)!.storage.map.size;
+    const spaceRows = env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.size;
     const res = await del(call, a.sessionToken);
-    expect(res.status).toBe(200);
-    expect((await res.json()) as AccountDeleted).toEqual({ deleted: true, clerk: "skipped" });
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as AccountError).reason).toBe("delete-unavailable");
     expect(clerk.calls).toHaveLength(0);
+    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(accountRows);
+    expect(env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.size).toBe(spaceRows);
+    // Not even marked: the account still works.
+    expect((await call(req("GET", "/auth/devices", a.sessionToken))).status).toBe(200);
+  });
+
+  it("answers 409 deleting on every route but the delete, after a Clerk failure, and a retry finishes", async () => {
+    const clerk = clerkFake(502);
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await withSpace(call, "good:user_a");
+    expect((await del(call, a.sessionToken)).status).toBe(502);
+    const reason = async (res: Response) => ((await res.json()) as { reason: string }).reason;
+    for (const res of [
+      await call(req("GET", "/auth/devices", a.sessionToken)),
+      await call(req("PATCH", `/auth/devices/${a.currentDeviceId}`, a.sessionToken, { name: "x" })),
+      await call(req("DELETE", "/auth/devices?others=1", a.sessionToken)),
+      await call(req("DELETE", "/auth/session", a.sessionToken)),
+      await call(req("GET", `/sync/${a.spaceId}`, a.sessionToken)),
+    ]) {
+      expect(res.status).toBe(409);
+      expect(await reason(res)).toBe("deleting");
+    }
+    // A wrong session of the same account is still just signed out.
+    const wrong = a.sessionToken.slice(0, -1) + (a.sessionToken.endsWith("A") ? "B" : "A");
+    expect((await call(req("GET", "/auth/devices", wrong))).status).toBe(401);
+    expect((await del(call, a.sessionToken)).status).toBe(200);
     expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+  });
+
+  it("finishes the delete when the player signs in with Clerk after losing the session, answering 410", async () => {
+    const clerk = clerkFake();
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await withSpace(call, "good:user_a");
+    await env.ACCOUNT.get(env.ACCOUNT.idFromName(a.accountId)).fetch(
+      internal("/delete/begin", a.sessionToken, a.accountId),
+    );
+    const res = await signIn(call, "good:user_a");
+    expect(res.status).toBe(410);
+    expect(((await res.json()) as AccountError).reason).toBe("deleted");
+    expect(clerk.calls).toHaveLength(1);
+    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+    expect(env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.size).toBe(0);
+    expect(env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.size).toBe(0);
+    // And the next sign-in makes a fresh account.
+    const fresh = await session(call, "good:user_a");
+    expect(fresh.accountId).not.toBe(a.accountId);
+  });
+
+  it("answers 409 deleting (not 500) when a sign-in's delete step fails, and a later one finishes", async () => {
+    const clerk = clerkFake(500);
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await session(call, "good:user_a");
+    await env.ACCOUNT.get(env.ACCOUNT.idFromName(a.accountId)).fetch(
+      internal("/delete/begin", a.sessionToken, a.accountId),
+    );
+    const failed = await signIn(call, "good:user_a");
+    expect(failed.status).toBe(409);
+    expect(((await failed.json()) as AccountError).reason).toBe("deleting");
+    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBeGreaterThan(0);
+    expect((await signIn(call, "good:user_a")).status).toBe(410);
+    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+  });
+
+  it("counts two deletes at once as two successes", async () => {
+    const clerk = clerkFake();
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await withSpace(call, "good:user_a");
+    const [x, y] = await Promise.all([del(call, a.sessionToken), del(call, a.sessionToken)]);
+    expect([x.status, y.status]).toEqual([200, 200]);
+    expect(env.ACCOUNT.instances.get(a.accountId)!.storage.map.size).toBe(0);
+  });
+
+  it("lets the account's alarm finish an abandoned delete, and set again when it fails", async () => {
+    const clerk = clerkFake(500);
+    const { call, env } = setup({ CLERK_SECRET_KEY: SK }, clerk.fake);
+    const a = await withSpace(call, "good:user_a");
+    const entry = env.ACCOUNT.instances.get(a.accountId)!;
+    await env.ACCOUNT.get(env.ACCOUNT.idFromName(a.accountId)).fetch(
+      internal("/delete/begin", a.sessionToken, a.accountId),
+    );
+    expect(entry.storage.alarm).toBe(1_000_000 + 60 * 60 * 1000);
+    // The alarm's own fetch is the global one: fake it for the two runs.
+    const real = globalThis.fetch;
+    let status = 500;
+    globalThis.fetch = (async () => new Response(null, { status })) as typeof fetch;
+    try {
+      await entry.object.alarm();
+      expect(entry.storage.map.size).toBeGreaterThan(0);
+      expect(entry.storage.alarm).not.toBeNull();
+      status = 200;
+      await entry.object.alarm();
+    } finally {
+      globalThis.fetch = real;
+    }
+    expect(entry.storage.map.size).toBe(0);
+    expect(entry.storage.alarm).toBeNull();
+    expect(env.SYNC_SPACE.instances.get(a.spaceId)!.storage.map.size).toBe(0);
+    expect(env.ACCOUNT_DIRECTORY.instances.get("clerk:user_a")!.storage.map.size).toBe(0);
   });
 
   it("lets a crash after the deleting mark be retried to the end", async () => {
@@ -825,9 +926,8 @@ describe("DELETE /auth/account", () => {
     );
     expect(marked.status).toBe(200);
     // A deleting account accepts only the delete route: sync, device routes and sign-in are refused.
-    expect((await call(req("GET", `/sync/${a.spaceId}`, other.sessionToken))).status).toBe(404);
-    expect((await call(req("GET", "/auth/devices", other.sessionToken))).status).toBe(401);
-    expect((await signIn(call, "good:user_a")).status).toBe(500);
+    expect((await call(req("GET", `/sync/${a.spaceId}`, other.sessionToken))).status).toBe(409);
+    expect((await call(req("GET", "/auth/devices", other.sessionToken))).status).toBe(409);
     // The finish step cannot run for an account that is not deleting.
     const b = await session(call, "good:user_b");
     const early = await env.ACCOUNT.get(env.ACCOUNT.idFromName(b.accountId)).fetch(
@@ -855,7 +955,7 @@ describe("DELETE /auth/account", () => {
   });
 
   it("gives the same Clerk identity a fresh account afterwards", async () => {
-    const { call } = setup();
+    const { call } = setup({ CLERK_SECRET_KEY: SK });
     const a = await withSpace(call, "good:user_a");
     await del(call, a.sessionToken);
     const again = await session(call, "good:user_a");

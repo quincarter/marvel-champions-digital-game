@@ -4463,7 +4463,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Se eliminan tu cuenta, sus dispositivos y sus partidas guardadas sincronizadas en la nube. Las partidas guardadas en este dispositivo se quedan en él. No se puede deshacer.",
   "account.delete.confirm": "Eliminar cuenta",
   "account.deleted": "Tu cuenta se eliminó. Las partidas guardadas en este dispositivo se quedan en él.",
-  "account.fail.delete": "No se pudo eliminar tu cuenta ahora mismo. No se cambió nada. Inténtalo más tarde.",
+  "account.fail.delete":
+    "La eliminación de tu cuenta empezó pero no terminó, así que parte de ella puede haberse borrado ya. Inténtalo de nuevo para terminarla.",
+  "account.fail.deleteUnavailable": "Eliminar cuentas no está disponible ahora mismo. No se cambió nada.",
+  "account.fail.signInDeleting": "La eliminación de esta cuenta aún no ha terminado. Inténtalo más tarde.",
+  "account.deleting.text":
+    "La eliminación de tu cuenta empezó pero no terminó. Termina de eliminarla para borrar el resto. Las partidas guardadas en este dispositivo se quedan en él.",
+  "account.deleting.finish": "Terminar de eliminar",
   "account.fail.deleteOffline": "Eliminar tu cuenta necesita conexión. No se cambió nada.",
   "sync.accountLinked":
     "Sincronizado con tu cuenta. Cierra sesión desde la página Cuenta, o desvincula este dispositivo aquí.",

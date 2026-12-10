@@ -96,6 +96,17 @@ export class McAccountPage extends LitElement {
                     : nothing
                 }
                 ${
+                  notice.finish
+                    ? html`<mc-button
+                        data-stop="delete-finish"
+                        kind="primary"
+                        ?disabled=${notice.finish.busy}
+                        .label=${notice.finish.label}
+                        @mc-press=${() => this.dispatchEvent(accountEvent({ type: "delete-finish" }))}
+                      ></mc-button>`
+                    : nothing
+                }
+                ${
                   notice.action
                     ? html`<mc-button
                         data-stop="retry"
@@ -116,6 +127,8 @@ export class McAccountPage extends LitElement {
           ? html`<div class="over">
               <mc-confirm-prompt
                 alert
+                .tone=${m.confirm.tone ?? "paper"}
+                ?plain=${m.confirm.tone === "ink"}
                 .heading=${m.confirm.heading}
                 .body=${m.confirm.body}
                 .buttons=${m.confirm.buttons}

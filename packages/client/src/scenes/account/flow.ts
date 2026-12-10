@@ -135,6 +135,8 @@ export class AccountFlow {
       case "delete-account":
         st.confirmDelete = true;
         return changed();
+      case "delete-finish":
+        return controller ? void this.#run(() => controller.deleteAccount()) : undefined;
       case "confirm": {
         const deleting = st.confirmDelete;
         st.confirmSignOut = false;

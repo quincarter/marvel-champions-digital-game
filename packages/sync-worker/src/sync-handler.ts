@@ -37,6 +37,7 @@ const MESSAGES: Record<Reason, string> = {
   "space-full": "Your sync space is full. Delete some saves to make room.",
   "rate-limited": "Too many sync requests. Try again later.",
   blocked: "Too many failed sync attempts from this network. Try again later.",
+  deleting: "This account is being deleted.",
   turnstile: "The human check failed. Try again.",
   "not-found": "No sync space matches that recovery code.",
   server: "Device sync hit a problem. Try again.",
@@ -53,6 +54,7 @@ const STATUS: Record<Reason, number> = {
   blocked: 429,
   turnstile: 403,
   "not-found": 404,
+  deleting: 409,
   server: 500,
 };
 
@@ -178,6 +180,7 @@ export async function handleSync(
           },
         }),
       );
+      if (authorized.status === 409) return fail("deleting", cors);
       if (!authorized.ok) return fail("not-found", cors);
       token = ((await authorized.json()) as { spaceToken: string }).spaceToken;
     }

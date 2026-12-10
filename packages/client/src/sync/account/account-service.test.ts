@@ -297,7 +297,7 @@ describe("account service", () => {
       url.endsWith("/auth/account") && init.method === "DELETE" ? answer : undefined;
 
     it("clears the session, unlinks sync, keeps local saves and says the account was deleted", async () => {
-      const h = harness({ stored: true, routes: route(jsonResponse(200, { deleted: true, clerk: "deleted" })) });
+      const h = harness({ stored: true, routes: route(jsonResponse(200, { deleted: true })) });
       await h.service.deleteAccount();
       expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
       expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
@@ -308,18 +308,50 @@ describe("account service", () => {
     });
 
     it("forgets the notice on the next visit", async () => {
-      const h = harness({ stored: true, routes: route(jsonResponse(200, { deleted: true, clerk: "skipped" })) });
+      const h = harness({ stored: true, routes: route(jsonResponse(200, { deleted: true })) });
       await h.service.deleteAccount();
       await h.service.open();
       expect(h.service.status()).toEqual({ kind: "signed-out" });
     });
 
-    it("keeps the session on a 502 and says it failed", async () => {
-      const h = harness({ stored: true, routes: route(jsonResponse(502, { error: "clerk", reason: "clerk" })) });
+    it("keeps the session on a 502 and says the deletion started and needs finishing", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(502, { reason: "upstream", error: "upstream" })) });
       await h.service.deleteAccount();
       expect(h.service.status()).toMatchObject({ kind: "error", code: "delete-failed" });
       expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
       expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+    });
+
+    it("keeps the session on a 500 as well", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(500, { reason: "internal", error: "boom" })) });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "delete-failed" });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+    });
+
+    it("says deleting is unavailable on a 503, with nothing touched", async () => {
+      const h = harness({
+        stored: true,
+        routes: route(jsonResponse(503, { reason: "delete-unavailable", error: "no" })),
+      });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "delete-unavailable" });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+    });
+
+    it("lands on the deleting status on a 409, keeping the session", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(409, { reason: "deleting", error: "x" })) });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "deleting", accountId: ACCOUNT_ID });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+    });
+
+    it("sets a signed-out status when there is no session to delete", async () => {
+      const h = harness();
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(h.fetch).not.toHaveBeenCalled();
     });
 
     it("says offline without asking the Worker, and keeps the session", async () => {
@@ -336,6 +368,64 @@ describe("account service", () => {
       await h.service.deleteAccount();
       expect(h.service.status()).toEqual({ kind: "signed-out" });
       expect(h.sync.unlinkAccount).toHaveBeenCalled();
+    });
+  });
+
+  describe("a deletion that did not finish (409 deleting)", () => {
+    const deleting = (url: string) =>
+      url.includes("/auth/") && !url.endsWith("/auth/session")
+        ? jsonResponse(409, { reason: "deleting", error: "x" })
+        : undefined;
+
+    it("keeps the session and shows the deleting status when the device list answers 409", async () => {
+      const h = harness({ stored: true, routes: deleting });
+      await h.service.open();
+      expect(h.service.status()).toEqual({ kind: "deleting", accountId: ACCOUNT_ID });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+    });
+
+    it("stays deleting across a reopen and finishes when deleteAccount succeeds", async () => {
+      let finishing = false;
+      const h = harness({
+        stored: true,
+        routes: (url, init) =>
+          finishing && url.endsWith("/auth/account") && init.method === "DELETE"
+            ? jsonResponse(200, { deleted: true })
+            : deleting(url),
+      });
+      await h.service.open();
+      await h.service.open();
+      expect(h.service.status().kind).toBe("deleting");
+      finishing = true;
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    });
+
+    it("sign-in 410 says the account was deleted, and sign-in 409 asks to try later", async () => {
+      const gone = harness({
+        routes: (url, init) =>
+          url.endsWith("/auth/session") && init.method === "POST"
+            ? jsonResponse(410, { reason: "deleted", error: "gone" })
+            : undefined,
+      });
+      await gone.service.open();
+      await gone.service.emailStart("me@example.com");
+      await gone.service.emailVerify("123456");
+      expect(gone.service.status()).toEqual({ kind: "signed-out", deleted: true });
+      expect(gone.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+      const wait = harness({
+        routes: (url, init) =>
+          url.endsWith("/auth/session") && init.method === "POST"
+            ? jsonResponse(409, { reason: "deleting", error: "x" })
+            : undefined,
+      });
+      await wait.service.open();
+      await wait.service.emailStart("me@example.com");
+      await wait.service.emailVerify("123456");
+      expect(wait.service.status()).toMatchObject({ kind: "error", code: "sign-in-deleting" });
+      expect(wait.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
     });
   });
 

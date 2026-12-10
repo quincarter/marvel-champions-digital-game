@@ -111,9 +111,10 @@ export interface Env {
    */
   CLERK_AUTHORIZED_PARTIES?: string;
   /**
-   * A secret, not a var, optional: Clerk's Backend API key for the instance (`sk_live_...`, or `sk_test_...` on
-   * staging). `wrangler secret put CLERK_SECRET_KEY` (and `--env staging`). With it, `DELETE /auth/account` also deletes
-   * the Clerk user (`DELETE https://api.clerk.com/v1/users/<id>`); without it that step is skipped and the answer says so.
+   * A secret, not a var: Clerk's Backend API key for the instance (`sk_live_...`, or `sk_test_...` on staging).
+   * `wrangler secret put CLERK_SECRET_KEY` (and `--env staging`). Required for deleting accounts: `DELETE /auth/account`
+   * deletes the Clerk user (`DELETE https://api.clerk.com/v1/users/<id>`), and answers 503 `delete-unavailable`
+   * without it. Everything else works without it.
    */
   CLERK_SECRET_KEY?: string;
   /** The R2 bucket replay share links are stored in. */

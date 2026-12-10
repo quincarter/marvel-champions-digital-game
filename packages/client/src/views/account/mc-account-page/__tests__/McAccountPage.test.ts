@@ -155,6 +155,23 @@ describe("mc-account-page", () => {
     expect(seen).toEqual([]);
   });
 
+  it("offers Finish deleting for a deletion that did not finish, and disables it while busy", async () => {
+    const { el, seen } = await mount({ kind: "deleting", accountId: "x" });
+    expect(text(el)).toMatch(/started but did not finish/);
+    expect(deep(el.shadowRoot!, "delete-account")).toBeNull();
+    press(el, "delete-finish");
+    expect(seen).toEqual([{ type: "delete-finish" }]);
+    document.body.replaceChildren();
+    const busy = await mount({ kind: "deleting", accountId: "x" }, (st) => (st.busy = true));
+    expect(deep(busy.el.shadowRoot!, "delete-finish")).toHaveProperty("disabled", true);
+  });
+
+  it("draws the delete question in the destructive ink tone", async () => {
+    const devices = [{ id: "a", name: "Desk", platform: "windows", createdAt: 1, lastSeen: 2, current: true }] as const;
+    const { el } = await mount({ kind: "signed-in", accountId: "x", devices }, (st) => (st.confirmDelete = true));
+    expect(el.shadowRoot!.querySelector("mc-confirm-prompt")!.getAttribute("tone")).toBe("ink");
+  });
+
   it("tells a deleted account once, over the ways in", async () => {
     const { el } = await mount({ kind: "signed-out", deleted: true });
     expect(text(el)).toMatch(/Your account was deleted/);

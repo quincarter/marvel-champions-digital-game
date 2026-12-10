@@ -202,9 +202,11 @@
 // per linked identity (1 row deleted) and the account object again (finish: deleteAll, 1 row per device plus the
 // meta). A 100-record account with 3 devices is about 115 rows written, once in the account's life; a retry after a
 // Clerk failure repeats only the reads and the Clerk call.
-// Clerk user deletion needs `wrangler secret put CLERK_SECRET_KEY` (the instance's Backend API secret key,
-// `sk_test_...` for staging with `--env staging`, `sk_live_...` for production). It is optional: without it the
-// route skips the Clerk step and answers `clerk: "skipped"`, so the client deletes the Clerk user itself.
+// Deleting an account needs `wrangler secret put CLERK_SECRET_KEY` (the instance's Backend API secret key,
+// `sk_test_...` for staging with `--env staging`, `sk_live_...` for production). It is required on staging and
+// production: without it the route answers 503 `delete-unavailable` and touches nothing. An account whose delete
+// began and then failed finishes on its own through an Account object alarm (1 hour after the last try) or the
+// player's next sign-in.
 // Owner setup: `wrangler secret put ACCOUNT_KEY_SECRET` (32+ random characters; `--env staging` for staging), set
 // CLERK_ISSUER to the Clerk Frontend API URL (the token's `iss`) and CLERK_AUTHORIZED_PARTIES to the game's origins
 // (required: accounts stay off while it is empty; `*` wildcards work as in ALLOWED_ORIGINS, so a Netlify preview can

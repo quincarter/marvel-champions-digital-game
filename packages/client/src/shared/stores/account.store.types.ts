@@ -40,8 +40,12 @@ export type AccountErrorCode =
   | "storage-blocked"
   /** The account's data key could not be used (damaged, or no WebCrypto). */
   | "key-damaged"
-  /** "Delete my account" was refused or failed on the service (nothing was deleted; try again later). */
+  /** "Delete my account" failed after the service started it (502 or 500): it needs finishing. */
   | "delete-failed"
+  /** The service can't delete the sign-in right now (503): nothing was touched. */
+  | "delete-unavailable"
+  /** Sign-in answered 409 `deleting`: the account's deletion is still finishing. */
+  | "sign-in-deleting"
   /** "Delete my account" needs the network. */
   | "delete-offline";
 
@@ -52,6 +56,11 @@ export type AccountStatus =
   | { readonly kind: "offline" }
   /** `deleted`: the account was just deleted from this page (a one-time notice; the next visit forgets it). */
   | { readonly kind: "signed-out"; readonly deleted?: true }
+  /**
+   * The account's deletion started on the service and did not finish (a 409 `deleting` from any account route, or a failed
+   * delete). The device session is kept; the page offers "Finish deleting" (`deleteAccount()` again), and sync stays off.
+   */
+  | { readonly kind: "deleting"; readonly accountId: string }
   /** A sign-in is under way (a provider's page is open, or a code was sent). */
   | { readonly kind: "signing-in"; readonly method: SignInMethod; readonly emailSentTo?: string }
   | {
@@ -96,8 +105,8 @@ export interface AccountController {
   refreshDevices(): Promise<void>;
   /**
    * Deletes the account, its devices and its synced saves in the cloud (asked first by the page). On success this device
-   * signs out, keeps its own saves and the status is `signed-out` with `deleted`; on a failure nothing changed and the
-   * status is an `error`.
+   * signs out, keeps its own saves and the status is `signed-out` with `deleted`; a failure is an `error` (503: nothing
+   * changed; 502 or 500: the deletion started and needs another try), and a 409 `deleting` is the `deleting` status.
    */
   deleteAccount(): Promise<void>;
 }

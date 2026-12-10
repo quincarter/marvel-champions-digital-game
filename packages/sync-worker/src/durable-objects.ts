@@ -12,7 +12,8 @@ import {
   DEVICE_ID_PATTERN,
   MIN_ACCOUNT_SECRET_LENGTH,
 } from "./account-protocol.js";
-import { AccountDirectoryLogic, AccountLogic } from "./account.js";
+import { removeAccountData } from "./account-delete.js";
+import { AccountDirectoryLogic, AccountLogic, DELETE_RETRY_MS } from "./account.js";
 import type { DirectoryStateLike, DurableObjectStateLike, Env, GameRoomStateLike, WebSocketLike } from "./env.js";
 import {
   DEFAULT_GAME_ROOM_LIMITS,
@@ -562,6 +563,7 @@ export class GameRoom {
 }
 
 const unauthorized = () => Response.json({ reason: "unauthorized" }, { status: 401 });
+const deleting = () => Response.json({ reason: "deleting" }, { status: 409 });
 
 /**
  * One account (GitHub issue #1159), named by its `accountId`; the Worker passes the id in `X-Account-Id` and the
@@ -572,17 +574,27 @@ const unauthorized = () => Response.json({ reason: "unauthorized" }, { status: 4
  *   PATCH /devices/<id> {name}      200 DeviceList, 404 no such device
  *   DELETE /devices/<id>            204, 404 no such device
  *   DELETE /devices?others=1        200 DeviceList of this device alone (every other device signed out)
- *   POST /delete/begin              200 {spaceId, spaceToken, identities}, marking the account deleting (repeatable)
- *   POST /delete/finish             204, clearing every row; 401 unless deletion began
+ *   POST /delete/begin              200 {accountId, spaceId, spaceToken, identities}, marking the account deleting
+ *                                   (repeatable) and setting the retry alarm
+ *   POST /delete/finish             204, clearing every row; 401 unless deletion began (or it already finished)
+ *   POST /delete/resume             200 plan, for a Clerk sign-in the Worker verified; 404 unless deleting
+ *   POST /delete/complete           204, clearing every row, for the same caller; 404 unless deleting
+ * The alarm (an hour after the last begin) finishes a deletion nobody did: wipe space, delete Clerk users, forget
+ * identities and clear, through the same `removeAccountData` as the route, with the object's own bindings.
  *   POST /authorize                 `X-Space-Id`: 200 {spaceToken} when the session may use that space
  * A bad, unknown or signed-out session is 401 on everything but `/open`, and `/authorize` answers 401 for a wrong
- * space too.
+ * space too. A valid session of an account being deleted is 409 on every route but the delete ones, and `/open` of such
+ * an account is 409 with `{reason: "deleting"}` (any other refusal of `/open` is a bare 409).
  */
 export class Account {
   private readonly account: AccountLogic;
   private readonly secretOk: boolean;
+  private readonly env: Env | undefined;
+  private readonly storage: DurableObjectStateLike["storage"];
 
   constructor(state: DurableObjectStateLike, env?: Env) {
+    this.env = env;
+    this.storage = state.storage;
     const secret = env?.ACCOUNT_KEY_SECRET ?? "";
     this.secretOk = secret.length >= MIN_ACCOUNT_SECRET_LENGTH;
     this.account = new AccountLogic(state.storage, secret, env?.ACCOUNT_KEY_SECRET_PREVIOUS ?? "");
@@ -599,14 +611,17 @@ export class Account {
       const device = cleanDeviceInfo(body?.device);
       if (typeof body?.identity !== "string" || !body.identity || !device) return new Response(null, { status: 400 });
       const session = await this.account.open(accountId, body.identity, device, now);
+      if (session === "deleting") return Response.json({ reason: "deleting" }, { status: 409 });
       return session ? Response.json(session, { status: 201 }) : new Response(null, { status: 409 });
     }
     if (pathname === "/devices" && request.method === "GET") {
       const list = await this.account.list(accountId, token, now);
+      if (list === "deleting") return deleting();
       return list ? Response.json(list) : unauthorized();
     }
     if (pathname === "/devices" && request.method === "DELETE" && searchParams.get("others") === "1") {
       const list = await this.account.revokeOthers(accountId, token, now);
+      if (list === "deleting") return deleting();
       return list ? Response.json(list) : unauthorized();
     }
     const device = /^\/devices\/([^/]+)$/.exec(pathname)?.[1];
@@ -616,12 +631,14 @@ export class Account {
       if (name === null) return new Response(null, { status: 400 });
       if (!DEVICE_ID_PATTERN.test(device)) return new Response(null, { status: 404 });
       const list = await this.account.rename(accountId, token, device, name, now);
+      if (list === "deleting") return deleting();
       if (list === null) return unauthorized();
       return list === "missing" ? new Response(null, { status: 404 }) : Response.json(list);
     }
     if (device !== undefined && request.method === "DELETE") {
       if (!DEVICE_ID_PATTERN.test(device)) return new Response(null, { status: 404 });
       const removed = await this.account.revoke(accountId, token, device, now);
+      if (removed === "deleting") return deleting();
       if (removed === null) return unauthorized();
       return new Response(null, { status: removed ? 204 : 404 });
     }
@@ -634,6 +651,13 @@ export class Account {
         ? new Response(null, { status: 204 })
         : unauthorized();
     }
+    if (pathname === "/delete/resume" && request.method === "POST") {
+      const plan = await this.account.resumeDelete(accountId);
+      return plan ? Response.json(plan) : new Response(null, { status: 404 });
+    }
+    if (pathname === "/delete/complete" && request.method === "POST") {
+      return new Response(null, { status: (await this.account.completeDelete(accountId)) ? 204 : 404 });
+    }
     if (pathname === "/authorize" && request.method === "POST") {
       const spaceToken = await this.account.authorizeSpace(
         accountId,
@@ -641,9 +665,24 @@ export class Account {
         request.headers.get("X-Space-Id") ?? "",
         now,
       );
+      if (spaceToken === "deleting") return deleting();
       return spaceToken ? Response.json({ spaceToken }) : unauthorized();
     }
     return new Response(null, { status: 404 });
+  }
+
+  /** Finishes a deletion that began and was never completed; tries again in an hour when a step fails. */
+  async alarm(): Promise<void> {
+    const env = this.env;
+    if (!this.secretOk || !env) return;
+    const plan = await this.account.resumeDelete(null);
+    if (!plan) return;
+    const now = Date.now();
+    const removed = await removeAccountData(env, (input, init) => fetch(input, init), plan, now).catch(
+      () => "server" as const,
+    );
+    if (removed === "ok" && (await this.account.completeDelete(null))) return;
+    await this.storage.setAlarm(now + DELETE_RETRY_MS);
   }
 }
 

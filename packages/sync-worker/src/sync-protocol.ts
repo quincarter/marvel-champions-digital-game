@@ -128,12 +128,12 @@ export interface SyncBatchResult {
  * Error reasons on top of the transfer ones (`TransferErrorReason`): a batch that would push the space over its byte cap
  * answers 413 `space-full`, one with more than MAX_BATCH_OPS ops answers 400 `too-many-ops`.
  */
-export type SyncErrorReason = "space-full" | "too-many-ops";
+export type SyncErrorReason = "space-full" | "too-many-ops" | "deleting";
 
 /**
  * Every non-2xx answer's body on a /sync route. Status by reason: `disabled` 503, `origin` 403, `turnstile` 403 (a missing or bad token on space creation), `bad-request` 400 (also a
  * malformed batch), `too-many-ops` 400, `too-large` 413 (a record over MAX_RECORD_BYTES, a batch over MAX_BATCH_BYTES),
- * `space-full` 413, `rate-limited` 429 (per IP, or the space's batch-write cap), `blocked` 429 (too many failed
+ * `space-full` 413, `deleting` 409 (a device session of an account being deleted), `rate-limited` 429 (per IP, or the space's batch-write cap), `blocked` 429 (too many failed
  * attempts from the IP), `not-found` 404 (no such space, wrong token, or a malformed id or token), `server` 500.
  * `rate-limited` and `blocked` carry a `Retry-After` header in seconds.
  */

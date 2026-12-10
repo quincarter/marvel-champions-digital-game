@@ -12,7 +12,8 @@
  * before.
  *
  * A 401 from any account route means this device was signed out elsewhere: the session is cleared quietly, local saves
- * stay, and the status is `signed-out`.
+ * stay, and the status is `signed-out`. A 409 `deleting` means the account's deletion started and did not finish: the
+ * session is kept (it is not a sign-out), the status is `deleting` and the page offers "Finish deleting".
  */
 import type { AccountDevice as WireDevice, DeviceInfo, DevicePlatform } from "@mc/sync-worker/account-protocol";
 import type {
@@ -93,6 +94,10 @@ const failureMessage = (failure: AccountFailure): string => {
       return "Accounts are turned off on this service.";
     case "rate-limited":
       return "Too many requests. Try again later.";
+    case "deleting":
+      return "The account is being deleted. Finish deleting it, or try again later.";
+    case "delete-unavailable":
+      return "Deleting accounts isn't available right now.";
     case "error":
       return failure.message;
     default:
@@ -265,16 +270,23 @@ export class AccountService implements AccountController {
 
   async deleteAccount(): Promise<void> {
     const token = this.#session?.token;
-    if (!token) return;
+    if (!token) return this.#set(this.#signedOutStatus());
     if (!this.#d.isOnline()) return this.#set(failed("delete-offline", "Deleting the account needs a connection."));
     const done = await api.deleteAccount(this.#api(), token);
     if (done.ok) return this.#leave({ kind: "signed-out", deleted: true });
     const { failure } = done;
     if (failure.kind === "unauthorized") return this.#leave();
+    if (failure.kind === "deleting") return this.#set(this.#deletingStatus());
+    if (failure.kind === "delete-unavailable") {
+      return this.#set(
+        failed("delete-unavailable", "Deleting accounts isn't available right now. Nothing was changed."),
+      );
+    }
     if (failure.kind === "unavailable") {
+      // A 502 or 500 comes after the deletion started: cloud saves may already be gone, so it must be finished.
       return this.#set(
         this.#d.isOnline()
-          ? failed("delete-failed", "The account could not be deleted. Nothing was changed.")
+          ? failed("delete-failed", "The account deletion started but did not finish. Try again to finish it.")
           : failed("delete-offline", "Deleting the account needs a connection."),
       );
     }
@@ -285,6 +297,14 @@ export class AccountService implements AccountController {
 
   #api(): AccountApiDeps {
     return { baseUrl: this.#d.baseUrl(), fetch: (...args) => this.#d.fetch(...args) };
+  }
+
+  #signedOutStatus(): AccountStatus {
+    return { kind: this.#d.publishableKey ? "signed-out" : "unavailable" };
+  }
+
+  #deletingStatus(): AccountStatus {
+    return { kind: "deleting", accountId: this.#session?.accountId ?? "" };
   }
 
   #set(status: AccountStatus): void {
@@ -303,6 +323,7 @@ export class AccountService implements AccountController {
       if (callback) this.#stripCallback();
       // An error over the page (a refused request) goes back to the list.
       if (this.#status.kind === "error") this.#set(this.#signedInStatus());
+      // A deletion that did not finish stays on its page; the refresh below says whether it still stands.
       // Offline keeps the last known state.
       if (this.#d.isOnline()) await this.refreshDevices();
       return;
@@ -385,6 +406,15 @@ export class AccountService implements AccountController {
     if (!clerkToken) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
     const made = await api.createSession(this.#api(), clerkToken, this.#d.device());
     if (!made.ok) {
+      // 410: sign-in finished a deletion that was pending for this identity, so the account is gone.
+      if (made.failure.kind === "deleted") {
+        void clerk.signOut().catch(() => undefined);
+        return this.#set({ kind: "signed-out", deleted: true });
+      }
+      if (made.failure.kind === "deleting") {
+        void clerk.signOut().catch(() => undefined);
+        return this.#set(failed("sign-in-deleting", "This account's deletion is still finishing. Try again later."));
+      }
       this.#set(
         made.failure.kind === "unavailable" && !this.#d.isOnline()
           ? { kind: "offline" }
@@ -458,9 +488,11 @@ export class AccountService implements AccountController {
     this.#set(this.#signedIn(got.list.devices, got.list.currentDeviceId));
   }
 
-  /** A 401 is this device signed out elsewhere (quietly); any other failure is shown. */
+  /** A 401 is this device signed out elsewhere (quietly); a 409 `deleting` keeps the session; any other failure is shown. */
   async #sessionFailure(failure: AccountFailure): Promise<void> {
     if (failure.kind === "unauthorized") return this.#leave();
+    // The deletion started and did not finish: the session stands (this is no sign-out), the page offers to finish it.
+    if (failure.kind === "deleting") return this.#set(this.#deletingStatus());
     // Offline with a stored session: the last known state stands, nothing to show.
     if (failure.kind === "unavailable" && !this.#d.isOnline()) return;
     this.#set(errorOf(failure, "request-limit"));
@@ -474,7 +506,7 @@ export class AccountService implements AccountController {
     this.#devicesShown = [];
     await this.#d.sync.unlinkAccount();
     void this.#clerk?.signOut().catch(() => undefined);
-    this.#set(after ?? { kind: this.#d.publishableKey ? "signed-out" : "unavailable" });
+    this.#set(after ?? this.#signedOutStatus());
   }
 }
 

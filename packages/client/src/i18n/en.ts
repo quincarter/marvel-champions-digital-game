@@ -4382,7 +4382,13 @@ export const en = {
     "This deletes your account, its devices and its synced saves in the cloud. The saves on this device stay on it. This cannot be undone.",
   "account.delete.confirm": "Delete account",
   "account.deleted": "Your account was deleted. The saves on this device stay on it.",
-  "account.fail.delete": "Your account could not be deleted right now. Nothing was changed. Try again later.",
+  "account.fail.delete":
+    "Deleting your account started but did not finish, so some of it may already be gone. Try again to finish it.",
+  "account.fail.deleteUnavailable": "Deleting accounts isn't available right now. Nothing was changed.",
+  "account.fail.signInDeleting": "This account's deletion is still finishing. Try again later.",
+  "account.deleting.text":
+    "Deleting your account started but did not finish. Finish deleting it to remove the rest. The saves on this device stay on it.",
+  "account.deleting.finish": "Finish deleting",
   "account.fail.deleteOffline": "Deleting your account needs a connection. Nothing was changed.",
   "sync.accountLinked": "Synced with your account. Sign out of it from the Account page, or unlink this device here.",
   "sync.unlinkAccountBody":
