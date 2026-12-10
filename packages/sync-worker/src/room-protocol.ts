@@ -384,6 +384,26 @@ export interface LobbyMod {
 export const MAX_CAMPAIGN_HEROES = 4;
 /** The longest any string in `LobbyCampaign` may be. */
 export const MAX_CAMPAIGN_CHARS = 80;
+/** `campaign-between`: the state's JSON at most this long (one storage row, rewritten per accepted change). */
+export const MAX_CAMPAIGN_BETWEEN_BYTES = 96 * 1024;
+/** `campaign-between`: at most this many prompts, proposals and locked keys each. */
+export const MAX_CAMPAIGN_BETWEEN_ITEMS = 16;
+/** A guest request's `payload` / `picked` / `detail` JSON, at most this long (a deck edit is the largest). */
+export const MAX_CAMPAIGN_REQUEST_BYTES = 32 * 1024;
+/** The longest `key`, `proposalKey` or `reason` in the between-scenarios messages. */
+export const MAX_CAMPAIGN_KEY_CHARS = 200;
+/** The steps a `campaign-between` reports. */
+export const CAMPAIGN_BETWEEN_STEPS = ["aftermath", "edit", "briefing", "done"] as const;
+export type CampaignBetweenStep = (typeof CAMPAIGN_BETWEEN_STEPS)[number];
+/** What a guest may ask the host to change on its hero. */
+export const CAMPAIGN_EDIT_KINDS = ["deck", "reward", "switch", "freeze"] as const;
+export type CampaignEditKind = (typeof CAMPAIGN_EDIT_KINDS)[number];
+/** A seat's advisory mark on a group proposal. */
+export const CAMPAIGN_MARKS = ["fine", "wait"] as const;
+export type CampaignMark = (typeof CAMPAIGN_MARKS)[number];
+/** Why the host refused a request (`campaign-result`). */
+export const CAMPAIGN_RESULT_REFUSALS = ["stale", "not-offered", "illegal", "not-yours"] as const;
+export type CampaignResultRefusal = (typeof CAMPAIGN_RESULT_REFUSALS)[number];
 
 /**
  * The campaign run a room plays (docs/online-campaigns.md section 4.1), display only: the room stores and relays it and
@@ -831,6 +851,81 @@ export type ClientMessage =
       readonly rev: number;
       readonly record: string;
     }
+  /**
+   * Host only, rooms with `settings.campaign` (docs/online-campaigns.md section 5.3): the between-scenarios state. The
+   * room keeps the latest per room in its own storage row (written before it relays), relays it as `campaign-between` to
+   * everyone, and sends it to a joiner after `welcome`. A different `runId` replaces it; for the same run a lower `rev`
+   * than the kept one is ignored (an equal or higher one replaces: the state changes many times within one `rev`).
+   * `prompts`, `proposals` and `locked` are opaque JSON to the room (at most `MAX_CAMPAIGN_BETWEEN_ITEMS` each); the
+   * whole state is at most `MAX_CAMPAIGN_BETWEEN_BYTES`. Dropped with the campaign.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-between";
+      readonly runId: string;
+      readonly rev: number;
+      readonly step: CampaignBetweenStep;
+      readonly prompts: readonly unknown[];
+      readonly proposals: readonly unknown[];
+      readonly locked: readonly unknown[];
+    }
+  /**
+   * Guest to the host, through the room: an answer to a pending choice `key` (`campaignChoiceKey`). `seat` is a room seat
+   * id the sender holds; when absent and the sender holds exactly one seat, the room fills it in. The room refuses
+   * (`campaign`) a seat the sender does not hold, and relays to the host with `seat` always set. `ref` is the sender's own
+   * number, echoed in the host's `campaign-result`.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-answer";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat?: string;
+      readonly key: string;
+      readonly picked: unknown;
+    }
+  /** Guest to the host, through the room: a deck, reward, switch or freeze request for the sender's own seat. Stamped as `campaign-answer`. */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-edit";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat?: string;
+      readonly edit: CampaignEditKind;
+      readonly payload: unknown;
+    }
+  /** Guest to the host, through the room: the seat's advisory mark on a group proposal. Stamped as `campaign-answer`. */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-mark";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat?: string;
+      readonly proposalKey: string;
+      readonly mark: CampaignMark;
+    }
+  /**
+   * Host to the seat that asked: the room sends it to that seat's holder only (dropped when the seat has no holder now).
+   * `ref` and `seat` echo the request; `refused` absent means accepted.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-result";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat: string;
+      readonly refused?: CampaignResultRefusal;
+      readonly reason?: string;
+    }
   /** Ask for a seat (the host's own request is granted at once); needs the host's build and fewer seats than allowed. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-request"; readonly seat: string }
   /** Give up a seat you hold, or withdraw a request. */
@@ -1157,6 +1252,64 @@ export type ServerMessage =
       readonly rev: number;
       readonly record: string;
     }
+  /** The host's between-scenarios state to everyone when it changes and to a joiner after `welcome`. Its own storage row. */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-between";
+      readonly runId: string;
+      readonly rev: number;
+      readonly step: CampaignBetweenStep;
+      readonly prompts: readonly unknown[];
+      readonly proposals: readonly unknown[];
+      readonly locked: readonly unknown[];
+    }
+  /** To the host only: a seat holder's request, with `seat` stamped by the room from the seats the sender holds. */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-answer";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat: string;
+      readonly key: string;
+      readonly picked: unknown;
+    }
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-edit";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat: string;
+      readonly edit: CampaignEditKind;
+      readonly payload: unknown;
+    }
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-mark";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat: string;
+      readonly proposalKey: string;
+      readonly mark: CampaignMark;
+    }
+  /** To the holder of `seat` only: the host's answer to its request `ref`. */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-result";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat: string;
+      readonly refused?: CampaignResultRefusal;
+      readonly reason?: string;
+    }
   /** To the one participant given the seat, never broadcast: keep it and present it in `hello.seatTokens`. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-token"; readonly seat: string; readonly token: string }
   /** To each holder of a seat the host's Start covers: answer with a `seat-fact` per seat you hold, carrying `req`. */
@@ -1391,7 +1544,10 @@ export type RefusalReason =
   | "not-ready"
   | "no-such-participant"
   | "lobby-changed"
-  /** A `lobby-set` whose campaign does not fit the room: an Epic or Competitive room, or seats not equal to its heroes. */
+  /**
+   * A `lobby-set` whose campaign does not fit the room (an Epic or Competitive room, or seats not equal to its heroes), or
+   * a between-scenarios request for a seat the sender does not hold.
+   */
   | "campaign"
   /** A lobby change could not be saved: nothing changed, and trying again is safe. */
   | "not-saved";
@@ -1401,6 +1557,22 @@ const CHANNELS = new Set(["room", "game", "chat", "pod"]);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isSeatId = (v: unknown): v is string => typeof v === "string" && SEAT_ID_PATTERN.test(v);
 const shortString = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
+
+/** At most `MAX_CAMPAIGN_BETWEEN_ITEMS` entries (the entries themselves are the host's, opaque to the room). */
+const isBoundedList = (v: unknown): v is unknown[] => Array.isArray(v) && v.length <= MAX_CAMPAIGN_BETWEEN_ITEMS;
+/** The value's JSON is at most `max` characters (a parsed value always serializes). */
+const jsonWithin = (v: unknown, max: number): boolean => JSON.stringify(v).length <= max;
+/** The fields every guest request shares: the run, the revision it was made against, its own `ref` and an optional seat. */
+const isCampaignRequest = (m: Record<string, unknown>): boolean =>
+  shortString(m.runId, MAX_CAMPAIGN_CHARS) &&
+  m.runId.length > 0 &&
+  typeof m.rev === "number" &&
+  Number.isInteger(m.rev) &&
+  m.rev >= 0 &&
+  typeof m.ref === "number" &&
+  Number.isInteger(m.ref) &&
+  m.ref >= 0 &&
+  (m.seat === undefined || isSeatId(m.seat));
 
 export function isTablePlan(v: unknown): v is TablePlan {
   return (
@@ -1658,6 +1830,49 @@ export function parseClientMessage(text: string): ClientMessage | null {
           isCount(m.rev) &&
           typeof m.record === "string" &&
           m.record.length > 0,
+      );
+    case "room:campaign-between":
+      return ok(
+        shortString(m.runId, MAX_CAMPAIGN_CHARS) &&
+          m.runId.length > 0 &&
+          isCount(m.rev) &&
+          CAMPAIGN_BETWEEN_STEPS.some((x) => x === m.step) &&
+          isBoundedList(m.prompts) &&
+          isBoundedList(m.proposals) &&
+          isBoundedList(m.locked) &&
+          jsonWithin([m.prompts, m.proposals, m.locked], MAX_CAMPAIGN_BETWEEN_BYTES),
+      );
+    case "room:campaign-answer":
+      return ok(
+        isCampaignRequest(m) &&
+          shortString(m.key, MAX_CAMPAIGN_KEY_CHARS) &&
+          m.key.length > 0 &&
+          m.picked !== undefined &&
+          jsonWithin(m.picked, MAX_CAMPAIGN_REQUEST_BYTES),
+      );
+    case "room:campaign-edit":
+      return ok(
+        isCampaignRequest(m) &&
+          CAMPAIGN_EDIT_KINDS.some((x) => x === m.edit) &&
+          m.payload !== undefined &&
+          jsonWithin(m.payload, MAX_CAMPAIGN_REQUEST_BYTES),
+      );
+    case "room:campaign-mark":
+      return ok(
+        isCampaignRequest(m) &&
+          shortString(m.proposalKey, MAX_CAMPAIGN_KEY_CHARS) &&
+          m.proposalKey.length > 0 &&
+          CAMPAIGN_MARKS.some((x) => x === m.mark),
+      );
+    case "room:campaign-result":
+      return ok(
+        shortString(m.runId, MAX_CAMPAIGN_CHARS) &&
+          m.runId.length > 0 &&
+          isCount(m.rev) &&
+          isCount(m.ref) &&
+          isSeatId(m.seat) &&
+          (m.refused === undefined || CAMPAIGN_RESULT_REFUSALS.some((x) => x === m.refused)) &&
+          (m.reason === undefined || shortString(m.reason, MAX_CAMPAIGN_KEY_CHARS)),
       );
     case "room:seat-decks-request":
     case "room:room-close":

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseClientMessage } from "./room-protocol.js";
+import {
+  MAX_CAMPAIGN_BETWEEN_BYTES,
+  MAX_CAMPAIGN_BETWEEN_ITEMS,
+  MAX_CAMPAIGN_KEY_CHARS,
+  MAX_CAMPAIGN_REQUEST_BYTES,
+  parseClientMessage,
+} from "./room-protocol.js";
 
 const parse = (m: object) => parseClientMessage(JSON.stringify({ v: 1, ...m }));
 
@@ -57,5 +63,56 @@ describe("two teams: parsing", () => {
       parse({ ch: "room", kind: "scenario-submit", team: "registration", scenario: "x".repeat(41 * 1024) }),
     ).toBeNull();
     expect(parse({ ch: "room", kind: "sealed-reveal" })).not.toBeNull();
+  });
+});
+
+describe("between-scenarios campaign messages: parsing", () => {
+  const between = {
+    ch: "room",
+    kind: "campaign-between",
+    runId: "run-1",
+    rev: 3,
+    step: "aftermath",
+    prompts: [{ seat: "s1" }],
+    proposals: [],
+    locked: [],
+  };
+  const req = { ch: "room", runId: "run-1", rev: 3, ref: 1 };
+
+  it("reads a between state and refuses a bad step, a missing list or too many entries", () => {
+    expect(parse(between)).not.toBeNull();
+    expect(parse({ ...between, step: "lobby" })).toBeNull();
+    expect(parse({ ...between, locked: undefined })).toBeNull();
+    expect(parse({ ...between, rev: -1 })).toBeNull();
+    expect(parse({ ...between, runId: "" })).toBeNull();
+    expect(parse({ ...between, prompts: Array.from({ length: MAX_CAMPAIGN_BETWEEN_ITEMS }, () => 1) })).not.toBeNull();
+    expect(parse({ ...between, prompts: Array.from({ length: MAX_CAMPAIGN_BETWEEN_ITEMS + 1 }, () => 1) })).toBeNull();
+    expect(parse({ ...between, proposals: ["x".repeat(MAX_CAMPAIGN_BETWEEN_BYTES)] })).toBeNull();
+  });
+
+  it("reads an answer, an edit and a mark, with or without a seat", () => {
+    expect(parse({ ...req, kind: "campaign-answer", key: "k", picked: ["a"] })).not.toBeNull();
+    expect(parse({ ...req, kind: "campaign-answer", key: "k", picked: [], seat: "s2" })).not.toBeNull();
+    expect(parse({ ...req, kind: "campaign-answer", key: "", picked: [] })).toBeNull();
+    expect(parse({ ...req, kind: "campaign-answer", key: "k" })).toBeNull();
+    expect(parse({ ...req, kind: "campaign-answer", key: "k", picked: [], seat: "bad seat" })).toBeNull();
+    expect(
+      parse({ ...req, kind: "campaign-answer", key: "k", picked: "x".repeat(MAX_CAMPAIGN_REQUEST_BYTES) }),
+    ).toBeNull();
+    expect(parse({ ...req, ref: 1.5, kind: "campaign-answer", key: "k", picked: [] })).toBeNull();
+    expect(parse({ ...req, kind: "campaign-edit", edit: "deck", payload: { cards: [] } })).not.toBeNull();
+    expect(parse({ ...req, kind: "campaign-edit", edit: "trade", payload: {} })).toBeNull();
+    expect(parse({ ...req, kind: "campaign-edit", edit: "freeze" })).toBeNull();
+    expect(parse({ ...req, kind: "campaign-mark", proposalKey: "p", mark: "wait" })).not.toBeNull();
+    expect(parse({ ...req, kind: "campaign-mark", proposalKey: "p", mark: "maybe" })).toBeNull();
+  });
+
+  it("reads a result, accepted or refused with one of the known reasons", () => {
+    const res = { ...req, kind: "campaign-result", seat: "s1" };
+    expect(parse(res)).not.toBeNull();
+    expect(parse({ ...res, refused: "stale", reason: "Newer revision" })).not.toBeNull();
+    expect(parse({ ...res, refused: "nope" })).toBeNull();
+    expect(parse({ ...res, reason: "x".repeat(MAX_CAMPAIGN_KEY_CHARS + 1) })).toBeNull();
+    expect(parse({ ...res, seat: undefined })).toBeNull();
   });
 });
