@@ -32,6 +32,7 @@ const host = env.HOST ?? "0.0.0.0";
 const maxRoomParticipants = positive(env.MAX_ROOM_PARTICIPANTS);
 const maxRoomMessageBytes = positive(env.MAX_ROOM_MESSAGE_BYTES);
 const maxRoomLogBytes = positive(env.MAX_ROOM_LOG_BYTES);
+const sendBytes = positive(env.SEND_BUFFER_BYTES);
 const server = createRoomServer({
   database: join(dataDir, "rooms.sqlite"),
   trustProxy: env.TRUST_PROXY === "true",
@@ -40,6 +41,7 @@ const server = createRoomServer({
   ...(maxRoomParticipants ? { maxRoomParticipants } : {}),
   ...(maxRoomMessageBytes ? { maxRoomMessageBytes } : {}),
   ...(maxRoomLogBytes ? { maxRoomLogBytes } : {}),
+  ...(sendBytes ? { queueLimits: { sendBytes } } : {}),
 });
 
 const bound = await server.listen(port, host);
