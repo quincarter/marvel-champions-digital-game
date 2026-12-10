@@ -459,6 +459,9 @@ export class RoomModel {
       case "welcome":
         this.#requests = [];
         this.#welcomed = true;
+        // A ping belongs to its connection (#1419): the reconnecting line keeps the last one as "Last ping", but a new
+        // connection measures afresh, and one to a server without the ping capability never shows a stale one as current.
+        this.#myPing = null;
         this.#me = { id: message.you.id, name: message.you.name ?? this.#name };
         this.#participants = message.participants;
         this.#tableInfos.clear();

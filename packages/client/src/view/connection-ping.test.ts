@@ -74,6 +74,24 @@ describe("the room model's ping (#1419)", () => {
     // The last ping stays while it reconnects, for the lobby's line.
     expect(m.state().myPing).toBe(320);
   });
+
+  it("clears the old connection's ping once a new connection is welcomed, even one that never measures", () => {
+    const m = model();
+    m.onMessage(welcome([{ id: "me", role: "watcher", name: "Me" }]));
+    m.latency(80);
+    m.dropped();
+    expect(myPingText(m.state())).toBe("Last ping 80 ms");
+    // The new connection's server has no ping capability, so no measurement ever replaces the old one.
+    m.onMessage(welcome([{ id: "me", role: "watcher", name: "Me" }]));
+    const state = m.state();
+    expect(state.connection).toBe("connected");
+    expect(state.myPing).toBeNull();
+    expect(myPingText(state)).toBeNull();
+    expect(state.participants.find((p) => p.id === "me")?.ping).toBeUndefined();
+    // A measurement on the new connection shows again.
+    expect(m.latency(45)).toBe(true);
+    expect(m.state().myPing).toBe(45);
+  });
 });
 
 describe("the lobby header's ping line (#1419)", () => {
