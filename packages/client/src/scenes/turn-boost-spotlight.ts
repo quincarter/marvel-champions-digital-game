@@ -21,6 +21,7 @@ import { appSession } from "../session.js";
 import { boostSpotlightSeconds } from "../settings.js";
 import { surface } from "../tokens.js";
 import { drawBoostSpotlight } from "../ui/boost-spotlight.js";
+import { HoverPreview, hoverCardHitsOf, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import {
   autoSpotlightHoldMs,
@@ -58,7 +59,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
   /** Keys already played or queued, so a redraw of the same command never plays a flip twice. */
   #seen = new Set<string>();
   /** The scenes under it whose input it switched off, to switch back on when it goes. */
-  #covered = new Set<Phaser.Scene>();
+  #covered = new Map<Phaser.Scene, { readonly pointer: boolean; readonly keyboard: boolean }>();
+  #hover: HoverPreview | null = null;
 
   constructor() {
     super(SCENES.turnBoostSpotlight);
@@ -69,28 +71,37 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     this.#playing = null;
     this.#timer = null;
     this.#seen = new Set();
-    this.#covered = new Set();
+    this.#covered = new Map();
     this.enqueue(data.spots);
     const press = (): void => this.#continue();
-    const keyboard = this.input.keyboard;
-    keyboard?.on("keydown-ENTER", press);
-    keyboard?.on("keydown-ESC", press);
-    keyboard?.on("keydown-SPACE", press);
-    bindExtraInput(this, { intents: { activate: press, cancel: press } });
+    // The shared guarded bindings: a held key's repeat, a chord, a key typed in a field or one meant for a screen above
+    // this one sends nothing on, and a pad press is one press.
+    bindExtraInput(this, {
+      keys: { enter: press, escape: press, " ": press },
+      keysOncePerPress: true,
+      intents: { activate: press, cancel: press },
+    });
     this.scale.on("resize", this.#draw, this);
     // The card's picture can arrive after its first frame: redraw with it, as the villain phase does.
     const artOff = cardArt(this).onArrived(() => this.#draw());
+    // The card hover popover over the spotlit card, as everywhere a card is shown (the card notes itself as it is drawn).
+    this.#hover = new HoverPreview(this, {
+      hits: () => hoverCardHitsOf(this),
+      skipLarge: false,
+      area: (pointer) => screenHoverArea(this, pointer, { beneath: [SCENES.choice, SCENES.villainPhase] }),
+    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       artOff();
+      this.#hover?.destroy();
+      this.#hover = null;
       this.scale.off("resize", this.#draw, this);
-      keyboard?.off("keydown-ENTER", press);
-      keyboard?.off("keydown-ESC", press);
-      keyboard?.off("keydown-SPACE", press);
       this.#timer?.remove();
       this.#timer = null;
-      for (const scene of this.#covered) {
-        scene.input.enabled = true;
-        if (scene.input.keyboard) scene.input.keyboard.enabled = true;
+      // Only what this switched off goes back on: a scene that was already locked by another overlay is left to it (and
+      // to its own close, which may have come first).
+      for (const [scene, before] of this.#covered) {
+        if (before.pointer) scene.input.enabled = true;
+        if (before.keyboard && scene.input.keyboard) scene.input.keyboard.enabled = true;
       }
       this.#covered.clear();
       if (__MC_TEST_HOOKS__)
@@ -114,17 +125,23 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
   }
 
   /**
-   * Switches off input on the table and the decision sheet, if up: on each card, since a command that came in while it
-   * plays (a followed host's) can open a decision sheet that was not there when it started.
+   * Switches off input on the table and the decision sheet, if up: on every frame, since a command that comes in while
+   * a card waits for a press (a followed host's) can open a decision sheet that was not there when it started.
    */
   #cover(): void {
     for (const key of COVERED) {
       const scene = this.scene.get(key);
-      if (!scene || !this.scene.isActive(key) || this.#covered.has(scene)) continue;
-      this.#covered.add(scene);
+      if (!scene || !this.scene.isActive(key)) continue;
+      if (!this.#covered.has(scene)) {
+        this.#covered.set(scene, { pointer: scene.input.enabled, keyboard: scene.input.keyboard?.enabled ?? true });
+      }
       scene.input.enabled = false;
       if (scene.input.keyboard) scene.input.keyboard.enabled = false;
     }
+  }
+
+  override update(): void {
+    if (this.#playing !== null) this.#cover();
   }
 
   #next(): void {
@@ -176,6 +193,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
 
   #draw(): void {
     destroyChildren(this);
+    resetHoverCards(this);
     const playing = this.#playing;
     const game = appSession().store.state.game;
     if (playing === null || !game) return;
@@ -196,6 +214,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
         name: cardName(game, spot.card),
         targetRect: target,
         queued: this.#queue.length,
+        // The card hover popover over the spotlit card, read when asked (it opens after its hover delay).
+        hover: () => this.#hover?.shownKey ?? null,
       };
     }
     drawBoostSpotlight(this, {
@@ -208,6 +228,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       timing,
       onContinue: () => this.#continue(),
     });
+    this.#hover?.onDraw();
   }
 
   /** The table's scrim, in four bands around `open` (the target card) when there is one. */

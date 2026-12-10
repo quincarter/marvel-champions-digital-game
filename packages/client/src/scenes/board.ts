@@ -263,7 +263,8 @@ import type { DeckLeftData } from "./deck-left.js";
 import { deckLeftTabsOf, type DeckLeftTab } from "../view/deck-left-model.js";
 import type { TeamUpSplashData } from "./team-up-splash.js";
 import type { TurnBoostSpotlightData, TurnBoostSpotlightOverlay } from "./turn-boost-spotlight.js";
-import { turnBoostSpotlightsOf, type BoostSpotlight } from "../view/boost-spotlight.js";
+import { openActivationsOf, turnBoostSpotlightsOf, type BoostSpotlight } from "../view/boost-spotlight.js";
+import { followsHost } from "../view/villain-pacing.js";
 import type { TeamUpInfoData } from "./team-up-info.js";
 import type { TeamUpBadge, TeamUpRings } from "./board/team-up-badge.js";
 import {
@@ -1776,6 +1777,9 @@ export class BoardScene extends Phaser.Scene {
     if (this.#replay || !state.game || !previousGame) return;
     const settings = appSession().settings;
     if (settings.boostSpotlight === "off" || settings.reducedMotion) return;
+    // A guest whose screen follows the host's pacing plays no spotlight of its own, as in the villain phase: the host
+    // is not waiting on it, and a decision of the guest's must not wait under it (`view/villain-pacing.ts`).
+    if (followsHost(seatContext())) return;
     if (previousGame.step.phase === "villain" || this.scene.isActive(SCENES.villainPhase)) return;
     // A walkthrough this same command opens (it reached the villain phase) has the table; it is not shared.
     if (this.#walkthroughLaunching) return;
@@ -1789,6 +1793,8 @@ export class BoardScene extends Phaser.Scene {
       events,
       { nameOf: (id) => cardName(game, id), printsBoost: (id) => printsBoostAbility(game, id) },
       (index) => `turn:${state.version}:${index}`,
+      // An attack this command answered a question of (a defender, a Boost ability's choice) began before it.
+      openActivationsOf(previousGame),
     );
     if (spots.length === 0) return;
     if (this.#turnSpotlightLaunch) {
@@ -1828,7 +1834,9 @@ export class BoardScene extends Phaser.Scene {
       this.scene.isActive(SCENES.teamUpSplash) ||
       this.scene.isActive(SCENES.villainPhase) ||
       this.scene.isActive(SCENES.campaignBeat) ||
-      this.scene.isActive(SCENES.roundDebrief)
+      this.scene.isActive(SCENES.roundDebrief) ||
+      // Not over a boost spotlight either: one overlay holds the table at a time.
+      this.#turnSpotlightUp()
     )
       return;
     if (this.#walkthroughLaunching) return;

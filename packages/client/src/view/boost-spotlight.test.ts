@@ -1,4 +1,4 @@
-import type { GameEvent, InstanceId } from "@mc/engine";
+import type { GameEvent, GameState, InstanceId } from "@mc/engine";
 import { describe, expect, test } from "vitest";
 import {
   boostSpotlightAt,
@@ -10,6 +10,7 @@ import {
   autoSpotlightHoldMs,
   spotlightEndAt,
   spotlightFrameAt,
+  openActivationsOf,
   turnBoostSpotlightsOf,
   type SpotlightNames,
   type SpotlightTiming,
@@ -253,18 +254,26 @@ describe("an activation an effect started (Stampede: 'Rhino attacks you')", () =
 
 describe("boost cards turned over outside the villain phase (#1404)", () => {
   const rhino = id("rhino");
-  const activated = (activation: "attack" | "scheme"): GameEvent =>
-    ({ type: "enemyActivated", enemyInstanceId: rhino, activation, playerId: "p1" }) as unknown as GameEvent;
-  const flipped = (card: string, boostIcons: number): GameEvent =>
-    ({ type: "boostCardFlipped", enemyInstanceId: rhino, instanceId: id(card), boostIcons }) as unknown as GameEvent;
-  const attackResolved = { type: "attackResolved", enemyInstanceId: rhino } as unknown as GameEvent;
-  const schemeResolved = (scheme: string): GameEvent =>
-    ({ type: "schemeResolved", enemyInstanceId: rhino, schemeInstanceId: id(scheme) }) as unknown as GameEvent;
+  const goon = id("hydra-goon");
+  const trigger = (
+    kind: "attack" | "scheme",
+    phase: "initiated" | "resolved" | "cancelled",
+    enemy: InstanceId = rhino,
+  ): GameEvent =>
+    ({
+      type: "triggerEvent",
+      phase,
+      event: { kind: kind === "attack" ? "enemyAttack" : "enemyScheme", enemyInstanceId: enemy },
+    }) as unknown as GameEvent;
+  const flipped = (card: string, boostIcons: number, enemy: InstanceId = rhino): GameEvent =>
+    ({ type: "boostCardFlipped", enemyInstanceId: enemy, instanceId: id(card), boostIcons }) as unknown as GameEvent;
+  const schemeResolved = (scheme: string, enemy: InstanceId = rhino): GameEvent =>
+    ({ type: "schemeResolved", enemyInstanceId: enemy, schemeInstanceId: id(scheme) }) as unknown as GameEvent;
   const keyOf = (index: number): string => `turn:${index}`;
 
   test("an attack on a player's turn: each flip, keyed by where it is in the command, flies to the enemy's ATK", () => {
     const spots = turnBoostSpotlightsOf(
-      [activated("attack"), flipped("shocker", 2), flipped("sandman", 1), attackResolved],
+      [trigger("attack", "initiated"), flipped("shocker", 2), flipped("sandman", 1), trigger("attack", "resolved")],
       names,
       keyOf,
     );
@@ -275,37 +284,76 @@ describe("boost cards turned over outside the villain phase (#1404)", () => {
     expect(spots[0]!.target).toEqual({ kind: "attack", instanceId: rhino });
   });
 
-  test("an attack an effect started, with no enemyActivated, is read off its resolution", () => {
-    const [spot] = turnBoostSpotlightsOf([flipped("shocker", 2), attackResolved], names, keyOf);
-    expect(spot!.target.kind).toBe("attack");
+  test("an attack that began in an earlier command (the defender's answer flips its card) still knows it is an attack", () => {
+    // The defend choice's answer: the flip, and a Boost ability's choice opens before the attack resolves.
+    const [spot] = turnBoostSpotlightsOf([flipped("shocker", 2)], names, keyOf, [
+      { kind: "attack", enemyInstanceId: rhino },
+    ]);
+    expect(spot).toMatchObject({ line: "Boost icons for Rhino's attack", adds: true });
+    expect(spot!.target).toEqual({ kind: "attack", instanceId: rhino });
+  });
+
+  test("a nested activation by another enemy takes its own flips, and the outer one keeps its own", () => {
+    const spots = turnBoostSpotlightsOf(
+      [
+        trigger("attack", "initiated"),
+        flipped("shocker", 2),
+        trigger("scheme", "initiated", goon),
+        flipped("sandman", 1, goon),
+        schemeResolved("side-scheme", goon),
+        trigger("scheme", "resolved", goon),
+        flipped("vulture", 1),
+        trigger("attack", "resolved"),
+      ],
+      names,
+      keyOf,
+    );
+    expect(spots.map((spot) => [spot.card, spot.target.kind, spot.target.instanceId, spot.line])).toEqual([
+      ["shocker", "attack", "rhino", "Boost icons for Rhino's attack"],
+      ["sandman", "scheme", "side-scheme", "Boost icons for Hydra Mercenary's scheme, on Breakout"],
+      ["vulture", "attack", "rhino", "Boost icons for Rhino's attack"],
+    ]);
+  });
+
+  test("a resolution by the same enemy after its activation closed is not taken for it", () => {
+    const spots = turnBoostSpotlightsOf(
+      [
+        flipped("shocker", 2),
+        trigger("scheme", "initiated"),
+        schemeResolved("side-scheme"),
+        trigger("scheme", "resolved"),
+      ],
+      names,
+      keyOf,
+    );
+    expect(spots[0]!.target.kind).toBe("unknown");
+    expect(spots[0]!.line).toBe("Boost icons for Rhino's activation");
   });
 
   test("a scheme names the scheme its resolution put threat on, and one not resolved yet names none", () => {
     const [named] = turnBoostSpotlightsOf(
-      [activated("scheme"), flipped("shocker", 2), schemeResolved("side-scheme")],
+      [trigger("scheme", "initiated"), flipped("shocker", 2), schemeResolved("side-scheme")],
       names,
       keyOf,
     );
     expect(named!.line).toBe("Boost icons for Rhino's scheme, on Breakout");
     expect(named!.target).toEqual({ kind: "scheme", instanceId: id("side-scheme") });
-    const [open] = turnBoostSpotlightsOf([activated("scheme"), flipped("shocker", 2)], names, keyOf);
-    expect(open).toMatchObject({ line: "Boost icons for Rhino's scheme", adds: false });
-    expect(open!.target.kind).toBe("unknown");
+    const [unresolved] = turnBoostSpotlightsOf([flipped("shocker", 2)], names, keyOf, [
+      { kind: "scheme", enemyInstanceId: rhino },
+    ]);
+    expect(unresolved).toMatchObject({ line: "Boost icons for Rhino's scheme", adds: false });
+    expect(unresolved!.target.kind).toBe("unknown");
   });
 
   test("a cancel in the same command and a Boost ability are told as in the villain phase", () => {
     const cancel = { type: "boostCancelled", instanceId: id("shocker"), scope: "icons" } as unknown as GameEvent;
     const [cancelled] = turnBoostSpotlightsOf(
-      [activated("attack"), flipped("shocker", 2), cancel, attackResolved],
+      [trigger("attack", "initiated"), flipped("shocker", 2), cancel, trigger("attack", "resolved")],
       names,
       keyOf,
     );
     expect(cancelled).toMatchObject({ amount: "0", adds: false, line: "Its boost icons don't count" });
-    const [shark] = turnBoostSpotlightsOf(
-      [activated("attack"), flipped("tiger-shark", 1), attackResolved],
-      names,
-      keyOf,
-    );
+    const [shark] = turnBoostSpotlightsOf([trigger("attack", "initiated"), flipped("tiger-shark", 1)], names, keyOf);
     expect(shark).toMatchObject({
       adds: false,
       abilityLine: "★ Its Boost ability resolves first, then its icons count",
@@ -313,6 +361,22 @@ describe("boost cards turned over outside the villain phase (#1404)", () => {
   });
 
   test("a command that turned no boost card over has no spotlight", () => {
-    expect(turnBoostSpotlightsOf([activated("attack"), attackResolved], names, keyOf)).toEqual([]);
+    expect(
+      turnBoostSpotlightsOf([trigger("attack", "initiated"), trigger("attack", "resolved")], names, keyOf),
+    ).toEqual([]);
+  });
+
+  test("the activations a game is in the middle of are read off its stack, outermost first", () => {
+    const game = {
+      stack: [
+        { kind: "enemyScheme", enemyInstanceId: goon },
+        { kind: "event" },
+        { kind: "enemyAttack", enemyInstanceId: rhino },
+      ],
+    } as unknown as GameState;
+    expect(openActivationsOf(game)).toEqual([
+      { kind: "attack", enemyInstanceId: rhino },
+      { kind: "scheme", enemyInstanceId: goon },
+    ]);
   });
 });

@@ -8,7 +8,7 @@
  * (`boostSpotlightAt`), and the pose at any moment (`spotlightFrameAt`), so a full redraw mid-animation recreates it
  * where it had got to, the way `flipFrameAt` does for a facedown card turning over.
  */
-import type { GameEvent, InstanceId } from "@mc/engine";
+import type { GameEvent, GameState, InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 import type { Rect } from "./layout.js";
 import { boostHoldKey } from "./villain-phase-reveal.js";
@@ -158,63 +158,120 @@ function spotlightFor(
   };
 }
 
+/** An enemy activation under way: an attack or a scheme, by this enemy. */
+export interface OpenActivation {
+  readonly kind: "attack" | "scheme";
+  readonly enemyInstanceId: InstanceId;
+}
+
+/**
+ * The enemy activations a game is in the middle of, outermost first: an attack waits on the stack for a defender, a
+ * Boost ability's choice or an interrupt, and the command that answers it turns its boost cards faceup.
+ */
+export function openActivationsOf(game: GameState): readonly OpenActivation[] {
+  const open: OpenActivation[] = [];
+  // Index 0 of the stack is resolving now: the innermost.
+  for (const frame of [...game.stack].reverse()) {
+    if (frame.kind === "enemyAttack") open.push({ kind: "attack", enemyInstanceId: frame.enemyInstanceId });
+    if (frame.kind === "enemyScheme") open.push({ kind: "scheme", enemyInstanceId: frame.enemyInstanceId });
+  }
+  return open;
+}
+
 /**
  * The spotlights for the boost cards one command turned faceup outside the villain phase (#1404): an event that makes
  * the villain attack on a player's turn ("Fight Me, Coward!", Taunt), a treachery or nemesis revealed then, a
- * villainous minion's Quickstrike. The villain phase's own flips are its walkthrough's (`boostSpotlightOf`). Read off
- * the command's events alone: the activation the flip belongs to is the enemy's last `enemyActivated` before it, and
- * where its icons land is its `attackResolved` or `schemeResolved` after it, up to the next activation. `keyOf` makes
- * each flip's key unique across commands.
+ * villainous minion's Quickstrike. The villain phase's own flips are its walkthrough's (`boostSpotlightOf`).
+ *
+ * A flip belongs to the innermost activation by its enemy that is open as it happens: `open` holds those the command
+ * began inside (`openActivationsOf` the game before it), and the command's own `triggerEvent` lines open and close
+ * others, nested ones included (a Boost ability that makes another enemy attack). A scheme names its scheme once its
+ * `schemeResolved` in the same command says which; a flip with no activation open is told as its enemy's activation.
+ * `keyOf` makes each flip's key unique across commands.
  */
 export function turnBoostSpotlightsOf(
   events: readonly GameEvent[],
   names: SpotlightNames,
   keyOf: (index: number) => string,
+  open: readonly OpenActivation[] = [],
 ): readonly BoostSpotlight[] {
-  const spots: BoostSpotlight[] = [];
+  interface Entry extends OpenActivation {
+    scheme: InstanceId | null;
+  }
+  interface Flip {
+    readonly index: number;
+    readonly card: InstanceId;
+    readonly enemyId: InstanceId;
+    readonly icons: number;
+    readonly entry: Entry | null;
+    cancelled: "icons" | "ability" | "discarded" | null;
+  }
+  const stack: Entry[] = open.map((entry) => ({ ...entry, scheme: null }));
+  const innermost = (test: (entry: Entry) => boolean): number => {
+    for (let at = stack.length - 1; at >= 0; at--) if (test(stack[at]!)) return at;
+    return -1;
+  };
+  const flips: Flip[] = [];
   events.forEach((event, index) => {
-    if (event.type !== "boostCardFlipped") return;
-    const enemyId = event.enemyInstanceId;
-    let kind: "attack" | "scheme" | null = null;
-    for (let back = index - 1; back >= 0; back--) {
-      const earlier = events[back]!;
-      if (earlier.type === "enemyActivated" && earlier.enemyInstanceId === enemyId) {
-        kind = earlier.activation;
+    if (event.type === "triggerEvent") {
+      const trigger = event.event;
+      if (trigger.kind !== "enemyAttack" && trigger.kind !== "enemyScheme") return;
+      const kind = trigger.kind === "enemyAttack" ? "attack" : "scheme";
+      if (event.phase === "initiated") {
+        stack.push({ kind, enemyInstanceId: trigger.enemyInstanceId, scheme: null });
+        return;
+      }
+      const at = innermost((entry) => entry.kind === kind && entry.enemyInstanceId === trigger.enemyInstanceId);
+      if (at >= 0) stack.splice(at, 1);
+      return;
+    }
+    if (event.type === "schemeResolved") {
+      const at = innermost((entry) => entry.kind === "scheme" && entry.enemyInstanceId === event.enemyInstanceId);
+      if (at >= 0) stack[at]!.scheme = event.schemeInstanceId;
+      return;
+    }
+    if (event.type === "boostCardFlipped") {
+      const at = innermost((entry) => entry.enemyInstanceId === event.enemyInstanceId);
+      flips.push({
+        index,
+        card: event.instanceId,
+        enemyId: event.enemyInstanceId,
+        icons: event.boostIcons,
+        entry: at >= 0 ? stack[at]! : null,
+        cancelled: null,
+      });
+      return;
+    }
+    if (event.type === "boostCancelled") {
+      for (let at = flips.length - 1; at >= 0; at--) {
+        if (flips[at]!.card !== event.instanceId) continue;
+        flips[at]!.cancelled = event.scope;
         break;
       }
     }
-    let target: SpotlightTarget | null = null;
-    let cancelled: "icons" | "ability" | "discarded" | null = null;
-    for (const later of events.slice(index + 1)) {
-      if (later.type === "enemyActivated") break;
-      if (later.type === "boostCancelled" && later.instanceId === event.instanceId) cancelled = later.scope;
-      if (later.type === "attackResolved" && later.enemyInstanceId === enemyId) {
-        target = { kind: "attack", instanceId: enemyId };
-        break;
-      }
-      if (later.type === "schemeResolved" && later.enemyInstanceId === enemyId) {
-        target = { kind: "scheme", instanceId: later.schemeInstanceId };
-        break;
-      }
-    }
-    // An attack is known from its start; a scheme only once its resolution names the scheme.
-    target ??= kind === "attack" ? { kind: "attack", instanceId: enemyId } : { kind: "unknown", instanceId: enemyId };
-    spots.push(
-      spotlightFor(
-        {
-          key: keyOf(index),
-          card: event.instanceId,
-          enemyId,
-          icons: event.boostIcons,
-          cancelled,
-          target,
-          schemes: kind === "scheme",
-        },
-        names,
-      ),
+  });
+  return flips.map((flip) => {
+    const entry = flip.entry;
+    // An attack's icons go to its enemy's ATK from the start; a scheme's to its scheme once that is known.
+    const target: SpotlightTarget =
+      entry?.kind === "attack"
+        ? { kind: "attack", instanceId: flip.enemyId }
+        : entry?.kind === "scheme" && entry.scheme !== null
+          ? { kind: "scheme", instanceId: entry.scheme }
+          : { kind: "unknown", instanceId: flip.enemyId };
+    return spotlightFor(
+      {
+        key: keyOf(flip.index),
+        card: flip.card,
+        enemyId: flip.enemyId,
+        icons: flip.icons,
+        cancelled: flip.cancelled,
+        target,
+        schemes: entry?.kind === "scheme",
+      },
+      names,
     );
   });
-  return spots;
 }
 
 /**
