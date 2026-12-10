@@ -189,6 +189,8 @@ export const SCENES = {
   campaignBeat: "CampaignBeatOverlay",
   /** A Team-Up's full picture, shown once over the Board the first time the pair is active (`scenes/team-up-splash.ts`). */
   teamUpSplash: "TeamUpSplashOverlay",
+  /** A boost card turned faceup outside the villain phase, spotlit over the table (`scenes/turn-boost-spotlight.ts`, #1404). */
+  turnBoostSpotlight: "TurnBoostSpotlightOverlay",
   /** What a Team-Up gives the table, opened from its badge (`scenes/team-up-info.ts`). */
   teamUpInfo: "TeamUpInfoOverlay",
   /** Baron Zemo's evidence: the envelopes, the faceup cards and the combination grid (`scenes/evidence.ts`), over the Board. */

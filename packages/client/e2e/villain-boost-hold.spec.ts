@@ -110,7 +110,9 @@ test("issue #1342: a Boost ability gets its own stop, and the defend panel shows
   expect(await debug(page, "defendSourceId")).toBeNull();
   await declineDefense(page);
 
-  // Tiger Shark turns up as the boost card: the phase stops on it, its Boost ability not yet resolved.
+  // Tiger Shark turns up as the boost card. Its spotlight plays first (the held card is not published while it does,
+  // so the panel under it cannot show the card early), then the phase stops on it, its Boost ability not yet resolved.
+  await spotlightPlayed(page);
   const shark = await waitFor(() => debug<string>(page, "heldBoostId"), "the held boost card", 30_000);
   expect(await cardCode(page, shark)).toBe("01131");
   const villainTough = (): Promise<boolean> =>
@@ -146,7 +148,6 @@ test("issue #1342: a Boost ability gets its own stop, and the defend panel shows
     log.some((line) => /tough/i.test(line)),
     "the tough status is not told before Continue",
   ).toBe(false);
-  await spotlightPlayed(page);
   if (SHOT) await page.screenshot({ path: `${SHOT}/villain-boost-hold-${test.info().project.name}.png` });
   const next = await villainDebugRect(page, "nextRect");
   expect(next, "Continue on the held boost card").not.toBeNull();
@@ -165,10 +166,10 @@ test("issue #1342: a Boost ability gets its own stop, and the defend panel shows
   if (SHOT) await page.screenshot({ path: `${SHOT}/villain-defend-source-${test.info().project.name}.png` });
   await declineDefense(page);
 
-  // Melter is this attack's boost card (Boost: exhaust each ally): another stop, then the hit and its stun.
+  // Melter is this attack's boost card (Boost: exhaust each ally): its spotlight, another stop, then the hit and its stun.
+  await spotlightPlayed(page);
   const melter = await waitFor(() => debug<string>(page, "heldBoostId"), "Melter held", 30_000);
   expect(await cardCode(page, melter)).toBe("01132");
-  await spotlightPlayed(page);
   await press(page, (await villainDebugRect(page, "nextRect"))!);
 
   // Held at Stampede's end: the stun is the beat on screen, and the log says it.

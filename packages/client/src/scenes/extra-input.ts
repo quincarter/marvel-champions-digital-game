@@ -20,6 +20,8 @@ export interface ExtraInput {
   readonly blocked?: () => boolean;
   /** Lowercase key (or "escape", "enter", " ") to what it does. */
   readonly keys?: Readonly<Record<string, () => void>>;
+  /** A held key's auto-repeat does nothing for `keys`: one physical press is one action (a spotlight's Continue). */
+  readonly keysOncePerPress?: boolean;
   /**
    * The decision popup's Peek and Expand keys, by physical key for the keyboard hand in use (R / F under the left,
    * P / ; under the right: `view/input-shortcuts.ts`). Matched on `event.code`, unlike `keys`.
@@ -44,6 +46,7 @@ export function bindExtraInput(scene: Phaser.Scene, input: ExtraInput): void {
     scene.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
       if (!firstDelivery(event)) return;
       if (event.ctrlKey || event.altKey || event.metaKey) return;
+      if (input.keysOncePerPress && event.repeat) return;
       if (blocked() || inputOwnedElsewhere(scene) || typingInTextField(event)) return;
       const action = keys[event.key.toLowerCase()];
       if (!action) return;
