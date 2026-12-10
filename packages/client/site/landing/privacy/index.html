@@ -54,7 +54,10 @@
                 send only what they need, and most of it is deleted on a timer.
               </li>
               <li>An account is optional. You can play, save and sync without one.</li>
-              <li>You can export everything, and delete what is on our server, from inside the game.</li>
+              <li>
+                In the game you can export everything and delete your recovery-code sync data; for an account or a
+                replay link, ask us and we will delete it.
+              </li>
             </ul>
           </div>
         </section>
@@ -113,13 +116,15 @@
               name and profile picture your Google or Discord account shares, along with the sign-in records it keeps
               for security. Our server stores only a random account id, the Clerk user id it is linked to, and for each
               signed-in device its platform, the name you give it, when it signed in and when it last synced. A device
-              that hasn't synced for a year is signed out.
+              that hasn't synced for a year is signed out, and its record is removed the next time the account is used.
+              The account record itself (its ids and sealed key) stays until the account is deleted.
             </p>
             <p>
               Saves synced through an account are encrypted before they are stored, but with a key our server keeps for
               your account, so that signing in on a new device is enough to read them there. That means, unlike
               recovery-code sync, this is not end-to-end encryption: the server could decrypt them. We don't look at
-              them, and nothing in the server reads them.
+              them, and nothing in the server reads them. They are kept the same way as recovery-code sync: a cloud copy
+              no device uses for a year is deleted automatically.
             </p>
 
             <h3>Send to another device</h3>
@@ -173,9 +178,12 @@
             <h3>Reporting a problem</h3>
             <p>
               <b>Report an issue</b> builds a report on your device: the game's version, your platform, screen size and
-              browser, and the game's log. You copy or download it yourself; the GitHub link opens an issue form with
-              your device details filled in. Nothing is sent unless you submit it, and GitHub issues are public, so read
-              it before you post.
+              browser, and the game's log, which you copy or download yourself. Opened during a game, it also uploads
+              that game's replay to make a replay link (see Replay links above), so whoever you send the report to can
+              watch it. The GitHub link puts the game's version, platform, card language, device, screen size, browser,
+              the screens you visited, the time and that replay link in the address of the issue form, so GitHub
+              receives them when the form opens; they become public only if you submit the issue. Read it before you
+              post.
             </p>
 
             <h3>Discord status</h3>
@@ -262,12 +270,19 @@
                     <td>You delete it, or a year with no device using it</td>
                   </tr>
                   <tr>
-                    <td>Account and its synced data</td>
+                    <td>An account's record</td>
                     <td>You ask us to delete the account</td>
                   </tr>
                   <tr>
+                    <td>An account's synced saves</td>
+                    <td>The account is deleted, or a year with no device using them</td>
+                  </tr>
+                  <tr>
                     <td>A signed-in device</td>
-                    <td>You sign it out, or a year without a sync</td>
+                    <td>
+                      You sign it out; after a year without a sync it is signed out, and its record goes the next time
+                      the account is used
+                    </td>
                   </tr>
                   <tr>
                     <td>A save sent to another device</td>
@@ -314,7 +329,8 @@
               </li>
               <li>
                 <b>Delete an account:</b> sign devices out from the Account page, and ask us (below) to delete the
-                account; we delete it and its synced data from our server and the account at Clerk.
+                account; we delete it, its devices and its synced saves from our server, and the account at Clerk.
+                Signing devices out is the only part of this you can do in the game today.
               </li>
               <li>
                 <b>Stop sharing results:</b> turn off Share anonymous game results in Save data. Results already sent
@@ -323,9 +339,9 @@
               <li><b>Remove a replay link:</b> send us the link.</li>
             </ul>
             <p>
-              Wherever you live, you can ask us what we hold about you, and ask us to correct or delete it. We answer
-              within 30 days. If you are in the EU, the UK or another place with data protection laws, you can also
-              complain to your data protection authority.
+              Wherever you live, you can ask us what we hold about you, and ask us to correct or delete it, and we will
+              answer as soon as we can. If you are in the EU, the UK or another place with data protection laws, you can
+              also complain to your data protection authority.
             </p>
           </div>
         </section>
@@ -399,7 +415,10 @@
                 repeticiones, resultados anónimos) envían solo lo que necesitan, y casi todo se borra pasado un tiempo.
               </li>
               <li>La cuenta es opcional. Puedes jugar, guardar y sincronizar sin ella.</li>
-              <li>Desde el propio juego puedes exportarlo todo y borrar lo que haya en nuestro servidor.</li>
+              <li>
+                Desde el juego puedes exportarlo todo y borrar tus datos sincronizados con código; para una cuenta o un
+                enlace de repetición, pídenoslo y lo borraremos.
+              </li>
             </ul>
           </div>
         </section>
@@ -460,13 +479,17 @@
               registros de inicio de sesión que conserva por seguridad. Nuestro servidor solo guarda un identificador de
               cuenta aleatorio, el identificador de Clerk al que está vinculado y, de cada dispositivo con sesión
               iniciada, su plataforma, el nombre que le pongas, cuándo inició sesión y cuándo sincronizó por última vez.
-              Un dispositivo que no sincroniza en un año pierde la sesión.
+              Un dispositivo que no sincroniza en un año pierde la sesión, y su registro se borra la próxima vez que se
+              usa la cuenta. El registro de la propia cuenta (sus identificadores y su clave sellada) se guarda hasta
+              que se borra la cuenta.
             </p>
             <p>
               Las partidas que se sincronizan con una cuenta se cifran antes de guardarse, pero con una clave que
               nuestro servidor guarda para tu cuenta, para que baste con iniciar sesión en un dispositivo nuevo para
               leerlas allí. Por eso, a diferencia de la sincronización con código, esto no es cifrado de extremo a
-              extremo: el servidor podría descifrarlas. No las miramos, y nada en el servidor las lee.
+              extremo: el servidor podría descifrarlas. No las miramos, y nada en el servidor las lee. Se guardan igual
+              que con la sincronización con código: una copia en la nube que ningún dispositivo usa en un año se borra
+              sola.
             </p>
 
             <h3>Enviar a otro dispositivo</h3>
@@ -524,9 +547,13 @@
             <h3>Informar de un problema</h3>
             <p>
               <b>Informar de un problema</b> prepara un informe en tu dispositivo: la versión del juego, tu plataforma,
-              el tamaño de pantalla, el navegador y el registro de la partida. Lo copias o lo descargas tú; el enlace de
-              GitHub abre un formulario con los datos de tu dispositivo ya puestos. No se envía nada salvo que lo
-              publiques, y las incidencias de GitHub son públicas, así que léelo antes.
+              el tamaño de pantalla, el navegador y el registro de la partida, que copias o descargas tú. Si lo abres
+              durante una partida, también sube la repetición de esa partida para crear un enlace de repetición (ver
+              Enlaces de repeticiones arriba), para que quien reciba el informe pueda verla. El enlace de GitHub pone la
+              versión del juego, la plataforma, el idioma de las cartas, el dispositivo, el tamaño de pantalla, el
+              navegador, las pantallas que visitaste, la hora y ese enlace de repetición en la dirección del formulario,
+              así que GitHub los recibe al abrirse el formulario; solo se hacen públicos si publicas la incidencia.
+              Léelo antes de publicarlo.
             </p>
 
             <h3>Estado en Discord</h3>
@@ -618,12 +645,19 @@
                     <td>Que los borres, o un año sin que ningún dispositivo los use</td>
                   </tr>
                   <tr>
-                    <td>La cuenta y sus datos sincronizados</td>
+                    <td>El registro de una cuenta</td>
                     <td>Que nos pidas borrar la cuenta</td>
                   </tr>
                   <tr>
+                    <td>Las partidas sincronizadas de una cuenta</td>
+                    <td>Que se borre la cuenta, o un año sin que ningún dispositivo las use</td>
+                  </tr>
+                  <tr>
                     <td>Un dispositivo con sesión iniciada</td>
-                    <td>Que cierres su sesión, o un año sin sincronizar</td>
+                    <td>
+                      Que cierres su sesión; tras un año sin sincronizar pierde la sesión, y su registro se borra la
+                      próxima vez que se usa la cuenta
+                    </td>
                   </tr>
                   <tr>
                     <td>Una partida enviada a otro dispositivo</td>
@@ -673,8 +707,9 @@
               </li>
               <li>
                 <b>Borrar una cuenta:</b> cierra la sesión de tus dispositivos desde la página de la cuenta y pídenos
-                (abajo) que borremos la cuenta; la borramos, junto con sus datos sincronizados, de nuestro servidor y de
-                Clerk.
+                (abajo) que borremos la cuenta; la borramos, junto con sus dispositivos y sus partidas sincronizadas, de
+                nuestro servidor, y la cuenta de Clerk. Hoy, desde el juego solo puedes cerrar la sesión de los
+                dispositivos.
               </li>
               <li>
                 <b>Dejar de compartir resultados:</b> desactiva Compartir resultados de partidas de forma anónima en
@@ -683,9 +718,9 @@
               <li><b>Quitar un enlace de repetición:</b> envíanos el enlace.</li>
             </ul>
             <p>
-              Vivas donde vivas, puedes preguntarnos qué guardamos sobre ti y pedirnos que lo corrijamos o lo borremos.
-              Respondemos en 30 días. Si estás en la UE, el Reino Unido u otro lugar con leyes de protección de datos,
-              también puedes reclamar ante tu autoridad de protección de datos.
+              Vivas donde vivas, puedes preguntarnos qué guardamos sobre ti y pedirnos que lo corrijamos o lo borremos,
+              y te responderemos lo antes posible. Si estás en la UE, el Reino Unido u otro lugar con leyes de
+              protección de datos, también puedes reclamar ante tu autoridad de protección de datos.
             </p>
           </div>
         </section>
