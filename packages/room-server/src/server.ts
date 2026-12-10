@@ -61,6 +61,12 @@ export const DEFAULT_QUEUE_LIMITS = {
    * the ping. Raised to four logs' worth when `maxRoomLogBytes` is set higher.
    */
   sendBytesPerSocket: 64 * 1024 * 1024,
+  /**
+   * What all sockets together may have waiting to go out. Past it the sockets furthest behind are cut off, the worst
+   * first, so a room of slow watchers (or many rooms) can never hold more than this. At least two sockets' worth.
+   * `SEND_BUFFER_BYTES` sets it.
+   */
+  sendBytes: 256 * 1024 * 1024,
 };
 
 /** The sockets the server writes to: `ws`'s `WebSocket`, or a stand-in in tests. */
@@ -72,19 +78,87 @@ export interface SendTarget {
 }
 
 /**
- * Sends unless the peer already has `limit` bytes waiting to go out: then it is cut off, so a reader that stops
- * reading (or a watcher on a slow link) can never pile the process's memory up behind it. Returns whether it sent.
+ * Every send the server makes goes through here, with two budgets on what waits to go out. One socket whose peer reads
+ * too slowly (or not at all) is cut off once it has `perSocket` bytes waiting; all sockets together never hold more
+ * than `total`: past it the socket furthest behind is cut off first, until the send fits. The running total is kept
+ * from each socket's `bufferedAmount` when it is sent to (an overestimate, as the others drain) and counted exactly
+ * again only when it looks over the budget.
  */
-export function sendWithin(ws: SendTarget, message: string | ArrayBuffer | Uint8Array, limit: number): boolean {
-  if (ws.readyState !== 1) return false;
-  const size = typeof message === "string" ? Buffer.byteLength(message) : message.byteLength;
-  if (ws.bufferedAmount + size > limit) {
-    ws.terminate();
-    return false;
+export class SendBudget {
+  readonly #seen = new Map<SendTarget, number>();
+  #total = 0;
+
+  constructor(
+    private readonly perSocket: number,
+    private readonly total: number,
+    private readonly sockets: () => Iterable<SendTarget>,
+  ) {}
+
+  /** Bytes waiting to go out, as last counted. */
+  get waiting(): number {
+    return this.#total;
   }
-  ws.send(message);
-  return true;
+
+  /** Sends `message` unless that would break a budget; returns whether it sent. */
+  send(ws: SendTarget, message: string | ArrayBuffer | Uint8Array): boolean {
+    if (ws.readyState !== 1) return false;
+    const size = typeof message === "string" ? Buffer.byteLength(message) : message.byteLength;
+    if (ws.bufferedAmount + size > this.perSocket) {
+      this.#cut(ws);
+      return false;
+    }
+    this.#note(ws);
+    if (this.#total + size > this.total) {
+      this.#recount();
+      while (this.#total + size > this.total) {
+        const worst = this.#worst();
+        if (!worst) break;
+        this.#cut(worst);
+        if (worst === ws) return false;
+      }
+    }
+    ws.send(message);
+    this.#note(ws);
+    return true;
+  }
+
+  /** A socket that closed stops counting. */
+  forget(ws: SendTarget): void {
+    this.#total -= this.#seen.get(ws) ?? 0;
+    this.#seen.delete(ws);
+  }
+
+  #note(ws: SendTarget): void {
+    const now = ws.bufferedAmount;
+    this.#total += now - (this.#seen.get(ws) ?? 0);
+    this.#seen.set(ws, now);
+  }
+
+  #recount(): void {
+    this.#seen.clear();
+    this.#total = 0;
+    for (const ws of this.sockets()) {
+      if (ws.readyState !== 1 || ws.bufferedAmount === 0) continue;
+      this.#seen.set(ws, ws.bufferedAmount);
+      this.#total += ws.bufferedAmount;
+    }
+  }
+
+  #worst(): SendTarget | null {
+    let worst: SendTarget | null = null;
+    let most = 0;
+    for (const [ws, waiting] of this.#seen) {
+      if (waiting > most) [worst, most] = [ws, waiting];
+    }
+    return worst;
+  }
+
+  #cut(ws: SendTarget): void {
+    this.forget(ws);
+    ws.terminate();
+  }
 }
+
 /** Protocol-level pings find sockets a proxy or a sleeping phone dropped without a close. */
 const HEARTBEAT_MS = 30_000;
 const SWEEP_MS = 60_000;
@@ -287,6 +361,11 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     sendBytesPerSocket: Math.max(DEFAULT_QUEUE_LIMITS.sendBytesPerSocket, 4 * (options.maxRoomLogBytes ?? 0)),
     ...options.queueLimits,
   };
+  const sendBudget = new SendBudget(
+    limits.sendBytesPerSocket,
+    Math.max(limits.sendBytes, 2 * limits.sendBytesPerSocket),
+    () => wss.clients,
+  );
   const queued = new WeakMap<WebSocket, { count: number; bytes: number }>();
   let queuedBytes = 0;
 
@@ -304,7 +383,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       const message = text(data, isBinary);
       // The directory's ping is answered by the runtime on Cloudflare, without waking it; the same here.
       if (autoPong && message === LIVE_PING) {
-        sendWithin(ws, LIVE_PONG, limits.sendBytesPerSocket);
+        sendBudget.send(ws, LIVE_PONG);
         return;
       }
       // Messages wait their turn in the object's queue; a peer that sends faster than its room keeps up is cut off
@@ -331,13 +410,14 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         queuedBytes -= bytes;
       });
     });
+    ws.on("close", () => sendBudget.forget(ws));
     ws.on("close", (code, reason) => void ns.socketClosed(objectName, hosted, code, reason.toString("utf8")));
     ws.on("error", (error) => void ns.socketError(objectName, hosted, error));
   };
 
   const hostedOf = (ws: WebSocket): HostedSocket =>
     new HostedSocket({
-      send: (message) => void sendWithin(ws, message, limits.sendBytesPerSocket),
+      send: (message) => void sendBudget.send(ws, message),
       close: (code, reason) => ws.close(code, reason),
     });
 
