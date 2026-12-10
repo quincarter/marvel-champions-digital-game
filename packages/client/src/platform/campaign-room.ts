@@ -239,6 +239,7 @@ export function clearCampaignRun(): void {
 }
 
 const admissionViewOf = (state: RoomState): AdmissionView => ({
+  roomId: state.roomId,
   gid: state.gid,
   refusal: state.refusal ? { seq: state.refusal.seq, reason: state.refusal.reason } : null,
 });
@@ -281,6 +282,10 @@ export function startCampaignIssue(
       resume: (gameId, signal) => store.resume(gameId, signal ? { signal } : undefined),
       start: (config, signal) => startGame(config, signal ? { signal } : undefined),
       watchAdmission,
+      roomShows: () => {
+        const room = roomState();
+        return { connected: room.connection === "connected", gid: room.gid };
+      },
       gidOf: async (gameId) => {
         const save = (await store.listSaves()).find((one) => one.id === gameId);
         return save ? gidOfGame(save.id, save.createdAt) : null;
@@ -288,6 +293,7 @@ export function startCampaignIssue(
       storeState: () => ({
         status: store.state.status,
         gameId: store.state.gameId,
+        liveGid: store.state.liveGid,
         error: store.state.error ?? null,
         illegalDecks: store.state.setupError?.illegalDecks.length ?? 0,
       }),

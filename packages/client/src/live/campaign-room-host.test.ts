@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { SessionConfig } from "../engine/host.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
+import type { RoomAdmission } from "./campaign-admission.js";
 import {
   boundCampaignRunOf,
   campaignStartWords,
@@ -248,7 +249,7 @@ describe("startCampaignIssueWith", () => {
       start,
       watchAdmission: () => async () => "accepted",
       gidOf: async (id) => `gid-${id}`,
-      storeState: () => ({ status: "ready", gameId: "new-game" }),
+      storeState: () => ({ status: "ready", gameId: "new-game", liveGid: "gid-new-game" }),
       ...over,
     };
     return { made, start, resume, retire, mapSeats };
@@ -372,46 +373,128 @@ describe("startCampaignIssueWith", () => {
       expect(d.retire).toHaveBeenCalled();
     });
 
-    test("the room's own unadmitted game is retired and the issue deals anew; the others go once that is admitted", async () => {
+    test("the room's own game the room refused is replaced; it and the others go once the new game is admitted", async () => {
       const own = [...offline, { id: "mine", room: "room-1" }];
-      for (const stale of ["refused", "timeout"] as const) {
-        const answers: (string | null)[] = [];
-        let first = true;
-        const d = deps({
-          attemptGames: async () => own,
-          watchAdmission: () => async (gid) => {
-            answers.push(gid);
-            if (!first) return "accepted";
-            first = false;
-            return stale;
-          },
-        });
-        // An Open after the refusal reaches `start`, and the games of other rooms stay until it is admitted.
-        expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: true, resumed: false });
-        expect(d.resume).toHaveBeenCalledWith("mine", undefined);
-        expect(d.start).toHaveBeenCalledTimes(1);
-        expect(d.retire.mock.calls.map((call) => call[0])).toEqual(["mine", "offline"]);
-        expect(answers).toEqual(["gid-mine", "gid-new-game"]);
-      }
+      const answers: (string | null)[] = [];
+      let first = true;
+      const d = deps({
+        attemptGames: async () => own,
+        watchAdmission: () => async (gid) => {
+          answers.push(gid);
+          if (!first) return "accepted";
+          first = false;
+          return "refused";
+        },
+      });
+      expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: true, resumed: false });
+      expect(d.resume).toHaveBeenCalledWith("mine", undefined);
+      expect(d.start).toHaveBeenCalledTimes(1);
+      expect(d.retire.mock.calls.map((call) => call[0])).toEqual(["mine", "offline"]);
+      expect(answers).toEqual(["gid-mine", "gid-new-game"]);
       const admitted = deps({ attemptGames: async () => own });
       expect(await startCampaignIssueWith(admitted.made, record())).toEqual({ ok: true, resumed: true });
       expect(admitted.start).not.toHaveBeenCalled();
       expect(admitted.retire.mock.calls.map((call) => call[0])).toEqual(["offline"]);
     });
 
-    test("a game with no save is admitted by the room alone and retires nothing of its own; an open that ends retires nothing", async () => {
+    test("a resume that times out leaves the save intact and asks for another Open; its id appearing late is accepted", async () => {
+      const own = [...offline, { id: "mine", room: "room-1" }];
+      const silent = deps({ attemptGames: async () => own, watchAdmission: () => async () => "timeout" });
+      expect(await startCampaignIssueWith(silent.made, record())).toEqual({ ok: false, reason: "not-confirmed" });
+      expect(silent.start).not.toHaveBeenCalled();
+      expect(silent.mapSeats).not.toHaveBeenCalled();
+      expect(silent.retire).not.toHaveBeenCalled();
+      // A connected room still empty (or one that cannot be read) is no proof either.
+      const empty = deps({
+        attemptGames: async () => own,
+        watchAdmission: () => async () => "timeout",
+        roomShows: () => ({ connected: true, gid: null }),
+      });
+      expect((await startCampaignIssueWith(empty.made, record())).ok).toBe(false);
+      expect(empty.retire).not.toHaveBeenCalled();
+      // The next Open finds the Worker took it after all.
+      const late = deps({ attemptGames: async () => own });
+      expect(await startCampaignIssueWith(late.made, record())).toEqual({ ok: true, resumed: true });
+      expect(late.retire.mock.calls.map((call) => call[0])).toEqual(["offline"]);
+    });
+
+    test("a connected room holding another game's table can never take the resume: deal anew, retire after admission", async () => {
+      const own = [{ id: "mine", room: "room-1" }];
+      let first = true;
+      const d = deps({
+        attemptGames: async () => own,
+        roomShows: () => ({ connected: true, gid: "gid-other" }),
+        watchAdmission: () => async () => {
+          if (!first) return "accepted";
+          first = false;
+          return "timeout";
+        },
+      });
+      expect(await startCampaignIssueWith(d.made, record())).toEqual({ ok: true, resumed: false });
+      expect(d.retire.mock.calls.map((call) => call[0])).toEqual(["mine"]);
+    });
+
+    test("a resume the room refused whose replacement then fails, is refused, times out or is superseded keeps the old game", async () => {
+      const own = [{ id: "mine", room: "room-1" }];
+      const answers = (second: RoomAdmission) => {
+        let first = true;
+        return () => async () => {
+          if (first) {
+            first = false;
+            return "refused" as const;
+          }
+          return second;
+        };
+      };
+      const failed = deps({
+        attemptGames: async () => own,
+        watchAdmission: answers("accepted"),
+        storeState: (() => {
+          let calls = 0;
+          return () => (++calls < 2 ? { status: "ready" } : { status: "failed", error: "bad deck" });
+        })(),
+      });
+      expect((await startCampaignIssueWith(failed.made, record())).ok).toBe(false);
+      expect(failed.retire).not.toHaveBeenCalled();
+      const refusedAgain = deps({ attemptGames: async () => own, watchAdmission: answers("refused") });
+      expect(await startCampaignIssueWith(refusedAgain.made, record())).toEqual({ ok: false, reason: "lobby-changed" });
+      expect(refusedAgain.retire.mock.calls.map((call) => call[0])).toEqual(["new-game"]);
+      const timedOut = deps({ attemptGames: async () => own, watchAdmission: answers("timeout") });
+      expect(await startCampaignIssueWith(timedOut.made, record())).toEqual({ ok: false, reason: "not-confirmed" });
+      expect(timedOut.retire).not.toHaveBeenCalled();
+      const gone = deps({ attemptGames: async () => own, watchAdmission: answers("aborted") });
+      expect(await startCampaignIssueWith(gone.made, record())).toEqual({ ok: false, reason: "superseded" });
+      expect(gone.retire).not.toHaveBeenCalled();
+      const mapping = deps({
+        attemptGames: async () => own,
+        watchAdmission: answers("accepted"),
+        mapSeats: vi.fn(async () => null),
+      });
+      expect(await startCampaignIssueWith(mapping.made, record())).toEqual({ ok: false, reason: "lobby-changed" });
+      expect(mapping.retire).not.toHaveBeenCalled();
+    });
+
+    test("a game with no save is waited for under the publisher's own id and retires no older save; an open that ends retires nothing", async () => {
       const asked: (string | null)[] = [];
       const unsaved = deps({
         attemptGames: async () => offline,
-        storeState: () => ({ status: "ready", gameId: null }),
+        storeState: () => ({ status: "ready", gameId: null, liveGid: "g-nonce" }),
         watchAdmission: () => async (gid) => {
           asked.push(gid);
           return "accepted";
         },
       });
       expect(await startCampaignIssueWith(unsaved.made, record())).toEqual({ ok: true, resumed: false });
-      expect(asked).toEqual([null]);
-      expect(unsaved.retire.mock.calls.map((call) => call[0])).toEqual(["offline"]);
+      expect(asked).toEqual(["g-nonce"]);
+      expect(unsaved.retire).not.toHaveBeenCalled();
+      // No identity at all: nothing can be matched, so nothing is accepted on a guess.
+      const blind = deps({
+        attemptGames: async () => offline,
+        storeState: () => ({ status: "ready", gameId: null }),
+        watchAdmission: () => async (gid) => (gid === null ? "timeout" : "accepted"),
+      });
+      expect(await startCampaignIssueWith(blind.made, record())).toEqual({ ok: false, reason: "not-confirmed" });
+      expect(blind.retire).not.toHaveBeenCalled();
       const aborted = deps({ attemptGames: async () => offline, watchAdmission: () => async () => "aborted" });
       expect(await startCampaignIssueWith(aborted.made, record())).toEqual({ ok: false, reason: "superseded" });
       expect(aborted.retire).not.toHaveBeenCalled();

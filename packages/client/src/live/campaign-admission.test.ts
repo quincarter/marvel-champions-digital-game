@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { ADMISSION_TIMEOUT_MS, admissionAnswer, watchAdmissionWith, type AdmissionView } from "./campaign-admission.js";
 
-const view = (gid: string | null, refusal: AdmissionView["refusal"] = null): AdmissionView => ({ gid, refusal });
+const view = (gid: string | null, refusal: AdmissionView["refusal"] = null, roomId = "room-1"): AdmissionView => ({
+  roomId,
+  gid,
+  refusal,
+});
 
 describe("admissionAnswer", () => {
   test("says nothing until the room shows the game's own id or a start refusal", () => {
@@ -15,10 +19,11 @@ describe("admissionAnswer", () => {
     expect(admissionAnswer(2, view("g-new", { seq: 3, reason: "lobby-changed" }), "g-new")).toBe("accepted");
   });
 
-  test("with no id to expect, any id the room did not show before the start is the admission", () => {
-    expect(admissionAnswer(null, view("g-old"), null, "g-old")).toBeNull();
-    expect(admissionAnswer(null, view(null), null, null)).toBeNull();
-    expect(admissionAnswer(null, view("g-new"), null, "g-old")).toBe("accepted");
+  test("with no id to expect, no id the room shows is the admission, however it changed", () => {
+    expect(admissionAnswer(null, view("g-old"), null)).toBeNull();
+    expect(admissionAnswer(null, view(null), null)).toBeNull();
+    expect(admissionAnswer(null, view("g-unrelated"), null)).toBeNull();
+    expect(admissionAnswer(2, view("g-unrelated", { seq: 3, reason: "not-saved" }), null)).toBe("refused");
   });
 
   test("a new refusal a start can get is a refusal; others are not", () => {
@@ -60,6 +65,18 @@ describe("watchAdmissionWith", () => {
       },
     };
   }
+
+  test("a state of another room aborts the wait, and an id changing unrelatedly never admits an unidentified game", async () => {
+    const r = room(view("g-old"));
+    const wait = watchAdmissionWith(r.deps)("g-new");
+    r.set(view("g-new", null, "room-2"));
+    expect(await wait).toBe("aborted");
+    const r2 = room(view("g-old"));
+    const unknown = watchAdmissionWith(r2.deps)(null);
+    r2.set(view("g-unrelated"));
+    for (const timer of [...r2.timers.values()]) timer();
+    expect(await unknown).toBe("timeout");
+  });
 
   test("accepts when the room shows the game's id later, and leaves no listener or timer", async () => {
     const r = room(view("g-old"));
