@@ -376,6 +376,10 @@ export class SettingsItems {
 
     const villain = villainRowInfoOf(settings);
     choice("villain-auto", villain.autoAdvance, (v) => this.#setVillain("villain-auto", v), true);
+    choice("villain-spotlight", villain.spotlight, (v) => this.#setVillain("villain-spotlight", v), true);
+    if (villain.spotlightTime) {
+      choice("villain-spotlight-time", villain.spotlightTime, (v) => this.#setVillain("villain-spotlight-time", v));
+    }
     choice("villain-flip-speed", villain.flipSpeed, (v) => this.#setVillain("villain-flip-speed", v));
     choice("villain-speed", villain.beatSpeed, (v) => this.#setVillain("villain-speed", v));
     for (const [id, row] of [

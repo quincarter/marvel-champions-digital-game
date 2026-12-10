@@ -29,8 +29,26 @@ export const CARD_ATTACK_DEV_CONFIG: SessionConfig = {
   stack: { encounter: ids(TIGER_SHARK, STAMPEDE, MELTER) },
 };
 
+/** Shocker (01103) and Sandman (01102): two boost icons each, no Boost ability. */
+export const SHOCKER = "01103";
+export const SANDMAN = "01102";
+
+/**
+ * The `?screen=villain-boost-spotlight` jump (#1388): the same game with boost cards that print icons only. In hero
+ * form Rhino attacks with Shocker as his boost card, then Stampede's attack takes Sandman. `?form=alter-ego` keeps
+ * Peter Parker, so Rhino schemes with Shocker's two icons and Stampede surges.
+ */
+export const BOOST_SPOTLIGHT_DEV_CONFIG: SessionConfig = {
+  ...CARD_ATTACK_DEV_CONFIG,
+  stack: { encounter: ids(SHOCKER, STAMPEDE, SANDMAN) },
+};
+
 /** Starts the game, keeps the opening hand, changes to Spider-Man; the returned function ends the turn. */
-export async function startCardAttackDevGame(store: SessionStore): Promise<() => Promise<void>> {
+export async function startCardAttackDevGame(
+  store: SessionStore,
+  config: SessionConfig = CARD_ATTACK_DEV_CONFIG,
+  heroForm = true,
+): Promise<() => Promise<void>> {
   const endTurn = async (): Promise<void> => {
     const turn = await nextTurn(store);
     const end = turn?.legal.find((entry) => entry.action.kind === "endTurn");
@@ -43,9 +61,10 @@ export async function startCardAttackDevGame(store: SessionStore): Promise<() =>
       await store.resolveChoice(actions.choice.options.slice(0, actions.choice.minSelections).map((o) => o.optionId));
     }
   };
-  await store.start(CARD_ATTACK_DEV_CONFIG);
+  await store.start(config);
   const turn = await nextTurn(store);
   const flip = turn?.legal.find((entry) => entry.action.kind === "changeForm");
-  if (flip && store.state.game?.players[0]?.identity.form === "alterEgo") await store.dispatch(flip.example);
+  if (heroForm && flip && store.state.game?.players[0]?.identity.form === "alterEgo")
+    await store.dispatch(flip.example);
   return endTurn;
 }

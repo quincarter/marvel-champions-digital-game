@@ -27,6 +27,8 @@ describe("villain phase settings", () => {
     const settings = defaultSettings();
     expect(settings.villainAutoAdvance).toBe("off");
     expect(settings.holdEncounterCards).toBe(true);
+    expect(settings.boostSpotlight).toBe("click");
+    expect(settings.boostSpotlightTime).toBe("3s");
     expect(settings.discordPresence).toBe(true);
     expect(settings.fadedCampaignArt).toBe(true);
     expect(settings.campaignFadeColor).toBe("grey");

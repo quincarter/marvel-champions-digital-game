@@ -16,7 +16,16 @@ test.use({ reducedMotion: "no-preference" });
 
 async function startAndEndTurn(page: Page, settings: Record<string, unknown>): Promise<void> {
   await page.addInitScript((extra) => {
-    localStorage.setItem("mc-settings", JSON.stringify({ version: 1, villainAutoAdvance: "off", ...extra }));
+    localStorage.setItem(
+      "mc-settings",
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "off",
+        boostSpotlight: "auto",
+        boostSpotlightTime: "1.5s",
+        ...extra,
+      }),
+    );
   }, settings);
   await installWave6Helpers(page);
   await openApp(page);
