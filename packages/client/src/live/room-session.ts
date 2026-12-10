@@ -225,6 +225,11 @@ export class RoomSession {
     return this.#model.state();
   }
 
+  /** The room server this session was built on (#1395); every create, resolve, connect and resume of it uses this one. */
+  get server(): string | null {
+    return this.#deps.syncUrl;
+  }
+
   get roomId(): string | null {
     return this.#model.roomId;
   }

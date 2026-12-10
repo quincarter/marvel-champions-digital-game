@@ -83,6 +83,7 @@ import {
   nextSettingsAfterUndoPastTurn,
   nextSettingsAfterVillainRow,
   onlineNameRowInfoOf,
+  roomServerRowInfoOf,
   playAreaOrderRowInfoOf,
   renderScaleRowInfoOf,
   renderScaleRowShown,
@@ -102,6 +103,7 @@ import { unlocksSummaryOf } from "../../view/unlocks-model.js";
 import { steamInstallRowDetail, steamInstallRowTitle } from "../../view/steam-update.js";
 import type { SettingsRowInput } from "../../components/settings/settings.types.js";
 import type { OnlineNameData } from "../online-name.js";
+import type { RoomServerData } from "../room-server.js";
 import {
   CONTROLS_ROW,
   controlsRowDetail,
@@ -281,6 +283,9 @@ export class SettingsItems {
     });
     choice("online-name", onlineNameRowInfoOf(settings), () => {
       host.scene.launch(SCENES.onlineName, { onDone: () => host.redraw() } satisfies OnlineNameData);
+    });
+    choice("room-server", roomServerRowInfoOf(settings), () => {
+      host.scene.launch(SCENES.roomServer, { onDone: () => host.redraw() } satisfies RoomServerData);
     });
     choice("card-language", cardLanguageRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterCardLanguage(appSession().settings, v)),
