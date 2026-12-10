@@ -17,7 +17,8 @@ import { onLanguageChange } from "../../../language-change.js";
 import { loadedPacks, onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { rememberSagaVolumesView } from "../../../platform/saga-view.js";
 import { refreshUnlocks, unlocks } from "../../../progression/progression.js";
-import { campaignService } from "../../../session.js";
+import { appSession, campaignService } from "../../../session.js";
+import type { PlayedInRunSave } from "../../../engine/room-play.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { altsOf } from "../../../view/campaign-saga-copy.js";
 import { campaignSagaRows, type SagaVolumeRow } from "../../../view/campaign-saga-model.js";
@@ -84,7 +85,12 @@ export function startSagaScreen(
       new Set(packs.map((pack) => pack.id)),
       CUSTOM_VOLUME_BASE + custom.length,
     ).map((volume) => ({ volume }));
+    // The saves only matter for an online copy (it counts once this device played in the run).
+    const saves = summaries.some((s) => s.online?.role === "copy")
+      ? ((await appSession().store.listSaves()) as readonly PlayedInRunSave[])
+      : [];
     return campaignSagaRows(summaries, {
+      saves,
       customVolumes: [...custom, ...partial],
       identityNameOf,
       waveLockOf: (campaignId) => unlocked.campaignLock(campaignId),

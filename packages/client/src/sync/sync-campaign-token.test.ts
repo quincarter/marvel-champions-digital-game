@@ -41,15 +41,22 @@ function setup() {
 const KEY = "db:mc-campaigns:campaigns:c1";
 
 describe("cloud sync and the campaign write token", () => {
-  test("the token is local: a synced snapshot carries none and its hash does not change when only the token does", async () => {
+  test("the token is local: a synced snapshot carries none; only the portable line (a real write) changes its hash", async () => {
     const { storage, local } = setup();
     const created = await storage.create(record());
     const before = (await local.snapshot()).find((r) => r.key === KEY)!;
     expect(before.value).not.toHaveProperty("revision");
     expect(before.value).not.toHaveProperty("writeId");
+    expect(before.value).toHaveProperty("line");
     await storage.put({ ...created });
     const after = (await local.snapshot()).find((r) => r.key === KEY)!;
-    expect(after.hash).toBe(before.hash);
+    expect(after.value).not.toHaveProperty("revision");
+    expect(after.value).not.toHaveProperty("writeId");
+    // Same content, but the write advanced the line, which sync carries so every device reads one stamp.
+    expect((after.value as { line: { rev: number } }).line.rev).toBe(2);
+    // Re-applying what was synced changes nothing further.
+    await local.apply([{ key: KEY, value: after.value }], []);
+    expect((await local.snapshot()).find((r) => r.key === KEY)!.hash).toBe(after.hash);
   });
 
   test("a sync apply of a different campaign at the same revision between apply and restore makes the restore a conflict", async () => {

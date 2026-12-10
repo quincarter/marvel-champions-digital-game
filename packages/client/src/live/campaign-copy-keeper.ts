@@ -25,6 +25,8 @@ export type KeepOutcome =
   | "stored"
   /** The device holds the run as its own record: it only compares. */
   | "own-run"
+  /** The stored copy already is the offered one (same stamp, same labels): nothing was written. */
+  | "equal"
   /** The stored copy is ahead of the offered one. */
   | "newer"
   /** The stored copy is on another line; never replaced on its own. */

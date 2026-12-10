@@ -163,7 +163,10 @@ export function extrasProgressOf(
   }[],
   earnedAchievementIds: readonly string[] = [],
 ): ExtrasProgress {
-  const campaigns = allCampaigns.filter((run) => run.pack === undefined && !isAdjustedCampaign(run));
+  // A copy the device never played in is no run it started or reached (`countsForRun`).
+  const campaigns = allCampaigns.filter(
+    (run) => run.pack === undefined && !isAdjustedCampaign(run) && countsForRun(run, saves),
+  );
   const ended = mergeRoomGames(saves).filter(
     (save) =>
       ENDED.has(save.status) &&
@@ -196,9 +199,7 @@ export function extrasProgressOf(
     ),
     startedCampaignIds: unique(campaigns.map((run) => run.campaignId)),
     // An online copy of a won run counts only on a device that played in that run with a seat of its own.
-    wonCampaignIds: unique(
-      campaigns.filter((run) => run.status === "won" && countsForRun(run, saves)).map((run) => run.campaignId),
-    ),
+    wonCampaignIds: unique(campaigns.filter((run) => run.status === "won").map((run) => run.campaignId)),
     earnedAchievementIds: unique(earnedAchievementIds),
     heroWins: tally(won.map(myHeroes)),
     scenarioWins: tally(won.map((save) => [save.config.scenarioId])),

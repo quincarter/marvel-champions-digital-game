@@ -12,6 +12,7 @@ import {
   MAX_ONLINE_COPIES,
   assertWritableRow,
   copyRowOf,
+  advancedWrite,
   decideStoreCopy,
   isOnlineCopy,
   promotedRowOf,
@@ -57,7 +58,7 @@ export class IdbCampaignStorage implements CampaignStorage {
     const transaction = db.transaction(STORE, "readwrite");
     assertWritableRow(null, record);
     const done = committed(transaction);
-    const stored = stampedWrite(record, null);
+    const stored = advancedWrite(record, null);
     // `add`, not `put`: rejects a duplicate id rather than silently overwriting an existing campaign's whole log.
     transaction.objectStore(STORE).add(stored);
     await done;
@@ -73,7 +74,7 @@ export class IdbCampaignStorage implements CampaignStorage {
     // Read the revision and write the next one inside the same transaction: two writers can never both advance from one value.
     const current = await settle(store.get(record.id) as IDBRequest<CampaignRecord | undefined>);
     await this.#guard(transaction, done, current, record);
-    const stored = stampedWrite(record, current);
+    const stored = advancedWrite(record, current);
     store.put(stored);
     await done;
     notifySaveDataChanged("campaign");
@@ -93,7 +94,7 @@ export class IdbCampaignStorage implements CampaignStorage {
       await done;
       return { status: "conflict", current: current ?? null };
     }
-    const stored = stampedWrite(record, current);
+    const stored = advancedWrite(record, current);
     store.put(stored);
     await done;
     notifySaveDataChanged("campaign");
@@ -125,7 +126,7 @@ export class IdbCampaignStorage implements CampaignStorage {
     const store = transaction.objectStore(STORE);
     const record = await settle(store.get(id) as IDBRequest<CampaignRecord | undefined>);
     if (record) await this.#guard(transaction, done, record, record);
-    if (record) store.put(stampedWrite({ ...record, status }, record));
+    if (record) store.put(advancedWrite({ ...record, status }, record));
     await done;
     notifySaveDataChanged("campaign");
   }
@@ -153,8 +154,9 @@ export class IdbCampaignStorage implements CampaignStorage {
     const done = committed(transaction);
     const store = transaction.objectStore(STORE);
     const existing = await settle(store.get(record.id) as IDBRequest<CampaignRecord | undefined>);
-    const all = await settle(store.getAll() as IDBRequest<CampaignRecord[]>);
-    const verdict = decideStoreCopy(existing, mark, all.filter(isOnlineCopy).length, cap);
+    // The count only matters for a new run id at the cap, so it is not read otherwise.
+    const copies = existing ? 0 : await countCopies(store, cap);
+    const verdict = decideStoreCopy(existing, mark, copies, cap);
     if (verdict !== "store") {
       await done;
       return verdict === "cap" ? { status: "cap" } : { status: "kept", reason: verdict };
@@ -172,7 +174,7 @@ export class IdbCampaignStorage implements CampaignStorage {
     const done = committed(transaction);
     const store = transaction.objectStore(STORE);
     const current = await settle(store.get(id) as IDBRequest<CampaignRecord | undefined>);
-    if (current?.online?.role !== "copy") {
+    if (current?.online?.role !== "copy" || current.status !== "active") {
       await done;
       return { status: "not-a-copy", current: current ?? null };
     }
@@ -208,4 +210,19 @@ export class IdbCampaignStorage implements CampaignStorage {
     });
     return this.#db;
   }
+}
+
+/** How many online copies the store holds, counted with a cursor and stopped at `limit` (the cap only asks "at least this many"). */
+function countCopies(store: IDBObjectStore, limit: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    let count = 0;
+    const request = store.openCursor();
+    request.onerror = () => reject(request.error ?? new Error("could not count the online copies"));
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return resolve(count);
+      if (isOnlineCopy(cursor.value as CampaignRecord) && ++count >= limit) return resolve(count);
+      cursor.continue();
+    };
+  });
 }

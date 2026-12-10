@@ -22,6 +22,12 @@ const rec = (revision: number, online?: OnlineMark, id = "run"): StampSource => 
   writeId: `w${revision}`,
   ...(online ? { online } : {}),
 });
+/** A promoted run on `branch` after `writes` writes (the promotion write sets `line` to the parent's, each write advances it). */
+const ran = (parent: CampaignStamp, branch: string, writes: number, local = 50): StampSource => ({
+  ...rec(local, promotionOf(rec(3, copyOf(parent)), branch)),
+  line:
+    writes === 0 ? { rev: parent.rev, writeId: parent.writeId } : { rev: parent.rev + writes, writeId: `lw${writes}` },
+});
 const copyOf = (stamp: CampaignStamp, seatNumber?: number): OnlineMark => ({
   role: "copy",
   stamp,
@@ -31,8 +37,26 @@ const copyOf = (stamp: CampaignStamp, seatNumber?: number): OnlineMark => ({
 });
 
 describe("stampOf", () => {
-  it("derives a legacy run's stamp from its own token", () => {
+  it("derives a run with no line yet from its own token, with a fixed write id when it never had one", () => {
     expect(stampOf(rec(7))).toEqual({ branch: "run", rev: 7, writeId: "w7", ancestry: [] });
+    expect(stampOf({ id: "run", revision: 0, writeId: "" })).toEqual({
+      branch: "run",
+      rev: 0,
+      writeId: "legacy",
+      ancestry: [],
+    });
+  });
+
+  it("reads a run's stamp from its portable line, not from the local token", () => {
+    const line = { rev: 9, writeId: "lw" };
+    expect(stampOf({ ...rec(2), line })).toEqual({ branch: "run", rev: 9, writeId: "lw", ancestry: [] });
+    expect(stampOf({ ...rec(500), line })).toEqual(stampOf({ ...rec(3), line }));
+  });
+
+  it("reads a mark from before the portable line by counting local writes", () => {
+    const parent = st("run", 4, "x");
+    const old: StampSource = rec(13, { ...promotionOf(rec(3, copyOf(parent)), "b1"), startLocal: 10 });
+    expect(stampOf(old)).toEqual({ branch: "b1", rev: 7, writeId: "w13", ancestry: [{ branch: "run", atRev: 4 }] });
   });
 
   it("returns a copy's stored stamp, not the local token", () => {
@@ -42,19 +66,21 @@ describe("stampOf", () => {
 
   it("keeps the parent's stamp after a promotion with no writes", () => {
     const parent = st("run", 4, "x");
-    const promoted = rec(10, promotionOf(rec(3, copyOf(parent)), 10, "b1"));
-    expect(stampOf(promoted)).toEqual(parent);
+    expect(stampOf(ran(parent, "b1", 0))).toEqual(parent);
+    expect(stampOf(ran(parent, "b1", 0, 7))).toEqual(parent);
   });
 
   it("continues the counter after writes and records the parent line", () => {
     const parent = st("run", 4, "x");
-    const stamp = stampOf(rec(13, promotionOf(rec(3, copyOf(parent)), 10, "b1")));
-    expect(stamp).toEqual({ branch: "b1", rev: 7, writeId: "w13", ancestry: [{ branch: "run", atRev: 4 }] });
+    const stamp = stampOf(ran(parent, "b1", 3));
+    expect(stamp).toEqual({ branch: "b1", rev: 7, writeId: "lw3", ancestry: [{ branch: "run", atRev: 4 }] });
+    // Whatever the device's local revision is.
+    expect(stampOf(ran(parent, "b1", 3, 999))).toEqual(stamp);
   });
 
   it("chains several resumes newest first", () => {
-    const first = stampOf(rec(12, promotionOf(rec(3, copyOf(st("run", 4))), 10, "b1")));
-    const second = stampOf(rec(25, promotionOf(rec(1, copyOf(first)), 20, "b2")));
+    const first = stampOf(ran(st("run", 4), "b1", 2));
+    const second = stampOf(ran(first, "b2", 5));
     expect(second.branch).toBe("b2");
     expect(second.rev).toBe(first.rev + 5);
     expect(second.ancestry).toEqual([
@@ -65,7 +91,7 @@ describe("stampOf", () => {
 
   it("caps the ancestry at 32 entries, dropping the oldest", () => {
     const ancestry = Array.from({ length: MAX_STAMP_ANCESTRY }, (_, i) => ({ branch: `a${i}`, atRev: i }));
-    const stamp = stampOf(rec(11, promotionOf(rec(1, copyOf(st("p", 9, "x", ancestry))), 10, "b")));
+    const stamp = stampOf(ran(st("p", 9, "x", ancestry), "b", 1));
     expect(stamp.ancestry).toHaveLength(MAX_STAMP_ANCESTRY);
     expect(stamp.ancestry[0]).toEqual({ branch: "p", atRev: 9 });
     expect(stamp.ancestry.at(-1)).toEqual({ branch: "a30", atRev: 30 });
@@ -98,7 +124,7 @@ describe("compareStamps", () => {
 
   it("treats a cut ancestry as diverged against a line it cannot see", () => {
     const ancestry = Array.from({ length: MAX_STAMP_ANCESTRY }, (_, i) => ({ branch: `a${i}`, atRev: 1 }));
-    const long = stampOf(rec(11, promotionOf(rec(1, copyOf(st("p", 9, "x", ancestry))), 10, "b")));
+    const long = stampOf(ran(st("p", 9, "x", ancestry), "b", 1));
     expect(compareStamps(long, st("a31", 1))).toBe("diverged");
     expect(compareStamps(long, st("a30", 1))).toBe("ahead");
   });
@@ -154,23 +180,22 @@ describe("newestHolder", () => {
 describe("promotionOf", () => {
   it("builds a run mark from the copy's stamp and keeps its seat", () => {
     const s = st("run", 4);
-    expect(promotionOf(rec(2, copyOf(s, 2)), 9, "nb")).toEqual({
+    expect(promotionOf(rec(2, copyOf(s, 2)), "nb")).toEqual({
       role: "run",
       branch: "nb",
       parent: s,
-      startLocal: 9,
       seatNumber: 2,
     });
   });
 
   it("generates a fresh branch id when none is given", () => {
-    const a = promotionOf(rec(2, copyOf(st("run", 4))), 9);
-    const b = promotionOf(rec(2, copyOf(st("run", 4))), 9);
+    const a = promotionOf(rec(2, copyOf(st("run", 4))));
+    const b = promotionOf(rec(2, copyOf(st("run", 4))));
     expect(a.branch).not.toBe(b.branch);
     expect(a.branch).not.toBe("run");
   });
 
   it("promotes a legacy run's own stamp", () => {
-    expect(promotionOf(rec(6), 7, "nb").parent).toEqual({ branch: "run", rev: 6, writeId: "w6", ancestry: [] });
+    expect(promotionOf(rec(6), "nb").parent).toEqual({ branch: "run", rev: 6, writeId: "w6", ancestry: [] });
   });
 });

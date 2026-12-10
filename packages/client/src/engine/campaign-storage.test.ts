@@ -57,6 +57,12 @@ const record = (overrides: Partial<CampaignRecord> = {}): CampaignRecord => ({
   ...overrides,
 });
 
+/** The record without its write token and its portable line counter, both the storage's own. */
+const withoutPortableLine = (row: CampaignRecord) => {
+  const { line: _line, ...rest } = withoutLocalToken(row) as CampaignRecord;
+  return rest;
+};
+
 describe.each<[string, () => CampaignStorage]>([
   ["memory", () => new MemoryCampaignStorage()],
   ["IndexedDB", () => new IdbCampaignStorage(new IDBFactory())],
@@ -67,7 +73,7 @@ describe.each<[string, () => CampaignStorage]>([
     await storage.create(stored);
     // Stored at revision 1: the storage owns the counter.
     const loaded = (await storage.load("c1"))!;
-    expect(withoutLocalToken(loaded)).toEqual(stored);
+    expect(withoutPortableLine(loaded)).toEqual(stored);
     expect(loaded.revision).toBe(1);
     expect(typeof loaded.writeId).toBe("string");
   });
@@ -86,7 +92,7 @@ describe.each<[string, () => CampaignStorage]>([
     const advanced: CampaignRecord = { ...original, updatedAt: 5, status: "won" };
     await storage.put(advanced);
     const loaded = (await storage.load("c1"))!;
-    expect(withoutLocalToken(loaded)).toEqual(advanced);
+    expect(withoutPortableLine(loaded)).toEqual(advanced);
     expect(loaded.revision).toBe(2);
   });
 

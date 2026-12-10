@@ -91,4 +91,14 @@ describe("a won online copy in the readers", () => {
     expect(extras(player, copy).wonCampaignIds).toEqual(["trors"]);
     expect(extras([], offline).wonCampaignIds).toEqual(["trors"]);
   });
+
+  it("extras: a copy the device never played is no started campaign, a played one is", () => {
+    const position = { nextNodeId: null, resolved: { crossbones: "completed" } };
+    const active = { ...copy, status: "active" };
+    const extras = (saves: object[]) => extrasProgressOf(saves as never, [{ ...active, position }] as never);
+    expect(extras(stranger).startedCampaignIds).toEqual([]);
+    expect(extras(stranger).reachedIssues).toEqual([]);
+    expect(extras(player).startedCampaignIds).toEqual(["trors"]);
+    expect(extras([]).startedCampaignIds).toEqual([]);
+  });
 });

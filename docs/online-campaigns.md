@@ -261,14 +261,22 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
   run's own id for the original line, a random id for a resumed one), `rev` a counter on that line, `writeId` the id of
   the write at that revision, `ancestry` the lines this one grew out of, newest first, as `{ branch, atRev }` (at most
   32; older entries are dropped, and a stamp whose ancestry was cut compares as diverged against a line it cannot see).
-  - A run with no `online` mark has the stamp `{ branch: id, rev: revision, writeId, ancestry: [] }`, so every existing
-    run, and every phase 1 and 2 copy, already has one, and nothing is migrated.
-  - Hosting a resume from a copy promotes it (the host's device only, when the room is bound, not before): the mark
-    becomes `{ role: "run", branch: <new random id>, parent: <the copy's stamp>, startLocal: <the local revision after
-    the promotion write> }`. Until the first real write after that, the run's stamp is the parent's, so a promotion that
-    came to nothing leaves no new line. After n writes it is `{ branch, rev: parent.rev + n, writeId: <the record's
-    writeId>, ancestry: [{ branch: parent.branch, atRev: parent.rev }, ...parent.ancestry] }`. The host's storage still
-    stamps `revision` and `writeId` as today; the stamp is derived from them, so no write path changes.
+  - **The portable line.** `revision` and `writeId` are a device-local token (sync re-stamps them on every apply), so
+    a stamp never reads them once a run has a line. Every run record carries `line: { rev, writeId }`, a counter on
+    the run's line of writes. The storage's own write paths (create, put, putIfRevision, setStatus) advance it:
+    `rev` is the replaced row's `line.rev` (or its `revision` for a row with no line yet) plus one, and `writeId` is
+    the new write's id. A sync apply or a save-file import carries it verbatim, so two devices holding the same synced
+    row read the same stamp whatever their local revisions are. The field is additive; an older build keeps it as an
+    unknown field. The cost: a write that changes no content still changes the row's synced hash (the line advanced).
+  - A run with no `online` mark has the stamp `{ branch: id, rev: line.rev, writeId: line.writeId, ancestry: [] }`.
+    A row written before `line` existed falls back to `{ rev: revision, writeId }` (a fixed `"legacy"` write id when
+    it has none, so the Worker's non-empty check holds) until its next write adds a line. Nothing is migrated.
+  - Hosting a resume from a copy promotes it (the host's device only, when the room is bound, not before, and only a
+    copy whose status is `active`): the mark becomes `{ role: "run", branch: <new random id>, parent: <the copy's
+    stamp> }` and the promotion write sets `line` to the parent's `{ rev, writeId }`. A line equal to the parent's
+    means no write since, so a promotion that came to nothing leaves no new line and the stamp is the parent's. After
+    n writes the line is `{ rev: parent.rev + n, writeId: <the last write's id> }` and the stamp is `{ branch, rev:
+    line.rev, writeId: line.writeId, ancestry: [{ branch: parent.branch, atRev: parent.rev }, ...parent.ancestry] }`.
   - Every `rev` on a campaign room message (`campaign-copy`, `campaign-between`, the requests' `rev`) means the stamp's
     `rev`, which for an unresumed run equals today's `record.revision`. For a resumed one it continues the counter from
     the copy it grew from, so it keeps growing across a change of host.

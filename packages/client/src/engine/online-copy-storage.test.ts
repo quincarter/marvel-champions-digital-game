@@ -8,8 +8,7 @@ import { describe, expect, test } from "vitest";
 import { TRORS_CAMPAIGN } from "@mc/content";
 import { createCampaignLog } from "@mc/engine";
 import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
-import type { CampaignStamp, OnlineCopyMark } from "../campaign/campaign-stamp.js";
-import { stampOf } from "../campaign/campaign-stamp.js";
+import { compareStamps, type CampaignStamp, type OnlineCopyMark } from "../campaign/campaign-stamp.js";
 import { IdbLocalSaveData } from "../sync/sync-local.js";
 import { exportSaveData, importSaveData } from "../save-data/save-data.js";
 import {
@@ -97,7 +96,11 @@ describe.each<[string, () => CampaignStorage]>([
     const storage = make();
     await storage.storeCopy(record("r1", { name: "v4" }), mark("r1", stamp(4)));
     expect((await storage.storeCopy(record("r1", { name: "v5" }), mark("r1", stamp(5)))).status).toBe("stored");
-    expect((await storage.storeCopy(record("r1", { name: "v5 again" }), mark("r1", stamp(5)))).status).toBe("stored");
+    expect((await storage.storeCopy(record("r1", { name: "v5 again" }), mark("r1", stamp(5)))).status).toBe("kept");
+    expect(
+      (await storage.storeCopy(record("r1", { name: "v5 renamed host" }), mark("r1", stamp(5), { hostName: "Other" })))
+        .status,
+    ).toBe("stored");
     expect(await storage.storeCopy(record("r1", { name: "v3" }), mark("r1", stamp(3)))).toEqual({
       status: "kept",
       reason: "newer",
@@ -150,14 +153,11 @@ describe.each<[string, () => CampaignStorage]>([
       role: "run",
       branch: "line-b",
       parent: stamp(4),
-      startLocal: run.revision,
       seatNumber: 2,
     });
     expect(stampOfRecord(run)).toEqual(stamp(4));
     const written = await storage.put({ ...run, name: "played on" });
-    expect(
-      stampOf({ id: "r1", revision: written.revision!, writeId: written.writeId!, online: written.online! }),
-    ).toEqual({
+    expect(stampOfRecord(written)).toEqual({
       branch: "line-b",
       rev: 5,
       writeId: written.writeId,
@@ -167,6 +167,31 @@ describe.each<[string, () => CampaignStorage]>([
     expect((await storage.promoteCopy("r1")).status).toBe("not-a-copy");
     expect((await storage.storeCopy(record("r1"), mark("r1", stamp(99)))).status).toBe("kept");
     expect((await storage.promoteCopy("missing")).status).toBe("not-a-copy");
+  });
+
+  test("only an active copy is promoted: a won or lost one stays a read-only copy", async () => {
+    const storage = make();
+    await storage.storeCopy(record("r1", { status: "won" }), mark("r1", stamp(4)));
+    await storage.storeCopy(record("r2", { status: "lost" }), mark("r2", stamp(4)));
+    expect((await storage.promoteCopy("r1")).status).toBe("not-a-copy");
+    expect((await storage.promoteCopy("r2")).status).toBe("not-a-copy");
+    expect((await storage.load("r1"))?.online?.role).toBe("copy");
+    expect((await storage.load("r2"))?.online?.role).toBe("copy");
+  });
+
+  test("storing an equal copy again writes nothing unless the host name or seat changed", async () => {
+    const storage = make();
+    const first = await storage.storeCopy(record("r1"), mark("r1", stamp(4)));
+    const stored = (first as { record: CampaignRecord }).record;
+    expect(await storage.storeCopy(record("r1"), mark("r1", stamp(4), { receivedAt: 99 }))).toEqual({
+      status: "kept",
+      reason: "equal",
+    });
+    expect((await storage.load("r1"))?.revision).toBe(stored.revision);
+    expect((await storage.storeCopy(record("r1"), mark("r1", stamp(4), { hostName: "Other" }))).status).toBe("stored");
+    expect(
+      (await storage.storeCopy(record("r1"), mark("r1", stamp(4), { hostName: "Other", seatNumber: 2 }))).status,
+    ).toBe("stored");
   });
 
   test("a run without online reads, writes and lists as before: no mark appears anywhere", async () => {
@@ -222,5 +247,69 @@ describe("a copy row in sync and in a save file", () => {
     const back = (await storage.load("r1"))!;
     expect(back.online).toEqual(mark("r1", stamp(4)));
     expect(back.recordSchema).toBe(ONLINE_COPY_RECORD_SCHEMA);
+  });
+});
+
+describe("the stamp survives a sync to a device with other local revisions", () => {
+  const rowOf = async (local: IdbLocalSaveData, id: string) =>
+    (await local.snapshot()).find((r) => r.key === `db:mc-campaigns:campaigns:${id}`)!;
+
+  async function syncAcross(from: IDBFactory, to: IDBFactory, id: string): Promise<IdbCampaignStorage> {
+    const fromLocal = new IdbLocalSaveData({ indexedDB: from, localStorage: null, openGameId: () => null });
+    const toLocal = new IdbLocalSaveData({ indexedDB: to, localStorage: null, openGameId: () => null });
+    const row = await rowOf(fromLocal, id);
+    await toLocal.apply([{ key: row.key, value: row.value }], []);
+    return new IdbCampaignStorage(to);
+  }
+
+  test("a promoted, written run reads the same stamp on the second device", async () => {
+    const aFactory = new IDBFactory();
+    const a = new IdbCampaignStorage(aFactory);
+    await a.storeCopy(record("r1"), mark("r1", stamp(4)));
+    await a.promoteCopy("r1", "line-b");
+    const run = (await a.load("r1"))!;
+    await a.put({ ...run, name: "one" });
+    await a.put({ ...(await a.load("r1"))!, name: "two" });
+    const onA = stampOfRecord((await a.load("r1"))!);
+    expect(onA).toMatchObject({ branch: "line-b", rev: 6, ancestry: [{ branch: "run-a", atRev: 4 }] });
+
+    // The second device already has a row for the run with a much higher local revision.
+    const bFactory = new IDBFactory();
+    const b = new IdbCampaignStorage(bFactory);
+    await b.create(record("r1"));
+    for (let i = 0; i < 7; i++) await b.put({ ...(await b.load("r1"))!, name: `b${i}` });
+    const second = await syncAcross(aFactory, bFactory, "r1");
+    const onB = (await second.load("r1"))!;
+    expect(onB.revision).not.toBe((await a.load("r1"))!.revision);
+    expect(stampOfRecord(onB)).toEqual(onA);
+  });
+
+  test("a promoted run with no write since keeps the parent's stamp on the second device", async () => {
+    const aFactory = new IDBFactory();
+    const a = new IdbCampaignStorage(aFactory);
+    await a.storeCopy(record("r1"), mark("r1", stamp(4)));
+    await a.promoteCopy("r1", "line-b");
+    const second = await syncAcross(aFactory, new IDBFactory(), "r1");
+    expect(stampOfRecord((await second.load("r1"))!)).toEqual(stamp(4));
+  });
+
+  test("two synced legacy copies of a run with the same content compare equal", async () => {
+    const aFactory = new IDBFactory();
+    const a = new IdbCampaignStorage(aFactory);
+    await a.create(record("r1"));
+    await a.put({ ...(await a.load("r1"))!, name: "edited" });
+    const bFactory = new IDBFactory();
+    // The other device's own counter is somewhere else entirely.
+    const b = new IdbCampaignStorage(bFactory);
+    await b.create(record("filler"));
+    const second = await syncAcross(aFactory, bFactory, "r1");
+    const onA = stampOfRecord((await a.load("r1"))!);
+    const onB = stampOfRecord((await second.load("r1"))!);
+    expect(compareStamps(onA, onB)).toBe("equal");
+    expect(onB.writeId).not.toBe("");
+  });
+
+  test("a run written before the line existed has a non-empty write id even with no token", () => {
+    expect(stampOfRecord(record("old"))).toMatchObject({ branch: "old", rev: 0, writeId: "legacy" });
   });
 });

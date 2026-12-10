@@ -42,21 +42,46 @@ export interface OnlineRunMark {
   branch: string;
   /** The copy's stamp at promotion. */
   parent: CampaignStamp;
-  /** The device's local `revision` right after the promotion write. */
-  startLocal: number;
+  /**
+   * Only on a mark written before the portable line existed: the device's local `revision` after the promotion write,
+   * read when the row has no `line`. New promotions leave it out.
+   */
+  startLocal?: number;
   seatNumber?: number;
 }
 
 /** The optional `online` field on a `CampaignRecord`. A record without it is an ordinary run. */
 export type OnlineMark = OnlineCopyMark | OnlineRunMark;
 
+/**
+ * The portable line counter (docs/online-campaigns.md 6.2): `rev` counts the writes on a run's line and `writeId` names
+ * the write at that revision. Unlike `revision` / `writeId` it is not a local token: the storage's own write paths
+ * advance it (`advancedWrite`), and a sync apply or an import carries it verbatim, so two devices holding the same
+ * synced row read the same stamp whatever their local revisions are.
+ */
+export interface PortableLine {
+  rev: number;
+  writeId: string;
+}
+
 /** The part of a `CampaignRecord` the stamp reads. */
 export interface StampSource {
   id: string;
   revision: number;
   writeId: string;
+  line?: PortableLine;
   online?: OnlineMark;
 }
+
+/** The write id of a stamp for a run stored before write tokens existed (the Worker needs a non-empty one). */
+export const LEGACY_WRITE_ID = "legacy";
+
+/**
+ * Whether a record is an online copy (`online.role === "copy"`, docs/online-campaigns.md 6.2). Read structurally, so a
+ * row without the field (every offline run) is never one. The one definition: storage, sync and results share it.
+ */
+export const isOnlineCopy = (record: object | null | undefined): boolean =>
+  (record as { readonly online?: { readonly role?: string } } | null | undefined)?.online?.role === "copy";
 
 export type StampOrder = "equal" | "ahead" | "behind" | "diverged";
 
@@ -64,19 +89,44 @@ export function capAncestry(ancestry: readonly StampAncestor[]): StampAncestor[]
   return ancestry.slice(0, MAX_STAMP_ANCESTRY).map((a) => ({ branch: a.branch, atRev: a.atRev }));
 }
 
-/** The stamp of a record: derived from the local token and the mark, so no write path changes. */
+/**
+ * The stamp of a record, from fields a sync carries verbatim (never the local `revision` / `writeId` token, which each
+ * device re-stamps on every apply):
+ *  - a copy: the stamp in its mark;
+ *  - a run with no mark: its own line, `{ branch: id, rev: line.rev, writeId: line.writeId }`. A row with no `line` yet
+ *    (written before it existed) falls back to the local token until its next write adds one, with a fixed
+ *    `"legacy"` write id when it never had a token;
+ *  - a promoted run: the promotion write sets `line` to the parent's `{ rev, writeId }` and each later write advances it,
+ *    so `line` equal to the parent's means no write since (still the parent's stamp), and otherwise the stamp is
+ *    `{ branch: mark.branch, rev: line.rev, writeId: line.writeId }` over the parent's ancestry.
+ */
 export function stampOf(record: StampSource): CampaignStamp {
   const mark = record.online;
-  if (!mark) return { branch: record.id, rev: record.revision, writeId: record.writeId, ancestry: [] };
+  const line = record.line;
+  if (!mark) {
+    if (line) return { branch: record.id, rev: line.rev, writeId: line.writeId, ancestry: [] };
+    return { branch: record.id, rev: record.revision, writeId: record.writeId || LEGACY_WRITE_ID, ancestry: [] };
+  }
   if (mark.role === "copy") return { ...mark.stamp, ancestry: capAncestry(mark.stamp.ancestry) };
-  const writes = record.revision - mark.startLocal;
+  const parent = { ...mark.parent, ancestry: capAncestry(mark.parent.ancestry) };
+  let rev: number;
+  let writeId: string;
+  if (line) {
+    ({ rev, writeId } = line);
+  } else if (mark.startLocal !== undefined && record.revision > mark.startLocal) {
+    // A mark from before the portable line: count local writes since the promotion.
+    rev = mark.parent.rev + (record.revision - mark.startLocal);
+    writeId = record.writeId;
+  } else {
+    return parent;
+  }
   // No real write since the promotion: the run still sits on the parent's line, so a promotion that came to nothing
   // leaves no new line.
-  if (writes <= 0) return { ...mark.parent, ancestry: capAncestry(mark.parent.ancestry) };
+  if (rev === mark.parent.rev && writeId === mark.parent.writeId) return parent;
   return {
     branch: mark.branch,
-    rev: mark.parent.rev + writes,
-    writeId: record.writeId,
+    rev,
+    writeId,
     ancestry: capAncestry([{ branch: mark.parent.branch, atRev: mark.parent.rev }, ...mark.parent.ancestry]),
   };
 }
@@ -151,11 +201,11 @@ function newBranchId(): string {
 }
 
 /**
- * The mark a copy takes when its device hosts a resume (called when the room is bound, not before). `localRevision` is
- * the record's local revision after the promotion write. `branch` is injectable for tests.
+ * The mark a copy takes when its device hosts a resume (called when the room is bound, not before). `branch` is
+ * injectable for tests. The promotion write also sets the row's `line` to the parent's (`promotedRowOf`).
  */
-export function promotionOf(copy: StampSource, localRevision: number, branch: string = newBranchId()): OnlineRunMark {
-  const mark: OnlineRunMark = { role: "run", branch, parent: stampOf(copy), startLocal: localRevision };
+export function promotionOf(copy: StampSource, branch: string = newBranchId()): OnlineRunMark {
+  const mark: OnlineRunMark = { role: "run", branch, parent: stampOf(copy) };
   const seat = copy.online?.seatNumber;
   if (seat !== undefined) mark.seatNumber = seat;
   return mark;

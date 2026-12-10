@@ -5,6 +5,7 @@
  */
 
 import type { PlayerId } from "@mc/engine";
+import { isOnlineCopy } from "../campaign/campaign-stamp.js";
 
 /** Why this device took over a seat: its holder was away, or left the room. */
 export interface RoomTakeover {
@@ -54,12 +55,7 @@ export const isRoomSave = (meta: WithRoomPlay & { readonly config?: { readonly r
 /** The finished copy a guest keeps of a room game: never offered as Continue, resume or rewind. */
 export const isRoomGuestSave = (meta: WithRoomPlay): boolean => meta.roomPlay?.role === "guest";
 
-/**
- * Is this campaign row an online copy (`CampaignRecord.online.role === "copy"`, docs/online-campaigns.md 6.2)? Read
- * structurally, so a row without the field (every offline run) is never one.
- */
-export const isOnlineCopy = (run: object): boolean =>
-  (run as { readonly online?: { readonly role?: string } }).online?.role === "copy";
+export { isOnlineCopy };
 
 /** The part of a save row `countsForRun` reads. */
 export interface PlayedInRunSave {
