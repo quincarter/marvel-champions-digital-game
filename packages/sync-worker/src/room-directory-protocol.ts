@@ -9,7 +9,8 @@
  * - The client never needs to send anything. A `ping` text frame is answered with `pong` (handled by the runtime's
  *   auto-response, so a hibernating directory is not woken for it).
  * - The directory caps open sockets at `LIVE_SOCKET_MAX`; past the cap the upgrade is refused with 503 (429 past
- *   `LIVE_SOCKETS_PER_CLIENT` for one client address), and the client falls back to the one-shot `GET /rooms/live` poll.
+ *   `LIVE_SOCKETS_PER_CLIENT` for one client address), and the client falls back to the one-shot
+ *   `GET /rooms/live` poll.
  */
 import { LIVE_LIST_MAX, parseLiveRoomEntry, type LiveRoomEntry } from "./room-protocol.js";
 

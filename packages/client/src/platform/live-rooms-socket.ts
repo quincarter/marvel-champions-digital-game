@@ -3,7 +3,10 @@
  * whenever it changes, so listed rooms appear, fill up, start and drop off without a refresh. The poll in
  * `live-rooms.ts` stays as the fallback: when the socket cannot connect (refused, over the cap, no WebSocket, offline)
  * the poll runs until a later reconnect succeeds. The socket closes while the page is hidden and reopens on resume;
- * a drop reconnects with a doubling backoff. Nothing here touches single player or a room.
+ * a drop after a good open reconnects with a doubling backoff. A connect that never opened (refused, over the cap, timed
+ * out) stays on the poll and is retried only when the page comes back or the browser goes online, so a refusing service
+ * is not woken on a timer. A socket that goes quiet for two ping intervals counts as dropped. Nothing here touches single
+ * player or a room.
  */
 import { LIVE_PING, LIVE_ROOMS_SOCKET_PATH, parseLiveRoomsMessage } from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
@@ -13,6 +16,10 @@ import { pollLiveRooms, type LiveRoomsPoll } from "./live-rooms.js";
 export const LIVE_SOCKET_PING_MS = 30_000;
 export const LIVE_SOCKET_BACKOFF_MIN_MS = 1_000;
 export const LIVE_SOCKET_BACKOFF_MAX_MS = 30_000;
+/** A connect that has not opened by then is closed and treated as refused. */
+export const LIVE_SOCKET_CONNECT_TIMEOUT_MS = 8_000;
+/** Nothing received for this long (two ping intervals) means a half-open socket. */
+export const LIVE_SOCKET_SILENCE_MS = 2 * LIVE_SOCKET_PING_MS;
 
 /** The slice of a WebSocket this source uses. */
 export interface LiveSocketLike {
@@ -31,6 +38,9 @@ export interface LiveRoomsSocketDeps {
   readonly openSocket: (url: string) => LiveSocketLike | null;
   readonly hidden: () => boolean;
   readonly online: () => boolean;
+  readonly now: () => number;
+  /** Calls `run` when the browser goes online; returns the remover. */
+  readonly listenOnline: (run: () => void) => () => void;
   readonly setTimer: (run: () => void, ms: number) => unknown;
   readonly clearTimer: (handle: unknown) => void;
   /** Starts the fallback poll. */
@@ -49,6 +59,12 @@ const realDeps: LiveRoomsSocketDeps = {
   },
   hidden: () => typeof document !== "undefined" && document.hidden,
   online: () => typeof navigator === "undefined" || navigator.onLine !== false,
+  now: () => Date.now(),
+  listenOnline: (run) => {
+    if (typeof window === "undefined") return () => undefined;
+    window.addEventListener("online", run);
+    return () => window.removeEventListener("online", run);
+  },
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   startPoll: (onRooms) => pollLiveRooms(onRooms),
@@ -70,12 +86,15 @@ export function watchLiveRooms(
   let backoff = LIVE_SOCKET_BACKOFF_MIN_MS;
   let retry: unknown = null;
   let ping: unknown = null;
+  let connecting: unknown = null;
+  let lastFrame = 0;
   let poll: LiveRoomsPoll | null = null;
 
   const clearTimers = (): void => {
     if (retry !== null) deps.clearTimer(retry);
     if (ping !== null) deps.clearTimer(ping);
-    retry = ping = null;
+    if (connecting !== null) deps.clearTimer(connecting);
+    retry = ping = connecting = null;
   };
   const stopPoll = (): void => {
     poll?.stop();
@@ -97,6 +116,8 @@ export function watchLiveRooms(
     ping = deps.setTimer(() => {
       ping = null;
       if (!socket || !opened) return;
+      // Half-open: neither a pong nor a list for two intervals, so the link is gone without a close event.
+      if (deps.now() - lastFrame >= LIVE_SOCKET_SILENCE_MS) return failed(true);
       try {
         socket.send(LIVE_PING);
       } catch {
@@ -109,10 +130,17 @@ export function watchLiveRooms(
     detach();
     if (stopped) return;
     if (ping !== null) deps.clearTimer(ping);
-    ping = null;
-    // A connect that never opened (refused, 503, no WebSocket) falls back to the poll until a reconnect succeeds.
-    if (!wasOpen && !poll && !deps.hidden()) poll = deps.startPoll(onRooms);
-    if (retry !== null || deps.hidden()) return;
+    if (connecting !== null) deps.clearTimer(connecting);
+    ping = connecting = null;
+    opened = false;
+    if (deps.hidden()) return;
+    // A connect that never opened (refused, 503, timed out, no WebSocket) stays on the poll with no retry timer; a
+    // refresh or the browser coming online tries again.
+    if (!wasOpen) {
+      if (!poll) poll = deps.startPoll(onRooms);
+      return;
+    }
+    if (retry !== null) return;
     retry = deps.setTimer(() => {
       retry = null;
       connect();
@@ -128,18 +156,26 @@ export function watchLiveRooms(
     if (!next) return failed(false);
     socket = next;
     opened = false;
+    connecting = deps.setTimer(() => {
+      connecting = null;
+      if (socket === next && !opened) failed(false);
+    }, LIVE_SOCKET_CONNECT_TIMEOUT_MS);
     next.onopen = () => {
       if (socket !== next) return;
+      if (connecting !== null) deps.clearTimer(connecting);
+      connecting = null;
       opened = true;
-      backoff = LIVE_SOCKET_BACKOFF_MIN_MS;
+      lastFrame = deps.now();
       armPing();
     };
     next.onmessage = (event) => {
       if (socket !== next || typeof event.data !== "string") return;
+      lastFrame = deps.now();
       const message = parseLiveRoomsMessage(event.data);
       if (!message) return;
       // The first good list ends the fallback poll.
       stopPoll();
+      backoff = LIVE_SOCKET_BACKOFF_MIN_MS; // Only a delivered list proves the link, so a flapping open still backs off.
       onRooms([...message.rooms]);
     };
     next.onerror = () => undefined;
@@ -154,17 +190,27 @@ export function watchLiveRooms(
     stopPoll();
   };
 
+  const stopOnline = deps.listenOnline(() => {
+    if (stopped || socket || deps.hidden()) return;
+    if (retry !== null) deps.clearTimer(retry);
+    retry = null;
+    backoff = LIVE_SOCKET_BACKOFF_MIN_MS;
+    connect();
+  });
   connect();
   return {
     stop: () => {
       stopped = true;
+      stopOnline();
       pause();
     },
     refresh: () => {
       if (stopped) return;
       if (deps.hidden()) return pause();
       poll?.refresh();
-      if (!socket && retry === null) {
+      if (!socket) {
+        if (retry !== null) deps.clearTimer(retry);
+        retry = null;
         backoff = LIVE_SOCKET_BACKOFF_MIN_MS;
         connect();
       }

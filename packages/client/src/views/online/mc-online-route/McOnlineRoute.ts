@@ -129,7 +129,8 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
     // Real DOM focus on a stop (a screen reader, a key) moves the route there too.
     visit.add(bindStopFocus(this, (key) => void this.#focus.focus(key)));
-    // The public "Live now" rooms: live over a socket while the screen is up (the poll is the fallback), reopened when the tab comes back.
+    // The public "Live now" rooms: live over a socket while the screen is up (the poll is the fallback), reopened
+    // when the tab comes back.
     const poll = watchLiveRooms((rooms) => {
       if (!alive() || JSON.stringify(rooms) === JSON.stringify(store.live)) return;
       store.live = rooms;

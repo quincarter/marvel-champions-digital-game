@@ -3,7 +3,9 @@ import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import { describe, expect, it, vi } from "vitest";
 import type { LiveRoomsPoll } from "./live-rooms.js";
 import {
+  LIVE_SOCKET_CONNECT_TIMEOUT_MS,
   LIVE_SOCKET_PING_MS,
+  LIVE_SOCKET_SILENCE_MS,
   liveRoomsSocketUrl,
   watchLiveRooms,
   type LiveRoomsSocketDeps,
@@ -41,7 +43,8 @@ function setup(over: Partial<LiveRoomsSocketDeps> = {}) {
   const sockets: FakeSocket[] = [];
   const timers = new Map<number, { run: () => void; ms: number }>();
   let id = 0;
-  const state = { hidden: false };
+  const state = { hidden: false, now: 0 };
+  const onlineRuns = new Set<() => void>();
   const poll: LiveRoomsPoll = { stop: vi.fn(), refresh: vi.fn() };
   const startPoll = vi.fn(() => poll);
   const deps: LiveRoomsSocketDeps = {
@@ -53,6 +56,11 @@ function setup(over: Partial<LiveRoomsSocketDeps> = {}) {
     },
     hidden: () => state.hidden,
     online: () => true,
+    now: () => state.now,
+    listenOnline: (run) => {
+      onlineRuns.add(run);
+      return () => void onlineRuns.delete(run);
+    },
     setTimer: (run, ms) => {
       timers.set(++id, { run, ms });
       return id;
@@ -69,7 +77,8 @@ function setup(over: Partial<LiveRoomsSocketDeps> = {}) {
     timers.delete(key);
     t.run();
   };
-  return { sockets, timers, state, poll, startPoll, got, watch, fire };
+  const goOnline = (): void => onlineRuns.forEach((run) => run());
+  return { sockets, timers, state, poll, startPoll, got, watch, fire, onlineRuns, goOnline };
 }
 
 describe("watchLiveRooms", () => {
@@ -114,36 +123,101 @@ describe("watchLiveRooms", () => {
     expect(t.sockets).toHaveLength(2);
   });
 
-  it("reconnects after a drop with a doubling backoff, reset by a good open", () => {
+  it("reconnects after a drop with a doubling backoff, reset by a delivered list", () => {
     const t = setup();
     t.sockets[0]!.onopen?.();
     t.sockets[0]!.onclose?.();
     expect(t.startPoll).not.toHaveBeenCalled();
     t.fire(1000);
     expect(t.sockets).toHaveLength(2);
+    t.sockets[1]!.onopen?.();
     t.sockets[1]!.onclose?.();
     t.fire(2000);
+    t.sockets[2]!.onopen?.();
     t.sockets[2]!.onclose?.();
     t.fire(4000);
     expect(t.sockets).toHaveLength(4);
     t.sockets[3]!.onopen?.();
+    t.sockets[3]!.onmessage?.({ data: msg("AAAAAA") });
     t.sockets[3]!.onclose?.();
     t.fire(1000);
     expect(t.sockets).toHaveLength(5);
   });
 
-  it("falls back to the poll on a refusal and stops it once the socket delivers", () => {
+  it("falls back to the poll on a refusal, with no retry timer, and stops it once a later socket delivers", () => {
     const t = setup();
     t.sockets[0]!.onclose?.();
     expect(t.startPoll).toHaveBeenCalledTimes(1);
-    t.fire(1000);
+    expect(t.timers.size).toBe(0);
+    t.watch.refresh();
+    expect(t.sockets).toHaveLength(2);
     t.sockets[1]!.onclose?.();
     expect(t.startPoll).toHaveBeenCalledTimes(1);
-    t.fire(2000);
+    expect(t.timers.size).toBe(0);
+    t.goOnline();
+    expect(t.sockets).toHaveLength(3);
     t.sockets[2]!.onopen?.();
     t.sockets[2]!.onmessage?.({ data: msg("AAAAAA") });
     expect(t.poll.stop).toHaveBeenCalled();
     expect(t.got).toEqual([["AAAAAA"]]);
+  });
+
+  it("treats a connect that never opens as refused after the timeout", () => {
+    const t = setup();
+    t.fire(LIVE_SOCKET_CONNECT_TIMEOUT_MS);
+    expect(t.sockets[0]!.closed).toBe(true);
+    expect(t.startPoll).toHaveBeenCalledTimes(1);
+    expect(t.timers.size).toBe(0);
+    const ok = setup();
+    ok.sockets[0]!.onopen?.();
+    expect([...ok.timers.values()].some((x) => x.ms === LIVE_SOCKET_CONNECT_TIMEOUT_MS)).toBe(false);
+  });
+
+  it("drops a half-open socket that has been silent for two ping intervals, and keeps one that hears pongs", () => {
+    const t = setup();
+    t.sockets[0]!.onopen?.();
+    t.state.now = LIVE_SOCKET_PING_MS;
+    t.fire(LIVE_SOCKET_PING_MS);
+    t.sockets[0]!.onmessage?.({ data: "pong" });
+    t.state.now = LIVE_SOCKET_SILENCE_MS;
+    t.fire(LIVE_SOCKET_PING_MS);
+    expect(t.sockets).toHaveLength(1);
+    t.state.now = LIVE_SOCKET_PING_MS + LIVE_SOCKET_SILENCE_MS;
+    t.fire(LIVE_SOCKET_PING_MS);
+    expect(t.sockets[0]!.closed).toBe(true);
+    expect(t.startPoll).not.toHaveBeenCalled();
+    t.fire(1000);
+    expect(t.sockets).toHaveLength(2);
+  });
+
+  it("reconnects at once when the browser comes online, and stops listening on stop", () => {
+    const t = setup({ online: () => true });
+    t.sockets[0]!.onopen?.();
+    t.sockets[0]!.onclose?.();
+    t.goOnline();
+    expect(t.sockets).toHaveLength(2);
+    t.watch.stop();
+    expect(t.onlineRuns.size).toBe(0);
+  });
+
+  it("stop also stops a running fallback poll; hiding stops it too", () => {
+    const t = setup();
+    t.sockets[0]!.onclose?.();
+    t.watch.stop();
+    expect(t.poll.stop).toHaveBeenCalledTimes(1);
+    const h = setup();
+    h.sockets[0]!.onclose?.();
+    h.state.hidden = true;
+    h.watch.refresh();
+    expect(h.poll.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failure while hidden starts neither a poll nor a retry", () => {
+    const t = setup();
+    t.state.hidden = true;
+    t.sockets[0]!.onclose?.();
+    expect(t.startPoll).not.toHaveBeenCalled();
+    expect(t.timers.size).toBe(0);
   });
 
   it("falls back with no WebSocket, and stays quiet with no service", () => {
