@@ -72,12 +72,19 @@ describe("hostCampaignRunWith", () => {
       issueName: () => "Issue One",
       choiceLabel: "chosen in the Briefing",
       installed: () => [],
+      hostable: () => true,
       setLobby,
       settled: async () => true,
       ...over,
     };
     return { made, setLobby };
   }
+
+  test("a run this build cannot host (an incompatible copy) is never bound", async () => {
+    const { made, setLobby } = deps({ hostable: () => false });
+    expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: false, reason: "no-run" });
+    expect(setLobby).not.toHaveBeenCalled();
+  });
 
   test("only the host binds a run", async () => {
     const { made, setLobby } = deps({}, () => view({ role: "guest" }));

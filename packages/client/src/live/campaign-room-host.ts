@@ -87,6 +87,8 @@ export interface HostCampaignDeps extends CampaignLobbyNames {
   readonly load: (runId: string) => Promise<CampaignRecord | null>;
   /** The packs installed and loaded on this device. */
   readonly installed: () => readonly { readonly id: string; readonly version: string }[];
+  /** Whether this build can host the run now: active and readable (what the run picker's `canHost` says). */
+  readonly hostable: (record: CampaignRecord) => boolean;
   readonly setLobby: (change: CampaignLobbyChange & { readonly ifRev: number; readonly keep: false }) => void;
   /** Resolves true once `done` holds of the room's state, false after `ms`. */
   readonly settled: (done: (room: CampaignRoomView) => boolean, ms: number) => Promise<boolean>;
@@ -135,7 +137,9 @@ export async function hostCampaignRunWith(deps: HostCampaignDeps, runId: string)
   const record = await deps.load(runId);
   if (newer()) return { ok: false, reason: "superseded" };
   if (!current()) return { ok: false, reason: "lobby" };
-  if (!record) return { ok: false, reason: "no-run" };
+  // An incompatible copy (another log schema or definition version) is not a run this build can play: the picker never
+  // offers it, and this is the backstop for a caller that does (it reads as no run to host).
+  if (!record || !deps.hostable(record)) return { ok: false, reason: "no-run" };
   if (missingCampaignMods(campaignRoomMods(record), deps.installed()).length > 0) return { ok: false, reason: "mods" };
   const room = current()!;
   const change = campaignLobbyChange(record, room, deps);

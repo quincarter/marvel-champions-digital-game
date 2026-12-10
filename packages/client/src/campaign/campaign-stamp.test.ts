@@ -226,4 +226,11 @@ describe("legacyLineSeed", () => {
     expect(legacyLineSeed(legacy, [], 3)).toBeNull();
     expect(legacyLineSeed({ ...legacy, line: { rev: 1, writeId: "x" } }, [held(50)])).toBeNull();
   });
+
+  it("a line that is only a seed seeds again upward, never down or sideways", () => {
+    const seeded = { ...legacy, line: { rev: 51, writeId: "wb3", seeded: true as const } };
+    expect(legacyLineSeed(seeded, [held(80)])).toBe(80);
+    expect(legacyLineSeed(seeded, [held(50)])).toBeNull();
+    expect(legacyLineSeed({ ...seeded, online: { role: "copy" } as never }, [held(80)])).toBeNull();
+  });
 });

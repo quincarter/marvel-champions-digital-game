@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   route: { kind: "none" } as { kind: string },
   inspect: false,
   missing: [] as { id: string; version: string }[],
+  canHost: true,
 }));
 
 const RECORD = {
@@ -41,6 +42,7 @@ vi.mock("../../../view/campaign-dossier-model.js", () => ({
   campaignDossierOverview: () => ({ seats: [] }),
   campaignDossierLog: () => ({ sections: [] }),
 }));
+vi.mock("../../../view/campaign-list-model.js", () => ({ campaignRecordCanHost: () => h.canHost }));
 vi.mock("../../../view/campaign-run-model.js", () => ({
   campaignRunModel: () => ({ issueNumber: 2, totalIssues: 5, issues: [] }),
   lostAtLineOf: () => null,
@@ -72,6 +74,7 @@ afterEach(() => {
   h.route = { kind: "none" };
   h.inspect = false;
   h.missing = [];
+  h.canHost = true;
 });
 
 const flush = async (): Promise<void> => {
@@ -299,6 +302,16 @@ describe("the Dossier screen", () => {
       await vi.waitFor(() =>
         expect(h.requests).toEqual([{ key: SCENES.online, data: { intent: "host", hostRun: "run-1" } }]),
       );
+    });
+
+    it("an incompatible copy (the run picker would not host it) offers no Continue online and goes nowhere", async () => {
+      h.canHost = false;
+      const { press, painted, loaded } = open({ runId: "run-1", copy: true });
+      await loaded(COPY);
+      expect(painted().state.loaded).toMatchObject({ copy: { hostName: "Olga" }, canHost: false });
+      press({ type: "continue-online" });
+      await flush();
+      expect(h.requests).toEqual([]);
     });
 
     it("says so, and goes nowhere, when a pack the copy needs is not installed", async () => {

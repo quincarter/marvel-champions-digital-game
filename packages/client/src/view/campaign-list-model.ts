@@ -17,7 +17,12 @@
 import { campaignDefinitionOf } from "@mc/cards";
 import type { PlayModes } from "@mc/content";
 import { CAMPAIGN_LOG_SCHEMA, type CampaignDefinition, type CampaignStatus } from "@mc/engine";
-import { isAdjustedCampaign, type CampaignSummary } from "../engine/campaign-storage.js";
+import {
+  isAdjustedCampaign,
+  summaryOf,
+  type CampaignRecord,
+  type CampaignSummary,
+} from "../engine/campaign-storage.js";
 import { t } from "../i18n/translate.js";
 
 export interface CampaignListRow {
@@ -108,6 +113,15 @@ export function campaignListRows(
       adjusted: isAdjustedCampaign(summary),
     };
   });
+}
+
+/**
+ * Whether one record can be hosted in a room now: the run picker's `canHost` (active, and readable by this build), for a
+ * caller that holds the record rather than a list. `definition` is the one the caller already read, when it has it.
+ */
+export function campaignRecordCanHost(record: CampaignRecord, definition?: CampaignDefinition): boolean {
+  const row = campaignListRows([summaryOf(record)], definition ? () => definition : undefined)[0];
+  return row?.canHost === true;
 }
 
 /** The stored online copies among `summaries`, in the order given. */

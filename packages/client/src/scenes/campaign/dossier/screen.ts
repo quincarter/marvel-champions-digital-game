@@ -12,6 +12,7 @@ import { storyFor } from "../../../campaign/story.js";
 import { appSession, campaignService } from "../../../session.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { campaignDossierLog, campaignDossierOverview } from "../../../view/campaign-dossier-model.js";
+import { campaignRecordCanHost } from "../../../view/campaign-list-model.js";
 import { campaignRunModel, lostAtLineOf } from "../../../view/campaign-run-model.js";
 import { SCENES } from "../../keys.js";
 import type { CampaignDossierData, DossierTab } from "../routes.js";
@@ -105,6 +106,7 @@ export function startDossierScreen(
         definition.graph.nodes.map((node) => node.id),
       ),
       finishedRun: record.status !== "active",
+      canHost: campaignRecordCanHost(record, definition),
       overview,
       log,
       issues: run.issues,
@@ -213,7 +215,7 @@ export function startDossierScreen(
    */
   const continueOnline = async (): Promise<void> => {
     const loaded = state.loaded;
-    if (!loaded?.copy || loaded.finishedRun) return;
+    if (!loaded?.copy || loaded.finishedRun || !loaded.canHost) return;
     const { campaignRoomMods } = await import("../../../live/campaign-room.js");
     const { missingCampaignMods } = await import("../../../live/campaign-room-host.js");
     const { loadedPacks } = await import("../../../packs/pack-registry.js");

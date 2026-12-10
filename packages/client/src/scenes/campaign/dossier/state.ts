@@ -20,6 +20,8 @@ export interface LoadedDossier {
   readonly lostLine: string | null;
   /** A won, lost or abandoned run has no deck left to edit. */
   readonly finishedRun: boolean;
+  /** The run can be hosted now (active and readable by this build: the run picker's `canHost`): Continue online is offered only then. */
+  readonly canHost: boolean;
   readonly overview: DossierOverview;
   readonly log: DossierLog;
   readonly issues: readonly RunIssueRow[];

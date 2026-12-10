@@ -62,6 +62,12 @@ export type OnlineMark = OnlineCopyMark | OnlineRunMark;
 export interface PortableLine {
   rev: number;
   writeId: string;
+  /**
+   * Set only by the legacy seed write (`legacyLineSeed`, docs/online-campaigns.md 6.2): the line was written to sit above
+   * copies stamped on another device, and no real write has happened since. Any later write drops it, which is what
+   * lets the host seed again upward while the line is still only a seed.
+   */
+  seeded?: true;
 }
 
 /** The part of a `CampaignRecord` the stamp reads. */
@@ -203,10 +209,11 @@ export function newestHolder(holders: readonly StampHolder[]): NewestHolders {
  * they would read as newer than the table. When a known stamp on the run's own branch is ahead of the run's, or at its
  * revision with another write id, answers the highest such `rev`: the caller writes `line: { rev: seed, writeId }` so the
  * next write lands at `seed + 1`, above every copy the room knows. `null`: nothing to seed (it has a line or a mark, or no
- * known stamp disagrees). `copyRev` is the revision of the room's kept copy, when it has one for this run.
+ * known stamp disagrees). `copyRev` is the revision of the room's kept copy, when it has one for this run. A line that is
+ * still only a seed (`line.seeded`: no real write since) is seeded again upward when a known stamp is ahead of it.
  */
 export function legacyLineSeed(record: StampSource, known: readonly CampaignStamp[], copyRev?: number): number | null {
-  if (record.line || record.online) return null;
+  if ((record.line && !record.line.seeded) || record.online) return null;
   const own = stampOf(record);
   let seed: number | null = null;
   const consider = (rev: number): void => {

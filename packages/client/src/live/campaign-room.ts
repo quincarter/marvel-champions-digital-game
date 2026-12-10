@@ -184,11 +184,12 @@ export const campaignCopyFits = (copy: { runId: string; rev: number; record: str
 
 /**
  * The portable revision a record carries in the room: the `rev` of its stamp (`stampOf`, docs/online-campaigns.md 6.2), which
- * counts writes on one host's line and survives a change of host. For a run with no `online` mark it equals the local
- * `revision` (the counter the storage advances on every write; a record stored before revisions reads as 0).
+ * counts writes on one host's line and survives a change of host. For a run with no `online` mark it is `line.rev`, and
+ * the local `revision` (the counter the storage advances on every write; 0 before revisions existed) only for a run
+ * written before `line` existed.
  */
 export function campaignRevOf(
-  record: Pick<CampaignRecord, "id" | "revision" | "writeId"> & { online?: OnlineMark },
+  record: Pick<CampaignRecord, "id" | "revision" | "writeId" | "line"> & { online?: OnlineMark },
 ): number {
   return stampOf({ ...record, id: record.id as string, revision: record.revision ?? 0, writeId: record.writeId ?? "" })
     .rev;

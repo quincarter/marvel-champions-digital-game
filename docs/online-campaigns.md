@@ -279,10 +279,14 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
     read as the table being behind and block Start. So when the host's device holds a bound run with no line and the room
     knows a stamp on the run's own branch that is ahead of it (or at its revision with another write id: a guest's
     `campaign-have`, or the room's kept copy), the host writes the line first, seeded at the highest such `rev`
-    (`legacyLineSeed`), and the next write lands above it. Limit: the room can only be compared against what it has
-    heard, so a guest that joins later holding a still higher legacy stamp is seeded for when its `campaign-have`
-    arrives; until then the Start gate shows the run as it stood, and a guest whose copy is on another device's legacy
-    line with the same revision and write id is read as equal.
+    (`legacyLineSeed`), and the next write lands above it. The seed write marks the line `seeded: true`; any later write
+    clears the mark. While the line is only a seed (no real write since), a guest that joins later with a still higher
+    legacy stamp seeds it again upward when its `campaign-have` arrives. Limit: once a real write has happened the line
+    is the table's and is never raised again, so a guest holding a higher legacy stamp that joins after that reads as
+    ahead of the table: the Start gate shows it and the newer holder hosts (6.5). The room can only be compared against
+    what it has heard, and a guest whose copy is on another device's legacy line with the same revision and write id is
+    read as equal. The seed looks at storage only when the room's known stamps or the kept copy's revision change, and
+    never for a run that already has a real line or an online mark.
   - Hosting a resume from a copy promotes it (the host's device only, when the room is bound, not before, and only a
     copy whose status is `active`): the mark becomes `{ role: "run", branch: <new random id>, parent: <the copy's
     stamp> }` and the promotion write sets `line` to the parent's `{ rev, writeId }`. A line equal to the parent's

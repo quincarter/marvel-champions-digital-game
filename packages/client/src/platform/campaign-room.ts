@@ -27,6 +27,7 @@ import {
   type HostCampaignResult,
 } from "../live/campaign-room-host.js";
 import { syncBetweenHost } from "./campaign-between-room.js";
+import { campaignRecordCanHost } from "../view/campaign-list-model.js";
 import { campaignCopyFits, campaignCopyOf } from "../live/campaign-room.js";
 import type { RoomState } from "../live/room-state.js";
 import { loadedPacks } from "../packs/pack-registry.js";
@@ -35,8 +36,8 @@ import { readHostSettings } from "../view/host-settings-memory.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import { ROOM_SEATS_DEFAULT, clampSeatCount, seatSpecsOf } from "../view/room-table-setup.js";
 import { startBlock } from "../view/room-lobby-model.js";
-import { legacyLineSeed } from "../campaign/campaign-stamp.js";
 import { stampOfRecord } from "../engine/campaign-storage.js";
+import { createLegacySeeder } from "../live/campaign-legacy-seed.js";
 import { setHostStampReader } from "../live/campaign-host-stamp.js";
 import { createResumeWiring } from "../live/campaign-resume-wiring.js";
 import { divergedHoldersOf, resumeOfRoom, type DivergedHolder } from "../live/campaign-resume-room.js";
@@ -225,37 +226,23 @@ export function publishCampaignCopy(record: CampaignRecord): void {
   reconciler.reconcile();
 }
 
-const seeding = new Set<string>();
-/**
- * Host only: a bound run with no portable `line` (written before it existed) is stamped by this device's local
- * `revision`, which means nothing next to copies stamped on another device the run moved from (docs/online-campaigns.md
- * 6.2). When a known same-branch stamp (a guest's `campaign-have`, the room's kept copy) is ahead of it or disagrees at its
- * revision, writes the line first, seeded from that stamp, so the table sits above every copy the room knows. A run that
- * has a line, or a room that knows nothing disagreeing, writes nothing.
- */
-async function seedLegacyLine(state: RoomState): Promise<void> {
-  const runId = state.role === "host" ? viewOf(state).boundRunId : null;
-  if (runId === null || seeding.has(runId)) return;
-  const known = state.campaignHaves.flatMap((have) => (have.stamp ? [have.stamp] : []));
-  const copy = state.campaignCopy?.runId === runId ? state.campaignCopy.rev : undefined;
-  if (known.length === 0 && copy === undefined) return;
-  seeding.add(runId);
-  try {
-    const record = await campaignService().load(runId);
-    if (!record || record.line || record.online) return;
-    const source = { id: record.id, revision: record.revision ?? 0, writeId: record.writeId ?? "" };
-    const seed = legacyLineSeed(source, known, copy);
-    if (seed === null) return;
-    // The write is observed like any other: it publishes the run (and says the host's new stamp) on its own.
-    await campaignService().putIfUnchanged(record, {
-      ...record,
-      line: { rev: seed, writeId: record.writeId ?? "legacy" },
-    });
-  } catch {
-    // The run is read-only or gone: the next room state looks again.
-  } finally {
-    seeding.delete(runId);
-  }
+/** The host's legacy line seed (`live/campaign-legacy-seed.ts`, docs/online-campaigns.md 6.2). */
+const legacySeeder = createLegacySeeder({
+  load: (runId) => campaignService().load(runId),
+  putIfUnchanged: (base, next) => campaignService().putIfUnchanged(base, next),
+  // The run this device last published says without a storage read that its line is real.
+  peek: (runId) => (latest?.id === runId ? latest : null),
+});
+
+/** Reads the room's inputs for the seed; the work after that is in the seeder, which skips unless they changed. */
+function seedLegacyLine(state: RoomState): void {
+  const runId = viewOf(state).boundRunId;
+  void legacySeeder.observe({
+    host: state.role === "host",
+    runId,
+    known: state.campaignHaves.flatMap((have) => (have.stamp ? [have.stamp] : [])),
+    copyRev: runId !== null && state.campaignCopy?.runId === runId ? state.campaignCopy.rev : undefined,
+  });
 }
 
 let subscribed = false;
@@ -286,7 +273,7 @@ function subscribe(): void {
     reconciler.reconcile();
     resync.observe();
     resumeWiring.observe(state);
-    void seedLegacyLine(state);
+    seedLegacyLine(state);
   });
   // A guest that rejoins already seated has no state change to wait for: observe the state it joined with.
   resumeWiring.observe(roomState());
@@ -323,6 +310,7 @@ export async function hostCampaignRun(runId: string): Promise<HostCampaignResult
       load: async (id) => (loaded = await campaignService().load(id)),
       ...lobbyNames,
       installed: loadedPacks,
+      hostable: (record) => campaignRecordCanHost(record),
       setLobby,
       settled,
     },

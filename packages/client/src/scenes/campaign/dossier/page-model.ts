@@ -196,7 +196,9 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
       : null,
     copy: loaded?.copy ? { chip: t("online.copy.chip"), note: copyWhoOf(loaded.copy), notice: state.notice } : null,
     continueOnline:
-      loaded?.copy && !loaded.finishedRun ? { label: t("online.copy.continue"), glyph: glyphs.edit } : null,
+      loaded?.copy && !loaded.finishedRun && loaded.canHost
+        ? { label: t("online.copy.continue"), glyph: glyphs.edit }
+        : null,
     switchHero: offer ? { label: t("dossier.switchHero", { hero: offer.name }), glyph: null } : null,
   };
 }

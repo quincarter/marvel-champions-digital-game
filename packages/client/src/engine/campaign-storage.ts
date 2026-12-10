@@ -350,7 +350,7 @@ export function copyRowOf(record: CampaignRecord, mark: OnlineCopyMark): Campaig
  * A write by this storage's own paths (create, put, putIfRevision, setStatus): `stampedWrite`'s local token plus the next
  * portable `line`, counted from the row it replaces. A sync apply or an import uses `stampedWrite` alone, so `line`
  * arrives as the other device wrote it. A record may carry a `line` ahead of the row's (a legacy run's line seeded from the
- * room's copies, `legacyLineSeed`): the count goes on from the higher one. Compensation writes (`putIfRevision(before)` in
+ * room's copies, `legacyLineSeed`): the count goes on from the higher one and keeps `line.seeded` (the next real write clears it). Compensation writes (`putIfRevision(before)` in
  * `CampaignService.restoreIfUnchanged`) are writes like any other here: they advance the line, they never rewind it.
  */
 export function advancedWrite<T extends CampaignRecord>(
@@ -358,8 +358,13 @@ export function advancedWrite<T extends CampaignRecord>(
   previous: CampaignRecord | null | undefined,
 ): T & Required<Pick<CampaignRecord, "revision" | "writeId" | "line">> {
   const stamped = stampedWrite(row, previous);
-  const rev = Math.max(previous?.line?.rev ?? previous?.revision ?? 0, row.line?.rev ?? 0) + 1;
-  return { ...stamped, line: { rev, writeId: stamped.writeId } };
+  // A create starts the line fresh at 1, whatever line a spread source carried.
+  if (!previous) return { ...stamped, line: { rev: 1, writeId: stamped.writeId } };
+  const before = previous.line?.rev ?? previous.revision ?? 0;
+  const rev = Math.max(before, row.line?.rev ?? 0) + 1;
+  // Only the legacy seed write (a line above the row's own) stays marked as a seed: any real write clears it.
+  const seeded = row.line?.seeded === true && row.line.rev > before;
+  return { ...stamped, line: { rev, writeId: stamped.writeId, ...(seeded ? { seeded: true as const } : {}) } };
 }
 
 /**

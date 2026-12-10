@@ -12,6 +12,7 @@ import { cardId, TRORS_CAMPAIGN, TRORS_STARTER_DECKS } from "@mc/content";
 import { createCampaignLog, type CampaignCardFace, type CampaignLog, type CampaignSeatSetup } from "@mc/engine";
 import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
 import {
+  advancedWrite,
   CAMPAIGN_STORAGE_SCHEMA,
   MemoryCampaignStorage,
   type CampaignRecord,
@@ -272,5 +273,31 @@ describe("a record stored before revisions existed", () => {
     const outcome = await storage.putIfRevision({ ...loaded!, name: "Migrated" }, tokenOf(loaded));
     expect(outcome.status).toBe("ok");
     expect(revisionOf(await storage.load("legacy"))).toBe(1);
+  });
+});
+
+describe("advancedWrite and the seeded line", () => {
+  const row = (extra: Record<string, unknown> = {}): CampaignRecord =>
+    ({ id: "r", revision: 3, writeId: "w3", ...extra }) as unknown as CampaignRecord;
+
+  test("a create starts the line fresh at 1, whatever line a spread source carried", () => {
+    expect(advancedWrite(row({ line: { rev: 40, writeId: "old", seeded: true } }), null).line).toEqual({
+      rev: 1,
+      writeId: expect.any(String),
+    });
+  });
+
+  test("a write counts on from the row it replaces, or from a higher seeded line", () => {
+    expect(advancedWrite(row(), row({ line: { rev: 7, writeId: "x" } })).line.rev).toBe(8);
+    expect(advancedWrite(row(), row()).line.rev).toBe(4);
+    expect(advancedWrite(row({ line: { rev: 50, writeId: "x" } }), row()).line.rev).toBe(51);
+  });
+
+  test("the seed write keeps its mark, and the next write clears it", () => {
+    const seeded = advancedWrite(row({ line: { rev: 50, writeId: "w3", seeded: true } }), row());
+    expect(seeded.line).toMatchObject({ rev: 51, seeded: true });
+    const next = advancedWrite({ ...seeded } as CampaignRecord, seeded as CampaignRecord);
+    expect(next.line.rev).toBe(52);
+    expect(next.line).not.toHaveProperty("seeded");
   });
 });
