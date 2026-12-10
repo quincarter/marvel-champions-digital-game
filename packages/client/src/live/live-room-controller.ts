@@ -406,6 +406,8 @@ export class LiveRoomController {
     const target = parseJoinTarget(rawCode);
     const code = target && "code" in target ? target.code : null;
     const ticket = ++this.#rejoinTicket;
+    // The record is read from this server's keys; a server change while it is read (#1395) makes it another server's.
+    const server = this.#deps.syncUrl;
     let record: LiveRoomRecord | null = null;
     if (code && name !== "") {
       try {
@@ -416,6 +418,8 @@ export class LiveRoomController {
     }
     // Another call (a leave, a new host or join) came while the record was being read: that one wins.
     if (ticket !== this.#rejoinTicket || !this.#deps.room) return;
+    // Its host token never goes to the new server, and the record is left for a switch back.
+    if (this.#deps.syncUrl !== server) record = null;
     const now = (this.#deps.now ?? Date.now)();
     if (record && code && recordFresh(record, now)) {
       const session = this.#newSession("host", name);

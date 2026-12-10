@@ -145,6 +145,42 @@ describe("rejoining after the room server changed", () => {
     expect(FakeSocket.all[0]!.url).toBe(`wss://official.example/room/room-on-official/ws`);
   });
 
+  it("a server change while a reload's host record is being read never sends its token to the new server", async () => {
+    const store = new MemoryRoomStore();
+    const hosted = setup(store, OFFICIAL);
+    hosted.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    // The reload's read of the record is held until the server has changed.
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    let reading = () => {};
+    const started = new Promise<void>((done) => (reading = done));
+    const load = store.load.bind(store);
+    store.load = async (key) => {
+      reading();
+      await held;
+      return load(key);
+    };
+    const t = setup(store, OFFICIAL);
+    t.controller.onRoomCommand({ kind: "room-rejoin", code: "ABC234", name: "Hosty" });
+    await started;
+    t.controller.setSyncUrl(MINE);
+    release();
+    await flush();
+    // A plain guest join on the new server, never a resume of the official room there.
+    expect(t.resolveRoomCode).toHaveBeenCalledTimes(1);
+    expect(t.resolveRoomCode.mock.calls[0]![0].baseUrl).toBe(MINE);
+    expect(FakeSocket.all.length).toBeGreaterThan(0);
+    expect(FakeSocket.all.map((socket) => socket.url).join(" ")).not.toContain("room-on-official");
+    for (const socket of FakeSocket.all) {
+      expect(socket.url.startsWith("wss://mine.example/")).toBe(true);
+      expect(JSON.stringify(socket.sent)).not.toContain("h".repeat(32));
+    }
+    expect(store.records.get(lobbyRecordKey("ABC234")), "left for a switch back").toMatchObject({
+      roomId: "room-on-official",
+    });
+  });
+
   it("a custom server's record is not resumed on the official server", async () => {
     const store = new MemoryRoomStore();
     const hosted = setup(store, MINE);
