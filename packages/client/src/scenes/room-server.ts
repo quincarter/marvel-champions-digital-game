@@ -102,7 +102,16 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
     const before = this.#state;
     if (state === before) return;
     this.#state = state;
-    if (state.mode !== before.mode || state.checked !== before.checked || state.leaveFirst !== before.leaveFirst) {
+    // Check and Save switch on and off with the text (empty or not), so a typed change that flips either redraws too.
+    const was = roomServerDialogViewOf(before, CLIENT_VERSION, "");
+    const now = roomServerDialogViewOf(state, CLIENT_VERSION, "");
+    if (
+      state.mode !== before.mode ||
+      state.checked !== before.checked ||
+      state.leaveFirst !== before.leaveFirst ||
+      was.checkBlocked !== now.checkBlocked ||
+      was.saveBlocked !== now.saveBlocked
+    ) {
       this.#draw();
     }
   }
