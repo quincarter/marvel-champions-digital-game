@@ -367,6 +367,10 @@ export class LivePublisher {
       if (!proof || this.#checksums[String(proof.count)] !== proof.sum) {
         this.#roomHeader = false;
         this.#replaceTable = true;
+        // The table is this very game's (its admission id) and only the log differs (the room is ahead of a save that
+        // had not landed, or a rewind was lost with the socket): a same-game repair, which a resumed lobby game may send
+        // like the dirty case. Only an empty table or another game's gid is never ours.
+        if (table.gid === this.#gid) this.#repair = true;
       } else if (this.#roomCount > proof.count) {
         this.#lowWater = Math.min(this.#lowWater, proof.count);
       }
