@@ -45,6 +45,33 @@ describe("betweenPageModelOf", () => {
     expect(m.bar.right).toBe("AFTERMATH");
   });
 
+  it("shows a seat the host calls done as waiting while its own question is still to come", () => {
+    const room = campaignBetweenFixture();
+    const between = room.campaignBetween!;
+    const early = {
+      ...room,
+      campaignBetween: {
+        ...between,
+        seats: between.seats.map((seat) => (seat.seatNumber === 1 ? { ...seat, status: "done" as const } : seat)),
+      },
+    };
+    expect(model(early).seats.map((seat) => [seat.status, seat.statusLabel])).toEqual([
+      ["waiting", "Waiting"],
+      ["done", "Done"],
+      ["away", "Away"],
+    ]);
+    const answered = {
+      ...early,
+      campaignBetween: {
+        ...early.campaignBetween,
+        prompts: early.campaignBetween.prompts.map((prompt) =>
+          prompt.seatNumber === 1 ? { ...prompt, picked: ["27043"] } : prompt,
+        ),
+      },
+    };
+    expect(model(answered).seats[0]).toMatchObject({ status: "done", statusLabel: "Done" });
+  });
+
   it("lets me answer my own open prompt and only read the others, everyone's pick shown", () => {
     const m = model(campaignBetweenFixture(), { picks: new Map([["reward:victory:1", ["27043"]]]) });
     const [mine, theirs, later] = m.prompts;

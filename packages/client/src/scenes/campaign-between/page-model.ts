@@ -95,15 +95,31 @@ function optionOf(
   };
 }
 
+/**
+ * A seat the host calls done may only not have been asked yet (its question opens after an earlier hero's, in seat order): it is
+ * done only once none of its own questions is left unanswered, else it waits. Same call as the host's strip (`roomSeatTone`).
+ */
+export function betweenSeatShownStatus(
+  between: CampaignBetweenState,
+  seat: CampaignBetweenSeat,
+): CampaignBetweenSeat["status"] {
+  if (seat.status !== "done") return seat.status;
+  const owes = between.prompts.some((prompt) => prompt.seatNumber === seat.seatNumber && prompt.picked === null);
+  return owes ? "waiting" : "done";
+}
+
 function seatsOf(between: CampaignBetweenState, mine: ReadonlySet<string>, deps: BetweenDeps): BetweenSeatModel[] {
-  return between.seats.map((seat) => ({
-    seatNumber: seat.seatNumber,
-    heroName: heroNameOf(seat, deps),
-    holder: mine.has(seat.seat) ? t("between.you") : (seat.holderName ?? t("between.nobody")),
-    status: seat.status,
-    statusLabel: t(`between.status.${seat.status}`),
-    mine: mine.has(seat.seat),
-  }));
+  return between.seats.map((seat) => {
+    const status = betweenSeatShownStatus(between, seat);
+    return {
+      seatNumber: seat.seatNumber,
+      heroName: heroNameOf(seat, deps),
+      holder: mine.has(seat.seat) ? t("between.you") : (seat.holderName ?? t("between.nobody")),
+      status,
+      statusLabel: t(`between.status.${status}`),
+      mine: mine.has(seat.seat),
+    };
+  });
 }
 
 function promptOf(
