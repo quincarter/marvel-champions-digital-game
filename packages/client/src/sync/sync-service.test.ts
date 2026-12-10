@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { SyncFailure } from "./sync-api.js";
-import { loadSyncCode, saveSyncCode, type SyncCredentials } from "./sync-credentials.js";
+import { ACCOUNT_SESSION_STORAGE_KEY } from "./account/account-session.js";
+import { deriveCredentials, loadSyncCode, saveSyncCode, type SyncCredentials } from "./sync-credentials.js";
 import { FakeLocal, FakeServer, FakeState } from "./sync-fakes.js";
 import type { Timers } from "./sync-scheduler.js";
 import { SyncService, type SyncServiceApi } from "./sync-service.js";
@@ -474,5 +475,18 @@ describe("app start and resume", () => {
     await b.service.join(CODE);
     await settle();
     expect(applied).toBeGreaterThan(0);
+  });
+
+  test("linking an account again keeps the session just stored, and only unlinking clears it", async () => {
+    const server = new FakeServer();
+    const { service, storage } = make(server);
+    const creds = await deriveCredentials(CODE);
+    await service.linkAccount(creds);
+    // The account service stores a sign-in's session before it links it.
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, "new-session");
+    await service.linkAccount(creds);
+    expect(storage.getItem(ACCOUNT_SESSION_STORAGE_KEY)).toBe("new-session");
+    await service.unlinkAccount();
+    expect(storage.getItem(ACCOUNT_SESSION_STORAGE_KEY)).toBeNull();
   });
 });

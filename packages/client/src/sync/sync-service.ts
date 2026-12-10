@@ -189,7 +189,9 @@ export class SyncService {
 
   /** Signed in to an account: replaces any recovery-code link and starts syncing with the account's space. */
   async linkAccount(creds: SyncCredentials): Promise<void> {
-    if (this.isOn()) await this.#stopSyncing();
+    // The caller stored this sign-in's session before linking: ending the old link must not clear it (the Title's
+    // profile button read "signed out" once the stored session was gone, though the page still showed signed in).
+    if (this.isOn()) await this.#stopSyncing({ keepAccountSession: true });
     this.#account = creds;
     this.#install(creds);
     for (const listener of [...this.#changeListeners]) listener();
@@ -485,7 +487,7 @@ export class SyncService {
   }
 
   /** Waits out a run in progress (answering its questions), then forgets the space, the code and the sync state. */
-  async #stopSyncing(): Promise<void> {
+  async #stopSyncing(options: { readonly keepAccountSession?: boolean } = {}): Promise<void> {
     for (const pending of [...this.#queue]) pending.answer("later");
     const running = this.#inFlight;
     this.#engine = null;
@@ -499,7 +501,7 @@ export class SyncService {
     for (const pending of [...this.#queue]) pending.answer("later");
     this.#inFlight = null;
     clearSyncCode(this.#d.storage);
-    if (this.#account !== null) clearAccountSession(this.#d.storage);
+    if (this.#account !== null && !options.keepAccountSession) clearAccountSession(this.#d.storage);
     this.#code = null;
     this.#account = null;
     try {

@@ -6,6 +6,7 @@
 import { detectPlatform } from "../../platform/platform.js";
 import { syncServiceUrl } from "../../save-data/transfer-config.js";
 import { syncService } from "../sync-wiring.js";
+import { accountReturnUrl } from "./callback-url.js";
 import { accountsOffered } from "./accounts-offered.js";
 import { AccountService, defaultDeviceInfo } from "./account-service.js";
 import { loadClerk } from "./clerk-port.js";
@@ -23,6 +24,7 @@ export function accountService(): AccountService {
     isOnline: () => globalThis.navigator?.onLine !== false,
     device: () => defaultDeviceInfo(globalThis.navigator?.userAgent, detectPlatform()),
     currentUrl: () => globalThis.location.href,
+    returnUrl: () => accountReturnUrl(globalThis.location.href),
     replaceUrl: (url) => globalThis.history.replaceState(globalThis.history.state, "", url),
   });
   return service;
