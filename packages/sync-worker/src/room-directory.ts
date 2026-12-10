@@ -7,7 +7,8 @@
  * name, mode, scenario and seat counts are what the room's lobby already shows everyone in it.
  */
 
-import type { KeyValueStorage } from "./env.js";
+import type { KeyValueStorage, WebSocketLike } from "./env.js";
+import { LIVE_SOCKET_MAX, liveRoomsMessage } from "./room-directory-protocol.js";
 import {
   LIVE_DIRECTORY_MAX,
   LIVE_ENTRY_TTL_MS,
@@ -48,8 +49,59 @@ export function cleanLiveInput(v: unknown): LiveRoomInput | null {
   };
 }
 
+/** The open live-list sockets: the cap, the snapshot a new one gets, and the broadcast of a changed list (#1392). */
+export class LiveRoomSockets {
+  constructor(
+    private readonly open: () => readonly Pick<WebSocketLike, "send" | "close" | "deserializeAttachment">[],
+  ) {}
+
+  /** False at `LIVE_SOCKET_MAX` open sockets. */
+  hasRoom(): boolean {
+    return this.open().length < LIVE_SOCKET_MAX;
+  }
+
+  /** How many open sockets were accepted for this client address (kept in each socket's attachment). */
+  countFor(ip: string): number {
+    return this.open().filter((ws) => (ws.deserializeAttachment() as { ip?: string } | null)?.ip === ip).length;
+  }
+
+  /** Sends the whole list to one socket or, with no socket, to every open one. A socket that will not take it is closed. */
+  send(rooms: readonly LiveRoomEntry[], only?: Pick<WebSocketLike, "send" | "close">): void {
+    const text = JSON.stringify(liveRoomsMessage(rooms));
+    for (const ws of only ? [only] : this.open()) {
+      try {
+        ws.send(text);
+      } catch {
+        try {
+          ws.close(1011, "send failed");
+        } catch {
+          // Already closed.
+        }
+      }
+    }
+  }
+}
+
 export class RoomDirectoryLogic {
-  constructor(private readonly storage: KeyValueStorage) {}
+  /** `onChange` gets the new visible list after any change to it; a refresh that only bumps `updatedAt` is not one. */
+  constructor(
+    private readonly storage: KeyValueStorage,
+    private readonly onChange?: (rooms: LiveRoomEntry[]) => void | Promise<void>,
+  ) {}
+
+  private async changed(now: number): Promise<void> {
+    if (this.onChange) await this.onChange(await this.list(now));
+  }
+
+  /** The visible list as text: codes, order and every visible field, never the refresh time. */
+  private visible(list: readonly LiveRoomEntry[]): string {
+    return JSON.stringify(
+      list.map((e) => {
+        const { updatedAt: _t, ...rest } = e;
+        return Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1)));
+      }),
+    );
+  }
 
   private async entries(): Promise<Record<string, LiveRoomEntry>> {
     return (await this.storage.get<Record<string, LiveRoomEntry>>(ROW)) ?? {};
@@ -58,26 +110,37 @@ export class RoomDirectoryLogic {
   /** Adds or replaces a room's entry: one row, plus the alarm when none is pending. Over the cap, the oldest go. */
   async upsert(input: LiveRoomInput, now: number): Promise<void> {
     const all = await this.entries();
+    // The list only the newest LIVE_LIST_MAX show, so a refresh that moves an entry in or out of them is a change too.
+    // An entry past its time but not yet dropped by the alarm is still on clients' screens, so `before` counts it: dropping
+    // it here (the cleanup below) is then a change that gets broadcast, and the alarm has nothing left to detect.
+    const before = this.onChange ? this.visible(this.newest(all, Number.NEGATIVE_INFINITY)) : "";
     all[input.code] = { ...input, updatedAt: now };
     const live = Object.values(all)
       .filter((e) => e.updatedAt + LIVE_ENTRY_TTL_MS > now)
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, LIVE_DIRECTORY_MAX);
-    await this.storage.put(ROW, Object.fromEntries(live.map((e) => [e.code, e])));
+    const kept = Object.fromEntries(live.map((e) => [e.code, e]));
+    await this.storage.put(ROW, kept);
     if ((await this.storage.getAlarm()) === null) await this.storage.setAlarm(now + LIVE_ENTRY_TTL_MS);
+    if (this.onChange && this.visible(this.newest(kept, now)) !== before) await this.changed(now);
   }
 
   /** Takes a room's entry out. No write when it is not there. */
-  async remove(code: string): Promise<void> {
+  async remove(code: string, now: number = Date.now()): Promise<void> {
     const all = await this.entries();
     if (!(code in all)) return;
     delete all[code];
     await this.storage.put(ROW, all);
+    await this.changed(now);
   }
 
   /** The newest entries (at most `LIVE_LIST_MAX`), skipping any whose time has passed. Writes nothing. */
   async list(now: number): Promise<LiveRoomEntry[]> {
-    return Object.values(await this.entries())
+    return this.newest(await this.entries(), now);
+  }
+
+  private newest(all: Record<string, LiveRoomEntry>, now: number): LiveRoomEntry[] {
+    return Object.values(all)
       .filter((e) => e.updatedAt + LIVE_ENTRY_TTL_MS > now)
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, LIVE_LIST_MAX);
@@ -89,11 +152,14 @@ export class RoomDirectoryLogic {
     const live = Object.values(all).filter((e) => e.updatedAt + LIVE_ENTRY_TTL_MS > now);
     if (live.length === 0) {
       await this.storage.deleteAll();
+      if (Object.keys(all).length > 0) await this.changed(now);
       return;
     }
-    if (live.length !== Object.keys(all).length) {
+    const dropped = live.length !== Object.keys(all).length;
+    if (dropped) {
       await this.storage.put(ROW, Object.fromEntries(live.map((e) => [e.code, e])));
     }
     await this.storage.setAlarm(Math.min(...live.map((e) => e.updatedAt)) + LIVE_ENTRY_TTL_MS);
+    if (dropped) await this.changed(now);
   }
 }

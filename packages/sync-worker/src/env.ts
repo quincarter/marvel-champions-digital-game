@@ -50,6 +50,13 @@ export interface GameRoomStateLike extends DurableObjectStateLike {
   getWebSockets(): WebSocketLike[];
 }
 
+/** What the room directory's constructor receives: the Hibernation API plus the keep-alive auto-response. */
+export interface DirectoryStateLike extends DurableObjectStateLike {
+  acceptWebSocket?(ws: WebSocketLike): void;
+  getWebSockets?(): WebSocketLike[];
+  setWebSocketAutoResponse?(pair: unknown): void;
+}
+
 /** The slice of an R2 object read back that the replay routes use. */
 export interface R2ObjectBodyLike {
   readonly body: ReadableStream<Uint8Array>;
