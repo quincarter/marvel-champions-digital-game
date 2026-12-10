@@ -118,6 +118,7 @@ const KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "villain-cursor",
     "table-plan",
     "campaign-copy",
+    "campaign-have",
     "campaign-between",
     "campaign-answer",
     "campaign-edit",
