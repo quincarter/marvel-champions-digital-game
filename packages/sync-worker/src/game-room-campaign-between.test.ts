@@ -149,6 +149,43 @@ describe("campaign-between", () => {
     expect(bo.of("campaign-between").map((m) => m.proposals)).toEqual([["new driver"], ["same seq"], ["no seq"]]);
   });
 
+  it("tells a sender below the kept seq what the room keeps, to it alone, so it can number above it", async () => {
+    const { withTable, between } = await setup();
+    const { h, ann } = await withTable();
+    // A new driver on another device or after a clock rollback (its numbers started low), or a stopped driver's late resend.
+    await between(h, 3, { seq: 900, proposals: ["kept"] });
+    const heard = ann.of("campaign-between").length;
+    await between(h, 3, { seq: 5, proposals: ["below"] });
+    expect(h.last("campaign-between")).toMatchObject({ rev: 3, seq: 900, proposals: ["kept"] });
+    expect(ann.of("campaign-between")).toHaveLength(heard);
+    // Above the kept number it is accepted at once, and the same number again (a retry) is stored and echoed again.
+    await between(h, 3, { seq: 901, proposals: ["new"] });
+    await between(h, 3, { seq: 901, proposals: ["new"] });
+    expect(
+      h
+        .of("campaign-between")
+        .slice(-2)
+        .map((m) => m.seq),
+    ).toEqual([901, 901]);
+    expect(ann.last("campaign-between")).toMatchObject({ seq: 901, proposals: ["new"] });
+  });
+
+  it("a newer driver that numbers above the kept seq is accepted at once, and the old driver's done retry never overtakes it", async () => {
+    const { withTable, between, join } = await setup();
+    const { h } = await withTable();
+    await between(h, 3, { seq: 10, step: "edit", proposals: ["old driver"] });
+    // The new driver's first publish (same rev, the clock gave it the same millisecond or ran backwards: it numbered above the kept seq).
+    await between(h, 3, { seq: 11, step: "aftermath", proposals: ["new driver"] });
+    // The old driver's `done` retry keeps its own number.
+    await between(h, 3, { seq: 10, step: "done", proposals: ["old done"] });
+    expect((await join("Late")).last("campaign-between")).toMatchObject({
+      rev: 3,
+      seq: 11,
+      step: "aftermath",
+      proposals: ["new driver"],
+    });
+  });
+
   it("echoes the host's seq, and leaves it out when the host sent none", async () => {
     const { withTable, between } = await setup();
     const { h, ann } = await withTable();

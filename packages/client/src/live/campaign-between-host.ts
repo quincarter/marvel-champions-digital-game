@@ -148,6 +148,12 @@ export interface BetweenHostDeps {
    * included after `stop`. Without it a publish is fire and forget.
    */
   readonly onPublishAcked?: (handler: (ack: { runId: string; rev: number; seq: number }) => void) => () => void;
+  /**
+   * The state the room holds now (`RoomState.campaignBetween`, which the room sends to a joiner and on a reconnect): a new
+   * driver numbers its publishes above the kept `seq`, whoever sent it (an earlier visit, another device, a clock that ran
+   * differently). Optional: without it the driver only numbers above the earlier drivers of this tab.
+   */
+  readonly kept?: () => { readonly runId: string; readonly rev: number; readonly seq?: number } | null;
   readonly now: () => number;
   readonly after: (ms: number, run: () => void) => () => void;
 }
@@ -172,6 +178,18 @@ export interface BetweenHost {
   onChange(listener: () => void): () => void;
   stop(): void;
 }
+
+/**
+ * Publish numbers (`seq`), the order the room compares for one `rev`. A number names one logical state and never changes
+ * across the retries of that state (a retry sends the same message again), and every number a driver takes is above every
+ * number any earlier driver of this tab took (this high-water mark) and above the one the room keeps (`deps.kept`). So a
+ * newer driver always outranks an older driver's late `done` resend, in the same millisecond or after a clock rollback.
+ */
+let publishHighWater = 0;
+/** For tests: forgets the numbers earlier drivers took. */
+export const resetPublishHighWater = (): void => {
+  publishHighWater = 0;
+};
 
 const isStringList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -244,9 +262,12 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
   let cancelTimer: (() => void) | null = null;
   let lastSent: string | null = null;
   let unsentRetries = 0;
-  // Publish numbers grow across drivers too (the room may hold a higher one from an earlier visit), hence the clock start.
-  let seqCounter = deps.now();
+  // The numbered message of the newest state sent (or stamped at `stop`): a retry of that state sends it again as it is.
+  let current: { readonly text: string; readonly msg: BetweenPublishMsg } | null = null;
+  // The state at `stop` that still owes a send: its number is taken then, before any later driver's, and it is sent as is.
+  let frozen: CampaignBetweenState | null = null;
   let awaitingSeq: number | null = null;
+  let awaitingRev = 0;
   let ackAttempts = 0;
   let cancelAck: (() => void) | null = null;
   let unsubscribeAck: (() => void) | undefined;
@@ -291,6 +312,20 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     cancelTimer = deps.after(PUBLISH_REFILL_MS, flush);
   };
 
+  /**
+   * The message for `state`: the same one (same `seq`) as long as the state is unchanged, a new number above everything seen
+   * (earlier drivers, the room's kept state) when it changed.
+   */
+  const stamp = (state: CampaignBetweenState, text: string): BetweenPublishMsg => {
+    if (current && current.text === text) return current.msg;
+    const kept = deps.kept?.();
+    publishHighWater = Math.max(publishHighWater, kept?.seq ?? 0) + 1;
+    const msg: BetweenPublishMsg = { kind: "campaign-between", ...state, seq: publishHighWater };
+    current = { text, msg };
+    return msg;
+  };
+  const textOf = (state: CampaignBetweenState): string => JSON.stringify({ kind: "campaign-between", ...state });
+
   /** Sends the newest state if a send is free, else waits until one is: only the latest is ever sent. */
   function flush(): void {
     cancelTimer = null;
@@ -301,14 +336,14 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
       cancelTimer = deps.after(Math.max(0, refilledAt + PUBLISH_REFILL_MS - deps.now()), flush);
       return;
     }
-    const state = buildState();
+    const state = stopped && frozen ? frozen : buildState();
     dirty = false;
     if (!state) return;
-    const text = JSON.stringify({ kind: "campaign-between", ...state });
-    const seq = deps.onPublishAcked ? ++seqCounter : null;
-    const msg: BetweenPublishMsg = { kind: "campaign-between", ...state, ...(seq === null ? {} : { seq }) };
+    const text = textOf(state);
     // The room keeps the latest and sends it to anyone who joins: an unchanged state costs a send and says nothing.
     if (text === lastSent) return;
+    const msg: BetweenPublishMsg = deps.onPublishAcked ? stamp(state, text) : { kind: "campaign-between", ...state };
+    const seq = msg.seq ?? null;
     tokens -= 1;
     lastSent = text;
     if (deps.send(msg) === false) {
@@ -323,14 +358,14 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
       return;
     }
     unsentRetries = 0;
-    if (seq !== null) armAck(seq);
+    if (seq !== null) armAck(seq, msg.rev);
   }
 
   // ----- Waiting for the room's echo ----------------------------------------------------------------------------------
   /** After `stop` only the run's `done` state is still worth sending again: an older one could replace a new driver's. */
   const worthResending = (): boolean => !stopped || step === "done";
 
-  function armAck(seq: number): void {
+  function armAck(seq: number, rev: number): void {
     cancelAck?.();
     cancelAck = null;
     if (!worthResending()) {
@@ -338,6 +373,7 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
       return;
     }
     awaitingSeq = seq;
+    awaitingRev = rev;
     cancelAck = deps.after(Math.min(ACK_MAX_MS, ACK_BASE_MS * 2 ** ackAttempts), onAckTimeout);
   }
 
@@ -368,8 +404,26 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
   }
 
   const onAcked = (ack: { runId: string; rev: number; seq: number }): void => {
-    if (awaitingSeq === null || !record || ack.runId !== (record.id as string) || ack.seq < awaitingSeq) return;
-    dropAck();
+    if (awaitingSeq === null || !record || ack.runId !== (record.id as string)) return;
+    if (ack.seq === awaitingSeq) {
+      dropAck();
+      return;
+    }
+    if (ack.seq < awaitingSeq) return;
+    // The room holds a higher number than the one awaited. After `stop` that is a newer driver's state, which outranks this
+    // `done` resend: stop sending it. A running driver was numbered below what the room keeps (it started without knowing
+    // it): the room says so by sending its kept state back, so take a number above that and send the newest state again.
+    if (stopped) {
+      dropAck();
+      return;
+    }
+    if (ack.rev !== awaitingRev) return;
+    publishHighWater = Math.max(publishHighWater, ack.seq);
+    current = null;
+    ackAttempts = 0;
+    lastSent = null;
+    dirty = true;
+    if (!cancelTimer) flush();
   };
   unsubscribeAck = deps.onPublishAcked?.(onAcked);
 
@@ -389,28 +443,41 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
   // ----- Following the host's screen -----------------------------------------------------------------------------------
   const revOf = (value: CampaignRecord): number => betweenRevOf(value);
 
+  /** The question the screen is blocked on now (the last view's), which `entries` is built around. */
+  let open: CampaignPendingChoice | null = null;
+
+  /**
+   * `entries` from the open question plus the seats' answers to its printed choice. An answer to the very question that is
+   * open is not an answer: a fold that failed puts the question back, and the entries must never hold both copies of one key.
+   */
+  function rebuildEntries(): void {
+    if (!open) {
+      answered = [];
+      entries = [];
+      return;
+    }
+    const group = groupOf(open);
+    const key = betweenKeyOf(open);
+    answered = answered.filter((entry) => groupOf(entry.choice) === group && betweenKeyOf(entry.choice) !== key);
+    entries = [...answered, { choice: open }];
+  }
+
   function follow(view: BetweenSessionView): void {
     step = view.step;
     // A record the screen still holds from before one of the driver's own writes is older: keep the newer one.
     if (view.record && (!record || view.record.id !== record.id || revOf(view.record) >= revOf(record))) {
       record = view.record;
     }
-    if (view.pending) {
-      const group = groupOf(view.pending);
-      answered = answered.filter((entry) => groupOf(entry.choice) === group);
-      entries = [...answered, { choice: view.pending }];
-    } else {
-      answered = [];
-      entries = [];
-    }
+    open = view.pending;
+    rebuildEntries();
     // Proposals, marks and locks belong to the questions still open; a question that has moved on takes its own away.
-    const open = new Set(entries.map((entry) => betweenKeyOf(entry.choice)));
+    const openKeys = new Set(entries.map((entry) => betweenKeyOf(entry.choice)));
     const keep = <T>(by: Readonly<Record<string, T>>): Record<string, T> =>
-      Object.fromEntries(Object.entries(by).filter(([key]) => open.has(key)));
+      Object.fromEntries(Object.entries(by).filter(([key]) => openKeys.has(key)));
     local = {
       proposed: keep(local.proposed),
       marks: keep(local.marks),
-      locked: local.locked.filter((key) => open.has(key)),
+      locked: local.locked.filter((key) => openKeys.has(key)),
     };
     publish();
   }
@@ -469,7 +536,10 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
     if (choice.chooser === "eachSeat") answered = [...answered, { choice, picked: answer.picked }];
     const took = await session.answer(answer);
     if (!took) {
+      // The pick goes out of the entries again, and what went out while it was in flight is replaced by the true state.
       answered = before;
+      rebuildEntries();
+      publish();
       return refused("stale", session.answerRefusal?.() ?? "The host is busy with another step; try again.");
     }
     return accepted;
@@ -636,6 +706,12 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
       // The last state (the run's `done`) always goes out: now if a send is free, else when the pending timer fires, which is
       // left alive on purpose. Requests still queued or in flight at stop get no `campaign-result` (the guest's page is
       // leaving the step with the `done` state).
+      // A state still owed (or the `done` still to be echoed) is fixed now, numbered before any later driver's, so a resend
+      // after a newer driver started carries a number below its own.
+      if (dirty || step === "done") {
+        frozen = buildState();
+        if (frozen && deps.onPublishAcked) stamp(frozen, textOf(frozen));
+      }
       stopped = true;
       // A `done` state still unechoed (or about to be sent) keeps retrying until the room echoes it, within the bound; any
       // other unechoed state is dropped with the driver.

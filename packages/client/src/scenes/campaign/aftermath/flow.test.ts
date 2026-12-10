@@ -199,6 +199,27 @@ describe("Aftermath room seam", () => {
     storeState.game = { outcome: { result: "loss" } };
   });
 
+  it("puts the question back before a failed room answer returns, so a listener sees the open question and the refusal together", async () => {
+    storeState.game = { outcome: { result: "win" } };
+    load.mockResolvedValue(wonRecord);
+    fold.mockImplementation(async (_record, _saved, answers: unknown[]) => {
+      if (answers.length === 0) return { kind: "pending", choice: question };
+      throw new Error("disk full");
+    });
+    const { flow } = setup(vi.fn().mockResolvedValue(true));
+    const session = flow.betweenSession();
+    await flow.load();
+    const seen: unknown[] = [];
+    let returned = false;
+    session.onChange((view) => seen.push([returned, view.pending?.slot ?? null, session.answerRefusal?.() ?? null]));
+    const answer = { instructionId: "i1", slot: "s1", seatNumber: 1, picked: ["a"] };
+    expect(await session.answer(answer)).toBe(false);
+    returned = true;
+    // The restored view reached listeners while the answer was still in flight, with the refusal already set.
+    expect(seen.at(-1)).toEqual([false, "s1", "aftermath.room.foldFailed"]);
+    storeState.game = { outcome: { result: "loss" } };
+  });
+
   it("reports a failed fold's reason only for that answer: a later refusal for another cause carries none", async () => {
     storeState.game = { outcome: { result: "win" } };
     load.mockResolvedValue(wonRecord);

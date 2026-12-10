@@ -2589,8 +2589,14 @@ export class GameRoomLogic {
       const kept = this.campaignBetween;
       if (kept !== null && kept.runId === message.runId) {
         if (message.rev < kept.rev) return;
-        // The same rev from an older send (a stopped driver's `done` resend) never replaces a newer driver's state.
+        // Order inside one rev is the publish number `seq`, which a driver keeps fixed across the retries of one state and
+        // takes above every number it has seen (the kept one included) for a new one. An equal one is a retry (stored again,
+        // echoed again); a lower one is an older send, e.g. a stopped driver's `done` resend after a newer driver published,
+        // and never replaces the kept state. It is not dropped silently: the sender gets the kept state back (to it alone),
+        // so a driver that started below what the room keeps (another device, a clock that ran differently) learns the number
+        // to go above and sends again, and a stopped driver learns it was outranked and stops.
         if (message.rev === kept.rev && message.seq !== undefined && kept.seq !== undefined && message.seq < kept.seq) {
+          this.sendSocket(socket, kept);
           return;
         }
       }

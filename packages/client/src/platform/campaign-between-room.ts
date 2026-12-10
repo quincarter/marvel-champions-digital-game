@@ -62,6 +62,8 @@ function wiringOf(): BetweenRoomWiring {
       onRequest: (handler) =>
         onCampaignRequest((msg) => handler(msg as BetweenWireRequest, (msg as { from?: string }).from)),
       onPublishAcked: onCampaignBetweenAck,
+      // The room's kept state (it sends it to a joiner and on a reconnect): a new driver numbers its publishes above its `seq`.
+      kept: () => roomState().campaignBetween,
       judge: (record) => {
         const definition = campaignDefinitionIn(record.campaignId as string, record);
         const content = campaignRecordOf(record.campaignId as string, record);

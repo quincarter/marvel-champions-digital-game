@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { CampaignChoiceAnswer, CampaignPendingChoice } from "@mc/engine";
 import type { BetweenSession, BetweenSessionView } from "../campaign/between-session.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
@@ -7,6 +7,7 @@ import {
   ACK_MAX_MS,
   ACK_RETRIES,
   PUBLISH_BURST,
+  resetPublishHighWater,
   PUBLISH_REFILL_MS,
   STOPPED_RETRIES,
   startBetweenHost,
@@ -303,6 +304,7 @@ describe("publishing", () => {
 });
 
 describe("publish acknowledgement", () => {
+  beforeEach(() => resetPublishHighWater());
   const rigAcked = () => {
     const r = rig();
     let ack: ((a: { runId: string; rev: number; seq: number }) => void) | null = null;
@@ -326,18 +328,19 @@ describe("publish acknowledgement", () => {
     expect(r.publishes()).toHaveLength(1);
     r.advance(1);
     expect(r.publishes()).toHaveLength(2);
-    expect(r.publishes()[1]).toEqual({ ...r.publishes()[0], seq: first + 1 });
+    // A retry of an unchanged state is the same message, the same number.
+    expect(r.publishes()[1]).toEqual(r.publishes()[0]);
     // The second wait doubles.
     r.advance(ACK_BASE_MS * 2 - 1);
     expect(r.publishes()).toHaveLength(2);
     r.advance(1);
     expect(r.publishes()).toHaveLength(3);
     // An echo of an older publish does not settle the newest one.
-    ack(first);
+    ack(first - 1);
     r.advance(ACK_MAX_MS);
     expect(r.publishes().length).toBeGreaterThan(3);
     const count = r.publishes().length;
-    ack(r.publishes().at(-1)!.seq!);
+    ack(first);
     r.advance(ACK_MAX_MS * 4);
     expect(r.publishes()).toHaveLength(count);
   });
@@ -414,6 +417,105 @@ describe("publish acknowledgement", () => {
     for (const resend of stale) expect(resend.step).toBe("done");
   });
 
+  /** The room's rule for one rev: a lower seq than the kept one is dropped, an equal or higher one replaces. */
+  const roomKeeping = () => {
+    let kept: { rev: number; seq: number; step: string } | null = null;
+    return {
+      take: (m: { rev: number; seq?: number; step: string }) => {
+        if (kept && m.rev < kept.rev) return;
+        if (kept && m.rev === kept.rev && m.seq! < kept.seq) return;
+        kept = { rev: m.rev, seq: m.seq!, step: m.step };
+      },
+      kept: () => kept,
+    };
+  };
+
+  test("a new driver in the same millisecond, or after a clock rollback, numbers above the room's kept seq", () => {
+    const { r, deps } = rigAcked();
+    const first = startBetweenHost(deps);
+    const firstSeq = r.publishes()[0]!.seq!;
+    first.stop();
+    // Same millisecond: the clock did not move.
+    const before = r.publishes().length;
+    startBetweenHost(deps);
+    expect(r.publishes()[before]!.seq!).toBeGreaterThan(firstSeq);
+    // A different tab or device, whose clock ran backwards: only the room's kept state says where to start.
+    const kept = { runId: "run1", rev: 7, seq: 90_000 };
+    const count = r.publishes().length;
+    startBetweenHost({ ...deps, kept: () => kept });
+    expect(r.publishes()[count]!.seq).toBe(90_001);
+  });
+
+  test("an old driver's done retry never overtakes the new driver, and the new driver's states are kept", () => {
+    const { r, deps } = rigAcked();
+    const room = roomKeeping();
+    const old = startBetweenHost(deps);
+    r.set({ step: "done", pending: null });
+    old.stop();
+    const oldDone = r.publishes().at(-1)!;
+    expect(oldDone).toMatchObject({ step: "done" });
+    room.take(oldDone);
+    // The next visit's driver starts at once and the room has its states.
+    r.set({ step: "aftermath", pending: choiceOf() });
+    const before = r.publishes().length;
+    startBetweenHost({ ...deps, kept: () => room.kept() && { runId: "run1", ...room.kept()! } });
+    for (const m of r.publishes().slice(before)) room.take(m);
+    const fresh = r.publishes()[before]!;
+    expect(room.kept()).toMatchObject({ seq: fresh.seq, step: "aftermath" });
+    // The old driver retries its done with its own number, below the new driver's, and the room keeps the new state.
+    r.advance(ACK_BASE_MS * 4);
+    const resends = r.publishes().slice(before + 1);
+    const oldResends = resends.filter((m) => m.step === "done");
+    expect(oldResends.length).toBeGreaterThan(0);
+    for (const m of oldResends) {
+      expect(m.seq).toBe(oldDone.seq);
+      room.take(m);
+    }
+    for (const m of resends.filter((m) => m.step !== "done")) room.take(m);
+    expect(room.kept()).toMatchObject({ step: "aftermath" });
+  });
+
+  test("a running driver numbered below the room's kept state takes a number above it when the room sends it back", () => {
+    const { r, deps, ack } = rigAcked();
+    startBetweenHost(deps);
+    const first = r.publishes()[0]!.seq!;
+    // The room echoes its kept state (a higher seq at the same rev) instead of storing the publish.
+    ack(first + 500);
+    expect(r.publishes()).toHaveLength(2);
+    expect(r.publishes()[1]!.seq!).toBeGreaterThan(first + 500);
+    ack(r.publishes()[1]!.seq!);
+    r.advance(ACK_MAX_MS * 4);
+    expect(r.publishes()).toHaveLength(2);
+  });
+
+  test("a stopped driver that finds a higher seq kept stops resending its done", () => {
+    const { r, deps, ack, subscribed } = rigAcked();
+    const host = startBetweenHost(deps);
+    r.set({ step: "done", pending: null });
+    host.stop();
+    const sent = r.publishes().length;
+    ack(r.publishes().at(-1)!.seq! + 1);
+    expect(subscribed()).toBe(false);
+    r.advance(ACK_MAX_MS * 4);
+    expect(r.publishes()).toHaveLength(sent);
+  });
+
+  test("a state owed at stop is numbered at stop, below a driver that starts before it is sent", () => {
+    const { r, deps } = rigAcked();
+    const host = startBetweenHost(deps);
+    // The burst is spent, so the next state waits for a send.
+    for (let i = 0; i < PUBLISH_BURST; i++) r.set({ pending: choiceOf({ slot: `w${i}` }) });
+    r.set({ step: "done", pending: null });
+    host.stop();
+    const next = startBetweenHost({ ...deps });
+    const freshSeq = r.publishes().at(-1)!.seq!;
+    r.advance(PUBLISH_REFILL_MS * 4);
+    const doneSends = r.publishes().filter((m) => m.step === "done" && m.seq !== undefined);
+    for (const m of doneSends) expect(m.seq!).toBeLessThan(freshSeq + 1000);
+    expect(doneSends.every((m) => m.seq! <= freshSeq)).toBe(true);
+    next.stop();
+  });
+
   test("without the echo hook the publishes carry no seq and are never resent", () => {
     const r = rig();
     startBetweenHost(r.deps);
@@ -487,6 +589,38 @@ describe("answers", () => {
     await r.ask(answerMsg(key, ["a"], { ref: 8 }));
     expect(r.results()[0]).toMatchObject({ ref: 8, refused: "stale" });
     expect((r.publishes().at(-1)!.prompts[0] as { picked: unknown }).picked).toBeNull();
+  });
+
+  test("a fold that fails and restores the question before it returns never leaves both copies in the entries, and the same answer goes through on a retry", async () => {
+    const r = rig();
+    let folds = 0;
+    const session: BetweenSession = {
+      ...r.session,
+      answer: async (answer) => {
+        folds += 1;
+        if (folds === 1) {
+          // The flow puts the question back (a new view of the same pending) before it says the answer was not taken.
+          r.set({ pending: choiceOf() });
+          return false;
+        }
+        r.answers.push(answer);
+        r.set({ pending: null, step: "edit" });
+        return true;
+      },
+    };
+    startBetweenHost({ ...r.deps, session });
+    await r.ask(answerMsg(key, ["a"], { ref: 8 }));
+    expect(r.results()[0]).toMatchObject({ ref: 8, refused: "stale" });
+    // Nothing published holds one key twice, and the question is open and unanswered.
+    for (const state of r.publishes()) {
+      const keys = (state.prompts as readonly { key: string }[]).map((prompt) => prompt.key);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+    expect(r.publishes().at(-1)!.prompts).toHaveLength(1);
+    expect((r.publishes().at(-1)!.prompts[0] as { picked: unknown }).picked).toBeNull();
+    await r.ask(answerMsg(key, ["a"], { ref: 9 }));
+    expect(r.results().find((m) => m.ref === 9)).not.toHaveProperty("refused");
+    expect(r.answers).toHaveLength(1);
   });
 
   test("the screen's own reason for refusing an answer reaches the guest's result, and none falls back to the busy line", async () => {
