@@ -29,6 +29,7 @@ import {
   type OptionUnavailableReason,
   type Predicate,
   type PlayerId,
+  type PlayerRef,
   type TargetQuery,
   type UnavailableOptions,
   type ValueSpec,
@@ -38,6 +39,7 @@ import { t, type MessageKey } from "../i18n/translate.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { localizedFaceOf } from "./card-text.js";
 import { cardName } from "./names-shown.js";
+import { playerName } from "./names.js";
 import { threatBlockedClause, type SchemeBlock } from "./threat-block.js";
 import { localizedTraitOf } from "./trait-names.js";
 
@@ -367,15 +369,14 @@ function removalBlockClause(
   return threatBlockedClause(state, blocks);
 }
 
-type ChooseOneOption = Extract<EffectSpec, { kind: "chooseOne" }>["options"][number];
-
-/** The "choose one" option at `index` with this `label`, anywhere in the ability's plain-data tree. */
-function optionAt(node: unknown, index: number, label: string): ChooseOneOption | null {
+/** The "choose one" whose option at `index` has this `label`, anywhere in the ability's plain-data tree. */
+function chooseOneAt(node: unknown, index: number, label: string): Extract<EffectSpec, { kind: "chooseOne" }> | null {
   if (typeof node !== "object" || node === null) return null;
   const effect = node as Partial<Extract<EffectSpec, { kind: "chooseOne" }>>;
-  if (effect.kind === "chooseOne" && effect.options?.[index]?.label === label) return effect.options[index]!;
+  if (effect.kind === "chooseOne" && effect.options?.[index]?.label === label)
+    return effect as Extract<EffectSpec, { kind: "chooseOne" }>;
   for (const child of Object.values(node)) {
-    const found = optionAt(child, index, label);
+    const found = chooseOneAt(child, index, label);
     if (found) return found;
   }
   return null;
@@ -385,7 +386,25 @@ function optionAt(node: unknown, index: number, label: string): ChooseOneOption 
  * An option's own unmet condition, in words, for the shapes printed conditions use; null for any other. "Remove 2 threat
  * from a scheme" while no scheme holds threat (Nick Fury `core` 01084) is "no scheme has threat on it".
  */
-function conditionClause(state: GameState, condition: Predicate | undefined): string | null {
+function conditionClause(
+  state: GameState,
+  condition: Predicate | undefined,
+  chooser: { readonly id: PlayerId | null; readonly ref?: PlayerRef } = { id: null },
+): string | null {
+  // "Each player chooses to either place 2 threat here or deal 3 damage to their hero" (Under Attack 01151): the form of
+  // the player choosing, named so a second player's log line says why only one option was left for them. Only when both
+  // the chooser and the form's player are `thatPlayer`, the one case where they are the same player by construction. A
+  // choice made by one player about another's form falls back to the generic words, and so does "you" on both: an
+  // encounter card with no controller has its choice made by the first player while its "you" form names nobody.
+  if (
+    condition?.kind === "form" &&
+    chooser.id !== null &&
+    condition.player.kind === "scoped" &&
+    chooser.ref?.kind === "scoped"
+  )
+    return t(condition.form === "hero" ? "refusal.notInHeroForm" : "refusal.notInAlterEgoForm", {
+      name: playerName(state, chooser.id),
+    });
   // "At least 1 card attached here" (Plot Convenience `deadpool` 44050: "Add 1 card attached here to your hand").
   if (
     condition?.kind === "compare" &&
@@ -439,7 +458,11 @@ export function unavailableOptionReasons(
     // A condition is worded from its own shape; a missing target from what the engine recorded when it barred the
     // option. Neither is re-judged against the state now, which a resumed game's log may read long after (#414 review).
     if (reason === "condition") {
-      why = conditionClause(state, definition ? optionAt(definition.effects, index, label)?.condition : undefined);
+      const choice = definition ? chooseOneAt(definition.effects, index, label) : null;
+      why = conditionClause(state, choice?.options[index]?.condition, {
+        id: unavailable.chooserId,
+        ...(choice?.chooser ? { ref: choice.chooser } : {}),
+      });
     }
     if (reason === "noTarget" && missing?.blocked) {
       const { instanceId, status, cause } = missing.blocked;
