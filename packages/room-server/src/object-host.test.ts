@@ -5,6 +5,7 @@ import { SqliteStore } from "./sqlite-store.js";
 class Probe {
   static log: string[] = [];
   static failAlarms = 0;
+  static hangAlarms = false;
   readonly id = Math.random();
   constructor(readonly state: HostedState) {}
 
@@ -21,6 +22,10 @@ class Probe {
   }
 
   async alarm(): Promise<void> {
+    if (Probe.hangAlarms) {
+      Probe.log.push("alarm:hung");
+      await new Promise(() => {});
+    }
     if (Probe.failAlarms > 0) {
       Probe.failAlarms -= 1;
       Probe.log.push("alarm:threw");
@@ -46,6 +51,7 @@ beforeEach(() => {
   clock.now = 1_000;
   Probe.log = [];
   Probe.failAlarms = 0;
+  Probe.hangAlarms = false;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -68,6 +74,25 @@ describe("the object host", () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(Probe.log).toEqual(["alarm:cleared"]);
     expect(store.getAlarm("PROBE", "a")).toBeNull();
+    expect(store.alarms(), "nothing left in flight").toEqual([]);
+  });
+
+  it("runs an alarm again after a restart when the process died inside its handler", async () => {
+    vi.useFakeTimers();
+    Probe.hangAlarms = true;
+    const before = ns();
+    await call(before, "a", "/set?at=1000");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Probe.log).toEqual(["alarm:hung"]);
+    expect(store.getAlarm("PROBE", "a"), "the handler sees its alarm cleared").toBeNull();
+    // The process dies here: the handler never settles.
+    before.shutdown();
+    Probe.hangAlarms = false;
+    const after = ns();
+    after.restoreAlarms();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Probe.log).toEqual(["alarm:hung", "alarm:cleared"]);
+    expect(store.alarms()).toEqual([]);
   });
 
   it("retries a failing alarm with backoff and never lets the failure escape", async () => {

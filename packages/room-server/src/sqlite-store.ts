@@ -34,6 +34,9 @@ export class SqliteStore {
     setAlarm: StatementSync;
     delAlarm: StatementSync;
     alarms: StatementSync;
+    startRun: StatementSync;
+    endRun: StatementSync;
+    run: StatementSync;
     count: StatementSync;
     objects: StatementSync;
   };
@@ -52,6 +55,10 @@ export class SqliteStore {
         ns TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL,
         PRIMARY KEY (ns, name)
       ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS alarm_runs (
+        ns TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY (ns, name)
+      ) WITHOUT ROWID;
     `);
     this.sql = {
       get: this.db.prepare("SELECT value FROM kv WHERE ns = ? AND name = ? AND key = ?"),
@@ -66,7 +73,16 @@ export class SqliteStore {
       alarm: this.db.prepare("SELECT at FROM alarms WHERE ns = ? AND name = ?"),
       setAlarm: this.db.prepare("INSERT OR REPLACE INTO alarms (ns, name, at) VALUES (?, ?, ?)"),
       delAlarm: this.db.prepare("DELETE FROM alarms WHERE ns = ? AND name = ?"),
-      alarms: this.db.prepare("SELECT ns, name, at FROM alarms ORDER BY at"),
+      // A run that never finished (the process died in the handler) counts as pending again, unless a new alarm was
+      // set meanwhile.
+      alarms: this.db.prepare(
+        `SELECT ns, name, at FROM alarms UNION ALL
+         SELECT ns, name, at FROM alarm_runs r WHERE NOT EXISTS (SELECT 1 FROM alarms a WHERE a.ns = r.ns AND a.name = r.name)
+         ORDER BY at`,
+      ),
+      startRun: this.db.prepare("INSERT OR REPLACE INTO alarm_runs (ns, name, at) VALUES (?, ?, ?)"),
+      endRun: this.db.prepare("DELETE FROM alarm_runs WHERE ns = ? AND name = ?"),
+      run: this.db.prepare("SELECT at FROM alarm_runs WHERE ns = ? AND name = ?"),
       count: this.db.prepare("SELECT COUNT(DISTINCT name) AS n FROM kv WHERE ns = ?"),
       objects: this.db.prepare("SELECT DISTINCT name FROM kv WHERE ns = ?"),
     };
@@ -125,6 +141,30 @@ export class SqliteStore {
 
   deleteAlarm(ns: string, name: string): void {
     this.sql.delAlarm.run(ns, name);
+  }
+
+  /**
+   * An alarm about to run: its row is cleared (the handler sees no alarm, and may set a new one, as on the runtime)
+   * and an in-flight row is kept, in one transaction, until `endAlarmRun`. A process that dies inside the handler
+   * leaves the in-flight row, and the alarm runs again after a restart (`alarms`, `pendingAlarm`).
+   */
+  startAlarmRun(ns: string, name: string, at: number): void {
+    this.transaction(() => {
+      this.sql.delAlarm.run(ns, name);
+      this.sql.startRun.run(ns, name, Math.round(at));
+    });
+  }
+
+  endAlarmRun(ns: string, name: string): void {
+    this.sql.endRun.run(ns, name);
+  }
+
+  /** The alarm an object should arm on load: its set alarm, else one whose run was cut short. */
+  pendingAlarm(ns: string, name: string): number | null {
+    const set = this.getAlarm(ns, name);
+    if (set !== null) return set;
+    const row = this.sql.run.get(ns, name) as { at: number } | undefined;
+    return row ? Number(row.at) : null;
   }
 
   /** Every pending alarm, soonest first: what a restarted server schedules again. */
