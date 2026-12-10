@@ -85,3 +85,12 @@ describe("mc-room-run-picker", () => {
     expect(collectStops(el).map((s) => s.key)).toEqual(["cancel"]);
   });
 });
+
+describe("mc-room-run-picker copies", () => {
+  it("wears the Online copy chip on a copy's row only", async () => {
+    const base = model();
+    const { el } = await mount(model({ rows: [{ ...base.rows[0]!, copyChip: "Online copy" }, base.rows[1]!] }));
+    const chips = [...el.shadowRoot!.querySelectorAll("mc-stamp")];
+    expect(chips.map((chip) => chip.getAttribute("label"))).toEqual(["Online copy"]);
+  });
+});

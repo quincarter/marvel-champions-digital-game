@@ -18,6 +18,21 @@ export const McDossierPageStyles = css`
     flex: none;
     min-height: 44px;
   }
+  .copy {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 8px var(--gutter) 0;
+    font-weight: 800;
+    font-size: var(--mc-small-9);
+    letter-spacing: 1px;
+  }
+  .copy .notice {
+    flex: 1 1 100%;
+    color: var(--mc-text-red);
+  }
   .body {
     flex: 1 1 0;
     min-height: 0;

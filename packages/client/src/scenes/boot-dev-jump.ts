@@ -1676,6 +1676,26 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.campaignDossier, data: { runId: record.id } };
   }
 
+  // `?screen=saga-copy`: the Saga with two stored online copies (Shadowland and Galaxy's Most Wanted, after issue #1) under its
+  // volumes. `?screen=copy-dossier`: the first copy's read-only Dossier. Dev builds only.
+  if ((screen === "saga-copy" || screen === "copy-dossier") && __MC_TEST_HOOKS__) {
+    const fixtures = await import("../campaign/dev-fixtures.js");
+    const service = campaignService();
+    const shadowland = await fixtures.seedShadowlandRun(service, "afterIssue1");
+    const copy = await fixtures.seedOnlineCopy(service, shadowland, {
+      id: "dev-copy-shadowland",
+      hostName: "Olga",
+      seatNumber: 2,
+    });
+    await fixtures.seedOnlineCopy(service, await fixtures.seedGmwRun(service, "afterIssue1"), {
+      id: "dev-copy-gmw",
+      hostName: "Borja",
+      seatNumber: 1,
+    });
+    if (screen === "copy-dossier") return { key: SCENES.campaignDossier, data: { runId: copy.id, copy: true } };
+    return { key: SCENES.campaignSaga, data: {} };
+  }
+
   // `?screen=campaign-market[&units=N]`: The Galaxy's Most Wanted (Groot and Rocket) after issue #1, on the Market
   // before issue #2. `units` sets both wallets so the whole shelf can be priced as affordable. Dev builds only.
   if (screen === "campaign-market" && __MC_TEST_HOOKS__) {

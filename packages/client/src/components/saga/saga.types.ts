@@ -11,6 +11,7 @@ import type { PipState } from "../campaign/mc-campaign-pips/mc-campaign-pips.typ
  * - `cta`: the featured volume's one big button; `alt`: one of the two smaller ones (`index` 0 or 1).
  * - `toggle-view`: the tiles / rows switch above the list.
  * - `retry`: the button of a shelf that could not be read.
+ * - `copy`: Open on an online copy (the read-only Dossier); `delete-copy`: its Delete (asks twice, the scene keeps the first tap).
  */
 export const SAGA_EVENT = "mc-saga";
 
@@ -20,7 +21,9 @@ export type SagaEvent =
   | { readonly type: "cta" }
   | { readonly type: "alt"; readonly index: number }
   | { readonly type: "toggle-view" }
-  | { readonly type: "retry" };
+  | { readonly type: "retry" }
+  | { readonly type: "copy"; readonly runId: string }
+  | { readonly type: "delete-copy"; readonly runId: string };
 
 declare global {
   interface FeatureEvents {
@@ -99,6 +102,28 @@ export interface SagaFeaturedModel {
   readonly alts: readonly SagaButtonModel[];
 }
 
+/** One stored online copy, listed under the volumes (docs/online-campaigns.md 6.4). */
+export interface SagaCopyModel {
+  readonly runId: string;
+  /** The Open button's focus stop (`copy:<runId>`); Delete's is `copy-delete:<runId>`. */
+  readonly stop: string;
+  readonly deleteStop: string;
+  readonly name: string;
+  /** The "Online copy" chip's words. */
+  readonly chip: string;
+  /** The box and where the run stands. */
+  readonly detail: string;
+  /** "Table of Olga · Your seat: #2". */
+  readonly who: string;
+  readonly openLabel: string;
+  readonly deleteLabel: string;
+  /** Delete was pressed once: it asks again. */
+  readonly confirming: boolean;
+  /** A screen reader's name for the row and for Delete. */
+  readonly label: string;
+  readonly deleteName: string;
+}
+
 /** The shelf of volumes. */
 export interface SagaVolumesModel {
   readonly view: "grid" | "list";
@@ -109,4 +134,7 @@ export interface SagaVolumesModel {
   readonly custom: readonly SagaVolumeModel[];
   readonly customHeading: string;
   readonly more: string;
+  /** The stored online copies, after the volumes; absent or empty for none. */
+  readonly copies?: readonly SagaCopyModel[];
+  readonly copiesHeading?: string;
 }

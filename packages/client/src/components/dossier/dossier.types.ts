@@ -11,6 +11,7 @@ import type { HintGlyph, PictureSource } from "@mc/ui";
  * - `edit-deck`: the Heroes tab's main action, to the deck editor for the chosen seat.
  * - `switch-hero`: take a hero switch the campaign offered the chosen seat (`CampaignOp offerHeroSwitch`), to the deck builder for the new hero.
  * - `issue`: a finished issue's row, which opens that issue's page.
+ * - `continue-online`: a stored online copy's one action, which opens a room from it.
  */
 export const DOSSIER_EVENT = "mc-dossier";
 
@@ -21,7 +22,8 @@ export type DossierEvent =
   | { readonly type: "seat"; readonly seat: number }
   | { readonly type: "edit-deck" }
   | { readonly type: "switch-hero" }
-  | { readonly type: "issue"; readonly nodeId: string };
+  | { readonly type: "issue"; readonly nodeId: string }
+  | { readonly type: "continue-online" };
 
 declare global {
   interface FeatureEvents {
@@ -293,6 +295,16 @@ export interface DossierTopBarModel {
   readonly title: string;
   readonly right: string;
   readonly backGlyph: HintGlyph | null;
+}
+
+/** What marks a stored online copy: the chip, whose table it came from and, after a refused Continue online, why. */
+export interface DossierCopyModel {
+  /** "Online copy". */
+  readonly chip: string;
+  /** "Table of Olga · Your seat: #2". */
+  readonly note: string;
+  /** Why Continue online did nothing (a pack it needs is not installed); null for none. */
+  readonly notice: string | null;
 }
 
 export interface DossierEditBarModel {

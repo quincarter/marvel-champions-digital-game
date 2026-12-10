@@ -31,8 +31,10 @@ export function runPickerModelOf(state: RunPickerState): RoomRunPickerModel {
     note: state.busy ? t("room.campaign.pick.working") : state.failure ? t(campaignFailureKey(state.failure)) : null,
     rows: rows.map((row) => {
       const here = row.id === state.current;
+      const { copy, ...own } = row;
       return {
-        ...row,
+        ...own,
+        copyChip: copy ? t("online.copy.chip") : null,
         chooseLabel: here ? t("room.campaign.pick.current") : t("room.campaign.pick.choose"),
         disabled: here ? t("room.campaign.pick.current") : state.busy ? t("room.campaign.pick.working") : undefined,
       };

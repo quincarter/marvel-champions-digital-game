@@ -1172,3 +1172,24 @@ export async function seedShadowlandRun(
   if (stop === "fresh") return record;
   return playIssueWith(service, record, "win", mojoAutoAnswer, (state) => withMojoCardsInPlay(state, false));
 }
+
+/**
+ * Stores `source` as an online copy under a new run id (the guest's stored copy of a table's run, docs/online-campaigns.md
+ * 6.2) and returns the stored row's record. For the Saga's copy rows and the read-only Dossier.
+ */
+export async function seedOnlineCopy(
+  service: CampaignService,
+  source: CampaignRecord,
+  options: { readonly id: string; readonly hostName?: string; readonly seatNumber?: number },
+): Promise<CampaignRecord> {
+  const record: CampaignRecord = { ...source, id: options.id };
+  await service.storeCopy(record, {
+    role: "copy",
+    runId: options.id,
+    ...(options.hostName ? { hostName: options.hostName } : {}),
+    ...(options.seatNumber ? { seatNumber: options.seatNumber } : {}),
+    receivedAt: Date.now(),
+    stamp: { branch: options.id, rev: source.revision || 1, writeId: source.writeId || "dev", ancestry: [] },
+  });
+  return record;
+}

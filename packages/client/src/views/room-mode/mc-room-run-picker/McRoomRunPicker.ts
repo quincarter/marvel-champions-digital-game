@@ -20,7 +20,7 @@ export const runStop = (id: string): string => `run:${id}`;
  * in progress on this device (its name, box and place, its heroes) with a Choose button, and Close. When there is no
  * list to show, `status` says why (reading, none, could not read); `note` says why the last choice failed. A Choose is a
  * `mc-popup-button` (a tap needs the press and the release on it, so a swipe over the list presses nothing); the body
- * scrolls natively.
+ * scrolls natively. A stored online copy wears an "Online copy" chip (Choose hosts it: it becomes the device's own run).
  *
  * Focus stops: `run:<id>` for each run, `cancel`.
  *
@@ -77,6 +77,7 @@ export class McRoomRunPicker extends LitElement {
             html`<li class="run">
               <div class="text">
                 <span class="name">${row.name}</span>
+                ${row.copyChip ? html`<mc-stamp class="chip" tone="ink" label=${row.copyChip}></mc-stamp>` : nothing}
                 <span class="detail">${row.detail}</span>
                 <span class="heroes">${row.heroes}</span>
               </div>

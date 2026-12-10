@@ -21,6 +21,9 @@ import { appSession, campaignService } from "../../../session.js";
 import type { PlayedInRunSave } from "../../../engine/room-play.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { altsOf } from "../../../view/campaign-saga-copy.js";
+import { campaignCopyRows, type CampaignListRow } from "../../../view/campaign-list-model.js";
+import { packRunDefinition } from "../../../campaign/pack-campaigns.js";
+import { campaignDefinitionOf } from "@mc/cards";
 import { campaignSagaRows, type SagaVolumeRow } from "../../../view/campaign-saga-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import "../../../views/saga/mc-saga-page/mc-saga-page.js";
@@ -50,6 +53,8 @@ export function startSagaScreen(
   const { scene, host, hints, screen } = start;
   const state: SagaState = {
     rows: [],
+    copies: [],
+    confirmDelete: null,
     featured: 1,
     confirmAbandon: false,
     volumesChosen: null,
@@ -73,6 +78,9 @@ export function startSagaScreen(
   const featuredRow = (): SagaVolumeRow | undefined =>
     state.rows.find((row) => row.volume.number === state.featured) ?? state.rows[0];
 
+  /** The stored online copies each read of the storage found, by the rows it returned. */
+  const copiesOfRead = new WeakMap<readonly SagaVolumeRow[], readonly CampaignListRow[]>();
+
   /** Reads the saved runs and the unlocks into the rows (the words and all). */
   const fetchRows = async (): Promise<readonly SagaVolumeRow[]> => {
     const [summaries] = await Promise.all([campaignService().storage.list(), refreshUnlocks().catch(() => false)]);
@@ -89,13 +97,46 @@ export function startSagaScreen(
     const saves = summaries.some((s) => s.online?.role === "copy")
       ? ((await appSession().store.listSaves()) as readonly PlayedInRunSave[])
       : [];
-    return campaignSagaRows(summaries, {
+    const rows = campaignSagaRows(summaries, {
       saves,
       customVolumes: [...custom, ...partial],
       identityNameOf,
       waveLockOf: (campaignId) => unlocked.campaignLock(campaignId),
       openedByHandOf: (campaignId) => unlocked.campaignManual(campaignId),
     });
+    copiesOfRead.set(
+      rows,
+      campaignCopyRows(summaries, (campaignId, summary) =>
+        summary?.pack ? packRunDefinition(summary) : campaignDefinitionOf(campaignId),
+      ),
+    );
+    return rows;
+  };
+
+  /**
+   * Delete on a copy asks twice, like Start over: the first tap names the run, the second deletes it. The device keeps at most
+   * 20 copies, so this is how a player makes room (`CampaignService.deleteCopy`).
+   */
+  const deleteCopy = async (runId: string): Promise<void> => {
+    if (state.confirmDelete !== runId) {
+      state.confirmDelete = runId;
+      state.error = null;
+      host.draw();
+      return;
+    }
+    state.confirmDelete = null;
+    let failed = false;
+    try {
+      await campaignService().deleteCopy(runId);
+    } catch {
+      failed = true;
+    }
+    // The shelf is read again either way (a read puts the page's line back to none), then the failure is said.
+    await load(true);
+    if (failed && host.alive) {
+      state.error = t("online.copy.deleteFailed");
+      host.draw();
+    }
   };
 
   /**
@@ -108,7 +149,15 @@ export function startSagaScreen(
     const outcome = await host.load(reconciling ? "reconcile" : "rows", () => fetchRows());
     // A read that started before a barrier began or ended (the archive) may carry the archived run: it is not taken in.
     const fresh = startedAt === epoch;
-    if (settleRead(state, outcome, { force, reconciling, failedLine: t("saga.loadFailed"), fresh })) host.draw();
+    const drew = settleRead(state, outcome, { force, reconciling, failedLine: t("saga.loadFailed"), fresh });
+    // The copies come out of the same read of the storage, so they are as fresh as the rows they arrived with.
+    const copies = outcome.status === "ok" ? copiesOfRead.get(outcome.value) : undefined;
+    const copiesChanged = copies !== undefined && JSON.stringify(copies) !== JSON.stringify(state.copies);
+    if (copies && copiesChanged) {
+      state.copies = copies;
+      if (state.confirmDelete && !copies.some((copy) => copy.id === state.confirmDelete)) state.confirmDelete = null;
+    }
+    if (drew || copiesChanged) host.draw();
   };
 
   const feature = (number: number): void => {
@@ -178,7 +227,17 @@ export function startSagaScreen(
     // Nothing takes a press while a run is archived: a second tap on Start over must not run it twice.
     if (abandoning) return;
     const row = featuredRow();
+    // A Delete waits for its second tap only while nothing else is pressed.
+    if (state.confirmDelete && !(detail.type === "delete-copy" && detail.runId === state.confirmDelete)) {
+      state.confirmDelete = null;
+      host.draw();
+    }
     switch (detail.type) {
+      case "copy":
+        // The read-only Dossier of the stored copy (Back returns here).
+        return void go(SCENES.campaignDossier, { runId: detail.runId, copy: true });
+      case "delete-copy":
+        return void deleteCopy(detail.runId);
       case "back":
         return void go(SCENES.title, {});
       case "volume":

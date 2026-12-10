@@ -114,38 +114,62 @@ export class McDossierPage extends LitElement {
             ></mc-tab-rail>`
           : nothing
       }
+      ${
+        m.copy
+          ? html`<div class="copy">
+              <mc-stamp tone="ink" label=${m.copy.chip}></mc-stamp>
+              <span class="note">${m.copy.note}</span>
+              ${m.copy.notice ? html`<span class="notice" role="alert">${m.copy.notice}</span>` : nothing}
+            </div>`
+          : nothing
+      }
       <div class="body" data-tab=${m.body?.tab ?? ""}>${this.#body(m)}</div>
       ${
-        m.edit
+        m.continueOnline
           ? html`<div slot="actions" class="bar">
               <mc-hint-button
                 class="edit"
                 kind="primary"
                 display
-                data-stop="edit-deck"
-                .label=${m.edit.label.toLocaleUpperCase()}
-                .glyph=${m.edit.glyph}
+                data-stop="continue-online"
+                .label=${m.continueOnline.label.toLocaleUpperCase()}
+                .glyph=${m.continueOnline.glyph}
                 @mc-press=${(event: Event) => {
                   event.stopPropagation();
-                  this.#relay.say({ type: "edit-deck" });
+                  this.#relay.say({ type: "continue-online" });
                 }}
               ></mc-hint-button>
-              ${
-                m.switchHero
-                  ? html`<mc-hint-button
-                      class="edit"
-                      data-stop="switch-hero"
-                      .label=${m.switchHero.label.toLocaleUpperCase()}
-                      .glyph=${m.switchHero.glyph}
-                      @mc-press=${(event: Event) => {
-                        event.stopPropagation();
-                        this.#relay.say({ type: "switch-hero" });
-                      }}
-                    ></mc-hint-button>`
-                  : nothing
-              }
             </div>`
-          : nothing
+          : m.edit
+            ? html`<div slot="actions" class="bar">
+                <mc-hint-button
+                  class="edit"
+                  kind="primary"
+                  display
+                  data-stop="edit-deck"
+                  .label=${m.edit.label.toLocaleUpperCase()}
+                  .glyph=${m.edit.glyph}
+                  @mc-press=${(event: Event) => {
+                    event.stopPropagation();
+                    this.#relay.say({ type: "edit-deck" });
+                  }}
+                ></mc-hint-button>
+                ${
+                  m.switchHero
+                    ? html`<mc-hint-button
+                        class="edit"
+                        data-stop="switch-hero"
+                        .label=${m.switchHero.label.toLocaleUpperCase()}
+                        .glyph=${m.switchHero.glyph}
+                        @mc-press=${(event: Event) => {
+                          event.stopPropagation();
+                          this.#relay.say({ type: "switch-hero" });
+                        }}
+                      ></mc-hint-button>`
+                    : nothing
+                }
+              </div>`
+            : nothing
       }
     </mc-campaign-page>`;
   }

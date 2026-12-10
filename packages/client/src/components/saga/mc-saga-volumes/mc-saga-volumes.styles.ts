@@ -44,6 +44,12 @@ export const McSagaVolumesStyles = css`
   .grid:has(mc-saga-row) {
     gap: 6px;
   }
+  .copies {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: none;
+  }
   .custom {
     margin-top: 6px;
   }

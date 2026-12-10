@@ -30,6 +30,8 @@ export interface OnlineData {
   readonly continueGameId?: string;
   /** The Title's "Play online" panel pressed Host (the room starts opening at once, after a name) or Join (the screen opens, where the code is typed). */
   readonly intent?: "host" | "join";
+  /** With `intent: "host"`: a campaign run on this device (an online copy's Continue online) to bind to the room once it is up. */
+  readonly hostRun?: string;
 }
 
 /** The visit in progress: the scene the page launches overlays from and leaves through, and what it was started with. */

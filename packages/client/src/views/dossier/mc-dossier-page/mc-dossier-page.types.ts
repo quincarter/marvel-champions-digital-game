@@ -1,6 +1,7 @@
 import type { PictureSource } from "@mc/ui";
 import type {
   DossierBodyModel,
+  DossierCopyModel,
   DossierEditBarModel,
   DossierTopBarModel,
 } from "../../../components/dossier/dossier.types.js";
@@ -25,4 +26,8 @@ export interface DossierPageModel {
   readonly edit: DossierEditBarModel | null;
   /** "SWITCH TO NAMOR": the chosen seat holds an open hero switch; absent or null for none. */
   readonly switchHero?: DossierEditBarModel | null;
+  /** A stored online copy: its chip and note above the tabs; absent or null for a run. The copy has no edit button. */
+  readonly copy?: DossierCopyModel | null;
+  /** "CONTINUE ONLINE": a copy's one action; absent or null for none (a run, or a copy that is finished). */
+  readonly continueOnline?: DossierEditBarModel | null;
 }

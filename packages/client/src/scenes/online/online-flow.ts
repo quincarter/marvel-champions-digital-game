@@ -67,10 +67,15 @@ export class OnlineFlow {
   }
 
   /** What the visit was opened for: a rejoin after a reload, a `#join=` link, or the Title panel's Host. */
-  begin(data: { readonly rejoin?: string; readonly join?: string; readonly intent?: "host" | "join" }): void {
+  begin(data: {
+    readonly rejoin?: string;
+    readonly join?: string;
+    readonly intent?: "host" | "join";
+    readonly hostRun?: string;
+  }): void {
     if (data.rejoin) this.#startRejoin(data.rejoin);
     else if (data.join) this.startJoin(data.join);
-    else if (data.intent === "host") this.host();
+    else if (data.intent === "host") this.host(data.hostRun);
   }
 
   /** The page said something (a tap, or the focus service's activation of a stop). */
@@ -189,7 +194,8 @@ export class OnlineFlow {
     return false;
   }
 
-  host(): void {
+  /** Opens a room as its host; `runId`: a campaign run to bind to it as soon as it is up (Continue online). */
+  host(runId?: string): void {
     const { store } = this.#d;
     if (store.busy || this.#resuming || this.#offline()) return;
     this.#withName(() => {
@@ -198,7 +204,7 @@ export class OnlineFlow {
       // Posted first: the call publishes "connecting" at once, so an old room's state can't answer for this one.
       store.joining = null;
       void hostRoom();
-      this.#watchFor();
+      this.#watchFor(runId);
       store.changed();
     });
   }
@@ -261,7 +267,7 @@ export class OnlineFlow {
   }
 
   /** Waits for the room to answer: on to the lobby once it is up, else the reason, here. */
-  #watchFor(): void {
+  #watchFor(runId?: string): void {
     const { store } = this.#d;
     this.#stopWaiting();
     this.#off = onRoomState((state) => {
@@ -276,7 +282,8 @@ export class OnlineFlow {
         if (state.code && (state.role === "host" || state.role === "guest"))
           rememberRoom(state.code, state.role, Date.now(), state.server);
         this.#stopWaiting();
-        this.#goTo(SCENES.roomLobby);
+        if (runId && state.role === "host") void this.#bindRun(runId);
+        else this.#goTo(SCENES.roomLobby);
       } else if (state.connection === "ended") {
         this.#hostGame.abandon();
         this.#stopWaiting();
@@ -287,6 +294,21 @@ export class OnlineFlow {
         store.changed();
       }
     });
+  }
+
+  /**
+   * Binds the run to the room just opened, then shows the lobby (whether or not it took: a run the room refused is chosen again
+   * from the lobby's run picker, which says why). The campaign room's code loads here, on Continue online only.
+   */
+  async #bindRun(runId: string): Promise<void> {
+    try {
+      const { hostCampaignRun } = await import("../../platform/campaign-room.js");
+      await hostCampaignRun(runId);
+    } catch {
+      // The lobby's run picker offers it again.
+    }
+    // Back pressed while the run was binding left the room: the lobby is not shown for it.
+    if (this.#alive() && this.#d.store.busy !== null) this.#goTo(SCENES.roomLobby);
   }
 
   #stopWaiting(): void {

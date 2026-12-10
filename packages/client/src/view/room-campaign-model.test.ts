@@ -42,6 +42,18 @@ describe("the run picker's rows", () => {
     expect(rows).toEqual([{ id: "run-1", name: "Mutants", detail: "Box · Scenario 2 of 2", heroes: "A, Custom Hero" }]);
   });
 
+  it("offers a stored online copy too, marked as one, but not a finished copy", () => {
+    const definition = { version: "x", graph: { kind: "linear", nodes: [{ id: "n1" }, { id: "n2" }] } };
+    const online = { role: "copy", runId: "run-1", receivedAt: 1 } as never;
+    const rows = runPickRows(
+      [summary({ online })],
+      (id) => id,
+      () => definition as never,
+    );
+    expect(rows.map((row) => [row.id, row.copy])).toEqual([["run-1", true]]);
+    expect(runPickRows([summary({ online, status: "won" as CampaignSummary["status"] })], (id) => id)).toEqual([]);
+  });
+
   it("leaves out a finished run", () => {
     expect(runPickRows([summary({ status: "won" as CampaignSummary["status"] })], (id) => id)).toEqual([]);
   });

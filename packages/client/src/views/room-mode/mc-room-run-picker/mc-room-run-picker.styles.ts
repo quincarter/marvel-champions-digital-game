@@ -53,6 +53,11 @@ export const McRoomRunPickerStyles = css`
     line-height: 1.1;
     overflow-wrap: anywhere;
   }
+  .chip {
+    align-self: flex-start;
+    --stamp-height: 20px;
+    --stamp-pad: 6px;
+  }
   .detail,
   .heroes {
     font-size: 14px;

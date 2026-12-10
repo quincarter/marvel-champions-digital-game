@@ -8,8 +8,10 @@ import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { sagaVolumesView, type SagaVolumesView } from "../../../platform/saga-view.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
+import type { CampaignListRow } from "../../../view/campaign-list-model.js";
 import { doneVolumeCount, openVolumeCount, type SagaVolumeRow } from "../../../view/campaign-saga-model.js";
 import type { SagaPageModel } from "../../../views/saga/mc-saga-page/mc-saga-page.types.js";
+import { copyModelOf } from "./copy-models.js";
 import { featuredModelOf, volumeModelOf } from "./models.js";
 
 const WIDE_TILE_COLUMNS = 4;
@@ -19,6 +21,10 @@ const PHONE_TILE_COLUMNS = 2;
 /** What the scene keeps between draws. */
 export interface SagaState {
   rows: readonly SagaVolumeRow[];
+  /** The online copies this device keeps (read-only runs of other tables), listed after the volumes. */
+  copies: readonly CampaignListRow[];
+  /** The run whose Delete was pressed once: it asks again (null for none). */
+  confirmDelete: string | null;
   /** The featured volume's number. */
   featured: number;
   /** Start over is waiting for its second tap. */
@@ -66,7 +72,17 @@ function failedModelOf(frame: CampaignFrame, glyphs: SagaPageInput["glyphs"]): S
       cta: { label: "", enabled: false, reason: null, glyph: null },
       alts: [],
     },
-    volumes: { view: "grid", columns: 4, fit: false, volumes: [], custom: [], customHeading: "", more: "" },
+    volumes: {
+      view: "grid",
+      columns: 4,
+      fit: false,
+      volumes: [],
+      custom: [],
+      customHeading: "",
+      more: "",
+      copies: [],
+      copiesHeading: "",
+    },
     toggle: null,
     allVolumes: "",
     note: "",
@@ -96,6 +112,8 @@ export function sagaPageModelOf(input: SagaPageInput): SagaPageModel | null {
     custom: model(customRows),
     customHeading: t("saga.customCampaigns"),
     more: t("saga.moreVolumes"),
+    copies: state.copies.map((copy) => copyModelOf(copy, state.confirmDelete)),
+    copiesHeading: t("online.copy.heading"),
   };
   return {
     stacked,

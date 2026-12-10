@@ -14,4 +14,10 @@ export const SAGA_FEATURE = defineFeature<SagaEvent>(SAGA_EVENT, {
   },
   "toggle-view": {},
   retry: {},
+  copy: {
+    runId: ["string"],
+  },
+  "delete-copy": {
+    runId: ["string"],
+  },
 });

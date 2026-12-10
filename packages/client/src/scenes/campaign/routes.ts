@@ -133,6 +133,11 @@ export interface CampaignDossierData {
    * the room's lobby.
    */
   readonly fromRoom?: true;
+  /**
+   * A stored online copy (docs/online-campaigns.md 6.4): read from this device's storage and read-only. No edit, hero switch or
+   * issue opens; its one action is Continue online, and Back returns to the Saga.
+   */
+  readonly copy?: true;
 }
 
 /** C11. The run is won. */
