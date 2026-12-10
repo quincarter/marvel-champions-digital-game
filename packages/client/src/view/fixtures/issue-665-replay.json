@@ -294,14 +294,10 @@
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c20", "selectedOptionIds": ["i3"] }
-    },
-    {
-      "playerId": "p1",
       "command": {
         "type": "resolveChoice",
         "playerId": "p1",
-        "choiceId": "c21",
+        "choiceId": "c20",
         "selectedOptionIds": ["i3:40001a.cable-response", "i17:40007.graymalkin-response"]
       }
     },
@@ -331,23 +327,23 @@
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c22", "selectedOptionIds": ["i3"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c21", "selectedOptionIds": ["i3"] }
     },
     { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c23", "selectedOptionIds": [] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c22", "selectedOptionIds": [] }
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c24", "selectedOptionIds": ["i3"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c23", "selectedOptionIds": ["i3"] }
     },
     {
       "playerId": "p1",
       "command": {
         "type": "resolveChoice",
         "playerId": "p1",
-        "choiceId": "c25",
+        "choiceId": "c24",
         "selectedOptionIds": ["i53:09020.unflappable-response", "i19:40009.askanison-response"]
       }
     },
@@ -356,21 +352,21 @@
       "command": {
         "type": "resolveChoice",
         "playerId": "p1",
-        "choiceId": "c26",
+        "choiceId": "c25",
         "selectedOptionIds": ["ability:i17:40007.graymalkin-resource"]
       }
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c27", "selectedOptionIds": ["i2"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c26", "selectedOptionIds": ["i2"] }
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c28", "selectedOptionIds": [] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c27", "selectedOptionIds": [] }
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c29", "selectedOptionIds": ["1"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c28", "selectedOptionIds": ["1"] }
     },
     {
       "playerId": "p1",
@@ -404,7 +400,7 @@
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c30", "selectedOptionIds": ["i79"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c29", "selectedOptionIds": ["i79"] }
     },
     {
       "playerId": "p1",
@@ -418,23 +414,23 @@
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c31", "selectedOptionIds": ["i3"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c30", "selectedOptionIds": ["i3"] }
     },
     { "playerId": "p1", "command": { "type": "endTurn", "playerId": "p1" } },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c32", "selectedOptionIds": [] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c31", "selectedOptionIds": [] }
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c33", "selectedOptionIds": ["i3"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c32", "selectedOptionIds": ["i3"] }
     },
     {
       "playerId": "p1",
       "command": {
         "type": "resolveChoice",
         "playerId": "p1",
-        "choiceId": "c34",
+        "choiceId": "c33",
         "selectedOptionIds": ["i19:40009.askanison-response", "i53:09020.unflappable-response"]
       }
     },
@@ -443,17 +439,17 @@
       "command": {
         "type": "resolveChoice",
         "playerId": "p1",
-        "choiceId": "c35",
+        "choiceId": "c34",
         "selectedOptionIds": ["ability:i17:40007.graymalkin-resource"]
       }
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c36", "selectedOptionIds": ["i2"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c35", "selectedOptionIds": ["i2"] }
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c37", "selectedOptionIds": ["hand:i4"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c36", "selectedOptionIds": ["hand:i4"] }
     },
     {
       "playerId": "p1",
@@ -491,21 +487,21 @@
       "command": {
         "type": "resolveChoice",
         "playerId": "p1",
-        "choiceId": "c38",
+        "choiceId": "c37",
         "selectedOptionIds": ["i6:34033.psychic-misdirection-interrupt"]
       }
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c39", "selectedOptionIds": ["hand:i26"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c38", "selectedOptionIds": ["hand:i26"] }
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c40", "selectedOptionIds": ["i65"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c39", "selectedOptionIds": ["i65"] }
     },
     {
       "playerId": "p1",
-      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c41", "selectedOptionIds": ["i3"] }
+      "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c40", "selectedOptionIds": ["i3"] }
     }
   ]
 }

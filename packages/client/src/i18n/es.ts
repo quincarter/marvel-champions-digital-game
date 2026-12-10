@@ -1397,6 +1397,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "refusal.alterEgoFormOnly": "Solo en forma de alter ego: {what}",
   "refusal.noAttached": "no hay ninguna carta vinculada aquí",
   "refusal.notInPlay": "{name} no está en juego",
+  "refusal.notInHeroForm": "{name} no está en forma de héroe",
+  "refusal.notInAlterEgoForm": "{name} no está en forma de alter ego",
   "threatBlock.clause": "no se puede quitar Amenaza de {schemes}",
   "threatBlock.scheme": "{scheme} ({cause})",
   "threatBlock.or": " ni de ",
