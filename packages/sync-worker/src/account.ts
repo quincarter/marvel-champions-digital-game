@@ -10,10 +10,11 @@
  *            delete route authenticates, and `finishDelete` clears the whole object
  *   `deleted` the tombstone `finishDelete` leaves in place of everything else: `open` refuses the id for good, so a
  *            sign-in that resolved the id before the deletion finished cannot make the account again. Account ids are
- *            random and never reused, so it blocks nobody else.
+ *            random and never reused, so it blocks nobody else. It is written before the other rows go and every
+ *            reader checks it first, so a deletion that fails part-way never leaves the old rows without it.
  * `AccountDirectoryLogic` is one sign-in identity (the object named by `clerk:<user id>`): one row, the account id it
  * points at, chosen by the first caller and then fixed. Once the account is deleted the row becomes a `deleted`
- * tombstone (see `forget`).
+ * tombstone (see `forget`), written before the mapping goes and read before it.
  */
 
 import {
@@ -38,6 +39,7 @@ import {
   toHex,
   type SealedKey,
 } from "./account-crypto.js";
+import { deleteAllExcept } from "./storage-fence.js";
 import type { KeyValueStorage } from "./env.js";
 import { constantTimeEqual, hashProof } from "./room.js";
 
@@ -157,8 +159,8 @@ export class AccountLogic {
     device: DeviceInfo,
     now: number,
   ): Promise<AccountSession | "deleting" | "deleted" | null> {
+    if (await this.storage.get("deleted")) return "deleted";
     let meta = await this.storage.get<AccountMeta>("meta");
-    if (!meta && (await this.storage.get("deleted"))) return "deleted";
     if (meta && meta.accountId === accountId && meta.deleting) return "deleting";
     if (meta && meta.accountId !== accountId) return null;
     let unlocked: Unlocked | null = null;
@@ -176,9 +178,9 @@ export class AccountLogic {
         key: await sealDataKey(this.secret, accountId, dataKey),
         spaceToken: await sealSpaceToken(this.secret, accountId, spaceToken),
       };
+      // A deletion may have finished, or begun clearing, during the awaits above.
+      if (await this.storage.get("deleted")) return "deleted";
       meta = await this.storage.get<AccountMeta>("meta");
-      // A deletion may have finished during the awaits above.
-      if (!meta && (await this.storage.get("deleted"))) return "deleted";
       if (!meta) {
         await this.storage.put("meta", created);
         meta = created;
@@ -209,7 +211,11 @@ export class AccountLogic {
       lastSeen: now,
     };
     // The hashing above can let a deletion finish; write no session into what it left.
-    if (!(await this.storage.get<AccountMeta>("meta"))) return "deleted";
+    const [tombstone, current] = await Promise.all([
+      this.storage.get("deleted"),
+      this.storage.get<AccountMeta>("meta"),
+    ]);
+    if (tombstone || !current) return "deleted";
     const all = await this.devices();
     const expired = all.filter((d) => now - d.lastSeen >= DEVICE_IDLE_EXPIRY_MS);
     if (expired.length > 0) await this.storage.delete(expired.map((d) => `d:${d.id}`));
@@ -243,10 +249,14 @@ export class AccountLogic {
     const parsed = parseSessionToken(token);
     if (!parsed || parsed.accountId !== accountId) return null;
     const hash = await hashProof(token);
-    const [meta, device] = await Promise.all([
+    const [tombstone, meta, device] = await Promise.all([
+      this.storage.get("deleted"),
       this.storage.get<AccountMeta>("meta"),
       this.storage.get<DeviceRow>(`d:${parsed.deviceId}`),
     ]);
+    // A deletion that failed part-way leaves the tombstone beside old rows: only the delete routes (which finish it)
+    // still see them.
+    if (tombstone && !allowDeleting) return null;
     if (!meta || meta.accountId !== accountId || !device) return null;
     if (!constantTimeEqual(hash, device.hash)) return null;
     // Idle past DEVICE_IDLE_EXPIRY_MS since `lastSeen`: signed out, and the row goes.
@@ -371,10 +381,14 @@ export class AccountLogic {
     return true;
   }
 
-  /** Removes every row and leaves the `deleted` tombstone, so the id can never be signed in to again. */
+  /**
+   * Leaves only the `deleted` tombstone, so the id can never be signed in to again. The tombstone goes in first: if a
+   * later step fails, every reader already refuses the account, and the alarm (still set until the end) or another
+   * delete call finishes the job.
+   */
   private async clear(): Promise<void> {
-    await this.storage.deleteAll();
     await this.storage.put("deleted", true);
+    await deleteAllExcept(this.storage, "deleted");
     await this.storage.deleteAlarm();
   }
 
@@ -393,9 +407,10 @@ export class AccountDirectoryLogic {
    * `"deleted"` once the identity's account was deleted.
    */
   async resolve(candidate: string): Promise<string | "deleted"> {
+    // The tombstone first: a `forget` that failed after writing it may have left the old mapping.
+    if (await this.storage.get("deleted")) return "deleted";
     const existing = await this.storage.get<string>("account");
     if (existing) return existing;
-    if (await this.storage.get("deleted")) return "deleted";
     await this.storage.put("account", candidate);
     return candidate;
   }
@@ -409,7 +424,8 @@ export class AccountDirectoryLogic {
   async forget(accountId: string): Promise<void> {
     const existing = await this.storage.get<string>("account");
     if (existing && existing !== accountId) return;
-    await this.storage.delete("account");
+    // Tombstone first, then the mapping: there is no moment with neither, and a retry finds the same mapping.
     await this.storage.put("deleted", { accountId });
+    await this.storage.delete("account");
   }
 }

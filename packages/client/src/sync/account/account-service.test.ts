@@ -830,6 +830,61 @@ describe("account service", () => {
       expect(new Headers((revoke![1] as RequestInit).headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
     });
 
+    it("a cancelled sign-in whose sync link answers late revokes only its own session, never a newer one", async () => {
+      const h = harness();
+      await h.service.open();
+      const linkA = deferred<undefined>();
+      h.sync.linkAccount.mockImplementationOnce(() => linkA.promise);
+      await h.service.emailStart("me@example.com");
+      const a = h.service.emailVerify("123456");
+      await vi.waitFor(() => expect(h.sync.linkAccount).toHaveBeenCalledTimes(1));
+      expect(loadAccountSession(h.storage)?.token).toBe(TOKEN);
+      h.service.cancelSignIn();
+
+      // A second sign-in (B) trades its own session and stores it while A's link is still out.
+      const deviceB = "e".repeat(16);
+      const tokenB = `mca.${ACCOUNT_ID}.${deviceB}.${"t".repeat(43)}`;
+      h.fetch.mockImplementationOnce(async () =>
+        jsonResponse(201, { ...SESSION, sessionToken: tokenB, currentDeviceId: deviceB }),
+      );
+      await h.service.emailStart("me@example.com");
+      const b = h.service.emailVerify("123456");
+      await vi.waitFor(() => expect(loadAccountSession(h.storage)?.token).toBe(tokenB));
+      // B's link waits for A's, so A's late link can't land over it.
+      expect(h.sync.linkAccount).toHaveBeenCalledTimes(1);
+      linkA.resolve(undefined);
+      await a;
+      await b;
+
+      expect(h.service.status().kind).toBe("signed-in");
+      expect(loadAccountSession(h.storage)?.token).toBe(tokenB);
+      expect(h.sync.linkAccount).toHaveBeenCalledTimes(2);
+      expect((h.sync.linkAccount.mock.calls[1]![0] as { token: string }).token).toBe(tokenB);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+      const revoked = h.fetch.mock.calls
+        .filter(([, init]) => (init as RequestInit | undefined)?.method === "DELETE")
+        .map(([, init]) => new Headers((init as RequestInit).headers).get("authorization"));
+      expect(revoked).toEqual([`Bearer ${TOKEN}`]);
+    });
+
+    it("a cancelled sign-in whose sync link answers late, with no newer sign-in, undoes its own link", async () => {
+      const h = harness();
+      await h.service.open();
+      const linkA = deferred<undefined>();
+      h.sync.linkAccount.mockImplementationOnce(() => linkA.promise);
+      await h.service.emailStart("me@example.com");
+      const a = h.service.emailVerify("123456");
+      await vi.waitFor(() => expect(h.sync.linkAccount).toHaveBeenCalledTimes(1));
+      h.service.cancelSignIn();
+      linkA.resolve(undefined);
+      await a;
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(loadAccountSession(h.storage)).toBeNull();
+      expect(h.sync.unlinkAccount).toHaveBeenCalledTimes(1);
+      const revoke = h.fetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "DELETE");
+      expect(new Headers((revoke![1] as RequestInit).headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+    });
+
     it("a sign-in after a cancelled one still finishes", async () => {
       const h = harness();
       await h.service.open();
