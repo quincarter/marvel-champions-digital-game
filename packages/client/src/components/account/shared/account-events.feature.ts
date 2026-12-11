@@ -7,7 +7,7 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
   back: {},
   retry: {},
   "sign-in": {
-    method: oneOfAt<AccountEventDetail, "sign-in", "method">()(["google", "discord"]),
+    method: oneOfAt<AccountEventDetail, "sign-in", "method">()(["discord", "google"]),
   },
   "email-open": {},
   "email-input": {
