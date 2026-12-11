@@ -1484,7 +1484,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "refusal.notInHeroForm": "{name} no está en forma de héroe",
   "refusal.notInAlterEgoForm": "{name} no está en forma de alter ego",
   "basicWhy.recoverExhausted":
-    "Tu alter ego está agotado: recuperarse lo agota, y se prepara al final de la fase de jugadores",
+    "Tu alter ego está agotado: recuperarse lo agota, y normalmente se prepara al final de la fase de jugadores",
   "threatBlock.clause": "no se puede quitar Amenaza de {schemes}",
   "threatBlock.scheme": "{scheme} ({cause})",
   "threatBlock.or": " ni de ",

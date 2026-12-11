@@ -1460,7 +1460,7 @@ export const en = {
   "refusal.notInHeroForm": "{name} is not in hero form",
   "refusal.notInAlterEgoForm": "{name} is not in alter-ego form",
   "basicWhy.recoverExhausted":
-    "Your alter-ego is exhausted: recovering exhausts it, and it readies at the end of the player phase",
+    "Your alter-ego is exhausted: recovering exhausts it, and it normally readies at the end of the player phase",
   "threatBlock.clause": "threat cannot be removed from {schemes}",
   "threatBlock.scheme": "{scheme} ({cause})",
   "threatBlock.or": " or ",

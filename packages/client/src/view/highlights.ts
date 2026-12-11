@@ -386,6 +386,7 @@ export function basicReasonWording(action: BasicAction, code: string | null, mes
   // Recovering exhausts the alter-ego (RRG 1.8 "Recover, Recovery"), and a card exhausted in the villain phase (Inherited
   // Burden's "Exhaust Peni Parker") stays so until the end of the next player phase readies it (RRG 1.8 "End of Player
   // Phase", step 3). The engine's "identity is exhausted" left #1441's reporter thinking Recover was broken.
+  // "Normally": a card under a cannot-ready effect (Frozen, All Tied Up) stays exhausted then too.
   if (action === "recover" && code === "already_exhausted") return t("basicWhy.recoverExhausted");
   return message ?? "not available right now";
 }

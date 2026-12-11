@@ -74,7 +74,7 @@ test("issue #1441: a greyed Recover says why, and Undo takes back SP//dr's chang
     "Recover's reason",
     5_000,
   );
-  expect(why.text).toMatch(/readies at the end of the player phase/);
+  expect(why.text).toMatch(/normally readies at the end of the player phase/);
   expect(await peniForm()).toBe("alterEgo");
   if (SHOT) await page.screenshot({ path: `${SHOT}/spdr-recover-why-${info.project.name}.png` });
 

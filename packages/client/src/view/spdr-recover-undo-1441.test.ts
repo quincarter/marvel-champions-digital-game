@@ -43,7 +43,7 @@ describe("issue #1441: SP//dr's exhausted Peni Parker and the change of form", (
     const recover = highlights(legalActions(state, PENI, POOL_DEPS)).basics.find((b) => b.action === "recover")!;
     expect(recover.enabled).toBe(false);
     expect(recover.code).toBe("already_exhausted");
-    expect(recover.reason).toMatch(/alter-ego is exhausted.*readies at the end of the player phase/);
+    expect(recover.reason).toMatch(/alter-ego is exhausted.*normally readies at the end of the player phase/);
   });
 
   test("Undo takes back the change of form to SP//dr", async () => {
