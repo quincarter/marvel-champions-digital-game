@@ -135,6 +135,11 @@ export interface SeatFacts {
   left?: boolean;
   /** Its holder already hosts a slot (an Epic table, or the organizer): one device hosts one slot (`bad-table-host`). */
   hosts?: boolean;
+  /**
+   * Competitive rooms: the seat's team (`LobbySeat.team`, already public in the lobby). Absent in any other room, and for a
+   * seat not on a team yet.
+   */
+  team?: string;
 }
 
 /**
@@ -152,8 +157,21 @@ export function isEligible(seat: SeatFacts, slot: string): boolean {
 }
 
 /**
+ * Competitive rooms (docs/host-migration.md 2.12, owner answer 2A): the seats on the departing host's team, other than the
+ * host's own seat, eligible and in seat order. Empty in any other room, and when the host held no seat (a referee) or its
+ * seat is on no team: then any seated player is the next choice. Reads only the seat ids and teams the lobby already shows.
+ */
+export function teammatesOf(row: HostSlot | undefined, slot: string, seats: readonly SeatFacts[]): string[] {
+  const team = seats.find((s) => s.id === row?.hostSeat)?.team;
+  if (team === undefined) return [];
+  return seats.filter((s) => s.id !== row?.hostSeat && s.team === team && isEligible(s, slot)).map((s) => s.id);
+}
+
+/**
  * The seats to offer, in order (section 2.6 point 1): the slot's `order`, skipping seats not eligible (an absent co-host
- * is not waited for), seats already in `tried` and the departing host's own seat.
+ * is not waited for), seats already in `tried` and the departing host's own seat. In a Competitive room the departing
+ * host's teammates follow the explicit order (the default order when the host named none), so the offer reaches a teammate
+ * before the take-over opens to the other team; any seated player comes only when these are used up (`claimableSeats`).
  */
 export function successorsOf(row: HostSlot | undefined, slot: string, seats: readonly SeatFacts[]): string[] {
   const tried = new Set((row?.tried ?? []).map((t) => t.seat));
@@ -163,13 +181,28 @@ export function successorsOf(row: HostSlot | undefined, slot: string, seats: rea
     const seat = seats.find((s) => s.id === id);
     if (seat && isEligible(seat, slot)) out.push(id);
   }
+  for (const id of teammatesOf(row, slot, seats)) if (!tried.has(id) && !out.includes(id)) out.push(id);
   return out;
 }
 
-/** Every eligible seat not yet tried, the seats that may `host-claim` once the order is exhausted (point 3). */
+/**
+ * Every eligible seat not yet tried, the seats that may `host-claim` once the order is exhausted (point 3). Offer order:
+ * the explicit successors, then (Competitive) the departing host's teammates, then everyone else in seat order.
+ */
 export function claimableSeats(row: HostSlot | undefined, slot: string, seats: readonly SeatFacts[]): string[] {
   const tried = new Set((row?.tried ?? []).map((t) => t.seat));
-  return seats.filter((s) => s.id !== row?.hostSeat && !tried.has(s.id) && isEligible(s, slot)).map((s) => s.id);
+  const open = seats.filter((s) => s.id !== row?.hostSeat && !tried.has(s.id) && isEligible(s, slot)).map((s) => s.id);
+  const first = successorsOf(row, slot, seats).filter((id) => open.includes(id));
+  return [...first, ...open.filter((id) => !first.includes(id))];
+}
+
+/**
+ * The whole preference order for ranking a collect-mode tie (`rankClaims`'s `order`): the explicit order, then the
+ * Competitive teammates, then every other eligible seat. The room should pass this rather than the bare `order`.
+ */
+export function offerOrderOf(row: HostSlot | undefined, slot: string, seats: readonly SeatFacts[]): string[] {
+  const named = row?.order ?? [];
+  return [...named, ...claimableSeats(row, slot, seats).filter((id) => !named.includes(id))];
 }
 
 /** A claim in collect mode: the seat and the log stamp it claimed with. */
@@ -253,6 +286,11 @@ export function claimBasis(
   claimSeats: readonly string[],
   now: number,
   successorsLeft = false,
+  /**
+   * `successorsOf(...)`, in offer order. While successors are left, the claimant holding the first of them may claim as soon
+   * as the grace ends (a Competitive teammate before the other team, matching the offer order); every other seat waits.
+   */
+  pending: readonly string[] = [],
 ): { ok: true; seat: string } | { ok: false; reason: "host-present" | "not-eligible" | "claimed" } {
   const first = claimSeats[0];
   if (first === undefined) return { ok: false, reason: "not-eligible" };
@@ -266,7 +304,11 @@ export function claimBasis(
   if (row?.reattachUntil !== undefined && row.reattachUntil > now) return { ok: false, reason: "claimed" };
   if (row?.vacantAt !== undefined) {
     if (now < row.vacantAt + HOST_GRACE_MS) return { ok: false, reason: "host-present" };
-    if (successorsLeft) return { ok: false, reason: "not-eligible" };
+    if (successorsLeft) {
+      const next = pending[0];
+      if (next !== undefined && claimSeats.includes(next)) return { ok: true, seat: next };
+      return { ok: false, reason: "not-eligible" };
+    }
   }
   return { ok: true, seat: first };
 }

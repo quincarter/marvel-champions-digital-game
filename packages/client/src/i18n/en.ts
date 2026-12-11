@@ -1562,6 +1562,8 @@ export const en = {
   "room.host.banner.changedMe": "You're hosting now.",
   "room.host.banner.changedName": "{name} is hosting now.",
   "room.host.banner.takingOver": "Taking over…",
+  "room.host.banner.takingOverTeam": "{team} is taking over…",
+  "room.host.banner.changedNameTeam": "{name} ({team}) is hosting now.",
   "room.host.banner.tried": "{name}: {reason}",
   "room.host.why.timeout": "did not answer in time",
   "room.host.why.noShow": "the host did not come back",

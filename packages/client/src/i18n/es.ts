@@ -1588,6 +1588,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.host.banner.changedMe": "Ahora eres el anfitrión.",
   "room.host.banner.changedName": "{name} es el anfitrión ahora.",
   "room.host.banner.takingOver": "Tomando el papel…",
+  "room.host.banner.takingOverTeam": "{team} está tomando el papel…",
+  "room.host.banner.changedNameTeam": "{name} ({team}) es el anfitrión ahora.",
   "room.host.banner.tried": "{name}: {reason}",
   "room.host.why.timeout": "no respondió a tiempo",
   "room.host.why.noShow": "el anfitrión no volvió",

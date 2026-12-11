@@ -32,6 +32,42 @@ export function seatName(room: RoomState, seat: string): string {
   return found?.holderName || found?.label || seat;
 }
 
+/**
+ * The team a seat is on, in words, for a Competitive room (both teams already see every seat's team in the roster, so this
+ * shows nothing new); null in any other room, for a seat on no team or one that is not seated.
+ */
+export function seatTeamWords(room: RoomState, seat: string | undefined): string | null {
+  if (room.mode !== "competitive" || seat === undefined) return null;
+  const team = room.seats.find((each) => each.id === seat)?.team;
+  return team ? t(team === "registration" ? "comp.side.registration" : "comp.side.resistance") : null;
+}
+
+/** The seat a participant holds in a Competitive room (the first one on a team), for naming its team. */
+const seatOfHolder = (room: RoomState, holder: string): string | undefined =>
+  room.seats.find((each) => each.holder === holder && each.team)?.id;
+
+/**
+ * Competitive rooms: "[Team] is taking over..." while the departing host's own team is being asked first (answer 2A), or
+ * null when the host held no seat or nobody is pending, so the plain "Anyone seated can take over" line stands.
+ */
+function takingOverTeam(room: RoomState, slot: HostSlotView | undefined): string | null {
+  if (!slot || (slot.state === "vacant" && slot.successorsPending !== true)) return null;
+  const team = seatTeamWords(room, slot.hostSeat);
+  return team === null ? null : t("room.host.banner.takingOverTeam", { team });
+}
+
+/**
+ * The Competitive vacancy line for the Phaser table's header: "The host left. [Team] is taking over...", or null in any
+ * other room or when the room is not changing hands. Pure: the table only draws what this returns.
+ */
+export function competitiveHostNotice(room: RoomState): string | null {
+  if (!room.succession || room.mode !== "competitive") return null;
+  const slot = room.hostSlots[HOST_SLOT];
+  if (slot?.state !== "vacant" && slot?.state !== "offered") return null;
+  const taking = takingOverTeam(room, slot);
+  return taking === null ? t("room.host.banner.left") : `${t("room.host.banner.left")} ${taking}`;
+}
+
 /** Whether the room offers host hand-over and this device is its host: the only case the co-host picker and Hand over show. */
 export const canArrangeHosts = (room: RoomState): boolean =>
   room.succession && room.epic === null && room.role === "host" && room.connection === "connected";
@@ -150,7 +186,9 @@ export function hostBannerView(room: RoomState, note: HostChangedNote | null, no
     return {
       kind: "vacant",
       heading: t("room.host.banner.left"),
-      detail: slot.claimsFrom !== undefined && slot.claimsFrom > now ? null : t("room.host.banner.claimOpen"),
+      detail:
+        takingOverTeam(room, slot) ??
+        (slot.claimsFrom !== undefined && slot.claimsFrom > now ? null : t("room.host.banner.claimOpen")),
       reasons,
       claimsFrom: slot.claimsFrom ?? null,
       mayClaim: mayClaim(room),
@@ -161,7 +199,7 @@ export function hostBannerView(room: RoomState, note: HostChangedNote | null, no
     return {
       kind: "finding",
       heading: t("room.host.banner.left"),
-      detail: t("room.host.banner.finding"),
+      detail: takingOverTeam(room, slot) ?? t("room.host.banner.finding"),
       reasons,
       claimsFrom: null,
       mayClaim: false,
@@ -191,7 +229,11 @@ export function hostChangedText(
   const name =
     room.participants.find((each) => each.id === event.host)?.name ??
     (event.hostSeat === undefined ? "" : seatName(room, event.hostSeat));
-  return t("room.host.banner.changedName", { name });
+  // Competitive: both teams see which team the new host plays for.
+  const team = seatTeamWords(room, event.hostSeat ?? seatOfHolder(room, event.host));
+  return team === null
+    ? t("room.host.banner.changedName", { name })
+    : t("room.host.banner.changedNameTeam", { name, team });
 }
 
 /** The table's own small notice while this device is taking over: set while an offer to it is open, else null. */

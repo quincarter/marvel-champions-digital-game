@@ -4,6 +4,8 @@ import {
   claimableSeats,
   hostingDueAt,
   lastCheckpointOf,
+  offerOrderOf,
+  teammatesOf,
   withHostPresent,
   withTried,
   withVacant,
@@ -110,6 +112,63 @@ describe("eligibility and successors", () => {
   it("lists every eligible untried seat once the order is exhausted", () => {
     const seats = [seat("s1"), seat("s2"), seat("s3", { left: true }), seat("s4")];
     expect(claimableSeats({ gen: 0, hostSeat: "s1", tried: [{ seat: "s4", why: "x" }] }, "t1", seats)).toEqual(["s2"]);
+  });
+});
+
+describe("Competitive successors (P15, answer 2A)", () => {
+  const reg = (id: string, over: Partial<SeatFacts> = {}) => seat(id, { team: "registration", ...over });
+  const res = (id: string, over: Partial<SeatFacts> = {}) => seat(id, { team: "resistance", ...over });
+  // A 2v2: the host's seat s1 and its teammate s3 are Registration; s2 and s4 are Resistance.
+  const seats = [reg("s1"), res("s2"), reg("s3"), res("s4")];
+  const row: HostSlot = { gen: 1, hostSeat: "s1" };
+
+  it("offers the departing host's teammate first when the host named no order", () => {
+    expect(teammatesOf(row, "t1", seats)).toEqual(["s3"]);
+    expect(successorsOf(row, "t1", seats)).toEqual(["s3"]);
+    expect(claimableSeats(row, "t1", seats)).toEqual(["s3", "s2", "s4"]);
+    expect(offerOrderOf(row, "t1", seats)).toEqual(["s3", "s2", "s4"]);
+  });
+
+  it("keeps an explicit order first, then the teammates", () => {
+    const named: HostSlot = { ...row, order: ["s2"] };
+    expect(successorsOf(named, "t1", seats)).toEqual(["s2", "s3"]);
+    expect(offerOrderOf(named, "t1", seats)).toEqual(["s2", "s3", "s4"]);
+  });
+
+  it("moves on to any seated player once the teammate is tried or absent", () => {
+    const tried: HostSlot = { ...row, tried: [{ seat: "s3", why: "declined" }] };
+    expect(successorsOf(tried, "t1", seats)).toEqual([]);
+    expect(claimableSeats(tried, "t1", seats)).toEqual(["s2", "s4"]);
+    const away = [reg("s1"), res("s2"), reg("s3", { connected: false }), res("s4")];
+    expect(successorsOf(row, "t1", away)).toEqual([]);
+  });
+
+  it("has no teammate when the host held no seat (a referee) or a seat on no team", () => {
+    expect(teammatesOf({ gen: 1 }, "t1", seats)).toEqual([]);
+    expect(teammatesOf({ gen: 1, hostSeat: "s9" }, "t1", seats)).toEqual([]);
+    expect(successorsOf({ gen: 1 }, "t1", seats)).toEqual([]);
+    expect(claimableSeats({ gen: 1 }, "t1", seats)).toEqual(["s1", "s2", "s3", "s4"]);
+  });
+
+  it("changes nothing in a room without teams", () => {
+    const plain = [seat("s1"), seat("s2"), seat("s3")];
+    expect(successorsOf(row, "t1", plain)).toEqual([]);
+    expect(claimableSeats(row, "t1", plain)).toEqual(["s2", "s3"]);
+  });
+
+  it("lets the teammate claim when the grace ends, and the other team only once the teammates are used up", () => {
+    const vacant: HostSlot = { ...row, vacantAt: 1000 };
+    const after = 1000 + 60_000;
+    const pending = successorsOf(vacant, "t1", seats);
+    expect(claimBasis(vacant, false, ["s3"], after - 1, true, pending)).toEqual({ ok: false, reason: "host-present" });
+    expect(claimBasis(vacant, false, ["s3"], after, true, pending)).toEqual({ ok: true, seat: "s3" });
+    expect(claimBasis(vacant, false, ["s2"], after, true, pending)).toEqual({ ok: false, reason: "not-eligible" });
+    // The teammate declined: nothing pending, so the other team may take over.
+    const used: HostSlot = { ...vacant, tried: [{ seat: "s3", why: "declined" }] };
+    expect(claimBasis(used, false, ["s2"], after, false, successorsOf(used, "t1", seats))).toEqual({
+      ok: true,
+      seat: "s2",
+    });
   });
 });
 

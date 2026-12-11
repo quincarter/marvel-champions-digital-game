@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { NO_ROOM, type HostSlotView, type RoomSeat, type RoomState } from "../live/room-state.js";
 import {
   canArrangeHosts,
+  competitiveHostNotice,
   hostBannerView,
   hostCandidates,
   hostChangedText,
@@ -135,5 +136,65 @@ describe("the hand-over line", () => {
     expect(hostChangedText(room(), { host: "x", mine: true })).toBe("You're hosting now.");
     expect(hostChangedText(room(), { host: "p-s2", hostSeat: "s2", mine: false })).toBe("Ana is hosting now.");
     expect(hostChangedText(room(), { host: "gone", hostSeat: "s2", mine: false })).toBe("Name s2 is hosting now.");
+  });
+});
+
+describe("Competitive rooms (answer 2A)", () => {
+  const comp = (over: Partial<RoomState> = {}): RoomState =>
+    room({
+      mode: "competitive",
+      seats: [
+        seat("s1", { team: "registration" }),
+        seat("s2", { team: "resistance", mine: true }),
+        seat("s3", { team: "registration" }),
+        seat("s4", { team: "resistance" }),
+      ],
+      participants: [{ id: "p-s3", name: "Ana", role: "watcher", me: false, buildMatches: true, seats: [] }],
+      ...over,
+    });
+
+  it("tells both teams who hosts now and for which team", () => {
+    const text = hostChangedText(comp(), { host: "p-s3", hostSeat: "s3", mine: false });
+    expect(text).toBe("Ana (Registration) is hosting now.");
+    // A host change that names no seat still finds the holder's team.
+    expect(hostChangedText(comp(), { host: "p-s3", mine: false })).toBe("Ana (Registration) is hosting now.");
+    // The other team's device reads the same line.
+    expect(
+      hostChangedText(comp({ seats: comp().seats.map((s) => ({ ...s, mine: s.id === "s4" })) }), {
+        host: "p-s3",
+        hostSeat: "s3",
+        mine: false,
+      }),
+    ).toBe("Ana (Registration) is hosting now.");
+  });
+
+  it("names the departing host's team as the one taking over while its teammates are asked first", () => {
+    const offered = comp({ hostSlots: { t1: slot({ state: "offered", hostSeat: "s1" }) } });
+    const view = hostBannerView(offered, null, 0)!;
+    expect(view.heading).toBe("The host left.");
+    expect(view.detail).toBe("Registration is taking over…");
+    const vacant = comp({
+      hostSlots: { t1: slot({ state: "vacant", hostSeat: "s1", claimsFrom: 500, successorsPending: true }) },
+    });
+    expect(hostBannerView(vacant, null, 0)!.detail).toBe("Registration is taking over…");
+    expect(competitiveHostNotice(vacant)).toBe("The host left. Registration is taking over…");
+  });
+
+  it("falls back to the plain take-over line when nobody on the host's team is left, or the host held no seat", () => {
+    const open = comp({
+      hostSlots: { t1: slot({ state: "vacant", hostSeat: "s1", claimsFrom: 0, successorsPending: false }) },
+    });
+    expect(hostBannerView(open, null, 1)!.detail).toBe("Nobody is hosting. Anyone seated can take over.");
+    expect(competitiveHostNotice(open)).toBe("The host left.");
+    const referee = comp({ hostSlots: { t1: slot({ state: "offered" }) } });
+    expect(hostBannerView(referee, null, 0)!.detail).toBe("Finding a new host…");
+  });
+
+  it("adds nothing outside a Competitive room", () => {
+    const std = room({ hostSlots: { t1: slot({ state: "offered", hostSeat: "s1" }) } });
+    expect(competitiveHostNotice(std)).toBeNull();
+    expect(hostBannerView(std, null, 0)!.detail).toBe("Finding a new host…");
+    expect(hostChangedText(std, { host: "p-s2", mine: false })).toBe("Ana is hosting now.");
+    expect(competitiveHostNotice(comp())).toBeNull();
   });
 });
