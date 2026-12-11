@@ -927,6 +927,7 @@ export const en = {
   "modStore.links.requires": "Requires",
   "modStore.links.includes": "Includes",
   "modStore.links.web": "Links",
+  "modStore.links.refused": "The desktop app can't open this site. Copy the address: {url}",
   "modStore.more.caption": "More fan packs:",
   "modStore.settings.gear": "Mod settings",
   "modStore.more.discord": "Discord",

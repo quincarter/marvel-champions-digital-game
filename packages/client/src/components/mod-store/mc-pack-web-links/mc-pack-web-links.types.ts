@@ -4,6 +4,8 @@ export interface PackWebLinkModel {
   readonly key: string;
   /** What the button says, already translated and with the page's language marked when it has one. */
   readonly label: string;
+  /** The host the address goes to (punycode form), shown beside the label and in its accessible name. */
+  readonly host: string;
   /** The `https` address the scene opens. */
   readonly url: string;
 }
@@ -12,6 +14,8 @@ export interface PackWebLinkModel {
 export interface PackWebLinksModel {
   readonly heading: string;
   readonly links: readonly PackWebLinkModel[];
+  /** Said when the desktop app would not open a link (its host is not on the opener's list): the address to copy. */
+  readonly refused?: string;
 }
 
 export interface McPackWebLinksProps {

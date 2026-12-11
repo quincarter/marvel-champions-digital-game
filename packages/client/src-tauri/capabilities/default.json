@@ -37,6 +37,8 @@
         { "url": "https://gideonsgaming.com/*" },
         { "url": "https://discord.gg/*" },
         { "url": "https://discord.com/channels/*" },
+        { "url": "https://discord.com/invite/*" },
+        { "url": "https://onedrive.live.com/*" },
         { "url": "https://1drv.ms/*" },
         { "url": "https://drive.google.com/*" }
       ]

@@ -23,10 +23,16 @@ export const PACK_LINK_URL_MAX = 500;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** Whether `url` is an `https` address with a host, no sign-in part, and no longer than `PACK_LINK_URL_MAX`. */
+/**
+ * Whether `url` is an `https` address: the text itself starts with `https://` and a host (no sign-in part, so no `@` in
+ * the authority, no backslash), has no whitespace, and is no longer than `PACK_LINK_URL_MAX`. Odd spellings that a URL
+ * parser would repair (`https:evil.com`, `https:///evil.com`, `https://@evil.com`) are refused.
+ */
 export function isPackLinkUrl(url: unknown): url is string {
   if (typeof url !== "string" || url.length === 0 || url.length > PACK_LINK_URL_MAX) return false;
-  if (/\s/.test(url)) return false;
+  if (/\s/.test(url) || !url.startsWith("https://")) return false;
+  const authority = /^https:\/\/([^/?#]*)/.exec(url)?.[1] ?? "";
+  if (authority === "" || /[@\\]/.test(authority)) return false;
   try {
     const parsed = new URL(url);
     return parsed.protocol === "https:" && parsed.hostname !== "" && parsed.username === "" && parsed.password === "";
@@ -35,6 +41,19 @@ export function isPackLinkUrl(url: unknown): url is string {
   }
 }
 
+/** The address as the parser normalises it: what is shown to the player and what is opened. Undefined when not a link. */
+export function packLinkHref(url: string): string | undefined {
+  return isPackLinkUrl(url) ? new URL(url).href : undefined;
+}
+
+/** The host a link goes to (punycode form for an international name), shown beside its label. Undefined when not a link. */
+export function packLinkHost(url: string): string | undefined {
+  return isPackLinkUrl(url) ? new URL(url).hostname : undefined;
+}
+
+/** Control, format (bidi marks and overrides, zero-width) and line-separator characters, none of which a label may hold. */
+const HIDDEN_CHARACTERS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
 /** The problems with one link's own shape. Messages start with the field. */
 function linkShapeProblems(entry: unknown): string[] {
   if (!isRecord(entry)) return ["must be an object { label, url }"];
@@ -42,6 +61,7 @@ function linkShapeProblems(entry: unknown): string[] {
   for (const key of Object.keys(entry))
     if (!["label", "url", "lang"].includes(key)) problems.push(`${key} is not a link field`);
   if (typeof entry.label !== "string" || entry.label.trim() === "") problems.push("label must be non-empty text");
+  else if (HIDDEN_CHARACTERS.test(entry.label)) problems.push("label must not hold control or invisible characters");
   else if (entry.label.trim().length > PACK_LINK_LABEL_MAX)
     problems.push(`label is ${entry.label.trim().length} characters, over the ${PACK_LINK_LABEL_MAX} limit`);
   if (typeof entry.url !== "string" || entry.url === "") problems.push("url must be an https address");

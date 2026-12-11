@@ -39,9 +39,10 @@ export class McPackWebLinks extends ModStoreElement implements McPackWebLinksPro
             kind="quiet"
             data-stop=${link.key}
             data-key=${link.key}
-            .label=${`${link.label} ↗`}
+            accessible-label=${`${link.label}, ${link.host}`}
+            .label=${`${link.label} (${link.host}) ↗`}
             @mc-press=${() => this.emit({ type: "open-url", url: link.url })}
           ></mc-button>`,
-      )}`;
+      )}${model.refused ? html`<span class="refused" role="status">${model.refused}</span>` : nothing}`;
   }
 }

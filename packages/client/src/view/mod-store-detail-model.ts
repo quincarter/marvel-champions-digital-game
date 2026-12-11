@@ -3,7 +3,7 @@
  * title block, the text and the gallery's count line. The pictures, the cards and what the buttons do are the scene's and
  * the store's; this only says what the page reads, so all of it is tested without a screen.
  */
-import type { PackLink } from "@mc/content";
+import { packLinkHost, type PackLink } from "@mc/content";
 import { stepPrefixOf, type InstallStep } from "./mod-store-box-set.js";
 import { t } from "../i18n/translate.js";
 import { progressOf, type ModStoreTile, type PackPage } from "./mod-store-model.js";
@@ -57,15 +57,21 @@ export function galleryHeadingOf(installedOrLoaded: boolean, cardCount: number):
  * The creator's own links (`pack.json` `links`) as buttons: the label, with the page's language marked ("ES") when it names
  * one, and the address. Null when the pack lists none. Only https addresses pass `parsePackLinks`, which the caller used.
  */
-export function packWebLinksOf(links: readonly PackLink[]): PackWebLinksModel | null {
-  if (links.length === 0) return null;
+export function packWebLinksOf(links: readonly PackLink[], refused: string | null = null): PackWebLinksModel | null {
+  const shown = links.flatMap((link, index) => {
+    const host = packLinkHost(link.url);
+    return host === undefined ? [] : [{ link, index, host }];
+  });
+  if (shown.length === 0) return null;
   return {
     heading: t("modStore.links.web"),
-    links: links.map((link, index) => ({
+    links: shown.map(({ link, index, host }) => ({
       key: `weblink:${index}`,
       label: link.lang ? `${link.label} (${link.lang.toUpperCase()})` : link.label,
+      host,
       url: link.url,
     })),
+    ...(refused ? { refused: t("modStore.links.refused", { url: refused }) } : {}),
   };
 }
 

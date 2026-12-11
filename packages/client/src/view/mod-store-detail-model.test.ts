@@ -128,9 +128,21 @@ describe("packWebLinksOf", () => {
     ).toEqual({
       heading: "Links",
       links: [
-        { key: "weblink:0", label: "Discord thread", url: "https://discord.com/channels/1/2/3" },
-        { key: "weblink:1", label: "Carpeta (ES)", url: "https://drive.google.com/x" },
+        { key: "weblink:0", label: "Discord thread", host: "discord.com", url: "https://discord.com/channels/1/2/3" },
+        { key: "weblink:1", label: "Carpeta (ES)", host: "drive.google.com", url: "https://drive.google.com/x" },
       ],
+    });
+    expect(
+      packWebLinksOf(
+        [
+          { label: "A", url: "https://a.test/" },
+          { label: "Bad", url: "https:evil.com" },
+        ],
+        "https://a.test/",
+      ),
+    ).toMatchObject({
+      links: [{ key: "weblink:0" }],
+      refused: expect.stringContaining("https://a.test/"),
     });
   });
 });

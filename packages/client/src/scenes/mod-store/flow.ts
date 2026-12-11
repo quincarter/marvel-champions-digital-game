@@ -8,13 +8,13 @@
  * The controller's hooks are this visit's for as long as it lasts (`start`): an install that is still running when the player
  * leaves carries on in the controller, and draws, asks and leaves for nothing.
  */
-import { isPackLinkUrl } from "@mc/content";
+import { isPackLinkUrl, packLinkHref } from "@mc/content";
 import { defaultFaceFor } from "../../art/art-source.js";
 import { currentCardsById } from "../../content/pool.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ModStoreEventDetail } from "../../components/mod-store/shared/mod-store-events.types.js";
 import type { BulkActionId } from "../../view/mod-store-update-all.js";
-import { openExternal } from "../../platform/platform.js";
+import { openExternal, openExternalChecked } from "../../platform/platform.js";
 import { FAN_CONTENT_DISCORD_URL, FAN_PACKS_DRIVE_URL } from "../../site/site-urls.js";
 import { modNoticeSeen, rememberModNoticeSeen } from "../../platform/mod-notice-seen.js";
 import type { ScreenHost } from "../../services/screen-host.js";
@@ -199,7 +199,13 @@ export class ModStoreFlow {
       }
       case "open-url":
         // A pack's own link is untrusted text: only an https address leaves the game.
-        if (isPackLinkUrl(detail.url)) openExternal(detail.url);
+        // The normalised address is what opens. A refusal (the desktop opener's allow-list) shows the address on the page.
+        if (isPackLinkUrl(detail.url)) {
+          const href = packLinkHref(detail.url) ?? detail.url;
+          void openExternalChecked(href).then((opened) => {
+            if (!opened) ctl.refuseLink(href);
+          });
+        }
         return;
       case "creator":
         return ctl.showCreator({ name: detail.name });
