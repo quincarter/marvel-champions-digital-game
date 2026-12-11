@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { MAX_DEVICES_PER_ACCOUNT, type AccountSession, type DeviceList } from "./account-protocol.js";
-import { AccountLogic } from "./account.js";
+import { AccountLogic, DELETE_RETRY_MS } from "./account.js";
 import { MemoryStorage } from "./test-support.js";
 
 /** While set, the next `hashProof` call waits for this before it answers. */
@@ -91,5 +91,64 @@ describe("a sign-in that overlaps the start of a deletion", () => {
     const { logic, sessions } = await accountWith(1);
     await logic.beginDelete(ID, sessions[0]!.sessionToken, 2000);
     expect(await logic.open(ID, "clerk:u1", dev("Laptop"), 2000)).toBe("deleting");
+  });
+});
+
+/**
+ * PR #1427 review: a crash or failed write between the deleting mark and the retry alarm must never leave a marked
+ * account with no alarm, or its deletion waits on the player coming back.
+ */
+describe("a deleting account always has its retry alarm", () => {
+  const isDeleting = (storage: MemoryStorage) => (storage.map.get("meta") as { deleting?: true }).deleting === true;
+
+  it("sets the alarm before the mark: a failed mark leaves an alarm on an account that is not deleting", async () => {
+    const { storage, logic, sessions } = await accountWith(1);
+    const put = storage.put.bind(storage) as (key: string, value: unknown) => Promise<void>;
+    storage.put = (async (key: string, value: unknown) => {
+      if (key === "meta" && (value as { deleting?: true }).deleting) throw new Error("storage failed");
+      return put(key, value);
+    }) as MemoryStorage["put"];
+    await expect(logic.beginDelete(ID, sessions[0]!.sessionToken, 2000)).rejects.toThrow("storage failed");
+    expect(isDeleting(storage)).toBe(false);
+    expect(storage.alarm).toBe(2000 + DELETE_RETRY_MS);
+    // That alarm finds nothing to do, and the account carries on.
+    expect(await logic.resumeDelete(null)).toBeNull();
+    expect(await logic.list(ID, sessions[0]!.sessionToken, 2000)).not.toBe("deleting");
+  });
+
+  it("writes no mark when the alarm cannot be set", async () => {
+    const { storage, logic, sessions } = await accountWith(1);
+    storage.setAlarm = () => Promise.reject(new Error("alarm failed"));
+    await expect(logic.beginDelete(ID, sessions[0]!.sessionToken, 2000)).rejects.toThrow("alarm failed");
+    expect(isDeleting(storage)).toBe(false);
+    expect(storage.alarm).toBeNull();
+  });
+
+  it("re-arms a deleting account found without an alarm, on any route that sees it", async () => {
+    const { storage, logic, sessions } = await accountWith(1);
+    const token = sessions[0]!.sessionToken;
+    await logic.beginDelete(ID, token, 2000);
+    expect(isDeleting(storage)).toBe(true);
+
+    await storage.deleteAlarm();
+    expect(await logic.list(ID, token, 3000)).toBe("deleting");
+    expect(storage.alarm).toBe(3000 + DELETE_RETRY_MS);
+
+    await storage.deleteAlarm();
+    expect(await logic.open(ID, "clerk:u1", dev("Laptop"), 4000)).toBe("deleting");
+    expect(storage.alarm).toBe(4000 + DELETE_RETRY_MS);
+
+    await storage.deleteAlarm();
+    expect(await logic.authorizeSpace(ID, token, "any", 5000)).toBe("deleting");
+    expect(storage.alarm).toBe(5000 + DELETE_RETRY_MS);
+  });
+
+  it("leaves an alarm that is already set where it is", async () => {
+    const { storage, logic, sessions } = await accountWith(1);
+    await logic.beginDelete(ID, sessions[0]!.sessionToken, 2000);
+    const set = storage.alarmsSet;
+    expect(await logic.list(ID, sessions[0]!.sessionToken, 3000)).toBe("deleting");
+    expect(storage.alarm).toBe(2000 + DELETE_RETRY_MS);
+    expect(storage.alarmsSet).toBe(set);
   });
 });

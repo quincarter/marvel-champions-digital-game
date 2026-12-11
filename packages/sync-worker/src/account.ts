@@ -122,6 +122,15 @@ export class AccountLogic {
   }
 
   /**
+   * A deleting account always has its retry alarm. `beginDelete` sets the alarm before the mark, but a crash or a
+   * failed write between the two (or an alarm lost some other way) could still leave the mark alone: any route that
+   * sees the mark without an alarm sets one, so finishing the deletion never waits on the player coming back.
+   */
+  private async ensureDeleteAlarm(now: number): Promise<void> {
+    if ((await this.storage.getAlarm()) === null) await this.storage.setAlarm(now + DELETE_RETRY_MS);
+  }
+
+  /**
    * Opens the account's sealed values with the current secret, else the previous one (a rotation in progress). When
    * the previous secret, or an older key version, was needed, they are re-sealed under the current secret and version
    * (unless another request already re-sealed them). Null when neither secret opens them.
@@ -161,7 +170,10 @@ export class AccountLogic {
   ): Promise<AccountSession | "deleting" | "deleted" | null> {
     if (await this.storage.get("deleted")) return "deleted";
     let meta = await this.storage.get<AccountMeta>("meta");
-    if (meta && meta.accountId === accountId && meta.deleting) return "deleting";
+    if (meta && meta.accountId === accountId && meta.deleting) {
+      await this.ensureDeleteAlarm(now);
+      return "deleting";
+    }
     if (meta && meta.accountId !== accountId) return null;
     let unlocked: Unlocked | null = null;
     if (!meta) {
@@ -212,7 +224,10 @@ export class AccountLogic {
       this.storage.get<AccountMeta>("meta"),
     ]);
     if (tombstone || !current) return "deleted";
-    if (current.deleting) return "deleting";
+    if (current.deleting) {
+      await this.ensureDeleteAlarm(now);
+      return "deleting";
+    }
     meta = current;
     if (!meta.identities.includes(identity)) {
       // Linked from what is stored now, so two sign-ins linking different identities both land.
@@ -267,7 +282,10 @@ export class AccountLogic {
       await this.storage.delete(`d:${device.id}`);
       return null;
     }
-    if (meta.deleting && !allowDeleting) return "deleting";
+    if (meta.deleting) {
+      await this.ensureDeleteAlarm(now);
+      if (!allowDeleting) return "deleting";
+    }
     return { meta, device };
   }
 
@@ -340,10 +358,12 @@ export class AccountLogic {
     if (!auth || auth === "deleting") return null;
     const unlocked = await this.unlock(accountId, auth.meta);
     if (!unlocked) return null;
+    // If nothing finishes the deletion (a lost answer, a crash, a Clerk outage, the player gone), this alarm does. It
+    // is set before the mark, so a crash or failed write between the two leaves at worst an alarm on an account that
+    // is not deleting, which `alarm()` ignores (`resumeDelete` is null), never a mark with no alarm.
+    await this.storage.setAlarm(now + DELETE_RETRY_MS);
     const marked = await this.updateMeta((current) => (current.deleting ? null : { ...current, deleting: true }));
     const meta = marked ?? unlocked.meta;
-    // If nothing finishes the deletion (a lost answer, a crash, a Clerk outage, the player gone), this does.
-    await this.storage.setAlarm(now + DELETE_RETRY_MS);
     return { accountId, spaceId: meta.spaceId, spaceToken: unlocked.spaceToken, identities: meta.identities };
   }
 
