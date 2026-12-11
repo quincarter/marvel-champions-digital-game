@@ -149,7 +149,7 @@ export class McModStoreRoute extends SignalWatcher(McRoutePage) {
       store,
       data,
       pictures,
-      focus: { focused: () => this.#focus.focused, focusKey: (key) => void this.#focus.focus(key) },
+      focus: { focused: () => this.#focus.focused, focusKey: (key) => this.#focus.focus(key) },
       view: {
         focusSearch: () => this.#page()?.searchField?.focusInput(),
         scrollList: (pixels) => this.#scrollList(pixels),
