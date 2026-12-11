@@ -264,8 +264,8 @@ export type SyncServiceFailure =
  *     #1403). What the replace kept (the open game, its campaign runs and seats' decks) goes up with the next
  *     ordinary run after the commit. That sync must find the space the question showed: it creates none, and a space
  *     gone or recreated since (seen by a page of changes or the lookup) fails it (`not-found`), as does a record of
- *     the space it could not read (`replace-incomplete`) or that a newer build wrote and this one cannot use
- *     (`replace-needs-update`).
+ *     the space it could not read or a game the space holds only part of (an upload cut off mid-way), both
+ *     `replace-incomplete`, or a record that a newer build wrote and this one cannot use (`replace-needs-update`).
  * If step 4 or 5 fails (for a replace, also a first sync that fails: offline, the service down, a rate limit), the
  * records step 4 deleted are written back from the snapshot, each only where its key is gone or still holds exactly
  * what the first sync wrote there (as recorded): a value the player changed meanwhile (another tab) is newer than the
@@ -617,7 +617,8 @@ export class SyncService {
    * The first sync must bring in the space the question showed (`space`): it may not create a space nor pass a
    * recreated one (`#replaceSpace`), and one that could not read some of the space's records (`unreadable`) or left
    * some unapplied because a newer build wrote them (`heldNewer`: a newer database version, a store this build lacks)
-   * failed: a replace commits only when every record of the space was applied. Either way the replace is undone and this device's saves come back, rather than an empty or incomplete space
+   * or left a game of the space for later because the space holds only part of it (`incomplete`: another device's
+   * upload cut off mid-way) failed: a replace commits only when every record of the space was applied. Either way the replace is undone and this device's saves come back, rather than an empty or incomplete space
    * standing in for them (Codex review, PR #1403).
    */
   async #replace(
@@ -675,7 +676,10 @@ export class SyncService {
     }
     const unreadable = first?.ok === true && (first.unreadable ?? 0) > 0;
     const heldNewer = first?.ok === true && (first.heldNewer ?? 0) > 0;
-    if (first?.ok && !unreadable && !heldNewer) {
+    // A game the space holds only part of (another device's upload cut off mid-way) was left for a later run: it did
+    // not arrive, so the replace cannot commit on it (Codex review, PR #1403).
+    const incomplete = first?.ok === true && (first.incomplete ?? 0) > 0;
+    if (first?.ok && !unreadable && !heldNewer && !incomplete) {
       // Committed only now, after the checks: the engine wrote the new space's sync state before them, so a start
       // after a crash here must find the marker, not that state, to keep the replace (Codex review, PR #1403).
       if (!(await this.#commitStaging(operation))) return fail({ records, pulled: { before, writes } }, STORAGE);

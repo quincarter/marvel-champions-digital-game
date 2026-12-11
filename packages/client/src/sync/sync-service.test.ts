@@ -410,6 +410,31 @@ describe("join when both sides hold saves (issue #1159)", () => {
     return spaceOf(server);
   };
 
+  /**
+   * Adds a game another device was cut off uploading: its meta, baseline and second log chunk arrived, its first chunk
+   * did not, so the meta's log hash names a log the space does not hold. Answers the space as it then is.
+   */
+  const halfUploadIn = async (server: FakeServer) => {
+    const creds = await deriveCredentials(CODE);
+    const chunk0 = { commands: ["h0", "h1"] };
+    const chunk1 = { commands: ["h2"] };
+    const logHash = await hashValue([
+      ["game:half:log:0", await hashValue(chunk0)],
+      ["game:half:log:1", await hashValue(chunk1)],
+    ]);
+    const parts: [string, unknown][] = [
+      ["game:half:meta", { id: "half", updatedAt: 70, round: 1, commandCount: 3, status: "active", logHash }],
+      ["game:half:baseline", { gameId: "half", marker: "b" }],
+      ["game:half:log:1", chunk1],
+    ];
+    for (const [key, value] of parts) {
+      const { recordKey, data } = await sealRecord(creds, key, value, 70);
+      server.cursor++;
+      server.records.set(recordKey, { version: server.cursor, deleted: false, data });
+    }
+    return spaceOf(server);
+  };
+
   test("replace from another space pushes no deletion to either space", async () => {
     const { b, target, own } = await linkedElsewhere();
     expect(await b.service.join(CODE, asking("replace"))).toEqual({ ok: true });
@@ -843,6 +868,34 @@ describe("join when both sides hold saves (issue #1159)", () => {
       expect(spaceOf(target)).toEqual(destBefore);
       expect(b.local.values).toEqual(before);
       expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      expect(loadSyncCode(b.storage)).toBe(OTHER);
+      expect(b.staging.value).toBeNull();
+      await settle();
+      expect(b.state.map).toEqual(stateBefore);
+      expect(spaceOf(own)).toEqual(ownBefore);
+      expect(tombstones(own)).toBe(0);
+      expect(tombstones(target)).toBe(0);
+    });
+
+    test("a space with a game half uploaded is not committed: saves, old link and space stay (Codex P1)", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      b.local.setDeck("c", "Deck C", 7);
+      await b.service.syncNow();
+      expect(b.local.openGameId()).toBeNull();
+      const before = new Map(b.local.values);
+      const stateBefore = new Map(b.state.map);
+      const ownBefore = spaceOf(own);
+      // The space holds Deck A, which applies, and a game another device was cut off uploading, which waits.
+      const destBefore = await halfUploadIn(target);
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({
+        ok: false,
+        failure: { kind: "replace-incomplete" },
+      });
+      expect(spaceOf(target)).toEqual(destBefore);
+      expect(b.local.values).toEqual(before);
+      expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+      expect([...b.local.values.keys()].some((key) => key.startsWith("game:half:"))).toBe(false);
       expect(b.service.recoveryCode()).toBe(OTHER);
       expect(loadSyncCode(b.storage)).toBe(OTHER);
       expect(b.staging.value).toBeNull();

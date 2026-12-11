@@ -142,6 +142,14 @@ export interface SyncCounts {
    * device's saves. Absent when none.
    */
   readonly heldNewer?: number;
+  /**
+   * Of `waiting`, the space's games this run left unapplied because the space holds only part of them: half an upload
+   * (another device cut off mid-push), a log its meta doesn't describe, or a record of the game that won't open. A
+   * join's "replace" counts its first sync failed when any are (`SyncService`): those games did not arrive, so the space
+   * cannot stand in for this device's saves yet. The open game, a conflict left for later and a game behind a newer
+   * build's record are not counted here. Absent when none.
+   */
+  readonly incomplete?: number;
   /** Games left for the next sync (the open one, or a conflict on it). */
   readonly waiting: number;
   /**
@@ -273,6 +281,8 @@ class Run {
   readonly #counts = { pulled: 0, applied: 0, pushed: 0, batches: 0, conflicts: 0, skipped: 0, waiting: 0 };
   /** Records of the space this run could not open (`SyncCounts.unreadable`). */
   #unreadable = 0;
+  /** Games of the space this run left because the space holds only part of them (`SyncCounts.incomplete`). */
+  #incomplete = 0;
   /** Things this run left alone because another device is on a newer build (becomes `newerElsewhere`). */
   #newer = 0;
   #entries = new Map<string, SyncedEntry>();
@@ -313,6 +323,7 @@ class Run {
     const counts = {
       ...this.#counts,
       ...(this.#unreadable > 0 ? { unreadable: this.#unreadable } : {}),
+      ...(this.#incomplete > 0 ? { incomplete: this.#incomplete } : {}),
       ...(heldNewer > 0 ? { heldNewer } : {}),
       ...(newer ? { newerElsewhere: true } : {}),
     };
@@ -770,7 +781,7 @@ class Run {
       const metaAfter = metaState?.remote ? !metaState.remote.deleted : metaState?.local !== undefined;
       const writesGame = list.some((s) => s.remote && !s.remote.deleted);
       // Half a push seen mid-way (chunks without their meta, or a log the meta doesn't describe): wait for the rest.
-      if (writesGame && (!metaAfter || !(await this.#consistent(list)))) return this.#deferred(list);
+      if (writesGame && (!metaAfter || !(await this.#consistent(list)))) return this.#incompleteGame(list);
       for (const s of list) if (s.remote) this.#applyOf(s, apply);
       return false;
     }
@@ -782,14 +793,14 @@ class Run {
       return false;
     }
     if (verdict === "remote") {
-      if (!(await this.#consistent(list))) return this.#deferred(list);
+      if (!(await this.#consistent(list))) return this.#incompleteGame(list);
       for (const s of list) if (s.remote) this.#applyOf(s, apply);
       return false;
     }
 
     const full = await this.#fullGame(gameId, list);
     // A record of it won't open here, or the server holds half a push (a log its meta doesn't describe): wait.
-    if (full === null || !(await this.#fullConsistent(full))) return this.#deferred(list);
+    if (full === null || !(await this.#fullConsistent(full))) return this.#incompleteGame(list);
     const localMeta = list.find((s) => partOf(s.key) === "meta")?.local;
     const remoteMeta = full.get(`game:${gameId}:meta`);
     if (!localMeta && remoteMeta && !remoteMeta.deleted) {
@@ -906,12 +917,12 @@ class Run {
     if (localChanged) this.#newer++; // this device's change is overwritten, not pushed
     if (!localChanged) {
       const writesGame = list.some((s) => s.remote && !s.remote.deleted);
-      if (writesGame && !(await this.#consistent(list))) return this.#deferred(list);
+      if (writesGame && !(await this.#consistent(list))) return this.#incompleteGame(list);
       for (const s of list) if (s.remote) this.#applyOf(s, apply);
       return false;
     }
     const full = await this.#fullGame(gameId, list);
-    if (full === null || !(await this.#fullConsistent(full))) return this.#deferred(list);
+    if (full === null || !(await this.#fullConsistent(full))) return this.#incompleteGame(list);
     this.#remoteOverLocal(list, full, apply);
     return false;
   }
@@ -964,6 +975,12 @@ class Run {
   #deferred(list: readonly KeyState[]): false {
     this.#defer(list);
     return false;
+  }
+
+  /** A game the space holds only part of (half an upload, a record that won't open): left for a later run, and counted. */
+  #incompleteGame(list: readonly KeyState[]): false {
+    this.#incomplete++;
+    return this.#deferred(list);
   }
 
   /** The remote side's pulled records are replaced by this device's: push what differs, delete what is gone here. */
