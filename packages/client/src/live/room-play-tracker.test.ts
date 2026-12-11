@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest";
+import type { RoomPlayRecord } from "../engine/room-play.js";
+import { hostedAQuarter } from "../engine/room-play.js";
+import { mergeRoomGames } from "../progression/room-seats.js";
 import { NO_ROOM, type RoomSeat, type RoomState } from "./room-state.js";
 import {
   mergeRoomPlay,
+  progressOf,
   recordOf,
   trackChatSent,
   trackHostChange,
@@ -369,3 +373,81 @@ function recordOfTracker(tracker: RoomPlayTracker) {
   const step = trackRoomState(tracker, room({ role: "host", tableId: "main", gid: "g-1", gameOver: true }));
   return step.finished!;
 }
+
+describe("hand-over bookkeeping across a reload and the session swap (host-migration 2.13)", () => {
+  const host = (over: Partial<RoomState> = {}) => room({ role: "host", ...over });
+  const blip = [
+    room({ role: "none", roomId: null, started: false }),
+    room({ role: "guest", started: false }),
+    room({ role: "guest", started: true }),
+  ];
+
+  test("a demoted host that reloads keeps its stretch and is denied at 10%", () => {
+    let t = trackRoomState(null, host()).tracker;
+    t = trackHostChange(trackLogCount(t, 100), { to: "guest", atCount: 100 });
+    const saved = recordOf(t!)!;
+    expect(saved).toMatchObject({ role: "guest", handedOverTo: { atCount: 100 } });
+    // Reload at 120: a new tracker, seeded from the persisted record.
+    let after = trackRoomState(null, room({ role: "guest" }), saved).tracker;
+    after = trackLogCount(after, 120);
+    after = trackLogCount(after, 1000);
+    const end = trackRoomState(after, room({ role: "guest", gameOver: true }), saved).finished!;
+    expect(end.hosted).toMatchObject({ commands: 100, total: 1000 });
+    expect(hostedAQuarter(end)).toBe(false);
+  });
+
+  test("a successor that reloads keeps hosting and is credited", () => {
+    let t = trackRoomState(null, room({ role: "guest" })).tracker;
+    t = trackHostChange(trackLogCount(t, 300), { to: "host", atCount: 300, from: "old" });
+    const saved = recordOf(trackLogCount(t, 310)!)!;
+    expect(saved.hosted).toMatchObject({ commands: 10, stretches: [[300, null]] });
+    let after = trackRoomState(null, host(), saved).tracker;
+    after = trackLogCount(after, 1000);
+    const end = trackRoomState(after, host({ gameOver: true }), saved).finished!;
+    expect(end).toMatchObject({ role: "host", handedOver: { from: "old", atCount: 300 } });
+    expect(end.hosted).toMatchObject({ commands: 700, total: 1000 });
+    expect(hostedAQuarter(end)).toBe(true);
+  });
+
+  test("a record of another game seeds nothing", () => {
+    const other = {
+      ...recordOf(trackHostChange(trackRoomState(null, host()).tracker, { to: "guest", atCount: 5 })!)!,
+      gameKey: "x:y",
+    };
+    expect(trackRoomState(null, host(), other).tracker!.handover).toBeUndefined();
+  });
+
+  test("host-changed, the swap's blip, then game over: one finished row per device, merged once", () => {
+    // The old host.
+    let a = trackRoomState(null, host()).tracker;
+    const stale = progressOf(a!)!;
+    a = trackHostChange(trackLogCount(a, 300), { to: "guest", atCount: 300 });
+    // The successor.
+    let b = trackRoomState(null, room({ role: "guest" })).tracker;
+    b = trackHostChange(trackLogCount(b, 300), { to: "host", atCount: 300, from: "a" });
+    for (const state of blip) {
+      a = trackRoomState(a, state).tracker;
+      b = trackRoomState(b, state).tracker;
+    }
+    expect(a?.handover).toBeDefined();
+    expect(b?.handover).toBeDefined();
+    a = trackLogCount(a, 1000);
+    b = trackLogCount(b, 1000);
+    const oldHost = trackRoomState(a, room({ role: "guest", gameOver: true })).finished!;
+    const successor = trackRoomState(b, host({ gameOver: true })).finished!;
+    expect(oldHost).toMatchObject({ role: "guest", handedOverTo: { atCount: 300 } });
+    expect(successor).toMatchObject({ role: "host", handedOver: { atCount: 300 } });
+    expect(oldHost.gameKey).toBe(successor.gameKey);
+    expect(oldHost.gameKey).toBe(stale.gameKey);
+
+    const row = (roomPlay: RoomPlayRecord, status: string) => ({ roomPlay, status, updatedAt: 1 });
+    // The old host's device: its stale active host row beside its finished guest row.
+    const mine = mergeRoomGames([row(stale, "active"), row(oldHost, "won")]);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ status: "won", roomPlay: { role: "guest" } });
+    // An account holding all three rows still sees one finished game.
+    const all = mergeRoomGames([row(stale, "active"), row(oldHost, "won"), row(successor, "won")]);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ status: "won", roomPlay: { role: "host" } });
+  });
+});

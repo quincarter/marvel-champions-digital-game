@@ -5,6 +5,7 @@
  */
 
 import "fake-indexeddb/auto";
+import type { RoomPlayRecord } from "./room-play.js";
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test } from "vitest";
 import type { Command } from "@mc/engine";
@@ -238,6 +239,33 @@ describe.each<[string, () => GameStorage]>([
     await storage.create(meta("current", 5), BASELINE);
     const core = new EngineSessionCore({ storage });
     expect((await core.latestSave())?.id).toBe("current");
+  });
+
+  test("a stale host row of a game that changed hands is never offered as Continue or listed", async () => {
+    const play = (role: "host" | "guest", gameKey = "r:g", extra: Partial<RoomPlayRecord> = {}): RoomPlayRecord => ({
+      role,
+      roomId: "r",
+      gameKey,
+      mode: "standard",
+      mySeats: [],
+      friends: [],
+      tookOver: [],
+      chatSent: 0,
+      strict: false,
+      cheats: false,
+      ...extra,
+    });
+    const storage = make();
+    await storage.create(meta("stale", 9, { roomPlay: play("host") }), BASELINE);
+    await storage.create(meta("done", 8, { status: "won", roomPlay: play("guest") }), BASELINE);
+    await storage.create(
+      meta("handed", 7, { roomPlay: play("host", "r:h", { handedOverTo: { atCount: 3 } }) }),
+      BASELINE,
+    );
+    await storage.create(meta("mine", 1, { roomPlay: play("host", "r:other") }), BASELINE);
+    const core = new EngineSessionCore({ storage });
+    expect((await core.latestSave())?.id).toBe("mine");
+    expect((await core.activeSaves()).map((game) => game.id)).toEqual(["mine"]);
   });
 
   test("activeSaves lists every current-schema game in progress, newest first, leaving out lessons and finished games", async () => {
