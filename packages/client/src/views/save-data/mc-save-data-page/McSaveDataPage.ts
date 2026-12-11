@@ -7,6 +7,7 @@ import "../../../components/save-data/mc-save-data-receive/mc-save-data-receive.
 import "../../../components/save-data/mc-save-data-send/mc-save-data-send.js";
 import "../../../components/save-data/mc-save-data-status/mc-save-data-status.js";
 import type { McSaveDataReceive } from "../../../components/save-data/mc-save-data-receive/McSaveDataReceive.js";
+import type { McSaveDataStatus } from "../../../components/save-data/mc-save-data-status/McSaveDataStatus.js";
 import { saveDataEvent, type SaveDataPageModel } from "../../../components/save-data/save-data.types.js";
 import { McSaveDataPageStyles } from "./mc-save-data-page.styles.js";
 
@@ -35,6 +36,9 @@ export class McSaveDataPage extends LitElement {
   declare model: SaveDataPageModel | null;
   declare phone: boolean;
 
+  /** The status text last drawn, so only a new one scrolls. */
+  #shownStatus: string | null = null;
+
   constructor() {
     super();
     this.model = null;
@@ -43,6 +47,20 @@ export class McSaveDataPage extends LitElement {
 
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
+  }
+
+  /**
+   * A new status line scrolls into view: on the menu it sits under all seven rows, below the fold of a desktop window,
+   * so a Send that failed would otherwise say nothing the player can see.
+   */
+  protected override updated(): void {
+    const text = this.model?.status?.text ?? null;
+    if (text !== null && text !== this.#shownStatus) {
+      // Once the line has drawn: before that it has no height yet, and "nearest" would leave it under the fold.
+      const status = this.renderRoot.querySelector<McSaveDataStatus>("mc-save-data-status");
+      void status?.updateComplete.then(() => status.scrollIntoView?.({ block: "nearest" }));
+    }
+    this.#shownStatus = text;
   }
 
   /** The code field on the Receive step, for the scene's caret rules. */

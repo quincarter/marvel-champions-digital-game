@@ -39,6 +39,25 @@ describe("mc-save-data-page", () => {
     expect(el.codeField).toBeNull();
   });
 
+  it("scrolls a new status line into view, and only a new one", async () => {
+    const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+    const el = await mount();
+    const drawn = () =>
+      el.shadowRoot!.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>("mc-save-data-status")!
+        .updateComplete;
+    await drawn();
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    el.model = { ...el.model!, phone: true };
+    await el.updateComplete;
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    el.model = { ...el.model!, status: { text: "Problem: unavailable", tone: "error", exportLabel: "Export" } };
+    await el.updateComplete;
+    await drawn();
+    expect(scrolled).toHaveBeenCalledTimes(2);
+    expect(scrolled).toHaveBeenLastCalledWith({ block: "nearest" });
+    scrolled.mockRestore();
+  });
+
   it("swaps the step, and says back from the bar", async () => {
     const el = await mount();
     el.model = {
