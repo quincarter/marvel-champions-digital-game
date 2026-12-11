@@ -3,6 +3,7 @@ import type {
   AccountDevicesModel,
   AccountSignInModel,
 } from "../../../components/account/shared/account-models.types.js";
+import type { AccountProfileLinksModel } from "../../../components/account/mc-account-profile-links/mc-account-profile-links.types.js";
 
 /** The page's one-line notice (unavailable, offline, an error) and its "Try again". */
 export interface AccountNoticeModel {
@@ -42,5 +43,7 @@ export interface AccountPageModel {
   readonly notice: AccountNoticeModel | null;
   readonly signIn: AccountSignInModel | null;
   readonly devices: AccountDevicesModel | null;
+  /** "Your profile": the hub links, in every state. */
+  readonly profile: AccountProfileLinksModel;
   readonly confirm: AccountConfirmModel | null;
 }

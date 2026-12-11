@@ -4,6 +4,7 @@ import type { ScreenHost } from "../../services/screen-host.js";
 import { AccountStore, setAccountController } from "../../shared/stores/account.store.js";
 import { state } from "../../shared/stores/signals.js";
 import type { AccountController, AccountStatus } from "../../shared/stores/account.store.types.js";
+import { SCENES } from "../keys.js";
 import { AccountFlow } from "./flow.js";
 
 const glyphs = { glyph: () => undefined } as unknown as ControlGlyphs;
@@ -16,6 +17,8 @@ const DEVICES = [
 function fake(initial: AccountStatus) {
   const status = state<AccountStatus>(initial);
   const calls: string[] = [];
+  // The service's own busy flag: it outlives a page, so a test sets it from outside any flow.
+  const busy = state(false);
   const log =
     (name: string) =>
     async (...args: unknown[]) => {
@@ -23,6 +26,7 @@ function fake(initial: AccountStatus) {
     };
   const controller: AccountController = {
     status: () => status.get(),
+    busy: () => busy.get(),
     open: log("open"),
     signInWith: log("signInWith"),
     emailStart: log("emailStart"),
@@ -37,7 +41,7 @@ function fake(initial: AccountStatus) {
     refreshDevices: log("refreshDevices"),
     deleteAccount: log("deleteAccount"),
   };
-  return { controller, calls, status };
+  return { controller, calls, status, busy };
 }
 
 function setup(initial: AccountStatus, from?: string) {
@@ -173,6 +177,33 @@ describe("AccountFlow", () => {
     await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
   });
 
+  it("stays busy for a page opened again while the service's operation runs, and ignores actions and links", async () => {
+    const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES });
+    let finish: () => void = () => undefined;
+    t.controller.deleteAccount = () => {
+      t.busy.set(true);
+      return new Promise<void>((resolve) => (finish = () => (t.busy.set(false), resolve())));
+    };
+    t.flow.heard({ type: "delete-account" });
+    t.flow.heard({ type: "confirm", answer: "ok" });
+    // Back, then Account again: a new store and flow over the same controller.
+    const calls: string[] = [];
+    const host = { isActive: () => false, launch: () => calls.push("launch"), leave: () => calls.push("leave") };
+    const again = new AccountFlow({ host: host as unknown as ScreenHost, store: new AccountStore() });
+    expect(again.build(size, glyphs).profile.busy).toBe(true);
+    expect(again.build(size, glyphs).devices?.busy).toBe(true);
+    again.heard({ type: "profile-link", target: "cloud-sync" });
+    again.heard({ type: "profile-link", target: "stats" });
+    again.heard({ type: "sign-out-others" });
+    expect(calls).toEqual([]);
+    expect(t.calls).not.toContain("signOutOthers");
+    finish();
+    expect(again.build(size, glyphs).profile.busy).toBe(false);
+    again.heard({ type: "profile-link", target: "cloud-sync" });
+    expect(calls).toEqual(["launch"]);
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+  });
+
   it("answers the recovery-code question", async () => {
     const t = setup({ kind: "recovery-link" });
     const notice = t.flow.build(size, glyphs).notice;
@@ -245,6 +276,78 @@ describe("AccountFlow", () => {
     expect(t.flow.build(size, glyphs).notice?.text).toMatch(/need a connection/);
     t.flow.heard({ type: "back" });
     expect(t.leave).toHaveBeenCalledWith("Title", {});
+  });
+
+  describe("the profile hub's links", () => {
+    function hub(from?: string, backData?: object) {
+      setAccountController(null);
+      const calls: [string, string, object | undefined][] = [];
+      const host = {
+        isActive: () => false,
+        launch: (key: string, data?: object) => calls.push(["launch", key, data]),
+        leave: (key: string, data?: object) => calls.push(["leave", key, data]),
+      } as unknown as ScreenHost;
+      const flow = new AccountFlow({
+        host,
+        store: new AccountStore(),
+        ...(from ? { from } : {}),
+        ...(backData ? { backData } : {}),
+      });
+      return { flow, calls };
+    }
+
+    it("lists the five links even with no controller (accounts unavailable)", () => {
+      const { flow } = hub();
+      const model = flow.build(size, glyphs);
+      expect(model.signIn).toBeNull();
+      expect(model.profile.links.map((link) => link.target)).toEqual([
+        "cloud-sync",
+        "save-data",
+        "stats",
+        "trophies",
+        "past-games",
+      ]);
+    });
+
+    it("opens Cloud sync and Save data as overlays over the page", () => {
+      const { flow, calls } = hub();
+      flow.heard({ type: "profile-link", target: "cloud-sync" });
+      flow.heard({ type: "profile-link", target: "save-data" });
+      expect(calls).toEqual([
+        ["launch", SCENES.syncData, {}],
+        ["launch", SCENES.saveData, {}],
+      ]);
+    });
+
+    it("opens stats and Past games with Back returning here, and here returning where Account was opened", () => {
+      const { flow, calls } = hub(SCENES.title, { x: 1 });
+      flow.heard({ type: "profile-link", target: "stats" });
+      flow.heard({ type: "profile-link", target: "past-games" });
+      const back = { from: SCENES.account, backData: { from: SCENES.title, backData: { x: 1 } } };
+      expect(calls).toEqual([
+        ["leave", SCENES.playerStats, back],
+        ["leave", SCENES.pastGames, back],
+      ]);
+    });
+
+    it("ignores the links while an account action runs, and draws them disabled", () => {
+      setAccountController(null);
+      const calls: string[] = [];
+      const host = { isActive: () => false, launch: () => calls.push("launch"), leave: () => calls.push("leave") };
+      const store = new AccountStore();
+      store.st.busy = true; // this visit's own load, before the controller exists
+      const flow = new AccountFlow({ host: host as unknown as ScreenHost, store });
+      expect(flow.build(size, glyphs).profile.busy).toBe(true);
+      for (const target of ["cloud-sync", "save-data", "stats", "trophies", "past-games"] as const)
+        flow.heard({ type: "profile-link", target });
+      expect(calls).toEqual([]);
+    });
+
+    it("opens the Trophy Room", () => {
+      const { flow, calls } = hub();
+      flow.heard({ type: "profile-link", target: "trophies" });
+      expect(calls).toEqual([["leave", SCENES.trophyRoom, {}]]);
+    });
   });
 
   it("closes the question, then a rename, then the email step, before it leaves", () => {

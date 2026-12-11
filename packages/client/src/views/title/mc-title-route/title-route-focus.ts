@@ -16,6 +16,7 @@ export const CHROME_MUSIC_STOP = "chrome:music";
 export const CHROME_REPORT_STOP = "chrome:report";
 export const CHROME_LANGUAGE_STOP = "chrome:language";
 export const CHROME_THEME_STOP = "chrome:theme";
+export const CHROME_PROFILE_STOP = "chrome:profile";
 
 /** The notice bar spans the window: its ring is inset this much so it stays on screen. */
 const NOTICE_RING_INSET = 6;
@@ -78,6 +79,7 @@ export function titleStopsOf(input: TitleStopsInput): TitleStops {
     }),
     "rank-badge",
     ...(input.wide ? ["chrome:discord", "chrome:mod-store"] : []),
+    CHROME_PROFILE_STOP,
     CHROME_THEME_STOP,
     CHROME_LANGUAGE_STOP,
     CHROME_MUSIC_STOP,

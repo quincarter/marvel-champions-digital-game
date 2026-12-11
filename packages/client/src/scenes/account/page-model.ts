@@ -119,6 +119,17 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
     notice: null,
     signIn: null,
     devices: null,
+    profile: {
+      heading: t("account.profile.heading"),
+      busy: state.busy,
+      links: [
+        { target: "cloud-sync", label: t("account.profile.cloudSync") },
+        { target: "save-data", label: t("settings.saveData.title") },
+        { target: "stats", label: t("stats.title") },
+        { target: "trophies", label: t("title.trophyRoom") },
+        { target: "past-games", label: t("title.pastGames") },
+      ],
+    },
     confirm: confirm ?? deleting,
   } satisfies AccountPageModel;
   switch (status.kind) {

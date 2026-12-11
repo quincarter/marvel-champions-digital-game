@@ -87,6 +87,11 @@ export interface AccountController {
   /** Read on every draw (a signal underneath). */
   status(): AccountStatus;
   /**
+   * True while an operation (sign-in, sign-out, deletion, a device change) runs. It belongs to the service, so a page
+   * opened again mid-operation sees it too; the service refuses a second operation while one runs.
+   */
+  busy(): boolean;
+  /**
    * Called every time the page opens, and by Try again: puts a failed or offline page back to the ways in (or the
    * devices), reads a signed-in device's list, and finishes a provider's return. It never loads the sign-in SDK for a
    * plain visit: that waits for the first sign-in press.

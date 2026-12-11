@@ -77,6 +77,7 @@ import { goToScreen } from "../ui/transitions.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { PressGuard } from "./press-guard.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
+import { accountReturnScene } from "./account/return-scene.js";
 import { SCENES } from "./keys.js";
 import type { AccountSceneData } from "./account.js";
 import { accountsOffered } from "../sync/account/accounts-offered.js";
@@ -768,9 +769,7 @@ export class SyncDataOverlay extends Phaser.Scene {
    * game in progress is not left for Account). Null hides the button.
    */
   #accountFrom(): string | null {
-    const route = appRouter().current;
-    if (route.kind !== "panel") return null;
-    return this.scene.isActive(route.scene) ? route.scene : null;
+    return accountReturnScene(appRouter().current, (scene) => this.scene.isActive(scene));
   }
 
   /** Account is its own screen: the overlays over the screen close, then it opens; its Back returns to that screen. */

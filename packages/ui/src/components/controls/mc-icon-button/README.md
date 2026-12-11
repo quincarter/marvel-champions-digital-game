@@ -19,17 +19,17 @@ nothing scrolled between (`shared/tap.ts`). The focus route presses it through `
 
 ## Properties
 
-| Name        | Type                                                | Meaning                                |
-| ----------- | --------------------------------------------------- | -------------------------------------- |
-| `icon`      | `globe` `bug` `note` `moon` `sun` `store` `discord` | The picture.                           |
-| `label`     | string                                              | Short words beside the picture.        |
-| `name`      | string                                              | Assistive text and tooltip.            |
-| `lit`       | boolean                                             | Drawn as hovered (its pop-up is open). |
-| `badge`     | string                                              | A count hung on the top right corner.  |
-| `glyph`     | `ControlGlyph` (property)                           | The press glyph hung under it.         |
-| `disabled`  | boolean                                             | A press does nothing.                  |
-| `data-stop` | string                                              | Its focus stop's key.                  |
-| `action`    | unknown (property)                                  | What a tap raises.                     |
+| Name        | Type                                                                                                     | Meaning                                |
+| ----------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `icon`      | `globe` `bug` `note` `moon` `sun` `store` `discord` `person` `person-on` (person with a "signed in" dot) | The picture.                           |
+| `label`     | string                                                                                                   | Short words beside the picture.        |
+| `name`      | string                                                                                                   | Assistive text and tooltip.            |
+| `lit`       | boolean                                                                                                  | Drawn as hovered (its pop-up is open). |
+| `badge`     | string                                                                                                   | A count hung on the top right corner.  |
+| `glyph`     | `ControlGlyph` (property)                                                                                | The press glyph hung under it.         |
+| `disabled`  | boolean                                                                                                  | A press does nothing.                  |
+| `data-stop` | string                                                                                                   | Its focus stop's key.                  |
+| `action`    | unknown (property)                                                                                       | What a tap raises.                     |
 
 ## Events
 
