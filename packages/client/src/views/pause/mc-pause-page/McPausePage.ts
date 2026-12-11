@@ -8,6 +8,7 @@ import "../../../components/pause/mc-pause-log/mc-pause-log.js";
 import "../../../components/pause/mc-pause-menu/mc-pause-menu.js";
 import "../../../components/pause/mc-pause-quick/mc-pause-quick.js";
 import "../../../components/pause/mc-pause-results/mc-pause-results.js";
+import "../../../components/pause/mc-pause-room/mc-pause-room.js";
 import "../../../components/pause/mc-pause-rules/mc-pause-rules.js";
 import "../../../components/pause/mc-pause-table/mc-pause-table.js";
 import type { PauseConfirmInput, PausePageModel } from "../../../components/pause/pause.types.js";
@@ -83,14 +84,16 @@ export class McPausePage extends PauseElement {
       </aside>
       <section class=${classMap({ right: true, ink: searching })}>
         ${this.#search(model)}
-        <div class=${classMap({ body: true, scroller: searching })}>
+        <div class=${classMap({ body: true, scroller: searching || model.room !== null })}>
           ${
             searching && model.results
               ? html`<mc-pause-results .input=${model.results}></mc-pause-results>`
-              : model.logExpanded
-                ? html`<mc-pause-log class="log" .input=${model.log}></mc-pause-log>`
-                : html`<mc-pause-rules class="rules" .input=${model.rules}></mc-pause-rules>
-                    <mc-pause-log class="log" .input=${model.log}></mc-pause-log>`
+              : model.room
+                ? html`<mc-pause-room .input=${model.room} tone="paper"></mc-pause-room>`
+                : model.logExpanded
+                  ? html`<mc-pause-log class="log" .input=${model.log}></mc-pause-log>`
+                  : html`<mc-pause-rules class="rules" .input=${model.rules}></mc-pause-rules>
+                      <mc-pause-log class="log" .input=${model.log}></mc-pause-log>`
           }
         </div>
       </section>
@@ -106,9 +109,11 @@ export class McPausePage extends PauseElement {
           model.searching && model.results
             ? html`<mc-pause-results .input=${model.results}></mc-pause-results>`
             : html`<mc-pause-quick .input=${model.quick}></mc-pause-quick> ${
-                  model.logExpanded
-                    ? html`<mc-pause-log class="log" .input=${model.log}></mc-pause-log>`
-                    : html`<mc-pause-table .input=${model.table}></mc-pause-table>`
+                  model.room
+                    ? html`<mc-pause-room .input=${model.room} tone="ink"></mc-pause-room>`
+                    : model.logExpanded
+                      ? html`<mc-pause-log class="log" .input=${model.log}></mc-pause-log>`
+                      : html`<mc-pause-table .input=${model.table}></mc-pause-table>`
                 }`
         }
       </div>

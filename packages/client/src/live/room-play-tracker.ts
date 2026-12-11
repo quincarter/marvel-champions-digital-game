@@ -9,6 +9,7 @@
  */
 import type { PlayerId } from "@mc/engine";
 import type { RoomPlayRecord, RoomTakeover } from "../engine/room-play.js";
+import type { LiveRoomHostOut, LiveRoomLogCountOut } from "./live-room-protocol.js";
 import type { RoomSeat, RoomState } from "./room-state.js";
 
 /** What was seen of a seat at the previous state: who held it and whether the game was waiting on it. */
@@ -42,6 +43,16 @@ export interface RoomPlayTracker {
   /** The campaign run the room was bound to when the game began (a guest's finished copy writes it). */
   readonly campaign?: NonNullable<RoomPlayRecord["campaign"]>;
   readonly seen: Readonly<Record<string, SeatSeen>>;
+  /** Host hand-over bookkeeping (docs/host-migration.md 2.13); untouched, and not written to the record, in a game that never changed hands. */
+  readonly handover?: {
+    /** The `[from, to)` log stretches this device hosted; `to` is null on the open one (this device is the host now). */
+    readonly stretches: readonly (readonly [number, number | null])[];
+    /** The newest log count seen. */
+    readonly logCount: number;
+    readonly handedOver?: { readonly from: string; readonly atCount: number };
+    /** This device was the host and the game moved on to a successor. */
+    readonly handedOverTo?: { readonly atCount: number };
+  };
 }
 
 export interface TrackStep {
@@ -111,6 +122,12 @@ export function mergeRoomPlay(base: RoomPlayRecord | null | undefined, record: R
     chatSent: Math.max(base.chatSent, record.chatSent),
     strict: base.strict || record.strict,
     cheats: base.cheats || record.cheats,
+    ...((record.handedOver ?? base.handedOver) ? { handedOver: (record.handedOver ?? base.handedOver)! } : {}),
+    ...((record.hosted ?? base.hosted) ? { hosted: (record.hosted ?? base.hosted)! } : {}),
+    // A device that hosts again (the game was handed back to it) is not a stale copy: an earlier run's hand-away is dropped.
+    ...(record.role !== "host" && (record.handedOverTo ?? base.handedOverTo)
+      ? { handedOverTo: (record.handedOverTo ?? base.handedOverTo)! }
+      : {}),
   };
 }
 
@@ -134,7 +151,33 @@ function campaignOf(state: RoomState): RoomPlayRecord["campaign"] | undefined {
   return { runId, nodeId };
 }
 
-function begin(state: RoomState): RoomPlayTracker | null {
+/**
+ * The hand-over bookkeeping a reload resumes from: the stretches the persisted record (same game) kept. A stretch left
+ * open while this device is no longer the host closes at the record's total; a host with none open opens one there.
+ */
+function seedHandover(
+  persisted: RoomPlayRecord | null | undefined,
+  key: string,
+  roomId: string,
+  host: boolean,
+): RoomPlayTracker["handover"] | undefined {
+  if (!persisted || persisted.gameKey !== key || persisted.roomId !== roomId) return undefined;
+  if (!persisted.hosted?.stretches && !persisted.handedOver && !persisted.handedOverTo) return undefined;
+  const total = persisted.hosted?.total ?? persisted.handedOverTo?.atCount ?? persisted.handedOver?.atCount ?? 0;
+  const stretches = (persisted.hosted?.stretches ?? []).map(([from, to]) => [from, to] as [number, number | null]);
+  const open = stretches.findIndex(([, to]) => to === null);
+  if (!host && open >= 0) stretches[open] = [stretches[open]![0], total];
+  if (host && open < 0) stretches.push([total, null]);
+  return {
+    stretches,
+    logCount: total,
+    ...(persisted.handedOver ? { handedOver: persisted.handedOver } : {}),
+    // A device that reloads as the host again holds the game: its earlier hand-away no longer makes its save stale.
+    ...(!host && persisted.handedOverTo ? { handedOverTo: persisted.handedOverTo } : {}),
+  };
+}
+
+function begin(state: RoomState, persisted?: RoomPlayRecord | null): RoomPlayTracker | null {
   if (state.role !== "host" && state.role !== "guest") return null;
   if (state.roomId === null) return null;
   const campaign = runsGame(state) ? undefined : campaignOf(state);
@@ -156,6 +199,8 @@ function begin(state: RoomState): RoomPlayTracker | null {
     ...(campaign ? { campaign } : {}),
     seen: {},
   };
+  const handover = seedHandover(persisted, tracker.gameKey, state.roomId, runsGame(state));
+  if (handover) return refresh({ ...tracker, handover }, state, true);
   // The seats held at the start are mine from the start, not takeovers.
   return refresh(tracker, state, true);
 }
@@ -213,6 +258,11 @@ function refresh(tracker: RoomPlayTracker, state: RoomState, first = false): Roo
   };
 }
 
+type Handover = NonNullable<RoomPlayTracker["handover"]>;
+
+const hostedCommandsOf = (h: Handover): number =>
+  h.stretches.reduce((sum, [from, to]) => sum + Math.max(0, (to ?? h.logCount) - from), 0);
+
 /** The record of a tracked game, or null for a guest who held no seat (a watcher). A host with no seat still has one. */
 export function recordOf(tracker: RoomPlayTracker): RoomPlayRecord | null {
   const mySeats = [...new Set([...tracker.held, ...tracker.taken])].sort() as PlayerId[];
@@ -232,16 +282,99 @@ export function recordOf(tracker: RoomPlayTracker): RoomPlayRecord | null {
     ...(tracker.epic ? { epic: tracker.epic } : {}),
     ...(tracker.competitive ? { competitive: tracker.competitive } : {}),
     ...(tracker.role === "guest" && tracker.campaign ? { campaign: tracker.campaign } : {}),
+    ...(tracker.handover
+      ? {
+          ...(tracker.handover.handedOver ? { handedOver: tracker.handover.handedOver } : {}),
+          ...(tracker.handover.handedOverTo ? { handedOverTo: tracker.handover.handedOverTo } : {}),
+          hosted: {
+            commands: hostedCommandsOf(tracker.handover),
+            total: tracker.handover.logCount,
+            stretches: tracker.handover.stretches,
+          },
+        }
+      : {}),
   };
 }
 
+/** The newest log length seen (the room's command count); only matters once the game has changed hands. */
+export function trackLogCount(tracker: RoomPlayTracker | null, count: number): RoomPlayTracker | null {
+  if (!tracker?.handover) return tracker;
+  return { ...tracker, handover: { ...tracker.handover, logCount: Math.max(tracker.handover.logCount, count) } };
+}
+
+/**
+ * This device's hosting changed at `atCount` commands: it became the host (`from` names the old one) or was demoted to a
+ * guest. The game is one game: `gameKey` stays, only the role and the hosted stretch move. A device that began the game
+ * as host has hosted since command 0.
+ */
+export function trackHostChange(
+  tracker: RoomPlayTracker | null,
+  change: { readonly to: "host" | "guest"; readonly atCount: number; readonly from?: string },
+): RoomPlayTracker | null {
+  if (!tracker || tracker.role === change.to) return tracker;
+  const before: Handover = tracker.handover ?? {
+    stretches: tracker.role === "host" ? [[0, null]] : [],
+    logCount: change.atCount,
+  };
+  const logCount = Math.max(before.logCount, change.atCount);
+  if (change.to === "host") {
+    // Hosting again after handing the game away: this device holds it now, so its save is no stale copy.
+    const { handedOverTo: _away, ...kept } = before;
+    return {
+      ...tracker,
+      role: "host",
+      handover: {
+        ...kept,
+        logCount,
+        stretches: [...before.stretches, [change.atCount, null]],
+        handedOver: { from: change.from ?? "", atCount: change.atCount },
+      },
+    };
+  }
+  return {
+    ...tracker,
+    role: "guest",
+    handover: {
+      ...before,
+      logCount,
+      stretches: before.stretches.map(([from, to]) => [from, to ?? change.atCount] as const),
+      handedOverTo: { atCount: change.atCount },
+    },
+  };
+}
+
+/**
+ * A host session demoted with no tracker yet (a host that reloaded, and the room's welcome says another device hosts now):
+ * the game is tracked from here as one this device hosted for `[0, count)` and then handed on, even though no started
+ * state was seen. Null when the state names no room.
+ */
+export function trackDemotedWithoutGame(state: RoomState, count: number): RoomPlayTracker | null {
+  const begun = begin({ ...state, role: "host" }, null);
+  if (!begun) return null;
+  return trackHostChange({ ...begun, role: "host" }, { to: "guest", atCount: count });
+}
+
 /** Feeds the tracker a room state (each one `platform/room.ts` publishes). */
-export function trackRoomState(tracker: RoomPlayTracker | null, state: RoomState): TrackStep {
+export function trackRoomState(
+  tracker: RoomPlayTracker | null,
+  state: RoomState,
+  /** The record this game's save already holds (same `gameKey`), so a reload resumes the hand-over bookkeeping. */
+  persisted?: RoomPlayRecord | null,
+): TrackStep {
   if (!tracker) {
     const playing = state.started && !state.gameOver && (state.role === "host" || state.role === "guest");
     if (!playing) return NOTHING;
-    const begun = begin(state);
+    const begun = begin(state, persisted);
     return { tracker: begun, progress: begun ? progressOf(begun) : null, finished: null };
+  }
+  // A game that changed hands keeps its tracker across the session swap's blip (role "none" or not started for a moment,
+  // in this room): the hand-over must survive it. Leaving for good is the caller's `null`.
+  if (
+    tracker.handover &&
+    (state.role === "none" || !state.started) &&
+    (state.roomId === null || state.roomId === tracker.roomId)
+  ) {
+    return { tracker, progress: null, finished: null };
   }
   // The room left, or went back to its lobby without an outcome: this game was not played to its end here.
   if (state.role === "none" || state.roomId !== tracker.roomId || !state.started) return NOTHING;
@@ -253,7 +386,7 @@ export function trackRoomState(tracker: RoomPlayTracker | null, state: RoomState
     (table !== tracker.table || (state.gid !== null && gameKeyOf(state, null) !== tracker.gameKey));
   if (another) {
     if (state.gameOver) return NOTHING;
-    const begun = begin(state);
+    const begun = begin(state, persisted);
     return { tracker: begun, progress: begun ? progressOf(begun) : null, finished: null };
   }
   const next = refresh(tracker, state);
@@ -261,12 +394,32 @@ export function trackRoomState(tracker: RoomPlayTracker | null, state: RoomState
   return { tracker: next, progress: progressOf(next), finished: null };
 }
 
-/** The record so far, only for a device that runs the game: a guest's finished row is written once, at the end. */
-function progressOf(tracker: RoomPlayTracker): RoomPlayRecord | null {
-  return tracker.role === "host" ? recordOf(tracker) : null;
+/**
+ * The record so far, only for a device that runs the game: a guest's finished row is written once, at the end. A demoted
+ * host (its game changed hands) keeps writing, so its save carries `handedOverTo` and its stretches.
+ */
+export function progressOf(tracker: RoomPlayTracker): RoomPlayRecord | null {
+  return tracker.role === "host" || tracker.handover ? recordOf(tracker) : null;
 }
 
 /** This device sent a chat line: counted while a game is being tracked. */
 export function trackChatSent(tracker: RoomPlayTracker | null): RoomPlayTracker | null {
   return tracker ? { ...tracker, chatSent: tracker.chatSent + 1 } : tracker;
+}
+
+/**
+ * The always-on tap on host hand-over events (#884, docs/host-migration.md 2.13). `platform/live-watch.ts` emits every
+ * event the room worker posts; `platform/room.ts` taps it at load for its room play bookkeeping. It lives here, not in
+ * the lazy screen-facing `onRoomHostEvent`, so a hand-over is never missed while no lobby is open, and a test that
+ * mocks `live-watch.ts` needs nothing new from it.
+ */
+const hostEventTaps = new Set<(event: LiveRoomHostOut | LiveRoomLogCountOut) => void>();
+
+export function tapRoomHostEvents(listener: (event: LiveRoomHostOut | LiveRoomLogCountOut) => void): () => void {
+  hostEventTaps.add(listener);
+  return () => hostEventTaps.delete(listener);
+}
+
+export function emitRoomHostEvent(event: LiveRoomHostOut | LiveRoomLogCountOut): void {
+  for (const each of [...hostEventTaps]) each(event);
 }

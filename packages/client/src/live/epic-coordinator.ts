@@ -273,6 +273,23 @@ export class EpicCoordinator {
     return this.#state;
   }
 
+  /**
+   * What a planned organizer hand-off carries (#884): the record a reload would restore, from memory (the newest log, saved
+   * or not), so the successor holds exactly what this coordinator had told the tables. Null before the first table spoke.
+   */
+  snapshot(): EpicLogRecord | null {
+    const state = this.#state;
+    const shared = this.#shared;
+    if (!state || !shared) return null;
+    return {
+      roomId: this.#options.roomId,
+      setup: { ...this.#setup, shared },
+      log: [...state.log],
+      savedAt: (this.#options.now ?? Date.now)(),
+      epoch: this.#epoch,
+    };
+  }
+
   /** The shared state as everyone is sent it, or null before there is one. */
   get wire(): PodStateWire | null {
     return this.#state ? podStateWireOf(this.#state, this.#epoch) : null;

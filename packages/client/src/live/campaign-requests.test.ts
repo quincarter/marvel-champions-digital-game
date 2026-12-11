@@ -93,6 +93,17 @@ describe("CampaignRequestTracker", () => {
     await expect(a).resolves.toEqual({ ok: true });
   });
 
+  it("settleAll ends every wait with the refusal at once, without waiting out the timeout", async () => {
+    const { tracker, timers } = setup();
+    const a = tracker.start("run", () => true);
+    const b = tracker.start("run", () => true);
+    tracker.settleAll("stale");
+    await expect(a).resolves.toEqual({ ok: false, refused: "stale" });
+    await expect(b).resolves.toEqual({ ok: false, refused: "stale" });
+    expect(tracker.size).toBe(0);
+    expect(timers.every((timer) => !timer.live)).toBe(true);
+  });
+
   it("clear ends every wait as dropped", async () => {
     const { tracker } = setup();
     const a = tracker.start("run", () => true);

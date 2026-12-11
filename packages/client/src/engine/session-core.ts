@@ -84,7 +84,7 @@ import { emptyRecord, recordEvents, type GameRecord } from "./game-record.js";
 import { summarizeGame } from "./game-summary.js";
 import type { CampaignRecord, CampaignStorage } from "./campaign-storage.js";
 import { isUnfoldedCampaignGame, settledGameIdsOf } from "../campaign/unfolded-game.js";
-import { isRoomGuestSave, type RoomPlayRecord } from "./room-play.js";
+import { isRoomGuestSave, staleHostRowIds, type RoomPlayRecord } from "./room-play.js";
 import { seatResultOfState } from "../view/team-outcome.js";
 import { BACKFILL_BUSY, backfillSummaries } from "./summary-backfill.js";
 
@@ -1002,7 +1002,9 @@ export class EngineSessionCore {
     if (!storage) return null;
     // Newest first: a current game is offered, an older-schema one is retired on the way, and one from a newer
     // build is skipped untouched.
-    const active = (await storage.list()).filter((meta) => meta.status === "active" && !isRoomGuestSave(meta));
+    const all = await storage.list();
+    const stale = staleHostRowIds(all);
+    const active = all.filter((meta) => meta.status === "active" && !isRoomGuestSave(meta) && !stale.has(meta.id));
     for (const meta of active.sort((a, b) => b.updatedAt - a.updatedAt)) {
       // Continue never offers a game this build cannot play; the games list shows it as "update to continue".
       if (isNewerSchema(meta) || writtenByNewerApp(meta, this.#appVersion)) continue;
@@ -1021,8 +1023,10 @@ export class EngineSessionCore {
     const storage = this.#storage;
     if (!storage) return [];
     const found: SaveMeta[] = [];
-    for (const meta of await storage.list()) {
-      if (meta.status !== "active" || meta.guided || isRoomGuestSave(meta)) continue;
+    const all = await storage.list();
+    const stale = staleHostRowIds(all);
+    for (const meta of all) {
+      if (meta.status !== "active" || meta.guided || isRoomGuestSave(meta) || stale.has(meta.id)) continue;
       if (isNewerSchema(meta)) continue;
       // Returned for a newer-app game too (untouched): the list rows it as "update to continue" (`gameRowsOf`).
       if (isCurrentSchema(meta)) found.push(meta);

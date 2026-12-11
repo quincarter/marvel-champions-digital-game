@@ -387,6 +387,10 @@ export type PauseFocusInput =
       /** A live room is open (#876): "Copy watch link" follows the menu rows. */
       readonly watchLink?: boolean;
       readonly showHand?: boolean;
+      /** The host's Room button (#884) follows Full game log. */
+      readonly roomButton?: boolean;
+      /** The Room section's stops (co-hosts, hand over), in draw order, in place of the cards and the log while it is open. */
+      readonly roomStops?: readonly string[];
       /** With something typed in the search: the results' stops, in draw order, in place of the cards and the log. */
       readonly searchResultIds?: readonly string[];
     }
@@ -401,6 +405,10 @@ export type PauseFocusInput =
       readonly confirmingConcede: boolean;
       /** §3.10, G5c part 3: true while a guided run is active, adding "Stop tutorial"/"Turn guide off" ahead of "Table". */
       readonly guidedRunActive?: boolean;
+      /** The host's Room button (#884) follows Resume in the footer. */
+      readonly roomButton?: boolean;
+      /** The Room section's stops, in draw order, in place of the log moments and the Table and Guide rows while it is open. */
+      readonly roomStops?: readonly string[];
       /**
        * With something typed in the search: the results' stops, in draw order, which take the place of everything
        * between the field and the footer.
@@ -416,6 +424,7 @@ export function pauseFocusOrder(input: PauseFocusInput): readonly string[] {
     return [
       "resume",
       "full-game-log",
+      ...(input.roomButton ? ["room"] : []),
       "rules-reference",
       "settings",
       "stats",
@@ -427,21 +436,23 @@ export function pauseFocusOrder(input: PauseFocusInput): readonly string[] {
       ...(input.showHand ? ["show-hand"] : []),
       ...(input.confirmingConcede ? ["concede-confirm-yes", "concede-confirm-cancel"] : ["manual-adjust", "concede"]),
       "search",
-      ...(input.searchResultIds ?? [
-        ...input.keywordIds.map((id) => `keyword:${id}`),
-        ...(input.momentIds ?? []).map((id) => `moment:${id}`),
-      ]),
+      ...(input.searchResultIds ??
+        input.roomStops ?? [
+          ...input.keywordIds.map((id) => `keyword:${id}`),
+          ...(input.momentIds ?? []).map((id) => `moment:${id}`),
+        ]),
     ];
   }
   const footer = input.confirmingConcede
     ? ["concede-confirm-yes", "concede-confirm-cancel"]
-    : ["resume", "save-quit", "concede"];
+    : ["resume", ...(input.roomButton ? ["room"] : []), "save-quit", "concede"];
   if (input.searchResultIds) return ["close", "search", ...input.searchResultIds, ...footer];
   return [
     "close",
     "search",
     "quick-toggle",
     ...input.quickReferenceIds.map((id) => `quick:${id}`),
+    ...(input.roomStops ?? []),
     ...(input.momentIds ?? []).map((id) => `moment:${id}`),
     ...(input.guidedRunActive ? GUIDE_RUN_IDS : []),
     ...input.tableRowIds.map((id) => `table:${id}`),

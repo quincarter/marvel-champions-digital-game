@@ -129,6 +129,20 @@ export const MAX_HELLO_TABLE_TOKENS = 4;
 /** The pod channel: one relayed `event` or `inbound` message, and the broadcast `state`, in JSON bytes. */
 export const MAX_POD_EVENT_BYTES = 16 * 1024;
 export const MAX_POD_STATE_BYTES = 32 * 1024;
+/**
+ * A planned Epic organizer hand-off (#884, docs/host-migration.md 2.11): the coordinator's saved log travels from the
+ * organizer to its successor as `pod:log-handoff` parts, relayed untouched and never stored. One part carries at most this
+ * many characters of the record's JSON (it must fit `MAX_POD_EVENT_BYTES` once escaped). A record has at most
+ * `MAX_LOG_HANDOFF_PARTS` parts, which is derived below from the offer's length and the parts' own pacing.
+ */
+export const MAX_LOG_HANDOFF_CHARS = 4000;
+/**
+ * The parts have a rate bucket of their own (a burst, then a steady rate), apart from the pod's events, so a busy pod
+ * cannot starve a hand-off and the sender can pace to it.
+ */
+export const MAX_LOG_HANDOFF_SNAP_CHARS = 32;
+export const LOG_HANDOFF_BURST = 20;
+export const LOG_HANDOFF_PER_SECOND = 8;
 /** Pod messages per participant: a burst of this many, then `POD_PER_SECOND` a second. */
 export const POD_BURST = 30;
 export const POD_PER_SECOND = 10;
@@ -230,8 +244,11 @@ export function parseLiveRoomEntry(v: unknown): LiveRoomEntry | null {
  * section 9), `tables` (several tables in one room, the Epic mode, section 10) and `teams` (two teams at one table with
  * sealed scenario submissions, the Competitive mode, section 11). `ping` (#1419): the room answers a plain `ROOM_PING`
  * text frame with `ROOM_PONG` and takes `latency` reports; a client sends neither to a room that does not list it.
+ * `succession` (#884, docs/host-migration.md): the room can hand its host role to a seat holder (`host-order`,
+ * `host-handoff`, `host-claim`). Only the Cloudflare Durable Object wrapper lists it; a client shows hand-off UI and sends
+ * the `host-*` messages only to a room that does.
  */
-export type RoomCapability = "watch" | "chat" | "seats" | "play" | "tables" | "teams" | "ping";
+export type RoomCapability = "watch" | "chat" | "seats" | "play" | "tables" | "teams" | "ping" | "succession";
 
 /**
  * Connection quality (#1419). A client sends the plain text frame `ROOM_PING` every `ROOM_PING_INTERVAL_MS` and times
@@ -426,6 +443,100 @@ export function lobbyUndoFor(playMode: LobbyPlayMode, undo: unknown): LobbyUndo 
 export interface LobbyMod {
   readonly id: string;
   readonly version: string;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Host succession (#884, docs/host-migration.md section 2)
+
+/** The organizer role of an Epic room, a host slot beside the table ids. */
+export const ORGANIZER_SLOT = "@organizer";
+/** Most seats in a slot's successor order (a co-host is an order of one). */
+export const MAX_SUCCESSORS = 3;
+/**
+ * How long a vanished host gets to come back before offers start (question 1 in the doc: the owner chose C, 60 s; this
+ * is the only place to change it).
+ */
+export const HOST_GRACE_MS = 60_000;
+/** How long one candidate has to answer a `host-offer` (claim or decline). */
+export const HOST_OFFER_MS = 20_000;
+/**
+ * The most parts one organizer record may have: what the pacing can send inside one offer, halved so a refused part or a
+ * successor that reconnects mid-transfer can have the stream sent again within the same offer.
+ */
+export const MAX_LOG_HANDOFF_PARTS = Math.floor(
+  (LOG_HANDOFF_BURST + (LOG_HANDOFF_PER_SECOND * HOST_OFFER_MS) / 1000) / 2,
+);
+/** After a committed claim, how long the new host has to say `hello { token }` before the slot is vacant again. */
+export const HOST_REATTACH_MS = 30_000;
+/** In `collect` mode (the room's own tail is unverified), how long the arbiter waits for claims before ranking them. */
+export const HOST_COLLECT_MS = 3_000;
+/** Most `tried` entries a `host-state` carries (a room seats at most `MAX_LOBBY_SEATS` per table). */
+export const MAX_HOST_TRIED = MAX_LOBBY_SEATS;
+/** Longest `why` text of a decline or a `tried` entry. */
+/** A `host-decline` reason: a short lowercase code, not free text. */
+export const HOST_WHY_PATTERN = /^[a-z-]{1,32}$/;
+/** What `host-state` says about a slot. */
+export const HOST_SLOT_STATES = ["present", "handing-over", "vacant", "offered", "claimed"] as const;
+export type HostSlotState = (typeof HOST_SLOT_STATES)[number];
+
+/** A host slot: a table id (`t1`, an Epic table) or `ORGANIZER_SLOT`. */
+export const isHostSlot = (v: unknown): v is string =>
+  typeof v === "string" && (v === ORGANIZER_SLOT || TABLE_ID_PATTERN.test(v));
+
+/**
+ * Where a device's copy of a table's log stands: the admission id, the log epoch, the command count and the checksum at
+ * the last checkpoint count at or below `count` (`CHECKSUM_EVERY` = 10; below the first checkpoint it is `checksums[0]`,
+ * never empty).
+ * The room compares integers and strings only; it never reads game contents.
+ */
+export interface HostLogStamp {
+  readonly gid: string;
+  readonly epoch: number;
+  readonly count: number;
+  readonly sum: string;
+}
+
+/** A `HostLogStamp`'s shape: short strings, non-negative integers. */
+export function isHostLogStamp(v: unknown): v is HostLogStamp {
+  const count = (n: unknown): boolean => typeof n === "number" && Number.isInteger(n) && n >= 0;
+  return (
+    isRecord(v) &&
+    typeof v.gid === "string" &&
+    v.gid.length > 0 &&
+    v.gid.length <= 64 &&
+    count(v.epoch) &&
+    count(v.count) &&
+    typeof v.sum === "string" &&
+    v.sum.length > 0 &&
+    v.sum.length <= 64
+  );
+}
+
+/**
+ * A claimant's checksum at one earlier checkpoint (`at`), sent with a `host-claim` whose own checkpoint is past the room's:
+ * it lets the room prove the claim's prefix at the room's last checkpoint (docs/host-migration.md 2.6 point 5).
+ */
+export interface HostLogProof {
+  readonly at: number;
+  readonly sum: string;
+}
+
+/** A `HostLogProof`'s shape: a non-negative integer and a short non-empty string. */
+export function isHostLogProof(v: unknown): v is HostLogProof {
+  return (
+    isRecord(v) &&
+    typeof v.at === "number" &&
+    Number.isInteger(v.at) &&
+    v.at >= 0 &&
+    typeof v.sum === "string" &&
+    v.sum.length > 0 &&
+    v.sum.length <= 64
+  );
+}
+
+/** A successor order: at most `MAX_SUCCESSORS` distinct seat ids. */
+export function isHostOrder(v: unknown): v is string[] {
+  return Array.isArray(v) && v.length <= MAX_SUCCESSORS && v.every(isSeatId) && new Set(v).size === v.length;
 }
 
 /** The most heroes a campaign run names (a room seats up to `MAX_LOBBY_SEATS`). */
@@ -1228,6 +1339,59 @@ export type ClientMessage =
   /** Host only: hand a taken-over seat back to its holder. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "give-back"; readonly seat: string }
   /**
+   * Succession (#884, needs the `succession` cap). Host only: the slot's successors, seat ids, at most `MAX_SUCCESSORS`,
+   * distinct. A co-host is an order of one. Stored in the lobby row; rate limited as a lobby message.
+   */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "host-order"; readonly slot: string; readonly order: string[] }
+  /** Succession. Host only: start a planned hand-over to this seat. */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "host-handoff";
+      readonly slot: string;
+      readonly to: string;
+      /**
+       * `@organizer` only: how many `pod:log-handoff` parts the coordinator's record will take. More than
+       * `MAX_LOG_HANDOFF_PARTS` is refused `too-large` before any offer is made.
+       */
+      readonly parts?: number;
+    }
+  /**
+   * Succession. A seat holder says "I will host": answers a `host-offer`, or is a self-started take-over of a vacant slot.
+   * `gen` is the slot's generation the claim was made against; `stamp` where the claimant's log stands; `mods` what it has
+   * installed of the lobby's mods (id and version).
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "host-claim";
+      readonly slot: string;
+      readonly gen: number;
+      readonly stamp: HostLogStamp;
+      /** Collect mode: the claimant's checksum at the room's checkpoint (`host-offer.room.checkpoint`), when its own is past it. */
+      readonly proof?: HostLogProof;
+      readonly mods: readonly LobbyMod[];
+      /**
+       * A campaign-bound room: the room's campaign copy (run and revision) the claimant's preflight approved. The room
+       * refuses `campaign-changed` when the copy it holds differs at the commit (a claim without one counts as "no copy").
+       */
+      readonly campaign?: { readonly runId: string; readonly rev: number };
+    }
+  /** Succession. The offered seat will not host (no pack, wrong build, the user said no). `why` is a short code (`HOST_WHY_PATTERN`). */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "host-decline";
+      readonly slot: string;
+      readonly gen: number;
+      readonly why?: string;
+    }
+  /**
+   * Succession, Epic rooms. A table host that a hand-over promoted in place says its game is built and streaming, which
+   * ends its reattach window (docs/host-migration.md 2.5). A table host with no window open is answered with nothing.
+   */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "host-ready"; readonly slot: string }
+  /**
    * Pod channel, Epic rooms. A table host's outbound coordinator event; the room relays it to the organizer only.
    * `seq` is the table's own counter (events are idempotent by `(table, seq)` and re-sent after a reconnect). Opaque,
    * at most `MAX_POD_EVENT_BYTES`, rate limited, never stored.
@@ -1251,6 +1415,22 @@ export type ClientMessage =
     }
   /** Organizer only: the shared state for every device's pod strip; broadcast to everyone, the last one kept in memory. */
   | { readonly v: 1; readonly ch: "pod"; readonly kind: "state"; readonly state: unknown }
+  /**
+   * Organizer only, during a planned hand-off of `@organizer` (#884): part `part` of `parts` of the coordinator's saved
+   * record, for the seat the open offer names. `gen` is the offer's generation. The room relays it to that seat's holder
+   * only and keeps just a count of the parts it relayed.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "pod";
+      readonly kind: "log-handoff";
+      readonly gen: number;
+      /** Names the snapshot the parts are cut from (a digest of its JSON): parts of two snapshots are never joined. */
+      readonly snap: string;
+      readonly part: number;
+      readonly parts: number;
+      readonly data: string;
+    }
   /**
    * Show or hide a seat's hand to the table. Its holder may set it; the host may also for a seat it has taken over or one
    * nobody holds (a hero it runs).
@@ -1472,6 +1652,73 @@ export type ServerMessage =
       readonly table: string;
       readonly token: string;
     }
+  /**
+   * Succession (#884). Privately to one candidate (or, `collect`, to every eligible one): catch up to `count` commands of
+   * `gid` at `epoch`, then `host-claim`. Valid for `HOST_OFFER_MS` (`HOST_COLLECT_MS` in collect mode).
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "host-offer";
+      readonly slot: string;
+      readonly gen: number;
+      readonly count: number;
+      readonly epoch: number;
+      readonly gid: string;
+      readonly collect?: true;
+      /**
+       * Collect mode: the room's verified point, its command `count` and the `checkpoint` it holds a checksum for (the last
+       * at or below `count`), so a claimant longer than the room can send a `proof` at that checkpoint.
+       */
+      readonly room?: { readonly count: number; readonly checkpoint: number };
+    }
+  /**
+   * Succession. To everyone, derived from the lobby row (also sent after `welcome`): who hosts a slot and whether it is
+   * changing hands. `tried` lists seats that refused or declined this vacancy and why. `offerUntil` is the open offer's
+   * deadline (ms). `claimsIn` (a vacant slot only) is the ms left until
+   * claims open, when the grace ends: a duration, not a time, so the receiver adds it to its own clock and the two clocks
+   * need not agree; 0 when they are open. `successorsPending` says an eligible successor in the order is still to be
+   * offered the slot, so an ordinary seat may not take over yet. The Competitive team of a hosting seat is not carried yet (depends on owner question 2).
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "host-state";
+      readonly slot: string;
+      readonly gen: number;
+      readonly state: HostSlotState;
+      readonly hostSeat?: string;
+      readonly tried?: readonly { readonly seat: string; readonly why: string }[];
+      readonly offerUntil?: number;
+      readonly claimsIn?: number;
+      readonly successorsPending?: boolean;
+      /** The seat the slot is offered to now, or the next one to be offered (a seat id, public in the roster); absent in collect mode. */
+      readonly nextSeat?: string;
+      /** The slot's successor order as the host last set it (seat ids, absent seats included); sent only when non-empty. */
+      readonly order?: readonly string[];
+    }
+  /**
+   * Succession. Privately to the new host, after the lobby row is saved and never broadcast (only its SHA-256 is stored):
+   * present it in `hello.token` (or, for an Epic table, `tableTokens`) to host the slot.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "host-token";
+      readonly slot: string;
+      readonly gen: number;
+      readonly token: string;
+    }
+  /** Succession. To everyone once committed. The old host reads it as "you are no longer host". */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "host-changed";
+      readonly slot: string;
+      readonly gen: number;
+      readonly host: string;
+      readonly hostSeat?: string;
+    }
   /** To the host alone, answering `seat-decks-request`: the full deck of every seat that has one. */
   | {
       readonly v: 1;
@@ -1557,6 +1804,13 @@ export type ServerMessage =
       /** This cut adjusted the game (an acknowledged Undo past a reveal, issue #909): relayed to everyone. */
       readonly adjusted?: true;
       readonly epoch?: number;
+      /**
+       * A hand-over's epoch carrier that names a longer log than the room recovered (a collect-mode winner's): `to` is the
+       * winner's count, `floor` what the room itself holds and vouches for. A follower holding at least `floor` takes the
+       * new epoch and keeps its whole log (nothing is cut: a follower may hold more than the winner, and the winner's first
+       * `log` replaces it); one holding fewer ignores it. Absent: the plain cut to `to`.
+       */
+      readonly floor?: number;
     }
   | {
       readonly v: 1;
@@ -1650,6 +1904,18 @@ export type ServerMessage =
     }
   /** To everyone (and a joiner, the last one the room holds): the organizer's shared pod state. */
   | { readonly v: 1; readonly ch: "pod"; readonly kind: "state"; readonly state: unknown }
+  /** To the seat a planned organizer hand-off is offered to: one part of the outgoing organizer's coordinator record. */
+  | {
+      readonly v: 1;
+      readonly ch: "pod";
+      readonly kind: "log-handoff";
+      readonly gen: number;
+      /** Names the snapshot the parts are cut from (a digest of its JSON): parts of two snapshots are never joined. */
+      readonly snap: string;
+      readonly part: number;
+      readonly parts: number;
+      readonly data: string;
+    }
   | ({ readonly v: 1; readonly ch: "chat"; readonly kind: "said" } & ChatLine)
   /** To a joiner of a lobby room with chat on, after `welcome`: the last `CHAT_BACKLOG_LINES` lines, oldest first. */
   | { readonly v: 1; readonly ch: "chat"; readonly kind: "backlog"; readonly lines: readonly ChatLine[] };
@@ -1697,7 +1963,26 @@ export type RefusalReason =
    */
   | "campaign"
   /** A lobby change could not be saved: nothing changed, and trying again is safe. */
-  | "not-saved";
+  | "not-saved"
+  /**
+   * Host succession (#884). `host-present`: a `host-claim` for a slot whose host is connected and not handing over.
+   * `claimed`: another claim committed first (the claim's `gen` is stale). `not-eligible`: the claimant is not connected,
+   * holds no seat at that table, is watch-only or has left (or, in a Competitive room, fails the team rule).
+   * `stale-log`: the claim's `LogStamp` does not match the room's table. `mods-mismatch`: the claimant lacks a lobby mod.
+   * `handing-over`: a soft refusal of a proposal while a planned hand-over is in flight (seats retry; not counted toward
+   * closing a noisy socket). `build-mismatch`, `not-seated`, `not-saved` and `lobby-changed` are reused.
+   */
+  | "host-present"
+  | "claimed"
+  | "not-eligible"
+  | "stale-log"
+  | "mods-mismatch"
+  | "handing-over"
+  /**
+   * Host succession (#884). A `host-claim`'s approved campaign copy is not the one the room holds now (the old host stored a
+   * newer one): nothing changed, the claimant judges the new copy and claims again.
+   */
+  | "campaign-changed";
 
 const CHANNELS = new Set(["room", "game", "chat", "pod"]);
 
@@ -1984,6 +2269,28 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "room:take-over":
     case "room:give-back":
       return ok(isSeatId(m.seat));
+    case "room:host-order":
+      return ok(isHostSlot(m.slot) && isHostOrder(m.order));
+    case "room:host-handoff":
+      return ok(isHostSlot(m.slot) && isSeatId(m.to) && (m.parts === undefined || isCount(m.parts)));
+    case "room:host-claim":
+      return ok(
+        isHostSlot(m.slot) &&
+          isCount(m.gen) &&
+          isHostLogStamp(m.stamp) &&
+          (m.proof === undefined || isHostLogProof(m.proof)) &&
+          isMods(m.mods) &&
+          (m.campaign === undefined ||
+            (isRecord(m.campaign) && shortString(m.campaign.runId, 128) && isCount(m.campaign.rev))),
+      );
+    case "room:host-ready":
+      return ok(isHostSlot(m.slot));
+    case "room:host-decline":
+      return ok(
+        isHostSlot(m.slot) &&
+          isCount(m.gen) &&
+          (m.why === undefined || (typeof m.why === "string" && HOST_WHY_PATTERN.test(m.why))),
+      );
     case "room:team-set":
       return ok(isSeatId(m.seat) && isTeam(m.team));
     case "room:team-ready":
@@ -2162,6 +2469,20 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return ok(isTable(m.table) && isCount(m.seq) && "event" in m);
     case "pod:state":
       return ok("state" in m);
+    case "pod:log-handoff":
+      return ok(
+        isCount(m.gen) &&
+          typeof m.snap === "string" &&
+          m.snap.length >= 1 &&
+          m.snap.length <= MAX_LOG_HANDOFF_SNAP_CHARS &&
+          isCount(m.part) &&
+          isCount(m.parts) &&
+          (m.parts as number) >= 1 &&
+          (m.parts as number) <= MAX_LOG_HANDOFF_PARTS &&
+          (m.part as number) < (m.parts as number) &&
+          typeof m.data === "string" &&
+          m.data.length <= MAX_LOG_HANDOFF_CHARS,
+      );
     case "chat:say":
       return ok(
         typeof m.text === "string" && m.text.length <= MAX_CHAT_LENGTH * 4 && (m.cid === undefined || isChatCid(m.cid)),

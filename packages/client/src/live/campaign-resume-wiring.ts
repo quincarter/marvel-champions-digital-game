@@ -7,7 +7,13 @@
  * Per (room, run) there is one session. It ends when the device leaves the room, the room closes or the lobby names another
  * run: the keeper stores the waiting copy first (`leave`).
  */
-import { stampOf, type CampaignStamp, type OnlineCopyMark, type OnlineMark } from "../campaign/campaign-stamp.js";
+import {
+  compareStamps,
+  stampOf,
+  type CampaignStamp,
+  type OnlineCopyMark,
+  type OnlineMark,
+} from "../campaign/campaign-stamp.js";
 import type { CampaignRecord, StoreCopyOutcome } from "../engine/campaign-storage.js";
 import type { ReplaceCopyResult } from "../campaign/campaign-service.js";
 import { clipHostName, createCopyKeeper, type CopyKeeper, type KeepReport } from "./campaign-copy-keeper.js";
@@ -34,7 +40,46 @@ export interface StoredRun {
   readonly online?: OnlineMark;
 }
 
+/**
+ * What `takeRoomVersion` asks the storage for (`CampaignService.replaceRun`): the run this device holds is replaced by the room's
+ * newer version in ONE transaction, only while its stamp still equals `expected` and the room's line is ahead of it.
+ * `unsupported`: this build's storage has no such operation yet (nothing is changed).
+ */
+export type RunReplacement =
+  | { readonly status: "replaced"; readonly record: CampaignRecord }
+  | { readonly status: "kept"; readonly reason: "missing" | "not-a-run" | "changed" | "not-newer" }
+  | { readonly status: "refused"; readonly reason: "invalid" | "too-big" | "unsupported" };
+
+/**
+ * After a campaign room changed hands, the original host's own run can be behind the room's line (docs/host-migration.md 2.14,
+ * owner's answer 5A). `newer`: the room's version descends from this device's run, so the screen may offer "Take the room's
+ * version" and, only after the player's explicit confirm, call `takeRoomVersion`. `diverged`: the two lines forked; it is never
+ * offered as a swap (the screen shows the conflict, nothing is replaced). `mine` is the stamp of the run the player would discard:
+ * pass it back so a run that changed meanwhile is not replaced.
+ */
+export interface RoomVersion {
+  readonly kind: "newer" | "diverged";
+  readonly runId: string;
+  readonly mine: CampaignStamp;
+  readonly room: CampaignStamp;
+}
+
+export type TakeRoomVersionResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      /** `no-offer`: nothing newer is on offer; `no-seat`: only a seat holder takes it; `diverged`: forked lines are never swapped; `changed`: the run moved since the offer; `not-newer`: the room's line is not ahead of it; `refused`: the room's copy cannot be hosted here; `failed`: the storage failed (the run is as it was). */
+      readonly reason: "no-offer" | "no-seat" | "diverged" | "changed" | "not-newer" | "refused" | "failed";
+    };
+
 export interface ResumeWiringDeps {
+  /** `CampaignService.replaceRun`: swaps this device's own, behind run for the room's version, atomically with the expected-stamp guard. */
+  readonly replaceRun: (
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ) => Promise<RunReplacement>;
   /** `CampaignService.storeCopy`. */
   readonly store: (record: CampaignRecord, mark: OnlineCopyMark) => Promise<StoreCopyOutcome>;
   /** `CampaignService.replaceCopy`: swaps the stored copy with the expected stamp for the table's, atomically. */
@@ -83,6 +128,17 @@ export interface ResumeWiring {
    * hostable, too big) or the storage failed (the lobby's "no copy is kept" line says `failed`).
    */
   replaceWithTable(runId: string, expected?: CampaignStamp): Promise<boolean>;
+  /** The room's version of the bound run when it is ahead of (or forked from) the run this device holds itself, or null. */
+  roomVersion(): RoomVersion | null;
+  /** Calls `listener` whenever `roomVersion` changes; returns the unsubscribe. */
+  onRoomVersion(listener: (version: RoomVersion | null) => void): () => void;
+  /**
+   * "Take the room's version", after the player's explicit confirm (the screen owns the confirm): replaces this device's own run
+   * with the room's version in one storage transaction. `expected` is the stamp of the run the player agreed to discard (the
+   * offer's `mine` when omitted); a run that changed since, or that the room's line is not ahead of, is left exactly as it was.
+   * A diverged run is never taken.
+   */
+  takeRoomVersion(runId: string, expected?: CampaignStamp): Promise<TakeRoomVersionResult>;
   /** Ends the session and stores what is waiting (the module is going away). */
   stop(): Promise<void>;
 }
@@ -122,6 +178,13 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
   let report: KeepReport | null = null;
   const listeners = new Set<(report: KeepReport | null) => void>();
   let hostStamps: { runId: string; stamp: CampaignStamp | null } | null = null;
+  let version: RoomVersion | null = null;
+  const versionListeners = new Set<(version: RoomVersion | null) => void>();
+  const setVersion = (next: RoomVersion | null): void => {
+    if (JSON.stringify(next) === JSON.stringify(version)) return;
+    version = next;
+    for (const listener of [...versionListeners]) listener(next);
+  };
   /** The newest room state seen, so an async lookup acts on the seats as they are when it answers, not when it began. */
   let latestRoom: WiringRoom | null = null;
 
@@ -221,6 +284,37 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       },
     });
 
+  /** The mark and stamp of a table copy, read like a stored one. */
+  const tableStampOf = (record: CampaignRecord): CampaignStamp =>
+    stampOf({
+      id: String(record.id),
+      revision: record.revision ?? 0,
+      writeId: record.writeId ?? "",
+      ...(record.line ? { line: record.line } : {}),
+      ...(record.online ? { online: record.online } : {}),
+    });
+
+  /**
+   * Whether the table's copy is ahead of the run this device holds itself (the original host after a hand-over). A copy this
+   * device stores is the keeper's business, and a device with no run has nothing to take over: both read as no version.
+   */
+  function refreshVersion(current: Session, record: CampaignRecord): void {
+    const room = tableStampOf(record);
+    deps.stored(current.runId).then(
+      (held) => {
+        if (session !== current || current.tableCopy?.record !== record) return;
+        if (held.stamp === null || held.online?.role === "copy") return setVersion(null);
+        const order = compareStamps(room, held.stamp);
+        if (order === "ahead") return setVersion({ kind: "newer", runId: current.runId, mine: held.stamp, room });
+        if (order === "diverged") return setVersion({ kind: "diverged", runId: current.runId, mine: held.stamp, room });
+        setVersion(null);
+      },
+      () => {
+        // A failed read offers nothing and hides nothing: the next copy looks again.
+      },
+    );
+  }
+
   function begin(room: WiringRoom, key: string, runId: string): Session {
     let made: Session | null = null;
     made = {
@@ -244,6 +338,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
     const old = session;
     session = null;
     hostStamps = null;
+    setVersion(null);
     dropHave();
     old?.cancelHaveRetry?.();
     if (!old) return;
@@ -267,6 +362,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       const reconnected = connected && !current.wasConnected;
       current.wasConnected = connected;
       const isHost = room.role === "host";
+      if (isHost) setVersion(null);
       const held = room.mySeats[0];
       const before = current.seatNumber;
       current.seatNumber = isHost || held === undefined ? null : seatNumberOfId(held);
@@ -281,6 +377,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
             const record = JSON.parse(copy.record) as CampaignRecord;
             const hostName = room.participants.find((p) => p.id === hostIdOf(room))?.name ?? "";
             current.tableCopy = { record, hostName };
+            refreshVersion(current, record);
             current.keeper.offer({ record, ...(hostName ? { hostName } : {}) });
           } catch {
             // An unreadable copy is not kept; the next one replaces it.
@@ -368,6 +465,54 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
         if (current.haveEpoch === epoch) pushHave(runId, stamp, hintOf(current));
       }
       return true;
+    },
+    roomVersion: () => version,
+    onRoomVersion(listener) {
+      versionListeners.add(listener);
+      return () => void versionListeners.delete(listener);
+    },
+    async takeRoomVersion(runId, expected) {
+      const current = session;
+      const offer = version;
+      if (!current || current.runId !== runId || !current.tableCopy || !offer || offer.runId !== runId) {
+        return { ok: false, reason: "no-offer" };
+      }
+      // Forked lines are never swapped, whatever `expected` says.
+      if (offer.kind === "diverged") return { ok: false, reason: "diverged" };
+      const seatNumber = current.seatNumber;
+      if (seatNumber === null) return { ok: false, reason: "no-seat" };
+      const table = current.tableCopy;
+      const discard = expected ?? offer.mine;
+      try {
+        const held = await deps.stored(runId);
+        // The room moved on while the storage was read.
+        if (session !== current || current.tableCopy !== table) return { ok: false, reason: "changed" };
+        if (held.online?.role === "copy" || held.stamp === null || compareStamps(held.stamp, discard) !== "equal") {
+          return { ok: false, reason: "changed" };
+        }
+      } catch {
+        return { ok: false, reason: "failed" };
+      }
+      const stamp = tableStampOf(table.record);
+      const mark: OnlineCopyMark = { role: "copy", stamp, runId, receivedAt: deps.now(), seatNumber };
+      if (table.hostName) mark.hostName = clipHostName(table.hostName);
+      let outcome: RunReplacement;
+      try {
+        outcome = await deps.replaceRun(runId, discard, table.record, mark);
+      } catch {
+        return { ok: false, reason: "failed" };
+      }
+      if (outcome.status === "refused") return { ok: false, reason: "refused" };
+      if (outcome.status === "kept") {
+        if (outcome.reason === "not-newer") return { ok: false, reason: "not-newer" };
+        return { ok: false, reason: "changed" };
+      }
+      // Committed: the device holds the room's version whatever became of the room meanwhile.
+      if (session === current) {
+        setVersion(null);
+        pushHave(runId, stamp, hintOf(current));
+      }
+      return { ok: true };
     },
     stop: end,
   };

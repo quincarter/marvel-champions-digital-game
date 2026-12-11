@@ -128,6 +128,44 @@ export interface PauseLogInput {
   readonly lines: readonly PauseLogLineInput[];
 }
 
+/** One pickable row of the Room section: a seated player to make a co-host or to hand the game to. */
+export interface PauseRoomRowInput {
+  readonly stop: string;
+  readonly title: string;
+  readonly detail: string;
+  readonly selected: boolean;
+  readonly disabled: boolean;
+  readonly action: PauseEventDetail;
+}
+
+export interface PauseRoomButtonInput {
+  readonly stop: string;
+  readonly label: string;
+  readonly action: PauseEventDetail;
+}
+
+/**
+ * The host's Room section (#884): the co-host picker and Hand over hosting. Present only for the host of a room that offers
+ * hand-over; `confirm` asks "Hand over hosting? ..." under the rows once a player is picked.
+ */
+export interface PauseRoomInput {
+  readonly heading: string;
+  readonly coHosts: { readonly heading: string; readonly note: string; readonly rows: readonly PauseRoomRowInput[] };
+  readonly handOver: {
+    readonly heading: string;
+    readonly note: string;
+    /** The note is the live "Handing over..." state. */
+    readonly busy: boolean;
+    readonly rows: readonly PauseRoomRowInput[];
+    readonly confirm: {
+      readonly title: string;
+      readonly body: string;
+      readonly yes: PauseRoomButtonInput;
+      readonly cancel: PauseRoomButtonInput;
+    } | null;
+  };
+}
+
 export interface PauseConfirmInput {
   readonly sentence: string;
   readonly yes: string;
@@ -150,5 +188,7 @@ export interface PausePageModel {
   readonly logExpanded: boolean;
   readonly quick: PauseQuickInput;
   readonly table: PauseTableInput;
+  /** The host's Room section, drawn in place of the rules / log (wide) or the Table group (phone) while open; else null. */
+  readonly room: PauseRoomInput | null;
   readonly confirm: PauseConfirmInput | null;
 }

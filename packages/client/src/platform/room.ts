@@ -6,7 +6,6 @@
  * Every call is fire-and-forget: its effect arrives as a new `RoomState` through `onRoomState`. A refusal by the room
  * (seat taken, build mismatch, ...) shows as `state.refusal`.
  */
-import { lobbyUndoFor } from "@mc/sync-worker/room-protocol";
 import { forgetRoom, roomIsOver } from "./recent-rooms.js";
 import { clearPopoutToken, PopoutRearm, savePopoutToken } from "./chat-popout-token.js";
 import { syncRoomAddress } from "./room-address.js";
@@ -47,7 +46,17 @@ import { CampaignRequestTracker, type CampaignRequestOutcome } from "../live/cam
 import { observeSeatedGame } from "./watch-history.js";
 import { RoomPlayBindings } from "./room-play-binding.js";
 import { RoomPlayWriter } from "./room-play-writer.js";
-import { trackChatSent, trackRoomState, type RoomPlayTracker } from "../live/room-play-tracker.js";
+import {
+  gameKeyOf,
+  progressOf,
+  tapRoomHostEvents,
+  trackChatSent,
+  trackHostChange,
+  trackDemotedWithoutGame,
+  trackLogCount,
+  trackRoomState,
+  type RoomPlayTracker,
+} from "../live/room-play-tracker.js";
 import type { RoomPlayRecord } from "../engine/room-play.js";
 import { epicTableConfig } from "../live/epic-start.js";
 import { RoomDeckWorker } from "../live/room-deck-check-client.js";
@@ -63,6 +72,7 @@ import type { DeckOption } from "../view/deck-list-model.js";
 import {
   onCampaignRelay,
   postRoomCommand,
+  setRoomHostListener,
   setRoomResumeGameListener,
   setChatPopoutListener,
   setChatSentListener,
@@ -74,14 +84,12 @@ import {
   buildCompetitiveConfig,
   leaderClashRefusals,
   competitiveSeatOrder,
-  localPlayersOf,
-  roomTeamsOf,
   type SealedScenarios,
 } from "../live/competitive-start.js";
 import { setSeatContextSource } from "../view/seat-context.js";
 import { cursorToSend, someoneArrived } from "../view/villain-pacing.js";
 import { selfAnswered } from "../view/room-notices.js";
-import type { LiveRoomIn, LiveRoomOut, UndoBinding } from "../live/live-room-protocol.js";
+import type { LiveRoomHostOut, LiveRoomIn, LiveRoomOut, UndoBinding } from "../live/live-room-protocol.js";
 import { boundUndoMatches } from "../view/undo-binding.js";
 import { keepHostSettings, keptFromRoom } from "../view/host-settings-memory.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
@@ -168,6 +176,117 @@ function writeRoomPlay(record: RoomPlayRecord, table: string): void {
   playWriter.submit(bound.gameId, record, bound.owner);
 }
 
+/**
+ * What each tracked game's save already holds of its room play (loaded once per game, by `gameKey`), so a reload of a
+ * game that changed hands resumes its hosted stretches (`trackRoomState`'s `persisted`, docs/host-migration.md 2.13).
+ * An entry is null until the load answers, or for a game whose save has none.
+ */
+const persistedPlay = new Map<string, RoomPlayRecord | null>();
+
+/** Starts the one load of the running game's persisted room play; when it answers, a tracker that missed it is seeded. */
+function primePersisted(next: RoomState): void {
+  if (next.roomId === null || !next.started || next.gameOver) return;
+  const key = gameKeyOf(next, null);
+  if (persistedPlay.has(key)) return;
+  try {
+    const { store, host } = appSession();
+    const gameId = store.state.gameId;
+    // Not marked as loaded before the save is known (a reloading successor's session resumes it a moment after the first
+    // state): the next state asks again.
+    if (gameId === null || gameId === undefined || typeof host?.listSaves !== "function") return;
+    persistedPlay.set(key, null);
+    void host
+      .listSaves()
+      .then((saves) => {
+        const record = saves.find((save) => save.id === gameId)?.roomPlay;
+        if (!record || (!record.hosted && !record.handedOver && !record.handedOverTo)) return;
+        persistedPlay.set(key, record);
+        const tracker = playTracker;
+        if (!tracker || tracker.gameKey !== record.gameKey || tracker.handover) return;
+        const seeded = trackRoomState(null, state, record).tracker;
+        if (seeded?.handover) playTracker = { ...tracker, handover: seeded.handover };
+      })
+      .catch(() => {});
+  } catch {
+    // A session that cannot list saves has nothing persisted to resume from.
+  }
+}
+
+/**
+ * The save id the room worker said this device's successor session resumes (`room-resume-game`, heard on main whether or
+ * not a screen listens); null until it comes, and again when this device is made the host of another hand-over.
+ */
+let resumedSave: string | null = null;
+let rejoinGameListener: ((gameId: string) => void) | null = null;
+let resumeHooked = false;
+/** Hooks the worker link's one resume listener (this module's), the first time a hand-over or a screen needs it. */
+function hookResumeGame(): void {
+  if (resumeHooked) return;
+  resumeHooked = true;
+  setRoomResumeGameListener((gameId) => {
+    resumedSave = gameId;
+    rejoinGameListener?.(gameId);
+  });
+}
+
+/**
+ * Writes the room play of a game that changed hands, from a host event or a state. A successor's save only exists once
+ * the swap resumed the game: until the app's host can record room play, its records wait for the next state.
+ */
+function writeHandoverPlay(tracker: RoomPlayTracker, record: RoomPlayRecord): void {
+  if (tracker.role === "host" && tracker.handover?.handedOver && playBindings.current === null) {
+    const { store, host } = appSession();
+    // Only the save the swap resumed (the id `#becomeHost` passed to `onResumeGame`): between the swap and the resume the
+    // app may hold no game, or another one, and the first write would bind there for good.
+    if (typeof host?.recordRoomPlay !== "function" || !store.state.gameId || store.state.gameId !== resumedSave) return;
+  }
+  writeRoomPlay(record, tracker.table);
+}
+
+/**
+ * Host hand-over events (#884), heard on main whether or not a screen listens (`tapRoomHostEvents`, fed by
+ * `live-watch.ts`): the log count grew, or this device's hosting changed hands at `count` commands.
+ */
+tapRoomHostEvents((event) => {
+  // Campaign requests sent before the commit were judged against the old host's view: they are stale now, not a 15 s timeout.
+  if (event.kind === "room-host-changed") campaignRequests.settleAll("stale");
+  const tracker = playTracker;
+  if (!tracker) {
+    // A host that reloaded and was demoted by the welcome has no tracker (no started state seen yet): its stretch is
+    // [0, count), the commands the room already held.
+    if (event.kind === "room-host-changed" && !event.mine && state.role === "host" && state.roomId !== null) {
+      const demoted = trackDemotedWithoutGame(state, event.count ?? 0);
+      const record = demoted ? progressOf(demoted) : null;
+      playTracker = demoted;
+      if (demoted && record) writeHandoverPlay(demoted, record);
+    }
+    return;
+  }
+  if (event.kind === "room-log-count") {
+    playTracker = trackLogCount(tracker, event.count);
+    return;
+  }
+  if (event.kind !== "room-host-changed" || event.slot !== tracker.table) return;
+  const atCount = event.count ?? tracker.handover?.logCount ?? 0;
+  if (event.mine) {
+    // The successor: nothing is written yet, its save comes with the swap (the next state with this device as host).
+    // A device taking the game back drops its old binding and the old resume id: its writes go to the save it imports now.
+    hookResumeGame();
+    if (tracker.role !== "host") {
+      playBindings.release();
+      resumedSave = null;
+    }
+    playTracker = trackHostChange(tracker, { to: "host", atCount, from: event.host });
+    return;
+  }
+  if (tracker.role !== "host") return;
+  const demoted = trackHostChange(tracker, { to: "guest", atCount });
+  playTracker = demoted;
+  // The old host's save says its game moved on (`handedOverTo`), with the stretch it hosted.
+  const record = demoted ? progressOf(demoted) : null;
+  if (demoted && record) writeHandoverPlay(demoted, record);
+});
+
 function trackPlay(next: RoomState): void {
   // A game that starts with this device seated is one it played, not watched: a lobby claim that was released before
   // Start never counts (`observeSeatedGame`).
@@ -179,19 +298,25 @@ function trackPlay(next: RoomState): void {
     seated: next.seats.some((s) => s.mine || (next.role === "host" && s.takenOver)),
   });
   const previous = playTracker;
-  const step = trackRoomState(previous, next);
+  if (!previous || !previous.handover) primePersisted(next);
+  const step = trackRoomState(previous, next, persistedPlay.get(gameKeyOf(next, null)) ?? null);
   playTracker = step.tracker;
   playBindings.advance(previous, step.tracker);
   const table = (step.tracker ?? previous)?.table ?? next.tableId ?? "main";
   // As soon as the game starts, not only at its end: a refresh or a drop in between still finds it a room game.
-  if (step.progress) writeRoomPlay(step.progress, table);
+  if (step.progress) {
+    if (step.tracker?.handover) writeHandoverPlay(step.tracker, step.progress);
+    else writeRoomPlay(step.progress, table);
+  }
   const record = step.finished;
   if (!record) {
     if (!step.tracker) playBindings.release();
     return;
   }
-  if (record.role === "host") writeRoomPlay(record, table);
+  // A device whose game changed hands writes its finished record to its own save too (`handedOverTo` marks it stale).
+  if (record.role === "host" || record.handedOverTo !== undefined) writeRoomPlay(record, table);
   playBindings.release();
+  persistedPlay.delete(record.gameKey);
   for (const listener of [...playFinished]) listener(record);
 }
 
@@ -255,9 +380,32 @@ export function talkedAnswer(choice: PendingChoice, local: boolean): string | nu
   return once.answer;
 }
 
+/** The packs last sent to the worker for a takeover (#884); null while none went. */
+let takeoverPacksSent: string | null = null;
+
+/**
+ * A room with `succession` gets the installed packs it may need sent to the worker once; any other room sends nothing.
+ * The helpers load on the first such room, so single player and offline play never fetch them.
+ */
+function syncTakeoverPacks(next: RoomState): void {
+  if (!next.succession || next.role === "none") {
+    takeoverPacksSent = null;
+    return;
+  }
+  void import("../live/room-takeover-deps.js").then(({ packsForTakeover, takeoverPacksKey }) => {
+    // The room may have moved on while the module loaded: judge the latest state.
+    if (!state.succession || state.role === "none") return;
+    const packs = packsForTakeover(state, loadedPacks());
+    const key = takeoverPacksKey(packs);
+    if (key === takeoverPacksSent || (packs.length === 0 && takeoverPacksSent === null)) return;
+    if (postRoomCommand({ kind: "room-packs", packs })) takeoverPacksSent = key;
+  });
+}
+
 function publish(next: RoomState): void {
   const prev = state;
   state = next;
+  syncTakeoverPacks(next);
   trackPlay(next);
   trackTalk(next);
   if (next.role === "host" && next.connection === "connected" && lastPlan) {
@@ -693,8 +841,49 @@ export async function rejoinRoom(code: string, name?: string): Promise<void> {
  * Returns the unsubscribe.
  */
 export function onRejoinGame(listener: (gameId: string) => void): () => void {
-  setRoomResumeGameListener(listener);
-  return () => setRoomResumeGameListener(null);
+  rejoinGameListener = listener;
+  hookResumeGame();
+  return () => {
+    if (rejoinGameListener === listener) rejoinGameListener = null;
+  };
+}
+
+/**
+ * Host hand-over (#884): `slot` changed hands (`room-host-changed`; `mine` says this device is the new host) or this device
+ * was minted a host token (`room-host-token`, which carries no token here). The session swap itself happens in the room
+ * worker; this is for the screens. Returns the unsubscribe.
+ */
+const hostListeners = new Set<(event: LiveRoomHostOut) => void>();
+export function onRoomHostEvent(listener: (event: LiveRoomHostOut) => void): () => void {
+  hostListeners.add(listener);
+  // Hooked on the first listener, so a screen that never asks costs the worker link nothing.
+  setRoomHostListener((event) => {
+    for (const each of [...hostListeners]) each(event);
+  });
+  return () => {
+    hostListeners.delete(listener);
+    if (hostListeners.size === 0) setRoomHostListener(null);
+  };
+}
+
+/** Host only: the successors of `slot` (seat ids); the room ignores it unless it advertises `succession`. */
+export function orderHosts(slot: string, order: readonly string[]): void {
+  postRoomCommand({ kind: "room-host-order", slot, order });
+}
+
+/** Host only: starts a planned hand-over of `slot` to the holder of seat `to`. */
+export function handOffHost(slot: string, to: string): void {
+  postRoomCommand({ kind: "room-host-handoff", slot, to });
+}
+
+/** A seat holder takes over a vacant `slot` (`RoomState.hostSlots[slot].gen`); the worker judges the claim from its own copy of the game. */
+export function claimHost(slot: string, gen: number): void {
+  postRoomCommand({ kind: "room-host-claim", slot, gen });
+}
+
+/** The offered seat will not host `slot`; `why` is a short lowercase code. */
+export function declineHost(slot: string, gen: number, why?: string): void {
+  postRoomCommand({ kind: "room-host-decline", slot, gen, ...(why === undefined ? {} : { why }) });
 }
 
 /** Leaves the room (a host closes its lobby for everyone). Seat tokens are kept, so joining again restores the seats. */
@@ -702,6 +891,9 @@ export function leaveRoom(options: { readonly closeRoom?: boolean } = {}): void 
   lastActivity = null;
   if (state.role === "none") return;
   postRoomCommand({ kind: "room-leave", ...(options.closeRoom ? { closeRoom: true } : {}) });
+  // A real leave, not the session swap's blip: a game that changed hands is not carried across it (`trackRoomState`).
+  playTracker = null;
+  persistedPlay.clear();
   deckWorker.destroy();
   publish(NO_ROOM);
 }
@@ -1032,7 +1224,8 @@ export async function startGame(
   config: SessionConfig,
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<boolean> {
-  const playMode = state.settings?.playMode;
+  // Loaded on the first room game, so single player never fetches host-migration code (`live/room-host-fields.ts`).
+  const { roomHostFieldsOf } = await import("../live/room-host-fields.js");
   // Seat n plays engine player p<n> (setup's player order is the lobby's seat order): the room keeps it for the
   // proposals it forwards, and drops it from any later seat list that omits it.
   // A start that carries `roomLobbyRev` has its mapping written (compare and swap) by `seatMappingAt` before this; one
@@ -1051,10 +1244,8 @@ export async function startGame(
       ...config,
       watchable: true,
       ...(state.roomId ? { room: state.roomId } : {}),
-      ...(playMode ? { roomPlayMode: playMode } : {}),
-      // Strict forces Off; a lobby without the setting (an older Worker) reads as its mode's default.
-      ...(playMode ? { roomUndo: lobbyUndoFor(playMode, state.settings?.undo) } : {}),
-      ...(state.settings?.cheats === true ? { roomCheats: true } : {}),
+      // Play mode, Undo and Cheats: the one builder a successor's takeover also uses (`live/room-host-fields.ts`).
+      ...roomHostFieldsOf(state, "standard"),
       // The live header carries it, so a watcher's board keeps every hand face down. "Host sees every hand" opens hands for
       // the host's own board alone (#887). "Everyone sees every hand" is a teaching table: watchers see the hands too.
       // A seat's "Show my hand" changes mid-game and is not in the header, so a watcher does not get it.
@@ -1339,6 +1530,7 @@ export async function startCompetitive(options: CompetitiveStartOptions): Promis
   const order = competitiveSeatOrder(state);
   const teams = { registration: competitive.teams.registration.seats, resistance: competitive.teams.resistance.seats };
   const begin = async (config: SessionConfig): Promise<boolean> => {
+    const { roomHostFieldsOf } = await import("../live/room-host-fields.js");
     // The seats' decks were fetched and judged since the reveal: re-check before anything is built or launched.
     if (stale()) throw new Error("the teams or scenarios changed while the game was starting");
     // The decks were judged at `config.roomLobbyRev`; the room must still be at it.
@@ -1391,15 +1583,12 @@ export async function startCompetitive(options: CompetitiveStartOptions): Promis
       startRev = judgedRev + 1;
     }
     if (stale()) throw new Error("the teams or scenarios changed while the game was starting");
-    const playMode = state.settings?.playMode;
     return appSession().store.start({
       ...built,
       roomLobbyRev: startRev,
       watchable: true,
       ...(state.roomId ? { room: state.roomId } : {}),
-      ...(playMode ? { roomPlayMode: playMode } : {}),
-      roomTeams: roomTeamsOf(state),
-      localSeats: localPlayersOf(state),
+      ...roomHostFieldsOf(state, "competitive"),
     });
   };
   const cards = currentCardsById();
