@@ -26,7 +26,7 @@ import { parseGlobalResult } from "./global-protocol.js";
 import { GlobalStatsLogic } from "./global-stats.js";
 import { PROOF_HEADER } from "./protocol.js";
 import { ROOM_PING, ROOM_PONG, type Participant } from "./room-protocol.js";
-import { RateLimiterLogic } from "./rate-limiter.js";
+import { RateLimiterLogic, type RoomRateLimits } from "./rate-limiter.js";
 import { ReplayQuotaLogic } from "./replay-quota.js";
 import { RoomCodeLogic } from "./room-code-store.js";
 import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH, LIVE_SOCKETS_PER_CLIENT } from "./room-directory-protocol.js";
@@ -72,8 +72,9 @@ export class TransferRoom {
 export class RateLimiter {
   private readonly limiter: RateLimiterLogic;
 
-  constructor(state: DurableObjectStateLike, _env?: unknown) {
-    this.limiter = new RateLimiterLogic(state.storage);
+  /** Cloudflare passes its env here; `rooms` is only for a self-hosted server that sets its own room allowances. */
+  constructor(state: DurableObjectStateLike, _env?: unknown, rooms?: RoomRateLimits) {
+    this.limiter = new RateLimiterLogic(state.storage, rooms);
   }
 
   async fetch(request: Request): Promise<Response> {
