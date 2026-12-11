@@ -180,6 +180,8 @@ export interface RoomSocketOptions {
   readonly seatTokens?: () => readonly string[];
   /** This player's key for the room (`live/seat-key.ts`), or null: lets their other devices take the seat over (#886). */
   readonly seatKey?: () => string | null;
+  /** The claim code this device is about to use, or null: lets it into a full room (#886). */
+  readonly seatCode?: () => string | null;
   /** Epic rooms: table host tokens (`table-host-token`), read at each (re)connect: they make this device its tables' host again. */
   readonly tableTokens?: () => readonly string[];
   /** Epic rooms: the tables whose logs to receive (`hello.follow`); absent means every table. */
@@ -249,6 +251,7 @@ export class RoomSocket {
     this.#stopPing();
     socket.onopen = () => {
       const seatKey = this.#options.seatKey?.() ?? null;
+      const seatCode = this.#options.seatCode?.() ?? null;
       const hello: ClientMessage = {
         v: ROOM_PROTOCOL_VERSION,
         ch: "room",
@@ -260,6 +263,7 @@ export class RoomSocket {
         ...tokensOf(this.#options.seatTokens),
         ...tableTokensOf(this.#options.tableTokens),
         ...(seatKey ? { seatKey } : {}),
+        ...(seatCode ? { seatCode } : {}),
         ...(this.#options.follow ? { follow: this.#options.follow } : {}),
         caps: this.#options.caps ?? ["watch"],
       };

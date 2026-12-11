@@ -65,6 +65,7 @@ import { GameMirror, type RoomGameSalvage } from "./room-game-mirror.js";
 import { RoomModel } from "./room-model.js";
 import { seatFeedMessage } from "./seat-protocol.js";
 import { SeatMover, type SeatClaimBy } from "./seat-mover.js";
+import { newClaimToken } from "./seat-key.js";
 import { seatTokensFresh, type SeatTokenStore } from "./room-seat-store.js";
 import type { LobbySeatSpec, LobbySettingsPatch, RoomProblem, RoomState, SeatDeckEntry } from "./room-state.js";
 import type { LiveRoomHostOut, RoomFeedIn, RoomFeedOut, UndoBinding } from "./live-room-protocol.js";
@@ -180,6 +181,8 @@ const CAPS = ["watch", "chat", "seats", "tables", "teams"] as const;
 const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams"] as const;
 /** A table host token is kept beside the seat tokens under this prefix (a seat id never has a colon). */
 const TABLE_KEY = "table:";
+/** The secret of a claim on the player's seats (#886), kept here until the lobby shows which seats it opens. */
+const CLAIM_KEY = "claim:";
 
 /** How long the host's Start waits for the other holders' facts (`decksWithFacts`), and how often it looks. */
 export const FACTS_WAIT_MS = 3000;
@@ -296,6 +299,7 @@ export class RoomSession {
     });
     this.#mover = new SeatMover({
       say: (message) => this.#socket?.send(message) ?? false,
+      claimToken: () => this.#claimToken(),
       publish: () => this.#publish(),
       now: deps.now ?? Date.now,
       linkBase: deps.linkBase,
@@ -1460,6 +1464,7 @@ export class RoomSession {
         this.#mover.connecting(this.#seatKey !== null);
         return this.#seatKey;
       },
+      seatCode: () => this.#mover.helloCode(),
       tableTokens: () =>
         Object.entries(this.#tokens)
           .filter(([key]) => key.startsWith(TABLE_KEY))
@@ -1780,7 +1785,6 @@ export class RoomSession {
       // Private to this device: kept and presented on the next hello, never shown.
       this.#tokens[message.seat] = message.token;
       this.#saveTokens();
-      this.#mover.tokenCame();
       return;
     }
     if (message.ch === "room" && message.kind === "seat-decks") {
@@ -1936,6 +1940,7 @@ export class RoomSession {
     let dropped = false;
     const here = new Set(this.#model.state().participants.map((p) => p.id));
     for (const seat of Object.keys(this.#tokens)) {
+      if (seat === CLAIM_KEY) continue;
       if (seat.startsWith(TABLE_KEY)) {
         // A table host token whose table another host took over (or that has none now) is of no more use.
         const table = lobby.tables?.find((t) => `${TABLE_KEY}${t.id}` === seat);
@@ -1955,7 +1960,24 @@ export class RoomSession {
         dropped = true;
       }
     }
+    // A claim's secret goes to the seats it opened. Said by the lobby, not by the answer: that may have been lost.
+    const claim = this.#tokens[CLAIM_KEY];
+    if (claim !== undefined) {
+      const mine = lobby.seats.filter((s) => s.holder === me).map((s) => s.id);
+      for (const seat of mine) this.#tokens[seat] ??= claim;
+      if (mine.some((seat) => this.#tokens[seat] === claim)) {
+        delete this.#tokens[CLAIM_KEY];
+        dropped = true;
+      }
+    }
     if (dropped) this.#saveTokens();
+  }
+
+  /** One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it. */
+  #claimToken(): string {
+    const token = (this.#tokens[CLAIM_KEY] ??= newClaimToken());
+    this.#saveTokens();
+    return token;
   }
 
   async #loadSeatKey(key: Promise<string | null>): Promise<void> {

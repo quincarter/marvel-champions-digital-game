@@ -32,14 +32,14 @@ only; a self-hosted or LAN room gets claim codes.
 
 ## The messages
 
-| Message             | From, to            | What it does                                                                                  |
-| ------------------- | ------------------- | --------------------------------------------------------------------------------------------- |
-| `seat-code-request` | holder to room      | Asks for a code for every seat it holds. A new code replaces the last.                        |
-| `seat-code`         | room to the holder  | The code and how long it lasts. The room stores its hash and end time on the seats.           |
-| `seat-elsewhere`    | room to a device    | The seats the same player holds on another device, each with its generation. Empty when none. |
-| `seat-claim`        | device to room      | Takes the seats over, by `code` or by the `seats` it was told of. All or none.                |
-| `seat-token`        | room to the device  | The seat's new secret, as for any seat given.                                                 |
-| `seat-moved`        | room to the old one | Its seats are gone and its tokens spent.                                                      |
+| Message             | From, to            | What it does                                                                                                      |
+| ------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `seat-code-request` | holder to room      | Asks for a code for every seat it holds. A new code replaces the last.                                            |
+| `seat-code`         | room to the holder  | The code and how long it lasts. The room stores its hash and end time on the seats.                               |
+| `seat-elsewhere`    | room to a device    | The seats the same player holds on another device, each with its generation. Empty when none.                     |
+| `seat-claim`        | device to room      | Takes the seats over, by `code` or by the `seats` it was told of. All or none. Carries their new secret, `token`. |
+| `seat-token`        | room to the device  | The claim is stored: that secret, for each seat.                                                                  |
+| `seat-moved`        | room to the old one | Its seats are gone and its tokens spent.                                                                          |
 
 A room that can do this advertises `seat-move`. Every lobby room does, self-hosted ones included.
 
@@ -56,6 +56,8 @@ A room that can do this advertises `seat-move`. Every lobby room does, self-host
   and a Competitive team's readiness all stay, so a Start judged just before is still good.
 - **The write comes first.** The lobby row with the new token's hash is stored before anyone is told. If the write fails,
   the seat is where it was and the same code still works.
+- **A lost answer loses nothing.** The new device makes the seat's new secret itself and keeps it before it asks. Should
+  its socket drop between the write and the answer, its next hello already opens the seat, by code and by key alike.
 
 ## What is refused
 
@@ -65,11 +67,14 @@ A room that can do this advertises `seat-move`. Every lobby room does, self-host
 | `claimed`        | The seats changed hands since the device was told of them.                                                                   |
 | `build-mismatch` | The new device runs another version of the game. The seat stays where it was.                                                |
 | `multi-seat`     | The new device already has a seat, and the room allows one each.                                                             |
-| `other-table`    | The new device has a seat at another table of an Epic room.                                                                  |
-| `other-team`     | The new device played the other side of a running Competitive game.                                                          |
+| `other-table`    | The new device has a seat at another table of an Epic room, or the seats claimed are at two tables.                          |
+| `other-team`     | The new device played the other side of a running Competitive game, or the seats claimed are on both teams.                  |
 | `handing-over`   | The old device is being made host at this moment. It settles in seconds.                                                     |
 | `rate-limited`   | Codes: 3, then one every 10 s. Tries: 5 a device (one every 10 s), 60 a room (5 a second). Moves: 8 a room (one every 10 s). |
 | `not-saved`      | The room could not store the change. Nothing changed.                                                                        |
+
+A full room still lets in the device that is about to take a seat over: its hello carries the seat key, or the claim code
+(`hello.seatCode`), which is checked only when the room is full, counts as a guess and is not spent until the claim.
 
 A code has 31^6 (about 887 million) values. At the room's limit guessers get about 1,600 tries in a
 code's life, 1 chance in 550,000. A try spends the room's share only while a code is out and it is shaped like one.
@@ -81,9 +86,6 @@ nobody moves a seat in writes exactly what it did before.
 
 ## Not here
 
-- A claim code does not open a full room: the device must be let in first. The seat key does.
-- A device that drops between the move being stored and its token arriving has lost the token. With a seat key it presses
-  Continue here again; without one the host gives the seat back by name.
 - A device that was offline while its seat moved by code is not told why its seat is gone when it returns.
 - A host whose own hero plays on from another device has two finished rows for that game in a synced history: the host's and
   the seat's.

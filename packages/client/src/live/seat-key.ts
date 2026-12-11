@@ -27,3 +27,6 @@ export async function seatKeyFor(master: Uint8Array, roomId: string): Promise<st
   const text = toBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, utf8.encode(roomId))));
   return SEAT_KEY_PATTERN.test(text) ? text : null;
 }
+
+/** The secret a claim's seats will open by (`seat-claim.token`): made here, so this device has it before the room does. */
+export const newClaimToken = (): string => toBase64Url(crypto.getRandomValues(new Uint8Array(32)));

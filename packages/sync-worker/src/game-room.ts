@@ -2617,7 +2617,8 @@ export class GameRoomLogic {
       const found = holds ? [] : this.seatsOfIdent(lobby, p.seatIdent);
       // Two people on one identity, each with a seat: no one device may take both, so neither is offered.
       const many = !lobby.settings.multiSeat && new Set(found.map((seat) => seat.holder)).size > 1;
-      const seats = many ? [] : found;
+      // (Nor seats on opposing teams or at two tables: a claim of them would be refused.)
+      const seats = many || this.seatsSpread(found) ? [] : found;
       const sent = this.elsewhereSent.get(p.id);
       if (holds && sent === undefined) continue;
       const holder = seats[0]?.holder === undefined ? undefined : this.participants.get(seats[0].holder);
@@ -3403,6 +3404,13 @@ export class GameRoomLogic {
     return lobby.seats.some((seat) => seat.tokenHash !== undefined && hashes.includes(seat.tokenHash));
   }
 
+  /** A live claim code opens a full room to the device about to use it (#886). A try spends from the room's guesses. */
+  private async codeAdmits(lobby: LobbyRow | null, typed: string | undefined): Promise<boolean> {
+    if (!lobby || typed === undefined) return false;
+    const holder = await this.codeHolder(lobby, typed, this.clock());
+    return holder !== "bad-code" && holder !== "rate-limited";
+  }
+
   private async hello(socket: RoomSocket, message: Extract<ClientMessage, { kind: "hello" }>): Promise<void> {
     if (socket.getParticipant()) return this.refuse(socket, "bad-message");
     const meta = await this.loadMeta();
@@ -3467,7 +3475,11 @@ export class GameRoomLogic {
         const brought = this.epic() ? lobby?.organizerTable : undefined;
         if (brought !== undefined) await this.replaceHost(this.hostOf(brought));
       } else if (tokenTable !== undefined) await this.replaceHost(this.hostOf(tokenTable));
-      else if (this.participants.size >= this.limits.maxParticipants && !this.holdsSeat(lobby, seatHashes, seatIdent)) {
+      else if (
+        this.participants.size >= this.limits.maxParticipants &&
+        !this.holdsSeat(lobby, seatHashes, seatIdent) &&
+        !(await this.codeAdmits(lobby, lobbyRoom ? message.seatCode : undefined))
+      ) {
         full = true;
         return;
       }
@@ -5870,6 +5882,10 @@ export class GameRoomLogic {
       if (this.holdsOtherTeam(lobby, who.id, seat.id, seat.team)) return refuse("other-team");
       if (await this.switchesSide(lobby, who.id, seat.team)) return refuse("other-team");
     }
+    // Each seat was held against those already here; now against each other. Two devices of one player may sit on opposing
+    // teams or at two tables, and no one device may have both.
+    const spread = this.seatsSpread(found);
+    if (spread) return refuse(spread);
     // Several seats on the one device (the host allowed it once) move together as they are; they never add up to more.
     const from = new Set(found.flatMap((seat) => (seat.holder === undefined ? [] : [seat.holder])));
     if (!settings.multiSeat && this.seatsHeldBy(lobby, who.id) + from.size > 1) return refuse("multi-seat");
@@ -5888,14 +5904,10 @@ export class GameRoomLogic {
     if (!takeToken(this.seatMoveBucket, "room", SEAT_MOVE_BURST, 1 / SEAT_MOVE_REFILL_SECONDS, now)) {
       return refuse("rate-limited");
     }
-    const tokens = await Promise.all(
-      found.map(async (seat) => {
-        const token = newSeatToken();
-        return { seat: seat.id, token, hash: await sha256Hex(token) };
-      }),
-    );
+    // One secret for them all, the claimant's own: it has kept it already, so nothing is lost with the answer.
+    const tokenHash = await sha256Hex(message.token);
     const live = lobby.competitive !== undefined && (await this.gameLive());
-    // Nothing awaits from here to the save. The claimant may have left during the hashes.
+    // Nothing awaits from here to the save. The claimant may have left during the hash.
     if (!this.participants.has(who.id)) return;
     const rehosted = new Set<string>();
     for (const seat of found) {
@@ -5906,7 +5918,7 @@ export class GameRoomLogic {
       if (who.seatIdent === undefined && kept !== undefined) seat.ident = kept;
       seat.holder = who.id;
       seat.holderName = who.name ?? "";
-      seat.tokenHash = tokens.find((t) => t.seat === seat.id)!.hash;
+      seat.tokenHash = tokenHash;
       delete seat.left;
       for (const slot of [this.seatTable(seat), ORGANIZER_SLOT]) {
         const fromHost = old !== undefined && this.hostsSlot(old, slot);
@@ -5928,8 +5940,8 @@ export class GameRoomLogic {
       this.resultLedger.delete(id);
       this.dropRequest(id, who.id);
     }
-    for (const { seat, token } of tokens)
-      this.sendSocket(socket, { v: 1, ch: "room", kind: "seat-token", seat, token });
+    for (const seat of ids)
+      this.sendSocket(socket, { v: 1, ch: "room", kind: "seat-token", seat, token: message.token });
     for (const id of from) {
       this.sendTo(id, {
         v: 1,
@@ -5949,6 +5961,12 @@ export class GameRoomLogic {
       if (this.hostedSlots().includes(slot)) await this.advanceVacancy(lobby, slot, who.id);
     }
     this.sendHostStates(socket, lobby, this.participants.get(who.id));
+  }
+
+  /** Why these seats cannot be on one device together: they are at two tables, or on both teams. */
+  private seatsSpread(seats: readonly StoredSeat[]): "other-table" | "other-team" | null {
+    if (new Set(seats.map((seat) => this.seatTable(seat))).size > 1) return "other-table";
+    return new Set(seats.flatMap((seat) => seat.team ?? [])).size > 1 ? "other-team" : null;
   }
 
   /** A key claim's seats: all the player's, exactly as the claimant was told (`seat-elsewhere`), or the refusal. */
@@ -5972,6 +5990,14 @@ export class GameRoomLogic {
     if (!takeToken(this.seatGuessBuckets, who.id, SEAT_GUESS_BURST, 1 / SEAT_GUESS_REFILL_SECONDS, now)) {
       return "rate-limited";
     }
+    const holder = await this.codeHolder(lobby, typed, now);
+    if (holder === "bad-code" || holder === "rate-limited") return holder;
+    if (holder === who.id) return "bad-code";
+    return lobby.seats.filter((seat) => seat.holder === holder);
+  }
+
+  /** The participant (their id) whose live claim code this is, or the refusal. */
+  private async codeHolder(lobby: LobbyRow, typed: string, now: number): Promise<string> {
     const code = normalizeCodeInput(typed);
     if (!SEAT_CODE_PATTERN.test(code)) return "bad-code";
     // Only a guess that could be right spends from the room's share, so nobody empties it while there is nothing to guess.
@@ -5980,9 +6006,7 @@ export class GameRoomLogic {
       return "rate-limited";
     }
     const hash = await sha256Hex(code);
-    const holder = lobby.seats.find((seat) => seat.moveCode?.hash === hash && seat.moveCode.until > now)?.holder;
-    if (holder === undefined || holder === who.id) return "bad-code";
-    return lobby.seats.filter((seat) => seat.holder === holder);
+    return lobby.seats.find((seat) => seat.moveCode?.hash === hash && seat.moveCode.until > now)?.holder ?? "bad-code";
   }
 
   /**

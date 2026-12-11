@@ -55,6 +55,7 @@ interface Join {
   build?: RoomBuild;
   seatTokens?: string[];
   seatKey?: string;
+  seatCode?: string;
   device?: RoomDevice;
 }
 
@@ -96,7 +97,9 @@ async function table({
     await send(s, { kind: "seat-code-request" });
     return s.last("seat-code")!.code;
   };
-  const claim = (s: FakeSocket, by: object) => send(s, { kind: "seat-claim", rid: 7, ...by });
+  let claims = 0;
+  const claim = (s: FakeSocket, by: object) =>
+    send(s, { kind: "seat-claim", rid: 7, token: String(++claims).padStart(43, "t"), ...by });
   const holder = (seat: string) => host.last("lobby")!.seats.find((x) => x.id === seat)!.holder;
   const propose = (s: FakeSocket) => send(s, { ...game, kind: "propose", command: { n: 1 }, base: 1, pid: 1 });
   const refusal = (s: FakeSocket) => s.last("refused");
@@ -306,6 +309,114 @@ describe("by seat key", () => {
     const pc = await t.join("Ann", { seatKey: ANN });
     await t.claim(pc, { seats: pc.last("seat-elsewhere")!.seats });
     expect(t.holder("s2")).toBe(pc.id);
+  });
+});
+
+describe("a claim whose answer is lost", () => {
+  const token = "k".repeat(43);
+  it.each(["code", "key"])("leaves the seat with the claimant, who has its token already (by %s)", async (by) => {
+    const t = await table({ settings: { multiSeat: true } });
+    await t.assign("s3", t.ann);
+    const pc = await t.join("Ann", by === "key" ? { seatKey: ANN } : {});
+    const proof = by === "key" ? { seats: pc.last("seat-elsewhere")!.seats } : { code: await t.code(t.ann) };
+    // The socket dies under the answer: the room has stored the move, and nothing it sends arrives.
+    pc.send = () => {
+      throw new Error("closed");
+    };
+    await t.claim(pc, { ...proof, token });
+    await t.at.room.close(pc);
+    const back = await t.join("Ann", { seatTokens: [token] });
+    expect(t.holder("s2")).toBe(back.id);
+    expect(t.holder("s3")).toBe(back.id);
+    await t.propose(back);
+    expect(t.host.last("proposal")).toMatchObject({ from: back.id });
+  });
+});
+
+describe("a full room", () => {
+  it("lets in the device with the claim code, and one that lost the answer", async () => {
+    const t = await table({ maxParticipants: 3 });
+    await t.join("Cal");
+    const code = await t.code(t.ann);
+    for (const seatCode of ["222222", "nonsense", undefined])
+      expect((await t.join("Eve", seatCode ? { seatCode } : {})).last("refused")).toMatchObject({ reason: "full" });
+    const pc = await t.join("Ann", { seatCode: `${code.slice(0, 3)}-${code.slice(3)}`.toLowerCase() });
+    expect(pc.of("refused")).toHaveLength(0);
+    const token = "k".repeat(43);
+    await t.claim(pc, { code, token });
+    expect(t.holder("s2")).toBe(pc.id);
+    await t.at.room.close(pc);
+    await t.join("Dee");
+    const back = await t.join("Ann", { seatTokens: [token] });
+    expect(t.holder("s2")).toBe(back.id);
+    // Spent: it opens the room to nobody else.
+    expect((await t.join("Eve", { seatCode: code })).last("refused")).toMatchObject({ reason: "full" });
+  });
+
+  it("counts a code tried at the door as a guess", async () => {
+    const t = await table({ maxParticipants: 3 });
+    await t.join("Cal");
+    const code = await t.code(t.ann);
+    for (let i = 0; i < 60; i++) await t.join("Eve", { seatCode: "222222" });
+    expect((await t.join("Ann", { seatCode: code })).last("refused")).toMatchObject({ reason: "full" });
+  });
+});
+
+describe("one player on two devices that may not be one", () => {
+  it("never joins the seats of opposing teams on a third device", async () => {
+    const t = await table({
+      settings: { mode: "competitive", multiSeat: true },
+      seats: [{ id: "s1" }, { id: "s2" }, { id: "s3" }, { id: "s4" }],
+      start: false,
+    });
+    const tablet = await t.join("Ann", { seatKey: ANN });
+    await t.assign("s3", tablet);
+    await t.send(t.host, { kind: "team-set", seat: "s2", team: "registration" });
+    await t.send(t.host, { kind: "team-set", seat: "s3", team: "resistance" });
+    const pc = await t.join("Ann", { seatKey: ANN });
+    expect(pc.last("seat-elsewhere")!.seats).toEqual([]);
+    const gens = [
+      { seat: "s2", gen: 1 },
+      { seat: "s3", gen: 1 },
+    ];
+    await t.claim(pc, { seats: gens });
+    expect(t.refusal(pc)).toMatchObject({ reason: "other-team", rid: 7 });
+    expect([t.holder("s2"), t.holder("s3")]).toEqual([t.ann.id, tablet.id]);
+    // Their tokens still open them.
+    const back = await t.join("Ann", { seatTokens: [tablet.last("seat-token")!.token] });
+    expect(t.holder("s3")).toBe(back.id);
+  });
+
+  it("never joins the seats of two Epic tables on a third device", async () => {
+    const t = await table({ start: false });
+    await t.send(t.host, { kind: "seat-release", seat: "s1" });
+    await t.send(t.ann, { kind: "seat-release", seat: "s2" });
+    await t.send(t.host, {
+      kind: "lobby-set",
+      settings: { mode: "epic", playMode: "host", multiSeat: true, askToSit: true, mods: [] },
+      tables: [
+        { id: "t1", name: "One", pod: "pa" },
+        { id: "t2", name: "Two", pod: "pb" },
+      ],
+      seats: [
+        { id: "a1", label: "H1", table: "t1", player: "p1" },
+        { id: "b1", label: "H2", table: "t2", player: "p1" },
+      ],
+    });
+    expect(t.refusal(t.host)?.reason).toBeUndefined();
+    const tablet = await t.join("Ann", { seatKey: ANN });
+    await t.assign("a1", t.ann);
+    await t.assign("b1", tablet);
+    const pc = await t.join("Ann", { seatKey: ANN });
+    expect(pc.last("seat-elsewhere")!.seats).toEqual([]);
+    await t.claim(pc, {
+      seats: [
+        { seat: "a1", gen: 1 },
+        { seat: "b1", gen: 1 },
+      ],
+    });
+    expect(t.refusal(pc)).toMatchObject({ reason: "other-table" });
+    expect([t.holder("a1"), t.holder("b1")]).toEqual([t.ann.id, tablet.id]);
   });
 });
 
@@ -560,7 +671,7 @@ describe("a host's seat that comes back to it", () => {
 });
 
 describe("the messages", () => {
-  const parse = (m: object) => parseClientMessage(JSON.stringify({ v: 1, ch: "room", ...m }));
+  const parse = (m: object) => parseClientMessage(JSON.stringify({ v: 1, ch: "room", token: "t".repeat(43), ...m }));
   it("takes a claim by exactly one proof", () => {
     expect(parse({ kind: "seat-claim", code: "ABC234" })).not.toBeNull();
     expect(parse({ kind: "seat-claim", seats: [{ seat: "s1", gen: 0 }] })).not.toBeNull();
@@ -574,6 +685,10 @@ describe("the messages", () => {
     ];
     expect(parse({ kind: "seat-claim", seats: twice })).toBeNull();
     expect(parse({ kind: "seat-claim", code: "x".repeat(33) })).toBeNull();
+  });
+  it("takes a claim only with the secret its seats will open by", () => {
+    expect(parse({ kind: "seat-claim", code: "ABC234", token: undefined })).toBeNull();
+    expect(parse({ kind: "seat-claim", code: "ABC234", token: "short" })).toBeNull();
   });
   it("takes a hello with a well-formed seat key only", () => {
     expect(parse({ kind: "hello", caps: [], seatKey: ANN })).not.toBeNull();

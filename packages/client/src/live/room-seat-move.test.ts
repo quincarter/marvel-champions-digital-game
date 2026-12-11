@@ -321,6 +321,37 @@ describe("a claim that does not go to plan", () => {
     expect(t.last().elsewhere).toBeNull();
   });
 
+  it("loses nothing with the answer: the claim's own secret is kept first, and opens the seat again", async () => {
+    const t = setup();
+    const first = await t.join({}, "ABC234-7K4PQ2", null);
+    first.welcome();
+    expect(first.sent[0]).toMatchObject({ kind: "hello", seatCode: "7K4PQ2" });
+    first.lobby("phone");
+    const { token } = first.of("seat-claim")[0] as unknown as { token: string };
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const kept = async () => Object.entries((await t.seatStore.load("room00000002"))?.tokens ?? {});
+    expect(await kept()).toEqual([["claim:", token]]);
+    // The room stored the move, and the socket died before a word of it came.
+    first.drop();
+    for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const second = FakeSocket.all.at(-1)!;
+    second.welcome();
+    expect(second.sent[0]).toMatchObject({ kind: "hello", seatTokens: [token] });
+    second.lobby("me");
+    expect(second.of("seat-claim")).toHaveLength(0);
+    expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
+    expect(await kept()).toEqual([["s1", token]]);
+  });
+
+  it("goes out again with the same secret, since the last one may have been stored", async () => {
+    const { t, socket } = await claimed();
+    t.fire(SEAT_CLAIM_MS);
+    t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });
+    const [one, two] = socket.of("seat-claim");
+    expect(two!["token"]).toBe(one!["token"]);
+  });
+
   it("still names the seat when someone else's lobby change comes first on the new connection", async () => {
     const { t, socket } = await claimed();
     socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });

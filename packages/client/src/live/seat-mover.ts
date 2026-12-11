@@ -26,6 +26,8 @@ export type SeatClaimBy = { readonly code: string } | "continue";
 
 export interface SeatMoverDeps {
   readonly say: (message: ClientMessage) => boolean;
+  /** The secret the claimed seats will open by, kept on this device before the claim goes out (`seat-claim.token`). */
+  readonly claimToken: () => string;
   readonly publish: () => void;
   readonly now: () => number;
   readonly linkBase: string;
@@ -59,10 +61,8 @@ export class SeatMover {
   #codeAskTimer: unknown = null;
   /** The seats held when the claim went out: one more than these is the claim's. */
   #had: readonly string[] = [];
-  /** The claim's token came: the lobby that shows the seat here is next, on this connection or the one after. */
-  #landed = false;
-  /** As `#landed`, for as long as the claim lasts: a seat that comes after it came by it, whatever lobby was first. */
-  #tokened = false;
+  /** The claim has gone out, on this connection or an earlier one: a seat that comes from now on came by it. */
+  #asked = false;
   /** The seats the last lobby showed here. */
   #held: readonly string[] = [];
   /** The next lobby is the first of this connection: it says whether a token from the last one still held. */
@@ -104,8 +104,7 @@ export class SeatMover {
     if (this.#wanted && this.#claimRid !== null && JSON.stringify(this.#wanted.by) === JSON.stringify(by)) return;
     this.#wanted = { by, mods };
     this.#endClaimWait();
-    this.#landed = false;
-    this.#tokened = false;
+    this.#asked = false;
     this.#problem = null;
     this.#claimTimer = this.#d.setTimer(() => {
       this.#claimTimer = null;
@@ -150,8 +149,7 @@ export class SeatMover {
 
   #endClaim(): void {
     this.#wanted = null;
-    this.#landed = false;
-    this.#tokened = false;
+    this.#asked = false;
     this.#endClaimWait();
   }
 
@@ -161,9 +159,10 @@ export class SeatMover {
     this.#claimTimer = null;
   }
 
-  /** The room gave this device a seat's token (the session keeps it): a claim in flight has its answer. */
-  tokenCame(): void {
-    if (this.#claimRid !== null) this.#landed = this.#tokened = true;
+  /** The code a claim is waiting to use: shown in the hello, it opens a full room. */
+  helloCode(): string | null {
+    const by = this.#wanted?.by;
+    return by === undefined || by === "continue" ? null : by.code;
   }
 
   /** The room could not be reached, or is over: that is what the player is told, not that the claim had no answer. */
@@ -214,12 +213,9 @@ export class SeatMover {
       case "lobby": {
         this.#arrived = this.#arrived.filter((seat) => room.mySeats.includes(seat));
         const came = room.mySeats.filter((seat) => !this.#had.includes(seat));
-        if (this.#wanted && came.length > 0 && (this.#tokened || this.#claimRid !== null)) {
+        if (this.#wanted && came.length > 0 && this.#asked) {
           this.#arrived = [...this.#arrived, ...came];
           this.#endClaim();
-        } else if (this.#fresh) {
-          // The token came and the seat has moved on since: ask again, as for any claim the drop cut off.
-          this.#landed = false;
         }
         this.#fresh = false;
         // This device's own token brought the seat back, and the room tells a holder of no other: nothing to continue.
@@ -280,7 +276,7 @@ export class SeatMover {
   #advance(room: RoomFacts): void {
     const wanted = this.#wanted;
     // (Not before a connection's first lobby: until then the seats are the last connection's, and none count as here.)
-    if (!wanted || this.#fresh || this.#landed || this.#claimRid !== null || !room.settings) return;
+    if (!wanted || this.#fresh || this.#claimRid !== null || !room.settings) return;
     if (!this.#available) return this.#fail({ what: "claim", reason: "unsupported" });
     const { settings } = room;
     // The room cannot read packs: a device that could not play the seat never takes it from the one that can.
@@ -302,8 +298,19 @@ export class SeatMover {
     }
     const rid = this.#nextRid++;
     const proof = wanted.by === "continue" ? { seats: this.#refs } : { code: wanted.by.code };
-    if (!this.#d.say({ v: ROOM_PROTOCOL_VERSION, ch: "room", kind: "seat-claim", ...proof, rid })) return;
+    if (
+      !this.#d.say({
+        v: ROOM_PROTOCOL_VERSION,
+        ch: "room",
+        kind: "seat-claim",
+        ...proof,
+        token: this.#d.claimToken(),
+        rid,
+      })
+    )
+      return;
     this.#claimRid = rid;
+    this.#asked = true;
     this.#had = room.mySeats;
   }
 

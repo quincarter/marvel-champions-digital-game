@@ -269,6 +269,8 @@ export const SEAT_CODE_LENGTH = 6;
 export const SEAT_CODE_PATTERN = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 export const SEAT_CODE_TTL_MS = 5 * 60 * 1000;
 export const SEAT_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+/** `seat-claim.token`: 32 random bytes in base64url. */
+export const SEAT_CLAIM_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 /** A seat as a mover names it: `gen` counts its changes of holder, so a claim made on a stale view loses. */
 export interface SeatMoveRef {
@@ -992,6 +994,11 @@ export type ClientMessage =
        * seat by itself: the room answers with `seat-elsewhere`, and the device asks with `seat-claim`.
        */
       readonly seatKey?: string;
+      /**
+       * The claim code this device is about to take a seat over with (`seat-claim`), so that a full room lets it in. The
+       * room looks at it only then, and it is not spent by it.
+       */
+      readonly seatCode?: string;
       /** Tables to receive logs of: `all` (the default) or the given ids. */
       readonly follow?: "all" | readonly string[];
       readonly caps: readonly RoomCapability[];
@@ -1211,6 +1218,11 @@ export type ClientMessage =
       readonly kind: "seat-claim";
       readonly code?: string;
       readonly seats?: readonly SeatMoveRef[];
+      /**
+       * The secret that opens the seats from now on (`SEAT_CLAIM_TOKEN_PATTERN`), made by the claimant and kept before it
+       * asks: should the socket drop once the move is stored but before the answer, its next hello still has the seats.
+       */
+      readonly token: string;
       readonly rid?: number;
     }
   /** Host only: give a seat to a connected participant. The participant gets a private `seat-token`. */
@@ -2336,6 +2348,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
               m.tableTokens.length <= MAX_HELLO_TABLE_TOKENS &&
               m.tableTokens.every((t) => typeof t === "string" && t.length <= 64))) &&
           (m.seatKey === undefined || (typeof m.seatKey === "string" && SEAT_KEY_PATTERN.test(m.seatKey))) &&
+          (m.seatCode === undefined || (typeof m.seatCode === "string" && m.seatCode.length <= 32)) &&
           (m.follow === undefined || isFollow(m.follow)),
       );
     case "room:latency":
@@ -2361,6 +2374,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "room:seat-claim":
       return ok(
         (m.rid === undefined || isCount(m.rid)) &&
+          typeof m.token === "string" &&
+          SEAT_CLAIM_TOKEN_PATTERN.test(m.token) &&
           (m.code === undefined) !== (m.seats === undefined) &&
           (m.code === undefined || (typeof m.code === "string" && m.code.length <= 32)) &&
           (m.seats === undefined || isSeatMoveRefs(m.seats)),
