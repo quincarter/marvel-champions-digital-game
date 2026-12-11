@@ -462,6 +462,8 @@ export interface SeatMoveProblem {
 export interface SeatMoveState {
   /** The room can do it (`seat-move` capability). */
   readonly available: boolean;
+  /** The room knows this device by its player's sync identity, so their other devices can claim what it holds. */
+  readonly byKey: boolean;
   /** The same player's seats on another device, which this one can take over; null when there are none. */
   readonly elsewhere: { readonly seats: readonly string[]; readonly device?: RoomDevice } | null;
   /** The claim code this device shows, with this device's own clock for when it runs out, and the link that carries it. */
@@ -477,6 +479,7 @@ export interface SeatMoveState {
 
 export const NO_SEAT_MOVE: SeatMoveState = {
   available: false,
+  byKey: false,
   elsewhere: null,
   code: null,
   moved: null,

@@ -77,6 +77,7 @@ export class SeatMover {
     const code = this.#code && this.#code.until > this.#d.now() && held ? this.#code : null;
     return {
       available: this.#available,
+      byKey: this.#available && this.#keyed,
       elsewhere: held ? null : this.#elsewhere,
       code:
         code && room.code

@@ -28,8 +28,14 @@ const room = (over: Partial<RoomState> = {}): RoomState => ({
   mySeats: ["s1"],
   seats: [seat("me")],
   settings: {} as RoomState["settings"],
+  seatMove: { ...NO_ROOM.seatMove, available: true, byKey: true },
   ...over,
 });
+/** A room entered on a sync identity: the worker got its seat master first. */
+const enterLinked = async () => {
+  saveSyncCode(storage, newRecoveryCode());
+  await seatMaster();
+};
 const beacon = () => JSON.parse(kept.get(SEAT_BEACON_KEY) ?? "null") as { code: string | null; at: number } | null;
 
 beforeEach(() => {
@@ -49,11 +55,11 @@ describe("this device's sync identity", () => {
 });
 
 describe("the beacon the player's other devices read", () => {
-  it("is written once while a seat is held, and only with an identity and on the official server", () => {
+  it("is written once while a seat is held, and only with an identity and on the official server", async () => {
     const writer = new SeatBeaconWriter();
     writer.onState(room(), 10);
     expect(beacon()).toBeNull();
-    saveSyncCode(storage, newRecoveryCode());
+    await enterLinked();
     writer.onState(room({ server: "http://192.168.1.5:8787" }), 10);
     writer.onState(room({ mySeats: [] }), 10);
     expect(beacon()).toBeNull();
@@ -64,26 +70,26 @@ describe("the beacon the player's other devices read", () => {
     expect(seatElsewhereRoom(20)).toBe("ABC234");
   });
 
-  it("stays when the seat went to another device of the player, and when the connection is down", () => {
-    saveSyncCode(storage, newRecoveryCode());
+  it("stays when the seat went to another device of the player, and when the connection is down", async () => {
+    await enterLinked();
     const writer = new SeatBeaconWriter();
     writer.onState(room(), 10);
-    const moved = { ...NO_ROOM.seatMove, moved: { seats: ["s1"] } };
+    const moved = { ...room().seatMove, moved: { seats: ["s1"] } };
     writer.onState(room({ mySeats: [], seats: [seat("pc")], seatMove: moved }), 11);
     writer.onState(room({ connection: "reconnecting", mySeats: [], seats: [] }), 12);
     expect(seatElsewhereRoom(20)).toBe("ABC234");
   });
 
-  it("is not ended by the moment after a rejoin when the lobby has not come yet", () => {
-    saveSyncCode(storage, newRecoveryCode());
+  it("is not ended by the moment after a rejoin when the lobby has not come yet", async () => {
+    await enterLinked();
     const writer = new SeatBeaconWriter();
     writer.onState(room(), 10);
     writer.onState(room({ mySeats: [], seats: [], settings: null }), 11);
     expect(seatElsewhereRoom(20)).toBe("ABC234");
   });
 
-  it("ends when the seat was given up, the room is over, or no device holds a seat there", () => {
-    saveSyncCode(storage, newRecoveryCode());
+  it("ends when the seat was given up, the room is over, or no device holds a seat there", async () => {
+    await enterLinked();
     const writer = new SeatBeaconWriter();
     writer.onState(room(), 10);
     writer.onState(room({ mySeats: [], seats: [seat(null)] }), 11);
@@ -96,5 +102,55 @@ describe("the beacon the player's other devices read", () => {
     expect(seatElsewhereRoom(20)).toBe("ABC234");
     writer.forget("ABC234", 16);
     expect(seatElsewhereRoom(20)).toBeNull();
+  });
+
+  it("is not written for a seat taken before the device was linked", async () => {
+    const writer = new SeatBeaconWriter();
+    expect(seatMaster()).toBeNull();
+    writer.onState(room({ seatMove: NO_ROOM.seatMove }), 10);
+    saveSyncCode(storage, newRecoveryCode());
+    writer.onState(room({ seatMove: NO_ROOM.seatMove }), 11);
+    writer.onState(room(), 12);
+    expect(beacon()).toBeNull();
+    // Entered again with the link, the room knows the player.
+    await seatMaster();
+    writer.onState(room(), 13);
+    expect(beacon()).toEqual({ code: "ABC234", at: 13 });
+  });
+
+  it("is not written where the key could not be made, or the room was shown none", async () => {
+    const writer = new SeatBeaconWriter();
+    // Linked, but the key code fails: the room is entered without a key.
+    saveSyncCode(storage, newRecoveryCode());
+    vi.stubGlobal("crypto", { subtle: undefined });
+    try {
+      expect(await seatMaster()).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.stubGlobal("localStorage", storage);
+    }
+    writer.onState(room(), 10);
+    expect(beacon()).toBeNull();
+    await enterLinked();
+    writer.onState(room({ seatMove: { ...NO_ROOM.seatMove, available: true } }), 11);
+    expect(beacon()).toBeNull();
+  });
+
+  it("is taken back when the link changes mid-room, once, and written again when it is the room's again", async () => {
+    await enterLinked();
+    const first = loadSyncCode(storage)!;
+    const writer = new SeatBeaconWriter();
+    writer.onState(room(), 10);
+    saveSyncCode(storage, newRecoveryCode());
+    writer.onState(room(), 11);
+    expect(beacon()).toEqual({ code: null, at: 11 });
+    // The new identity's own device says it has a seat in this very room: not this device's to take back.
+    kept.set(SEAT_BEACON_KEY, JSON.stringify({ code: "ABC234", at: 12 }));
+    writer.onState(room(), 13);
+    expect(beacon()).toEqual({ code: "ABC234", at: 12 });
+    kept.set(SEAT_BEACON_KEY, JSON.stringify({ code: null, at: 14 }));
+    saveSyncCode(storage, first);
+    writer.onState(room(), 15);
+    expect(beacon()).toEqual({ code: "ABC234", at: 15 });
   });
 });

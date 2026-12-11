@@ -124,11 +124,13 @@ describe("the key shown to the room", () => {
     const socket = await t.join();
     socket.welcome();
     expect(socket.sent[0]).toMatchObject({ kind: "hello", seatKey: await seatKeyFor(MASTER, "room00000002") });
+    expect(t.last().byKey).toBe(true);
 
     const none = setup();
     const plain = await none.join({}, "ABC234", null);
     plain.welcome();
     expect(Object.keys(plain.sent[0]!)).not.toContain("seatKey");
+    expect(none.last()).toMatchObject({ available: true, byKey: false });
 
     const lan = setup();
     const home = await lan.join({ syncUrl: "http://192.168.1.5:8787" });
@@ -152,6 +154,10 @@ describe("the key shown to the room", () => {
     late.fire(3000);
     await settle();
     expect(FakeSocket.all).toHaveLength(1);
+    // The master comes too late for this room: it was shown no key.
+    late.controller.onRoomCommand({ kind: "seat-master", master: MASTER });
+    FakeSocket.all[0]!.welcome();
+    expect(late.last()).toMatchObject({ available: true, byKey: false });
   });
 });
 
