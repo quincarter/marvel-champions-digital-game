@@ -80,13 +80,13 @@ export function seatElsewhereRoom(now = Date.now()): string | null {
 export class SeatBeaconWriter {
   #held: { readonly roomId: string; readonly seats: readonly string[] } | null = null;
   #holding = false;
-  /** What this device last wrote, to take back should its identity change. */
-  #wrote: string | null = null;
+  /** The offer of the seat held here, whoever wrote it (this page, one before a reload, the player's other device). */
+  #offer: string | null = null;
 
   onState(state: RoomState, now = Date.now()): void {
     if (!state.roomId || !state.code || state.server !== syncServiceUrl()) return;
     const identity = identityNow();
-    if (identity === null || identity !== roomIdentity) return this.#takeBack(now);
+    if (identity === null || identity !== roomIdentity) return this.#takeBack();
     // A room just (re)entered has no seats to read until its lobby comes: no seat there yet is not a seat given up.
     const here = state.connection === "connected" && state.settings !== null;
     // A seat the room does not know by this identity is not one the player's other devices could claim.
@@ -106,6 +106,8 @@ export class SeatBeaconWriter {
     const over = state.connection === "ended" && roomIsOver(state.problem);
     this.#write({ code: state.code, held, gained, gone, over }, now);
     if (gone) this.#held = null;
+    const stored = read(SEAT_BEACON_KEY);
+    if (held && parseSeatBeacon(stored)?.code === state.code) this.#offer = stored;
   }
 
   /** The room answered that no device of the player holds a seat there, or it is over: the offer stops everywhere. */
@@ -114,12 +116,13 @@ export class SeatBeaconWriter {
   }
 
   /** The seat is another identity's than the one synced now: an offer of it would reach devices that cannot claim it. */
-  #takeBack(now: number): void {
+  #takeBack(): void {
     const stored = read(SEAT_BEACON_KEY);
-    const code = stored !== null && stored === this.#wrote ? parseSeatBeacon(stored)?.code : null;
-    this.#wrote = null;
+    const code = stored !== null && stored === this.#offer ? parseSeatBeacon(stored)?.code : null;
+    this.#offer = null;
     this.#holding = false;
-    if (code) this.forget(code, now);
+    // No later than it must be: it replaces this offer, and never a newer one the next identity's devices have made.
+    if (code) this.forget(code, 0);
   }
 
   #write(facts: Parameters<typeof nextSeatBeacon>[1], now: number): void {
@@ -127,7 +130,6 @@ export class SeatBeaconWriter {
     if (next === null) return;
     try {
       storage()?.setItem(SEAT_BEACON_KEY, next);
-      this.#wrote = next;
       notifySaveDataChanged("progress");
     } catch {
       // Storage full or blocked: the other device joins with the room's code instead.

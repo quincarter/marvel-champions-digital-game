@@ -6,9 +6,11 @@ vi.mock("../sync/save-data-changed.js", () => ({ notifySaveDataChanged: mocks.ch
 
 import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { NO_ROOM, type RoomSeat, type RoomState } from "../live/room-state.js";
-import { loadSyncCode, newRecoveryCode, saveSyncCode } from "../sync/sync-credentials.js";
+import { saveAccountSession } from "../sync/account/account-session.js";
+import { clearSyncCode, loadSyncCode, newRecoveryCode, saveSyncCode } from "../sync/sync-credentials.js";
 import { hasSyncIdentity, SeatBeaconWriter, seatElsewhereRoom, seatMaster } from "./seat-identity.js";
 
+const ACCOUNT = "a".repeat(32);
 const kept = new Map<string, string>();
 const storage = {
   getItem: (key: string) => kept.get(key) ?? null,
@@ -134,6 +136,45 @@ describe("the beacon the player's other devices read", () => {
     await enterLinked();
     writer.onState(room({ seatMove: { ...NO_ROOM.seatMove, available: true } }), 11);
     expect(beacon()).toBeNull();
+  });
+
+  it("is taken back though this page did not write it: before a reload, or by the player's other device", async () => {
+    await enterLinked();
+    kept.set(SEAT_BEACON_KEY, JSON.stringify({ code: "ABC234", at: 10 }));
+    const writer = new SeatBeaconWriter();
+    writer.onState(room(), 20);
+    expect(beacon()!.at).toBe(10);
+    saveSyncCode(storage, newRecoveryCode());
+    writer.onState(room(), 30);
+    // Only just later than what it replaces: an offer the new identity's devices made since then still wins.
+    expect(beacon()).toEqual({ code: null, at: 11 });
+  });
+
+  it("goes by the account's key when signed in: a new token keeps it, and replacing a code does not", async () => {
+    const account = (dataKey: string, secret: string) =>
+      saveAccountSession(storage, {
+        token: `mca.${ACCOUNT}.${"d".repeat(16)}.${secret.repeat(43)}`,
+        accountId: ACCOUNT,
+        spaceId: "5".repeat(32),
+        dataKey,
+      });
+    const key = (byte: number) => btoa(String.fromCharCode(...new Uint8Array(32).fill(byte)));
+    account(key(1), "a");
+    expect(await seatMaster()).toHaveLength(32);
+    const writer = new SeatBeaconWriter();
+    writer.onState(room(), 10);
+    expect(beacon()!.code).toBe("ABC234");
+    account(key(1), "b");
+    writer.onState(room(), 11);
+    expect(beacon()!.code).toBe("ABC234");
+    kept.clear();
+    await enterLinked();
+    writer.onState(room(), 12);
+    expect(beacon()!.code).toBe("ABC234");
+    clearSyncCode(storage);
+    account(key(1), "a");
+    writer.onState(room(), 13);
+    expect(beacon()!.code).toBeNull();
   });
 
   it("is taken back when the link changes mid-room, once, and written again when it is the room's again", async () => {

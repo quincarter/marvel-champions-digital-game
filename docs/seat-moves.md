@@ -29,7 +29,7 @@ The room must learn "this is the same player" and nothing about who that is.
 
 The offer on Play online is one small synced value naming the room. A device writes it only while the room knows it by the
 identity it is synced to now. Link, sign in or switch accounts after taking the seat and nothing is offered (an offer
-already out is taken back) until the room is entered again; a claim code still moves the seat.
+already out is taken back, as long as the device is still in the room) until the room is entered again; a claim code still moves the seat.
 
 No account id, session token or recovery code is ever sent to a room. The client sends `seatKey` to the official server
 only; a self-hosted or LAN room gets claim codes.
