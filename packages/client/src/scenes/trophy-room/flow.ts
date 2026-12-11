@@ -12,7 +12,7 @@ import type { ScreenHost } from "../../services/screen-host.js";
 import type { TrophyRoomStore } from "../../shared/stores/trophy-room.store.js";
 import type { AfterDraw } from "../../view/draw-waiters.js";
 import { familyTarget, pageTarget } from "../../view/focus-list.js";
-import type { TrophySort, TrophyView } from "../../view/trophy-room-model.js";
+import { isTrophySearch, type TrophySort, type TrophyView } from "../../view/trophy-room-model.js";
 import { SCENES } from "../keys.js";
 import type { PlayerStatsData } from "../player-stats.js";
 import { keyOfAchievementRow, keyOfTrophyRow } from "./trophy-room-keys.js";
@@ -123,9 +123,9 @@ export class TrophyRoomFlow {
     return true;
   }
 
-  /** R3 (and the Expand key) opens every family, or folds them all once every one is open. */
+  /** R3 (and the Expand key) opens every family, or folds them all once every one is open; not while a search lists. */
   expand(): void {
-    if (this.#st.open === null) this.expandAll();
+    if (this.#st.open === null && !isTrophySearch(this.#st.query)) this.expandAll();
   }
 
   toggleFilters(): void {

@@ -280,18 +280,24 @@ export function trophyRowsOf(
 }
 
 /**
+ * Whether `query` searches at all: it holds a letter or a digit. Spaces and punctuation alone match nothing worth
+ * listing (every word of nothing matches everything), so the families stay up.
+ */
+export const isTrophySearch = (query: string): boolean => /[\p{L}\p{N}]/u.test(query);
+
+/**
  * The achievements a search finds, best match first, across every family (the families' headings do not apply: a
  * match is listed by itself, its state and reward on the card). It reads what the card shows (the name and the
  * description in the app's language, the pack and the family), fuzzy and accent-free (`view/deck-search.ts`); every word
- * of the query must match. Ties keep the book's order. `hideEarned` drops the earned ones. A blank query lists nothing:
- * the caller shows the families then.
+ * of the query must match. Ties keep the book's order. `hideEarned` drops the earned ones. A query that does not search
+ * (`isTrophySearch`: blank, or no letter or digit) lists nothing: the caller shows the families then.
  */
 export function trophySearchRowsOf(
   statuses: readonly AchievementStatus[],
   query: string,
   hideEarned = false,
 ): readonly AchievementTrophyRow[] {
-  if (query.trim() === "") return [];
+  if (!isTrophySearch(query)) return [];
   const hits: { row: AchievementTrophyRow; score: number; index: number }[] = [];
   statuses.forEach((status, index) => {
     if (hideEarned && status.earned) return;

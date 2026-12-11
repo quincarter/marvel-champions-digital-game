@@ -8,11 +8,14 @@ import {
   type AchievementHistory,
 } from "../progression/achievements.js";
 import type { PackAchievementSource } from "../progression/mod-achievements.js";
+import { achievementTextIn } from "../progression/achievements-es.js";
+import { artLanguageNow, setArtLanguage } from "../art/art-source.js";
 import {
   ALL_OPEN_TROPHY_VIEW as ALL_OPEN,
   DEFAULT_TROPHY_VIEW,
   TRACKED_LATER,
   formatTrophyNumber,
+  isTrophySearch,
   trophyHeaderOf,
   trophyRowHeightsOf,
   trophyRowsOf,
@@ -21,6 +24,13 @@ import {
   type TrophyRow,
   type TrophyView,
 } from "./trophy-room-model.js";
+
+/** A text's lowercase words, for picking test words the way a player would type them. */
+const wordsIn = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
 
 const won = (scenarioId: string) => ({
   status: "won",
@@ -266,6 +276,55 @@ describe("trophySearchRowsOf", () => {
     expect(rows.map((r) => r.id)).toContain(target.id);
     expect(rows.every((r) => r.kind === "achievement")).toBe(true);
     expect(trophySearchRowsOf(statuses, "zzzqqq nothing")).toEqual([]);
+  });
+
+  it("matches an accented word typed without its accents (Spanish)", () => {
+    const before = artLanguageNow();
+    setArtLanguage("es");
+    try {
+      const strip = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "");
+      let found: { id: string; word: string } | null = null;
+      for (const def of ACHIEVEMENTS) {
+        const words = achievementTextIn(def, "es");
+        const word = `${words.name} ${words.description}`
+          .split(/[^\p{L}]+/u)
+          .find((w) => w.length > 4 && strip(w) !== w);
+        if (word) {
+          found = { id: def.id, word };
+          break;
+        }
+      }
+      expect(found, "an achievement with an accented word in Spanish").not.toBeNull();
+      const rows = trophySearchRowsOf(achievementStatuses(history), strip(found!.word));
+      expect(rows.map((r) => r.id)).toContain(found!.id);
+      // And the other way round: the accented word finds it too.
+      expect(trophySearchRowsOf(achievementStatuses(history), found!.word).map((r) => r.id)).toContain(found!.id);
+    } finally {
+      setArtLanguage(before);
+    }
+  });
+
+  it("ranks a match in the name above a match only in the description", () => {
+    const named = (word: string) => (a: (typeof ACHIEVEMENTS)[number]) => wordsIn(a.name).includes(word);
+    const described = (word: string) => (a: (typeof ACHIEVEMENTS)[number]) =>
+      !wordsIn(a.name).some((w) => w.startsWith(word.slice(0, 3))) && wordsIn(a.description).includes(word);
+    const word = [...new Set(ACHIEVEMENTS.flatMap((a) => wordsIn(a.name)))]
+      .filter((w) => w.length > 4)
+      .find((w) => ACHIEVEMENTS.some(named(w)) && ACHIEVEMENTS.some(described(w)));
+    expect(word, "a word in one achievement's name and only another's description").toBeDefined();
+    const ids = trophySearchRowsOf(statuses, word!).map((r) => r.id);
+    const inName = ACHIEVEMENTS.filter(named(word!)).map((a) => ids.indexOf(a.id));
+    const inDescription = ACHIEVEMENTS.filter(described(word!)).map((a) => ids.indexOf(a.id));
+    expect(inName.every((at) => at >= 0)).toBe(true);
+    expect(inDescription.every((at) => at >= 0)).toBe(true);
+    expect(Math.max(...inName)).toBeLessThan(Math.min(...inDescription));
+  });
+
+  it("lists nothing for a query with no letter or digit", () => {
+    expect(trophySearchRowsOf(statuses, "?! -")).toEqual([]);
+    expect(isTrophySearch("?! -")).toBe(false);
+    expect(isTrophySearch("é")).toBe(true);
+    expect(isTrophySearch("7")).toBe(true);
   });
 
   it("drops the earned ones when asked", () => {

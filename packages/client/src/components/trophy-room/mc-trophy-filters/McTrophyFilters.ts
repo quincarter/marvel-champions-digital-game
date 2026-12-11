@@ -1,4 +1,4 @@
-import { type McSearchBar, type McSearchDetail } from "@mc/ui";
+import { type McSearchDetail } from "@mc/ui";
 import { html, nothing, type PropertyDeclarations } from "lit";
 import "../../filter-chips/mc-filter-chips/mc-filter-chips.js";
 import type { FilterPickDetail } from "../../filter-chips/mc-filter-chips/mc-filter-chips.types.js";
@@ -13,7 +13,7 @@ import type { McTrophyFiltersProps, TrophyFiltersModel } from "./mc-trophy-filte
 /**
  * # Trophy filters
  * The bar under the rank header: the Filters button (the sort in force on it; Y on a pad) beside Expand all / Collapse all
- * (R3), and, while the filters are open, the four sorts (Category, Complete %, Points, A-Z) and the two directions as
+ * (R3; not drawn while a search lists its matches), and, while the filters are open, the four sorts (Category, Complete %, Points, A-Z) and the two directions as
  * chips. The chosen chip is filled and its word says so. Stops: `filters-toggle`, `expand-all`, `sort:<id>`,
  * `dir:asc`, `dir:desc`, `hide:earned` (the Hide earned toggle chip). A search field (`search`) sits above the bar: its text is
  * the screen's, kept in the store, and the list shows the matches by relevance while it is set.
@@ -38,11 +38,6 @@ export class McTrophyFilters extends TrophyRoomElement implements McTrophyFilter
     super();
     this.model = null;
     new FeatureRelay<TrophyRoomEventDetail>(this, TROPHY_ROOM_FEATURE);
-  }
-
-  /** The search field, for the route's caret rules. */
-  get field(): HTMLElement | null {
-    return this.renderRoot.querySelector<McSearchBar>("mc-search-bar")?.field ?? null;
   }
 
   #button(
@@ -102,7 +97,11 @@ export class McTrophyFilters extends TrophyRoomElement implements McTrophyFilter
       ></mc-search-bar>
       <div class="bar">
         ${this.#button("filters-toggle", "toggle", m.toggleLabel, m.toggleGlyph, { type: "filters-toggle" })}
-        ${this.#button("expand-all", "expand", m.expandLabel, m.expandGlyph, { type: "expand-all" })}
+        ${
+          m.expandShown === false
+            ? nothing
+            : this.#button("expand-all", "expand", m.expandLabel, m.expandGlyph, { type: "expand-all" })
+        }
       </div>
       ${
         m.open

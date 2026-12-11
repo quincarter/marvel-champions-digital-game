@@ -191,7 +191,10 @@ export interface DamageMark {
  */
 export interface HitMark {
   readonly sourceInstanceId: InstanceId | null;
-  /** The source's card at the hit. */
+  /**
+   * The source's card at the hit. On an enemy, the card the hit is credited to (`damageBy`): the card it came through
+   * (`damageDealt.viaInstanceId`, an event or support's "(attack)" ability) before its source.
+   */
   readonly sourceCardId?: string;
   /** The hit counted in `GameRecord.hurtBy` (an encounter card's on a player character). */
   readonly hurt?: true;
@@ -522,16 +525,18 @@ export function recordEvents(
     return mark;
   };
 
-  /** Damage to an enemy from `source` (negative: an Overkill excess taken back), on its seat, its ally and its turn. */
-  const enemyDamage = (source: InstanceId | null, amount: number): void => {
+  /**
+   * Damage to an enemy from `source` (negative: an Overkill excess taken back), on its seat, its ally and its turn.
+   * `creditCardId` is the card `damageBy` counts it for: the card it came through (`damageDealt.viaInstanceId`), else its source.
+   */
+  const enemyDamage = (source: InstanceId | null, creditCardId: string | undefined, amount: number): void => {
     const playerId = seatFor(state, source);
-    const sourceCardId = source ? cardIdAt(source) : undefined;
-    const allyCardId = source && isAlly(state, source) ? sourceCardId : undefined;
+    const allyCardId = source && isAlly(state, source) ? cardIdAt(source) : undefined;
     onSeat(playerId, (seat) => ({
       ...seat,
       damage: seat.damage + amount,
       ...(allyCardId ? { allyDamage: bump(seat.allyDamage, allyCardId, amount) } : {}),
-      ...(sourceCardId ? { damageBy: bump(seat.damageBy, sourceCardId, amount) } : {}),
+      ...(creditCardId ? { damageBy: bump(seat.damageBy, creditCardId, amount) } : {}),
     }));
     if (turn && playerId === turn.playerId) turn = { ...turn, damage: turn.damage + amount };
   };
@@ -623,7 +628,7 @@ export function recordEvents(
         const countedFirst = isVillain(state, event.fromInstanceId) || isMinion(state, event.fromInstanceId);
         if (!countedFirst) break;
         damageToEnemies -= event.amount;
-        enemyDamage(hit?.sourceInstanceId ?? null, -event.amount);
+        enemyDamage(hit?.sourceInstanceId ?? null, hit?.sourceCardId, -event.amount);
         if (isVillain(state, event.fromInstanceId)) {
           damageToVillain -= event.amount;
           onRound((entry) => ({ ...entry, damageToVillain: entry.damageToVillain - event.amount }));
@@ -642,11 +647,13 @@ export function recordEvents(
         }
         damageToEnemies += event.amount;
         const sourceCardId = event.sourceInstanceId ? cardIdAt(event.sourceInstanceId) : undefined;
+        // An "(attack)" event or support is credited, not the identity attacking with it (`damageSourceCard`).
+        const creditCardId = event.viaInstanceId ? (cardIdAt(event.viaInstanceId) ?? sourceCardId) : sourceCardId;
         markHit(event.targetInstanceId, {
           sourceInstanceId: event.sourceInstanceId,
-          ...(sourceCardId ? { sourceCardId } : {}),
+          ...(creditCardId ? { sourceCardId: creditCardId } : {}),
         });
-        enemyDamage(event.sourceInstanceId, event.amount);
+        enemyDamage(event.sourceInstanceId, creditCardId, event.amount);
         if (villain) {
           damageToVillain += event.amount;
           lastVillainDamage = {
@@ -683,7 +690,9 @@ export function recordEvents(
       case "threatRemoved": {
         threatRemoved += event.amount;
         const playerId = seatFor(state, event.sourceInstanceId);
-        const sourceCardId = event.sourceInstanceId ? cardIdAt(event.sourceInstanceId) : undefined;
+        // A "(thwart)" event or support is credited, not the identity thwarting with it.
+        const credited = event.viaInstanceId ?? event.sourceInstanceId;
+        const sourceCardId = credited ? cardIdAt(credited) : undefined;
         onSeat(playerId, (seat) => ({
           ...seat,
           thwart: seat.thwart + event.amount,

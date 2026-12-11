@@ -105,6 +105,16 @@ describe("TrophyRoomFlow", () => {
     expect(s.st.filtersOpen).toBe(true);
   });
 
+  it("R3 expands nothing while a search lists its matches; punctuation alone is no search", () => {
+    const s = setup();
+    s.flow.heard({ type: "search", text: "rhin" });
+    s.flow.expand();
+    expect(s.st.view.expanded.size).toBe(0);
+    s.flow.heard({ type: "search", text: " ?! " });
+    s.flow.expand();
+    expect(s.st.view.expanded.size).toBeGreaterThan(0);
+  });
+
   it("LB / RB jump between the family headings and Home / End reach the first and last row", () => {
     const s = setup([section("wins"), achievement("a"), section("heroes"), achievement("b")]);
     s.flow.jumpFamily(1);

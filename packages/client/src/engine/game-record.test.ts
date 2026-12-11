@@ -997,6 +997,65 @@ describe("game record: damage and thwart by card, and what plays saved (#1424)",
     expect(seat.thwartBy).toEqual({ [t.event.cardId]: 2, [t.heroCardId]: 1 });
   });
 
+  describe("played on real cards: an (attack) or (thwart) card is credited, not the identity using it", () => {
+    const BENCH = import.meta.glob("../../../cards/src/testing/qa-bench.ts");
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const bench = async (): Promise<any> => Object.values(BENCH)[0]!();
+    const costOf = (state: GameState, code: string): number => {
+      const card = Object.values(state.cardPool).find((entry) => (entry.id as string) === code) as any;
+      return typeof card?.cost === "number" ? card.cost : 0;
+    };
+
+    test("Swinging Web Kick (01005) books its 8 damage under 01005", async () => {
+      const qa = await bench();
+      const given = qa.conjure(qa.rhino(), "01005");
+      const villain = given.state.activeVillainId as InstanceId;
+      const done = qa.playOut(given.state, given.id, costOf(given.state, "01005"), { target: villain });
+      expect(done.accepted).toBe(true);
+      const dealt = done.events.filter((e: GameEvent) => e.type === "damageDealt" && e.targetInstanceId === villain);
+      expect(dealt).toHaveLength(1);
+      // The engine names the attacking identity as the source and the event as the card it came through.
+      expect(dealt[0].viaInstanceId).toBe(given.id);
+      const seat = recordEvents(emptyRecord(), done.events, done.state, qa.DEPS).seats[0]!;
+      expect(seat.damageBy).toEqual({ "01005": 8 });
+    });
+
+    test("For Justice! (01060) books the threat its thwart removes under 01060", async () => {
+      const qa = await bench();
+      const given = qa.conjure(qa.rhino(), "01060");
+      const scheme = given.state.mainScheme.instanceId as InstanceId;
+      const done = qa.playOut(given.state, given.id, costOf(given.state, "01060"), { target: scheme });
+      expect(done.accepted).toBe(true);
+      const removed = done.events.filter((e: GameEvent) => e.type === "threatRemoved");
+      expect(removed.length).toBeGreaterThan(0);
+      const seat = recordEvents(emptyRecord(), done.events, done.state, qa.DEPS).seats[0]!;
+      const total = removed.reduce((sum: number, e: any) => sum + e.amount, 0);
+      expect(seat.thwartBy).toEqual({ "01060": total });
+    });
+
+    test("Powered Gauntlets (01038), an upgrade's (attack) ability, books its damage under 01038", async () => {
+      const qa = await bench();
+      const placed = qa.intoPlay(qa.rhino(), "01038");
+      const villain = placed.state.activeVillainId as InstanceId;
+      const done = qa.drive(
+        placed.state,
+        {
+          type: "useAbility",
+          playerId: placed.state.players[0].playerId,
+          cardInstanceId: placed.id,
+          abilityId: "01038.powered-gauntlets-action",
+          payment: [],
+        },
+        { target: villain },
+      );
+      expect(done.accepted).toBe(true);
+      const seat = recordEvents(emptyRecord(), done.events, done.state, qa.DEPS).seats[0]!;
+      expect(Object.keys(seat.damageBy ?? {})).toEqual(["01038"]);
+      expect(seat.damageBy!["01038"]).toBeGreaterThan(0);
+    });
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+  });
+
   describe("what plays saved on their printed costs", () => {
     const played = (
       t: Awaited<ReturnType<typeof table>>,

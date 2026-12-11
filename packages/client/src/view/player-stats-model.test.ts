@@ -1045,4 +1045,17 @@ describe("the Cards tab's version 8 lists (#1424)", () => {
     const older = section(playerStatsOf([meta({ summary: summary() })], NAMES).sections, "records");
     expect(row(older, "fun:damage-source")).toBeUndefined();
   });
+
+  test("the damage and threat totals beside it are worded in the language asked for", () => {
+    const english = section(playerStatsOf([v8()], NAMES).sections, "records");
+    expect(row(english, "fun:damage")).toMatchObject({ label: "Damage dealt", detail: "Every hero, every game" });
+    expect(row(english, "fun:thwart")).toMatchObject({ label: "Threat removed" });
+    const spanish = section(playerStatsOf([v8()], NAMES, {}, "es").sections, "records");
+    expect(row(spanish, "fun:damage")).toMatchObject({
+      label: "Daño infligido",
+      detail: "Todos los héroes, todas las partidas",
+    });
+    expect(row(spanish, "fun:thwart")).toMatchObject({ label: "Amenaza retirada" });
+    expect(row(spanish, "fun:damage-source")).toMatchObject({ label: "Daño por fuente" });
+  });
 });
