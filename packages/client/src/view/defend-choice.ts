@@ -12,6 +12,7 @@
 
 import {
   cardOf,
+  getPlayer,
   cardsInPlay,
   DEFENSE_BAR_MESSAGE,
   legalActions,
@@ -359,7 +360,9 @@ function optionViewOf(
   };
 }
 
-/** The `tag` and `reminders` of an option: only for the viewer's own character, whose hand and cards are theirs to read. */
+/**
+ * The `tag` and `reminders` of an option: only for the viewer's own character, whose hand and cards are theirs to read.
+ */
 function combatNotesOf(
   state: GameState,
   deps: EngineDeps,
@@ -369,8 +372,8 @@ function combatNotesOf(
   if (viewerId === null) return { tag: null, reminders: [] };
   if (preview.defenderInstanceId === null)
     return { tag: preview.targetPlayerId === viewerId ? attackSaverTagOf(state, deps, viewerId) : null, reminders: [] };
-  const own =
-    cardOf(state, preview.defenderInstanceId)?.type === "hero_identity" && preview.targetPlayerId === viewerId;
+  // The viewer's own hero defending, for a teammate's attack too: the windows are the defender's.
+  const own = preview.defenderInstanceId === getPlayer(state, viewerId)?.identity.instanceId;
   return {
     tag: null,
     reminders: own ? defenseRemindersOf(state, deps, viewerId, viewerId).map(defenseReminderLine) : [],

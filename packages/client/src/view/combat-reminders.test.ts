@@ -206,6 +206,19 @@ describe("the Retaliate warning on an ally's attack target (#1424 item 3)", () =
     expect(whiplash.warning).toMatch(/^Retaliate 1: .+ takes 1 damage and is defeated$/);
   }, 120_000);
 
+  test("an ally with tough statuses takes none of Retaliate's damage: nothing to warn of, and no damage counted twice", async () => {
+    const { panel } = await panelOf((state, ally) => ({
+      ...state,
+      instances: {
+        ...state.instances,
+        [ally]: { ...state.instances[ally]!, statuses: { ...state.instances[ally]!.statuses, tough: 2 } },
+      },
+    }));
+    const whiplash = panel.options.find((option) => option.instanceId === ("whiplash" as InstanceId))!;
+    // The consequential damage and the Retaliate hit both meet a tough card, so the preview shows no damage taken.
+    expect(whiplash.warning).toBeUndefined();
+  }, 120_000);
+
   test("the hero's own attack is not an ally's: no warning on its tiles", async () => {
     const { heroPanel } = await panelOf();
     expect(heroPanel.options.every((option) => option.warning === undefined)).toBe(true);
@@ -243,6 +256,19 @@ describe("the attacked enemy marked on a when-you-attack pick (#1424 item 4)", (
     };
     const note = [...attackedEnemyNotesOf(hurt, choice, POOL_DEPS).values()][0];
     expect(note).toEqual({ level: "warn", note: "Being attacked: 2 damage, defeated" });
+  }, 120_000);
+
+  test("a tough status on the attacked enemy prevents the hit: the mark says the damage is prevented, not 0 damage", async () => {
+    const { state, choice, shocker } = await sidearmChoice();
+    const toughShocker: GameState = {
+      ...state,
+      instances: {
+        ...state.instances,
+        [shocker]: { ...state.instances[shocker]!, statuses: { ...state.instances[shocker]!.statuses, tough: 1 } },
+      },
+    };
+    const note = [...attackedEnemyNotesOf(toughShocker, choice, POOL_DEPS).values()][0];
+    expect(note).toEqual({ level: "warn", note: "Being attacked: 2 damage, prevented" });
   }, 120_000);
 
   test("a pick that is not made inside an attack has no mark", async () => {

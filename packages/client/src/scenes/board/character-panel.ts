@@ -1078,7 +1078,7 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
         alpha: dim,
       });
       const mark = consequentialMarks(panel).find((candidate) => candidate.stat === tile.label);
-      if (mark) drawConsequentialMarker(scene, slot, mark.value, dim);
+      if (mark) drawConsequentialMarker(scene, slot, mark.value, dim, mark.stat);
     });
   if (block.hp && panel.hp) {
     const plate = new McHpPlate(scene, {
@@ -1114,6 +1114,7 @@ function drawConsequentialMarker(
   slot: { readonly cx: number; readonly cy: number; readonly size: number },
   value: number,
   dim: number,
+  stat: "ATK" | "THW",
 ): void {
   const side = Math.max(14, Math.round(slot.size * 0.42));
   const x = slot.cx - slot.size / 2 - side * 0.15;
@@ -1126,7 +1127,8 @@ function drawConsequentialMarker(
       ...textStyle(typeRole.statSmall, surface.paper.hex, dim),
       fontSize: `${Math.round(side * 0.72)}px`,
     })
-    .setOrigin(0.5);
+    .setOrigin(0.5)
+    .setName(`combat-consequential-${stat}`);
 }
 
 /**
@@ -1397,7 +1399,8 @@ function drawRetaliateChip(scene: Phaser.Scene, chip: Rect, words: string, fontP
       ...textStyle(typeRole.statSmall, surface.paper.hex, dim),
       fontSize: `${fontPx}px`,
     })
-    .setOrigin(0.5);
+    .setOrigin(0.5)
+    .setName("combat-retaliate-chip");
 }
 
 /**
@@ -1465,7 +1468,8 @@ function drawStatusTags(
     const caption = scene.add
       .text(0, 0, retaliate.toUpperCase(), { ...textStyle(typeRole.barTitle, surface.paper.hex, dim), fontSize })
       .setOrigin(0, 0.5)
-      .setLetterSpacing(compact ? 0.3 : 0.6);
+      .setLetterSpacing(compact ? 0.3 : 0.6)
+      .setName("combat-retaliate-tag");
     const width = Math.ceil(caption.width) + pad * 2;
     place(width);
     const tag = scene.add.graphics();

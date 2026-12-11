@@ -73,7 +73,8 @@ test("an ally's attack target picker warns of the enemy's Retaliate", async ({ p
   );
   await settle(page, { quietMs: 600, maxMs: 6000 });
 
-  // Whiplash has Retaliate 1; Rhino has none, so exactly one tile carries the warning, with its "!" so it is not colour only.
+  // Whiplash has Retaliate 1; Rhino has none, so exactly one tile carries the warning, with its "!" so it is not colour
+  // only.
   const warned = (await findText(page, "Retaliate 1:", "Board")).filter((match) =>
     /^! Retaliate 1: .+ takes 1 damage( and is defeated)?$/.test(match.text.trim()),
   );
@@ -97,8 +98,9 @@ test("a when-you-attack pick marks the enemy being attacked with what the attack
   );
   await settle(page, { quietMs: 600, maxMs: 6000 });
 
-  // Winter Soldier's basic attack deals 2 to Shocker (3 hit points): the mark says so on Shocker's option only.
-  const marked = await findText(page, "Being attacked: 2 damage", "ChoiceOverlay");
+  // Winter Soldier's basic attack deals 2 to Shocker (3 hit points): the mark says so on Shocker's option only
+  // (the number, not the whole note: a phone's fitText may ellipsize the rest).
+  const marked = await findText(page, "Being attacked: 2", "ChoiceOverlay");
   expect(marked, "the attacked Shocker's mark").toHaveLength(1);
   expect((await findText(page, "Being attacked", "ChoiceOverlay")).length, "no mark on the other enemy").toBe(1);
 

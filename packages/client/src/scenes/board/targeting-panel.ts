@@ -322,7 +322,8 @@ function drawTargetTile(
   const showConfirmLine = active && !multi;
   const confirmReserve = showConfirmLine ? 30 : 0;
   const bodyBottom = rect.y + rect.height - pad - confirmReserve;
-  // The Retaliate warning (#1424): caution-coloured block with a "!" so it never rests on colour alone, above the outcome.
+  // The Retaliate warning (#1424): caution-coloured block with a "!" so it never rests on colour alone, above the
+  // outcome.
   if (option.warning && bodyBottom > bodyTop + 14) {
     const warning = scene.add
       .text(rect.x + pad, bodyTop, `! ${option.warning}`, textStyle(typeRole.label, surface.ink.hex))

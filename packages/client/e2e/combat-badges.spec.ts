@@ -1,11 +1,46 @@
 import { expect, test } from "@playwright/test";
-import { activeScenes, findText, installPageHelpers, isPhonePage, settle, waitFor } from "./helpers.js";
+import { activeScenes, installPageHelpers, isPhonePage, settle, waitFor } from "./helpers.js";
 import { trackErrors } from "./wave6-helpers-a.js";
+
+interface NamedText {
+  readonly name: string;
+  readonly text: string;
+}
+
+/**
+ * The Board's text objects the new drawing names (`combat-retaliate-chip` / `-tag`, `combat-consequential-ATK` /
+ * `-THW`).
+ */
+async function namedTexts(page: import("@playwright/test").Page, prefix: string): Promise<NamedText[]> {
+  return page.evaluate((wanted) => {
+    type Obj = { type?: string; name?: string; text?: string; list?: Obj[] };
+    const game = (
+      window as unknown as {
+        __mcGame?: {
+          scene: { scenes: { sys: { isActive(): boolean; settings: { key: string } }; children?: { list: Obj[] } }[] };
+        };
+      }
+    ).__mcGame;
+    const found: { name: string; text: string }[] = [];
+    const walk = (obj: Obj | null | undefined): void => {
+      if (!obj) return;
+      if (obj.type === "Text" && typeof obj.name === "string" && obj.name.startsWith(wanted))
+        found.push({ name: obj.name, text: String(obj.text) });
+      for (const child of obj.list ?? []) walk(child);
+    };
+    for (const scene of game?.scene.scenes ?? []) {
+      if (!scene.sys.isActive() || scene.sys.settings.key !== "Board") continue;
+      for (const child of scene.children?.list ?? []) walk(child);
+    }
+    return found;
+  }, prefix);
+}
 
 /**
  * Issue #1424 (a player's notes): Retaliate X is on the tile of the villain, a minion or a hero that has it right now
- * ("R1" on a card, "RETALIATE 1" on a wide panel), and an ally's tile shows the consequential damage it takes beside its
- * ATK and its THW, never for a 0. Both read the engine's current numbers (`CharacterPanel.retaliate`, `.consequential`).
+ * ("R1" on a card, "RETALIATE 1" on a wide panel), and an ally's tile shows the consequential damage it takes beside
+ * its ATK and its THW, never for a 0. Both read the engine's current numbers (`CharacterPanel.retaliate`,
+ * `.consequential`).
  */
 test("Retaliate shows on a hero and the villain that have it (Storm with Hurricane in play)", async ({
   page,
@@ -28,14 +63,15 @@ test("Retaliate shows on a hero and the villain that have it (Storm with Hurrica
   await waitFor(async () => ((await activeScenes(page)).includes("Board") ? true : null), "the board", 120_000);
   await settle(page, { quietMs: 600, maxMs: 6000 });
 
-  const words = async (): Promise<number> =>
-    (await findText(page, "R1", "Board")).length + (await findText(page, "RETALIATE 1", "Board")).length;
-  // Hurricane grants retaliate 1 to every character: the hero's tile and the villain's both wear it.
+  const badges = async (): Promise<NamedText[]> => namedTexts(page, "combat-retaliate");
+  // Hurricane grants retaliate 1 to every character: the hero's tile and the villain's both wear the new badge, a
+  // named object ("R1" chip or "RETALIATE 1" tag) the old granted-keyword strip does not draw.
   await waitFor(
-    async () => ((await words()) >= 2 ? true : null),
+    async () => ((await badges()).length >= 2 ? true : null),
     "a Retaliate badge on the hero and the villain",
     30_000,
   );
+  for (const badge of await badges()) expect(badge.text.toUpperCase()).toMatch(/^(R|RETALIATE )1$/);
   const name = `combat-badges-retaliate-${isPhonePage(page) ? "phone" : "desktop"}.png`;
   await page.screenshot({ path: info.outputPath(name) });
   expect(errors).toEqual([]);
@@ -72,11 +108,17 @@ test("an ally's tile shows its consequential damage beside ATK and THW, and no m
   expect(marks.length, "an ally with consequential damage is in play").toBeGreaterThan(0);
   const wanted = marks.flatMap((m) => [m.attack, m.thwart]).filter((n) => n > 0);
   expect(wanted.length).toBeGreaterThan(0);
-  // The marker is its own Board text object holding just the number.
-  for (const value of new Set(wanted)) {
-    const found = (await findText(page, String(value), "Board")).filter((match) => match.text.trim() === String(value));
-    expect(found.length, `a "${value}" damage marker`).toBeGreaterThan(0);
+  // The marker is its own named Board text object holding just the number, one per ATK / THW with a non-zero value.
+  const drawn = await namedTexts(page, "combat-consequential-");
+  for (const mark of marks) {
+    if (mark.attack > 0)
+      expect(drawn.some((t) => t.name === "combat-consequential-ATK" && t.text === String(mark.attack))).toBe(true);
+    if (mark.thwart > 0)
+      expect(drawn.some((t) => t.name === "combat-consequential-THW" && t.text === String(mark.thwart))).toBe(true);
   }
+  // Never a marker for a 0.
+  expect(drawn.length).toBeGreaterThan(0);
+  expect(drawn.filter((t) => Number(t.text) <= 0)).toEqual([]);
   const name = `combat-badges-ally-${isPhonePage(page) ? "phone" : "desktop"}.png`;
   await page.screenshot({ path: info.outputPath(name) });
   expect(errors).toEqual([]);

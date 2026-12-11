@@ -6,12 +6,17 @@ describe("the keyword tag under a tile's art", () => {
 
   test("a tag that fits is the full list on one row", () => {
     expect(activeKeywordTag(["guard"], [], capacity)).toBe("guard");
-    expect(activeKeywordTag(["guard", "retaliate 1"], [], 40)).toBe("guard · retaliate 1");
+    expect(activeKeywordTag(["guard", "handspring"], [], 40)).toBe("guard · handspring");
   });
 
   test("a list that does not fit keeps the first tag and counts the rest: never wrapped, never cut mid-word", () => {
     expect(activeKeywordTag(["guard", "handspring"], [], capacity)).toBe("guard +1");
-    expect(activeKeywordTag(["guard", "handspring", "retaliate 1"], [], capacity)).toBe("guard +2");
+    expect(activeKeywordTag(["guard", "handspring", "overkill"], [], capacity)).toBe("guard +2");
+  });
+
+  test("Retaliate is left to its own badge, so the strip never repeats it", () => {
+    expect(activeKeywordTag(["retaliate 1"], [], capacity)).toBeNull();
+    expect(activeKeywordTag(["guard", "retaliate 2"], [], 40)).toBe("guard");
   });
 
   test("one long tag stays whole: the scene steps the type down, not the word", () => {

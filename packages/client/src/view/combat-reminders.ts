@@ -1,17 +1,18 @@
 /**
  * Reminders the combat prompts add before a player commits (issue #1424), all presentation:
  *
- * 1. Defense windows on the "You defend" option: the player's own interrupts and responses to their hero defending, each
- *    with the first paragraph of the card's text, so a window is not forgotten.
+ * 1. Defense windows on the "You defend" option: the player's own interrupts and responses to their hero defending,
+ *    each with the first paragraph of the card's text, so a window is not forgotten.
  * 2. "Backflip in hand" on the "No defense" option: an event in hand whose interrupt prevents the damage of an attack.
- * 3. A Retaliate warning on an ally's attack target (`retaliateWarningOf`): what the enemy's Retaliate does to the ally.
+ * 3. A Retaliate warning on an ally's attack target (`retaliateWarningOf`): what the enemy's Retaliate does to the
+ *    ally.
  * 4. "Being attacked: 3 damage, defeated" on the enemy a "when you attack" interrupt's target pick is about
  *    (`attackedEnemyNotesOf`).
  *
  * Nothing here decides what is offered or legal. Which abilities answer a defense is read from each ability's own
- * trigger pattern (the same `EventPattern` the engine matches, tested with the engine's `matchesQuery`), never a card id;
- * the Retaliate and attacked-enemy numbers are read off the engine's own `preview()` of the command, so tough, prevention,
- * overkill and keyword rules all count as they will.
+ * trigger pattern (the same `EventPattern` the engine matches, tested with the engine's `matchesQuery`), never a card
+ * id; the Retaliate and attacked-enemy numbers are read off the engine's own `preview()` of the command, so tough,
+ * prevention, overkill and keyword rules all count as they will.
  */
 import {
   activeAbilityRefs,
@@ -20,7 +21,9 @@ import {
   controllerOf,
   getPlayer,
   keywordTotal,
+  limitReached,
   matchesQuery,
+  playerAttackInProgress,
   preview,
   remainingHitPoints,
   type AbilityDefinition,
@@ -74,7 +77,9 @@ function windowTriggerOf(definition: AbilityDefinition | undefined) {
   return trigger?.kind === "interrupt" || trigger?.kind === "response" ? trigger : null;
 }
 
-/** The player's cards that can answer a window: events in hand (their play ability) and everything in play they control. */
+/**
+ * The player's cards that can answer a window: events in hand (their play ability) and everything in play they control.
+ */
 function answeringCardsOf(state: GameState, playerId: PlayerId): readonly { id: InstanceId; zone: "hand" | "play" }[] {
   const player = getPlayer(state, playerId);
   if (!player) return [];
@@ -114,8 +119,9 @@ export interface DefenseReminder {
 
 /**
  * The player's interrupts and responses to their hero defending ("When/After you defend ..."): an ability whose trigger
- * is on a `defended` event naming their identity. The engine opens those windows as the defense is declared (interrupt) and
- * when the attack ends (response), so this is what the player is about to be asked about, in hand order then play order.
+ * is on a `defended` event naming their identity. The engine opens those windows as the defense is declared (interrupt)
+ * and when the attack ends (response), so this is what the player is about to be asked about, in hand order then play
+ * order.
  */
 export function defenseRemindersOf(
   state: GameState,
@@ -129,6 +135,11 @@ export function defenseRemindersOf(
       const definition = deps.abilities[ref.id];
       const trigger = windowTriggerOf(definition);
       if (!trigger || !kindsOf(trigger.on).includes("defended")) continue;
+      // A limit already used this period (a once-per-round response) is not an answer the player has left.
+      const limit = definition?.limit;
+      if (definition && limit && (limit.per === undefined || limit.per === "player")) {
+        if (limitReached(state, id, ref.id, definition, null, playerId)) continue;
+      }
       if (!formAllows(state, playerId, trigger.form) || !namesIdentity(state, deps, trigger.on, id, playerId)) continue;
       found.push({
         instanceId: id,
@@ -148,8 +159,8 @@ export const defenseReminderLine = (reminder: DefenseReminder): string =>
 
 /**
  * Whether an ability is an interrupt the player may use to stop an attack's damage to their identity: an optional
- * interrupt on the damage of an attack (or on the attack itself) whose effects prevent damage or set the attack's damage
- * to be prevented (`preventDamage`, `modifyAttack.preventAllDamage` / `preventDamage`).
+ * interrupt on the damage of an attack (or on the attack itself) whose effects prevent damage or set the attack's
+ * damage to be prevented (`preventDamage`, `modifyAttack.preventAllDamage` / `preventDamage`).
  */
 function preventsAttackDamage(
   state: GameState,
@@ -200,7 +211,10 @@ export interface RetaliateWarning {
   readonly retaliate: number;
   /** What the attacker takes from it (before the preview said otherwise, X). */
   readonly damage: number;
-  /** The ally is defeated by the attack as the preview ran it: by this damage, with the consequential damage its attack deals it. */
+  /**
+   * The ally is defeated by the attack as the preview ran it: by this damage, with the consequential damage its attack
+   * deals it.
+   */
   readonly defeated: boolean;
   /** "Retaliate 1: Hawkeye takes 1 damage", with "and is defeated" when it is. */
   readonly text: string;
@@ -211,11 +225,11 @@ const defeatedIn = (events: readonly GameEvent[], id: InstanceId): boolean =>
 
 /**
  * What an enemy's Retaliate does to the ally attacking it, read from the engine's preview of that very attack: the
- * retaliate damage the preview dealt to the ally (less what a tough status card or a prevention stopped), and whether it
- * defeats the ally. A preview that stopped before the retaliate (a window or a hidden card ahead) says nothing of it, so
- * the keyword's value is the damage then, while the enemy is not defeated by the attack; ranged and other attacks that
- * ignore it show in the preview where it was run. Null for an attacker that is not an ally, an enemy with no Retaliate,
- * and an attack that takes the enemy out first or lets the ally take nothing.
+ * retaliate damage the preview dealt to the ally (less what a tough status card or a prevention stopped), and whether
+ * it defeats the ally. A preview that stopped before the retaliate (a window or a hidden card ahead) says nothing of
+ * it, so the keyword's value is the damage then, while the enemy is not defeated by the attack; ranged and other
+ * attacks that ignore it show in the preview where it was run. Null for an attacker that is not an ally, an enemy with
+ * no Retaliate, and an attack that takes the enemy out first or lets the ally take nothing.
  */
 export function retaliateWarningOf(
   state: GameState,
@@ -230,19 +244,13 @@ export function retaliateWarningOf(
   const hits = result.events.filter(
     (event) => event.type === "damageDealt" && event.retaliate === true && event.targetInstanceId === attackerId,
   );
+  // `damageDealt.amount` is the damage taken, already after tough and every prevention (the engine emits
+  // `damagePrevented` beside it as the report of what was stopped): never subtract the prevention a second time.
   let damage = hits.reduce((sum, event) => sum + (event.type === "damageDealt" ? event.amount : 0), 0);
   let defeated = defeatedIn(result.events, attackerId);
-  if (hits.length > 0) {
-    const stopped = result.events.reduce(
-      (sum, event) =>
-        event.type === "damagePrevented" && event.targetInstanceId === attackerId ? sum + event.amount : sum,
-      0,
-    );
-    damage = Math.max(0, damage - stopped);
-  } else if (result.stop.kind === "complete" || result.stop.kind === "rejected") {
+  if (hits.length === 0) {
     // The whole attack ran and the enemy did not retaliate (ranged, or it ignores Retaliate): nothing to warn of.
-    return null;
-  } else {
+    if (result.stop.kind === "complete" || result.stop.kind === "rejected") return null;
     damage = retaliate;
     const left = remainingHitPoints(state, attackerId, deps);
     defeated = left !== undefined && left <= damage;
@@ -258,16 +266,11 @@ export function retaliateWarningOf(
   };
 }
 
-/** The player attack whose interrupt window is open, innermost first: the engine's own `playerAttackInProgress`. */
-function pendingPlayerAttack(state: GameState) {
-  for (const frame of state.stack) {
-    if (frame.kind !== "event" || frame.event.kind !== "attack" || frame.cancelled) continue;
-    return frame.stage === "interrupts" || frame.stage === "apply" ? { frame, event: frame.event } : null;
-  }
-  return null;
-}
-
-/** What the pending attack does to the enemy it is against, read from the preview of one pick of the open choice. */
+/**
+ * What the pending attack does to the enemy it is against, read from the preview of one pick of the open choice.
+ * `damage` is what the enemy takes: `damageDealt.amount` is already after tough and every prevention, so it is used as
+ * it is. `prevented` is what `damagePrevented` reports stopped, and `allPrevented` is a hit that landed for nothing.
+ */
 function attackOutcomeOn(events: readonly GameEvent[], counters: OutcomePreview["counters"], enemyId: InstanceId) {
   let damage = 0;
   let prevented = 0;
@@ -284,8 +287,14 @@ function attackOutcomeOn(events: readonly GameEvent[], counters: OutcomePreview[
         (event.type === "characterDefeated" && event.instanceId === enemyId) ||
         (event.type === "villainStageAdvanced" && event.instanceId === enemyId),
     ) ||
-    (hitPoints !== null && damage - prevented >= hitPoints && damage > 0);
-  return { damage, prevented: prevented >= damage && damage > 0, defeated };
+    (hitPoints !== null && damage > 0 && damage >= hitPoints);
+  return {
+    damage,
+    prevented,
+    allPrevented: damage === 0 && prevented > 0,
+    defeated,
+    touched: damage > 0 || prevented > 0,
+  };
 }
 
 /**
@@ -302,7 +311,7 @@ export function attackedEnemyNotesOf(
 ): ReadonlyMap<string, OptionPrevention> {
   const notes = new Map<string, OptionPrevention>();
   if (choice.prompt.kind !== "chooseTarget" || state.pendingChoice?.choiceId !== choice.choiceId) return notes;
-  const attack = pendingPlayerAttack(state);
+  const attack = playerAttackInProgress(state.stack);
   const attacked = attack?.event.targetInstanceId ?? null;
   if (!attack || !attacked) return notes;
   const cardOptions = choice.options.filter((option) => option.ref.kind === "card");
@@ -328,11 +337,18 @@ export function attackedEnemyNotesOf(
     return notes;
   }
   const outcome = attackOutcomeOn(result.events, result.counters, attacked);
+  // A preview that stopped (a window, a hidden card) before the attack's damage says nothing of it: the plain mark.
+  if (result.stop.kind !== "complete" && !outcome.touched && !outcome.defeated) {
+    notes.set(mine.optionId, { level: "warn", note: t("combat.attackedPlain") });
+    return notes;
+  }
   const key = outcome.defeated
     ? "combat.attackedDefeat"
-    : outcome.prevented
+    : outcome.allPrevented
       ? "combat.attackedPrevented"
       : "combat.attackedDamage";
-  notes.set(mine.optionId, { level: "warn", note: t(key, { damage: outcome.damage }) });
+  // A hit that was all prevented names the damage it would have been ("2 damage, prevented"), not the 0 taken.
+  const shown = outcome.allPrevented ? outcome.prevented : outcome.damage;
+  notes.set(mine.optionId, { level: "warn", note: t(key, { damage: shown }) });
   return notes;
 }
