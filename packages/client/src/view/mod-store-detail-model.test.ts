@@ -107,6 +107,10 @@ describe("packLinksOf", () => {
   it("lists the required then the included packs, a listed one openable with its cover and a missing one as its id", () => {
     const links = packLinksOf({ requires: ["a", "gone"], includes: ["b"], tileOf, thumbOf });
     expect(links?.groups.map((group) => group.links.map((link) => link.id))).toEqual([["a", "gone"], ["b"]]);
+    expect(links?.groups.map((group) => group.links.map((link) => link.group))).toEqual([
+      ["requires", "requires"],
+      ["includes"],
+    ]);
     expect(links?.groups[0]!.links[0]).toMatchObject({ name: "Pack a", src: "blob:t", retry: "k", openable: true });
     expect(links?.groups[0]!.links[1]).toMatchObject({ name: "gone", src: null, openable: false });
   });
