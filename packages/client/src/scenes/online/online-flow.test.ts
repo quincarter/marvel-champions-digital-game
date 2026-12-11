@@ -309,6 +309,7 @@ describe("OnlineFlow and the room server (#1456)", () => {
     flow.begin({ join: "ABC234", joinServer: THERE });
     prompt(host)!.onCancel?.();
     expect(joinRoom).not.toHaveBeenCalled();
+    expect(store.code, "the room stays in the field").toBe("ABC234");
     expect(store.busy).toBeNull();
   });
 
@@ -335,6 +336,28 @@ describe("OnlineFlow and the room server (#1456)", () => {
     expect(data.join).toEqual({});
     save(data, THERE);
     expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234");
+  });
+
+  it("drops the offer when the code is edited, so it never joins the old one", () => {
+    const { flow, store } = setup();
+    flow.heard({ type: "code", text: "ABC23X" });
+    flow.heard({ type: "join" });
+    room.listener!({ connection: "ended", problem: "not-found", server: null });
+    expect(store.elsewhere).toBe("ABC23X");
+    flow.heard({ type: "code", text: "ABC234" });
+    expect(store.elsewhere).toBeNull();
+    expect(store.message).toBeNull();
+  });
+
+  it("offers another server when a self-hosted one does not answer, but not when the official one does not", () => {
+    const { flow, store } = setup();
+    flow.startJoin("ABC234");
+    room.listener!({ connection: "ended", problem: "unavailable", server: null });
+    expect(store.elsewhere).toBeNull();
+    server.saved = THERE;
+    flow.startJoin("ABC234");
+    room.listener!({ connection: "ended", problem: "unavailable", server: THERE });
+    expect(store.elsewhere).toBe("ABC234");
   });
 
   it("changes the server from the page without joining anything", () => {

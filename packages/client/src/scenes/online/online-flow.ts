@@ -80,8 +80,11 @@ export class OnlineFlow {
     readonly hostRun?: string;
   }): void {
     if (data.rejoin) this.#startRejoin(data.rejoin);
-    else if (data.join) this.startJoin(data.join, data.joinServer);
-    else if (data.intent === "host") this.host(data.hostRun);
+    else if (data.join) {
+      // Kept in the field, so a cancelled prompt or a failed join doesn't lose the room with the link.
+      this.#d.store.code = data.join;
+      this.startJoin(data.join, data.joinServer);
+    } else if (data.intent === "host") this.host(data.hostRun);
   }
 
   /** The page said something (a tap, or the focus service's activation of a stop). */
@@ -116,6 +119,11 @@ export class OnlineFlow {
       return;
     }
     const tidy = tidyJoinInput(text);
+    // Another code: what was said about the last one, and the offer to try it elsewhere, no longer apply.
+    if (tidy !== store.code && store.elsewhere !== null) {
+      this.#say(null);
+      store.changed();
+    }
     store.code = tidy;
     if (tidy !== text) this.#d.restoreCode(tidy);
   }
@@ -337,7 +345,10 @@ export class OnlineFlow {
         if (store.joining && roomIsOver(state.problem)) forgetRoom(store.joining, Date.now(), state.server);
         this.#say(
           wordsText(problemWords(state.problem ?? "unavailable")),
-          state.problem === "not-found" ? store.joining : null,
+          // A self-hosted server that is down may not be where this room is either.
+          state.problem === "not-found" || (state.problem === "unavailable" && roomServerSetting() !== "")
+            ? store.joining
+            : null,
         );
         store.busy = null;
         leaveRoom();

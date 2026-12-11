@@ -38,7 +38,7 @@ export function gameFragmentOf(link: string): string | null {
     const value = url.pathname.replace(/^\/+/, "").split("/")[0] ?? "";
     // A room on a self-hosted server names it in the query (#1456).
     const server = kind === "join" ? url.searchParams.get("server") : null;
-    const fragment = `#${kind}=${value}${server ? `&server=${encodeURIComponent(server)}` : ""}`;
+    const fragment = `#${kind}=${value}${server !== null ? `&server=${encodeURIComponent(server)}` : ""}`;
     return value && FRAGMENT.test(fragment) ? fragment : null;
   }
   if (url.protocol === "https:" && url.host === GAME_HOST && FRAGMENT.test(url.hash)) return url.hash;
