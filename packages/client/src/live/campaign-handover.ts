@@ -59,7 +59,7 @@ export interface HandoverDeps {
   /** `CampaignService.storeCopy`: hydrates and stores the room's copy over an equal or older stored copy. */
   readonly store: (record: CampaignRecord, mark: OnlineCopyMark) => Promise<StoreCopyOutcome>;
   /** `CampaignService.promoteCopy`. */
-  readonly promote: (runId: string) => Promise<PromoteOutcome>;
+  readonly promote: (runId: string, expected: CampaignStamp) => Promise<PromoteOutcome>;
   /** The record with this device's installed packs swapped in (`hydrateCampaignRecord`). */
   readonly hydrate: (record: CampaignRecord) => CampaignRecord;
   /** Whether this build can host the (hydrated) run now: active and readable (`campaignRecordCanHost`). */
@@ -130,10 +130,9 @@ async function planSuccessorRun(
   const own = await deps.load(runId);
   const ownStamp = own ? stampOfRecord(own) : null;
   const roomRecord = input.roomCopy ? parseCopy(input.roomCopy, runId) : null;
-  if (input.roomCopy && !roomRecord) {
-    // A copy that does not read is no copy: the device's own can still host when it exists.
-    if (!own) return { ok: false, reason: "unreadable" };
-  }
+  // A copy the room supplied that does not read (or is of another run) is never ignored: the lineage cannot be judged without
+  // it, so nothing is hosted until a valid one arrives (the trigger asks again when the copy's key changes).
+  if (input.roomCopy && !roomRecord) return { ok: false, reason: "unreadable" };
   const roomStamp = roomRecord ? stampOfCopy(roomRecord) : null;
   const ranked = newestHolder([
     { id: "own", stamp: ownStamp },
@@ -223,8 +222,10 @@ async function promotedResult(
   source: "own" | "room",
   chosen: CampaignStamp,
 ): Promise<HandoverRun> {
-  const promoted = await deps.promote(runId);
+  const promoted = await deps.promote(runId, chosen);
   if (promoted.status === "cloud-run") return { ok: false, reason: "cloud-run" };
+  // The copy moved off the judged stamp between the decision and the commit: nothing was written, so it is not hosted.
+  if (promoted.status === "changed") return { ok: false, reason: "changed" };
   if (promoted.status === "not-a-copy") {
     return { ok: false, reason: promoted.current && promoted.current.status !== "active" ? "not-active" : "changed" };
   }

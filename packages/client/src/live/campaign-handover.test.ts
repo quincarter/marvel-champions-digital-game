@@ -79,7 +79,7 @@ function rig(over: Partial<HandoverDeps> = {}) {
   const deps: HandoverDeps = {
     load: (id) => storage.load(id),
     store: (record, mark) => storage.storeCopy(record, mark),
-    promote: (id) => storage.promoteCopy(id, "successor"),
+    promote: (id, expected) => storage.promoteCopy(id, "successor", expected),
     hydrate: (record) => record,
     hostable: () => true,
     now: () => 77,
@@ -204,6 +204,38 @@ describe("the successor's run during a scenario", () => {
       ok: false,
       reason: "changed",
     });
+  });
+
+  test("a copy that moves on between the plan and the promotion is not promoted: the row is untouched, `changed`", async () => {
+    const { storage, deps } = rig();
+    await storage.storeCopy(hostRun(4), copyMark(lineAt(4)));
+    // A newer copy arrives after the plan judged rev 4.
+    const racing: HandoverDeps = {
+      ...deps,
+      promote: async (id, expected) => {
+        await storage.storeCopy(hostRun(6), copyMark(lineAt(6)));
+        return deps.promote(id, expected);
+      },
+    };
+    expect(await promoteSuccessorRun(racing, { runId: ID, roomCopy: roomCopyOf(4) })).toEqual({
+      ok: false,
+      reason: "changed",
+    });
+    const after = await storage.load(ID);
+    expect(after?.online?.role).toBe("copy");
+    expect(stampOfRecord(after!)).toMatchObject({ rev: 6 });
+  });
+
+  test("a supplied room copy that does not read is refused even when the device holds a run", async () => {
+    const { deps } = rig({ load: async () => hostRun(5) });
+    for (const roomCopy of [
+      { runId: ID, rev: 9, record: "{" },
+      { ...roomCopyOf(2), runId: "other" },
+    ]) {
+      expect(await promoteSuccessorRun(deps, { runId: ID, roomCopy })).toEqual({ ok: false, reason: "unreadable" });
+      expect(await checkSuccessorRun(deps, { runId: ID, roomCopy })).toEqual({ ok: false, reason: "unreadable" });
+    }
+    expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: null })).toMatchObject({ ok: true });
   });
 
   test("a won copy is not promoted, and a copy kept against the cloud's run is refused", async () => {

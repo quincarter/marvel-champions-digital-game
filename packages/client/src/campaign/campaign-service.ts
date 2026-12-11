@@ -1003,8 +1003,8 @@ export class CampaignService {
   }
 
   /** Promotes a stored copy to a run this device writes (when a room is bound to it); see `CampaignStorage.promoteCopy`. */
-  promoteCopy(id: string, branch?: string): Promise<PromoteOutcome> {
-    return this.storage.promoteCopy(id, branch);
+  promoteCopy(id: string, branch?: string, expected?: CampaignStamp): Promise<PromoteOutcome> {
+    return this.storage.promoteCopy(id, branch, expected);
   }
 
   /** Removes an online copy to free one of the 20; a run is never removed. */

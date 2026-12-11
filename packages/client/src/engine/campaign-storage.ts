@@ -319,7 +319,13 @@ export type PromoteOutcome =
   | { readonly status: "ok"; readonly record: CampaignRecord }
   | { readonly status: "not-a-copy"; readonly current: CampaignRecord | null }
   /** Sync kept this copy against the player's own run of it in the cloud (`OnlineCopyMark.cloudRun`): promoting it would overwrite that run. */
-  | { readonly status: "cloud-run" };
+  | { readonly status: "cloud-run" }
+  /** `expected` was given and the stored copy is no longer at that stamp: nothing was written. */
+  | { readonly status: "changed"; readonly current: CampaignRecord };
+
+/** Whether the stored copy has moved off the stamp the caller judged (`promoteCopy`'s `expected`). */
+export const promoteStampMoved = (current: CampaignRecord, expected: CampaignStamp | undefined): boolean =>
+  expected !== undefined && compareStamps(stampOfRecord(current), expected) !== "equal";
 
 /** Whether sync kept `row` (a copy) against an own run of it in the cloud: it cannot be promoted. */
 export const isCloudRunCopy = (row: CampaignRecord | null | undefined): boolean =>
@@ -545,7 +551,7 @@ export interface CampaignStorage {
    * Turns a stored copy into an ordinary run this device writes (docs/online-campaigns.md 6.2: at bind, not before): the mark
    * becomes `promotionOf(copy, the revision after this write)`. The only write that changes a copy row besides `storeCopy`.
    */
-  promoteCopy(id: string, branch?: string): Promise<PromoteOutcome>;
+  promoteCopy(id: string, branch?: string, expected?: CampaignStamp): Promise<PromoteOutcome>;
   /** Removes a copy row (how a player frees one of the 20). Never removes a run; answers whether a row went. */
   deleteCopy(id: string): Promise<boolean>;
 }
@@ -651,11 +657,12 @@ export class MemoryCampaignStorage implements CampaignStorage {
     return { status: "replaced", record: structuredClone(stored) };
   }
 
-  async promoteCopy(id: string, branch?: string): Promise<PromoteOutcome> {
+  async promoteCopy(id: string, branch?: string, expected?: CampaignStamp): Promise<PromoteOutcome> {
     const current = this.#campaigns.get(id);
     if (current?.online?.role !== "copy" || current.status !== "active")
       return { status: "not-a-copy", current: current ? structuredClone(current) : null };
     if (isCloudRunCopy(current)) return { status: "cloud-run" };
+    if (promoteStampMoved(current, expected)) return { status: "changed", current: structuredClone(current) };
     const stored = stampedWrite(promotedRowOf(current, branch), current);
     this.#campaigns.set(id, structuredClone(stored));
     return { status: "ok", record: structuredClone(stored) };

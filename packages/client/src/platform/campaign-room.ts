@@ -364,7 +364,7 @@ async function handOver(state: RoomState, last: boolean): Promise<HandoverRefusa
     {
       load: (id) => service.load(id),
       store: (record, mark) => service.storeCopy(record, mark),
-      promote: (id) => service.promoteCopy(id),
+      promote: (id, expected) => service.promoteCopy(id, undefined, expected),
       hydrate: (record) => hydrateCampaignRecord(record, loadedPacks()),
       hostable: (record) => campaignRecordCanHost(record),
       now: () => Date.now(),

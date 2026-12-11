@@ -30,6 +30,7 @@ import {
   type ReplaceCopyOutcome,
   type ReplaceRunOutcome,
   type StoreCopyOutcome,
+  promoteStampMoved,
 } from "./campaign-storage.js";
 
 const DB_NAME = "mc-campaigns";
@@ -242,7 +243,7 @@ export class IdbCampaignStorage implements CampaignStorage {
     return { status: "replaced", record: stored };
   }
 
-  async promoteCopy(id: string, branch?: string): Promise<PromoteOutcome> {
+  async promoteCopy(id: string, branch?: string, expected?: CampaignStamp): Promise<PromoteOutcome> {
     const db = await this.#open();
     const transaction = db.transaction(STORE, "readwrite");
     const done = committed(transaction);
@@ -255,6 +256,10 @@ export class IdbCampaignStorage implements CampaignStorage {
     if (isCloudRunCopy(current)) {
       await done;
       return { status: "cloud-run" };
+    }
+    if (promoteStampMoved(current, expected)) {
+      await done;
+      return { status: "changed", current };
     }
     const stored = stampedWrite(promotedRowOf(current, branch), current);
     store.put(stored);
