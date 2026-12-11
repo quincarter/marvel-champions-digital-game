@@ -5,13 +5,31 @@ import { routeStops, waitForScene } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * Settings > More > Room server (#1395): a player points online rooms at a server they or a friend run. The dialog
+ * The room server, from Settings > More (#1395) and from Play online (#1456): a player points online rooms at a server they or a friend run. The dialog
  * checks the address's `/health` before it saves, refuses an address that isn't a room server, and one tap on Official
  * saves and goes back. The server here is a routed stand-in; the real one is `packages/room-server`.
  */
 
 const SETTINGS = "SettingsOverlay";
 const SERVER = "https://rooms.example.test";
+
+const health = (page: Page) =>
+  page.route(`${SERVER}/health`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({
+        ok: true,
+        server: "mc-room-server",
+        name: "Friday table",
+        version: "dev",
+        protocol: ROOM_PROTOCOL_VERSION,
+      }),
+    }),
+  );
+
+const onlinePage = (page: Page) => page.locator('[data-scene="Online"] mc-online-page');
 
 const dialog = (page: Page) => page.locator('#mc-ui [data-scene="RoomServerOverlay"] mc-room-server-dialog');
 
@@ -86,5 +104,45 @@ test("a custom room server is checked before it saves, a page that isn't one is 
   await dialog(page).locator('[data-stop="official"]').click();
   await expect(dialog(page)).toHaveCount(0);
   expect(await storedServer(page), "Official clears it").toBe("");
+  expect(errors).toEqual([]);
+});
+
+test("Play online names the room server and changes it there", async ({ page }) => {
+  const errors = trackPageErrors(page);
+  await health(page);
+  await openApp(page, "screen=online", { landing: "Online" });
+  const online = onlinePage(page);
+  await expect(online).toContainText("Room server: Official");
+  await online.locator('[data-stop="server"]').click();
+  const prompt = dialog(page);
+  await prompt.locator('[data-stop="custom"]').click();
+  await prompt.locator('[data-stop="field"] input').fill("rooms.example.test");
+  await prompt.locator('[data-stop="check"]').click();
+  await expect(prompt).toContainText("Friday table");
+  await prompt.locator('[data-stop="save"]').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(online).toContainText("Room server: rooms.example.test");
+  expect(await storedServer(page)).toBe(SERVER);
+  expect(errors).toEqual([]);
+});
+
+test("a pasted join link that names a server asks first, and Cancel changes nothing", async ({ page }) => {
+  const errors = trackPageErrors(page);
+  await health(page);
+  await openApp(page, "screen=online", { landing: "Online" });
+  const online = onlinePage(page);
+  await online
+    .locator('[data-stop="code"] input')
+    .fill("https://marvel.champions-digital-game.com/#join=ABC234&server=rooms.example.test");
+  await online.locator('[data-stop="join"]').click();
+  const prompt = dialog(page);
+  // The address is shown and checked at once; the Official / Custom choice is not (the link made it).
+  await expect(prompt.locator('[data-stop="field"] input')).toHaveValue(SERVER);
+  await expect(prompt).toContainText("Friday table");
+  await expect(prompt.locator('[data-stop="official"]')).toHaveCount(0);
+  await prompt.locator('[data-stop="cancel"]').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(online).toContainText("Room server: Official");
+  expect((await storedServer(page)) ?? "").toBe("");
   expect(errors).toEqual([]);
 });

@@ -10,6 +10,10 @@ export type OnlineEventDetail =
   | { readonly type: "back" }
   /** "Change name" / "Set a name". */
   | { readonly type: "name" }
+  /** "Change server": which server the rooms are on. */
+  | { readonly type: "server" }
+  /** "Try another server", after a code that was not found. */
+  | { readonly type: "elsewhere" }
   /** "Host a room". */
   | { readonly type: "host" }
   /** "Join" (the button, or Enter in the code field). */

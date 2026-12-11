@@ -1,0 +1,3 @@
+kind: Added
+body: Play online shows which room server you are on and lets you change it there. A join link from a room on a self-hosted server names that server and asks before joining, and a code that isn't found offers to try another server (#1456).
+time: 2026-12-11T17:44:34.9234546-05:00

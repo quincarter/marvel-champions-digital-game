@@ -99,7 +99,7 @@ is the only path to the server.
 
 ## 3. Use it in the game
 
-In the game, open **Settings > More > Room server**, choose **Custom**, and enter your address (`https://rooms.example.com`).
+In the game, open **Play online** and press **Change server** (or open **Settings > More > Room server**), choose **Custom**, and enter your address (`https://rooms.example.com`).
 The game checks it and shows the server's name and version before saving. Everyone who wants to play together picks
 the same server. Rooms on your server are not listed on the official Live now list.
 

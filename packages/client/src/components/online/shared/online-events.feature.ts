@@ -6,6 +6,8 @@ import { ONLINE_EVENT, type OnlineEventDetail } from "./online-events.types.js";
 export const ONLINE_FEATURE = defineFeature<OnlineEventDetail>(ONLINE_EVENT, {
   back: {},
   name: {},
+  server: {},
+  elsewhere: {},
   host: {},
   join: {},
   code: {

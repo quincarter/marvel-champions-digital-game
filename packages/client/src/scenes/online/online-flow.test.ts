@@ -5,6 +5,8 @@ import { OnlineStore } from "../../shared/stores/online.store.js";
 import { SessionStore } from "../../store/session-store.js";
 import { setBeforeResume } from "../../store/resume-hook.js";
 import { SCENES } from "../keys.js";
+import { joinRoom as joinRoomReal } from "../../platform/room.js";
+import type { RoomServerData } from "../room-server.js";
 import { OnlineFlow } from "./online-flow.js";
 
 const room = vi.hoisted(() => ({
@@ -46,9 +48,15 @@ vi.mock("../../platform/room-address.js", () => ({ clearRoomAddress: vi.fn() }))
 vi.mock("../../platform/seat-play.js", () => ({ leaveSeatGame: vi.fn() }));
 vi.mock("../../guide/guide-store.js", () => ({ setGuideRunLevelOverride: vi.fn() }));
 vi.mock("../../save-data/transfer-config.js", () => ({ syncServiceUrl: () => "https://sync.example" }));
-vi.mock("../../platform/room-server.js", () => ({ roomServiceUrl: () => "https://sync.example" }));
+const server = vi.hoisted(() => ({ saved: "" }));
+vi.mock("../../platform/room-server.js", () => ({
+  roomServiceUrl: () => server.saved || "https://sync.example",
+  roomServerSetting: () => server.saved,
+}));
 vi.mock("../../session.js", () => ({ appSession: () => session }));
 vi.mock("../resume-save.js", () => ({ resumeLocalSave: vi.fn(async () => null) }));
+
+const joinRoom = vi.mocked(joinRoomReal);
 
 function setup(alive = { up: true }) {
   const store = new OnlineStore();
@@ -62,16 +70,20 @@ function setup(alive = { up: true }) {
     alive: () => alive.up,
   };
   const visit = new RouteVisit();
+  const serverChanged = vi.fn();
   const flow = new OnlineFlow({
     host: host as never,
     store,
     visit,
     restoreCode: () => undefined,
+    serverChanged,
   });
-  return { flow, store, host, alive, visit };
+  return { serverChanged, flow, store, host, alive, visit };
 }
 
 beforeEach(() => {
+  server.saved = "";
+  joinRoom.mockClear();
   room.listener = null;
   room.left.mockClear();
   bind.hostCampaignRun.mockClear();
@@ -266,5 +278,74 @@ describe("OnlineFlow waiting for the room", () => {
     flow.host();
     visit.end();
     expect(room.listener).toBeNull();
+  });
+});
+
+describe("OnlineFlow and the room server (#1456)", () => {
+  const THERE = "https://rooms.example.com";
+  const prompt = (host: ReturnType<typeof setup>["host"]) => {
+    const call = host.launch.mock.calls.find(([key]) => key === SCENES.roomServer);
+    return (call?.[1] ?? null) as RoomServerData | null;
+  };
+  /** The player saves `address` in the prompt. */
+  const save = (data: RoomServerData, address: string): void => {
+    server.saved = address;
+    data.onDone();
+  };
+
+  it("asks before a link's server is used, then joins there", () => {
+    const { flow, host, serverChanged } = setup();
+    flow.begin({ join: "ABC234", joinServer: THERE });
+    expect(joinRoom).not.toHaveBeenCalled();
+    const data = prompt(host)!;
+    expect(data.join).toEqual({ address: THERE });
+    save(data, THERE);
+    expect(serverChanged).toHaveBeenCalledOnce();
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234");
+  });
+
+  it("joins nothing when the player cancels", () => {
+    const { flow, host, store } = setup();
+    flow.begin({ join: "ABC234", joinServer: THERE });
+    prompt(host)!.onCancel?.();
+    expect(joinRoom).not.toHaveBeenCalled();
+    expect(store.busy).toBeNull();
+  });
+
+  it("does not ask when the link's server is the one in use", () => {
+    server.saved = THERE;
+    const { flow, host } = setup();
+    flow.begin({ join: "ABC234", joinServer: THERE });
+    expect(prompt(host)).toBeNull();
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234");
+  });
+
+  it("offers another server only for a code that was not found, and joins the same code there", () => {
+    const { flow, host, store } = setup();
+    flow.startJoin("ABC234");
+    room.listener!({ connection: "ended", problem: "full", server: null });
+    expect(store.elsewhere).toBeNull();
+    flow.startJoin("ABC234");
+    expect(store.elsewhere).toBeNull();
+    room.listener!({ connection: "ended", problem: "not-found", server: null });
+    expect(store.elsewhere).toBe("ABC234");
+    joinRoom.mockClear();
+    flow.heard({ type: "elsewhere" });
+    const data = prompt(host)!;
+    expect(data.join).toEqual({});
+    save(data, THERE);
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234");
+  });
+
+  it("changes the server from the page without joining anything", () => {
+    const { flow, host, serverChanged } = setup();
+    flow.heard({ type: "server" });
+    const data = prompt(host)!;
+    expect(data.join).toBeUndefined();
+    data.onDone();
+    expect(serverChanged).not.toHaveBeenCalled();
+    save(data, THERE);
+    expect(serverChanged).toHaveBeenCalledOnce();
+    expect(joinRoom).not.toHaveBeenCalled();
   });
 });

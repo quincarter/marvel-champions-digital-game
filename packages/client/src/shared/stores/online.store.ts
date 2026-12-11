@@ -17,6 +17,8 @@ export class OnlineStore {
   joining: string | null = null;
   /** A line under the buttons: why the last try did not open a room. */
   message: string | null = null;
+  /** The room whose code or link was not found on this server: "Try another server" joins it there (#1456). */
+  elsewhere: string | null = null;
   /** The public "Live now" rooms last fetched (empty when offline or the fetch failed). */
   live: LiveRoomEntry[] = [];
   /** The Live now socket's ping to the service in milliseconds (#1419), or null while it is down. */

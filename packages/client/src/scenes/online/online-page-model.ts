@@ -9,6 +9,8 @@ import { hintGlyphOf } from "../../dom/hint-glyph.js";
 import { t } from "../../i18n/translate.js";
 import { onlineName } from "../../platform/room.js";
 import { recentRooms } from "../../platform/recent-rooms.js";
+import { roomServerSetting } from "../../platform/room-server.js";
+import { roomServerHostOf } from "../../view/settings-rows.js";
 import { backdropUrl } from "../../ui/art-backdrop.js";
 import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import { liveRowKey, liveRowsOf, type LiveRow } from "../../view/online-model.js";
@@ -27,6 +29,8 @@ export interface OnlineModelInput {
   readonly code: string;
   /** Why the last try did not open a room, or null. */
   readonly message: string | null;
+  /** The last code was not found: offer another server. */
+  readonly elsewhere?: boolean;
   readonly live: readonly LiveRoomEntry[];
   /** The Live now socket's ping to the service (#1419), or null while it is down. */
   readonly ping?: number | null;
@@ -78,6 +82,12 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
       label: name ? t("online.playingAs", { name }) : t("online.nameTitle"),
       changeLabel: name ? t("online.change") : t("online.nameSettingNone"),
     },
+    server: {
+      label: t("online.roomServerLine", {
+        server: roomServerHostOf(roomServerSetting()) || t("online.roomServerOfficial"),
+      }),
+      changeLabel: t("online.roomServerChange"),
+    },
     host: { detail: t("online.hostDetail"), label: busyKind === "host" ? t("online.connecting") : t("online.host") },
     join: {
       detail: t("online.joinDetail"),
@@ -87,6 +97,7 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
     },
     busy,
     message: busy ? t("online.connecting") : input.message,
+    elsewhere: !busy && input.elsewhere ? t("online.roomServerElsewhere") : null,
     live: {
       heading: t("online.live").toUpperCase(),
       rows: liveRowsOf(recentRooms(), live).map((row) => liveRowModel(row, busy)),

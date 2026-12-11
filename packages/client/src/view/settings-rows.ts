@@ -383,7 +383,7 @@ export function onlineNameRowInfoOf(settings: Settings): AchievementPopupRowInfo
 }
 
 /** The host (and `:port`) of a saved room server address, or "" for the official one. */
-function roomServerHostOf(address: string): string {
+export function roomServerHostOf(address: string): string {
   if (address === "") return "";
   try {
     return new URL(address).host;

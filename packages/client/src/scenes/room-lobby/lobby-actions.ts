@@ -6,6 +6,8 @@ import type { McTextField } from "@mc/ui";
 import type { LobbyEvent } from "../../components/room-lobby/room-lobby.types.js";
 import { armChatPopout, recallChatPopout } from "../../platform/room.js";
 import { openChatPopout } from "../../platform/chat-popout.js";
+import { shareableJoinLink } from "../../live/join-link.js";
+import { syncServiceUrl } from "../../save-data/transfer-config.js";
 import { mintPopoutToken } from "../../live/chat-popout-protocol.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { copyText } from "../../ui/report-export.js";
@@ -107,7 +109,7 @@ export class LobbyActions {
     const { st } = this.#d;
     const room = st.room;
     if (!room.link || room.connection === "ended") return;
-    void copyText(room.link).then((ok) => {
+    void copyText(shareableJoinLink(room.link, room.server, syncServiceUrl())).then((ok) => {
       if (!ok || !this.#d.alive()) return;
       st.linkCopied = true;
       this.#d.redraw();
