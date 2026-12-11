@@ -16,6 +16,7 @@ import type { Command } from "@mc/engine";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
 import { SAVE_SCHEMA, type GameStorage, type SaveMeta } from "../engine/game-storage.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
+import type { LiveTableHeader } from "./live-publisher.js";
 import type { RoomGameSalvage } from "./room-game-mirror.js";
 import type { RoomProblem } from "./room-state.js";
 import { parseLiveHeader } from "./watch-header.js";
@@ -79,8 +80,18 @@ function ownSetup(config: SessionConfig): SessionConfig {
   return rest;
 }
 
-/** A guest's log as the device's own saved game, or why it cannot be one. Pure: nothing is written. */
-export function roomGameSave(salvage: RoomGameSalvage, roomId: string, deps: RoomGameSaveDeps): RoomGameSave {
+/** A room game's header and log read and checked, with the installed packs it names; shared by both saves below. */
+type ReadRoomGame =
+  | {
+      readonly ok: true;
+      readonly header: LiveTableHeader;
+      readonly commands: readonly Command[];
+      readonly packs: PackRuntime[] | null;
+      readonly adjusted: boolean;
+    }
+  | { readonly ok: false; readonly reason: "unreadable" | "missingPacks" };
+
+function readRoomGame(salvage: RoomGameSalvage, deps: RoomGameSaveDeps): ReadRoomGame {
   const header = parseLiveHeader(salvage.header);
   const players = (header?.config as Partial<SessionConfig> | undefined)?.players;
   if (
@@ -94,33 +105,84 @@ export function roomGameSave(salvage: RoomGameSalvage, roomId: string, deps: Roo
     return { ok: false, reason: "unreadable" };
   }
   const commands = salvage.commands as readonly Command[];
-  let config = ownSetup(header.config);
   const refs = header.packs ?? [];
+  let packs: PackRuntime[] | null = null;
   if (refs.length > 0) {
     const found = refs.map((ref) => deps.packs.find((pack) => pack.id === ref.id && pack.version === ref.version));
     if (found.some((pack) => pack === undefined)) return { ok: false, reason: "missingPacks" };
-    config = { ...config, packs: found as PackRuntime[] };
+    packs = found as PackRuntime[];
   }
-  const at = deps.now();
   const adjusted =
     header.adjusted === true || salvage.adjusted === true || commands.some((command) => command.type === "adjust");
-  const meta: SaveMeta = {
+  return { ok: true, header, commands, packs, adjusted };
+}
+
+/** The saved row both saves share: a log the device holds, active, with the round the header's state shows. */
+function rowOf(read: Extract<ReadRoomGame, { ok: true }>, config: SessionConfig, deps: RoomGameSaveDeps): SaveMeta {
+  const { header, commands, adjusted } = read;
+  return {
     id: deps.newId(),
     schema: SAVE_SCHEMA,
     config,
     createdAt: header.createdAt,
-    updatedAt: at,
+    updatedAt: deps.now(),
     status: "active",
     // The row's round is corrected by the first move played here; the log itself is what resumes.
     round: typeof header.initialState.round === "number" ? header.initialState.round : 1,
     commandCount: commands.length,
     outcome: null,
+    campaignId: config.campaign?.campaignId ?? null,
+    campaignNodeId: config.campaign?.nodeId ?? null,
+    ...(adjusted ? { adjusted: true as const } : {}),
+  };
+}
+
+/** A guest's log as the device's own saved game, or why it cannot be one. Pure: nothing is written. */
+export function roomGameSave(salvage: RoomGameSalvage, roomId: string, deps: RoomGameSaveDeps): RoomGameSave {
+  const read = readRoomGame(salvage, deps);
+  if (!read.ok) return read;
+  let config = ownSetup(read.header.config);
+  if (read.packs) config = { ...config, packs: read.packs };
+  // A single-player copy belongs to no campaign run of the room's: its ids stay null (the guest's own game).
+  const meta: SaveMeta = {
+    ...rowOf(read, config, deps),
     campaignId: null,
     campaignNodeId: null,
-    ...(adjusted ? { adjusted: true as const } : {}),
     continuedFromRoom: roomId,
   };
-  return { ok: true, meta, initialState: header.initialState, commands };
+  return { ok: true, meta, initialState: read.header.initialState, commands: read.commands };
+}
+
+/**
+ * The room settings the live header drops (`live-game.ts` keeps only `roomHandsHidden`): the successor restores them from
+ * the lobby's settings (play mode, Undo, Cheats), as the room carries them.
+ */
+export type RoomHostFields = Pick<SessionConfig, "roomPlayMode" | "roomUndo" | "roomCheats">;
+
+/**
+ * A successor's log as the game it hosts (docs/host-migration.md 2.8 point 3): the same header and commands, but the
+ * room's fields stay in the config (`room`, `roomPlayMode`, `roomUndo`, `roomCheats`, `roomHandsHidden`) and so do the
+ * campaign ids, so the resumed host is a room's host and its Aftermath folds into the run. Pure: nothing is written.
+ */
+export function roomHostSave(
+  salvage: RoomGameSalvage,
+  roomId: string,
+  deps: RoomGameSaveDeps,
+  roomFields: RoomHostFields = {},
+): RoomGameSave {
+  const read = readRoomGame(salvage, deps);
+  if (!read.ok) return read;
+  // `roomLobbyRev` never rides in a header or a resumed game; the packs are this device's installed copies.
+  const { roomLobbyRev: _rev, ...kept } = read.header.config;
+  const config: SessionConfig = {
+    ...kept,
+    ...roomFields,
+    ...(read.packs ? { packs: read.packs } : {}),
+    watchable: true,
+    room: roomId,
+  };
+  const meta = rowOf(read, config, deps);
+  return { ok: true, meta, initialState: read.header.initialState, commands: read.commands };
 }
 
 function isCommand(value: unknown): value is Command {
