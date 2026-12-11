@@ -61,6 +61,10 @@ export class SeatMover {
   #had: readonly string[] = [];
   /** The claim's token came: the lobby that shows the seat here is next, on this connection or the one after. */
   #landed = false;
+  /** As `#landed`, for as long as the claim lasts: a seat that comes after it came by it, whatever lobby was first. */
+  #tokened = false;
+  /** The seats the last lobby showed here. */
+  #held: readonly string[] = [];
   /** The next lobby is the first of this connection: it says whether a token from the last one still held. */
   #fresh = false;
   #arrived: readonly string[] = [];
@@ -101,6 +105,7 @@ export class SeatMover {
     this.#wanted = { by, mods };
     this.#endClaimWait();
     this.#landed = false;
+    this.#tokened = false;
     this.#problem = null;
     this.#claimTimer = this.#d.setTimer(() => {
       this.#claimTimer = null;
@@ -146,6 +151,7 @@ export class SeatMover {
   #endClaim(): void {
     this.#wanted = null;
     this.#landed = false;
+    this.#tokened = false;
     this.#endClaimWait();
   }
 
@@ -157,7 +163,13 @@ export class SeatMover {
 
   /** The room gave this device a seat's token (the session keeps it): a claim in flight has its answer. */
   tokenCame(): void {
-    if (this.#claimRid !== null) this.#landed = true;
+    if (this.#claimRid !== null) this.#landed = this.#tokened = true;
+  }
+
+  /** The room could not be reached, or is over: that is what the player is told, not that the claim had no answer. */
+  roomOver(): void {
+    this.#endClaim();
+    this.#endCodeWait();
   }
 
   /** A room message, after the session's model has it. */
@@ -201,7 +213,7 @@ export class SeatMover {
       case "lobby": {
         this.#arrived = this.#arrived.filter((seat) => room.mySeats.includes(seat));
         const came = room.mySeats.filter((seat) => !this.#had.includes(seat));
-        if (this.#wanted && came.length > 0 && (this.#landed || this.#claimRid !== null)) {
+        if (this.#wanted && came.length > 0 && (this.#tokened || this.#claimRid !== null)) {
           this.#arrived = [...this.#arrived, ...came];
           this.#endClaim();
         } else if (this.#fresh) {
@@ -212,8 +224,14 @@ export class SeatMover {
         // This device's own token brought the seat back, and the room tells a holder of no other: nothing to continue.
         if (this.#wanted?.by === "continue" && this.#claimRid === null && room.mySeats.length > 0 && !this.#refs.length)
           this.#endClaim();
+        // A seat that came after all (its token beat the deadline by a moment) leaves nothing to report.
+        if (this.#problem?.what === "claim" && room.mySeats.some((seat) => !this.#held.includes(seat)))
+          this.#problem = null;
+        this.#held = room.mySeats;
         if (room.mySeats.length > 0) {
           this.#moved = null;
+          // The room tells a holder of no other seat, and a later reconnect empties `mySeats` for a moment.
+          this.#elsewhere = null;
           this.#askCode();
         } else if (this.#codeWanted) this.#endCodeWait();
         break;
@@ -260,7 +278,8 @@ export class SeatMover {
   /** Sends the wanted claim once the lobby is known and, for a shared identity, the room has said where the seats are. */
   #advance(room: RoomFacts): void {
     const wanted = this.#wanted;
-    if (!wanted || this.#landed || this.#claimRid !== null || !room.settings) return;
+    // (Not before a connection's first lobby: until then the seats are the last connection's, and none count as here.)
+    if (!wanted || this.#fresh || this.#landed || this.#claimRid !== null || !room.settings) return;
     if (!this.#available) return this.#fail({ what: "claim", reason: "unsupported" });
     const { settings } = room;
     // The room cannot read packs: a device that could not play the seat never takes it from the one that can.

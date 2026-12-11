@@ -69,7 +69,12 @@ import { resumeLocalSave } from "./resume-save.js";
 import { localPlayersOf } from "../live/competitive-start.js";
 import { seatContext } from "../view/seat-context.js";
 import { actingOf, inRoomGame, whoseTurnOf, type TurnLine } from "../view/whose-turn.js";
-import { boardMustFollowSeat, seatMoveNoticeKey, type SeatMoveSheetData } from "../view/seat-move-model.js";
+import {
+  boardMustFollowSeat,
+  seatMoveNoticeKey,
+  seatNoticeOpens,
+  type SeatMoveSheetData,
+} from "../view/seat-move-model.js";
 import { hostPromptPress, promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "../view/room-prompts.js";
 import { hostPromptEntry, onHostPromptEntry } from "../view/room-host-prompt.js";
 import { heldElsewhere } from "../view/seat-gate.js";
@@ -964,10 +969,9 @@ export class BoardScene extends Phaser.Scene {
       const notice = (room: RoomState): void => {
         const key = seatMoveNoticeKey(room);
         if (key === seatNoticeShown || boardMustFollowSeat(room, activeSeat() ? "seat" : "watch")) return;
-        // The player has just closed a refusal: what stands behind it is in Pause, not in a second sheet.
-        const closedProblem = seatNoticeShown?.includes(":problem:") === true && !key?.includes(":problem:");
+        const opens = seatNoticeOpens(seatNoticeShown, key);
         seatNoticeShown = key;
-        if (key !== null && !closedProblem && !this.scene.isActive(SCENES.seatMove))
+        if (opens && !this.scene.isActive(SCENES.seatMove))
           this.scene.launch(SCENES.seatMove, { sheet: "notice" } satisfies SeatMoveSheetData);
       };
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, onRoomState(notice));
@@ -3670,7 +3674,8 @@ export class BoardScene extends Phaser.Scene {
     let following = false;
     this.events.once(Phaser.Scenes.Events.CREATE, () => {
       const off = onRoomState((room) => {
-        if (following || !must(room)) return;
+        // (A board already on its way out, a Concede's, opens its own next view.)
+        if (following || this.#leaving || !must(room)) return;
         following = true;
         void this.#followAsGuest().then((result) => {
           if (result === "skipped") following = false;
@@ -3750,7 +3755,8 @@ export class BoardScene extends Phaser.Scene {
   /** A guest's seat is being put away (#881): the table takes no more input, so nothing reaches the device's own store. */
   #leaving = false;
 
-  holdForLeave(): void {
+  /** The signal aborts when this visit to the table is over, or another view has taken the board. */
+  holdForLeave(): AbortSignal {
     this.#leaving = true;
     this.#controller.setReadOnly(true);
     // (Pause and the seat sheet: the seat moves while the code that moved it is still on screen, #886.)
@@ -3758,6 +3764,7 @@ export class BoardScene extends Phaser.Scene {
       if (this.scene.isActive(key)) this.scene.stop(key);
     }
     this.#choiceOpen = false;
+    return this.#visit.signal;
   }
 
   /**

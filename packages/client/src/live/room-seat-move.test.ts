@@ -311,6 +311,69 @@ describe("a claim that does not go to plan", () => {
     second.lobby("me");
     expect(second.of("seat-claim")).toHaveLength(0);
     expect(t.last()).toMatchObject({ claiming: false, arrived: ["s1"], problem: null });
+    // The seat is here: a later reconnect, whose welcome empties `mySeats` for a moment, must not call it elsewhere.
+    second.drop();
+    for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const third = FakeSocket.all.at(-1)!;
+    expect(third).not.toBe(second);
+    third.welcome();
+    expect(t.last().elsewhere).toBeNull();
+  });
+
+  it("still names the seat when someone else's lobby change comes first on the new connection", async () => {
+    const { t, socket } = await claimed();
+    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
+    socket.drop();
+    for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const second = FakeSocket.all.at(-1)!;
+    second.welcome();
+    second.lobby("before");
+    second.lobby("me");
+    expect(t.last()).toMatchObject({ claiming: false, arrived: ["s1"], problem: null });
+  });
+
+  it("reports nothing once the seat has come after all", async () => {
+    const { t, socket } = await claimed();
+    t.fire(SEAT_CLAIM_MS);
+    expect(t.last().problem).toMatchObject({ reason: "no-answer" });
+    socket.lobby("me");
+    expect(t.last().problem).toBeNull();
+  });
+
+  it("ends with the room: a room that is gone is all the player is told", async () => {
+    const { t, socket } = await claimed();
+    socket.say({ kind: "closed", reason: "ended" });
+    expect(t.timers.filter((x) => x.live && x.ms === SEAT_CLAIM_MS)).toHaveLength(0);
+    expect(t.last()).toMatchObject({ claiming: false, problem: null });
+  });
+
+  it("waits for the new connection's lobby, so a seat held all along is not taken for the claim's", async () => {
+    const t = setup();
+    const seats = (s1: string, s2: string) => ({
+      kind: "lobby",
+      code: "ABC234",
+      settings: { playMode: "strict", tableRules: {}, mods: [], multiSeat: true, chat: true, ...BUILD },
+      seats: [
+        { id: "s1", label: "", holder: s1 },
+        { id: "s2", label: "", holder: s2 },
+      ],
+    });
+    const first = await t.join({}, "ABC234-7K4PQ2", null);
+    first.welcome();
+    first.say(seats("me", "tablet"));
+    first.drop();
+    for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const second = FakeSocket.all.at(-1)!;
+    second.welcome();
+    expect(second.of("seat-claim")).toHaveLength(0);
+    second.say(seats("me", "tablet"));
+    expect(second.of("seat-claim")).toHaveLength(1);
+    expect(t.last().claiming).toBe(true);
+    second.say({ kind: "refused", reason: "bad-code", rid: second.of("seat-claim")[0]!["rid"] });
+    expect(t.last()).toMatchObject({ claiming: false, problem: { reason: "bad-code" } });
   });
 
   it("is still made by a device that holds another seat already", async () => {

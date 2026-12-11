@@ -105,6 +105,13 @@ export function seatMoveNoticeKey(room: MoveRoom): string | null {
 }
 
 /**
+ * Whether the board opens its sheet for the notice `key` after `shown`. Not for what stands behind a refusal the player
+ * has just closed: that is in Pause, not in a second sheet.
+ */
+export const seatNoticeOpens = (shown: string | null, key: string | null): boolean =>
+  key !== null && (shown?.includes(":problem:") !== true || key.includes(":problem:"));
+
+/**
  * Whether a guest's board shows the wrong view of the room's game: a watch while the device now has a hero to play (its
  * seat came here, or the host gave it one), or a seat's view after the player's other device took that seat.
  */

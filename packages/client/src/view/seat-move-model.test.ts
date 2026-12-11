@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { en } from "../i18n/en.js";
 import { es } from "../i18n/es.js";
 import { NO_ROOM, NO_SEAT_MOVE, type RoomSeat, type RoomState, type SeatMoveState } from "../live/room-state.js";
-import { boardMustFollowSeat, canMoveSeat, seatMoveNotice, seatMoveNoticeKey } from "./seat-move-model.js";
+import {
+  boardMustFollowSeat,
+  canMoveSeat,
+  seatMoveNotice,
+  seatMoveNoticeKey,
+  seatNoticeOpens,
+} from "./seat-move-model.js";
 import { lobbyOpensGame } from "./room-game-over.js";
 
 const room = (seatMove: Partial<SeatMoveState>, over: Partial<RoomState> = {}): RoomState => ({
@@ -88,6 +94,14 @@ describe("which view of the game the board shows", () => {
     expect(boardMustFollowSeat(room({}, { ...playing, seats: [] }), "seat")).toBe(false);
     expect(boardMustFollowSeat(room({}, { ...playing, role: "host" }), "watch")).toBe(false);
     expect(boardMustFollowSeat(room({}, { ...playing, gameOver: true }), "watch")).toBe(false);
+  });
+
+  it("opens a sheet for a new notice, but not for what stood behind a refusal just closed", () => {
+    expect(seatNoticeOpens(null, "r:moved:s1")).toBe(true);
+    expect(seatNoticeOpens("r:elsewhere:s1", "r:problem:1")).toBe(true);
+    expect(seatNoticeOpens("r:problem:1", "r:problem:2")).toBe(true);
+    expect(seatNoticeOpens("r:problem:1", "r:elsewhere:s1")).toBe(false);
+    expect(seatNoticeOpens("r:moved:s1", null)).toBe(false);
   });
 
   it("does not open the game from the lobby while the seat is still on its way", () => {

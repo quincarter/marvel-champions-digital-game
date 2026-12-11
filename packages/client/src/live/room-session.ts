@@ -1405,6 +1405,7 @@ export class RoomSession {
   }
 
   #fail(problem: RoomProblem): void {
+    this.#mover.roomOver();
     this.#model.ended(problem);
     this.#publish();
   }
@@ -1494,6 +1495,7 @@ export class RoomSession {
       const game = this.#mirrorOf(this.#model.view).salvage();
       if (game) this.#deps.onSalvage?.(game);
     }
+    this.#mover.roomOver();
     this.#model.ended(problem);
     this.#answerDecks(null);
     this.#socket?.close();
