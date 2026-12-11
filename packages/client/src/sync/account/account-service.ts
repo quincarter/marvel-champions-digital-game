@@ -630,7 +630,10 @@ export class AccountService implements AccountController {
     this.#session = null;
     this.#currentDeviceId = null;
     this.#devicesShown = [];
+    const attempt = this.#attempt;
     if (token !== undefined) await this.#linked(() => this.#d.sync.unlinkAccount(token));
+    // A session taken up or a sign-in started during the unlink is the page's now: leave its state alone.
+    if (this.#session !== null || this.#attempt !== attempt) return;
     void this.#clerk?.signOut().catch(() => undefined);
     this.#set({ kind: this.#d.publishableKey ? "signed-out" : "unavailable" });
   }
