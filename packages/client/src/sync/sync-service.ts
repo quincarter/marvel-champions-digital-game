@@ -87,6 +87,7 @@ import {
   type SyncLinkCode,
 } from "./sync-link.js";
 import {
+  platformTimers,
   SyncScheduler,
   type EventSource,
   type ResumeSync,
@@ -132,6 +133,12 @@ export interface LinkLocks {
     callback: (granted: boolean) => Promise<T>,
   ): Promise<T>;
 }
+
+/**
+ * How long a save-data import waits to begin (`whileSaveDataReplaced`): past a run's own request deadline
+ * (`SYNC_TIMEOUT_MS`, 20 s), so only a run that will not end soon, as one holding a question for the player, outlasts it.
+ */
+export const IMPORT_WAIT_MS = 45_000;
 
 /** The lock every tab's link changes and startup recovery hold (`SyncService`). */
 export const LINK_LOCK = "mc-sync-link";
@@ -1006,9 +1013,9 @@ export class SyncService {
    * (resolved or failed), never while its writes may still land, since a run's snapshot or apply between them could
    * bring a removed game back or push half a removal (Codex review, PR #1403). A removal that never settles keeps sync
    * paused for the rest of that session; its worker dying, the only way it would, already breaks the session, and the
-   * next start syncs as usual.
+   * next start syncs as usual. `signal` gives up the wait for the lock (never the work): `SyncLockRefused`.
    */
-  async whileSyncPaused<T>(work: () => Promise<T>): Promise<T> {
+  async whileSyncPaused<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     let release: (() => void) | null = null;
     try {
       // Under the tabs' lock like a link change (`#exclusiveLink`), so no other tab's run interleaves with the rows
@@ -1029,6 +1036,7 @@ export class SyncService {
         () => {
           throw new SyncLockRefused();
         },
+        signal,
       );
     } finally {
       const paused = release as (() => void) | null;
@@ -1041,16 +1049,42 @@ export class SyncService {
   /**
    * `whileSyncPaused` for a save-data import, which replaces everything sync reads and forgets its state: a run's open
    * questions are about data that is going, so they are answered "later" first rather than holding the import. After a good
-   * import `work` never settles (the page reloads), so no run starts, here or in another tab, before that. With sync off and
-   * the tabs' lock refused (a browser without Web Locks, where no run can start either) it only runs `work`.
+   * import `work` never settles (the page reloads), so no run starts, here or in another tab, before that.
+   *
+   * The wait before `work` has a limit, unlike a removal's: another tab may hold the lock on a question nobody sees. After
+   * `IMPORT_WAIT_MS` it throws `SyncLockRefused` (`waited`) and `work` never runs, however late the lock comes; once `work`
+   * has started nothing cuts it off. In a browser without Web Locks no run can start in any tab (`#runGuarded` is refused
+   * too), so `work` just runs. Where only this request failed, it runs unless this browser is linked.
    */
   async whileSaveDataReplaced<T>(work: () => Promise<T>): Promise<T> {
     this.#answerQuestionsLater();
+    if (this.#noLocks) return work();
+    const timers = this.#d.timers ?? platformTimers;
+    const wait = new AbortController();
+    let started = false;
+    let timer: unknown = null;
+    const tooLong = new Promise<never>((_, reject) => {
+      timer = timers.set(() => {
+        if (started) return;
+        wait.abort();
+        reject(new SyncLockRefused(true));
+      }, IMPORT_WAIT_MS);
+    });
+    const begin = (): Promise<T> => {
+      // Granted too late: the player was told that nothing was replaced.
+      if (wait.signal.aborted) return Promise.reject(new SyncLockRefused(true));
+      started = true;
+      timers.clear(timer);
+      return work();
+    };
     try {
-      return await this.whileSyncPaused(work);
+      return await Promise.race([this.whileSyncPaused(begin, wait.signal), tooLong]);
     } catch (error) {
-      if (error instanceof SyncLockRefused && !this.isOn()) return work();
+      const unlinked = !this.isOn() && storedLinkKey(this.#d.storage) === null;
+      if (error instanceof SyncLockRefused && !error.waited && !started && unlinked) return work();
       throw error;
+    } finally {
+      timers.clear(timer);
     }
   }
 
@@ -1125,7 +1159,7 @@ export class SyncService {
    * lock (`LinkLocks`), `work` holds it throughout and, unless `catchUp` is false (the startup recovery does its own),
    * first catches up with what other tabs did (`#catchUp`).
    */
-  #exclusiveLink<T>(work: () => Promise<T>, catchUp = true, refused?: () => T): Promise<T> {
+  #exclusiveLink<T>(work: () => Promise<T>, catchUp = true, refused?: () => T, signal?: AbortSignal): Promise<T> {
     this.#linkOps++;
     // Runs waiting for the lock give way: this change (and a replace's idle wait) must never wait behind them.
     for (const waiter of [...this.#lockWaiters]) waiter.abort();
@@ -1133,7 +1167,7 @@ export class SyncService {
       this.#crossTab(async () => {
         if (catchUp) await this.#catchUp();
         return work();
-      });
+      }, signal);
     const run = this.#linkLock.then(locked, locked);
     this.#linkLock = run.catch(() => undefined);
     return run
@@ -1151,13 +1185,14 @@ export class SyncService {
   /**
    * Runs `work` holding the tabs' link lock (`LINK_LOCK`) until it settles. Where requesting it fails before `work`
    * ran (no Web Locks included), `LockRefused` is thrown and `work` never runs: a destructive change must not go ahead
-   * unlocked.
+   * unlocked. `signal` gives up a request still waiting, the same way.
    */
-  async #crossTab<T>(work: () => Promise<T>): Promise<T> {
+  async #crossTab<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (signal?.aborted) throw new LockRefused();
     const locks = this.#locks;
     let ran = false;
     try {
-      return await locks.request(LINK_LOCK, {}, () => {
+      return await locks.request(LINK_LOCK, signal ? { signal } : {}, () => {
         ran = true;
         return work();
       });
@@ -1819,8 +1854,9 @@ const UNAVAILABLE: { readonly ok: false; readonly failure: SyncServiceFailure } 
 
 /** Thrown by `whileSyncPaused` when the tabs' lock could not be requested: nothing was removed. */
 export class SyncLockRefused extends Error {
-  constructor() {
-    super("The sync lock could not be requested.");
+  /** `waited`: the lock could be requested, but a run (in another tab, most likely) held it past the caller's deadline. */
+  constructor(readonly waited = false) {
+    super(waited ? "The sync lock was not free in time." : "The sync lock could not be requested.");
   }
 }
 

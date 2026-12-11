@@ -1,11 +1,15 @@
 /**
- * Holds every other writer off the save data's `localStorage` entries while an import replaces them and until the page
- * has reloaded (PR #1447 review). Settings, unlocks, guide preferences and the rest each keep their record in memory and
+ * Holds this page's other writers off the save data's `localStorage` entries while an import replaces them and until the
+ * page has reloaded (PR #1447 review). Settings, unlocks, guide preferences and the rest each keep their record in memory and
  * write it back whole, so one write from the old session after the import would put the old record over the restored one.
  * There are some thirty such writers, so the seal sits under them: the storage's own `setItem`, `removeItem` and `clear`
- * do nothing for an `mc-*` key while it holds. Other keys (the recovery code, an account session) are written as ever.
+ * do nothing for an `mc-*` key while it holds (`clear` does nothing at all). Keys that are not `mc-*` (the recovery code, an
+ * account session) and the ones about this machine (`isDeviceLocalKey`: the desktop crash guard clears its mark as the page
+ * goes) are written as ever. It covers `localStorage` in this page only: not IndexedDB, and not another tab, which is told
+ * to reload instead (`other-tabs.ts`).
  */
 import { SAVED_LOCAL_STORAGE_PREFIX } from "./databases.js";
+import { isDeviceLocalKey } from "./platform-settings.js";
 import type { KeyValueStorage } from "./save-data.js";
 
 export interface SealedStorage {
@@ -29,7 +33,7 @@ function browserStorage(): KeyValueStorage | null {
   }
 }
 
-const isSaveData = (key: unknown): boolean => String(key).startsWith(SAVED_LOCAL_STORAGE_PREFIX);
+const isSealed = (key: string): boolean => key.startsWith(SAVED_LOCAL_STORAGE_PREFIX) && !isDeviceLocalKey(key);
 
 export function sealSaveDataStorage(target: KeyValueStorage | null = browserStorage()): SealedStorage {
   if (!target) return { storage: null, release: () => undefined };
@@ -37,10 +41,10 @@ export function sealSaveDataStorage(target: KeyValueStorage | null = browserStor
   const proto = Object.getPrototypeOf(target) as StorageMethods;
   const { setItem, removeItem, clear } = proto;
   proto.setItem = function (this: unknown, key: string, value: string): void {
-    if (this !== target || !isSaveData(key)) setItem.call(this as StorageMethods, key, value);
+    if (this !== target || !isSealed(String(key))) setItem.call(this as StorageMethods, key, value);
   };
   proto.removeItem = function (this: unknown, key: string): void {
-    if (this !== target || !isSaveData(key)) removeItem.call(this as StorageMethods, key);
+    if (this !== target || !isSealed(String(key))) removeItem.call(this as StorageMethods, key);
   };
   if (clear) {
     proto.clear = function (this: unknown): void {

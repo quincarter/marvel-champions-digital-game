@@ -18,6 +18,7 @@ import { gameLabelOf, type ContinueLabelNames } from "../view/continue-label.js"
 import type { SessionConfig } from "../engine/host.js";
 import { reloadGuidePrefsFromStorage } from "../guide/guide-store.js";
 import { dropUnlockCaches, refreshUnlocks } from "../progression/progression.js";
+import { otherTabs } from "../save-data/other-tabs.js";
 import { onAppStateChange } from "../platform/app-state.js";
 import { OpenGameTracker } from "./open-game.js";
 import { emitSyncApplied } from "./sync-events.js";
@@ -94,8 +95,9 @@ export async function whileSaveDataReplaced<T>(work: () => Promise<T>): Promise<
   try {
     return await syncService().whileSaveDataReplaced(work);
   } catch (error) {
-    // Linked, but the tabs' lock could not be had: nothing was replaced, and the page says why.
-    if (error instanceof SyncLockRefused) throw new Error(t("saveData.importSyncBusy"));
+    // The tabs' lock could not be had: nothing was replaced, and the page says why.
+    if (error instanceof SyncLockRefused)
+      throw new Error(t(error.waited ? "saveData.importSyncWaiting" : "saveData.importSyncBusy"));
     throw error;
   }
 }
@@ -106,6 +108,8 @@ export async function whileSaveDataReplaced<T>(work: () => Promise<T>): Promise<
  */
 export function startDeviceSync(onTable: () => boolean): void {
   gameOnScreen = onTable;
+  // An import in another tab replaces what this one is running on, linked for sync or not.
+  otherTabs.listen();
   const sync = syncService();
   setBeforeResume(async (gameId) => {
     const result = await sync.syncBeforeResume(gameId);

@@ -42,7 +42,8 @@ import { addPressShield } from "../ui/press-shield.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { deliverSaveFile, pickSaveFile } from "../save-data/file-transfer.js";
 import { browserSaveDataDeps, exportSaveData, importSaveData } from "../save-data/save-data.js";
-import { takePendingMods } from "../save-data/pending-mods.js";
+import { otherTabs } from "../save-data/other-tabs.js";
+import { clearPendingMods, pendingMods } from "../save-data/pending-mods.js";
 import { replaceSaveData } from "../save-data/replace-save-data.js";
 import { sealSaveDataStorage } from "../save-data/storage-seal.js";
 import type { SaveFile } from "../save-data/save-file.js";
@@ -88,6 +89,8 @@ export interface SaveDataSceneData {
   readonly syncLink?: SyncLinkAddress;
   /** Opened from a Settings search result: the action row to put the ring on. */
   readonly row?: string;
+  /** Opened by Title only to offer the mods an import left: with none missing after all, it closes again. */
+  readonly offerMods?: boolean;
 }
 
 export class SaveDataOverlay extends Phaser.Scene {
@@ -105,6 +108,10 @@ export class SaveDataOverlay extends Phaser.Scene {
   #ticker: Phaser.Time.TimerEvent | null = null;
   /** The stop Start presses on the step now showing, or null (the menu and the replace confirm have none). */
   #primary: (() => void) | null = null;
+  /** The missing-mods step is being made: nothing is written, so Back leaves. */
+  #offering = false;
+  /** One more each time the overlay opens: a step made for an earlier opening is not shown on this one. */
+  #visit = 0;
   /** The caret is in the code field: the route stands aside. */
   #typing = false;
   /** The code field takes the caret when the Receive step is drawn next (a keyboard or mouse player types at once). */
@@ -122,10 +129,12 @@ export class SaveDataOverlay extends Phaser.Scene {
     this.sys.settings.data = {};
     this.#motion = new OverlayMotion();
     // What an import left before its reload, shown once; a link's own step goes first and leaves it for the next visit.
-    const mods = data.receive || data.syncLink ? null : takePendingMods();
+    const mods = data.receive || data.syncLink ? null : pendingMods();
     this.#step = data.receive
       ? { kind: "receive", phase: "typing", input: codeTextOf(data.receive) }
       : { kind: mods === null ? "menu" : "busy" };
+    this.#offering = mods !== null;
+    this.#visit += 1;
     this.#status = NO_STATUS;
     this.#typing = false;
     this.#focusCode = false;
@@ -189,7 +198,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       if (data.row !== undefined) this.#route?.focusKey(`row:${data.row}`);
     });
     if (data.syncLink) this.#openSync(data.syncLink);
-    if (mods !== null) void this.#offerMods(mods);
+    if (mods !== null) void this.#offerMods(mods, data.offerMods === true);
   }
 
   #heard(detail: SaveDataEventDetail): void {
@@ -197,7 +206,7 @@ export class SaveDataOverlay extends Phaser.Scene {
     switch (detail.type) {
       case "back":
         // Nothing is pressed while a file is being written, uploaded or fetched.
-        return this.#working ? undefined : this.#close();
+        return this.#held ? undefined : this.#close();
       case "reinstall":
         return void this.#reinstall();
       case "done":
@@ -271,8 +280,8 @@ export class SaveDataOverlay extends Phaser.Scene {
 
   /** Escape: backs out of the confirm, Send or Receive first, then closes; ignored while something is in flight. */
   #cancel(): void {
-    if (this.#working) return;
-    if (this.#step.kind === "menu" || this.#step.kind === "mods") this.#close();
+    if (this.#held) return;
+    if (this.#step.kind === "menu" || this.#step.kind === "mods" || this.#offering) this.#close();
     else this.#set({ kind: "menu" }, NO_STATUS);
   }
 
@@ -285,6 +294,11 @@ export class SaveDataOverlay extends Phaser.Scene {
       (step.kind === "send" && step.phase.kind === "uploading") ||
       (step.kind === "receive" && step.phase === "fetching")
     );
+  }
+
+  /** `#working`, and leaving would walk away from it: everything but the missing-mods step still being made. */
+  get #held(): boolean {
+    return this.#working && !this.#offering;
   }
 
   #set(step: SaveDataStep, status: SaveDataStatus): void {
@@ -389,6 +403,7 @@ export class SaveDataOverlay extends Phaser.Scene {
         whileSyncPaused: whileSaveDataReplaced,
         seal: () => sealSaveDataStorage(),
         importData: (data, storage) => importSaveData(data, { ...browserSaveDataDeps(), localStorage: storage }),
+        otherTabs,
         reload: () => location.reload(),
       });
     } catch (error) {
@@ -396,10 +411,18 @@ export class SaveDataOverlay extends Phaser.Scene {
     }
   }
 
-  /** The list an import left before its reload, as the missing-mods step; the menu when nothing on it is missing. */
-  async #offerMods(left: unknown): Promise<void> {
+  /**
+   * The list an import left before its reload, as the missing-mods step. With nothing on it missing: the menu, or `only`
+   * here for it, closed again. Cleared as it is shown, so leaving or reloading before that offers it another time.
+   */
+  async #offerMods(left: unknown, only: boolean): Promise<void> {
+    const visit = this.#visit;
     const step = await missingModsStepOf(left).catch(() => null);
-    if (this.sys.isActive()) this.#set(step ?? { kind: "menu" }, NO_STATUS);
+    if (visit !== this.#visit || !this.sys.isActive() || this.#motion.leaving) return;
+    this.#offering = false;
+    clearPendingMods();
+    if (!step && only) return this.#close();
+    this.#set(step ?? { kind: "menu" }, NO_STATUS);
   }
 
   /**
@@ -467,7 +490,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       bar: {
         title: t("settings.saveData.title"),
         backLabel: phone ? "◂" : "◂ " + t("guide.back"),
-        backGlyph: this.#working ? null : hintGlyphOf(backGlyph),
+        backGlyph: this.#held ? null : hintGlyphOf(backGlyph),
       },
       step: input,
       status,

@@ -30,6 +30,9 @@ import { modsToInstall, type ModsStep } from "../../view/save-data-model.js";
 /** How long the catalog request may take before the step goes on as offline (its cached copy, or none). */
 const CATALOG_TIMEOUT_MS = 8000;
 
+/** How long the list of installed packs may take: on iOS an IndexedDB open can stay pending for good (#871). */
+const INSTALLED_TIMEOUT_MS = 5000;
+
 /**
  * The store's fetch with a deadline: the request is aborted where the shell's fetch takes a signal, and the answer is
  * given up on either way (the phone apps' native request takes none), so a stalled network never holds the step.
@@ -64,12 +67,19 @@ export const browserMissingModsDeps = (): MissingModsDeps => ({
   appVersion: CLIENT_VERSION,
 });
 
-async function installedIn(store: PackStorage): Promise<ReadonlyMap<string, InstalledPack>> {
+/** The installed packs, or null when they could not be read (in time). */
+async function installedIn(store: PackStorage): Promise<ReadonlyMap<string, InstalledPack> | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), INSTALLED_TIMEOUT_MS);
+  });
   try {
-    return new Map((await store.list()).map((pack) => [pack.id, pack]));
+    const packs = await Promise.race([store.list(), late]);
+    return packs && new Map(packs.map((pack) => [pack.id, pack]));
   } catch {
-    // Planned as if none were installed: a needed pack already here is fetched again, nothing worse.
-    return new Map();
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -84,12 +94,13 @@ function planOf(
   return reinstallPlanOf(missing, index, installed, canInstall, brokenPackIdsOf(statuses));
 }
 
-/** The step for the list an import left (`takePendingMods`), or null when nothing on it is missing (any more). */
+/** The step for the list an import left (`pendingMods`), or null when nothing on it is missing (any more). */
 export async function missingModsStepOf(
   left: unknown,
   deps: MissingModsDeps = browserMissingModsDeps(),
 ): Promise<ModsStep | null> {
-  const installed = await installedIn(deps.store);
+  // Unread, every one on the list is offered as it was left.
+  const installed = (await installedIn(deps.store)) ?? new Map<string, InstalledPack>();
   const missing = (parseSavedPacks(left) ?? []).filter((pack) => !installed.has(pack.id));
   if (missing.length === 0) return null;
   // The catalog (or its cached copy) says which of them the Mod Store can install; with neither, none can.
@@ -121,8 +132,13 @@ export async function reinstallMissing(
   onProgress: (done: number, total: number) => void,
   deps: MissingModsDeps = browserMissingModsDeps(),
 ): Promise<ModsStep> {
-  const statuses = (await deps.reload(deps.store)) ?? deps.statuses();
   const installed = await installedIn(deps.store);
+  // A pack store that does not answer takes no install either: say so, rather than run without end.
+  if (!installed) {
+    const failed = modsToInstall(step).map((item) => [item.pack.id, "failed"] as const);
+    return { ...step, running: false, progress: null, outcomes: new Map([...step.outcomes, ...failed]) };
+  }
+  const statuses = (await deps.reload(deps.store)) ?? deps.statuses();
   const plan = replanFailed(step, step.outcomes, (packs) =>
     planOf(packs, step.index, installed, statuses, deps.appVersion),
   );

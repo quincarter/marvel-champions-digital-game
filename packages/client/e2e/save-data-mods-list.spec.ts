@@ -137,6 +137,6 @@ test("an export lists its mods; importing it where one is missing offers to rein
   await openApp(page);
   await settle(page);
   expect(await isSceneUp(page, SAVE_DATA)).toBe(false);
-  expect(await page.evaluate(() => localStorage.getItem("mcrestore.missing-mods"))).toBeNull();
+  expect(await page.evaluate(() => sessionStorage.getItem("mcrestore.missing-mods"))).toBeNull();
   expect(errors).toEqual([]);
 });
