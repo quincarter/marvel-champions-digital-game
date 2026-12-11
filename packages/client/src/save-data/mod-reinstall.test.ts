@@ -1,59 +1,118 @@
-import type { PackIndex } from "@mc/content";
+import type { PackIndex, PackIndexEntry } from "@mc/content";
 import { describe, expect, test, vi } from "vitest";
-import { buildPack } from "../packs/test-zip.js";
+import type { ActivePackStatus } from "../packs/active-packs.js";
+import type { InstallDeps } from "../packs/install-pack.js";
 import type { PackStorage } from "../packs/pack-store.js";
+import { buildPack } from "../packs/test-zip.js";
+import { canInstallIn } from "../view/mod-store-model.js";
 import { reinstallPacks, reinstallPlanOf } from "./mod-reinstall.js";
 import type { SavedPack } from "./saved-packs.js";
 
 const saved = (id: string): SavedPack => ({ id, version: "1.0.0", name: id, kind: "hero", fromStore: true });
 
-const indexOf = (...entries: PackIndex["packs"]): PackIndex =>
+const indexOf = (...entries: PackIndexEntry[]): PackIndex =>
   ({ schema: 1, generated: "2026-12-01", packs: entries }) as never;
 
+/** A catalog entry whose latest version needs `packs` (and, optionally, a newer game). */
+function entryOf(id: string, packs: string[] = [], app = ">=0.1.0"): PackIndexEntry {
+  const entry = buildPack({ id }).entry;
+  const latest = entry.versions[entry.latest]!;
+  return { ...entry, versions: { [entry.latest]: { ...latest, requires: { app, packs } } } };
+}
+
+const canInstall = canInstallIn({ appVersion: "1.0.0", supportedDslFeatures: [], installed: new Map() });
+
 describe("reinstallPlanOf", () => {
-  test("the catalog's packs can be reinstalled; missing, withdrawn or too-new ones cannot", () => {
-    const here = buildPack({ id: "fan-here" }).entry;
-    const withdrawn = { ...buildPack({ id: "fan-withdrawn" }).entry, withdrawn: true };
-    const tooNew = buildPack({ id: "fan-new" }).entry;
-    const needsNewer = {
-      ...tooNew,
-      versions: { [tooNew.latest]: { ...tooNew.versions[tooNew.latest]!, requires: { app: ">=99.0.0" } } },
-    };
-    const plan = reinstallPlanOf(
-      ["fan-here", "fan-withdrawn", "fan-new", "fan-gone"].map(saved),
-      indexOf(here, withdrawn, needsNewer),
-      "1.0.0",
-      [],
+  test("by the Mod Store's plan: needed packs come first; withdrawn, too new or missing ones are out", () => {
+    const index = indexOf(
+      entryOf("fan-base"),
+      entryOf("fan-hero", ["fan-base"]),
+      { ...entryOf("fan-withdrawn"), withdrawn: true },
+      entryOf("fan-new", [], ">=99.0.0"),
+      entryOf("fan-orphan", ["fan-nowhere"]),
     );
-    expect(plan.available.map((item) => item.pack.id)).toEqual(["fan-here"]);
-    expect(plan.available[0]!.entry).toBe(here);
-    expect(plan.unavailable.map((pack) => pack.id)).toEqual(["fan-withdrawn", "fan-new", "fan-gone"]);
+    const plan = reinstallPlanOf(
+      ["fan-hero", "fan-withdrawn", "fan-new", "fan-orphan", "fan-gone"].map(saved),
+      index,
+      new Map(),
+      canInstall,
+    );
+    expect(plan.available.map((item) => [item.pack.id, item.steps.map((step) => step.id)])).toEqual([
+      ["fan-hero", ["fan-base", "fan-hero"]],
+    ]);
+    expect(plan.unavailable.map((pack) => pack.id)).toEqual(["fan-withdrawn", "fan-new", "fan-orphan", "fan-gone"]);
   });
 
   test("with no catalog nothing can be reinstalled", () => {
-    expect(reinstallPlanOf([saved("a")], null, "1.0.0", [])).toEqual({ available: [], unavailable: [saved("a")] });
+    expect(reinstallPlanOf([saved("a")], null, new Map(), canInstall)).toEqual({
+      available: [],
+      unavailable: [saved("a")],
+    });
   });
 });
 
 describe("reinstallPacks", () => {
-  test("installs each through the given install, and a failure does not stop the rest", async () => {
-    const store = {} as PackStorage;
-    const install = vi.fn(async (entry: { id: string }, _deps: { store: PackStorage }) => {
-      if (entry.id === "fan-b") throw new Error("offline");
-    });
-    const each = vi.fn();
-    const items = ["fan-a", "fan-b", "fan-c"].map((id) => ({ pack: saved(id), entry: buildPack({ id }).entry }));
-    const outcomes = await reinstallPacks(items, { store, install, onEach: each });
-    expect([...outcomes]).toEqual([
+  const store = {} as PackStorage;
+  const status = (id: string, loaded = true): ActivePackStatus => ({ id, version: "1.0.0", name: id, loaded });
+  const index = indexOf(
+    entryOf("fan-base"),
+    entryOf("fan-a", ["fan-base"]),
+    entryOf("fan-b", ["fan-base"]),
+    entryOf("fan-c"),
+  );
+  const plan = reinstallPlanOf(["fan-a", "fan-b", "fan-c"].map(saved), index, new Map(), canInstall);
+
+  test("installs the merged plans once each, then counts a mod installed only once it loads", async () => {
+    const install = vi.fn(async (_entry: PackIndexEntry, _deps: InstallDeps, _version: string) => undefined);
+    const reload = vi.fn(async () => [status("fan-base"), status("fan-a"), status("fan-b", false), status("fan-c")]);
+    const progress = vi.fn();
+    const result = await reinstallPacks(plan.available, { store, install, reload, onProgress: progress });
+    expect(install.mock.calls.map(([entry, deps, version]) => [entry.id, deps.store, version])).toEqual([
+      ["fan-base", store, "1.0.0"],
+      ["fan-a", store, "1.0.0"],
+      ["fan-b", store, "1.0.0"],
+      ["fan-c", store, "1.0.0"],
+    ]);
+    expect(progress.mock.calls).toEqual([
+      [1, 4],
+      [2, 4],
+      [3, 4],
+      [4, 4],
+    ]);
+    expect(reload).toHaveBeenCalledWith(store);
+    expect([...result.outcomes]).toEqual([
       ["fan-a", "installed"],
       ["fan-b", "failed"],
       ["fan-c", "installed"],
     ]);
-    expect(install.mock.calls.map(([entry, deps]) => [entry.id, deps.store])).toEqual([
-      ["fan-a", store],
-      ["fan-b", store],
-      ["fan-c", store],
+  });
+
+  test("a failed needed pack fails what needs it; Try again fetches only what is not stored yet", async () => {
+    const install = vi.fn(async (entry: PackIndexEntry) => {
+      if (entry.id === "fan-base") throw new Error("offline");
+    });
+    const reload = vi.fn(async () => [status("fan-c")]);
+    const first = await reinstallPacks(plan.available, { store, install, reload });
+    expect(install.mock.calls.map(([entry]) => entry.id)).toEqual(["fan-base", "fan-c"]);
+    expect([...first.outcomes.values()]).toEqual(["failed", "failed", "installed"]);
+
+    const again = vi.fn(async (_entry: PackIndexEntry) => undefined);
+    const loadsNow = vi.fn(async () => ["fan-base", "fan-a", "fan-b", "fan-c"].map((id) => status(id)));
+    const retry = plan.available.filter((item) => first.outcomes.get(item.pack.id) === "failed");
+    const second = await reinstallPacks(retry, { store, install: again, reload: loadsNow, stored: first.stored });
+    expect(again.mock.calls.map(([entry]) => entry.id)).toEqual(["fan-base", "fan-a", "fan-b"]);
+    expect([...second.outcomes]).toEqual([
+      ["fan-a", "installed"],
+      ["fan-b", "installed"],
     ]);
-    expect(each.mock.calls.map((call) => call[2])).toEqual([1, 2, 3]);
+  });
+
+  test("a load that fails vouches for nothing", async () => {
+    const result = await reinstallPacks(plan.available, {
+      store,
+      install: async () => undefined,
+      reload: async () => null,
+    });
+    expect([...result.outcomes.values()]).toEqual(["failed", "failed", "failed"]);
   });
 });

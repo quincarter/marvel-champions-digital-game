@@ -205,4 +205,52 @@ describe("a save moved between platforms", () => {
     // A file that does not say where it was written never sets a device-local entry.
     expect(web.localStorage.getItem("mc-canvas-fallback-seen")).toBeNull();
   });
+
+  test("a file with no settings record keeps this device's platform and hardware rows", async () => {
+    const phone = device("android");
+    phone.localStorage.setItem("mc-unlocks", '{"version":3}');
+    const file = carried(await exportSaveData(phone));
+    expect(file.localStorage["mc-settings"]).toBeUndefined();
+
+    const pc = await windowsPlayer();
+    pc.localStorage.setItem(
+      "mc-settings",
+      JSON.stringify({
+        version: 1,
+        cardSize: "large",
+        displayMode: "fullscreen",
+        renderScale: "2x",
+        couchMode: "150%",
+      }),
+    );
+    await importSaveData(file, pc);
+    // The player's own choices go with the file (it had none); the PC's window and hardware rows stay.
+    expect(settingsOf(pc)).toEqual({ version: 1, displayMode: "fullscreen", renderScale: "2x", couchMode: "150%" });
+    expect(new SettingsStore(pc.localStorage).current.displayMode).toBe("fullscreen");
+  });
+
+  test("render resolution, frame rate and couch mode stay per device across platforms, and travel on one", async () => {
+    const pc = await windowsPlayer();
+    pc.localStorage.setItem(
+      "mc-settings",
+      JSON.stringify({ version: 1, cardSize: "large", renderScale: "native", frameRate: "screen", couchMode: "200%" }),
+    );
+    const file = carried(await exportSaveData(pc));
+
+    const phone = device("android");
+    phone.localStorage.setItem("mc-settings", JSON.stringify({ version: 1, renderScale: "1x", frameRate: "30" }));
+    await importSaveData(file, phone);
+    expect(settingsOf(phone)).toEqual({ version: 1, cardSize: "large", renderScale: "1x", frameRate: "30" });
+
+    const otherPc = device("windows");
+    otherPc.localStorage.setItem("mc-settings", JSON.stringify({ version: 1, renderScale: "1x" }));
+    await importSaveData(file, otherPc);
+    expect(settingsOf(otherPc)).toEqual({
+      version: 1,
+      cardSize: "large",
+      renderScale: "native",
+      frameRate: "screen",
+      couchMode: "200%",
+    });
+  });
 });

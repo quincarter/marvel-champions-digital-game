@@ -19,18 +19,28 @@ export const importRowDetail = (): string => t("saveData.importRowDetail");
 
 /**
  * After an import whose file lists mods this device lacks (issue #1424 §2): the data is already in, and the page waits
- * on Reinstall or Done before it reloads. `outcomes` fills in as a reinstall runs; `ran` once it has.
+ * on Reinstall (Try again after a run with failures) or Done before it reloads. `outcomes` holds how each run left each
+ * pack; `progress` counts the plan packs of the run going (`mod-reinstall.ts`).
  */
 export interface ModsStep {
   readonly kind: "mods";
   readonly available: readonly ReinstallItem[];
   readonly unavailable: readonly SavedPack[];
-  /** The catalog could not be read (offline, nothing cached): every mod is unavailable. */
-  readonly offline: boolean;
+  /**
+   * The Mod Store could not be reached (offline, or no answer in time): `cached` when its last saved copy stood in,
+   * `unreachable` when there was none (nothing can be reinstalled), null when it answered.
+   */
+  readonly offline: "cached" | "unreachable" | null;
   readonly outcomes: ReadonlyMap<string, ReinstallOutcome>;
   readonly running: boolean;
-  readonly ran: boolean;
+  readonly progress: { readonly done: number; readonly total: number } | null;
+  /** Plan packs a run stored already: a Try again does not fetch them again. */
+  readonly stored: ReadonlySet<string>;
 }
+
+/** The catalog's mods a run would install now: never tried, or failed last time. */
+export const modsToInstall = (step: ModsStep): readonly ReinstallItem[] =>
+  step.available.filter((item) => step.outcomes.get(item.pack.id) !== "installed");
 
 /** A step is the file waiting for the player's yes/no, the send or receive screen, or nothing (the action rows). */
 export type SaveDataStep =
@@ -50,22 +60,31 @@ export function modsInputOf(step: ModsStep): SaveDataModsInput {
     stateLabel: t(`saveData.mods.state.${state}`),
   });
   const rows = [
-    ...step.available.map(({ pack }, i) => {
+    ...step.available.map(({ pack }) => {
       const outcome = step.outcomes.get(pack.id);
-      // The one after the last that finished is the one installing.
-      const installing = step.running && outcome === undefined && i === step.outcomes.size;
-      return row(pack, outcome ?? (installing ? "installing" : "missing"));
+      if (outcome === "installed") return row(pack, "installed");
+      if (step.running) return row(pack, "installing");
+      return row(pack, outcome ?? "missing");
     }),
     ...step.unavailable.map((pack) => row(pack, "unavailable")),
   ];
+  const progress = step.progress;
+  const left = modsToInstall(step).length;
   return {
     title: t("saveData.mods.title"),
-    body: step.running
-      ? t("saveData.mods.progress", { done: step.outcomes.size + 1, total: step.available.length })
-      : t("saveData.mods.body"),
-    note: step.offline ? t("saveData.mods.offline") : null,
+    body:
+      step.running && progress && progress.total > 0
+        ? t("saveData.mods.progress", { done: Math.min(progress.done + 1, progress.total), total: progress.total })
+        : t("saveData.mods.body"),
+    note:
+      step.offline === "unreachable"
+        ? t("saveData.mods.offline")
+        : step.offline === "cached"
+          ? t("saveData.mods.cached")
+          : null,
     rows,
-    reinstallLabel: step.available.length > 0 && !step.ran ? t("saveData.mods.reinstall") : null,
+    reinstallLabel:
+      left === 0 ? null : step.outcomes.size > 0 ? t("saveData.mods.retry") : t("saveData.mods.reinstall"),
     doneLabel: t("saveData.mods.done"),
     busy: step.running,
   };

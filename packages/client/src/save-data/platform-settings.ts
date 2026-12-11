@@ -10,6 +10,9 @@
  *    only where both the device that wrote the file and this one can use the field; otherwise this device keeps its
  *    own (Android never gets the Windows app's window mode, and a file from a phone never resets it on the PC). With no
  *    platform in the file (one written before it said), the file's value is taken when this device can use it.
+ *  - `HARDWARE_SETTINGS`: fields every platform reads but each device tunes to its own screen and GPU (render
+ *    resolution, frame rate, couch mode; the owner's call A, 2026-12-11). Taken from a file this same platform wrote;
+ *    otherwise, an older file of unknown origin included, the device keeps its own.
  *  - `DEVICE_LOCAL_KEYS` / `DEVICE_LOCAL_KEY_PREFIXES`: whole `mc-*` entries about this machine's hardware. Restored
  *    from a file this same platform wrote; otherwise the device keeps its own.
  *
@@ -35,6 +38,9 @@ export const PLATFORM_ONLY_SETTINGS: Readonly<Partial<Record<keyof Settings, rea
   // Only the Android app can read the OS's power saving mode (`platform/power-saving.ts`).
   powerSavingAdjust: ["android"],
 };
+
+/** `mc-settings` fields tuned to a device's hardware: only a file from the same platform sets them. */
+export const HARDWARE_SETTINGS: readonly (keyof Settings)[] = ["renderScale", "frameRate", "couchMode"];
 
 /** `mc-*` entries about this machine, not the player: the WebGL fallback notice (its GPU), the worker crash guard. */
 export const DEVICE_LOCAL_KEYS: ReadonlySet<string> = new Set(["mc-canvas-fallback-seen"]);
@@ -63,31 +69,52 @@ const parseObject = (raw: string | null): Record<string, unknown> | null => {
 };
 
 /**
- * The `mc-settings` record an import writes: the file's, with each platform-only field taken from the file only where
- * both platforms read it and kept from this device's record otherwise. Every other field, a newer build's included, is
- * the file's verbatim. A file record that isn't a JSON object is returned as it is (the settings store reads it as no
- * record, as it would have before).
+ * Whether the file's value (or its absence) decides `field`, rather than this device's own: a platform-only field when
+ * both platforms read it (a file that does not say where it was written, when it holds the field and this device reads
+ * it), a hardware field only from the same platform, any other field always.
+ */
+function fileDecides(
+  field: string,
+  file: Readonly<Record<string, unknown>>,
+  from: PlayPlatform | null,
+  here: PlayPlatform | null,
+): boolean {
+  if ((HARDWARE_SETTINGS as readonly string[]).includes(field)) return from !== null && from === here;
+  if (!settingMeansSomethingOn(field, here)) return false;
+  return from === null ? Object.hasOwn(file, field) : settingMeansSomethingOn(field, from);
+}
+
+const DEVICE_FIELDS: readonly string[] = [...Object.keys(PLATFORM_ONLY_SETTINGS), ...HARDWARE_SETTINGS];
+
+/**
+ * The `mc-settings` record an import writes, or null for none: the file's, with each platform-only or hardware field
+ * the file does not decide (`fileDecides`) kept from this device's record. Every other field, a newer build's included,
+ * is the file's verbatim. A file with no record at all still keeps those fields of this device's (a record of only
+ * them), and writes none when there are none. A file record that isn't a JSON object is returned as it is (the
+ * settings store reads it as no record, as it would have before).
  */
 export function mergeSettingsForPlatform(
-  fileRaw: string,
+  fileRaw: string | null,
   deviceRaw: string | null,
   from: PlayPlatform | null,
   here: PlayPlatform | null,
-): string {
-  const file = parseObject(fileRaw);
+): string | null {
+  const file = fileRaw === null ? {} : parseObject(fileRaw);
   if (!file) return fileRaw;
   const device = parseObject(deviceRaw) ?? {};
-  const out: Record<string, unknown> = { ...file };
+  const out: Record<string, unknown> = fileRaw === null ? { version: 1 } : { ...file };
   let changed = false;
-  for (const field of Object.keys(PLATFORM_ONLY_SETTINGS)) {
-    const usableHere = settingMeansSomethingOn(field, here);
-    // An older file says nothing of where it was written: what it holds is taken where this device can use it.
-    const fileSpeaks = from === null ? Object.hasOwn(file, field) : settingMeansSomethingOn(field, from);
-    if (usableHere && fileSpeaks) continue;
+  let kept = false;
+  for (const field of DEVICE_FIELDS) {
+    if (fileDecides(field, file, from, here)) continue;
     const keep = Object.hasOwn(device, field) ? device[field] : undefined;
     if (keep === undefined ? Object.hasOwn(out, field) : out[field] !== keep) changed = true;
     if (keep === undefined) delete out[field];
-    else out[field] = keep;
+    else {
+      out[field] = keep;
+      kept = true;
+    }
   }
+  if (fileRaw === null) return kept ? JSON.stringify(out) : null;
   return changed ? JSON.stringify(out) : fileRaw;
 }

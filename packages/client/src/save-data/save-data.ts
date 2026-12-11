@@ -270,8 +270,11 @@ export async function importSaveData(
     for (const key of savedKeys(storage)) if (!keepsOwn(key)) storage.removeItem(key);
     for (const [key, value] of Object.entries(file.localStorage)) {
       if (keepsOwn(key)) continue;
-      storage.setItem(key, key === SETTINGS_KEY ? mergeSettingsForPlatform(value, deviceSettings, from, here) : value);
+      if (key !== SETTINGS_KEY) storage.setItem(key, value);
     }
+    // The settings record goes last, also when the file has none: this device's own rows are kept either way.
+    const settings = mergeSettingsForPlatform(file.localStorage[SETTINGS_KEY] ?? null, deviceSettings, from, here);
+    if (settings !== null) storage.setItem(SETTINGS_KEY, settings);
   }
   let missingPacks: readonly SavedPack[] = [];
   if (file.packs && file.packs.length > 0) {
