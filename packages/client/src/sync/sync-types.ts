@@ -18,6 +18,8 @@
  *   ls:<key>                 one `mc-*` localStorage entry
  */
 
+import type { CampaignStamp } from "../campaign/campaign-stamp.js";
+
 /** Commands per log chunk: a turn's worth, so a turn usually rewrites one chunk. */
 export const LOG_CHUNK = 64;
 
@@ -43,6 +45,19 @@ export interface SyncedEntry {
   readonly hash: string;
   readonly stamp: number;
   readonly deleted: boolean;
+  /**
+   * An own run this device kept its online copy against (`ApplyResult.kept`, docs/online-campaigns.md 6.2): recorded as a
+   * delete at the remote's version (`hash: ""`) so the key reads as never held, and marked so the engine can tell it from a
+   * real remote delete and pull the run again once the copy is gone (`LocalSaveData.keptKeys`).
+   */
+  readonly kept?: true;
+  /**
+   * A campaign run this device held back from the cloud's run of the same id because neither is proven ahead of the other
+   * (diverged or unproven stamps, docs/online-campaigns.md 6.2): the cloud run's stamp at the version this entry records. The
+   * entry's `hash` is the local row's, so the key reads as unchanged until this device writes it again, and the next
+   * remote record or local write is compared once more. Nothing is pushed or applied meanwhile.
+   */
+  readonly against?: CampaignStamp;
 }
 
 export interface SyncMeta {
@@ -79,6 +94,20 @@ export interface SyncStateStore {
   clear(): Promise<void>;
 }
 
+/**
+ * What `apply` reports back. `kept` names written keys that this device deliberately did not write (an online copy it keeps
+ * over an incoming row, docs/online-campaigns.md 6.2). The engine records those as seen but not held, so a key this device
+ * never took is never read as one it later deleted, and is looked at again only when the remote record changes.
+ */
+export interface ApplyResult {
+  readonly kept?: readonly string[];
+  /**
+   * Written keys that were incoming online copies, which this device never takes (copies stay where they were received).
+   * Recorded as seen and not held, like `kept`, but not marked: nothing waits on a copy row, so nothing is pulled again.
+   */
+  readonly ignored?: readonly string[];
+}
+
 export interface LocalSaveData {
   /** Every logical record on this device now. */
   snapshot(): Promise<readonly LogicalRecord[]>;
@@ -90,7 +119,22 @@ export interface LocalSaveData {
    * the call throws, but databases written before it (and localStorage, written last) keep their changes. The engine
    * must not advance its sync state after a throw, and the next sync, which re-applies the same records, converges.
    */
-  apply(write: readonly { key: string; value: unknown }[], deleted: readonly string[]): Promise<void>;
+  apply(
+    write: readonly { key: string; value: unknown }[],
+    deleted: readonly string[],
+  ): Promise<ApplyResult | undefined | void>;
+  /**
+   * The logical keys of the rows this device holds as online copies kept against an own run in the cloud, as of now. The engine
+   * pulls an own run again when its key had been kept and is no longer here (the copy was deleted, or imported over), so the run
+   * the player owns reaches this device instead of waiting for the other device to write. Absent: this device keeps no copies.
+   */
+  keptKeys?(): Promise<ReadonlySet<string>>;
+  /**
+   * Clears the cloud-run flag (`OnlineCopyMark.cloudRun`) from every copy row whose logical key is not in `keep`, in one
+   * transaction (no `keep`: from every copy). The engine calls it at the end of a successful sync, with the keys it holds a
+   * `kept` entry for, and when syncing stops, so a flag never outlives the cloud run it was set against.
+   */
+  settleCloudRuns?(keep?: ReadonlySet<string>): Promise<void>;
   /** The game being played on this device right now, whose records sync must not overwrite; null when none. */
   openGameId(): string | null;
   /** Copies a game (all its records) under a new id, for "keep both". Returns the new id. */

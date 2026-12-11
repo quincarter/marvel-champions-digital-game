@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { CAMPAIGN_LOG_SCHEMA, type CampaignDefinition } from "@mc/engine";
 import { campaignDefinitionOf, TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
+import type { OnlineMark } from "../campaign/campaign-stamp.js";
 import type { CampaignSummary } from "../engine/campaign-storage.js";
 import { DEFAULT_UNLOCK_PREFS, progressOf, Unlocks } from "../progression/unlocks.js";
 import { campaignSagaRows, defaultFeaturedVolume, doneVolumeCount, openVolumeCount } from "./campaign-saga-model.js";
@@ -32,6 +33,40 @@ const trorsSummary = (overrides: Partial<CampaignSummary> = {}): CampaignSummary
 const lookup = (id: string): CampaignDefinition | undefined =>
   id === (TRORS_CAMPAIGN_DEFINITION.campaignId as string) ? TRORS_CAMPAIGN_DEFINITION : undefined;
 const nameOf = (id: string): string => ({ "04001a": "Hawkeye", "04031a": "Spider-Woman" })[id] ?? id;
+
+describe("campaignSagaRows and online copies", () => {
+  const copyMark: OnlineMark = {
+    role: "copy",
+    runId: "c1",
+    receivedAt: 1,
+    stamp: { branch: "c1", rev: 3, writeId: "w", ancestry: [] },
+  };
+  const played = [
+    {
+      status: "won",
+      roomPlay: { role: "guest", mySeats: ["p1"], campaign: { runId: "c1" } },
+    },
+  ];
+
+  test("an active copy is never the shelf's active run: the volume stays fresh, with no Continue", () => {
+    const rows = campaignSagaRows([trorsSummary({ online: copyMark })], {
+      definitionOf: lookup,
+      identityNameOf: nameOf,
+    });
+    expect(rows[0]).toMatchObject({ status: "fresh", canResume: false });
+  });
+
+  test("a won copy opens the next volume only when this device played in the run", () => {
+    const won = [trorsSummary({ status: "won", online: copyMark })];
+    expect(campaignSagaRows(won, { definitionOf: lookup, identityNameOf: nameOf })[0]!.status).not.toBe("done");
+    expect(campaignSagaRows(won, { definitionOf: lookup, identityNameOf: nameOf, saves: [] })[0]!.status).not.toBe(
+      "done",
+    );
+    expect(campaignSagaRows(won, { definitionOf: lookup, identityNameOf: nameOf, saves: played })[0]!.status).toBe(
+      "done",
+    );
+  });
+});
 
 describe("campaignSagaRows", () => {
   test("volume 1 is always open; the rest are sealed with no runs at all", () => {

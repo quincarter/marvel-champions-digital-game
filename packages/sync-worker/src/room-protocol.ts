@@ -377,6 +377,16 @@ export interface Participant {
    * follows. Chat, seats and every other lobby message are refused. Kept on the socket, so it survives hibernation.
    */
   readonly watchOnly?: true;
+  /**
+   * Internal, never sent to clients (the roster strips it): the participant's newest `campaign-have`, kept in the
+   * socket attachment so it survives hibernation (docs/online-campaigns.md section 6.3). The stamp's `ancestry` may be
+   * trimmed to fit the attachment's size limit.
+   */
+  readonly campaignHave?: {
+    readonly runId: string;
+    readonly stamp: CampaignStamp | null;
+    readonly seatHint?: string;
+  };
 }
 
 /**
@@ -439,6 +449,46 @@ export type CampaignEditKind = (typeof CAMPAIGN_EDIT_KINDS)[number];
 /** A seat's advisory mark on a group proposal. */
 export const CAMPAIGN_MARKS = ["fine", "wait"] as const;
 export type CampaignMark = (typeof CAMPAIGN_MARKS)[number];
+/** `campaign-have`: the longest `ancestry` a stamp may carry (older entries are dropped by the sender). */
+export const MAX_CAMPAIGN_ANCESTRY = 32;
+/**
+ * `campaign-have`: the most recent writes a stamp's line carries (newest first). A write is `{ rev, id }` with `id` the first
+ * characters of its write id, about 29 bytes, so a full list is about 700 bytes: it fits the room's 1,536-byte attachment
+ * budget with a few ancestry entries beside it, which is why the room trims the ancestry before it trims this list.
+ */
+export const MAX_CAMPAIGN_RECENT = 24;
+/**
+ * `campaign-have`: the most recent writes the first (newest) ancestry entry may carry: the ancestor line's latest writes, which
+ * prove a copy that is an earlier write of that line (a catch-up across a promotion). About 230 bytes at most.
+ */
+export const MAX_CAMPAIGN_ANCESTOR_RECENT = 8;
+/** `campaign-have`: the longest short write id (the client sends the first 8 characters of a write id). */
+export const MAX_CAMPAIGN_WRITE_ID_CHARS = 16;
+/** `campaign-have`: the whole message's JSON at most this long. */
+export const MAX_CAMPAIGN_HAVE_BYTES = 4 * 1024;
+/** `campaign-have`: a `seatHint` is a campaign room seat id, `h<n>` (the client's `campaignSeatId`). */
+export const CAMPAIGN_SEAT_HINT = /^h\d{1,2}$/;
+/**
+ * A copy's portable "which line is newest" stamp (docs/online-campaigns.md section 6.2): `branch` a line of writes, `rev`
+ * the counter on it, `writeId` the write at that revision, `recent` the line's latest writes (newest first, each a `rev` and
+ * the short id of its write), `ancestry` the lines it grew out of, newest first, each with the write it grew out of.
+ * `legacy`: derived from a run with no portable line, which compares equal only to the same write. The room relays a stamp
+ * and never compares one; an absent `recent` or ancestry `id` (an older client) proves nothing to the comparing client.
+ */
+export interface CampaignStamp {
+  readonly branch: string;
+  readonly rev: number;
+  readonly writeId: string;
+  readonly recent?: readonly { readonly rev: number; readonly id: string }[];
+  readonly ancestry: readonly {
+    readonly branch: string;
+    readonly atRev: number;
+    readonly id?: string;
+    /** Only on the first entry: the ancestor line's latest writes (see {@link MAX_CAMPAIGN_ANCESTOR_RECENT}). */
+    readonly recent?: readonly { readonly rev: number; readonly id: string }[];
+  }[];
+  readonly legacy?: true;
+}
 /** Why the host refused a request (`campaign-result`). */
 export const CAMPAIGN_RESULT_REFUSALS = ["stale", "not-offered", "illegal", "not-yours"] as const;
 export type CampaignResultRefusal = (typeof CAMPAIGN_RESULT_REFUSALS)[number];
@@ -979,6 +1029,20 @@ export type ClientMessage =
       readonly refused?: CampaignResultRefusal;
       readonly reason?: string;
     }
+  /**
+   * Host or a seat holder, rooms with `settings.campaign` (docs/online-campaigns.md section 6.3): which copy of the run
+   * this device holds. `stamp: null` means none. The room stamps `from`, keeps the latest per participant in memory only
+   * (no storage row), relays it as `campaign-have` to everyone and sends the kept ones to a joiner after `welcome`. Refused
+   * `campaign` for another `runId` than the lobby names, `not-allowed` from a watcher. A burst of 4, then one every 2 seconds.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-have";
+      readonly runId: string;
+      readonly stamp: CampaignStamp | null;
+      readonly seatHint?: string;
+    }
   /** Ask for a seat (the host's own request is granted at once); needs the host's build and fewer seats than allowed. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-request"; readonly seat: string }
   /** Give up a seat you hold, or withdraw a request. */
@@ -1377,6 +1441,22 @@ export type ServerMessage =
       readonly refused?: CampaignResultRefusal;
       readonly reason?: string;
     }
+  /**
+   * A participant's `campaign-have`, with `from` stamped by the room: to everyone when it changes and to a joiner after
+   * `welcome`. Kept in the sender's socket attachment (no storage row), so it survives hibernation.
+   * `gone: true` (with `stamp: null`) says the room dropped `from`'s have because they left or released their last seat:
+   * forget it. Absent on every other have, so an older client reads it as "holds nothing", which is also true.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "campaign-have";
+      readonly runId: string;
+      readonly from: string;
+      readonly stamp: CampaignStamp | null;
+      readonly seatHint?: string;
+      readonly gone?: true;
+    }
   /** To the one participant given the seat, never broadcast: keep it and present it in `hello.seatTokens`. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-token"; readonly seat: string; readonly token: string }
   /** To each holder of a seat the host's Start covers: answer with a `seat-fact` per seat you hold, carrying `req`. */
@@ -1640,6 +1720,55 @@ const isCampaignRequest = (m: Record<string, unknown>): boolean =>
   Number.isInteger(m.ref) &&
   m.ref >= 0 &&
   (m.seat === undefined || isSeatId(m.seat));
+
+/**
+ * A `CampaignStamp`: short strings, integer revisions, at most `MAX_CAMPAIGN_ANCESTRY` ancestry entries and
+ * `MAX_CAMPAIGN_RECENT` recent writes, plus `MAX_CAMPAIGN_ANCESTOR_RECENT` on the first ancestry entry. With the longest of
+ * each (36-character ids, 4-digit revisions) a whole have is about 3.7 KB, inside `MAX_CAMPAIGN_HAVE_BYTES`.
+ */
+export function isCampaignStamp(v: unknown): v is CampaignStamp {
+  const count = (n: unknown): boolean => typeof n === "number" && Number.isInteger(n) && n >= 0;
+  return (
+    isRecord(v) &&
+    shortString(v.branch, MAX_CAMPAIGN_CHARS) &&
+    v.branch.length > 0 &&
+    count(v.rev) &&
+    shortString(v.writeId, MAX_CAMPAIGN_CHARS) &&
+    v.writeId.length > 0 &&
+    Array.isArray(v.ancestry) &&
+    v.ancestry.length <= MAX_CAMPAIGN_ANCESTRY &&
+    v.ancestry.every(
+      (a, i) =>
+        isRecord(a) &&
+        shortString(a.branch, MAX_CAMPAIGN_CHARS) &&
+        a.branch.length > 0 &&
+        count(a.atRev) &&
+        (a.id === undefined || (shortString(a.id, MAX_CAMPAIGN_WRITE_ID_CHARS) && a.id.length > 0)) &&
+        (a.recent === undefined ||
+          (i === 0 &&
+            Array.isArray(a.recent) &&
+            a.recent.length <= MAX_CAMPAIGN_ANCESTOR_RECENT &&
+            a.recent.every(
+              (w) =>
+                isRecord(w) &&
+                count(w.rev) &&
+                shortString(w.id, MAX_CAMPAIGN_WRITE_ID_CHARS) &&
+                (w.id as string).length > 0,
+            ))),
+    ) &&
+    (v.recent === undefined ||
+      (Array.isArray(v.recent) &&
+        v.recent.length <= MAX_CAMPAIGN_RECENT &&
+        v.recent.every(
+          (w) =>
+            isRecord(w) &&
+            count(w.rev) &&
+            shortString(w.id, MAX_CAMPAIGN_WRITE_ID_CHARS) &&
+            (w.id as string).length > 0,
+        ))) &&
+    (v.legacy === undefined || v.legacy === true)
+  );
+}
 
 export function isTablePlan(v: unknown): v is TablePlan {
   return (
@@ -1935,6 +2064,14 @@ export function parseClientMessage(text: string): ClientMessage | null {
           shortString(m.proposalKey, MAX_CAMPAIGN_KEY_CHARS) &&
           m.proposalKey.length > 0 &&
           CAMPAIGN_MARKS.some((x) => x === m.mark),
+      );
+    case "room:campaign-have":
+      return ok(
+        shortString(m.runId, MAX_CAMPAIGN_CHARS) &&
+          m.runId.length > 0 &&
+          (m.stamp === null || isCampaignStamp(m.stamp)) &&
+          (m.seatHint === undefined || (typeof m.seatHint === "string" && CAMPAIGN_SEAT_HINT.test(m.seatHint))) &&
+          jsonWithin(m, MAX_CAMPAIGN_HAVE_BYTES),
       );
     case "room:campaign-result":
       return ok(

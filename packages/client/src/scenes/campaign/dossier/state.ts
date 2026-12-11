@@ -20,11 +20,15 @@ export interface LoadedDossier {
   readonly lostLine: string | null;
   /** A won, lost or abandoned run has no deck left to edit. */
   readonly finishedRun: boolean;
+  /** The run can be hosted now (active and readable by this build: the run picker's `canHost`): Continue online is offered only then. */
+  readonly canHost: boolean;
   readonly overview: DossierOverview;
   readonly log: DossierLog;
   readonly issues: readonly RunIssueRow[];
   readonly seatNumbers: readonly number[];
   readonly record: CampaignRecord;
+  /** A stored online copy (read-only): who hosted it and the seat this device held; null for a run. */
+  readonly copy: { readonly hostName: string | null; readonly seatNumber: number | null } | null;
   readonly definition: CampaignDefinition;
   /** Each seat's Heroes sheet, built the first time the seat is looked at and kept for the visit. */
   readonly heroes: Map<number, DossierHero | null>;
@@ -37,17 +41,29 @@ export interface DossierState {
   seatNumber: number;
   /** "Loading…" or why there is nothing to show; the scene sets it. */
   status: "loading" | "notFound" | "error" | "refused";
+  /** Why Continue online did nothing (a pack the copy needs is not installed); null for none. */
+  notice: string | null;
 }
 
 export const TABS: readonly DossierTab[] = ["overview", "log", "heroes", "issues"];
 
-/** The tabs of this visit: a read of the room's copy has no Issues tab (an issue's own screen reads the run's storage). */
+/**
+ * The tabs of this visit: a read of the room's copy, or of a stored online copy, has no Issues tab (an issue's own screen
+ * reads the run's storage and offers to play it).
+ */
 export const tabsOf = (state: Pick<DossierState, "data">): readonly DossierTab[] =>
-  state.data.fromRoom ? TABS.filter((tab) => tab !== "issues") : TABS;
+  state.data.fromRoom || state.data.copy ? TABS.filter((tab) => tab !== "issues") : TABS;
 
 /** Below this width the Heroes tab is one scrolling column (seat switcher, then the hero panel). */
 export const STACKED_HEROES_BELOW = 1000;
 
 export function newDossierState(data: CampaignDossierData): DossierState {
-  return { data, loaded: null, tab: data.tab ?? "overview", seatNumber: data.seatNumber ?? 1, status: "loading" };
+  return {
+    data,
+    loaded: null,
+    tab: data.tab ?? "overview",
+    seatNumber: data.seatNumber ?? 1,
+    status: "loading",
+    notice: null,
+  };
 }

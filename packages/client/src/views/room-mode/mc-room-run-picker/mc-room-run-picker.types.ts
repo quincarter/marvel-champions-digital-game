@@ -7,6 +7,8 @@ export interface RoomRunRowModel {
   readonly detail: string;
   /** The run's heroes, joined. */
   readonly heroes: string;
+  /** "Online copy" for a stored copy of a table's run (promoted to the host's own run when it is chosen); null for a run of this device's own. */
+  readonly copyChip?: string | null;
   /** "Choose", or "In this room" for the run the room already plays. */
   readonly chooseLabel: string;
   /** Why Choose does nothing (the run is the room's, or a choice is being made), or undefined. */

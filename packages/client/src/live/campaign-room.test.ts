@@ -2,10 +2,12 @@ import { describe, expect, test } from "vitest";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import { MAX_LOG_BYTES } from "@mc/sync-worker/room-protocol";
+import { stampOf } from "../campaign/campaign-stamp.js";
 import {
   campaignCopyBytes,
   campaignCopyFits,
   campaignCopyOf,
+  campaignRevOf,
   hydrateCampaignRecord,
   projectedCampaignRecord,
   campaignRoomMods,
@@ -159,6 +161,29 @@ describe("campaignCopyOf", () => {
   });
   test("a record from before revisions reads as 0", () => {
     expect(campaignCopyOf(record([1])).rev).toBe(0);
+  });
+  test("a run with no online mark: the stamp's rev is the local revision", () => {
+    for (const revision of [0, 1, 7, 400]) {
+      const r = record([1], { revision, writeId: "w" });
+      expect(campaignRevOf(r)).toBe(revision);
+      expect(stampOf({ id: r.id as string, revision, writeId: "w" }).rev).toBe(revision);
+      expect(campaignCopyOf(r).rev).toBe(revision);
+    }
+  });
+  test("a copy and a promoted run carry the stamp's rev, not the local revision", () => {
+    const parent = { branch: "host-a", rev: 12, writeId: "w12", ancestry: [] };
+    const copy = record([1], {
+      revision: 3,
+      writeId: "x",
+      online: { role: "copy", stamp: parent, runId: "r", receivedAt: 1 },
+    });
+    expect(campaignCopyOf(copy).rev).toBe(12);
+    const run = record([1], {
+      revision: 6,
+      writeId: "y",
+      online: { role: "run", branch: "b", parent, startLocal: 4 },
+    });
+    expect(campaignCopyOf(run).rev).toBe(14);
   });
 });
 

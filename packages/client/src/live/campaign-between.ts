@@ -15,7 +15,7 @@ import type { CardPool } from "@mc/engine";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { CampaignDefinition } from "@mc/engine";
 import { deckFreezePolicyOf, frozenNonCampaignCardsOf } from "../view/campaign-deck-edit-model.js";
-import { campaignSeatId } from "./campaign-room.js";
+import { campaignRevOf, campaignSeatId } from "./campaign-room.js";
 import type {
   CampaignBetweenPrompt,
   CampaignBetweenProposal,
@@ -82,8 +82,8 @@ export const optionalFreezeEligibleOf =
     deckFreezePolicyOf(record.campaignId as string) === "optional" &&
     frozenNonCampaignCardsOf(definition, record, seatNumber, true) !== null;
 
-/** The record's revision as the room carries it (the counter the storage advances; a legacy record reads 0). */
-export const betweenRevOf = (record: Pick<CampaignRecord, "revision">): number => record.revision ?? 0;
+/** The record's revision as the room carries it: the stamp's rev (a run with no `online` mark: the storage's counter; a legacy record reads 0). */
+export const betweenRevOf = (record: Parameters<typeof campaignRevOf>[0]): number => campaignRevOf(record);
 
 /** The key of a pending choice (`campaignChoiceKey`): what an answer or a mark names. */
 export const betweenKeyOf = (choice: Pick<CampaignPendingChoice, "instructionId" | "slot" | "seatNumber">): string =>

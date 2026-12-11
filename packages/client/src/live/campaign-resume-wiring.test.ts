@@ -1,0 +1,477 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { lineStamp, type CampaignStamp, type OnlineCopyMark } from "../campaign/campaign-stamp.js";
+import type { CampaignRecord, StoreCopyOutcome } from "../engine/campaign-storage.js";
+import type { ReplaceCopyResult } from "../campaign/campaign-service.js";
+import { createResumeWiring, seatNumberOfId, type StoredRun, type WiringRoom } from "./campaign-resume-wiring.js";
+
+const stamp = (rev: number, branch = "run"): CampaignStamp => lineStamp(branch, rev);
+const copyJson = (rev: number): string =>
+  JSON.stringify({ id: "run", revision: rev, writeId: `w${rev}`, line: { rev, writeId: `w${rev}` } });
+
+function room(over: Partial<WiringRoom> = {}): WiringRoom {
+  return {
+    role: "guest",
+    connection: "connected",
+    roomId: "room-1",
+    me: { id: "me", name: "Me" },
+    participants: [{ id: "host", name: "Hosty", role: "host" }] as unknown as WiringRoom["participants"],
+    seats: [
+      { id: "h1", holder: null },
+      { id: "h2", holder: null },
+    ] as unknown as WiringRoom["seats"],
+    mySeats: [],
+    settings: { campaign: { runId: "run" } } as unknown as WiringRoom["settings"],
+    campaignCopy: null,
+    ...over,
+  };
+}
+
+type ReplaceCall = { runId: string; expected: CampaignStamp; record: CampaignRecord; mark: OnlineCopyMark };
+
+function rig(
+  stored: StoredRun | (() => Promise<StoredRun>) = { stamp: null },
+  answer?: (r: CampaignRecord) => StoreCopyOutcome,
+  replace?: (call: ReplaceCall) => ReplaceCopyResult,
+  /** Holds a store or a replace in flight until the promise settles. */
+  gates: { store?: Promise<void>; replace?: Promise<void> } = {},
+) {
+  const haves: { runId: string; stamp: CampaignStamp | null; hint?: string }[] = [];
+  const seatsAsked: string[] = [];
+  const marks: OnlineCopyMark[] = [];
+  const replaced: ReplaceCall[] = [];
+  const wiring = createResumeWiring({
+    store: async (record, mark) => {
+      marks.push(mark);
+      await gates.store;
+      return answer ? answer(record) : { status: "stored", record };
+    },
+    replaceCopy: async (runId, expected, record, mark) => {
+      const call = { runId, expected, record, mark };
+      replaced.push(call);
+      await gates.replace;
+      return replace ? replace(call) : { status: "replaced", record };
+    },
+    stored: async () => (typeof stored === "function" ? stored() : stored),
+    sendHave: (runId, s, hint) => haves.push({ runId, stamp: s, ...(hint === undefined ? {} : { hint }) }),
+    requestSeat: (id) => seatsAsked.push(id),
+    now: () => Date.now(),
+    after: (ms, run) => {
+      const t = setTimeout(run, ms);
+      return () => clearTimeout(t);
+    },
+  });
+  return { wiring, haves, seatsAsked, marks, replaced };
+}
+
+const flush = async (ms = 0): Promise<void> => {
+  await vi.advanceTimersByTimeAsync(ms);
+};
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("seatNumberOfId", () => {
+  test("reads a campaign seat id", () => {
+    expect(seatNumberOfId("h3")).toBe(3);
+    expect(seatNumberOfId("p1")).toBeNull();
+  });
+});
+
+describe("guest side", () => {
+  test("a seat holder stores the room's copy once it is quiet, with the host's name and its seat", async () => {
+    const { wiring, marks, haves } = rig();
+    wiring.observe(room({ mySeats: ["h2"], campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+    await flush(2999);
+    expect(marks).toEqual([]);
+    await flush(1);
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toMatchObject({ role: "copy", runId: "run", hostName: "Hosty", seatNumber: 2 });
+    // The stored stamp goes to the room (after the join's own have, within the room's rate).
+    await flush(2000);
+    expect(haves.at(-1)).toMatchObject({ runId: "run", stamp: { branch: "run", rev: 4 }, hint: "h2" });
+    expect(wiring.keepReport()?.outcome).toBe("stored");
+    expect(wiring.notKept()).toBeNull();
+  });
+
+  test("a watcher stores nothing and sends no have", async () => {
+    const { wiring, marks, haves } = rig();
+    wiring.observe(room({ campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+    await flush(10000);
+    expect(marks).toEqual([]);
+    expect(haves).toEqual([]);
+  });
+
+  test("a copy that arrived before the seat is stored once the seat is held", async () => {
+    const { wiring, marks } = rig();
+    const copy = { runId: "run", rev: 4, record: copyJson(4) };
+    wiring.observe(room({ campaignCopy: copy }));
+    wiring.observe(room({ campaignCopy: copy, mySeats: ["h1"] }));
+    await flush(3000);
+    expect(marks).toHaveLength(1);
+  });
+
+  test("leaving stores the waiting copy at once, and ends the session", async () => {
+    const { wiring, marks } = rig();
+    wiring.observe(room({ mySeats: ["h1"], campaignCopy: { runId: "run", rev: 5, record: copyJson(5) } }));
+    expect(marks).toEqual([]);
+    wiring.observe(room({ role: "none", connection: "idle", mySeats: [] }));
+    await flush();
+    expect(marks).toHaveLength(1);
+    await flush(10000);
+    expect(marks).toHaveLength(1);
+  });
+
+  test("a room that closed stores the waiting copy", async () => {
+    const { wiring, marks } = rig();
+    wiring.observe(room({ mySeats: ["h1"], campaignCopy: { runId: "run", rev: 5, record: copyJson(5) } }));
+    wiring.observe(room({ connection: "ended", mySeats: ["h1"] }));
+    await flush();
+    expect(marks).toHaveLength(1);
+  });
+
+  test("a refused store is exposed for the lobby's no-copy line and sends no have", async () => {
+    const { wiring, haves } = rig({ stamp: null }, () => ({ status: "cap" }));
+    const seen: (string | null)[] = [];
+    wiring.onKeep((r) => seen.push(r?.outcome ?? null));
+    wiring.observe(room({ mySeats: ["h1"], campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+    await flush(3000);
+    expect(wiring.notKept()?.outcome).toBe("cap");
+    expect(seen).toEqual(["cap"]);
+    // Only the join's own have went out (no copy: null).
+    await flush(10000);
+    expect(haves).toEqual([{ runId: "run", stamp: null, hint: "h1" }]);
+  });
+
+  test("an unreadable copy is ignored", async () => {
+    const { wiring, marks } = rig();
+    wiring.observe(room({ mySeats: ["h1"], campaignCopy: { runId: "run", rev: 4, record: "{nope" } }));
+    await flush(5000);
+    expect(marks).toEqual([]);
+  });
+
+  test("joining says the stored stamp and the seat hint once a seat is held, and again after a reconnect", async () => {
+    const held = stamp(3);
+    const { wiring, haves } = rig({
+      stamp: held,
+      online: { role: "copy", stamp: held, runId: "run", receivedAt: 1, seatNumber: 2 },
+    });
+    wiring.observe(room({ mySeats: ["h2"] }));
+    await flush();
+    expect(haves).toEqual([{ runId: "run", stamp: held, hint: "h2" }]);
+    wiring.observe(room({ mySeats: ["h2"] }));
+    await flush(5000);
+    expect(haves).toHaveLength(1);
+    wiring.observe(room({ mySeats: ["h2"], connection: "reconnecting" }));
+    wiring.observe(room({ mySeats: ["h2"] }));
+    await flush(5000);
+    expect(haves).toHaveLength(2);
+  });
+
+  test("releasing the last seat and taking one again says the have afresh, with no new campaign write", async () => {
+    const held = stamp(3);
+    const { wiring, haves } = rig({ stamp: held });
+    wiring.observe(room({ mySeats: ["h2"] }));
+    await flush();
+    expect(haves).toHaveLength(1);
+    // The room drops the have with the seat; the device is a watcher for a while.
+    wiring.observe(room({ mySeats: [] }));
+    await flush(5000);
+    expect(haves).toHaveLength(1);
+    wiring.observe(room({ mySeats: ["h1"] }));
+    await flush(5000);
+    expect(haves).toHaveLength(2);
+    expect(haves[1]).toMatchObject({ runId: "run", stamp: held, hint: "h1" });
+  });
+
+  test("a have lookup begun before the seat was released says nothing after it", async () => {
+    let answer: ((held: StoredRun) => void) | null = null;
+    const { wiring, haves } = rig(
+      () =>
+        new Promise<StoredRun>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    wiring.observe(room({ mySeats: ["h2"] }));
+    wiring.observe(room({ mySeats: [] }));
+    answer!({ stamp: stamp(3) });
+    await flush(5000);
+    expect(haves).toEqual([]);
+  });
+
+  test("a copy still being stored when the seat is released sends no have afterwards", async () => {
+    let open!: () => void;
+    const store = new Promise<void>((resolve) => (open = resolve));
+    const { wiring, haves, marks } = rig({ stamp: null }, undefined, undefined, { store });
+    const copy = { runId: "run", rev: 4, record: copyJson(4) };
+    wiring.observe(room({ mySeats: ["h1"], campaignCopy: copy }));
+    await flush(3000);
+    expect(marks).toHaveLength(1);
+    const sent = haves.length;
+    wiring.observe(room({ mySeats: [], campaignCopy: copy }));
+    open();
+    await flush(5000);
+    expect(wiring.keepReport()?.outcome).toBe("stored");
+    expect(haves).toHaveLength(sent);
+  });
+
+  test("the table's copy is offered and stored again when a seat is retaken after being lost", async () => {
+    const { wiring, marks } = rig();
+    const copy = { runId: "run", rev: 4, record: copyJson(4) };
+    wiring.observe(room({ mySeats: ["h1"], campaignCopy: copy }));
+    await flush(3000);
+    expect(marks).toHaveLength(1);
+    wiring.observe(room({ mySeats: [], campaignCopy: copy }));
+    await flush(5000);
+    expect(marks).toHaveLength(1);
+    // Same copy, same stamp: a seat taken again still offers it (the storage writes nothing for an equal copy).
+    wiring.observe(room({ mySeats: ["h2"], campaignCopy: copy }));
+    await flush(3000);
+    expect(marks).toHaveLength(2);
+    expect(marks[1]).toMatchObject({ seatNumber: 2 });
+  });
+
+  test("a device with a remembered seat asks for it when it is free, once", async () => {
+    const held = stamp(3);
+    const { wiring, seatsAsked } = rig({
+      stamp: held,
+      online: { role: "copy", stamp: held, runId: "run", receivedAt: 1, seatNumber: 2 },
+    });
+    wiring.observe(room());
+    await flush();
+    wiring.observe(room());
+    await flush();
+    expect(seatsAsked).toEqual(["h2"]);
+  });
+
+  test("it does not ask for a seat that is taken, or when it already holds one", async () => {
+    const held = stamp(3);
+    const online = { role: "copy", stamp: held, runId: "run", receivedAt: 1, seatNumber: 2 } as const;
+    const a = rig({ stamp: held, online });
+    a.wiring.observe(
+      room({
+        seats: [
+          { id: "h1", holder: null },
+          { id: "h2", holder: "other" },
+        ] as unknown as WiringRoom["seats"],
+      }),
+    );
+    await flush();
+    expect(a.seatsAsked).toEqual([]);
+    const b = rig({ stamp: held, online });
+    b.wiring.observe(room({ mySeats: ["h1"] }));
+    await flush();
+    expect(b.seatsAsked).toEqual([]);
+  });
+
+  test("a device with no copy of the run says so (null) and has nothing to ask for", async () => {
+    const { wiring, haves, seatsAsked } = rig({ stamp: null });
+    wiring.observe(room({ mySeats: ["h1"] }));
+    await flush();
+    expect(haves).toEqual([{ runId: "run", stamp: null, hint: "h1" }]);
+    expect(seatsAsked).toEqual([]);
+  });
+
+  test("a seat taken, or held by this device, while the storage was read is not requested", async () => {
+    const held = stamp(3);
+    const online = { role: "copy", stamp: held, runId: "run", receivedAt: 1, seatNumber: 2 } as const;
+    const taken = rig({ stamp: held, online });
+    taken.wiring.observe(room());
+    // The room changes before the lookup answers (it is a microtask away).
+    taken.wiring.observe(
+      room({
+        seats: [
+          { id: "h1", holder: null },
+          { id: "h2", holder: "other" },
+        ] as unknown as WiringRoom["seats"],
+      }),
+    );
+    await flush();
+    expect(taken.seatsAsked).toEqual([]);
+    const mine = rig({ stamp: held, online });
+    mine.wiring.observe(room());
+    mine.wiring.observe(room({ mySeats: ["h1"] }));
+    await flush();
+    expect(mine.seatsAsked).toEqual([]);
+  });
+
+  describe("Replace", () => {
+    const heldCopy = (rev = 2): StoredRun => ({
+      stamp: stamp(rev, "other"),
+      online: { role: "copy", stamp: stamp(rev, "other"), runId: "run", receivedAt: 1 },
+    });
+    const arrive = async (r: ReturnType<typeof rig>) => {
+      r.wiring.observe(room({ mySeats: ["h1"], campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+      await flush(3000);
+    };
+
+    test("swaps the diverged copy for the table's in one replace, naming the copy the player agreed to discard", async () => {
+      const r = rig(heldCopy(), () => ({ status: "kept", reason: "diverged" }));
+      await arrive(r);
+      expect(r.wiring.notKept()?.outcome).toBe("diverged");
+      expect(await r.wiring.replaceWithTable("run")).toBe(true);
+      expect(r.replaced).toHaveLength(1);
+      expect(r.replaced[0]).toMatchObject({ runId: "run", expected: stamp(2, "other") });
+      expect(r.replaced[0]!.mark).toMatchObject({ role: "copy", runId: "run", seatNumber: 1, hostName: "Hosty" });
+      expect(r.replaced[0]!.mark.stamp).toMatchObject({ branch: "run", rev: 4 });
+      expect(r.wiring.keepReport()?.outcome).toBe("stored");
+    });
+
+    test("the stamp the lobby showed is the one expected, not whatever is stored now", async () => {
+      const r = rig(heldCopy(3));
+      await arrive(r);
+      await r.wiring.replaceWithTable("run", stamp(2, "other"));
+      expect(r.replaced[0]!.expected).toEqual(stamp(2, "other"));
+    });
+
+    test("a storage failure is false, reported failed, and the old copy is left to the storage's rollback", async () => {
+      const r = rig(heldCopy(), undefined, () => {
+        throw new Error("QuotaExceededError");
+      });
+      await arrive(r);
+      expect(await r.wiring.replaceWithTable("run")).toBe(false);
+      expect(r.wiring.keepReport()?.outcome).toBe("failed");
+    });
+
+    test("losing the seat while the stored copy is read replaces nothing", async () => {
+      const waiting: ((held: StoredRun) => void)[] = [];
+      const r = rig(() => new Promise<StoredRun>((resolve) => waiting.push(resolve)));
+      r.wiring.observe(room({ mySeats: ["h1"], campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+      await flush(3000);
+      const pending = r.wiring.replaceWithTable("run");
+      // The seat goes (the host released it) before the storage answers.
+      r.wiring.observe(room({ mySeats: [], campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+      for (const release of waiting) release(heldCopy());
+      expect(await pending).toBe(false);
+      expect(r.replaced).toEqual([]);
+    });
+
+    test("a replace still in flight when the seat is released commits but sends no have", async () => {
+      let open!: () => void;
+      const replace = new Promise<void>((resolve) => (open = resolve));
+      const r = rig(heldCopy(), () => ({ status: "kept", reason: "diverged" }), undefined, { replace });
+      await arrive(r);
+      const sent = r.haves.length;
+      const pending = r.wiring.replaceWithTable("run");
+      await flush();
+      expect(r.replaced).toHaveLength(1);
+      r.wiring.observe(room({ mySeats: [], campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+      open();
+      expect(await pending).toBe(true);
+      await flush(5000);
+      expect(r.haves).toHaveLength(sent);
+    });
+
+    test("a row that changed under the player is not replaced", async () => {
+      const r = rig(heldCopy(), undefined, () => ({ status: "kept", reason: "changed" }));
+      await arrive(r);
+      expect(await r.wiring.replaceWithTable("run")).toBe(false);
+      expect(r.replaced).toHaveLength(1);
+    });
+
+    test("a run this device holds is never replaced", async () => {
+      const r = rig({
+        stamp: stamp(2),
+        online: { role: "run", branch: "b", parent: stamp(1) },
+      });
+      await arrive(r);
+      expect(await r.wiring.replaceWithTable("run")).toBe(false);
+      expect(r.replaced).toEqual([]);
+      const own = rig({ stamp: stamp(2) });
+      await arrive(own);
+      expect(await own.wiring.replaceWithTable("run")).toBe(false);
+      expect(own.replaced).toEqual([]);
+    });
+
+    test("a refused table copy (not hostable, too big) is false", async () => {
+      const r = rig(heldCopy(), undefined, () => ({ status: "refused", reason: "too-big" }));
+      await arrive(r);
+      expect(await r.wiring.replaceWithTable("run")).toBe(false);
+    });
+
+    test("without a table copy waiting there is nothing to replace with", async () => {
+      const r = rig(heldCopy());
+      r.wiring.observe(room({ mySeats: ["h1"] }));
+      expect(await r.wiring.replaceWithTable("run")).toBe(false);
+      expect(r.replaced).toEqual([]);
+    });
+  });
+});
+
+describe("host side", () => {
+  const hostRoom = (over: Partial<WiringRoom> = {}): WiringRoom =>
+    room({ role: "host", me: { id: "host", name: "Hosty" }, ...over });
+
+  test("the host says its own copy as soon as the run is bound, and after each write within the rate", async () => {
+    const { wiring, haves } = rig({ stamp: stamp(2) });
+    wiring.observe(hostRoom());
+    await flush();
+    expect(haves).toEqual([{ runId: "run", stamp: stamp(2) }]);
+    wiring.hostHave("run", stamp(3));
+    wiring.hostHave("run", stamp(4));
+    expect(haves).toHaveLength(1);
+    await flush(2000);
+    expect(haves).toHaveLength(2);
+    expect(haves[1]!.stamp).toEqual(stamp(4));
+    expect(wiring.hostStamp("run")).toEqual(stamp(4));
+    expect(wiring.hostStamp("other")).toBeUndefined();
+  });
+
+  test("the host stores nothing and asks for no seat", async () => {
+    const { wiring, marks, seatsAsked } = rig({ stamp: stamp(2) });
+    wiring.observe(hostRoom({ campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+    await flush(10000);
+    expect(marks).toEqual([]);
+    expect(seatsAsked).toEqual([]);
+  });
+
+  test("a room with no bound run does nothing", async () => {
+    const { wiring, haves } = rig({ stamp: stamp(2) });
+    wiring.observe(hostRoom({ settings: { campaign: null } as unknown as WiringRoom["settings"] }));
+    await flush(5000);
+    expect(haves).toEqual([]);
+  });
+});
+
+describe("a storage read that fails", () => {
+  test("says nothing, tries again on a backoff, and sends the have once the read answers", async () => {
+    let calls = 0;
+    const { wiring, haves } = rig(async () => {
+      calls += 1;
+      if (calls <= 2) throw new Error("storage unavailable");
+      return { stamp: stamp(6) };
+    });
+    // No unhandled rejection: vitest fails the run on one.
+    wiring.observe(room({ mySeats: ["h1"] }));
+    await flush(0);
+    expect(calls).toBe(1);
+    // Never a null have for a read that failed (Start would go ahead past a newer copy).
+    expect(haves).toEqual([]);
+    await flush(999);
+    expect(calls).toBe(1);
+    await flush(1);
+    expect(calls).toBe(2);
+    expect(haves).toEqual([]);
+    // The second failure waits twice as long.
+    await flush(1999);
+    expect(calls).toBe(2);
+    await flush(1);
+    expect(calls).toBe(3);
+    expect(haves).toHaveLength(1);
+    expect(haves[0]).toMatchObject({ runId: "run", stamp: { branch: "run", rev: 6 }, hint: "h1" });
+    // Answered: no further tries.
+    await flush(60_000);
+    expect(calls).toBe(3);
+  });
+
+  test("a failure after the session ended is dropped, and a failed seat lookup is not an unhandled rejection", async () => {
+    const { wiring, haves, seatsAsked } = rig(async () => {
+      throw new Error("storage unavailable");
+    });
+    wiring.observe(room());
+    await flush(0);
+    await wiring.stop();
+    await flush(60_000);
+    expect(haves).toEqual([]);
+    expect(seatsAsked).toEqual([]);
+  });
+});

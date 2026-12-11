@@ -66,6 +66,43 @@ const events = (el: Element): DossierEvent[] => {
   return seen;
 };
 
+describe("mc-dossier-page for a stored online copy", () => {
+  const copyModel = (): DossierPageModel => ({
+    ...model(overview),
+    copy: { chip: "Online copy", note: "Table of Olga · Your seat: #2", notice: null },
+    continueOnline: { label: "Continue online", glyph: null },
+  });
+
+  it("shows the Online copy chip and whose table it was, and Continue online as the one action", async () => {
+    const el = await mount("mc-dossier-page", { model: copyModel() });
+    expect(wordsOf(el)).toContain("Table of Olga · Your seat: #2");
+    expect(findAll(el, "mc-stamp")[0]?.getAttribute("label")).toBe("Online copy");
+    expect(stops(el)).toContain("continue-online");
+    expect(stops(el)).not.toContain("edit-deck");
+    expect(stops(el)).not.toContain("switch-hero");
+  });
+
+  it("raises continue-online on a press", async () => {
+    const el = await mount("mc-dossier-page", { model: copyModel() });
+    const seen = events(el);
+    findAll(el, "[data-stop='continue-online']")[0]!.click();
+    expect(seen).toEqual([{ type: "continue-online" }]);
+  });
+
+  it("says why a Continue online did nothing", async () => {
+    const m = copyModel();
+    const el = await mount("mc-dossier-page", {
+      model: { ...m, copy: { ...m.copy!, notice: "A pack is not installed." } },
+    });
+    expect(wordsOf(el)).toContain("A pack is not installed.");
+  });
+
+  it("a finished copy offers no action at all", async () => {
+    const el = await mount("mc-dossier-page", { model: { ...copyModel(), continueOnline: null } });
+    expect(stops(el)).not.toContain("continue-online");
+  });
+});
+
 describe("mc-dossier-page", () => {
   it("says it is loading while there is no body, with no tabs", async () => {
     const el = await mount("mc-dossier-page", { model: model(null) });

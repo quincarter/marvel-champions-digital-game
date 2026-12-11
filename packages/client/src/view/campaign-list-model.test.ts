@@ -3,7 +3,7 @@ import { campaignId } from "@mc/content";
 import { CAMPAIGN_LOG_SCHEMA, type CampaignDefinition } from "@mc/engine";
 import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
 import type { CampaignSummary } from "../engine/campaign-storage.js";
-import { campaignListRows } from "./campaign-list-model.js";
+import { campaignCopyRows, campaignListRows } from "./campaign-list-model.js";
 
 const trorsSummary = (overrides: Partial<CampaignSummary> = {}): CampaignSummary => ({
   id: "c1",
@@ -108,5 +108,62 @@ describe("campaignListRows: incompatibility, checked against a synthetic lookup 
     const [row] = campaignListRows([trorsSummary({ status: "abandoned", schema: CAMPAIGN_LOG_SCHEMA + 1 })], lookup);
     expect(row?.incompatibleReason).toBeNull();
     expect(row?.canAbandon).toBe(false);
+  });
+});
+
+describe("an online copy's row", () => {
+  const copyOf = (over: Partial<CampaignSummary> = {}) =>
+    trorsSummary({
+      id: "copy-1",
+      online: {
+        role: "copy",
+        runId: "copy-1",
+        hostName: "Olga",
+        seatNumber: 2,
+        receivedAt: 3,
+        stamp: { branch: "copy-1", rev: 4, writeId: "w", ancestry: [] },
+      },
+      ...over,
+    });
+
+  test("carries who hosted it and the seat held, is hostable but never resumable or abandonable", () => {
+    const [row] = campaignListRows([copyOf()], lookup);
+    expect(row).toMatchObject({
+      copy: { hostName: "Olga", seatNumber: 2 },
+      canResume: false,
+      canAbandon: false,
+      canHost: true,
+      incompatibleReason: null,
+    });
+  });
+
+  test("an own run has no copy, and resumes and hosts as before", () => {
+    const [row] = campaignListRows([trorsSummary()], lookup);
+    expect(row).toMatchObject({ copy: null, canResume: true, canAbandon: true, canHost: true });
+  });
+
+  test("a promoted run (role run) is an ordinary row", () => {
+    const [row] = campaignListRows(
+      [
+        trorsSummary({
+          online: { role: "run", branch: "b", parent: { branch: "x", rev: 1, writeId: "w", ancestry: [] } },
+        } as never),
+      ],
+      lookup,
+    );
+    expect(row).toMatchObject({ copy: null, canResume: true });
+  });
+
+  test("a copy that names no host or seat says null, and a finished copy cannot be hosted", () => {
+    const [row] = campaignListRows(
+      [copyOf({ online: { role: "copy", runId: "copy-1", receivedAt: 3 } as never, status: "won" })],
+      lookup,
+    );
+    expect(row).toMatchObject({ copy: { hostName: null, seatNumber: null }, canHost: false });
+  });
+
+  test("campaignCopyRows keeps only the copies, in order", () => {
+    const rows = campaignCopyRows([trorsSummary(), copyOf({ id: "copy-2" }), copyOf({ id: "copy-3" })], lookup);
+    expect(rows.map((row) => row.id)).toEqual(["copy-2", "copy-3"]);
   });
 });

@@ -23,6 +23,7 @@ import type { DossierLog } from "../../../view/campaign-dossier-model.js";
 import type { RunIssueRow } from "../../../view/campaign-run-model.js";
 import type { DossierPageModel } from "../../../views/dossier/mc-dossier-page/mc-dossier-page.types.js";
 import { heroFace, sourcePicture } from "../briefing/pictures.js";
+import { copyWhoOf } from "../saga/copy-models.js";
 import { overviewModelOf } from "./overview-model.js";
 import { STACKED_HEROES_BELOW, tabsOf, type DossierState, type LoadedDossier } from "./state.js";
 
@@ -155,10 +156,11 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
   const loaded = state.loaded;
   const finale = loaded ? (CAMPAIGN_RECORDS[loaded.campaignId]?.scenarioIds.at(-1) as string | undefined) : undefined;
   const heroName = loaded?.overview.seats.find((seat) => seat.seatNumber === state.seatNumber)?.heroName;
-  // A read of the room's copy edits nothing: the run is the host's.
-  const showEdit = loaded !== null && state.tab === "heroes" && !loaded.finishedRun && !state.data.fromRoom;
+  // A read of the room's copy, or a stored online copy, edits nothing: the run is the table's.
+  const readOnly = state.data.fromRoom === true || state.data.copy === true || loaded?.copy != null;
+  const showEdit = loaded !== null && state.tab === "heroes" && !loaded.finishedRun && !readOnly;
   const offer = showEdit ? heroSwitchOfferOf(loaded, state.seatNumber) : null;
-  const backKey = state.data.fromRoom ? "room.campaign.logBack" : "dossier.back";
+  const backKey = state.data.fromRoom ? "room.campaign.logBack" : readOnly ? "online.copy.back" : "dossier.back";
   return {
     phone: frame.phone,
     stacked: frame.phone || frame.width < STACKED_HEROES_BELOW,
@@ -192,6 +194,11 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
     edit: showEdit
       ? { label: heroName ? t("dossier.edit", { hero: heroName }) : t("dossier.editDeck"), glyph: glyphs.edit }
       : null,
+    copy: loaded?.copy ? { chip: t("online.copy.chip"), note: copyWhoOf(loaded.copy), notice: state.notice } : null,
+    continueOnline:
+      loaded?.copy && !loaded.finishedRun && loaded.canHost
+        ? { label: t("online.copy.continue"), glyph: glyphs.edit }
+        : null,
     switchHero: offer ? { label: t("dossier.switchHero", { hero: offer.name }), glyph: null } : null,
   };
 }

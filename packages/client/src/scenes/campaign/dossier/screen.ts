@@ -5,12 +5,14 @@
  */
 import "../../../views/dossier/mc-dossier-page/mc-dossier-page.js";
 import { DOSSIER_EVENT, type DossierEvent } from "../../../components/dossier/dossier.types.js";
+import { t } from "../../../i18n/translate.js";
 import { heroFaceDisplayName } from "../../../view/hero-names.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import { storyFor } from "../../../campaign/story.js";
 import { appSession, campaignService } from "../../../session.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { campaignDossierLog, campaignDossierOverview } from "../../../view/campaign-dossier-model.js";
+import { campaignRecordCanHost } from "../../../view/campaign-list-model.js";
 import { campaignRunModel, lostAtLineOf } from "../../../view/campaign-run-model.js";
 import { SCENES } from "../../keys.js";
 import type { CampaignDossierData, DossierTab } from "../routes.js";
@@ -19,6 +21,7 @@ import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import { heroSwitchOfferOf } from "../../../campaign/hero-switch.js";
 import { dossierPageModelOf } from "./page-model.js";
 import { readRoomCopy, readRun } from "./read-run.js";
+import { isOnlineCopy } from "../../../campaign/campaign-stamp.js";
 import { recordOfCopy } from "../../../view/room-campaign-model.js";
 import { newDossierState, tabsOf, type LoadedDossier } from "./state.js";
 
@@ -53,12 +56,15 @@ export function startDossierScreen(
       : await readRun(
           {
             load: (runId) => service.load(runId),
+            // A stored online copy has no game of its own to recover (a guest's saves carry no run).
             route: (found, own) =>
-              routeUnfoldedGame(scene, found, {
-                alive: () => host.alive && !own.aborted,
-                navigate: (go) => host.navigate(go),
-                signal: own,
-              }),
+              isOnlineCopy(found)
+                ? Promise.resolve({ kind: "none" as const })
+                : routeUnfoldedGame(scene, found, {
+                    alive: () => host.alive && !own.aborted,
+                    navigate: (go) => host.navigate(go),
+                    signal: own,
+                  }),
           },
           data.runId,
           signal,
@@ -100,11 +106,16 @@ export function startDossierScreen(
         definition.graph.nodes.map((node) => node.id),
       ),
       finishedRun: record.status !== "active",
+      canHost: campaignRecordCanHost(record, definition),
       overview,
       log,
       issues: run.issues,
       seatNumbers,
       record,
+      copy:
+        record.online?.role === "copy"
+          ? { hostName: record.online.hostName ?? null, seatNumber: record.online.seatNumber ?? null }
+          : null,
       definition,
       heroes: new Map(),
     };
@@ -135,6 +146,11 @@ export function startDossierScreen(
     }
     appSession().music?.playInterlude(result.loaded.campaignId);
     state.loaded = result.loaded;
+    // Opened by some other way than the Saga's row, a copy is still read-only: no Issues tab, no edit.
+    if (result.loaded.copy && !state.data.copy) {
+      state.data = { ...state.data, copy: true };
+      if (state.tab === "issues") state.tab = "overview";
+    }
     if (!result.loaded.seatNumbers.includes(state.seatNumber)) state.seatNumber = result.loaded.seatNumbers[0] ?? 1;
     host.draw();
   };
@@ -147,6 +163,8 @@ export function startDossierScreen(
   const back = (): void => {
     // A read of the room's copy goes back to the room's lobby (the room stays joined).
     if (data.fromRoom) return go(SCENES.roomLobby);
+    // A stored online copy is listed on the Saga, not on a cover.
+    if (state.data.copy || state.loaded?.copy) return go(SCENES.campaignSaga);
     // The cover of *this* run: without `runId` it is a fresh volume's cover ("Sign the roster"). A run that never loaded has no box
     // to show a cover for, so it goes back to the shelf.
     const campaignId = state.loaded?.campaignId;
@@ -190,6 +208,36 @@ export function startDossierScreen(
     });
   };
 
+  /**
+   * "CONTINUE ONLINE": opens Play online as a host and binds this run to the room it opens (`OnlineFlow`, then
+   * `hostCampaignRun`, which promotes the copy once the room is bound). A pack the copy needs that is not installed here is said
+   * first, so the player is not sent to a room that would refuse the run. The room code loads only on this press.
+   */
+  const continueOnline = async (): Promise<void> => {
+    const loaded = state.loaded;
+    if (!loaded?.copy || loaded.finishedRun || !loaded.canHost) return;
+    const { campaignRoomMods } = await import("../../../live/campaign-room.js");
+    const { missingCampaignMods } = await import("../../../live/campaign-room-host.js");
+    const { loadedPacks } = await import("../../../packs/pack-registry.js");
+    if (!host.alive) return;
+    if (missingCampaignMods(campaignRoomMods(loaded.record), loadedPacks()).length > 0) {
+      state.notice = t("room.campaign.fail.mods");
+      host.draw();
+      return;
+    }
+    // Sync kept this copy against the player's own run on another of their devices: it cannot be hosted (the bind says the same).
+    if (loaded.record.online?.role === "copy" && loaded.record.online.cloudRun !== undefined) {
+      state.notice = t("room.campaign.fail.cloud-run");
+      host.draw();
+      return;
+    }
+    state.notice = null;
+    go(SCENES.online, { intent: "host", hostRun: state.data.runId });
+  };
+
+  /** A read of the room's copy or a stored online copy: nothing here edits or opens an issue. */
+  const readOnly = (): boolean => data.fromRoom === true || state.data.copy === true;
+
   /** What the page said (a tap, or the focus route's click on a stop). */
   const heard = (detail: DossierEvent): void => {
     switch (detail.type) {
@@ -202,12 +250,14 @@ export function startDossierScreen(
       case "seat":
         state.seatNumber = detail.seat;
         return host.draw();
+      case "continue-online":
+        return void continueOnline();
       case "edit-deck":
-        return data.fromRoom ? undefined : editDeck();
+        return readOnly() ? undefined : editDeck();
       case "switch-hero":
-        return data.fromRoom ? undefined : switchHero();
+        return readOnly() ? undefined : switchHero();
       case "issue":
-        return data.fromRoom ? undefined : go(SCENES.campaignIssue, { runId: state.data.runId, nodeId: detail.nodeId });
+        return readOnly() ? undefined : go(SCENES.campaignIssue, { runId: state.data.runId, nodeId: detail.nodeId });
     }
   };
 
@@ -247,7 +297,8 @@ export function startDossierScreen(
         if (scroller) scroller.scrollTop = edge === "home" ? 0 : scroller.scrollHeight;
       },
       // Start and A with nothing focused: the Heroes tab's one action.
-      primary: () => (host.stops.has("edit-deck") ? "edit-deck" : null),
+      primary: () =>
+        host.stops.has("continue-online") ? "continue-online" : host.stops.has("edit-deck") ? "edit-deck" : null,
     }),
   };
 }

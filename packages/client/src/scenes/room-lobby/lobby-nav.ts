@@ -4,6 +4,7 @@
  * Also the scene-side operations the model builders' buttons call (`LobbyOps`).
  */
 import { civilWarSidesOffer } from "@mc/cards";
+import type { CampaignStamp } from "../../campaign/campaign-stamp.js";
 import { t } from "../../i18n/translate.js";
 import type { RoomProblem, TeamId } from "../../live/room-state.js";
 import {
@@ -171,6 +172,32 @@ export class LobbyNav implements LobbyOps {
       this.#d.redraw();
       return false;
     }
+  }
+
+  /**
+   * The conflict prompt's Replace: swaps this device's diverged copy for the table's (guest). `expected` is the stamp the
+   * prompt was computed from, so only that copy is discarded. Loaded here, like Stop: a room that never plays a campaign
+   * never loads the campaign room's code.
+   */
+  async replaceCopy(expected?: CampaignStamp): Promise<void> {
+    const { st } = this.#d;
+    const runId = st.room.settings?.campaign?.runId;
+    if (!runId) return;
+    if (st.preview) return recordCall(`replaceCopyWithTable(${runId})`);
+    let replaced = false;
+    try {
+      replaced = await (await loadCampaignBinding()).replaceCopyWithTable(runId, expected);
+    } catch {
+      replaced = false;
+    }
+    if (!replaced && this.#d.alive()) this.#d.say(t("room.resume.replaceFailed"));
+    this.#d.redraw();
+  }
+
+  /** The conflict prompt's Keep mine: leaves the room; this device's copy is not touched. */
+  keepMine(): void {
+    if (this.#d.st.preview) return recordCall("keepMine()");
+    this.goTitle();
   }
 
   /** The campaign log, read from the copy the host sent (no run of this device's own is opened or stored). */

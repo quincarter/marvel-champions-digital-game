@@ -5,6 +5,7 @@ import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { lobbyButtons } from "../lobby-button-row.js";
 import { McLobbyCampaignStyles } from "./mc-lobby-campaign.styles.js";
 import type { LobbyCampaignModel } from "./mc-lobby-campaign.types.js";
+import "../mc-lobby-resume/mc-lobby-resume.js";
 
 /**
  * # Lobby campaign banner
@@ -13,8 +14,10 @@ import type { LobbyCampaignModel } from "./mc-lobby-campaign.types.js";
  * the host). Every press is an `mc-lobby-button` whose command the section's `FeatureRelay` turns into `mc-room-lobby`.
  *
  * @element mc-lobby-campaign
+ * A Resume section (`mc-lobby-resume`) closes it when the model carries one.
+ *
  * @prop model - The banner (`LobbyCampaignModel`); null draws nothing.
- * @fires mc-room-lobby - `{ type: "campaign", what }` from a button.
+ * @fires mc-room-lobby - `{ type: "campaign", what }` from a button, or from the Resume section's prompt.
  */
 export class McLobbyCampaign extends LitElement {
   static override styles = [McLobbyCampaignStyles];
@@ -40,6 +43,7 @@ export class McLobbyCampaign extends LitElement {
       ${m.holdingUp ? html`<p class="holding" role="status">${m.holdingUp}</p>` : nothing}
       ${m.buttons.length > 0 ? html`<div class="buttons">${lobbyButtons(m.buttons)}</div>` : nothing}
       ${m.note ? html`<p class="note">${m.note}</p>` : nothing}
+      ${m.resume ? html`<mc-lobby-resume .model=${m.resume}></mc-lobby-resume>` : nothing}
     </section>`;
   }
 }

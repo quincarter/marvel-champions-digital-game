@@ -24,7 +24,7 @@ import { HERO_QUOTES } from "./hero-quotes.js";
 import { isAdjustedCampaign } from "../engine/campaign-storage.js";
 import { isAdjustedSave, isCompetitiveSave, isCustomSave, isLessonSave } from "../engine/game-storage.js";
 import type { GameSummary } from "../engine/game-summary.js";
-import type { RoomPlayRecord } from "../engine/room-play.js";
+import { countsForRun, type RoomPlayRecord } from "../engine/room-play.js";
 import { EPIC_COMPETITIVE_ACHIEVEMENTS } from "./achievements-epic-competitive.js";
 import { FEATS_ACHIEVEMENTS } from "./achievements-feats.js";
 import { TOGETHER_ACHIEVEMENTS } from "./achievements-together.js";
@@ -121,6 +121,8 @@ export interface AchievementSave {
 }
 
 export interface AchievementCampaign {
+  /** The run's id: an online copy is matched to this device's games by it (`countsForRun`). */
+  readonly id?: string;
   readonly status: string;
   readonly campaignId: string;
   /** Set for a run of a pack's campaign: custom content earns nothing here. */
@@ -273,7 +275,7 @@ export function factsOf(history: AchievementHistory): Facts {
       ? mySeatIndexesOf(s).filter((i) => s.summary?.seats?.[i]?.defeated === true).length
       : (s.summary?.heroesDefeated ?? 0);
   const campaigns = history.campaigns.filter(
-    (c) => c.status === "won" && c.pack === undefined && !isAdjustedCampaign(c),
+    (c) => c.status === "won" && c.pack === undefined && !isAdjustedCampaign(c) && countsForRun(c, history.saves),
   );
   return {
     wins: wonSaves.length,

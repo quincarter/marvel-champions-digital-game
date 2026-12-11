@@ -5,6 +5,7 @@
  */
 
 import type { PlayerId } from "@mc/engine";
+import { isOnlineCopy } from "../campaign/campaign-stamp.js";
 
 /** Why this device took over a seat: its holder was away, or left the room. */
 export interface RoomTakeover {
@@ -37,6 +38,12 @@ export interface RoomPlayRecord {
   readonly cheats: boolean;
   readonly epic?: { readonly groupId: string; readonly tables: number };
   readonly competitive?: { readonly team: string; readonly side: string };
+  /**
+   * The campaign run this game was an issue of (docs/online-campaigns.md 6.2), written on a guest's finished copy. The
+   * save's own `campaignId` stays null (the engine reads it to find a run's own games); this is for attribution and for
+   * `countsForRun`. `nodeId` is the issue the run was about to play when the game started, null when it was not known.
+   */
+  readonly campaign?: { readonly runId: string; readonly nodeId: string | null };
 }
 
 type WithRoomPlay = { readonly roomPlay?: RoomPlayRecord | undefined };
@@ -47,6 +54,35 @@ export const isRoomSave = (meta: WithRoomPlay & { readonly config?: { readonly r
 
 /** The finished copy a guest keeps of a room game: never offered as Continue, resume or rewind. */
 export const isRoomGuestSave = (meta: WithRoomPlay): boolean => meta.roomPlay?.role === "guest";
+
+export { isOnlineCopy };
+
+/** The part of a save row `countsForRun` reads. */
+export interface PlayedInRunSave {
+  readonly status: string;
+  readonly roomPlay?: {
+    readonly mySeats: readonly string[];
+    readonly campaign?: { readonly runId: string };
+  };
+}
+
+/**
+ * Does a campaign row count for this device's results (unlocks, achievements, extras)? A run with no `online` mark, or
+ * one the device owns (`role: "run"`), counts as it always did. An online copy counts only if this device holds a
+ * finished game of that run with a seat of its own: a copy stored by a seat holder who never played earns nothing
+ * (docs/online-campaigns.md 6.2, decision 6).
+ */
+export function countsForRun(run: { readonly id?: string }, saves: readonly PlayedInRunSave[]): boolean {
+  if (!isOnlineCopy(run)) return true;
+  const runId = run.id;
+  if (runId === undefined) return false;
+  return saves.some(
+    (save) =>
+      (save.status === "won" || save.status === "lost" || save.status === "tie") &&
+      save.roomPlay?.campaign?.runId === runId &&
+      save.roomPlay.mySeats.length > 0,
+  );
+}
 
 /**
  * The seats this device counts as its own in a save. A room row narrows to the seats this device held; every other

@@ -274,6 +274,11 @@ const CAMPAIGN_BETWEEN_BURST = 8;
 const CAMPAIGN_REQUEST_BURST = 10;
 /** The host may send this many `campaign-result` replies in a burst, then five a second (relayed, never stored). */
 const CAMPAIGN_RESULT_BURST = 20;
+/** A participant may send this many `campaign-have` messages in a burst, then one every 2 seconds (relayed, never stored). */
+const CAMPAIGN_HAVE_BURST = 4;
+type CampaignHave = Extract<ServerMessage, { kind: "campaign-have" }>;
+/** Cloudflare caps a socket attachment at 2,048 bytes; a participant record plus a have is held to this estimate. */
+const ATTACHMENT_BUDGET_BYTES = 1536;
 type CampaignKind = "campaign-between" | "campaign-answer" | "campaign-edit" | "campaign-mark" | "campaign-result";
 type CampaignBetween = Extract<ServerMessage, { kind: "campaign-between" }>;
 
@@ -647,6 +652,12 @@ export class GameRoomLogic {
   private readonly campaignBetweenBucket = new Map<string, { tokens: number; at: number }>();
   private readonly campaignRequestBucket = new Map<string, { tokens: number; at: number }>();
   private readonly campaignResultBucket = new Map<string, { tokens: number; at: number }>();
+  /**
+   * Each participant's newest `campaign-have`, by participant id. No storage row: the copy that survives hibernation
+   * lives in the sender's socket attachment (`Participant.campaignHave`) and `restore` rebuilds this map from it.
+   */
+  private readonly campaignHaves = new Map<string, CampaignHave>();
+  private readonly campaignHaveBucket = new Map<string, { tokens: number; at: number }>();
   private readonly planBucket = new Map<string, { tokens: number; at: number }>();
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly activityBucket = new Map<string, { tokens: number; at: number }>();
@@ -1014,6 +1025,11 @@ export class GameRoomLogic {
   }
 
   private broadcastLobby(lobby: LobbyRow): void {
+    // A seat holder who gave up their last seat no longer speaks for a copy (the organizer always does).
+    for (const id of [...this.campaignHaves.keys()]) {
+      const p = this.participants.get(id);
+      if (p && !this.isOrganizer(p) && !lobby.seats.some((seat) => seat.holder === id)) this.dropCampaignHave(id, true);
+    }
     this.broadcast({ v: 1, ch: "room", kind: "lobby", ...this.lobbyState(lobby) });
   }
 
@@ -1045,6 +1061,18 @@ export class GameRoomLogic {
     if (!participant) return;
     this.sockets.set(participant.id, socket);
     this.participants.set(participant.id, participant);
+    const have = participant.campaignHave;
+    if (have) {
+      this.campaignHaves.set(participant.id, {
+        v: 1,
+        ch: "room",
+        kind: "campaign-have",
+        runId: have.runId,
+        from: participant.id,
+        stamp: have.stamp,
+        ...(have.seatHint === undefined ? {} : { seatHint: have.seatHint }),
+      });
+    }
     this.woke = true;
   }
 
@@ -1311,7 +1339,57 @@ export class GameRoomLogic {
   }
 
   private rosterList(): Participant[] {
-    return [...this.participants.values()];
+    // The attachment-only `campaignHave` is the room's, never the roster's.
+    return [...this.participants.values()].map(({ campaignHave: _have, ...rest }) => rest);
+  }
+
+  /**
+   * Forgets a participant's have: the map, and the copy in their attachment. `announce` tells everyone (`gone: true`),
+   * for a sender that left or released their last seat; a run change or shutdown clears quietly.
+   */
+  private dropCampaignHave(id: string, announce: boolean): void {
+    const have = this.campaignHaves.get(id);
+    this.campaignHaves.delete(id);
+    const p = this.participants.get(id);
+    if (p?.campaignHave) {
+      const { campaignHave: _have, ...rest } = p;
+      this.setParticipantState(rest);
+    }
+    if (announce && have) {
+      this.broadcast({ v: 1, ch: "room", kind: "campaign-have", runId: have.runId, from: id, stamp: null, gone: true });
+    }
+  }
+
+  /**
+   * What of a have fits the socket attachment, which Cloudflare caps at 2,048 bytes and shares with the participant
+   * record. The budget is the JSON's UTF-8 size held to 1,536 (a quarter of headroom for the structured clone's own
+   * overhead and two-byte strings). Trim order: the first ancestry entry's `recent` goes first, then the oldest `ancestry` entries, then (only with the ancestry gone) the
+   * oldest `recent` writes, so the newest writes are the last thing a stamp loses; a trimmed stamp only makes the comparing
+   * client read more copies as diverged, never as ahead or behind. A have that still does not fit is not kept (null), and
+   * the relay and the in-memory map carry on regardless.
+   */
+  private attachableHave(who: Participant, have: CampaignHave): Participant["campaignHave"] | null {
+    const { campaignHave: _old, ...base } = who;
+    const fits = (stamp: CampaignHave["stamp"]) =>
+      encoder.encode(JSON.stringify({ ...base, campaignHave: { runId: have.runId, stamp, seatHint: have.seatHint } }))
+        .byteLength <= ATTACHMENT_BUDGET_BYTES;
+    let stamp = have.stamp;
+    if (stamp !== null) {
+      // The first hop's recent writes only widen what a stamp can prove, so they are the cheapest thing to lose.
+      let ancestry = [...stamp.ancestry];
+      if (!fits({ ...stamp, ancestry })) {
+        ancestry = ancestry.map(({ recent: _recent, ...entry }) => entry);
+      }
+      while (!fits({ ...stamp, ancestry }) && ancestry.length > 0) ancestry.pop();
+      stamp = { ...stamp, ancestry };
+      if (stamp.recent) {
+        const recent = [...stamp.recent];
+        while (!fits({ ...stamp, recent }) && recent.length > 0) recent.pop();
+        stamp = { ...stamp, recent };
+      }
+    }
+    if (!fits(stamp)) return null;
+    return { runId: have.runId, stamp, ...(have.seatHint === undefined ? {} : { seatHint: have.seatHint }) };
   }
 
   // ----------------------------------------------------------------------------------------------------------
@@ -1546,6 +1624,7 @@ export class GameRoomLogic {
       return this.campaignRequestIn(socket, who, message);
     }
     if (message.ch === "room" && message.kind === "campaign-result") return this.campaignResultIn(socket, who, message);
+    if (message.ch === "room" && message.kind === "campaign-have") return this.campaignHaveIn(socket, who, message);
     if (message.ch === "room" && message.kind === "follow") return this.follow(socket, who, message.tables);
     if (message.ch === "room") return this.lobbyMessage(socket, who, message);
     if (message.kind === "propose" || message.kind === "request") return this.fromSeat(socket, who, message);
@@ -2590,6 +2669,10 @@ export class GameRoomLogic {
     if (this.campaignBetween && this.campaignBetween.runId === lobby.settings.campaign?.runId) {
       this.sendSocket(socket, this.campaignBetween);
     }
+    // The copies the others hold (the host's included), so a joiner can compare its own with the table's.
+    for (const have of this.campaignHaves.values()) {
+      if (have.runId === lobby.settings.campaign?.runId) this.sendSocket(socket, have);
+    }
   }
 
   /** Loads the stored between-scenarios state once per lifetime, unless one arrived since the wake. */
@@ -2727,6 +2810,68 @@ export class GameRoomLogic {
     });
   }
 
+  /**
+   * Which copy of the run a participant holds (docs/online-campaigns.md section 6.3). The host or a seat holder, only
+   * while the lobby names that run (`out-of-order` before a binding, `campaign` for another run). The room stamps `from`,
+   * keeps the newest per participant in memory (no storage row) and relays it to everyone, the sender included.
+   */
+  private campaignHaveIn(
+    socket: RoomSocket,
+    who: Participant,
+    message: Extract<ClientMessage, { kind: "campaign-have" }>,
+  ): Promise<void> {
+    if (this.meta?.code === undefined) {
+      this.refuse(socket, "not-allowed");
+      return Promise.resolve();
+    }
+    return this.lobbyLock(async () => {
+      if (!this.participants.has(who.id)) return;
+      const lobby = await this.loadLobby();
+      const bound = lobby?.settings.campaign?.runId;
+      if (bound === undefined) return this.refuse(socket, "out-of-order");
+      if (bound !== message.runId) return this.refuse(socket, "campaign");
+      if (!this.isOrganizer(who) && !lobby?.seats.some((seat) => seat.holder === who.id)) {
+        return this.refuse(socket, "not-allowed");
+      }
+      if (!takeToken(this.campaignHaveBucket, who.id, CAMPAIGN_HAVE_BURST, 0.5, this.clock())) {
+        return this.refuse(socket, "rate-limited");
+      }
+      // Only the protocol's fields are kept, never the caller's object, and `from` is the room's.
+      const next: CampaignHave = {
+        v: 1,
+        ch: "room",
+        kind: "campaign-have",
+        runId: message.runId,
+        from: who.id,
+        stamp:
+          message.stamp === null
+            ? null
+            : {
+                branch: message.stamp.branch,
+                rev: message.stamp.rev,
+                writeId: message.stamp.writeId,
+                ...(message.stamp.recent
+                  ? { recent: message.stamp.recent.map((w) => ({ rev: w.rev, id: w.id })) }
+                  : {}),
+                ancestry: message.stamp.ancestry.map((a) => ({
+                  branch: a.branch,
+                  atRev: a.atRev,
+                  ...(a.id === undefined ? {} : { id: a.id }),
+                  ...(a.recent ? { recent: a.recent.map((w) => ({ rev: w.rev, id: w.id })) } : {}),
+                })),
+                ...(message.stamp.legacy ? { legacy: true as const } : {}),
+              },
+        ...(message.seatHint === undefined ? {} : { seatHint: message.seatHint }),
+      };
+      this.campaignHaves.set(who.id, next);
+      // The newest one rides in the sender's attachment, so a woken room still has it; a stale one never lingers.
+      const kept = this.attachableHave(who, next);
+      const { campaignHave: _old, ...rest } = this.participants.get(who.id) ?? who;
+      this.setParticipantState(kept ? { ...rest, campaignHave: kept } : rest);
+      this.broadcast(next);
+    });
+  }
+
   /** The host's reply to a request, sent to the participant that asked (`to`; nobody when they are gone). */
   private campaignResultIn(
     socket: RoomSocket,
@@ -2822,6 +2967,8 @@ export class GameRoomLogic {
     this.campaignBetweenLoad ??= Promise.resolve();
     this.campaignBetween = null;
     void this.storage.delete(CAMPAIGN_BETWEEN_KEY).catch(() => undefined);
+    // So do the copies the participants said they hold, in memory and in their attachments.
+    for (const id of [...this.campaignHaves.keys()]) this.dropCampaignHave(id, false);
   }
 
   /** Loads the stored plan once per lifetime, unless a plan was set since the wake. */
@@ -4223,6 +4370,8 @@ export class GameRoomLogic {
     this.campaignBetweenBucket.delete(participant.id);
     this.campaignRequestBucket.delete(participant.id);
     this.campaignResultBucket.delete(participant.id);
+    this.campaignHaveBucket.delete(participant.id);
+    this.dropCampaignHave(participant.id, true);
     this.broadcastRoster();
     // The host leaving ends its setup status line and its listing.
     if (participant.role === "host") {
@@ -4342,6 +4491,8 @@ export class GameRoomLogic {
       this.campaignBetweenBucket.clear();
       this.campaignRequestBucket.clear();
       this.campaignResultBucket.clear();
+      this.campaignHaveBucket.clear();
+      this.campaignHaves.clear();
       this.planBucket.clear();
       this.campaignBucket.clear();
       this.chatBuckets.clear();

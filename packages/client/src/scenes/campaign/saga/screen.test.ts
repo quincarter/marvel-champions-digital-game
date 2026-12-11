@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
   active: new Set<string>(),
   abandons: [] as { resolve: () => void; reject: (e: unknown) => void }[],
   cta: [] as string[],
+  deleted: [] as string[],
+  deleteFails: false,
 }));
 
 const ROWS = [
@@ -20,8 +22,14 @@ const ROWS = [
 ];
 
 vi.mock("../../../session.js", () => ({
+  appSession: () => ({ store: { listSaves: async () => [] } }),
   campaignService: () => ({
     storage: { list: () => new Promise((resolve, reject) => h.lists.push({ resolve, reject })) },
+    deleteCopy: async (id: string) => {
+      if (h.deleteFails) throw new Error("disk");
+      h.deleted.push(id);
+      return true;
+    },
   }),
 }));
 vi.mock("../shared/archive-run.js", () => ({
@@ -35,7 +43,11 @@ vi.mock("../../../packs/pack-registry.js", () => ({
   loadedPacks: () => [],
   onLoadedPacksChange: () => () => undefined,
 }));
-vi.mock("../../../campaign/pack-campaigns.js", () => ({ CUSTOM_VOLUME_BASE: 101, customSagaVolumes: () => [] }));
+vi.mock("../../../campaign/pack-campaigns.js", () => ({
+  CUSTOM_VOLUME_BASE: 101,
+  customSagaVolumes: () => [],
+  packRunDefinition: () => undefined,
+}));
 vi.mock("../../../packs/catalog.js", () => ({ cachedCatalog: () => undefined }));
 vi.mock("../../../content/campaign-pool.js", () => ({ campaignCardsById: () => new Map() }));
 vi.mock("../../../view/hero-names.js", () => ({ cardDisplayName: () => "" }));
@@ -84,6 +96,8 @@ afterEach(() => {
   h.requests.length = 0;
   h.abandons.length = 0;
   h.cta.length = 0;
+  h.deleted.length = 0;
+  h.deleteFails = false;
   h.active.clear();
   h.accept = true;
 });
@@ -93,7 +107,15 @@ const flush = async (): Promise<void> => {
 };
 
 interface Painted {
-  state: { rows: unknown[]; loadFailed: boolean; featured: number; confirmAbandon: boolean; error: string | null };
+  state: {
+    rows: unknown[];
+    copies: { id: string; copy: { hostName: string | null; seatNumber: number | null } | null }[];
+    confirmDelete: string | null;
+    loadFailed: boolean;
+    featured: number;
+    confirmAbandon: boolean;
+    error: string | null;
+  };
 }
 
 function open() {
@@ -239,5 +261,79 @@ describe("the Saga screen", () => {
     await shelf();
     expect(redraw).not.toHaveBeenCalled();
     expect(view.ready?.()).toBe(false);
+  });
+
+  describe("online copies", () => {
+    const COPY = {
+      id: "copy-1",
+      campaignId: "trors",
+      name: "Run",
+      box: "MC10",
+      status: "active",
+      modes: {},
+      position: { nextNodeId: "n1", resolved: {}, progress: {} },
+      seats: [],
+      schema: 1,
+      definitionVersion: 1,
+      online: { role: "copy", runId: "copy-1", hostName: "Olga", seatNumber: 2 },
+    };
+
+    it("lists the stored copies from the same read of the shelf", async () => {
+      const { painted } = open();
+      h.lists.shift()!.resolve([COPY]);
+      await flush();
+      expect(painted().state.copies).toMatchObject([{ id: "copy-1", copy: { hostName: "Olga", seatNumber: 2 } }]);
+    });
+
+    it("Open on a copy asks for its read-only Dossier", async () => {
+      const { press, shelf } = open();
+      await shelf();
+      press({ type: "copy", runId: "copy-1" });
+      await flush();
+      expect(h.requests).toEqual([{ key: SCENES.campaignDossier, data: { runId: "copy-1", copy: true } }]);
+    });
+
+    it("Delete asks twice, then deletes the copy and reads the shelf again", async () => {
+      const { painted, press } = open();
+      h.lists.shift()!.resolve([COPY]);
+      await flush();
+      press({ type: "delete-copy", runId: "copy-1" });
+      expect(painted().state.confirmDelete).toBe("copy-1");
+      expect(h.deleted).toEqual([]);
+      press({ type: "delete-copy", runId: "copy-1" });
+      await flush();
+      expect(h.deleted).toEqual(["copy-1"]);
+      expect(h.lists).toHaveLength(1);
+      h.lists.shift()!.resolve([]);
+      await flush();
+      expect(painted().state.copies).toEqual([]);
+      expect(painted().state.confirmDelete).toBeNull();
+    });
+
+    it("another press takes the first Delete tap back", async () => {
+      const { painted, press } = open();
+      h.lists.shift()!.resolve([COPY]);
+      await flush();
+      press({ type: "delete-copy", runId: "copy-1" });
+      press({ type: "volume", number: 2 });
+      expect(painted().state.confirmDelete).toBeNull();
+      press({ type: "delete-copy", runId: "copy-1" });
+      await flush();
+      expect(h.deleted).toEqual([]);
+    });
+
+    it("a delete that fails says so and keeps the copy", async () => {
+      h.deleteFails = true;
+      const { painted, press } = open();
+      h.lists.shift()!.resolve([COPY]);
+      await flush();
+      press({ type: "delete-copy", runId: "copy-1" });
+      press({ type: "delete-copy", runId: "copy-1" });
+      await flush();
+      h.lists.shift()?.resolve([COPY]);
+      await flush();
+      expect(painted().state.error).toBe("That online copy could not be deleted. Try again.");
+      expect(painted().state.copies).toHaveLength(1);
+    });
   });
 });

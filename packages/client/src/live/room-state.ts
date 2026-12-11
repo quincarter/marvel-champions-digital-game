@@ -27,6 +27,7 @@ import type {
   TablePlan,
 } from "@mc/sync-worker/room-protocol";
 import type { CampaignBetweenState } from "./campaign-between-types.js";
+import type { CampaignHave } from "./campaign-resume.js";
 
 export type {
   TeamId,
@@ -458,6 +459,11 @@ export interface RoomState {
    * too, as the room's echo.
    */
   readonly campaignBetween: CampaignBetweenState | null;
+  /**
+   * Which copy of the bound run each connected participant holds (the room's `campaign-have`, one per participant, newest
+   * wins; memory only in the room). Empty without a bound run. Feeds `resumeStatus` (`live/campaign-resume.ts`).
+   */
+  readonly campaignHaves: readonly CampaignHave[];
   readonly refusal: RoomRefusal | null;
   /** Host only: what seat holders asked for and the host has not answered, oldest first. Empty for a guest. */
   readonly requests: readonly RoomRequest[];
@@ -503,6 +509,7 @@ export const NO_ROOM: RoomState = {
   tablePlan: null,
   campaignCopy: null,
   campaignBetween: null,
+  campaignHaves: [],
   refusal: null,
   requests: [],
   myRequest: null,

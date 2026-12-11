@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test, vi } from "vitest";
+import { lineStamp } from "../campaign/campaign-stamp.js";
 import { IdbCampaignStorage } from "../engine/idb-campaign-storage.js";
 import { IdbDeckStorage } from "../engine/idb-deck-storage.js";
 import { IdbGameStorage } from "../engine/idb-game-storage.js";
@@ -568,5 +569,98 @@ describe("Your stats travel with sync (#529)", () => {
     expect(meta?.summary).toEqual(summary);
     // Where it was last played comes along unchanged, so Devices names the device that played it, not this one.
     expect(meta?.lastPlayedOn).toEqual({ platform: "android" });
+  });
+});
+
+describe("an incoming online copy row and a device's own run", () => {
+  const KEY = "db:mc-campaigns:campaigns:r1";
+  const row = (name: string, online?: object) => ({
+    id: "r1",
+    campaignId: "trors",
+    recordSchema: 1,
+    schema: 1,
+    name,
+    box: "MC10",
+    createdAt: 1,
+    updatedAt: 1,
+    ...(online ? { online } : {}),
+  });
+  const copyMark = {
+    role: "copy",
+    stamp: { branch: "r1", rev: 5, writeId: "w5", recent: [{ rev: 5, id: "w5" }], ancestry: [] },
+    runId: "r1",
+    receivedAt: 1,
+  };
+
+  function setup() {
+    const factory = new IDBFactory();
+    const storage = new IdbCampaignStorage(factory);
+    const local = new IdbLocalSaveData({ indexedDB: factory, localStorage: null, openGameId: () => null });
+    return { storage, local };
+  }
+
+  test("a device's own run is never replaced by an incoming copy of the same id", async () => {
+    const { storage, local } = setup();
+    await storage.create(row("mine") as never);
+    const before = await storage.load("r1");
+    await local.apply([{ key: KEY, value: row("theirs", copyMark) }], []);
+    const after = await storage.load("r1");
+    expect(after?.name).toBe("mine");
+    expect(after?.online).toBeUndefined();
+    expect(after?.revision).toBe(before?.revision);
+  });
+
+  const lineRow = (name: string, rev: number, writeId: string, recent: { rev: number; id: string }[]) => ({
+    ...row(name),
+    line: { rev, writeId, recent },
+  });
+
+  test("an incoming own run that is ahead of a local copy replaces it", async () => {
+    const { storage, local } = setup();
+    await storage.storeCopy(row("copy") as never, copyMark as never);
+    const incoming = lineRow("run from my other device", 6, "w6", [
+      { rev: 6, id: "w6" },
+      { rev: 5, id: "w5" },
+    ]);
+    expect(await local.apply([{ key: KEY, value: incoming }], [])).toEqual({ kept: [], ignored: [] });
+    const after = await storage.load("r1");
+    expect(after?.name).toBe("run from my other device");
+    expect(after?.online).toBeUndefined();
+  });
+
+  test("an incoming own run that is behind or diverged leaves the copy and is reported as kept", async () => {
+    const { storage, local } = setup();
+    const ahead = {
+      ...copyMark,
+      stamp: {
+        ...copyMark.stamp,
+        rev: 9,
+        writeId: "w9",
+        recent: [
+          { rev: 9, id: "w9" },
+          { rev: 5, id: "w5" },
+        ],
+      },
+    };
+    await storage.storeCopy(row("copy") as never, ahead as never);
+    const behind = lineRow("behind", 5, "w5", [{ rev: 5, id: "w5" }]);
+    const forked = lineRow("forked", 5, "other", [{ rev: 5, id: "other" }]);
+    for (const incoming of [behind, forked]) {
+      expect(await local.apply([{ key: KEY, value: incoming }], [])).toEqual({ kept: [KEY], ignored: [] });
+      const after = await storage.load("r1");
+      expect(after?.name).toBe("copy");
+      expect(after?.online?.role).toBe("copy");
+    }
+  });
+
+  test("an incoming copy is ignored: it creates no row and replaces no copy (more in sync-copy-over-copy.test.ts)", async () => {
+    const { storage, local } = setup();
+    // Reported as ignored, never as kept: nothing waits on a copy row, so the engine must not pull it again.
+    expect(await local.apply([{ key: KEY, value: row("first", copyMark) }], [])).toEqual({ kept: [], ignored: [KEY] });
+    expect(await storage.load("r1")).toBeNull();
+    await storage.storeCopy(row("held") as never, copyMark as never);
+    const later = { ...copyMark, stamp: lineStamp("r1", 6) };
+    expect(await local.apply([{ key: KEY, value: row("second", later) }], [])).toEqual({ kept: [], ignored: [KEY] });
+    expect((await storage.load("r1"))?.name).toBe("held");
   });
 });

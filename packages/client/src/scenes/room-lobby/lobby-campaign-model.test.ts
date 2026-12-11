@@ -11,8 +11,13 @@ function ctx(over: { host: boolean; campaign?: typeof CAMPAIGN | null; copy?: bo
     connection: "connected",
     settings: over.campaign === null ? {} : { campaign: over.campaign ?? CAMPAIGN },
     campaignCopy: over.copy ? { runId: "run-1", rev: 1, record: "{}" } : null,
+    participants: [],
+    seats: [],
+    campaignHaves: [],
+    mySeats: [],
+    me: null,
   };
-  return { st: { room, isHost: () => over.host } } as unknown as ModelCtx;
+  return { st: { room, isHost: () => over.host, keep: null, notKept: null, bindFailed: null } } as unknown as ModelCtx;
 }
 
 describe("the campaign banner", () => {

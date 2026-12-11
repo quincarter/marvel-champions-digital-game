@@ -5,6 +5,7 @@
  */
 import type { PackLeases } from "../../art/pack-art.js";
 import type { LobbyPanelId } from "../../components/room-lobby/room-lobby.types.js";
+import type { KeepReport } from "../../live/campaign-copy-keeper.js";
 import type { DeckRefusalCode, TeamId } from "../../live/room-state.js";
 import { roomState, type RoomState } from "../../platform/room.js";
 import { ChatTranscript } from "../../view/room-chat-lines.js";
@@ -26,6 +27,9 @@ export interface RefusedDeck {
   readonly reason: string;
   readonly deckKey: string;
 }
+
+/** Why Continue online landed on the lobby with no run bound (`hostCampaignRun`'s refusals, or its load failing). */
+export type BindFailure = "not-host" | "no-run" | "mods" | "lobby" | "cloud-run" | "error";
 
 export class LobbyState {
   room: RoomState = roomState();
@@ -60,6 +64,15 @@ export class LobbyState {
   /** What the Chat panel last drew (by line seq): whether new chat arrived is read from it, never from the count. */
   readonly chatWatch = new ChatTranscript();
   refusalSeen = 0;
+  /**
+   * What this device's copy of the bound run is doing, as the copy keeper last reported (guest side; set once the campaign room
+   * module has loaded, so a plain room never has either).
+   */
+  keep: KeepReport | null = null;
+  /** The keeper's latest store that kept no copy: the "no copy is kept" line. */
+  notKept: KeepReport | null = null;
+  /** Continue online could not bind its run: the lobby says why until a run is bound. */
+  bindFailed: BindFailure | null = null;
   /** The host's activity line while it animates: its words without the dots, and the dots now. */
   activity: { readonly words: string; dots: string } | null = null;
 
@@ -84,6 +97,9 @@ export class LobbyState {
     this.chatToEnd = 0;
     this.covered = 0;
     this.activity = null;
+    this.keep = null;
+    this.notKept = null;
+    this.bindFailed = null;
     this.chatWatch.prime(room.chat);
     this.refusalSeen = room.refusal?.seq ?? 0;
   }

@@ -53,7 +53,8 @@ import { onCampaignCopyTooLarge } from "../../campaign/room-binding.js";
 import { loadCampaignBinding } from "./lobby-campaign-binding.js";
 import { PendingTabVisit, placeOf, restoreTop, type LobbyTab, type LobbyTabPlace } from "./lobby-scroll.js";
 import { LobbyFlows } from "./lobby-start.js";
-import { NOTE_MS } from "./lobby-state.js";
+import { NOTE_MS, type BindFailure } from "./lobby-state.js";
+import type { KeepOutcome } from "../../live/campaign-copy-keeper.js";
 import { lobbyStopsOf } from "./lobby-stops.js";
 import { installedPacks, LobbyTable } from "./lobby-table.js";
 
@@ -66,6 +67,10 @@ export interface RoomLobbyData {
   readonly startRefused?: "lobby-changed";
   /** Dev only: open the game mode picker over the preview room (`?screen=room-lobby&modes=1`). */
   readonly openModes?: boolean;
+  /** Continue online could not bind its run to the room it opened: the lobby says why (`scenes/online/online-flow.ts`). */
+  readonly bindFailed?: BindFailure;
+  /** Dev only: the copy keeper's latest store of the preview room's copy kept nothing, with this outcome. */
+  readonly keep?: KeepOutcome;
 }
 
 export interface LobbyScreenDeps {
@@ -182,6 +187,11 @@ export class LobbyScreen {
     }
     if (data?.startRefused === "lobby-changed")
       st.startResult = startResultWords({ ok: false, reason: "lobby-changed" }, st.room);
+    if (data?.bindFailed) st.bindFailed = data.bindFailed;
+    if (preview && data!.keep) {
+      const stamp = { branch: "run-1", rev: 5, writeId: "w5", ancestry: [] };
+      st.notKept = st.keep = { runId: "run-1", stamp, outcome: data!.keep };
+    }
     setSeatNote(null);
     if (st.room.role === "none") {
       this.#d.host.leave(SCENES.title);
@@ -271,6 +281,8 @@ export class LobbyScreen {
     const { st } = this.#d.store;
     if (!this.alive()) return;
     st.room = state;
+    // A run is bound now: the earlier failure to bind one is no longer worth saying.
+    if (state.settings?.campaign) st.bindFailed = null;
     if (state.role === "none") return;
     this.#bindCampaign(state);
     // A guest whose host has begun the steps between scenarios is taken to its page (`campaign-between/entry.ts`), once.
@@ -306,11 +318,30 @@ export class LobbyScreen {
     this.#redraw();
   }
 
+  #keepWatch = false;
+
   /** A host in a room that already plays a run (rejoined after a reload) loads the binding without any picker. */
   #bindCampaign(state: RoomState): void {
-    if (state.role === "host" && state.settings?.campaign && !this.#d.store.st.preview) {
-      loadCampaignBinding().catch(() => undefined);
+    // A seat holder loads it too: it keeps the room's copy of the run and says which copy the device holds.
+    if (state.role !== "none" && state.settings?.campaign && !this.#d.store.st.preview) {
+      loadCampaignBinding()
+        .then((room) => this.#watchKeeper(room))
+        .catch(() => undefined);
     }
+  }
+
+  /** What this device's copy is doing (the keeper's reports) is drawn in the Resume line; read once, then on every report. */
+  #watchKeeper(room: Awaited<ReturnType<typeof loadCampaignBinding>>): void {
+    if (this.#keepWatch || !this.alive()) return;
+    this.#keepWatch = true;
+    const { st } = this.#d.store;
+    const read = (): void => {
+      st.keep = room.copyKeepReport();
+      st.notKept = room.copyNotKept();
+      this.#redraw();
+    };
+    this.#d.visit.add(room.onCopyKeep(read));
+    read();
   }
 
   /** A line in the footer for a few seconds: a refusal, or why a button is off. */

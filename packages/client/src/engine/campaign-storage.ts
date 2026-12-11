@@ -28,9 +28,31 @@ import { sameToken, stampedWrite, tokenOf, type CampaignToken } from "./campaign
 import type { CampaignId, PlayModes } from "@mc/content";
 import type { CampaignLog, CampaignPosition, CampaignStatus, TableRules } from "@mc/engine";
 import type { PackRuntime } from "../packs/pack-runtime.js";
+import {
+  compareStamps,
+  isOnlineCopy,
+  promotionOf,
+  type PortableLine,
+  nextRecent,
+  shortWriteId,
+  type StampWrite,
+  stampOf,
+  type CampaignStamp,
+  type OnlineCopyMark,
+  type OnlineMark,
+} from "../campaign/campaign-stamp.js";
 
 /** Bumped when the stored record shape changes, so an old campaign is recognized instead of misread. */
 export const CAMPAIGN_STORAGE_SCHEMA = 1;
+
+/**
+ * `recordSchema` of a stored online copy row (docs/online-campaigns.md 6.5): one above a run's, so a build that checks the
+ * schema skips a row it must not edit as a run. (No build checks it yet; the read-only guard here is what protects a copy.)
+ */
+export const ONLINE_COPY_RECORD_SCHEMA = CAMPAIGN_STORAGE_SCHEMA + 1;
+
+/** Most online copies one device keeps (docs/online-campaigns.md 6.2); the next one is not stored. */
+export const MAX_ONLINE_COPIES = 20;
 
 /**
  * The whole-log write and read shape: `CampaignLog` (docs/campaign-mode-design.md §5) plus the listing metadata
@@ -124,6 +146,18 @@ export interface CampaignRecord extends CampaignLog {
    * `houseRules`.
    */
   readonly houseRulePacks?: readonly PackRuntime[];
+  /**
+   * Online play (docs/online-campaigns.md 6.2): absent for an ordinary run, which reads, writes and syncs as it always did.
+   * `role: "copy"` is a read-only copy of a run held by a seat holder (stored only through `storeCopy`, never written offline);
+   * `role: "run"` is a copy this device promoted to host a resume. The portable stamp is derived from it (`stampOf`).
+   */
+  readonly online?: OnlineMark;
+  /**
+   * The portable line counter the stamp reads (docs/online-campaigns.md 6.2): advanced by this storage's own writes
+   * (`advancedWrite`), carried verbatim by sync and import. Absent on a run written before it existed; read by older
+   * builds as an unknown field they keep.
+   */
+  readonly line?: PortableLine;
 }
 
 /**
@@ -177,6 +211,8 @@ export interface CampaignSummary {
   readonly pack?: PackCampaignSummary;
   /** An adjusted game was folded into this run (`CampaignRecord.adjusted`): it earns no rewards. */
   readonly adjusted?: true;
+  /** Set only for a record with an online mark: a copy (read-only) or a promoted run. */
+  readonly online?: OnlineMark;
 }
 
 function packSummaryOf(pack: PackCampaignRef, campaignId: string): PackCampaignSummary {
@@ -226,6 +262,7 @@ export function summaryOf(record: CampaignRecord): CampaignSummary {
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     ...(record.adjusted === true ? { adjusted: true as const } : {}),
+    ...(record.online ? { online: record.online } : {}),
     ...(record.pack ? { pack: packSummaryOf(record.pack, record.campaignId as string) } : {}),
   };
 }
@@ -241,6 +278,179 @@ export const revisionOf = (record: Pick<CampaignRecord, "revision"> | null | und
 export type PutOutcome =
   | { readonly status: "ok"; readonly record: CampaignRecord }
   | { readonly status: "conflict"; readonly current: CampaignRecord | null };
+
+/** A write was refused because the run is an online copy: read-only; only `storeCopy` / `promoteCopy` / `deleteCopy` touch it. */
+export class ReadOnlyCopyError extends Error {
+  readonly code = "read-only-copy";
+  constructor(id: string) {
+    super(`campaign ${id} is a read-only online copy (read-only-copy)`);
+    this.name = "ReadOnlyCopyError";
+  }
+}
+
+export { isOnlineCopy };
+
+/** The guard every write path runs: neither the stored row nor the incoming record may be a copy. */
+export function assertWritableRow(
+  current: Pick<CampaignRecord, "online"> | null | undefined,
+  incoming: Pick<CampaignRecord, "id" | "online">,
+): void {
+  if (isOnlineCopy(current) || isOnlineCopy(incoming)) throw new ReadOnlyCopyError(incoming.id);
+}
+
+/** The stamp of a stored record (derived from its mark and its local token; a run without `online` is its own line). */
+export const stampOfRecord = (record: CampaignRecord): CampaignStamp =>
+  stampOf({
+    id: record.id,
+    revision: record.revision ?? 0,
+    writeId: record.writeId ?? "",
+    ...(record.line ? { line: record.line } : {}),
+    ...(record.online ? { online: record.online } : {}),
+  });
+
+/** What `storeCopy` came to. `kept`: the row was left as it was (`own-run`: the device holds the run itself; `equal`: the stored copy already is this one; `newer` / `diverged`: the stored copy is not behind). `cap`: 20 copies held already. */
+export type StoreCopyOutcome =
+  | { readonly status: "stored"; readonly record: CampaignRecord }
+  | { readonly status: "kept"; readonly reason: "own-run" | "equal" | "newer" | "diverged" }
+  | { readonly status: "cap" };
+
+/** What `promoteCopy` came to: `not-a-copy` when the row is gone, is not (any longer) a copy, or is not active (a won or lost copy is never promoted). */
+export type PromoteOutcome =
+  | { readonly status: "ok"; readonly record: CampaignRecord }
+  | { readonly status: "not-a-copy"; readonly current: CampaignRecord | null }
+  /** Sync kept this copy against the player's own run of it in the cloud (`OnlineCopyMark.cloudRun`): promoting it would overwrite that run. */
+  | { readonly status: "cloud-run" };
+
+/** Whether sync kept `row` (a copy) against an own run of it in the cloud: it cannot be promoted. */
+export const isCloudRunCopy = (row: CampaignRecord | null | undefined): boolean =>
+  row?.online?.role === "copy" && row.online.cloudRun !== undefined;
+
+/**
+ * `mark` for a row that replaces `existing` (a replacement or a newer copy): it carries the cloud-run flag on as `recheck`, since
+ * the cloud's run is still there and the next sync has to look at the new copy against it. A promotion is refused meanwhile.
+ */
+export function markCarryingCloudRun(
+  mark: OnlineCopyMark,
+  existing: CampaignRecord | null | undefined,
+): OnlineCopyMark {
+  const { cloudRun: _dropped, ...plain } = mark;
+  return isCloudRunCopy(existing) ? { ...plain, cloudRun: "recheck" } : plain;
+}
+
+/**
+ * `row` with a cloud-run flag turned into `recheck` (an import forgets sync's memory, so the next sync looks at the copy again;
+ * the flag keeps refusing a promotion until it has, and sync clears it when no cloud run is held against the copy).
+ */
+export function recheckCloudRun<T extends object>(row: T): T {
+  const online = (row as { online?: OnlineCopyMark }).online;
+  if (online?.role !== "copy" || online.cloudRun === undefined || online.cloudRun === "recheck") return row;
+  return { ...row, online: { ...online, cloudRun: "recheck" } };
+}
+
+/** `row` without the cloud-run flag (a copy that came in from a file: its flag was another device's state). */
+export function withoutCloudRun<T extends object>(row: T): T {
+  const online = (row as { online?: OnlineCopyMark }).online;
+  if (online?.role !== "copy" || online.cloudRun === undefined) return row;
+  const { cloudRun: _dropped, ...rest } = online;
+  return { ...row, online: rest };
+}
+
+/**
+ * What `replaceCopy` came to. `kept`: the row was left exactly as it was (`missing`: no row; `own-run`: the row is a run this
+ * device holds, never replaced; `changed`: the stored copy is no longer the one the caller agreed to discard).
+ */
+export type ReplaceCopyOutcome =
+  | { readonly status: "replaced"; readonly record: CampaignRecord }
+  | { readonly status: "kept"; readonly reason: "missing" | "own-run" | "changed" };
+
+/**
+ * The decision of `replaceCopy`, pure so both storages share it: only a stored copy whose stamp still equals `expected`
+ * is replaced. The incoming record is not compared with it: the player chose to discard `expected`, whatever line it was.
+ */
+export function decideReplaceCopy(
+  existing: CampaignRecord | null | undefined,
+  expected: CampaignStamp,
+): "replace" | "missing" | "own-run" | "changed" {
+  if (!existing) return "missing";
+  if (existing.online?.role !== "copy") return "own-run";
+  return compareStamps(stampOfRecord(existing), expected) === "equal" ? "replace" : "changed";
+}
+
+/**
+ * The decision of `storeCopy`, pure so both storages share it: a copy replaces only an equal or descendant copy, never an
+ * own run and never a diverged or newer line, and a new run id is refused at the cap.
+ */
+export function decideStoreCopy(
+  existing: CampaignRecord | null | undefined,
+  incoming: OnlineCopyMark,
+  copyCount: number,
+  cap: number,
+): "store" | "equal" | "own-run" | "newer" | "diverged" | "cap" {
+  if (existing) {
+    if (existing.online?.role !== "copy") return "own-run";
+    const order = compareStamps(incoming.stamp, stampOfRecord(existing));
+    if (order === "behind") return "newer";
+    if (order === "diverged") return "diverged";
+    // An equal stamp changes nothing but the room's labels, so it is not worth a write (and a sync push).
+    const held = existing.online;
+    if (order === "equal" && held.hostName === incoming.hostName && held.seatNumber === incoming.seatNumber)
+      return "equal";
+    return "store";
+  }
+  return copyCount >= cap ? "cap" : "store";
+}
+
+/** The row a copy is stored as: the (hydrated) record with its mark and the copy schema; the write replaces the caller's token. */
+export function copyRowOf(record: CampaignRecord, mark: OnlineCopyMark): CampaignRecord {
+  if (mark.runId !== record.id) throw new Error(`copy mark names run ${mark.runId}, not ${record.id}`);
+  return { ...record, recordSchema: ONLINE_COPY_RECORD_SCHEMA, online: mark };
+}
+
+/**
+ * A write by this storage's own paths (create, put, putIfRevision, setStatus): `stampedWrite`'s local token plus the next
+ * portable `line`, counted from the row it replaces. A sync apply or an import uses `stampedWrite` alone, so `line`
+ * arrives as the other device wrote it. The line's `recent` list gains this write at its head (bounded, oldest dropped);
+ * a run with no line yet (written before lines existed) starts its line on this write, counting on from its local
+ * `revision`, with this write as the only recent one: nothing proves the history before it (docs/online-campaigns.md 6.2).
+ * Compensation writes (`putIfRevision(before)` in `CampaignService.restoreIfUnchanged`) are writes like any other here:
+ * they advance the line, they never rewind it.
+ */
+export function advancedWrite<T extends CampaignRecord>(
+  row: T,
+  previous: CampaignRecord | null | undefined,
+): T & Required<Pick<CampaignRecord, "revision" | "writeId" | "line">> {
+  const stamped = stampedWrite(row, previous);
+  // A create starts the line fresh at 1, whatever line a spread source carried.
+  if (!previous) {
+    return { ...stamped, line: { rev: 1, writeId: stamped.writeId, recent: nextRecent(1, stamped.writeId, []) } };
+  }
+  const before = previous.line?.rev ?? previous.revision ?? 0;
+  const rev = before + 1;
+  // A plain run with no line yet published a legacy stamp `{ rev: revision, writeId }` (guests may hold it): seed the new line
+  // with that write, the host's own previous one, so those copies read as behind and not diverged. A marked row (a promotion
+  // from before lines) or one that never had a write id has no such stamp.
+  const seed: StampWrite[] =
+    !previous.line && !previous.online && previous.writeId ? [{ rev: before, id: shortWriteId(previous.writeId) }] : [];
+  return {
+    ...stamped,
+    line: { rev, writeId: stamped.writeId, recent: nextRecent(rev, stamped.writeId, previous.line?.recent ?? seed) },
+  };
+}
+
+/**
+ * The ordinary run a copy row becomes when promoted: the mark `promotionOf` gives, the run schema again, and a `line` at the
+ * parent's own revision (no write since, so the stamp is still the parent's).
+ */
+export function promotedRowOf(row: CampaignRecord, branch?: string): CampaignRecord {
+  if (row.online?.role !== "copy") throw new Error(`campaign ${row.id} is not an online copy`);
+  const online = promotionOf(
+    { id: row.id, revision: row.revision ?? 0, writeId: row.writeId ?? "", online: row.online },
+    branch,
+  );
+  // No writes of its own yet: the parent's writes are named by the mark's ancestry, not by this line.
+  const line = { rev: online.parent.rev, writeId: online.parent.writeId, recent: [] };
+  return { ...row, recordSchema: CAMPAIGN_STORAGE_SCHEMA, online, line };
+}
 
 export interface CampaignStorage {
   /**
@@ -267,6 +477,32 @@ export interface CampaignStorage {
   /** Every recorded campaign, most recently played first, projected down to `CampaignSummary`. */
   list(): Promise<readonly CampaignSummary[]>;
   setStatus(id: string, status: CampaignStatus): Promise<void>;
+  /**
+   * Stores the room's copy of a run (the record already hydrated, `mark.runId` its id) in ONE transaction: it replaces a stored copy
+   * only when `mark.stamp` is equal to or ahead of it, never a run this device holds, never a diverged or newer copy, and a new run
+   * id is refused once `cap` copies are held. The one write path that may write a copy row.
+   */
+  storeCopy(record: CampaignRecord, mark: OnlineCopyMark, cap?: number): Promise<StoreCopyOutcome>;
+  /**
+   * Swaps the stored copy of `runId` for `record` (already validated and hydrated by the caller, `mark.runId` its id) in ONE
+   * transaction, only if the row still is the copy whose stamp is `expected` (the one the player agreed to discard). It never
+   * replaces a run this device holds and never changes the row otherwise. Answers `replaced` only after the write is committed;
+   * if the write fails the storage throws and the old row is untouched (the write and its read are one transaction, so there
+   * is no moment with no copy). The cap does not apply: a row is replaced, never added.
+   */
+  replaceCopy(
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ): Promise<ReplaceCopyOutcome>;
+  /**
+   * Turns a stored copy into an ordinary run this device writes (docs/online-campaigns.md 6.2: at bind, not before): the mark
+   * becomes `promotionOf(copy, the revision after this write)`. The only write that changes a copy row besides `storeCopy`.
+   */
+  promoteCopy(id: string, branch?: string): Promise<PromoteOutcome>;
+  /** Removes a copy row (how a player frees one of the 20). Never removes a run; answers whether a row went. */
+  deleteCopy(id: string): Promise<boolean>;
 }
 
 /**
@@ -277,14 +513,16 @@ export class MemoryCampaignStorage implements CampaignStorage {
   readonly #campaigns = new Map<string, CampaignRecord>();
 
   async create(record: CampaignRecord): Promise<CampaignRecord> {
+    assertWritableRow(null, record);
     if (this.#campaigns.has(record.id)) throw new Error(`campaign ${record.id} already exists`);
-    const stored = stampedWrite(record, null);
+    const stored = advancedWrite(record, null);
     this.#campaigns.set(record.id, structuredClone(stored));
     return structuredClone(stored);
   }
 
   async put(record: CampaignRecord): Promise<CampaignRecord> {
-    const stored = stampedWrite(record, this.#campaigns.get(record.id));
+    assertWritableRow(this.#campaigns.get(record.id), record);
+    const stored = advancedWrite(record, this.#campaigns.get(record.id));
     this.#campaigns.set(record.id, structuredClone(stored));
     return structuredClone(stored);
   }
@@ -292,10 +530,11 @@ export class MemoryCampaignStorage implements CampaignStorage {
   async putIfRevision(record: CampaignRecord, expected: CampaignToken): Promise<PutOutcome> {
     // One synchronous step: nothing can run between the comparison and the write.
     const current = this.#campaigns.get(record.id);
+    assertWritableRow(current, record);
     if (!current || !sameToken(tokenOf(current), expected)) {
       return { status: "conflict", current: current ? structuredClone(current) : null };
     }
-    const stored = stampedWrite(record, current);
+    const stored = advancedWrite(record, current);
     this.#campaigns.set(record.id, structuredClone(stored));
     return { status: "ok", record: structuredClone(stored) };
   }
@@ -317,7 +556,62 @@ export class MemoryCampaignStorage implements CampaignStorage {
     // `put`, the same way `applyCampaignResult`'s caller already has `CampaignResultMeta.at` in hand. The revision does advance:
     // a status change is a write like any other to a conditional write that compares revisions.
     const record = this.#campaigns.get(id);
-    if (record) this.#campaigns.set(id, stampedWrite({ ...record, status }, record));
+    if (record) assertWritableRow(record, record);
+    if (record) this.#campaigns.set(id, advancedWrite({ ...record, status }, record));
+  }
+
+  async storeCopy(record: CampaignRecord, mark: OnlineCopyMark, cap = MAX_ONLINE_COPIES): Promise<StoreCopyOutcome> {
+    copyRowOf(record, mark); // a mark for another run is a bug, whatever the verdict
+    const copies = [...this.#campaigns.values()].filter(isOnlineCopy).length;
+    const existing = this.#campaigns.get(record.id);
+    const verdict = decideStoreCopy(existing, mark, copies, cap);
+    if (verdict === "cap") return { status: "cap" };
+    if (verdict !== "store") return { status: "kept", reason: verdict };
+    const row = copyRowOf(record, markCarryingCloudRun(mark, existing));
+    const stored = stampedWrite(row, existing);
+    this.#campaigns.set(record.id, structuredClone(stored));
+    return { status: "stored", record: structuredClone(stored) };
+  }
+
+  async replaceCopy(
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ): Promise<ReplaceCopyOutcome> {
+    if (record.id !== runId) throw new Error(`replacement is run ${record.id}, not ${runId}`);
+    copyRowOf(record, mark); // a mark for another run is a bug, whatever the verdict
+    const existing = this.#campaigns.get(runId);
+    const verdict = decideReplaceCopy(existing, expected);
+    if (verdict !== "replace") return { status: "kept", reason: verdict };
+    const row = copyRowOf(record, markCarryingCloudRun(mark, existing));
+    const stored = stampedWrite(row, existing);
+    this.#campaigns.set(runId, structuredClone(stored));
+    return { status: "replaced", record: structuredClone(stored) };
+  }
+
+  async promoteCopy(id: string, branch?: string): Promise<PromoteOutcome> {
+    const current = this.#campaigns.get(id);
+    if (current?.online?.role !== "copy" || current.status !== "active")
+      return { status: "not-a-copy", current: current ? structuredClone(current) : null };
+    if (isCloudRunCopy(current)) return { status: "cloud-run" };
+    const stored = stampedWrite(promotedRowOf(current, branch), current);
+    this.#campaigns.set(id, structuredClone(stored));
+    return { status: "ok", record: structuredClone(stored) };
+  }
+
+  async deleteCopy(id: string): Promise<boolean> {
+    if (!isOnlineCopy(this.#campaigns.get(id))) return false;
+    return this.#campaigns.delete(id);
+  }
+
+  /**
+   * Flags a held copy as sync does (`OnlineCopyMark.cloudRun`). This storage has no sync, so a test that needs a flagged copy sets
+   * it here, the way `IdbLocalSaveData.apply` does on the real storage.
+   */
+  flagCloudRun(id: string, cloudRun: "held" | "recheck" = "held"): void {
+    const row = this.#campaigns.get(id);
+    if (row?.online?.role === "copy") this.#campaigns.set(id, { ...row, online: { ...row.online, cloudRun } });
   }
 }
 

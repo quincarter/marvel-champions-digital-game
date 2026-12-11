@@ -20,6 +20,13 @@
  * A store or database this build doesn't know (written by a newer build) is neither read nor written: records for it
  * are ignored on apply. The spec list, the factory and `localStorage` are injectable so tests run on `fake-indexeddb`.
  */
+import {
+  compareStamps,
+  isOnlineCopy,
+  stampOf as campaignStampOf,
+  type StampSource,
+} from "../campaign/campaign-stamp.js";
+import { withoutCloudRun } from "../engine/campaign-storage.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
 import {
   SAVED_DATABASES,
@@ -28,7 +35,7 @@ import {
   type StoreSpec,
 } from "../save-data/databases.js";
 import { committed, open, savedKeys, settle, type KeyValueStorage } from "../save-data/save-data.js";
-import { LOG_CHUNK, type LogicalRecord, type ReplaceableLocalSaveData } from "./sync-types.js";
+import { LOG_CHUNK, type ApplyResult, type LogicalRecord, type ReplaceableLocalSaveData } from "./sync-types.js";
 
 /**
  * The `mc-*` localStorage keys that describe this device, not the player: an export keeps them (a restore on the same
@@ -186,6 +193,30 @@ interface GameCacheEntry {
 
 type Write = { readonly key: string; readonly value: unknown };
 
+/** What the stamp reads of a campaign row a sync carries (the local token is stripped from it, so it reads as 0). */
+const stampSourceOf = (row: object): StampSource => {
+  const r = row as Partial<StampSource>;
+  return {
+    id: String(r.id),
+    revision: r.revision ?? 0,
+    writeId: r.writeId ?? "",
+    ...(r.line ? { line: r.line } : {}),
+    ...(r.online ? { online: r.online } : {}),
+  };
+};
+
+/**
+ * Whether an incoming row is kept out in favour of the row this device holds: an incoming online copy always is (copies
+ * never sync), and an incoming own run is when the held row is an online copy the run is not equal to or ahead of (a copy
+ * that is newer, or diverged from it, is never silently replaced; the player can still Replace or delete it).
+ */
+function keepsHeld(incoming: object, held: object | undefined): boolean {
+  if (isOnlineCopy(incoming)) return true;
+  if (!held || !isOnlineCopy(held)) return false;
+  const order = compareStamps(campaignStampOf(stampSourceOf(incoming)), campaignStampOf(stampSourceOf(held)));
+  return order !== "equal" && order !== "ahead";
+}
+
 export class IdbLocalSaveData implements ReplaceableLocalSaveData {
   readonly #deps: LocalSaveDataDeps;
   readonly #specs: readonly DatabaseSpec[];
@@ -209,6 +240,10 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
       for (const store of spec.stores) {
         if (saves && GAME_STORES.has(store.name)) continue;
         for (const value of rows.get(store.name) ?? []) {
+          // An online copy stays on the device that received it (docs/online-campaigns.md 6.2): it is left out of the snapshot.
+          // The engine reads a key missing here as a delete only when it has synced that key before, and no copy was ever
+          // pushed, so a held copy is never mistaken for a deletion; and a remote delete never reaches it (see apply).
+          if (isCampaignRows(spec.name, store.name) && isOnlineCopy(value as object)) continue;
           const stamp = rowStamp(value);
           // A campaign row's write token is local to this device's storage: it is in no synced value and no hash.
           const carried = isCampaignRows(spec.name, store.name) ? withoutLocalToken(value as object) : value;
@@ -292,7 +327,54 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
     }
   }
 
-  async apply(write: readonly Write[], deleted: readonly string[]): Promise<void> {
+  async keptKeys(): Promise<ReadonlySet<string>> {
+    const keys = new Set<string>();
+    for (const spec of this.#specs) {
+      const campaigns = spec.stores.filter((store) => isCampaignRows(spec.name, store.name));
+      if (campaigns.length === 0) continue;
+      const others = new Set(spec.stores.filter((store) => !campaigns.includes(store)).map((store) => store.name));
+      const rows = await this.#readDatabase(spec, others);
+      for (const store of campaigns) {
+        for (const value of rows.get(store.name) ?? []) {
+          if (
+            (value as { online?: { cloudRun?: string } }).online?.cloudRun === "held" &&
+            isOnlineCopy(value as object)
+          )
+            keys.add(`db:${spec.name}:${store.name}:${rowKey(store, value)}`);
+        }
+      }
+    }
+    return keys;
+  }
+
+  async settleCloudRuns(keep?: ReadonlySet<string>): Promise<void> {
+    for (const spec of this.#specs) {
+      const campaigns = spec.stores.filter((store) => isCampaignRows(spec.name, store.name));
+      for (const store of campaigns) {
+        const db = await open(this.#deps.indexedDB, spec);
+        try {
+          // One transaction per store: every copy's flag is read and cleared together, so nothing is half cleared.
+          const transaction = db.transaction(store.name, "readwrite");
+          const done = committed(transaction);
+          const rows = transaction.objectStore(store.name);
+          const read = rows.getAll() as IDBRequest<object[]>;
+          read.onsuccess = () => {
+            for (const row of read.result) {
+              if (keep?.has(`db:${spec.name}:${store.name}:${rowKey(store, row)}`)) continue;
+              // Only the mark changes: no new revision or line (the copy stays the same copy to a room and to a stamp).
+              const plain = withoutCloudRun(row);
+              if (plain !== row) rows.put(plain);
+            }
+          };
+          await done;
+        } finally {
+          db.close();
+        }
+      }
+    }
+  }
+
+  async apply(write: readonly Write[], deleted: readonly string[]): Promise<ApplyResult> {
     const playing = this.#deps.openGameId();
     if (playing !== null) {
       for (const key of [...write.map((w) => w.key), ...deleted]) {
@@ -305,13 +387,21 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
       const id = gameIdOf(key);
       if (id !== null) this.#cache.delete(id);
     }
-    for (const spec of this.#specs) await this.#writeDatabase(spec, write, deleted);
-    const storage = this.#deps.localStorage;
-    if (!storage) return;
-    for (const key of deleted) if (key.startsWith("ls:")) storage.removeItem(key.slice(3));
-    for (const { key, value } of write) {
-      if (key.startsWith("ls:") && typeof value === "string") storage.setItem(key.slice(3), value);
+    const kept: string[] = [];
+    const ignored: string[] = [];
+    for (const spec of this.#specs) {
+      const done = await this.#writeDatabase(spec, write, deleted);
+      kept.push(...done.kept);
+      ignored.push(...done.ignored);
     }
+    const storage = this.#deps.localStorage;
+    if (storage) {
+      for (const key of deleted) if (key.startsWith("ls:")) storage.removeItem(key.slice(3));
+      for (const { key, value } of write) {
+        if (key.startsWith("ls:") && typeof value === "string") storage.setItem(key.slice(3), value);
+      }
+    }
+    return { kept, ignored };
   }
 
   /**
@@ -450,7 +540,11 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
   }
 
   /** One database's share of an apply, in one transaction. Records of stores this build doesn't have are ignored. */
-  async #writeDatabase(spec: DatabaseSpec, write: readonly Write[], deleted: readonly string[]): Promise<void> {
+  async #writeDatabase(
+    spec: DatabaseSpec,
+    write: readonly Write[],
+    deleted: readonly string[],
+  ): Promise<{ kept: string[]; ignored: string[] }> {
     const saves = isSavesSpec(spec);
     const stores = new Map(spec.stores.map((store) => [store.name, store]));
     const mine = (key: string): { store: StoreSpec; key: string } | null => {
@@ -471,9 +565,13 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
     });
     const dbWrites = write.flatMap((w) => {
       const found = mine(w.key);
-      return found ? [{ ...found, value: w.value }] : [];
+      return found ? [{ ...found, value: w.value, logical: w.key }] : [];
     });
-    if (!gameDeletes.length && !gameWrites.length && !dbDeletes.length && !dbWrites.length) return;
+    /** Logical keys of incoming own runs this device kept its online copy over, see `keepsHeld`. */
+    const kept: string[] = [];
+    /** Logical keys of incoming online copies, which are never taken. */
+    const ignored: string[] = [];
+    if (!gameDeletes.length && !gameWrites.length && !dbDeletes.length && !dbWrites.length) return { kept, ignored };
 
     const db = await open(this.#deps.indexedDB, spec);
     try {
@@ -490,9 +588,24 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
       const done = committed(transaction);
       try {
         // Deletions first, so a game removed and written in one apply ends up written.
-        for (const { store, key } of dbDeletes) transaction.objectStore(store.name).delete(storeKey(store, key));
+        for (const { store, key } of dbDeletes) {
+          const rows = transaction.objectStore(store.name);
+          if (!isCampaignRows(spec.name, store.name)) {
+            rows.delete(storeKey(store, key));
+            continue;
+          }
+          // A remote delete never removes an online copy: copies are this device's own (docs/online-campaigns.md 6.2).
+          const read = rows.get(storeKey(store, key)) as IDBRequest<object | undefined>;
+          read.onsuccess = () => {
+            if (!isOnlineCopy(read.result)) return void rows.delete(storeKey(store, key));
+            // The copy stays, but the cloud's run it was kept against is gone: it is a plain copy again (it can be promoted).
+            const held = read.result as object;
+            const plain = withoutCloudRun(held);
+            if (plain !== held) rows.put(plain);
+          };
+        }
         await this.#writeGames(transaction, gameDeletes, gameWrites);
-        for (const { store, value } of dbWrites) {
+        for (const { store, value, logical } of dbWrites) {
           const rows = transaction.objectStore(store.name);
           if (!isCampaignRows(spec.name, store.name)) {
             rows.put(value);
@@ -504,8 +617,29 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
           // conflicts.
           const key = (value as { id?: string }).id;
           const read = rows.get(key as IDBValidKey) as IDBRequest<object | undefined>;
-          read.onsuccess = () =>
-            rows.put(stampedWrite(value as object, read.result as Record<string, unknown> | undefined));
+          read.onsuccess = () => {
+            const previous = read.result as Record<string, unknown> | undefined;
+            // Copies never come through sync (docs/online-campaigns.md 6.2): an incoming copy is ignored, whatever this device
+            // holds. An incoming own run replaces a local copy only when it is equal to or ahead of it; behind or diverged,
+            // the copy stays (reported as kept, so the engine does not take the key as held and later delete it remotely).
+            if (keepsHeld(value as object, previous)) {
+              // An incoming copy row is only ignored (nothing waits on it); a run kept against a held copy is looked at again
+              // once the copy is gone, so only that one is reported as kept.
+              if (isOnlineCopy(value as object)) {
+                ignored.push(logical);
+                return;
+              }
+              kept.push(logical);
+              // The copy remembers that the player's own run is in the cloud: it cannot be promoted over it (`isCloudRunCopy`).
+              // Written as it is but for the mark: no new revision or line, so it stays the same copy to a room and to a stamp.
+              // This write deliberately skips `stampedWrite`: a flag is sync's own bookkeeping on the copy, not an edit of the run.
+              const mark = (previous as { online?: object } | undefined)?.online as { cloudRun?: string } | undefined;
+              if (!isOnlineCopy(value as object) && mark && mark.cloudRun !== "held")
+                rows.put({ ...previous, online: { ...mark, cloudRun: "held" } });
+              return;
+            }
+            rows.put(stampedWrite(value as object, previous));
+          };
         }
       } catch (cause) {
         // One bad record undoes the database's whole share, so a retry starts from where this began.
@@ -514,6 +648,7 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
         throw cause;
       }
       await done;
+      return { kept, ignored };
     } finally {
       db.close();
     }

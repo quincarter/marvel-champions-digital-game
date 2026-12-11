@@ -88,7 +88,9 @@ export class LobbyActions {
       case "footer":
         return this.#footer(event.action);
       case "campaign":
-        return event.what === "log" ? nav.openCampaignLog() : void nav.stopCampaign();
+        if (event.what === "log") return nav.openCampaignLog();
+        if (event.what === "replace") return void nav.replaceCopy(event.stamp);
+        return event.what === "keep" ? nav.keepMine() : void nav.stopCampaign();
     }
   }
 

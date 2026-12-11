@@ -26,6 +26,7 @@ import { campaignDefinitionOf } from "@mc/cards";
 import type { CardId } from "@mc/content";
 import type { CampaignDefinition } from "@mc/engine";
 import type { CampaignSummary } from "../engine/campaign-storage.js";
+import { countsForRun, type PlayedInRunSave } from "../engine/room-play.js";
 import { campaignListRows, type CampaignListRow } from "./campaign-list-model.js";
 import { packRunDefinition } from "../campaign/pack-campaigns.js";
 import { SAGA_VOLUMES, storyFor, type SagaVolume } from "../campaign/story.js";
@@ -86,6 +87,11 @@ export interface SagaVolumeRow {
 }
 
 export interface SagaModelOptions {
+  /**
+   * This device's game saves, so an online copy of a run counts on the shelf only if the device played in that run
+   * (`countsForRun`). Absent: no copy counts, and no copy is ever the shelf's active run.
+   */
+  readonly saves?: readonly PlayedInRunSave[];
   readonly definitionOf?: (campaignId: string) => CampaignDefinition | undefined;
   /** A hero identity's current display name — injected so this stays Vitest-pure, no `@mc/content` pool import. */
   readonly identityNameOf?: (id: CardId) => string;
@@ -108,6 +114,10 @@ export interface CustomSagaVolume {
   /** The version of the pack installed now; absent when the pack is gone (only a stored run still knows it). */
   readonly installedVersion?: string;
 }
+
+/** A stand-in for a stored copy, for `countsForRun` (it reads the run structurally). */
+const copyRunOf = (id: string): { readonly id: string } =>
+  ({ id, online: { role: "copy" } }) as { readonly id: string };
 
 const defaultIdentityNameOf = (id: CardId): string => id as string;
 
@@ -134,6 +144,9 @@ export function campaignSagaRows(
   const waveLockOf = options.waveLockOf ?? (() => null);
   const openedByHandOf = options.openedByHandOf ?? (() => false);
   // A pack campaign's run plays by the definition it kept (`CampaignRecord.pack`), not the installed pack's.
+  // A copy is read-only, so it never is a volume's active run; a won one opens the next volume only if this device played it.
+  const savedGames = options.saves ?? [];
+  const copyIds = new Set(summaries.filter((s) => s.online?.role === "copy").map((s) => s.id));
   const rows = campaignListRows(summaries, (campaignId, summary) =>
     summary?.pack ? packRunDefinition(summary) : definitionOf(campaignId),
   );
@@ -151,8 +164,10 @@ export function campaignSagaRows(
   for (const volume of [...SAGA_VOLUMES, ...customVolumes.map((custom) => custom.volume)]) {
     const custom = volume.custom !== undefined;
     const ownRows = [...(rowsByCampaign.get(volume.campaignId) ?? [])].sort((a, b) => b.updatedAt - a.updatedAt);
-    const activeRow = ownRows.find((r) => r.status === "active") ?? null;
-    const wonRows = ownRows.filter((r) => r.status === "won");
+    const activeRow = ownRows.find((r) => r.status === "active" && !copyIds.has(r.id)) ?? null;
+    const wonRows = ownRows.filter(
+      (r) => r.status === "won" && (!copyIds.has(r.id) || countsForRun(copyRunOf(r.id), savedGames)),
+    );
     const wonStandard = wonRows.some((r) => r.modes.campaign?.expertCampaign !== true);
     // An adjusted run opens nothing (issue #869), as `progressOf` leaves it out of the waves: the volume opens the next
     // once it is won on Standard and some win of it (Standard or Expert) was played by the rules.

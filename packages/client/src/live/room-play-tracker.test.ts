@@ -68,6 +68,23 @@ describe("room play tracker", () => {
     });
   });
 
+  test("a guest's record names the campaign run its room is bound to, with the issue the run's copy was about to play", () => {
+    const bound = {
+      settings: { playMode: "host", cheats: false, campaign: { runId: "run-1" } } as unknown as RoomState["settings"],
+      campaignCopy: { runId: "run-1", rev: 3, record: JSON.stringify({ position: { nextNodeId: "n2" } }) },
+    };
+    const { finished } = run([room(bound), room({ ...bound, gameOver: true })]);
+    expect(finished?.campaign).toEqual({ runId: "run-1", nodeId: "n2" });
+    // No copy yet, or an unreadable one: the run still attributes the game.
+    const bare = { ...bound, campaignCopy: { runId: "run-1", rev: 1, record: "not json" } };
+    expect(run([room(bare), room({ ...bare, gameOver: true })]).finished?.campaign).toEqual({
+      runId: "run-1",
+      nodeId: null,
+    });
+    // A room with no campaign writes no field at all.
+    expect(run([room(), room({ gameOver: true })]).finished).not.toHaveProperty("campaign");
+  });
+
   test("nothing is tracked before the game starts, or for a game already over", () => {
     expect(run([room({ started: false })]).tracker).toBeNull();
     expect(run([room({ gameOver: true })]).tracker).toBeNull();

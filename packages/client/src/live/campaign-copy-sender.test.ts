@@ -97,6 +97,24 @@ describe("createCopySender", () => {
     expect(sent).toHaveLength(4);
   });
 
+  test("the ack is by the stamp's rev: a promoted run's echo carries rev 14, not its local 6", () => {
+    const { sender, sent, advance } = rig(false);
+    const parent = { branch: "a", rev: 12, writeId: "w", ancestry: [] };
+    sender.push({
+      id: "r",
+      revision: 6,
+      writeId: "y",
+      online: { role: "run", branch: "b", parent, startLocal: 4 },
+    } as unknown as CampaignRecord);
+    advance(QUIET_MS);
+    sender.ack("r", 13);
+    advance(MIN_GAP_MS);
+    expect(sent).toHaveLength(2);
+    sender.ack("r", 14);
+    advance(MIN_GAP_MS * 3);
+    expect(sent).toHaveLength(2);
+  });
+
   test("an echo of another run does not count, and a newer echo does", () => {
     const { sender, sent, advance } = rig(false);
     sender.push(run(3));

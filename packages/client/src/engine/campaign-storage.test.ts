@@ -12,6 +12,7 @@ import { cardId, TRORS_CAMPAIGN, TRORS_STARTER_DECKS } from "@mc/content";
 import { createCampaignLog, type CampaignCardFace, type CampaignLog, type CampaignSeatSetup } from "@mc/engine";
 import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
 import {
+  advancedWrite,
   CAMPAIGN_STORAGE_SCHEMA,
   MemoryCampaignStorage,
   type CampaignRecord,
@@ -20,6 +21,7 @@ import {
 import { IdbCampaignStorage } from "./idb-campaign-storage.js";
 import { revisionOf } from "./campaign-storage.js";
 import { tokenOf, withoutLocalToken } from "./campaign-token.js";
+import { MAX_STAMP_RECENT } from "../campaign/campaign-stamp.js";
 
 function seatFor(starterDeckId: string, seatNumber: number): CampaignSeatSetup {
   const starter = TRORS_STARTER_DECKS.find((deck) => (deck.id as string) === starterDeckId);
@@ -57,6 +59,12 @@ const record = (overrides: Partial<CampaignRecord> = {}): CampaignRecord => ({
   ...overrides,
 });
 
+/** The record without its write token and its portable line counter, both the storage's own. */
+const withoutPortableLine = (row: CampaignRecord) => {
+  const { line: _line, ...rest } = withoutLocalToken(row) as CampaignRecord;
+  return rest;
+};
+
 describe.each<[string, () => CampaignStorage]>([
   ["memory", () => new MemoryCampaignStorage()],
   ["IndexedDB", () => new IdbCampaignStorage(new IDBFactory())],
@@ -67,7 +75,7 @@ describe.each<[string, () => CampaignStorage]>([
     await storage.create(stored);
     // Stored at revision 1: the storage owns the counter.
     const loaded = (await storage.load("c1"))!;
-    expect(withoutLocalToken(loaded)).toEqual(stored);
+    expect(withoutPortableLine(loaded)).toEqual(stored);
     expect(loaded.revision).toBe(1);
     expect(typeof loaded.writeId).toBe("string");
   });
@@ -86,7 +94,7 @@ describe.each<[string, () => CampaignStorage]>([
     const advanced: CampaignRecord = { ...original, updatedAt: 5, status: "won" };
     await storage.put(advanced);
     const loaded = (await storage.load("c1"))!;
-    expect(withoutLocalToken(loaded)).toEqual(advanced);
+    expect(withoutPortableLine(loaded)).toEqual(advanced);
     expect(loaded.revision).toBe(2);
   });
 
@@ -266,5 +274,42 @@ describe("a record stored before revisions existed", () => {
     const outcome = await storage.putIfRevision({ ...loaded!, name: "Migrated" }, tokenOf(loaded));
     expect(outcome.status).toBe("ok");
     expect(revisionOf(await storage.load("legacy"))).toBe(1);
+  });
+});
+
+describe("advancedWrite and the line's recent writes", () => {
+  const row = (extra: Record<string, unknown> = {}): CampaignRecord =>
+    ({ id: "r", revision: 3, writeId: "w3", ...extra }) as unknown as CampaignRecord;
+
+  test("a create starts the line fresh at 1 with that write only, whatever line a spread source carried", () => {
+    const created = advancedWrite(row({ line: { rev: 40, writeId: "old" } }), null);
+    expect(created.line).toEqual({
+      rev: 1,
+      writeId: expect.any(String),
+      recent: [{ rev: 1, id: created.writeId.slice(0, 8) }],
+    });
+  });
+
+  test("a write counts on from the row it replaces, never from the written record's own line", () => {
+    expect(advancedWrite(row(), row({ line: { rev: 7, writeId: "x" } })).line.rev).toBe(8);
+    expect(advancedWrite(row(), row()).line.rev).toBe(4);
+    expect(advancedWrite(row({ line: { rev: 50, writeId: "x" } }), row()).line.rev).toBe(4);
+  });
+
+  test("a row with no line starts its line with the first write and the legacy write it replaced; later writes add to the head, bounded", () => {
+    const first = advancedWrite(row(), row());
+    expect(first.line.recent).toEqual([
+      { rev: 4, id: first.writeId.slice(0, 8) },
+      { rev: 3, id: "w3" },
+    ]);
+    // A row that never had a write id, or a promotion mark from before lines, has no legacy stamp to name.
+    expect(advancedWrite(row(), row({ writeId: undefined })).line.recent).toHaveLength(1);
+    expect(advancedWrite(row(), row({ online: { role: "run" } })).line.recent).toHaveLength(1);
+    let latest = first as CampaignRecord;
+    for (let i = 0; i < 40; i++) latest = advancedWrite({ ...latest }, latest) as CampaignRecord;
+    expect(latest.line!.rev).toBe(44);
+    expect(latest.line!.recent).toHaveLength(MAX_STAMP_RECENT);
+    expect(latest.line!.recent![0]).toEqual({ rev: 44, id: latest.writeId!.slice(0, 8) });
+    expect(latest.line!.recent!.at(-1)!.rev).toBe(44 - MAX_STAMP_RECENT + 1);
   });
 });

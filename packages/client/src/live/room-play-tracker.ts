@@ -39,6 +39,8 @@ export interface RoomPlayTracker {
   readonly cheats: boolean;
   readonly epic?: { readonly groupId: string; readonly tables: number };
   readonly competitive?: { readonly team: string; readonly side: string };
+  /** The campaign run the room was bound to when the game began (a guest's finished copy writes it). */
+  readonly campaign?: NonNullable<RoomPlayRecord["campaign"]>;
   readonly seen: Readonly<Record<string, SeatSeen>>;
 }
 
@@ -112,9 +114,30 @@ export function mergeRoomPlay(base: RoomPlayRecord | null | undefined, record: R
   };
 }
 
+/**
+ * The run a room game belongs to: the room's bound campaign, and the issue the run's copy was about to play when the
+ * game began (`position.nextNodeId`, null when the copy is missing or does not say). Read once, at the game's start.
+ */
+function campaignOf(state: RoomState): RoomPlayRecord["campaign"] | undefined {
+  const runId = state.settings?.campaign?.runId;
+  if (runId === undefined) return undefined;
+  let nodeId: string | null = null;
+  if (state.campaignCopy?.runId === runId) {
+    try {
+      const next = (JSON.parse(state.campaignCopy.record) as { position?: { nextNodeId?: unknown } }).position
+        ?.nextNodeId;
+      if (typeof next === "string") nodeId = next;
+    } catch {
+      // An unreadable copy leaves the issue unknown; the run id still attributes the game.
+    }
+  }
+  return { runId, nodeId };
+}
+
 function begin(state: RoomState): RoomPlayTracker | null {
   if (state.role !== "host" && state.role !== "guest") return null;
   if (state.roomId === null) return null;
+  const campaign = runsGame(state) ? undefined : campaignOf(state);
   const tracker: RoomPlayTracker = {
     role: runsGame(state) ? "host" : "guest",
     roomId: state.roomId,
@@ -130,6 +153,7 @@ function begin(state: RoomState): RoomPlayTracker | null {
     chatSent: 0,
     strict: false,
     cheats: false,
+    ...(campaign ? { campaign } : {}),
     seen: {},
   };
   // The seats held at the start are mine from the start, not takeovers.
@@ -207,6 +231,7 @@ export function recordOf(tracker: RoomPlayTracker): RoomPlayRecord | null {
     cheats: tracker.cheats,
     ...(tracker.epic ? { epic: tracker.epic } : {}),
     ...(tracker.competitive ? { competitive: tracker.competitive } : {}),
+    ...(tracker.role === "guest" && tracker.campaign ? { campaign: tracker.campaign } : {}),
   };
 }
 

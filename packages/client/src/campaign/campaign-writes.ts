@@ -60,6 +60,26 @@ export class ObservedCampaignStorage implements CampaignStorage {
     return this.#inner.list();
   }
 
+  storeCopy(...args: Parameters<CampaignStorage["storeCopy"]>): ReturnType<CampaignStorage["storeCopy"]> {
+    // A copy is read-only on this device: it is never reported as a write of the run a room hosts.
+    return this.#inner.storeCopy(...args);
+  }
+
+  replaceCopy(...args: Parameters<CampaignStorage["replaceCopy"]>): ReturnType<CampaignStorage["replaceCopy"]> {
+    // A copy is read-only on this device: replacing one is never reported as a write of the run a room hosts.
+    return this.#inner.replaceCopy(...args);
+  }
+
+  async promoteCopy(...args: Parameters<CampaignStorage["promoteCopy"]>): ReturnType<CampaignStorage["promoteCopy"]> {
+    const outcome = await this.#inner.promoteCopy(...args);
+    if (outcome.status === "ok") told(outcome.record);
+    return outcome;
+  }
+
+  deleteCopy(id: string): Promise<boolean> {
+    return this.#inner.deleteCopy(id);
+  }
+
   async setStatus(...args: Parameters<CampaignStorage["setStatus"]>): Promise<void> {
     await this.#inner.setStatus(...args);
     // Only a hosting device listens; nobody else pays for the extra read, and a failed read never fails the write.

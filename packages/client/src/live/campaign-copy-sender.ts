@@ -6,10 +6,11 @@
  *
  * A send is not a delivery: the room can refuse a copy (rate limit, a lobby that moved on) or the socket can drop it. The
  * room relays every accepted copy back to the host, so the copy counts as delivered only when `ack` hears an echo of the
- * run at a revision at least the one sent. Until then it is sent again after `MIN_GAP_MS`, at most `MAX_ATTEMPTS` times
+ * run at a (stamp) revision at least the one sent; the ack compares stamp revs, which only rise within one line. Until then it is sent again after `MIN_GAP_MS`, at most `MAX_ATTEMPTS` times
  * (a newer write, or a reconnect, starts the count again). Pure: the clock and the timers are injected.
  */
 import type { CampaignRecord } from "../engine/campaign-storage.js";
+import { campaignRevOf } from "./campaign-room.js";
 
 export const QUIET_MS = 800;
 export const MIN_GAP_MS = 5000;
@@ -83,7 +84,7 @@ export function createCopySender(deps: CopySenderDeps): CopySender {
       schedule(untilRoomTakes());
     },
     ack(runId, rev) {
-      if (!current || current.id !== runId || rev < (current.revision ?? 0)) return;
+      if (!current || current.id !== runId || rev < campaignRevOf(current)) return;
       acked = true;
       cancelTimer?.();
       cancelTimer = null;

@@ -56,6 +56,7 @@ import { CARDS_BY_ID, POOL_HERO_SHELF_PACKS, POOL_SCENARIOS, POOL_STARTER_DECKS 
 import { SAGA_VOLUMES } from "../campaign/story.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import { isAdjustedCampaign } from "../engine/campaign-storage.js";
+import { countsForRun } from "../engine/room-play.js";
 import { isAdjustedSave, isCompetitiveSave, isCustomSave, isLessonSave } from "../engine/game-storage.js";
 import { mergeRoomGames } from "./room-seats.js";
 import { customEarned, customHeroMode, customLockText, customScenarioMode } from "./custom-unlock.js";
@@ -372,6 +373,8 @@ interface RoomPlayFacts {
   readonly mySeats: readonly string[];
   readonly friends?: readonly string[];
   readonly cheats: boolean;
+  /** The run a guest's finished copy belongs to (`RoomPlayRecord.campaign`). */
+  readonly campaign?: { readonly runId: string };
 }
 
 /**
@@ -393,6 +396,7 @@ export function progressOf(
     readonly roomPlay?: RoomPlayFacts;
   }[],
   campaigns: readonly {
+    readonly id?: string;
     readonly status: string;
     readonly campaignId: string;
     /** Set for a run of a pack's campaign: custom content earns nothing here. */
@@ -426,7 +430,10 @@ export function progressOf(
       ),
     ),
   ].sort((a, b) => a - b);
-  const wonCampaigns = campaigns.filter((c) => c.status === "won" && c.pack === undefined && !isAdjustedCampaign(c));
+  // An online copy of a won run counts only on a device that played in that run with a seat of its own.
+  const wonCampaigns = campaigns.filter(
+    (c) => c.status === "won" && c.pack === undefined && !isAdjustedCampaign(c) && countsForRun(c, saves),
+  );
   return {
     wonScenarioIds: unique(wonSaves.map((s) => s.config.scenarioId)),
     // A Skirmish game is shorter: a win, but not an Expert win.

@@ -34,6 +34,8 @@ vi.mock("../../platform/room.js", () => ({
   onRejoinGame: () => () => undefined,
   roomState: () => ({ connection: "idle" }),
 }));
+const bind = vi.hoisted(() => ({ hostCampaignRun: vi.fn(async (_runId: string) => ({ ok: true })) }));
+vi.mock("../../platform/campaign-room.js", () => bind);
 vi.mock("../../platform/recent-rooms.js", () => ({
   rememberRoom: vi.fn(),
   forgetRoom: vi.fn(),
@@ -72,6 +74,7 @@ function setup(alive = { up: true }) {
 beforeEach(() => {
   room.listener = null;
   room.left.mockClear();
+  bind.hostCampaignRun.mockClear();
 });
 
 describe("OnlineFlow continuing a closed room's game in single player", () => {
@@ -200,6 +203,62 @@ describe("OnlineFlow waiting for the room", () => {
     room.listener?.({ connection: "connected", role: "host", code: "ABC123" });
     expect(host.leave).not.toHaveBeenCalled();
     expect(store.busy).toBe("host");
+  });
+
+  it("binds the run to the room it opened, then shows the lobby (Continue online)", async () => {
+    const { flow, host } = setup();
+    flow.host("run-7");
+    room.listener?.({ connection: "connected", role: "host", code: "ABC123" });
+    expect(host.leave).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(host.leave).toHaveBeenCalledWith(SCENES.roomLobby));
+    expect(bind.hostCampaignRun).toHaveBeenCalledWith("run-7");
+  });
+
+  it("still shows the lobby when the run could not be bound, so its run picker can try again", async () => {
+    bind.hostCampaignRun.mockRejectedValueOnce(new Error("lobby"));
+    const { flow, host } = setup();
+    flow.begin({ intent: "host", hostRun: "run-7" });
+    room.listener?.({ connection: "connected", role: "host", code: "ABC123" });
+    await vi.waitFor(() => expect(host.leave).toHaveBeenCalledWith(SCENES.roomLobby, { bindFailed: "error" }));
+  });
+
+  it("tells the lobby why the room refused the run (a missing pack here)", async () => {
+    bind.hostCampaignRun.mockResolvedValueOnce({ ok: false, reason: "mods" } as never);
+    const { flow, host } = setup();
+    flow.host("run-7");
+    room.listener?.({ connection: "connected", role: "host", code: "ABC123" });
+    await vi.waitFor(() => expect(host.leave).toHaveBeenCalledWith(SCENES.roomLobby, { bindFailed: "mods" }));
+  });
+
+  it("says nothing when a newer pick superseded the bind", async () => {
+    bind.hostCampaignRun.mockResolvedValueOnce({ ok: false, reason: "superseded" } as never);
+    const { flow, host } = setup();
+    flow.host("run-7");
+    room.listener?.({ connection: "connected", role: "host", code: "ABC123" });
+    await vi.waitFor(() => expect(host.leave).toHaveBeenCalledWith(SCENES.roomLobby));
+  });
+
+  it("does not bind a run for a plain host", () => {
+    const { flow, host } = setup();
+    flow.host();
+    room.listener?.({ connection: "connected", role: "host", code: "ABC123" });
+    expect(host.leave).toHaveBeenCalledWith(SCENES.roomLobby);
+    expect(bind.hostCampaignRun).not.toHaveBeenCalled();
+  });
+
+  it("leaves the lobby alone when Back was pressed while the run was binding", async () => {
+    let finish: () => void = () => undefined;
+    bind.hostCampaignRun.mockImplementationOnce(
+      () => new Promise<{ ok: boolean }>((resolve) => (finish = () => resolve({ ok: true }))),
+    );
+    const { flow, host, store } = setup();
+    flow.host("run-7");
+    room.listener?.({ connection: "connected", role: "host", code: "ABC123" });
+    flow.heard({ type: "back" } as never);
+    expect(store.busy).toBeNull();
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.leave).not.toHaveBeenCalledWith(SCENES.roomLobby);
   });
 
   it("the visit's end drops the listener", () => {

@@ -28,7 +28,7 @@ import {
 } from "../../view/room-lobby-model.js";
 import { ROOM_SEATS_MAX, ROOM_SEATS_MIN, roomDraft } from "../../view/room-table-setup.js";
 import { button, type ModelCtx } from "./lobby-buttons.js";
-import { campaignBannerModel, roomCampaignOf, seatHoldingUp } from "./lobby-campaign-model.js";
+import { bindFailedNote, campaignBannerModel, roomCampaignOf, seatHoldingUp } from "./lobby-campaign-model.js";
 
 /** Where the face usually is in a hero picture: the upper third. */
 const FACE_FOCUS_Y = 0.22;
@@ -288,6 +288,8 @@ export function seatsModel(ctx: ModelCtx, titled: boolean): LobbySeatsModel {
   const rows = seatRowModels(ctx);
   const notes: string[] = [];
   if (!host && !plan && !campaign) notes.push(t("room.table.none"));
+  const bindFailed = host ? bindFailedNote(ctx) : null;
+  if (bindFailed) notes.push(bindFailed);
   if (!host && !st.room.buildMatches) notes.push(reasonText(myBuildReason(st.room)));
   return {
     kind: "seats",

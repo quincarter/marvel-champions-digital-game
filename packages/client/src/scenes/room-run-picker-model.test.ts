@@ -26,6 +26,16 @@ describe("the run picker's model", () => {
     expect(busy.note).toMatch(/Opening/);
   });
 
+  it("gives a stored copy the Online copy chip, and a run of the device's own none", () => {
+    const m = runPickerModelOf({
+      runs: [{ ...rows[0]!, copy: true }, rows[1]!],
+      current: null,
+      busy: false,
+      failure: null,
+    });
+    expect(m.rows.map((r) => r.copyChip)).toEqual(["Online copy", null]);
+  });
+
   it("puts a failure in words", () => {
     const m = runPickerModelOf({ runs: rows, current: null, busy: false, failure: "mods" });
     expect(m.note).toMatch(/pack that is not installed/);

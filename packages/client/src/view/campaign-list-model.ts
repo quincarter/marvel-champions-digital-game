@@ -17,7 +17,12 @@
 import { campaignDefinitionOf } from "@mc/cards";
 import type { PlayModes } from "@mc/content";
 import { CAMPAIGN_LOG_SCHEMA, type CampaignDefinition, type CampaignStatus } from "@mc/engine";
-import { isAdjustedCampaign, type CampaignSummary } from "../engine/campaign-storage.js";
+import {
+  isAdjustedCampaign,
+  summaryOf,
+  type CampaignRecord,
+  type CampaignSummary,
+} from "../engine/campaign-storage.js";
 import { t } from "../i18n/translate.js";
 
 export interface CampaignListRow {
@@ -31,8 +36,13 @@ export interface CampaignListRow {
   readonly seats: readonly { readonly seatNumber: number; readonly identityCardId: string }[];
   readonly modes: PlayModes;
   readonly updatedAt: number;
+  /** Continue offline: false for an online copy, which is read-only (docs/online-campaigns.md 6.2). */
   readonly canResume: boolean;
+  /** The run can be hosted in a room now: in progress and readable by this build. True for an online copy too. */
+  readonly canHost: boolean;
   readonly canAbandon: boolean;
+  /** Set for a stored online copy (`online.role === "copy"`): who hosted it and the seat this device held. Else null. */
+  readonly copy: { readonly hostName: string | null; readonly seatNumber: number | null } | null;
   /** Why `canResume` is false when the campaign is still `active` — null otherwise (finished, or fully compatible). */
   readonly incompatibleReason: string | null;
   /** An adjusted game was folded into this run (`CampaignRecord.adjusted`, issue #791): its win earns nothing. */
@@ -80,6 +90,10 @@ export function campaignListRows(
   return summaries.map((summary) => {
     const definition = definitionOf(summary.campaignId as string, summary);
     const incompatibleReason = incompatibleReasonOf(summary, definition);
+    const online = summary.online;
+    const copy =
+      online?.role === "copy" ? { hostName: online.hostName ?? null, seatNumber: online.seatNumber ?? null } : null;
+    const playable = summary.status === "active" && incompatibleReason === null;
     return {
       id: summary.id,
       campaignId: summary.campaignId as string,
@@ -90,10 +104,30 @@ export function campaignListRows(
       seats: summary.seats,
       modes: summary.modes,
       updatedAt: summary.updatedAt,
-      canResume: summary.status === "active" && incompatibleReason === null,
-      canAbandon: summary.status === "active",
+      canResume: playable && copy === null,
+      canHost: playable,
+      // The service refuses every write on a copy (`ReadOnlyCopyError`): it is deleted, never abandoned.
+      canAbandon: summary.status === "active" && copy === null,
+      copy,
       incompatibleReason,
       adjusted: isAdjustedCampaign(summary),
     };
   });
+}
+
+/**
+ * Whether one record can be hosted in a room now: the run picker's `canHost` (active, and readable by this build), for a
+ * caller that holds the record rather than a list. `definition` is the one the caller already read, when it has it.
+ */
+export function campaignRecordCanHost(record: CampaignRecord, definition?: CampaignDefinition): boolean {
+  const row = campaignListRows([summaryOf(record)], definition ? () => definition : undefined)[0];
+  return row?.canHost === true;
+}
+
+/** The stored online copies among `summaries`, in the order given. */
+export function campaignCopyRows(
+  summaries: readonly CampaignSummary[],
+  definitionOf?: Parameters<typeof campaignListRows>[1],
+): readonly CampaignListRow[] {
+  return campaignListRows(summaries, definitionOf).filter((row) => row.copy !== null);
 }

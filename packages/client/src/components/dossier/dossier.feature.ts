@@ -17,4 +17,5 @@ export const DOSSIER_FEATURE = defineFeature<DossierEvent>(DOSSIER_EVENT, {
   issue: {
     nodeId: ["string"],
   },
+  "continue-online": {},
 });

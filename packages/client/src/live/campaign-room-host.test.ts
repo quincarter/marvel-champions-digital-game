@@ -72,12 +72,19 @@ describe("hostCampaignRunWith", () => {
       issueName: () => "Issue One",
       choiceLabel: "chosen in the Briefing",
       installed: () => [],
+      hostable: () => true,
       setLobby,
       settled: async () => true,
       ...over,
     };
     return { made, setLobby };
   }
+
+  test("a run this build cannot host (an incompatible copy) is never bound", async () => {
+    const { made, setLobby } = deps({ hostable: () => false });
+    expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: false, reason: "no-run" });
+    expect(setLobby).not.toHaveBeenCalled();
+  });
 
   test("only the host binds a run", async () => {
     const { made, setLobby } = deps({}, () => view({ role: "guest" }));
@@ -93,6 +100,15 @@ describe("hostCampaignRunWith", () => {
   test("a run that is gone is no-run", async () => {
     const { made, setLobby } = deps({ load: async () => null });
     expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: false, reason: "no-run" });
+    expect(setLobby).not.toHaveBeenCalled();
+  });
+
+  test("a copy sync kept against the player's own run in the cloud is refused before the lobby changes", async () => {
+    const { made, setLobby } = deps({
+      load: async () =>
+        record({ online: { role: "copy", runId: "run-1", cloudRun: "held" } } as Partial<CampaignRecord>),
+    });
+    expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: false, reason: "cloud-run" });
     expect(setLobby).not.toHaveBeenCalled();
   });
 

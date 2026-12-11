@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
   accept: true,
   route: { kind: "none" } as { kind: string },
   inspect: false,
+  missing: [] as { id: string; version: string }[],
+  canHost: true,
 }));
 
 const RECORD = {
@@ -40,6 +42,7 @@ vi.mock("../../../view/campaign-dossier-model.js", () => ({
   campaignDossierOverview: () => ({ seats: [] }),
   campaignDossierLog: () => ({ sections: [] }),
 }));
+vi.mock("../../../view/campaign-list-model.js", () => ({ campaignRecordCanHost: () => h.canHost }));
 vi.mock("../../../view/campaign-run-model.js", () => ({
   campaignRunModel: () => ({ issueNumber: 2, totalIssues: 5, issues: [] }),
   lostAtLineOf: () => null,
@@ -47,6 +50,9 @@ vi.mock("../../../view/campaign-run-model.js", () => ({
 vi.mock("../../../views/dossier/mc-dossier-page/mc-dossier-page.js", () => ({}));
 vi.mock("./page-model.js", () => ({ dossierPageModelOf: (input: unknown) => input }));
 vi.mock("../unfolded-game-route.js", () => ({ routeUnfoldedGame: async () => h.route }));
+vi.mock("../../../live/campaign-room.js", () => ({ campaignRoomMods: () => [] }));
+vi.mock("../../../live/campaign-room-host.js", () => ({ missingCampaignMods: () => h.missing }));
+vi.mock("../../../packs/pack-registry.js", () => ({ loadedPacks: () => [] }));
 vi.mock("../../../ui/transitions.js", () => ({
   requestScreenAsync: async (_scene: unknown, key: string, data: unknown) => {
     h.requests.push({ key, data });
@@ -67,6 +73,8 @@ afterEach(() => {
   h.accept = true;
   h.route = { kind: "none" };
   h.inspect = false;
+  h.missing = [];
+  h.canHost = true;
 });
 
 const flush = async (): Promise<void> => {
@@ -74,7 +82,14 @@ const flush = async (): Promise<void> => {
 };
 
 interface Painted {
-  state: { status: string; tab: string; seatNumber: number; loaded: { campaignId: string } | null };
+  state: {
+    status: string;
+    tab: string;
+    seatNumber: number;
+    loaded: { campaignId: string } | null;
+    notice: string | null;
+    data: { copy?: true };
+  };
 }
 
 function open(data: object = { runId: "run-1" }, edit = true) {
@@ -106,8 +121,8 @@ function open(data: object = { runId: "run-1" }, edit = true) {
     return page.model as unknown as Painted;
   };
   const press = (detail: object): void => void page.dispatchEvent(new CustomEvent(DOSSIER_EVENT, { detail }));
-  const loaded = async (): Promise<void> => {
-    h.loads.shift()!.resolve(RECORD);
+  const loaded = async (record: unknown = RECORD): Promise<void> => {
+    h.loads.shift()!.resolve(record);
     await flush();
   };
   return { visit, host, view, painted, press, redraw, loaded };
@@ -252,5 +267,74 @@ describe("the Dossier screen", () => {
     await flush();
     expect(redraw).not.toHaveBeenCalled();
     expect(painted().state.loaded).toBeNull();
+  });
+
+  describe("a stored online copy", () => {
+    const COPY = { ...RECORD, online: { role: "copy", runId: "run-1", hostName: "Olga", seatNumber: 2 } };
+
+    it("is read-only: no edit, no hero switch, no issue; Back goes to the Saga", async () => {
+      const { press, painted, loaded } = open({ runId: "run-1", copy: true });
+      await loaded(COPY);
+      expect(painted().state.loaded).toMatchObject({ copy: { hostName: "Olga", seatNumber: 2 } });
+      press({ type: "edit-deck" });
+      press({ type: "switch-hero" });
+      press({ type: "issue", nodeId: "n1" });
+      await flush();
+      expect(h.requests).toEqual([]);
+      press({ type: "back" });
+      await flush();
+      expect(h.requests).toEqual([{ key: SCENES.campaignSaga, data: undefined }]);
+    });
+
+    it("has no Issues tab, and one opened without the Saga's flag still reads as a copy", async () => {
+      const { view, painted, loaded } = open({ runId: "run-1" });
+      await loaded(COPY);
+      expect(painted().state.data.copy).toBe(true);
+      const focus = view.focus();
+      focus.onTab?.(-1);
+      expect(painted().state.tab).toBe("heroes");
+    });
+
+    it("Continue online opens Play online as a host for this run", async () => {
+      const { press, loaded } = open({ runId: "run-1", copy: true });
+      await loaded(COPY);
+      press({ type: "continue-online" });
+      await vi.waitFor(() =>
+        expect(h.requests).toEqual([{ key: SCENES.online, data: { intent: "host", hostRun: "run-1" } }]),
+      );
+    });
+
+    it("an incompatible copy (the run picker would not host it) offers no Continue online and goes nowhere", async () => {
+      h.canHost = false;
+      const { press, painted, loaded } = open({ runId: "run-1", copy: true });
+      await loaded(COPY);
+      expect(painted().state.loaded).toMatchObject({ copy: { hostName: "Olga" }, canHost: false });
+      press({ type: "continue-online" });
+      await flush();
+      expect(h.requests).toEqual([]);
+    });
+
+    it("says so, and goes nowhere, when sync kept the copy against the player's own run on another device", async () => {
+      const { press, painted, loaded } = open({ runId: "run-1", copy: true });
+      await loaded({ ...COPY, online: { ...COPY.online, cloudRun: "held" } });
+      press({ type: "continue-online" });
+      await vi.waitFor(() =>
+        expect(painted().state.notice).toBe(
+          "Your own run of this campaign is on another of your devices. Continue it there, or replace this copy from a table.",
+        ),
+      );
+      expect(h.requests).toEqual([]);
+    });
+
+    it("says so, and goes nowhere, when a pack the copy needs is not installed", async () => {
+      h.missing = [{ id: "mod", version: "1" }];
+      const { press, painted, loaded } = open({ runId: "run-1", copy: true });
+      await loaded(COPY);
+      press({ type: "continue-online" });
+      await vi.waitFor(() =>
+        expect(painted().state.notice).toBe("This campaign needs a pack that is not installed on this device."),
+      );
+      expect(h.requests).toEqual([]);
+    });
   });
 });

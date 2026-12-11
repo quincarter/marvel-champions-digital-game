@@ -12,7 +12,7 @@ import { clearPopoutToken, PopoutRearm, savePopoutToken } from "./chat-popout-to
 import { syncRoomAddress } from "./room-address.js";
 import { syncGameAddress } from "./game-address.js";
 import type { EngineHost, SessionConfig } from "../engine/host.js";
-import type { HostActivityStep, VillainCursorState } from "@mc/sync-worker/room-protocol";
+import type { CampaignStamp, HostActivityStep, VillainCursorState } from "@mc/sync-worker/room-protocol";
 import { roomDraft, setRoomDraftListener } from "../view/room-table-setup.js";
 import type { SetupDraft } from "../view/setup-draft.js";
 import { tablePlanOf } from "../view/room-table-plan.js";
@@ -403,6 +403,15 @@ export function reportTablePlan(plan: TablePlan | null): void {
 export function sendCampaignCopy(runId: string, rev: number, record: string): void {
   if (state.role !== "host" || state.connection === "idle") return;
   postRoomCommand({ kind: "room-campaign-copy", runId, rev, record });
+}
+
+/**
+ * The host or a seat holder: which copy of the bound run this device holds (`stamp: null`: none), with the seat its copy
+ * remembers. The room keeps the newest per participant and relays it (`RoomState.campaignHaves`).
+ */
+export function sendCampaignHave(runId: string, stamp: CampaignStamp | null, seatHint?: string): void {
+  if (state.connection === "idle") return;
+  postRoomCommand({ kind: "room-campaign-have", runId, stamp, ...(seatHint === undefined ? {} : { seatHint }) });
 }
 
 /** What the host's between-scenarios driver sends (`BetweenPublishMsg` without its `kind`). */

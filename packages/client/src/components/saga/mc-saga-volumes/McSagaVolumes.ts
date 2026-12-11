@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import "../mc-saga-copy-row/mc-saga-copy-row.js";
 import "../mc-saga-row/mc-saga-row.js";
 import "../mc-saga-tile/mc-saga-tile.js";
 import { SAGA_FEATURE } from "../saga.feature.js";
@@ -14,6 +15,7 @@ import { McSagaVolumesStyles } from "./mc-saga-volumes.styles.js";
  * The shelf's tiles or rows, keyed by volume so a redraw keeps each one's place. A pack's own campaigns come last under a heading.
  * Wide, the list is its own scroller (three rows of tiles fill it; the rest scroll) and a quiet "scroll for more" line shows while
  * there is more below; `inline` leaves the scrolling to the page. A tap on a volume raises `mc-saga` `volume`.
+ * The device's online copies come last under their own heading, one `mc-saga-copy-row` each, whatever the view.
  *
  * @element mc-saga-volumes
  * @prop model - `SagaVolumesModel`.
@@ -104,6 +106,18 @@ export class McSagaVolumes extends LitElement {
           m.custom.length > 0
             ? html`<mc-section-header class="custom" label=${m.customHeading} .size=${14}></mc-section-header
                 >${this.#group(m.custom, tiles)}`
+            : nothing
+        }
+        ${
+          m.copies && m.copies.length > 0
+            ? html`<mc-section-header class="custom" label=${m.copiesHeading ?? ""} .size=${14}></mc-section-header>
+                <div class="copies">
+                  ${repeat(
+                    m.copies,
+                    (copy) => copy.runId,
+                    (copy) => html`<mc-saga-copy-row .model=${copy}></mc-saga-copy-row>`,
+                  )}
+                </div>`
             : nothing
         }
       </div>

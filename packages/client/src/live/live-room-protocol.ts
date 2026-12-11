@@ -6,6 +6,7 @@
 import type { Command, GameOutcome, PodInboundEvent, PodOutbound, SharedPodState } from "@mc/engine";
 import type {
   CampaignBetweenStep,
+  CampaignStamp,
   CampaignEditKind,
   CampaignMark,
   CampaignResultRefusal,
@@ -143,6 +144,16 @@ export type LiveRoomIn =
   | { readonly kind: "room-table-plan"; readonly plan: TablePlan | null }
   /** Host only: the campaign run as JSON at revision `rev`, for the room to keep and relay to everyone. */
   | { readonly kind: "room-campaign-copy"; readonly runId: string; readonly rev: number; readonly record: string }
+  /**
+   * Host or a seat holder: which copy of the bound run this device holds (`campaign-have`; `stamp: null` means none). The
+   * room stamps the sender, keeps the latest per participant in memory and relays it to everyone.
+   */
+  | {
+      readonly kind: "room-campaign-have";
+      readonly runId: string;
+      readonly stamp: CampaignStamp | null;
+      readonly seatHint?: string;
+    }
   /** Host only: the between-scenarios state (`campaign-between`); the room keeps the latest and relays it to everyone. */
   | {
       readonly kind: "room-campaign-between";

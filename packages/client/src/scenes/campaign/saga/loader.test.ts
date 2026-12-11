@@ -14,6 +14,8 @@ const fresh = (): SagaState => ({
   error: null,
   loadFailed: false,
   refreshing: false,
+  copies: [],
+  confirmDelete: null,
 });
 
 describe("applyRows", () => {

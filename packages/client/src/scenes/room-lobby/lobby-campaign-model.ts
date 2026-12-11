@@ -6,6 +6,7 @@ import { t } from "../../i18n/translate.js";
 import { betweenBlockers } from "../../live/campaign-between.js";
 import { campaignSeatNumberOf } from "../../live/campaign-between-room.js";
 import { button, type ModelCtx } from "./lobby-buttons.js";
+import { resumeModel } from "./lobby-resume-model.js";
 
 /** The run the room plays (the host's `settings.campaign`), or null in a room that plays none. */
 export const roomCampaignOf = (ctx: Pick<ModelCtx, "st">) => ctx.st.room.settings?.campaign ?? null;
@@ -73,5 +74,14 @@ export function campaignBannerModel(ctx: ModelCtx): LobbyCampaignModel | null {
     note: ctx.st.isHost() && campaignCopyTooLarge() ? t("room.campaign.tooLarge") : null,
     holdingUp: holdingUpLine(ctx, campaign.heroes),
     buttons,
+    resume: campaignFinished(campaign) ? null : resumeModel(ctx),
   };
+}
+
+/** "The run was not opened in this room. <why>" while Continue online's bind failed and no run is bound, else null. */
+export function bindFailedNote(ctx: Pick<ModelCtx, "st">): string | null {
+  const { bindFailed } = ctx.st;
+  if (bindFailed === null || roomCampaignOf(ctx) !== null) return null;
+  const why = t(`room.campaign.fail.${bindFailed === "error" ? "lobby" : bindFailed}`);
+  return t("room.campaign.bindFailed", { why });
 }

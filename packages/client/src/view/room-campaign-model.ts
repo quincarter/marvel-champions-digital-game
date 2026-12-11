@@ -11,13 +11,14 @@ import type { MessageKey } from "../i18n/translate.js";
 import { campaignListRows } from "./campaign-list-model.js";
 
 /** The reasons the platform gives for a run that could not be bound to the room (`hostCampaignRun`). */
-export type CampaignBindFailure = "not-host" | "no-run" | "mods" | "lobby";
+export type CampaignBindFailure = "not-host" | "no-run" | "mods" | "lobby" | "cloud-run";
 
 const FAILURE_KEYS: Readonly<Record<CampaignBindFailure, MessageKey>> = {
   "not-host": "room.campaign.fail.not-host",
   "no-run": "room.campaign.fail.no-run",
   mods: "room.campaign.fail.mods",
   lobby: "room.campaign.fail.lobby",
+  "cloud-run": "room.campaign.fail.cloud-run",
 };
 
 export const campaignFailureKey = (reason: CampaignBindFailure): MessageKey => FAILURE_KEYS[reason];
@@ -30,10 +31,12 @@ export interface RunPickRow {
   readonly detail: string;
   /** The heroes, joined: "Spider-Man, Captain Marvel". */
   readonly heroes: string;
+  /** A stored online copy of a table's run: the picker marks it with the "Online copy" chip. */
+  readonly copy?: boolean;
 }
 
 /**
- * The host's runs that can be played now (in progress and readable by this build), in the order given (the storage
+ * The host's runs that can be played now (in progress and readable by this build, a copy too), in the order given (the storage
  * lists the most recently played first). A finished, abandoned or incompatible run is not offered.
  */
 export function runPickRows(
@@ -43,7 +46,7 @@ export function runPickRows(
 ): readonly RunPickRow[] {
   const byId = new Map(summaries.map((summary) => [summary.id, summary] as const));
   return campaignListRows(summaries, definitionOf)
-    .filter((row) => row.canResume)
+    .filter((row) => row.canHost)
     .map((row) => ({
       id: row.id,
       name: row.name,
@@ -52,6 +55,7 @@ export function runPickRows(
       heroes: (byId.get(row.id)?.seats ?? row.seats)
         .map((seat) => ("identityName" in seat && seat.identityName) || heroName(seat.identityCardId as string))
         .join(", "),
+      ...(row.copy !== null ? { copy: true } : {}),
     }));
 }
 

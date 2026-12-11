@@ -38,13 +38,20 @@ import type { SaveMeta } from "../engine/game-storage.js";
 import { activeAttemptGamesOf } from "./unfolded-game.js";
 import {
   CAMPAIGN_STORAGE_SCHEMA,
+  ReadOnlyCopyError,
+  isOnlineCopy,
+  stampOfRecord,
+  type PromoteOutcome,
   type PutOutcome,
+  type ReplaceCopyOutcome,
+  type StoreCopyOutcome,
   type CampaignRecord,
   type CampaignStorage,
   type IssueModes,
   type PackCampaignRef,
 } from "../engine/campaign-storage.js";
 import { sameToken, tokenOf } from "../engine/campaign-token.js";
+import type { CampaignStamp, OnlineCopyMark } from "./campaign-stamp.js";
 import {
   markRewardsLeftOut,
   reconcileRewards,
@@ -159,6 +166,11 @@ export interface CampaignServiceOptions {
    */
   readonly games?: CampaignGames;
 }
+
+/** What `CampaignService.replaceCopy` came to: the storage's verdict, or a refusal of the incoming record before it was asked. */
+export type ReplaceCopyResult =
+  | ReplaceCopyOutcome
+  | { readonly status: "refused"; readonly reason: "invalid" | "too-big" };
 
 export interface CampaignGames {
   list(): Promise<readonly SaveMeta[]>;
@@ -356,6 +368,7 @@ export class CampaignService {
    * that already holds a composed attempt is returned as-is: composing is idempotent from the caller's side.
    */
   async compose(record: CampaignRecord, answers: readonly CampaignChoiceAnswer[] = []): Promise<CampaignStepResult> {
+    this.#assertWritable(record);
     if (record.attempt) return { kind: "done", record };
     const definition = this.definitionFor(record);
     const modes = { ...record.modes, ...record.issueModes };
@@ -371,6 +384,7 @@ export class CampaignService {
    * `conflict` carries the run as it is now (null: gone), and nothing was written.
    */
   async putIfUnchanged(base: CampaignRecord, next: CampaignRecord): Promise<PutOutcome> {
+    this.#assertWritable(base);
     return this.storage.putIfRevision({ ...next, updatedAt: this.#now() }, tokenOf(base));
   }
 
@@ -382,6 +396,7 @@ export class CampaignService {
    * reports as a compensation error. `applied` is the record the step's write returned (its revision is what is compared).
    */
   async restoreIfUnchanged(before: CampaignRecord, applied: CampaignRecord): Promise<boolean> {
+    this.#assertWritable(applied);
     const outcome = await this.storage.putIfRevision(before, tokenOf(applied));
     return outcome.status === "ok";
   }
@@ -392,6 +407,7 @@ export class CampaignService {
    * re-runs from the same RNG state and reproduces itself.
    */
   async discardAttempt(record: CampaignRecord): Promise<CampaignRecord> {
+    this.#assertWritable(record);
     if (!record.attempt) return record;
     return this.#put(record, this.#rolledBack(record), { composedAgain: true });
   }
@@ -421,6 +437,7 @@ export class CampaignService {
    * so the Briefing composes it again from the cleaned decks. Any other record comes back as it is.
    */
   async discardStaleAttempt(record: CampaignRecord): Promise<CampaignRecord> {
+    this.#assertWritable(record);
     const seats = record.attempt?.input.seats;
     if (!seats) return record;
     const gone = removedCardIdsOf(record.removedFromCampaign);
@@ -454,6 +471,7 @@ export class CampaignService {
    * record for this node only, kept through a deck edit and dropped when the game is folded.
    */
   async setEasierStart(record: CampaignRecord, on: boolean): Promise<CampaignRecord> {
+    this.#assertWritable(record);
     const attempt = record.attempt;
     if (!attempt) throw new Error("compose the issue before choosing its start");
     const offered = easierStartBriefingOf(record, campaignLaunchConfig(this.definitionFor(record), record));
@@ -477,6 +495,7 @@ export class CampaignService {
    * the record for this node only, kept through a deck edit or a mode change and dropped when the game is folded.
    */
   async setSetupVariant(record: CampaignRecord, id: string | null): Promise<CampaignRecord> {
+    this.#assertWritable(record);
     const attempt = record.attempt;
     if (!attempt) throw new Error("compose the issue before choosing its setup");
     if (id !== null) {
@@ -503,6 +522,7 @@ export class CampaignService {
    * composes it again under them: a mode can change what the issue's setup instructions do.
    */
   async setIssueModes(record: CampaignRecord, modes: IssueModes): Promise<CampaignRecord> {
+    this.#assertWritable(record);
     const { issueModes: _old, ...rest } = await this.discardAttempt(record);
     const next: CampaignRecord = {
       ...rest,
@@ -543,6 +563,7 @@ export class CampaignService {
     gameId: string | null = null,
     adjusted = false,
   ): Promise<CampaignStepResult> {
+    this.#assertWritable(record);
     const definition = this.definitionFor(record);
     const result = campaignPostGameFold(
       definition,
@@ -588,6 +609,7 @@ export class CampaignService {
     /** The builder's grants: a reward they leave out stays out, though `deck` holds an own copy of its title (issue #1150). */
     draftGrants: readonly CampaignGrant[] = [],
   ): Promise<CampaignRecord> {
+    this.#assertWritable(record);
     if (record.attempt) throw new Error("discard the composed issue before editing a deck");
     const seat = record.seats.find((candidate) => candidate.seatNumber === seatNumber);
     if (!seat) throw new Error(`campaign ${record.id} has no seat ${seatNumber}`);
@@ -621,6 +643,7 @@ export class CampaignService {
    * a newer run or brings back a deleted one: the caller reloads and asks again.
    */
   async switchSeatHero(record: CampaignRecord, seatNumber: number, deck: Deck): Promise<CampaignRecord> {
+    this.#assertWritable(record);
     if (record.attempt) throw new Error("discard the composed issue before switching a hero");
     const clash = this.#packVersionClash(record, deck);
     if (clash) throw new Error(t("campaign.deck.packVersionClash", clash));
@@ -657,6 +680,7 @@ export class CampaignService {
     cardId: CardId,
     included: boolean,
   ): Promise<CampaignRecord> {
+    this.#assertWritable(record);
     if (record.attempt) throw new Error("discard the composed issue before editing a deck");
     const seat = record.seats.find((candidate) => candidate.seatNumber === seatNumber);
     if (!seat) throw new Error(`campaign ${record.id} has no seat ${seatNumber}`);
@@ -678,6 +702,7 @@ export class CampaignService {
    */
   async abandon(id: string): Promise<{ readonly gamesRetired: boolean }> {
     const record = await this.storage.load(id);
+    if (record) this.#assertWritable(record);
     await this.storage.setStatus(id, "abandoned");
     return { gamesRetired: record ? await this.retireAbandonedGames(record) : true };
   }
@@ -694,6 +719,7 @@ export class CampaignService {
 
   /** Records the seat's one-way choice to freeze (MC27 p. 6 never describes an "un-freeze"). Idempotent. */
   async optIntoDeckFreeze(record: CampaignRecord, seatNumber: number): Promise<CampaignRecord> {
+    this.#assertWritable(record);
     if (this.isDeckFreezeOptedIn(record, seatNumber)) return record;
     const next: CampaignRecord = {
       ...record,
@@ -728,6 +754,7 @@ export class CampaignService {
       deckFreezeOptIns: [...(record.deckFreezeOptIns ?? []), ...toMigrate],
       updatedAt: this.#now(),
     };
+    this.#assertWritable(record);
     await this.storage.put(next);
     // `keepLegacy`: the caller will clear the keys itself once what it is doing is committed (`clearMigratedLegacyDeckFreezeOptIns`), so a
     // step it has to undo cannot lose the preference: the run goes back and the key is still there.
@@ -742,6 +769,7 @@ export class CampaignService {
    * A run with nothing to discard or migrate comes back as it is and writes nothing.
    */
   async beginDeckEdit(record: CampaignRecord): Promise<{ readonly record: CampaignRecord; readonly wrote: boolean }> {
+    this.#assertWritable(record);
     const toMigrate = record.seats
       .map((seat) => seat.seatNumber)
       .filter(
@@ -892,7 +920,71 @@ export class CampaignService {
     log: CampaignLog,
     options: { readonly composedAgain?: boolean; readonly adjusted?: boolean } = {},
   ): Promise<CampaignRecord> {
+    this.#assertWritable(previous);
     return this.storage.put(this.#nextRecord(previous, log, options));
+  }
+
+  /**
+   * The read-only guard (docs/online-campaigns.md 6.2): an online copy is never written offline, by any path here. A field check,
+   * so a run without `online` pays nothing and loads no online code. The storage refuses the same write as a backstop.
+   */
+  #assertWritable(record: Pick<CampaignRecord, "id" | "online">): void {
+    if (isOnlineCopy(record)) throw new ReadOnlyCopyError(record.id);
+  }
+
+  /**
+   * Stores the room's copy of a run on this device (docs/online-campaigns.md 6.2): each pack the copy names is swapped for the
+   * installed pack of the same id and version (`hydrateCampaignRecord`, loaded only now, so an offline device never loads it), then
+   * the storage replaces only an equal or descendant copy and keeps at most 20. Never writes over a run this device holds.
+   */
+  async storeCopy(record: CampaignRecord, mark: OnlineCopyMark): Promise<StoreCopyOutcome> {
+    const { hydrateCampaignRecord } = await import("../live/campaign-room.js");
+    return this.storage.storeCopy(hydrateCampaignRecord(record, this.#installedPacks()), mark);
+  }
+
+  /**
+   * Swaps the stored copy the player agreed to discard (`expected`: its stamp) for the room's copy, in one storage
+   * transaction (docs/online-campaigns.md 6.5, Replace). The incoming record is checked first, with nothing stored: it is the
+   * run `runId` (record and mark), it can be hosted by this build (active, readable), and it is within the room's message
+   * size. `replaced` is answered only after the row is committed; any refusal or a throwing storage leaves the old copy as it
+   * was. A run this device holds is never replaced.
+   */
+  async replaceCopy(
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ): Promise<ReplaceCopyResult> {
+    if (String(record.id) !== runId || mark.runId !== runId) return { status: "refused", reason: "invalid" };
+    // Loaded only now: an offline device that never replaces a copy keeps these out of the service's static graph.
+    const [{ MAX_LOG_BYTES }, { campaignRecordCanHost }] = await Promise.all([
+      import("@mc/sync-worker/room-protocol"),
+      import("../view/campaign-list-model.js"),
+    ]);
+    // The size is the room's copy as it arrived (packs as references), the same measure the keeper uses.
+    if (new TextEncoder().encode(JSON.stringify(record)).length > MAX_LOG_BYTES) {
+      return { status: "refused", reason: "too-big" };
+    }
+    const { hydrateCampaignRecord } = await import("../live/campaign-room.js");
+    const hydrated = hydrateCampaignRecord(record, this.#installedPacks());
+    if (!campaignRecordCanHost(hydrated)) return { status: "refused", reason: "invalid" };
+    return this.storage.replaceCopy(runId, expected, hydrated, mark);
+  }
+
+  /** Promotes a stored copy to a run this device writes (when a room is bound to it); see `CampaignStorage.promoteCopy`. */
+  promoteCopy(id: string, branch?: string): Promise<PromoteOutcome> {
+    return this.storage.promoteCopy(id, branch);
+  }
+
+  /** Removes an online copy to free one of the 20; a run is never removed. */
+  deleteCopy(id: string): Promise<boolean> {
+    return this.storage.deleteCopy(id);
+  }
+
+  /** The portable stamp of the stored run or copy (derived on read, `stampOf`), or null when there is none. */
+  async stampOf(id: string): Promise<CampaignStamp | null> {
+    const record = await this.storage.load(id);
+    return record ? stampOfRecord(record) : null;
   }
 
   /** The record `#put` writes for `log` over `previous`, built and not written (a conditional write builds it the same way). */
@@ -936,6 +1028,7 @@ export class CampaignService {
       ...(keepEasierStart ? { easierStartNodeId: previous.easierStartNodeId } : {}),
       ...(keepSetupVariant ? { setupVariant: previous.setupVariant } : {}),
       ...(previous.adjusted === true || options.adjusted === true ? { adjusted: true as const } : {}),
+      ...(previous.online ? { online: previous.online } : {}),
       ...(keepIssueModes && previous.issueModes ? { issueModes: previous.issueModes } : {}),
     };
     return next;
