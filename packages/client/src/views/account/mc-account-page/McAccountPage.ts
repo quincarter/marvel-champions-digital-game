@@ -1,0 +1,137 @@
+import { ThemeStyles } from "@mc/ui";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import "../../../components/account/mc-account-devices/mc-account-devices.js";
+import "../../../components/account/mc-account-sign-in/mc-account-sign-in.js";
+import { accountEvent } from "../../../components/account/shared/account-events.types.js";
+import { hintGlyphOf } from "../../../dom/hint-glyph.js";
+import { McAccountPageStyles } from "./mc-account-page.styles.js";
+import type { AccountPageModel } from "./mc-account-page.types.js";
+
+/**
+ * # Account (page)
+ * The whole screen as one element that only composes: the ink top bar (Back and the title), the one line saying an
+ * account is optional, then what the state needs: a notice (accounts unavailable, offline, an error with Try again), the
+ * sign-in section (`mc-account-sign-in`) or the devices (`mc-account-devices`), and, over everything while it is asked,
+ * "Keep this device's saves?". It holds no state; the route sets `model` and hears `mc-account` (`AccountEventDetail`).
+ *
+ * Needs `@mc/ui` defined (`mc-top-bar`, `mc-button`, `mc-confirm-prompt`).
+ *
+ * @element mc-account-page
+ * @prop model - `AccountPageModel`.
+ * @attr phone - Set from the model: the phone's bar and gutters.
+ * @fires mc-account - Any section's `AccountEventDetail`.
+ */
+export class McAccountPage extends LitElement {
+  static override styles = [ThemeStyles, McAccountPageStyles];
+
+  static override properties: PropertyDeclarations = {
+    model: { attribute: false },
+    phone: { type: Boolean, reflect: true },
+  };
+
+  declare model: AccountPageModel | null;
+  declare phone: boolean;
+
+  constructor() {
+    super();
+    this.model = null;
+    this.phone = false;
+  }
+
+  protected override willUpdate(): void {
+    this.phone = this.model?.phone ?? false;
+  }
+
+  /** The body's scrolling box. */
+  get scroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".body");
+  }
+
+  override render() {
+    const m = this.model;
+    if (!m) return nothing;
+    const notice = m.notice;
+    return html`<mc-top-bar
+        class="bar"
+        .heading=${m.bar.title}
+        .backLabel=${m.bar.backLabel}
+        .backGlyph=${hintGlyphOf(m.bar.backGlyph)}
+        ?compact=${m.phone}
+        @mc-press=${() => this.dispatchEvent(accountEvent({ type: "back" }))}
+      ></mc-top-bar>
+      <div class="body">
+        <p class="optional">${m.optional}</p>
+        ${
+          notice
+            ? html`<div class="notice" data-tone=${notice.tone} role=${notice.tone === "error" ? "alert" : "status"}>
+                <p>${notice.text}</p>
+                ${notice.code ? html`<p class="code">${notice.code}</p>` : nothing}
+                ${notice.detail ? html`<p class="detail">${notice.detail}</p>` : nothing}
+                ${
+                  notice.choices
+                    ? html`<div class="choices">
+                        <mc-button
+                          data-stop="recovery-use"
+                          kind="primary"
+                          .label=${notice.choices.use}
+                          @mc-press=${() => this.dispatchEvent(accountEvent({ type: "recovery", replace: true }))}
+                        ></mc-button>
+                        <mc-button
+                          data-stop="recovery-keep"
+                          kind="secondary"
+                          .label=${notice.choices.keep}
+                          @mc-press=${() => this.dispatchEvent(accountEvent({ type: "recovery", replace: false }))}
+                        ></mc-button>
+                        ${
+                          notice.choices.show
+                            ? html`<mc-button
+                                data-stop="recovery-show"
+                                kind="secondary"
+                                .label=${notice.choices.show}
+                                @mc-press=${() => this.dispatchEvent(accountEvent({ type: "recovery-show" }))}
+                              ></mc-button>`
+                            : nothing
+                        }
+                      </div>`
+                    : nothing
+                }
+                ${
+                  notice.action
+                    ? html`<mc-button
+                        data-stop="retry"
+                        kind="secondary"
+                        .label=${notice.action}
+                        @mc-press=${() => this.dispatchEvent(accountEvent({ type: "retry" }))}
+                      ></mc-button>`
+                    : nothing
+                }
+              </div>`
+            : nothing
+        }
+        ${m.signIn ? html`<mc-account-sign-in .model=${m.signIn}></mc-account-sign-in>` : nothing}
+        ${m.devices ? html`<mc-account-devices .model=${m.devices}></mc-account-devices>` : nothing}
+      </div>
+      ${
+        m.confirm
+          ? html`<div class="over">
+              <mc-confirm-prompt
+                alert
+                .heading=${m.confirm.heading}
+                .body=${m.confirm.body}
+                .buttons=${m.confirm.buttons}
+                @mc-activate=${(event: CustomEvent<{ key: string }>) => {
+                  event.stopPropagation();
+                  this.dispatchEvent(
+                    accountEvent({ type: "confirm", answer: event.detail.key === "ok" ? "ok" : "cancel" }),
+                  );
+                }}
+                @mc-dialog-dismiss=${(event: Event) => {
+                  event.stopPropagation();
+                  this.dispatchEvent(accountEvent({ type: "confirm", answer: "cancel" }));
+                }}
+              ></mc-confirm-prompt>
+            </div>`
+          : nothing
+      }`;
+  }
+}

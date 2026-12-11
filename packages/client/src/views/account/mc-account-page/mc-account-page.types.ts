@@ -1,0 +1,42 @@
+import type { ControlGlyph, PopupButton } from "@mc/ui";
+import type {
+  AccountDevicesModel,
+  AccountSignInModel,
+} from "../../../components/account/shared/account-models.types.js";
+
+/** The page's one-line notice (unavailable, offline, an error) and its "Try again". */
+export interface AccountNoticeModel {
+  readonly tone: "info" | "error";
+  readonly text: string;
+  /** The retry button's words, or null for a notice with no action. */
+  readonly action: string | null;
+  /** A smaller line under the text (an error's raw message), or null. */
+  readonly detail?: string | null;
+  /** Two answers side by side (the recovery-code question), or null. */
+  readonly choices?: { readonly use: string; readonly keep: string; readonly show: string | null } | null;
+  /** The recovery code, shown after "Show the code first" (a line with the code in it), or null. */
+  readonly code?: string | null;
+}
+
+/** "Sign out of this device?" over the page. */
+export interface AccountConfirmModel {
+  readonly heading: string;
+  readonly body: string;
+  readonly buttons: readonly PopupButton[];
+}
+
+/** Everything the Account page shows. `scenes/account/page-model.ts` builds it from the controller's status. */
+export interface AccountPageModel {
+  readonly phone: boolean;
+  readonly bar: {
+    readonly title: string;
+    readonly backLabel: string;
+    readonly backGlyph: ControlGlyph | undefined;
+  };
+  /** "An account is optional. Your recovery code keeps working": shown in every state. */
+  readonly optional: string;
+  readonly notice: AccountNoticeModel | null;
+  readonly signIn: AccountSignInModel | null;
+  readonly devices: AccountDevicesModel | null;
+  readonly confirm: AccountConfirmModel | null;
+}

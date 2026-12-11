@@ -1,0 +1,195 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import "@mc/ui";
+import "../mc-account-page.js";
+import type { McAccountPage } from "../McAccountPage.js";
+import type { AccountEventDetail } from "../../../../components/account/shared/account-events.types.js";
+import { buildAccountPage } from "../../../../scenes/account/page-model.js";
+import { AccountState } from "../../../../shared/stores/account.store.js";
+import type { AccountStatus } from "../../../../shared/stores/account.store.types.js";
+
+afterEach(() => document.body.replaceChildren());
+
+async function mount(status: AccountStatus, edit: (state: AccountState) => void = () => undefined) {
+  const state = new AccountState();
+  edit(state);
+  const el = document.createElement("mc-account-page");
+  el.model = buildAccountPage({ status, state, size: { width: 1024, height: 768 }, backGlyph: undefined });
+  const seen: AccountEventDetail[] = [];
+  el.addEventListener("mc-account", (event) => seen.push(event.detail));
+  document.body.append(el);
+  await el.updateComplete;
+  return { el, seen };
+}
+
+const deep = (root: ParentNode, stop: string): HTMLElement | null => {
+  const here = root.querySelector<HTMLElement>(`[data-stop="${stop}"]`);
+  if (here) return here;
+  for (const host of root.querySelectorAll<HTMLElement>("*")) {
+    const found = host.shadowRoot ? deep(host.shadowRoot, stop) : null;
+    if (found) return found;
+  }
+  return null;
+};
+
+/** Presses an `mc-button` the way its own tap does, through the event the page listens for. */
+const press = (el: McAccountPage, stop: string): void => {
+  const target = deep(el.shadowRoot!, stop);
+  if (!target) throw new Error(`no stop ${stop}`);
+  target.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+};
+
+/** The words on the page, through the sections' shadow roots. */
+const wordsOf = (root: ParentNode): string =>
+  [...root.querySelectorAll<HTMLElement>("*")]
+    .map((node) => (node.shadowRoot ? wordsOf(node.shadowRoot) : ""))
+    .join(" ") + (root.textContent ?? "");
+const text = (el: McAccountPage): string => wordsOf(el.shadowRoot!);
+
+describe("mc-account-page", () => {
+  it("draws nothing without a model", async () => {
+    const el = document.createElement("mc-account-page");
+    document.body.append(el);
+    await el.updateComplete;
+    expect(el.shadowRoot!.childElementCount).toBe(0);
+  });
+
+  it("says accounts are optional in every state", async () => {
+    for (const kind of ["unavailable", "offline", "signed-out"] as const) {
+      const { el } = await mount({ kind });
+      expect(text(el)).toMatch(/optional/);
+      expect(text(el)).toMatch(/recovery code keeps working/);
+      document.body.replaceChildren();
+    }
+  });
+
+  it("explains unavailable and offline with no sign-in buttons", async () => {
+    const off = await mount({ kind: "unavailable" });
+    expect(text(off.el)).toMatch(/aren't offered/);
+    expect(deep(off.el.shadowRoot!, "google")).toBeNull();
+    document.body.replaceChildren();
+    const net = await mount({ kind: "offline" });
+    expect(text(net.el)).toMatch(/need a connection/);
+    expect(deep(net.el.shadowRoot!, "google")).toBeNull();
+  });
+
+  it("offers the three ways in when signed out, each saying what it is", async () => {
+    const { el, seen } = await mount({ kind: "signed-out" });
+    await new Promise((r) => setTimeout(r));
+    expect(text(el)).not.toBe("");
+    press(el, "google");
+    press(el, "discord");
+    press(el, "email");
+    expect(seen).toEqual([
+      { type: "sign-in", method: "google" },
+      { type: "sign-in", method: "discord" },
+      { type: "email-open" },
+    ]);
+  });
+
+  it("shows the email field, then the code field", async () => {
+    const address = await mount({ kind: "signed-out" }, (s) => (s.emailOpen = true));
+    expect(deep(address.el.shadowRoot!, "email-field")).not.toBeNull();
+    document.body.replaceChildren();
+    const code = await mount({ kind: "signing-in", method: "email", emailSentTo: "a@b.co" });
+    expect(deep(code.el.shadowRoot!, "code-field")).not.toBeNull();
+    expect(text(code.el)).toMatch(/a@b\.co/);
+  });
+
+  it("shows a sign-in under way with Cancel", async () => {
+    const { el, seen } = await mount({ kind: "signing-in", method: "discord" });
+    expect(text(el)).toMatch(/Finish signing in with Discord/);
+    press(el, "cancel");
+    expect(seen).toEqual([{ type: "cancel" }]);
+  });
+
+  it("lists the devices with This device, rename and sign out", async () => {
+    const { el, seen } = await mount({
+      kind: "signed-in",
+      accountId: "x",
+      devices: [
+        { id: "a", name: "Desk", platform: "windows", createdAt: 1, lastSeen: 2, current: true },
+        { id: "b", name: "Phone", platform: "android", createdAt: 1, lastSeen: 3, current: false },
+      ],
+    });
+    const t = text(el);
+    expect(t).toMatch(/Desk/);
+    expect(t).toMatch(/This device/);
+    expect(t).toMatch(/Phone/);
+    expect(deep(el.shadowRoot!, "device:a:sign-out")).toBeNull();
+    press(el, "device:b:rename");
+    press(el, "device:b:sign-out");
+    press(el, "sign-out-others");
+    press(el, "sign-out-this");
+    expect(seen).toEqual([
+      { type: "rename-start", id: "b" },
+      { type: "device-sign-out", id: "b" },
+      { type: "sign-out-others" },
+      { type: "sign-out-this" },
+    ]);
+  });
+
+  it("goes Back from the bar", async () => {
+    const { el, seen } = await mount({ kind: "unavailable" });
+    el.shadowRoot!.querySelector("mc-top-bar")!.dispatchEvent(new CustomEvent("mc-press"));
+    expect(seen).toEqual([{ type: "back" }]);
+  });
+
+  it("shows the recovery code after Show the code first", async () => {
+    const { el, seen } = await mount({ kind: "recovery-link" });
+    press(el, "recovery-show");
+    expect(seen).toEqual([{ type: "recovery-show" }]);
+    const shown = await mount({ kind: "recovery-link" }, (state) => (state.recoveryCode = "ABCDEFGHJKMNPQRSTUVWXYZ23"));
+    expect(text(shown.el)).toMatch(/ABCDE-FGHJK-MNPQR-STUVW-XYZ23/);
+    expect(deep(shown.el.shadowRoot!, "recovery-show")).toBeNull();
+  });
+
+  it("leaves Google and Discord out when providers are off, keeping email", async () => {
+    const state = new AccountState();
+    const el = document.createElement("mc-account-page");
+    el.model = buildAccountPage({
+      status: { kind: "signed-out" },
+      state,
+      size: { width: 1024, height: 768 },
+      backGlyph: undefined,
+      providers: false,
+    });
+    document.body.append(el);
+    await el.updateComplete;
+    expect(deep(el.shadowRoot!, "google")).toBeNull();
+    expect(deep(el.shadowRoot!, "discord")).toBeNull();
+    expect(deep(el.shadowRoot!, "email")).not.toBeNull();
+  });
+
+  it("answers the recovery-code question with two buttons", async () => {
+    const { el, seen } = await mount({ kind: "recovery-link" });
+    press(el, "recovery-use");
+    press(el, "recovery-keep");
+    expect(seen).toEqual([
+      { type: "recovery", replace: true },
+      { type: "recovery", replace: false },
+    ]);
+  });
+
+  it("retries from the error notice", async () => {
+    const { el, seen } = await mount({ kind: "error", message: "boom" });
+    expect(text(el)).toMatch(/Something went wrong/);
+    press(el, "retry");
+    expect(seen).toEqual([{ type: "retry" }]);
+  });
+
+  it("asks Sign out of this device? and relays the answer", async () => {
+    const { el, seen } = await mount(
+      { kind: "signed-in", accountId: "x", devices: [] },
+      (s) => (s.confirmSignOut = true),
+    );
+    const prompt = el.shadowRoot!.querySelector("mc-confirm-prompt")!;
+    expect(prompt.heading).toBe("Sign out of this device?");
+    prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key: "ok" }, bubbles: true, composed: true }));
+    prompt.dispatchEvent(new CustomEvent("mc-dialog-dismiss", { bubbles: true, composed: true }));
+    expect(seen).toEqual([
+      { type: "confirm", answer: "ok" },
+      { type: "confirm", answer: "cancel" },
+    ]);
+  });
+});

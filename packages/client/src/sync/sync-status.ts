@@ -2,6 +2,7 @@
  * What the player sees of device sync: a small observable status and the one line that says it ("Synced 2 min ago").
  * Plain data and plain functions; the scheduler writes it, a screen subscribes.
  */
+import { formatRecoveryCode, parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import { t, tPlural } from "../i18n/translate.js";
 import type { SyncRunFailure } from "./sync-engine.js";
 
@@ -19,6 +20,12 @@ export interface SyncStatus {
    * newer writer's record or game). Said in the status line; it clears when a later run finds nothing of the kind.
    */
   readonly newerElsewhere?: boolean;
+  /**
+   * The recovery code a cancelled sign-in replaced could not be linked again, so the line shows it for the player to
+   * note and join with again. Kept on every later status (`SyncStatusStore.keepUnrestoredCode`) until a join or setup
+   * succeeds.
+   */
+  readonly unrestoredCode?: string;
 }
 
 export const newerElsewhereText = (): string => t("sync.status.newerElsewhereText");
@@ -29,6 +36,8 @@ type Listener = (status: SyncStatus) => void;
 
 export class SyncStatusStore {
   #status: SyncStatus;
+  /** `SyncStatus.unrestoredCode`, carried onto every status set until cleared. */
+  #unrestored: string | null = null;
   readonly #listeners = new Set<Listener>();
 
   constructor(initial: SyncStatus = OFF_STATUS) {
@@ -39,17 +48,29 @@ export class SyncStatusStore {
     return this.#status;
   }
 
-  /** Merges `patch` over the current status and tells subscribers; an unchanged status tells nobody. */
+  /**
+   * Merges `patch` over the current status and tells subscribers; an unchanged status tells nobody. A kept unrestored
+   * code (`keepUnrestoredCode`) rides on every status, whatever the patch says.
+   */
   set(patch: Partial<SyncStatus> & Pick<SyncStatus, "state">): void {
-    const next: SyncStatus = { lastSyncedAt: this.#status.lastSyncedAt, ...patch };
+    const { unrestoredCode: _ignored, ...rest } = { lastSyncedAt: this.#status.lastSyncedAt, ...patch };
+    const next: SyncStatus = this.#unrestored === null ? rest : { ...rest, unrestoredCode: this.#unrestored };
     const same =
       next.state === this.#status.state &&
       next.lastSyncedAt === this.#status.lastSyncedAt &&
       next.conflicts === this.#status.conflicts &&
       next.newerElsewhere === this.#status.newerElsewhere &&
+      next.unrestoredCode === this.#status.unrestoredCode &&
       JSON.stringify(next.failure) === JSON.stringify(this.#status.failure);
     this.#status = next;
     if (!same) for (const listener of [...this.#listeners]) listener(next);
+  }
+
+  /** Keeps `code` on this status and every later one until called with null (a join or setup succeeded). */
+  keepUnrestoredCode(code: string | null): void {
+    if (code === this.#unrestored) return;
+    this.#unrestored = code;
+    this.set({ ...this.#status });
   }
 
   /** Subscribes (called at once with the current status); returns the unsubscribe function. */
@@ -102,7 +123,20 @@ function withNote(line: string, status: SyncStatus): string {
   return status.newerElsewhere ? `${line} · ${newerElsewhereText()}` : line;
 }
 
+/** The unrestored recovery code's line (`SyncStatus.unrestoredCode`), its code grouped for reading. */
+function codeNotRestoredText(unrestored: string): string {
+  const parsed = parseRecoveryCode(unrestored);
+  return t("sync.status.codeNotRestored", { code: parsed ? formatRecoveryCode(parsed) : unrestored });
+}
+
 export function statusLine(status: SyncStatus, now: number): string {
+  if (status.unrestoredCode === undefined) return stateLine(status, now);
+  // Shown in every state until a join or setup succeeds: alone when there is nothing else to say, else after the line.
+  if (status.state === "error" || status.state === "off") return codeNotRestoredText(status.unrestoredCode);
+  return `${stateLine(status, now)} · ${codeNotRestoredText(status.unrestoredCode)}`;
+}
+
+function stateLine(status: SyncStatus, now: number): string {
   switch (status.state) {
     case "off":
       return t("sync.status.off");

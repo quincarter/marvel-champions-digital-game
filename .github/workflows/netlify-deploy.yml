@@ -117,6 +117,10 @@ jobs:
       MC_CARD_LANGS: en,es
       # A PR checkout is GitHub's merge commit; stamp the Title footer with the branch head instead (vite.config.ts).
       COMMIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+      # The Clerk publishable key (public): previews use the Development instance, main the production one. Empty
+      # leaves accounts out of the build (Cloud sync shows no Account button).
+      VITE_CLERK_PUBLISHABLE_KEY: >-
+        ${{ github.event_name != 'push' && vars.CLERK_PUBLISHABLE_KEY_STAGING || vars.CLERK_PUBLISHABLE_KEY }}
       # The save-transfer Worker the build talks to (save-data/transfer-config.ts): production on main, the staging
       # Worker on previews. Empty until CLOUDFLARE_WORKERS_SUBDOMAIN is set (a variable, or a secret); the game then
       # says online transfer is unavailable.
