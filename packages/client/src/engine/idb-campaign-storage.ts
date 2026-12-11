@@ -14,11 +14,13 @@ import {
   copyRowOf,
   advancedWrite,
   decideReplaceCopy,
+  decideReplaceRun,
   decideStoreCopy,
   isCloudRunCopy,
   isOnlineCopy,
   markCarryingCloudRun,
   promotedRowOf,
+  replacementRunRowOf,
   summaryOf,
   type CampaignRecord,
   type CampaignStorage,
@@ -26,6 +28,7 @@ import {
   type PromoteOutcome,
   type PutOutcome,
   type ReplaceCopyOutcome,
+  type ReplaceRunOutcome,
   type StoreCopyOutcome,
 } from "./campaign-storage.js";
 
@@ -202,6 +205,38 @@ export class IdbCampaignStorage implements CampaignStorage {
       throw cause;
     }
     // Success only once the transaction has committed: a quota error aborts it and rejects here, the old row untouched.
+    await done;
+    notifySaveDataChanged("campaign");
+    return { status: "replaced", record: stored };
+  }
+
+  async replaceRun(
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ): Promise<ReplaceRunOutcome> {
+    if (record.id !== runId) throw new Error(`replacement is run ${record.id}, not ${runId}`);
+    const row = replacementRunRowOf(record, mark); // a mark for another run is a bug, whatever the verdict
+    const db = await this.#open();
+    const transaction = db.transaction(STORE, "readwrite");
+    const done = committed(transaction);
+    const store = transaction.objectStore(STORE);
+    // The checks and the replacement are one transaction: a run that changed since the offer is not replaced.
+    const existing = await settle(store.get(runId) as IDBRequest<CampaignRecord | undefined>);
+    const verdict = decideReplaceRun(existing, expected, mark.stamp);
+    if (verdict !== "replace") {
+      await done;
+      return { status: "kept", reason: verdict };
+    }
+    const stored = stampedWrite(row, existing);
+    try {
+      store.put(stored);
+    } catch (cause) {
+      transaction.abort();
+      await done.catch(() => undefined);
+      throw cause;
+    }
     await done;
     notifySaveDataChanged("campaign");
     return { status: "replaced", record: stored };

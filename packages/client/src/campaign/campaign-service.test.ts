@@ -384,6 +384,7 @@ describe("CampaignService", () => {
       list: () => inner.list(),
       storeCopy: (record, mark, cap) => inner.storeCopy(record, mark, cap),
       replaceCopy: (runId, expected, record, mark) => inner.replaceCopy(runId, expected, record, mark),
+      replaceRun: (runId, expected, record, mark) => inner.replaceRun(runId, expected, record, mark),
       promoteCopy: (id, branch) => inner.promoteCopy(id, branch),
       deleteCopy: (id) => inner.deleteCopy(id),
       setStatus: async (id, status) => {

@@ -122,10 +122,8 @@ let latest: CampaignRecord | null = null;
 const resumeWiring = createResumeWiring({
   store: (record, mark) => campaignService().storeCopy(record, mark),
   replaceCopy: (runId, expected, record, mark) => campaignService().replaceCopy(runId, expected, record, mark),
-  // The atomic "replace my own run with the room's version" is a storage operation (`CampaignStorage.replaceRun`, the
-  // `replaceCopy` of a run: one transaction, the expected stamp and "the room's line is ahead" both checked inside it). Until
-  // the storage has it, taking the room's version answers `refused` and changes nothing.
-  replaceRun: async () => ({ status: "refused", reason: "unsupported" }),
+  // One storage transaction: the expected stamp and "the room's line is ahead" are both checked inside it.
+  replaceRun: (runId, expected, record, mark) => campaignService().replaceRun(runId, expected, record, mark),
   stored: async (runId) => {
     const record = await campaignService().load(runId);
     return record
