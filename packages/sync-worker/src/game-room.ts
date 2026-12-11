@@ -1578,6 +1578,8 @@ export class GameRoomLogic {
         table: table.id,
         to: Math.max(table.commands.length, claimedCount),
         epoch: table.epoch,
+        // What the room itself holds: a follower with at least that much keeps its own longer prefix and takes the epoch.
+        ...(claimedCount > table.commands.length ? { floor: table.commands.length } : {}),
       },
       old?.id,
     );

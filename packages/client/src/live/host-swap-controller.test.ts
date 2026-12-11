@@ -353,6 +353,32 @@ describe("guest to host", () => {
     expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
   });
 
+  describe("an epoch carrier with a floor (a collect winner's longer log than the room recovered)", () => {
+    const carrier = { v: 1, ch: "game", kind: "rewind", table: "t1", to: 13, floor: 3, epoch: 4 } as const;
+
+    it("a follower holding more than the room (8, room 3) takes the epoch, keeps its 8 and claims the next offer", async () => {
+      const t = setup();
+      const socket = await guest(t);
+      socket.receive({ ...logOf(8), epoch: 3 });
+      socket.receive({ ...offerMessage(), epoch: 4, count: 3 });
+      expect(t.assess).not.toHaveBeenCalled();
+      socket.receive(carrier);
+      // The epoch moved, the prefix did not (the cut never extends): the offer is judged on the 8 it holds.
+      expect(t.assess.mock.calls[0]![1]).toMatchObject({ gid: "gid1", epoch: 4 });
+      expect((t.assess.mock.calls[0]![0] as unknown as { count: number }).count).toBe(8);
+      expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+    });
+
+    it("a follower holding fewer than the room vouches for (2 < 3) ignores it and stays on the old epoch", async () => {
+      const t = setup();
+      const socket = await guest(t);
+      socket.receive({ ...offerMessage(), epoch: 4, count: 3 });
+      socket.receive(carrier);
+      expect(t.assess).not.toHaveBeenCalled();
+      expect(socket.sent.filter((m) => m.kind === "host-claim")).toEqual([]);
+    });
+  });
+
   it("a replacement log is the other way a waiting offer is satisfied", async () => {
     const t = setup();
     const socket = await guest(t);

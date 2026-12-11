@@ -1804,6 +1804,13 @@ export type ServerMessage =
       /** This cut adjusted the game (an acknowledged Undo past a reveal, issue #909): relayed to everyone. */
       readonly adjusted?: true;
       readonly epoch?: number;
+      /**
+       * A hand-over's epoch carrier that names a longer log than the room recovered (a collect-mode winner's): `to` is the
+       * winner's count, `floor` what the room itself holds and vouches for. A follower holding at least `floor` takes the
+       * new epoch and cuts to `min(held, to)` (never extends, so its own longer prefix survives); one holding fewer
+       * ignores it. Absent: the plain cut to `to`.
+       */
+      readonly floor?: number;
     }
   | {
       readonly v: 1;

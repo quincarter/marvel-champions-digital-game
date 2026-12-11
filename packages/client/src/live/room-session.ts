@@ -1908,7 +1908,11 @@ export class RoomSession {
       const mirror = this.#mirrorOf(message.table);
       const sameCut = message.kind === "rewind" && mirror.has && message.to === mirror.count;
       const epoch = message.kind === "log" || message.kind === "rewind" ? message.epoch : undefined;
-      const tookEpoch = epoch !== undefined && (result === "applied" || sameCut);
+      // A carrier that names a longer log than the room recovered (`floor`): a mirror holding at least what the room vouches
+      // for takes the epoch and keeps its own prefix (the mirror never extends on a rewind); one holding fewer is left behind.
+      const floored =
+        message.kind === "rewind" && message.floor !== undefined && mirror.has && mirror.count >= message.floor;
+      const tookEpoch = epoch !== undefined && (result === "applied" || sameCut || floored);
       if (tookEpoch) this.#epochs.set(message.table, epoch);
       if ((result === "applied" || tookEpoch) && message.table === this.#model.view && this.#model.hostOffer)
         this.#deps.onMirror?.();

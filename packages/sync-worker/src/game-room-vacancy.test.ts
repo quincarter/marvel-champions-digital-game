@@ -410,7 +410,7 @@ describe("collect mode: a room that woke with an unverified tail", () => {
     await t.at(3_000);
     expect(t.ann.of("host-token")).toHaveLength(1);
     // The carrier names the claimed count, so a follower's tail beyond the room's 3 commands is not cut at the commit.
-    expect(t.bea.last("rewind")).toMatchObject({ table: "t1", to: 13, epoch: epoch + 1 });
+    expect(t.bea.last("rewind")).toMatchObject({ table: "t1", to: 13, floor: 3, epoch: epoch + 1 });
     expect(t.room.logLength("t1")).toBe(3);
     // Ann's import fails: she never connects as host. Once the reattach window runs out the slot is vacant again, and a
     // follower with the longer log can claim it against the new epoch.
