@@ -5,10 +5,11 @@
 import type { PackIndex } from "@mc/content";
 import type { SaveDataModRow, SaveDataModsInput } from "../components/save-data/save-data.types.js";
 import type { ReinstallItem, ReinstallOutcome } from "../save-data/mod-reinstall.js";
+import type { RestoreRefusal } from "../save-data/restore-request.js";
 import { describeSaveFileSummary, saveFileSummaryOf, type SaveFile } from "../save-data/save-file.js";
 import type { SavedPack } from "../save-data/saved-packs.js";
 import type { TransferStep } from "./save-transfer-model.js";
-import { t } from "../i18n/translate.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 
 /** Settings' Save data row, read when drawn so a language switch shows at once. */
 export const saveDataRowTitle = (): string => t("settings.saveData.title");
@@ -117,6 +118,19 @@ export function exportStatusOf(error?: unknown): SaveDataStatus {
 
 export function importFailedStatusOf(error: unknown): SaveDataStatus {
   return { tone: "error", text: t("saveData.importFailed", { detail: messageOf(error) }) };
+}
+
+const REFUSALS: Readonly<Record<RestoreRefusal, MessageKey>> = {
+  "other-tabs": "saveData.importOtherTabs",
+  "not-kept": "saveData.importNotKept",
+  "no-reload": "saveData.importNoReload",
+  expired: "saveData.importExpired",
+  interrupted: "saveData.importInterrupted",
+};
+
+/** An import that failed, here or in the page it reloaded into. */
+export function restoreFailedStatusOf(reason: RestoreRefusal): SaveDataStatus {
+  return importFailedStatusOf(new Error(t(REFUSALS[reason])));
 }
 
 /** A picked file that didn't parse: its own error text, as written by the parser. */

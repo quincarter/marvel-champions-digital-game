@@ -128,6 +128,11 @@ export class WorkerEngineHost implements EngineHost {
     return response.meta;
   }
 
+  /** Resolves once the writes of every move made so far have settled. */
+  async flushed(): Promise<void> {
+    await this.#request({ kind: "flush", id: this.#id() });
+  }
+
   async activeSaves(): Promise<readonly SaveMeta[]> {
     const response = await this.#request({ kind: "activeSaves", id: this.#id() });
     if (response.kind !== "activeSaves") throw new Error(`unexpected reply ${response.kind}`);

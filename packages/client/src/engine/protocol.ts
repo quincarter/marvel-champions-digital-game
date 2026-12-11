@@ -43,6 +43,8 @@ export type HostRequest =
   | { readonly kind: "judgePayment"; readonly id: number; readonly playerId: PlayerId; readonly payment: PaymentState }
   | { readonly kind: "save"; readonly id: number }
   | { readonly kind: "latestSave"; readonly id: number }
+  /** Answered once every write queued so far has settled. */
+  | { readonly kind: "flush"; readonly id: number }
   | { readonly kind: "activeSaves"; readonly id: number }
   | { readonly kind: "retireSave"; readonly id: number; readonly gameId: string }
   | { readonly kind: "deleteSaves"; readonly id: number; readonly gameIds: readonly string[] }
@@ -75,6 +77,7 @@ export type HostResponse =
   | { readonly kind: "paymentJudged"; readonly id: number; readonly judged: JudgedPayment }
   | { readonly kind: "save"; readonly id: number; readonly save: SerializedSave }
   | { readonly kind: "latestSave"; readonly id: number; readonly meta: SaveMeta | null }
+  | { readonly kind: "flushed"; readonly id: number }
   | { readonly kind: "activeSaves"; readonly id: number; readonly saves: readonly SaveMeta[] }
   | { readonly kind: "retired"; readonly id: number }
   | { readonly kind: "deletedSaves"; readonly id: number; readonly deleted: number }
