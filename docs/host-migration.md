@@ -478,6 +478,10 @@ messages"); clients ignore the extra `host-state` frames.
 
 - A demoted organizer that reloads.
 - An old organizer that reconnects on a new socket inside the window.
+- A quiet hibernation wake whose retry `setAlarm` also failed. A departed host's owed vacancy or tail is kept in
+  `hostingOwed`, which is memory-only and lost on eviction. The first lobby load of the next lifetime adopts a lost vacancy
+  (`adoptVacancies`), but if that wake had no way to arm the alarm, nothing revisits the room until a message loads the
+  lobby or the 12 hour idle shutdown runs. A tail that was never rewritten before the eviction is not retried.
 
 **Offline guard:** `packages/client/src/live/host-migration-offline-guard.test.ts` walks the static import graph from
 `main.ts`, the Title and the board and fails if it reaches `live/host-takeover.ts`, `room-host-fields.ts`,

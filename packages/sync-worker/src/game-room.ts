@@ -874,37 +874,57 @@ export class GameRoomLogic {
     await this.storage.put("meta", this.meta);
   }
 
+  /** The first load in flight: every caller awaits the finished load (migration, reset, adoption and its put) as one. */
+  private lobbyLoading: Promise<LobbyRow | null> | undefined;
+
   /** The lobby row (defaults until the host changes something), or null for a room without a code. */
-  private async loadLobby(): Promise<LobbyRow | null> {
-    if (this.lobby !== undefined) return this.lobby;
+  private loadLobby(): Promise<LobbyRow | null> {
+    if (this.lobbyLoading) return this.lobbyLoading;
+    if (this.lobby !== undefined) return Promise.resolve(this.lobby);
+    const loading = this.loadLobbyOnce().finally(() => {
+      if (this.lobbyLoading === loading) this.lobbyLoading = undefined;
+    });
+    this.lobbyLoading = loading;
+    return loading;
+  }
+
+  private async loadLobbyOnce(): Promise<LobbyRow | null> {
     const meta = await this.loadMeta();
     if (!meta?.code) return (this.lobby = null);
     const stored = await this.storage.get<LobbyRow>("lobby");
-    // Another message may have loaded it while this one waited.
     this.lobby ??= stored ?? { settings: { ...DEFAULT_LOBBY_SETTINGS }, seats: [] };
-    this.syncTables(this.lobby);
+    const lobby = this.lobby;
+    this.syncTables(lobby);
     // A `vacantAt` carried over a reset may be stale (the host came back and it was left, then every socket dropped with
-    // no close handler) or real: either way the grace restarts from the reset, in memory only, so the old host reconnecting
-    // inside it resumes and a guest's join cannot see an expired grace. Only a real reset does this: a hibernation wake has
-    // its sockets restored (the keepalive does not wake the room, so a quiet room wakes again and again), and restarting
-    // the grace on each would never let it end. Every table is its own slot (an Epic room has several).
+    // no close handler) or real: either way the grace restarts from the reset, so the old host reconnecting inside it
+    // resumes and a guest's join cannot see an expired grace. Only a real reset does this: a hibernation wake has its
+    // sockets restored (the keepalive does not wake the room, so a quiet room wakes again and again), and restarting the
+    // grace on each would never let it end. Every table is its own slot (an Epic room has several).
     if (this.limits.hostMigration) {
+      let changed = false;
       if (!this.restoredAny) {
         for (const slot of this.tables.keys()) {
-          const carried = this.lobby.hosting?.[slot];
+          const carried = lobby.hosting?.[slot];
           if (carried?.vacantAt !== undefined && carried.vacantAt < this.bornAt && !this.hostOf(slot)) {
-            this.lobby.hosting = { ...this.lobby.hosting, [slot]: { ...carried, vacantAt: this.bornAt } };
+            lobby.hosting = { ...lobby.hosting, [slot]: { ...carried, vacantAt: this.bornAt } };
+            changed = true;
           }
         }
       }
-      await this.adoptVacancies(this.lobby).catch(() => undefined);
+      if (await this.adoptVacancies(lobby).catch(() => false)) changed = true;
+      if (changed) {
+        // Stored once, best effort, by this one load (no other lobby turn runs before it ends), so a later wake reads the
+        // restarted or adopted vacancy instead of the old row; then the alarm is armed for its grace.
+        await this.storage.put("lobby", lobby).catch(() => undefined);
+        await this.armHosting().catch(() => undefined);
+      }
     }
     // A lobby stored before the undo setting has none: it reads as its mode's default.
-    this.lobby.settings = {
-      ...this.lobby.settings,
-      undo: lobbyUndoFor(this.lobby.settings.playMode, this.lobby.settings.undo),
+    lobby.settings = {
+      ...lobby.settings,
+      undo: lobbyUndoFor(lobby.settings.playMode, lobby.settings.undo),
     };
-    return this.lobby;
+    return lobby;
   }
 
   /** Makes the in-memory table map match the lobby's Epic tables (a standard lobby has only `t1`). */
@@ -2070,7 +2090,7 @@ export class GameRoomLogic {
    * both its tail and the vacancy write failed, and the room was evicted before the retry) is vacant from the wake: the old
    * host back inside the grace resumes, else the offers begin.
    */
-  private async adoptVacancies(lobby: LobbyRow): Promise<void> {
+  private async adoptVacancies(lobby: LobbyRow): Promise<boolean> {
     let adopted = false;
     for (const [slot, table] of this.tables) {
       if (this.epic() && lobby.organizerTable === slot) continue;
@@ -2081,11 +2101,7 @@ export class GameRoomLogic {
       lobby.hosting = { ...lobby.hosting, [slot]: { gen: 0, ...row, vacantAt: this.bornAt } };
       adopted = true;
     }
-    if (!adopted) return;
-    // Stored once (best effort), so a later hibernation wake reads this vacancy instead of finding nothing again, then the
-    // alarm is armed for its grace: without it only the idle alarm would be left.
-    await this.storage.put("lobby", lobby).catch(() => undefined);
-    await this.armHosting().catch(() => undefined);
+    return adopted;
   }
 
   /** A host connected on the slot's token (the old one back inside the grace, or the new one after a hand-over). */

@@ -807,6 +807,31 @@ describe("the host's tail write fails as it leaves (review of #1438)", () => {
     expect(t.ann.of("host-offer").at(-1)).toMatchObject({ slot: "t1" });
   });
 
+  it("two guests loading the lobby at once: the lost vacancy is adopted and stored by one put", async () => {
+    const t = await table({ count: 3 });
+    failAlways(t, "tail", "lobby");
+    await t.dropHost();
+    const real = MemoryStoragePut(t);
+    t.wake(t.ann, t.bea);
+    const lobbyPuts: unknown[] = [];
+    (t.storage as unknown as { put: unknown }).put = (...a: unknown[]) => {
+      if (a[0] === "lobby") lobbyPuts.push(a[1]);
+      return (real as (...x: unknown[]) => Promise<void>)(...a);
+    };
+    await Promise.all([t.join("Cara"), t.join("Dee")]);
+    expect(lobbyPuts).toHaveLength(1);
+    expect((await t.row())!.vacantAt).toBe(t.clock.now);
+  });
+
+  it("a cold reset's restarted grace is stored, so the next wake reads it", async () => {
+    const t = await table();
+    await t.dropHost();
+    t.clock.now += 20_000;
+    t.wake(); // no sockets: a cold reset restarts the grace from now
+    await t.join("Cara");
+    expect((await t.row())!.vacantAt).toBe(21_000);
+  });
+
   it("collect mode: a holder of two candidate seats is offered once", async () => {
     const t = await table({ count: 3 });
     await t.send(t.h, { ch: "room", kind: "seat-assign", seat: "s3", participant: t.ann.id });
