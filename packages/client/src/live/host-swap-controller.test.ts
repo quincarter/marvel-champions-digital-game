@@ -649,6 +649,50 @@ describe("the campaign preflight before a claim (#884, docs/host-migration.md 2.
     expect(socket.sent.some((m) => m.kind === "host-decline")).toBe(false);
   });
 
+  describe("the local run changing after a passing cached preflight", () => {
+    const stampOf = (rev: number): HandoverCheck => ({
+      ok: true,
+      source: "own",
+      stamp: { branch: "b", rev, writeId: `w${rev}`, ancestry: [] },
+    });
+    const claims = (socket: { sent: { kind: string }[] }) => socket.sent.filter((m) => m.kind === "host-claim");
+
+    it("is asked once more right before the claim, and the claim goes out on the unchanged answer", async () => {
+      const preflight = vi.fn(async () => stampOf(4));
+      const t = setup({ campaignPreflight: preflight });
+      const socket = await guest(t);
+      socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "run1", rev: 1, record: "{}" });
+      socket.receive(offerMessage());
+      await flush();
+      expect(preflight).toHaveBeenCalledTimes(2);
+      expect(claims(socket)).toHaveLength(1);
+    });
+
+    it("a local run that no longer passes is declined with its reason and never claimed", async () => {
+      const answers: HandoverCheck[] = [stampOf(4), { ok: false, reason: "diverged" }];
+      const preflight = vi.fn(async () => answers.shift()!);
+      const t = setup({ campaignPreflight: preflight });
+      const socket = await guest(t);
+      socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "run1", rev: 1, record: "{}" });
+      socket.receive(offerMessage());
+      await flush();
+      expect(claims(socket)).toEqual([]);
+      expect(socket.sent).toContainEqual(expect.objectContaining({ kind: "host-decline", why: "campaign-diverged" }));
+    });
+
+    it("a local run that moved on but still passes claims on the newer answer and replaces the cached one", async () => {
+      const answers: HandoverCheck[] = [stampOf(4), stampOf(5)];
+      const preflight = vi.fn(async () => answers.shift() ?? stampOf(5));
+      const t = setup({ campaignPreflight: preflight });
+      const socket = await guest(t);
+      socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "run1", rev: 1, record: "{}" });
+      socket.receive(offerMessage());
+      await flush();
+      expect(claims(socket)).toHaveLength(1);
+      expect(preflight).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("a check that throws for a room copy since replaced runs again instead of declining", async () => {
     const waiting: { resolve: (c: HandoverCheck | null) => void; reject: (e: Error) => void }[] = [];
     const preflight = vi.fn(

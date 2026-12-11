@@ -482,6 +482,11 @@ messages"); clients ignore the extra `host-state` frames.
   `hostingOwed`, which is memory-only and lost on eviction. The first lobby load of the next lifetime adopts a lost vacancy
   (`adoptVacancies`), but if that wake had no way to arm the alarm, nothing revisits the room until a message loads the
   lobby or the 12 hour idle shutdown runs. A tail that was never rewritten before the eviction is not retried.
+- A campaign successor whose own run changes in the milliseconds between its final campaign check (asked again, uncached,
+  right before the claim) and the room's token. Its promotion is then refused (`changed` is retried once, other refusals
+  are shown on the campaign screens and the Resume conflict prompt) and it stays the host; nothing hands the table on to
+  the next seat automatically. That would need a main-thread-to-worker message that calls `host-handoff` with the next
+  eligible seat; no server change.
 
 **Offline guard:** `packages/client/src/live/host-migration-offline-guard.test.ts` walks the static import graph from
 `main.ts`, the Title and the board and fails if it reaches `live/host-takeover.ts`, `room-host-fields.ts`,

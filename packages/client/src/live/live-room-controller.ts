@@ -178,6 +178,18 @@ interface Live {
 }
 
 /** What a campaign preflight judges against: the run the room binds and the room copy's run, rev and size. */
+/** Whether two passing checks judged the same local run (the source and the stamp it was hosted from). */
+function sameJudgedRun(a: HandoverCheck, b: HandoverCheck): boolean {
+  return (
+    a.ok &&
+    b.ok &&
+    a.source === b.source &&
+    a.stamp.branch === b.stamp.branch &&
+    a.stamp.rev === b.stamp.rev &&
+    a.stamp.writeId === b.stamp.writeId
+  );
+}
+
 function campaignKeyOf(state: RoomState): string {
   const copy = state.campaignCopy;
   return `${state.settings?.campaign?.runId ?? ""}:${copy?.runId ?? ""}:${copy?.rev ?? ""}:${copy?.record.length ?? ""}`;
@@ -919,45 +931,62 @@ export class LiveRoomController {
     // reads and writes nothing, so a refusal leaves the old host in place. Whatever happened meanwhile is looked at again.
     this.#preflighting.add(key);
     const judgedKey = campaignKeyOf(session.state());
-    void checking.then(
-      (check) => {
-        this.#preflighting.delete(key);
-        if (this.#session !== session || !current()) return;
-        // The room's campaign copy moved on while this check ran: its answer is for a copy that is no longer the room's. It is
-        // dropped (never claimed on) and the check runs again against the latest state.
-        if (campaignKeyOf(session.state()) !== judgedKey) {
-          this.#attempt(session, slot, gen, offer, key, current, offered);
-          return;
+    const onCheck = (check: HandoverCheck | null, rechecked: boolean): void => {
+      this.#preflighting.delete(key);
+      if (this.#session !== session || !current()) return;
+      // The room's campaign copy moved on while this check ran: its answer is for a copy that is no longer the room's. It is
+      // dropped (never claimed on) and the check runs again against the latest state.
+      if (campaignKeyOf(session.state()) !== judgedKey) {
+        this.#attempt(session, slot, gen, offer, key, current, offered);
+        return;
+      }
+      // The room's copy has not arrived: nothing is claimed, declined, answered or remembered. The copy's arrival is a state
+      // change that asks again (the cached answer was for no copy); a planned offer that lapses meanwhile simply lapses.
+      if (check && !check.ok && check.reason === "no-copy") return;
+      if (check && !check.ok) {
+        // A planned offer is declined with the campaign's reason; a vacancy is left for the player to resolve and ask again.
+        if (offered) {
+          this.#answered.add(key);
+          session.hostDecline(slot, gen, `campaign-${check.reason}`);
         }
-        // The room's copy has not arrived: nothing is claimed, declined, answered or remembered. The copy's arrival is a state
-        // change that asks again (the cached answer was for no copy); a planned offer that lapses meanwhile simply lapses.
-        if (check && !check.ok && check.reason === "no-copy") return;
-        if (check && !check.ok) {
-          // A planned offer is declined with the campaign's reason; a vacancy is left for the player to resolve and ask again.
-          if (offered) {
-            this.#answered.add(key);
-            session.hostDecline(slot, gen, `campaign-${check.reason}`);
+        return;
+      }
+      // The cached pass judged this device's own campaign row as it was then; sync or another local write may have changed it
+      // since (the cache is keyed by the room's copy, not by the local row). Right before the claim the check is asked once
+      // more, and the claim goes out on that answer, so a stale pass never claims (the promotion after the token would find the
+      // run changed and leave a campaign room with a host that cannot promote).
+      const again = check?.ok === true && !rechecked ? this.#deps.room?.takeover?.campaignPreflight : undefined;
+      if (again) {
+        this.#preflighting.add(key);
+        void again(session.state()).then((next) => {
+          if (!next?.ok || !check || !sameJudgedRun(check, next)) {
+            // What the first look judged is gone: the cache holds the newer answer (or none, when it refuses).
+            this.#preflightCache.clear();
+            if (next?.ok)
+              this.#preflightCache.set(key, { judged: campaignKeyOf(session.state()), check: Promise.resolve(next) });
           }
-          return;
-        }
-        const fresh = this.#hostableSlot(session, slot) ? this.#assessOf(session, offer, slot) : null;
-        if (fresh?.kind === "ready") this.#sendClaim(session, slot, gen, key, fresh);
-        // Anything else (the mirror moved on): the next state or mirror change looks again.
-        else this.#attempt(session, slot, gen, offer, key, current, offered);
-      },
-      () => {
-        this.#preflighting.delete(key);
-        if (this.#session !== session || !current()) return;
-        // A failure for a copy since replaced is no verdict on the room's current one: run again, as the success branch does.
-        if (campaignKeyOf(session.state()) !== judgedKey) {
-          this.#attempt(session, slot, gen, offer, key, current, offered);
-          return;
-        }
-        if (!offered) return;
-        this.#answered.add(key);
-        session.hostDecline(slot, gen, "campaign-check");
-      },
-    );
+          onCheck(next, true);
+        }, onFail);
+        return;
+      }
+      const fresh = this.#hostableSlot(session, slot) ? this.#assessOf(session, offer, slot) : null;
+      if (fresh?.kind === "ready") this.#sendClaim(session, slot, gen, key, fresh);
+      // Anything else (the mirror moved on): the next state or mirror change looks again.
+      else this.#attempt(session, slot, gen, offer, key, current, offered);
+    };
+    const onFail = (): void => {
+      this.#preflighting.delete(key);
+      if (this.#session !== session || !current()) return;
+      // A failure for a copy since replaced is no verdict on the room's current one: run again, as the success branch does.
+      if (campaignKeyOf(session.state()) !== judgedKey) {
+        this.#attempt(session, slot, gen, offer, key, current, offered);
+        return;
+      }
+      if (!offered) return;
+      this.#answered.add(key);
+      session.hostDecline(slot, gen, "campaign-check");
+    };
+    void checking.then((check) => onCheck(check, false), onFail);
   }
 
   #sendClaim(
