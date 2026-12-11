@@ -3380,19 +3380,22 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.exported": "Exportado.",
   "saveData.exportFailed": "No se pudo exportar: {detail}",
   "saveData.importFailed": "No se pudo importar: {detail}",
-  "saveData.importSyncBusy":
-    "no se pudo pausar la sincronización para importar, así que no se ha reemplazado nada; inténtalo de nuevo",
+  "saveData.importNotKept":
+    "el navegador no pudo conservar el archivo mientras se recarga el juego, quizá por falta de espacio. No se ha reemplazado nada",
+  "saveData.importNoReload":
+    "el juego no pudo recargarse, así que no se ha reemplazado nada. Ciérralo, ábrelo de nuevo y vuelve a intentarlo",
+  "saveData.importInterrupted":
+    "la importación se interrumpió cada vez que empezó, y tus datos guardados pueden estar incompletos. Importa el archivo de nuevo",
   "saveData.importOtherTabs":
     "el juego sigue abierto en otra pestaña o ventana. Cierra las demás pestañas abiertas del juego e inténtalo de nuevo. No se ha reemplazado nada",
   "saveData.restoringElsewhere":
     "Se están restaurando los datos guardados en otra pestaña. El juego empezará aquí cuando termine. Si esa pestaña se ha bloqueado, ciérrala.",
   "saveData.restoringElsewhere.start": "Empezar de todos modos",
-  "saveData.importSyncWaiting":
-    "la sincronización sigue ocupada, quizá a la espera de una respuesta en otra pestaña abierta del juego. Respóndela allí o cierra esa pestaña e inténtalo de nuevo. No se ha reemplazado nada",
+  "saveData.restoringHere": "Restaurando tus datos guardados…",
   "saveData.replace.title": "¿Reemplazar todo lo de este dispositivo?",
   "saveData.replace.fileHas": "Este archivo tiene {what}.",
   "saveData.replace.overwritten":
-    "Tus partidas guardadas, mazos, campañas, desbloqueos y opciones actuales se sobrescribirán. No se puede deshacer.",
+    "Tus partidas guardadas, mazos, campañas, desbloqueos y opciones actuales se sobrescribirán. No se puede deshacer. Cualquier otra pestaña abierta del juego se recargará y perderá los cambios de mazo sin guardar.",
   "saveData.replace.syncOn":
     "La sincronización está activada: tus otros dispositivos conservan sus datos, y lo que solo esté allí vuelve aquí.",
   "saveData.replace.confirm": "Reemplazar",

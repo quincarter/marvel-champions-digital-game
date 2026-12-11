@@ -89,18 +89,6 @@ export function syncService(): SyncService {
   return service;
 }
 
-/** A save-data import, with no sync run beside it (`SyncService.whileSaveDataReplaced`). */
-export async function whileSaveDataReplaced<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await syncService().whileSaveDataReplaced(work);
-  } catch (error) {
-    // The tabs' lock could not be had: nothing was replaced, and the page says why.
-    if (error instanceof SyncLockRefused)
-      throw new Error(t(error.waited ? "saveData.importSyncWaiting" : "saveData.importSyncBusy"));
-    throw error;
-  }
-}
-
 /**
  * Boot: starts the service and makes Continue check the other devices first.
  * `onTable` says whether a game is on screen (the Board or its deal), so sync leaves that one alone.
