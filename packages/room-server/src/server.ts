@@ -231,6 +231,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     GLOBAL_STATS: OFF,
     REPLAY_QUOTA: OFF,
     REPLAYS: NO_BUCKET,
+    // Succession is not offered on LAN in v1: the server leaves with the host (docs/host-migration.md section 0).
+    HOST_MIGRATION: "false",
     ROOMS_ENABLED: options.roomsEnabled === false ? "false" : "true",
     ALLOWED_ORIGINS: allowedOrigins,
     ...(options.maxRoomParticipants ? { MAX_ROOM_PARTICIPANTS: String(options.maxRoomParticipants) } : {}),

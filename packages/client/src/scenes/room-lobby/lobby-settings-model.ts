@@ -25,6 +25,7 @@ import {
 } from "../../view/room-lobby-model.js";
 import { ROOM_MODE_COPY, type RoomModeId } from "../../view/room-mode-picker.js";
 import { pacingOf } from "../../view/villain-pacing.js";
+import { hostingGroups } from "./lobby-hosting-model.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 
 type SettingsPatch = NonNullable<Parameters<ModelCtx["api"]["setLobby"]>[0]["settings"]>;
@@ -223,6 +224,8 @@ export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: bo
       ),
     ),
   });
+  // Co-hosts and Hand over (#884): the host's own, only in a room that offers host hand-over.
+  groups.push(...hostingGroups(ctx));
   groups.push({ id: "mods", heading: t("room.mods.title"), items: modItems(ctx, settings, host, toggle, set) });
   groups.push({
     id: "seats",

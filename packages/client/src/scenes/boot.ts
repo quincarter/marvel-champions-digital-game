@@ -16,6 +16,7 @@ import { refreshUnlocks } from "../progression/progression.js";
 import { SCENES } from "./keys.js";
 import { goToScreen } from "../ui/transitions.js";
 import { appRouter } from "../router/app-router.js";
+import { hasPendingMods } from "../save-data/pending-mods.js";
 import type { SeatsData } from "./seats.js";
 import type { SetCardsData } from "./set-cards.js";
 import type { devScreenJump as DevScreenJump } from "./boot-dev-jump.js";
@@ -163,12 +164,16 @@ export class BootScene extends Phaser.Scene {
             goToScreen(this, SCENES.online, { rejoin: roomLink } satisfies OnlineData);
             return;
           }
-          if (gameLink) {
+          // The reload after a save-data import that has mods to offer: Title opens Save data on them. The address is
+          // still the old session's, and the game it names may not be in the imported data.
+          const offerMods = hasPendingMods();
+          if (gameLink && !offerMods) {
             goToScreen(this, SCENES.rejoin, { kind: "game", gameId: gameLink } satisfies RejoinData);
             return;
           }
           // A cold load of a screen's own path opens that screen (`router/routes.ts`); any other address, Title.
-          goToScreen(this, appRouter().takeColdStart()?.scene ?? SCENES.title);
+          const cold = appRouter().takeColdStart()?.scene;
+          goToScreen(this, offerMods ? SCENES.title : (cold ?? SCENES.title));
           return;
         }
         // `pause`'s own screenshot needs the Board running underneath it,

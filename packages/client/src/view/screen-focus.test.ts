@@ -1088,3 +1088,40 @@ describe("pauseFocusOrder with Show my hand", () => {
     expect(pauseFocusOrder({ kind: "wide", keywordIds: [], confirmingConcede: false })).not.toContain("show-hand");
   });
 });
+
+describe("pauseFocusOrder with the host's Room section (#884)", () => {
+  it("puts Room after Full game log and the section's stops in place of the cards (wide)", () => {
+    const order = pauseFocusOrder({
+      kind: "wide",
+      keywordIds: ["guard"],
+      confirmingConcede: false,
+      roomButton: true,
+      roomStops: ["room:cohost:s2"],
+    });
+    expect(order.slice(0, 3)).toEqual(["resume", "full-game-log", "room"]);
+    expect(order.slice(-2)).toEqual(["search", "room:cohost:s2"]);
+    expect(order).not.toContain("keyword:guard");
+  });
+
+  it("puts Room after Resume in the footer and the stops after the quick rows (phone)", () => {
+    const order = pauseFocusOrder({
+      kind: "phone",
+      quickReferenceIds: ["music"],
+      tableRowIds: [],
+      confirmingConcede: false,
+      roomButton: true,
+      roomStops: ["room:handover:s2"],
+    });
+    expect(order).toEqual([
+      "close",
+      "search",
+      "quick-toggle",
+      "quick:music",
+      "room:handover:s2",
+      "resume",
+      "room",
+      "save-quit",
+      "concede",
+    ]);
+  });
+});

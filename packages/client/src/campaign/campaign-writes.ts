@@ -70,6 +70,12 @@ export class ObservedCampaignStorage implements CampaignStorage {
     return this.#inner.replaceCopy(...args);
   }
 
+  replaceRun(...args: Parameters<CampaignStorage["replaceRun"]>): ReturnType<CampaignStorage["replaceRun"]> {
+    // The room's version arrives as a run this device did not write: it is never reported as a host write (`told`), so no
+    // `campaign-copy` goes out from here for it.
+    return this.#inner.replaceRun(...args);
+  }
+
   async promoteCopy(...args: Parameters<CampaignStorage["promoteCopy"]>): ReturnType<CampaignStorage["promoteCopy"]> {
     const outcome = await this.#inner.promoteCopy(...args);
     if (outcome.status === "ok") told(outcome.record);

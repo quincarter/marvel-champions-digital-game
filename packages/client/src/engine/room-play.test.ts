@@ -102,7 +102,7 @@ describe.each<[string, () => GameStorage]>([
     await storage.createFinished(meta("guest", 99, { status: "won", roomPlay: ROOM_PLAY }), BASELINE, []);
     // An active-looking guest row (a defensive case) is skipped too.
     await storage.create(meta("odd-guest", 98, { roomPlay: ROOM_PLAY }), BASELINE);
-    await storage.create(meta("host", 10, { roomPlay: { ...ROOM_PLAY, role: "host" } }), BASELINE);
+    await storage.create(meta("host", 10, { roomPlay: { ...ROOM_PLAY, role: "host", gameKey: "room-1:8" } }), BASELINE);
     const core = new EngineSessionCore({ storage });
     expect((await core.latestSave())!.id).toBe("host");
     expect((await core.activeSaves()).map((save) => save.id)).toEqual(["host"]);

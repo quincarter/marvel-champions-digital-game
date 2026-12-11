@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NO_ROOM, type RoomSeat, type RoomState } from "../live/room-state.js";
-import { handoverOn, promptViewOf, roomPromptsOf } from "./room-prompts.js";
+import { handoverOn, hostPromptPress, promptViewOf, roomPromptsOf } from "./room-prompts.js";
 import { lastChatLines, markChatRead, resetChatRead, unreadChatCount } from "./room-chat-unread.js";
 import { seatRows } from "./room-lobby-model.js";
 
@@ -167,5 +167,53 @@ describe("Each player Undo (GarethMagis, 2026-11-25)", () => {
     }
     const failed = { ...guest, myRequest: { what: "undo" as const, status: "declined" as const, seq: 2 } };
     expect(promptViewOf(roomPromptsOf(failed, null))?.titleKey).toBe("prompt.ownUndoFailed");
+  });
+});
+
+describe("the host notice as a room prompt (#884)", () => {
+  const claim = { slot: "t1", gen: 4 };
+  const vacant = { kind: "vacant" as const, text: "The host left.", detail: null, claim, decline: null };
+  const offer = {
+    kind: "offer" as const,
+    text: "Take over hosting?",
+    detail: "Taking over…",
+    claim: null,
+    decline: { slot: "t1", gen: 7 },
+  };
+  const info = { kind: "changed" as const, text: "Ana is hosting now.", detail: null, claim: null, decline: null };
+  const guest = { ...NO_ROOM, role: "guest" as const };
+
+  it("shows the line and Host this game, in that order of stops", () => {
+    const view = promptViewOf(roomPromptsOf(guest, null, new Set(), vacant));
+    expect(view?.titleKey).toBe("prompt.host");
+    expect(view?.params).toEqual({ text: "The host left." });
+    expect(view?.actions.map((a) => a.id)).toEqual(["host-claim"]);
+    expect(view?.actions[0]?.labelKey).toBe("room.host.banner.claim");
+  });
+
+  it("offers Decline alone for an offer, and no buttons for a bare line", () => {
+    expect(promptViewOf(roomPromptsOf(guest, null, new Set(), offer))?.actions.map((a) => a.id)).toEqual([
+      "host-decline",
+    ]);
+    const bare = promptViewOf(roomPromptsOf(guest, null, new Set(), info));
+    expect(bare?.actions).toEqual([]);
+    expect(bare?.params).toEqual({ text: "Ana is hosting now." });
+  });
+
+  it("puts a host claim before a seat's own answer, and a bare line behind it", () => {
+    const asking = { ...guest, myRequest: { what: "adjust" as const, status: "waiting" as const, seq: 1 } };
+    expect(roomPromptsOf(asking, null, new Set(), vacant).map((p) => p.kind)).toEqual(["host", "answer"]);
+    expect(roomPromptsOf(asking, null, new Set(), info).map((p) => p.kind)).toEqual(["answer", "host"]);
+    expect(promptViewOf(roomPromptsOf(asking, null, new Set(), vacant))?.more).toBe(1);
+  });
+
+  it("routes a press to the claim or the decline it names, and to nothing else", () => {
+    const [host] = roomPromptsOf(guest, null, new Set(), vacant);
+    expect(hostPromptPress(host!, "host-claim")).toEqual({ op: "claim", slot: "t1", gen: 4 });
+    expect(hostPromptPress(host!, "host-decline")).toBeNull();
+    const [offered] = roomPromptsOf(guest, null, new Set(), offer);
+    expect(hostPromptPress(offered!, "host-decline")).toEqual({ op: "decline", slot: "t1", gen: 7 });
+    expect(hostPromptPress(offered!, "host-claim")).toBeNull();
+    expect(hostPromptPress({ kind: "giveBack", seat: "s", name: "", hero: "" }, "host-claim")).toBeNull();
   });
 });

@@ -2,10 +2,10 @@ import type { PackIndex, PackIndexEntry } from "@mc/content";
 import { describe, expect, test, vi } from "vitest";
 import type { ActivePackStatus } from "../packs/active-packs.js";
 import type { InstallDeps } from "../packs/install-pack.js";
-import type { PackStorage } from "../packs/pack-store.js";
+import type { InstalledPack, PackStorage } from "../packs/pack-store.js";
 import { buildPack } from "../packs/test-zip.js";
 import { canInstallIn } from "../view/mod-store-model.js";
-import { reinstallPacks, reinstallPlanOf } from "./mod-reinstall.js";
+import { brokenPackIdsOf, reinstallPacks, reinstallPlanOf } from "./mod-reinstall.js";
 import type { SavedPack } from "./saved-packs.js";
 
 const saved = (id: string): SavedPack => ({ id, version: "1.0.0", name: id, kind: "hero", fromStore: true });
@@ -41,6 +41,22 @@ describe("reinstallPlanOf", () => {
       ["fan-hero", ["fan-base", "fan-hero"]],
     ]);
     expect(plan.unavailable.map((pack) => pack.id)).toEqual(["fan-withdrawn", "fan-new", "fan-orphan", "fan-gone"]);
+  });
+
+  test("a needed pack that is installed is fetched again only when it does not load for its own sake", () => {
+    const index = indexOf(entryOf("fan-base"), entryOf("fan-hero", ["fan-base"]));
+    const installed = new Map([["fan-base", { id: "fan-base", version: "1.0.0", manifest: {} } as InstalledPack]]);
+    const status = { id: "fan-base", version: "1.0.0", name: "fan-base", loaded: false };
+    const stepsWith = (reason: string): string[] | undefined =>
+      reinstallPlanOf(
+        [saved("fan-hero")],
+        index,
+        installed,
+        canInstall,
+        brokenPackIdsOf([{ ...status, reason }]),
+      ).available[0]?.steps.map((step) => step.id);
+    expect(stepsWith("Damaged: cards.json is missing from the store")).toEqual(["fan-base", "fan-hero"]);
+    expect(stepsWith("Needs fan-other to be installed and working")).toEqual(["fan-hero"]);
   });
 
   test("with no catalog nothing can be reinstalled", () => {
@@ -80,28 +96,29 @@ describe("reinstallPacks", () => {
       [4, 4],
     ]);
     expect(reload).toHaveBeenCalledWith(store);
-    expect([...result.outcomes]).toEqual([
+    expect([...result]).toEqual([
       ["fan-a", "installed"],
       ["fan-b", "failed"],
       ["fan-c", "installed"],
     ]);
   });
 
-  test("a failed needed pack fails what needs it; Try again fetches only what is not stored yet", async () => {
+  test("a failed needed pack fails what needs it; Try again fetches only what does not load yet", async () => {
     const install = vi.fn(async (entry: PackIndexEntry) => {
       if (entry.id === "fan-base") throw new Error("offline");
     });
     const reload = vi.fn(async () => [status("fan-c")]);
     const first = await reinstallPacks(plan.available, { store, install, reload });
     expect(install.mock.calls.map(([entry]) => entry.id)).toEqual(["fan-base", "fan-c"]);
-    expect([...first.outcomes.values()]).toEqual(["failed", "failed", "installed"]);
+    expect([...first.values()]).toEqual(["failed", "failed", "installed"]);
 
     const again = vi.fn(async (_entry: PackIndexEntry) => undefined);
     const loadsNow = vi.fn(async () => ["fan-base", "fan-a", "fan-b", "fan-c"].map((id) => status(id)));
-    const retry = plan.available.filter((item) => first.outcomes.get(item.pack.id) === "failed");
-    const second = await reinstallPacks(retry, { store, install: again, reload: loadsNow, stored: first.stored });
+    const retry = plan.available.filter((item) => first.get(item.pack.id) === "failed");
+    const statuses = [status("fan-c")];
+    const second = await reinstallPacks(retry, { store, install: again, reload: loadsNow, statuses });
     expect(again.mock.calls.map(([entry]) => entry.id)).toEqual(["fan-base", "fan-a", "fan-b"]);
-    expect([...second.outcomes]).toEqual([
+    expect([...second]).toEqual([
       ["fan-a", "installed"],
       ["fan-b", "installed"],
     ]);
@@ -113,6 +130,6 @@ describe("reinstallPacks", () => {
       install: async () => undefined,
       reload: async () => null,
     });
-    expect([...result.outcomes.values()]).toEqual(["failed", "failed", "failed"]);
+    expect([...result.values()]).toEqual(["failed", "failed", "failed"]);
   });
 });

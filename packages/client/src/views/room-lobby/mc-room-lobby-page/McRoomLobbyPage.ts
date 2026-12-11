@@ -3,6 +3,7 @@ import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValu
 import "../../../components/room-lobby/mc-lobby-footer/mc-lobby-footer.js";
 import "../../../components/room-lobby/mc-lobby-frame/mc-lobby-frame.js";
 import "../../../components/room-lobby/mc-lobby-header/mc-lobby-header.js";
+import "../../../components/room-lobby/mc-lobby-host-banner/mc-lobby-host-banner.js";
 import "../../../components/room-lobby/mc-lobby-tabs/mc-lobby-tabs.js";
 import type { McLobbyChat } from "../../../components/room-lobby/mc-lobby-chat/McLobbyChat.js";
 import type { McLobbyCompetitive } from "../../../components/room-lobby/mc-lobby-competitive/McLobbyCompetitive.js";
@@ -32,17 +33,21 @@ export class McRoomLobbyPage extends LitElement {
     model: { attribute: false },
     mode: { type: String, reflect: true },
     compact: { type: Boolean, reflect: true },
+    banner: { type: Boolean, reflect: true },
   };
 
   declare model: LobbyPageModel | null;
   declare mode: string;
   declare compact: boolean;
+  /** A host hand-over line is up (mirrors `model.hostBanner`, so the compact layout keeps a row for it). */
+  declare banner: boolean;
 
   constructor() {
     super();
     this.model = null;
     this.mode = "tabs";
     this.compact = false;
+    this.banner = false;
   }
 
   /** The scroll region of a panel, from the section's own typed `scroller`; null while the panel is not drawn. */
@@ -71,6 +76,7 @@ export class McRoomLobbyPage extends LitElement {
     if (changed.has("model") && this.model) {
       this.mode = this.model.mode;
       this.compact = this.model.compact;
+      this.banner = this.model.hostBanner !== null && this.model.hostBanner !== undefined;
     }
     const art = this.model?.backdrop;
     if (art) this.style.setProperty("--lobby-backdrop", `url("${art}")`);
@@ -99,7 +105,10 @@ export class McRoomLobbyPage extends LitElement {
     const seatsTitle = m.seats.kind === "seats" ? "" : (m.seats.title ?? "");
     return html`
       <div class="backdrop"></div>
-      <mc-lobby-header class="header" ?compact=${m.phone} .model=${m.header}></mc-lobby-header>
+      <div class="header">
+        <mc-lobby-header ?compact=${m.phone} .model=${m.header}></mc-lobby-header>
+        ${m.hostBanner ? html`<mc-lobby-host-banner class="host" .model=${m.hostBanner}></mc-lobby-host-banner>` : nothing}
+      </div>
       ${m.tabs ? html`<mc-lobby-tabs class="tabs" .model=${m.tabs}></mc-lobby-tabs>` : nothing}
       ${
         showSeats

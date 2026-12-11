@@ -118,8 +118,14 @@ export class ModStoreController {
   /** The search box, tag chips, creator and sort (`view/mod-store-browse.ts`), kept across tabs and visits. */
   filter: ModStoreFilter = EMPTY_FILTER;
   packId: string | null = null;
-  /** The pack whose page a linked pack was opened from (one step): Back returns there before the grid. */
-  cameFrom: string | null = null;
+  /**
+   * The pages a linked pack was reached through, oldest first (the first is the pack opened from the grid's tile): Back pops
+   * one at a time and, with none left, returns to the grid with the focus on the opened pack's tile. Empty for a pack opened
+   * from the grid.
+   */
+  trail: string[] = [];
+  /** A pack link the desktop app would not open (a host outside its allow-list): its address is shown on the page to copy. */
+  refusedLink: string | null = null;
   index: PackIndex | null = null;
   offline = false;
   status: "loading" | "ready" | "failed" = "loading";
@@ -176,7 +182,8 @@ export class ModStoreController {
     this.#catalogUrl = start.catalogUrl;
     this.#loadGen++;
     this.packId = start.packId ?? null;
-    this.cameFrom = null;
+    this.trail = [];
+    this.refusedLink = null;
     // Only a stale failure goes.
     if (this.install?.error) this.install = null;
     // How the last Update all ended is news for the visit it ran in; a run still going carries on.
@@ -218,7 +225,7 @@ export class ModStoreController {
     // While the catalog loads a page opened by a dev jump has no tile yet: browse view, keep the id.
     if (!tile && this.status !== "loading") {
       this.packId = null;
-      this.cameFrom = null;
+      this.trail = [];
     }
     return tile;
   }
@@ -325,9 +332,9 @@ export class ModStoreController {
     if (this.packId !== null) {
       const opened = this.packId;
       const hadFocus = this.#hooks.hasFocus();
-      const from = this.cameFrom;
+      this.refusedLink = null;
+      const from = this.trail.pop() ?? null;
       this.packId = from;
-      this.cameFrom = null;
       this.confirmingRemove = false;
       this.error = null;
       this.#hooks.draw();
@@ -391,11 +398,20 @@ export class ModStoreController {
   }
 
   openPack(id: string): void {
-    // A pack opened from another's page (a link) remembers that page for one step; a tile of the grid starts afresh.
-    this.cameFrom = this.packId !== null && this.packId !== id ? this.packId : null;
+    // A link to the pack already open does nothing.
+    if (this.packId === id) return;
+    this.refusedLink = null;
+    // A pack opened from another's page (a link) remembers that page on the trail; a tile of the grid starts afresh.
+    this.trail = this.packId === null ? [] : [...this.trail, this.packId];
     this.packId = id;
     this.confirmingRemove = false;
     this.error = null;
+    this.#hooks.draw();
+  }
+
+  /** A pack link the shell refused to open: the page says so and shows the address. */
+  refuseLink(url: string): void {
+    this.refusedLink = url;
     this.#hooks.draw();
   }
 
@@ -648,7 +664,10 @@ export class ModStoreController {
       this.error = null;
       await this.#refreshInstalled();
       // A pack the store no longer lists has nothing left to show once it is gone.
-      if (!this.index?.packs.some((entry) => entry.id === tile.id)) this.packId = null;
+      if (!this.index?.packs.some((entry) => entry.id === tile.id)) {
+        this.packId = null;
+        this.trail = [];
+      }
     } catch (error) {
       this.error = errorTextOf(error);
     }

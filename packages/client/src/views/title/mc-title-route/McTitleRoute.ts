@@ -23,9 +23,11 @@ import {
   refreshUnlocks,
 } from "../../../progression/progression.js";
 import { openReplay, replayErrorKey } from "../../../replay/replay-files.js";
+import { hasPendingMods } from "../../../save-data/pending-mods.js";
 import { takeReceiveLink, takeSyncLink } from "../../../save-data/receive-link.js";
 import type { GamesListOverlayData } from "../../../scenes/games-list.js";
 import { SCENES } from "../../../scenes/keys.js";
+import type { SaveDataSceneData } from "../../../scenes/save-data.js";
 import { maybeAskGlobalStats } from "../../../scenes/global-ask-launch.js";
 import { introReplay } from "../../../scenes/replay-entry.js";
 import { maybeShowRendererNotice } from "../../../scenes/renderer-notice-launch.js";
@@ -232,6 +234,9 @@ export class McTitleRoute extends SignalWatcher(McRoutePage) {
     if (receive) overlays.openSettings({ receive });
     const syncLink = takeSyncLink();
     if (syncLink) overlays.openSettings({ syncLink });
+    // The reload after an import whose file lists mods this device lacks: Save data opens on them.
+    else if (!receive && hasPendingMods())
+      host.launch(SCENES.saveData, { offerMods: true } satisfies SaveDataSceneData);
     // The one-time questions, in their order: the renderer notice, then device sync, then the global win rates.
     else if (!receive && !maybeShowRendererNotice(host))
       visit.then(maybeShowSyncSetupPrompt(host), (asked) => void maybeAskGlobalStats(host, asked));

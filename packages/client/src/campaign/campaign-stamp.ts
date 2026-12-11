@@ -2,9 +2,10 @@
  * The portable "which copy of a campaign run is newest" (docs/online-campaigns.md 6.2).
  *
  * `revision` and `writeId` on a record are a device-local write token, so comparing two devices' copies needs an
- * identity that survives a change of host: a stamp. Pure logic with no imports (types only, none needed), so the
+ * identity that survives a change of host: a stamp. Pure logic whose only import is the pure `live/holder-order` reducer, so the
  * storage, the copy keeper, the lobby and host migration (#884) all reuse it as it is.
  */
+import { type Holder, type HolderOrder, type RankedHolders, rankHolders } from "../live/holder-order";
 
 /** Most ancestry entries a stamp carries; older ones are dropped (a cut line compares as diverged). */
 export const MAX_STAMP_ANCESTRY = 32;
@@ -165,7 +166,7 @@ export function lineStamp(
   };
 }
 
-export type StampOrder = "equal" | "ahead" | "behind" | "diverged";
+export type StampOrder = HolderOrder;
 
 /** Every list capped; only the first entry keeps its `recent` (a later hop's proof is its tip alone, which bounds the stamp). */
 export function capAncestry(ancestry: readonly StampAncestor[]): StampAncestor[] {
@@ -315,47 +316,17 @@ export function compareStamps(a: CampaignStamp, b: CampaignStamp): StampOrder {
   return "diverged";
 }
 
-export interface StampHolder {
-  id: string;
-  /** `null`: this holder has no copy of the run. */
-  stamp: CampaignStamp | null;
-}
+export type StampHolder = Holder<CampaignStamp>;
 
-export interface NewestHolders {
-  /** The newest line's stamp, or `null` when nobody holds a copy. */
-  newest: CampaignStamp | null;
-  /** Holders of exactly the newest line, in input order. */
-  newestIds: string[];
-  /** Holders whose copy is an ancestor of the newest line. */
-  behind: string[];
-  /** Holders on a line that neither contains nor descends from the newest line. */
-  diverged: string[];
-  /** Holders with no copy. */
-  none: string[];
-}
+export type NewestHolders = RankedHolders<CampaignStamp>;
 
 /**
  * Who holds the newest line. The newest is a line no other holder is ahead of; with several such lines (a fork) the
- * highest `rev` wins, then input order, and the others are reported as `diverged`.
+ * highest `rev` wins, then input order, and the others are reported as `diverged`. The reducer is the shared
+ * `rankHolders` (docs/host-migration.md 2.15).
  */
 export function newestHolder(holders: readonly StampHolder[]): NewestHolders {
-  const withStamp = holders.filter((h): h is { id: string; stamp: CampaignStamp } => h.stamp !== null);
-  const none = holders.filter((h) => h.stamp === null).map((h) => h.id);
-  let newest: CampaignStamp | null = null;
-  for (const h of withStamp) {
-    const beaten = withStamp.some((o) => compareStamps(o.stamp, h.stamp) === "ahead");
-    if (beaten) continue;
-    if (!newest || h.stamp.rev > newest.rev) newest = h.stamp;
-  }
-  const out: NewestHolders = { newest, newestIds: [], behind: [], diverged: [], none };
-  if (!newest) return out;
-  for (const h of withStamp) {
-    const order = compareStamps(h.stamp, newest);
-    if (order === "equal") out.newestIds.push(h.id);
-    else if (order === "behind") out.behind.push(h.id);
-    else out.diverged.push(h.id);
-  }
-  return out;
+  return rankHolders(holders, compareStamps, (s) => s.rev);
 }
 
 function newBranchId(): string {

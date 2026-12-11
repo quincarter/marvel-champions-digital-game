@@ -31,6 +31,10 @@ const h = vi.hoisted(() => {
     loads: [] as Deferred<void>[],
     store: { state: { status: "ready" as string, error: undefined as string | undefined, game: null } },
     problems: [] as string[],
+    /** Overlays launched over the Title. */
+    launched: [] as string[],
+    notices: 0,
+    pendingMods: false,
   };
 });
 
@@ -76,6 +80,7 @@ vi.mock("../../../../replay/replay-files.js", () => ({
   },
   replayErrorKey: () => "replay.problem",
 }));
+vi.mock("../../../../save-data/pending-mods.js", () => ({ hasPendingMods: () => h.pendingMods }));
 vi.mock("../../../../save-data/receive-link.js", () => ({ takeReceiveLink: () => null, takeSyncLink: () => null }));
 vi.mock("../../../../scenes/global-ask-launch.js", () => ({ maybeAskGlobalStats: () => undefined }));
 // What the real one does: load the replay screen, then leave for it, unless the screen went while it loaded.
@@ -92,7 +97,12 @@ vi.mock("../../../../scenes/replay-entry.js", () => ({
     from.leave("ReplayVersus", { host: replay, returnTo });
   },
 }));
-vi.mock("../../../../scenes/renderer-notice-launch.js", () => ({ maybeShowRendererNotice: () => true }));
+vi.mock("../../../../scenes/renderer-notice-launch.js", () => ({
+  maybeShowRendererNotice: () => {
+    h.notices++;
+    return true;
+  },
+}));
 vi.mock("../../../../scenes/sync-setup-prompt-launch.js", () => ({
   maybeShowSyncSetupPrompt: () => Promise.resolve(false),
 }));
@@ -180,7 +190,7 @@ const scene = {
   scene: {
     key: "Title",
     isActive: () => false,
-    launch: () => undefined,
+    launch: (key: string) => void h.launched.push(key),
     manager: { getScene: () => null, getScenes: () => [], stop: () => undefined },
   },
 } as unknown as Phaser.Scene;
@@ -226,9 +236,27 @@ afterEach(() => {
   h.replays.length = 0;
   h.loads.length = 0;
   h.problems.length = 0;
+  h.launched.length = 0;
+  h.notices = 0;
+  h.pendingMods = false;
   h.store.state.status = "ready";
   left.length = 0;
   vi.unstubAllGlobals();
+});
+
+describe("mc-title-route after a save-data import (issue #1424)", () => {
+  it("opens Save data on the mods the import left, in place of the one-time questions, and not on the next visit", async () => {
+    h.pendingMods = true;
+    const { page } = await visitTitle();
+    expect(h.launched).toEqual(["SaveDataOverlay"]);
+    expect(h.notices).toBe(0);
+    // Save data cleared the list as it showed it.
+    h.pendingMods = false;
+    page.remove();
+    await visitTitle();
+    expect(h.launched).toEqual(["SaveDataOverlay"]);
+    expect(h.notices).toBe(1);
+  });
 });
 
 describe("mc-title-route across a restart", () => {

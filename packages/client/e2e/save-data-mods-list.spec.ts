@@ -2,17 +2,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { trackPageErrors, waitFor } from "./helpers.js";
+import { isSceneUp, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { communityHeroPackIds, serveCatalog, stageCatalog, type StagedCatalog } from "./pack-catalog-helpers.js";
 import { clickStop } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
-import { SAVE_DATA } from "./save-transfer-helpers.js";
+import { openSaveData, SAVE_DATA } from "./save-transfer-helpers.js";
 
 /**
  * Issue #1424 §2: a save-data export lists the installed mods (never their bytes). Exported with a mod installed, the mod
- * uninstalled, then the file imported: the import lands on the missing-mods step, which lists the mod as in the Mod
- * Store with Reinstall missing mods, and Reinstall brings it back through the store's own install. Desktop only: the
- * file picker and the download are the browser's.
+ * uninstalled, then the file imported: the import reloads the app, whose Title opens Save data on the missing-mods step,
+ * which lists the mod as in the Mod Store with Reinstall missing mods, and Reinstall brings it back through the store's
+ * own install. The step comes once: not after the next reload. Desktop only: the file picker and the download are the
+ * browser's.
  */
 
 test.beforeEach(({ page: _page }, info) => {
@@ -73,8 +74,10 @@ async function installFromCatalog(page: Page, id: string): Promise<void> {
   }, id);
 }
 
-async function openSaveData(page: Page): Promise<void> {
-  await openApp(page, "screen=save-data", { landing: SAVE_DATA });
+/** From Title, as a player gets there: an import's reload then boots to Title. */
+async function titleToSaveData(page: Page): Promise<void> {
+  await openApp(page);
+  await openSaveData(page);
   await expect(sheet(page)).toBeVisible();
 }
 
@@ -83,7 +86,7 @@ test("an export lists its mods; importing it where one is missing offers to rein
   const errors = trackPageErrors(page);
   await page.addInitScript(() => localStorage.setItem("mc-mod-notice-seen", "1"));
   await serveCatalog(page, staged!);
-  await openSaveData(page);
+  await titleToSaveData(page);
 
   await installFromCatalog(page, packId);
   expect(await installedIds(page)).toContain(packId);
@@ -105,33 +108,35 @@ test("an export lists its mods; importing it where one is missing offers to rein
     };
     await sharedPackStore().remove(id);
   }, packId);
-  await openSaveData(page);
+  await titleToSaveData(page);
   expect(await installedIds(page)).not.toContain(packId);
 
   // Import the file: the picker, then the replace confirm.
   const choosing = page.waitForEvent("filechooser");
   await clickStop(page, "row:import", SAVE_DATA);
   await (await choosing).setFiles(path);
-  await clickStop(page, "replace", SAVE_DATA);
+  // A plain click: the import reloads the page under the press, so there is no screen left to check it against.
+  await sheet(page).locator('[data-stop="replace"]').click();
 
-  // The missing-mods step: the mod, in the Mod Store, with Reinstall missing mods.
+  // The reloaded app, on the missing-mods step: the mod, in the Mod Store, with Reinstall missing mods.
   await expect(mods(page)).toBeVisible({ timeout: 30_000 });
   await expect(modRow(page, packId)).toHaveAttribute("data-state", "missing");
   await expect(modRow(page, packId)).toContainText(staged!.packName[packId]!);
   await expect(mods(page).locator('[data-stop="reinstall"]')).toBeVisible();
   await expect(mods(page).locator('[data-stop="done"]')).toBeVisible();
 
-  // Reinstall brings it back through the store's install; Done reloads into the imported data.
+  // Reinstall brings it back through the store's install; Done closes the step onto Title.
   await clickStop(page, "reinstall", SAVE_DATA);
   await expect(modRow(page, packId)).toHaveAttribute("data-state", "installed", { timeout: 60_000 });
   await expect(mods(page).locator('[data-stop="reinstall"]')).toHaveCount(0);
   await clickStop(page, "done", SAVE_DATA);
-  await page.waitForLoadState("load");
-  // Read once the reloaded page answers (a read that lands mid-navigation is tried again).
-  await waitFor(
-    async () => ((await installedIds(page).catch(() => [])).includes(packId) ? true : null),
-    "the mod reinstalled",
-    30_000,
-  );
+  await waitFor(async () => ((await isSceneUp(page, SAVE_DATA)) ? null : true), "Save data closed", 10_000);
+  expect(await installedIds(page)).toContain(packId);
+
+  // Once: the next load of the app stays on Title.
+  await openApp(page);
+  await settle(page);
+  expect(await isSceneUp(page, SAVE_DATA)).toBe(false);
+  expect(await page.evaluate(() => sessionStorage.getItem("mcrestore.missing-mods"))).toBeNull();
   expect(errors).toEqual([]);
 });

@@ -3,6 +3,8 @@ import {
   MAX_CAMPAIGN_ANCESTOR_RECENT,
   MAX_CAMPAIGN_ANCESTRY,
   MAX_CAMPAIGN_HAVE_BYTES,
+  MAX_LOG_HANDOFF_CHARS,
+  MAX_LOG_HANDOFF_PARTS,
   MAX_CAMPAIGN_RECENT,
   MAX_CAMPAIGN_BETWEEN_BYTES,
   MAX_CAMPAIGN_BETWEEN_ITEMS,
@@ -197,5 +199,71 @@ describe("between-scenarios campaign messages: parsing", () => {
     const have = { v: 1, ch: "room", kind: "campaign-have", runId: uuid, stamp, seatHint: "h4" };
     expect(new TextEncoder().encode(JSON.stringify(have)).length).toBeLessThanOrEqual(MAX_CAMPAIGN_HAVE_BYTES);
     expect(parse(have)).not.toBeNull();
+  });
+});
+
+describe("the organizer hand-off's log parts: parsing", () => {
+  const part = { ch: "pod", kind: "log-handoff", gen: 2, snap: "sn", part: 0, parts: 3, data: "{}" };
+
+  it("reads a part and rejects a bad index or total, an over-long or non-string chunk", () => {
+    expect(parse(part)).not.toBeNull();
+    expect(parse({ ...part, part: 3 })).toBeNull();
+    expect(parse({ ...part, parts: 0, part: 0 })).toBeNull();
+    expect(parse({ ...part, parts: MAX_LOG_HANDOFF_PARTS + 1 })).toBeNull();
+    expect(parse({ ...part, gen: -1 })).toBeNull();
+    expect(parse({ ...part, snap: undefined })).toBeNull();
+    expect(parse({ ...part, snap: "" })).toBeNull();
+    expect(parse({ ...part, data: 5 })).toBeNull();
+    expect(parse({ ...part, data: "x".repeat(MAX_LOG_HANDOFF_CHARS + 1) })).toBeNull();
+    expect(parse({ ...part, data: "x".repeat(MAX_LOG_HANDOFF_CHARS) })).not.toBeNull();
+  });
+});
+
+describe("host succession: parsing", () => {
+  const stamp = { gid: "g1", epoch: 0, count: 12, sum: "abc" };
+
+  it("reads host-order and rejects a bad slot, a long, repeated or malformed order", () => {
+    expect(parse({ ch: "room", kind: "host-order", slot: "t1", order: ["s1", "s2", "s3"] })).not.toBeNull();
+    expect(parse({ ch: "room", kind: "host-order", slot: "@organizer", order: [] })).not.toBeNull();
+    expect(parse({ ch: "room", kind: "host-order", slot: "T 1", order: [] })).toBeNull();
+    expect(parse({ ch: "room", kind: "host-order", slot: "@other", order: [] })).toBeNull();
+    expect(parse({ ch: "room", kind: "host-order", slot: "t1", order: ["a", "b", "c", "d"] })).toBeNull();
+    expect(parse({ ch: "room", kind: "host-order", slot: "t1", order: ["a", "a"] })).toBeNull();
+    expect(parse({ ch: "room", kind: "host-order", slot: "t1", order: [1] })).toBeNull();
+    expect(parse({ ch: "room", kind: "host-order", slot: "t1" })).toBeNull();
+  });
+
+  it("reads host-handoff", () => {
+    expect(parse({ ch: "room", kind: "host-handoff", slot: "t1", to: "s2" })).not.toBeNull();
+    expect(parse({ ch: "room", kind: "host-handoff", slot: "t1", to: "bad seat" })).toBeNull();
+    expect(parse({ ch: "room", kind: "host-handoff", slot: "", to: "s2" })).toBeNull();
+  });
+
+  it("reads host-claim and rejects a malformed LogStamp, gen or mods", () => {
+    const claim = { ch: "room", kind: "host-claim", slot: "t1", gen: 0, stamp, mods: [{ id: "m", version: "1.0" }] };
+    expect(parse(claim)).not.toBeNull();
+    expect(parse({ ...claim, slot: "BAD" })).toBeNull();
+    expect(parse({ ...claim, gen: -1 })).toBeNull();
+    expect(parse({ ...claim, gen: 1.5 })).toBeNull();
+    expect(parse({ ...claim, stamp: { ...stamp, gid: "" } })).toBeNull();
+    expect(parse({ ...claim, stamp: { ...stamp, epoch: "0" } })).toBeNull();
+    expect(parse({ ...claim, stamp: { ...stamp, count: -2 } })).toBeNull();
+    expect(parse({ ...claim, stamp: { ...stamp, sum: 5 } })).toBeNull();
+    expect(parse({ ...claim, stamp: { gid: "g1", epoch: 0, count: 0 } })).toBeNull();
+    expect(parse({ ...claim, stamp: null })).toBeNull();
+    expect(parse({ ...claim, proof: { at: 10, sum: "s10" } })).not.toBeNull();
+    expect(parse({ ...claim, proof: { at: -1, sum: "s10" } })).toBeNull();
+    expect(parse({ ...claim, proof: { at: 10, sum: "" } })).toBeNull();
+    expect(parse({ ...claim, proof: { at: 10 } })).toBeNull();
+    expect(parse({ ...claim, mods: [{ id: "m" }] })).toBeNull();
+    expect(parse({ ...claim, mods: undefined })).toBeNull();
+  });
+
+  it("reads host-decline with an optional short reason", () => {
+    expect(parse({ ch: "room", kind: "host-decline", slot: "t1", gen: 2 })).not.toBeNull();
+    expect(parse({ ch: "room", kind: "host-decline", slot: "t1", gen: 2, why: "no-pack" })).not.toBeNull();
+    expect(parse({ ch: "room", kind: "host-decline", slot: "t1", gen: 2, why: "x".repeat(33) })).toBeNull();
+    expect(parse({ ch: "room", kind: "host-decline", slot: "t1", gen: 2, why: "No pack!" })).toBeNull();
+    expect(parse({ ch: "room", kind: "host-decline", slot: "t1", why: "x" })).toBeNull();
   });
 });

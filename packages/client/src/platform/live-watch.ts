@@ -14,12 +14,14 @@ import { roomServiceUrl } from "./room-server.js";
 import { WEB_VERSION_URL } from "../view/language-button.js";
 import { NO_LIVE_STATUS, type LiveStatus } from "../live/live-publisher.js";
 import type { RoomGameSalvage } from "../live/room-game-mirror.js";
-import type { LiveRoomIn, LiveRoomOut } from "../live/live-room-protocol.js";
+import type { LiveRoomHostOut, LiveRoomIn, LiveRoomOut } from "../live/live-room-protocol.js";
+import { answerCampaignPreflight } from "../live/campaign-preflight-answer.js";
 import { currentRoomDevice } from "./room-device.js";
 import { NO_ROOM, type RoomState, type SeatDeckEntry } from "../live/room-state.js";
 import { CLIENT_VERSION } from "../version.js";
 import { roomAppVersion, rulesFingerprint } from "../view/app-version.js";
 import { POOL_VERSION } from "../content/pool.js";
+import { emitRoomHostEvent } from "../live/room-play-tracker.js";
 import { takeLiveEnd } from "./live-presence-link.js";
 import { detectPlatform } from "./platform.js";
 
@@ -126,6 +128,15 @@ export function setRoomResumeGameListener(listener: ((gameId: string) => void) |
   resumeGameListener = listener;
 }
 
+/**
+ * `platform/room.ts` hears the host hand-over events (#884) through this (one listener): a slot changed hands, or this
+ * device was minted a host token (the secret itself never leaves the worker, so `token` is empty here).
+ */
+let hostListener: ((event: LiveRoomHostOut) => void) | null = null;
+export function setRoomHostListener(listener: ((event: LiveRoomHostOut) => void) | null): void {
+  hostListener = listener;
+}
+
 let popoutListener: ((open: boolean) => void) | null = null;
 let chatSentListener: ((cid: string) => void) | null = null;
 
@@ -210,8 +221,27 @@ function spawn(): boolean {
       decksListener?.(event.data.id, event.data.decks);
       return;
     }
+    if (event.data.kind === "room-campaign-preflight") {
+      // Host hand-over (#884): the campaign module loads only now, for a campaign room's claim; the answer is null for any other.
+      const request = event.data;
+      void import("./campaign-room.js")
+        .then(({ campaignHostPreflightRecorded }) =>
+          answerCampaignPreflight(request, campaignHostPreflightRecorded, (message) => next.postMessage(message)),
+        )
+        .catch(() => {});
+      return;
+    }
     if (event.data.kind === "room-campaign") {
       for (const listener of [...campaignListeners]) listener(event.data.message);
+      return;
+    }
+    if (event.data.kind === "room-log-count") {
+      emitRoomHostEvent(event.data);
+      return;
+    }
+    if (event.data.kind === "room-host-token" || event.data.kind === "room-host-changed") {
+      emitRoomHostEvent(event.data);
+      hostListener?.(event.data);
       return;
     }
     if (event.data.kind === "room-resume-game") {
