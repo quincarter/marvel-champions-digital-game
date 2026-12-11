@@ -122,10 +122,10 @@ export async function startSidearmAttackGame(store: SessionStore): Promise<boole
       }
       const attack = turn.legal.find(
         (entry) =>
-          entry.action.kind === "basicAttack" &&
-          entry.action.instanceId === game.players[0]!.identity.instanceId &&
-          entry.targets.includes(shocker),
+          entry.action.kind === "basicAttack" && entry.action.instanceId === game.players[0]!.identity.instanceId,
       );
+      // The browser's host lists a basic attack with only its first target until the fill lands (`#fillPendingTargets`,
+      // #1365), Rhino here: the engine still takes the attack on the engaged Shocker, so the target is not looked up.
       if (!attack || attack.example.type !== "basicAttack") return false;
       await store.dispatch({ ...attack.example, targetInstanceId: shocker });
       return await takeSidearm(store);

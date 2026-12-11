@@ -61,6 +61,28 @@ test("Retaliate shows on a hero and the villain that have it (Storm with Hurrica
     });
   });
   await waitFor(async () => ((await activeScenes(page)).includes("Board") ? true : null), "the board", 120_000);
+  // Setup first asks for the opening mulligan and Storm's weather: answer both with the least each allows, as
+  // `view/combat-badges.test.ts` does for this seed (which puts Hurricane into play), so the board is the turn's.
+  await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        store: {
+          state: {
+            legal?: {
+              actions: { kind: string; choice?: { minSelections: number; options: { optionId: string }[] } };
+            } | null;
+          };
+          resolveChoice(ids: string[]): Promise<unknown>;
+        };
+      };
+    };
+    const { store } = appSession();
+    for (let guard = 0; guard < 12; guard++) {
+      const actions = store.state.legal?.actions;
+      if (actions?.kind !== "choice" || !actions.choice) break;
+      await store.resolveChoice(actions.choice.options.slice(0, actions.choice.minSelections).map((o) => o.optionId));
+    }
+  });
   await settle(page, { quietMs: 600, maxMs: 6000 });
 
   const badges = async (): Promise<NamedText[]> => namedTexts(page, "combat-retaliate");
