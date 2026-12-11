@@ -180,7 +180,8 @@ export function multiplayerFactsOf(
   const hostedRows: GameRow[] = [];
   // A game that changed hands is one game (one `gameKey`), but each device that hosted a quarter of its log earns the
   // hosting: the merge keeps one row, so read every row's own stretch first (owner's answer 4B, host-migration.md 2.13).
-  // Only finished rows that count feed it (a stale active row never does). Any row showing the game changed hands, even
+  // A finished row that counts feeds it, and so does an unfinished row's recorded stretch once a finished row of the same
+  // game shows it ended (never through the role fallback). Any row showing the game changed hands, even
   // an unfinished one, stops a host row with no share of its own from qualifying through the role fallback.
   const changedHands = new Set<string>();
   for (const save of saves) {
@@ -188,11 +189,26 @@ export function multiplayerFactsOf(
     if (play && (play.handedOver || play.handedOverTo || play.hosted)) changedHands.add(play.gameKey);
   }
   const hostedKeys = new Set<string>();
+  // The games that finished and count, with the longest log any finished row saw: an unfinished row of the same game (a
+  // former host that disconnected, its row left active) is measured against that total by its own recorded stretch.
+  const finishedTotal = new Map<string, number>();
   for (const save of saves) {
     const play = save.roomPlay;
     if (!play || (save.status !== "won" && save.status !== "lost") || skip(save)) continue;
     if (isAdjustedSave(save) || play.cheats) continue;
+    finishedTotal.set(play.gameKey, Math.max(finishedTotal.get(play.gameKey) ?? 0, play.hosted?.total ?? 0));
     if (hostedAQuarter(play, changedHands.has(play.gameKey))) hostedKeys.add(play.gameKey);
+  }
+  for (const save of saves) {
+    const play = save.roomPlay;
+    if (!play?.hosted || save.status === "won" || save.status === "lost" || play.cheats || isAdjustedSave(save))
+      continue;
+    const total = finishedTotal.get(play.gameKey);
+    if (total === undefined) continue;
+    // Only a recorded share counts here (no role fallback): an unfinished row cannot say the game never changed hands.
+    if (hostedAQuarter({ ...play, hosted: { ...play.hosted, total: Math.max(total, play.hosted.total) } })) {
+      hostedKeys.add(play.gameKey);
+    }
   }
   for (const save of mergeRoomGames(saves)) {
     if ((save.status !== "won" && save.status !== "lost") || skip(save)) continue;

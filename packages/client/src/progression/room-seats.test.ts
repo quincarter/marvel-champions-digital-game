@@ -221,6 +221,25 @@ describe("Game Night Host for a game that changed hands (host-migration 2.13)", 
         }),
       });
 
+    it("a former host whose row stayed active is credited by its recorded stretch once the game finished", () => {
+      const active = (commands: number, total: number): AchievementSave =>
+        game("rhino", "lost", ["Hulk", "Thor"], {
+          status: "active",
+          roomPlay: room({ role: "host", gameKey: "r1:g1", hosted: { commands, total } }),
+        } as Partial<AchievementSave>);
+      const finished = game("rhino", "won", ["Hulk", "Thor"], {
+        roomPlay: room({ role: "guest", gameKey: "r1:g1", hosted: { commands: 0, total: 400 } }),
+      });
+      // 120 of the finished 400 (its own record stopped at 150): a quarter or more, counted once.
+      const facts = multiplayerFactsOf([active(120, 150), finished], () => false, 0);
+      expect(facts.hostedRows).toHaveLength(1);
+      expect(facts.rows).toHaveLength(1);
+      // 90 of 400 is short of a quarter, even though it was all of the 90 its own record saw.
+      expect(multiplayerFactsOf([active(90, 90), finished], () => false, 0).hostedRows).toHaveLength(0);
+      // No finished row of the game: nothing to credit.
+      expect(multiplayerFactsOf([active(120, 150)], () => false, 0).hostedRows).toHaveLength(0);
+    });
+
     it("does not earn the award through the role fallback at 10 of 400", () => {
       const facts = multiplayerFactsOf([stale(), finishedGuest(10)], () => false, 0);
       expect(facts.hostedRows).toHaveLength(0);
