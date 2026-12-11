@@ -558,6 +558,19 @@ describe("hosting wakes and flaps cost little (review of P7)", () => {
     expect(await t.row()).not.toHaveProperty("offer");
   });
 
+  it("a quiet room that hibernates and wakes again keeps its grace: the offer comes at the original deadline", async () => {
+    const t = await table();
+    await t.dropHost();
+    // Each wake is a fresh object over the same storage with the sockets restored (the keepalive never wakes the room).
+    t.wake(t.ann, t.bea);
+    await t.at(30_000);
+    expect((await t.row())!.vacantAt).toBe(1_000);
+    t.wake(t.ann, t.bea);
+    await t.at(30_000);
+    expect((await t.row())!.vacantAt).toBe(1_000);
+    expect(t.ann.of("host-offer").at(-1)).toMatchObject({ slot: "t1" });
+  });
+
   it("a collect round whose save fails keeps the claims, and the retry ranks the same ones", async () => {
     const t = await table({ count: 3 });
     await t.dropHost();
@@ -786,6 +799,10 @@ describe("the host's tail write fails as it leaves (review of #1438)", () => {
     // Evicted: memory is gone, storage is what the failed writes left. A new room over the same storage.
     (t.storage as unknown as { put: unknown }).put = MemoryStoragePut(t);
     t.wake(t.ann, t.bea);
+    // The first load of the new lifetime finds the vacancy: stored once, and the alarm is armed for its grace.
+    await t.join("Cara");
+    expect((await t.row())!.vacantAt).toBe(t.clock.now);
+    expect(await t.storage.getAlarm()).toBeLessThanOrEqual(t.clock.now + GRACE);
     await t.at(GRACE);
     expect(t.ann.of("host-offer").at(-1)).toMatchObject({ slot: "t1" });
   });
