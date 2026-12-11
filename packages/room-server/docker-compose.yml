@@ -15,6 +15,9 @@ services:
     environment:
       SERVER_NAME: "My room server"
       # TRUST_PROXY: "true"   # only when a reverse proxy you run is the ONLY way in (see the guide)
+      # Many players on one network share one address: raise these for a game night or a tournament.
+      # ROOMS_PER_IP_PER_DAY: "200"            # default 20
+      # ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"   # default 60 (every join by code is one)
     volumes:
       - room-data:/data
 
