@@ -22,7 +22,7 @@ import type {
   AccountErrorCode,
   AccountStatus,
 } from "../../shared/stores/account.store.types.js";
-import type { CodeStorage, SyncCredentials } from "../sync-credentials.js";
+import { loadSyncCode, type CodeStorage, type SyncCredentials } from "../sync-credentials.js";
 import type { AccountLinkResult } from "../sync-service.js";
 import * as api from "./account-api.js";
 import type { AccountApiDeps, AccountFailure } from "./account-api.js";
@@ -242,6 +242,8 @@ export class AccountService implements AccountController {
   }
 
   recoveryCode(): string | null {
+    // While asking, the code asked about: read from storage, which this tab's sync may not have caught up with yet.
+    if (this.#awaitingRecoveryChoice && this.#askedCode !== null) return this.#askedCode;
     return this.#d.sync.recoveryCode();
   }
 
@@ -450,12 +452,17 @@ export class AccountService implements AccountController {
     }
   }
 
-  /** A completed Clerk sign-in becomes a device session, unless a recovery-code link needs the player's say first. */
+  /**
+   * A completed Clerk sign-in becomes a device session, unless a recovery-code link needs the player's say first. The
+   * link asked about is the stored one, not this tab's sync's view of it: a code another tab joined that this tab has
+   * not caught up with yet is still asked about, rather than replaced unasked (and refused by `linkAccount`).
+   */
   async #complete(clerk: ClerkPort, attempt: number): Promise<void> {
     if (!clerk.session) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
-    if (this.#d.sync.hasRecoveryLink()) {
+    const code = loadSyncCode(this.#d.storage);
+    if (code !== null) {
       this.#awaitingRecoveryChoice = true;
-      this.#askedCode = this.#d.sync.recoveryCode();
+      this.#askedCode = code;
       return this.#set({ kind: "recovery-link" });
     }
     await this.#exchange(clerk, attempt, null);
@@ -500,12 +507,13 @@ export class AccountService implements AccountController {
       return;
     }
     // Stored marked while a recovery-code link is being replaced, and unmarked once `linkAccount` has dropped the code:
-    // a crash between the two is finished at the next start (`reconcileAccountTransition`). The code is the one the
-    // player agreed to replace, put back if the sign-in is cancelled after the link (`#dropCancelled`).
+    // a crash between the two is finished at the next start (`reconcileAccountTransition`), only while the code it
+    // names is still the stored one. The code is the one the player agreed to replace, put back if the sign-in is
+    // cancelled after the link (`#dropCancelled`).
     const replaced = replacing;
-    const stored =
+    const stored: StoredAccountSession =
       replacing !== null
-        ? { ...storedSessionOf(made.session), pendingReplace: true as const }
+        ? { ...storedSessionOf(made.session), pendingReplace: true, replacesCode: replacing }
         : storedSessionOf(made.session);
     let credentials: SyncCredentials;
     try {
@@ -530,7 +538,7 @@ export class AccountService implements AccountController {
     if (cancelled()) return this.#dropCancelled(stored, replaced);
     if (linked !== "linked") return this.#notLinked(clerk, stored, linked);
     if (replaced !== null) {
-      const { pendingReplace: _pending, ...settled } = stored;
+      const { pendingReplace: _pending, replacesCode: _code, ...settled } = stored;
       // Sync has dropped the mark with the code; written again only while the stored session is still this one.
       if (loadAccountSession(this.#d.storage)?.token === stored.token) saveAccountSession(this.#d.storage, settled);
       this.#session = settled;
@@ -552,13 +560,15 @@ export class AccountService implements AccountController {
 
   /**
    * Sync did not link the session (`linkAccount`): it is not kept here and not left open on the Worker, and the page
-   * does not say signed in. The tabs' lock refused: nothing changed, the player can try again. Another link stored
-   * meanwhile (a newer sign-in, another tab's join): that one stands, and this sign-in ends quietly.
+   * does not say signed in. The tabs' lock refused: nothing changed, the player can try again (`sync-busy`), unless the
+   * browser has no Web Locks at all (`no-tab-locks`). Another link stored meanwhile: another tab's account session
+   * stands and is shown as this page's own; anything else (another tab's join or unlink) is said (`sync-changed`), so
+   * the player can sign in again over the link as it is now.
    */
   async #notLinked(
     clerk: ClerkPort,
     stored: StoredAccountSession,
-    result: "unavailable" | "superseded",
+    result: Exclude<AccountLinkResult, "linked">,
   ): Promise<void> {
     if (loadAccountSession(this.#d.storage)?.token === stored.token) clearAccountSession(this.#d.storage);
     if (this.#session?.token === stored.token) {
@@ -569,9 +579,22 @@ export class AccountService implements AccountController {
     void clerk.signOut().catch(() => undefined);
     await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
     if (result === "unavailable") {
-      return this.#set({ kind: "error", message: "Device sync is busy in another tab, so the sign-in wasn't kept." });
+      return this.#set(failed("sync-busy", "Device sync is busy in another tab, so the sign-in wasn't kept."));
     }
-    this.#set({ kind: this.#d.publishableKey ? "signed-out" : "unavailable" });
+    if (result === "no-locks") {
+      return this.#set(
+        failed("no-tab-locks", "This browser can't keep sync safe across tabs; update it to use an account."),
+      );
+    }
+    const other = loadAccountSession(this.#d.storage);
+    if (other) {
+      // Another tab's sign-in: taken up as `#followStoredSession` would.
+      this.#session = other;
+      this.#currentDeviceId = null;
+      this.#devicesShown = [];
+      return this.#set(this.#signedInStatus());
+    }
+    this.#set(failed("sync-changed", "Sync changed in another tab. Try again."));
   }
 
   /**

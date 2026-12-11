@@ -50,6 +50,9 @@ const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = 
   "delete-unavailable": "account.fail.deleteUnavailable",
   "sign-in-deleting": "account.fail.signInDeleting",
   "delete-offline": "account.fail.deleteOffline",
+  "sync-busy": "account.fail.syncBusy",
+  "no-tab-locks": "account.fail.noTabLocks",
+  "sync-changed": "account.fail.syncChanged",
 };
 
 /** A moment for the card language: "Dec 10, 2026, 9:41 AM". */
