@@ -20,16 +20,17 @@ import {
   cardsInPlay,
   controllerOf,
   getPlayer,
+  hasKeyword,
   keywordTotal,
   limitReached,
   matchesQuery,
   playerAttackInProgress,
   preview,
-  remainingHitPoints,
   type AbilityDefinition,
   type EffectContext,
   type EngineDeps,
   type EventPattern,
+  type FrameId,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -209,14 +210,22 @@ export function attackSaverTagOf(state: GameState, deps: EngineDeps, playerId: P
 export interface RetaliateWarning {
   /** The enemy's Retaliate X. */
   readonly retaliate: number;
-  /** What the attacker takes from it (before the preview said otherwise, X). */
+  /**
+   * What the attacker takes from it: the preview's own damage event when it ran that far, else X as the most it can be
+   * (the line is then conditional, `certain` false).
+   */
   readonly damage: number;
   /**
    * The ally is defeated by the attack as the preview ran it: by this damage, with the consequential damage its attack
-   * deals it.
+   * deals it. Always false for a conditional line.
    */
   readonly defeated: boolean;
-  /** "Retaliate 1: Hawkeye takes 1 damage", with "and is defeated" when it is. */
+  /**
+   * Whether the preview reached this attack's Retaliate damage ("takes 1 damage"), or stopped before it and only knows
+   * the keyword is there ("may take damage").
+   */
+  readonly certain: boolean;
+  /** "Retaliate 1: Hawkeye takes 1 damage", with "and is defeated" when it is; "Retaliate 1: Hawkeye may take damage". */
   readonly text: string;
 }
 
@@ -224,12 +233,39 @@ const defeatedIn = (events: readonly GameEvent[], id: InstanceId): boolean =>
   events.some((event) => event.type === "characterDefeated" && event.instanceId === id);
 
 /**
- * What an enemy's Retaliate does to the ally attacking it, read from the engine's preview of that very attack: the
- * retaliate damage the preview dealt to the ally (less what a tough status card or a prevention stopped), and whether
- * it defeats the ally. A preview that stopped before the retaliate (a window or a hidden card ahead) says nothing of
- * it, so the keyword's value is the damage then, while the enemy is not defeated by the attack; ranged and other
- * attacks that ignore it show in the preview where it was run. Null for an attacker that is not an ally, an enemy with
- * no Retaliate, and an attack that takes the enemy out first or lets the ally take nothing.
+ * Whether this attack is known to have ranged, from the engine: the attacker has the keyword (printed or granted), the
+ * attack's own event says so (`keywords`, "this attack gains ranged"), or the preview ran the attack's damage step and
+ * reported that the enemy's retaliate was ignored (`retaliateIgnoredByRanged`). RRG 1.8 "Ranged" (p. 36).
+ */
+function rangedKnown(
+  state: GameState,
+  deps: EngineDeps,
+  attackerId: InstanceId,
+  targetId: InstanceId,
+  events: readonly GameEvent[],
+): boolean {
+  if (hasKeyword(state, attackerId, "ranged", deps)) return true;
+  return events.some(
+    (event) =>
+      (event.type === "retaliateIgnoredByRanged" &&
+        event.attackerInstanceId === attackerId &&
+        event.targetInstanceId === targetId) ||
+      (event.type === "triggerEvent" &&
+        event.event.kind === "attack" &&
+        event.event.attackerInstanceId === attackerId &&
+        event.event.keywords?.includes("ranged") === true),
+  );
+}
+
+/**
+ * What an enemy's Retaliate does to the ally attacking it, read from the engine's preview of that very attack. When the
+ * preview ran the attack's Retaliate damage, the line is definite: the damage the ally took (less what a tough status
+ * card or a prevention stopped) and whether it defeats the ally. A preview that stopped before it (an attack interrupt,
+ * a hidden card or a choice ahead) cannot say what will be taken: Ranged ignores Retaliate (RRG 1.8 "Ranged", p. 36;
+ * "Retaliate X", p. 38), a tough status card may absorb it, and the attack may take the enemy out or its Retaliate away
+ * first. So that line is conditional ("may take damage", never an amount or a defeat), and absent when the attack is
+ * known to have ranged. Null for an attacker that is not an ally, an enemy with no Retaliate, and an attack that takes
+ * the enemy out first or lets the ally take nothing.
  */
 export function retaliateWarningOf(
   state: GameState,
@@ -244,56 +280,74 @@ export function retaliateWarningOf(
   const hits = result.events.filter(
     (event) => event.type === "damageDealt" && event.retaliate === true && event.targetInstanceId === attackerId,
   );
-  // `damageDealt.amount` is the damage taken, already after tough and every prevention (the engine emits
-  // `damagePrevented` beside it as the report of what was stopped): never subtract the prevention a second time.
-  let damage = hits.reduce((sum, event) => sum + (event.type === "damageDealt" ? event.amount : 0), 0);
-  let defeated = defeatedIn(result.events, attackerId);
+  const name = cardName(state, attackerId);
   if (hits.length === 0) {
     // The whole attack ran and the enemy did not retaliate (ranged, or it ignores Retaliate): nothing to warn of.
     if (result.stop.kind === "complete" || result.stop.kind === "rejected") return null;
-    damage = retaliate;
-    const left = remainingHitPoints(state, attackerId, deps);
-    defeated = left !== undefined && left <= damage;
+    if (rangedKnown(state, deps, attackerId, targetId, result.events)) return null;
+    return {
+      retaliate,
+      damage: retaliate,
+      defeated: false,
+      certain: false,
+      text: t("combat.retaliateMaybe", { n: retaliate, name }),
+    };
   }
+  // `damageDealt.amount` is the damage taken, already after tough and every prevention (the engine emits
+  // `damagePrevented` beside it as the report of what was stopped): never subtract the prevention a second time.
+  const damage = hits.reduce((sum, event) => sum + (event.type === "damageDealt" ? event.amount : 0), 0);
+  const defeated = defeatedIn(result.events, attackerId);
   if (damage <= 0) return null;
-  const name = cardName(state, attackerId);
-  const params = { n: retaliate, name, damage };
   return {
     retaliate,
     damage,
     defeated,
-    text: t(defeated ? "combat.retaliateDefeats" : "combat.retaliateHits", params),
+    certain: true,
+    text: t(defeated ? "combat.retaliateDefeats" : "combat.retaliateHits", { n: retaliate, name, damage }),
   };
 }
 
 /**
- * What the pending attack does to the enemy it is against, read from the preview of one pick of the open choice.
- * `damage` is what the enemy takes: `damageDealt.amount` is already after tough and every prevention, so it is used as
- * it is. `prevented` is what `damagePrevented` reports stopped, and `allPrevented` is a hit that landed for nothing.
+ * What the pending attack's own damage does to the enemy it is against, read from the preview of one pick of the open
+ * choice. Only the engine's `dealDamage` events that belong to this attack count: the resolved event with
+ * `fromAttack` whose `parentFrameId` is the attack's own event frame (the frame `playerAttackInProgress` found), so the
+ * interrupt's own damage (`fromAttack` false: an effect that hits every enemy), a nested attack (its own frame), and a
+ * response after the attack are all left out. `damage` is the damage `taken` (after tough and every prevention),
+ * `prevented` what was dealt beyond it, and `defeated` is that damage alone reaching the hit points the enemy has now:
+ * damage another pick would add first is not this attack's, so it never decides the defeat. Null when the preview never
+ * reached the attack's damage on this enemy.
  */
-function attackOutcomeOn(events: readonly GameEvent[], counters: OutcomePreview["counters"], enemyId: InstanceId) {
+function attackOutcomeOn(
+  events: readonly GameEvent[],
+  counters: OutcomePreview["counters"],
+  enemyId: InstanceId,
+  attackFrameId: FrameId,
+) {
+  const hitPoints = counters.find((entry) => entry.instanceId === enemyId)?.before.remainingHitPoints ?? null;
   let damage = 0;
   let prevented = 0;
+  let reached = false;
   for (const event of events) {
-    if (event.type === "damageDealt" && event.targetInstanceId === enemyId && event.retaliate !== true)
-      damage += event.amount;
-    if (event.type === "damagePrevented" && event.targetInstanceId === enemyId) prevented += event.amount;
+    if (event.type !== "triggerEvent" || event.phase !== "resolved") continue;
+    const inner = event.event;
+    if (
+      inner.kind !== "dealDamage" ||
+      !inner.fromAttack ||
+      inner.parentFrameId !== attackFrameId ||
+      inner.targetInstanceId !== enemyId
+    )
+      continue;
+    const taken = inner.taken ?? 0;
+    reached = true;
+    damage += taken;
+    prevented += Math.max(0, (inner.dealt ?? inner.amount) - taken);
   }
-  const counter = counters.find((entry) => entry.instanceId === enemyId);
-  const hitPoints = counter?.before.remainingHitPoints ?? null;
-  const defeated =
-    events.some(
-      (event) =>
-        (event.type === "characterDefeated" && event.instanceId === enemyId) ||
-        (event.type === "villainStageAdvanced" && event.instanceId === enemyId),
-    ) ||
-    (hitPoints !== null && damage > 0 && damage >= hitPoints);
+  if (!reached) return null;
   return {
     damage,
     prevented,
     allPrevented: damage === 0 && prevented > 0,
-    defeated,
-    touched: damage > 0 || prevented > 0,
+    defeated: hitPoints !== null && damage > 0 && damage >= hitPoints,
   };
 }
 
@@ -301,8 +355,11 @@ function attackOutcomeOn(events: readonly GameEvent[], counters: OutcomePreview[
  * The enemy a pending basic or "(attack)" attack is against, marked on a "when you attack" interrupt's target pick
  * (S.H.I.E.L.D. Sidearm's 1 damage to any enemy): "Being attacked: 3 damage, defeated". The pick may name the attacked
  * enemy, and an interrupt resolves before the attack (RRG 1.8 "Interrupt", p. 25), so the player decides knowing what
- * the attack is about to do to it. The amount is the engine's, from a preview that picks another enemy (so the
- * interrupt's own damage is not counted); with no other enemy to pick, the mark says only that it is being attacked.
+ * the attack is about to do to it. The amount is the engine's, from a preview of every other pick (so the interrupt's own
+ * damage to the attacked enemy is not in it), counting only the damage that belongs to this attack's own frame
+ * (`attackOutcomeOn`). The mark carries numbers only when every other pick's preview reached that damage and they all
+ * agree; with none to compare, a preview that stopped first, a rejected one, or picks that differ, it says only that the
+ * enemy is being attacked.
  */
 export function attackedEnemyNotesOf(
   state: GameState,
@@ -317,38 +374,45 @@ export function attackedEnemyNotesOf(
   const cardOptions = choice.options.filter((option) => option.ref.kind === "card");
   const mine = cardOptions.find((option) => option.ref.kind === "card" && option.ref.instanceId === attacked);
   if (!mine) return notes;
-  const other = cardOptions.find((option) => option.ref.kind === "card" && option.ref.instanceId !== attacked);
-  if (!other) {
+  const plain = (): ReadonlyMap<string, OptionPrevention> => {
     notes.set(mine.optionId, { level: "warn", note: t("combat.attackedPlain") });
     return notes;
+  };
+  const others = cardOptions.filter((option) => option.ref.kind === "card" && option.ref.instanceId !== attacked);
+  let shared: NonNullable<ReturnType<typeof attackOutcomeOn>> | null = null;
+  for (const other of others) {
+    const result = preview(
+      state,
+      {
+        type: "resolveChoice",
+        playerId: choice.playerId,
+        choiceId: choice.choiceId,
+        selectedOptionIds: [other.optionId],
+      },
+      deps,
+    );
+    const outcome =
+      result.stop.kind === "rejected"
+        ? null
+        : attackOutcomeOn(result.events, result.counters, attacked, attack.frameId);
+    if (!outcome) return plain();
+    if (
+      shared &&
+      (shared.damage !== outcome.damage ||
+        shared.prevented !== outcome.prevented ||
+        shared.defeated !== outcome.defeated)
+    )
+      return plain();
+    shared = outcome;
   }
-  const result = preview(
-    state,
-    {
-      type: "resolveChoice",
-      playerId: choice.playerId,
-      choiceId: choice.choiceId,
-      selectedOptionIds: [other.optionId],
-    },
-    deps,
-  );
-  if (result.stop.kind === "rejected") {
-    notes.set(mine.optionId, { level: "warn", note: t("combat.attackedPlain") });
-    return notes;
-  }
-  const outcome = attackOutcomeOn(result.events, result.counters, attacked);
-  // A preview that stopped (a window, a hidden card) before the attack's damage says nothing of it: the plain mark.
-  if (result.stop.kind !== "complete" && !outcome.touched && !outcome.defeated) {
-    notes.set(mine.optionId, { level: "warn", note: t("combat.attackedPlain") });
-    return notes;
-  }
-  const key = outcome.defeated
+  if (!shared) return plain();
+  const key = shared.defeated
     ? "combat.attackedDefeat"
-    : outcome.allPrevented
+    : shared.allPrevented
       ? "combat.attackedPrevented"
       : "combat.attackedDamage";
   // A hit that was all prevented names the damage it would have been ("2 damage, prevented"), not the 0 taken.
-  const shown = outcome.allPrevented ? outcome.prevented : outcome.damage;
+  const shown = shared.allPrevented ? shared.prevented : shared.damage;
   notes.set(mine.optionId, { level: "warn", note: t(key, { damage: shown }) });
   return notes;
 }
