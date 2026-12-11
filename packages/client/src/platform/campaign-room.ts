@@ -317,13 +317,6 @@ function noteGuest(state: RoomState): void {
 }
 
 /**
- * The successor's run: the newest of its own copy and the room's relayed one, promoted now that the room's token has arrived and
- * this device is the host (docs/online-campaigns.md 6.2: promoted when the room is bound, not before), then sent to the room as
- * the host's own copy so the `rev` counter carries on. A scenario in play changes nothing more; between scenarios the room's
- * stored `campaign-between` row says where the steps stood (`campaignHandover().between`), and the Aftermath's driver numbers
- * its publishes above it.
- */
-/**
  * Read-only: can this device host the campaign run bound to the room, judged against the room's relayed copy (docs/host-migration.md
  * 2.14)? The controller calls it BEFORE it claims the host token / revokes the old host. Writes nothing. Null when the room is
  * not bound to a campaign run (not a campaign room: nothing to judge, claim as usual).
@@ -354,6 +347,13 @@ export async function campaignHostPreflightRecorded(state: RoomState): Promise<H
   return check;
 }
 
+/**
+ * The successor's run: the newest of its own copy and the room's relayed one, promoted now that the room's token has arrived and
+ * this device is the host (docs/online-campaigns.md 6.2: promoted when the room is bound, not before), then sent to the room as
+ * the host's own copy so the `rev` counter carries on. A scenario in play changes nothing more; between scenarios the room's
+ * stored `campaign-between` row says where the steps stood (`campaignHandover().between`), and the Aftermath's driver numbers
+ * its publishes above it.
+ */
 async function handOver(state: RoomState, last: boolean): Promise<HandoverRefusal | null> {
   const runId = state.settings?.campaign?.runId;
   if (!runId) return null;
@@ -403,6 +403,10 @@ const handoverTrigger = createHandoverTrigger<RoomState & { readonly runId: stri
     return record ? (record.online?.role === "copy" ? "copy" : "run") : "missing";
   },
   handOver: (state, last) => handOver(state, last),
+  roomCopyKey: (state) => {
+    const copy = state.campaignCopy ?? lastGuest.copy;
+    return copy ? `${copy.runId}@${copy.rev}` : null;
+  },
   checkOwnRun: async (state) => {
     const runId = state.settings?.campaign?.runId;
     const check = await campaignHostPreflight(state);

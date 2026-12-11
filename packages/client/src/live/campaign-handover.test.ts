@@ -279,6 +279,7 @@ describe("handover trigger (state-based)", () => {
       stored?: "copy" | "run" | "missing";
       results?: (HandoverRefusal | null)[];
       checkOwnRun?: (state: View) => Promise<HandoverRefusal | null>;
+      roomCopyKey?: (state: View) => string | null;
     } = {},
   ) {
     let now = 0;
@@ -292,6 +293,7 @@ describe("handover trigger (state-based)", () => {
         return results.shift() ?? null;
       },
       ...(opts.checkOwnRun ? { checkOwnRun: opts.checkOwnRun } : {}),
+      ...(opts.roomCopyKey ? { roomCopyKey: opts.roomCopyKey } : {}),
       hosting: () => hosting,
       now: () => now,
     });
@@ -331,6 +333,27 @@ describe("handover trigger (state-based)", () => {
     await t.trigger.idle();
     expect(t.calls).toHaveLength(0);
     expect(checked).toEqual(["A"]);
+  });
+
+  test("an own run checked before any room copy is known is checked again when the copy arrives", async () => {
+    let copy: string | null = null;
+    const checked: (string | null)[] = [];
+    const t = make({
+      stored: "run",
+      checkOwnRun: async () => (checked.push(copy), copy ? "own-run-behind" : null),
+      roomCopyKey: () => copy,
+    });
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    expect(checked).toEqual([null, null]);
+    copy = "r1@6";
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    expect(checked).toEqual([null, null, "r1@6"]);
   });
 
   test("a changed answer is retried once, then not asked again", async () => {

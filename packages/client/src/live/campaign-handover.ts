@@ -295,10 +295,15 @@ export interface HandoverTriggerDeps<S extends HandoverRoomView> {
    */
   readonly handOver: (state: S, last: boolean) => Promise<HandoverRefusal | null>;
   /**
-   * Judges a run this device already owns (stored row `run`) against the room's copy, read-only. A refusal is shown and the run
-   * is not hosted; null leaves it as it is (an ordinary host, a reload, or a successor whose own run is the newest).
+   * Judges a run this device already owns (stored row `run`) against the room's copy, read-only. A refusal only sets the hand-over
+   * status shown on the screens (the trigger does not stop hosting); null leaves it as it is (an ordinary host, a reload, or a successor whose own run is the newest).
    */
   readonly checkOwnRun?: (state: S) => Promise<HandoverRefusal | null>;
+  /**
+   * Which room copy `checkOwnRun` would judge against now (for example `runId@rev`), or null when none is known yet. A check made
+   * with no copy is not final: it runs again when a copy arrives or moves on.
+   */
+  readonly roomCopyKey?: (state: S) => string | null;
   /** True while this device is itself binding a run to the room (`hostCampaignRun`), which promotes its own copy. */
   readonly hosting: () => boolean;
   readonly now: () => number;
@@ -329,14 +334,21 @@ export function createHandoverTrigger<S extends HandoverRoomView>(deps: Handover
   let room: string | null = null;
   let running: Promise<void> | null = null;
   let done: string | null = null;
+  /** An own run's check, tied to the room copy it judged against (never set when no copy was known). */
+  let ownDone: string | null = null;
 
   async function run(state: S, runId: string): Promise<void> {
     try {
       if (deps.hosting()) return;
       const row = await deps.stored(runId);
       if (row === "run") {
-        if (deps.checkOwnRun && !deps.hosting()) await deps.checkOwnRun(state);
-        done = `${state.roomId}|${runId}`;
+        if (!deps.checkOwnRun) {
+          done = `${state.roomId}|${runId}`;
+          return;
+        }
+        const key = deps.roomCopyKey?.(state) ?? null;
+        await deps.checkOwnRun(state);
+        if (key !== null || !deps.roomCopyKey) ownDone = `${state.roomId}|${runId}|${key ?? ""}`;
         return;
       }
       if (deps.hosting()) return;
@@ -357,11 +369,13 @@ export function createHandoverTrigger<S extends HandoverRoomView>(deps: Handover
       if (ended || state.roomId !== room) {
         arm = null;
         done = null;
+        ownDone = null;
         room = ended ? null : state.roomId;
       }
       if (arm && (deps.now() - arm.at > armMs || (arm.roomId !== null && arm.roomId !== state.roomId))) arm = null;
       if (ended || state.role !== "host" || state.connection !== "connected" || !state.runId) return;
       if (running || done === `${state.roomId}|${state.runId}`) return;
+      if (ownDone !== null && ownDone === `${state.roomId}|${state.runId}|${deps.roomCopyKey?.(state) ?? ""}`) return;
       const runId = state.runId;
       const current = run(state, runId).finally(() => {
         if (running === current) running = null;
