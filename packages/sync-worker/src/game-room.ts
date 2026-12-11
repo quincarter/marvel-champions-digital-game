@@ -623,6 +623,12 @@ export class GameRoomLogic {
   /** A participant id a seat was reclaimed from, to the id that holds it now, so an answer for the old id still arrives. */
   private readonly successors = new Map<string, string>();
   /**
+   * Tables whose host hand-over is committing (#884): set before the commit's put and cleared once the old host has been
+   * demoted. The offer is already gone from memory then, so `handingOver` alone no longer freezes the old host's batch that
+   * got past its checks and is waiting on an await; this fence does. Memory only.
+   */
+  private readonly committing = new Set<string>();
+  /**
    * Set when sockets were restored after a hibernation: the pending requests above were lost while the sockets stayed
    * open, so the first message handled sends everyone a fresh lobby and the clients ask again (they do on every lobby).
    */
@@ -945,6 +951,20 @@ export class GameRoomLogic {
     return this.limits.hostMigration === true && isHandingOver(this.lobby?.hosting?.[slot], this.clock());
   }
 
+  /** Whether the table's log must not move: a planned offer is open, or a hand-over is committing (its fence). */
+  private frozen(slot: string): boolean {
+    return this.committing.has(slot) || this.handingOver(slot);
+  }
+
+  /**
+   * Whether `who` is still the table's host and the log may move. Checked again after every await between a host message's
+   * first checks and its append: the host may have been demoted or the table frozen meanwhile.
+   */
+  private hostMayAppend(who: Participant, table: Table): Refusal | undefined {
+    if (this.hostOf(table.id)?.id !== who.id) return "not-allowed";
+    return this.frozen(table.id) ? "handing-over" : undefined;
+  }
+
   /**
    * The table a hand-over message names, loaded and ready, or the refusal. Only a started, unfinished game migrates
    * (section 0). Epic slots (per-table hosts and the organizer) arrive with P13 and P14.
@@ -988,6 +1008,7 @@ export class GameRoomLogic {
     const { slot } = message;
     const current = this.participants.get(who.id);
     if (!current || !this.hostsSlot(current, slot)) return this.refuse(socket, "not-allowed");
+    // Hook for P7: an offer that outlives HOST_OFFER_MS ends on the room's alarm, which emits `host-state` and `thawed`.
     const table = await this.hostableTable(slot);
     if (typeof table === "string") return this.refuse(socket, table);
     const now = this.clock();
@@ -1031,7 +1052,10 @@ export class GameRoomLogic {
     if (!offer || offer.seat !== seat) return;
     // Hook for P7: a vacancy's offer moves on to the next successor here.
     lobby.hosting = withoutOffer(lobby.hosting, slot, offer.planned ? undefined : { seat, why });
-    if (await this.saveLobby(before, false)) this.broadcastHostState(lobby, slot);
+    if (await this.saveLobby(before, false)) {
+      this.broadcastHostState(lobby, slot);
+      if (offer.planned) this.thawed(slot);
+    }
   }
 
   /** `host-decline`: the offered seat will not host. The offer ends (a planned hand-over's freeze with it). */
@@ -1057,6 +1081,19 @@ export class GameRoomLogic {
     );
     if (!(await this.saveLobby(before, false))) return this.refuse(socket, "not-saved");
     this.broadcastHostState(lobby, slot);
+    if (offer.planned) this.thawed(slot);
+  }
+
+  /**
+   * A planned hand-over ended without a claim (declined, or its claim refused): batches and proposals were refused while it
+   * froze the log, so the host is asked to resend from what the room holds.
+   * Hook for P7: an offer that expires on its deadline also emits `host-state` and calls this.
+   */
+  private thawed(slot: string): void {
+    const table = this.tableOf(slot);
+    if (!table) return;
+    this.resendAsked.delete(table.id);
+    this.askResend(table.id, table.commands.length);
   }
 
   /**
@@ -1101,6 +1138,8 @@ export class GameRoomLogic {
     if (!modsCovered(lobby.settings.mods, message.mods)) return turnDown("mods-mismatch");
     const proofed = judgeStamp(message.stamp, message.proof, {
       gid: table.gid,
+      epoch: table.epoch,
+      unverified: table.unverified,
       count: table.commands.length,
       checksums: table.checksums,
     });
@@ -1113,19 +1152,24 @@ export class GameRoomLogic {
     const old = this.hostOf(table.id);
     const priorEpoch = table.epoch;
     lobby.hosting = withHandOver(lobby.hosting, slot, hash, seat, now + HOST_REATTACH_MS);
-    table.epoch = priorEpoch + 1;
-    // The bump is exactly one per hand-over, whether or not it cut anything: its point is to void old receipts.
-    if (!(await this.saveLobby(before, false, { [headerKey(table.id)]: this.headerRow(table) }))) {
-      table.epoch = priorEpoch;
-      return this.refuse(socket, "not-saved");
+    // The fence holds from here (the offer is gone from memory) until the old host is demoted: its batch that passed its
+    // checks earlier is refused when it resumes, and the log the new host builds from is the log the room holds.
+    this.committing.add(table.id);
+    try {
+      // The bump is exactly one per hand-over, whether or not it cut anything: its point is to void old receipts. The
+      // row carries the new epoch, memory only after the save: a welcome meanwhile still says the old one.
+      const header = { ...this.headerRow(table), e: priorEpoch + 1 };
+      if (!(await this.saveLobby(before, false, { [headerKey(table.id)]: header }))) {
+        return this.refuse(socket, "not-saved");
+      }
+      table.epoch = priorEpoch + 1;
+      table.adjustedDirty = false;
+      // Committed. The old host keeps its socket and becomes a guest (a session swap on its device, `host-changed`).
+      if (old) this.makeHost(old.id, undefined, false);
+    } finally {
+      this.committing.delete(table.id);
     }
-    table.adjustedDirty = false;
-
-    // Committed. The old host keeps its socket and becomes a guest (a session swap on its device, `host-changed`).
-    if (old) {
-      this.makeHost(old.id, undefined, false);
-      await this.writeTail(table).catch(() => undefined); // the departing host's last word is stored, as when it leaves
-    }
+    if (old) await this.writeTail(table).catch(() => undefined); // the departing host's last word is stored, as when it leaves
     const gen = lobby.hosting[slot]!.gen;
     this.sendTo(claimant.id, { v: 1, ch: "room", kind: "host-token", slot, gen, token });
     this.broadcast({ v: 1, ch: "room", kind: "host-changed", slot, gen, host: claimant.id, hostSeat: seat });
@@ -1953,7 +1997,7 @@ export class GameRoomLogic {
       return this.refuse(socket, "not-allowed");
     }
     // The same freeze holds the host's own batches: its late ones are refused, and it resends if the offer ends unclaimed.
-    if (this.handingOver(table.id)) return this.refuse(socket, "handing-over");
+    if (this.frozen(table.id)) return this.refuse(socket, "handing-over");
     // A phase's cursor belongs to the game it was shown in: a new game, a rewound one or a finished one has none.
     if (message.kind === "start" || message.kind === "rewind" || message.kind === "end") {
       this.clearCursor(message.table, participant.id);
@@ -2311,6 +2355,9 @@ export class GameRoomLogic {
     >,
     lockHeld = false,
   ): Promise<void> {
+    // The awaits since the handler's checks (a load, the host stamp) may have let a hand-over commit.
+    const gone = this.hostMayAppend(host, table);
+    if (gone) return this.refuse(socket, gone);
     try {
       await this.gameMessage(socket, host, table, message, lockHeld);
     } finally {
@@ -2549,6 +2596,9 @@ export class GameRoomLogic {
         if (!checksums) return this.refuse(socket, "bad-message");
         if (table.overflow) return this.refuse(socket, "too-large");
         await this.flushLifecycle().catch(() => undefined);
+        // Right before appending: a hand-over that committed during the awaits above has demoted this host.
+        const demoted = this.hostMayAppend(host, table);
+        if (demoted) return this.refuse(socket, demoted);
         if (!table.hasHeader || message.from !== table.commands.length) {
           this.refuse(socket, "out-of-order");
           this.askResend(table.id, table.hasHeader ? table.commands.length : 0);
@@ -4517,7 +4567,7 @@ export class GameRoomLogic {
     await this.ensureLoaded(table);
     if (!table.hasHeader || table.ended) return this.refuse(socket, "out-of-order", askId);
     // A planned hand-over keeps the log still while the successor builds its engine (#884, section 2.5): seats retry.
-    if (this.handingOver(table.id)) return this.refuse(socket, "handing-over", askId);
+    if (this.frozen(table.id)) return this.refuse(socket, "handing-over", askId);
     // A bound Undo asked on a log the room has since cut or replaced is for a table that is gone.
     if (message.kind === "request" && message.epoch !== undefined && message.epoch !== table.epoch) {
       return this.refuse(socket, "out-of-order", askId);
@@ -4569,6 +4619,9 @@ export class GameRoomLogic {
   ): void {
     const table = this.tableOf(message.table);
     if (who.role !== "host" || who.table !== message.table || !table) return this.refuse(socket, "not-allowed");
+    // The freeze that holds the log still holds the host's proposal results too: a hand-over fails every pending proposal
+    // once, and a result sent into the freeze would be for a log the successor may not have.
+    if (message.kind !== "request-answer" && this.frozen(table.id)) return this.refuse(socket, "handing-over");
     let to = message.to;
     for (let hops = 0; hops < 8 && !this.participants.has(to) && this.successors.has(to); hops++) {
       to = this.successors.get(to)!;

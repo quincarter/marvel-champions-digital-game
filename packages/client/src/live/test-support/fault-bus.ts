@@ -561,9 +561,12 @@ export class SeatSide extends Watcher {
   readonly seats: string[] = [];
   /** The token of a `host-token` this side was minted, once a claim of it commits. */
   hostToken: string | null = null;
-  /** The game id and room epoch a claim stamps (the room's welcome does not carry them yet). */
+  /**
+   * The game id and room epoch a claim stamps (the room's welcome does not carry them yet). Unset, the epoch is the room's
+   * own (what a seat that heard every `rewind` holds); set it to model a claimant on an older log.
+   */
   gid = "g1";
-  epoch = 0;
+  epoch: number | undefined;
   /** The mods a claim reports as installed. */
   mods: LobbyMod[] = [];
 
@@ -594,7 +597,7 @@ export class SeatSide extends Watcher {
   stamp(): HostLogStamp {
     const count = this.applied.commands.length;
     // The checksum at the last checkpoint (the harness's games checksum every command: `s<count>`).
-    return { gid: this.gid, epoch: this.epoch, count, sum: `s${checkpointOf(count)}` };
+    return { gid: this.gid, epoch: this.epoch ?? this.bus.roomEpoch(), count, sum: `s${checkpointOf(count)}` };
   }
   /**
    * Sends a `host-claim`: "I will host". The room refuses it for now (`not-allowed`); the harness models the message so
@@ -733,6 +736,10 @@ export class FaultBus {
     throw new Error("the wire did not go quiet");
   }
 
+  /** The epoch in the table's stored header (what the room serves). */
+  roomEpoch(table = "t1"): number {
+    return (this.storage.map.get(`${table}:header`) as { e: number } | undefined)?.e ?? 0;
+  }
   /** How many commands the room holds in memory for the table. */
   roomLog(): number {
     return this.room.logLength();

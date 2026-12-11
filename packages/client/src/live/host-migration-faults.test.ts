@@ -189,6 +189,99 @@ describe("a failed lobby save during the hand-over", () => {
   }
 });
 
+describe("a planned hand-off with the old host connected", () => {
+  it("a batch in flight across the commit is refused: the room's log is the log the new host builds on", async () => {
+    const { bus, host, ann, bea, watcher } = await table();
+    for (const c of cmds(0, 5)) host.command(c);
+    await bus.settle();
+    host.handOver("s1");
+    await bus.settle();
+    expect(ann.received("host-offer")).toHaveLength(1);
+
+    // The commit's put is pending: the offer is gone from memory, the old host is still connected and still sends.
+    bus.storage.deferPut((k) => k === "lobby");
+    ann.claim();
+    const committing = bus.settle(); // waits on the parked put until it is released
+    await bus.storage.whenParked();
+    host.command(cmds(5, 6)[0]!);
+    await host.pump(); // the old host's own pipe is its own: the batch reaches the room mid-commit
+    bus.storage.releaseDeferred();
+    await committing;
+    await bus.settle();
+    expect(ann.received("host-token")).toHaveLength(1);
+    expect(host.received("refused").map((m) => m.reason)).toContain("handing-over");
+    // The old host is a guest now; its extra command was never part of the log.
+    expect(host.demoted).toBe(true);
+    expect(bus.roomLog()).toBe(5);
+
+    const next = await swapToHost(ann, bus);
+    for (const c of cmds(5, 8)) next.command(c);
+    await bus.settle();
+    // SENT: the new host resumed at the room's count. SAVED: the room's log is its engine's. APPLIED: followers agree.
+    expect(fromsOf(next)).toEqual([5, 6, 7]);
+    expect(bus.roomLog()).toBe(next.publisher.commandCount);
+    for (const side of [bea, watcher]) expect(side.applied.commands).toEqual(cmds(0, 8));
+  });
+});
+
+describe("a claimant on another epoch", () => {
+  it("is refused stale-log: no token, the slot as it was; the claimant that holds the room's epoch commits", async () => {
+    const { bus, host, ann, bea } = await table();
+    for (const c of cmds(0, 5)) host.command(c);
+    await bus.settle();
+    await bus.dropHost();
+    await bus.settle();
+    const epoch = storedEpoch(bus);
+    const rowBefore = JSON.stringify(bus.savedLobby());
+
+    ann.epoch = epoch - 1;
+    ann.claim();
+    await bus.settle();
+    expect(ann.received("refused").map((m) => m.reason)).toEqual(["stale-log"]);
+    expect(ann.received("host-token")).toEqual([]);
+    expect(bea.received("host-changed")).toEqual([]);
+    expect(JSON.stringify(bus.savedLobby())).toBe(rowBefore);
+    expect(storedEpoch(bus)).toBe(epoch);
+
+    ann.epoch = undefined;
+    ann.claim();
+    await bus.settle();
+    expect(ann.received("host-token")).toHaveLength(1);
+    expect(storedEpoch(bus)).toBe(epoch + 1);
+  });
+});
+
+describe("proposals across a hand-over", () => {
+  it("a pending proposal is voided once by the epoch change, and a later proposal on the new epoch is judged", async () => {
+    const { bus, host, ann, bea } = await table();
+    for (const c of cmds(0, 5)) host.command(c);
+    await bus.settle();
+    const epoch = storedEpoch(bus);
+    // Bea's proposal reaches the old host, which dies before it answers.
+    bea.send({ ch: "game", kind: "propose", table: "t1", command: { type: "pass" }, base: 5, pid: 1 });
+    await bus.settle();
+    expect(host.received("proposal")).toHaveLength(1);
+    await bus.dropHost();
+    await bus.settle();
+    ann.claim();
+    await bus.settle();
+    const next = await swapToHost(ann, bus);
+
+    // Every seat hears the new epoch once (the carrier a seat fails its pending proposals on), and no answer for pid 1.
+    expect(bea.received("rewind").filter((m) => m.epoch === epoch + 1)).toHaveLength(1);
+    expect(bea.received("proposal-accepted")).toEqual([]);
+    expect(bea.received("proposal-refused")).toEqual([]);
+
+    // A proposal on the new epoch reaches the new host, and its acceptance carries that epoch.
+    bea.send({ ch: "game", kind: "propose", table: "t1", command: { type: "pass" }, base: 5, pid: 2 });
+    await bus.settle();
+    expect(next.lastReceived("proposal")).toMatchObject({ pid: 2, base: 5 });
+    next.send({ ch: "game", kind: "proposal-accepted", table: "t1", to: bea.id, base: 5, pid: 2 });
+    await bus.settle();
+    expect(bea.received("proposal-accepted")).toEqual([expect.objectContaining({ pid: 2, epoch: epoch + 1 })]);
+  });
+});
+
 describe("the old host reconnecting afterwards", () => {
   it("joins as a guest: its token is revoked, it publishes nothing, and the new host's log is untouched", async () => {
     const { bus, host, ann, bea, watcher } = await table();

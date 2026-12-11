@@ -89,13 +89,13 @@ async function table({ hostMigration = true, count = 3 }: { hostMigration?: bool
       checksums: { "0": "s0", ...sums(0, count) },
     });
   }
-  const claim = (s: FakeSocket, over: Record<string, unknown> = {}) =>
+  const claim = async (s: FakeSocket, over: Record<string, unknown> = {}) =>
     send(s, {
       ch: "room",
       kind: "host-claim",
       slot: "t1",
       gen: 0,
-      stamp: { gid: GID, epoch: 0, count, sum: `s${Math.floor(count / 10) * 10}` },
+      stamp: { gid: GID, epoch: (await header())!.e, count, sum: `s${Math.floor(count / 10) * 10}` },
       mods: [{ id: "m", version: "1" }],
       ...over,
     });
@@ -117,13 +117,33 @@ async function table({ hostMigration = true, count = 3 }: { hostMigration?: bool
       return put(...args);
     };
   };
+  /** Holds the next put that touches `key` until `release()` (or `fail()`); `reached` resolves once it is held. */
+  const gatePut = (key: string) => {
+    const put = storage.put.bind(storage) as (...a: unknown[]) => Promise<unknown>;
+    let armed = true;
+    let resume!: (ok: boolean) => void;
+    let reach!: () => void;
+    const reached = new Promise<void>((r) => (reach = r));
+    (storage as { put: unknown }).put = (...args: unknown[]) => {
+      const keys = typeof args[0] === "string" ? [args[0]] : Object.keys(args[0] as object);
+      if (armed && keys.includes(key)) {
+        armed = false;
+        reach();
+        return new Promise((resolve, reject) => {
+          resume = (ok) => (ok ? resolve(put(...args)) : reject(new Error("down")));
+        });
+      }
+      return put(...args);
+    };
+    return { reached, release: () => resume(true), fail: () => resume(false) };
+  };
   const puts: string[][] = [];
   const put = storage.put.bind(storage) as (...a: unknown[]) => Promise<unknown>;
   (storage as { put: unknown }).put = (...args: unknown[]) => {
     puts.push(typeof args[0] === "string" ? [args[0]] : Object.keys(args[0] as object));
     return put(...args);
   };
-  return { room, storage, clock, send, join, h, ann, bea, claim, lobbyRow, header, failPut, puts, count };
+  return { room, storage, clock, send, join, h, ann, bea, claim, lobbyRow, header, failPut, gatePut, puts, count };
 }
 
 describe("the arbiter's pure checks", () => {
@@ -158,18 +178,27 @@ describe("the arbiter's pure checks", () => {
     expect(modsCovered([], [])).toBe(true);
   });
 
-  it("judges a log stamp: same game, not shorter, checksum agrees, a longer log proves the room's checkpoint", () => {
-    const room = { gid: "g", count: 12, checksums: { "0": "a", "10": "b" } };
-    expect(judgeStamp({ gid: "g", count: 12, sum: "b" }, undefined, room)).toBe(true);
-    expect(judgeStamp({ gid: "g", count: 12, sum: "x" }, undefined, room)).toBe(false);
-    expect(judgeStamp({ gid: "h", count: 12, sum: "b" }, undefined, room)).toBe(false);
-    expect(judgeStamp({ gid: "g", count: 11, sum: "b" }, undefined, room)).toBe(false);
-    expect(judgeStamp({ gid: "g", count: 12, sum: "b" }, undefined, { ...room, gid: undefined })).toBe(false);
-    // A longer log: its checkpoint (20) is past the room's, so only the proof at 10 can vouch for it.
-    expect(judgeStamp({ gid: "g", count: 25, sum: "z" }, undefined, room)).toBe(false);
-    expect(judgeStamp({ gid: "g", count: 25, sum: "z" }, { at: 10, sum: "b" }, room)).toBe(true);
-    expect(judgeStamp({ gid: "g", count: 25, sum: "z" }, { at: 10, sum: "nope" }, room)).toBe(false);
-    expect(judgeStamp({ gid: "g", count: 25, sum: "z" }, { at: 0, sum: "a" }, room)).toBe(false);
+  it("judges a log stamp: same game and epoch, the room's length, checksum agrees; longer only for an unverified tail", () => {
+    const room = { gid: "g", epoch: 2, unverified: false, count: 12, checksums: { "0": "a", "10": "b" } };
+    const at = (over: object, proof?: { at: number; sum: string }, r: object = room) =>
+      judgeStamp({ gid: "g", epoch: 2, count: 12, sum: "b", ...over }, proof, { ...room, ...r });
+    expect(at({})).toBe(true);
+    expect(at({ sum: "x" })).toBe(false);
+    expect(at({ gid: "h" })).toBe(false);
+    expect(at({ count: 11 })).toBe(false);
+    expect(at({}, undefined, { gid: undefined })).toBe(false);
+    // Scenario B: the same length from an older (or newer) epoch is another log.
+    expect(at({ epoch: 1 })).toBe(false);
+    expect(at({ epoch: 3 })).toBe(false);
+    // Scenario A: a verified room's tail is the truth; a longer log is commands it cut back (undone) coming back.
+    expect(at({ count: 25, sum: "z" }, { at: 10, sum: "b" })).toBe(false);
+    // A woken room (unverified tail) may have lost commands: a longer log that proves the room's checkpoint 10 wins.
+    const woken = { unverified: true };
+    expect(at({ count: 25, sum: "z" }, undefined, woken)).toBe(false);
+    expect(at({ count: 25, sum: "z" }, { at: 10, sum: "b" }, woken)).toBe(true);
+    expect(at({ count: 25, sum: "z" }, { at: 10, sum: "nope" }, woken)).toBe(false);
+    expect(at({ count: 25, sum: "z" }, { at: 0, sum: "a" }, woken)).toBe(false);
+    expect(at({ count: 25, epoch: 1, sum: "z" }, { at: 10, sum: "b" }, woken)).toBe(false);
   });
 
   it("changes the row: offer on and off, tried once per seat, a hand-over bumps gen and clears the vacancy", () => {
@@ -300,9 +329,10 @@ describe("host-claim: the arbiter and the commit", () => {
     await t.claim(w);
     expect(w.refusals).toEqual(["not-eligible"]);
     await t.claim(t.ann, { slot: "t2" });
-    await t.claim(t.ann, { stamp: { gid: "other", epoch: 0, count: 3, sum: "s3" } });
-    await t.claim(t.ann, { stamp: { gid: GID, epoch: 0, count: 2, sum: "s2" } });
-    await t.claim(t.ann, { stamp: { gid: GID, epoch: 0, count: 3, sum: "bad" } });
+    const e = (await t.header())!.e;
+    await t.claim(t.ann, { stamp: { gid: "other", epoch: e, count: 3, sum: "s3" } });
+    await t.claim(t.ann, { stamp: { gid: GID, epoch: e, count: 2, sum: "s2" } });
+    await t.claim(t.ann, { stamp: { gid: GID, epoch: e, count: 3, sum: "bad" } });
     expect(t.ann.refusals).toEqual(["no-such-table", "stale-log", "stale-log", "stale-log"]);
     await t.claim(t.ann, { mods: [] });
     expect(t.ann.refusals.at(-1)).toBe("mods-mismatch");
@@ -324,10 +354,120 @@ describe("host-claim: the arbiter and the commit", () => {
   it("accepts a longer log that proves the room's checkpoint (the room woke and lost its tail)", async () => {
     const t = await table({ count: 10 });
     await t.room.close(t.h);
-    await t.claim(t.ann, { stamp: { gid: GID, epoch: 0, count: 14, sum: "s10" } });
+    // A woken room has not confirmed its tail in this lifetime (P7 sets this flag on wake).
+    (t.room as unknown as { tables: Map<string, { unverified: boolean }> }).tables.get("t1")!.unverified = true;
+    await t.claim(t.ann, { stamp: { gid: GID, epoch: (await t.header())!.e, count: 14, sum: "s10" } });
     // Its own checkpoint (10) is the room's: s10 agrees, the tail past it is the claimant's.
     expect(t.ann.of("host-token")).toHaveLength(1);
     expect(t.bea.last("rewind")).toMatchObject({ to: 10 });
+  });
+
+  it("refuses a claimant whose log the room has cut back (Scenario A: undone commands re-uploaded) or another epoch (B)", async () => {
+    const t = await table({ count: 5 });
+    await t.send(t.h, { ch: "game", kind: "rewind", table: "t1", to: 3 });
+    const epoch = (await t.header())!.e;
+    expect(epoch).toBeGreaterThan(0);
+    await t.room.close(t.h);
+    // A: the claimant still has the five commands the host undid, at the room's own epoch: the room's tail is verified.
+    await t.claim(t.ann, { stamp: { gid: GID, epoch, count: 5, sum: "s0" } });
+    // B: the same length as the room's, from the epoch before the cut.
+    await t.claim(t.ann, { stamp: { gid: GID, epoch: epoch - 1, count: 3, sum: "s0" } });
+    expect(t.ann.refusals).toEqual(["stale-log", "stale-log"]);
+    expect(t.ann.of("host-token")).toEqual([]);
+    // The room's own log, at its epoch, is accepted.
+    await t.claim(t.ann, { stamp: { gid: GID, epoch, count: 3, sum: "s0" } });
+    expect(t.ann.of("host-token")).toHaveLength(1);
+  });
+
+  it("never serves the new epoch before the commit lands: a welcome during a failing put still says E", async () => {
+    const t = await table();
+    await t.send(t.h, { ch: "room", kind: "host-order", slot: "t1", order: ["s2"] });
+    await t.room.close(t.h);
+    const epoch = (await t.header())!.e;
+    const gate = t.gatePut("t1:header");
+    const claim = t.claim(t.ann);
+    await gate.reached;
+    // The new epoch is built into the stored row only: what a welcome or an answer reads is still E.
+    const mem = (t.room as unknown as { tables: Map<string, { epoch: number }> }).tables.get("t1")!;
+    expect(mem.epoch).toBe(epoch);
+    gate.fail();
+    await claim;
+    expect(t.ann.refusals).toEqual(["not-saved"]);
+    expect((await t.header())!.e).toBe(epoch);
+    expect(mem.epoch).toBe(epoch);
+  });
+
+  it("refuses the old host's batch that is in flight while the commit is pending and after it lands", async () => {
+    const t = await table();
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    const gate = t.gatePut("lobby");
+    const claim = t.claim(t.ann);
+    await gate.reached;
+    // The offer is gone from memory and the put is pending: the old host is still connected and still the host.
+    await t.send(t.h, {
+      ch: "game",
+      kind: "commands",
+      table: "t1",
+      from: 3,
+      commands: [{ n: 3 }],
+      checksums: sums(3, 4),
+    });
+    expect(t.h.refusals).toEqual(["handing-over"]);
+    gate.release();
+    await claim;
+    expect(t.ann.of("host-token")).toHaveLength(1);
+    expect(t.room.logLength()).toBe(3);
+    expect(t.bea.of("commands").filter((m) => m.from === 3)).toEqual([]);
+  });
+
+  it("refuses a batch that passed its checks before the commit and resumes after it", async () => {
+    const t = await table();
+    t.clock.now += 3_700_000; // the next host message writes the host stamp: a put the batch waits on
+    const stamp = t.gatePut("meta");
+    const batch = t.send(t.h, {
+      ch: "game",
+      kind: "commands",
+      table: "t1",
+      from: 3,
+      commands: [{ n: 3 }],
+      checksums: sums(3, 4),
+    });
+    // The batch is past its door (host, no freeze) and waits on the host stamp's write; the hand-over commits meanwhile.
+    await stamp.reached;
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    await t.claim(t.ann);
+    expect(t.ann.of("host-token")).toHaveLength(1);
+    stamp.release();
+    await batch;
+    expect(t.h.refusals).toEqual(["not-allowed"]);
+    expect(t.room.logLength()).toBe(3);
+    expect(t.bea.of("commands").filter((m) => m.from === 3)).toEqual([]);
+  });
+
+  it("refuses the host's proposal results during the freeze, and asks it to resend when a planned offer is declined", async () => {
+    const t = await table();
+    await t.send(t.bea, { ch: "game", kind: "propose", table: "t1", command: { type: "pass" }, base: 3, pid: 1 });
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    await t.send(t.h, { ch: "game", kind: "proposal-accepted", table: "t1", to: t.bea.id, base: 3, pid: 1 });
+    await t.send(t.h, {
+      ch: "game",
+      kind: "proposal-refused",
+      table: "t1",
+      to: t.bea.id,
+      base: 3,
+      pid: 1,
+      reason: "stale",
+    });
+    expect(t.h.refusals).toEqual(["handing-over", "handing-over"]);
+    expect(t.bea.of("proposal-accepted")).toEqual([]);
+    const asked = t.h.of("resend").length;
+    await t.send(t.ann, { ch: "room", kind: "host-decline", slot: "t1", gen: 0 });
+    expect(t.h.of("resend")).toHaveLength(asked + 1);
+    expect(t.h.last("resend")).toMatchObject({ from: 3 });
+    // A refused claim of the planned offer ends it too, and the host is asked again.
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    await t.claim(t.ann, { mods: [] });
+    expect(t.h.of("resend")).toHaveLength(asked + 2);
   });
 
   for (const key of ["lobby", "t1:header"]) {

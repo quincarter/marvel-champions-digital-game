@@ -249,20 +249,31 @@ export interface RoomLogFacts {
   gid: string | undefined;
   /** Commands held. */
   count: number;
+  /** The log's epoch (a cut or a hand-over bumps it): a stamp from another epoch is another log. */
+  epoch: number;
+  /**
+   * The room's tail is not confirmed in this lifetime (a woken room, sections 2.6 point 5 and 2.8 point 5): commands may
+   * have been lost with it, so a claimant's longer log can be the truth. A confirmed tail is the truth, and a longer log
+   * would only be commands the room cut back (an undo) coming back.
+   */
+  unverified: boolean;
   checksums: Readonly<Record<string, string>>;
 }
 
 /**
- * Whether a claimant's log stamp is a log the room can check against its own (sections 2.5 and 2.8 point 5): the same game,
- * at least as long, and its checksum agrees where the room holds one. A longer log has its own checkpoint past the room's,
- * so it must carry a `proof`: its checksum at the room's last checkpoint. A prefix the room cannot check is refused.
+ * Whether a claimant's log stamp is a log the room can check against its own (sections 2.5 and 2.8 point 5): the same game
+ * and epoch (an older epoch is a log the room has since cut or replaced: undone commands must not come back), exactly the
+ * room's length, or longer only when the room's tail is unverified. Its checksum must agree where the room holds one. A
+ * longer log has its own checkpoint past the room's, so it must carry a `proof`: its checksum at the room's last
+ * checkpoint. A prefix the room cannot check is refused.
  */
 export function judgeStamp(
-  stamp: { gid: string; count: number; sum: string },
+  stamp: { gid: string; epoch: number; count: number; sum: string },
   proof: { at: number; sum: string } | undefined,
   room: RoomLogFacts,
 ): boolean {
-  if (room.gid === undefined || stamp.gid !== room.gid || stamp.count < room.count) return false;
+  if (room.gid === undefined || stamp.gid !== room.gid || stamp.epoch !== room.epoch) return false;
+  if (stamp.count < room.count || (stamp.count > room.count && !room.unverified)) return false;
   const own = room.checksums[String(checkpointOf(stamp.count))];
   if (own !== undefined) return own === stamp.sum;
   let last = -1;
