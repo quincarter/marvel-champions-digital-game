@@ -9,6 +9,10 @@ export interface PastGamesSearchModel {
   readonly exportLabel: string;
   /** Nothing to export (no games shown) or something is running. */
   readonly exportDisabled: boolean;
+  /** "Remove games...", opening the removal sheet (#1159). */
+  readonly removeLabel: string;
+  /** No finished games, or something is running. */
+  readonly removeDisabled: boolean;
 }
 
 export interface McPastGamesSearchProps {

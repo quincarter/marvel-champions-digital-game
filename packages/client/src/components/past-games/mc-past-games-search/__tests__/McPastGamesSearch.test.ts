@@ -14,6 +14,8 @@ const model: PastGamesSearchModel = {
   clearLabel: "Clear",
   exportLabel: "Export for MC Tracker (CSV)",
   exportDisabled: false,
+  removeLabel: "Remove games…",
+  removeDisabled: false,
 };
 
 async function mount(m: PastGamesSearchModel = model): Promise<McPastGamesSearch> {
@@ -34,7 +36,7 @@ describe("mc-past-games-search", () => {
     expect(bar.wrap).toBe(true);
     const button = el.shadowRoot!.querySelector<HTMLElement>("mc-button")!;
     expect(button.dataset.stop).toBe("export-tracker");
-    expect(button.getAttribute("slot")).toBe("start");
+    expect(button.parentElement!.getAttribute("slot")).toBe("start");
     const field = bar.shadowRoot!.querySelector<HTMLElement & { value: string; placeholder: string }>(
       "mc-search-field",
     )!;
@@ -54,6 +56,21 @@ describe("mc-past-games-search", () => {
     await el.updateComplete;
     await el.shadowRoot!.querySelector<McSearchBar>("mc-search-bar")!.updateComplete;
     expect(el.field!.value).toBe("");
+  });
+
+  it("has a Remove games button beside the export, which opens the removal sheet and dims with nothing to remove", async () => {
+    const el = await mount();
+    const heard = vi.fn();
+    el.addEventListener("mc-past-games", (event) => heard((event as CustomEvent).detail));
+    const remove = el.shadowRoot!.querySelector<HTMLElement & { disabled: boolean; label: string }>(
+      '[data-stop="remove-open"]',
+    )!;
+    expect(remove.label).toBe("Remove games…");
+    remove.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(heard).toHaveBeenCalledWith({ type: "remove-open" });
+    el.model = { ...model, removeDisabled: true };
+    await el.updateComplete;
+    expect(remove.disabled).toBe(true);
   });
 
   it("raises the export and dims it while there is nothing to export", async () => {

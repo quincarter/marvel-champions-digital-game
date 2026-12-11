@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DEFAULT_MERGERS, mergeModInstalls, mergeUnlocks } from "./sync-merge.js";
+import { DEFAULT_MERGERS, mergeModInstalls, mergeRetainedRow, mergerFor, mergeUnlocks } from "./sync-merge.js";
 
 const prefs = (over: Record<string, unknown>) =>
   JSON.stringify({ version: 2, unlockAll: false, heroIds: [], campaignIds: [], scenarioIds: [], charges: [], ...over });
@@ -107,5 +107,67 @@ describe("mergeModInstalls", () => {
 
   it("is registered for the mc-mod-installs key", () => {
     expect(DEFAULT_MERGERS["ls:mc-mod-installs"]).toBe(mergeModInstalls);
+  });
+});
+
+describe("mergeRetainedRow (Codex review, PR #1403)", () => {
+  const row = (over: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      id: "g",
+      status: "won",
+      round: 5,
+      updatedAt: 100,
+      config: { scenarioId: "rhino", players: [] },
+      ...over,
+    });
+  const both = (a: string, b: string) => [mergeRetainedRow(a, b), mergeRetainedRow(b, a)];
+
+  it("keeps the newer reading of the save, in either order", () => {
+    const old = row();
+    const newer = row({ updatedAt: 200, round: 4 });
+    expect(both(old, newer)).toEqual([newer, newer]);
+  });
+
+  it("keeps a backfilled summary over the row kept before it, in either order", () => {
+    const before = row({ summary: { lossReason: null, heroesDefeated: 0 } });
+    // A backfill raises the save's stamp and adds counters: either alone decides it.
+    const backfilled = row({ updatedAt: 150, summary: { lossReason: null, heroesDefeated: 0, teamUpsPlayed: 2 } });
+    expect(both(before, backfilled)).toEqual([backfilled, backfilled]);
+    const sameStamp = row({ summary: { lossReason: null, heroesDefeated: 0, teamUpsPlayed: 2 } });
+    expect(both(before, sameStamp)).toEqual([sameStamp, sameStamp]);
+    expect(both(row(), before)).toEqual([before, before]);
+  });
+
+  it("breaks a full tie by the text, so both devices end with the same row", () => {
+    const one = row({ round: 5 });
+    const two = row({ round: 6 });
+    const [first, second] = both(one, two);
+    expect(first).toBe(second);
+    expect([one, two]).toContain(first);
+    expect(both(one, one)).toEqual([one, one]);
+  });
+
+  it("a row beats text that is not one; two bad values give the same one in either order", () => {
+    const good = row();
+    expect(both(good, "{oops")).toEqual([good, good]);
+    expect(both("[1]", "{oops")).toEqual(["{oops", "{oops"]);
+  });
+
+  it("two bad values that aren't strings give one of them, the same in either order, never empty text", () => {
+    // Compared by their JSON text ("null" > "7"), so either order gives the same one.
+    expect(both(null as unknown as string, 7 as unknown as string)).toEqual([null, null]);
+    expect(both({ a: 1 } as unknown as string, [2] as unknown as string)).toEqual([{ a: 1 }, { a: 1 }]);
+    // A string beats a non-string, even an empty one.
+    expect(both("", 7 as unknown as string)).toEqual(["", ""]);
+    expect(both("{oops", null as unknown as string)).toEqual(["{oops", "{oops"]);
+  });
+
+  it("is registered for every kept game's key by prefix; other keys keep their own merger or none", () => {
+    expect(mergerFor("ls:mc-retained-progress:g1")).toBe(mergeRetainedRow);
+    expect(mergerFor("ls:mc-retained-progress:anything:else")).toBe(mergeRetainedRow);
+    expect(mergerFor("ls:mc-retained-progressive")).toBeUndefined();
+    expect(mergerFor("ls:mc-unlocks")).toBe(mergeUnlocks);
+    expect(mergerFor("ls:mc-settings")).toBeUndefined();
+    expect(mergerFor("ls:mc-unlocks", {})).toBeUndefined();
   });
 });

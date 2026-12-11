@@ -45,6 +45,7 @@ export type HostRequest =
   | { readonly kind: "latestSave"; readonly id: number }
   | { readonly kind: "activeSaves"; readonly id: number }
   | { readonly kind: "retireSave"; readonly id: number; readonly gameId: string }
+  | { readonly kind: "deleteSaves"; readonly id: number; readonly gameIds: readonly string[] }
   | { readonly kind: "listSaves"; readonly id: number }
   | { readonly kind: "recordRoomPlay"; readonly id: number; readonly gameId: string; readonly roomPlay: RoomPlayRecord }
   | { readonly kind: "backfillSummaries"; readonly id: number; readonly ids?: readonly string[] }
@@ -76,6 +77,7 @@ export type HostResponse =
   | { readonly kind: "latestSave"; readonly id: number; readonly meta: SaveMeta | null }
   | { readonly kind: "activeSaves"; readonly id: number; readonly saves: readonly SaveMeta[] }
   | { readonly kind: "retired"; readonly id: number }
+  | { readonly kind: "deletedSaves"; readonly id: number; readonly deleted: number }
   | { readonly kind: "roomPlayRecorded"; readonly id: number }
   | { readonly kind: "listSaves"; readonly id: number; readonly saves: readonly SaveMeta[] }
   | { readonly kind: "backfilled"; readonly id: number; readonly written: number }

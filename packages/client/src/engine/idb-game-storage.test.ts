@@ -99,3 +99,38 @@ describe("replaceFinished (#909)", () => {
     expect((await idb.load("g"))?.commands).toHaveLength(2);
   });
 });
+
+describe("delete (#1159)", () => {
+  test("drops the summary row, the baseline and every command of one game, and only that game", async () => {
+    const factory = new IDBFactory();
+    const storage = new IdbGameStorage(factory, { platform: "windows" });
+    const row = (id: string) =>
+      ({
+        id,
+        schema: SAVE_SCHEMA,
+        config: { scenarioId: "rhino" },
+        createdAt: 1,
+        updatedAt: 2,
+        status: "won",
+        round: 1,
+        commandCount: 0,
+        outcome: null,
+        campaignId: null,
+        campaignNodeId: null,
+      }) as unknown as SaveMeta;
+    const progress = { round: 1, commandCount: 1, updatedAt: 3, status: "won", outcome: null } as never;
+    for (const id of ["gone", "kept"]) {
+      await storage.create(row(id), { id } as never);
+      await storage.append(id, 0, { kind: "x" } as never, progress);
+    }
+    await storage.delete("gone");
+    expect((await storage.list()).map((game) => game.id)).toEqual(["kept"]);
+    expect(await storage.load("gone")).toBeNull();
+    expect((await storage.load("kept"))!.commands).toHaveLength(1);
+    // Making the id again starts from an empty log: no command row survived.
+    await storage.create(row("gone"), { id: "gone" } as never);
+    expect((await storage.load("gone"))!.commands).toEqual([]);
+    // A game not stored is left alone.
+    await expect(storage.delete("nobody")).resolves.toBeUndefined();
+  });
+});

@@ -34,6 +34,8 @@ import { pendingBasicPowers, withFilledTargets } from "../view/pending-targets.j
 import { actingPlayer } from "../engine/acting-player.js";
 import { emptyRecord, type GameRecord } from "../engine/game-record.js";
 import type { SaveMeta } from "../engine/game-storage.js";
+import { retainProgressOf } from "../progression/retained-progress.js";
+import { guardSaveRemoval } from "./save-removal-guard.js";
 import type {
   EngineHost,
   EngineUpdate,
@@ -328,6 +330,23 @@ export class SessionStore {
   /** Drops a game from the in-progress list ("abandoned"; it counts as played). Rejects when the write fails. */
   retireSave(gameId: string): Promise<void> {
     return this.#host.retireSave(gameId);
+  }
+
+  /**
+   * Deletes finished games from the history for good (Past games' "Remove from history", #1159). Resolves to how many
+   * went; rejects when the write fails. What the games earned is kept first (`progression/retained-progress.ts`; the
+   * owner, 2026-12-09): they leave the history and the stats, never the unlocks, champion points or achievements. When
+   * those rows cannot be written, nothing is deleted. Device sync is paused around it (`save-removal-guard.ts`): no
+   * sync run snapshots or applies between the rows being written and the games being deleted.
+   */
+  deleteSaves(gameIds: readonly string[]): Promise<number> {
+    return guardSaveRemoval(async () => {
+      const wanted = new Set(gameIds);
+      const doomed = (await this.#host.listSaves()).filter((meta) => wanted.has(meta.id));
+      const kept = retainProgressOf(doomed);
+      if (kept !== "kept") throw new Error(t("pastGames.remove.keepFailed"));
+      return this.#host.deleteSaves(gameIds);
+    });
   }
 
   /**

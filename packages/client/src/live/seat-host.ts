@@ -248,6 +248,10 @@ export class SeatEngineHost implements EngineHost {
 
   async retireSave(_gameId: string): Promise<void> {}
 
+  async deleteSaves(_gameIds: readonly string[]): Promise<number> {
+    return 0;
+  }
+
   async listSaves(): Promise<readonly SaveMeta[]> {
     return [];
   }

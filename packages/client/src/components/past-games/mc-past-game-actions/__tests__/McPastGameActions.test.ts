@@ -11,6 +11,7 @@ const actions: McPastGameActions["actions"] = [
   { action: "share", label: "Share link" },
   { action: "export", label: "Export" },
   { action: "log", label: "Log" },
+  { action: "remove", label: "Remove from history" },
 ];
 
 async function mount(busy = false): Promise<McPastGameActions> {
@@ -32,8 +33,27 @@ describe("mc-past-game-actions", () => {
       "action:share",
       "action:export",
       "action:log",
+      "action:remove",
     ]);
-    expect(buttons.map((button) => button.kind)).toEqual(["primary", "secondary", "secondary", "secondary"]);
+    expect(buttons.map((button) => button.kind)).toEqual([
+      "primary",
+      "secondary",
+      "secondary",
+      "secondary",
+      "secondary",
+    ]);
+  });
+
+  it("puts Remove from history under the three, as its own quiet row", async () => {
+    const el = await mount();
+    const remove = el.shadowRoot!.querySelector<HTMLElement>('[data-stop="action:remove"]')!;
+    expect(remove.classList.contains("remove")).toBe(true);
+    expect(remove.parentNode).toBe(el.shadowRoot);
+    expect(el.shadowRoot!.querySelectorAll(".rest mc-button")).toHaveLength(3);
+    const heard = vi.fn();
+    el.addEventListener("mc-past-games", (event) => heard((event as CustomEvent).detail));
+    remove.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(heard).toHaveBeenCalledWith({ type: "action", id: "g1", action: "remove" });
   });
 
   it("says which action on which game was pressed", async () => {

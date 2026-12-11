@@ -16,6 +16,11 @@ const KEEP_MS = 30_000;
 
 let cached: { readonly at: number; readonly insights: Promise<DeckInsights> } | null = null;
 
+/** Forgets the kept insights: games were deleted from the history (#1159), so the next ask folds the saves again. */
+export function forgetDeckInsights(): void {
+  cached = null;
+}
+
 /** The insights, folded now or within the last `KEEP_MS`. */
 export function deckInsightsNow(
   listSaves: () => Promise<readonly SaveMeta[]>,
