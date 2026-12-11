@@ -651,6 +651,44 @@ describe("the run guard leaves ordinary runs on the plain sync path", () => {
     expect(await nameOf(phone)).toBe("pc edit 2");
   });
 
+  for (const [order, pcAt] of [
+    ["newer", 9000],
+    ["older", 1000],
+  ] as const) {
+    test(`N: a promoted fork wins the first upload and the original host's independent edit is stamped ${order} than the fork: both forks are kept`, async () => {
+      const server = new FakeServer();
+      const pc = device(server);
+      const phone = device(server);
+      await phone.storage.storeCopy(record("r1", "table fork"), mark(lineStamp("r1", 9, { writeId: "phone-9" })));
+      await phone.storage.promoteCopy("r1");
+      await phone.storage.put({ ...(await phone.storage.load("r1"))!, name: "fork played", updatedAt: 5000 });
+      expect((await phone.sync()).pushed).toBe(1);
+      const before = (await server.versionOf(creds, campaignKey()))!;
+      await pc.storage.create(record("r1", "v1"));
+      await pc.storage.put({ ...(await pc.storage.load("r1"))!, name: "pc independent", updatedAt: pcAt });
+      for (let i = 0; i < 4; i++) {
+        expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
+        expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+      }
+      expect(await nameOf(pc)).toBe("pc independent");
+      expect(await nameOf(phone)).toBe("fork played");
+      expect(await server.versionOf(creds, campaignKey())).toBe(before);
+    });
+  }
+
+  test("O: an ahead promoted run in the cloud applies over an unchanged ordinary run", async () => {
+    const { server, pc, phone } = await pair();
+    const host = device(server);
+    const stamp = stampOfRecord((await pc.storage.load("r1"))!);
+    await host.storage.storeCopy(record("r1", "table"), mark(stamp));
+    await host.storage.promoteCopy("r1");
+    await edit(host, "promoted ahead");
+    expect((await host.sync()).pushed).toBe(1);
+    expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 1 });
+    expect(await nameOf(phone)).toBe("promoted ahead");
+    for (let i = 0; i < 2; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+  });
+
   test("I: a held fork stays held while the PC advances, and the run is not re-pulled every sync", async () => {
     const { server, pc, phone } = await heldFork();
     const before = (await server.versionOf(creds, campaignKey()))!;

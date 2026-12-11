@@ -701,9 +701,16 @@ class Run {
       if (state.entry?.against && local) return this.#recheckHeldRun(state, local, state.entry.against, pushes);
       return this.#pushOf(state, pushes);
     }
-    if (local && state.key.startsWith(CAMPAIGN_ROWS) && isPromotedRun(local.value)) {
-      // Only a promoted run (online.role "run") this device changed, or already holds back, is guarded. Every other run takes the
+    if (
+      local &&
+      state.key.startsWith(CAMPAIGN_ROWS) &&
+      (isPromotedRun(local.value) || (!remote.deleted && isPromotedRun(remote.value)))
+    ) {
+      // A pair with a promoted run (online.role "run") on either side is guarded, in both directions: an original host's ordinary
+      // run against a promoted fork from another device must not be settled by last writer wins either. Two ordinary runs take the
       // plain path below, exactly as before the online campaigns: apply when unchanged here, last writer wins otherwise.
+      // An unchanged local row falls through to the plain apply even against a diverged promoted remote: nothing here was edited
+      // since the last sync, so taking the cloud's row only catches this device up and destroys no work (same as main).
       if (state.localChanged || state.entry?.against) {
         // A run held back from the cloud's (a diverged one) is a delete's local edit too: it is put back, never deleted with it.
         if (remote.deleted && state.entry?.against) return this.#pushOf(state, pushes);
@@ -765,8 +772,8 @@ class Run {
    * proven ahead, whatever the clocks say. A promoted copy (or an imported or re-stored one) that never saw the cloud's run would
    * otherwise push over it. Ahead pushes, behind applies, equal is nothing to do; a diverged or unproven pair is kept apart and
    * recorded (`SyncedEntry.against`), so no round pushes, applies or re-pulls it, and it is looked at again when either side
-   * moves. Reached only for a promoted run (`online.role === "run"`) this device changed or already holds back; every other run
-   * keeps the plain path. Applies only where one side has a portable line.
+   * moves. Reached only when either side is a promoted run (`online.role === "run"`) and this device changed the row or already
+   * holds it back; two ordinary runs keep the plain path. Applies only where one side has a portable line.
    * Returns whether it settled the key.
    */
   async #guardRun(

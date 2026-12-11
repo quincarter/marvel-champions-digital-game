@@ -361,17 +361,21 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
   it): the engine then lowers its saved cursor to that record and forgets the key as seen in the same step, so a pull that fails
   still starts from there next time and the run is never lost. The run then applies as a run this device lacks, or goes through the
   keep check against the replacement. **The engine, not the flag, keeps a promoted run from pushing over the cloud's.** The guard is narrow on purpose: it applies
-  only to a campaign run on both sides (`db:mc-campaigns:campaigns:<id>`) whose local row is a promoted run
-  (`online.role === "run"`) that this device has changed since its entry, or already holds back (`against`), and where either row
+  only to a campaign run on both sides (`db:mc-campaigns:campaigns:<id>`) where either row is a promoted run
+  (`online.role === "run"`, local or remote, so an original host's ordinary run against another device's promoted fork is guarded
+  too) and this device has changed its row since its entry, or already holds it back (`against`), and where either row
   carries a portable line. `#guardRun` then compares the stamps (`compareStamps`): local ahead pushes, local behind applies, equal
   does nothing, and a diverged or unproven pair is kept apart: no push, no apply, and an entry that records the cloud run's stamp
   (`SyncedEntry.against`) and the local hash, so no round re-pulls or loops on it. It is compared again when the cloud's run moves
   or this device writes the row; a local write pushes only once it is ahead of the stamp it was held against, and a delete of the
   cloud's run puts a held row back. This covers every path to a promoted row that never met the cloud's run (delete then store then
-  promote, an import then a promote, a promote before the first sync). **Every other run takes the sync path it had before online
+  promote, an import then a promote, a promote before the first sync). **Every other pair (two ordinary runs, or a row this device has not changed) takes the sync path it had before online
   campaigns:** apply when this device's row is unchanged since its entry (so a device that is simply behind, however many writes
   behind and with or without a line, just applies), and the engine's existing conflict handling (a later stamp wins, a tie keeps this
-  device's) when both changed, including two offline edits of one run. A held row whose local row is gone (deleted, or an import
+  device's) when both changed, including two offline edits of two ordinary runs. An unchanged local row applies even a diverged promoted remote: nothing was
+  edited here, so it only catches up and no work is lost. An ordinary run can never be proven ahead of a promoted fork on another
+  branch (an ordinary stamp has no ancestry), so an edited ordinary run against a diverged promoted fork is always kept apart,
+  whichever clock is later. A held row whose local row is gone (deleted, or an import
   without it) is not a local delete: the engine forgets the key as seen (lowering its cursor like a released kept copy), pushes
   nothing, and the cloud's run comes down later as one this device lacks. **A copy kept against an own run in the
   cloud cannot be promoted from here either:** sync marks the copy row (`online.cloudRun: "held"`, written without a new
