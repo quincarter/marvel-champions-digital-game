@@ -297,7 +297,7 @@ the same log (`state.pendingChoice`, `actingPlayer`, `acting-player.ts`). Cases:
 ### 2.14 Campaign rooms
 
 A campaign room is a Standard room bound to a run (`settings.campaign`); Epic and Competitive campaigns are out of scope.
-The successor must be able to host the *run*, not only the game.
+The successor must be able to host the _run_, not only the game.
 
 - **Run.** The room relays the host's latest `campaign-copy` (highest `rev` wins) and every seat holder keeps a stored copy
   (`online-campaigns.md` 6.2). The successor picks its run with the shared check (2.15): `newestHolder` over its own
@@ -348,24 +348,24 @@ Each piece is one agent-sized task with its own files. Dependency order; "parall
 commit with `--no-verify` while parallel, run the touched tests only, and each gets a `code-reviewer` pass before it is
 pushed. Changie fragments are written by the main session.
 
-| # | Piece | Files (new in bold) | After | Parallel with |
-| - | ----- | ------------------- | ----- | ------------- |
-| P1 | Shared newest-holder check | **`client/src/live/holder-order.ts`**, **`client/src/live/log-stamp.ts`**, `campaign/campaign-stamp.ts` (re-point `newestHolder`) | none | P2 |
-| P2 | Protocol | `sync-worker/src/room-protocol.ts` (messages, `succession` cap, refusals, constants, validators) | none | P1 |
-| P3 | Fault harness: seats, lobby, host drop | `client/src/live/test-support/fault-bus.ts` (a `SeatSide`, a lobby-room mode, `dropHost()`, `claim()`, `failPut` by key already exists) | P2 | P1, P4 |
-| P4 | Room: hosting row, order, token check | **`sync-worker/src/game-room-hosting.ts`** (pure: slot reducer, eligibility, ranking), `game-room.ts` (`LobbyRow.hosting`, snapshot and rollback, `hello` check, `host-order`, `host-state`) | P2 | P1, P3 |
-| P5 | Room: arbiter, commit, demote | `game-room.ts` (`host-claim`, `host-decline`, `host-handoff`, atomic put, epoch rewind frame, ledger and cursor clear, `handing-over`) | P4 | P6 |
-| P6 | Client: become host from the mirror | **`client/src/live/host-takeover.ts`** (readiness: mirror complete, packs, build; `roomHostSave`), `live/room-continue.ts` (shared helpers only) | P1, P2 | P5 |
-| P7 | Room: vacancy, grace, offers, collect mode | `game-room.ts` (`close()`, `alarm()`, `host-offer`, ranking by `LogStamp`) | P5 | P6 |
-| P8 | Client: model, state, worker protocol | `live/room-model.ts`, `live/room-state.ts`, `live/live-room-protocol.ts`, `live/room-session.ts` (messages only, no swap) | P2, P6 | P7 |
-| P9 | Client: session swap both ways | `live/live-room-controller.ts`, `live/live-room-store.ts`, `live/room-session.ts` (token handling, `demoted`), `platform/room.ts` | P7, P8 | none |
-| P10 | Room play and achievements | `engine/room-play.ts`, `live/room-play-tracker.ts`, `progression/room-seats.ts` | P9 | P11, P12 |
-| P11 | Room screens | Lit lobby and Settings: co-host picker, Hand over, vacant banner, `tried` reasons (`lit-expert`); in-game "taking over" banner on the live header (`game-client-engineer`); en and es strings | P8 | P10, P12 |
-| P12 | Campaign rooms | `live/campaign-room-host.ts`, `platform/campaign-room.ts`, `live/campaign-between-host.ts`, `live/campaign-resume-wiring.ts` | P9 | P10, P11 |
-| P13 | Epic table hosts | `game-room.ts` (per-table slots, `table-host-token` in the atomic put), `live/epic-view.ts`, `live/room-session.ts` (table tokens) | P9 | P10 to P12 |
-| P14 | Epic organizer hand-off | `live/epic-coordinator.ts`, `live/pod-wire.ts`, `game-room.ts` (`pod` `log-handoff` relay only) | P13, question 3 | P10 to P12 |
-| P15 | Competitive policy | `game-room-hosting.ts`, `room-protocol.ts` (`host-state` team), screens | P9, question 2 | P10 to P14 |
-| P16 | Docs, offline guard, e2e | `docs/live-game-rooms.md` (sections 6 and 10, point to this file), a with-network-off test, `e2e/host-migration.spec.ts` (rig only, local gate) | everything | none |
+| #   | Piece                                      | Files (new in bold)                                                                                                                                                                           | After           | Parallel with |
+| --- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------- |
+| P1  | Shared newest-holder check                 | **`client/src/live/holder-order.ts`**, **`client/src/live/log-stamp.ts`**, `campaign/campaign-stamp.ts` (re-point `newestHolder`)                                                             | none            | P2            |
+| P2  | Protocol                                   | `sync-worker/src/room-protocol.ts` (messages, `succession` cap, refusals, constants, validators)                                                                                              | none            | P1            |
+| P3  | Fault harness: seats, lobby, host drop     | `client/src/live/test-support/fault-bus.ts` (a `SeatSide`, a lobby-room mode, `dropHost()`, `claim()`, `failPut` by key already exists)                                                       | P2              | P1, P4        |
+| P4  | Room: hosting row, order, token check      | **`sync-worker/src/game-room-hosting.ts`** (pure: slot reducer, eligibility, ranking), `game-room.ts` (`LobbyRow.hosting`, snapshot and rollback, `hello` check, `host-order`, `host-state`)  | P2              | P1, P3        |
+| P5  | Room: arbiter, commit, demote              | `game-room.ts` (`host-claim`, `host-decline`, `host-handoff`, atomic put, epoch rewind frame, ledger and cursor clear, `handing-over`)                                                        | P4              | P6            |
+| P6  | Client: become host from the mirror        | **`client/src/live/host-takeover.ts`** (readiness: mirror complete, packs, build; `roomHostSave`), `live/room-continue.ts` (shared helpers only)                                              | P1, P2          | P5            |
+| P7  | Room: vacancy, grace, offers, collect mode | `game-room.ts` (`close()`, `alarm()`, `host-offer`, ranking by `LogStamp`)                                                                                                                    | P5              | P6            |
+| P8  | Client: model, state, worker protocol      | `live/room-model.ts`, `live/room-state.ts`, `live/live-room-protocol.ts`, `live/room-session.ts` (messages only, no swap)                                                                     | P2, P6          | P7            |
+| P9  | Client: session swap both ways             | `live/live-room-controller.ts`, `live/live-room-store.ts`, `live/room-session.ts` (token handling, `demoted`), `platform/room.ts`                                                             | P7, P8          | none          |
+| P10 | Room play and achievements                 | `engine/room-play.ts`, `live/room-play-tracker.ts`, `progression/room-seats.ts`                                                                                                               | P9              | P11, P12      |
+| P11 | Room screens                               | Lit lobby and Settings: co-host picker, Hand over, vacant banner, `tried` reasons (`lit-expert`); in-game "taking over" banner on the live header (`game-client-engineer`); en and es strings | P8              | P10, P12      |
+| P12 | Campaign rooms                             | `live/campaign-room-host.ts`, `platform/campaign-room.ts`, `live/campaign-between-host.ts`, `live/campaign-resume-wiring.ts`                                                                  | P9              | P10, P11      |
+| P13 | Epic table hosts                           | `game-room.ts` (per-table slots, `table-host-token` in the atomic put), `live/epic-view.ts`, `live/room-session.ts` (table tokens)                                                            | P9              | P10 to P12    |
+| P14 | Epic organizer hand-off                    | `live/epic-coordinator.ts`, `live/pod-wire.ts`, `game-room.ts` (`pod` `log-handoff` relay only)                                                                                               | P13, question 3 | P10 to P12    |
+| P15 | Competitive policy                         | `game-room-hosting.ts`, `room-protocol.ts` (`host-state` team), screens                                                                                                                       | P9, question 2  | P10 to P14    |
+| P16 | Docs, offline guard, e2e                   | `docs/live-game-rooms.md` (sections 6 and 10, point to this file), a with-network-off test, `e2e/host-migration.spec.ts` (rig only, local gate)                                               | everything      | none          |
 
 P3 is placed before the arbiter so P5 ships with scenarios. P5 and P7 share `game-room.ts`, so they are serial; P4 puts
 the logic in `game-room-hosting.ts` to keep the 4,500-line room file's diff small.
@@ -379,25 +379,25 @@ the logic in `game-room-hosting.ts` to keep the 4,500-line room file's diff smal
 - **P4:** `game-room-hosting.test.ts`, `game-room-lobby.test.ts`: order stored and survives a wake; non-host `host-order`
   refused; the old token stops opening the host only after a commit; a failed lobby save rolls `hosting` back.
 - **P5 (fault harness scenarios, issue acceptance):**
-  1. *Host drops mid-villain-phase with a co-host set:* the co-host carries on from the same log; assert SENT froms
+  1. _Host drops mid-villain-phase with a co-host set:_ the co-host carries on from the same log; assert SENT froms
      (no repeat, no gap), SAVED log is a prefix, APPLIED by every watcher and seat equals the full log once, and seats and
      watchers kept their place.
-  2. *Two simultaneous claims:* exactly one `host-changed`, the other `claimed`, one token minted, `gen` rose by one.
-  3. *Failed lobby save during hand-over:* `failPut("lobby")` and `failPut("t1:header")` each: claimant `not-saved`, old
+  2. _Two simultaneous claims:_ exactly one `host-changed`, the other `claimed`, one token minted, `gen` rose by one.
+  3. _Failed lobby save during hand-over:_ `failPut("lobby")` and `failPut("t1:header")` each: claimant `not-saved`, old
      token still valid, epoch unchanged in storage and memory, retry succeeds.
-  4. *Planned hand-off freeze:* proposals during the offer get `handing-over`; the host's own late batch is refused; a
+  4. _Planned hand-off freeze:_ proposals during the offer get `handing-over`; the host's own late batch is refused; a
      declined offer ends the freeze.
-  5. *Epoch:* pending proposals on every seat fail once; a seat's later proposal on the new epoch is judged.
-- **P7:** *Hand-over while a multi-part catch-up is in flight* (candidate waits, claims once complete); *room woke with an
-  unverified tail* (collect mode picks the longest verified log, then order); *co-host absent* (skipped at once, next
-  tried, then vacant); *grace* (host returns inside it: no offer); *alarm rescheduling* (idle and grace together);
-  *successor on another build or missing a mod* (refused, next tried, `tried` shown); *nobody willing* (no state
+  5. _Epoch:_ pending proposals on every seat fail once; a seat's later proposal on the new epoch is judged.
+- **P7:** _Hand-over while a multi-part catch-up is in flight_ (candidate waits, claims once complete); _room woke with an
+  unverified tail_ (collect mode picks the longest verified log, then order); _co-host absent_ (skipped at once, next
+  tried, then vacant); _grace_ (host returns inside it: no offer); _alarm rescheduling_ (idle and grace together);
+  _successor on another build or missing a mod_ (refused, next tried, `tried` shown); _nobody willing_ (no state
   change, local-save fallback offered).
 - **P6:** `host-takeover.test.ts`: incomplete mirror not ready; `roomHostSave` keeps room fields and campaign ids;
   missing pack gives `missingPacks`; same `gid` kept.
 - **P8, P9:** `room-model-*.test.ts`, `live-room-controller.test.ts`: offer to claim to token to host session reaches
   `requireAdmittedRoom` + `adoptGid`; a host that gets `host-changed` swaps to a guest, clears its record and writes no
-  more; *old host reconnecting afterwards* (token revoked, seats restored by seat token, welcome role read as `demoted`);
+  more; _old host reconnecting afterwards_ (token revoked, seats restored by seat token, welcome role read as `demoted`);
   with the network off, Title, Setup and a local game load none of these modules.
 - **P10:** `room-play-tracker` and `room-seats.test.ts`: one game, two rows (host and guest) merge once; `hostedRows`
   counts the finishing host only; adjusted survives.
