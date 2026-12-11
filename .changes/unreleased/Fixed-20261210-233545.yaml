@@ -1,0 +1,3 @@
+kind: Fixed
+body: Signing in with Google or Discord no longer ends with "Sign-in did not finish" (#1439).
+time: 2026-12-10T23:35:45.6107852-05:00
