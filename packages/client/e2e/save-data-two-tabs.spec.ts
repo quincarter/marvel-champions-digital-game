@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
-import { isSceneUp, trackPageErrors, waitFor } from "./helpers.js";
+import { isSceneUp, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { openSaveData, SAVE_DATA } from "./save-transfer-helpers.js";
 import { clickStop, waitForScene } from "./wave6-helpers-a.js";
 import { declineMulligans, openApp, startGame } from "./wave6-helpers-b.js";
@@ -130,6 +130,7 @@ test("a restore beside a tab with a game open: that tab's writes are lost, the f
   expect(await markOf(two)).toBe("file");
   expect(await storedMoves(two, id)).toEqual(inFile);
   // Nothing to report on tab 1: the import went through.
+  await settle(one);
   expect(await isSceneUp(one, SAVE_DATA)).toBe(false);
 
   // It plays on from there, and what it plays is saved.

@@ -94,8 +94,10 @@ export interface SessionTimes {
   readonly strayMs: number;
   /** How long a leaving page waits for its queued writes. */
   readonly flushMs: number;
-  /** A page still here this long after its reload is not going: it goes on as before. */
+  /** A page still here this long after its reload may not be going: it goes on as before. */
   readonly reloadMs: number;
+  /** But it asks for no other for this long, which would only begin a slow one again. */
+  readonly reloadAgainMs: number;
 }
 
 export const SESSION_TIMES: SessionTimes = {
@@ -111,11 +113,15 @@ export const SESSION_TIMES: SessionTimes = {
   strayMs: 300,
   flushMs: 1000,
   reloadMs: 5000,
+  reloadAgainMs: 60_000,
 };
 
-/** What `start` shows while it waits: for another tab's import or this page's own; `skip` starts the game regardless. */
+/** What `start` shows while it waits: for another tab's import, or this page's own. */
 export interface RestoreWait {
-  show(where: "here" | "elsewhere", skip: (() => void) | null): void;
+  /** `press` is the button's, where there is one: start the game regardless ("elsewhere"), or reload ("here"). */
+  show(where: "here" | "elsewhere", press: (() => void) | null): void;
+  /** An import began and did not end. True: try again; false: start the game with what there is. */
+  ask(): Promise<boolean>;
   hide(): void;
 }
 
@@ -123,9 +129,12 @@ export interface RestoreWait {
 export interface RestoreJob {
   /** A session without a share was open (`askOthers`): its answers count beside the locks. */
   readonly loose: boolean;
+  /** Another page has done it by now. */
+  readonly over: () => boolean;
+  /** Never rejects: it answers for its own failures. */
   readonly work: () => Promise<void>;
-  /** It did not happen (`OtherSessionsOpen`), or failed. The game starts either way. */
-  readonly failed: (error: unknown) => void;
+  /** Another session would not go, so `work` did not run. The game starts after this. */
+  readonly refused: () => Promise<void>;
 }
 
 export interface SessionGateDeps {
@@ -183,6 +192,7 @@ export class SessionGate {
   /** The session has started: it has stores open, so a restore elsewhere means it must go. */
   #open = false;
   #leaving = false;
+  #reloadedAt = Number.NEGATIVE_INFINITY;
   #flush: () => Promise<unknown> = () => Promise.resolve();
   /** This page's own import: null, or whether its work has begun. */
   #restoring: { working: boolean } | null = null;
@@ -218,15 +228,21 @@ export class SessionGate {
   }
 
   /**
-   * Runs `job`, if this page was loaded for one, then resolves once this session may open its stores. Never rejects. Call it
-   * once, before anything else.
+   * Runs `job`, if there is one, then resolves once this session may open its stores: true where that is because the player
+   * would not wait. Never rejects. Call it once, before anything else.
    */
-  async start(wait: RestoreWait, job: RestoreJob | null = null): Promise<void> {
+  async start(wait: RestoreWait, job: RestoreJob | null = null): Promise<boolean> {
     this.#listen();
     const closed = this.#takeMarker();
     this.#closedFor = closed?.id ?? null;
     let press!: () => void;
-    const pressed = new Promise<"skipped">((resolve) => (press = () => resolve("skipped")));
+    let skipped = false;
+    const pressed = new Promise<"skipped">((resolve) => {
+      press = () => {
+        skipped = true;
+        resolve("skipped");
+      };
+    });
     const skip: Skip = { press, pressed };
     // A Locks API that answers nothing is found out once, here or in the first wait, and not used again.
     let locks = this.#d.locks;
@@ -235,8 +251,8 @@ export class SessionGate {
       try {
         if (locks && (await this.#look(locks)) === null) locks = null;
         await this.#restore(locks, job, wait, skip);
-      } catch (error) {
-        job.failed(error);
+      } catch {
+        await job.refused();
       }
     }
     if (locks) {
@@ -260,6 +276,7 @@ export class SessionGate {
     this.#closedFor = null;
     this.#open = true;
     wait.hide();
+    return skipped;
   }
 
   /**
@@ -378,6 +395,7 @@ export class SessionGate {
 
   /** Sees the open sessions off and runs the work. With `locks` it holds `RESTORE_LOCK`, and takes the whole session lock. */
   async #alone(locks: SessionLocks | null, job: RestoreJob, wait: RestoreWait): Promise<void> {
+    if (job.over()) return;
     const stop = this.#announce(locks !== null);
     let release: (() => void) | null = null;
     try {
@@ -490,7 +508,7 @@ export class SessionGate {
    * been replaced under them). `loose`: the new page has the messages to wait for, not only the lock.
    */
   async #leave(loose: boolean): Promise<void> {
-    if (this.#leaving) return;
+    if (this.#leaving || performance.now() - this.#reloadedAt < this.#times.reloadAgainMs) return;
     this.#leaving = true;
     const id = newId();
     this.#post({ type: "closing", id });
@@ -500,14 +518,14 @@ export class SessionGate {
     } catch {
       // The lock alone holds the new page, then.
     }
+    this.#reloadedAt = performance.now();
     try {
       this.#d.reload();
       await pause(this.#times.reloadMs);
     } catch {
       // As for one that does nothing:
     }
-    // Still here: this session goes on, with its share, and the import is refused.
-    this.#takeMarker();
+    // Still here: this session goes on, with its share, and the import is refused. The marker is for a reload still to come.
     this.#leaving = false;
   }
 

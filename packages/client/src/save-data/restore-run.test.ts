@@ -135,6 +135,18 @@ describe("a restore and sync (PR #1447 review)", () => {
     expect(storage.getItem("mcsync.code")).toBeNull();
     expect(await staging.read()).toBeNull();
   });
+
+  test("a restore that fails beside a sync join cut off: the old sync state is gone, the records are still there", async () => {
+    const staging = new IdbReplaceStaging(indexedDB);
+    const records = [{ key: "db:mc-decks:decks:old", value: deck("old") }];
+    const writes = [{ key: "db:mc-decks:decks:new", hash: "h" }];
+    const kept = { meta: {}, entries: [] } as never;
+    await staging.write({ operation: "join", previous: CODE, next: OTHER_CODE, records, before: [], kept });
+    await staging.recordWrites(writes, "join");
+    const broken = { ...(await fileWith("x")), databases: null } as never;
+    await expect(restore(broken)).rejects.toThrow();
+    expect(await staging.read()).toMatchObject({ kept: null, records, writes });
+  });
 });
 
 describe("what a restore leaves for the app after it", () => {
@@ -164,9 +176,9 @@ describe("what a restore leaves for the app after it", () => {
   });
 
   test("a failure, once", () => {
-    leaveRestoreFailure({ reason: "other-tabs" }, session);
+    leaveRestoreFailure("other-tabs", session);
     expect(hasImportNews(session)).toBe(true);
-    expect(takeRestoreFailure(session)).toEqual({ reason: "other-tabs" });
+    expect(takeRestoreFailure(session)).toBe("other-tabs");
     expect(hasImportNews(session)).toBe(false);
     expect(takeRestoreFailure(session)).toBeNull();
   });
@@ -178,6 +190,8 @@ describe("the file over the reload", () => {
     stage: (id: string, file: SaveFile) => stageFile(id, file, indexedDB),
     mark: (mark: Parameters<typeof setStagedMark>[0]) => setStagedMark(mark, session),
     unmark: () => undefined,
+    drop: (id: string) => dropStagedFile(id, indexedDB),
+    onLeaving: () => () => undefined,
     flush: async () => undefined,
     reload: () => undefined,
     reloadMs: 5,
@@ -188,7 +202,7 @@ describe("the file over the reload", () => {
     const file = await fileWith("x");
     await requestRestore(file, request()).catch(() => undefined);
     const { id } = stagedMark(session)!;
-    expect(await stagedFile(id, indexedDB)).toEqual(file);
+    expect(await stagedFile(id, indexedDB)).toMatchObject({ file });
     await dropStagedFile(id, indexedDB);
     expect(await stagedFile(id, indexedDB)).toBeNull();
   });
@@ -200,24 +214,27 @@ describe("the file over the reload", () => {
     const full = request({ reload, stage: () => Promise.reject(new Error("quota")) });
     await expect(requestRestore(file, full)).rejects.toMatchObject({ reason: "not-kept" });
     expect(stagedMark(session)).toBeNull();
-    await expect(requestRestore(file, request({ reload, mark: () => false }))).rejects.toMatchObject({
-      reason: "not-kept",
-    });
+    let dropped = "";
+    const unmarked = request({ reload, mark: () => false, drop: async (id) => void (dropped = id) });
+    await expect(requestRestore(file, unmarked)).rejects.toMatchObject({ reason: "not-kept" });
+    expect(dropped).not.toBe("");
     expect(reloads).toBe(0);
   });
 
-  test("a mark whose file is gone starts the game with nothing to say", async () => {
-    setStagedMark({ id: "gone", loose: false, tries: 0 }, session);
-    let failures = 0;
+  test("a mark whose file is gone starts the game, and says that nothing was replaced", async () => {
+    setStagedMark({ id: "gone", loose: false }, session);
+    const failures: string[] = [];
     let job: unknown = "unset";
     await startSession({
-      gate: { start: async (_wait, given) => void (job = given) },
-      wait: { show: () => undefined, hide: () => undefined },
+      gate: { start: async (_wait, given) => ((job = given), false) },
+      wait: { show: () => undefined, hide: () => undefined, ask: async () => false },
       run: async () => undefined,
-      fail: () => void failures++,
+      fail: (reason) => void failures.push(reason),
+      reload: () => undefined,
       marks: session,
+      local: storage,
       indexedDB,
     });
-    expect([job, failures, stagedMark(session)]).toEqual([null, 0, null]);
+    expect([job, failures, stagedMark(session)]).toEqual([null, ["not-kept"], null]);
   });
 });

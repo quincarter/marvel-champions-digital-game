@@ -1,94 +1,146 @@
 /**
- * The first thing the page does (`main.ts`): counts itself in as a session (`session-gate.ts`) and, where the page before it
- * was reloaded for one (`restore-request.ts`), runs the restore first. Whatever goes wrong, the game starts, and Save data
- * opens over Title to say what did (`pending-mods.ts`).
+ * The first thing the page does (`main.ts`): counts itself in as a session (`session-gate.ts`) and runs the restore there is
+ * to run first: the one the page before it was reloaded for (`restore-request.ts`), or one that began on this device and
+ * did not end (`staged-restore.ts`), whichever tab it was in. The first may be refused, and the game starts with its data
+ * as it was; the second is done, or the player gives it up knowing the data is incomplete. Save data opens over Title to
+ * say what went wrong (`pending-mods.ts`).
  */
-import { leaveRestoreFailure, type RestoreFailure } from "./pending-mods.js";
-import { RestoreRefused } from "./restore-request.js";
+import { leaveRestoreFailure } from "./pending-mods.js";
+import type { RestoreRefusal } from "./restore-request.js";
+// Not loaded on demand: `main.ts` waits for this module, and a chunk that shared one with `main.ts` would wait for that.
+import { runRestore } from "./restore-run.js";
 import { bootRestoreWait } from "./restore-wait.js";
-import { OtherSessionsOpen, sessionGate, type RestoreJob, type RestoreWait, type SessionGate } from "./session-gate.js";
+import { sessionGate, type RestoreJob, type RestoreWait, type SessionGate } from "./session-gate.js";
 import {
+  beginRestore,
+  begunRestore,
+  clearBegunRestore,
   clearStagedMark,
   dropStagedFile,
-  setStagedMark,
+  isStale,
   stagedFile,
   stagedMark,
   type MarkStorage,
+  type StagedFile,
 } from "./staged-restore.js";
 import type { SaveFile } from "./save-file.js";
 
 /** Reading the file back may not hang the start (#871: an IndexedDB open that never settles on iOS). */
 const READ_MS = 10_000;
-/** Pages that may take up one restore: past that it is what ends them. */
+/** An import that takes longer may be hung: the player may reload. */
+const HUNG_MS = 30_000;
+/** Pages that take up one import unasked: past that it is what ends them. */
 export const RESTORE_TRIES = 3;
 
 export interface SessionStartDeps {
   readonly gate: Pick<SessionGate, "start">;
   readonly wait: RestoreWait;
   readonly run: (file: SaveFile) => Promise<void>;
-  readonly fail: (failure: RestoreFailure) => void;
+  readonly fail: (reason: RestoreRefusal) => void;
+  readonly reload: () => void;
   readonly marks?: MarkStorage | null;
+  readonly local?: MarkStorage | null;
   readonly indexedDB?: IDBFactory;
-}
-
-function failureOf(error: unknown): RestoreFailure {
-  if (error instanceof OtherSessionsOpen) return { reason: "other-tabs" };
-  if (error instanceof RestoreRefused) return { reason: error.reason };
-  return { detail: error instanceof Error ? error.message : String(error) };
+  readonly hungMs?: number;
 }
 
 const browserDeps = (): SessionStartDeps => ({
   gate: sessionGate,
   wait: bootRestoreWait(),
-  // Its own chunk: an ordinary start loads none of it.
-  run: async (file) => (await import("./restore-run.js")).runRestore(file),
-  fail: (failure) => leaveRestoreFailure(failure),
+  run: (file) => runRestore(file),
+  fail: (reason) => leaveRestoreFailure(reason),
+  reload: () => location.reload(),
 });
 
-/** The restore this page is here for, or null. */
-async function jobOf(deps: SessionStartDeps): Promise<RestoreJob | null> {
-  const mark = stagedMark(deps.marks);
-  if (!mark) return null;
-  const { id } = mark;
-  const over = async (): Promise<void> => {
-    clearStagedMark(deps.marks);
-    await dropStagedFile(id, deps.indexedDB).catch(() => undefined);
-  };
-  const failed = (error: unknown): void => {
-    deps.fail(failureOf(error));
-    void over();
-  };
-  if (mark.tries >= RESTORE_TRIES) {
-    failed(new RestoreRefused("interrupted"));
-    return null;
+/** The end of the import `id`, whatever it was. */
+function over(id: string, d: SessionStartDeps): void {
+  if (begunRestore(d.local) === id) clearBegunRestore(d.local);
+  if (stagedMark(d.marks)?.id === id) clearStagedMark(d.marks);
+  void dropStagedFile(id, d.indexedDB).catch(() => undefined);
+}
+
+function refuse(reason: RestoreRefusal, id: string, d: SessionStartDeps): null {
+  d.fail(reason);
+  over(id, d);
+  return null;
+}
+
+/** An import that has begun ends only done or on the player's word: another page for it, until they start the game. */
+async function unfinished(id: string, d: SessionStartDeps): Promise<null> {
+  while (await d.wait.ask()) {
+    d.reload();
+    await new Promise((resolve) => setTimeout(resolve, READ_MS));
   }
-  setStagedMark({ ...mark, tries: mark.tries + 1 }, deps.marks);
+  return refuse("interrupted", id, d);
+}
+
+/** The import of the staged file `id`, or null where there is none to do. `flagged`: it has begun, and this device says so. */
+async function jobFor(id: string, loose: boolean, flagged: boolean, d: SessionStartDeps): Promise<RestoreJob | null> {
+  let staged: StagedFile | null;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new RestoreRefused("not-kept")), READ_MS);
-  });
   try {
     // Read before anyone is asked to leave for it.
-    const file = await Promise.race([stagedFile(id, deps.indexedDB), late]);
-    // Done already, and only the mark was left.
-    if (!file) return (clearStagedMark(deps.marks), null);
-    return {
-      loose: mark.loose,
-      failed,
-      work: async () => {
-        await deps.run(file);
-        await over();
-      },
-    };
+    const late = new Promise<never>((_, reject) => (timer = setTimeout(reject, READ_MS)));
+    staged = await Promise.race([stagedFile(id, d.indexedDB), late]);
   } catch {
-    failed(new RestoreRefused("not-kept"));
-    return null;
+    return flagged ? unfinished(id, d) : refuse("not-kept", id, d);
   } finally {
     clearTimeout(timer);
   }
+  if (!staged) return refuse(flagged ? "interrupted" : "not-kept", id, d);
+  if (isStale(staged)) return refuse("expired", id, d);
+  const { file } = staged;
+  const begun = flagged || staged.begun !== undefined;
+
+  /** With a way out of a hung one, though never into the game: its writes may still come. */
+  const watched = async <T>(step: Promise<T>): Promise<T> => {
+    const hung = setTimeout(() => d.wait.show("here", d.reload), d.hungMs ?? HUNG_MS);
+    return step.finally(() => clearTimeout(hung));
+  };
+  return {
+    loose,
+    over: () => flagged && begunRestore(d.local) === null,
+    refused: async () => void (begun ? await unfinished(id, d) : refuse("other-tabs", id, d)),
+    work: async () => {
+      const pages = await watched(beginRestore(id, d.local, d.indexedDB)).catch(() => undefined);
+      // Imported meanwhile, by another page.
+      if (pages === null) return over(id, d);
+      if (pages === undefined && !begun) return void refuse("not-kept", id, d);
+      let go = (pages ?? 1) <= RESTORE_TRIES;
+      for (;;) {
+        try {
+          if (go) {
+            await watched(d.run(file));
+            return over(id, d);
+          }
+        } catch (error) {
+          console.error("The save-data import failed", error);
+        }
+        go = await d.wait.ask();
+        if (!go) return void refuse("interrupted", id, d);
+        d.wait.show("here", null);
+      }
+    },
+  };
 }
 
 /** Resolves once this page may open its stores. Never rejects. */
-export async function startSession(deps: SessionStartDeps = browserDeps()): Promise<void> {
-  await deps.gate.start(deps.wait, await jobOf(deps));
+export async function startSession(d: SessionStartDeps = browserDeps()): Promise<void> {
+  const mark = stagedMark(d.marks);
+  const begun = begunRestore(d.local);
+  let job = mark && (await jobFor(mark.id, mark.loose, begun === mark.id, d));
+  // Whoever was open when it began may have had no lock.
+  if (!job && begun !== null && begun !== mark?.id) job = await jobFor(begun, true, true, d);
+  const skipped = await d.gate.start(d.wait, job);
+  if (job) return clearStagedMark(d.marks);
+  // Has an import begun elsewhere while this page waited for it, and not ended?
+  const left = begunRestore(d.local);
+  if (left === null || left === begun) return;
+  // The player would not wait for it: it is not finished over what they play now.
+  if (skipped) return void refuse("interrupted", left, d);
+  // Nothing is open here yet: the next page finishes it.
+  d.reload();
+  await new Promise((resolve) => setTimeout(resolve, READ_MS));
+  await unfinished(left, d);
+  d.wait.hide();
 }
