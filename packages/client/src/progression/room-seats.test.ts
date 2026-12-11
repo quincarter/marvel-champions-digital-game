@@ -159,6 +159,57 @@ describe("one game held as a host row and a guest row (#909)", () => {
   });
 });
 
+describe("Game Night Host for a game that changed hands (host-migration 2.13)", () => {
+  const stretch = (role: "host" | "guest", commands: number, extra: Partial<AchievementSave> = {}) =>
+    game("rhino", "won", ["Hulk", "Thor"], {
+      roomPlay: room({ role, gameKey: "r1:g1", hosted: { commands, total: 100 } }),
+      ...extra,
+    });
+
+  it("one game with a host row and a guest row counts once", () => {
+    const facts = multiplayerFactsOf([stretch("host", 60), stretch("guest", 40)], () => false, 0);
+    expect(facts.hostedRows).toHaveLength(1);
+    expect(facts.rows).toHaveLength(1);
+  });
+
+  it("a device that hosted 30% earns it, one that hosted 20% does not", () => {
+    expect(multiplayerFactsOf([stretch("host", 30)], () => false, 0).hostedRows).toHaveLength(1);
+    expect(multiplayerFactsOf([stretch("host", 20)], () => false, 0).hostedRows).toHaveLength(0);
+    expect(multiplayerFactsOf([stretch("host", 25)], () => false, 0).hostedRows).toHaveLength(1);
+  });
+
+  it("the old host (now a guest) and the successor each earn it on their own device", () => {
+    const oldHost = multiplayerFactsOf([stretch("guest", 40)], () => false, 0);
+    const successor = multiplayerFactsOf(
+      [
+        stretch("host", 60, {
+          roomPlay: room({
+            gameKey: "r1:g1",
+            hosted: { commands: 60, total: 100 },
+            handedOver: { from: "a", atCount: 40 },
+          }),
+        }),
+      ],
+      () => false,
+      0,
+    );
+    expect(oldHost.hostedRows).toHaveLength(1);
+    expect(successor.hostedRows).toHaveLength(1);
+    expect(oldHost.rows).toHaveLength(1);
+  });
+
+  it("a game with no hand-over is unchanged: the host earns it, a guest does not", () => {
+    const host = game("rhino", "won", ["Hulk"], { roomPlay: room() });
+    const guest = game("rhino", "won", ["Hulk"], { roomPlay: room({ role: "guest", gameKey: "r1:2" }) });
+    const facts = multiplayerFactsOf([host, guest], () => false, 0);
+    expect(facts.hostedRows.map((r) => r.save)).toEqual([host]);
+  });
+
+  it("an adjusted game still earns nothing", () => {
+    expect(multiplayerFactsOf([stretch("host", 60, { adjusted: true })], () => false, 0).hostedRows).toHaveLength(0);
+  });
+});
+
 describe("the multiplayer facts", () => {
   const competitive = (): AchievementSave =>
     ({

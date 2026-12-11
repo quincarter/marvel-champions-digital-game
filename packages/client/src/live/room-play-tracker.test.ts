@@ -1,6 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { NO_ROOM, type RoomSeat, type RoomState } from "./room-state.js";
-import { mergeRoomPlay, trackChatSent, trackRoomState, type RoomPlayTracker } from "./room-play-tracker.js";
+import {
+  mergeRoomPlay,
+  recordOf,
+  trackChatSent,
+  trackHostChange,
+  trackLogCount,
+  trackRoomState,
+  type RoomPlayTracker,
+} from "./room-play-tracker.js";
 
 const seat = (id: string, player: string | null, over: Partial<RoomSeat> = {}): RoomSeat => ({
   id,
@@ -49,6 +57,38 @@ function run(states: readonly RoomState[], chats: readonly number[] = []) {
   });
   return { tracker, finished };
 }
+
+describe("room play tracker across a host hand-over", () => {
+  const begun = () => trackRoomState(null, room({ role: "host" })).tracker;
+
+  test("the successor's record carries the hand-over and its stretch", () => {
+    let t = trackRoomState(null, room({ role: "guest" })).tracker;
+    t = trackLogCount(t, 40);
+    t = trackHostChange(t, { to: "host", atCount: 40, from: "old" });
+    t = trackLogCount(t, 100);
+    const rec = recordOf(t!);
+    expect(rec).toMatchObject({
+      role: "host",
+      handedOver: { from: "old", atCount: 40 },
+      hosted: { commands: 60, total: 100 },
+    });
+  });
+
+  test("the old host keeps its stretch after being demoted, with the same gameKey", () => {
+    const start = begun()!;
+    const t = trackLogCount(trackHostChange(trackLogCount(start, 40), { to: "guest", atCount: 40 }), 100)!;
+    const rec = recordOf(t)!;
+    expect(rec.gameKey).toBe(start.gameKey);
+    expect(rec).toMatchObject({ role: "guest", hosted: { commands: 40, total: 100 } });
+    expect(rec.handedOver).toBeUndefined();
+  });
+
+  test("a game that never changed hands writes neither field", () => {
+    const rec = recordOf(begun()!)!;
+    expect(rec.hosted).toBeUndefined();
+    expect(rec.handedOver).toBeUndefined();
+  });
+});
 
 describe("room play tracker", () => {
   test("a finished game gives the guest's record", () => {

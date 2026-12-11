@@ -42,6 +42,16 @@ export interface RoomPlayTracker {
   /** The campaign run the room was bound to when the game began (a guest's finished copy writes it). */
   readonly campaign?: NonNullable<RoomPlayRecord["campaign"]>;
   readonly seen: Readonly<Record<string, SeatSeen>>;
+  /** Host hand-over bookkeeping (docs/host-migration.md 2.13); untouched, and not written to the record, in a game that never changed hands. */
+  readonly handover?: {
+    /** Commands hosted in stretches already closed. */
+    readonly hostedCommands: number;
+    /** The log count where the open hosting stretch began; null while this device is not the host. */
+    readonly hostingSince: number | null;
+    /** The newest log count seen. */
+    readonly logCount: number;
+    readonly handedOver?: { readonly from: string; readonly atCount: number };
+  };
 }
 
 export interface TrackStep {
@@ -111,6 +121,8 @@ export function mergeRoomPlay(base: RoomPlayRecord | null | undefined, record: R
     chatSent: Math.max(base.chatSent, record.chatSent),
     strict: base.strict || record.strict,
     cheats: base.cheats || record.cheats,
+    ...((record.handedOver ?? base.handedOver) ? { handedOver: (record.handedOver ?? base.handedOver)! } : {}),
+    ...((record.hosted ?? base.hosted) ? { hosted: (record.hosted ?? base.hosted)! } : {}),
   };
 }
 
@@ -232,6 +244,61 @@ export function recordOf(tracker: RoomPlayTracker): RoomPlayRecord | null {
     ...(tracker.epic ? { epic: tracker.epic } : {}),
     ...(tracker.competitive ? { competitive: tracker.competitive } : {}),
     ...(tracker.role === "guest" && tracker.campaign ? { campaign: tracker.campaign } : {}),
+    ...(tracker.handover
+      ? {
+          ...(tracker.handover.handedOver ? { handedOver: tracker.handover.handedOver } : {}),
+          hosted: {
+            commands:
+              tracker.handover.hostedCommands +
+              (tracker.handover.hostingSince === null
+                ? 0
+                : Math.max(0, tracker.handover.logCount - tracker.handover.hostingSince)),
+            total: tracker.handover.logCount,
+          },
+        }
+      : {}),
+  };
+}
+
+/** The newest log length seen (the room's command count); only matters once the game has changed hands. */
+export function trackLogCount(tracker: RoomPlayTracker | null, count: number): RoomPlayTracker | null {
+  if (!tracker?.handover) return tracker;
+  return { ...tracker, handover: { ...tracker.handover, logCount: Math.max(tracker.handover.logCount, count) } };
+}
+
+/**
+ * This device's hosting changed at `atCount` commands: it became the host (`from` names the old one) or was demoted to a
+ * guest. The game is one game: `gameKey` stays, only the role and the hosted stretch move. A device that began the game
+ * as host has hosted since command 0.
+ */
+export function trackHostChange(
+  tracker: RoomPlayTracker | null,
+  change: { readonly to: "host" | "guest"; readonly atCount: number; readonly from?: string },
+): RoomPlayTracker | null {
+  if (!tracker || tracker.role === change.to) return tracker;
+  const before = tracker.handover ?? {
+    hostedCommands: 0,
+    hostingSince: tracker.role === "host" ? 0 : null,
+    logCount: change.atCount,
+  };
+  const logCount = Math.max(before.logCount, change.atCount);
+  if (change.to === "host") {
+    return {
+      ...tracker,
+      role: "host",
+      handover: {
+        ...before,
+        logCount,
+        hostingSince: change.atCount,
+        handedOver: { from: change.from ?? "", atCount: change.atCount },
+      },
+    };
+  }
+  const closed = before.hostingSince === null ? 0 : Math.max(0, change.atCount - before.hostingSince);
+  return {
+    ...tracker,
+    role: "guest",
+    handover: { ...before, logCount, hostedCommands: before.hostedCommands + closed, hostingSince: null },
   };
 }
 

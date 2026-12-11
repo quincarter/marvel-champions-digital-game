@@ -12,7 +12,7 @@
  */
 import type { PlayerId } from "@mc/engine";
 import type { RoomPlayRecord } from "../engine/room-play.js";
-import { mySeatsOf } from "../engine/room-play.js";
+import { hostedAQuarter, mySeatsOf } from "../engine/room-play.js";
 import { isAdjustedSave, isCompetitiveSave } from "../engine/game-storage.js";
 import type { GameSummary } from "../engine/game-summary.js";
 import type { AchievementDef, AchievementProgress, AchievementSave } from "./achievements.js";
@@ -155,6 +155,12 @@ export function multiplayerFactsOf(
   const rows: GameRow[] = [];
   const competitiveRows: GameRow[] = [];
   const hostedRows: GameRow[] = [];
+  // A game that changed hands is one game (one `gameKey`), but each device that hosted a quarter of its log earns the
+  // hosting: the merge keeps one row, so read every row's own stretch first (owner's answer 4B, host-migration.md 2.13).
+  const hostedKeys = new Set<string>();
+  for (const save of saves) {
+    if (save.roomPlay && hostedAQuarter(save.roomPlay)) hostedKeys.add(save.roomPlay.gameKey);
+  }
   for (const save of mergeRoomGames(saves)) {
     if ((save.status !== "won" && save.status !== "lost") || skip(save)) continue;
     if (isAdjustedSave(save) || save.roomPlay?.cheats === true) continue;
@@ -167,7 +173,7 @@ export function multiplayerFactsOf(
       mySeats: mySeatsOf(save),
       mySeatIndexes: mySeatIndexesOf(save),
     };
-    if (save.roomPlay?.role === "host") hostedRows.push(row);
+    if (save.roomPlay && hostedKeys.has(save.roomPlay.gameKey)) hostedRows.push(row);
     if (!countsForAchievements(save)) continue;
     (isCompetitiveRow(save) ? competitiveRows : rows).push(row);
   }

@@ -44,6 +44,19 @@ export interface RoomPlayRecord {
    * `countsForRun`. `nodeId` is the issue the run was about to play when the game started, null when it was not known.
    */
   readonly campaign?: { readonly runId: string; readonly nodeId: string | null };
+  /** Written on the successor's row of a game that changed hands (docs/host-migration.md 2.13): who it took over from, and at how many commands. */
+  readonly handedOver?: { readonly from: string; readonly atCount: number };
+  /**
+   * Only on a game that changed hands: how many of the log's `total` commands this device hosted, so a device that hosted
+   * a quarter or more earns "Game Night Host" (`hostedAQuarter`). Absent on a game that never changed hands.
+   */
+  readonly hosted?: { readonly commands: number; readonly total: number };
+}
+
+/** Did this device host at least a quarter of the game's log (owner's answer 4B)? A game with no hand-over: the host did. */
+export function hostedAQuarter(play: Pick<RoomPlayRecord, "role" | "hosted">): boolean {
+  if (play.hosted === undefined) return play.role === "host";
+  return play.hosted.total > 0 && play.hosted.commands * 4 >= play.hosted.total;
 }
 
 type WithRoomPlay = { readonly roomPlay?: RoomPlayRecord | undefined };
