@@ -1422,6 +1422,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "chat.placeholder": "Escribe algo",
   "chat.empty": "Aún no hay mensajes.",
   "chat.stillThere": "¿Sigues ahí?",
+  "prompt.host": "{text}",
   "prompt.back": "{name} ha vuelto ({hero}). ¿Devolverle el asiento?",
   "prompt.takeOver": "Tomar el control",
   "prompt.giveBack": "Devolver",

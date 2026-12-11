@@ -1398,6 +1398,7 @@ export const en = {
   "chat.placeholder": "Write something",
   "chat.empty": "No messages yet.",
   "chat.stillThere": "Are you still there?",
+  "prompt.host": "{text}",
   "prompt.back": "{name} is back ({hero}). Give the seat back?",
   "prompt.takeOver": "Take over",
   "prompt.giveBack": "Give back",
