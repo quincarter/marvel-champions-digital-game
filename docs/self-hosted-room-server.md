@@ -118,6 +118,17 @@ the same server. Rooms on your server are not listed on the official Live now li
 
 ## Settings
 
+Settings are environment variables. In Compose they go under `environment:`; with `docker run`, each one is an `-e`.
+
+**Name your server** with `SERVER_NAME`. Players see the name when they add your server, up to 40 characters of it:
+
+```yaml
+environment:
+  SERVER_NAME: "Friday Game Night"
+```
+
+Then run `docker compose up -d` again to apply it.
+
 | Variable                       | Default                   | Meaning                                                                        |
 | ------------------------------ | ------------------------- | ------------------------------------------------------------------------------ |
 | `SERVER_NAME`                  | `Room server`             | The name the game shows for your server.                                       |
