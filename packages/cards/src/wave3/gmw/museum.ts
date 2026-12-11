@@ -41,7 +41,6 @@ import {
   printedCostOf,
   putIntoPlay,
   query,
-  refMatches,
   revealCard,
   rule,
   scenarioArea,
@@ -61,6 +60,7 @@ import {
   theVillain,
   topOfDeck,
   valueAtLeast,
+  varFor,
   valueAtMost,
   when,
   whenRevealed,
@@ -279,8 +279,10 @@ export const MUSEUM = defineAbilities({
   "16078.when-revealed-hero": whenRevealedHero(
     enemyAttack(theVillain, { against: you, atkBonus: 1, bind: "attack" }),
     // "you take damage" = your identity's hit point dial (RRG 1.8 "You, Your", p. 49); an ally's damage does not count.
+    // Read per character, not off `attack.damaged` (the attacked character only): overkill spilling from a defending ally
+    // onto your identity is damage from the attack (RRG 1.8 "Overkill", p. 31).
     ifThen(
-      refMatches(chosen("attack.damaged"), query("identity", { controller: "you" })),
+      valueAtLeast(varFor("attack.damageTaken", yourIdentity), 1),
       moveCards(topOfDeck(1, you), { scenarioArea: COLLECTION }),
     ),
   ),
