@@ -57,6 +57,12 @@ export async function writeGuestFinished(
   if (record.role !== "guest") return "none";
   const input = core.finishedInput();
   if (!input) return "waiting";
+  // A device that hosted a stretch and was demoted heard of the log's growth only while it was told: the finished game's
+  // own length is the total its share is measured against (docs/host-migration.md 2.13).
+  if (record.hosted) {
+    const total = input.commands.length;
+    record = { ...record, hosted: { ...record.hosted, total, commands: Math.min(record.hosted.commands, total) } };
+  }
   const existing = (await deps.storage.list()).find(
     (meta) => meta.roomPlay?.role === "guest" && meta.roomPlay.gameKey === record.gameKey,
   );

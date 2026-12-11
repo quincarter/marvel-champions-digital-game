@@ -362,8 +362,9 @@ describe("host to guest", () => {
       host: "other",
       hostSeat: "s2",
       mine: false,
-      // The commands this host had hosted (none yet in this test: the room count is the welcome's).
-      count: 0,
+      // None hosted yet in this test, so the room's own count of the log (the welcome's) stands: a host that reloaded and
+      // is demoted has hosted nothing since, yet hosted that stretch before.
+      count: 2,
     });
     // No end, no batch: the old host tells the room nothing on the way out.
     expect(socket.sent.slice(sentBefore).filter((m) => m.ch === "game")).toEqual([]);
@@ -402,6 +403,34 @@ describe("host to guest", () => {
     socket.receive({ v: 1, ch: "room", kind: "host-changed", slot: "t1", gen: 1, host: "other", hostSeat: "s2" });
     await flush();
     expect(t.hostEvents).toContainEqual(expect.objectContaining({ kind: "room-host-changed", mine: false, count: 3 }));
+  });
+
+  it("a demoted host tells main the log's growth from its mirror, only when it changes (room play, 2.13)", async () => {
+    const t = setup();
+    const socket = await host(t);
+    t.controller.onGameMessage({
+      kind: "game",
+      gameKey: "g1",
+      room: "room00000001",
+      game: { header: {}, commands: [], checksums: {} } as never,
+    });
+    await flush();
+    socket.receive({ v: 1, ch: "room", kind: "host-changed", slot: "t1", gen: 1, host: "other", hostSeat: "s2" });
+    await flush();
+    const next = FakeSocket.all.at(-1)!;
+    next.welcome("watcher");
+    const counts = () => t.hostEvents.filter((e) => e.kind === "room-log-count");
+    // The welcome's own count of the log comes first (2 here), then the mirror's as it grows.
+    expect(counts()).toEqual([{ kind: "room-log-count", count: 2 }]);
+    next.receive(logOf(7));
+    next.receive(lobby);
+    expect(counts().at(-1)).toEqual({ kind: "room-log-count", count: 7 });
+    const seen = counts().length;
+    next.receive(lobby);
+    expect(counts()).toHaveLength(seen);
+    next.receive({ v: 1, ch: "game", kind: "commands", table: "t1", from: 7, commands: [{ type: "test", n: 9 }] });
+    next.receive(lobby);
+    expect(counts().at(-1)).toEqual({ kind: "room-log-count", count: 8 });
   });
 
   it("reads a welcome that no longer honours its host token, in a room with succession, as demoted", async () => {

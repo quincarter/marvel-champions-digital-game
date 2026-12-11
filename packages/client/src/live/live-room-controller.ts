@@ -193,6 +193,11 @@ export class LiveRoomController {
   readonly #answered = new Set<string>();
   /** The newest command count this device's hosted game reached (`command` messages); 0 outside one. */
   #hostedCount = 0;
+  /**
+   * Set once this device was demoted (null otherwise): the newest log count it told room play as a guest (-1 before any). A
+   * demoted host's share of the finished game is measured against the whole log, which no `command` message tells it now.
+   */
+  #mirrorCountSent: number | null = null;
   /** The command count of the claim last sent (its stamp), the successor's `atCount` for the events that follow. */
   #claimedCount: number | null = null;
   /** Games this device handed over: whatever the engine worker still streams for one is dropped, never made a room of its own. */
@@ -581,6 +586,7 @@ export class LiveRoomController {
   #newSession(role: "host" | "guest", name: string, server: string | null): RoomSession {
     this.#closeSession();
     this.#hostedCount = 0;
+    this.#mirrorCountSent = null;
     const room = this.#deps.room;
     if (!room) throw new Error("rooms are not set up in this worker");
     const session: RoomSession = new RoomSession(role, name, {
@@ -613,6 +619,7 @@ export class LiveRoomController {
             .catch(() => {});
         }
         this.#postRoom(state, server);
+        this.#postMirrorCount(session, state.succession);
         if (state.hostOffer) this.#answerOffer(session);
       },
       // Host hand-over (#884): a room without `succession` never raises any of these.
@@ -797,8 +804,22 @@ export class LiveRoomController {
       if (claimed !== null && claimed !== undefined) return claimed;
     }
     const view = session.takeoverView();
-    // A host session holds no mirror: the count it hosted (0 before a command, which the tracker's own count covers).
-    return session.role === "host" ? this.#hostedCount : view.mirror.count;
+    // A host session holds no mirror: the count it hosted, or (a reload, no command yet) the room's own count of the log.
+    return session.role === "host" ? Math.max(this.#hostedCount, view.commands) : view.mirror.count;
+  }
+
+  /**
+   * A demoted device keeps hearing the log grow (its mirror, the room's count) though it hosts no more: told to room play
+   * when it changes, so the share it hosted is measured against the whole game. Only in a room with succession, and only
+   * for a device that was demoted.
+   */
+  #postMirrorCount(session: RoomSession, succession: boolean): void {
+    if (this.#mirrorCountSent === null || !succession || session.role !== "guest") return;
+    const view = session.takeoverView();
+    const count = Math.max(view.mirror.count, view.commands);
+    if (count <= this.#mirrorCountSent) return;
+    this.#mirrorCountSent = count;
+    this.#deps.room?.onHostEvent?.({ kind: "room-log-count", count });
   }
 
   #onHost(session: RoomSession, event: LiveRoomHostOut): void {
@@ -887,6 +908,7 @@ export class LiveRoomController {
     const server = session.server;
     const name = session.name;
     const guest = this.#newSession("guest", name, server);
+    this.#mirrorCountSent = -1;
     this.#leftRooms.delete(leftRoomKey(server, roomId));
     void guest.startGuest(code ?? roomId);
   }

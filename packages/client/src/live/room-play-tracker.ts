@@ -339,6 +339,17 @@ export function trackHostChange(
   };
 }
 
+/**
+ * A host session demoted with no tracker yet (a host that reloaded, and the room's welcome says another device hosts now):
+ * the game is tracked from here as one this device hosted for `[0, count)` and then handed on, even though no started
+ * state was seen. Null when the state names no room.
+ */
+export function trackDemotedWithoutGame(state: RoomState, count: number): RoomPlayTracker | null {
+  const begun = begin({ ...state, role: "host" }, null);
+  if (!begun) return null;
+  return trackHostChange({ ...begun, role: "host" }, { to: "guest", atCount: count });
+}
+
 /** Feeds the tracker a room state (each one `platform/room.ts` publishes). */
 export function trackRoomState(
   tracker: RoomPlayTracker | null,

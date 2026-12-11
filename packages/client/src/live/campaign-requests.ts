@@ -101,6 +101,11 @@ export class CampaignRequestTracker {
     return true;
   }
 
+  /** The room's host changed hands: every request sent to the old host's view settles with `refused` now, not at the timeout. */
+  settleAll(refused: CampaignRefusal): void {
+    for (const entry of [...this.#pending.values()]) entry.settle({ ok: false, refused });
+  }
+
   /** Ends every wait (the room session is over): each request settles `dropped`. */
   clear(): void {
     for (const entry of [...this.#pending.values()]) entry.settle({ ok: false, refused: "dropped" });

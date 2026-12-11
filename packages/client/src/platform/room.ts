@@ -52,6 +52,7 @@ import {
   tapRoomHostEvents,
   trackChatSent,
   trackHostChange,
+  trackDemotedWithoutGame,
   trackLogCount,
   trackRoomState,
   type RoomPlayTracker,
@@ -189,11 +190,13 @@ function primePersisted(next: RoomState): void {
   if (next.roomId === null || !next.started || next.gameOver) return;
   const key = gameKeyOf(next, null);
   if (persistedPlay.has(key)) return;
-  persistedPlay.set(key, null);
   try {
     const { store, host } = appSession();
     const gameId = store.state.gameId;
+    // Not marked as loaded before the save is known (a reloading successor's session resumes it a moment after the first
+    // state): the next state asks again.
     if (gameId === null || gameId === undefined || typeof host?.listSaves !== "function") return;
+    persistedPlay.set(key, null);
     void host
       .listSaves()
       .then((saves) => {
@@ -212,13 +215,32 @@ function primePersisted(next: RoomState): void {
 }
 
 /**
+ * The save id the room worker said this device's successor session resumes (`room-resume-game`, heard on main whether or
+ * not a screen listens); null until it comes, and again when this device is made the host of another hand-over.
+ */
+let resumedSave: string | null = null;
+let rejoinGameListener: ((gameId: string) => void) | null = null;
+let resumeHooked = false;
+/** Hooks the worker link's one resume listener (this module's), the first time a hand-over or a screen needs it. */
+function hookResumeGame(): void {
+  if (resumeHooked) return;
+  resumeHooked = true;
+  setRoomResumeGameListener((gameId) => {
+    resumedSave = gameId;
+    rejoinGameListener?.(gameId);
+  });
+}
+
+/**
  * Writes the room play of a game that changed hands, from a host event or a state. A successor's save only exists once
  * the swap resumed the game: until the app's host can record room play, its records wait for the next state.
  */
 function writeHandoverPlay(tracker: RoomPlayTracker, record: RoomPlayRecord): void {
   if (tracker.role === "host" && tracker.handover?.handedOver && playBindings.current === null) {
     const { store, host } = appSession();
-    if (typeof host?.recordRoomPlay !== "function" || !store.state.gameId) return;
+    // Only the save the swap resumed (the id `#becomeHost` passed to `onResumeGame`): between the swap and the resume the
+    // app may hold no game, or another one, and the first write would bind there for good.
+    if (typeof host?.recordRoomPlay !== "function" || !store.state.gameId || store.state.gameId !== resumedSave) return;
   }
   writeRoomPlay(record, tracker.table);
 }
@@ -228,8 +250,20 @@ function writeHandoverPlay(tracker: RoomPlayTracker, record: RoomPlayRecord): vo
  * `live-watch.ts`): the log count grew, or this device's hosting changed hands at `count` commands.
  */
 tapRoomHostEvents((event) => {
+  // Campaign requests sent before the commit were judged against the old host's view: they are stale now, not a 15 s timeout.
+  if (event.kind === "room-host-changed") campaignRequests.settleAll("stale");
   const tracker = playTracker;
-  if (!tracker) return;
+  if (!tracker) {
+    // A host that reloaded and was demoted by the welcome has no tracker (no started state seen yet): its stretch is
+    // [0, count), the commands the room already held.
+    if (event.kind === "room-host-changed" && !event.mine && state.role === "host" && state.roomId !== null) {
+      const demoted = trackDemotedWithoutGame(state, event.count ?? 0);
+      const record = demoted ? progressOf(demoted) : null;
+      playTracker = demoted;
+      if (demoted && record) writeHandoverPlay(demoted, record);
+    }
+    return;
+  }
   if (event.kind === "room-log-count") {
     playTracker = trackLogCount(tracker, event.count);
     return;
@@ -238,6 +272,12 @@ tapRoomHostEvents((event) => {
   const atCount = event.count ?? tracker.handover?.logCount ?? 0;
   if (event.mine) {
     // The successor: nothing is written yet, its save comes with the swap (the next state with this device as host).
+    // A device taking the game back drops its old binding and the old resume id: its writes go to the save it imports now.
+    hookResumeGame();
+    if (tracker.role !== "host") {
+      playBindings.release();
+      resumedSave = null;
+    }
     playTracker = trackHostChange(tracker, { to: "host", atCount, from: event.host });
     return;
   }
@@ -260,7 +300,7 @@ function trackPlay(next: RoomState): void {
     seated: next.seats.some((s) => s.mine || (next.role === "host" && s.takenOver)),
   });
   const previous = playTracker;
-  if (!previous) primePersisted(next);
+  if (!previous || !previous.handover) primePersisted(next);
   const step = trackRoomState(previous, next, persistedPlay.get(gameKeyOf(next, null)) ?? null);
   playTracker = step.tracker;
   playBindings.advance(previous, step.tracker);
@@ -796,8 +836,11 @@ export async function rejoinRoom(code: string, name?: string): Promise<void> {
  * Returns the unsubscribe.
  */
 export function onRejoinGame(listener: (gameId: string) => void): () => void {
-  setRoomResumeGameListener(listener);
-  return () => setRoomResumeGameListener(null);
+  rejoinGameListener = listener;
+  hookResumeGame();
+  return () => {
+    if (rejoinGameListener === listener) rejoinGameListener = null;
+  };
 }
 
 /**

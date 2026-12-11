@@ -818,9 +818,16 @@ export class RoomSession {
     readonly mirror: GameMirror;
     readonly epoch: number | undefined;
     readonly gid: string | undefined;
+    /** The commands the room last counted in the table's log (0 before it said). */
+    readonly commands: number;
   } {
     const table = this.#model.view;
-    return { mirror: this.#mirrorOf(table), epoch: this.#epochs.get(table), gid: this.#model.table?.gid };
+    return {
+      mirror: this.#mirrorOf(table),
+      epoch: this.#epochs.get(table),
+      gid: this.#model.table?.gid,
+      commands: this.#model.table?.commands ?? 0,
+    };
   }
 
   #mirrorOf(table: string): GameMirror {
