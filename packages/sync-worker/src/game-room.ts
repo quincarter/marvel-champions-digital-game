@@ -1565,10 +1565,11 @@ export class GameRoomLogic {
     this.clearCursor(table.id);
     // The epoch carrier (section 2.2): a cut to the current count that every follower already handles. The old host is
     // left out: it swaps to a guest session and receives the log afresh. A collect-mode winner can hold more than the
-    // room recovered (`judgeStamp` lets a longer proven log through on an unverified tail): the carrier is cut to the
-    // claimed count then, so a follower's longer copy survives until the winner has installed and published its log. If
-    // that import fails, the followers still hold what the room lost and a later takeover can recover it. A follower
-    // holding fewer commands than the carrier ignores the cut (its epoch follows the winner's first publish).
+    // room recovered (`judgeStamp` lets a longer proven log through on an unverified tail): the carrier then carries a
+    // `floor` (the room's own count), and a client that knows it treats it as epoch-only, so every follower holding at
+    // least the floor keeps its whole log until the winner has installed and published its own. If that import fails,
+    // the followers still hold what the room lost and a later takeover can recover it. A follower below the floor
+    // ignores the carrier (its epoch follows the winner's first publish).
     this.sendGame(
       table.id,
       {

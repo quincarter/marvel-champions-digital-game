@@ -1807,8 +1807,8 @@ export type ServerMessage =
       /**
        * A hand-over's epoch carrier that names a longer log than the room recovered (a collect-mode winner's): `to` is the
        * winner's count, `floor` what the room itself holds and vouches for. A follower holding at least `floor` takes the
-       * new epoch and cuts to `min(held, to)` (never extends, so its own longer prefix survives); one holding fewer
-       * ignores it. Absent: the plain cut to `to`.
+       * new epoch and keeps its whole log (nothing is cut: a follower may hold more than the winner, and the winner's first
+       * `log` replaces it); one holding fewer ignores it. Absent: the plain cut to `to`.
        */
       readonly floor?: number;
     }

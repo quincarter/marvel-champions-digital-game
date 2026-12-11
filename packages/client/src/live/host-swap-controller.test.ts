@@ -369,6 +369,16 @@ describe("guest to host", () => {
       expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
     });
 
+    it("a follower holding more than the winner claimed (20 > 13) keeps all 20: the carrier never cuts", async () => {
+      const t = setup();
+      const socket = await guest(t);
+      socket.receive({ ...logOf(20), epoch: 3 });
+      socket.receive({ ...offerMessage(), epoch: 4, count: 3 });
+      socket.receive(carrier);
+      expect(t.assess.mock.calls[0]![1]).toMatchObject({ gid: "gid1", epoch: 4 });
+      expect((t.assess.mock.calls[0]![0] as unknown as { count: number }).count).toBe(20);
+    });
+
     it("a follower holding fewer than the room vouches for (2 < 3) ignores it and stays on the old epoch", async () => {
       const t = setup();
       const socket = await guest(t);

@@ -1900,6 +1900,12 @@ export class RoomSession {
       // A reconnect: the room sends the whole log again, which resets the mirror.
       this.#feed?.postMessage({ kind: "connection", connected: true });
     }
+    // A hand-over's epoch carrier with a `floor` is epoch-only here: it never cuts a follower's log, since a follower may
+    // hold more than the winner claimed and must keep it in case the winner never publishes (the winner's first `log`
+    // replaces it). The mirror and the feed see it as a rewind past anything they hold, which they ignore.
+    if (message.ch === "game" && message.kind === "rewind" && message.floor !== undefined) {
+      message = { ...message, to: Number.MAX_SAFE_INTEGER };
+    }
     if (message.ch === "game" && "table" in message) {
       const result = this.#mirrorOf(message.table).apply(message);
       // The mirror's epoch is the epoch of the log it actually applied. A `rewind` the mirror could not take (it holds
@@ -1909,7 +1915,7 @@ export class RoomSession {
       const sameCut = message.kind === "rewind" && mirror.has && message.to === mirror.count;
       const epoch = message.kind === "log" || message.kind === "rewind" ? message.epoch : undefined;
       // A carrier that names a longer log than the room recovered (`floor`): a mirror holding at least what the room vouches
-      // for takes the epoch and keeps its own prefix (the mirror never extends on a rewind); one holding fewer is left behind.
+      // for takes the epoch and keeps its whole log; one holding fewer is left behind.
       const floored =
         message.kind === "rewind" && message.floor !== undefined && mirror.has && mirror.count >= message.floor;
       const tookEpoch = epoch !== undefined && (result === "applied" || sameCut || floored);
