@@ -1025,6 +1025,52 @@ describe("account service", () => {
       expect(h.service.status()).toEqual({ kind: "signed-out" });
     });
 
+    // With operations one at a time (`#solo`), open() does not take up another tab's session while one runs: the
+    // answer comes back for the session the operation started with, acts only on that one (`#holds`), and the stored
+    // session is followed at the next open().
+    /** A's call held until released while B, another tab's sign-in, is stored; open() meanwhile leaves A in place. */
+    const heldForA = async (start: (h: Harness) => Promise<void>) => {
+      const h = harness({ stored: true });
+      let answer!: (response: Response) => void;
+      h.fetch.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+      const call = start(h);
+      await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
+      storeSession(h, OTHER);
+      await h.service.open();
+      expect(h.fetch).toHaveBeenCalledTimes(1);
+      return { h, call, answer };
+    };
+
+    it("a 401 for the session an operation started with ends only that one; the stored newer one is followed next", async () => {
+      const { h, call, answer } = await heldForA((h) => h.service.refreshDevices());
+      answer(jsonResponse(401, { reason: "unauthorized", error: "x" }));
+      await call;
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+      expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN);
+      await h.service.open();
+      expect(h.service.status().kind).toBe("signed-in");
+      expect(bearers(h, "GET")).toEqual([`Bearer ${TOKEN}`, `Bearer ${OTHER}`]);
+    });
+
+    it("a device list answered for the session an operation started with is that session's; the newer one is followed next", async () => {
+      const { h, call, answer } = await heldForA((h) => h.service.refreshDevices());
+      answer(jsonResponse(200, { devices: SESSION.devices, currentDeviceId: DEVICE_ID }));
+      await call;
+      expect(h.service.status().kind).toBe("signed-in");
+      await h.service.open();
+      expect(bearers(h, "GET")).toEqual([`Bearer ${TOKEN}`, `Bearer ${OTHER}`]);
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+    });
+
+    it("deleting the session an operation started with leaves the newer one another tab stored", async () => {
+      const { h, call, answer } = await heldForA((h) => h.service.deleteAccount());
+      answer(jsonResponse(200, { deleted: true }));
+      await call;
+      expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+      expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN);
+    });
+
     it("sync's sign-out revokes the session it names, even one this service never held", async () => {
       const h = harness();
       await h.service.signOut(true, TOKEN);

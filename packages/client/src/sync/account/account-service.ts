@@ -346,7 +346,8 @@ export class AccountService implements AccountController {
     const ending = token ?? own;
     // Told to the Worker first, but never waited on for long or required: offline, the device still signs out here.
     if (ending) await within(api.deleteSession(this.#api(), ending), SIGN_OUT_WAIT_MS);
-    if (token === undefined || token === own) await this.#leave();
+    // `#leave` ends only `own`: a session this tab took up meanwhile (another tab's sign-in) is not this sign-out's.
+    if (token === undefined || token === own) await this.#leave(own);
     if (!keepLocal) {
       try {
         await this.#d.clearLocalData?.();
@@ -366,7 +367,8 @@ export class AccountService implements AccountController {
       const token = this.#session?.token;
       if (!token) return;
       const done = await api.signOutDevice(this.#api(), token, id);
-      if (!done.ok) return this.#sessionFailure(done.failure);
+      if (!this.#holds(token)) return;
+      if (!done.ok) return this.#sessionFailure(token, done.failure);
       await this.#refreshDevices();
     });
   }
@@ -392,11 +394,13 @@ export class AccountService implements AccountController {
     if (!token) return this.#set(this.#signedOutStatus());
     if (!this.#d.isOnline()) return this.#set(failed("delete-offline", "Deleting the account needs a connection."));
     const done = await api.deleteAccount(this.#api(), token);
-    if (done.ok) return this.#leave({ kind: "signed-out", deleted: true });
+    // Answered for a session this service no longer holds (another tab's sign-in taken up): dropped.
+    if (!this.#holds(token)) return;
+    if (done.ok) return this.#leave(token, { kind: "signed-out", deleted: true });
     const { failure } = done;
     // Finishing a delete that the hourly retry or another device's sign-in already finished: the account is gone.
     if (failure.kind === "unauthorized") {
-      return this.#leave(this.#status.kind === "deleting" ? { kind: "signed-out", deleted: true } : undefined);
+      return this.#leave(token, this.#status.kind === "deleting" ? { kind: "signed-out", deleted: true } : undefined);
     }
     if (failure.kind === "deleting") return this.#set(this.#deletingStatus());
     if (failure.kind === "delete-unavailable") {
@@ -740,13 +744,27 @@ export class AccountService implements AccountController {
     const token = this.#session?.token;
     if (!token) return;
     const got = await run(token);
-    if (!got.ok) return this.#sessionFailure(got.failure);
+    // Answered for a session this service no longer holds (another tab's sign-in taken up, a new sign-in): dropped.
+    if (!this.#holds(token)) return;
+    if (!got.ok) return this.#sessionFailure(token, got.failure);
     this.#set(this.#signedIn(got.list.devices, got.list.currentDeviceId));
   }
 
-  /** A 401 is this device signed out elsewhere (quietly); a 409 `deleting` keeps the session; any other failure is shown. */
-  async #sessionFailure(failure: AccountFailure): Promise<void> {
-    if (failure.kind === "unauthorized") return this.#leave();
+  /**
+   * Whether `token` is still the session this service acts on. Every account call captures its session's token and
+   * checks it after each await: a late answer for an older session (a 401, a device list) never touches a newer one.
+   */
+  #holds(token: string): boolean {
+    return this.#session?.token === token;
+  }
+
+  /**
+   * `token`'s request failed: a 401 is this device signed out elsewhere (quietly); a 409 `deleting` keeps the session;
+   * any other failure is shown.
+   */
+  async #sessionFailure(token: string, failure: AccountFailure): Promise<void> {
+    if (!this.#holds(token)) return;
+    if (failure.kind === "unauthorized") return this.#leave(token);
     // The deletion started and did not finish: the session stands (this is no sign-out), the page offers to finish it.
     if (failure.kind === "deleting") return this.#set(this.#deletingStatus());
     // Offline with a stored session: the last known state stands, nothing to show.
@@ -755,11 +773,12 @@ export class AccountService implements AccountController {
   }
 
   /**
-   * Forgets this service's device session and unlinks sync; local saves stay. Only its own: a session another tab has
-   * stored since (a 401 here for an older one) is left alone. `after` is the status to land on.
+   * Forgets this service's device session and unlinks sync; local saves stay. Only `token`'s, and only while this
+   * service still holds it: a session taken up or stored since (another tab's sign-in, a new one) is left alone.
+   * `after` is the status to land on.
    */
-  async #leave(after?: AccountStatus): Promise<void> {
-    const token = this.#session?.token;
+  async #leave(token: string | undefined, after?: AccountStatus): Promise<void> {
+    if (this.#session?.token !== token) return;
     if (token !== undefined && loadAccountSession(this.#d.storage)?.token === token) {
       clearAccountSession(this.#d.storage);
     }
