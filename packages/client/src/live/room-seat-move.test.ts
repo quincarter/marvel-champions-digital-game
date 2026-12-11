@@ -49,6 +49,10 @@ class FakeSocket implements WebSocketLike {
   of(kind: string) {
     return this.sent.filter((m) => m.kind === kind);
   }
+  /** The room's answer to the claim that went out: its own secret back. */
+  grant(seat: string): void {
+    this.say({ kind: "seat-token", seat, token: this.of("seat-claim").at(-1)!["token"] });
+  }
   drop(): void {
     this.readyState = 3;
     this.onclose?.({ code: 1006 });
@@ -164,7 +168,7 @@ describe("Continue here", () => {
     expect(t.last()).toMatchObject({ claiming: true, elsewhere: { seats: ["s1"], device: { platform: "android" } } });
     socket.say({ kind: "seat-elsewhere", seats: REFS });
     expect(socket.of("seat-claim")).toHaveLength(1);
-    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
+    socket.grant("s1");
     socket.lobby("me");
     expect(t.last()).toMatchObject({ claiming: false, elsewhere: null, moved: null, problem: null });
   });
@@ -275,7 +279,7 @@ describe("a claim that does not go to plan", () => {
 
   it("is asked again when its token came and the seat had moved on by the next connection", async () => {
     const { t, socket } = await claimed();
-    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
+    socket.grant("s1");
     socket.drop();
     for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
     await settle();
@@ -290,7 +294,7 @@ describe("a claim that does not go to plan", () => {
 
   it("names the seats that came by it, so they count as the player's own", async () => {
     const { t, socket } = await claimed();
-    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
+    socket.grant("s1");
     socket.lobby("me");
     expect(t.last().arrived).toEqual(["s1"]);
     socket.lobby("pc");
@@ -302,7 +306,7 @@ describe("a claim that does not go to plan", () => {
 
   it("ends well when the socket drops between the token and the lobby", async () => {
     const { t, socket } = await claimed();
-    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
+    socket.grant("s1");
     socket.drop();
     for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
     await settle();
@@ -344,6 +348,38 @@ describe("a claim that does not go to plan", () => {
     expect(await kept()).toEqual([["s1", token]]);
   });
 
+  it("says nothing false when the seat comes by a claim given up on, pressed again or not", async () => {
+    for (const again of [true, false]) {
+      const t = setup();
+      const first = await t.join({}, "ABC234-7K4PQ2", null);
+      first.welcome();
+      first.lobby("phone");
+      first.drop();
+      t.fire(SEAT_CLAIM_MS);
+      expect(t.last().problem).toMatchObject({ reason: "no-answer" });
+      if (again) t.controller.onRoomCommand({ kind: "room-seat-claim", code: "7K4PQ2", mods: [] });
+      for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+      await settle();
+      const second = FakeSocket.all.at(-1)!;
+      second.welcome();
+      second.lobby("me");
+      expect(second.of("seat-claim")).toHaveLength(0);
+      expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
+    }
+  });
+
+  it("is not sent after a reload whose kept secret has opened the seat", async () => {
+    const t = setup();
+    const token = "k".repeat(43);
+    await t.seatStore.save({ roomId: "room00000002", tokens: { "claim:": token }, savedAt: 1_000 });
+    const socket = await t.join({}, "ABC234-7K4PQ2", null);
+    socket.welcome();
+    expect(socket.sent[0]).toMatchObject({ seatTokens: [token] });
+    socket.lobby("me");
+    expect(socket.of("seat-claim")).toHaveLength(0);
+    expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
+  });
+
   it("goes out again with the same secret, since the last one may have been stored", async () => {
     const { t, socket } = await claimed();
     t.fire(SEAT_CLAIM_MS);
@@ -354,7 +390,7 @@ describe("a claim that does not go to plan", () => {
 
   it("still names the seat when someone else's lobby change comes first on the new connection", async () => {
     const { t, socket } = await claimed();
-    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
+    socket.grant("s1");
     socket.drop();
     for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
     await settle();
@@ -393,6 +429,7 @@ describe("a claim that does not go to plan", () => {
     });
     const first = await t.join({}, "ABC234-7K4PQ2", null);
     first.welcome();
+    first.say({ kind: "seat-token", seat: "s1", token: "o".repeat(43) });
     first.say(seats("me", "tablet"));
     first.drop();
     for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
@@ -421,6 +458,7 @@ describe("a claim that does not go to plan", () => {
           { id: "s2", label: "", holder: s2 },
         ],
       });
+    socket.say({ kind: "seat-token", seat: "s1", token: "o".repeat(43) });
     both("tablet");
     expect(socket.of("seat-claim")).toMatchObject([{ code: "7K4PQ2" }]);
     both("tablet");

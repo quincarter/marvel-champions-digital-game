@@ -59,10 +59,6 @@ export class SeatMover {
   #codeRid: number | null = null;
   #claimTimer: unknown = null;
   #codeAskTimer: unknown = null;
-  /** The seats held when the claim went out: one more than these is the claim's. */
-  #had: readonly string[] = [];
-  /** The claim has gone out, on this connection or an earlier one: a seat that comes from now on came by it. */
-  #asked = false;
   /** The seats the last lobby showed here. */
   #held: readonly string[] = [];
   /** The next lobby is the first of this connection: it says whether a token from the last one still held. */
@@ -104,7 +100,6 @@ export class SeatMover {
     if (this.#wanted && this.#claimRid !== null && JSON.stringify(this.#wanted.by) === JSON.stringify(by)) return;
     this.#wanted = { by, mods };
     this.#endClaimWait();
-    this.#asked = false;
     this.#problem = null;
     this.#claimTimer = this.#d.setTimer(() => {
       this.#claimTimer = null;
@@ -149,7 +144,6 @@ export class SeatMover {
 
   #endClaim(): void {
     this.#wanted = null;
-    this.#asked = false;
     this.#endClaimWait();
   }
 
@@ -163,6 +157,16 @@ export class SeatMover {
   helloCode(): string | null {
     const by = this.#wanted?.by;
     return by === undefined || by === "continue" ? null : by.code;
+  }
+
+  /**
+   * The lobby shows `seats` here, opened by a claim's secret: that of the claim under way, or of one whose answer was
+   * lost (given up on since, or made before a reload). Either way they are here, and there is nothing left to ask.
+   */
+  seatsCame(seats: readonly string[]): void {
+    this.#arrived = [...new Set([...this.#arrived, ...seats])];
+    this.#endClaim();
+    if (this.#problem?.what === "claim") this.#problem = null;
   }
 
   /** The room could not be reached, or is over: that is what the player is told, not that the claim had no answer. */
@@ -212,16 +216,11 @@ export class SeatMover {
         return;
       case "lobby": {
         this.#arrived = this.#arrived.filter((seat) => room.mySeats.includes(seat));
-        const came = room.mySeats.filter((seat) => !this.#had.includes(seat));
-        if (this.#wanted && came.length > 0 && this.#asked) {
-          this.#arrived = [...this.#arrived, ...came];
-          this.#endClaim();
-        }
         this.#fresh = false;
         // This device's own token brought the seat back, and the room tells a holder of no other: nothing to continue.
         if (this.#wanted?.by === "continue" && this.#claimRid === null && room.mySeats.length > 0 && !this.#refs.length)
           this.#endClaim();
-        // A seat that came after all (its token beat the deadline by a moment) leaves nothing to report.
+        // A seat that came another way (the host gave it) leaves nothing to report either.
         if (this.#problem?.what === "claim" && room.mySeats.some((seat) => !this.#held.includes(seat)))
           this.#problem = null;
         this.#held = room.mySeats;
@@ -310,8 +309,6 @@ export class SeatMover {
     )
       return;
     this.#claimRid = rid;
-    this.#asked = true;
-    this.#had = room.mySeats;
   }
 
   #armCodeTimer(ms: number): void {

@@ -1588,7 +1588,7 @@ export const en = {
   "seatMove.close": "Close",
   "seatMove.problem.code": "That code is wrong, already used or too old. Get a new one on your other device.",
   "seatMove.problem.claimed": "Your seat changed hands a moment ago. Try again.",
-  "seatMove.problem.none": "None of your other devices has a seat in this room now.",
+  "seatMove.problem.none": "There is no seat on your other devices that can move here now.",
   "seatMove.problem.mods": "This device does not have the room's mods, so your seat stayed on your other device.",
   "seatMove.problem.unsupported": "This room cannot move a seat to another device.",
   "seatMove.problem.build":

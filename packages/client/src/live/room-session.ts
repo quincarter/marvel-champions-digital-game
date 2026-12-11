@@ -1843,6 +1843,7 @@ export class RoomSession {
       this.#handoffSaved = null;
     }
     const changed = this.#model.onMessage(message);
+    if (message.ch === "room" && message.kind === "lobby") this.#takeClaimed();
     if (message.ch === "room") this.#mover.onMessage(message, this.#moveFacts());
     if (
       this.#podClearAt !== null &&
@@ -1960,20 +1961,28 @@ export class RoomSession {
         dropped = true;
       }
     }
-    // A claim's secret goes to the seats it opened. Said by the lobby, not by the answer: that may have been lost.
-    const claim = this.#tokens[CLAIM_KEY];
-    if (claim !== undefined) {
-      const mine = lobby.seats.filter((s) => s.holder === me).map((s) => s.id);
-      for (const seat of mine) this.#tokens[seat] ??= claim;
-      if (mine.some((seat) => this.#tokens[seat] === claim)) {
-        delete this.#tokens[CLAIM_KEY];
-        dropped = true;
-      }
-    }
     if (dropped) this.#saveTokens();
   }
 
-  /** One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it. */
+  /**
+   * A claim's secret goes to the seats it opened. The lobby says which, not the answer, which may have been lost: a seat
+   * of mine that no other token accounts for came by it (a seat given any other way has its token before the lobby).
+   */
+  #takeClaimed(): void {
+    const claim = this.#tokens[CLAIM_KEY];
+    if (claim === undefined) return;
+    const came = this.#moveFacts().mySeats.filter((seat) => (this.#tokens[seat] ?? claim) === claim);
+    if (came.length === 0) return;
+    for (const seat of came) this.#tokens[seat] = claim;
+    delete this.#tokens[CLAIM_KEY];
+    this.#saveTokens();
+    this.#mover.seatsCame(came);
+  }
+
+  /**
+   * One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it. Its save
+   * starts before the claim goes out and is not waited for; until it lands only a killed worker could lose it.
+   */
   #claimToken(): string {
     const token = (this.#tokens[CLAIM_KEY] ??= newClaimToken());
     this.#saveTokens();

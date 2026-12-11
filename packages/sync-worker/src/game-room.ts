@@ -3478,7 +3478,9 @@ export class GameRoomLogic {
       else if (
         this.participants.size >= this.limits.maxParticipants &&
         !this.holdsSeat(lobby, seatHashes, seatIdent) &&
-        !(await this.codeAdmits(lobby, lobbyRoom ? message.seatCode : undefined))
+        !(await this.codeAdmits(lobby, lobbyRoom ? message.seatCode : undefined)) &&
+        // Again: this player's earlier claim may have been stored, and the code spent, while the code was looked at.
+        !this.holdsSeat(lobby, seatHashes, seatIdent)
       ) {
         full = true;
         return;

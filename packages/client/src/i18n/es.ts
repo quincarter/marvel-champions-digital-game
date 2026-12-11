@@ -1616,7 +1616,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seatMove.close": "Cerrar",
   "seatMove.problem.code": "Ese código no es correcto, ya se usó o ha caducado. Pide uno nuevo en tu otro dispositivo.",
   "seatMove.problem.claimed": "Tu asiento cambió de manos hace un momento. Inténtalo de nuevo.",
-  "seatMove.problem.none": "Ninguno de tus otros dispositivos tiene ahora un asiento en esta sala.",
+  "seatMove.problem.none": "No hay ningún asiento en tus otros dispositivos que pueda pasar aquí ahora.",
   "seatMove.problem.mods":
     "Este dispositivo no tiene los mods de la sala, así que tu asiento sigue en tu otro dispositivo.",
   "seatMove.problem.unsupported": "Esta sala no puede pasar un asiento a otro dispositivo.",

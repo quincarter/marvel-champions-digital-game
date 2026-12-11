@@ -74,7 +74,8 @@ A room that can do this advertises `seat-move`. Every lobby room does, self-host
 | `not-saved`      | The room could not store the change. Nothing changed.                                                                        |
 
 A full room still lets in the device that is about to take a seat over: its hello carries the seat key, or the claim code
-(`hello.seatCode`), which is checked only when the room is full, counts as a guess and is not spent until the claim.
+(`hello.seatCode`), which is checked only when the room is full, counts as a guess and is not spent until the claim. Someone flooding the door
+with wrong codes can make real ones wait (`rate-limited`, or `full`) but not improve the odds below.
 
 A code has 31^6 (about 887 million) values. At the room's limit guessers get about 1,600 tries in a
 code's life, 1 chance in 550,000. A try spends the room's share only while a code is out and it is shaped like one.
