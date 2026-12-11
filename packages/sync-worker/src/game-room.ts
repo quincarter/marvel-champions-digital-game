@@ -5890,18 +5890,20 @@ export class GameRoomLogic {
       this.resendAsked.delete(participant.table);
       if (table) {
         this.broadcastTable(table);
+        let tailStored = true;
         try {
           await this.flushAdjusted();
           await this.writeTail(table);
         } catch {
+          tailStored = false;
           // The tail did not land: storage holds less than memory does. The log is not verified past what was stored (a
           // successor is gathered in collect mode, which asks for proof), and the vacancy below still starts; its retry
           // (`settleVacancy`) writes the tail again.
           table.unverified = true;
         }
         try {
-          // A pending end follows the tail it was waiting for.
-          await this.flushLifecycle();
+          // A pending end follows the tail it was waiting for: never stored over a tail that did not land.
+          if (tailStored) await this.flushLifecycle();
         } catch {
           // Still dirty: the alarm retries it.
         } finally {
