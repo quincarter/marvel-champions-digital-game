@@ -27,8 +27,8 @@ export interface TakeoverContext {
   /** The lobby's mods (`settings.mods`). */
   readonly lobbyMods: readonly LobbyMod[];
   readonly roomId: string;
-  /** The lobby's play mode, Undo and Cheats settings: the live header does not carry them, so the successor restores them. */
-  readonly roomFields?: RoomHostFields;
+  /** The lobby's play mode, Undo and Cheats settings (and a Competitive room's teams and this device's seats): the live header does not carry them, so the successor restores them. */
+  readonly roomFields: RoomHostFields;
   readonly save: RoomGameSaveDeps;
 }
 

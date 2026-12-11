@@ -155,20 +155,24 @@ export function roomGameSave(salvage: RoomGameSalvage, roomId: string, deps: Roo
 
 /**
  * The room settings the live header drops (`live-game.ts` keeps only `roomHandsHidden`): the successor restores them from
- * the lobby's settings (play mode, Undo, Cheats), as the room carries them.
+ * the lobby's settings (play mode, Undo, Cheats, and a Competitive room's teams and this device's own seats), as the room carries them
+ * (`room-host-fields.ts`).
  */
-export type RoomHostFields = Pick<SessionConfig, "roomPlayMode" | "roomUndo" | "roomCheats">;
+export type RoomHostFields = Pick<
+  SessionConfig,
+  "roomPlayMode" | "roomUndo" | "roomCheats" | "roomTeams" | "localSeats"
+>;
 
 /**
  * A successor's log as the game it hosts (docs/host-migration.md 2.8 point 3): the same header and commands, but the
- * room's fields stay in the config (`room`, `roomPlayMode`, `roomUndo`, `roomCheats`, `roomHandsHidden`) and so do the
+ * room's fields stay in the config (`room`, `roomPlayMode`, `roomUndo`, `roomCheats`, `roomTeams`, `localSeats`, `roomHandsHidden`) and so do the
  * campaign ids, so the resumed host is a room's host and its Aftermath folds into the run. Pure: nothing is written.
  */
 export function roomHostSave(
   salvage: RoomGameSalvage,
   roomId: string,
   deps: RoomGameSaveDeps,
-  roomFields: RoomHostFields = {},
+  roomFields: RoomHostFields,
 ): RoomGameSave {
   const read = readRoomGame(salvage, deps);
   if (!read.ok) return read;

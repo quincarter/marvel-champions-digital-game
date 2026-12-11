@@ -6,7 +6,6 @@
  * Every call is fire-and-forget: its effect arrives as a new `RoomState` through `onRoomState`. A refusal by the room
  * (seat taken, build mismatch, ...) shows as `state.refusal`.
  */
-import { lobbyUndoFor } from "@mc/sync-worker/room-protocol";
 import { forgetRoom, roomIsOver } from "./recent-rooms.js";
 import { clearPopoutToken, PopoutRearm, savePopoutToken } from "./chat-popout-token.js";
 import { syncRoomAddress } from "./room-address.js";
@@ -74,10 +73,9 @@ import {
   buildCompetitiveConfig,
   leaderClashRefusals,
   competitiveSeatOrder,
-  localPlayersOf,
-  roomTeamsOf,
   type SealedScenarios,
 } from "../live/competitive-start.js";
+import { roomHostFieldsOf } from "../live/room-host-fields.js";
 import { setSeatContextSource } from "../view/seat-context.js";
 import { cursorToSend, someoneArrived } from "../view/villain-pacing.js";
 import { selfAnswered } from "../view/room-notices.js";
@@ -1032,7 +1030,6 @@ export async function startGame(
   config: SessionConfig,
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<boolean> {
-  const playMode = state.settings?.playMode;
   // Seat n plays engine player p<n> (setup's player order is the lobby's seat order): the room keeps it for the
   // proposals it forwards, and drops it from any later seat list that omits it.
   // A start that carries `roomLobbyRev` has its mapping written (compare and swap) by `seatMappingAt` before this; one
@@ -1051,10 +1048,8 @@ export async function startGame(
       ...config,
       watchable: true,
       ...(state.roomId ? { room: state.roomId } : {}),
-      ...(playMode ? { roomPlayMode: playMode } : {}),
-      // Strict forces Off; a lobby without the setting (an older Worker) reads as its mode's default.
-      ...(playMode ? { roomUndo: lobbyUndoFor(playMode, state.settings?.undo) } : {}),
-      ...(state.settings?.cheats === true ? { roomCheats: true } : {}),
+      // Play mode, Undo and Cheats: the one builder a successor's takeover also uses (`live/room-host-fields.ts`).
+      ...roomHostFieldsOf(state, "standard"),
       // The live header carries it, so a watcher's board keeps every hand face down. "Host sees every hand" opens hands for
       // the host's own board alone (#887). "Everyone sees every hand" is a teaching table: watchers see the hands too.
       // A seat's "Show my hand" changes mid-game and is not in the header, so a watcher does not get it.
@@ -1391,15 +1386,12 @@ export async function startCompetitive(options: CompetitiveStartOptions): Promis
       startRev = judgedRev + 1;
     }
     if (stale()) throw new Error("the teams or scenarios changed while the game was starting");
-    const playMode = state.settings?.playMode;
     return appSession().store.start({
       ...built,
       roomLobbyRev: startRev,
       watchable: true,
       ...(state.roomId ? { room: state.roomId } : {}),
-      ...(playMode ? { roomPlayMode: playMode } : {}),
-      roomTeams: roomTeamsOf(state),
-      localSeats: localPlayersOf(state),
+      ...roomHostFieldsOf(state, "competitive"),
     });
   };
   const cards = currentCardsById();
