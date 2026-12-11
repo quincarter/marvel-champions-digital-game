@@ -632,6 +632,7 @@ export class LiveRoomController {
           this.#resumeOnHosting = null;
           waiting.resume();
         }
+        this.#openWhenTableHosted(session);
       },
       // Host hand-over (#884): a room without `succession` never raises any of these.
       onHost: (event) => this.#onHost(session, event),
@@ -671,6 +672,7 @@ export class LiveRoomController {
     this.#hostFallback = null;
     this.#claim = null;
     this.#resumeOnHosting = null;
+    this.#tableWait = null;
     this.#answered.clear();
     const session = this.#session;
     if (!session) return;
@@ -857,7 +859,7 @@ export class LiveRoomController {
       // Only the answer to the claim this session sent, at its generation or the one the commit made: anything else is stale.
       if (!claim || claim.session !== session || claim.slot !== event.slot || event.gen < claim.gen) return;
       this.#claim = null;
-      void this.#becomeHost(session, claim.ready, event.token, claim.slot);
+      void this.#becomeHost(session, claim.ready, event.token, claim.slot, event.gen);
       return;
     }
     // Another device is the room's host now: a host session stands down. A guest session just shows it.
@@ -878,19 +880,33 @@ export class LiveRoomController {
     ready: Extract<Takeover, { kind: "ready" }>,
     token: string,
     slot: string,
+    gen: number,
   ): Promise<void> {
     const takeover = this.#deps.room?.takeover;
     const roomId = session.roomId;
     const code = session.code ?? session.state().code;
-    if (!takeover || !roomId || !code) return;
+    const epic = session.state().mode === "epic";
+    if (!takeover || !roomId || !code) {
+      if (epic) this.#giveBackTable(session, slot, gen);
+      return;
+    }
     const server = session.server;
     const name = session.name;
-    const gameKey = await takeover.importGame(ready.save);
+    let gameKey: string | null | undefined;
+    try {
+      gameKey = await takeover.importGame(ready.save);
+    } catch {
+      gameKey = null;
+    }
     // Left, replaced or swapped while the game was being written: this token is no use to anyone.
-    if (!gameKey || this.#session !== session) return;
+    if (this.#session !== session) return;
+    if (!gameKey) {
+      if (epic) this.#giveBackTable(session, slot, gen);
+      return;
+    }
     const at = (this.#deps.now ?? Date.now)();
-    if (session.state().mode === "epic") {
-      await this.#becomeTableHost(session, slot, gameKey, ready, token, { roomId, code, name, server, at });
+    if (epic) {
+      await this.#becomeTableHost(session, slot, gen, gameKey, ready, token, { roomId, code, name, server, at });
       return;
     }
     const record: LiveRoomRecord = {
@@ -939,6 +955,7 @@ export class LiveRoomController {
   async #becomeTableHost(
     session: RoomSession,
     slot: string,
+    gen: number,
     gameKey: string,
     ready: Extract<Takeover, { kind: "ready" }>,
     token: string,
@@ -950,6 +967,7 @@ export class LiveRoomController {
       readonly at: number;
     },
   ): Promise<void> {
+    // `table` marks it as a table host's record: a reload rejoins as a guest session, never as the room's host (`#begin`).
     const record: LiveRoomRecord = {
       gameKey,
       roomId: at.roomId,
@@ -959,11 +977,13 @@ export class LiveRoomController {
       code: at.code,
       name: at.name,
       gid: ready.stamp.gid,
+      table: slot,
     };
     try {
       await this.#storeAt(at.server)?.save(record);
     } catch {
-      // Without a durable record a reload could not reconcile with the room's log: stay a guest, the slot opens again.
+      // Without a durable record a reload could not reconcile with the room's log: the table goes back at once.
+      if (this.#session === session) this.#giveBackTable(session, slot, gen);
       return;
     }
     if (this.#session !== session) return;
@@ -971,6 +991,17 @@ export class LiveRoomController {
     const resume = (): void => this.#deps.room?.onResumeGame?.(gameKey);
     if (session.hostedTable === slot) resume();
     else this.#resumeOnHosting = { session, slot, resume };
+  }
+
+  /**
+   * An Epic table's claim this device could not carry out (its game would not import or save): the table token the room
+   * sent is forgotten, so no hello presents it, and the room is told at once so the slot reopens (`host-decline` inside
+   * the reattach window) instead of waiting the window out with a host that never hosts.
+   */
+  #giveBackTable(session: RoomSession, slot: string, gen: number): void {
+    if (this.#session !== session) return;
+    session.forgetTableToken(slot);
+    session.hostDecline(slot, gen, "unsupported");
   }
 
   /** The claimed Epic table's resume waits for the roster to name this device its host (`#becomeTableHost`). */
@@ -1059,7 +1090,42 @@ export class LiveRoomController {
     }
     // A record from a server that is no longer the default opens nothing early; `#begin` decides on the new one.
     if (this.#deps.syncUrl !== server) return;
-    if (record?.code && recordFresh(record, (this.#deps.now ?? Date.now)())) this.#openPending(gameKey);
+    if (!record?.code || !recordFresh(record, (this.#deps.now ?? Date.now)())) return;
+    // An Epic table host's record (a hand-over made this device the host of a table): the game streams as that table once
+    // the room says so, over a guest session that presents the table token. It is never a room host's record.
+    if (record.table !== undefined) {
+      this.#awaitTableHost(gameKey, record.table, record, server);
+      return;
+    }
+    this.#openPending(gameKey);
+  }
+
+  /** A reloaded Epic table host's game, held until its guest session is the room's host of the table (`#resumeEarly`). */
+  #tableWait: { readonly session: RoomSession; readonly table: string; readonly gameKey: string } | null = null;
+
+  #awaitTableHost(gameKey: string, table: string, record: LiveRoomRecord, server: string | null): void {
+    let session = this.#session;
+    if (!session) {
+      const name = (record.name?.trim() || this.#lastName || this.#deps.room?.onlineName?.trim()) ?? "";
+      if (!name || !this.#deps.room || !record.code) {
+        void this.#storeAt(server)
+          ?.clear(gameKey)
+          .catch(() => {});
+        return;
+      }
+      session = this.#newSession("guest", name, server);
+      void session.startGuest(record.code);
+    } else if (session.role !== "guest" || session.server !== server) return;
+    this.#tableWait = { session, table, gameKey };
+    this.#openWhenTableHosted(session);
+  }
+
+  #openWhenTableHosted(session: RoomSession): void {
+    const wait = this.#tableWait;
+    if (!wait || wait.session !== session || this.#session !== session) return;
+    if (!session.hosting || session.hostedTable !== wait.table) return;
+    this.#tableWait = null;
+    this.#openPending(wait.gameKey);
   }
 
   #open(game: GameMessage): void {
@@ -1214,6 +1280,12 @@ export class LiveRoomController {
       void store?.clear(live.gameKey).catch(() => {});
       record = null;
     }
+    if (record?.table !== undefined) {
+      // An Epic table host's record is never a room host's: with no hosting guest session to stream through, the game
+      // stays unstreamed and the record is kept for the session that will host it (`#awaitTableHost`).
+      this.#end(live, true);
+      return;
+    }
     if (record?.code) {
       const name = (record.name?.trim() || this.#lastName || this.#deps.room?.onlineName?.trim()) ?? "";
       if (name && record.gameKey === live.gameKey && recordFresh(record, now) && this.#deps.room) {
@@ -1293,6 +1365,8 @@ export class LiveRoomController {
       onProposal: (proposal) => this.#deps.onProposal?.({ kind: "proposal", gameKey: live.gameKey, ...proposal }),
     };
     room.attachGame(hooks);
+    // An Epic table host the room promoted in place (a hand-over's claimant) is streaming now: its reattach window ends.
+    if (room.role === "guest" && room.hostedTable !== null) room.hostReady(room.hostedTable);
   }
 
   async #create(live: Live): Promise<void> {
@@ -1471,6 +1545,7 @@ export class LiveRoomController {
     live?.publisher.abandon();
     if (live) this.#end(live);
     this.#pending = null;
+    this.#tableWait = null;
     this.#report(NO_LIVE_STATUS);
   }
 

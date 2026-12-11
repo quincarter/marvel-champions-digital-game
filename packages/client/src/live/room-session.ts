@@ -897,6 +897,24 @@ export class RoomSession {
     });
   }
 
+  /**
+   * Epic: this device hosts the table `slot` as the room promoted it in place and its game is built and streaming, so the
+   * room's reattach window for the claim ends (docs/host-migration.md 2.5). A socket that is down says nothing: its next
+   * `hello` on the table token ends the window the same way.
+   */
+  hostReady(slot: string): void {
+    if (!this.#model.succession || this.role !== "guest") return;
+    this.#say({ ch: "room", kind: "host-ready", slot });
+  }
+
+  /**
+   * Epic: forgets the table token the room sent for `slot` (a claimed table this device could not host), so no later
+   * `hello` presents it. The caller gives the table back with `hostDecline`.
+   */
+  forgetTableToken(slot: string): void {
+    if (delete this.#tokens[`${TABLE_KEY}${slot}`]) this.#saveTokens();
+  }
+
   /** The offered seat will not host `slot` (`why`: a short lowercase code). The offer is closed here at once. */
   hostDecline(slot: string, gen: number, why?: string): void {
     if (!this.#model.succession) return;

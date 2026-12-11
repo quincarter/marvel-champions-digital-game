@@ -1350,6 +1350,11 @@ export type ClientMessage =
       readonly why?: string;
     }
   /**
+   * Succession, Epic rooms. A table host that a hand-over promoted in place says its game is built and streaming, which
+   * ends its reattach window (docs/host-migration.md 2.5). A table host with no window open is answered with nothing.
+   */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "host-ready"; readonly slot: string }
+  /**
    * Pod channel, Epic rooms. A table host's outbound coordinator event; the room relays it to the organizer only.
    * `seq` is the table's own counter (events are idempotent by `(table, seq)` and re-sent after a reconnect). Opaque,
    * at most `MAX_POD_EVENT_BYTES`, rate limited, never stored.
@@ -2197,6 +2202,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
           (m.proof === undefined || isHostLogProof(m.proof)) &&
           isMods(m.mods),
       );
+    case "room:host-ready":
+      return ok(isHostSlot(m.slot));
     case "room:host-decline":
       return ok(
         isHostSlot(m.slot) &&

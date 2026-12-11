@@ -91,11 +91,18 @@ const flush = async (): Promise<void> => {
   for (let i = 0; i < 12; i++) await Promise.resolve();
 };
 
-function setup(options: { assess?: (...args: never[]) => Takeover; withTakeover?: boolean } = {}) {
+function setup(
+  options: {
+    assess?: (...args: never[]) => Takeover;
+    withTakeover?: boolean;
+    store?: MemoryRoomStore;
+    seatStore?: MemorySeatTokenStore;
+  } = {},
+) {
   FakeSocket.all = [];
   const states: RoomState[] = [];
   const hostEvents: (LiveRoomHostOut | LiveRoomLogCountOut)[] = [];
-  const store = new MemoryRoomStore();
+  const store = options.store ?? new MemoryRoomStore();
   const socket: RoomSocketDeps = {
     WebSocket: FakeSocket,
     setTimer: () => ({}),
@@ -109,7 +116,7 @@ function setup(options: { assess?: (...args: never[]) => Takeover; withTakeover?
   const assess = vi.fn(options.assess ?? (() => READY));
   const importGame = vi.fn(async (_save: unknown) => "newgame1" as string | null);
   const onResumeGame = vi.fn();
-  const seatStore = new MemorySeatTokenStore();
+  const seatStore = options.seatStore ?? new MemorySeatTokenStore();
   const controller = new LiveRoomController({
     syncUrl: "https://sync.example",
     watchBase: "https://web.example/",
@@ -664,5 +671,144 @@ describe("Epic table hosts", () => {
     expect(t.hostEvents).toContainEqual(
       expect.objectContaining({ kind: "room-host-changed", slot: "t2", mine: false }),
     );
+  });
+});
+
+// -- A claimed Epic table: failure gives it back, a reload rejoins as its host (review of P13) ---------------------------
+
+const TABLE_TOKEN = "T".repeat(32);
+
+/** The claim of table t2 up to the room's tokens (the claimant is still a guest session). */
+async function claimedTable(t: ReturnType<typeof setup>): Promise<FakeSocket> {
+  const socket = await epicSeat(t);
+  socket.receive(epicOffer());
+  socket.receive({ v: 1, ch: "room", kind: "host-token", slot: "t2", gen: 1, token: TABLE_TOKEN });
+  socket.receive({ v: 1, ch: "room", kind: "table-host-token", table: "t2", token: TABLE_TOKEN });
+  await flush();
+  return socket;
+}
+
+const podGame = (outbox: { seq: number; event: unknown }[] = []): Extract<LiveGameMessage, { kind: "game" }> => ({
+  kind: "game",
+  gameKey: "newgame1",
+  room: "room00000002",
+  game: liveGameOf({
+    writer: { appVersion: "1", contentVersion: "1" },
+    config: { scenarioId: "rhino", seed: 1, watchable: true, players: [] } as unknown as SessionConfig,
+    createdAt: 1,
+    initialState: {} as unknown as StateWithoutPool,
+    commands: [
+      { type: "test", n: 0 },
+      { type: "test", n: 1 },
+    ] as unknown as Command[],
+    outcome: null,
+  }),
+  pod: { groupId: "t2", inboundSeq: 0, shared: null, players: 2, outbox: outbox as never },
+});
+
+describe("a claimed Epic table that cannot be hosted goes back to the room", () => {
+  it("a game that will not import: the table token is forgotten and the room is told to reopen the slot", async () => {
+    const t = setup();
+    t.importGame.mockResolvedValue(null);
+    const socket = await claimedTable(t);
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([
+      expect.objectContaining({ slot: "t2", gen: 1, why: "unsupported" }),
+    ]);
+    expect(t.store.records.size).toBe(0);
+    expect(t.onResumeGame).not.toHaveBeenCalled();
+    // The token is gone from the saved seats, so no later hello presents it.
+    const saved = [...t.seatStore.records.values()].flatMap((r) => Object.values(r.tokens));
+    expect(saved).not.toContain(TABLE_TOKEN);
+  });
+
+  it("an import that throws is the same failure", async () => {
+    const t = setup();
+    t.importGame.mockRejectedValue(new Error("disk"));
+    const socket = await claimedTable(t);
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([
+      expect.objectContaining({ slot: "t2", gen: 1 }),
+    ]);
+  });
+
+  it("a record that cannot be saved gives the table back too", async () => {
+    const t = setup();
+    t.store.save = async () => {
+      throw new Error("quota");
+    };
+    const socket = await claimedTable(t);
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([
+      expect.objectContaining({ slot: "t2", gen: 1 }),
+    ]);
+    expect(t.onResumeGame).not.toHaveBeenCalled();
+  });
+
+  it("a game that imports does not give anything back, and its record names the table", async () => {
+    const t = setup();
+    const socket = await claimedTable(t);
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([]);
+    expect(t.store.records.get("newgame1")).toMatchObject({ table: "t2", hostToken: TABLE_TOKEN });
+  });
+});
+
+describe("a claimed Epic table host streams as a guest session", () => {
+  it("says ready once its game is attached, so the room's reattach window ends", async () => {
+    const t = setup();
+    const socket = await claimedTable(t);
+    socket.receive({ v: 1, ch: "room", kind: "host-changed", slot: "t2", gen: 1, host: "me", hostSeat: "s4" });
+    socket.receive(roster("host"));
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-ready")).toEqual([]);
+    t.controller.onGameMessage(podGame());
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-ready")).toEqual([expect.objectContaining({ slot: "t2" })]);
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("after a reload it is rejoined as a guest session presenting its table token, never as a room host", async () => {
+    const first = setup();
+    await claimedTable(first);
+    expect(first.store.records.get("newgame1")).toMatchObject({ table: "t2" });
+    // The page reloads: a new controller over the same stores, and the saved game is opened before any welcome.
+    const t = setup({ store: first.store, seatStore: first.seatStore });
+    const outbox = [
+      { seq: 1, event: { type: "sharedVillainDamaged", groupId: "t2", amount: 5 } },
+      { seq: 2, event: { type: "sharedVillainDamaged", groupId: "t2", amount: 2 } },
+    ];
+    t.controller.onGameMessage(podGame(outbox));
+    await flush();
+    await flush();
+    expect(FakeSocket.all).toHaveLength(1);
+    const socket = FakeSocket.all[0]!;
+    // A guest's hello: the table token, no host token.
+    socket.readyState = 1;
+    socket.onopen?.({});
+    expect(socket.hello).not.toHaveProperty("token");
+    expect((socket.hello as { tableTokens?: string[] }).tableTokens).toEqual([TABLE_TOKEN]);
+    // Nothing streams before the room says this device hosts t2.
+    expect(socket.sent.filter((m) => m.ch === "pod" || m.ch === "game")).toEqual([]);
+    socket.receive({
+      v: 1,
+      ch: "room",
+      kind: "welcome",
+      you: { id: "me", role: "host", table: "t2", name: "Me" },
+      caps: ["watch", "chat", "seats", "succession", "tables"],
+      participants: roster("host").participants,
+      tables: [{ id: "t2", hostConnected: true, commands: 2, ended: false, hasHeader: true, gid: "gid1" }],
+    });
+    // The lobby already names this device t2's host (the claim committed before the reload).
+    socket.receive({
+      ...epicLobby,
+      tables: epicLobby.tables.map((x) => (x.id === "t2" ? { ...x, host: "me" } : x)),
+    });
+    socket.receive(roster("host"));
+    for (let i = 0; i < 5; i++) await flush();
+    // Still the one socket and the guest role; the device is t2's host and its pod events go on that socket.
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(t.last()).toMatchObject({ role: "guest", mode: "epic" });
+    expect(socket.sent.filter((m) => m.ch === "pod" && m.kind === "event").length).toBeGreaterThan(0);
+    expect(socket.sent.filter((m) => m.kind === "host-ready")).toEqual([expect.objectContaining({ slot: "t2" })]);
+    // The organizer's pieces never ran: the room is not hosted from this device, and the game record keeps its table.
+    expect(t.store.records.get(lobbyRecordKey("ABC234"))).toBeUndefined();
+    expect(first.store.records.get("newgame1")).toMatchObject({ table: "t2" });
   });
 });

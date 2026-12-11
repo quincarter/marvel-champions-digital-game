@@ -1,7 +1,7 @@
 /** Host succession per Epic table: each table is a slot of its own (#884, docs/host-migration.md P13). */
 import { describe, expect, it } from "vitest";
 import { GameRoomLogic, sha256Hex, type RoomSocket } from "./game-room.js";
-import { type Participant, type RoomBuild, type ServerMessage } from "./room-protocol.js";
+import { HOST_REATTACH_MS, type Participant, type RoomBuild, type ServerMessage } from "./room-protocol.js";
 import { MemoryStorage } from "./test-support.js";
 
 const TOKEN = "T".repeat(32);
@@ -53,7 +53,7 @@ type Row = { gen: number; vacantAt?: number; offer?: { seat: string; until: numb
  * An Epic room with two started tables. t1: seats s1 (host Al) and s2 (co-host Amy). t2: seats s3 (host Bo), s4 (co-host
  * Bea) and s5 (Bit, no order). The organizer hosts no table. Both tables hold 3 commands.
  */
-async function epic({ orderT2 = ["s4"] }: { orderT2?: string[] } = {}) {
+async function epic({ orderT2 = ["s4"], orgHostsT1 = false }: { orderT2?: string[]; orgHostsT1?: boolean } = {}) {
   const storage = new MemoryStorage();
   const clock = { now: 1_000 };
   const room = new GameRoomLogic(storage, LIMITS, () => clock.now);
@@ -105,13 +105,13 @@ async function epic({ orderT2 = ["s4"] }: { orderT2?: string[] } = {}) {
     { id: "t1", name: "One", pod: "pa", host: host.t1 },
     { id: "t2", name: "Two", pod: "pb", host: host.t2 },
   ];
-  await send(org, { ch: "room", kind: "lobby-set", tables: tables({ t1: al.id, t2: bo.id }) });
-  const tokens = { t1: al.last("table-host-token")!.token, t2: bo.last("table-host-token")!.token };
-  await send(al, { ch: "room", kind: "host-order", slot: "t1", order: ["s2"] });
+  await send(org, { ch: "room", kind: "lobby-set", tables: tables({ t1: orgHostsT1 ? org.id : al.id, t2: bo.id }) });
+  const tokens = { t1: al.last("table-host-token")?.token ?? "", t2: bo.last("table-host-token")!.token };
+  if (!orgHostsT1) await send(al, { ch: "room", kind: "host-order", slot: "t1", order: ["s2"] });
   await send(bo, { ch: "room", kind: "host-order", slot: "t2", order: orderT2 });
   const COUNT = 3;
   for (const [id, host, gid] of [
-    ["t1", al, "g1"],
+    ["t1", orgHostsT1 ? org : al, "g1"],
     ["t2", bo, "g2"],
   ] as const) {
     await send(host, { ch: "game", kind: "start", table: id, header: { h: id }, gid });
@@ -440,11 +440,12 @@ describe("write counts", () => {
     await t.at(GRACE);
     await t.claim(t.bea, "t2");
     expect(t.bea.attachment).toMatchObject({ role: "host", table: "t2" });
-    // The alarm after the claim has nothing to settle: the promotion left no reattach window to clear.
+    // The claimant says its game is built: that ends the reattach window, so the alarm after it has nothing to settle.
+    await t.send(t.bea, { ch: "room", kind: "host-ready", slot: "t2" });
     await t.at(60_000);
-    // vacant mark, offer, hand-over (lobby + t2 header, atomic): three lobby rows and one header; the tail row the
+    // vacant mark, offer, hand-over (lobby + t2 header, atomic), ready: four lobby rows and one header; the tail row the
     // departing host's close stored is the only other.
-    expect(keys.filter((k) => k === "lobby")).toHaveLength(3);
+    expect(keys.filter((k) => k === "lobby")).toHaveLength(4);
     expect(keys.filter((k) => k === "t2:header")).toHaveLength(1);
     expect(keys.filter((k) => k.startsWith("t1:"))).toEqual([]);
     expect(t.storage.rowsWritten - rows).toBeLessThanOrEqual(6);
@@ -459,5 +460,116 @@ describe("write counts", () => {
     // vacant mark + the arrival's host record + the table's tail on the close: a handful, none for table 1.
     expect(t.storage.rowsWritten - rows).toBeLessThanOrEqual(4);
     expect(await t.row("t1")).toEqual({ gen: 0, hostSeat: "s1", order: ["s2"] });
+  });
+});
+
+describe("a claimant that never hosts, and the organizer's own table", () => {
+  /** The room after table 2's host dropped and its co-host Bea claimed the table (promoted in place, not yet ready). */
+  async function claimed(over: { orgHostsT1?: boolean } = {}) {
+    const t = await epic(over);
+    await t.drop(t.bo);
+    await t.at(GRACE);
+    await t.claim(t.bea, "t2");
+    expect(t.bea.attachment).toMatchObject({ role: "host", table: "t2" });
+    expect((await t.row("t2"))!.reattachUntil).toBeDefined();
+    return t;
+  }
+
+  it("a connected claimant that never says ready is demoted when the window ends, and the slot reopens", async () => {
+    const t = await claimed();
+    const token = t.bea.last("table-host-token")!.token;
+    // The window is still open halfway: nothing changes, however often the alarm runs.
+    await t.at(HOST_REATTACH_MS / 2);
+    expect(t.bea.attachment).toMatchObject({ role: "host", table: "t2" });
+    await t.at(HOST_REATTACH_MS / 2);
+    expect(t.bea.attachment).toMatchObject({ role: "watcher" });
+    const row = (await t.row("t2"))!;
+    expect(row).not.toHaveProperty("reattachUntil");
+    expect(row.vacantAt).toBe(t.clock.now);
+    expect(row).toMatchObject({ gen: 1, tried: [{ seat: "s4", why: "no-show" }] });
+    const stored = (await t.lobbyRow())!.tables!.find((x) => x.id === "t2")!;
+    expect(stored.host).toBeUndefined();
+    expect(stored.hostTokenHash).toBeUndefined();
+    expect(t.org.last("lobby")!.tables!.find((x) => x.id === "t2")!.host).toBeUndefined();
+    expect(t.org.last("host-state")).toMatchObject({ slot: "t2", state: "vacant" });
+    // Its token opens nothing, and the old host's does not either.
+    expect((await t.join("Bea", { tableTokens: [token] })).attachment).toMatchObject({ role: "watcher" });
+    expect((await t.join("Bo", { tableTokens: [t.tokens.t2] })).attachment).toMatchObject({ role: "watcher" });
+    // Bea is not offered the table again (its one offer was the first); once the grace is over another seat may take it.
+    await t.at(GRACE);
+    expect(t.bea.of("host-offer")).toHaveLength(1);
+    await t.claim(t.bit, "t2", { gen: 1 });
+    expect(t.bit.last("host-token")).toMatchObject({ slot: "t2", gen: 2 });
+  });
+
+  it("a claimant that says ready keeps the table, and the window is gone", async () => {
+    const t = await claimed();
+    await t.send(t.bea, { ch: "room", kind: "host-ready", slot: "t2" });
+    expect(t.bea.refusals).toEqual([]);
+    expect(await t.row("t2")).not.toHaveProperty("reattachUntil");
+    await t.at(HOST_REATTACH_MS * 2);
+    expect(t.bea.attachment).toMatchObject({ role: "host", table: "t2" });
+    expect(await t.row("t2")).not.toHaveProperty("tried");
+  });
+
+  it("only the table's own host may say ready", async () => {
+    const t = await claimed();
+    await t.send(t.bit, { ch: "room", kind: "host-ready", slot: "t2" });
+    await t.send(t.bea, { ch: "room", kind: "host-ready", slot: "t1" });
+    expect(t.bit.refusals).toEqual(["not-allowed"]);
+    expect(t.bea.refusals).toEqual(["not-allowed"]);
+    expect((await t.row("t2"))!.reattachUntil).toBeDefined();
+  });
+
+  it("a claimant that gives the table back (its import failed) reopens the slot at once", async () => {
+    const t = await claimed();
+    const token = t.bea.last("table-host-token")!.token;
+    await t.send(t.bea, { ch: "room", kind: "host-decline", slot: "t2", gen: 1, why: "unsupported" });
+    expect(t.bea.refusals).toEqual([]);
+    expect(t.bea.attachment).toMatchObject({ role: "watcher" });
+    const row = (await t.row("t2"))!;
+    expect(row).not.toHaveProperty("reattachUntil");
+    expect(row).toMatchObject({ tried: [{ seat: "s4", why: "unsupported" }] });
+    expect(row.vacantAt).toBeDefined();
+    expect((await t.join("Bea", { tableTokens: [token] })).attachment).toMatchObject({ role: "watcher" });
+    // A stale generation is still refused as claimed.
+    await t.send(t.bit, { ch: "room", kind: "host-decline", slot: "t2", gen: 0 });
+    expect(t.bit.refusals).toEqual(["claimed"]);
+  });
+
+  it("with hostMigration off, host-ready is refused like the other host messages", async () => {
+    const t = await epic();
+    const off = new GameRoomLogic(new MemoryStorage(), { ...LIMITS, hostMigration: false }, () => 1_000);
+    await off.create(await sha256Hex(TOKEN), 1_000, { code: "K7M2PQ", roomId: "AAAAAAAAAAAA" });
+    const s = new FakeSocket();
+    await off.message(
+      s,
+      JSON.stringify({ v: 1, ch: "room", kind: "hello", caps: ["watch"], name: "X", build: BUILD, token: TOKEN }),
+    );
+    await off.message(s, JSON.stringify({ v: 1, ch: "room", kind: "host-ready", slot: "t2" }));
+    expect(s.refusals).toEqual(["not-allowed"]);
+    expect(t.bea.refusals).toEqual([]);
+  });
+
+  it("the organizer dropping leaves its own table with no vacancy and no offer", async () => {
+    const t = await epic({ orgHostsT1: true });
+    expect((await t.lobbyRow())!.hosting).not.toHaveProperty("@organizer");
+    await t.drop(t.org);
+    await t.at(GRACE * 3);
+    const row = await t.row("t1");
+    expect(row ?? {}).not.toHaveProperty("vacantAt");
+    expect(row ?? {}).not.toHaveProperty("offer");
+    for (const s of [t.al, t.amy]) expect(s.of("host-offer")).toEqual([]);
+    expect(t.amy.of("host-state").filter((m) => m.slot === "t1" && m.state === "vacant")).toEqual([]);
+  });
+
+  it("a claim or a hand-off naming the organizer's own table is refused not-eligible", async () => {
+    const t = await epic({ orgHostsT1: true });
+    await t.claim(t.amy, "t1");
+    expect(t.amy.refusals).toEqual(["not-eligible"]);
+    await t.send(t.org, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    expect(t.org.refusals).toEqual(["not-eligible"]);
+    expect(t.amy.of("host-offer")).toEqual([]);
+    expect(t.org.attachment).toMatchObject({ role: "host", organizer: true });
   });
 });

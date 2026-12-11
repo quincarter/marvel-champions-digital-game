@@ -1128,6 +1128,14 @@ export class GameRoomLogic {
     if (!this.tableOf(slot)) return this.refuse(socket, "no-such-table");
     const row = lobby.hosting?.[slot];
     if ((row?.gen ?? 0) !== message.gen) return this.refuse(socket, "claimed");
+    // An Epic table's claimant that cannot host (its import or save failed) gives the table back inside its reattach
+    // window: the slot reopens at once instead of waiting the window out.
+    if (this.epic() && row?.reattachUntil !== undefined && this.isTableClaimant(lobby, who, slot)) {
+      if (!(await this.releaseClaimant(lobby, slot, before, message.why ?? "declined"))) {
+        return this.refuse(socket, "not-saved");
+      }
+      return;
+    }
     const offer = openOffer(row, this.clock());
     const own = this.claimSeatsOf(lobby, who.id, slot);
     if (offer?.collect && own[0] !== undefined) {
@@ -1151,6 +1159,56 @@ export class GameRoomLogic {
     this.broadcastHostState(lobby, slot);
     if (offer.planned) this.thawed(slot);
     else await this.advanceVacancy(lobby, slot);
+  }
+
+  /** Whether `who` is the host of Epic table `slot` as the room records it (a hand-over's claimant, promoted in place). */
+  private isTableClaimant(lobby: LobbyRow, who: Participant, slot: string): boolean {
+    return who.role === "host" && who.table === slot && lobby.tables?.find((t) => t.id === slot)?.host === who.id;
+  }
+
+  /**
+   * An Epic table's claimant that never hosted (its reattach window ran out, section 2.5) or gave the table back: it is
+   * demoted, its table token revoked (the hash goes with the row), its seat marked tried, and the slot is vacant again
+   * with a new grace. True when the row was saved; on a failed save memory is as it was.
+   */
+  private async releaseClaimant(lobby: LobbyRow, slot: string, before: LobbySnapshot, why: string): Promise<boolean> {
+    const row = lobby.hosting?.[slot];
+    const stored = lobby.tables?.find((t) => t.id === slot);
+    if (!row || !stored || row.reattachUntil === undefined) return false;
+    const claimant = this.hostOf(slot);
+    delete stored.hostTokenHash;
+    delete stored.host;
+    let next = withVacant(lobby.hosting, slot, this.clock());
+    if (row.hostSeat !== undefined) next = withTried(next, slot, { seat: row.hostSeat, why });
+    lobby.hosting = next;
+    if (!(await this.saveLobby(before, false))) return false;
+    if (claimant) this.makeHost(claimant.id, undefined, false);
+    this.collected.delete(slot);
+    this.broadcastLobby(lobby);
+    this.broadcastRoster();
+    this.broadcastHostState(lobby, slot);
+    return true;
+  }
+
+  /**
+   * `host-ready` (Epic): the table host a hand-over promoted in place has its game built and streaming, so its reattach
+   * window ends. Without a window open there is nothing to do.
+   */
+  private async hostReady(
+    socket: RoomSocket,
+    who: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "host-ready" }>,
+    before: LobbySnapshot,
+  ): Promise<void> {
+    const { slot } = message;
+    if (!this.epic() || !this.isTableClaimant(lobby, who, slot)) return this.refuse(socket, "not-allowed");
+    const next = withHostPresent(lobby.hosting, slot);
+    if (next === lobby.hosting) return;
+    lobby.hosting = next!;
+    this.collected.delete(slot);
+    if (!(await this.saveLobby(before, false))) return this.refuse(socket, "not-saved");
+    this.broadcastHostState(lobby, slot);
   }
 
   /**
@@ -1262,14 +1320,14 @@ export class GameRoomLogic {
     lobby.hosting = withHandOver(lobby.hosting, slot, hash, seat, now + HOST_REATTACH_MS);
     // An Epic table's host token lives on its stored table: the new hash goes into the same lobby row (so the same atomic
     // put), which revokes the old token for `hello`. Only this table's entry changes. The claimant is promoted in place,
-    // as `lobby-set` promotes an assigned table host (its session stays a guest session holding the table token), so it is
-    // the table's host from this commit and has no reattach window to miss.
+    // as `lobby-set` promotes an assigned table host (its session stays a guest session holding the table token). The
+    // reattach window stays open all the same (section 2.5): a connected claimant that never builds its game would hold
+    // the table for ever, so the window ends only at its `host-ready` (or a real `hello` on the token), and
+    // `advanceVacancy` demotes a claimant that let it run out.
     const stored = this.epic() ? lobby.tables?.find((t) => t.id === slot) : undefined;
     if (stored) {
       stored.hostTokenHash = hash;
       stored.host = claimantId;
-      const { reattachUntil: _reattach, ...held } = lobby.hosting[slot]!;
-      lobby.hosting = { ...lobby.hosting, [slot]: held };
     }
     // The fence holds from here (the offer is gone from memory) until the old host is demoted: its batch that passed its
     // checks earlier is refused when it resumes, and the log the new host builds from is the log the room holds.
@@ -1477,6 +1535,18 @@ export class GameRoomLogic {
       if (expired && offer.planned) {
         if (!(await settle(withoutOffer(lobby.hosting, slot)))) return;
         this.thawed(slot);
+        continue;
+      }
+      const connected = this.hostOf(slot);
+      if (
+        this.epic() &&
+        row.reattachUntil !== undefined &&
+        connected !== undefined &&
+        connected.id === lobby.tables?.find((t) => t.id === slot)?.host
+      ) {
+        // A claimant promoted in place is connected but not hosting until it says so (`host-ready`, or a `hello`).
+        if (row.reattachUntil > now) return;
+        if (!(await this.releaseClaimant(lobby, slot, before, "no-show"))) return;
         continue;
       }
       if (this.hostOf(slot)) {
@@ -2336,6 +2406,7 @@ export class GameRoomLogic {
       (message.kind === "host-order" ||
         message.kind === "host-handoff" ||
         message.kind === "host-claim" ||
+        message.kind === "host-ready" ||
         message.kind === "host-decline")
     ) {
       return this.refuse(socket, "not-allowed");
@@ -4478,6 +4549,8 @@ export class GameRoomLogic {
         return this.hostClaim(socket, who, lobby, message, before);
       case "host-decline":
         return this.hostDecline(socket, who, lobby, message, before);
+      case "host-ready":
+        return this.hostReady(socket, who, lobby, message, before);
       case "lobby-set": {
         if (!isHost) return this.refuse(socket, "not-allowed");
         if (message.ifRev !== undefined && (lobby.rev ?? 0) !== message.ifRev) {
