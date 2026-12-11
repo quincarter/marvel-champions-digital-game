@@ -4172,6 +4172,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.icon.language": "Idioma de las cartas",
   "title.icon.music": "Música",
   "title.icon.report": "Informar de un problema",
+  "title.icon.profile": "Perfil",
   "title.icon.store": "Tienda de mods",
   "title.icon.discord": "Discord",
   // Inspect (scenes/inspect.ts, components/inspect)
@@ -4526,6 +4527,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "sync.account": "Cuenta",
   "account.title": "Cuenta",
   "account.back": "Atrás",
+  // Spanish wording to review (#1159).
+  "account.profile.heading": "Tu perfil",
+  "account.profile.cloudSync": "Sincronización en la nube",
   "account.optional": "Tener una cuenta es opcional. Tu código de recuperación sigue funcionando, con o sin cuenta.",
   "account.unavailable": "Esta versión no ofrece cuentas. Tu código de recuperación sigue funcionando.",
   "account.offline":
@@ -4586,6 +4590,21 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.fail.storage":
     "Este navegador no puede guardar el inicio de sesión (su almacenamiento está bloqueado), así que no se inició sesión.",
   "account.fail.key": "Este dispositivo no pudo usar la clave de tu cuenta, así que no se inició sesión.",
+  // Spanish wording to review (#1159).
+  "account.devices.delete": "Eliminar mi cuenta",
+  "account.delete.title": "¿Eliminar tu cuenta?",
+  "account.delete.body":
+    "Se eliminan tu cuenta, sus dispositivos y sus partidas guardadas sincronizadas en la nube. Las partidas guardadas en este dispositivo se quedan en él. No se puede deshacer.",
+  "account.delete.confirm": "Eliminar cuenta",
+  "account.deleted": "Tu cuenta se eliminó. Las partidas guardadas en este dispositivo se quedan en él.",
+  "account.fail.delete":
+    "La eliminación de tu cuenta empezó pero no terminó, así que parte de ella puede haberse borrado ya. Inténtalo de nuevo para terminarla.",
+  "account.fail.deleteUnavailable": "Eliminar cuentas no está disponible ahora mismo. No se cambió nada.",
+  "account.fail.signInDeleting": "La eliminación de esta cuenta aún no ha terminado. Inténtalo más tarde.",
+  "account.deleting.text":
+    "La eliminación de tu cuenta empezó pero no terminó. Termina de eliminarla para borrar el resto. Las partidas guardadas en este dispositivo se quedan en él.",
+  "account.deleting.finish": "Terminar de eliminar",
+  "account.fail.deleteOffline": "Eliminar tu cuenta necesita conexión. No se cambió nada.",
   "account.fail.syncBusy":
     "La sincronización está ocupada en otra pestaña, así que no se conservó el inicio de sesión. Inténtalo de nuevo.",
   "account.fail.noTabLocks":

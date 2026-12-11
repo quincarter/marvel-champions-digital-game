@@ -13,6 +13,8 @@ const ICONS: Readonly<Record<McIconName, SVGTemplateResult>> = {
   sun: svg`<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></g>`,
   store: svg`<g fill="currentColor" stroke="currentColor" stroke-width="1.6"><path d="M3 3h18v6H3z"/><path fill="var(--ib-fill)" d="M7.5 3h3v6h-3zM13.5 3h3v6h-3z"/><path fill="none" d="M5 9v12h14V9"/><path d="M10 21v-6h4v6z"/></g>`,
   discord: svg`<g fill="currentColor"><path d="M3 12C3 7 6 4 12 4s9 3 9 8v4c0 1-.6 2-1.6 2H4.6C3.6 18 3 17 3 16z"/><rect x="5" y="16" width="4" height="5"/><rect x="15" y="16" width="4" height="5"/><ellipse cx="8.8" cy="12.6" rx="1.7" ry="2.4" fill="var(--ib-fill)"/><ellipse cx="15.2" cy="12.6" rx="1.7" ry="2.4" fill="var(--ib-fill)"/></g>`,
+  person: svg`<g fill="currentColor"><circle cx="12" cy="8" r="4.2"/><path d="M3.8 21c0-4.6 3.6-7.6 8.2-7.6s8.2 3 8.2 7.6z"/></g>`,
+  "person-on": svg`<g fill="currentColor"><circle cx="11" cy="8.4" r="4"/><path d="M3 21c0-4.4 3.4-7.4 8-7.4s8 3 8 7.4z"/><circle cx="19.2" cy="5" r="3.4" fill="var(--mc-fill-heal)" stroke="var(--ib-fill)" stroke-width="1.6"/></g>`,
 };
 
 /**

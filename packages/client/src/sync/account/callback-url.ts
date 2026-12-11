@@ -36,3 +36,13 @@ export function withCallbackMarker(url: string): string {
   parsed.searchParams.set(CALLBACK_MARKER, "return");
   return parsed.toString();
 }
+
+/**
+ * Where a provider sends the player back to: the Account page of this same site (keeping the query, such as `?lang=`),
+ * whatever screen the sign-in was pressed on, so the sign-in comes home to the page it started from.
+ */
+export function accountReturnUrl(url: string): string {
+  const parsed = new URL(url);
+  parsed.pathname = "/account";
+  return parsed.toString();
+}

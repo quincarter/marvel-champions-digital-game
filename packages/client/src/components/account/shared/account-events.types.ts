@@ -2,6 +2,8 @@
  * Everything the Account page's elements say to the screen: one `mc-account` event (bubbles and composed) whose `detail`
  * is one of these, so the region guard (`GUARDED_EVENTS`) holds the lot back while the screen is not taking input.
  */
+import type { AccountProfileTarget } from "../mc-account-profile-links/mc-account-profile-links.types.js";
+
 export const ACCOUNT_EVENT = "mc-account";
 
 export type AccountEventDetail =
@@ -31,10 +33,16 @@ export type AccountEventDetail =
   | { readonly type: "sign-out-others" }
   /** "Sign out of this device": asks first. */
   | { readonly type: "sign-out-this" }
+  /** "Delete my account": asks first. */
+  | { readonly type: "delete-account" }
+  /** "Finish deleting": a deletion that started and did not finish is asked again (no second question). */
+  | { readonly type: "delete-finish" }
   /** The answer to that question: Sign out (this device's saves always stay) or Cancel. */
   | { readonly type: "confirm"; readonly answer: "ok" | "cancel" }
   /** This device syncs by recovery code: use the account instead (`replace`), or keep the code. */
   | { readonly type: "recovery"; readonly replace: boolean }
+  /** A "Your profile" button: the Account page is the profile hub, and this opens the screen it names. */
+  | { readonly type: "profile-link"; readonly target: AccountProfileTarget }
   /** "Show the code first": the recovery code appears in the notice before the player decides. */
   | { readonly type: "recovery-show" };
 

@@ -59,4 +59,6 @@ export interface AccountDevicesModel {
   /** "Sign out all other devices"; disabled when there is no other device. */
   readonly signOutOthers: { readonly label: string; readonly disabled: boolean };
   readonly signOutThis: string;
+  /** "Delete my account": a destructive button at the bottom, asked first. */
+  readonly deleteAccount: string;
 }

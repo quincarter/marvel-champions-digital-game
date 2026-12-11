@@ -16,11 +16,18 @@ import { DISCORD_INVITE_URL } from "../view/issue-report.js";
 import { releaseNotesPageUrl } from "../view/release-report-link.js";
 import { CLIENT_VERSION } from "../version.js";
 import type { CivilWarBuilderData } from "./civil-war-builder.js";
-import { CHROME_LANGUAGE_STOP, CHROME_MUSIC_STOP, CHROME_REPORT_STOP, CHROME_THEME_STOP } from "./focus-route.js";
+import {
+  CHROME_LANGUAGE_STOP,
+  CHROME_PROFILE_STOP,
+  CHROME_MUSIC_STOP,
+  CHROME_REPORT_STOP,
+  CHROME_THEME_STOP,
+} from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import type { LanguageButtonScene } from "./language-button.js";
 import type { MusicButtonScene } from "./music-button.js";
 import type { OnlineData } from "./online.js";
+import type { AccountSceneData } from "./account.js";
 import type { PlayerStatsData } from "./player-stats.js";
 import { openReportIssue } from "./report-button.js";
 import type { ScenarioSelectData } from "./scenario-select.js";
@@ -124,6 +131,8 @@ export function titleActionsOf(
     chrome<LanguageButtonScene>(SCENES.languageButton)?.toggle(!inputDevice().mouseMoving),
   );
   actions.set(CHROME_MUSIC_STOP, () => chrome<MusicButtonScene>(SCENES.musicButton)?.togglePlayer());
+  // The profile button opens the Account page, the profile hub; its Back returns here. Never gated on accounts.
+  actions.set(CHROME_PROFILE_STOP, goTo(SCENES.account, { from: SCENES.title } satisfies AccountSceneData));
   actions.set(CHROME_REPORT_STOP, () => openReportIssue(host.scene));
   // The In-progress games panel.
   for (const id of gameIds) {

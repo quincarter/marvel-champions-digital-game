@@ -201,6 +201,17 @@
 // rows is 150 rows per address, 19 busy addresses together spend under 3,000 rows of the 100,000, and
 // ACCOUNTS_ENABLED is the kill switch (anything but "true" makes /auth answer 503 and a device session on /sync
 // answer 503).
+// Deleting an account (DELETE /auth/account, issue #1426) is one rate-limited /auth-read plus: the account object
+// (begin: reads 2 rows, writes 1, the `deleting` mark), the account's space (/wipe: 1 request, deleteAll counts the
+// rows it removes, 2 + one per record), one Clerk Backend API call (an outbound fetch, no row), one directory object
+// per linked identity (1 row deleted) and the account object again (finish: deleteAll, 1 row per device plus the
+// meta). A 100-record account with 3 devices is about 115 rows written, once in the account's life; a retry after a
+// Clerk failure repeats only the reads and the Clerk call.
+// Deleting an account needs `wrangler secret put CLERK_SECRET_KEY` (the instance's Backend API secret key,
+// `sk_test_...` for staging with `--env staging`, `sk_live_...` for production). It is required on staging and
+// production: without it the route answers 503 `delete-unavailable` and touches nothing. An account whose delete
+// began and then failed finishes on its own through an Account object alarm (1 hour after the last try) or the
+// player's next sign-in.
 // Owner setup: `wrangler secret put ACCOUNT_KEY_SECRET` (32+ random characters; `--env staging` for staging), set
 // CLERK_ISSUER to the Clerk Frontend API URL (the token's `iss`) and CLERK_AUTHORIZED_PARTIES to the game's origins
 // (required: accounts stay off while it is empty; `*` wildcards work as in ALLOWED_ORIGINS, so a Netlify preview can

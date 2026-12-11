@@ -297,6 +297,160 @@ describe("account service", () => {
     expect(h.clearLocalData).toHaveBeenCalledTimes(1);
   });
 
+  describe("delete account", () => {
+    const route = (answer: Response) => (url: string, init: RequestInit) =>
+      url.endsWith("/auth/account") && init.method === "DELETE" ? answer : undefined;
+
+    it("clears the session, unlinks sync, keeps local saves and says the account was deleted", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(200, { deleted: true })) });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+      expect(h.sync.unlinkAccount).toHaveBeenCalled();
+      expect(h.clearLocalData).not.toHaveBeenCalled();
+      const call = h.fetch.mock.calls.find(([url]) => String(url).endsWith("/auth/account"))!;
+      expect(call[1].headers.Authorization).toBe(`Bearer ${TOKEN}`);
+    });
+
+    it("forgets the notice on the next visit", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(200, { deleted: true })) });
+      await h.service.deleteAccount();
+      await h.service.open();
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+    });
+
+    it("keeps the session on a 502 and says the deletion started and needs finishing", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(502, { reason: "upstream", error: "upstream" })) });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "delete-failed" });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+    });
+
+    it("keeps the session on a 500 as well", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(500, { reason: "internal", error: "boom" })) });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "delete-failed" });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+    });
+
+    it("says deleting is unavailable on a 503, with nothing touched", async () => {
+      const h = harness({
+        stored: true,
+        routes: route(jsonResponse(503, { reason: "delete-unavailable", error: "no" })),
+      });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "delete-unavailable" });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+    });
+
+    it("lands on the deleting status on a 409, keeping the session", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(409, { reason: "deleting", error: "x" })) });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "deleting", accountId: ACCOUNT_ID });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+    });
+
+    it("sets a signed-out status when there is no session to delete", async () => {
+      const h = harness();
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(h.fetch).not.toHaveBeenCalled();
+    });
+
+    it("says offline without asking the Worker, and keeps the session", async () => {
+      const h = harness({ stored: true });
+      h.online = false;
+      await h.service.deleteAccount();
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "delete-offline" });
+      expect(h.fetch).not.toHaveBeenCalled();
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+    });
+
+    it("signs out quietly on a 401", async () => {
+      const h = harness({ stored: true, routes: route(jsonResponse(401, { reason: "unauthorized", error: "no" })) });
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(h.sync.unlinkAccount).toHaveBeenCalled();
+    });
+  });
+
+  describe("a deletion that did not finish (409 deleting)", () => {
+    const deleting = (url: string) =>
+      url.includes("/auth/") && !url.endsWith("/auth/session")
+        ? jsonResponse(409, { reason: "deleting", error: "x" })
+        : undefined;
+
+    it("keeps the session and shows the deleting status when the device list answers 409", async () => {
+      const h = harness({ stored: true, routes: deleting });
+      await h.service.open();
+      expect(h.service.status()).toEqual({ kind: "deleting", accountId: ACCOUNT_ID });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+    });
+
+    it("stays deleting across a reopen and finishes when deleteAccount succeeds", async () => {
+      let finishing = false;
+      const h = harness({
+        stored: true,
+        routes: (url, init) =>
+          finishing && url.endsWith("/auth/account") && init.method === "DELETE"
+            ? jsonResponse(200, { deleted: true })
+            : deleting(url),
+      });
+      await h.service.open();
+      await h.service.open();
+      expect(h.service.status().kind).toBe("deleting");
+      finishing = true;
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    });
+
+    it("Finish deleting on an account that finished elsewhere says it was deleted", async () => {
+      let gone = false;
+      const h = harness({
+        stored: true,
+        routes: (url, init) =>
+          gone && url.endsWith("/auth/account") && init.method === "DELETE"
+            ? jsonResponse(401, { reason: "unauthorized", error: "x" })
+            : deleting(url),
+      });
+      await h.service.open();
+      expect(h.service.status().kind).toBe("deleting");
+      gone = true;
+      await h.service.deleteAccount();
+      expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    });
+
+    it("sign-in 410 says the account was deleted, and sign-in 409 asks to try later", async () => {
+      const gone = harness({
+        routes: (url, init) =>
+          url.endsWith("/auth/session") && init.method === "POST"
+            ? jsonResponse(410, { reason: "deleted", error: "gone" })
+            : undefined,
+      });
+      await gone.service.open();
+      await gone.service.emailStart("me@example.com");
+      await gone.service.emailVerify("123456");
+      expect(gone.service.status()).toEqual({ kind: "signed-out", deleted: true });
+      expect(gone.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+      const wait = harness({
+        routes: (url, init) =>
+          url.endsWith("/auth/session") && init.method === "POST"
+            ? jsonResponse(409, { reason: "deleting", error: "x" })
+            : undefined,
+      });
+      await wait.service.open();
+      await wait.service.emailStart("me@example.com");
+      await wait.service.emailVerify("123456");
+      expect(wait.service.status()).toMatchObject({ kind: "error", code: "sign-in-deleting" });
+      expect(wait.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    });
+  });
+
   it("does not drop a recovery-code link without asking", async () => {
     const h = harness({ recovery: true });
     await h.service.open();
@@ -622,6 +776,62 @@ describe("account service", () => {
     });
   });
 
+  describe("one operation at a time", () => {
+    it("is busy while an operation runs, refuses a second one, and clears when it ends", async () => {
+      const h = harness({ stored: true });
+      await h.service.open();
+      let release!: (value: Response) => void;
+      h.fetch.mockImplementationOnce(() => new Promise<Response>((r) => (release = r)));
+      const changes = vi.fn();
+      h.service.onChange(changes);
+      expect(h.service.busy()).toBe(false);
+      const deleting = h.service.deleteAccount();
+      expect(h.service.busy()).toBe(true);
+      expect(changes).toHaveBeenCalled();
+      const calls = h.fetch.mock.calls.length;
+      await h.service.signOut(true);
+      await h.service.signOutOthers();
+      await h.service.deleteAccount();
+      expect(h.fetch.mock.calls.length).toBe(calls);
+      expect(h.service.status().kind).toBe("signed-in");
+      release(jsonResponse(200, { deleted: true }));
+      await deleting;
+      expect(h.service.busy()).toBe(false);
+      expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
+    });
+
+    it("sync's own sign-out (a token it already cleared) is not refused while another operation runs", async () => {
+      const h = harness({ stored: true });
+      await h.service.open();
+      let release!: (value: Response) => void;
+      h.fetch.mockImplementationOnce(() => new Promise<Response>((r) => (release = r)));
+      const deleting = h.service.deleteAccount();
+      expect(h.service.busy()).toBe(true);
+      const other = `mca.${ACCOUNT_ID}.${"e".repeat(16)}.${"t".repeat(43)}`;
+      await h.service.signOut(true, other);
+      const revoked = h.fetch.mock.calls
+        .filter(([, init]) => (init as RequestInit | undefined)?.method === "DELETE")
+        .map(([, init]) => new Headers((init as RequestInit).headers).get("authorization"));
+      expect(revoked).toContain(`Bearer ${other}`);
+      // Not this device's own session: it stays signed in.
+      expect(loadAccountSession(h.storage)?.token).toBe(TOKEN);
+      release(jsonResponse(200, { deleted: true }));
+      await deleting;
+    });
+
+    it("Cancel during an email send lets go of the sign-in at once, so a new one is not refused", async () => {
+      const h = harness();
+      await h.service.open();
+      const sent = new Promise<void>(() => undefined);
+      vi.mocked(h.clerk.port.emailStart).mockReturnValueOnce(sent);
+      void h.service.emailStart("me@example.com");
+      await vi.waitFor(() => expect(h.clerk.port.emailStart).toHaveBeenCalled());
+      expect(h.service.busy()).toBe(true);
+      h.service.cancelSignIn();
+      expect(h.service.busy()).toBe(false);
+    });
+  });
+
   describe("Cancel during a sign-in", () => {
     const deferred = <T>() => {
       let resolve!: (value: T) => void;
@@ -661,7 +871,7 @@ describe("account service", () => {
       expect(new Headers((revoke![1] as RequestInit).headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
     });
 
-    it("a cancelled sign-in whose sync link answers late revokes only its own session, never a newer one", async () => {
+    it("Cancel during a sync link keeps the fence up until the link and its undo settle, then a new sign-in runs", async () => {
       const h = harness();
       await h.service.open();
       const linkA = deferred<AccountLinkResult>();
@@ -672,30 +882,58 @@ describe("account service", () => {
       expect(loadAccountSession(h.storage)?.token).toBe(TOKEN);
       h.service.cancelSignIn();
 
-      // A second sign-in (B) trades its own session and stores it while A's link is still out.
+      // The sign-in page is back at once, but nothing that touches the link runs beside A's late link.
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(h.service.busy()).toBe(true);
+      const fetches = h.fetch.mock.calls.length;
+      await h.service.emailStart("me@example.com");
+      await h.service.signOut(true);
+      await h.service.resolveRecoveryLink(true);
+      expect(h.clerk.port.emailStart).toHaveBeenCalledTimes(1);
+      expect(h.fetch.mock.calls.length).toBe(fetches);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+      expect(h.service.busy()).toBe(true);
+
+      linkA.resolve("linked");
+      await vi.waitFor(() => expect(h.service.busy()).toBe(false));
+      // A's link was undone before the fence came down.
+      expect(h.sync.unlinkAccount).toHaveBeenCalledTimes(1);
+      await a;
+
+      // A second sign-in (B) now runs and keeps its own session.
       const deviceB = "e".repeat(16);
       const tokenB = `mca.${ACCOUNT_ID}.${deviceB}.${"t".repeat(43)}`;
       h.fetch.mockImplementationOnce(async () =>
         jsonResponse(201, { ...SESSION, sessionToken: tokenB, currentDeviceId: deviceB }),
       );
       await h.service.emailStart("me@example.com");
-      const b = h.service.emailVerify("123456");
-      await vi.waitFor(() => expect(loadAccountSession(h.storage)?.token).toBe(tokenB));
-      // B's link waits for A's, so A's late link can't land over it.
-      expect(h.sync.linkAccount).toHaveBeenCalledTimes(1);
-      linkA.resolve("linked");
-      await a;
-      await b;
+      await h.service.emailVerify("123456");
 
       expect(h.service.status().kind).toBe("signed-in");
       expect(loadAccountSession(h.storage)?.token).toBe(tokenB);
       expect(h.sync.linkAccount).toHaveBeenCalledTimes(2);
       expect((h.sync.linkAccount.mock.calls[1]![0] as { token: string }).token).toBe(tokenB);
-      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+      expect(h.sync.unlinkAccount).toHaveBeenCalledTimes(1);
       const revoked = h.fetch.mock.calls
         .filter(([, init]) => (init as RequestInit | undefined)?.method === "DELETE")
         .map(([, init]) => new Headers((init as RequestInit).headers).get("authorization"));
       expect(revoked).toEqual([`Bearer ${TOKEN}`]);
+    });
+
+    it("Cancel during a sync link lets go of the fence before the slow revoke answers", async () => {
+      const h = harness();
+      await h.service.open();
+      const linkA = deferred<AccountLinkResult>();
+      h.sync.linkAccount.mockImplementationOnce(() => linkA.promise);
+      await h.service.emailStart("me@example.com");
+      const a = h.service.emailVerify("123456");
+      await vi.waitFor(() => expect(h.sync.linkAccount).toHaveBeenCalledTimes(1));
+      h.service.cancelSignIn();
+      h.fetch.mockImplementationOnce(() => new Promise<Response>(() => undefined));
+      linkA.resolve("linked");
+      await vi.waitFor(() => expect(h.service.busy()).toBe(false));
+      expect(h.sync.unlinkAccount).toHaveBeenCalledTimes(1);
+      void a;
     });
 
     it("a cancelled sign-in whose sync link answers late, with no newer sign-in, undoes its own link", async () => {
@@ -787,40 +1025,53 @@ describe("account service", () => {
       expect(h.service.status()).toEqual({ kind: "signed-out" });
     });
 
-    /** A's device list held until released; B, another tab's sign-in, is taken up by open() meanwhile. */
-    const lateAnswerForA = async () => {
+    // With operations one at a time (`#solo`), open() does not take up another tab's session while one runs: the
+    // answer comes back for the session the operation started with, acts only on that one (`#holds`), and the stored
+    // session is followed at the next open().
+    /** A's call held until released while B, another tab's sign-in, is stored; open() meanwhile leaves A in place. */
+    const heldForA = async (start: (h: Harness) => Promise<void>) => {
       const h = harness({ stored: true });
       let answer!: (response: Response) => void;
       h.fetch.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
-      const listA = h.service.refreshDevices();
+      const call = start(h);
       await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
       storeSession(h, OTHER);
       await h.service.open();
-      expect(bearers(h, "GET")).toEqual([`Bearer ${TOKEN}`, `Bearer ${OTHER}`]);
-      const statusB = h.service.status();
-      expect(statusB.kind).toBe("signed-in");
-      return { h, listA, answer, statusB };
+      expect(h.fetch).toHaveBeenCalledTimes(1);
+      return { h, call, answer };
     };
 
-    it("a late 401 for the session this tab held before leaves the one it took up since stored, linked, signed in", async () => {
-      const { h, listA, answer, statusB } = await lateAnswerForA();
+    it("a 401 for the session an operation started with ends only that one; the stored newer one is followed next", async () => {
+      const { h, call, answer } = await heldForA((h) => h.service.refreshDevices());
       answer(jsonResponse(401, { reason: "unauthorized", error: "x" }));
-      await listA;
+      await call;
       expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
-      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
-      expect(h.service.status()).toEqual(statusB);
+      expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN);
+      await h.service.open();
+      expect(h.service.status().kind).toBe("signed-in");
+      expect(bearers(h, "GET")).toEqual([`Bearer ${TOKEN}`, `Bearer ${OTHER}`]);
     });
 
-    it("a late device list for the session this tab held before is not shown under the one it took up since", async () => {
-      const { h, listA, answer, statusB } = await lateAnswerForA();
-      const stale = [{ ...SESSION.devices[0]!, id: "f".repeat(16), name: "Old session's device" }];
-      answer(jsonResponse(200, { devices: stale, currentDeviceId: "f".repeat(16) }));
-      await listA;
-      expect(h.service.status()).toEqual(statusB);
+    it("a device list answered for the session an operation started with is that session's; the newer one is followed next", async () => {
+      const { h, call, answer } = await heldForA((h) => h.service.refreshDevices());
+      answer(jsonResponse(200, { devices: SESSION.devices, currentDeviceId: DEVICE_ID }));
+      await call;
+      expect(h.service.status().kind).toBe("signed-in");
+      await h.service.open();
+      expect(bearers(h, "GET")).toEqual([`Bearer ${TOKEN}`, `Bearer ${OTHER}`]);
       expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
     });
 
-    it("a session taken up while leaving the old one unlinks keeps its signed-in state", async () => {
+    it("deleting the session an operation started with leaves the newer one another tab stored", async () => {
+      const { h, call, answer } = await heldForA((h) => h.service.deleteAccount());
+      answer(jsonResponse(200, { deleted: true }));
+      await call;
+      expect(h.service.status()).toEqual({ kind: "signed-out", deleted: true });
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+      expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN);
+    });
+
+    it("a session another tab stores while the old one unlinks is taken up once that ends", async () => {
       const h = harness({
         stored: true,
         routes: (url, init) =>
@@ -833,13 +1084,14 @@ describe("account service", () => {
       const leaving = h.service.refreshDevices();
       await vi.waitFor(() => expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN));
       storeSession(h, OTHER);
+      // Busy while the old session unlinks: the page doesn't follow the stored one yet (PR #1430).
       await h.service.open();
-      const statusB = h.service.status();
-      expect(statusB.kind).toBe("signed-in");
       unlinked();
       await leaving;
-      expect(h.service.status()).toEqual(statusB);
       expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+      await h.service.open();
+      expect(h.service.status().kind).toBe("signed-in");
+      expect(bearers(h, "GET").at(-1)).toBe(`Bearer ${OTHER}`);
     });
 
     it("sync's sign-out revokes the session it names, even one this service never held", async () => {

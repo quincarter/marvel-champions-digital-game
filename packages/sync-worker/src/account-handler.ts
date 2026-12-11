@@ -9,12 +9,15 @@
  * CLERK_AUTHORIZED_PARTIES are set and the ACCOUNT and ACCOUNT_DIRECTORY bindings exist.
  */
 
+import { clerkSecretOf, removeAccountData } from "./account-delete.js";
+import type { DeletePlan } from "./account.js";
 import {
   ACCOUNT_ID_PATTERN,
   MIN_ACCOUNT_SECRET_LENGTH,
   cleanDeviceInfo,
   cleanDeviceName,
   parseSessionToken,
+  type AccountDeleted,
   type AccountError,
   type AccountErrorReason,
 } from "./account-protocol.js";
@@ -28,8 +31,8 @@ import { TURNSTILE_HEADER } from "./protocol.js";
 import { readCappedText } from "./read-capped.js";
 import { turnstileOk } from "./turnstile.js";
 
-/** `/auth/session`, `/auth/devices`, `/auth/devices/<id>`; group 1 is the first segment, group 2 the device id. */
-export const AUTH_PATH = /^\/auth\/(session|devices)(?:\/([^/]+))?$/;
+/** `/auth/session`, `/auth/devices`, `/auth/devices/<id>`, `/auth/account`; group 1 is the first segment, group 2 the device id. */
+export const AUTH_PATH = /^\/auth\/(session|devices|account)(?:\/([^/]+))?$/;
 
 const MAX_BODY_BYTES = 16 * 1024;
 /** A Clerk session token is a few hundred characters; this leaves room for custom claims. */
@@ -44,6 +47,10 @@ const MESSAGES: Record<AccountErrorReason, string> = {
   unauthorized: "Sign in again to continue.",
   "not-found": "No such account route or device.",
   server: "Accounts hit a problem. Try again.",
+  upstream: "The sign-in service could not delete the account. Try again.",
+  deleting: "This account is being deleted. Try deleting it again.",
+  deleted: "This account was deleted. Sign in again to start a new one.",
+  "delete-unavailable": "Deleting accounts is not available right now.",
 };
 
 const STATUS: Record<AccountErrorReason, number> = {
@@ -55,6 +62,10 @@ const STATUS: Record<AccountErrorReason, number> = {
   unauthorized: 401,
   "not-found": 404,
   server: 500,
+  upstream: 502,
+  deleting: 409,
+  deleted: 410,
+  "delete-unavailable": 503,
 };
 
 function fail(reason: AccountErrorReason, headers: Record<string, string>, retryAfterMs?: number): Response {
@@ -135,6 +146,16 @@ export async function handleAuth(
     // Everything else acts on an existing session.
     const token = bearerOf(request);
     const session = parseSessionToken(token);
+    if (first === "account") {
+      if (deviceId !== undefined || request.method !== "DELETE") return fail("not-found", cors);
+      if (!session) return fail("unauthorized", cors);
+      // The Clerk user is deleted with the Worker's Backend API key; without it nothing is touched.
+      if (!clerkSecretOf(env)) return fail("delete-unavailable", cors);
+      const allowance = await limiter("/auth-read");
+      if (allowance.status === 429) return fail("rate-limited", cors, await retryAfterOf(allowance));
+      if (!allowance.ok) return fail("server", cors);
+      return await deleteAccount(env, deps, cors, token, session.accountId, now);
+    }
     const route =
       first === "devices" && deviceId === undefined && request.method === "GET"
         ? { path: "/devices", method: "GET" }
@@ -171,6 +192,7 @@ export async function handleAuth(
         ...(body === undefined ? {} : { body }),
       }),
     );
+    if (answer.status === 409) return fail("deleting", cors);
     if (answer.status === 401) return fail("unauthorized", cors);
     if (answer.status === 404) return fail("not-found", cors);
     if (answer.status === 400) return fail("bad-request", cors);
@@ -184,6 +206,70 @@ export async function handleAuth(
   } catch {
     return fail("server", cors);
   }
+}
+
+/**
+ * `DELETE /auth/account`, in an order a retry can finish from any point: (1) the account is marked deleting (its
+ * devices stay, so the same session can retry; every other route answers it 409 `deleting`) and an alarm is set to
+ * finish the job on its own, (2) the sync space is wiped, (3) the Clerk users are deleted, (4) the identity mappings
+ * are dropped, (5) the account object clears every row, which signs every device out. A failure before step 5 leaves
+ * the account `deleting`: a retry, the player's next Clerk sign-in (`finishDeletingOnSignIn`) or the alarm finishes it.
+ */
+async function deleteAccount(
+  env: Env,
+  deps: HandlerDeps,
+  cors: Record<string, string>,
+  token: string,
+  accountId: string,
+  now: number,
+): Promise<Response> {
+  const account = stubFor(env.ACCOUNT!, accountId);
+  const headers = { Authorization: `Bearer ${token}`, "X-Account-Id": accountId, "X-Now": String(now) };
+  const begun = await account.fetch(new Request("https://account/delete/begin", { method: "POST", headers }));
+  if (begun.status === 401) return fail("unauthorized", cors);
+  if (!begun.ok) return fail("server", cors);
+  const plan = (await begun.json()) as DeletePlan;
+
+  const removed = await removeAccountData(env, deps.fetch, plan, now);
+  if (removed !== "ok") return fail(removed, cors);
+
+  // A second delete that ran at the same time (or a retry whose first answer was lost) may have cleared the account
+  // between our begin and now: finish then answers 401 because there is nothing left, which is the goal reached.
+  const finished = await account.fetch(new Request("https://account/delete/finish", { method: "POST", headers }));
+  if (!finished.ok && finished.status !== 401) return fail("server", cors);
+  const body: AccountDeleted = { deleted: true };
+  return Response.json(body, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+}
+
+/**
+ * A Clerk sign-in resolved to an account whose deletion began and never finished. The verified Clerk token proves the
+ * player owns it, so the Worker finishes the deletion here (the same steps as the route) and answers 410 `deleted`,
+ * after which the next sign-in makes a fresh account. A step that fails answers 409 `deleting`: retryable, never 500.
+ */
+async function finishDeletingOnSignIn(
+  env: Env,
+  deps: HandlerDeps,
+  cors: Record<string, string>,
+  accountId: string,
+  now: number,
+): Promise<Response> {
+  const account = stubFor(env.ACCOUNT!, accountId);
+  const headers = { "X-Account-Id": accountId, "X-Now": String(now) };
+  try {
+    const resumed = await account.fetch(new Request("https://account/delete/resume", { method: "POST", headers }));
+    // 404: it finished since (the alarm, or another request), which is the same answer.
+    if (resumed.ok) {
+      const plan = (await resumed.json()) as DeletePlan;
+      if ((await removeAccountData(env, deps.fetch, plan, now)) !== "ok") return fail("deleting", cors);
+      const done = await account.fetch(new Request("https://account/delete/complete", { method: "POST", headers }));
+      if (!done.ok && done.status !== 404) return fail("deleting", cors);
+    } else if (resumed.status !== 404) {
+      return fail("deleting", cors);
+    }
+  } catch {
+    return fail("deleting", cors);
+  }
+  return fail("deleted", cors);
 }
 
 function safeJson(text: string | null): unknown {
@@ -238,6 +324,8 @@ async function signIn(
   const resolved = await stubFor(env.ACCOUNT_DIRECTORY!, identity).fetch(
     new Request("https://directory/resolve", { method: "POST", headers: { "X-Account-Id": candidate } }),
   );
+  // 410: this identity's account was deleted (its Clerk user too), so a token from before the deletion is refused.
+  if (resolved.status === 410) return fail("deleted", cors);
   if (!resolved.ok) return fail("server", cors);
   const { accountId } = (await resolved.json()) as { accountId: string };
   if (!ACCOUNT_ID_PATTERN.test(accountId)) return fail("server", cors);
@@ -249,6 +337,19 @@ async function signIn(
       body: JSON.stringify({ identity, device }),
     }),
   );
+  if (
+    opened.status === 409 &&
+    (
+      (await opened
+        .clone()
+        .json()
+        .catch(() => null)) as { reason?: string } | null
+    )?.reason === "deleting"
+  ) {
+    return await finishDeletingOnSignIn(env, deps, cors, accountId, now);
+  }
+  // The account was deleted after this sign-in resolved it: it stays deleted.
+  if (opened.status === 410) return fail("deleted", cors);
   if (!opened.ok) return fail("server", cors);
   return new Response(opened.body, {
     status: 201,

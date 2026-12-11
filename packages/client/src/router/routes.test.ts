@@ -92,8 +92,9 @@ describe("a cold load of a path", () => {
     for (const search of ["", "?game=zz", "?mc-account=other", "?lang=es"])
       expect(coldStartRoute("/", search), search).toBeNull();
     expect(coldStartRoute("/decks", "?lang=es")?.scene).toBe(SCENES.decks);
-    // The same address with no marker is a normal cold start: /account itself still opens Title.
-    expect(coldStartRoute("/account")).toBeNull();
+    // /account is a deep link on its own, marker or not (a reload, a bookmark, a return that lost its marker).
+    expect(coldStartRoute("/account")?.scene).toBe(SCENES.account);
+    expect(coldStartRoute("/account/", "?lang=es")?.scene).toBe(SCENES.account);
   });
 
   it("opens Title for /, an unknown path, and a screen that is entered from another", () => {
