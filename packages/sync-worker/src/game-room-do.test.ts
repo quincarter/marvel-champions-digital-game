@@ -59,8 +59,11 @@ describe("GameRoom host migration switch (#884)", () => {
     const room = new GameRoom({ storage, acceptWebSocket() {}, getWebSockets: () => [] }, env as never);
     return (room as unknown as { room: { limits: { hostMigration?: boolean } } }).room.limits.hostMigration;
   };
-  it("is on for the Durable Object wrapper by default, so production rooms offer succession", () => {
-    expect(build({})).toBe(true);
+  it('is off by default, so production rooms offer no succession until HOST_MIGRATION is "true"', () => {
+    expect(build({})).toBe(false);
+  });
+  it("is on when HOST_MIGRATION is true (staging)", () => {
+    expect(build({ HOST_MIGRATION: "true" })).toBe(true);
   });
   it("is off when the LAN room server sets HOST_MIGRATION to false", () => {
     expect(build({ HOST_MIGRATION: "false" })).toBe(false);

@@ -274,6 +274,8 @@
     "MAX_ROOM_MESSAGE_BYTES": "65536",
     "MAX_ROOM_LOG_BYTES": "8388608",
     "ROOMS_TURNSTILE": "false",
+    // Host migration (#884) stays off in production until its review findings are fixed; staging has it on.
+    "HOST_MIGRATION": "false",
     // Accounts (issue #1159) are off until the owner sets the Clerk values below (the parties are required) and
     // the ACCOUNT_KEY_SECRET secret.
     // Production Clerk instance; its sessions only work on champions-digital-game.com, so the parties are the game's own
@@ -330,6 +332,7 @@
         "MAX_ROOM_MESSAGE_BYTES": "65536",
         "MAX_ROOM_LOG_BYTES": "8388608",
         "ROOMS_TURNSTILE": "false",
+        "HOST_MIGRATION": "true",
         // Staging uses the Clerk Development instance; it stays closed (503) until ACCOUNT_KEY_SECRET is put.
         "ACCOUNTS_ENABLED": "true",
         "CLERK_ISSUER": "https://select-liger-6882.clerk.accounts.dev",
