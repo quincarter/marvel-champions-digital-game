@@ -95,6 +95,9 @@ describe("modStoreStopsOf", () => {
 
   it("names the view from what is open, the heads-up first", () => {
     expect(modStoreViewOf(true, true)).toBe("notice");
+    expect(modStoreViewOf(true, true, true)).toBe("notice");
+    expect(modStoreViewOf(false, true, true)).toBe("settings");
+    expect(modStoreViewOf(false, false, true)).toBe("settings");
     expect(modStoreViewOf(false, true)).toBe("pack");
     expect(modStoreViewOf(false, false)).toBe("browse");
   });

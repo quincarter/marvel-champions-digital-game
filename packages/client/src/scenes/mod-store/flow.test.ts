@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SCENES } from "../keys.js";
 import { ModStoreFlow } from "./flow.js";
+import { buildModStorePage } from "./page-model.js";
+import { settingsSheetOf } from "./settings-sheet.js";
 import type { ModStoreHooks } from "./store-controller.js";
 
 // The page model, the pictures, the reference sheet's face and the saved flag draw and read through the UI kit and the
@@ -360,14 +362,35 @@ describe("ModStoreFlow", () => {
 
   it("the gear opens that pack's settings sheet and puts the focus in it once drawn; a pack with none opens nothing", async () => {
     const s = setup();
-    s.flow.heard({ type: "mod-settings", pack: "other" });
+    s.ctl.packId = "x";
+    s.flow.heard({ type: "mod-settings", pack: "x" });
     expect(s.st.settings).toBeNull();
+    s.ctl.packId = "p1";
     s.flow.heard({ type: "mod-settings", pack: "p1" });
     expect(s.st.settings).toBe("p1");
     expect(s.flow.settingsOpen).toBe(true);
     s.drawn();
     await flush();
     expect(s.focusKey).toHaveBeenCalledWith("settings-close");
+  });
+
+  it("the sheet closes at the next build when its pack is no longer open or has no settings", () => {
+    const s = setup();
+    const size = { width: 800, height: 600 };
+    vi.mocked(buildModStorePage).mockReturnValue({ detail: null } as never);
+    vi.mocked(settingsSheetOf).mockReturnValue({} as never);
+    s.flow.heard({ type: "mod-settings", pack: "p1" });
+    s.flow.build(size, {} as never);
+    expect(s.st.settings).toBe("p1");
+    s.ctl.packId = "other";
+    s.flow.build(size, {} as never);
+    expect(s.st.settings).toBeNull();
+    expect(s.flow.settingsOpen).toBe(false);
+    s.ctl.packId = "p1";
+    s.flow.heard({ type: "mod-settings", pack: "p1" });
+    vi.mocked(settingsSheetOf).mockReturnValue(null);
+    s.flow.build(size, {} as never);
+    expect(s.st.settings).toBeNull();
   });
 
   it("a setting press saves through the shared handler and redraws, for the open pack only", () => {
