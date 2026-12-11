@@ -926,6 +926,7 @@ export const en = {
   "modStore.clearSearch": "Clear the search",
   "modStore.links.requires": "Requires",
   "modStore.links.includes": "Includes",
+  "modStore.links.web": "Links",
   "modStore.more.caption": "More fan packs:",
   "modStore.settings.gear": "Mod settings",
   "modStore.more.discord": "Discord",

@@ -6,6 +6,7 @@ import "../mc-pack-faces/mc-pack-faces.js";
 import "../mc-pack-title/mc-pack-title.js";
 import "../mc-pack-text/mc-pack-text.js";
 import "../mc-pack-links/mc-pack-links.js";
+import "../mc-pack-web-links/mc-pack-web-links.js";
 import "../mc-pack-gallery/mc-pack-gallery.js";
 import "../mc-pack-status/mc-pack-status.js";
 import "../mc-pack-actions/mc-pack-actions.js";
@@ -89,6 +90,7 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
         </div>
       </div>
       ${beside ? nothing : text} ${pack.links ? html`<mc-pack-links .links=${pack.links}></mc-pack-links>` : nothing}
+      ${pack.webLinks ? html`<mc-pack-web-links .links=${pack.webLinks}></mc-pack-web-links>` : nothing}
       ${
         pack.gallery
           ? html`<mc-pack-gallery

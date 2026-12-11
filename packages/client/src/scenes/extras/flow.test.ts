@@ -183,22 +183,35 @@ describe("ExtrasFlow", () => {
     });
   });
 
+  it("a declared setting literally named house-rule-default saves as a setting, not as the global default (#1424)", () => {
+    const declared = { id: "house-rule-default", kind: "toggle", default: false };
+    h.packs = [{ id: "lost", settings: [declared] }];
+    h.settings = { musicShuffle: false, houseRulesDefault: [] };
+    const s = setup("mods");
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: true } as never);
+    expect(h.setPackSetting).toHaveBeenCalledWith("lost", declared, true);
+    expect(h.settings.houseRulesDefault).toEqual([]);
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: ":house-rule-default", value: true } as never);
+    expect(h.settings.houseRulesDefault).toEqual(["lost"]);
+    expect(h.setPackSetting).toHaveBeenCalledTimes(1);
+  });
+
   it("a house rule's on-by-default switch changes houseRulesDefault in place, for an installed rule only (#1424)", () => {
     h.packs = [{ id: "lost" }];
     h.settings = { musicShuffle: false, houseRulesDefault: ["other"] };
     const s = setup("mods");
-    s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: true });
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: ":house-rule-default", value: true });
     expect(h.settings.houseRulesDefault).toEqual(["other", "lost"]);
     expect(s.changed).toHaveBeenCalledTimes(1);
-    s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: false });
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: ":house-rule-default", value: false });
     expect(h.settings.houseRulesDefault).toEqual(["other"]);
     // The value is what is wanted, not a flip: the same value twice leaves it as it is.
-    s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: true });
-    s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: true });
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: ":house-rule-default", value: true });
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: ":house-rule-default", value: true });
     expect(h.settings.houseRulesDefault).toEqual(["other", "lost"]);
-    s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: false });
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: ":house-rule-default", value: false });
     expect(h.settings.houseRulesDefault).toEqual(["other"]);
-    s.flow.heard({ type: "mod-setting", pack: "ghost", setting: "house-rule-default", value: true });
+    s.flow.heard({ type: "mod-setting", pack: "ghost", setting: ":house-rule-default", value: true });
     expect(h.settings.houseRulesDefault).toEqual(["other"]);
     expect(h.setPackSetting).not.toHaveBeenCalled();
   });

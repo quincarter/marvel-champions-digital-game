@@ -8,6 +8,7 @@
  * The controller's hooks are this visit's for as long as it lasts (`start`): an install that is still running when the player
  * leaves carries on in the controller, and draws, asks and leaves for nothing.
  */
+import { isPackLinkUrl } from "@mc/content";
 import { defaultFaceFor } from "../../art/art-source.js";
 import { currentCardsById } from "../../content/pool.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
@@ -196,6 +197,10 @@ export class ModStoreFlow {
         if (url) openExternal(url);
         return;
       }
+      case "open-url":
+        // A pack's own link is untrusted text: only an https address leaves the game.
+        if (isPackLinkUrl(detail.url)) openExternal(detail.url);
+        return;
       case "creator":
         return ctl.showCreator({ name: detail.name });
       case "pack-action": {

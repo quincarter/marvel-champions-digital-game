@@ -4,6 +4,7 @@ import type { PackGearModel } from "../mc-pack-actions/mc-pack-actions.types.js"
 import type { PackFacesModel } from "../mc-pack-faces/mc-pack-faces.types.js";
 import type { GallerySectionModel } from "../mc-pack-gallery/mc-pack-gallery.types.js";
 import type { PackLinksModel } from "../mc-pack-links/mc-pack-links.types.js";
+import type { PackWebLinksModel } from "../mc-pack-web-links/mc-pack-web-links.types.js";
 import type { PackStatusModel } from "../mc-pack-status/mc-pack-status.types.js";
 import type { PackTitleModel } from "../mc-pack-title/mc-pack-title.types.js";
 
@@ -25,6 +26,8 @@ export interface PackDetailModel {
   readonly body: string;
   /** The packs it requires and includes; null when it links to none. */
   readonly links: PackLinksModel | null;
+  /** The creator's own links (`pack.json` `links`); null when it lists none. */
+  readonly webLinks?: PackWebLinksModel | null;
   readonly status: PackStatusModel;
   readonly actions: readonly PackAction[];
   /** The settings gear beside the buttons: set for an installed pack that declares settings (or is a house rule). */

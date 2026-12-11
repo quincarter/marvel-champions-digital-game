@@ -8,7 +8,7 @@ vi.mock("../../view/mod-store-box-set.js", () => ({
   includedPacksOf: () => [],
   requiredPacksOf: () => [],
 }));
-vi.mock("@mc/content", () => ({ parsePackAchievements: () => [] }));
+vi.mock("@mc/content", () => ({ parsePackAchievements: () => [], parsePackLinks: () => [] }));
 vi.mock("../../art/art-source.js", () => ({
   artFor: vi.fn(),
   artLanguageNow: () => "en",
@@ -39,6 +39,7 @@ vi.mock("../../view/mod-store-detail-model.js", () => ({
   packLinksOf: () => null,
   packStatusOf: () => ({ kind: "none" }),
   packTitleOf: () => ({}),
+  packWebLinksOf: () => null,
 }));
 vi.mock("./pictures.js", () => ({ ruleCardsOf: () => [], ruleFacesOf: () => [] }));
 

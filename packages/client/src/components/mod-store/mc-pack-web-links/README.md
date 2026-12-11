@@ -1,0 +1,3 @@
+# mc-pack-web-links
+
+The links a pack's creator lists in `pack.json` (`links`: label, https address, optional language), as a "Links" heading and a quiet button each on the pack's Mod Store page, beside the Requires and Includes tiles (`mc-pack-links`). Properties: `links` (`PackWebLinksModel`: the heading and the buttons, each with its focus key, words and address), declared in `mc-pack-web-links.types.ts`. Events: `mc-mod-store` `{ type: "open-url", url }`; the flow opens only an `https` address (`isPackLinkUrl`) through `openExternal`. Focus stops: `weblink:<index>` per button. Renders nothing without links. Registered by its parent (`mc-pack-detail`), once. Tests: `__tests__/`.

@@ -69,6 +69,7 @@ export const McPackDetailStyles = css`
     flex: 1 1 0;
   }
   mc-pack-links,
+  mc-pack-web-links,
   mc-pack-status,
   mc-pack-actions {
     flex: none;

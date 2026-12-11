@@ -60,6 +60,11 @@ or `{ "id": "art-style", "kind": "choice", "default": "classic", "label": "Art",
 and `detail` at most 200, each plain text or `{ "en": ..., "es": ... }` (`es` optional). A toggle's `default` is true or false;
 a choice has 2 to 8 options and its `default` is one of their values. `mc-pack validate` checks them.
 
+`links` (optional) lists up to 6 places the pack is posted or talked about, `{ "label": "Discord thread", "url": "https://discord.com/channels/...", "lang": "en" }`:
+`label` is 1 to 60 characters, `url` an `https` address (anything else fails `mc-pack validate`), `lang` is `en` or `es` when the page is in one
+language. They show as buttons on the pack's Mod Store page. The desktop app opens only Discord, Google Drive, OneDrive and
+Gideon's Gaming addresses; other sites open on the web build.
+
 `tags`, `wave` and `unlock` (all optional) shape how the pack shows up in the game:
 
 - `tags`: your own search tags for the Mod Store (`["Symbiote", "Aggression", "Spider-Verse"]`). At most 8, each 1 to 24
