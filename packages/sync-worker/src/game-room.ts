@@ -3106,8 +3106,9 @@ export class GameRoomLogic {
     if (isLog && "lobbyRev" in message && message.lobbyRev !== undefined) {
       await this.lobbyLock(async () => {
         // The host may have left while this waited.
-        if (!this.participants.has(who.id)) return;
-        await this.game(socket, who, table, message, true);
+        const current = this.participants.get(who.id);
+        if (!current) return;
+        await this.game(socket, current, table, message, true);
       });
       return;
     }
@@ -4229,7 +4230,10 @@ export class GameRoomLogic {
       return Promise.resolve();
     }
     return this.lobbyLock(async () => {
-      if (!this.participants.has(who.id)) return;
+      // Host only, judged again inside the turn: a hand-over may have demoted the sender while this waited.
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      if (!this.isOrganizer(current)) return this.refuse(socket, "not-allowed");
       const lobby = await this.loadLobby();
       if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
       await this.loadCampaignBetween();
@@ -4301,7 +4305,10 @@ export class GameRoomLogic {
       return Promise.resolve();
     }
     return this.lobbyLock(async () => {
-      if (!this.participants.has(who.id)) return;
+      // Judged again inside the turn: a sender promoted to host while this waited has no request to make.
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      if (this.isOrganizer(current)) return this.refuse(socket, "not-allowed", { ref: message.ref });
       const lobby = await this.loadLobby();
       if (lobby?.settings.campaign?.runId !== message.runId)
         return this.refuse(socket, "out-of-order", { ref: message.ref });
@@ -4354,7 +4361,10 @@ export class GameRoomLogic {
       return Promise.resolve();
     }
     return this.lobbyLock(async () => {
-      if (!this.participants.has(who.id)) return;
+      // The role is read again inside the turn (a hand-over may have changed it while this waited).
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      who = current;
       const lobby = await this.loadLobby();
       const bound = lobby?.settings.campaign?.runId;
       if (bound === undefined) return this.refuse(socket, "out-of-order");
@@ -4412,7 +4422,10 @@ export class GameRoomLogic {
       return Promise.resolve();
     }
     return this.lobbyLock(async () => {
-      if (!this.participants.has(who.id)) return;
+      // Host only, judged again inside the turn: a hand-over may have demoted the sender while this waited.
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      if (!this.isOrganizer(current)) return this.refuse(socket, "not-allowed");
       const lobby = await this.loadLobby();
       if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
       const seat = lobby.seats.find((s) => s.id === message.seat);
@@ -4464,7 +4477,10 @@ export class GameRoomLogic {
     }
     // In a lobby turn, so a `lobby-set` that clears or swaps the campaign cannot interleave with the load and the write.
     return this.lobbyLock(async () => {
-      if (!this.participants.has(who.id)) return;
+      // Host only, judged again inside the turn: a hand-over may have demoted the sender while this waited.
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      if (!this.isOrganizer(current)) return this.refuse(socket, "not-allowed");
       const lobby = await this.loadLobby();
       // The copy belongs to the run the lobby names now.
       if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
@@ -5095,7 +5111,12 @@ export class GameRoomLogic {
       }
     >,
   ): Promise<void> {
-    return this.lobbyLock(() => this.lobbyMessageLocked(socket, who, message));
+    return this.lobbyLock(() => {
+      // The role is read again inside the turn: `who` was captured before the lock, and a hand-over committed while this
+      // waited may have demoted (or promoted) the sender, whose queued message must not run with the old role.
+      const current = this.participants.get(who.id);
+      return current ? this.lobbyMessageLocked(socket, current, message) : Promise.resolve();
+    });
   }
 
   private async lobbyMessageLocked(

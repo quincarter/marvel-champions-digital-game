@@ -667,6 +667,60 @@ describe("the hand-over commit fences the table before its first await (review o
     }
   });
 
+  it("a former host's lobby and campaign messages that queued behind the commit are refused, and the new host's state is kept", async () => {
+    const t = await table();
+    const seats = ["s1", "s2", "s3"].map((id) => ({ id, label: `Hero ${id}` }));
+    const campaign = { runId: "run-1", campaignId: "c", name: "Run", issue: "Issue 1", heroes: ["a", "b", "c"] };
+    await t.send(t.h, { ch: "room", kind: "lobby-set", settings: { askToSit: true, mods: [], campaign }, seats });
+    expect(t.h.refusals).toEqual([]);
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    const slow = slowDigest();
+    try {
+      slow.arm();
+      const claiming = t.claim(t.ann);
+      await slow.reached;
+      // Sent as the old host while the commit waits on its hash: each captured the host role before it queued.
+      const queued = [
+        t.send(t.h, { ch: "room", kind: "lobby-set", settings: { askToSit: false, mods: [], campaign }, seats }),
+        t.send(t.h, { ch: "room", kind: "seat-assign", seat: "s3", participant: t.ann.id }),
+        t.send(t.h, { ch: "room", kind: "campaign-copy", runId: "run-1", rev: 1, record: "old host" }),
+        t.send(t.h, {
+          ch: "room",
+          kind: "campaign-between",
+          runId: "run-1",
+          rev: 1,
+          step: "aftermath",
+          prompts: [],
+          proposals: [],
+          locked: [],
+          seats: [],
+        }),
+        t.send(t.h, { ch: "room", kind: "campaign-result", runId: "run-1", rev: 1, ref: 1, seat: "s2", to: t.bea.id }),
+      ];
+      slow.release();
+      await claiming;
+      await Promise.all(queued);
+      expect(t.ann.of("host-token")).toHaveLength(1);
+      expect(t.h.refusals).toEqual(["not-allowed", "not-allowed", "not-allowed", "not-allowed", "not-allowed"]);
+      const stored = await t.storage.get<{ settings: { askToSit: boolean }; seats: { id: string; holder?: string }[] }>(
+        "lobby",
+      );
+      expect(stored!.settings.askToSit).toBe(true);
+      expect(stored!.seats.find((x) => x.id === "s3")!.holder).toBe(t.bea.id);
+      expect(await t.storage.get("campaign")).toBeUndefined();
+      expect(t.bea.of("campaign-copy")).toEqual([]);
+      expect(t.bea.of("campaign-between")).toEqual([]);
+      expect(t.bea.of("campaign-result")).toEqual([]);
+      // The new host is the one that writes.
+      const newHost = await t.join("Ann again", { token: t.ann.of("host-token")[0]!.token });
+      await t.send(newHost, { ch: "room", kind: "campaign-copy", runId: "run-1", rev: 1, record: "new host" });
+      expect(newHost.refusals).toEqual([]);
+      expect(t.bea.last("campaign-copy")).toMatchObject({ record: "new host" });
+    } finally {
+      slow.restore();
+    }
+  });
+
   it("a planned offer's seat that fails its final judgement ends the offer at once and thaws: the old host appends again", async () => {
     const t = await table();
     await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
