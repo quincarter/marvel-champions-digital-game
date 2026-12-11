@@ -136,6 +136,7 @@ import {
   type TableInfo,
   type TeamId,
 } from "./room-protocol.js";
+import type { RoomAdminView } from "./room-admin-view.js";
 
 /** A connection as the logic sees it; the Durable Object adapts a real WebSocket to this. */
 export interface RoomSocket {
@@ -2550,6 +2551,43 @@ export class GameRoomLogic {
 
   async exists(): Promise<boolean> {
     return (await this.loadMeta()) !== null;
+  }
+
+  /** The room as its server's owner sees it, or null when there is none (`room-admin-view.ts`). Changes nothing. */
+  async adminView(): Promise<RoomAdminView | null> {
+    const meta = await this.loadMeta();
+    if (!meta) return null;
+    const lobby = await this.loadLobby();
+    let started = false;
+    for (const table of this.tables.values()) {
+      // A table nobody has touched since a restart is not loaded: its stored header says whether a game began.
+      started ||= table.hasHeader || (await this.storage.get(headerKey(table.id))) !== undefined;
+    }
+    const ended = meta.ended === true || meta.roomEndedAt !== undefined;
+    return {
+      ...(meta.code ? { code: meta.code } : {}),
+      createdAt: meta.createdAt,
+      lastHostAt: Math.max(this.lastHostMessageAt ?? 0, meta.lastHostAt ?? meta.createdAt),
+      ...(lobby ? { mode: lobby.settings.mode ?? "standard", playMode: lobby.settings.playMode } : {}),
+      listed: lobby?.settings.listed === true,
+      ...(this.activity?.scenario ? { scenario: this.activity.scenario } : {}),
+      state: ended ? "ended" : started ? "playing" : "lobby",
+      seats: (lobby?.seats ?? []).map(({ id, table, holder, holderName }) => ({
+        id,
+        ...(table !== undefined ? { table } : {}),
+        ...(holder !== undefined ? { holder } : {}),
+        ...(holderName !== undefined ? { holderName } : {}),
+      })),
+      people: [...this.participants.values()].map(({ id, name, role, table, device, build, ping }) => ({
+        id,
+        role,
+        ...(name !== undefined ? { name } : {}),
+        ...(table !== undefined ? { table } : {}),
+        ...(device ? { device } : {}),
+        ...(build ? { build } : {}),
+        ...(ping !== undefined ? { ping } : {}),
+      })),
+    };
   }
 
   /**

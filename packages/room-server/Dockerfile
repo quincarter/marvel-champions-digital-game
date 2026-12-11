@@ -25,7 +25,8 @@ LABEL org.opencontainers.image.title="Marvel Champions room server" \
       org.opencontainers.image.source="https://github.com/quincarter/marvel-champions-digital-game" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later" \
       org.opencontainers.image.version="$VERSION"
-ENV NODE_ENV=production PORT=8787 HOST=0.0.0.0 DATA_DIR=/data
+# The admin port stays off unless ADMIN_PORT is set. Inside a container 127.0.0.1 could not be published at all.
+ENV NODE_ENV=production PORT=8787 HOST=0.0.0.0 ADMIN_HOST=0.0.0.0 DATA_DIR=/data
 WORKDIR /app
 COPY --from=build /src/packages/room-server/dist/ ./
 RUN mkdir -p /data && chown node:node /data

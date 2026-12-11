@@ -21,6 +21,7 @@ import { GameRoom, RateLimiter, RoomCode, RoomDirectory } from "@mc/sync-worker/
 import type { DurableObjectNamespaceLike, Env, R2BucketLike } from "@mc/sync-worker/env";
 import { defaultDeps, handleRequest, type HandlerDeps } from "@mc/sync-worker/handler";
 import { LIVE_PING, LIVE_PONG } from "@mc/sync-worker/room-directory-protocol";
+import type { RoomAdminPerson, RoomAdminView } from "@mc/sync-worker/room-admin-view";
 import { ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
 import { SqliteStore } from "./sqlite-store.js";
@@ -194,10 +195,18 @@ export interface Health {
   readonly sockets: number;
 }
 
+/** A room as the admin port reports it: the room's own view, its id, and the address each person came from. */
+export interface AdminRoom extends Omit<RoomAdminView, "people"> {
+  readonly id: string;
+  readonly people: readonly (RoomAdminPerson & { readonly address?: string })[];
+}
+
 export interface RoomServer {
   readonly http: Server;
   readonly env: Env;
   health(): Health;
+  /** Every room there is, oldest first, with who is in it: for the admin port only, never for players. */
+  adminRooms(): Promise<AdminRoom[]>;
   /** Starts listening; resolves with the port actually bound (0 asks for any free port). */
   listen(port: number, host?: string): Promise<number>;
   close(): Promise<void>;
@@ -257,6 +266,32 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     rooms: store.countObjects("GAME_ROOM"),
     sockets: rooms.socketCount + directory.socketCount,
   });
+
+  const adminRoom = (id: string): Promise<AdminRoom | null> =>
+    rooms.run(id, "admin view", async (room, { sockets }) => {
+      const view = await room.adminView();
+      if (!view) return null;
+      const addresses = new Map<string, string>();
+      for (const ws of sockets) {
+        const participant = ws.deserializeAttachment() as { id?: string } | null;
+        if (participant?.id && ws.address) addresses.set(participant.id, ws.address);
+      }
+      return {
+        ...view,
+        id,
+        people: view.people.map((person) => {
+          const address = addresses.get(person.id);
+          return address ? { ...person, address } : person;
+        }),
+      };
+    });
+  const adminRooms = async (): Promise<AdminRoom[]> => {
+    const found = await Promise.all(
+      // A room that fails to answer is logged by the host and left out, rather than hiding every other room.
+      store.objectNames("GAME_ROOM").map((id) => adminRoom(id).catch(() => null)),
+    );
+    return found.filter((room) => room !== null).sort((a, b) => a.createdAt - b.createdAt);
+  };
 
   /**
    * The caller's address, as the Worker reads it from `CF-Connecting-IP`; a client never sets that header here. Behind
@@ -417,11 +452,14 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     ws.on("error", (error) => void ns.socketError(objectName, hosted, error));
   };
 
-  const hostedOf = (ws: WebSocket): HostedSocket =>
-    new HostedSocket({
-      send: (message) => void sendBudget.send(ws, message),
-      close: (code, reason) => ws.close(code, reason),
-    });
+  const hostedOf = (ws: WebSocket, address: string): HostedSocket =>
+    new HostedSocket(
+      {
+        send: (message) => void sendBudget.send(ws, message),
+        close: (code, reason) => ws.close(code, reason),
+      },
+      address,
+    );
 
   /**
    * Upgrades a socket for an object inside ONE event on it, as the Worker's `fetch` admits and accepts in one call, so
@@ -450,7 +488,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         }
         socket.once("close", () => done());
         wss.handleUpgrade(req, socket, head, (ws) => {
-          const hosted = hostedOf(ws);
+          const hosted = hostedOf(ws, clientIp(req));
           wire(ns, objectName, ws, hosted, autoPong);
           Promise.resolve(accept(object, hosted)).then(
             () => done(),
@@ -537,6 +575,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     http,
     env,
     health,
+    adminRooms,
     listen: (port, host) =>
       new Promise((resolve, reject) => {
         http.once("error", reject);

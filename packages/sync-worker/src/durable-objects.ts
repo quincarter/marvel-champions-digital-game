@@ -28,6 +28,7 @@ import { PROOF_HEADER } from "./protocol.js";
 import { ROOM_PING, ROOM_PONG, type Participant } from "./room-protocol.js";
 import { RateLimiterLogic } from "./rate-limiter.js";
 import { ReplayQuotaLogic } from "./replay-quota.js";
+import type { RoomAdminView } from "./room-admin-view.js";
 import { RoomCodeLogic } from "./room-code-store.js";
 import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH, LIVE_SOCKETS_PER_CLIENT } from "./room-directory-protocol.js";
 import { cleanLiveInput, LiveRoomSockets, RoomDirectoryLogic } from "./room-directory.js";
@@ -533,6 +534,11 @@ export class GameRoom {
   async admitSocket(): Promise<404 | 503 | null> {
     if (!(await this.room.exists())) return 404;
     return this.makeRoomForSocket() ? null : 503;
+  }
+
+  /** The room as its server's owner sees it; only the self-hosted room server calls this (issue #1454). */
+  adminView(): Promise<RoomAdminView | null> {
+    return this.room.adminView();
   }
 
   /**

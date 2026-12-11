@@ -46,7 +46,11 @@ export class HostedSocket implements WebSocketLike {
   /** Cut off by the server (a flood): what it sent and is still waiting in the queue is dropped. */
   cutOff = false;
 
-  constructor(private readonly raw: RawSocket) {}
+  constructor(
+    private readonly raw: RawSocket,
+    /** The network address it came from, for the server's admins; kept only as long as the socket. */
+    readonly address?: string,
+  ) {}
 
   send(message: string): void {
     if (!this.open) throw new Error("socket closed");
