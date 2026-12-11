@@ -159,13 +159,36 @@ describe("ModStoreController.refuseLink", () => {
       leave: vi.fn(),
     });
     ctl.openPack("a");
-    ctl.refuseLink("https://example.org/x");
+    ctl.refuseLink("https://example.org/x", ctl.pageVisit);
     expect(ctl.refusedLink).toBe("https://example.org/x");
     expect(draw).toHaveBeenCalled();
     ctl.openPack("b");
     expect(ctl.refusedLink).toBeNull();
-    ctl.refuseLink("https://example.org/y");
+    ctl.refuseLink("https://example.org/y", ctl.pageVisit);
     ctl.back();
     expect(ctl.refusedLink).toBeNull();
+  });
+
+  it("a refusal that comes after the player left the page is dropped: another pack, Back, the same pack again", () => {
+    const ctl = new ModStoreController();
+    const draw = vi.fn();
+    ctl.attach({
+      draw,
+      drawSoon: vi.fn(),
+      showNotice: vi.fn(),
+      focusKey: vi.fn(),
+      hasFocus: () => false,
+      leave: vi.fn(),
+    });
+    ctl.openPack("a");
+    const onA = ctl.pageVisit;
+    ctl.openPack("b");
+    draw.mockClear();
+    ctl.refuseLink("https://example.org/a", onA);
+    expect(ctl.refusedLink).toBeNull();
+    ctl.back();
+    ctl.refuseLink("https://example.org/a", onA);
+    expect(ctl.refusedLink).toBeNull();
+    expect(draw).toHaveBeenCalledTimes(1); // Back's own draw
   });
 });

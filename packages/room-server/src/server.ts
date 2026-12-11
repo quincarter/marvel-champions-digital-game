@@ -175,6 +175,10 @@ export interface RoomServerOptions {
   readonly maxRoomParticipants?: number;
   readonly maxRoomMessageBytes?: number;
   readonly maxRoomLogBytes?: number;
+  /** Rooms one network address may create per 24 hours; the official server's 20 by default. */
+  readonly roomsPerIpPerDay?: number;
+  /** Room codes one network address may look up per hour; the official server's 60 by default. */
+  readonly roomLookupsPerIpPerHour?: number;
   /** "true" by default; anything else turns the room routes off, like the Worker's kill switch. */
   readonly roomsEnabled?: boolean;
   /** Overrides `DEFAULT_QUEUE_LIMITS` (tests). */
@@ -242,7 +246,16 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   const rooms = new ObjectNamespace(store, "GAME_ROOM", (state) => new GameRoom(state, env), hostOptions);
   const codes = new ObjectNamespace(store, "ROOM_CODE", (state) => new RoomCode(state), hostOptions);
   const directory = new ObjectNamespace(store, "ROOM_DIRECTORY", (state) => new RoomDirectory(state), hostOptions);
-  const limiters = new ObjectNamespace(store, "RATE_LIMITER", (state) => new RateLimiter(state), hostOptions);
+  const roomRates = {
+    ...(options.roomsPerIpPerDay ? { roomsPerDay: options.roomsPerIpPerDay } : {}),
+    ...(options.roomLookupsPerIpPerHour ? { lookupsPerHour: options.roomLookupsPerIpPerHour } : {}),
+  };
+  const limiters = new ObjectNamespace(
+    store,
+    "RATE_LIMITER",
+    (state) => new RateLimiter(state, env, roomRates),
+    hostOptions,
+  );
   Object.assign(env, { GAME_ROOM: rooms, ROOM_CODE: codes, ROOM_DIRECTORY: directory, RATE_LIMITER: limiters });
   const namespaces = [rooms, codes, directory, limiters];
   for (const ns of namespaces) ns.restoreAlarms();

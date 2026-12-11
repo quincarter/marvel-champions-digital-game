@@ -5,6 +5,7 @@ import type { SessionConfig } from "./host.js";
 import { MemoryGameStorage, SAVE_SCHEMA, type SaveMeta } from "./game-storage.js";
 import { backfillSummaries, filledSummary, needsBackfill } from "./summary-backfill.js";
 import { SUMMARY_VERSION, type GameSummary, type SeatSummary } from "./game-summary.js";
+import { playerStatsOf, type StatsNames } from "../view/player-stats-model.js";
 
 const RHINO_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -318,6 +319,47 @@ describe("backfillSummaries: what it never writes", () => {
       expect(written).toBe(0);
       expect(row.updatedAt).toBe(10);
       expect(row.summary?.seats).toBeUndefined();
+    }
+  });
+
+  test("a version 7 game whose replay fails keeps no card damage at all: not recorded, never a zero (#1424)", async () => {
+    const seat: SeatSummary = {
+      identityCardId: "01001a",
+      aspects: [],
+      deck: [],
+      plays: { "01005": 2 },
+      activations: {},
+      entered: {},
+      damage: 4,
+      thwart: 0,
+      defeated: false,
+    };
+    const older = base({
+      summary: { lossReason: null, heroesDefeated: 0, winners: [], alliesPlayed: 0, version: 7, seats: [seat] },
+    });
+    const unknown = (): undefined => undefined;
+    const names: StatsNames = {
+      cardName: unknown,
+      cardType: unknown,
+      cardAspect: unknown,
+      scenarioName: unknown,
+      starterDeck: unknown,
+    };
+    // A save this build cannot replay (another schema) is never tried, and reads the same way.
+    for (const meta of [older, { ...older, schema: SAVE_SCHEMA - 1 }]) {
+      const { written, row } = await run(meta, async () => null);
+      expect(written).toBe(0);
+      const kept = row.summary!.seats![0]!;
+      expect([kept.damageBy, kept.thwartBy, kept.costSaved, kept.playedFree]).toEqual(Array(4).fill(undefined));
+      const { allCards, sections } = playerStatsOf([row], names);
+      expect(allCards!.groups.find((g) => g.id === "all:event-damage")).toMatchObject({
+        cards: [],
+        empty: "This was not recorded for these games.",
+      });
+      const records = sections.find((s) => s.id === "records")!.rows;
+      expect(records.find((r) => r.id === "fun:damage-source")).toMatchObject({
+        detail: "This was not recorded for these games.",
+      });
     }
   });
 

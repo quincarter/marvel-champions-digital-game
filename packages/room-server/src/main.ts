@@ -11,6 +11,9 @@
  *   MAX_ROOM_PARTICIPANTS   people one room holds (default 25)
  *   MAX_ROOM_MESSAGE_BYTES  bytes in one room message (default 65536)
  *   MAX_ROOM_LOG_BYTES      bytes of commands one table holds (default 8 MiB)
+ *   SEND_BUFFER_BYTES       bytes all sockets may have waiting to go out (default 256 MiB)
+ *   ROOMS_PER_IP_PER_DAY    rooms one network address may create per 24 hours (default 20)
+ *   ROOM_LOOKUPS_PER_IP_PER_HOUR  room codes one network address may look up per hour (default 60)
  */
 
 import { mkdirSync } from "node:fs";
@@ -33,6 +36,8 @@ const maxRoomParticipants = positive(env.MAX_ROOM_PARTICIPANTS);
 const maxRoomMessageBytes = positive(env.MAX_ROOM_MESSAGE_BYTES);
 const maxRoomLogBytes = positive(env.MAX_ROOM_LOG_BYTES);
 const sendBytes = positive(env.SEND_BUFFER_BYTES);
+const roomsPerIpPerDay = positive(env.ROOMS_PER_IP_PER_DAY);
+const roomLookupsPerIpPerHour = positive(env.ROOM_LOOKUPS_PER_IP_PER_HOUR);
 const server = createRoomServer({
   database: join(dataDir, "rooms.sqlite"),
   trustProxy: env.TRUST_PROXY === "true",
@@ -41,6 +46,8 @@ const server = createRoomServer({
   ...(maxRoomParticipants ? { maxRoomParticipants } : {}),
   ...(maxRoomMessageBytes ? { maxRoomMessageBytes } : {}),
   ...(maxRoomLogBytes ? { maxRoomLogBytes } : {}),
+  ...(roomsPerIpPerDay ? { roomsPerIpPerDay } : {}),
+  ...(roomLookupsPerIpPerHour ? { roomLookupsPerIpPerHour } : {}),
   ...(sendBytes ? { queueLimits: { sendBytes } } : {}),
 });
 
