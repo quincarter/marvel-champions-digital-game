@@ -731,7 +731,12 @@ export class GameRoomLogic {
     private readonly clock: () => number = () => Date.now(),
     private readonly codeHooks?: RoomCodeHooks,
     private readonly directoryHooks?: RoomDirectoryHooks,
-  ) {}
+  ) {
+    this.bornAt = clock();
+  }
+
+  /** When this object was built (a wake or reset): a vacancy carried over it restarts its grace from here. */
+  private readonly bornAt: number;
 
   // ----------------------------------------------------------------------------------------------------------
   // The "Live now" listing (memory only)
@@ -849,6 +854,18 @@ export class GameRoomLogic {
     // Another message may have loaded it while this one waited.
     this.lobby ??= stored ?? { settings: { ...DEFAULT_LOBBY_SETTINGS }, seats: [] };
     this.syncTables(this.lobby);
+    // A `vacantAt` carried over a wake or reset may be stale (the host came back and it was left, then every socket
+    // dropped with no close handler) or real: either way the grace restarts from the wake, in memory only, so the old
+    // host reconnecting inside it resumes and a guest's join cannot see an expired grace.
+    const carried = this.lobby.hosting?.[FIRST_TABLE];
+    if (
+      this.limits.hostMigration &&
+      carried?.vacantAt !== undefined &&
+      carried.vacantAt < this.bornAt &&
+      !this.hostOf(FIRST_TABLE)
+    ) {
+      this.lobby.hosting = { ...this.lobby.hosting, [FIRST_TABLE]: { ...carried, vacantAt: this.bornAt } };
+    }
     // A lobby stored before the undo setting has none: it reads as its mode's default.
     this.lobby.settings = {
       ...this.lobby.settings,

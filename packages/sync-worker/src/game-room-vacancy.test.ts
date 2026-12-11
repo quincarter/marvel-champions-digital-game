@@ -502,6 +502,30 @@ describe("hosting wakes and flaps cost little (review of P7)", () => {
     expect(t.ann.of("host-offer")).toHaveLength(1);
   });
 
+  it("a stale vacancy over a room restart gets a fresh grace: the first guest back is offered nothing, the host resumes", async () => {
+    const t = await table();
+    const seatToken = t.ann.of("seat-token").at(-1)!.token;
+    await t.dropHost();
+    await t.at(5_000);
+    await t.join("Hosty", { token: TOKEN });
+    // An hour of play with no further lobby write, then the object resets: every socket drops, no close handler runs.
+    t.clock.now += 3_600_000;
+    t.wake();
+    const stale = (await t.row())!.vacantAt!;
+    expect(t.clock.now - stale).toBeGreaterThan(GRACE);
+    const ann = await t.join("Ann", { seatTokens: [seatToken] });
+    expect(ann.of("host-offer")).toEqual([]);
+    expect(ann.last("host-state")).toMatchObject({ state: "vacant", claimsIn: GRACE });
+    await t.at(GRACE - 1);
+    expect(ann.of("host-offer")).toEqual([]);
+    const back = await t.join("Hosty", { token: TOKEN });
+    expect(back.last("welcome")!.you.role).toBe("host");
+    expect(back.last("host-state")).toMatchObject({ state: "present" });
+    await t.at(GRACE);
+    expect(ann.of("host-offer")).toEqual([]);
+    expect(await t.row()).not.toHaveProperty("offer");
+  });
+
   it("a collect round whose save fails keeps the claims, and the retry ranks the same ones", async () => {
     const t = await table({ count: 3 });
     await t.dropHost();
