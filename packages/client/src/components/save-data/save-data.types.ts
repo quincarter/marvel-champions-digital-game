@@ -144,6 +144,8 @@ export interface SaveDataPageModel {
   };
   readonly step: SaveDataStepInput;
   readonly status: SaveDataStatusInput | null;
+  /** Counts the times a status was set, so the same line set again (a second failed Send) still reads as new. */
+  readonly statusEvent: number;
 }
 
 declare global {
