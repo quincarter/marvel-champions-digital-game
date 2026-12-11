@@ -177,6 +177,12 @@ interface Live {
   failed: boolean;
 }
 
+/** What a campaign preflight judges against: the run the room binds and the room copy's run, rev and size. */
+function campaignKeyOf(state: RoomState): string {
+  const copy = state.campaignCopy;
+  return `${state.settings?.campaign?.runId ?? ""}:${copy?.runId ?? ""}:${copy?.rev ?? ""}:${copy?.record.length ?? ""}`;
+}
+
 export class LiveRoomController {
   #deps: LiveRoomControllerDeps;
   readonly #timers: RoomSocketDeps;
@@ -854,7 +860,7 @@ export class LiveRoomController {
     const preflight = this.#deps.room?.takeover?.campaignPreflight;
     if (!preflight) return null;
     const state = session.state();
-    const judged = `${state.settings?.campaign?.runId ?? ""}:${state.campaignCopy?.runId ?? ""}:${state.campaignCopy?.rev ?? ""}`;
+    const judged = campaignKeyOf(state);
     const hit = this.#preflightCache.get(key);
     if (hit?.judged === judged) return hit.check;
     const check = preflight(state);
@@ -912,10 +918,17 @@ export class LiveRoomController {
     // A room bound to a campaign run is judged against this device's own run before anything is claimed (2.14); the check
     // reads and writes nothing, so a refusal leaves the old host in place. Whatever happened meanwhile is looked at again.
     this.#preflighting.add(key);
+    const judgedKey = campaignKeyOf(session.state());
     void checking.then(
       (check) => {
         this.#preflighting.delete(key);
         if (this.#session !== session || !current()) return;
+        // The room's campaign copy moved on while this check ran: its answer is for a copy that is no longer the room's. It is
+        // dropped (never claimed on) and the check runs again against the latest state.
+        if (campaignKeyOf(session.state()) !== judgedKey) {
+          this.#attempt(session, slot, gen, offer, key, current, offered);
+          return;
+        }
         // The room's copy has not arrived: nothing is claimed, declined, answered or remembered. The copy's arrival is a state
         // change that asks again (the cached answer was for no copy); a planned offer that lapses meanwhile simply lapses.
         if (check && !check.ok && check.reason === "no-copy") return;
