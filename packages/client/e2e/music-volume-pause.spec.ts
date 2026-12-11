@@ -27,6 +27,11 @@ const player = <K extends keyof PlayerDebug>(page: Page, key: K, arg?: string) =
     [key, arg] as const,
   );
 
+/** `MUSIC_VOLUME_MARKS` in `src/view/music-player.ts`: the marks + and − step between. */
+const MUSIC_VOLUME_MARKS: readonly number[] = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100];
+/** The volume one + lands on from `volume` (`steppedVolume(volume, 1)`). */
+const nextMark = (volume: number): number => MUSIC_VOLUME_MARKS.find((mark) => mark > volume) ?? 100;
+
 const centre = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 
 async function press(page: Page, phone: boolean, at: { x: number; y: number }): Promise<void> {
@@ -108,7 +113,7 @@ test("issue #243: Pause, and a music volume that is kept between launches", asyn
     "the volume follows the press",
     5_000,
   );
-  // + steps it up to the next mark of ten.
+  // + steps it up to the next mark.
   const before = (await player(page, "volume"))!;
   await press(page, phone, centre((await player(page, "stopRect", "volume-up"))!));
   await waitFor(

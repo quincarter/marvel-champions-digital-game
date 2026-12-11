@@ -3366,6 +3366,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.mods.progress": "Instalando {done} de {total}…",
   "saveData.mods.reinstall": "Reinstalar los mods que faltan",
   "saveData.mods.done": "Hecho",
+  "saveData.mods.retry": "Reintentar",
+  "saveData.mods.cached": "No se pudo conectar con la Tienda de mods, así que esta lista usa su última copia guardada.",
   "saveData.summary.nothing": "nada guardado",
   "saveData.summary.exported": "{what}, exportado el {when}",
   "saveData.transfer.unsupported": "Este navegador no puede enviar datos en línea. Usa Exportar.",

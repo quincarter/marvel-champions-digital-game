@@ -43,8 +43,11 @@ import { deliverSaveFile, pickSaveFile } from "../save-data/file-transfer.js";
 import { exportSaveData, importSaveData } from "../save-data/save-data.js";
 import { reinstallPacks, reinstallPlanOf } from "../save-data/mod-reinstall.js";
 import type { SavedPack } from "../save-data/saved-packs.js";
-import { loadCatalog } from "../packs/catalog.js";
-import { sharedPackStore } from "../packs/active-packs.js";
+import { loadCatalog, type FetchLike } from "../packs/catalog.js";
+import { reloadActivePacks, sharedPackStore } from "../packs/active-packs.js";
+import { packFetchFor } from "../packs/pack-fetch.js";
+import type { InstalledPack } from "../packs/pack-store.js";
+import { canInstallIn } from "../view/mod-store-model.js";
 import { SUPPORTED_DSL_FEATURES } from "../packs/supported-features.js";
 import { CLIENT_VERSION } from "../version.js";
 import type { SaveFile } from "../save-data/save-file.js";
@@ -54,6 +57,7 @@ import {
   badFileStatusOf,
   exportStatusOf,
   importFailedStatusOf,
+  modsToInstall,
   NO_STATUS,
   type SaveDataStatus,
   type SaveDataStep,
@@ -80,6 +84,25 @@ import { bindTextFieldEscape } from "./text-field-escape.js";
 import { FocusRoute } from "./focus-route.js";
 import { composeStep, statusInputOf } from "./save-data/save-data-compose.js";
 import { SCENES } from "./keys.js";
+
+/** How long the catalog request may take before the import goes on as offline (its cached copy, or none). */
+const CATALOG_TIMEOUT_MS = 8000;
+
+/**
+ * The store's fetch with a deadline: the request is aborted where the shell's fetch takes a signal, and the answer is
+ * given up on either way (the phone apps' native request takes none), so a stalled network never holds the step.
+ */
+function catalogFetchWithin(ms: number, base: FetchLike = packFetchFor()): FetchLike {
+  return (url, init) => {
+    const signal = AbortSignal.timeout(ms);
+    return Promise.race([
+      base(url, { ...init, signal }),
+      new Promise<never>((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason ?? new Error("timed out")), { once: true });
+      }),
+    ]);
+  };
+}
 
 export interface SaveDataSceneData {
   /** Opened from a `#receive=` link: land on Receive with this code typed in (the player presses Receive). */
@@ -394,37 +417,66 @@ export class SaveDataOverlay extends Phaser.Scene {
       return;
     }
     // The catalog (or its cached copy) says which of them the Mod Store can install; with neither, none can.
-    let index: PackIndex | null;
+    let index: PackIndex | null = null;
+    let offline = true;
     try {
-      index = (await loadCatalog()).index;
+      ({ index, offline } = await loadCatalog({ fetch: catalogFetchWithin(CATALOG_TIMEOUT_MS) }));
     } catch {
       index = null;
     }
-    const plan = reinstallPlanOf(missing, index, CLIENT_VERSION, SUPPORTED_DSL_FEATURES);
+    let installed = new Map<string, InstalledPack>();
+    try {
+      installed = new Map((await sharedPackStore().list()).map((pack) => [pack.id, pack]));
+    } catch {
+      // Planned as if none were installed: a needed pack already here is fetched again, nothing worse.
+    }
+    const canInstall = canInstallIn({
+      appVersion: CLIENT_VERSION,
+      supportedDslFeatures: SUPPORTED_DSL_FEATURES,
+      installed,
+    });
+    const plan = reinstallPlanOf(missing, index, installed, canInstall);
     if (!this.sys.isActive()) {
       location.reload();
       return;
     }
     this.#set(
-      { kind: "mods", ...plan, offline: index === null, outcomes: new Map(), running: false, ran: false },
+      {
+        kind: "mods",
+        ...plan,
+        offline: index === null ? "unreachable" : offline ? "cached" : null,
+        outcomes: new Map(),
+        running: false,
+        progress: null,
+        stored: new Set(),
+      },
       NO_STATUS,
     );
   }
 
-  /** Reinstall missing mods: each one the catalog offers, in turn, through the Mod Store's install. Nothing is removed. */
+  /**
+   * Reinstall missing mods (or Try again for the ones that failed): their Mod Store plans, through the store's install,
+   * then a load of the active packs so a mod counts as installed only once it loads. Nothing is removed.
+   */
   async #reinstall(): Promise<void> {
     const step = this.#step;
-    if (step.kind !== "mods" || step.running || step.ran || step.available.length === 0) return;
-    const outcomes = new Map<string, "installed" | "failed">();
-    this.#set({ ...step, running: true, outcomes }, NO_STATUS);
-    await reinstallPacks(step.available, {
+    const items = step.kind === "mods" ? modsToInstall(step) : [];
+    if (step.kind !== "mods" || step.running || items.length === 0) return;
+    this.#set({ ...step, running: true, progress: null }, NO_STATUS);
+    const result = await reinstallPacks(items, {
       store: sharedPackStore(),
-      onEach: (id, outcome) => {
-        outcomes.set(id, outcome);
-        if (this.sys.isActive()) this.#set({ ...step, running: true, outcomes: new Map(outcomes) }, NO_STATUS);
+      reload: (store) => reloadActivePacks(store),
+      stored: step.stored,
+      onProgress: (done, total) => {
+        const now = this.#step;
+        if (this.sys.isActive() && now.kind === "mods") this.#set({ ...now, progress: { done, total } }, NO_STATUS);
       },
     });
-    if (this.sys.isActive()) this.#set({ ...step, running: false, ran: true, outcomes }, NO_STATUS);
+    const outcomes = new Map(step.outcomes);
+    for (const [id, outcome] of result.outcomes) outcomes.set(id, outcome);
+    if (this.sys.isActive()) {
+      this.#set({ ...step, running: false, progress: null, outcomes, stored: result.stored }, NO_STATUS);
+    }
   }
 
   #clearTicker(): void {

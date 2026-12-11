@@ -64,14 +64,15 @@ describe("modsInputOf (issue #1424)", () => {
   const step: ModsStep = {
     kind: "mods",
     available: [
-      { pack: pack("a"), entry: {} as never },
-      { pack: pack("b"), entry: {} as never },
+      { pack: pack("a"), entry: {} as never, steps: [] },
+      { pack: pack("b"), entry: {} as never, steps: [] },
     ],
     unavailable: [pack("c")],
-    offline: false,
+    offline: null,
     outcomes: new Map(),
     running: false,
-    ran: false,
+    progress: null,
+    stored: new Set(),
   };
 
   test("lists the catalog's mods, then the ones it lacks, and offers Reinstall", () => {
@@ -87,26 +88,38 @@ describe("modsInputOf (issue #1424)", () => {
     expect(input.busy).toBe(false);
   });
 
-  test("while running it marks the one installing and counts; once run, Reinstall goes", () => {
-    const running = modsInputOf({ ...step, running: true, outcomes: new Map([["a", "failed"]]) });
-    expect(running.rows.map((row) => row.state)).toEqual(["failed", "installing", "unavailable"]);
-    expect(running.body).toBe("Installing 2 of 2…");
+  test("while running it counts the plan's packs, never past the total", () => {
+    const running = modsInputOf({ ...step, running: true, progress: { done: 1, total: 3 } });
+    expect(running.rows.map((row) => row.state)).toEqual(["installing", "installing", "unavailable"]);
+    expect(running.body).toBe("Installing 2 of 3…");
     expect(running.busy).toBe(true);
-    const done = modsInputOf({
-      ...step,
-      ran: true,
-      outcomes: new Map([
-        ["a", "failed"],
-        ["b", "installed"],
-      ]),
-    });
-    expect(done.rows.map((row) => row.state)).toEqual(["failed", "installed", "unavailable"]);
-    expect(done.reinstallLabel).toBeNull();
+    expect(modsInputOf({ ...step, running: true, progress: { done: 3, total: 3 } }).body).toBe("Installing 3 of 3…");
   });
 
-  test("offline: a note, and nothing to reinstall", () => {
-    const input = modsInputOf({ ...step, available: [], unavailable: [pack("a")], offline: true });
-    expect(input.note).toContain("couldn't be reached");
+  test("after a run with failures it offers Try again; a retry leaves the installed ones as they are", () => {
+    const outcomes = new Map([
+      ["a", "failed"],
+      ["b", "installed"],
+    ] as const);
+    const done = modsInputOf({ ...step, outcomes });
+    expect(done.rows.map((row) => row.state)).toEqual(["failed", "installed", "unavailable"]);
+    expect(done.reinstallLabel).toBe("Try again");
+    const retrying = modsInputOf({ ...step, outcomes, running: true });
+    expect(retrying.rows.map((row) => row.state)).toEqual(["installing", "installed", "unavailable"]);
+    const all = modsInputOf({
+      ...step,
+      outcomes: new Map([
+        ["a", "installed"],
+        ["b", "installed"],
+      ] as const),
+    });
+    expect(all.reinstallLabel).toBeNull();
+  });
+
+  test("offline: with nothing cached nothing can be reinstalled; a cached catalog says so", () => {
+    const input = modsInputOf({ ...step, available: [], unavailable: [pack("a")], offline: "unreachable" });
+    expect(input.note).toContain("none can be reinstalled");
     expect(input.reinstallLabel).toBeNull();
+    expect(modsInputOf({ ...step, offline: "cached" }).note).toContain("last saved copy");
   });
 });

@@ -3306,6 +3306,8 @@ export const en = {
   "saveData.mods.progress": "Installing {done} of {total}…",
   "saveData.mods.reinstall": "Reinstall missing mods",
   "saveData.mods.done": "Done",
+  "saveData.mods.retry": "Try again",
+  "saveData.mods.cached": "The Mod Store couldn't be reached, so this list goes by its last saved copy.",
   "saveData.summary.nothing": "nothing saved",
   "saveData.summary.exported": "{what}, exported {when}",
   "saveData.transfer.unsupported": "This browser can't send saves online. Use Export instead.",
