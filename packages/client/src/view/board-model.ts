@@ -36,6 +36,9 @@ import {
   isHeldMinion,
   traitsOf,
   keywordsOf,
+  keywordTotal,
+  consequentialAmountOf,
+  constantAbilitiesDormant,
   printedKeywordsOf,
   mainSchemeStageOf,
   mainSchemeStateOf,
@@ -310,6 +313,13 @@ export interface CharacterPanel {
    * so it guards no one). The tile says them as "guard off", dimmed; empty for every other card.
    */
   readonly inactiveKeywords: readonly string[];
+  /** Retaliate X the card has right now, printed or gained, as the engine totals it (`keywordTotal`); absent or 0 with none. */
+  readonly retaliate?: number;
+  /**
+   * An ally's consequential damage under its ATK and under its THW as the engine will deal it now, standing modifiers
+   * included. Absent for a card that takes none (every other card, an ally with 0 for both).
+   */
+  readonly consequential?: { readonly attack: number; readonly thwart: number };
 }
 
 /** What holds a character that sits on another card instead of in a play area. */
@@ -341,6 +351,11 @@ export interface AttachmentChip {
    * any more than the table's own picture of it does (`faceOf`'s own `back` branch).
    */
   readonly faceup: boolean;
+  /**
+   * Its constant ability is conditional and the condition is false now (Ronin's "while you do not control any allies"):
+   * the chip is dimmed and says "inactive". Absent when it is on, or has no condition.
+   */
+  readonly dormant?: boolean;
   /**
    * What players spend to discard it (issue #767): "Hero Action: Exhaust your hero and spend [physical][physical]
    * resources → discard this card". Null or absent for an attachment with no such ability.
@@ -423,6 +438,7 @@ export function attachmentChipText(chip: AttachmentChip, owed = "", iconCost = f
     chip.ownedBy,
     chip.tuckedNote,
     chip.exhausted ? "exhausted" : null,
+    chip.dormant ? t("attached.inactive") : null,
   ]
     .filter(Boolean)
     .join(" · ")
@@ -1535,6 +1551,22 @@ export function characterPanel(state: GameState, id: InstanceId, deps: EngineDep
     tuckedCount: instance.tucked.length,
     heldBy: heldByOf(state, id),
     inactiveKeywords: inactiveKeywordsOf(state, id, deps),
+    ...combatFactsOf(state, id, deps),
+  };
+}
+
+/** Retaliate now (`keywordTotal`, the number the engine retaliates with) and an ally's consequential damage per stat. */
+function combatFactsOf(
+  state: GameState,
+  id: InstanceId,
+  deps: EngineDeps,
+): Pick<CharacterPanel, "retaliate" | "consequential"> {
+  const retaliate = keywordTotal(state, id, "retaliate", deps);
+  const attack = consequentialAmountOf(state, deps, id, "attack");
+  const thwart = consequentialAmountOf(state, deps, id, "thwart");
+  return {
+    ...(retaliate > 0 ? { retaliate } : {}),
+    ...(attack !== null && thwart !== null && (attack > 0 || thwart > 0) ? { consequential: { attack, thwart } } : {}),
   };
 }
 
@@ -2060,6 +2092,7 @@ function attachmentChipsOf(state: GameState, instance: CardInstance, deps: Engin
       // A facedown card's text is hidden, so its threshold is too.
       damageThreshold: faceup ? breakPointOf(state, attachmentId, deps) : null,
       faceup,
+      ...(faceup && constantAbilitiesDormant(state, attachmentId, deps) ? { dormant: true } : {}),
       ownedBy: ownedEncounterLabel(state, attachmentId, true),
       ...(faceup ? { removalCost: removalCostOf(state, deps, attachmentId) } : {}),
       ...tuckFacts(state, attachmentId, deps),

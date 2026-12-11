@@ -30,6 +30,7 @@ import {
   type StackEntry,
   type Vars,
 } from "@mc/engine";
+import { attackSaverTagOf, defenseReminderLine, defenseRemindersOf } from "./combat-reminders.js";
 import { defenseLockoutOf } from "./defense-lockout.js";
 import { hpFraction, hpNumber } from "./hp-format.js";
 import { cardName, faceUpName, shortFaceUpName, shortSeatName } from "./names.js";
@@ -71,6 +72,16 @@ export interface DefendOptionView {
   readonly defeatAt: number | null;
   /** Defeat threshold, Tough, Overkill, Retaliate — only the ones that actually apply to this option. */
   readonly consequences: readonly string[];
+  /**
+   * On "No defense" for the viewer's own character: the events in their hand that stop the attack's damage instead of
+   * defending ("Backflip in hand", #1424), drawn like a "prevents" note. Null otherwise.
+   */
+  readonly tag: string | null;
+  /**
+   * On "You defend": the viewer's own interrupts and responses to their hero defending, one line each, "Card: what it
+   * does" (#1424), so a window is not forgotten. Empty on every other option.
+   */
+  readonly reminders: readonly string[];
 }
 
 /**
@@ -344,6 +355,25 @@ function optionViewOf(
     hpAfterRange: hpAfterRange(state, preview, deps),
     defeatAt: bandFactsOf(preview.bands).defeatAt,
     consequences: consequenceLines(state, attackerInstanceId, preview),
+    ...combatNotesOf(state, deps, preview, viewerId),
+  };
+}
+
+/** The `tag` and `reminders` of an option: only for the viewer's own character, whose hand and cards are theirs to read. */
+function combatNotesOf(
+  state: GameState,
+  deps: EngineDeps,
+  preview: DefendOptionPreview,
+  viewerId: PlayerId | null,
+): Pick<DefendOptionView, "tag" | "reminders"> {
+  if (viewerId === null) return { tag: null, reminders: [] };
+  if (preview.defenderInstanceId === null)
+    return { tag: preview.targetPlayerId === viewerId ? attackSaverTagOf(state, deps, viewerId) : null, reminders: [] };
+  const own =
+    cardOf(state, preview.defenderInstanceId)?.type === "hero_identity" && preview.targetPlayerId === viewerId;
+  return {
+    tag: null,
+    reminders: own ? defenseRemindersOf(state, deps, viewerId, viewerId).map(defenseReminderLine) : [],
   };
 }
 

@@ -146,6 +146,7 @@ import { drawInstructionSourcePanel, drawSourceCardPanel, instructionStripHeight
 import { aosOptionLabelOf, secretTargetNotesOf, wrapOptionLabel } from "../view/board-secret-notes.js";
 import { optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../view/names.js";
 import { boostLabelOf, defendChoiceViewOf, type DefendOptionView } from "../view/defend-choice.js";
+import { drawDefendReminders, drawDefendTag } from "../ui/defend-notes.js";
 import {
   defendChoiceLayout,
   defendMatchupLayout,
@@ -2749,6 +2750,10 @@ export class ChoiceOverlay extends Phaser.Scene {
       .setWordWrapWidth(textWidth);
     y += cost.height + 6;
 
+    // "Backflip in hand" on No defense: an event in hand that stops the damage instead, as a "prevents" note is (#1424).
+    const tag = option.tag ? drawDefendTag(this, textX, y, textWidth, option.tag, 12) : [];
+    if (tag.length > 0) y += tag[0]!.height + 6;
+
     const damage = this.add.text(textX, y, option.damageHeadline, {
       ...textStyle(typeRole.stat, accent.heroRed.hex),
     });
@@ -2765,7 +2770,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const slot: Rect = { ...fullSlot, height: fit.height };
     if (fit.scale < 1) {
       cost.setWordWrapWidth(textWidth / fit.scale);
-      for (const line of [title, cost, damage, hp]) {
+      for (const line of [title, cost, ...tag, damage, hp]) {
         line?.setScale(fit.scale).setY(slot.y + (line.y - slot.y) * fit.scale);
       }
       y = slot.y + slot.height;
@@ -2775,11 +2780,15 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (option.defenderInstanceId !== null) this.#guideOptionRects.set(option.defenderInstanceId, slot);
 
     if (option.consequences.length > 0 && y < slot.y + slot.height - 12) {
-      this.add
+      const consequences = this.add
         .text(textX, y, option.consequences.join(" "), textStyle(typeRole.body, surface.ink.hex, ink.secondary))
         .setWordWrapWidth(textWidth)
         .setMaxLines(Math.max(1, Math.floor((slot.y + slot.height - y - 8) / 16)));
+      y += consequences.height + 4;
     }
+    // The player's own windows to this hero defending, one line each (#1424).
+    if (option.reminders.length > 0 && y < slot.y + slot.height - 28)
+      drawDefendReminders(this, textX, y, textWidth, slot.y + slot.height - 6, option.reminders);
 
     const zone = this.add
       .zone(slot.x, slot.y, slot.width, slot.height)
@@ -3676,7 +3685,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (prevents) {
       // Grey is the ink at its quiet opacity: no colour of its own, and the words carry the level too.
       const hue =
-        prevents.level === "all" ? signal.heal.hex : prevents.level === "some" ? signal.caution.hex : surface.ink.hex;
+        prevents.level === "all"
+          ? signal.heal.hex
+          : prevents.level === "some" || prevents.level === "warn"
+            ? signal.caution.hex
+            : surface.ink.hex;
       const hueAlpha = prevents.level === "none" ? ink.meta : 1;
       const row = inner.y + inner.height + statusHeight + engagedHeight + (counters ? 18 : 0);
       const frame = this.add.graphics();

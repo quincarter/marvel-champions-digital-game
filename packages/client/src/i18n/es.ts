@@ -4604,6 +4604,18 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "attached.more": "+{count} vinculadas",
   "attached.owed": "debe usarse",
   "attached.pile": "Cartas vinculadas",
+  "attached.inactive": "inactiva",
+  "combat.retaliate": "Represalia {n}",
+  "combat.retaliateShort": "R{n}",
+  // #1424: avisos en los mensajes de combate.
+  "combat.retaliateHits": "Represalia {n}: {name} recibe {damage} de daño",
+  "combat.retaliateDefeats": "Represalia {n}: {name} recibe {damage} de daño y es derrotado",
+  "combat.attackedPlain": "Está siendo atacado",
+  "combat.attackedDamage": "Está siendo atacado: {damage} de daño",
+  "combat.attackedDefeat": "Está siendo atacado: {damage} de daño, derrotado",
+  "combat.attackedPrevented": "Está siendo atacado: {damage} de daño, evitado",
+  "combat.inHand": "{cards} en la mano",
+  "combat.windows": "Tus ventanas de defensa",
   "tucked.pile": "Cartas debajo",
   // #1135: threat placed past what a scheme holds.
   "divide.wasted": "solo quedan {left} de amenaza, se pierden {wasted}",

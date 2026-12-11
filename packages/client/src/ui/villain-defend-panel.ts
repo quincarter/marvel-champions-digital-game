@@ -28,6 +28,7 @@ import {
   type VillainDefendLayout,
 } from "../view/villain-defend-layout.js";
 import { drawSourceCardPanel } from "./source-card-panel.js";
+import { drawDefendReminders, drawDefendTag } from "./defend-notes.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 import { McButton, fitText, label, paintPanel } from "./widgets.js";
@@ -458,15 +459,25 @@ function drawOption(
     return;
   }
   pickHint?.(option.optionId, titleHint);
+  const bottom = text.y + text.height;
+  const roomAt = (from: number): number => Math.floor((bottom - from) / 14);
+  // "Backflip in hand" on No defense: an event in hand that stops the damage instead (#1424).
+  if (option.tag && roomAt(y) >= 1) {
+    const [marker] = drawDefendTag(scene, text.x, y + 2, text.width, option.tag, 10);
+    y += (marker?.height ?? 12) + 4;
+  }
   // Tough, Overkill and Retaliate, where the card still has a line to spare; the defeat threshold is said above.
   const rest = option.consequences.filter((line) => !line.endsWith(" is defeated."));
-  const room = Math.floor((text.y + text.height - y) / 14);
-  if (rest.length > 0 && room >= 1) {
-    scene.add
+  if (rest.length > 0 && roomAt(y) >= 1) {
+    const consequences = scene.add
       .text(text.x, y + 2, rest.join(" "), textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary))
       .setWordWrapWidth(text.width)
-      .setMaxLines(room);
+      .setMaxLines(roomAt(y));
+    y += consequences.height + 4;
   }
+  // The player's own windows to this hero defending, where a heading and a line fit (#1424).
+  if (option.reminders.length > 0 && roomAt(y) >= 2)
+    drawDefendReminders(scene, text.x, y + 2, text.width, bottom, option.reminders, 10);
 }
 
 /**
@@ -523,11 +534,13 @@ function drawDenseOption(
   // The DEF value is drawn on its own after the names, so a long name is what gets cut, never the defense the player
   // compares options by ("Exhausts Spider-Man 2… · DEF 3.", not "Exhausts Spider-Man 2099 · D…").
   const defPart = option.defenseReduction > 0 ? ` · DEF ${option.defenseReduction}.` : "";
-  const costLine =
+  const plainCost =
     defPart && option.costLine.endsWith(defPart) ? option.costLine.slice(0, -defPart.length) : option.costLine;
+  // No room for a line of its own: "Backflip in hand" leads the cost line, which shrinks to fit (#1424).
+  const costLine = option.tag ? `${option.tag} · ${plainCost}` : plainCost;
   const costY = text.y + Math.max(title.height, damage.height) + 2;
   const costStyle = textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary);
-  const def = defPart && costLine !== option.costLine ? scene.add.text(text.x, costY, defPart, costStyle) : null;
+  const def = defPart && plainCost !== option.costLine ? scene.add.text(text.x, costY, defPart, costStyle) : null;
   const cost = scene.add.text(text.x, costY, costLine, costStyle);
   const costRoom = (pickHint ? text.width - DEFEND_PICK_RESERVE : text.width) - (def?.width ?? 0);
   // Shrunk to fit rather than wrapped to one line, which dropped the words past the edge ("Exhausts Hawkeye · DEF"

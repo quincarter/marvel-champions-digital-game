@@ -53,7 +53,7 @@ import {
 } from "./effects.js";
 import { engineError, EngineInvariantError, type EngineError, type EngineErrorCode } from "./errors.js";
 import { finishTurn } from "./flow.js";
-import { statBonus } from "./modifiers.js";
+import { consequentialAmountOf } from "./consequential-amount.js";
 import {
   additionalPowerCostFor,
   canDivideBasicPower,
@@ -8919,27 +8919,7 @@ export function consequentialAmount(
   kind: "attack" | "thwart",
   column: "attack" | "thwart" = kind,
 ): number | null {
-  const card = cardOf(ctx.state, characterId);
-  const treated = getInstance(ctx.state, characterId)?.treatedAs;
-  // A minion treated as an ally "takes 1 consequential damage after it thwarts or attacks" (§3.29 of wave 4); an ally
-  // treated as a minion takes none.
-  if (treated) {
-    if (treated.kind !== "ally") return null;
-  } else if (card?.type !== "ally") return null;
-  const printed =
-    treated?.kind === "ally"
-      ? treated.consequential
-      : card?.type === "ally"
-        ? column === "attack"
-          ? card.consequentialDamage.attack
-          : card.consequentialDamage.thwart
-        : 0;
-  // "Takes +1 consequential damage after it attacks" (Enraged): a modifier on the printed value.
-  return Math.max(
-    0,
-    printed +
-      statBonus(ctx.state, ctx.deps, characterId, kind === "attack" ? "consequentialAttack" : "consequentialThwart"),
-  );
+  return consequentialAmountOf(ctx.state, ctx.deps, characterId, kind, column);
 }
 
 export const consequentialDamageEvent = (

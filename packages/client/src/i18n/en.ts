@@ -4522,6 +4522,18 @@ export const en = {
   "attached.more": "+{count} attached",
   "attached.owed": "must use",
   "attached.pile": "Attached cards",
+  "attached.inactive": "inactive",
+  "combat.retaliate": "Retaliate {n}",
+  "combat.retaliateShort": "R{n}",
+  // #1424: reminders on the combat prompts.
+  "combat.retaliateHits": "Retaliate {n}: {name} takes {damage} damage",
+  "combat.retaliateDefeats": "Retaliate {n}: {name} takes {damage} damage and is defeated",
+  "combat.attackedPlain": "Being attacked",
+  "combat.attackedDamage": "Being attacked: {damage} damage",
+  "combat.attackedDefeat": "Being attacked: {damage} damage, defeated",
+  "combat.attackedPrevented": "Being attacked: {damage} damage, prevented",
+  "combat.inHand": "{cards} in hand",
+  "combat.windows": "Your defense windows",
   "tucked.pile": "Cards under",
   // #1135: threat placed past what a scheme holds.
   "divide.wasted": "only {left} threat left, {wasted} wasted",
