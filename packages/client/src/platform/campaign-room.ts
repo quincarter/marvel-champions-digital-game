@@ -28,7 +28,16 @@ import {
 } from "../live/campaign-room-host.js";
 import { syncBetweenHost } from "./campaign-between-room.js";
 import { campaignRecordCanHost } from "../view/campaign-list-model.js";
-import { campaignCopyFits, campaignCopyOf } from "../live/campaign-room.js";
+import { campaignCopyFits, campaignCopyOf, campaignRevOf, hydrateCampaignRecord } from "../live/campaign-room.js";
+import {
+  betweenResumeOf,
+  handoverPhaseOf,
+  promoteSuccessorRun,
+  type CampaignHandover,
+  type RoomCopy,
+} from "../live/campaign-handover.js";
+import { staleResultOf } from "../live/campaign-between-host.js";
+import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
 import type { RoomState } from "../live/room-state.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import { appSession, campaignService } from "../session.js";
@@ -39,23 +48,32 @@ import { startBlock } from "../view/room-lobby-model.js";
 import { stampOfRecord } from "../engine/campaign-storage.js";
 import type { CampaignStamp } from "../campaign/campaign-stamp.js";
 import { setHostStampReader } from "../live/campaign-host-stamp.js";
-import { createResumeWiring } from "../live/campaign-resume-wiring.js";
-import { divergedHoldersOf, resumeOfRoom, type DivergedHolder } from "../live/campaign-resume-room.js";
+import {
+  createResumeWiring,
+  seatNumberOfId,
+  type RoomVersion,
+  type TakeRoomVersionResult,
+} from "../live/campaign-resume-wiring.js";
+import { divergedHoldersOf, hostIdOf, resumeOfRoom, type DivergedHolder } from "../live/campaign-resume-room.js";
 import type { ResumeStatus } from "../live/campaign-resume.js";
 import type { KeepReport } from "../live/campaign-copy-keeper.js";
 import {
+  onCampaignRequest,
+  onRoomHostEvent,
   onRoomState,
   requestSeat,
   roomState,
   seatMappingAt,
   sendCampaignCopy,
   sendCampaignHave,
+  sendCampaignResult,
   setLobby,
   startGame,
 } from "./room.js";
 import { watchGameNotAdmitted } from "./live-watch.js";
 
-export { currentBetweenHost } from "./campaign-between-room.js";
+import { currentBetweenHost } from "./campaign-between-room.js";
+export { currentBetweenHost };
 export type { CampaignIssueStart, HostCampaignResult };
 
 const heroName = (identityCardId: string): string => {
@@ -104,6 +122,10 @@ let latest: CampaignRecord | null = null;
 const resumeWiring = createResumeWiring({
   store: (record, mark) => campaignService().storeCopy(record, mark),
   replaceCopy: (runId, expected, record, mark) => campaignService().replaceCopy(runId, expected, record, mark),
+  // The atomic "replace my own run with the room's version" is a storage operation (`CampaignStorage.replaceRun`, the
+  // `replaceCopy` of a run: one transaction, the expected stamp and "the room's line is ahead" both checked inside it). Until
+  // the storage has it, taking the room's version answers `refused` and changes nothing.
+  replaceRun: async () => ({ status: "refused", reason: "unsupported" }),
   stored: async (runId) => {
     const record = await campaignService().load(runId);
     return record
@@ -147,6 +169,22 @@ export const onCopyKeep = (listener: (report: KeepReport | null) => void): (() =
  */
 export const replaceCopyWithTable = (runId: string, expected?: CampaignStamp): Promise<boolean> =>
   resumeWiring.replaceWithTable(runId, expected);
+
+/**
+ * The original host's own run when the room changed hands and the room's line is ahead of it (docs/host-migration.md 2.14,
+ * owner's answer 5A), or null. The screen shows "the room's version is newer" for `kind: "newer"`, with an explicit confirm
+ * that calls `takeRoomVersion`; `kind: "diverged"` is never offered as a swap.
+ */
+export const roomVersion = (): RoomVersion | null => resumeWiring.roomVersion();
+/** Calls `listener` whenever `roomVersion` changes; returns the unsubscribe. */
+export const onRoomVersion = (listener: (version: RoomVersion | null) => void): (() => void) =>
+  resumeWiring.onRoomVersion(listener);
+/**
+ * "Take the room's version", only after the player's explicit confirm: replaces this device's own run with the room's version
+ * atomically. `expected` is the offer's `mine`; a run that changed since is left alone (`changed`).
+ */
+export const takeRoomVersion = (runId: string, expected?: CampaignStamp): Promise<TakeRoomVersionResult> =>
+  resumeWiring.takeRoomVersion(runId, expected);
 
 const lobbyNames = {
   heroName,
@@ -231,6 +269,115 @@ export function publishCampaignCopy(record: CampaignRecord): void {
   reconciler.reconcile();
 }
 
+// ---- A campaign room changed hands (docs/host-migration.md 2.14) ------------------------------------------------------
+
+let handover: CampaignHandover = { status: "idle" };
+const handoverListeners = new Set<(state: CampaignHandover) => void>();
+function setHandover(next: CampaignHandover): void {
+  handover = next;
+  for (const listener of [...handoverListeners]) listener(next);
+}
+/** What this device found when it became the host of a campaign room: the run it hosts and what the room was doing. */
+export const campaignHandover = (): CampaignHandover => handover;
+/** Calls `listener` whenever `campaignHandover` changes; returns the unsubscribe. */
+export function onCampaignHandover(listener: (state: CampaignHandover) => void): () => void {
+  handoverListeners.add(listener);
+  return () => void handoverListeners.delete(listener);
+}
+
+/** The newest the guest saw of what the new host needs once its session is swapped (the swap starts a fresh state). */
+const lastGuest: { copy: RoomCopy | null; seatNumber: number | null; hostName: string } = {
+  copy: null,
+  seatNumber: null,
+  hostName: "",
+};
+/** The room's host token arrived at this device; the promotion waits for the swapped host session (not before). */
+let handoverArmedAt: number | null = null;
+/** A token whose swap never produced a host session is forgotten after this long. */
+const HANDOVER_ARM_MS = 30_000;
+
+function noteGuest(state: RoomState): void {
+  if (state.role !== "guest") return;
+  const copy = state.campaignCopy;
+  if (copy && (lastGuest.copy === null || copy.runId !== lastGuest.copy.runId || copy.rev >= lastGuest.copy.rev)) {
+    lastGuest.copy = copy;
+  }
+  const seat = state.mySeats[0];
+  if (seat !== undefined) lastGuest.seatNumber = seatNumberOfId(seat);
+  lastGuest.hostName = state.participants.find((p) => p.id === hostIdOf(state))?.name ?? lastGuest.hostName;
+}
+
+/**
+ * The successor's run: the newest of its own copy and the room's relayed one, promoted now that the room's token has arrived and
+ * this device is the host (docs/online-campaigns.md 6.2: promoted when the room is bound, not before), then sent to the room as
+ * the host's own copy so the `rev` counter carries on. A scenario in play changes nothing more; between scenarios the room's
+ * stored `campaign-between` row says where the steps stood (`campaignHandover().between`), and the Aftermath's driver numbers
+ * its publishes above it.
+ */
+async function handOver(state: RoomState): Promise<void> {
+  const runId = state.settings?.campaign?.runId;
+  if (!runId) return;
+  setHandover({ status: "promoting", runId });
+  const service = campaignService();
+  const roomCopy = state.campaignCopy ?? lastGuest.copy;
+  const result = await promoteSuccessorRun(
+    {
+      load: (id) => service.load(id),
+      store: (record, mark) => service.storeCopy(record, mark),
+      promote: (id) => service.promoteCopy(id),
+      hydrate: (record) => hydrateCampaignRecord(record, loadedPacks()),
+      hostable: (record) => campaignRecordCanHost(record),
+      now: () => Date.now(),
+    },
+    {
+      runId,
+      roomCopy,
+      ...(lastGuest.hostName ? { hostName: lastGuest.hostName } : {}),
+      ...(lastGuest.seatNumber === null ? {} : { seatNumber: lastGuest.seatNumber }),
+    },
+  );
+  if (!result.ok) return setHandover({ status: "refused", runId, reason: result.reason });
+  const now = roomState();
+  const between = betweenResumeOf(now.campaignBetween, runId, campaignRevOf(result.record));
+  publishCampaignCopy(result.record);
+  setHandover({
+    status: "ready",
+    runId,
+    phase: handoverPhaseOf(now, between),
+    source: result.source,
+    promoted: result.promoted,
+    stamp: result.stamp,
+    between,
+  });
+}
+
+function checkHandover(state: RoomState): void {
+  if (handoverArmedAt === null) return;
+  if (Date.now() - handoverArmedAt > HANDOVER_ARM_MS) {
+    handoverArmedAt = null;
+    return;
+  }
+  // The swapped session: a host, with the room's settings in hand and the run bound.
+  if (state.role !== "host" || state.connection !== "connected" || !state.settings?.campaign?.runId) return;
+  handoverArmedAt = null;
+  void handOver(state);
+}
+
+/**
+ * Guest requests that reach a host with no between-scenarios driver (a new host before its Aftermath opens, or a table in a
+ * scenario) were made against a driver that is gone: the guest is told `stale` and asks again from the state the room shows.
+ */
+function answerStale(message: { readonly runId: string; readonly ref: number; readonly seat: string }): void {
+  const state = roomState();
+  if (state.role !== "host" || currentBetweenHost() !== null) return;
+  const from = (message as { from?: string }).from;
+  const rev = latest && latest.id === message.runId ? campaignRevOf(latest) : (state.campaignBetween?.rev ?? 0);
+  const result = staleResultOf(message, from, rev);
+  if (!result) return;
+  const { kind: _kind, ...body } = result;
+  sendCampaignResult(body);
+}
+
 let subscribed = false;
 /** Keeps the synchronous binding and the copy sender in step with the room, and sends the run after each write. */
 function subscribe(): void {
@@ -238,7 +385,17 @@ function subscribe(): void {
   subscribed = true;
   setRoomBoundRunId(boundCampaignRunId());
   let connected = roomState().connection === "connected";
+  onRoomHostEvent((event) => {
+    if (event.slot === FIRST_TABLE && (event.kind === "room-host-token" || event.mine)) handoverArmedAt = Date.now();
+  });
+  onCampaignRequest(answerStale);
   onRoomState((state) => {
+    noteGuest(state);
+    checkHandover(state);
+    if (state.role === "none") {
+      handoverArmedAt = null;
+      if (handover.status !== "idle") setHandover({ status: "idle" });
+    }
     setRoomBoundRunId(visibleBound(state));
     syncBetweenHost(state, visibleBound(state));
     const raw = viewOf(state).boundRunId;

@@ -1,0 +1,223 @@
+/**
+ * A campaign room changes hands (docs/host-migration.md 2.14, piece P12): the successor's run, promoted once the token is in,
+ * and where the between-scenarios steps stood. Run against the real in-memory campaign storage.
+ */
+import { describe, expect, test } from "vitest";
+import { TRORS_CAMPAIGN } from "@mc/content";
+import { createCampaignLog } from "@mc/engine";
+import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
+import type { CampaignStamp, OnlineCopyMark } from "../campaign/campaign-stamp.js";
+import {
+  CAMPAIGN_STORAGE_SCHEMA,
+  MemoryCampaignStorage,
+  stampOfRecord,
+  type CampaignRecord,
+} from "../engine/campaign-storage.js";
+import {
+  betweenResumeOf,
+  handoverPhaseOf,
+  promoteSuccessorRun,
+  type HandoverDeps,
+  type RoomCopy,
+} from "./campaign-handover.js";
+
+const ID = "r1";
+const baseRecord = (over: Partial<CampaignRecord> = {}): CampaignRecord => ({
+  ...createCampaignLog(TRORS_CAMPAIGN_DEFINITION, {
+    id: ID,
+    seats: [],
+    modes: { campaign: { campaignId: TRORS_CAMPAIGN_DEFINITION.campaignId } },
+    poolVersion: "t",
+    seed: 1,
+  }),
+  recordSchema: CAMPAIGN_STORAGE_SCHEMA,
+  name: TRORS_CAMPAIGN.name,
+  box: TRORS_CAMPAIGN.boxCode,
+  createdAt: 1,
+  updatedAt: 1,
+  ...over,
+});
+
+/** The host's run at `rev` on its own line, as the room relays it (every write down to the first is proven). */
+const lineAt = (rev: number, branch = ID, tip = `w${rev}`): CampaignStamp => ({
+  branch,
+  rev,
+  writeId: tip,
+  recent: Array.from({ length: rev }, (_, i) => ({ rev: rev - i, id: i === 0 ? tip : `w${rev - i}` })),
+  ancestry: [],
+});
+const hostRun = (rev: number, tip?: string): CampaignRecord => {
+  const stamp = lineAt(rev, ID, tip);
+  return baseRecord({
+    revision: rev,
+    writeId: stamp.writeId,
+    line: { rev, writeId: stamp.writeId, recent: stamp.recent! },
+  });
+};
+const roomCopyOf = (rev: number, tip?: string): RoomCopy => ({
+  runId: ID,
+  rev,
+  record: JSON.stringify(hostRun(rev, tip)),
+});
+const copyMark = (stamp: CampaignStamp): OnlineCopyMark => ({
+  role: "copy",
+  stamp,
+  runId: ID,
+  hostName: "Old",
+  receivedAt: 1,
+});
+
+function rig(over: Partial<HandoverDeps> = {}) {
+  const storage = new MemoryCampaignStorage();
+  const deps: HandoverDeps = {
+    load: (id) => storage.load(id),
+    store: (record, mark) => storage.storeCopy(record, mark),
+    promote: (id) => storage.promoteCopy(id, "successor"),
+    hydrate: (record) => record,
+    hostable: () => true,
+    now: () => 77,
+    ...over,
+  };
+  return { storage, deps };
+}
+
+describe("the successor's run during a scenario", () => {
+  test("the room's relayed copy is newer than the stored one: it is stored, then promoted onto a new branch", async () => {
+    const { storage, deps } = rig();
+    await storage.storeCopy(hostRun(2), copyMark(lineAt(2)));
+    const result = await promoteSuccessorRun(deps, {
+      runId: ID,
+      roomCopy: roomCopyOf(4),
+      hostName: "Old host",
+      seatNumber: 2,
+    });
+    expect(result).toMatchObject({ ok: true, source: "room", promoted: true });
+    if (!result.ok) throw new Error("unreachable");
+    // The promoted run is on a branch of its own whose parent is the room's line; its stamp is still the room's.
+    expect(result.record.online).toMatchObject({ role: "run", branch: "successor", seatNumber: 2 });
+    expect(result.stamp).toMatchObject({ branch: ID, rev: 4 });
+    const held = await storage.load(ID);
+    expect(held?.online?.role).toBe("run");
+    expect(stampOfRecord(held!)).toEqual(result.stamp);
+  });
+
+  test("with no copy of its own it stores the room's and promotes it", async () => {
+    const { storage, deps } = rig();
+    const result = await promoteSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(3) });
+    expect(result).toMatchObject({ ok: true, source: "room", promoted: true });
+    expect((await storage.load(ID))?.online?.role).toBe("run");
+  });
+
+  test("its own copy is the newest when the room's relay lagged: it is promoted as it is", async () => {
+    const { storage, deps } = rig();
+    await storage.storeCopy(hostRun(5), copyMark(lineAt(5)));
+    const result = await promoteSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(4) });
+    expect(result).toMatchObject({ ok: true, source: "own", promoted: true });
+    if (result.ok) expect(result.stamp).toMatchObject({ rev: 5 });
+  });
+
+  test("an equal copy is promoted without a second store", async () => {
+    const stores: unknown[] = [];
+    const { storage, deps } = rig({
+      store: async (record, mark) => {
+        stores.push(mark);
+        return storage.storeCopy(record, mark);
+      },
+    });
+    await storage.storeCopy(hostRun(4), copyMark(lineAt(4)));
+    const result = await promoteSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(4) });
+    expect(result).toMatchObject({ ok: true, source: "own", promoted: true });
+    expect(stores).toEqual([]);
+  });
+
+  test("only the room's copy and a copy this build cannot read: refused as mods, nothing stored", async () => {
+    const { storage, deps } = rig({ hostable: () => false });
+    const result = await promoteSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(4) });
+    expect(result).toEqual({ ok: false, reason: "mods" });
+    expect(await storage.load(ID)).toBeNull();
+  });
+
+  test("a stored copy of another line than the room's is never replaced or promoted", async () => {
+    const { storage, deps } = rig();
+    // A fork: the same rev on the same branch with another write id.
+    await storage.storeCopy(hostRun(4, "zz"), copyMark(lineAt(4, ID, "zz")));
+    const before = await storage.load(ID);
+    expect(await promoteSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(4) })).toEqual({
+      ok: false,
+      reason: "diverged",
+    });
+    expect(await storage.load(ID)).toEqual(before);
+  });
+
+  test("a run the device holds itself that is behind the room's is not replaced by a copy", async () => {
+    // The storage's own writes restamp a line, so the held run is read as the host's line at rev 2.
+    const { storage, deps } = rig({ load: async () => hostRun(2) });
+    const result = await promoteSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(6) });
+    expect(result).toEqual({ ok: false, reason: "own-run-behind" });
+    expect(await storage.load(ID)).toBeNull();
+  });
+
+  test("a run the device holds itself that is the newest is hosted as it is, with no promotion", async () => {
+    const { deps } = rig({ load: async () => hostRun(5) });
+    const result = await promoteSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(4) });
+    expect(result).toMatchObject({ ok: true, source: "own", promoted: false });
+  });
+
+  test("a won copy is not promoted, and a copy kept against the cloud's run is refused", async () => {
+    const won = rig();
+    await won.storage.storeCopy({ ...hostRun(4), status: "won" }, copyMark(lineAt(4)));
+    expect(await promoteSuccessorRun(won.deps, { runId: ID, roomCopy: roomCopyOf(4) })).toEqual({
+      ok: false,
+      reason: "not-active",
+    });
+    const cloud = rig();
+    await cloud.storage.storeCopy(hostRun(4), copyMark(lineAt(4)));
+    cloud.storage.flagCloudRun(ID);
+    expect(await promoteSuccessorRun(cloud.deps, { runId: ID, roomCopy: roomCopyOf(4) })).toEqual({
+      ok: false,
+      reason: "cloud-run",
+    });
+  });
+
+  test("no copy anywhere, or a copy that does not read, is no run", async () => {
+    const { deps } = rig();
+    expect(await promoteSuccessorRun(deps, { runId: ID, roomCopy: null })).toEqual({ ok: false, reason: "no-run" });
+    expect(await promoteSuccessorRun(deps, { runId: ID, roomCopy: { runId: ID, rev: 1, record: "{" } })).toEqual({
+      ok: false,
+      reason: "unreadable",
+    });
+    // A copy of another run is not this run's.
+    expect(await promoteSuccessorRun(deps, { runId: ID, roomCopy: { ...roomCopyOf(2), runId: "other" } })).toEqual({
+      ok: false,
+      reason: "unreadable",
+    });
+  });
+});
+
+describe("between scenarios", () => {
+  test("the room's stored row says where the steps stood, and whether the successor's run is at it", () => {
+    const row = { runId: ID, rev: 4, step: "aftermath" as const, seq: 12 };
+    expect(betweenResumeOf(row, ID, 4)).toEqual({ step: "aftermath", rev: 4, seq: 12, matches: true });
+    // The row is newer than the run (the guests saw a state this device's copy lacks).
+    expect(betweenResumeOf(row, ID, 3)).toMatchObject({ matches: false });
+    expect(betweenResumeOf({ ...row }, "other", 4)).toBeNull();
+    expect(betweenResumeOf({ ...row, step: "done" }, ID, 4)).toBeNull();
+    expect(betweenResumeOf(null, ID, 4)).toBeNull();
+  });
+
+  test("a game on the table is a scenario; a finished game with a between row is between scenarios; neither is the lobby", () => {
+    const between = betweenResumeOf({ runId: ID, rev: 4, step: "edit" }, ID, 4);
+    expect(handoverPhaseOf({ started: true, gameOver: false }, null)).toBe("scenario");
+    expect(handoverPhaseOf({ started: true, gameOver: true }, between)).toBe("between");
+    expect(handoverPhaseOf({ started: false, gameOver: false }, between)).toBe("between");
+    expect(handoverPhaseOf({ started: false, gameOver: false }, null)).toBe("lobby");
+  });
+
+  test("the successor resumes from the promoted run: its first write continues the room's rev counter", async () => {
+    const { storage, deps } = rig();
+    const result = await promoteSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(4) });
+    if (!result.ok) throw new Error("unreachable");
+    const written = await storage.put({ ...result.record, updatedAt: 5 });
+    expect(stampOfRecord(written)).toMatchObject({ branch: "successor", rev: 5 });
+  });
+});

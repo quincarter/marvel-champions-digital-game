@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { lineStamp, type CampaignStamp, type OnlineCopyMark } from "../campaign/campaign-stamp.js";
 import type { CampaignRecord, StoreCopyOutcome } from "../engine/campaign-storage.js";
 import type { ReplaceCopyResult } from "../campaign/campaign-service.js";
-import { createResumeWiring, seatNumberOfId, type StoredRun, type WiringRoom } from "./campaign-resume-wiring.js";
+import {
+  createResumeWiring,
+  seatNumberOfId,
+  type RoomVersion,
+  type RunReplacement,
+  type StoredRun,
+  type WiringRoom,
+} from "./campaign-resume-wiring.js";
 
 const stamp = (rev: number, branch = "run"): CampaignStamp => lineStamp(branch, rev);
 const copyJson = (rev: number): string =>
@@ -27,6 +34,7 @@ function room(over: Partial<WiringRoom> = {}): WiringRoom {
 }
 
 type ReplaceCall = { runId: string; expected: CampaignStamp; record: CampaignRecord; mark: OnlineCopyMark };
+type RunCall = ReplaceCall;
 
 function rig(
   stored: StoredRun | (() => Promise<StoredRun>) = { stamp: null },
@@ -34,12 +42,19 @@ function rig(
   replace?: (call: ReplaceCall) => ReplaceCopyResult,
   /** Holds a store or a replace in flight until the promise settles. */
   gates: { store?: Promise<void>; replace?: Promise<void> } = {},
+  replaceRun?: (call: RunCall) => RunReplacement,
 ) {
   const haves: { runId: string; stamp: CampaignStamp | null; hint?: string }[] = [];
   const seatsAsked: string[] = [];
   const marks: OnlineCopyMark[] = [];
   const replaced: ReplaceCall[] = [];
+  const runsReplaced: RunCall[] = [];
   const wiring = createResumeWiring({
+    replaceRun: async (runId, expected, record, mark) => {
+      const call = { runId, expected, record, mark };
+      runsReplaced.push(call);
+      return replaceRun ? replaceRun(call) : { status: "replaced", record };
+    },
     store: async (record, mark) => {
       marks.push(mark);
       await gates.store;
@@ -60,7 +75,7 @@ function rig(
       return () => clearTimeout(t);
     },
   });
-  return { wiring, haves, seatsAsked, marks, replaced };
+  return { wiring, haves, seatsAsked, marks, replaced, runsReplaced };
 }
 
 const flush = async (ms = 0): Promise<void> => {
@@ -473,5 +488,146 @@ describe("a storage read that fails", () => {
     await flush(60_000);
     expect(haves).toEqual([]);
     expect(seatsAsked).toEqual([]);
+  });
+});
+
+// Host migration (docs/host-migration.md 2.14, owner's answer 5A): the original host's own run, now behind the room's.
+describe("the room's version, offered to the original host", () => {
+  // The room's copy: the successor's line, which grew out of the run's own line at rev 2 (its ancestry names that write).
+  const successor = lineStamp("b2", 4, {
+    ancestry: [
+      {
+        branch: "run",
+        atRev: 2,
+        id: "w2",
+        recent: [
+          { rev: 2, id: "w2" },
+          { rev: 1, id: "w1" },
+        ],
+      },
+    ],
+  });
+  const roomCopyJson = (): string =>
+    JSON.stringify({
+      id: "run",
+      revision: 9,
+      writeId: "x",
+      line: { rev: 4, writeId: "w4", recent: successor.recent },
+      online: { role: "run", branch: "b2", parent: lineStamp("run", 2) },
+    });
+  const ownRun = (rev: number, branch = "run"): StoredRun => ({ stamp: lineStamp(branch, rev) });
+  const joined = (): WiringRoom =>
+    room({ mySeats: ["h1"], campaignCopy: { runId: "run", rev: 4, record: roomCopyJson() } });
+
+  test("a run behind the room's line is offered as newer, with the stamp the player would discard", async () => {
+    const r = rig(ownRun(2));
+    const seen: (RoomVersion | null)[] = [];
+    r.wiring.onRoomVersion((v) => seen.push(v));
+    r.wiring.observe(joined());
+    await flush();
+    const offer = r.wiring.roomVersion();
+    expect(offer).toMatchObject({ kind: "newer", runId: "run", mine: { branch: "run", rev: 2 } });
+    expect(seen).toHaveLength(1);
+    // Nothing is replaced by being offered.
+    expect(r.runsReplaced).toEqual([]);
+  });
+
+  test("a run equal to the room's, a stored copy, and a device with no run offer nothing", async () => {
+    for (const stored of [
+      ownRun(4, "b2"),
+      { stamp: null },
+      { stamp: lineStamp("run", 2), online: { role: "copy", stamp: lineStamp("run", 2), runId: "run", receivedAt: 1 } },
+    ] as StoredRun[]) {
+      const r = rig(stored);
+      r.wiring.observe(joined());
+      await flush();
+      expect(r.wiring.roomVersion()).toBeNull();
+    }
+  });
+
+  test("taken only on the explicit call, naming the stamp it was shown; then the offer is gone and the room hears the new stamp", async () => {
+    const r = rig(ownRun(2));
+    r.wiring.observe(joined());
+    await flush();
+    expect(r.runsReplaced).toEqual([]);
+    const taken = await r.wiring.takeRoomVersion("run");
+    expect(taken).toEqual({ ok: true });
+    expect(r.runsReplaced).toHaveLength(1);
+    expect(r.runsReplaced[0]!.expected).toMatchObject({ branch: "run", rev: 2 });
+    expect(r.runsReplaced[0]!.mark).toMatchObject({ role: "copy", runId: "run", seatNumber: 1, hostName: "Hosty" });
+    expect(r.runsReplaced[0]!.mark.stamp).toMatchObject({ branch: "b2", rev: 4 });
+    expect(r.wiring.roomVersion()).toBeNull();
+    await flush(2000);
+    expect(r.haves.at(-1)).toMatchObject({ runId: "run", stamp: { branch: "b2", rev: 4 } });
+  });
+
+  test("refused when the run's stamp changed since the offer, without asking the storage", async () => {
+    let held = ownRun(2);
+    const r = rig(async () => held);
+    r.wiring.observe(joined());
+    await flush();
+    held = ownRun(3); // the player wrote meanwhile
+    expect(await r.wiring.takeRoomVersion("run")).toEqual({ ok: false, reason: "changed" });
+    expect(r.runsReplaced).toEqual([]);
+  });
+
+  test("refused when the storage's own guard says the run moved or the room is not ahead", async () => {
+    for (const [reason, want] of [
+      ["changed", "changed"],
+      ["not-newer", "not-newer"],
+      ["missing", "changed"],
+    ] as const) {
+      const r = rig(ownRun(2), undefined, undefined, {}, () => ({ status: "kept", reason }));
+      r.wiring.observe(joined());
+      await flush();
+      expect(await r.wiring.takeRoomVersion("run")).toEqual({ ok: false, reason: want });
+      // The offer stays: nothing was replaced.
+      expect(r.wiring.roomVersion()).not.toBeNull();
+    }
+  });
+
+  test("a storage failure or a refused copy leaves the run and the offer as they were", async () => {
+    const failing = rig(ownRun(2), undefined, undefined, {}, () => {
+      throw new Error("QuotaExceededError");
+    });
+    failing.wiring.observe(joined());
+    await flush();
+    expect(await failing.wiring.takeRoomVersion("run")).toEqual({ ok: false, reason: "failed" });
+    expect(failing.wiring.roomVersion()).not.toBeNull();
+    const refused = rig(ownRun(2), undefined, undefined, {}, () => ({ status: "refused", reason: "too-big" }));
+    refused.wiring.observe(joined());
+    await flush();
+    expect(await refused.wiring.takeRoomVersion("run")).toEqual({ ok: false, reason: "refused" });
+  });
+
+  test("a run that forked from the room's line is never offered as a swap and never taken", async () => {
+    // The run's own line grew on its own after the successor branched off: neither line contains the other.
+    const r = rig(ownRun(3));
+    r.wiring.observe(joined());
+    await flush();
+    expect(r.wiring.roomVersion()).toMatchObject({ kind: "diverged", runId: "run" });
+    expect(await r.wiring.takeRoomVersion("run")).toEqual({ ok: false, reason: "diverged" });
+    expect(await r.wiring.takeRoomVersion("run", lineStamp("run", 3))).toEqual({ ok: false, reason: "diverged" });
+    expect(r.runsReplaced).toEqual([]);
+  });
+
+  test("only a seat holder takes it, and nothing is on offer to a host or after the session ends", async () => {
+    const watcher = rig(ownRun(2));
+    watcher.wiring.observe(room({ campaignCopy: { runId: "run", rev: 4, record: roomCopyJson() } }));
+    await flush();
+    expect(watcher.wiring.roomVersion()).not.toBeNull();
+    expect(await watcher.wiring.takeRoomVersion("run")).toEqual({ ok: false, reason: "no-seat" });
+    const left = rig(ownRun(2));
+    left.wiring.observe(joined());
+    await flush();
+    left.wiring.observe(room({ role: "none", connection: "idle" }));
+    await flush();
+    expect(left.wiring.roomVersion()).toBeNull();
+    expect(await left.wiring.takeRoomVersion("run")).toEqual({ ok: false, reason: "no-offer" });
+    const host = rig(ownRun(2));
+    host.wiring.observe(joined());
+    await flush();
+    host.wiring.observe(room({ role: "host", mySeats: [], campaignCopy: null }));
+    expect(host.wiring.roomVersion()).toBeNull();
   });
 });
