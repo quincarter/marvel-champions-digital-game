@@ -278,6 +278,7 @@ describe("parseSettingsOverrides", () => {
 
   test("randomHeroFrom: only the three known sources are read (#1135)", () => {
     expect(parseSettingsOverrides('{"randomHeroFrom":"built"}')).toEqual({ randomHeroFrom: "built" });
+    expect(parseSettingsOverrides('{"randomHeroFrom":"build"}')).toEqual({ randomHeroFrom: "build" });
     expect(parseSettingsOverrides('{"randomHeroFrom":"precon"}')).toEqual({ randomHeroFrom: "precon" });
     expect(parseSettingsOverrides('{"randomHeroFrom":"all"}')).toEqual({});
   });

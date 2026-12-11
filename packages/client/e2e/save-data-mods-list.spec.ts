@@ -1,0 +1,137 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+import { trackPageErrors, waitFor } from "./helpers.js";
+import { communityHeroPackIds, serveCatalog, stageCatalog, type StagedCatalog } from "./pack-catalog-helpers.js";
+import { clickStop } from "./wave6-helpers-a.js";
+import { openApp } from "./wave6-helpers-b.js";
+import { SAVE_DATA } from "./save-transfer-helpers.js";
+
+/**
+ * Issue #1424 §2: a save-data export lists the installed mods (never their bytes). Exported with a mod installed, the mod
+ * uninstalled, then the file imported: the import lands on the missing-mods step, which lists the mod as in the Mod
+ * Store with Reinstall missing mods, and Reinstall brings it back through the store's own install. Desktop only: the
+ * file picker and the download are the browser's.
+ */
+
+test.beforeEach(({ page: _page }, info) => {
+  test.skip(info.project.name !== "desktop", "the file download and picker are the desktop browser's");
+});
+
+const COMMUNITY = fileURLToPath(new URL("../../../content-packs/community", import.meta.url));
+
+/** A hero pack that needs and includes no other pack, so one install is one zip. */
+function standalone(id: string): boolean {
+  const manifest = JSON.parse(readFileSync(join(COMMUNITY, id, "pack.json"), "utf8")) as {
+    requires?: { packs?: unknown[] };
+    includes?: unknown;
+  };
+  return (manifest.requires?.packs ?? []).length === 0 && manifest.includes === undefined;
+}
+
+let staged: StagedCatalog | undefined;
+let packId = "";
+
+test.beforeAll(async ({ baseURL }) => {
+  test.setTimeout(300_000);
+  packId = communityHeroPackIds().filter(standalone)[0] ?? "";
+  expect(packId, "a standalone community hero pack (pnpm packs:fetch)").not.toBe("");
+  staged = await stageCatalog(baseURL!, [packId]);
+});
+test.afterAll(() => staged?.dispose());
+
+const sheet = (page: Page) => page.locator('#mc-ui [data-scene="SaveDataOverlay"] mc-save-data-page');
+const mods = (page: Page) => sheet(page).locator("mc-save-data-mods");
+const modRow = (page: Page, id: string) => mods(page).locator(`li.mod[data-id="${id}"]`);
+
+/** The installed packs' ids, read from the app's own pack store. */
+const installedIds = (page: Page): Promise<string[]> =>
+  page.evaluate(async () => {
+    const { sharedPackStore } = (await import("/src/packs/active-packs.ts")) as unknown as {
+      sharedPackStore: () => { list: () => Promise<{ id: string }[]> };
+    };
+    return (await sharedPackStore().list()).map((pack) => pack.id);
+  });
+
+/** Installs a catalog pack through the Mod Store's own install, as its Install button would. */
+async function installFromCatalog(page: Page, id: string): Promise<void> {
+  await page.evaluate(async (packId) => {
+    const { loadCatalog } = (await import("/src/packs/catalog.ts")) as unknown as {
+      loadCatalog: () => Promise<{ index: { packs: { id: string }[] } }>;
+    };
+    const { installPack } = (await import("/src/packs/install-pack.ts")) as unknown as {
+      installPack: (entry: unknown, deps: { store: unknown }) => Promise<unknown>;
+    };
+    const { sharedPackStore } = (await import("/src/packs/active-packs.ts")) as unknown as {
+      sharedPackStore: () => unknown;
+    };
+    const { index } = await loadCatalog();
+    const entry = index.packs.find((pack) => pack.id === packId);
+    if (!entry) throw new Error(`${packId} is not in the catalog`);
+    await installPack(entry, { store: sharedPackStore() });
+  }, id);
+}
+
+async function openSaveData(page: Page): Promise<void> {
+  await openApp(page, "screen=save-data", { landing: SAVE_DATA });
+  await expect(sheet(page)).toBeVisible();
+}
+
+test("an export lists its mods; importing it where one is missing offers to reinstall it", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const errors = trackPageErrors(page);
+  await page.addInitScript(() => localStorage.setItem("mc-mod-notice-seen", "1"));
+  await serveCatalog(page, staged!);
+  await openSaveData(page);
+
+  await installFromCatalog(page, packId);
+  expect(await installedIds(page)).toContain(packId);
+
+  // Export: the browser's download.
+  const downloading = page.waitForEvent("download");
+  await clickStop(page, "row:export", SAVE_DATA);
+  const download = await downloading;
+  const path = info.outputPath("save.json");
+  await download.saveAs(path);
+  const file = JSON.parse(readFileSync(path, "utf8")) as { packs?: { id: string; version: string }[] };
+  expect(file.packs?.map((pack) => pack.id)).toEqual([packId]);
+  expect(file.packs?.[0]?.version).toBe(staged!.versions[packId]);
+
+  // Uninstall it, then come back to Save data.
+  await page.evaluate(async (id) => {
+    const { sharedPackStore } = (await import("/src/packs/active-packs.ts")) as unknown as {
+      sharedPackStore: () => { remove: (id: string) => Promise<void> };
+    };
+    await sharedPackStore().remove(id);
+  }, packId);
+  await openSaveData(page);
+  expect(await installedIds(page)).not.toContain(packId);
+
+  // Import the file: the picker, then the replace confirm.
+  const choosing = page.waitForEvent("filechooser");
+  await clickStop(page, "row:import", SAVE_DATA);
+  await (await choosing).setFiles(path);
+  await clickStop(page, "replace", SAVE_DATA);
+
+  // The missing-mods step: the mod, in the Mod Store, with Reinstall missing mods.
+  await expect(mods(page)).toBeVisible({ timeout: 30_000 });
+  await expect(modRow(page, packId)).toHaveAttribute("data-state", "missing");
+  await expect(modRow(page, packId)).toContainText(staged!.packName[packId]!);
+  await expect(mods(page).locator('[data-stop="reinstall"]')).toBeVisible();
+  await expect(mods(page).locator('[data-stop="done"]')).toBeVisible();
+
+  // Reinstall brings it back through the store's install; Done reloads into the imported data.
+  await clickStop(page, "reinstall", SAVE_DATA);
+  await expect(modRow(page, packId)).toHaveAttribute("data-state", "installed", { timeout: 60_000 });
+  await expect(mods(page).locator('[data-stop="reinstall"]')).toHaveCount(0);
+  await clickStop(page, "done", SAVE_DATA);
+  await page.waitForLoadState("load");
+  // Read once the reloaded page answers (a read that lands mid-navigation is tried again).
+  await waitFor(
+    async () => ((await installedIds(page).catch(() => [])).includes(packId) ? true : null),
+    "the mod reinstalled",
+    30_000,
+  );
+  expect(errors).toEqual([]);
+});

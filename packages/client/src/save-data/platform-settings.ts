@@ -1,0 +1,93 @@
+/**
+ * What of a save-data file only means something on some platforms (issue #1424 §2), and how an import keeps the
+ * importing device's own values for those instead of another platform's.
+ *
+ * The file carries the `mc-settings` record and every other `mc-*` entry verbatim. Most of that is the player's and
+ * travels everywhere: card size, house rules on by default, music volume, each mod's settings (`mc-pack-settings`). A
+ * few fields and keys describe one kind of device:
+ *
+ *  - `PLATFORM_ONLY_SETTINGS`: `mc-settings` fields with no meaning off their platforms. An import takes the file's value
+ *    only where both the device that wrote the file and this one can use the field; otherwise this device keeps its
+ *    own (Android never gets the Windows app's window mode, and a file from a phone never resets it on the PC). With no
+ *    platform in the file (one written before it said), the file's value is taken when this device can use it.
+ *  - `DEVICE_LOCAL_KEYS` / `DEVICE_LOCAL_KEY_PREFIXES`: whole `mc-*` entries about this machine's hardware. Restored
+ *    from a file this same platform wrote; otherwise the device keeps its own.
+ *
+ * The Windows volume mixer level itself is the OS's (`platform/app-volume.ts`) and is never in a file. A new setting
+ * that only one platform reads is added to `PLATFORM_ONLY_SETTINGS` with the platforms it means something on.
+ */
+import type { PlayPlatform } from "../platform/play-platform.js";
+import type { Settings } from "../settings.js";
+
+const DESKTOP_APP: readonly PlayPlatform[] = ["windows", "macos", "linux"];
+
+/**
+ * The `mc-settings` fields that only some platforms read, and those platforms. `PlayPlatform` "web" is any browser,
+ * whatever the hardware: the desktop app's window and Discord rows are not there.
+ */
+export const PLATFORM_ONLY_SETTINGS: Readonly<Partial<Record<keyof Settings, readonly PlayPlatform[]>>> = {
+  // The desktop app's window: windowed, borderless or fullscreen (`platform/desktop-window.ts`).
+  displayMode: DESKTOP_APP,
+  // The desktop app's draw resolution in the monitor's pixels.
+  resolution: DESKTOP_APP,
+  // Discord Rich Presence runs in the desktop app only (`platform/discord-presence.ts`).
+  discordPresence: DESKTOP_APP,
+  // Only the Android app can read the OS's power saving mode (`platform/power-saving.ts`).
+  powerSavingAdjust: ["android"],
+};
+
+/** `mc-*` entries about this machine, not the player: the WebGL fallback notice (its GPU), the worker crash guard. */
+export const DEVICE_LOCAL_KEYS: ReadonlySet<string> = new Set(["mc-canvas-fallback-seen"]);
+export const DEVICE_LOCAL_KEY_PREFIXES: readonly string[] = ["mc-worker-crash:"];
+
+export const isDeviceLocalKey = (key: string): boolean =>
+  DEVICE_LOCAL_KEYS.has(key) || DEVICE_LOCAL_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
+
+/** Whether `field` means something on `platform`. Every field not listed means something everywhere. */
+export function settingMeansSomethingOn(field: string, platform: PlayPlatform | null): boolean {
+  const on = (PLATFORM_ONLY_SETTINGS as Readonly<Record<string, readonly PlayPlatform[]>>)[field];
+  if (on === undefined) return true;
+  return platform !== null && on.includes(platform);
+}
+
+const parseObject = (raw: string | null): Record<string, unknown> | null => {
+  if (raw === null) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The `mc-settings` record an import writes: the file's, with each platform-only field taken from the file only where
+ * both platforms read it and kept from this device's record otherwise. Every other field, a newer build's included, is
+ * the file's verbatim. A file record that isn't a JSON object is returned as it is (the settings store reads it as no
+ * record, as it would have before).
+ */
+export function mergeSettingsForPlatform(
+  fileRaw: string,
+  deviceRaw: string | null,
+  from: PlayPlatform | null,
+  here: PlayPlatform | null,
+): string {
+  const file = parseObject(fileRaw);
+  if (!file) return fileRaw;
+  const device = parseObject(deviceRaw) ?? {};
+  const out: Record<string, unknown> = { ...file };
+  let changed = false;
+  for (const field of Object.keys(PLATFORM_ONLY_SETTINGS)) {
+    const usableHere = settingMeansSomethingOn(field, here);
+    // An older file says nothing of where it was written: what it holds is taken where this device can use it.
+    const fileSpeaks = from === null ? Object.hasOwn(file, field) : settingMeansSomethingOn(field, from);
+    if (usableHere && fileSpeaks) continue;
+    const keep = Object.hasOwn(device, field) ? device[field] : undefined;
+    if (keep === undefined ? Object.hasOwn(out, field) : out[field] !== keep) changed = true;
+    if (keep === undefined) delete out[field];
+    else out[field] = keep;
+  }
+  return changed ? JSON.stringify(out) : fileRaw;
+}
