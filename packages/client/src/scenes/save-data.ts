@@ -6,8 +6,10 @@
  * (wording from `view/save-data-model.ts`); only "Replace" writes anything, then reloads so every store re-reads
  * what it was just given. The I/O lives in `save-data/`; this scene only hands the page its model and calls it.
  *
- * A file that lists mods this device lacks (issue #1424 §2) stops before the reload on the missing-mods step: the list,
- * with Reinstall missing mods (the Mod Store's own install, from its catalog) and Done, either of which reloads after.
+ * The reload follows the import at once, with sync and the old session's writes held off until it
+ * (`save-data/replace-save-data.ts`). A file that lists mods this device lacks (issue #1424 §2) leaves their list for the
+ * reloaded app: Title opens this overlay again, on the missing-mods step (`save-data/missing-mods.ts`), with Reinstall
+ * missing mods (the Mod Store's own install, from its catalog) and Done, which closes it.
  *
  * Send to / Receive from another device (issue #276) move the same file through the sync Worker with a short code:
  * Send shows the code, a QR code of the receive link and a countdown; Receive takes a typed code (or one filled in
@@ -20,7 +22,6 @@
  */
 import Phaser from "phaser";
 import "@mc/ui";
-import type { PackIndex } from "@mc/content";
 import type { TransferCode } from "@mc/sync-worker/protocol";
 import "../views/save-data/mc-save-data-page/mc-save-data-page.js";
 import type {
@@ -40,16 +41,11 @@ import { t } from "../i18n/translate.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { deliverSaveFile, pickSaveFile } from "../save-data/file-transfer.js";
-import { exportSaveData, importSaveData } from "../save-data/save-data.js";
-import { reinstallPacks, reinstallPlanOf } from "../save-data/mod-reinstall.js";
-import type { SavedPack } from "../save-data/saved-packs.js";
-import { loadCatalog, type FetchLike } from "../packs/catalog.js";
-import { reloadActivePacks, sharedPackStore } from "../packs/active-packs.js";
-import { packFetchFor } from "../packs/pack-fetch.js";
-import type { InstalledPack } from "../packs/pack-store.js";
-import { canInstallIn } from "../view/mod-store-model.js";
-import { SUPPORTED_DSL_FEATURES } from "../packs/supported-features.js";
-import { CLIENT_VERSION } from "../version.js";
+import { browserSaveDataDeps, exportSaveData, importSaveData } from "../save-data/save-data.js";
+import { otherTabs } from "../save-data/other-tabs.js";
+import { clearPendingMods, pendingMods } from "../save-data/pending-mods.js";
+import { replaceSaveData } from "../save-data/replace-save-data.js";
+import { sealSaveDataStorage } from "../save-data/storage-seal.js";
 import type { SaveFile } from "../save-data/save-file.js";
 import { receiveSaveFile, sendSaveFile } from "../save-data/transfer-client.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
@@ -72,7 +68,7 @@ import {
   typedCodeOf,
 } from "../view/save-transfer-model.js";
 import { formFactorFor } from "../view/layout.js";
-import { syncService } from "../sync/sync-wiring.js";
+import { syncService, whileSaveDataReplaced } from "../sync/sync-wiring.js";
 import type { SyncLinkAddress } from "../sync/sync-link.js";
 import { finishedIdsOf, readConsent, turnOffGlobalStats, turnOnGlobalStats } from "../global-stats/global-consent.js";
 import { globalRowFailed } from "../view/global-stats-ui.js";
@@ -82,27 +78,9 @@ import { PRIVACY_URL } from "../site/site-urls.js";
 import type { SyncDataSceneData } from "./sync-data.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
 import { FocusRoute } from "./focus-route.js";
+import { missingModsStepOf, reinstallMissing } from "./save-data/missing-mods.js";
 import { composeStep, statusInputOf } from "./save-data/save-data-compose.js";
 import { SCENES } from "./keys.js";
-
-/** How long the catalog request may take before the import goes on as offline (its cached copy, or none). */
-const CATALOG_TIMEOUT_MS = 8000;
-
-/**
- * The store's fetch with a deadline: the request is aborted where the shell's fetch takes a signal, and the answer is
- * given up on either way (the phone apps' native request takes none), so a stalled network never holds the step.
- */
-function catalogFetchWithin(ms: number, base: FetchLike = packFetchFor()): FetchLike {
-  return (url, init) => {
-    const signal = AbortSignal.timeout(ms);
-    return Promise.race([
-      base(url, { ...init, signal }),
-      new Promise<never>((_, reject) => {
-        signal.addEventListener("abort", () => reject(signal.reason ?? new Error("timed out")), { once: true });
-      }),
-    ]);
-  };
-}
 
 export interface SaveDataSceneData {
   /** Opened from a `#receive=` link: land on Receive with this code typed in (the player presses Receive). */
@@ -111,6 +89,8 @@ export interface SaveDataSceneData {
   readonly syncLink?: SyncLinkAddress;
   /** Opened from a Settings search result: the action row to put the ring on. */
   readonly row?: string;
+  /** Opened by Title only to offer the mods an import left: with none missing after all, it closes again. */
+  readonly offerMods?: boolean;
 }
 
 export class SaveDataOverlay extends Phaser.Scene {
@@ -128,6 +108,10 @@ export class SaveDataOverlay extends Phaser.Scene {
   #ticker: Phaser.Time.TimerEvent | null = null;
   /** The stop Start presses on the step now showing, or null (the menu and the replace confirm have none). */
   #primary: (() => void) | null = null;
+  /** The missing-mods step is being made: nothing is written, so Back leaves. */
+  #offering = false;
+  /** One more each time the overlay opens: a step made for an earlier opening is not shown on this one. */
+  #visit = 0;
   /** The caret is in the code field: the route stands aside. */
   #typing = false;
   /** The code field takes the caret when the Receive step is drawn next (a keyboard or mouse player types at once). */
@@ -144,9 +128,13 @@ export class SaveDataOverlay extends Phaser.Scene {
     // Phaser hands a later launch with no data this same object again: take the code once.
     this.sys.settings.data = {};
     this.#motion = new OverlayMotion();
+    // What an import left before its reload, shown once; a link's own step goes first and leaves it for the next visit.
+    const mods = data.receive || data.syncLink ? null : pendingMods();
     this.#step = data.receive
       ? { kind: "receive", phase: "typing", input: codeTextOf(data.receive) }
-      : { kind: "menu" };
+      : { kind: mods === null ? "menu" : "busy" };
+    this.#offering = mods !== null;
+    this.#visit += 1;
     this.#status = NO_STATUS;
     this.#typing = false;
     this.#focusCode = false;
@@ -210,6 +198,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       if (data.row !== undefined) this.#route?.focusKey(`row:${data.row}`);
     });
     if (data.syncLink) this.#openSync(data.syncLink);
+    if (mods !== null) void this.#offerMods(mods, data.offerMods === true);
   }
 
   #heard(detail: SaveDataEventDetail): void {
@@ -217,11 +206,11 @@ export class SaveDataOverlay extends Phaser.Scene {
     switch (detail.type) {
       case "back":
         // Nothing is pressed while a file is being written, uploaded or fetched.
-        return this.#working ? undefined : this.#close();
+        return this.#held ? undefined : this.#close();
       case "reinstall":
         return void this.#reinstall();
       case "done":
-        if (this.#step.kind === "mods" && !this.#working) location.reload();
+        if (this.#step.kind === "mods" && !this.#working) this.#close();
         return;
       case "action":
         if (this.#working) return;
@@ -286,18 +275,13 @@ export class SaveDataOverlay extends Phaser.Scene {
   }
 
   #close(): void {
-    // After an import the data on the device is new: only a reload reads it.
-    if (this.#step.kind === "mods") {
-      location.reload();
-      return;
-    }
     this.#motion.exit(this, () => this.scene.stop());
   }
 
   /** Escape: backs out of the confirm, Send or Receive first, then closes; ignored while something is in flight. */
   #cancel(): void {
-    if (this.#working) return;
-    if (this.#step.kind === "menu" || this.#step.kind === "mods") this.#close();
+    if (this.#held) return;
+    if (this.#step.kind === "menu" || this.#step.kind === "mods" || this.#offering) this.#close();
     else this.#set({ kind: "menu" }, NO_STATUS);
   }
 
@@ -310,6 +294,11 @@ export class SaveDataOverlay extends Phaser.Scene {
       (step.kind === "send" && step.phase.kind === "uploading") ||
       (step.kind === "receive" && step.phase === "fetching")
     );
+  }
+
+  /** `#working`, and leaving would walk away from it: everything but the missing-mods step still being made. */
+  get #held(): boolean {
+    return this.#working && !this.#offering;
   }
 
   #set(step: SaveDataStep, status: SaveDataStatus): void {
@@ -408,53 +397,32 @@ export class SaveDataOverlay extends Phaser.Scene {
 
   async #replace(file: SaveFile): Promise<void> {
     this.#set({ kind: "busy" }, NO_STATUS);
-    let missing: readonly SavedPack[];
     try {
-      missing = (await importSaveData(file)).missingPacks;
+      // Reloads once the file is in and never comes back here; the mods it lists are offered after that (`create`).
+      await replaceSaveData(file, {
+        whileSyncPaused: whileSaveDataReplaced,
+        seal: () => sealSaveDataStorage(),
+        importData: (data, storage) => importSaveData(data, { ...browserSaveDataDeps(), localStorage: storage }),
+        otherTabs,
+        reload: () => location.reload(),
+      });
     } catch (error) {
       if (this.sys.isActive()) this.#set({ kind: "menu" }, importFailedStatusOf(error));
-      return;
     }
-    if (missing.length === 0 || !this.sys.isActive()) {
-      location.reload();
-      return;
-    }
-    // The catalog (or its cached copy) says which of them the Mod Store can install; with neither, none can.
-    let index: PackIndex | null = null;
-    let offline = true;
-    try {
-      ({ index, offline } = await loadCatalog({ fetch: catalogFetchWithin(CATALOG_TIMEOUT_MS) }));
-    } catch {
-      index = null;
-    }
-    let installed = new Map<string, InstalledPack>();
-    try {
-      installed = new Map((await sharedPackStore().list()).map((pack) => [pack.id, pack]));
-    } catch {
-      // Planned as if none were installed: a needed pack already here is fetched again, nothing worse.
-    }
-    const canInstall = canInstallIn({
-      appVersion: CLIENT_VERSION,
-      supportedDslFeatures: SUPPORTED_DSL_FEATURES,
-      installed,
-    });
-    const plan = reinstallPlanOf(missing, index, installed, canInstall);
-    if (!this.sys.isActive()) {
-      location.reload();
-      return;
-    }
-    this.#set(
-      {
-        kind: "mods",
-        ...plan,
-        offline: index === null ? "unreachable" : offline ? "cached" : null,
-        outcomes: new Map(),
-        running: false,
-        progress: null,
-        stored: new Set(),
-      },
-      NO_STATUS,
-    );
+  }
+
+  /**
+   * The list an import left before its reload, as the missing-mods step. With nothing on it missing: the menu, or `only`
+   * here for it, closed again. Cleared as it is shown, so leaving or reloading before that offers it another time.
+   */
+  async #offerMods(left: unknown, only: boolean): Promise<void> {
+    const visit = this.#visit;
+    const step = await missingModsStepOf(left).catch(() => null);
+    if (visit !== this.#visit || !this.sys.isActive() || this.#motion.leaving) return;
+    this.#offering = false;
+    clearPendingMods();
+    if (!step && only) return this.#close();
+    this.#set(step ?? { kind: "menu" }, NO_STATUS);
   }
 
   /**
@@ -463,23 +431,13 @@ export class SaveDataOverlay extends Phaser.Scene {
    */
   async #reinstall(): Promise<void> {
     const step = this.#step;
-    const items = step.kind === "mods" ? modsToInstall(step) : [];
-    if (step.kind !== "mods" || step.running || items.length === 0) return;
+    if (step.kind !== "mods" || step.running || modsToInstall(step).length === 0) return;
     this.#set({ ...step, running: true, progress: null }, NO_STATUS);
-    const result = await reinstallPacks(items, {
-      store: sharedPackStore(),
-      reload: (store) => reloadActivePacks(store),
-      stored: step.stored,
-      onProgress: (done, total) => {
-        const now = this.#step;
-        if (this.sys.isActive() && now.kind === "mods") this.#set({ ...now, progress: { done, total } }, NO_STATUS);
-      },
-    });
-    const outcomes = new Map(step.outcomes);
-    for (const [id, outcome] of result.outcomes) outcomes.set(id, outcome);
-    if (this.sys.isActive()) {
-      this.#set({ ...step, running: false, progress: null, outcomes, stored: result.stored }, NO_STATUS);
-    }
+    const next = await reinstallMissing(step, (done, total) => {
+      const now = this.#step;
+      if (this.sys.isActive() && now.kind === "mods") this.#set({ ...now, progress: { done, total } }, NO_STATUS);
+    }).catch(() => step);
+    if (this.sys.isActive()) this.#set(next, NO_STATUS);
   }
 
   #clearTicker(): void {
@@ -532,7 +490,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       bar: {
         title: t("settings.saveData.title"),
         backLabel: phone ? "◂" : "◂ " + t("guide.back"),
-        backGlyph: this.#working ? null : hintGlyphOf(backGlyph),
+        backGlyph: this.#held ? null : hintGlyphOf(backGlyph),
       },
       step: input,
       status,

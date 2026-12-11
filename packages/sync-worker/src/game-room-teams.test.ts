@@ -47,10 +47,17 @@ class FakeSocket implements RoomSocket {
  * A Competitive lobby, 2v2: host (organizer) holds s1 and is on registration with guest a (s2); guests b (s3) and c (s4)
  * are on resistance. Scenarios are not submitted yet.
  */
-async function setup(opts: { seats?: { id: string; team?: string }[]; settings?: object } = {}) {
+async function setup(
+  opts: { seats?: { id: string; team?: string }[]; settings?: object; hostMigration?: boolean } = {},
+) {
   const storage = new MemoryStorage();
   const clock = { now: 1_000 };
-  const limits = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024 };
+  const limits = {
+    maxParticipants: 25,
+    maxMessageBytes: 64 * 1024,
+    maxLogBytes: 8 * 1024 * 1024,
+    ...(opts.hostMigration ? { hostMigration: true } : {}),
+  };
   const room = new GameRoomLogic(storage, limits, () => clock.now);
   await room.create(await sha256Hex(TOKEN), clock.now, { code: "K7M2PQ", roomId: "AAAAAAAAAAAA" });
   const send = (s: RoomSocket, m: unknown, r = room) => r.message(s, JSON.stringify({ v: 1, ...(m as object) }));
@@ -58,7 +65,14 @@ async function setup(opts: { seats?: { id: string; team?: string }[]; settings?:
     const s = new FakeSocket();
     await send(
       s,
-      { ch: "room", kind: "hello", caps: ["watch", "chat", "seats", "play", "teams"], name, build: BUILD, ...o },
+      {
+        ch: "room",
+        kind: "hello",
+        caps: ["watch", "chat", "seats", "play", "teams", "succession"],
+        name,
+        build: BUILD,
+        ...o,
+      },
       r,
     );
     return s;
@@ -947,5 +961,31 @@ describe("Competitive lobby: failed saves and the start window", () => {
     expect(h.host.refusals).toEqual(["not-saved"]);
     expect(h.watcher.last("lobby")!.settings.mode).toBe("standard");
     expect((h.storage.map.get("lobby") as Stored).competitive).toBeUndefined();
+  });
+
+  it("host succession: the departing host's teammate is offered first, and the other team's claim is refused meanwhile", async () => {
+    const h = await setup({ hostMigration: true });
+    await h.readyBoth();
+    await h.reveal(h.host);
+    const lobbyRev = (h.storage.map.get("lobby") as Stored).rev;
+    await h.send(h.host, { ch: "game", kind: "start", table: "t1", header: { h: 1 }, gid: "g1", lobbyRev });
+    expect(h.host.refusals).toEqual([]);
+    // The host names no order: its teammate (a, s2, also registration) is the default successor.
+    await h.room.close(h.host);
+    h.clock.now += 60_000;
+    await h.room.alarm(h.clock.now);
+    expect(h.a.of("host-offer")).toHaveLength(1);
+    expect(h.b.of("host-offer")).toHaveLength(0);
+    expect(h.c.of("host-offer")).toHaveLength(0);
+    const epoch = (h.storage.map.get("t1:header") as { e?: number }).e ?? 0;
+    await h.send(h.b, {
+      ch: "room",
+      kind: "host-claim",
+      slot: "t1",
+      gen: 0,
+      stamp: { gid: "g1", epoch, count: 0, sum: "s0" },
+      mods: [],
+    });
+    expect(h.b.refusals).toEqual(["not-eligible"]);
   });
 });

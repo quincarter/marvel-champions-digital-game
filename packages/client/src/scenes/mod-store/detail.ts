@@ -5,7 +5,7 @@
  * picture's hover and Inspect (`DetailBuild`): the records by id and the pictures the popover shows.
  */
 import { contentsParagraphOf } from "../../view/mod-store-box-set.js";
-import { parsePackAchievements, type AnyCard } from "@mc/content";
+import { parsePackAchievements, parsePackLinks, type AnyCard } from "@mc/content";
 import type { CardRef } from "@mc/ui";
 import { artFor, artLanguageNow, defaultFaceFor, type ArtSource } from "../../art/art-source.js";
 import { houseRuleFaceFor, packFileArt } from "../../art/pack-art.js";
@@ -36,6 +36,7 @@ import {
   packLinksOf,
   packStatusOf,
   packTitleOf,
+  packWebLinksOf,
 } from "../../view/mod-store-detail-model.js";
 import type { PackDetailModel } from "../../components/mod-store/mc-pack-detail/mc-pack-detail.types.js";
 import type { PackFacesModel } from "../../components/mod-store/mc-pack-faces/mc-pack-faces.types.js";
@@ -74,6 +75,9 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
   const installedAchievements = parsePackAchievements(installed?.manifest.achievements);
   const achievements =
     installedAchievements.length > 0 ? installedAchievements : (packCards?.achievements ?? preview?.achievements ?? []);
+  // The installed copy's own manifest first, else the preview fetched from the store; both read through the https-only parser.
+  const installedLinks = parsePackLinks(installed?.manifest.links);
+  const webLinks = installedLinks.length > 0 ? installedLinks : (preview?.links ?? []);
   const contents =
     entry && ctl.index
       ? contentsParagraphOf(entry, ctl.index, new Set(ctl.installed.keys()), canInstallIn(ctl.context()))
@@ -197,6 +201,7 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
       tileOf: (id) => allTiles.find((one) => one.id === id),
       thumbOf: (one) => pictures.thumbOf(one),
     }),
+    webLinks: packWebLinksOf(webLinks, ctl.refusedLink),
     body: packBodyOf(loadStatus, page.body),
     status: packStatusOf({ running, removeError: ctl.error, requirement: page.requirement }),
     actions: actionsOf({ tile, busy, confirmingRemove: ctl.confirmingRemove }),

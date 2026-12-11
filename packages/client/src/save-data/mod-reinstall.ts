@@ -27,15 +27,28 @@ export interface ReinstallPlan {
 }
 
 /**
+ * The installed packs that do not load for their own sake (damaged, failed validation, a clash): a plan fetches them
+ * again. One only waiting on a pack it needs ("Needs ..." in `packs/active-packs.ts`) is not: fetching that pack is what
+ * helps, and its installed copy is kept. The Mod Store's own rule (`ModStoreController.context`).
+ */
+export function brokenPackIdsOf(statuses: readonly ActivePackStatus[]): ReadonlySet<string> {
+  return new Set(
+    statuses.filter((one) => !one.loaded && !(one.reason ?? "").startsWith("Needs ")).map((one) => one.id),
+  );
+}
+
+/**
  * Sorts the missing packs into what the catalog can install now and what it cannot, by the Mod Store's own rules:
  * `canInstall` is the store's (`canInstallIn`), and a pack whose plan has a needed pack it cannot install is out, as
- * the store's Install would refuse it. With no catalog every pack is unavailable.
+ * the store's Install would refuse it. An installed pack in `broken` is fetched again when a plan needs it. With no
+ * catalog every pack is unavailable.
  */
 export function reinstallPlanOf(
   missing: readonly SavedPack[],
   index: PackIndex | null,
   installed: ReadonlyMap<string, InstalledPack>,
   canInstall: (entry: PackIndexEntry) => boolean,
+  broken: ReadonlySet<string> = new Set(),
 ): ReinstallPlan {
   const available: ReinstallItem[] = [];
   const unavailable: SavedPack[] = [];
@@ -48,7 +61,7 @@ export function reinstallPlanOf(
       unavailable.push(pack);
       continue;
     }
-    const plan = installPlanOf(index, pack.id, requires, canInstall, new Set(), includes);
+    const plan = installPlanOf(index, pack.id, requires, canInstall, broken, includes);
     if (plan.items.length === 0 || plan.unavailable.some((one) => one.role === "required")) unavailable.push(pack);
     else available.push({ pack, entry, steps: plan.items });
   }
@@ -57,36 +70,50 @@ export function reinstallPlanOf(
 
 export type ReinstallOutcome = "installed" | "failed";
 
+/** `plan` with every pack not installed yet planned again; one the new plan cannot install moves to the unavailable. */
+export function replanFailed(
+  plan: ReinstallPlan,
+  outcomes: ReadonlyMap<string, ReinstallOutcome>,
+  replan: (packs: readonly SavedPack[]) => ReinstallPlan,
+): ReinstallPlan {
+  const isIn = (item: ReinstallItem): boolean => outcomes.get(item.pack.id) === "installed";
+  const next = replan(plan.available.filter((item) => !isIn(item)).map((item) => item.pack));
+  const planned = new Map(next.available.map((item) => [item.pack.id, item]));
+  return {
+    available: plan.available.flatMap((item) => (isIn(item) ? [item] : (planned.get(item.pack.id) ?? []))),
+    unavailable: [...plan.unavailable, ...next.unavailable],
+  };
+}
+
 export interface ReinstallDeps {
   readonly store: PackStorage;
   /** The install; defaults to the Mod Store's (`installPack`), at the version the plan pinned. */
   readonly install?: (entry: PackIndexEntry, deps: InstallDeps, version: string) => Promise<unknown>;
   /** Loads the active packs again and answers how each did, or null when the load failed (`reloadActivePacks`). */
   readonly reload: (store: PackStorage) => Promise<readonly ActivePackStatus[] | null>;
-  /** Plan packs an earlier run stored (a Try again): not fetched again. */
-  readonly stored?: ReadonlySet<string>;
+  /** How the installed packs load now: a plan pack that loads at its planned version is not fetched again. */
+  readonly statuses?: readonly ActivePackStatus[];
   /** After each plan pack, with how many of all of them are done. */
   readonly onProgress?: (done: number, total: number) => void;
-}
-
-export interface ReinstallResult {
-  /** Each item's pack: installed and loading, or not. */
-  readonly outcomes: ReadonlyMap<string, ReinstallOutcome>;
-  /** Every plan pack stored by now, this run's and the earlier ones'. */
-  readonly stored: ReadonlySet<string>;
 }
 
 /**
  * The items' plans merged in order (a pack two plans need is installed once), installed one after another; a pack whose
  * needed pack failed is not tried. Then the active packs load again, and an item counts as installed only when its own
- * pack and every pack its plan brings stored, and its own pack loaded at the version stored.
+ * pack and every pack its plan brings stored (or loaded already), and its own pack loaded at the version planned.
+ * Answers each item's pack: installed and loading, or not.
  */
-export async function reinstallPacks(items: readonly ReinstallItem[], deps: ReinstallDeps): Promise<ReinstallResult> {
+export async function reinstallPacks(
+  items: readonly ReinstallItem[],
+  deps: ReinstallDeps,
+): Promise<ReadonlyMap<string, ReinstallOutcome>> {
   const install = deps.install ?? ((entry, installDeps, version) => installPack(entry, installDeps, version));
-  const stored = new Set(deps.stored ?? []);
+  const loadedVersions = (statuses: readonly ActivePackStatus[]): ReadonlyMap<string, string> =>
+    new Map(statuses.filter((one) => one.loaded).map((one) => [one.id, one.version]));
+  const before = loadedVersions(deps.statuses ?? []);
   const merged = new Map<string, InstallPlanItem>();
   for (const item of items) for (const step of item.steps) if (!merged.has(step.id)) merged.set(step.id, step);
-  const steps = [...merged.values()].filter((step) => !stored.has(step.id));
+  const steps = [...merged.values()].filter((step) => before.get(step.id) !== step.version);
   const failed = new Set<string>();
   let done = 0;
   for (const step of steps) {
@@ -94,23 +121,19 @@ export async function reinstallPacks(items: readonly ReinstallItem[], deps: Rein
     else {
       try {
         await install(step.entry, { store: deps.store }, step.version);
-        stored.add(step.id);
       } catch {
         failed.add(step.id);
       }
     }
     deps.onProgress?.(++done, steps.length);
   }
-  const statuses = (await deps.reload(deps.store)) ?? [];
-  const loaded = new Map(statuses.filter((one) => one.loaded).map((one) => [one.id, one.version]));
+  const loaded = loadedVersions((await deps.reload(deps.store)) ?? []);
   const outcomes = new Map<string, ReinstallOutcome>();
   for (const item of items) {
     const own = merged.get(item.pack.id);
     const ok =
-      own !== undefined &&
-      item.steps.every((step) => stored.has(step.id) && !failed.has(step.id)) &&
-      loaded.get(item.pack.id) === own.version;
+      own !== undefined && item.steps.every((step) => !failed.has(step.id)) && loaded.get(item.pack.id) === own.version;
     outcomes.set(item.pack.id, ok ? "installed" : "failed");
   }
-  return { outcomes, stored };
+  return outcomes;
 }

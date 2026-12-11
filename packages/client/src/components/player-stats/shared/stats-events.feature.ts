@@ -58,5 +58,6 @@ export const STATS_FEATURE = defineFeature<StatsEventDetail>(STATS_EVENT, {
   },
   card: {
     cardId: ["string"],
+    face: ["object", "undefined"],
   },
 });

@@ -93,11 +93,79 @@ describe("ModStoreController.back", () => {
     expect(focusKey).toHaveBeenLastCalledWith("tile:a");
   });
 
+  it("Back walks A to B to C back through B and A to the grid, the focus on the link left and then A's tile", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("b");
+    ctl.openPack("c");
+    ctl.back();
+    expect(ctl.packId).toBe("b");
+    expect(focusKey).toHaveBeenLastCalledWith("link:c");
+    ctl.back();
+    expect(ctl.packId).toBe("a");
+    expect(focusKey).toHaveBeenLastCalledWith("link:b");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+    expect(focusKey).toHaveBeenLastCalledWith("tile:a");
+    expect(ctl.trail).toEqual([]);
+  });
+
+  it("a cyclic link A to B to A still takes three Backs to reach the grid", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("b");
+    ctl.openPack("a");
+    ctl.back();
+    expect(ctl.packId).toBe("b");
+    ctl.back();
+    expect(ctl.packId).toBe("a");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+    expect(focusKey).toHaveBeenLastCalledWith("tile:a");
+  });
+
+  it("a link to the pack already open changes nothing, and a fresh visit starts with no trail", () => {
+    const { ctl } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("a");
+    expect(ctl.trail).toEqual([]);
+    ctl.openPack("b");
+    ctl.begin({});
+    expect(ctl.trail).toEqual([]);
+    ctl.openPack("c");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+  });
+
   it("a pack opened from the grid goes back to the grid with the focus on its tile", () => {
     const { ctl, focusKey } = hooksOf();
     ctl.openPack("a");
     ctl.back();
     expect(ctl.packId).toBeNull();
     expect(focusKey).toHaveBeenLastCalledWith("tile:a");
+  });
+});
+
+describe("ModStoreController.refuseLink", () => {
+  it("keeps the refused address and draws, and opening another pack or going back clears it", () => {
+    const draw = vi.fn();
+    const ctl = new ModStoreController();
+    ctl.attach({
+      draw,
+      drawSoon: vi.fn(),
+      showNotice: vi.fn(),
+      focusKey: vi.fn(),
+      hasFocus: () => false,
+      leave: vi.fn(),
+    });
+    ctl.openPack("a");
+    ctl.refuseLink("https://example.org/x");
+    expect(ctl.refusedLink).toBe("https://example.org/x");
+    expect(draw).toHaveBeenCalled();
+    ctl.openPack("b");
+    expect(ctl.refusedLink).toBeNull();
+    ctl.refuseLink("https://example.org/y");
+    ctl.back();
+    expect(ctl.refusedLink).toBeNull();
   });
 });

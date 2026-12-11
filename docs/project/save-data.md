@@ -42,7 +42,8 @@ between machines or app versions can corrupt them.
 ## Keeping a copy
 
 - **Save data → Export** writes everything above (except installed packs) to one file you can keep, or **Import** on
-  another device. Import replaces what is on that device, after you confirm. Send to another device and Receive from
+  another device. Import replaces what is on that device, after you confirm, and the game reloads at once, in every open tab; if the file
+  lists mods that device lacks, the reloaded game offers to reinstall them from the Mod Store. Send to another device and Receive from
   another device do the same over the network.
 - **Save data → Sync across devices** (optional, with a recovery code) keeps an encrypted copy on the game's sync
   server and keeps your devices in step. The records are gzipped and sealed with AES-256-GCM under a key derived

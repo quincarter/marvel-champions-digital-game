@@ -356,3 +356,12 @@ describe("room socket hello device", () => {
     expect("device" in helloOf()).toBe(false);
   });
 });
+
+describe("host hand-over messages (#884)", () => {
+  it("reads host-offer, host-state, host-token and host-changed", () => {
+    for (const kind of ["host-offer", "host-state", "host-token", "host-changed"]) {
+      const message = { v: 1, ch: "room", kind, slot: "t1", gen: 1 };
+      expect(parseServerMessage(JSON.stringify(message))).toEqual(message);
+    }
+  });
+});

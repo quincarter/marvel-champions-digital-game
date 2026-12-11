@@ -3,6 +3,7 @@
  * socket and the publisher (`live-publisher.ts`); the main thread posts events and reads status, and the engine worker
  * streams the game over a port, as it does for Discord presence.
  */
+import type { HandoverCheck } from "./campaign-handover.js";
 import type { Command, GameOutcome, PodInboundEvent, PodOutbound, SharedPodState } from "@mc/engine";
 import type {
   CampaignBetweenStep,
@@ -21,6 +22,7 @@ import type {
   ServerMessage,
   TeamId,
 } from "@mc/sync-worker/room-protocol";
+import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { LiveGame, LiveStatus } from "./live-publisher.js";
 import type {
   LobbyPod,
@@ -119,6 +121,20 @@ export type LiveRoomIn =
   | { readonly kind: "room-competitive"; readonly seats: readonly LobbySeatSpec[]; readonly tieBreaks?: boolean }
   /** Host: asks the room for both teams' sealed scenarios (answered by `LiveRoomOut` `sealed`). */
   | { readonly kind: "room-reveal" }
+  // Host hand-over (#884, docs/host-migration.md 2.2). Each is one call of `platform/room.ts`; the room refuses them unless it
+  // advertised `succession` (`RoomState.succession`), and the session drops them silently without it.
+  /** Host only: the successors of `slot` (a table id or `@organizer`), seat ids, at most `MAX_SUCCESSORS`. A co-host is an order of one. */
+  | { readonly kind: "room-host-order"; readonly slot: string; readonly order: readonly string[] }
+  /** Host only: starts a planned hand-over of `slot` to the holder of seat `to`. */
+  | { readonly kind: "room-host-handoff"; readonly slot: string; readonly to: string }
+  /**
+   * This seat holder takes over a vacant `slot` at generation `gen` (`RoomState.hostSlots[slot].gen`). The worker judges
+   * the claim from its own mirror (`assessTakeover`) and sends it; an offer is answered by the worker on its own, so this
+   * is only for a slot nobody was offered.
+   */
+  | { readonly kind: "room-host-claim"; readonly slot: string; readonly gen: number }
+  /** The offered seat will not host `slot`; `why` is a short lowercase code (`HOST_WHY_PATTERN`), e.g. the `TakeoverDecline`. */
+  | { readonly kind: "room-host-decline"; readonly slot: string; readonly gen: number; readonly why?: string }
   /** Host only (issue #881): the answer to a seat holder's request (`RoomState.requests`), once the host has done what it asks. */
   | { readonly kind: "room-answer"; readonly id: string; readonly accepted: boolean }
   /** Guest only (issue #881): asks the host to undo or change something; the answer arrives as `RoomState.myRequest`. */
@@ -231,10 +247,16 @@ export type LiveRoomIn =
   /** Brings the chat back from its pop-out window (`live/chat-popout-protocol.ts`): the window is told to close. */
   | { readonly kind: "chat-popout-recall" }
   /** This tab is opening a pop-out window with `token`: its relay listens on that token's channel only. */
-  | { readonly kind: "chat-popout-arm"; readonly token: string };
+  | { readonly kind: "chat-popout-arm"; readonly token: string }
+  /** Host hand-over (#884): the installed packs a takeover of this room may need; sent only while the room has `succession`. */
+  | { readonly kind: "room-packs"; readonly packs: readonly PackRuntime[] }
+  /** Host hand-over (#884): main's answer to a `room-campaign-preflight`: the check, or null (not a campaign room). */
+  | { readonly kind: "room-campaign-preflight-result"; readonly id: number; readonly check: HandoverCheck | null };
 
 /** The live-room worker to main (and, as `LiveStatusMessage`, to the presence worker). */
 export type LiveRoomOut =
+  | LiveRoomHostOut
+  | LiveRoomLogCountOut
   | { readonly kind: "status"; readonly status: LiveStatus }
   | { readonly kind: "room"; readonly state: RoomState }
   /** The answer to a `room-decks-request`: the lists, or null when the room did not answer or this is not the host. */
@@ -277,7 +299,53 @@ export type LiveRoomOut =
   /** The chat's pop-out window opened or went away (closed, brought back, or its heartbeat stopped). */
   | { readonly kind: "chat-popout"; readonly open: boolean }
   /** A line was sent from the chat's pop-out window: main keys it by the player phase it was sent in (Q50). */
-  | { readonly kind: "chat-sent"; readonly cid: string };
+  | { readonly kind: "chat-sent"; readonly cid: string }
+  /** Host hand-over (#884): the worker asks main to run the read-only campaign preflight before it claims (2.14). */
+  | { readonly kind: "room-campaign-preflight"; readonly id: number; readonly state: RoomState };
+
+/**
+ * Host hand-over events (#884). The room session raises them to the controller (`RoomSessionDeps.onHost`), which acts
+ * on them and posts them to main as part of `LiveRoomOut`. The host token is a secret that never leaves the worker: the
+ * copy main gets has `token` empty (`redactedHostEvent`).
+ */
+export type LiveRoomHostOut =
+  /**
+   * The room minted this device the host token of `slot` (`host-token`, private, never part of a
+   * `RoomState`). The main thread imports the claimed game and swaps the session (P9); the worker keeps no copy.
+   */
+  | {
+      readonly kind: "room-host-token";
+      readonly slot: string;
+      readonly gen: number;
+      readonly token: string;
+      /** The commands this device's log held when the claim was made (`count` of the claim's stamp), for room play. */
+      readonly count?: number;
+    }
+  /** Host hand-over (#884): `slot` changed hands (`host-changed`). `mine`: this device is the new host. */
+  | {
+      readonly kind: "room-host-changed";
+      readonly slot: string;
+      readonly gen: number;
+      readonly host: string;
+      readonly hostSeat?: string;
+      readonly mine: boolean;
+      /**
+       * The commands this device's log held when it changed hands (the successor's claim stamp, the demoted host's
+       * committed count, a welcome's room count): where the hosted stretches of room play (`room-play-tracker.ts`) split.
+       */
+      readonly count?: number;
+    };
+
+/** The committed command count of the game this device hosts grew to `count` (room play bookkeeping, #884 2.13). */
+export interface LiveRoomLogCountOut {
+  readonly kind: "room-log-count";
+  readonly count: number;
+}
+
+/** The copy of a hand-over event that goes to main: a `room-host-token` keeps its slot and generation and loses the secret. */
+export function redactedHostEvent(event: LiveRoomHostOut): LiveRoomHostOut {
+  return event.kind === "room-host-token" ? { ...event, token: "" } : event;
+}
 
 /** The room worker to a guest's watcher, over the follow port: what a room socket would have delivered. */
 export type RoomFeedOut =

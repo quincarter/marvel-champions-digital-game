@@ -23,8 +23,13 @@ vi.mock("../../platform/mod-notice-seen.js", () => ({
   modNoticeSeen: () => seen.value,
   rememberModNoticeSeen: seen.remembered,
 }));
-const links = vi.hoisted(() => ({ drive: "", discord: "", open: vi.fn() }));
-vi.mock("../../platform/platform.js", () => ({ openExternal: links.open }));
+const links = vi.hoisted(() => ({
+  drive: "",
+  discord: "",
+  open: vi.fn(),
+  checked: vi.fn(async (_url: string) => true),
+}));
+vi.mock("../../platform/platform.js", () => ({ openExternal: links.open, openExternalChecked: links.checked }));
 vi.mock("../../site/site-urls.js", () => ({
   get FAN_CONTENT_DISCORD_URL() {
     return links.discord;
@@ -67,6 +72,7 @@ function setup(data: Record<string, string> = {}, padded = false) {
     selectAllShown: vi.fn(),
     selectNone: vi.fn(),
     showFailedInstalls: vi.fn(),
+    refuseLink: vi.fn(),
   };
   const st = {
     ctl,
@@ -358,6 +364,25 @@ describe("ModStoreFlow", () => {
     s.flow.heard({ type: "link", id: "drive" });
     expect(links.open).toHaveBeenCalledWith("https://drive.test/folder");
     links.drive = "";
+  });
+
+  it("a pack's own link opens outside the game only when it is an https address, by its normalised href", () => {
+    links.checked.mockClear();
+    const s = setup();
+    for (const url of ["http://example.com/", "javascript:alert(1)", "https:evil.com", "https://@evil.com/"])
+      s.flow.heard({ type: "open-url", url });
+    expect(links.checked).not.toHaveBeenCalled();
+    s.flow.heard({ type: "open-url", url: "https://Discord.com/channels/1/2/3" });
+    expect(links.checked).toHaveBeenCalledExactlyOnceWith("https://discord.com/channels/1/2/3");
+  });
+
+  it("a link the shell refuses is handed to the page to show its address", async () => {
+    links.checked.mockResolvedValueOnce(false);
+    const s = setup();
+    s.flow.heard({ type: "open-url", url: "https://example.org/x" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(s.ctl.refuseLink).toHaveBeenCalledExactlyOnceWith("https://example.org/x");
   });
 
   it("the gear opens that pack's settings sheet and puts the focus in it once drawn; a pack with none opens nothing", async () => {

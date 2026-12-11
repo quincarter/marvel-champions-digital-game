@@ -555,6 +555,49 @@ describe("the pod channel", () => {
     expect(table.link.unacked).toBe(0);
   });
 
+  it("a table's hand-over keeps the outbox in step: the successor rebuilds it from the same log and neither repeats nor loses an event", async () => {
+    const hub = await Hub.make();
+    for (const id of ["t1", "t2", "t3"]) hub.connect(id);
+    hub.emit("t2", damaged("t2", 5), damaged("t2", 2));
+    expect(hub.coordinator.state?.groups[1]?.received).toBe(2);
+    expect(hub.coordinator.state?.shared.villainDamage).toBe(7);
+    // The old host stands down in place (its game stops streaming); the table's slot passes to the claimant, which builds
+    // its engine from the log, so the replay yields the same two numbered events.
+    hub.disconnect("t2");
+    hub.table("t2").link.dispose();
+    const events = [1, 2].map((seq) => ({ seq, event: damaged("t2", seq === 1 ? 5 : 2) }));
+    const next = hub.addTable("t2");
+    next.connected = true;
+    next.link.game({ inboundSeq: 0, shared: SHARED, outbox: events });
+    next.link.onWelcome();
+    // The coordinator already had both: nothing is applied twice, and nothing is left to confirm.
+    expect(hub.coordinator.state?.groups[1]?.received).toBe(2);
+    expect(hub.coordinator.state?.shared.villainDamage).toBe(7);
+    expect(next.link.unacked).toBe(0);
+    // The successor plays on from the same numbering: its next event is 3, and the coordinator takes it once.
+    next.out = 2;
+    hub.emit("t2", damaged("t2", 1));
+    expect(hub.coordinator.state?.groups[1]?.received).toBe(3);
+    expect(hub.coordinator.state?.shared.villainDamage).toBe(8);
+  });
+
+  it("a successor built from a log the coordinator is ahead of on one event re-sends only that one", async () => {
+    const hub = await Hub.make();
+    for (const id of ["t1", "t3"]) hub.connect(id);
+    // The old host's last event never reached the coordinator before it dropped: it has 1 of 2.
+    const events = [1, 2].map((seq) => ({ seq, event: damaged("t2", seq === 1 ? 5 : 2) }));
+    hub.coordinator.receive("t2", 0, { type: "podSync", inboundSeq: 0, shared: SHARED });
+    hub.coordinator.receive("t2", 1, events[0]!.event);
+    expect(hub.coordinator.state?.groups[1]?.received).toBe(1);
+    hub.table("t2").link.dispose();
+    const next = hub.addTable("t2");
+    next.connected = true;
+    next.link.game({ inboundSeq: 0, shared: SHARED, outbox: events });
+    next.link.onWelcome();
+    expect(hub.coordinator.state?.groups[1]?.received).toBe(2);
+    expect(hub.coordinator.state?.shared.villainDamage).toBe(7);
+  });
+
   it("does not answer the same ack again: a gap no re-send can fill is reported stuck, not looped on", async () => {
     const hub = await Hub.make();
     for (const id of ["t1", "t3"]) hub.connect(id);

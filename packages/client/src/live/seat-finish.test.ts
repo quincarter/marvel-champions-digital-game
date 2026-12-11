@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Command } from "@mc/engine";
 import { MemoryGameStorage } from "../engine/game-storage.js";
-import type { RoomPlayRecord } from "../engine/room-play.js";
+import { hostedAQuarter, type RoomPlayRecord } from "../engine/room-play.js";
 import { EngineSessionCore } from "../engine/session-core.js";
 import type { SessionConfig } from "../engine/host.js";
 import { LIVE_HEADER_FORMAT, LIVE_HEADER_VERSION } from "./live-publisher.js";
@@ -123,6 +123,17 @@ async function seat(
 }
 
 describe("a guest's finished row (#909)", () => {
+  test("a demoted host's hosted total is the finished game's own command count, whatever it was told (docs/host-migration.md 2.13)", async () => {
+    const { game, storage, follower } = await seat("all");
+    // The record carries a total the device was told on the way (here far off): the finished log is the truth.
+    const told: RoomPlayRecord = { ...RECORD, hosted: { commands: 1, total: 40, stretches: [[0, 1]] } };
+    expect(hostedAQuarter(told)).toBe(false);
+    await expect(follower.finish(told)).resolves.toBe(true);
+    const row = (await storage.list())[0]!;
+    expect(row.roomPlay?.hosted).toEqual({ commands: 1, total: game.commands.length, stretches: [[0, 1]] });
+    expect(hostedAQuarter(row.roomPlay!)).toBe(true);
+  });
+
   test("a guest finishing writes one row with the record, the outcome's status and the full log", async () => {
     const { game, storage, follower } = await seat("all");
     await expect(follower.finish(RECORD)).resolves.toBe(true);

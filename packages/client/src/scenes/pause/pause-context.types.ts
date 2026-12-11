@@ -4,7 +4,7 @@ import type { PauseSettingRow } from "../../view/pause-search.js";
 import type { RulesEntry } from "../../view/rules-reference.js";
 import type { SettingsSearchResult } from "../../view/settings-search.js";
 import type { CardSizeRowInfo, GuideRowInfo, SettingsRowInfo } from "../../view/settings-rows.js";
-import type { PauseMode } from "../../components/pause/pause.types.js";
+import type { PauseMode, PauseRoomInput } from "../../components/pause/pause.types.js";
 
 /** One Quick reference row (phone) as the scene knows it: what it says, and whether it opens anything. */
 export interface QuickReferenceRow {
@@ -46,6 +46,10 @@ export interface PauseContext {
   readonly guidedRunActive: boolean;
   readonly watchLinkLabel: string | null;
   readonly showHandLabel: string | null;
+  /** The host's Room section (#884), when this device is the host of a room that offers hand-over; else null (no Room button). */
+  readonly roomHost: PauseRoomInput | null;
+  /** The Room section is open in place of the rules / log (wide) or the Table group (phone). */
+  readonly roomOpen: boolean;
   readonly quickRows: readonly QuickReferenceRow[];
   readonly query: string;
   /** Something is typed: the results take the pane. */

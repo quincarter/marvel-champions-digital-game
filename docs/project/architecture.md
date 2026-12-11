@@ -122,6 +122,8 @@ flowchart LR
   on the device, host settings, chat and a build check so every device runs the same rules code.
 - **Playing together** (#881): a seated guest proposes a move against the table it saw; the host's engine judges it
   (`live/proposal-judge.ts`) and the result reaches everyone through the log.
+- **Host migration** (#884): a hosting row per slot in the lobby, a claim the room judges (one arbiter, one atomic write
+  of token and epoch), and a successor that rebuilds the host from its own mirror. See `docs/host-migration.md`.
 - **Epic Multiplayer** (#882): several tables, each with its own host and log, joined by a pod coordinator for the
   shared Loki and Worlds Collide.
 - **Civil War Competitive** (#883): two teams in one engine, with sealed scenarios handed only to the host.

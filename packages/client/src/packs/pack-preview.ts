@@ -9,12 +9,14 @@ import {
   PACK_PREVIEW_SCHEMA_VERSION,
   customCardPrefix,
   parsePackAchievements,
+  parsePackLinks,
   isPackCoverPath,
   parsePackCardImagePath,
   validateCard,
   type AnyCard,
   type PackAchievement,
   type PackLanguages,
+  type PackLink,
 } from "@mc/content";
 
 /** A preview whose cards passed validation, ready for the view models. */
@@ -31,6 +33,8 @@ export interface ParsedPackPreview {
   readonly cards: readonly AnyCard[];
   /** The pack's achievements for the store page's list; empty when it has none. */
   readonly achievements: readonly PackAchievement[];
+  /** The pack's web links (`PackPreview.links`, https only, at most six); empty when it has none. */
+  readonly links: readonly PackLink[];
   readonly decks: readonly {
     readonly id: string;
     readonly name: string;
@@ -118,6 +122,7 @@ export function parsePackPreview(data: unknown, packId: string): ParsedPackPrevi
     languages: languagesOf(data.languages),
     cards,
     achievements: parsePackAchievements(data.achievements),
+    links: parsePackLinks(data.links),
     decks,
   };
 }

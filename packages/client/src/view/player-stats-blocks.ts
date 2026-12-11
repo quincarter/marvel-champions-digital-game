@@ -13,6 +13,7 @@ import type {
   StatRow,
   StatsSection,
 } from "./player-stats-model.js";
+import type { OtherIdentityFace } from "../engine/identity-face-key.js";
 import { STATS_POOL } from "./player-stats-model.js";
 import { heroAt, type StatsTab } from "./player-stats-tabs.js";
 
@@ -27,6 +28,8 @@ const TAB_SECTIONS: Partial<Record<StatsTab, readonly string[]>> = {
 
 export interface DashCard {
   readonly cardId: string;
+  /** The face shown, when it is not the card's own (an identity's alter ego, or an additional hero form). */
+  readonly face?: OtherIdentityFace;
   readonly value: string;
   readonly detail: string;
 }
@@ -40,7 +43,7 @@ export type DashBlock =
   | { readonly kind: "donut"; readonly id: string; readonly shares: readonly AspectShare[] }
   | { readonly kind: "aspects"; readonly id: string; readonly aspects: HeroCardsView["aspects"] }
   /**
-   * A strip of card pictures. Its id is `<group>:strip:0`: the card stops are `card:<id>:<card>`. `more` is the whole
+   * A strip of card pictures. Its id is `<group>:strip:0`: the card stops are `card:<id>:<card face key>`. `more` is the whole
    * list under the strip's title, for the "Show more" histogram; null when the strip already shows every card.
    */
   | {

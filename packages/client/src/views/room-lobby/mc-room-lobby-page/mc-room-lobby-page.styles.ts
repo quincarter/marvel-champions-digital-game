@@ -40,6 +40,9 @@ export const McRoomLobbyPageStyles = [
     .header {
       grid-area: header;
     }
+    .host {
+      margin: 0 16px 8px;
+    }
     .tabs {
       grid-area: tabs;
       margin: 0 16px;
@@ -180,9 +183,17 @@ export const McRoomLobbyPageStyles = [
       grid-template-rows: auto minmax(0, 1fr);
       grid-template-areas: "tabs" "seats";
     }
-    :host([compact]) .header,
-    :host([compact]) .footer {
+    :host([compact]) .footer,
+    :host([compact]) .header mc-lobby-header {
       display: none;
+    }
+    /* A hand-over line stays up over the chat (an offer has a deadline): its own row above the tab strip. */
+    :host([compact]:not([banner])) .header {
+      display: none;
+    }
+    :host([compact][banner]) {
+      grid-template-rows: auto auto minmax(0, 1fr);
+      grid-template-areas: "header" "tabs" "seats";
     }
     :host([compact]) .chat {
       grid-area: seats;

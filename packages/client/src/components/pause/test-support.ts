@@ -45,6 +45,7 @@ export function pauseModel(over: Partial<PausePageModel> = {}): PausePageModel {
       level: null,
       guideRows: [],
     },
+    room: null,
     confirm: null,
     ...over,
   };

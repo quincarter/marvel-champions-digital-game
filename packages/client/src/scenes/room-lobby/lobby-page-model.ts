@@ -4,6 +4,7 @@ import { backdropUrl } from "../../ui/art-backdrop.js";
 import { chatOn } from "../../view/room-lobby-model.js";
 import { modeOf } from "../../view/room-lobby-layout.js";
 import { chatModel, pillModel, unreadOf } from "./lobby-chat-model.js";
+import { hostBannerModel } from "./lobby-hosting-model.js";
 import { footerModel, headerModel, LISTED_HEADER_MIN_WIDTH, tabsModel } from "./lobby-chrome-model.js";
 import type { ModelCtx } from "./lobby-buttons.js";
 import { competitiveModel } from "./lobby-competitive-model.js";
@@ -44,6 +45,7 @@ export function buildPage(ctx: ModelCtx, table: LobbyTable, view: PageView): Lob
     phone: ctx.phone,
     active,
     header: headerModel(ctx, view.backGlyph, listedInHeader, compact),
+    hostBanner: hostBannerModel(ctx),
     tabs: tabbed ? tabsModel(ctx, tabIds, active, unread) : null,
     seats: room.epic
       ? epicModel(ctx, titled)

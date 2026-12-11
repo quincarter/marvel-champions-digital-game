@@ -12,7 +12,7 @@
  */
 import type { PlayerId } from "@mc/engine";
 import type { RoomPlayRecord } from "../engine/room-play.js";
-import { mySeatsOf } from "../engine/room-play.js";
+import { hostedAQuarter, mySeatsOf } from "../engine/room-play.js";
 import { isAdjustedSave, isCompetitiveSave } from "../engine/game-storage.js";
 import type { GameSummary } from "../engine/game-summary.js";
 import type { AchievementDef, AchievementProgress, AchievementSave } from "./achievements.js";
@@ -32,7 +32,10 @@ interface MergeableRoomPlay {
   readonly gameKey: string;
   readonly mySeats: readonly string[];
   readonly friends?: readonly string[];
+  readonly handedOverTo?: unknown;
 }
+
+const FINISHED = new Set(["won", "lost", "tie"]);
 
 /**
  * One row per room game (#909). A synced account can hold a game as the host's row on one device and as a seated
@@ -41,8 +44,29 @@ interface MergeableRoomPlay {
  * seat held on either device is credited. Rows without `roomPlay` pass through; order follows each game's first row.
  */
 export function mergeRoomGames<
-  T extends { readonly roomPlay?: MergeableRoomPlay | undefined; readonly updatedAt?: number },
->(rows: readonly T[]): T[] {
+  T extends {
+    readonly roomPlay?: MergeableRoomPlay | undefined;
+    readonly updatedAt?: number;
+    readonly status?: string;
+  },
+>(allRows: readonly T[]): T[] {
+  // The old host's stale copy of a game that changed hands (handed over, or a finished row of its game exists) is out.
+  const finishedKeys = new Set<string>();
+  for (const row of allRows) {
+    if (row.roomPlay && FINISHED.has(row.status ?? "")) finishedKeys.add(row.roomPlay.gameKey);
+  }
+  const isStale = (row: T): boolean => {
+    const play = row.roomPlay;
+    if (!play || FINISHED.has(row.status ?? "")) return false;
+    return play.handedOverTo !== undefined || (play.role === "host" && finishedKeys.has(play.gameKey));
+  };
+  const rows = allRows.filter((row) => !isStale(row));
+  // A stale row is never the game's record or a game of its own, but the seats and friends it held still belong to the
+  // game another row of it carries (the former host's device played those seats).
+  const staleRows = new Map<string, T[]>();
+  for (const row of allRows) {
+    if (isStale(row)) staleRows.set(row.roomPlay!.gameKey, [...(staleRows.get(row.roomPlay!.gameKey) ?? []), row]);
+  }
   const groups = new Map<string, T[]>();
   for (const row of rows) {
     const key = row.roomPlay?.gameKey;
@@ -59,21 +83,33 @@ export function mergeRoomGames<
     if (done.has(key)) continue;
     done.add(key);
     const group = groups.get(key)!;
-    if (group.length === 1) {
+    const extra = staleRows.get(key) ?? [];
+    if (group.length === 1 && extra.length === 0) {
       out.push(row);
       continue;
     }
     let base = group[0]!;
     for (const candidate of group.slice(1)) {
+      // A finished row is the base before anything else, so a stale active row never makes the merged game active.
+      const candFin = FINISHED.has(candidate.status ?? "");
+      const baseFin = FINISHED.has(base.status ?? "");
       const hostBeats = candidate.roomPlay!.role === "host" && base.roomPlay!.role !== "host";
       const sameRole = candidate.roomPlay!.role === base.roomPlay!.role;
-      if (hostBeats || (sameRole && (candidate.updatedAt ?? 0) > (base.updatedAt ?? 0))) base = candidate;
+      const newer = (candidate.updatedAt ?? 0) > (base.updatedAt ?? 0);
+      if (candFin !== baseFin) {
+        if (candFin) base = candidate;
+      } else if (hostBeats || (sameRole && newer)) base = candidate;
     }
-    const mySeats = [...new Set(group.flatMap((r) => r.roomPlay!.mySeats))];
-    const friends = [...new Set(group.flatMap((r) => r.roomPlay!.friends ?? []))];
+    const sources = [...group, ...extra];
+    const mySeats = [...new Set(sources.flatMap((r) => r.roomPlay!.mySeats))];
+    const friends = [...new Set(sources.flatMap((r) => r.roomPlay!.friends ?? []))];
     out.push({
       ...base,
-      roomPlay: { ...base.roomPlay!, mySeats, ...(base.roomPlay!.friends === undefined ? {} : { friends }) },
+      roomPlay: {
+        ...base.roomPlay!,
+        mySeats,
+        ...(base.roomPlay!.friends === undefined && friends.length === 0 ? {} : { friends }),
+      },
     } as T);
   }
   return out;
@@ -155,6 +191,38 @@ export function multiplayerFactsOf(
   const rows: GameRow[] = [];
   const competitiveRows: GameRow[] = [];
   const hostedRows: GameRow[] = [];
+  // A game that changed hands is one game (one `gameKey`), but each device that hosted a quarter of its log earns the
+  // hosting: the merge keeps one row, so read every row's own stretch first (owner's answer 4B, host-migration.md 2.13).
+  // A finished row that counts feeds it, and so does an unfinished row's recorded stretch once a finished row of the same
+  // game shows it ended (never through the role fallback). Any row showing the game changed hands, even
+  // an unfinished one, stops a host row with no share of its own from qualifying through the role fallback.
+  const changedHands = new Set<string>();
+  for (const save of saves) {
+    const play = save.roomPlay;
+    if (play && (play.handedOver || play.handedOverTo || play.hosted)) changedHands.add(play.gameKey);
+  }
+  const hostedKeys = new Set<string>();
+  // The games that finished and count, with the longest log any finished row saw: an unfinished row of the same game (a
+  // former host that disconnected, its row left active) is measured against that total by its own recorded stretch.
+  const finishedTotal = new Map<string, number>();
+  for (const save of saves) {
+    const play = save.roomPlay;
+    if (!play || (save.status !== "won" && save.status !== "lost") || skip(save)) continue;
+    if (isAdjustedSave(save) || play.cheats) continue;
+    finishedTotal.set(play.gameKey, Math.max(finishedTotal.get(play.gameKey) ?? 0, play.hosted?.total ?? 0));
+    if (hostedAQuarter(play, changedHands.has(play.gameKey))) hostedKeys.add(play.gameKey);
+  }
+  for (const save of saves) {
+    const play = save.roomPlay;
+    if (!play?.hosted || save.status === "won" || save.status === "lost" || play.cheats || isAdjustedSave(save))
+      continue;
+    const total = finishedTotal.get(play.gameKey);
+    if (total === undefined) continue;
+    // Only a recorded share counts here (no role fallback): an unfinished row cannot say the game never changed hands.
+    if (hostedAQuarter({ ...play, hosted: { ...play.hosted, total: Math.max(total, play.hosted.total) } })) {
+      hostedKeys.add(play.gameKey);
+    }
+  }
   for (const save of mergeRoomGames(saves)) {
     if ((save.status !== "won" && save.status !== "lost") || skip(save)) continue;
     if (isAdjustedSave(save) || save.roomPlay?.cheats === true) continue;
@@ -167,7 +235,7 @@ export function multiplayerFactsOf(
       mySeats: mySeatsOf(save),
       mySeatIndexes: mySeatIndexesOf(save),
     };
-    if (save.roomPlay?.role === "host") hostedRows.push(row);
+    if (save.roomPlay && hostedKeys.has(save.roomPlay.gameKey)) hostedRows.push(row);
     if (!countsForAchievements(save)) continue;
     (isCompetitiveRow(save) ? competitiveRows : rows).push(row);
   }

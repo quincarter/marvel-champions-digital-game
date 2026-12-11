@@ -11,7 +11,9 @@ import { loadedPacks } from "../packs/pack-registry.js";
 import { artFor, type ArtSource } from "../art/art-source.js";
 import { heroFocusOf, heroSourceOf, villainSourceOf } from "../art/matchup-pictures.js";
 import type { PictureLeases } from "../dom/picture-leases.js";
+import { heroFaceNameAt } from "../view/hero-names.js";
 import { scenarioCardIdOf } from "../view/random-villain.js";
+import type { OtherIdentityFace } from "../engine/identity-face-key.js";
 import type Phaser from "phaser";
 import { onArtChange } from "../language-change.js";
 import { cardArt } from "../art/card-art.js";
@@ -20,12 +22,21 @@ import { onBackfillProgress } from "../progression/stats-backfill.js";
 
 /**
  * The picture a stats row draws for a card. A hero identity shows its hero side: a separated identity (SP//dr Suit) has
- * no front scan of its own, only its sides' (#966).
+ * no front scan of its own, only its sides' (#966). A number kept for another of its faces (the alter ego's damage,
+ * #1424) shows that face.
  */
-export const statCardArt = (card: AnyCard | undefined): ArtSource | null =>
+export const statCardArt = (card: AnyCard | undefined, face?: OtherIdentityFace): ArtSource | null =>
   card?.type === "hero_identity"
-    ? (artFor(card, { kind: "hero" }) ?? artFor(card, { kind: "front" }))
+    ? ((face ? artFor(card, face) : null) ?? artFor(card, { kind: "hero" }) ?? artFor(card, { kind: "front" }))
     : artFor(card, { kind: "front" });
+
+/** An identity's other face by its own name ("Peter Parker", "Giant Ant-Man"), or null for a card's own face. */
+export const statFaceNameOf = (card: AnyCard | undefined, face: OtherIdentityFace | undefined): string | null =>
+  !face || card?.type !== "hero_identity"
+    ? null
+    : face.kind === "alterEgo"
+      ? card.alterEgo.faceName
+      : heroFaceNameAt(card, face.index);
 
 /** A scenario by id: the pool's or an installed pack's. */
 const scenarioById = (id: string) => currentScenarios().find((scenario) => (scenario.id as string) === id);
@@ -33,7 +44,7 @@ const scenarioById = (id: string) => currentScenarios().find((scenario) => (scen
 export interface StatsLooks {
   readonly deps: {
     readonly hasCard: (cardId: string) => boolean;
-    readonly cardPicture: (cardId: string) => PictureSource | null;
+    readonly cardPicture: (cardId: string, face?: OtherIdentityFace) => PictureSource | null;
     readonly heroPicture: (identityId: string) => PictureSource | null;
     readonly villainPicture: (scenarioId: string) => PictureSource | null;
   };
@@ -67,9 +78,9 @@ export function playerStatsLooks(leases: PictureLeases): StatsLooks {
   return {
     deps: {
       hasCard: (cardId) => currentCardsById().has(cardId),
-      cardPicture: (cardId) => {
+      cardPicture: (cardId, face) => {
         const card = currentCardsById().get(cardId);
-        return of(statCardArt(card), card?.name ?? cardId, null);
+        return of(statCardArt(card, face), statFaceNameOf(card, face) ?? card?.name ?? cardId, null);
       },
       heroPicture: hero,
       villainPicture: villain,

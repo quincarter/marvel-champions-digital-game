@@ -10,14 +10,30 @@
  * Each scenario asserts three different things, which the harness keeps apart: what was SENT (`up.sent`, per pipe),
  * what was durably SAVED (`storage.map`, `savedLog()`), and what a watcher APPLIED (`Watcher.applied`).
  */
-import { GameRoomLogic, sha256Hex, type RoomSocket } from "@mc/sync-worker/game-room";
-import type { ClientMessage, Participant, ServerMessage } from "@mc/sync-worker/room-protocol";
+import { DEFAULT_GAME_ROOM_LIMITS, GameRoomLogic, sha256Hex, type RoomSocket } from "@mc/sync-worker/game-room";
+import type {
+  ClientMessage,
+  HostLogStamp,
+  LobbyMod,
+  Participant,
+  RoomBuild,
+  RoomCapability,
+  ServerMessage,
+} from "@mc/sync-worker/room-protocol";
 import type { Command } from "@mc/engine";
 import type { SessionConfig, StateWithoutPool } from "../../engine/host.js";
 import { LivePublisher, type LiveGame, type RoomTableState } from "../live-publisher.js";
+import { checkpointOf } from "../log-stamp.js";
 import { WatchFeed } from "../watch-feed.js";
 
 export const HOST_TOKEN = "H".repeat(32);
+/** The build every side of a lobby room says it runs (the host's, which the lobby stamps and a seat is checked against). */
+export const BUILD: RoomBuild = { appVersion: "1.0.0", contentVersion: "c1" };
+/** The room's own code and id in lobby mode. */
+export const LOBBY_CODE = "ABCD";
+const LOBBY_CAPS: RoomCapability[] = ["watch", "chat", "seats", "play", "succession"];
+/** The one slot of a Standard or Competitive room (docs/host-migration.md 2.1). */
+export const SLOT = "t1";
 export const cmd = (n: number): Command => ({ type: "test", n }) as unknown as Command;
 export const cmds = (from: number, to: number): Command[] => Array.from({ length: to - from }, (_, i) => cmd(from + i));
 
@@ -250,7 +266,30 @@ abstract class Endpoint {
   readonly up = new Pipe<ClientMessage>();
   readonly down = new Pipe<ServerMessage>();
   socket: WireSocket | null = null;
+  /** The name said in `hello` (a lobby room requires one). */
+  name = "Guest";
   constructor(protected readonly bus: FaultBus) {}
+
+  /** The participant id the room gave this socket (new on every connect); undefined before the first `hello` lands. */
+  get id(): string | undefined {
+    return this.socket?.attachment?.id;
+  }
+  /** Sends any client message as it would go on the wire (`v` is added). It travels the up pipe like everything else. */
+  send(message: Record<string, unknown>): void {
+    this.up.push({ v: 1, ...message } as unknown as ClientMessage);
+  }
+  /** Every message of `kind` that reached this side, in order (after drops and duplicates). */
+  received<K extends ServerMessage["kind"]>(kind: K): Extract<ServerMessage, { kind: K }>[] {
+    return this.down.delivered.filter((m) => m.kind === kind) as Extract<ServerMessage, { kind: K }>[];
+  }
+  /** The newest message of `kind` that reached this side. */
+  lastReceived<K extends ServerMessage["kind"]>(kind: K): Extract<ServerMessage, { kind: K }> | undefined {
+    return this.received(kind).at(-1);
+  }
+  /** Extra `hello` fields (a seat's tokens). */
+  protected helloExtras(): Record<string, unknown> {
+    return {};
+  }
 
   get connected(): boolean {
     return this.socket !== null && !this.socket.dead;
@@ -266,7 +305,17 @@ abstract class Endpoint {
     this.down.lose();
     this.socket = new WireSocket(this.down);
     const token = this.token();
-    this.up.push({ v: 1, ch: "room", kind: "hello", caps: ["watch"], ...(token ? { token } : {}) } as ClientMessage);
+    // A lobby room needs a name and the build, and offers seats; a plain room's hello stays what it always was.
+    const lobby = this.bus.lobby ? { name: this.name, build: BUILD } : {};
+    this.up.push({
+      v: 1,
+      ch: "room",
+      kind: "hello",
+      caps: this.bus.lobby ? LOBBY_CAPS : ["watch"],
+      ...lobby,
+      ...(token ? { token } : {}),
+      ...this.helloExtras(),
+    } as ClientMessage);
     this.bus.attach(this);
   }
 
@@ -305,9 +354,20 @@ export class HostSide extends Endpoint {
   /** The welcome handed to the publisher carries the table's admission id, as the controller's does. Off by default. */
   reportGid = false;
   publisher!: LivePublisher;
+  /** The token this side hosts with: the room's first one, or a `host-token` it was minted after a hand-over. */
+  hostToken = HOST_TOKEN;
+  /** A `host-changed` named someone else: this side was demoted and publishes no more. */
+  demoted = false;
+  /**
+   * Lobby rooms only accept `lobby-set` before the game starts, and the publisher starts it on the first welcome. Set
+   * this before `connect()` to stay in the lobby: the welcome is held until `startGame()`.
+   */
+  holdStart = false;
+  private heldWelcome: ServerMessage | null = null;
 
   constructor(bus: FaultBus, game: LiveGame) {
     super(bus);
+    this.name = "Hosty";
     this.publish(game);
   }
 
@@ -331,12 +391,51 @@ export class HostSide extends Endpoint {
   }
 
   protected token(): string {
-    return HOST_TOKEN;
+    return this.hostToken;
   }
   protected onLinkChanged(connected: boolean): void {
     if (!connected) this.publisher.onDisconnected();
   }
+
+  /** Lobby rooms: replaces the seat list (`ids` are seat ids). */
+  setSeats(ids: string[], settings: Record<string, unknown> = {}): void {
+    this.send({ ch: "room", kind: "lobby-set", settings, seats: ids.map((id) => ({ id, label: `Hero ${id}` })) });
+  }
+  /** Lobby rooms: gives a seat to a connected participant (its `seat-token` goes to that participant only). */
+  assign(seat: string, to: SeatSide): void {
+    this.send({ ch: "room", kind: "seat-assign", seat, participant: to.id });
+  }
+  /** Succession: sets the slot's successors, in order (a co-host is an order of one). The room refuses it for now. */
+  setOrder(order: string[], slot = SLOT): void {
+    this.send({ ch: "room", kind: "host-order", slot, order });
+  }
+  /** Succession: starts a planned hand-over to a seat. The room refuses it for now. */
+  handOver(to: string, slot = SLOT): void {
+    this.send({ ch: "room", kind: "host-handoff", slot, to });
+  }
+
+  /** Leaves the lobby: the publisher opens the table and starts sending the log. */
+  startGame(): void {
+    this.holdStart = false;
+    const held = this.heldWelcome;
+    this.heldWelcome = null;
+    if (held) this.onServer(held);
+  }
+
   protected onServer(message: ServerMessage): void {
+    if (this.holdStart && message.ch === "room" && message.kind === "welcome") {
+      this.heldWelcome = message;
+      return;
+    }
+    if (message.ch === "room" && message.kind === "host-changed" && message.host !== this.id) {
+      this.demoted = true;
+      return;
+    }
+    if (message.ch === "room" && message.kind === "welcome" && message.you.role !== "host") {
+      // A welcome that no longer says host is a demotion (2.10): no reconcile, no resend, nothing published.
+      this.demoted = true;
+      return;
+    }
     if (message.ch === "room" && message.kind === "welcome") {
       const t = message.tables.find((x) => x.id === "t1");
       const state: RoomTableState | undefined = t
@@ -350,13 +449,14 @@ export class HostSide extends Endpoint {
           }
         : undefined;
       this.publisher.onWelcome(state);
-    } else {
+    } else if (!this.demoted) {
       this.publisher.onMessage(message);
     }
   }
 
-  /** The engine applied one more command. */
+  /** The engine applied one more command. A demoted side does nothing (the real client stops writing). */
   command(c: Command, outcome?: LiveGame["outcome"]): void {
+    if (this.demoted) return;
     const count = this.publisher.commandCount + 1;
     this.publisher.command(c, count, `s${count}`, outcome);
   }
@@ -394,13 +494,14 @@ export class Watcher extends Endpoint {
   autoResync = true;
   private wantsResync = false;
 
-  protected token(): undefined {
+  protected token(): string | undefined {
     return undefined;
   }
   protected onLinkChanged(connected: boolean): void {
     if (!connected) this.feed.onDisconnected();
   }
   protected onServer(message: ServerMessage): void {
+    this.onRoomNews(message);
     for (const action of this.feed.onMessage(message)) {
       const a = this.applied;
       a.actions[action.kind] = (a.actions[action.kind] ?? 0) + 1;
@@ -437,6 +538,8 @@ export class Watcher extends Endpoint {
       }
     }
   }
+  /** What a side reads off the wire besides the log (a seat keeps its tokens). */
+  protected onRoomNews(_message: ServerMessage): void {}
   /** Runs the controller's answer to a resync request, once the wire is quiet. */
   async answerResync(): Promise<boolean> {
     if (!this.wantsResync || !this.autoResync) return false;
@@ -447,25 +550,136 @@ export class Watcher extends Endpoint {
   }
 }
 
+/**
+ * A seat holder in a lobby room: a watcher that also keeps its `seat-token`s (sent again in `hello`, so a reconnect
+ * restores the seat) and can claim the host slot. Its feed mirrors the log, so a `claim()` stamps what it really holds.
+ */
+export class SeatSide extends Watcher {
+  /** Seat tokens the room gave this side, newest last. */
+  readonly seatTokens: string[] = [];
+  /** The seat ids this side holds (from `seat-token`). */
+  readonly seats: string[] = [];
+  /** The token of a `host-token` this side was minted, once a claim of it commits. */
+  hostToken: string | null = null;
+  /**
+   * The game id and room epoch a claim stamps (the room's welcome does not carry them yet). Unset, the epoch is the room's
+   * own (what a seat that heard every `rewind` holds); set it to model a claimant on an older log.
+   */
+  gid = "g1";
+  epoch: number | undefined;
+  /** The mods a claim reports as installed. */
+  mods: LobbyMod[] = [];
+
+  constructor(bus: FaultBus, name = "Seat") {
+    super(bus);
+    this.name = name;
+  }
+
+  protected override helloExtras(): Record<string, unknown> {
+    return this.seatTokens.length > 0 ? { seatTokens: [...this.seatTokens] } : {};
+  }
+  protected override onRoomNews(message: ServerMessage): void {
+    if (message.ch !== "room") return;
+    if (message.kind === "seat-token") {
+      this.seatTokens.push(message.token);
+      if (!this.seats.includes(message.seat)) this.seats.push(message.seat);
+    } else if (message.kind === "host-token") {
+      this.hostToken = message.token;
+    }
+  }
+
+  /** Asks for a seat (the host assigns it, or the room grants it, per the lobby's settings). */
+  requestSeat(seat: string): void {
+    this.send({ ch: "room", kind: "seat-request", seat });
+  }
+
+  /** Where this side's mirror of the log stands. Every command carries a checksum `s<count>` in the harness's games. */
+  stamp(): HostLogStamp {
+    const count = this.applied.commands.length;
+    // The checksum at the last checkpoint (the harness's games checksum every command: `s<count>`).
+    return { gid: this.gid, epoch: this.epoch ?? this.bus.roomEpoch(), count, sum: `s${checkpointOf(count)}` };
+  }
+  /**
+   * Sends a `host-claim`: "I will host". The room refuses it for now (`not-allowed`); the harness models the message so
+   * the P5 and P7 scenarios can drive it. Everything is overridable to send a stale or bogus claim.
+   */
+  claim(
+    options: {
+      slot?: string;
+      gen?: number;
+      stamp?: HostLogStamp;
+      proof?: { at: number; sum: string };
+      mods?: LobbyMod[];
+    } = {},
+  ): void {
+    this.send({
+      ch: "room",
+      kind: "host-claim",
+      slot: options.slot ?? SLOT,
+      gen: options.gen ?? this.lastReceived("host-state")?.gen ?? 0,
+      stamp: options.stamp ?? this.stamp(),
+      ...(options.proof ? { proof: options.proof } : {}),
+      mods: options.mods ?? this.mods,
+    });
+  }
+  /** Sends a `host-decline` answering an offer. */
+  decline(why = "no-pack", options: { slot?: string; gen?: number } = {}): void {
+    this.send({
+      ch: "room",
+      kind: "host-decline",
+      slot: options.slot ?? SLOT,
+      gen: options.gen ?? this.lastReceived("host-state")?.gen ?? 0,
+      why,
+    });
+  }
+  /**
+   * The new host after a committed claim: a `HostSide` over the log this seat mirrors (or `game`), using the minted
+   * `host-token`. Its own pipes and socket; this seat's stays as it is (disconnect it to model the swap).
+   */
+  becomeHost(game: LiveGame = liveGame(this.applied.commands as Command[])): HostSide {
+    if (!this.hostToken) throw new Error("no host-token was received: the claim was not committed");
+    const host = this.bus.host(game);
+    host.hostToken = this.hostToken;
+    host.name = this.name;
+    return host;
+  }
+}
+
 export class FaultBus {
   readonly storage = new FaultStorage();
   readonly roomId = "room-1";
+  /** A lobby room (created with a code): names, a build, seats, a `lobby` row. Off: a plain room. */
+  lobby = false;
+  /** The room's `hostMigration` limit: on by default for lobby buses (set before `restartRoom` to change it). */
+  hostMigration: boolean | undefined;
   room!: GameRoomLogic;
   readonly clock = { now: 1_000 };
   /** What the room threw while handling a frame (a storage write that failed). */
   readonly roomErrors: string[] = [];
   private readonly endpoints = new Set<Endpoint>();
 
-  static async create(): Promise<FaultBus> {
+  /** `{ lobby: true }` makes a lobby room: sides send a name and the build, seats and the `lobby` row exist. */
+  static async create(options: { lobby?: boolean; hostMigration?: boolean } = {}): Promise<FaultBus> {
     const bus = new FaultBus();
+    bus.lobby = options.lobby === true;
+    bus.hostMigration = options.hostMigration ?? bus.lobby;
     await bus.restartRoom(true);
     return bus;
   }
 
   /** The room object is rebuilt over the same storage: memory gone, sockets still attached (hibernation). */
   async restartRoom(first = false): Promise<void> {
-    this.room = new GameRoomLogic(this.storage, undefined, () => this.clock.now);
-    if (first) await this.room.create(await sha256Hex(HOST_TOKEN), this.clock.now);
+    this.room = new GameRoomLogic(
+      this.storage,
+      { ...DEFAULT_GAME_ROOM_LIMITS, hostMigration: this.hostMigration ?? this.lobby },
+      () => this.clock.now,
+    );
+    if (first)
+      await this.room.create(
+        await sha256Hex(HOST_TOKEN),
+        this.clock.now,
+        this.lobby ? { code: LOBBY_CODE, roomId: this.roomId } : undefined,
+      );
     for (const e of this.endpoints) if (e.socket && !e.socket.dead) this.room.restore(e.socket);
   }
 
@@ -473,8 +687,37 @@ export class FaultBus {
     this.endpoints.add(endpoint);
   }
 
+  private readonly hosts: HostSide[] = [];
   host(game: LiveGame): HostSide {
-    return new HostSide(this, game);
+    const host = new HostSide(this, game);
+    this.hosts.push(host);
+    return host;
+  }
+  /** A seat holder (lobby rooms): a watcher that keeps seat tokens and can claim the host slot. */
+  seat(name = "Seat"): SeatSide {
+    return new SeatSide(this, name);
+  }
+
+  /**
+   * The host's connection dies (every host side that is connected): what was in flight is lost and the room runs its
+   * `close()`. Returns the sides dropped. They can `connect()` again, which is the old host reconnecting.
+   */
+  async dropHost(): Promise<HostSide[]> {
+    const dropped = this.hosts.filter((h) => h.connected && !h.demoted);
+    for (const h of dropped) await h.disconnect();
+    return dropped;
+  }
+  /** Moves the room's clock (grace, offers, idle). */
+  advance(ms: number): void {
+    this.clock.now += ms;
+  }
+  /** Fires the room's alarm at the current time, as the Durable Object runtime would. */
+  alarm(): Promise<"closed" | "rescheduled" | "gone"> {
+    return this.room.alarm(this.clock.now);
+  }
+  /** The stored lobby row (lobby rooms), for asserting what was SAVED. */
+  savedLobby<T = Record<string, unknown>>(): T | undefined {
+    return this.storage.map.get("lobby") as T | undefined;
   }
   watcher(): Watcher {
     return new Watcher(this);
@@ -493,6 +736,10 @@ export class FaultBus {
     throw new Error("the wire did not go quiet");
   }
 
+  /** The epoch in the table's stored header (what the room serves). */
+  roomEpoch(table = "t1"): number {
+    return (this.storage.map.get(`${table}:header`) as { e: number } | undefined)?.e ?? 0;
+  }
   /** How many commands the room holds in memory for the table. */
   roomLog(): number {
     return this.room.logLength();

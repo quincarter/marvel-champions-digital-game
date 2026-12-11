@@ -9,6 +9,7 @@ import { seatOfPlayerIn, type RoomState } from "../live/room-state.js";
 import { heroNameOf, type Acting } from "./whose-turn.js";
 import { seatUndoPolicyOf } from "./room-ask-policy.js";
 import { selfAnswered } from "./room-notices.js";
+import type { HostPromptEntry } from "./room-host-prompt.js";
 
 export type RoomPrompt =
   /** Host: the game waits on a seat whose holder is away. */
@@ -30,6 +31,8 @@ export type RoomPrompt =
       readonly what: "undo" | "adjust";
       readonly note: string;
     }
+  /** Any seat: the room's host is changing (#884): the host left, a hand-over, an offer to this device, "X is hosting now". */
+  | { readonly kind: "host"; readonly host: HostPromptEntry }
   /** Guest: my own request, waiting or answered. */
   | {
       readonly kind: "answer";
@@ -40,7 +43,17 @@ export type RoomPrompt =
     };
 
 /** What a button on a prompt does. */
-export type PromptActionId = "take-over" | "give-back" | "accept" | "decline" | "dismiss" | "message" | "wait" | "give";
+export type PromptActionId =
+  | "take-over"
+  | "give-back"
+  | "accept"
+  | "decline"
+  | "dismiss"
+  | "message"
+  | "wait"
+  | "give"
+  | "host-claim"
+  | "host-decline";
 
 /**
  * Whether the host may take over or hand off a hero when its player leaves (the lobby's "Host can take over or hand off a
@@ -73,6 +86,8 @@ export function roomPromptsOf(
   acting: Acting | null,
   /** Seats the host chose to wait on: no prompt for them until they change. */
   waiting: ReadonlySet<string> = new Set(),
+  /** The host notice (#884), from `view/room-host-prompt.ts`; null when the room is not changing hands. */
+  hostNotice: HostPromptEntry | null = null,
 ): readonly RoomPrompt[] {
   const prompts: RoomPrompt[] = [];
   const ownUndo = seatUndoPolicyOf(room.settings) === "own";
@@ -105,6 +120,12 @@ export function roomPromptsOf(
       status: room.myRequest.status,
       ...(ownUndo && room.myRequest.what === "undo" ? { own: true as const } : {}),
     });
+  }
+  if (hostNotice) {
+    // A notice with a button (Host this game, Decline) goes first: nobody is hosting, so it is the thing to answer. A bare
+    // line (finding, handing over, "X is hosting now") waits behind what needs an answer.
+    if (hostNotice.claim || hostNotice.decline) prompts.unshift({ kind: "host", host: hostNotice });
+    else prompts.push({ kind: "host", host: hostNotice });
   }
   return prompts;
 }
@@ -155,6 +176,20 @@ export function promptViewOf(
         ],
         more,
       };
+    case "host":
+      return {
+        prompt,
+        titleKey: "prompt.host",
+        params: { text: prompt.host.text },
+        detail: prompt.host.detail,
+        actions: [
+          ...(prompt.host.decline
+            ? [{ id: "host-decline" as const, labelKey: "room.host.banner.decline" as const }]
+            : []),
+          ...(prompt.host.claim ? [{ id: "host-claim" as const, labelKey: "room.host.banner.claim" as const }] : []),
+        ],
+        more,
+      };
     case "answer": {
       const asked = prompt.what === "undo" ? "undo" : "change";
       const titleKey: MessageKey =
@@ -182,4 +217,15 @@ export function promptViewOf(
       };
     }
   }
+}
+
+/** What a host prompt's button sends: the room command to post, or null when the press names nothing (no such button). */
+export function hostPromptPress(
+  prompt: RoomPrompt,
+  action: PromptActionId,
+): { readonly op: "claim" | "decline"; readonly slot: string; readonly gen: number } | null {
+  if (prompt.kind !== "host") return null;
+  if (action === "host-claim" && prompt.host.claim) return { op: "claim", ...prompt.host.claim };
+  if (action === "host-decline" && prompt.host.decline) return { op: "decline", ...prompt.host.decline };
+  return null;
 }
