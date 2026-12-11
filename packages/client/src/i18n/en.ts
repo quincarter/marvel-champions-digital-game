@@ -3322,6 +3322,8 @@ export const en = {
   "saveData.exportFailed": "Couldn't export: {detail}",
   "saveData.importFailed": "Couldn't import: {detail}",
   "saveData.importSyncBusy": "device sync could not be paused for the import, so nothing was replaced; try again",
+  "saveData.importSyncWaiting":
+    "device sync is still busy, maybe waiting for an answer in another open tab of the game. Answer it there or close that tab, then try again. Nothing was replaced",
   "saveData.replace.title": "Replace everything on this device?",
   "saveData.replace.fileHas": "This file has {what}.",
   "saveData.replace.overwritten":

@@ -250,7 +250,7 @@ describe("mc-title-route after a save-data import (issue #1424)", () => {
     const { page } = await visitTitle();
     expect(h.launched).toEqual(["SaveDataOverlay"]);
     expect(h.notices).toBe(0);
-    // Save data took the list as it opened.
+    // Save data cleared the list as it showed it.
     h.pendingMods = false;
     page.remove();
     await visitTitle();

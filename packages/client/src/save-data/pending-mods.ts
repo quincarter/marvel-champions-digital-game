@@ -1,11 +1,11 @@
 /**
  * The missing mods an import still has to offer (issue #1424 §2), carried over the reload that ends every import:
- * `replace-save-data.ts` writes the list, the reloaded app goes to Title, which opens Save data, which takes it
- * (`takePendingMods`) and shows the missing-mods step, once.
+ * `replace-save-data.ts` writes the list, the reloaded app goes to Title, which opens Save data, which shows the
+ * missing-mods step and only then clears the list, so a reload before that loses nothing and one after it repeats nothing.
  *
- * Kept under `mcrestore.*`, deliberately NOT `mc-*` (like the recovery code, `sync/sync-credentials.ts`): every `mc-*` entry
- * travels in an export, is replaced by an import and is synced, and this list is only about this device, now. Boot and
- * Title read it on every start, so this module loads nothing.
+ * Kept in `sessionStorage`, which outlives a reload and is this tab's alone: the app's other tabs reload after an import too
+ * (`other-tabs.ts`) and must not make the same offer. It is never exported or synced, nor is its `mcrestore.*` name an
+ * `mc-*` one. Boot and Title read it on every start, so this module loads nothing.
  */
 export const PENDING_MODS_KEY = "mcrestore.missing-mods";
 
@@ -13,7 +13,7 @@ export type PendingModsStorage = Pick<Storage, "getItem" | "setItem" | "removeIt
 
 function browserStorage(): PendingModsStorage | null {
   try {
-    return globalThis.localStorage ?? null;
+    return globalThis.sessionStorage ?? null;
   } catch {
     return null;
   }
@@ -40,14 +40,21 @@ export function hasPendingMods(storage: PendingModsStorage | null = browserStora
   }
 }
 
-/** The list as it was left (`parseSavedPacks` checks it), removed as it is read; null when there is none. */
-export function takePendingMods(storage: PendingModsStorage | null = browserStorage()): unknown {
+/** The list as it was left (`parseSavedPacks` checks it), still there; null when there is none, `[]` when it does not read. */
+export function pendingMods(storage: PendingModsStorage | null = browserStorage()): unknown {
   try {
     const raw = storage?.getItem(PENDING_MODS_KEY) ?? null;
-    if (raw === null) return null;
-    storage?.removeItem(PENDING_MODS_KEY);
-    return JSON.parse(raw) as unknown;
+    return raw === null ? null : ((JSON.parse(raw) as unknown) ?? []);
   } catch {
-    return null;
+    return [];
+  }
+}
+
+/** The list has been shown (or holds nothing to show): it is not offered again. */
+export function clearPendingMods(storage: PendingModsStorage | null = browserStorage()): void {
+  try {
+    storage?.removeItem(PENDING_MODS_KEY);
+  } catch {
+    // Storage went away: nothing to offer from either.
   }
 }

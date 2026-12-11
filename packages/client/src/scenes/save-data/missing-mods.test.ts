@@ -1,5 +1,5 @@
 import type { PackIndex, PackIndexEntry } from "@mc/content";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { ActivePackStatus } from "../../packs/active-packs.js";
 import type { InstalledPack, PackStorage } from "../../packs/pack-store.js";
 import { buildPack } from "../../packs/test-zip.js";
@@ -86,6 +86,26 @@ describe("the missing-mods step after an import (issue #1424)", () => {
     expect(step?.offline).toBeNull();
     expect(await missingModsStepOf([saved("here")], d.deps)).toBeNull();
     expect(await missingModsStepOf("nonsense", d.deps)).toBeNull();
+  });
+
+  test("a pack store that never answers (#871): the list is offered all the same, and installing says it failed", async () => {
+    vi.useFakeTimers();
+    try {
+      const d = device(indexOf(entryOf("a")), {});
+      const deps = { ...d.deps, store: { list: () => new Promise(() => undefined) } as unknown as PackStorage };
+      const listing = missingModsStepOf([saved("a")], deps);
+      await vi.advanceTimersByTimeAsync(5000);
+      const step = (await listing)!;
+      expect(step.available.map((item) => item.pack.id)).toEqual(["a"]);
+      const installing = reinstallMissing(step, nothing, deps);
+      await vi.advanceTimersByTimeAsync(5000);
+      const after = await installing;
+      expect(after.running).toBe(false);
+      expect(after.outcomes.get("a")).toBe("failed");
+      expect(d.fetched).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("with no catalog every one is listed as not reinstallable", async () => {
