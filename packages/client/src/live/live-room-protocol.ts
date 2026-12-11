@@ -253,6 +253,7 @@ export type LiveRoomIn =
 /** The live-room worker to main (and, as `LiveStatusMessage`, to the presence worker). */
 export type LiveRoomOut =
   | LiveRoomHostOut
+  | LiveRoomLogCountOut
   | { readonly kind: "status"; readonly status: LiveStatus }
   | { readonly kind: "room"; readonly state: RoomState }
   /** The answer to a `room-decks-request`: the lists, or null when the room did not answer or this is not the host. */
@@ -307,7 +308,14 @@ export type LiveRoomHostOut =
    * The room minted this device the host token of `slot` (`host-token`, private, never part of a
    * `RoomState`). The main thread imports the claimed game and swaps the session (P9); the worker keeps no copy.
    */
-  | { readonly kind: "room-host-token"; readonly slot: string; readonly gen: number; readonly token: string }
+  | {
+      readonly kind: "room-host-token";
+      readonly slot: string;
+      readonly gen: number;
+      readonly token: string;
+      /** The commands this device's log held when the claim was made (`count` of the claim's stamp), for room play. */
+      readonly count?: number;
+    }
   /** Host hand-over (#884): `slot` changed hands (`host-changed`). `mine`: this device is the new host. */
   | {
       readonly kind: "room-host-changed";
@@ -316,7 +324,18 @@ export type LiveRoomHostOut =
       readonly host: string;
       readonly hostSeat?: string;
       readonly mine: boolean;
+      /**
+       * The commands this device's log held when it changed hands (the successor's claim stamp, the demoted host's
+       * committed count, a welcome's room count): where the hosted stretches of room play (`room-play-tracker.ts`) split.
+       */
+      readonly count?: number;
     };
+
+/** The committed command count of the game this device hosts grew to `count` (room play bookkeeping, #884 2.13). */
+export interface LiveRoomLogCountOut {
+  readonly kind: "room-log-count";
+  readonly count: number;
+}
 
 /** The copy of a hand-over event that goes to main: a `room-host-token` keeps its slot and generation and loses the secret. */
 export function redactedHostEvent(event: LiveRoomHostOut): LiveRoomHostOut {

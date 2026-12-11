@@ -20,6 +20,7 @@ import { NO_ROOM, type RoomState, type SeatDeckEntry } from "../live/room-state.
 import { CLIENT_VERSION } from "../version.js";
 import { roomAppVersion, rulesFingerprint } from "../view/app-version.js";
 import { POOL_VERSION } from "../content/pool.js";
+import { emitRoomHostEvent } from "../live/room-play-tracker.js";
 import { takeLiveEnd } from "./live-presence-link.js";
 import { detectPlatform } from "./platform.js";
 
@@ -223,7 +224,12 @@ function spawn(): boolean {
       for (const listener of [...campaignListeners]) listener(event.data.message);
       return;
     }
+    if (event.data.kind === "room-log-count") {
+      emitRoomHostEvent(event.data);
+      return;
+    }
     if (event.data.kind === "room-host-token" || event.data.kind === "room-host-changed") {
+      emitRoomHostEvent(event.data);
       hostListener?.(event.data);
       return;
     }

@@ -46,7 +46,16 @@ import { CampaignRequestTracker, type CampaignRequestOutcome } from "../live/cam
 import { observeSeatedGame } from "./watch-history.js";
 import { RoomPlayBindings } from "./room-play-binding.js";
 import { RoomPlayWriter } from "./room-play-writer.js";
-import { trackChatSent, trackRoomState, type RoomPlayTracker } from "../live/room-play-tracker.js";
+import {
+  gameKeyOf,
+  progressOf,
+  tapRoomHostEvents,
+  trackChatSent,
+  trackHostChange,
+  trackLogCount,
+  trackRoomState,
+  type RoomPlayTracker,
+} from "../live/room-play-tracker.js";
 import type { RoomPlayRecord } from "../engine/room-play.js";
 import { epicTableConfig } from "../live/epic-start.js";
 import { packsForTakeover, takeoverPacksKey } from "../live/room-takeover-deps.js";
@@ -168,6 +177,78 @@ function writeRoomPlay(record: RoomPlayRecord, table: string): void {
   playWriter.submit(bound.gameId, record, bound.owner);
 }
 
+/**
+ * What each tracked game's save already holds of its room play (loaded once per game, by `gameKey`), so a reload of a
+ * game that changed hands resumes its hosted stretches (`trackRoomState`'s `persisted`, docs/host-migration.md 2.13).
+ * An entry is null until the load answers, or for a game whose save has none.
+ */
+const persistedPlay = new Map<string, RoomPlayRecord | null>();
+
+/** Starts the one load of the running game's persisted room play; when it answers, a tracker that missed it is seeded. */
+function primePersisted(next: RoomState): void {
+  if (next.roomId === null || !next.started || next.gameOver) return;
+  const key = gameKeyOf(next, null);
+  if (persistedPlay.has(key)) return;
+  persistedPlay.set(key, null);
+  try {
+    const { store, host } = appSession();
+    const gameId = store.state.gameId;
+    if (gameId === null || gameId === undefined || typeof host?.listSaves !== "function") return;
+    void host
+      .listSaves()
+      .then((saves) => {
+        const record = saves.find((save) => save.id === gameId)?.roomPlay;
+        if (!record || (!record.hosted && !record.handedOver && !record.handedOverTo)) return;
+        persistedPlay.set(key, record);
+        const tracker = playTracker;
+        if (!tracker || tracker.gameKey !== record.gameKey || tracker.handover) return;
+        const seeded = trackRoomState(null, state, record).tracker;
+        if (seeded?.handover) playTracker = { ...tracker, handover: seeded.handover };
+      })
+      .catch(() => {});
+  } catch {
+    // A session that cannot list saves has nothing persisted to resume from.
+  }
+}
+
+/**
+ * Writes the room play of a game that changed hands, from a host event or a state. A successor's save only exists once
+ * the swap resumed the game: until the app's host can record room play, its records wait for the next state.
+ */
+function writeHandoverPlay(tracker: RoomPlayTracker, record: RoomPlayRecord): void {
+  if (tracker.role === "host" && tracker.handover?.handedOver && playBindings.current === null) {
+    const { store, host } = appSession();
+    if (typeof host?.recordRoomPlay !== "function" || !store.state.gameId) return;
+  }
+  writeRoomPlay(record, tracker.table);
+}
+
+/**
+ * Host hand-over events (#884), heard on main whether or not a screen listens (`tapRoomHostEvents`, fed by
+ * `live-watch.ts`): the log count grew, or this device's hosting changed hands at `count` commands.
+ */
+tapRoomHostEvents((event) => {
+  const tracker = playTracker;
+  if (!tracker) return;
+  if (event.kind === "room-log-count") {
+    playTracker = trackLogCount(tracker, event.count);
+    return;
+  }
+  if (event.kind !== "room-host-changed" || event.slot !== tracker.table) return;
+  const atCount = event.count ?? tracker.handover?.logCount ?? 0;
+  if (event.mine) {
+    // The successor: nothing is written yet, its save comes with the swap (the next state with this device as host).
+    playTracker = trackHostChange(tracker, { to: "host", atCount, from: event.host });
+    return;
+  }
+  if (tracker.role !== "host") return;
+  const demoted = trackHostChange(tracker, { to: "guest", atCount });
+  playTracker = demoted;
+  // The old host's save says its game moved on (`handedOverTo`), with the stretch it hosted.
+  const record = demoted ? progressOf(demoted) : null;
+  if (demoted && record) writeHandoverPlay(demoted, record);
+});
+
 function trackPlay(next: RoomState): void {
   // A game that starts with this device seated is one it played, not watched: a lobby claim that was released before
   // Start never counts (`observeSeatedGame`).
@@ -179,19 +260,25 @@ function trackPlay(next: RoomState): void {
     seated: next.seats.some((s) => s.mine || (next.role === "host" && s.takenOver)),
   });
   const previous = playTracker;
-  const step = trackRoomState(previous, next);
+  if (!previous) primePersisted(next);
+  const step = trackRoomState(previous, next, persistedPlay.get(gameKeyOf(next, null)) ?? null);
   playTracker = step.tracker;
   playBindings.advance(previous, step.tracker);
   const table = (step.tracker ?? previous)?.table ?? next.tableId ?? "main";
   // As soon as the game starts, not only at its end: a refresh or a drop in between still finds it a room game.
-  if (step.progress) writeRoomPlay(step.progress, table);
+  if (step.progress) {
+    if (step.tracker?.handover) writeHandoverPlay(step.tracker, step.progress);
+    else writeRoomPlay(step.progress, table);
+  }
   const record = step.finished;
   if (!record) {
     if (!step.tracker) playBindings.release();
     return;
   }
-  if (record.role === "host") writeRoomPlay(record, table);
+  // A device whose game changed hands writes its finished record to its own save too (`handedOverTo` marks it stale).
+  if (record.role === "host" || record.handedOverTo !== undefined) writeRoomPlay(record, table);
   playBindings.release();
+  persistedPlay.delete(record.gameKey);
   for (const listener of [...playFinished]) listener(record);
 }
 
@@ -756,6 +843,9 @@ export function leaveRoom(options: { readonly closeRoom?: boolean } = {}): void 
   lastActivity = null;
   if (state.role === "none") return;
   postRoomCommand({ kind: "room-leave", ...(options.closeRoom ? { closeRoom: true } : {}) });
+  // A real leave, not the session swap's blip: a game that changed hands is not carried across it (`trackRoomState`).
+  playTracker = null;
+  persistedPlay.clear();
   deckWorker.destroy();
   publish(NO_ROOM);
 }

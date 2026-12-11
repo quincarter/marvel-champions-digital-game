@@ -4,7 +4,7 @@
  * replaced swaps to a guest session. A room without `succession` changes nothing.
  */
 import { describe, expect, it, vi } from "vitest";
-import type { LiveGameMessage, LiveRoomHostOut } from "./live-room-protocol.js";
+import type { LiveGameMessage, LiveRoomHostOut, LiveRoomLogCountOut } from "./live-room-protocol.js";
 import type { Command } from "@mc/engine";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
 import { liveGameOf } from "./live-game.js";
@@ -94,7 +94,7 @@ const flush = async (): Promise<void> => {
 function setup(options: { assess?: (...args: never[]) => Takeover; withTakeover?: boolean } = {}) {
   FakeSocket.all = [];
   const states: RoomState[] = [];
-  const hostEvents: LiveRoomHostOut[] = [];
+  const hostEvents: (LiveRoomHostOut | LiveRoomLogCountOut)[] = [];
   const store = new MemoryRoomStore();
   const socket: RoomSocketDeps = {
     WebSocket: FakeSocket,
@@ -187,7 +187,7 @@ describe("guest to host", () => {
     await flush();
     expect(t.importGame).toHaveBeenCalledWith(SAVE);
     // The token went to main only as an event without it, and into the host record.
-    expect(t.hostEvents).toContainEqual({ kind: "room-host-token", slot: "t1", gen: 5, token: "" });
+    expect(t.hostEvents).toContainEqual({ kind: "room-host-token", slot: "t1", gen: 5, token: "", count: STAMP.count });
     expect(JSON.stringify(t.hostEvents)).not.toContain("TTTT");
     expect(t.store.records.get("newgame1")).toMatchObject({
       roomId: "room00000002",
@@ -362,6 +362,8 @@ describe("host to guest", () => {
       host: "other",
       hostSeat: "s2",
       mine: false,
+      // The commands this host had hosted (none yet in this test: the room count is the welcome's).
+      count: 0,
     });
     // No end, no batch: the old host tells the room nothing on the way out.
     expect(socket.sent.slice(sentBefore).filter((m) => m.ch === "game")).toEqual([]);
@@ -377,6 +379,29 @@ describe("host to guest", () => {
     t.controller.onGameMessage({ kind: "command", gameKey: "g1", command: { type: "test" } as never, count: 1 });
     await flush();
     expect(FakeSocket.all.at(-1)).toBe(next);
+  });
+
+  it("tells main the committed count as the hosted game grows, and hands it to the demotion (room play, 2.13)", async () => {
+    const t = setup();
+    const socket = await host(t);
+    t.controller.onGameMessage({
+      kind: "game",
+      gameKey: "g1",
+      room: "room00000001",
+      game: { header: {}, commands: [], checksums: {} } as never,
+    });
+    await flush();
+    for (const count of [1, 2, 3]) {
+      t.controller.onGameMessage({ kind: "command", gameKey: "g1", command: { type: "pass" } as never, count });
+    }
+    expect(t.hostEvents.filter((e) => e.kind === "room-log-count")).toEqual([
+      { kind: "room-log-count", count: 1 },
+      { kind: "room-log-count", count: 2 },
+      { kind: "room-log-count", count: 3 },
+    ]);
+    socket.receive({ v: 1, ch: "room", kind: "host-changed", slot: "t1", gen: 1, host: "other", hostSeat: "s2" });
+    await flush();
+    expect(t.hostEvents).toContainEqual(expect.objectContaining({ kind: "room-host-changed", mine: false, count: 3 }));
   });
 
   it("reads a welcome that no longer honours its host token, in a room with succession, as demoted", async () => {

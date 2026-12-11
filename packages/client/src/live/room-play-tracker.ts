@@ -9,6 +9,7 @@
  */
 import type { PlayerId } from "@mc/engine";
 import type { RoomPlayRecord, RoomTakeover } from "../engine/room-play.js";
+import type { LiveRoomHostOut, LiveRoomLogCountOut } from "./live-room-protocol.js";
 import type { RoomSeat, RoomState } from "./room-state.js";
 
 /** What was seen of a seat at the previous state: who held it and whether the game was waiting on it. */
@@ -389,4 +390,21 @@ export function progressOf(tracker: RoomPlayTracker): RoomPlayRecord | null {
 /** This device sent a chat line: counted while a game is being tracked. */
 export function trackChatSent(tracker: RoomPlayTracker | null): RoomPlayTracker | null {
   return tracker ? { ...tracker, chatSent: tracker.chatSent + 1 } : tracker;
+}
+
+/**
+ * The always-on tap on host hand-over events (#884, docs/host-migration.md 2.13). `platform/live-watch.ts` emits every
+ * event the room worker posts; `platform/room.ts` taps it at load for its room play bookkeeping. It lives here, not in
+ * the lazy screen-facing `onRoomHostEvent`, so a hand-over is never missed while no lobby is open, and a test that
+ * mocks `live-watch.ts` needs nothing new from it.
+ */
+const hostEventTaps = new Set<(event: LiveRoomHostOut | LiveRoomLogCountOut) => void>();
+
+export function tapRoomHostEvents(listener: (event: LiveRoomHostOut | LiveRoomLogCountOut) => void): () => void {
+  hostEventTaps.add(listener);
+  return () => hostEventTaps.delete(listener);
+}
+
+export function emitRoomHostEvent(event: LiveRoomHostOut | LiveRoomLogCountOut): void {
+  for (const each of [...hostEventTaps]) each(event);
 }

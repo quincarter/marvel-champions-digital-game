@@ -27,6 +27,7 @@ import {
   type LiveControlMessage,
   type LiveGameMessage,
   type LiveRoomHostOut,
+  type LiveRoomLogCountOut,
   type LiveRoomIn,
 } from "./live-room-protocol.js";
 import { assessTakeover, type Takeover, type TakeoverOffer } from "./host-takeover.js";
@@ -93,7 +94,7 @@ export interface LiveRoomControllerDeps {
     readonly createRoom?: RoomSessionDeps["createRoom"];
     readonly resolveRoomCode?: RoomSessionDeps["resolveRoomCode"];
     /** Host hand-over (#884): the hand-over events for main, `room-host-token` already stripped of its token. */
-    readonly onHostEvent?: (event: LiveRoomHostOut) => void;
+    readonly onHostEvent?: (event: LiveRoomHostOut | LiveRoomLogCountOut) => void;
     /**
      * Host hand-over (#884): what this device needs to take a room over from its own mirror, which only the app can say
      * (the installed packs) and do (write a saved game). Absent: every offer is declined (`unsupported`) and a vacant
@@ -190,6 +191,10 @@ export class LiveRoomController {
     readonly ready: Extract<Takeover, { kind: "ready" }>;
   } | null = null;
   readonly #answered = new Set<string>();
+  /** The newest command count this device's hosted game reached (`command` messages); 0 outside one. */
+  #hostedCount = 0;
+  /** The command count of the claim last sent (its stamp), the successor's `atCount` for the events that follow. */
+  #claimedCount: number | null = null;
   /** Games this device handed over: whatever the engine worker still streams for one is dropped, never made a room of its own. */
   readonly #handedOver = new Set<string>();
 
@@ -276,6 +281,11 @@ export class LiveRoomController {
         const live = this.#live;
         if (live?.gameKey !== message.gameKey) return;
         live.publisher.command(message.command, message.count, message.checksum, message.outcome);
+        // Room play (#884 2.13): the committed count, told before the state that ends the game.
+        if (message.count !== this.#hostedCount) {
+          this.#hostedCount = message.count;
+          this.#deps.room?.onHostEvent?.({ kind: "room-log-count", count: message.count });
+        }
         if (message.pod)
           live.pod?.outbound(message.pod.outbound, message.pod.inboundSeq, message.pod.awaiting === true);
         this.#touch(live);
@@ -570,6 +580,7 @@ export class LiveRoomController {
   /** Starts a session in place of any earlier one (a host leaving its room ends its game's stream first). */
   #newSession(role: "host" | "guest", name: string, server: string | null): RoomSession {
     this.#closeSession();
+    this.#hostedCount = 0;
     const room = this.#deps.room;
     if (!room) throw new Error("rooms are not set up in this worker");
     const session: RoomSession = new RoomSession(role, name, {
@@ -740,6 +751,7 @@ export class LiveRoomController {
     // Marked first: sending publishes the state, which looks at the offer again. A socket that is down leaves it unanswered.
     this.#answered.add(key);
     this.#claim = { session, slot, gen, ready: result };
+    this.#claimedCount = result.stamp.count;
     const claim = { stamp: result.stamp, ...(result.proof ? { proof: result.proof } : {}), mods: result.mods };
     if (!session.hostClaim(slot, gen, claim)) {
       this.#answered.delete(key);
@@ -771,12 +783,28 @@ export class LiveRoomController {
       host: "",
       ...(slot?.hostSeat === undefined ? {} : { hostSeat: slot.hostSeat }),
       mine: false,
+      count: this.#countOf(session),
     });
+  }
+
+  /**
+   * The commands this device's log holds for a host change, for room play: the successor's is its claim's stamp (the log
+   * it takes over), a host's own is the count its game reached or the room's count from the welcome, a guest's its mirror.
+   */
+  #countOf(session: RoomSession, event?: LiveRoomHostOut): number {
+    if (event?.kind === "room-host-token" || (event?.kind === "room-host-changed" && event.mine)) {
+      const claimed = this.#claim?.ready.stamp.count ?? this.#claimedCount;
+      if (claimed !== null && claimed !== undefined) return claimed;
+    }
+    const view = session.takeoverView();
+    // A host session holds no mirror: the count it hosted (0 before a command, which the tracker's own count covers).
+    return session.role === "host" ? this.#hostedCount : view.mirror.count;
   }
 
   #onHost(session: RoomSession, event: LiveRoomHostOut): void {
     if (this.#session !== session) return;
-    this.#deps.room?.onHostEvent?.(redactedHostEvent(event));
+    const count = this.#countOf(session, event);
+    this.#deps.room?.onHostEvent?.(redactedHostEvent(count === undefined ? event : { ...event, count }));
     if (event.kind === "room-host-token") {
       const claim = this.#claim;
       // Only the answer to the claim this session sent, at its generation or the one the commit made: anything else is stale.
