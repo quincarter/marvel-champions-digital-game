@@ -1457,6 +1457,13 @@ export class GameRoomLogic {
             return;
           }
         }
+        // A replacement log whose staged rows or header have not all landed (a failed `log` write, or one still in flight)
+        // is not a log to hand over: the commit's header put would make the staged generation the stored game without
+        // its rows. Not a verdict on the claimant: the fence comes down and the offer stays until the log is saved.
+        if (table.staging || table.unsaved || table.headerDirty) {
+          failed = { refused: "not-saved", judged: false };
+          return;
+        }
         // Judged again at the put: the table, the generation and the claimant's seat are as the claim found them.
         const skip = (refused: Refusal): void => {
           failed = { refused, judged: true };

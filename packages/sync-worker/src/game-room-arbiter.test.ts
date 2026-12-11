@@ -604,6 +604,40 @@ describe("host-claim: the arbiter and the commit", () => {
     expect(fresh.logLength()).toBe(45);
   });
 
+  it("refuses a hand-over while a replacement log is unsaved, so a reload never serves a staged log without its rows", async () => {
+    const t = await table();
+    await t.send(t.h, { ch: "room", kind: "host-order", slot: "t1", order: ["s2"] });
+    // The same game's repair: five commands, whose header put fails (the staged rows are written, the switch is not).
+    t.failPut("t1:header");
+    await t
+      .send(t.h, {
+        ch: "game",
+        kind: "log",
+        table: "t1",
+        header: { h: 1 },
+        gid: GID,
+        commands: Array.from({ length: 5 }, (_, i) => ({ n: i })),
+        checksums: { "0": "s0", ...sums(0, 5) },
+      })
+      .catch(() => undefined);
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    await t.claim(t.ann);
+    expect(t.ann.of("host-token")).toEqual([]);
+    expect(t.bea.of("host-changed")).toEqual([]);
+    // Evicted and reloaded: the stored game is still the committed one, whole.
+    const fresh = new GameRoomLogic(
+      t.storage,
+      { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024, hostMigration: true },
+      () => 1_000,
+    );
+    const watcher = new FakeSocket();
+    await fresh.message(
+      watcher,
+      JSON.stringify({ v: 1, ch: "room", kind: "hello", caps: ["watch", "chat", "seats"], name: "W", build: BUILD }),
+    );
+    expect(fresh.logLength()).toBe(3);
+  });
+
   for (const key of ["lobby", "t1:header"]) {
     it(`rolls back when the put of ${key} fails: not-saved, no token, old token valid, epoch unchanged, a retry commits`, async () => {
       const t = await table();
