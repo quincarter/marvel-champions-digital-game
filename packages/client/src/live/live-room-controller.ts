@@ -21,7 +21,13 @@ import {
   type RoomSocketDeps,
 } from "./room-socket.js";
 import { gidOfGame, LivePublisher, NO_LIVE_STATUS, type LiveStatus } from "./live-publisher.js";
-import { FIRST_TABLE, type ClientMessage, type RoomBuild, type RoomDevice } from "@mc/sync-worker/room-protocol";
+import {
+  FIRST_TABLE,
+  ORGANIZER_SLOT,
+  type ClientMessage,
+  type RoomBuild,
+  type RoomDevice,
+} from "@mc/sync-worker/room-protocol";
 import {
   redactedHostEvent,
   type LiveControlMessage,
@@ -621,6 +627,11 @@ export class LiveRoomController {
         this.#postRoom(state, server);
         this.#postMirrorCount(session, state.succession);
         if (state.hostOffer) this.#answerOffer(session);
+        const waiting = this.#resumeOnHosting;
+        if (waiting?.session === session && session.hostedTable === waiting.slot) {
+          this.#resumeOnHosting = null;
+          waiting.resume();
+        }
       },
       // Host hand-over (#884): a room without `succession` never raises any of these.
       onHost: (event) => this.#onHost(session, event),
@@ -659,6 +670,7 @@ export class LiveRoomController {
     this.#rejoinTicket++;
     this.#hostFallback = null;
     this.#claim = null;
+    this.#resumeOnHosting = null;
     this.#answered.clear();
     const session = this.#session;
     if (!session) return;
@@ -680,15 +692,16 @@ export class LiveRoomController {
   // -- host hand-over (#884, docs/host-migration.md 2.8, 2.10) -------------------------------------------------------
 
   /** What `assessTakeover` judges against, from the session's own room state; null when this device cannot judge. */
-  #assessOf(session: RoomSession, offer: TakeoverOffer): Takeover | null {
+  #assessOf(session: RoomSession, offer: TakeoverOffer, slot: string): Takeover | null {
     const takeover = this.#deps.room?.takeover;
     const roomId = session.roomId;
     const view = session.takeoverView();
     if (!takeover || !roomId) return null;
     const state = session.state();
     const settings = state.settings;
-    // The one table of a standard or Competitive room. An Epic table or the organizer is another piece's.
-    if (state.mode === "epic") return null;
+    // The one table of a standard or Competitive room, or one table of an Epic room (the mirror this device holds is the
+    // table it plays at). The organizer's slot is another piece's (P14).
+    if (!this.#hostableSlot(session, slot)) return null;
     const assess = takeover.assess ?? assessTakeover;
     return assess(view.mirror, offer, {
       build: this.#deps.room?.build,
@@ -701,9 +714,20 @@ export class LiveRoomController {
         : undefined,
       lobbyMods: settings?.mods ?? [],
       roomId,
+      // An Epic table's game carries its pod placement in its header's config; its room fields are a standard room's.
       roomFields: roomHostFieldsOf(state, state.mode === "competitive" ? "competitive" : "standard"),
       save: takeover.save(),
     });
+  }
+
+  /**
+   * Whether this device could host `slot` from its own mirror: the one table of a standard or Competitive room, or in an
+   * Epic room the table it plays at (its mirror is that table's log). The organizer's slot and every other table are not.
+   */
+  #hostableSlot(session: RoomSession, slot: string): boolean {
+    if (slot === ORGANIZER_SLOT) return false;
+    if (session.state().mode !== "epic") return slot === FIRST_TABLE;
+    return session.takeoverView().table === slot;
   }
 
   /**
@@ -711,7 +735,8 @@ export class LiveRoomController {
    * host this game, waits otherwise (the next state or mirror change looks again, until the offer lapses).
    */
   #answerOffer(session: RoomSession): void {
-    if (this.#session !== session || session.role !== "guest") return;
+    // A device that hosts a slot already (an Epic table host is a guest session the room promoted) is never a successor.
+    if (this.#session !== session || session.role !== "guest" || session.hosting) return;
     const offer = session.state().hostOffer;
     if (!offer) return;
     const key = `${offer.slot}:${offer.gen}`;
@@ -728,7 +753,7 @@ export class LiveRoomController {
   /** A vacant slot after the grace: the same judgement, from the mirror's own gid and epoch. */
   #claimVacant(session: RoomSession, slot: string, gen: number): void {
     if (this.#session !== session || !session.state().succession) return;
-    if (slot !== FIRST_TABLE || !this.#deps.room?.takeover) return;
+    if (!this.#hostableSlot(session, slot) || !this.#deps.room?.takeover || session.hosting) return;
     const view = session.takeoverView();
     const gid = view.gid;
     if (gid === undefined) return;
@@ -738,8 +763,9 @@ export class LiveRoomController {
   #attempt(session: RoomSession, slot: string, gen: number, offer: TakeoverOffer, offered: boolean): void {
     const key = `${slot}:${gen}`;
     if (this.#answered.has(key)) return;
-    // Only the standard table is built here; any other slot is declined so the room moves on to the next seat.
-    const result: Takeover | null = slot === FIRST_TABLE ? this.#assessOf(session, offer) : null;
+    // A table is built here (the standard room's, or the Epic table this device plays at); the organizer's slot is
+    // declined so the room moves on to the next seat.
+    const result: Takeover | null = this.#hostableSlot(session, slot) ? this.#assessOf(session, offer, slot) : null;
     if (result === null) {
       if (offered) {
         this.#answered.add(key);
@@ -831,11 +857,15 @@ export class LiveRoomController {
       // Only the answer to the claim this session sent, at its generation or the one the commit made: anything else is stale.
       if (!claim || claim.session !== session || claim.slot !== event.slot || event.gen < claim.gen) return;
       this.#claim = null;
-      void this.#becomeHost(session, claim.ready, event.token);
+      void this.#becomeHost(session, claim.ready, event.token, claim.slot);
       return;
     }
     // Another device is the room's host now: a host session stands down. A guest session just shows it.
     if (!event.mine && session.role === "host" && event.slot === FIRST_TABLE) this.#demote(session);
+    // An Epic table's host is a guest session the room promoted: it stands down in place, when its own table changed hands.
+    else if (!event.mine && session.role === "guest" && session.hosting && session.hostedTable === event.slot) {
+      this.#standDown(session);
+    }
   }
 
   /**
@@ -843,7 +873,12 @@ export class LiveRoomController {
    * record is written with the new token, and the guest session is swapped for a host one that resumes it exactly as a
    * reloading host does (`#begin`: `requireAdmittedRoom`, `adoptGid` with the stamp's gid). The token goes only into that record.
    */
-  async #becomeHost(session: RoomSession, ready: Extract<Takeover, { kind: "ready" }>, token: string): Promise<void> {
+  async #becomeHost(
+    session: RoomSession,
+    ready: Extract<Takeover, { kind: "ready" }>,
+    token: string,
+    slot: string,
+  ): Promise<void> {
     const takeover = this.#deps.room?.takeover;
     const roomId = session.roomId;
     const code = session.code ?? session.state().code;
@@ -854,6 +889,10 @@ export class LiveRoomController {
     // Left, replaced or swapped while the game was being written: this token is no use to anyone.
     if (!gameKey || this.#session !== session) return;
     const at = (this.#deps.now ?? Date.now)();
+    if (session.state().mode === "epic") {
+      await this.#becomeTableHost(session, slot, gameKey, ready, token, { roomId, code, name, server, at });
+      return;
+    }
     const record: LiveRoomRecord = {
       gameKey,
       roomId,
@@ -888,6 +927,64 @@ export class LiveRoomController {
     this.#resumeHostOn(host, record, server, code);
     // The game in progress for this room: the screen resumes that save, which finds the record above (`#begin`).
     this.#deps.room?.onResumeGame?.(gameKey);
+  }
+
+  /**
+   * An Epic table's hand-over reaches this device (section 2.11): the room promoted its own participant in place (as it
+   * does when the organizer assigns a table host), and sent its table token, which the session keeps for every later hello.
+   * So no session swap: the claimed game is written as a save, its record names the room's table and admission id (so the
+   * resumed publisher reconciles with the log the room holds, `#begin`), and the screen resumes it once the roster says
+   * this device hosts the table. Its pod link is rebuilt from the log as for any reloaded table host.
+   */
+  async #becomeTableHost(
+    session: RoomSession,
+    slot: string,
+    gameKey: string,
+    ready: Extract<Takeover, { kind: "ready" }>,
+    token: string,
+    at: {
+      readonly roomId: string;
+      readonly code: string;
+      readonly name: string;
+      readonly server: string | null;
+      readonly at: number;
+    },
+  ): Promise<void> {
+    const record: LiveRoomRecord = {
+      gameKey,
+      roomId: at.roomId,
+      hostToken: token,
+      createdAt: at.at,
+      lastActiveAt: at.at,
+      code: at.code,
+      name: at.name,
+      gid: ready.stamp.gid,
+    };
+    try {
+      await this.#storeAt(at.server)?.save(record);
+    } catch {
+      // Without a durable record a reload could not reconcile with the room's log: stay a guest, the slot opens again.
+      return;
+    }
+    if (this.#session !== session) return;
+    this.#leftRooms.delete(leftRoomKey(at.server, at.roomId));
+    const resume = (): void => this.#deps.room?.onResumeGame?.(gameKey);
+    if (session.hostedTable === slot) resume();
+    else this.#resumeOnHosting = { session, slot, resume };
+  }
+
+  /** The claimed Epic table's resume waits for the roster to name this device its host (`#becomeTableHost`). */
+  #resumeOnHosting: { readonly session: RoomSession; readonly slot: string; readonly resume: () => void } | null = null;
+
+  /** An Epic table host whose table changed hands stands down in place: its game stops streaming, the session stays a guest. */
+  #standDown(session: RoomSession): void {
+    if (this.#session !== session) return;
+    const live = this.#live?.room === session ? this.#live : null;
+    if (live) {
+      this.#handedOver.add(live.gameKey);
+      this.#end(live);
+    }
+    this.#mirrorCountSent = -1;
   }
 
   /**

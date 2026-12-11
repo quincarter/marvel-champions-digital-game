@@ -538,3 +538,131 @@ describe("a room without succession", () => {
     expect(g.last()).toMatchObject({ connection: "ended", problem: "gone" });
   });
 });
+
+// -- Epic table slots (P13) ---------------------------------------------------------------------------------------------
+
+const epicSettings = { ...settings, mode: "epic" };
+const epicLobby = {
+  v: 1,
+  ch: "room",
+  kind: "lobby",
+  code: "ABC234",
+  rev: 1,
+  settings: epicSettings,
+  tables: [
+    { id: "t1", name: "One", pod: "pa" },
+    { id: "t2", name: "Two", pod: "pb", host: "hostB" },
+  ],
+  pods: [
+    { id: "pa", name: "pa" },
+    { id: "pb", name: "pb" },
+  ],
+  seats: [
+    { id: "s1", label: "H1", table: "t1", holder: "hostA" },
+    { id: "s3", label: "H3", table: "t2", holder: "hostB" },
+    { id: "s4", label: "H4", table: "t2", holder: "me" },
+  ],
+};
+const roster = (meRole: "host" | "watcher") => ({
+  v: 1,
+  ch: "room",
+  kind: "roster",
+  participants: [
+    { id: "org", role: "host", organizer: true, name: "Org", build: BUILD },
+    { id: "hostA", role: "host", table: "t1", name: "A", build: BUILD },
+    { id: "hostB", role: "host", table: "t2", name: "B", build: BUILD },
+    { id: "me", role: meRole, ...(meRole === "host" ? { table: "t2" } : {}), name: "Me", build: BUILD },
+  ],
+});
+const epicOffer = (slot = "t2", gen = 0) => ({ ...offerMessage(gen), slot });
+const epicLog = { ...logOf(2), table: "t2" };
+
+/** A seat holder at Epic table t2, a watcher of the roster, holding t2's log, in a room that advertises succession. */
+async function epicSeat(t: ReturnType<typeof setup>): Promise<FakeSocket> {
+  t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "Me" });
+  await flush();
+  const socket = FakeSocket.all[0]!;
+  socket.welcome("watcher");
+  socket.receive(roster("watcher"));
+  socket.receive(epicLobby);
+  socket.receive({ ...epicLog });
+  return socket;
+}
+
+describe("Epic table hosts", () => {
+  it("claims its own table's offer from the mirror, keeps the room's table token, and resumes the claimed game once the roster names it host", async () => {
+    const t = setup();
+    const socket = await epicSeat(t);
+    socket.receive(epicOffer());
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([]);
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toEqual([
+      expect.objectContaining({ slot: "t2", gen: 0, stamp: STAMP }),
+    ]);
+
+    // The room mints the host token and the table token, then tells everyone and promotes this participant in place.
+    socket.receive({ v: 1, ch: "room", kind: "host-token", slot: "t2", gen: 1, token: "T".repeat(32) });
+    socket.receive({ v: 1, ch: "room", kind: "table-host-token", table: "t2", token: "T".repeat(32) });
+    await flush();
+    expect(t.importGame).toHaveBeenCalledWith(SAVE);
+    expect(t.store.records.get("newgame1")).toMatchObject({ roomId: "room00000002", code: "ABC234", gid: "gid1" });
+    // No session swap: the same socket stays, and nothing resumes before the room says this device hosts the table.
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(t.onResumeGame).not.toHaveBeenCalled();
+    socket.receive({ v: 1, ch: "room", kind: "host-changed", slot: "t2", gen: 1, host: "me", hostSeat: "s4" });
+    socket.receive(roster("host"));
+    await flush();
+    expect(t.onResumeGame).toHaveBeenCalledWith("newgame1");
+    expect(JSON.stringify(t.hostEvents)).not.toContain("TTTT");
+  });
+
+  it("answers an offer for a table it does not play at with nothing: the room offers only its own table's seats", async () => {
+    const t = setup();
+    const socket = await epicSeat(t);
+    socket.receive(epicOffer("t1"));
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toEqual([]);
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([
+      expect.objectContaining({ slot: "t1", why: "unsupported" }),
+    ]);
+  });
+
+  it("still declines the organizer slot as unsupported", async () => {
+    const t = setup();
+    const socket = await epicSeat(t);
+    socket.receive({ ...epicOffer("@organizer"), count: 0 });
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toEqual([]);
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([
+      expect.objectContaining({ slot: "@organizer", why: "unsupported" }),
+    ]);
+  });
+
+  it("claims a vacant table on the player's explicit take-over, never the organizer slot", async () => {
+    const t = setup();
+    const socket = await epicSeat(t);
+    socket.receive({
+      v: 1,
+      ch: "room",
+      kind: "table",
+      table: { id: "t2", hostConnected: false, commands: 2, ended: false, hasHeader: true, gid: "gid1" },
+    });
+    t.controller.onRoomCommand({ kind: "room-host-claim", slot: "@organizer", gen: 0 });
+    expect(socket.sent.some((m) => m.kind === "host-claim")).toBe(false);
+    t.controller.onRoomCommand({ kind: "room-host-claim", slot: "t2", gen: 3 });
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toEqual([
+      expect.objectContaining({ slot: "t2", gen: 3 }),
+    ]);
+  });
+
+  it("a table host whose table changed hands stands down in place: no new session, its game stops streaming", async () => {
+    const t = setup();
+    const socket = await epicSeat(t);
+    // This device is table t2's host already (the organizer promoted it).
+    socket.receive(roster("host"));
+    expect(FakeSocket.all).toHaveLength(1);
+    socket.receive({ v: 1, ch: "room", kind: "host-changed", slot: "t2", gen: 1, host: "other", hostSeat: "s3" });
+    await flush();
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(t.hostEvents).toContainEqual(
+      expect.objectContaining({ kind: "room-host-changed", slot: "t2", mine: false }),
+    );
+  });
+});

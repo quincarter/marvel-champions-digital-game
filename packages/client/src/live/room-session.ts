@@ -815,6 +815,8 @@ export class RoomSession {
    * the room last said it (absent from an older room) and its admission id. The mirror is the session's own: read, never kept.
    */
   takeoverView(): {
+    /** The table the mirror is of (an Epic seat holder's own table; the one table elsewhere). */
+    readonly table: string;
     readonly mirror: GameMirror;
     readonly epoch: number | undefined;
     readonly gid: string | undefined;
@@ -823,6 +825,7 @@ export class RoomSession {
   } {
     const table = this.#model.view;
     return {
+      table,
       mirror: this.#mirrorOf(table),
       epoch: this.#epochs.get(table),
       gid: this.#model.table?.gid,

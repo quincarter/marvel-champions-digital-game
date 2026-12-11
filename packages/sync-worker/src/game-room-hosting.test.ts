@@ -90,6 +90,7 @@ describe("eligibility and successors", () => {
     expect(isEligible(seat("s2", { connected: false }), "t1")).toBe(false);
     expect(isEligible(seat("s2", { watchOnly: true }), "t1")).toBe(false);
     expect(isEligible(seat("s2", { left: true }), "t1")).toBe(false);
+    expect(isEligible(seat("s2", { hosts: true }), "t1")).toBe(false); // one device hosts one slot
     expect(isEligible(seat("s2", { table: "t2" }), "t1")).toBe(false);
     expect(isEligible(seat("s2", { table: "t2" }), "@organizer")).toBe(true);
   });

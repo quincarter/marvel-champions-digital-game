@@ -133,12 +133,21 @@ export interface SeatFacts {
   /** Its holder is an anonymous watcher, or the seat is left. */
   watchOnly?: boolean;
   left?: boolean;
+  /** Its holder already hosts a slot (an Epic table, or the organizer): one device hosts one slot (`bad-table-host`). */
+  hosts?: boolean;
 }
 
-/** Whether a seat could host a slot now: held and connected, not a watcher, not left, at that table (any, for the organizer). */
+/**
+ * Whether a seat could host a slot now: held and connected, not a watcher, not left, its holder not already hosting a
+ * slot, at that table (any, for the organizer).
+ */
 export function isEligible(seat: SeatFacts, slot: string): boolean {
   return (
-    seat.connected && seat.watchOnly !== true && seat.left !== true && (slot === ORGANIZER_SLOT || seat.table === slot)
+    seat.connected &&
+    seat.watchOnly !== true &&
+    seat.left !== true &&
+    seat.hosts !== true &&
+    (slot === ORGANIZER_SLOT || seat.table === slot)
   );
 }
 
