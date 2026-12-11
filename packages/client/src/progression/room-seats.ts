@@ -55,11 +55,18 @@ export function mergeRoomGames<
   for (const row of allRows) {
     if (row.roomPlay && FINISHED.has(row.status ?? "")) finishedKeys.add(row.roomPlay.gameKey);
   }
-  const rows = allRows.filter((row) => {
+  const isStale = (row: T): boolean => {
     const play = row.roomPlay;
-    if (!play || FINISHED.has(row.status ?? "")) return true;
-    return !(play.handedOverTo !== undefined || (play.role === "host" && finishedKeys.has(play.gameKey)));
-  });
+    if (!play || FINISHED.has(row.status ?? "")) return false;
+    return play.handedOverTo !== undefined || (play.role === "host" && finishedKeys.has(play.gameKey));
+  };
+  const rows = allRows.filter((row) => !isStale(row));
+  // A stale row is never the game's record or a game of its own, but the seats and friends it held still belong to the
+  // game another row of it carries (the former host's device played those seats).
+  const staleRows = new Map<string, T[]>();
+  for (const row of allRows) {
+    if (isStale(row)) staleRows.set(row.roomPlay!.gameKey, [...(staleRows.get(row.roomPlay!.gameKey) ?? []), row]);
+  }
   const groups = new Map<string, T[]>();
   for (const row of rows) {
     const key = row.roomPlay?.gameKey;
@@ -76,7 +83,8 @@ export function mergeRoomGames<
     if (done.has(key)) continue;
     done.add(key);
     const group = groups.get(key)!;
-    if (group.length === 1) {
+    const extra = staleRows.get(key) ?? [];
+    if (group.length === 1 && extra.length === 0) {
       out.push(row);
       continue;
     }
@@ -92,8 +100,9 @@ export function mergeRoomGames<
         if (candFin) base = candidate;
       } else if (hostBeats || (sameRole && newer)) base = candidate;
     }
-    const mySeats = [...new Set(group.flatMap((r) => r.roomPlay!.mySeats))];
-    const friends = [...new Set(group.flatMap((r) => r.roomPlay!.friends ?? []))];
+    const sources = [...group, ...extra];
+    const mySeats = [...new Set(sources.flatMap((r) => r.roomPlay!.mySeats))];
+    const friends = [...new Set(sources.flatMap((r) => r.roomPlay!.friends ?? []))];
     out.push({
       ...base,
       roomPlay: { ...base.roomPlay!, mySeats, ...(base.roomPlay!.friends === undefined ? {} : { friends }) },
