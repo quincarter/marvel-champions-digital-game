@@ -62,8 +62,9 @@ a choice has 2 to 8 options and its `default` is one of their values. `mc-pack v
 
 `links` (optional) lists up to 6 places the pack is posted or talked about, `{ "label": "Discord thread", "url": "https://discord.com/channels/...", "lang": "en" }`:
 `label` is 1 to 60 characters, `url` an `https` address (anything else fails `mc-pack validate`), `lang` is `en` or `es` when the page is in one
-language. They show as buttons on the pack's Mod Store page. The desktop app opens only Discord, Google Drive, OneDrive and
-Gideon's Gaming addresses; other sites open on the web build.
+language. They show as buttons on the pack's Mod Store page, each with the site it goes to beside the label. The desktop app
+opens only `discord.com/channels/*` and `discord.com/invite/*`, `discord.gg`, `drive.google.com`, `1drv.ms`, `onedrive.live.com` and
+`gideonsgaming.com` addresses; for any other site it shows the address to copy. The web build opens any https site.
 
 `tags`, `wave` and `unlock` (all optional) shape how the pack shows up in the game:
 

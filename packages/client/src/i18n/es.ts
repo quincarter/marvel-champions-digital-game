@@ -944,6 +944,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "modStore.links.requires": "Requiere",
   "modStore.links.includes": "Incluye",
   "modStore.links.web": "Enlaces",
+  "modStore.links.refused": "La aplicación de escritorio no puede abrir este sitio. Copia la dirección: {url}",
   "modStore.more.caption": "Más paquetes de aficionados:",
   "modStore.settings.gear": "Ajustes del mod",
   "modStore.more.discord": "Discord",

@@ -145,3 +145,27 @@ describe("ModStoreController.back", () => {
     expect(focusKey).toHaveBeenLastCalledWith("tile:a");
   });
 });
+
+describe("ModStoreController.refuseLink", () => {
+  it("keeps the refused address and draws, and opening another pack or going back clears it", () => {
+    const draw = vi.fn();
+    const ctl = new ModStoreController();
+    ctl.attach({
+      draw,
+      drawSoon: vi.fn(),
+      showNotice: vi.fn(),
+      focusKey: vi.fn(),
+      hasFocus: () => false,
+      leave: vi.fn(),
+    });
+    ctl.openPack("a");
+    ctl.refuseLink("https://example.org/x");
+    expect(ctl.refusedLink).toBe("https://example.org/x");
+    expect(draw).toHaveBeenCalled();
+    ctl.openPack("b");
+    expect(ctl.refusedLink).toBeNull();
+    ctl.refuseLink("https://example.org/y");
+    ctl.back();
+    expect(ctl.refusedLink).toBeNull();
+  });
+});

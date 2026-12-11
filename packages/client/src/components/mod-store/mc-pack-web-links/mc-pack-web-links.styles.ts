@@ -17,6 +17,14 @@ export const McPackWebLinksStyles = css`
     text-transform: uppercase;
     opacity: 0.6;
   }
+  /* The address a refused link would have opened: plain text the player can select and copy. */
+  .refused {
+    flex: 1 1 100%;
+    font-size: var(--mc-small-11, 11px);
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+  }
   mc-button {
     flex: none;
     min-height: 44px;

@@ -8,8 +8,13 @@ import type { McPackWebLinks } from "../McPackWebLinks.js";
 const links = {
   heading: "Links",
   links: [
-    { key: "weblink:0", label: "Discord thread", url: "https://discord.com/channels/1/2/3" },
-    { key: "weblink:1", label: "Shared folder (ES)", url: "https://drive.google.com/drive/folders/x" },
+    { key: "weblink:0", label: "Discord thread", host: "discord.com", url: "https://discord.com/channels/1/2/3" },
+    {
+      key: "weblink:1",
+      label: "Shared folder (ES)",
+      host: "drive.google.com",
+      url: "https://drive.google.com/drive/folders/x",
+    },
   ],
 };
 
@@ -25,6 +30,17 @@ describe("mc-pack-web-links", () => {
       { type: "open-url", url: "https://discord.com/channels/1/2/3" },
       { type: "open-url", url: "https://drive.google.com/drive/folders/x" },
     ]);
+    el.remove();
+  });
+
+  it("shows the host beside each label and in its accessible name, and the address of a refused link", async () => {
+    const el = await mount<McPackWebLinks>("mc-pack-web-links", {
+      links: { ...links, refused: "Copy: https://x.test/" },
+    });
+    const first = el.shadowRoot!.querySelector("mc-button")!;
+    expect(first.getAttribute("accessible-label")).toBe("Discord thread, discord.com");
+    expect((first as unknown as { label: string }).label).toBe("Discord thread (discord.com) ↗");
+    expect(el.shadowRoot!.querySelector(".refused")!.textContent).toBe("Copy: https://x.test/");
     el.remove();
   });
 

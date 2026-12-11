@@ -201,7 +201,7 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
       tileOf: (id) => allTiles.find((one) => one.id === id),
       thumbOf: (one) => pictures.thumbOf(one),
     }),
-    webLinks: packWebLinksOf(webLinks),
+    webLinks: packWebLinksOf(webLinks, ctl.refusedLink),
     body: packBodyOf(loadStatus, page.body),
     status: packStatusOf({ running, removeError: ctl.error, requirement: page.requirement }),
     actions: actionsOf({ tile, busy, confirmingRemove: ctl.confirmingRemove }),
