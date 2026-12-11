@@ -1071,6 +1071,28 @@ describe("account service", () => {
       expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN);
     });
 
+    it("a session taken up while leaving the old one unlinks keeps its signed-in state", async () => {
+      const h = harness({
+        stored: true,
+        routes: (url, init) =>
+          url.endsWith("/auth/devices") && String(new Headers(init?.headers).get("authorization")) === `Bearer ${TOKEN}`
+            ? jsonResponse(401, { reason: "unauthorized", error: "x" })
+            : undefined,
+      });
+      let unlinked!: () => void;
+      h.sync.unlinkAccount.mockImplementationOnce(() => new Promise<void>((resolve) => (unlinked = resolve)));
+      const leaving = h.service.refreshDevices();
+      await vi.waitFor(() => expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN));
+      storeSession(h, OTHER);
+      await h.service.open();
+      const statusB = h.service.status();
+      expect(statusB.kind).toBe("signed-in");
+      unlinked();
+      await leaving;
+      expect(h.service.status()).toEqual(statusB);
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+    });
+
     it("sync's sign-out revokes the session it names, even one this service never held", async () => {
       const h = harness();
       await h.service.signOut(true, TOKEN);
