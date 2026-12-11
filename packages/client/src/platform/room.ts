@@ -59,7 +59,6 @@ import {
 } from "../live/room-play-tracker.js";
 import type { RoomPlayRecord } from "../engine/room-play.js";
 import { epicTableConfig } from "../live/epic-start.js";
-import { packsForTakeover, takeoverPacksKey } from "../live/room-takeover-deps.js";
 import { RoomDeckWorker } from "../live/room-deck-check-client.js";
 import { withRequiredPacks } from "../packs/pack-runtime.js";
 import {
@@ -87,7 +86,6 @@ import {
   competitiveSeatOrder,
   type SealedScenarios,
 } from "../live/competitive-start.js";
-import { roomHostFieldsOf } from "../live/room-host-fields.js";
 import { setSeatContextSource } from "../view/seat-context.js";
 import { cursorToSend, someoneArrived } from "../view/villain-pacing.js";
 import { selfAnswered } from "../view/room-notices.js";
@@ -385,16 +383,23 @@ export function talkedAnswer(choice: PendingChoice, local: boolean): string | nu
 /** The packs last sent to the worker for a takeover (#884); null while none went. */
 let takeoverPacksSent: string | null = null;
 
-/** A room with `succession` gets the installed packs it may need sent to the worker once; any other room sends nothing. */
+/**
+ * A room with `succession` gets the installed packs it may need sent to the worker once; any other room sends nothing.
+ * The helpers load on the first such room, so single player and offline play never fetch them.
+ */
 function syncTakeoverPacks(next: RoomState): void {
   if (!next.succession || next.role === "none") {
     takeoverPacksSent = null;
     return;
   }
-  const packs = packsForTakeover(next, loadedPacks());
-  const key = takeoverPacksKey(packs);
-  if (key === takeoverPacksSent || (packs.length === 0 && takeoverPacksSent === null)) return;
-  if (postRoomCommand({ kind: "room-packs", packs })) takeoverPacksSent = key;
+  void import("../live/room-takeover-deps.js").then(({ packsForTakeover, takeoverPacksKey }) => {
+    // The room may have moved on while the module loaded: judge the latest state.
+    if (!state.succession || state.role === "none") return;
+    const packs = packsForTakeover(state, loadedPacks());
+    const key = takeoverPacksKey(packs);
+    if (key === takeoverPacksSent || (packs.length === 0 && takeoverPacksSent === null)) return;
+    if (postRoomCommand({ kind: "room-packs", packs })) takeoverPacksSent = key;
+  });
 }
 
 function publish(next: RoomState): void {
@@ -1219,6 +1224,8 @@ export async function startGame(
   config: SessionConfig,
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<boolean> {
+  // Loaded on the first room game, so single player never fetches host-migration code (`live/room-host-fields.ts`).
+  const { roomHostFieldsOf } = await import("../live/room-host-fields.js");
   // Seat n plays engine player p<n> (setup's player order is the lobby's seat order): the room keeps it for the
   // proposals it forwards, and drops it from any later seat list that omits it.
   // A start that carries `roomLobbyRev` has its mapping written (compare and swap) by `seatMappingAt` before this; one
@@ -1523,6 +1530,7 @@ export async function startCompetitive(options: CompetitiveStartOptions): Promis
   const order = competitiveSeatOrder(state);
   const teams = { registration: competitive.teams.registration.seats, resistance: competitive.teams.resistance.seats };
   const begin = async (config: SessionConfig): Promise<boolean> => {
+    const { roomHostFieldsOf } = await import("../live/room-host-fields.js");
     // The seats' decks were fetched and judged since the reveal: re-check before anything is built or launched.
     if (stale()) throw new Error("the teams or scenarios changed while the game was starting");
     // The decks were judged at `config.roomLobbyRev`; the room must still be at it.

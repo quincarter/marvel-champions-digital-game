@@ -2727,4 +2727,24 @@ describe("host succession: the order row (#884)", () => {
     // The new host stays host: the revoked token never replaced its socket.
     expect(fresh.closed).toBeNull();
   });
+
+  it("changes nothing for a client that sends no host-* messages and does not know succession", async () => {
+    const run = async (hostMigration: boolean) => {
+      const { send, room, h, ann, bea, storage } = await seated(hostMigration);
+      await send(room, ann, { ch: "room", kind: "seat-release", seat: "s2" });
+      const stored = await storage.get<{ rev?: number; hosting?: unknown }>("lobby");
+      return {
+        refusals: [h.refusals, ann.refusals, bea.refusals],
+        seats: h.last("lobby")!.seats.map((s) => [s.id, s.holder === undefined]),
+        publicHosting: JSON.stringify(h.last("lobby")).includes("hosting"),
+        hello: h.last("welcome")!.you.role,
+        // The room never mints a hosting row for a room nobody gave an order.
+        orderStored: Object.values((stored?.hosting ?? {}) as Record<string, { order?: string[] }>).some(
+          (r) => r.order,
+        ),
+      };
+    };
+    expect(await run(true)).toEqual(await run(false));
+    expect(await run(true)).toMatchObject({ refusals: [[], [], []], publicHosting: false, orderStored: false });
+  });
 });

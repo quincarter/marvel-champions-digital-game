@@ -1,8 +1,8 @@
 # Host migration (#884)
 
 Keep a live room's game going when its host leaves. Builds on the live game rooms (`docs/live-game-rooms.md`), the
-online campaigns (`docs/online-campaigns.md` section 6) and the owner's plan on the issue (2026-12-09). Design only: no
-code yet.
+online campaigns (`docs/online-campaigns.md` section 6) and the owner's plan on the issue (2026-12-09). **Built: P1 to P16**
+(section 5 lists what was built differently and what is still open); the design below is kept as written.
 
 ## 0. Scope and rules
 
@@ -56,7 +56,7 @@ code yet.
 ### 2.1 Capability and vocabulary
 
 - New `RoomCapability` `"succession"` (`room-protocol.ts`, next to `ping`). `GameRoomLimits` gets `hostMigration?: boolean`;
-  only the Cloudflare Durable Object wrapper (`durable-objects.ts`) sets it, so `@mc/room-server` and LAN rooms do not
+  the Cloudflare Durable Object wrapper (`durable-objects.ts`) sets it unless `HOST_MIGRATION` is `"false"`, and `@mc/room-server` (which shares the wrapper) sets that, so LAN rooms do not
   advertise it and are unchanged. A client shows hand-off UI only when `welcome.caps` has it.
 - Words: **hand-over** the whole process. **Slot** the thing being hosted: a table (`t1`, or an Epic table) or the Epic
   organizer role (`@organizer`). **gen** a counter per slot, bumped by every host change. **epoch** stays the room's log
@@ -450,3 +450,37 @@ auto-answered choices, local saves as the fallback) is built as written. These a
      replaces its run with the newer line. **Chosen.**
    - B. Never: it stays a stale fork and the player resumes from a copy.
    - C. Automatically, as soon as it rejoins as a guest.
+
+## 5. As built (P1 to P16, 2026-12-11)
+
+All sixteen pieces are built on `feature/host-migration`. The switch is on in `durable-objects.ts` (`hostMigration:
+env.HOST_MIGRATION !== "false"`). **LAN decision:** `@mc/room-server` reuses the same Durable Object wrapper, so it sets
+`HOST_MIGRATION: "false"` and keeps its old behavior, as sections 0 and 2.1 say (the server leaves with the host, so a
+successor has nowhere to meet). Turning it on there later is one line. A client that sends no `host-*` message and does not
+know `succession` sees no change (`game-room-lobby.test.ts`, "changes nothing for a client that sends no host-\*
+messages"); clients ignore the extra `host-state` frames.
+
+**Differences from the design above**
+
+- **Epic tables are promoted in place**, with a host-ready window, rather than through the lobby-set path.
+- **The organizer gets reattach and give-back:** an organizer hand-off that never lands goes back to the old organizer.
+- **Log hand-off parts have their own bucket**, with a cap of 90 parts, apart from the pod channel's rate.
+- `host-state` also carries `nextSeat`, `claimsIn`, `successorsPending` and `order`.
+
+**Later work, not built**
+
+- The campaign-list half of answer 5A (the offer on the campaign list without a room connection).
+- The P11 lobby screens refuse Epic for now: there is no per-table co-host picker yet.
+- The in-game "Taking over..." and Competitive notices are pure hooks (`view/host-handover-model.ts`); nothing draws them
+  on the Phaser table yet.
+
+**Not covered**
+
+- A demoted organizer that reloads.
+- An old organizer that reconnects on a new socket inside the window.
+
+**Offline guard:** `packages/client/src/live/host-migration-offline-guard.test.ts` walks the static import graph from
+`main.ts`, the Title and the board and fails if it reaches `live/host-takeover.ts`, `room-host-fields.ts`,
+`campaign-handover.ts`, `epic-handoff.ts`, `room-takeover-deps.ts` or `view/host-handover-model.ts`. `platform/room.ts`
+now loads the first two lazily for that. The one allowance is `view/host-handover-model.ts`, which the routed room lobby
+screen imports (pure words and rules, no I/O). Still to do: the e2e spec `e2e/host-migration.spec.ts`, run on the rig.
