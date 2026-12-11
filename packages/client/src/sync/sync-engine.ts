@@ -681,9 +681,17 @@ class Run {
   async #applyAndCommit(apply: Apply): Promise<void> {
     if (!apply.writes.length && !apply.deletes.length) return;
     // If this throws, no entry is recorded: the next run sees the same remote records again.
-    await this.#d.local.apply(apply.writes, apply.deletes);
-    this.#counts.applied += apply.writes.length + apply.deletes.length;
-    await this.#commit(apply.entries);
+    const result = await this.#d.local.apply(apply.writes, apply.deletes);
+    // A key the device kept its own row over (an online copy it holds against an incoming run, docs/online-campaigns.md 6.2)
+    // is recorded as seen, at the remote's version, but not held: a "synced and now gone" key would push a delete of the
+    // other device's run. It is looked at again only when the remote record moves past this version.
+    const kept = new Set(result?.kept ?? []);
+    this.#counts.applied += apply.writes.filter((w) => !kept.has(w.key)).length + apply.deletes.length;
+    await this.#commit(
+      kept.size
+        ? apply.entries.map((e) => (kept.has(e.key) ? { ...e, hash: "", stamp: 0, deleted: true } : e))
+        : apply.entries,
+    );
   }
 
   async #commit(entries: readonly SyncedEntry[]): Promise<void> {

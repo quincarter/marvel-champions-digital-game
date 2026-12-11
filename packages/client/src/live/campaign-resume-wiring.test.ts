@@ -32,6 +32,8 @@ function rig(
   stored: StoredRun | (() => Promise<StoredRun>) = { stamp: null },
   answer?: (r: CampaignRecord) => StoreCopyOutcome,
   replace?: (call: ReplaceCall) => ReplaceCopyResult,
+  /** Holds a store or a replace in flight until the promise settles. */
+  gates: { store?: Promise<void>; replace?: Promise<void> } = {},
 ) {
   const haves: { runId: string; stamp: CampaignStamp | null; hint?: string }[] = [];
   const seatsAsked: string[] = [];
@@ -40,11 +42,13 @@ function rig(
   const wiring = createResumeWiring({
     store: async (record, mark) => {
       marks.push(mark);
+      await gates.store;
       return answer ? answer(record) : { status: "stored", record };
     },
     replaceCopy: async (runId, expected, record, mark) => {
       const call = { runId, expected, record, mark };
       replaced.push(call);
+      await gates.replace;
       return replace ? replace(call) : { status: "replaced", record };
     },
     stored: async () => (typeof stored === "function" ? stored() : stored),
@@ -194,6 +198,22 @@ describe("guest side", () => {
     expect(haves).toEqual([]);
   });
 
+  test("a copy still being stored when the seat is released sends no have afterwards", async () => {
+    let open!: () => void;
+    const store = new Promise<void>((resolve) => (open = resolve));
+    const { wiring, haves, marks } = rig({ stamp: null }, undefined, undefined, { store });
+    const copy = { runId: "run", rev: 4, record: copyJson(4) };
+    wiring.observe(room({ mySeats: ["h1"], campaignCopy: copy }));
+    await flush(3000);
+    expect(marks).toHaveLength(1);
+    const sent = haves.length;
+    wiring.observe(room({ mySeats: [], campaignCopy: copy }));
+    open();
+    await flush(5000);
+    expect(wiring.keepReport()?.outcome).toBe("stored");
+    expect(haves).toHaveLength(sent);
+  });
+
   test("the table's copy is offered and stored again when a seat is retaken after being lost", async () => {
     const { wiring, marks } = rig();
     const copy = { runId: "run", rev: 4, record: copyJson(4) };
@@ -323,6 +343,22 @@ describe("guest side", () => {
       for (const release of waiting) release(heldCopy());
       expect(await pending).toBe(false);
       expect(r.replaced).toEqual([]);
+    });
+
+    test("a replace still in flight when the seat is released commits but sends no have", async () => {
+      let open!: () => void;
+      const replace = new Promise<void>((resolve) => (open = resolve));
+      const r = rig(heldCopy(), () => ({ status: "kept", reason: "diverged" }), undefined, { replace });
+      await arrive(r);
+      const sent = r.haves.length;
+      const pending = r.wiring.replaceWithTable("run");
+      await flush();
+      expect(r.replaced).toHaveLength(1);
+      r.wiring.observe(room({ mySeats: [], campaignCopy: { runId: "run", rev: 4, record: copyJson(4) } }));
+      open();
+      expect(await pending).toBe(true);
+      await flush(5000);
+      expect(r.haves).toHaveLength(sent);
     });
 
     test("a row that changed under the player is not replaced", async () => {

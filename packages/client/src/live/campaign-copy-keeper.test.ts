@@ -119,6 +119,27 @@ describe("createCopyKeeper", () => {
     expect(t.keeper.pending).toBe(false);
   });
 
+  test("a store still in flight when the seat is given up does not mark its copy as tried", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const t = rig(async (r) => {
+      await gate;
+      return { status: "stored", record: r };
+    });
+    t.keeper.setSeat(1);
+    t.keeper.offer({ record: run(2) });
+    await t.advance(KEEPER_QUIET_MS);
+    expect(t.stored).toHaveLength(1);
+    // The seat goes while the store is still writing, then comes back and the table's copy arrives again.
+    t.keeper.setSeat(null);
+    t.keeper.setSeat(1);
+    release();
+    await settle();
+    t.keeper.offer({ record: run(2) });
+    await t.advance(KEEPER_QUIET_MS);
+    expect(t.stored).toHaveLength(2);
+  });
+
   test("leaving stores the waiting copy at once", async () => {
     const t = rig();
     t.keeper.setSeat(1);

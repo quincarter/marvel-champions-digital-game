@@ -101,6 +101,8 @@ export function createCopyKeeper(deps: CopyKeeperDeps): CopyKeeper {
   const tried = new Map<string, CampaignStamp>();
   let cancelTimer: (() => void) | null = null;
   let running: Promise<void> = Promise.resolve();
+  /** Bumped when the seat is given up: a store begun under an earlier seat must not record what it tried afterwards. */
+  let generation = 0;
 
   const stopTimer = (): void => {
     cancelTimer?.();
@@ -110,7 +112,12 @@ export function createCopyKeeper(deps: CopyKeeperDeps): CopyKeeper {
   const report = (runId: string, stamp: CampaignStamp, outcome: KeepOutcome): void =>
     deps.onReport({ runId, stamp, outcome });
 
-  async function storeOne(offer: CopyOffer, stamp: CampaignStamp, seatNumber: number | null): Promise<void> {
+  async function storeOne(
+    offer: CopyOffer,
+    stamp: CampaignStamp,
+    seatNumber: number | null,
+    seatGeneration: number,
+  ): Promise<void> {
     const runId = offer.record.id === undefined ? "" : String(offer.record.id);
     if (!runId) return report("", stamp, "invalid");
     if (recordBytes(offer.record) > maxBytes) return report(runId, stamp, "too-big");
@@ -119,7 +126,7 @@ export function createCopyKeeper(deps: CopyKeeperDeps): CopyKeeper {
     if (seatNumber !== null) mark.seatNumber = seatNumber;
     try {
       const result = await deps.store(offer.record, mark);
-      tried.set(runId, stamp);
+      if (seatGeneration === generation) tried.set(runId, stamp);
       report(runId, stamp, result.status === "stored" ? "stored" : result.status === "cap" ? "cap" : result.reason);
     } catch {
       report(runId, stamp, "failed");
@@ -133,7 +140,8 @@ export function createCopyKeeper(deps: CopyKeeperDeps): CopyKeeper {
     // Stores run one after another, so a late write never lands before an earlier one.
     if (job) {
       const seatNow = seat;
-      running = running.then(() => storeOne(job.offer, job.stamp, seatNow));
+      const seatGeneration = generation;
+      running = running.then(() => storeOne(job.offer, job.stamp, seatNow, seatGeneration));
     }
     return running;
   }
@@ -150,6 +158,7 @@ export function createCopyKeeper(deps: CopyKeeperDeps): CopyKeeper {
         // Retaking a seat tries the table's copy afresh: what was stored or refused under the old seat may be gone from the
         // disk by then (the storage still writes nothing for an equal copy).
         tried.clear();
+        generation += 1;
       }
     },
     offer(offer) {

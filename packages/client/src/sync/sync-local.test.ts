@@ -549,13 +549,47 @@ describe("an incoming online copy row and a device's own run", () => {
     expect(after?.revision).toBe(before?.revision);
   });
 
-  test("an incoming own run replaces a local copy", async () => {
+  const lineRow = (name: string, rev: number, writeId: string, recent: { rev: number; id: string }[]) => ({
+    ...row(name),
+    line: { rev, writeId, recent },
+  });
+
+  test("an incoming own run that is ahead of a local copy replaces it", async () => {
     const { storage, local } = setup();
     await storage.storeCopy(row("copy") as never, copyMark as never);
-    await local.apply([{ key: KEY, value: row("run from my other device") }], []);
+    const incoming = lineRow("run from my other device", 6, "w6", [
+      { rev: 6, id: "w6" },
+      { rev: 5, id: "w5" },
+    ]);
+    expect(await local.apply([{ key: KEY, value: incoming }], [])).toEqual({ kept: [] });
     const after = await storage.load("r1");
     expect(after?.name).toBe("run from my other device");
     expect(after?.online).toBeUndefined();
+  });
+
+  test("an incoming own run that is behind or diverged leaves the copy and is reported as kept", async () => {
+    const { storage, local } = setup();
+    const ahead = {
+      ...copyMark,
+      stamp: {
+        ...copyMark.stamp,
+        rev: 9,
+        writeId: "w9",
+        recent: [
+          { rev: 9, id: "w9" },
+          { rev: 5, id: "w5" },
+        ],
+      },
+    };
+    await storage.storeCopy(row("copy") as never, ahead as never);
+    const behind = lineRow("behind", 5, "w5", [{ rev: 5, id: "w5" }]);
+    const forked = lineRow("forked", 5, "other", [{ rev: 5, id: "other" }]);
+    for (const incoming of [behind, forked]) {
+      expect(await local.apply([{ key: KEY, value: incoming }], [])).toEqual({ kept: [KEY] });
+      const after = await storage.load("r1");
+      expect(after?.name).toBe("copy");
+      expect(after?.online?.role).toBe("copy");
+    }
   });
 
   test("an incoming copy is ignored: it creates no row and replaces no copy (more in sync-copy-over-copy.test.ts)", async () => {

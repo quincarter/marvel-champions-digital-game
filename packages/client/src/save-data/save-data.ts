@@ -11,7 +11,7 @@
  */
 import { isOnlineCopy } from "../campaign/campaign-stamp.js";
 import type { OnlineCopyMark } from "../campaign/campaign-stamp.js";
-import { decideStoreCopy, type CampaignRecord } from "../engine/campaign-storage.js";
+import { MAX_ONLINE_COPIES, decideStoreCopy, type CampaignRecord } from "../engine/campaign-storage.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
 import { IdbSyncStateStore } from "../sync/sync-state.js";
 import { CLIENT_VERSION } from "../version.js";
@@ -90,7 +90,20 @@ async function readDatabase(factory: IDBFactory, spec: DatabaseSpec): Promise<Sa
   }
 }
 
-async function writeDatabase(factory: IDBFactory, spec: DatabaseSpec, saved: SavedDatabase | undefined): Promise<void> {
+/** What an import did with the online copies (docs/online-campaigns.md 6.2), which `storeCopy`'s rules decide. */
+export interface ImportOutcome {
+  /** File copies the device kept its own row over: a newer or diverged copy, or an own run. */
+  readonly copiesKept: number;
+  /** File copies left out because the device already holds `MAX_ONLINE_COPIES` of them. */
+  readonly copiesSkipped: number;
+}
+
+async function writeDatabase(
+  factory: IDBFactory,
+  spec: DatabaseSpec,
+  saved: SavedDatabase | undefined,
+): Promise<ImportOutcome> {
+  const outcome = { copiesKept: 0, copiesSkipped: 0 };
   const db = await open(factory, spec);
   try {
     const names = spec.stores.map((store) => store.name);
@@ -109,14 +122,29 @@ async function writeDatabase(factory: IDBFactory, spec: DatabaseSpec, saved: Sav
           // An online copy is the player's own file too, so a backup carries it, but an import goes by `storeCopy`'s rules
           // (docs/online-campaigns.md 6.2): a copy never replaces an own run or a newer or diverged copy, and a copy this
           // device holds that the file lacks stays (an import is never what loses one).
+          // Copies the device ends with: the ones the file lacks stay, and each file row that is a copy adds one, up to the cap.
+          let copies = 0;
+          for (const [id, held] of previous) if (!incoming.has(id) && isOnlineCopy(held)) copies++;
           for (const [id, row] of incoming) {
             const held = previous.get(id) as CampaignRecord | undefined;
-            if (isOnlineCopy(row) && held) {
-              const verdict = decideStoreCopy(held, (row as CampaignRecord).online as OnlineCopyMark, 0, Infinity);
-              if (verdict !== "store" && verdict !== "equal") {
-                store.put(held);
+            if (isOnlineCopy(row)) {
+              const verdict = decideStoreCopy(
+                held,
+                (row as CampaignRecord).online as OnlineCopyMark,
+                copies,
+                MAX_ONLINE_COPIES,
+              );
+              if (verdict === "cap") {
+                outcome.copiesSkipped++;
                 continue;
               }
+              if (verdict !== "store" && verdict !== "equal") {
+                outcome.copiesKept++;
+                if (held) store.put(held);
+                if (isOnlineCopy(held)) copies++;
+                continue;
+              }
+              copies++;
             }
             store.put(stampedWrite(row as object, held));
           }
@@ -128,6 +156,7 @@ async function writeDatabase(factory: IDBFactory, spec: DatabaseSpec, saved: Sav
       for (const record of saved?.stores[name] ?? []) store.put(record);
     }
     await done;
+    return outcome;
   } finally {
     db.close();
   }
@@ -169,11 +198,20 @@ export async function exportSaveData(deps: SaveDataDeps = browserSaveDataDeps())
  * here and sync would delete it on every linked device. With it gone the next run is a first join, where absence is
  * not a delete and games that differ are asked about.
  */
-export async function importSaveData(file: SaveFile, deps: SaveDataDeps = browserSaveDataDeps()): Promise<void> {
+export async function importSaveData(
+  file: SaveFile,
+  deps: SaveDataDeps = browserSaveDataDeps(),
+): Promise<ImportOutcome> {
   await new IdbSyncStateStore(deps.indexedDB).clear();
-  for (const spec of SAVED_DATABASES) await writeDatabase(deps.indexedDB, spec, file.databases[spec.name]);
+  const total = { copiesKept: 0, copiesSkipped: 0 };
+  for (const spec of SAVED_DATABASES) {
+    const done = await writeDatabase(deps.indexedDB, spec, file.databases[spec.name]);
+    total.copiesKept += done.copiesKept;
+    total.copiesSkipped += done.copiesSkipped;
+  }
   const storage = deps.localStorage;
-  if (!storage) return;
+  if (!storage) return total;
   for (const key of savedKeys(storage)) storage.removeItem(key);
   for (const [key, value] of Object.entries(file.localStorage)) storage.setItem(key, value);
+  return total;
 }

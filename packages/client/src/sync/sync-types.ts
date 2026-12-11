@@ -64,6 +64,15 @@ export interface SyncStateStore {
   clear(): Promise<void>;
 }
 
+/**
+ * What `apply` reports back. `kept` names written keys that this device deliberately did not write (an online copy it keeps
+ * over an incoming row, docs/online-campaigns.md 6.2). The engine records those as seen but not held, so a key this device
+ * never took is never read as one it later deleted, and is looked at again only when the remote record changes.
+ */
+export interface ApplyResult {
+  readonly kept?: readonly string[];
+}
+
 export interface LocalSaveData {
   /** Every logical record on this device now. */
   snapshot(): Promise<readonly LogicalRecord[]>;
@@ -75,7 +84,10 @@ export interface LocalSaveData {
    * the call throws, but databases written before it (and localStorage, written last) keep their changes. The engine
    * must not advance its sync state after a throw, and the next sync, which re-applies the same records, converges.
    */
-  apply(write: readonly { key: string; value: unknown }[], deleted: readonly string[]): Promise<void>;
+  apply(
+    write: readonly { key: string; value: unknown }[],
+    deleted: readonly string[],
+  ): Promise<ApplyResult | undefined | void>;
   /** The game being played on this device right now, whose records sync must not overwrite; null when none. */
   openGameId(): string | null;
   /** Copies a game (all its records) under a new id, for "keep both". Returns the new id. */

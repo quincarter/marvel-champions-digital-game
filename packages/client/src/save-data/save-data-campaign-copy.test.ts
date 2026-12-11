@@ -9,7 +9,7 @@ import { TRORS_CAMPAIGN } from "@mc/content";
 import { createCampaignLog } from "@mc/engine";
 import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
 import { lineStamp, type CampaignStamp } from "../campaign/campaign-stamp.js";
-import { CAMPAIGN_STORAGE_SCHEMA, type CampaignRecord } from "../engine/campaign-storage.js";
+import { CAMPAIGN_STORAGE_SCHEMA, MAX_ONLINE_COPIES, type CampaignRecord } from "../engine/campaign-storage.js";
 import { IdbCampaignStorage } from "../engine/idb-campaign-storage.js";
 import { exportSaveData, importSaveData } from "./save-data.js";
 import { parseSaveFile } from "./save-file.js";
@@ -64,7 +64,8 @@ describe("a backup and online copies", () => {
     await here.storeCopy(record("newer", "held new copy"), mark("newer", lineStamp("newer", 8)));
     await here.storeCopy(record("older", "held old copy"), mark("older", lineStamp("older", 2)));
     await here.storeCopy(record("extra", "held extra"), mark("extra", lineStamp("extra", 4)));
-    await importSaveData(file, deps(to));
+    // The file's copy of the own run and of the newer copy are kept out, and the import says so.
+    expect(await importSaveData(file, deps(to))).toEqual({ copiesKept: 2, copiesSkipped: 0 });
 
     const after = new IdbCampaignStorage(to);
     expect((await after.load("own"))?.name).toBe("my own run");
@@ -72,5 +73,51 @@ describe("a backup and online copies", () => {
     expect((await after.load("newer"))?.name).toBe("held new copy");
     expect((await after.load("older"))?.name).toBe("file new copy");
     expect((await after.load("extra"))?.name).toBe("held extra");
+  });
+
+  test("a diverged held copy stays over the file's, and is counted", async () => {
+    const from = new IDBFactory();
+    await new IdbCampaignStorage(from).storeCopy(
+      record("d", "file fork"),
+      mark("d", lineStamp("d", 5, { writeId: "file-5" })),
+    );
+    const file = await backup(from);
+    const to = new IDBFactory();
+    await new IdbCampaignStorage(to).storeCopy(
+      record("d", "held fork"),
+      mark("d", lineStamp("d", 5, { writeId: "held-5" })),
+    );
+    expect(await importSaveData(file, deps(to))).toEqual({ copiesKept: 1, copiesSkipped: 0 });
+    const after = await new IdbCampaignStorage(to).load("d");
+    expect(after?.name).toBe("held fork");
+    expect(after?.online).toMatchObject({ role: "copy", stamp: { writeId: "held-5" } });
+  });
+
+  test("the file's own run replaces a held copy of the same run", async () => {
+    const from = new IDBFactory();
+    await new IdbCampaignStorage(from).create(record("o", "file run"));
+    const file = await backup(from);
+    const to = new IDBFactory();
+    await new IdbCampaignStorage(to).storeCopy(record("o", "held copy"), mark("o", lineStamp("o", 4)));
+    expect(await importSaveData(file, deps(to))).toEqual({ copiesKept: 0, copiesSkipped: 0 });
+    const after = await new IdbCampaignStorage(to).load("o");
+    expect(after?.name).toBe("file run");
+    expect(after?.online).toBeUndefined();
+  });
+
+  test("copies past the device's cap are skipped and counted, and held copies stay", async () => {
+    const from = new IDBFactory();
+    const source = new IdbCampaignStorage(from);
+    for (let i = 0; i < 3; i++)
+      await source.storeCopy(record(`f${i}`, `file ${i}`), mark(`f${i}`, lineStamp(`f${i}`, 2)));
+    const file = await backup(from);
+    const to = new IDBFactory();
+    const here = new IdbCampaignStorage(to);
+    for (let i = 0; i < MAX_ONLINE_COPIES - 1; i++)
+      await here.storeCopy(record(`h${i}`, `held ${i}`), mark(`h${i}`, lineStamp(`h${i}`, 2)));
+    expect(await importSaveData(file, deps(to))).toEqual({ copiesKept: 0, copiesSkipped: 2 });
+    const rows = await new IdbCampaignStorage(to).list();
+    expect(rows).toHaveLength(MAX_ONLINE_COPIES);
+    for (let i = 0; i < MAX_ONLINE_COPIES - 1; i++) expect((await here.load(`h${i}`))?.name).toBe(`held ${i}`);
   });
 });

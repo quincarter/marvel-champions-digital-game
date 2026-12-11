@@ -349,10 +349,16 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
   is nothing to converge, and no copy is replaced or lost to another device's without the player choosing (the conflict
   prompt's Replace). Two devices of one player holding diverged copies of a run keep both, whatever their clocks or fork
   lengths. A copy missing from the snapshot is not a deletion: the sync engine reads a missing key as a delete only for a key
-  it synced before, and a copy is never synced. A promoted run (`role: "run"`) and an ordinary run sync as before, and an
-  incoming own run replaces a local copy of the same run. A local backup (export) does include copies, as the player's own
-  file; an import stores each copy by `storeCopy`'s rule: it never replaces an own run or a newer or diverged copy, and a
-  copy the device holds that the file lacks stays.
+  it synced before, and a copy is never synced. A promoted run (`role: "run"`) and an ordinary run sync as before. An
+  incoming own run replaces a local copy of the same run only when its stamp is equal to or ahead of the copy's
+  (`compareStamps`); a run that is behind or diverged leaves the copy alone (the player can still Replace it from a table or
+  delete it, and the own run stays on its device and in the cloud, so nothing is lost silently). Sync's `apply` reports such
+  a key as kept, and the engine records the remote version as seen but not held (an entry marked deleted), so a kept key is
+  never read as "synced and now gone" and never turns into a pushed delete, and it is looked at again only when the remote
+  record changes. The same goes for an incoming copy row an older build left in the cloud. A local backup (export) does
+  include copies, as the player's own file; an import stores each copy by `storeCopy`'s rule: it never replaces an own run or
+  a newer or diverged copy, a copy the device holds that the file lacks stays, a file's own run replaces a held copy, and
+  copies past `MAX_ONLINE_COPIES` are skipped. The import returns how many copies it kept out and skipped (`ImportOutcome`).
 - **Single player and offline.** The copy keeper, the comparison and the room's `campaign-have` are reached only
   through `platform/campaign-room.ts`, which is imported lazily from a room screen, so a device that never goes online
   loads none of it. The one change that is not lazy is the read-only guard in `CampaignService` (a field check) and the

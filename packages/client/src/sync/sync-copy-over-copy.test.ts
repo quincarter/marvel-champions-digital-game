@@ -11,12 +11,13 @@ import { TRORS_CAMPAIGN } from "@mc/content";
 import { createCampaignLog } from "@mc/engine";
 import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
 import { lineStamp, type CampaignStamp } from "../campaign/campaign-stamp.js";
-import { CAMPAIGN_STORAGE_SCHEMA, type CampaignRecord } from "../engine/campaign-storage.js";
+import { CAMPAIGN_STORAGE_SCHEMA, stampOfRecord, type CampaignRecord } from "../engine/campaign-storage.js";
 import { IdbCampaignStorage } from "../engine/idb-campaign-storage.js";
 import { deriveCredentials } from "./sync-credentials.js";
 import { SyncEngine, type SyncRunResult } from "./sync-engine.js";
 import { FakeServer, FakeState } from "./sync-fakes.js";
 import { IdbLocalSaveData } from "./sync-local.js";
+import { sealRecord } from "./sync-records.js";
 
 const creds = await deriveCredentials("ABCDEFGHJKMNPQRSTUVWXYZ23");
 
@@ -127,8 +128,9 @@ describe("online copies stay on their device", () => {
     const server = new FakeServer();
     const phone = device(server);
     const pc = device(server);
-    await pc.storage.create(record("r1", "own run"));
-    await phone.storage.storeCopy(record("r1", "copy"), mark(lineStamp("r1", 1)));
+    const created = await pc.storage.create(record("r1", "own run"));
+    // The copy is the run's own first write (an equal stamp), so the run replaces it.
+    await phone.storage.storeCopy(record("r1", "copy"), mark(stampOfRecord(created)));
     await pc.sync();
     await phone.sync();
     expect((await phone.storage.load("r1"))?.name).toBe("own run");
@@ -153,5 +155,116 @@ describe("online copies stay on their device", () => {
     expect((await pc.storage.load("r1"))?.online?.role).toBe("run");
     expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
     expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
+  });
+});
+
+describe("an own run against a copy of the same run on this device", () => {
+  /** One more write on the device's own run, named so a test can tell which one it holds. */
+  const bump = async (d: ReturnType<typeof device>, name: string): Promise<CampaignRecord> => {
+    const row = (await d.storage.load("r1"))!;
+    return d.storage.put({ ...row, name });
+  };
+  const stampAt = async (d: ReturnType<typeof device>): Promise<CampaignStamp> =>
+    stampOfRecord((await d.storage.load("r1"))!);
+  /** A stamp one write past `base` on another device's line (a copy the table handed out after the base). */
+  const pastOf = (base: CampaignStamp): CampaignStamp => ({
+    ...base,
+    rev: base.rev + 1,
+    writeId: "table",
+    recent: [{ rev: base.rev + 1, id: "table" }, ...(base.recent ?? [])],
+  });
+
+  async function settles(pc: ReturnType<typeof device>, phone: ReturnType<typeof device>, rounds = 4): Promise<void> {
+    for (let i = 0; i < rounds; i++) {
+      expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+      expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    }
+  }
+
+  test("a run behind the copy leaves it alone, and nothing is pushed or deleted over several rounds", async () => {
+    const server = new FakeServer();
+    const pc = device(server);
+    const phone = device(server);
+    await pc.storage.create(record("r1", "v1"));
+    await bump(pc, "v2");
+    await phone.storage.storeCopy(record("r1", "table copy"), mark(pastOf(await stampAt(pc))));
+    await pc.sync();
+    const before = await server.versionOf(creds, campaignKey());
+    expect(before).toBeDefined();
+    await phone.sync();
+    expect((await phone.storage.load("r1"))?.name).toBe("table copy");
+    expect((await phone.storage.load("r1"))?.online?.role).toBe("copy");
+    await settles(pc, phone);
+    expect(await server.versionOf(creds, campaignKey())).toBe(before);
+    expect(server.liveCount()).toBeGreaterThan(0);
+    expect((await pc.storage.load("r1"))?.name).toBe("v2");
+    expect((await phone.storage.load("r1"))?.name).toBe("table copy");
+  });
+
+  test("a run diverged from the copy leaves it alone and settles the same way", async () => {
+    const server = new FakeServer();
+    const pc = device(server);
+    const phone = device(server);
+    await pc.storage.create(record("r1", "v1"));
+    await bump(pc, "v2");
+    await phone.storage.storeCopy(record("r1", "forked copy"), mark(lineStamp("r1", 9, { writeId: "phone-9" })));
+    await pc.sync();
+    const before = await server.versionOf(creds, campaignKey());
+    await phone.sync();
+    await settles(pc, phone);
+    expect((await phone.storage.load("r1"))?.name).toBe("forked copy");
+    expect((await pc.storage.load("r1"))?.name).toBe("v2");
+    expect(await server.versionOf(creds, campaignKey())).toBe(before);
+  });
+
+  test("a run ahead of the copy replaces it", async () => {
+    const server = new FakeServer();
+    const pc = device(server);
+    const phone = device(server);
+    await pc.storage.create(record("r1", "v1"));
+    await phone.storage.storeCopy(record("r1", "old copy"), mark(await stampAt(pc)));
+    await bump(pc, "v2");
+    await bump(pc, "v3");
+    await pc.sync();
+    await phone.sync();
+    expect((await phone.storage.load("r1"))?.name).toBe("v3");
+    expect((await phone.storage.load("r1"))?.online).toBeUndefined();
+    await settles(pc, phone);
+  });
+
+  test("a kept copy is looked at again when the run moves on, and replaced once the run has caught up", async () => {
+    const server = new FakeServer();
+    const pc = device(server);
+    const phone = device(server);
+    await pc.storage.create(record("r1", "v1"));
+    await bump(pc, "v2");
+    await pc.sync();
+    // The table's copy is the run's rev 3, which the PC has not pushed yet: the pushed rev 2 is behind it.
+    await phone.storage.storeCopy(record("r1", "table copy"), mark(stampOfRecord(await bump(pc, "v3"))));
+    await phone.sync();
+    expect((await phone.storage.load("r1"))?.name).toBe("table copy");
+    // Nothing moved on the server: not looked at again, not pushed, not deleted.
+    for (let i = 0; i < 2; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    await pc.sync();
+    // The run's write 3 reaches the cloud: the same key is checked again, and an equal run replaces the copy.
+    expect((await phone.sync()).applied).toBeGreaterThan(0);
+    expect((await phone.storage.load("r1"))?.name).toBe("v3");
+    expect((await phone.storage.load("r1"))?.online).toBeUndefined();
+    await settles(pc, phone);
+  });
+
+  test("a copy row an older build left in the cloud is ignored and never turns into a pushed delete", async () => {
+    const server = new FakeServer();
+    const phone = device(server);
+    const legacy = { ...record("r1", "legacy copy"), online: mark(lineStamp("r1", 5)) };
+    const { recordKey, data } = await sealRecord(creds, campaignKey(), legacy, 7, {
+      writer: { app: "0.0.1", content: "" },
+    });
+    await server.api.batch(creds, [{ key: recordKey, baseVersion: 0, data }]);
+    const before = await server.versionOf(creds, campaignKey());
+    for (let i = 0; i < 4; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect(await phone.storage.load("r1")).toBeNull();
+    expect(await server.versionOf(creds, campaignKey())).toBe(before);
+    expect(server.liveCount()).toBe(1);
   });
 });
