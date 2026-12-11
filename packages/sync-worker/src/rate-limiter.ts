@@ -51,6 +51,12 @@ export const AUTH_SESSIONS_PER_IP_PER_DAY = 30;
 /** Device-list calls (`/auth/devices`) one IP may make per hour, counted in memory like room lookups. */
 export const AUTH_READS_PER_IP_PER_HOUR = 120;
 
+/** The room allowances a server may set for itself (`RoomServerOptions`); the official server keeps the defaults. */
+export interface RoomRateLimits {
+  readonly roomsPerDay?: number;
+  readonly lookupsPerHour?: number;
+}
+
 interface LimiterState {
   uploads: number[];
   failures: number[];
@@ -79,7 +85,10 @@ export class RateLimiterLogic {
   private lookups: { s: number; n: number } | undefined;
   private authReads: { s: number; n: number } | undefined;
 
-  constructor(private readonly storage: KeyValueStorage) {}
+  constructor(
+    private readonly storage: KeyValueStorage,
+    private readonly rooms: RoomRateLimits = {},
+  ) {}
 
   private async load(now: number): Promise<LimiterState> {
     const saved = await this.storage.get<LimiterState>("state");
@@ -266,9 +275,9 @@ export class RateLimiterLogic {
     return this.takeGlobal(now, "replayUploads", REPLAY_UPLOADS_PER_IP_PER_DAY, DAY_MS);
   }
 
-  /** Takes one of the IP's DEFAULT_ROOMS_PER_IP_PER_DAY room creations; a refusal writes nothing. */
+  /** Takes one of the IP's room creations (DEFAULT_ROOMS_PER_IP_PER_DAY unless set); a refusal writes nothing. */
   takeRoomCreate(now: number) {
-    return this.takeGlobal(now, "roomCreates", DEFAULT_ROOMS_PER_IP_PER_DAY, DAY_MS);
+    return this.takeGlobal(now, "roomCreates", this.rooms.roomsPerDay ?? DEFAULT_ROOMS_PER_IP_PER_DAY, DAY_MS);
   }
 
   /** Takes one of the IP's AUTH_SESSIONS_PER_IP_PER_DAY sign-ins; a refusal writes nothing. */
@@ -304,11 +313,12 @@ export class RateLimiterLogic {
     return { ok: true };
   }
 
-  /** Takes one of the IP's ROOM_LOOKUPS_PER_IP_PER_HOUR room code lookups; in memory only, so it writes no row. */
+  /** Takes one of the IP's room code lookups (ROOM_LOOKUPS_PER_IP_PER_HOUR unless set); in memory only, no row. */
   takeRoomLookup(now: number): { ok: true } | { ok: false; retryAfterMs: number } {
     const window = this.lookups;
+    const limit = this.rooms.lookupsPerHour ?? ROOM_LOOKUPS_PER_IP_PER_HOUR;
     if (window && now - window.s < HOUR_MS && now >= window.s) {
-      if (window.n >= ROOM_LOOKUPS_PER_IP_PER_HOUR) return { ok: false, retryAfterMs: window.s + HOUR_MS - now };
+      if (window.n >= limit) return { ok: false, retryAfterMs: window.s + HOUR_MS - now };
       window.n += 1;
     } else {
       this.lookups = { s: now, n: 1 };

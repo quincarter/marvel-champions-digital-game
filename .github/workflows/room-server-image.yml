@@ -8,6 +8,11 @@
 # with GITHUB_TOKEN, which
 # starts no other workflow, so the `release: published` trigger only fires for a release published by hand.
 #
+# The same image then goes to Docker Hub as <DOCKERHUB_USERNAME>/mc-room-server (the `dockerhub` job): a copy of what is
+# on GHCR, never a second build, so both registries serve the same digest. It needs the `store` environment's
+# DOCKERHUB_USERNAME (a variable or a secret) and DOCKERHUB_TOKEN secret, and skips with a notice until both are there.
+# GHCR never waits for it.
+#
 # A pull request that changes the server, the room code it runs or this file builds the amd64 image and runs the same
 # check, pushing nothing. A manual run builds from a tag (or the branch it runs on) and pushes only when asked.
 name: Room server image
@@ -58,6 +63,7 @@ jobs:
       packages: write
     outputs:
       image: ${{ steps.meta.outputs.image }}
+      version: ${{ steps.meta.outputs.version }}
       pushed: ${{ env.PUSH }}
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name || '' }}
@@ -141,6 +147,25 @@ jobs:
           cache-from: type=gha,scope=room-server
           cache-to: type=gha,scope=room-server,mode=max
 
+      # GitHub creates a package private, and only its owner can make it public (once, in the package's settings):
+      # until then every player's `docker compose up` is refused. Asks the registry as a stranger would.
+      - name: Check that anyone can pull it
+        if: env.PUSH == 'true'
+        shell: bash
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          repo="${IMAGE#ghcr.io/}"
+          token="$(curl -sS "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r '.token // empty' || true)"
+          code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json' "https://ghcr.io/v2/${repo}/manifests/${VERSION}" || true)"
+          if [ "$code" = "200" ]; then echo "${IMAGE}:${VERSION} is public"; exit 0; fi
+          settings="https://github.com/users/${GITHUB_REPOSITORY_OWNER}/packages/container/mc-room-server/settings"
+          message="Players can't pull ${IMAGE}:${VERSION} (HTTP ${code}). If the package is private, make it public: ${settings} > Danger Zone > Change visibility."
+          echo "::warning title=The room server image is not public::${message}"
+          echo "${message}" >> "$GITHUB_STEP_SUMMARY"
+
   # Points `latest` at the image of the release GitHub marks Latest, not at this run's: any run that pushed converges
   # on the same answer, so the newest one to finish is always right, and a cancelled pending one loses nothing. If that
   # release's image is not pushed yet, its own run does this when it is.
@@ -178,3 +203,90 @@ jobs:
           fi
           docker buildx imagetools create -t "${IMAGE}:latest" "${IMAGE}:${version}"
           echo "latest -> ${version}"
+
+  # The image on Docker Hub too, for servers set up from there (Unraid, Portainer, a NAS's own app store).
+  dockerhub:
+    name: Copy to Docker Hub
+    needs: [image, latest]
+    # `!cancelled()`: a failed `latest` on GHCR doesn't keep the version tag off Docker Hub.
+    if: "!cancelled() && needs.image.outputs.pushed == 'true' && github.event_name != 'pull_request'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: store
+      deployment: false
+    permissions:
+      contents: read
+      packages: read
+    env:
+      # Either kind works. Kept as a secret, the name shows as *** in this job's log.
+      DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+      SOURCE: ${{ needs.image.outputs.image }}
+      VERSION: ${{ needs.image.outputs.version }}
+    steps:
+      - name: Is Docker Hub set up?
+        id: setup
+        shell: bash
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Docker Hub skipped::Set DOCKERHUB_USERNAME (a variable or a secret) and the DOCKERHUB_TOKEN secret in the store environment to publish there."
+          fi
+      - uses: docker/setup-buildx-action@v4
+        if: steps.setup.outputs.ready == 'true'
+      # GHCR too: the package may still be private.
+      - uses: docker/login-action@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/login-action@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Copy the version tag
+        if: steps.setup.outputs.ready == 'true'
+        shell: bash
+        run: |
+          docker buildx imagetools create -t "docker.io/${DOCKERHUB_USERNAME}/mc-room-server:${VERSION}" "${SOURCE}:${VERSION}"
+      # As on GHCR, `latest` follows the release GitHub marks Latest. Read again after the write: if a newer release
+      # became Latest meanwhile, point it there, so whichever run ends last leaves it right.
+      - name: Re-point latest
+        if: steps.setup.outputs.ready == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="docker.io/${DOCKERHUB_USERNAME}/mc-room-server"
+          latest_release() { gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name; }
+          pointed=""
+          for _ in 1 2 3; do
+            if ! current="$(latest_release)"; then
+              echo "::warning::Could not read the Latest release; latest on Docker Hub left as it is."; exit 0
+            fi
+            if [ "$current" = "$pointed" ]; then exit 0; fi
+            if ! docker buildx imagetools inspect "${image}:${current#v}" > /dev/null 2>&1; then
+              echo "No image for the Latest release ${current} on Docker Hub; its own run points latest at it."; exit 0
+            fi
+            docker buildx imagetools create -t "${image}:latest" "${image}:${current#v}"
+            echo "latest -> ${current#v}"
+            pointed="$current"
+          done
+      # A repository made by a first push takes the account's default visibility, which may be private.
+      - name: Check that anyone can pull it
+        if: steps.setup.outputs.ready == 'true'
+        shell: bash
+        run: |
+          repo="${DOCKERHUB_USERNAME}/mc-room-server"
+          token="$(curl -sS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${repo}:pull" | jq -r '.token // empty' || true)"
+          code="$(curl -sS -I -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json' "https://registry-1.docker.io/v2/${repo}/manifests/${VERSION}" || true)"
+          if [ "$code" = "200" ]; then echo "${repo}:${VERSION} is public"; exit 0; fi
+          message="Players can't pull ${repo}:${VERSION} from Docker Hub (HTTP ${code}). If the repository is private, make it public: https://hub.docker.com/repository/docker/${repo}/settings"
+          echo "::warning title=The Docker Hub image is not public::${message}"
+          echo "${message}" >> "$GITHUB_STEP_SUMMARY"
