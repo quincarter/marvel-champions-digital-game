@@ -1445,6 +1445,18 @@ export class GameRoomLogic {
         // A rewind that began before the fence finishes its deletes first (it cannot be refused half way); the log it moved
         // then fails the stamp below (`stale-log`). A fenced table starts no new one.
         await this.logWritesSettled(table.id);
+        // A rewind that failed part way may have deleted stored rows the in-memory log still holds: rewrite them from
+        // memory before the table changes hands, or refuse (an eviction would otherwise load a truncated log).
+        if (this.logBroken.has(table.id)) {
+          try {
+            await this.persistChunks(table);
+            await this.writeTail(table);
+            this.logBroken.delete(table.id);
+          } catch {
+            failed = { refused: "not-saved", judged: false };
+            return;
+          }
+        }
         // Judged again at the put: the table, the generation and the claimant's seat are as the claim found them.
         const skip = (refused: Refusal): void => {
           failed = { refused, judged: true };
@@ -3878,13 +3890,19 @@ export class GameRoomLogic {
 
   /** In-flight destructive log writes (a rewind's deletes) per table: a hand-over commit waits for them before it judges. */
   private readonly logWrites = new Map<string, Set<Promise<void>>>();
+  /** Tables whose last tracked log write failed part way: their stored rows may lag memory until rewritten. */
+  private readonly logBroken = new Set<string>();
 
   private trackLogWrite(tableId: string, write: Promise<void>): void {
     const set = this.logWrites.get(tableId) ?? new Set<Promise<void>>();
     this.logWrites.set(tableId, set);
     const done = write.then(
-      () => undefined,
-      () => undefined,
+      () => {
+        this.logBroken.delete(tableId);
+      },
+      () => {
+        this.logBroken.add(tableId);
+      },
     );
     set.add(done);
     void done.then(() => {

@@ -571,6 +571,39 @@ describe("host-claim: the arbiter and the commit", () => {
     expect(fresh.logLength()).toBe(1);
   });
 
+  it("a rewind that fails part way is repaired before a hand-over commits, so a reload serves the whole log", async () => {
+    const t = await table({ count: 45 });
+    await t.send(t.h, { ch: "room", kind: "host-order", slot: "t1", order: ["s2"] });
+    // The rewind's chunk delete fails after removing the rows: memory keeps all 45 commands, storage lost its chunks.
+    const del = t.storage.delete.bind(t.storage) as (...a: unknown[]) => Promise<unknown>;
+    let armed = true;
+    (t.storage as { delete: unknown }).delete = (...args: unknown[]) => {
+      const keys = Array.isArray(args[0]) ? (args[0] as string[]) : [args[0] as string];
+      if (armed && keys.some((k) => !k.endsWith("tail"))) {
+        armed = false;
+        return del(...args).then(() => Promise.reject(new Error("delete failed after removing the row")));
+      }
+      return del(...args);
+    };
+    await t.send(t.h, { ch: "game", kind: "rewind", table: "t1", to: 5 }).catch(() => undefined);
+    expect(t.room.logLength()).toBe(45);
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    await t.claim(t.ann);
+    // The commit rewrote the rows from memory first, then handed over.
+    expect(t.ann.of("host-token")).toHaveLength(1);
+    const fresh = new GameRoomLogic(
+      t.storage,
+      { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024, hostMigration: true },
+      () => 1_000,
+    );
+    const watcher = new FakeSocket();
+    await fresh.message(
+      watcher,
+      JSON.stringify({ v: 1, ch: "room", kind: "hello", caps: ["watch", "chat", "seats"], name: "W", build: BUILD }),
+    );
+    expect(fresh.logLength()).toBe(45);
+  });
+
   for (const key of ["lobby", "t1:header"]) {
     it(`rolls back when the put of ${key} fails: not-saved, no token, old token valid, epoch unchanged, a retry commits`, async () => {
       const t = await table();
