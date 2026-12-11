@@ -37,6 +37,7 @@ import {
   type LiveRoomIn,
 } from "./live-room-protocol.js";
 import { assessTakeover, holdsOffered, type Takeover, type TakeoverOffer } from "./host-takeover.js";
+import type { HandoverCheck } from "./campaign-handover.js";
 import type { RoomGameSaveDeps } from "./room-continue.js";
 import { roomHostFieldsOf } from "./room-host-fields.js";
 import type { EpicLogStore } from "./epic-coordinator.js";
@@ -113,6 +114,12 @@ export interface LiveRoomControllerDeps {
       readonly importGame: (save: Extract<Takeover, { kind: "ready" }>["save"]) => Promise<string | null>;
       /** `assessTakeover` by default; a test's own judge. */
       readonly assess?: typeof assessTakeover;
+      /**
+       * Read-only campaign check, run just before a claim (docs/host-migration.md 2.14): `platform/campaign-room.ts`'s
+       * `campaignHostPreflight`, which needs the app's campaign store and packs (it is imported lazily by whoever supplies
+       * it, never here). Null: not a campaign room. `ok: false`: do not claim. Absent: no campaign check.
+       */
+      readonly campaignPreflight?: (state: RoomState) => Promise<HandoverCheck | null>;
     };
   };
 }
@@ -198,8 +205,22 @@ export class LiveRoomController {
     readonly slot: string;
     readonly gen: number;
     readonly ready: Extract<Takeover, { kind: "ready" }>;
+    /** The `#answered` key the claim was sent under, dropped again by a refusal a later try can beat. */
+    readonly key: string;
   } | null = null;
+  /**
+   * Answered offers and claims. A key names the offer itself (its slot, generation and the `host-offer` message's identity,
+   * `#offerIdOf`) or a vacancy claim (`#vacancySerial`): a generation moves only on a commit, so a declined or lapsed offer,
+   * or a claim a dropped socket lost, never blocks the next offer at the same generation.
+   */
   readonly #answered = new Set<string>();
+  readonly #offerIds = new WeakMap<object, number>();
+  #offerSerial = 0;
+  /** Bumped by every change of the room connection, so a vacancy claim lost with the socket can be asked for again. */
+  #vacancySerial = 0;
+  #seenConnection: { readonly session: RoomSession; readonly connection: string } | null = null;
+  /** Keys whose campaign preflight is still running, so a state publish during the await does not start a second one. */
+  readonly #preflighting = new Set<string>();
   /** The newest command count this device's hosted game reached (`command` messages); 0 outside one. */
   #hostedCount = 0;
   /**
@@ -627,6 +648,11 @@ export class LiveRoomController {
             ?.clear(lobbyRecordKey(state.code))
             .catch(() => {});
         }
+        const seen = this.#seenConnection;
+        if (seen?.session !== session || seen.connection !== state.connection) {
+          this.#seenConnection = { session, connection: state.connection };
+          this.#vacancySerial++;
+        }
         this.#postRoom(state, server);
         this.#postMirrorCount(session, state.succession);
         if (state.hostOffer) this.#answerOffer(session);
@@ -679,6 +705,8 @@ export class LiveRoomController {
     this.#resumeOnHosting = null;
     this.#tableWait = null;
     this.#answered.clear();
+    this.#preflighting.clear();
+    this.#vacancySerial++;
     const session = this.#session;
     if (!session) return;
     const liveKey = this.#live?.room === session ? this.#live.gameKey : undefined;
@@ -759,15 +787,26 @@ export class LiveRoomController {
     }
     // A device that hosts a slot already (an Epic table host is a guest session the room promoted) is never a successor.
     if (session.hosting) return;
-    const key = `${offer.slot}:${offer.gen}`;
+    const key = `${offer.slot}:${offer.gen}:o${this.#offerIdOf(offer)}`;
     if (this.#answered.has(key)) return;
     this.#attempt(
       session,
       offer.slot,
       offer.gen,
       { gid: offer.gid, epoch: offer.epoch, count: offer.count, ...(offer.room ? { room: offer.room } : {}) },
-      true,
+      key,
+      () => session.state().hostOffer === offer,
     );
+  }
+
+  /** Each `host-offer` message is a new object in the state: an offer that lapsed and is made again keeps its generation only. */
+  #offerIdOf(offer: object): number {
+    let id = this.#offerIds.get(offer);
+    if (id === undefined) {
+      id = ++this.#offerSerial;
+      this.#offerIds.set(offer, id);
+    }
+    return id;
   }
 
   /** A vacant slot after the grace: the same judgement, from the mirror's own gid and epoch. */
@@ -777,12 +816,32 @@ export class LiveRoomController {
     const view = session.takeoverView();
     const gid = view.gid;
     if (gid === undefined) return;
-    this.#attempt(session, slot, gen, { gid, epoch: view.epoch ?? 0, count: view.mirror.count }, false);
+    const serial = this.#vacancySerial;
+    this.#attempt(
+      session,
+      slot,
+      gen,
+      { gid, epoch: view.epoch ?? 0, count: view.mirror.count },
+      `${slot}:${gen}:v${serial}`,
+      () => this.#vacancySerial === serial && !!session.state().succession,
+      false,
+    );
   }
 
-  #attempt(session: RoomSession, slot: string, gen: number, offer: TakeoverOffer, offered: boolean): void {
-    const key = `${slot}:${gen}`;
-    if (this.#answered.has(key)) return;
+  /**
+   * Judges and, when the mirror is whole, claims. `current` says whether the offer (or vacancy) being answered is still the
+   * open one: the campaign preflight is asynchronous, and a newer offer or a reconnect must not be answered by an older look.
+   */
+  #attempt(
+    session: RoomSession,
+    slot: string,
+    gen: number,
+    offer: TakeoverOffer,
+    key: string,
+    current: () => boolean,
+    offered = true,
+  ): void {
+    if (this.#answered.has(key) || this.#preflighting.has(key)) return;
     // A table is built here (the standard room's, or the Epic table this device plays at); the organizer's slot is
     // declined so the room moves on to the next seat.
     const result: Takeover | null = this.#hostableSlot(session, slot) ? this.#assessOf(session, offer, slot) : null;
@@ -801,9 +860,50 @@ export class LiveRoomController {
       }
       return;
     }
+    const preflight = this.#deps.room?.takeover?.campaignPreflight;
+    if (!preflight) {
+      this.#sendClaim(session, slot, gen, key, result);
+      return;
+    }
+    // A room bound to a campaign run is judged against this device's own run before anything is claimed (2.14); the check
+    // reads and writes nothing, so a refusal leaves the old host in place. Whatever happened meanwhile is looked at again.
+    this.#preflighting.add(key);
+    void preflight(session.state()).then(
+      (check) => {
+        this.#preflighting.delete(key);
+        if (this.#session !== session || !current()) return;
+        if (check && !check.ok) {
+          // A planned offer is declined with the campaign's reason; a vacancy is left for the player to resolve and ask again.
+          if (offered) {
+            this.#answered.add(key);
+            session.hostDecline(slot, gen, `campaign-${check.reason}`);
+          }
+          return;
+        }
+        const fresh = this.#hostableSlot(session, slot) ? this.#assessOf(session, offer, slot) : null;
+        if (fresh?.kind === "ready") this.#sendClaim(session, slot, gen, key, fresh);
+        // Anything else (the mirror moved on): the next state or mirror change looks again.
+        else this.#attempt(session, slot, gen, offer, key, current, offered);
+      },
+      () => {
+        this.#preflighting.delete(key);
+        if (this.#session !== session || !current() || !offered) return;
+        this.#answered.add(key);
+        session.hostDecline(slot, gen, "campaign-check");
+      },
+    );
+  }
+
+  #sendClaim(
+    session: RoomSession,
+    slot: string,
+    gen: number,
+    key: string,
+    result: Extract<Takeover, { kind: "ready" }>,
+  ): void {
     // Marked first: sending publishes the state, which looks at the offer again. A socket that is down leaves it unanswered.
     this.#answered.add(key);
-    this.#claim = { session, slot, gen, ready: result };
+    this.#claim = { session, slot, gen, ready: result, key };
     this.#claimedCount = result.stamp.count;
     const claim = { stamp: result.stamp, ...(result.proof ? { proof: result.proof } : {}), mods: result.mods };
     if (!session.hostClaim(slot, gen, claim)) {
@@ -827,7 +927,7 @@ export class LiveRoomController {
     const claim = this.#claim;
     if (!claim || claim.session !== session || this.#session !== session) return;
     if (!RETRYABLE_CLAIM_REFUSALS.has(reason)) return;
-    this.#answered.delete(`${claim.slot}:${claim.gen}`);
+    this.#answered.delete(claim.key);
     this.#claim = null;
   }
 

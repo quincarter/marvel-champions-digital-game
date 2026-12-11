@@ -15,6 +15,7 @@ import type { RoomState } from "./room-state.js";
 import { MemoryEpicLogStore, type EpicLogRecord } from "./epic-coordinator.js";
 import { splitLogRecord } from "./epic-handoff.js";
 import type { Takeover } from "./host-takeover.js";
+import type { HandoverCheck } from "./campaign-handover.js";
 import type { CreateRoomDeps, CreateRoomResult, RoomSocketDeps, WebSocketLike } from "./room-socket.js";
 
 class FakeSocket implements WebSocketLike {
@@ -104,6 +105,7 @@ function setup(
     resolveTo?: string;
     /** Collects the timers the session sets, so a test can run them. */
     timers?: (() => void)[];
+    campaignPreflight?: (state: RoomState) => Promise<HandoverCheck | null>;
   } = {},
 ) {
   FakeSocket.all = [];
@@ -151,6 +153,7 @@ function setup(
               save: () => ({ packs: [], now: () => 5_000, newId: () => "id" }),
               importGame,
               assess: assess as never,
+              ...(options.campaignPreflight ? { campaignPreflight: options.campaignPreflight } : {}),
             },
           }),
     },
@@ -354,6 +357,119 @@ describe("guest to host", () => {
       expect.objectContaining({ why: "unsupported" }),
     ]);
     expect(socket.sent.some((m) => m.kind === "host-claim")).toBe(false);
+  });
+});
+
+describe("an offer that ended without a commit does not block the next one (#884)", () => {
+  it("a decline for missing packs, then the packs are installed: the next offer at the same generation claims", async () => {
+    let installed = false;
+    const t = setup({ assess: () => (installed ? READY : { kind: "decline", why: "mods" }) });
+    const socket = await guest(t);
+    socket.receive(offerMessage(4));
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toHaveLength(1);
+    installed = true;
+    socket.receive(offerMessage(4));
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toEqual([expect.objectContaining({ gen: 4 })]);
+  });
+
+  it("the explicit vacancy claim at that generation is not blocked by the declined offer", async () => {
+    let installed = false;
+    const t = setup({ assess: () => (installed ? READY : { kind: "decline", why: "mods" }) });
+    const socket = await guest(t);
+    socket.receive(offerMessage(4));
+    installed = true;
+    t.controller.onRoomCommand({ kind: "room-host-claim", slot: "t1", gen: 4 });
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+  });
+
+  it("a claim sent, the socket drops and reconnects: a fresh offer at the same generation is answered", async () => {
+    const timers: (() => void)[] = [];
+    const t = setup({ timers });
+    const socket = await guest(t);
+    socket.receive(offerMessage(4));
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+    socket.readyState = 3;
+    socket.onclose?.({});
+    for (const run of timers.splice(0)) run();
+    const again = FakeSocket.all.at(-1)!;
+    expect(again).not.toBe(socket);
+    again.welcome("watcher");
+    again.receive(lobby);
+    again.receive(logOf(2));
+    again.receive(offerMessage(4));
+    expect(again.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+  });
+
+  it("a vacancy claim lost with the socket can be asked for again after the reconnect", async () => {
+    const timers: (() => void)[] = [];
+    const t = setup({ timers });
+    const socket = await guest(t);
+    t.controller.onRoomCommand({ kind: "room-host-claim", slot: "t1", gen: 7 });
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+    socket.readyState = 3;
+    socket.onclose?.({});
+    for (const run of timers.splice(0)) run();
+    const again = FakeSocket.all.at(-1)!;
+    again.welcome("watcher");
+    again.receive(lobby);
+    again.receive(logOf(2));
+    t.controller.onRoomCommand({ kind: "room-host-claim", slot: "t1", gen: 7 });
+    expect(again.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+  });
+});
+
+describe("the campaign preflight before a claim (#884, docs/host-migration.md 2.14)", () => {
+  const behind: HandoverCheck = { ok: false, reason: "own-run-behind" };
+
+  it("a successor whose own run is behind or diverged declines the planned offer and claims nothing", async () => {
+    const preflight = vi.fn(async () => behind);
+    const t = setup({ campaignPreflight: preflight });
+    const socket = await guest(t);
+    socket.receive(offerMessage());
+    await flush();
+    expect(preflight).toHaveBeenCalledTimes(1);
+    expect(socket.sent.some((m) => m.kind === "host-claim")).toBe(false);
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([
+      expect.objectContaining({ slot: "t1", gen: 4, why: "campaign-own-run-behind" }),
+    ]);
+  });
+
+  it("an explicit vacancy claim is not sent and not declined; asking again after the run is fixed claims", async () => {
+    let check: HandoverCheck = { ok: false, reason: "diverged" };
+    const t = setup({ campaignPreflight: async () => check });
+    const socket = await guest(t);
+    t.controller.onRoomCommand({ kind: "room-host-claim", slot: "t1", gen: 7 });
+    await flush();
+    expect(socket.sent.some((m) => m.kind === "host-claim" || m.kind === "host-decline")).toBe(false);
+    check = { ok: true, source: "room", stamp: { branch: "b", rev: 1, writeId: "w" } as never };
+    t.controller.onRoomCommand({ kind: "room-host-claim", slot: "t1", gen: 7 });
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+  });
+
+  it("a room that is not a campaign room (null) and a hostable run both claim as usual", async () => {
+    for (const result of [null, { ok: true, source: "own", stamp: {} } as unknown as HandoverCheck]) {
+      const t = setup({ campaignPreflight: async () => result });
+      const socket = await guest(t);
+      socket.receive(offerMessage());
+      await flush();
+      expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+    }
+  });
+
+  it("an offer replaced while the check ran is not claimed by the older look", async () => {
+    const waiting: ((check: HandoverCheck | null) => void)[] = [];
+    const t = setup({ campaignPreflight: () => new Promise((resolve) => waiting.push(resolve)) });
+    const socket = await guest(t);
+    socket.receive(offerMessage(4));
+    socket.receive(offerMessage(4));
+    expect(waiting).toHaveLength(2);
+    waiting[0]!(null);
+    await flush();
+    expect(socket.sent.some((m) => m.kind === "host-claim")).toBe(false);
+    waiting[1]!(null);
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
   });
 });
 
