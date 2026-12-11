@@ -913,6 +913,24 @@ describe("account service", () => {
       expect(new Headers((revoke![1] as RequestInit).headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
     });
 
+    it("a cancelled sign-in that had replaced a recovery code asks sync to link that code again", async () => {
+      const h = harness({ recovery: true });
+      await h.service.open();
+      const linkA = deferred<undefined>();
+      h.sync.linkAccount.mockImplementationOnce(() => linkA.promise);
+      await h.service.emailStart("me@example.com");
+      await h.service.emailVerify("123456");
+      const a = h.service.resolveRecoveryLink(true);
+      await vi.waitFor(() => expect(h.sync.linkAccount).toHaveBeenCalledTimes(1));
+      h.sync.recovery = false;
+      h.service.cancelSignIn();
+      linkA.resolve(undefined);
+      await a;
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(loadAccountSession(h.storage)).toBeNull();
+      expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN, "ABCDEFGHJKMNPQRSTUVWXYZ23");
+    });
+
     it("a sign-in after a cancelled one still finishes", async () => {
       const h = harness();
       await h.service.open();

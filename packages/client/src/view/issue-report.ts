@@ -54,6 +54,11 @@ export interface ReportEnvironment {
    * this device's part in it, so a report says what the Bug report form's "How were you playing?" asks.
    */
   readonly play?: string;
+  /**
+   * An online room's connection (`networkLinesOf`, #1419): this device's ping, everyone's by role (never by name: the
+   * report may be posted publicly) and the recent connection log. Absent outside a room.
+   */
+  readonly network?: readonly string[];
   /** The screens and overlays running under the report panel, bottom first. */
   readonly screens: readonly string[];
   /** ISO time the report was made. */
@@ -94,6 +99,7 @@ function environmentLines(environment: ReportEnvironment): string[] {
     `Platform: ${environment.platform} (${environment.formFactor}, ${environment.viewport.width}x${environment.viewport.height})`,
     `Card language: ${cardLanguageLine(environment.cardLanguage)}`,
     ...(environment.play ? [`Play: ${environment.play}`] : []),
+    ...(environment.network ?? []),
     ...(environment.display ? [`Display: ${environment.display}`] : []),
     ...(environment.layout ?? []).map((line) => `Layout ${line}`),
     `Screen: ${environment.screens.length > 0 ? environment.screens.join(" > ") : "unknown"}`,
@@ -197,6 +203,44 @@ export interface ReportRoom {
   readonly role: "none" | "host" | "guest";
   readonly mode: "standard" | "epic" | "competitive";
   readonly mySeats: readonly string[];
+}
+
+/** The parts of `RoomState` the network lines read (#1419). */
+export interface ReportNetworkRoom {
+  readonly role: "none" | "host" | "guest";
+  readonly connection: string;
+  readonly myPing: number | null;
+  readonly participants: readonly {
+    readonly role: "host" | "watcher";
+    readonly me: boolean;
+    readonly seats: readonly string[];
+    readonly ping?: number;
+  }[];
+  readonly connectionLog: readonly { readonly at: number; readonly kind: string; readonly ping?: number }[];
+}
+
+const msText = (ms: number | null | undefined): string => (ms == null ? "unknown" : `${Math.round(ms)} ms`);
+
+/**
+ * The report's network lines in a room (#1419): "Ping: 42 ms (connected)", "Room pings: Host 40 ms, Player 120 ms (me),
+ * Watcher unknown", and "Connection log: 16:02:11 connected; 16:03:00 dropped; 16:03:02 ping 310 ms" (UTC). People go
+ * by role only. Nothing outside a room.
+ */
+export function networkLinesOf(room: ReportNetworkRoom): string[] {
+  if (room.role === "none") return [];
+  const people = room.participants.map((p) => {
+    const role = p.role === "host" ? "Host" : p.seats.length > 0 ? "Player" : "Watcher";
+    return `${role} ${msText(p.ping)}${p.me ? " (me)" : ""}`;
+  });
+  const log = room.connectionLog.map((note) => {
+    const time = new Date(note.at).toISOString().slice(11, 19);
+    return `${time} ${note.kind}${note.ping !== undefined ? ` ${msText(note.ping)}` : ""}`;
+  });
+  return [
+    `Ping: ${msText(room.myPing)} (${room.connection})`,
+    ...(people.length > 0 ? [`Room pings: ${people.join(", ")}`] : []),
+    ...(log.length > 0 ? [`Connection log: ${log.join("; ")}`] : []),
+  ];
 }
 
 const ROOM_MODE_NAMES: Readonly<Record<ReportRoom["mode"], string>> = {

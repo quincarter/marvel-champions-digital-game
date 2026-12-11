@@ -9,6 +9,7 @@ import { deckNameIn, localHeroName } from "./deck-names.js";
 import { en } from "../i18n/en.js";
 import { t, tPlural, type MessageKey, type PluralBase } from "../i18n/translate.js";
 import type { RoomStartResult, SeatDeckRefusal } from "../live/room-start.js";
+import { pingLine, pingValue } from "./connection-ping.js";
 import type {
   BuildGap,
   DeckRefusalCode,
@@ -50,6 +51,17 @@ const PROBLEM_KEYS: Readonly<Record<RoomProblem, MessageKey>> = {
   "closed-disabled": "room.problem.closedDisabled",
   "closed-host": "room.problem.closedHost",
 };
+
+/**
+ * This device's ping as the lobby header shows it (#1419): "Ping 42 ms · Good" while connected, "Last ping 42 ms" while
+ * it reconnects, nothing before the first measurement or once the room has ended.
+ */
+export function myPingText(state: RoomState): string | null {
+  if (state.myPing === null) return null;
+  if (state.connection === "connected") return pingLine(state.myPing);
+  if (state.connection === "reconnecting") return t("room.ping.last", { value: pingValue(state.myPing) });
+  return null;
+}
 
 /** The one line about the connection, or null while it is up. */
 export function connectionWords(state: RoomState): Words | null {
@@ -161,6 +173,8 @@ export interface ParticipantRow {
   readonly differentVersion: boolean;
   /** The badge for `differentVersion`: "Different build" when the version is the same but the rules code is not. */
   readonly buildBadge: MessageKey;
+  /** Their round trip to the room server in milliseconds (#1419), or null until they report one. */
+  readonly ping: number | null;
 }
 
 export function participantRows(state: RoomState): readonly ParticipantRow[] {
@@ -181,6 +195,7 @@ export function participantRows(state: RoomState): readonly ParticipantRow[] {
       }),
       differentVersion: !p.buildMatches,
       buildBadge: p.buildGap === "rules" ? "room.differentBuild" : "room.differentVersion",
+      ping: p.ping ?? null,
     };
   });
 }

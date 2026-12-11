@@ -8,8 +8,16 @@
  * back or the browser goes online, so a refusing service is not woken on a timer. A socket that opens but sends no list
  * within the connect timeout, or goes quiet for two ping intervals, counts as dropped. Nothing here touches single
  * player or a room.
+ *
+ * Ping (#1419): the keepalive also times its pong, and `onPing` gets the round trip to the service in milliseconds (one
+ * ping goes out as the socket opens, so the list shows one at once), or null when the socket is down and the poll runs.
  */
-import { LIVE_PING, LIVE_ROOMS_SOCKET_PATH, parseLiveRoomsMessage } from "@mc/sync-worker/room-directory-protocol";
+import {
+  LIVE_PING,
+  LIVE_PONG,
+  LIVE_ROOMS_SOCKET_PATH,
+  parseLiveRoomsMessage,
+} from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import { roomServiceUrl } from "./room-server.js";
 import { pollLiveRooms, type LiveRoomsPoll } from "./live-rooms.js";
@@ -80,6 +88,7 @@ export function liveRoomsSocketUrl(baseUrl: string): string {
 export function watchLiveRooms(
   onRooms: (rooms: LiveRoomEntry[]) => void,
   deps: LiveRoomsSocketDeps = realDeps,
+  onPing?: (ms: number | null) => void,
 ): LiveRoomsPoll {
   let stopped = false;
   let socket: LiveSocketLike | null = null;
@@ -89,6 +98,12 @@ export function watchLiveRooms(
   let ping: unknown = null;
   let connecting: unknown = null;
   let lastFrame = 0;
+  /**
+   * When the ping in flight went out, or null. One at a time: a tick while it is unanswered sends nothing, so a late
+   * pong is always timed against its own ping, never a newer one.
+   */
+  let pingSentAt: number | null = null;
+  let shownPing: number | null = null;
   let poll: LiveRoomsPoll | null = null;
 
   const clearTimers = (): void => {
@@ -112,6 +127,20 @@ export function watchLiveRooms(
       // Already closed.
     }
   };
+  const showPing = (ms: number | null): void => {
+    if (ms === shownPing) return;
+    shownPing = ms;
+    onPing?.(ms);
+  };
+  const sendPing = (): void => {
+    if (!socket || pingSentAt !== null) return;
+    try {
+      socket.send(LIVE_PING);
+      pingSentAt = deps.now();
+    } catch {
+      // The close handler reconnects.
+    }
+  };
   const armPing = (): void => {
     if (ping !== null) deps.clearTimer(ping);
     ping = deps.setTimer(() => {
@@ -119,16 +148,14 @@ export function watchLiveRooms(
       if (!socket || !opened) return;
       // Half-open: neither a pong nor a list for two intervals, so the link is gone without a close event.
       if (deps.now() - lastFrame >= LIVE_SOCKET_SILENCE_MS) return failed(true);
-      try {
-        socket.send(LIVE_PING);
-      } catch {
-        // The close handler reconnects.
-      }
+      sendPing();
       armPing();
     }, LIVE_SOCKET_PING_MS);
   };
   const failed = (wasOpen: boolean): void => {
     detach();
+    pingSentAt = null;
+    showPing(null);
     if (stopped) return;
     if (ping !== null) deps.clearTimer(ping);
     if (connecting !== null) deps.clearTimer(connecting);
@@ -165,11 +192,17 @@ export function watchLiveRooms(
       if (socket !== next) return;
       opened = true;
       lastFrame = deps.now();
+      sendPing();
       armPing();
     };
     next.onmessage = (event) => {
       if (socket !== next || typeof event.data !== "string") return;
       lastFrame = deps.now();
+      if (event.data === LIVE_PONG) {
+        if (pingSentAt !== null) showPing(Math.max(0, Math.round(lastFrame - pingSentAt)));
+        pingSentAt = null;
+        return;
+      }
       const message = parseLiveRoomsMessage(event.data);
       if (!message) return;
       // The first good list proves the link: it ends the fallback poll and the wait for a list.
@@ -187,6 +220,8 @@ export function watchLiveRooms(
   const pause = (): void => {
     clearTimers();
     detach();
+    pingSentAt = null;
+    showPing(null);
     opened = false;
     stopPoll();
   };

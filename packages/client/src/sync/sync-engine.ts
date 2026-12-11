@@ -41,7 +41,7 @@ import { batch, changes, createSpace, type SyncFailure, type SyncResult } from "
 import type { SyncCredentials } from "./sync-credentials.js";
 import { CLIENT_VERSION } from "../version.js";
 import { SYNC_EXCLUDED_KEYS, canonicalJson, hashValue } from "./sync-local.js";
-import { DEFAULT_MERGERS } from "./sync-merge.js";
+import { DEFAULT_MERGERS, mergerFor } from "./sync-merge.js";
 import { isNewerVersion } from "../engine/app-version.js";
 import { openRecord, recordKeyOf, sealRecord, type RecordWriter } from "./sync-records.js";
 import type {
@@ -95,8 +95,9 @@ export interface SyncEngineDeps {
    */
   readonly knowsStore?: (database: string, store: string) => boolean;
   /**
-   * Records that merge when both devices changed them, by logical key (default: `mc-unlocks`, `DEFAULT_MERGERS`): given
-   * the local and remote values, the value both devices should end with.
+   * Records that merge when both devices changed them, by logical key or by a prefix ending in `*` (`mergerFor`;
+   * default: `mc-unlocks`, `DEFAULT_MERGERS`): given the local and remote values, the value both devices should end
+   * with.
    */
   readonly mergers?: Readonly<Record<string, (local: unknown, remote: unknown) => string>>;
   /** The build running now; records parked as unreadable are fetched again once when it changes. */
@@ -108,6 +109,12 @@ export interface SyncEngineDeps {
    * `db:` record sealed under a newer database version is kept untouched.
    */
   readonly databaseVersion?: (database: string) => number | undefined;
+  /**
+   * True while a run may only pull: it applies the space's records and saves what it learned, but sends no batch, so
+   * the space is left exactly as it was (a join's "replace" until it has committed locally). A local record waiting to
+   * be pushed holds the cursor where it was, so the next run, which pushes, sees the space's records again.
+   */
+  readonly pullOnly?: () => boolean;
 }
 
 export interface SyncCounts {
@@ -123,6 +130,26 @@ export interface SyncCounts {
   readonly conflicts: number;
   /** Records that wouldn't open or were too big to upload, left alone. */
   readonly skipped: number;
+  /**
+   * Of `skipped`, the space's records this run could not open (parked as unreadable). A join's "replace" counts its
+   * first sync failed when any were (`SyncService`): the space's saves did not all arrive. Absent when none.
+   */
+  readonly unreadable?: number;
+  /**
+   * Records of the space left unapplied because another device's newer build wrote them (a newer database version or
+   * a store this build lacks), parked by this run or still waiting from an earlier one. A join's "replace" counts its
+   * first sync failed when any are (`SyncService`): this build cannot use them, so they cannot stand in for this
+   * device's saves. Absent when none.
+   */
+  readonly heldNewer?: number;
+  /**
+   * Of `waiting`, the space's games this run left unapplied because the space holds only part of them: half an upload
+   * (another device cut off mid-push), a log its meta doesn't describe, or a record of the game that won't open. A
+   * join's "replace" counts its first sync failed when any are (`SyncService`): those games did not arrive, so the space
+   * cannot stand in for this device's saves yet. The open game, a conflict left for later and a game behind a newer
+   * build's record are not counted here. Absent when none.
+   */
+  readonly incomplete?: number;
   /** Games left for the next sync (the open one, or a conflict on it). */
   readonly waiting: number;
   /**
@@ -252,6 +279,10 @@ class Run {
   readonly #now: () => number;
   readonly #creds: SyncCredentials;
   readonly #counts = { pulled: 0, applied: 0, pushed: 0, batches: 0, conflicts: 0, skipped: 0, waiting: 0 };
+  /** Records of the space this run could not open (`SyncCounts.unreadable`). */
+  #unreadable = 0;
+  /** Games of the space this run left because the space holds only part of them (`SyncCounts.incomplete`). */
+  #incomplete = 0;
   /** Things this run left alone because another device is on a newer build (becomes `newerElsewhere`). */
   #newer = 0;
   #entries = new Map<string, SyncedEntry>();
@@ -287,8 +318,15 @@ class Run {
 
   #result(failure?: SyncRunFailure): SyncRunResult {
     // A parked record still waiting on a newer build keeps the note up between runs.
-    const newer = this.#newer > 0 || [...this.#parked.values()].some((p) => p.newer);
-    const counts = { ...this.#counts, ...(newer ? { newerElsewhere: true } : {}) };
+    const heldNewer = [...this.#parked.values()].filter((p) => p.newer).length;
+    const newer = this.#newer > 0 || heldNewer > 0;
+    const counts = {
+      ...this.#counts,
+      ...(this.#unreadable > 0 ? { unreadable: this.#unreadable } : {}),
+      ...(this.#incomplete > 0 ? { incomplete: this.#incomplete } : {}),
+      ...(heldNewer > 0 ? { heldNewer } : {}),
+      ...(newer ? { newerElsewhere: true } : {}),
+    };
     return failure ? { ok: false, failure, ...counts } : { ok: true, ...counts };
   }
 
@@ -332,6 +370,15 @@ class Run {
       const pulled = await this.#pullAll();
       if (pulled) return this.#result(pulled);
       const plan = await this.#reconcile();
+      if (this.#d.pullOnly?.() === true) {
+        await state.setMeta({
+          cursor: plan.pushes.length > 0 ? (this.#reset ? 0 : meta.cursor) : Math.min(this.#cursor, this.#hold),
+          lastSyncedAt: this.#now(),
+          spaceId,
+          epoch: this.#epoch,
+        });
+        return this.#result();
+      }
       const pushed = await this.#push(plan.pushes);
       if ("failure" in pushed) return this.#result(pushed.failure);
       if (pushed.conflicts > 0) {
@@ -415,6 +462,7 @@ class Run {
           // Never applied. Parked, so the cursor can pass it and the key it belongs to is left alone until a build
           // that can read it fetches it again.
           this.#counts.skipped++;
+          this.#unreadable++;
           this.#remote.delete(record.key);
           await this.#park(record.key, record.version);
         }
@@ -638,7 +686,7 @@ class Run {
     if (!state.localChanged) return this.#applyOf(state, apply);
     // Both changed. An edit beats a delete; otherwise the later stamp wins and a tie keeps this device's.
     if (!local) return this.#applyOf(state, apply);
-    const merge = (this.#d.mergers ?? DEFAULT_MERGERS)[state.key];
+    const merge = mergerFor(state.key, this.#d.mergers ?? DEFAULT_MERGERS);
     if (merge && !remote.deleted) {
       // Both devices changed a record that merges (unlock picks): neither side wins, the merged value is both's.
       const merged = merge(local.value, remote.value);
@@ -654,7 +702,8 @@ class Run {
       return;
     }
     if (!remote.deleted && this.#newerApp(remote.writer?.app)) {
-      // (Records with a merger, unlock picks, are merged above instead: a union loses nothing, so it is kept even then.)
+      // (Records with a merger, unlock picks, are merged above instead: a union loses nothing, so it is kept even
+      // then.)
       // A newer build wrote it: its record wins over this build's local edit, which is overwritten here and not
       // pushed (an older build must not stamp over, or merge into, a shape it may not fully know).
       this.#newer++;
@@ -732,7 +781,7 @@ class Run {
       const metaAfter = metaState?.remote ? !metaState.remote.deleted : metaState?.local !== undefined;
       const writesGame = list.some((s) => s.remote && !s.remote.deleted);
       // Half a push seen mid-way (chunks without their meta, or a log the meta doesn't describe): wait for the rest.
-      if (writesGame && (!metaAfter || !(await this.#consistent(list)))) return this.#deferred(list);
+      if (writesGame && (!metaAfter || !(await this.#consistent(list)))) return this.#incompleteGame(list);
       for (const s of list) if (s.remote) this.#applyOf(s, apply);
       return false;
     }
@@ -744,14 +793,14 @@ class Run {
       return false;
     }
     if (verdict === "remote") {
-      if (!(await this.#consistent(list))) return this.#deferred(list);
+      if (!(await this.#consistent(list))) return this.#incompleteGame(list);
       for (const s of list) if (s.remote) this.#applyOf(s, apply);
       return false;
     }
 
     const full = await this.#fullGame(gameId, list);
     // A record of it won't open here, or the server holds half a push (a log its meta doesn't describe): wait.
-    if (full === null || !(await this.#fullConsistent(full))) return this.#deferred(list);
+    if (full === null || !(await this.#fullConsistent(full))) return this.#incompleteGame(list);
     const localMeta = list.find((s) => partOf(s.key) === "meta")?.local;
     const remoteMeta = full.get(`game:${gameId}:meta`);
     if (!localMeta && remoteMeta && !remoteMeta.deleted) {
@@ -810,7 +859,8 @@ class Run {
       this.#copied.set(gameId, remoteMeta.version);
       copied = true;
       // Remember the remote game as what this device last synced, so a run cut short before the push doesn't copy
-      // (and ask) again (if the remote changes meanwhile it can copy a second time, which is acceptable): the next run sees only this device's changes and pushes them.
+      // (and ask) again (if the remote changes meanwhile it can copy a second time, which is acceptable): the next run
+      // sees only this device's changes and pushes them.
       await this.#commit(
         [...full.values()].map((p) => ({
           key: p.key ?? "",
@@ -867,12 +917,12 @@ class Run {
     if (localChanged) this.#newer++; // this device's change is overwritten, not pushed
     if (!localChanged) {
       const writesGame = list.some((s) => s.remote && !s.remote.deleted);
-      if (writesGame && !(await this.#consistent(list))) return this.#deferred(list);
+      if (writesGame && !(await this.#consistent(list))) return this.#incompleteGame(list);
       for (const s of list) if (s.remote) this.#applyOf(s, apply);
       return false;
     }
     const full = await this.#fullGame(gameId, list);
-    if (full === null || !(await this.#fullConsistent(full))) return this.#deferred(list);
+    if (full === null || !(await this.#fullConsistent(full))) return this.#incompleteGame(list);
     this.#remoteOverLocal(list, full, apply);
     return false;
   }
@@ -925,6 +975,12 @@ class Run {
   #deferred(list: readonly KeyState[]): false {
     this.#defer(list);
     return false;
+  }
+
+  /** A game the space holds only part of (half an upload, a record that won't open): left for a later run, and counted. */
+  #incompleteGame(list: readonly KeyState[]): false {
+    this.#incomplete++;
+    return this.#deferred(list);
   }
 
   /** The remote side's pulled records are replaced by this device's: push what differs, delete what is gone here. */
@@ -1056,6 +1112,7 @@ class Run {
         } catch {
           await this.#park(s.recordKey, stored.version);
           this.#counts.skipped++;
+          this.#unreadable++;
           return null;
         }
         full.set(s.key, {

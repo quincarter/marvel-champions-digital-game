@@ -75,6 +75,8 @@ export interface LiveRoomControllerDeps {
     readonly onSalvage?: RoomSessionDeps["onSalvage"];
     /** Competitive host: both teams' sealed scenarios, in answer to `room-reveal`. */
     readonly onSealed?: RoomSessionDeps["onSealed"];
+    /** A between-scenarios request (host) or result (guest) the room relayed to this device (`room-campaign`). */
+    readonly onCampaign?: RoomSessionDeps["onCampaign"];
     /** A host's rejoin found a game in progress in its room: the save to resume (`room-resume-game`). */
     readonly onResumeGame?: (gameId: string) => void;
     /** Git Gud's fact from this device's own history (`RoomSessionDeps.previousGameWon`). */
@@ -83,6 +85,9 @@ export interface LiveRoomControllerDeps {
     readonly resolveRoomCode?: RoomSessionDeps["resolveRoomCode"];
   };
 }
+
+/** A command's fields without its `kind`, for a message of the room's protocol that carries the same ones. */
+const withoutKind = <T extends { readonly kind: string }>({ kind: _kind, ...rest }: T): Omit<T, "kind"> => rest;
 
 /** Problems after which a host's saved room can never be resumed. */
 const HOST_ROOM_OVER: ReadonlySet<string> = new Set([
@@ -375,6 +380,22 @@ export class LiveRoomController {
       case "room-campaign-copy":
         this.#session?.campaignCopy(message.runId, message.rev, message.record);
         return;
+      case "room-campaign-between": {
+        this.#session?.campaignBetween({ ...withoutKind(message), kind: "campaign-between" });
+        return;
+      }
+      case "room-campaign-answer":
+        this.#session?.campaignRequest({ ...withoutKind(message), kind: "campaign-answer" });
+        return;
+      case "room-campaign-edit":
+        this.#session?.campaignRequest({ ...withoutKind(message), kind: "campaign-edit" });
+        return;
+      case "room-campaign-mark":
+        this.#session?.campaignRequest({ ...withoutKind(message), kind: "campaign-mark" });
+        return;
+      case "room-campaign-result":
+        this.#session?.campaignResult({ ...withoutKind(message), kind: "campaign-result" });
+        return;
       case "room-deck":
         this.#session?.chooseDeck(message.seat, message.deck);
         return;
@@ -523,6 +544,13 @@ export class LiveRoomController {
         }
         this.#postRoom(state, server);
       },
+      ...(room.onCampaign
+        ? {
+            onCampaign: (message: Parameters<NonNullable<RoomSessionDeps["onCampaign"]>>[0]) => {
+              if (this.#session === session) room.onCampaign?.(message);
+            },
+          }
+        : {}),
       ...(room.onSealed
         ? {
             onSealed: (sealed: { readonly registration: unknown; readonly resistance: unknown }, rev: number) => {

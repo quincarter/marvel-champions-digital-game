@@ -81,6 +81,7 @@ export const ROUTES: readonly RouteDef[] = [
   panel("online", "/online", SCENES.online, true),
   panel("room-lobby", "/online/lobby", SCENES.roomLobby),
   panel("room-decks", "/online/decks", SCENES.roomDeckPicker),
+  panel("room-between", "/online/between", SCENES.campaignBetween),
   panel("credits", "/credits", SCENES.credits, true),
   panel("mods", "/mods", SCENES.modStore, true),
   panel("guide", "/guide", SCENES.guideChooser, true),

@@ -13,6 +13,8 @@ const input = (over: Partial<PauseHeaderInput> = {}): PauseHeaderInput => ({
   blind: [],
   note: "",
   close: null,
+  connection: "",
+  people: [],
   ...over,
 });
 
@@ -26,6 +28,17 @@ async function header(i: PauseHeaderInput, mode: "wide" | "phone" = "wide") {
 }
 
 describe("mc-pause-header", () => {
+  it("shows the connection line and the others' pings only when there are some", async () => {
+    const el = await header(input({ connection: "Ping 42 ms · Good", people: ["Ann · Player · 40 ms · Good"] }));
+    expect(el.shadowRoot!.querySelector(".connection")!.textContent).toBe("Ping 42 ms · Good");
+    expect([...el.shadowRoot!.querySelectorAll(".people li")].map((li) => li.textContent)).toEqual([
+      "Ann · Player · 40 ms · Good",
+    ]);
+    const bare = await header(input());
+    expect(bare.shadowRoot!.querySelector(".connection")).toBeNull();
+    expect(bare.shadowRoot!.querySelector(".people")).toBeNull();
+  });
+
   it("shows the title and the status, and the blind sheet and the note only when there are some", async () => {
     const el = await header(input());
     const root = el.shadowRoot!;

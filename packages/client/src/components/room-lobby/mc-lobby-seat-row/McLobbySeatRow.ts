@@ -74,6 +74,7 @@ export class McLobbySeatRow extends LitElement {
         <span class="who">${row.holder.text}</span>
       </span>
       ${row.requestedByMe ? html`<span slot="words" class="asked">${row.requestedByMe}</span>` : nothing}
+      ${row.holdingUp ? html`<span slot="words" class="holding">${row.holdingUp}</span>` : nothing}
       ${row.mismatch ? html`<span slot="words" class="mismatch">${row.mismatch}</span>` : nothing}`;
   }
 

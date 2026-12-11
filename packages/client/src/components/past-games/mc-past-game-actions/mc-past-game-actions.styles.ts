@@ -19,4 +19,8 @@ export const McPastGameActionsStyles = css`
     height: 44px;
     --mc-button-size: 13px;
   }
+  .remove {
+    height: 36px;
+    --mc-button-size: 12px;
+  }
 `;

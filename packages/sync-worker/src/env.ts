@@ -48,6 +48,8 @@ export interface WebSocketLike {
 export interface GameRoomStateLike extends DurableObjectStateLike {
   acceptWebSocket(ws: WebSocketLike): void;
   getWebSockets(): WebSocketLike[];
+  /** The keepalive's auto-response (#1419); optional so test doubles need not have it. */
+  setWebSocketAutoResponse?(pair: unknown): void;
 }
 
 /** What the room directory's constructor receives: the Hibernation API plus the keep-alive auto-response. */

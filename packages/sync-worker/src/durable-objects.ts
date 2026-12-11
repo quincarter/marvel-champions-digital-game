@@ -25,7 +25,7 @@ import {
 import { parseGlobalResult } from "./global-protocol.js";
 import { GlobalStatsLogic } from "./global-stats.js";
 import { PROOF_HEADER } from "./protocol.js";
-import type { Participant } from "./room-protocol.js";
+import { ROOM_PING, ROOM_PONG, type Participant } from "./room-protocol.js";
 import { RateLimiterLogic } from "./rate-limiter.js";
 import { ReplayQuotaLogic } from "./replay-quota.js";
 import { RoomCodeLogic } from "./room-code-store.js";
@@ -477,6 +477,11 @@ export class GameRoom {
       directoryHooks(env),
     );
     for (const ws of state.getWebSockets()) this.room.restore(this.socketOf(ws));
+    // The room socket's keepalive (#1419) gets its pong without waking a hibernating room.
+    const { WebSocketRequestResponsePair: Pair } = globalThis as unknown as {
+      WebSocketRequestResponsePair?: new (request: string, response: string) => unknown;
+    };
+    if (Pair) state.setWebSocketAutoResponse?.(new Pair(ROOM_PING, ROOM_PONG));
   }
 
   private socketOf(ws: WebSocketLike): RoomSocket {

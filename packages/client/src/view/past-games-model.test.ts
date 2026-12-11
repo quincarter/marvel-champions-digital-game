@@ -13,8 +13,17 @@ import {
   pastGamesSidePanel,
   partialLogStop,
   playedMinutesOf,
+  dayStartOf,
+  removalDeviceOf,
+  removalHasFilter,
+  removalMatchesOf,
+  removalOptionsOf,
+  removalPlatformOf,
+  removalPreviewOf,
   seatFatesOf,
+  UNKNOWN_PLATFORM,
   type PastGameNames,
+  type RemovalCriteria,
 } from "./past-games-model.js";
 
 const NAMES: PastGameNames = {
@@ -440,7 +449,7 @@ describe("a room guest's finished row (#909)", () => {
     expect(isPastGame(guest)).toBe(true);
     const [row] = pastGameRowsOf([guest], NAMES);
     expect(row!.result).toBe("won");
-    expect([...PAST_GAME_ACTIONS]).toEqual(["watch", "share", "export", "log"]);
+    expect([...PAST_GAME_ACTIONS]).toEqual(["watch", "share", "export", "log", "remove"]);
     expect(PAST_GAME_ACTIONS.some((action) => /resume|rewind|continue/i.test(action))).toBe(false);
   });
 });
@@ -454,5 +463,83 @@ describe("aspectBadgesOf (the words each aspect chip can say)", () => {
       { id: "aggression", full: "AGGRESSION", code: "AGG", letter: "A" },
       { id: "pool", full: "'POOL", code: "'PL", letter: "P" },
     ]);
+  });
+});
+
+describe("removing games from the history (#1159)", () => {
+  const day = (y: number, m: number, d: number, hour = 12): number => new Date(y, m - 1, d, hour).getTime();
+  const played = (id: string, createdAt: number, platform?: string, extra: Partial<SaveMeta> = {}): SaveMeta =>
+    save(id, createdAt + 1, {
+      createdAt,
+      ...(platform ? { lastPlayedOn: { platform: platform as never } } : {}),
+      ...extra,
+    });
+  const criteria = (over: Partial<RemovalCriteria> = {}): RemovalCriteria => ({
+    platforms: new Set(),
+    devices: new Set(),
+    from: "",
+    to: "",
+    ...over,
+  });
+  const saves = [
+    played("a", day(2026, 11, 1), "windows"),
+    played("b", day(2026, 11, 20), "android", { status: "lost", outcome: { result: "loss" } as never }),
+    played("c", day(2026, 12, 5), "windows", { lastPlayedOn: { platform: "windows", device: "Deck PC" } }),
+    played("d", day(2026, 12, 9, 23)),
+  ];
+
+  test("with no filter chosen nothing matches, so removing everything takes a filter that says so", () => {
+    expect(removalHasFilter(criteria())).toBe(false);
+    expect(removalMatchesOf(saves, criteria())).toEqual([]);
+    // A date that is not a day narrows nothing either.
+    expect(removalMatchesOf(saves, criteria({ from: "soon" }))).toEqual([]);
+  });
+
+  test("a platform narrows to the games last played there; games with no stamp are the unknown platform", () => {
+    const ids = (c: RemovalCriteria) => removalMatchesOf(saves, c).map((s) => s.id);
+    expect(ids(criteria({ platforms: new Set(["windows"]) }))).toEqual(["a", "c"]);
+    expect(ids(criteria({ platforms: new Set(["android", UNKNOWN_PLATFORM]) }))).toEqual(["b", "d"]);
+    expect(removalPlatformOf(saves[3]!)).toBe(UNKNOWN_PLATFORM);
+  });
+
+  test("a device narrows to its name", () => {
+    expect(removalMatchesOf(saves, criteria({ devices: new Set(["Deck PC"]) })).map((s) => s.id)).toEqual(["c"]);
+    expect(removalDeviceOf(saves[0]!)).toBeNull();
+  });
+
+  test("the days are local and both ends count whole, on the day the game was started", () => {
+    const ids = (from: string, to: string) => removalMatchesOf(saves, criteria({ from, to })).map((s) => s.id);
+    expect(ids("2026-11-20", "2026-12-05")).toEqual(["b", "c"]);
+    expect(ids("", "2026-11-20")).toEqual(["a", "b"]);
+    // Late on the last day is still that day.
+    expect(ids("2026-12-09", "2026-12-09")).toEqual(["d"]);
+    expect(ids("2026-12-10", "")).toEqual([]);
+  });
+
+  test("filters combine: a game must satisfy every one that is set", () => {
+    const c = criteria({ platforms: new Set(["windows"]), to: "2026-11-30" });
+    expect(removalMatchesOf(saves, c).map((s) => s.id)).toEqual(["a"]);
+  });
+
+  test("the options count games per platform and device, most first", () => {
+    const options = removalOptionsOf(saves);
+    expect(options.platforms).toEqual([
+      { value: "windows", count: 2 },
+      { value: "android", count: 1 },
+      { value: UNKNOWN_PLATFORM, count: 1 },
+    ]);
+    expect(options.devices).toEqual([{ value: "Deck PC", count: 1 }]);
+  });
+
+  test("the preview counts games and wins (a competitive game is played only)", () => {
+    expect(removalPreviewOf(saves)).toEqual({ games: 4, wins: 3 });
+    const competitive = played("e", 1, undefined, { outcome: { result: "teams" } as never });
+    expect(removalPreviewOf([competitive])).toEqual({ games: 1, wins: 0 });
+  });
+
+  test("a day parses to its local midnight, and anything else to null", () => {
+    expect(dayStartOf("2026-12-09")).toBe(new Date(2026, 11, 9).getTime());
+    expect(dayStartOf("")).toBeNull();
+    expect(dayStartOf("12/09/2026")).toBeNull();
   });
 });

@@ -82,8 +82,16 @@ test("a watchable game opens a room on its first command, streams to it, and sho
   expect(room.creates()).toBe(1);
   expect(room.sockets()).toBe(1);
 
+  // The host's keepalive (#1419): a plain ping the room answers, timed and reported as the host's ping on the roster.
+  await waitFor(
+    async () => (room.sent.some((m) => m.host && m.kind === "latency") ? true : null),
+    "the host's ping report",
+    30000,
+  );
+  expect(room.sent.find((m) => m.kind === "latency")).toMatchObject({ ch: "room", ms: expect.any(Number) });
+
   // The host says hello with the token the room issued, then the header goes out as `start`, then the commands.
-  const kinds = room.sent.map((m) => m.kind);
+  const kinds = room.sent.filter((m) => m.kind !== "latency").map((m) => m.kind);
   expect(room.sent[0]).toMatchObject({ ch: "room", kind: "hello", host: true });
   expect(kinds.indexOf("start")).toBe(1);
   expect(kinds.indexOf("commands")).toBeGreaterThan(kinds.indexOf("start"));

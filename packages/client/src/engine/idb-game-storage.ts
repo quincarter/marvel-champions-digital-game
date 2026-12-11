@@ -241,6 +241,17 @@ export class IdbGameStorage implements GameStorage {
     notifySaveDataChanged("game");
   }
 
+  async delete(gameId: string): Promise<void> {
+    const db = await this.#open();
+    const transaction = db.transaction(["games", "baselines", "commands"], "readwrite");
+    const done = committed(transaction);
+    transaction.objectStore("games").delete(gameId);
+    transaction.objectStore("baselines").delete(gameId);
+    transaction.objectStore("commands").delete(IDBKeyRange.bound([gameId, 0], [gameId, Infinity]));
+    await done;
+    notifySaveDataChanged("game");
+  }
+
   async setStatus(gameId: string, status: SaveStatus, updatedAt?: number): Promise<void> {
     const db = await this.#open();
     const transaction = db.transaction("games", "readwrite");

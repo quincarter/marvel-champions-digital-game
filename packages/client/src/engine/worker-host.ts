@@ -139,6 +139,12 @@ export class WorkerEngineHost implements EngineHost {
     if (response.kind !== "retired") throw new Error(`unexpected reply ${response.kind}`);
   }
 
+  async deleteSaves(gameIds: readonly string[]): Promise<number> {
+    const response = await this.#request({ kind: "deleteSaves", id: this.#id(), gameIds });
+    if (response.kind !== "deletedSaves") throw new Error(`unexpected reply ${response.kind}`);
+    return response.deleted;
+  }
+
   async recordRoomPlay(gameId: string, roomPlay: RoomPlayRecord): Promise<void> {
     const response = await this.#request({ kind: "recordRoomPlay", id: this.#id(), gameId, roomPlay });
     if (response.kind !== "roomPlayRecorded") throw new Error(`unexpected reply ${response.kind}`);

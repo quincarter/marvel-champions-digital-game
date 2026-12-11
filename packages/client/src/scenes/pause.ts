@@ -52,6 +52,8 @@ import {
   concedeSentenceOf,
   manualAdjustOn,
   roomChatShown,
+  roomConnectionKey,
+  roomConnectionOf,
   seatGame,
   showHandKey,
   showHandLabelOf,
@@ -119,9 +121,9 @@ export class PauseOverlay extends Phaser.Scene {
       linkShown = shown;
       if (this.sys.isActive()) this.#draw();
     });
-    let handKey = showHandKey();
+    let handKey = showHandKey() + roomConnectionKey();
     const roomOff = onRoomState(() => {
-      const key = showHandKey();
+      const key = showHandKey() + roomConnectionKey();
       if (key === handKey) return;
       handKey = key;
       if (this.sys.isActive()) this.#draw();
@@ -251,11 +253,14 @@ export class PauseOverlay extends Phaser.Scene {
     actions.entries = game ? rulesGlossaryOf(game, gameDeps()) : [];
     actions.guideRows = guideRowInfoOf(guidePrefs());
     this.#glyphs.reset();
+    const room = roomConnectionOf();
     return {
       mode,
       hasGame: withGame,
       status: withGame ? (mode === "phone" ? statusLineOf : wideStatusLineOf)(game, perspectiveId, config) : "",
       blindLines: withGame ? blindSheetOf(game, perspectiveId, config) : [],
+      roomConnection: room.line,
+      roomPeople: room.people,
       adjusted: store.state.adjusted,
       seatGame: seatGame(),
       roomChat: roomChatShown(),
