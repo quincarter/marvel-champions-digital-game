@@ -2,6 +2,7 @@
  * What the player sees of device sync: a small observable status and the one line that says it ("Synced 2 min ago").
  * Plain data and plain functions; the scheduler writes it, a screen subscribes.
  */
+import { formatRecoveryCode, parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import { t, tPlural } from "../i18n/translate.js";
 import type { SyncRunFailure } from "./sync-engine.js";
 
@@ -19,6 +20,11 @@ export interface SyncStatus {
    * newer writer's record or game). Said in the status line; it clears when a later run finds nothing of the kind.
    */
   readonly newerElsewhere?: boolean;
+  /**
+   * Set with `error`: the recovery code a cancelled sign-in replaced could not be linked again, so the line shows it for
+   * the player to note and join with again.
+   */
+  readonly unrestoredCode?: string;
 }
 
 export const newerElsewhereText = (): string => t("sync.status.newerElsewhereText");
@@ -47,6 +53,7 @@ export class SyncStatusStore {
       next.lastSyncedAt === this.#status.lastSyncedAt &&
       next.conflicts === this.#status.conflicts &&
       next.newerElsewhere === this.#status.newerElsewhere &&
+      next.unrestoredCode === this.#status.unrestoredCode &&
       JSON.stringify(next.failure) === JSON.stringify(this.#status.failure);
     this.#status = next;
     if (!same) for (const listener of [...this.#listeners]) listener(next);
@@ -120,6 +127,11 @@ export function statusLine(status: SyncStatus, now: number): string {
     case "offline":
       return t("sync.status.offline");
     case "error":
+      if (status.unrestoredCode !== undefined) {
+        const parsed = parseRecoveryCode(status.unrestoredCode);
+        const code = parsed ? formatRecoveryCode(parsed) : status.unrestoredCode;
+        return t("sync.status.codeNotRestored", { code });
+      }
       return failureText(status.failure);
   }
 }

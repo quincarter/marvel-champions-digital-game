@@ -3379,6 +3379,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "sync.status.tooLarge": "Un guardado es demasiado grande para sincronizarse",
   "sync.status.retry": "Ocupado, se reintentará pronto",
   "sync.status.unavailable": "Servicio de sincronización no disponible",
+  "sync.status.codeNotRestored":
+    "No se pudo volver a vincular tu código de recuperación anterior. Anótalo para unirte con él: {code}",
   "sync.status.error": "La sincronización tuvo un problema",
   "sync.status.failed": "Falló la sincronización",
   "sync.status.off": "Desactivado",

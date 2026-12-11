@@ -71,9 +71,10 @@ export function syncService(): SyncService {
     // A signed-in device syncs from its stored session at boot: no Clerk, no network beyond sync itself.
     accountCredentials: () => storedAccountCredentials(localStorage),
     // Account code is imported only when an account link needs it (never at boot, never for a recovery-code link).
-    signOutAccount: async () => {
+    // The session's token comes from sync, which has already cleared it: a service built only now could not revoke it.
+    signOutAccount: async (token) => {
       const { accountService } = await import("./account/account-wiring.js");
-      await accountService().signOut(true);
+      await accountService().signOut(true, token);
     },
     checkAccountSession: async () => {
       const { accountService } = await import("./account/account-wiring.js");
