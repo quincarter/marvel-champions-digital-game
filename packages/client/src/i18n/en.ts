@@ -3313,6 +3313,8 @@ export const en = {
   "sync.status.tooLarge": "A save is too large to sync",
   "sync.status.retry": "Busy, trying again soon",
   "sync.status.unavailable": "Sync service unavailable",
+  "sync.status.codeNotRestored":
+    "Your earlier recovery code couldn't be linked again. Note it down to join with it: {code}",
   "sync.status.error": "Sync hit a problem",
   "sync.status.failed": "Sync failed",
   "sync.status.off": "Off",
