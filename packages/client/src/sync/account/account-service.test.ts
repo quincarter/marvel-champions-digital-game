@@ -941,6 +941,56 @@ describe("account service", () => {
       expect(h.service.status()).toEqual({ kind: "signed-out" });
     });
 
+    /** A's device list held until released; B, another tab's sign-in, is taken up by open() meanwhile. */
+    const lateAnswerForA = async () => {
+      const h = harness({ stored: true });
+      let answer!: (response: Response) => void;
+      h.fetch.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+      const listA = h.service.refreshDevices();
+      await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
+      storeSession(h, OTHER);
+      await h.service.open();
+      expect(bearers(h, "GET")).toEqual([`Bearer ${TOKEN}`, `Bearer ${OTHER}`]);
+      const statusB = h.service.status();
+      expect(statusB.kind).toBe("signed-in");
+      return { h, listA, answer, statusB };
+    };
+
+    it("a late 401 for the session this tab held before leaves the one it took up since stored, linked, signed in", async () => {
+      const { h, listA, answer, statusB } = await lateAnswerForA();
+      answer(jsonResponse(401, { reason: "unauthorized", error: "x" }));
+      await listA;
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+      expect(h.service.status()).toEqual(statusB);
+    });
+
+    it("a late device list for the session this tab held before is not shown under the one it took up since", async () => {
+      const { h, listA, answer, statusB } = await lateAnswerForA();
+      const stale = [{ ...SESSION.devices[0]!, id: "f".repeat(16), name: "Old session's device" }];
+      answer(jsonResponse(200, { devices: stale, currentDeviceId: "f".repeat(16) }));
+      await listA;
+      expect(h.service.status()).toEqual(statusB);
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+    });
+
+    it("a late answer to deleting the session this tab held before leaves the one it took up since", async () => {
+      const h = harness({ stored: true });
+      let answer!: (response: Response) => void;
+      h.fetch.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+      const deleting = h.service.deleteAccount();
+      await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
+      storeSession(h, OTHER);
+      await h.service.open();
+      const statusB = h.service.status();
+      expect(statusB.kind).toBe("signed-in");
+      answer(jsonResponse(200, { deleted: true }));
+      await deleting;
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+      expect(h.service.status()).toEqual(statusB);
+    });
+
     it("sync's sign-out revokes the session it names, even one this service never held", async () => {
       const h = harness();
       await h.service.signOut(true, TOKEN);
