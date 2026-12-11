@@ -1071,7 +1071,7 @@ describe("account service", () => {
       expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN);
     });
 
-    it("a session taken up while leaving the old one unlinks keeps its signed-in state", async () => {
+    it("a session another tab stores while the old one unlinks is taken up once that ends", async () => {
       const h = harness({
         stored: true,
         routes: (url, init) =>
@@ -1084,13 +1084,14 @@ describe("account service", () => {
       const leaving = h.service.refreshDevices();
       await vi.waitFor(() => expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN));
       storeSession(h, OTHER);
+      // Busy while the old session unlinks: the page doesn't follow the stored one yet (PR #1430).
       await h.service.open();
-      const statusB = h.service.status();
-      expect(statusB.kind).toBe("signed-in");
       unlinked();
       await leaving;
-      expect(h.service.status()).toEqual(statusB);
       expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+      await h.service.open();
+      expect(h.service.status().kind).toBe("signed-in");
+      expect(bearers(h, "GET").at(-1)).toBe(`Bearer ${OTHER}`);
     });
 
     it("sync's sign-out revokes the session it names, even one this service never held", async () => {
