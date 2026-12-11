@@ -58,7 +58,11 @@ class FakeSocket implements RoomSocket {
  * An Epic room with two started tables. t1: seat s1 (Al, hosts it, or the organizer does when `orgHostsT1`) and s2 (Amy).
  * t2: seat s3 (Bo, hosts it) and s4 (Bea). Bit (s5, t2) is a pure guest. Everyone is on the same build.
  */
-async function epic({ orgHostsT1 = false, flag = true }: { orgHostsT1?: boolean; flag?: boolean } = {}) {
+async function epic({
+  orgHostsT1 = false,
+  flag = true,
+  handover = true,
+}: { orgHostsT1?: boolean; flag?: boolean; handover?: boolean } = {}) {
   const storage = new MemoryStorage();
   const clock = { now: 1_000 };
   const limits = { ...LIMITS, hostMigration: flag };
@@ -86,7 +90,14 @@ async function epic({ orgHostsT1 = false, flag = true }: { orgHostsT1?: boolean;
   await send(org, {
     ch: "room",
     kind: "lobby-set",
-    settings: { mode: "epic", playMode: "host", multiSeat: true, askToSit: true, mods: [] },
+    settings: {
+      mode: "epic",
+      playMode: "host",
+      multiSeat: true,
+      askToSit: true,
+      mods: [],
+      ...(handover ? {} : { handover: false }),
+    },
     tables: [
       { id: "t1", name: "One", pod: "pa" },
       { id: "t2", name: "Two", pod: "pb" },
@@ -306,6 +317,35 @@ describe("a planned organizer hand-off", () => {
     await t2.send(t2.org, { ch: "room", kind: "seat-request", seat: "s1" });
     await t2.handoff("nobody");
     expect(t2.org.refusals.at(-1)).toBe("no-such-seat");
+  });
+
+  it("an offered player who leaves their seat during the transfer gets no organizer token", async () => {
+    const t = await epic({ handover: false });
+    await t.handoff("s5");
+    await t.parts(0, 2);
+    // Handover off: releasing a seat mid-game marks it left, but the player stays its holder, and connected.
+    await t.send(t.bit, { ch: "room", kind: "seat-release", seat: "s5" });
+    await t.claim(t.bit);
+    expect(t.bit.refusals).toEqual(["not-eligible"]);
+    expect(t.bit.of("host-token")).toEqual([]);
+    expect(t.org.attachment).toMatchObject({ organizer: true });
+  });
+
+  it("a seat that changes hands mid transfer: neither the ineligible nor the incomplete recipient gets the token", async () => {
+    const t = await epic();
+    await t.handoff("s5");
+    await t.send(t.org, { ch: "pod", kind: "log-handoff", gen: 0, snap: "sn", part: 0, parts: 2, data: "a" });
+    // Bit gives the seat up (handover on: it is freed) and another device takes it before the second part.
+    await t.send(t.bit, { ch: "room", kind: "seat-release", seat: "s5" });
+    const next = await t.join("Next");
+    await t.send(t.org, { ch: "room", kind: "seat-assign", seat: "s5", participant: next.id });
+    await t.send(t.org, { ch: "pod", kind: "log-handoff", gen: 0, snap: "sn", part: 1, parts: 2, data: "b" });
+    // Both parts were relayed, but never both to the same recipient.
+    await t.claim(next);
+    await t.claim(t.bit);
+    expect(next.of("host-token")).toEqual([]);
+    expect(t.bit.of("host-token")).toEqual([]);
+    expect(t.org.attachment).toMatchObject({ organizer: true });
   });
 
   it("a declined offer thaws the pod at once", async () => {

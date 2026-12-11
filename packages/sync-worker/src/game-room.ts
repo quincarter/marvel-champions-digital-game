@@ -1410,6 +1410,14 @@ export class GameRoomLogic {
 
   /** The relay count of the planned hand-off's coordinator record (memory only). */
   private readonly logHandoff = new LogHandoffTally();
+  /** Who the tally's parts were relayed to (participant and seat): a part for anyone else starts the count over. */
+  private logHandoffTo: { participant: string; seat: string } | undefined;
+
+  /** Whether the relayed record is complete for this claimant on this seat (the tally is bound to its recipient). */
+  private logHandoffComplete(gen: number, participant: string, seat: string): boolean {
+    const to = this.logHandoffTo;
+    return to !== undefined && to.participant === participant && to.seat === seat && this.logHandoff.complete(gen);
+  }
 
   /** An Epic game is running: at least one table has a started, unfinished game. The pod has something to pause. */
   private podLive(): boolean {
@@ -1609,7 +1617,11 @@ export class GameRoomLogic {
     const old = this.organizerOf();
     if (!offer?.planned) return this.refuse(socket, old ? "host-present" : "not-eligible");
     const seat = lobby.seats.find((s) => s.id === offer.seat && s.holder === claimant.id);
-    if (!seat || claimant.watchOnly || claimant.organizer) return this.refuse(socket, "not-eligible");
+    // The seat must still be one the organizer role could go to (connected, not left, not a watcher), as at the hand-off.
+    const facts = seat ? this.seatFacts(lobby).find((f) => f.id === seat.id) : undefined;
+    if (!seat || !facts || !organizerEligible(facts) || claimant.watchOnly || claimant.organizer) {
+      return this.refuse(socket, "not-eligible");
+    }
     const turnDown = async (reason: Refusal): Promise<void> => {
       // A claim the room cannot honour ends the offer, so the freeze does not wait out its deadline.
       lobby.hosting = withoutOffer(lobby.hosting, ORGANIZER_SLOT);
@@ -1623,7 +1635,7 @@ export class GameRoomLogic {
     // The old organizer left mid-way (its coordinator is gone with it): nothing can be committed.
     if (!old) return turnDown("not-eligible");
     // The claimant says it holds the record; the room checks it was sent all of it.
-    if (!this.logHandoff.complete(row!.gen)) return this.refuse(socket, "out-of-order");
+    if (!this.logHandoffComplete(row!.gen, claimant.id, seat.id)) return this.refuse(socket, "out-of-order");
     const refused = await this.commitOrganizerHandOver(claimant, seat.id, old, lobby, before);
     if (refused) this.refuse(socket, refused);
   }
@@ -1648,6 +1660,13 @@ export class GameRoomLogic {
     const oldTableHash = oldTableToken !== undefined ? await sha256Hex(oldTableToken) : undefined;
     // Nothing awaits from here to the save, so the roster cannot change under the checks above.
     if (this.organizerOf()?.id !== old.id || !this.participants.has(claimant.id)) return "not-eligible";
+    // Final validation at commit: the seat is still the claimant's and eligible, and the record went to this claimant.
+    const seatRow = lobby.seats.find((s) => s.id === seat);
+    const seatFact = this.seatFacts(lobby).find((f) => f.id === seat);
+    if (seatRow?.holder !== claimant.id || !seatFact || !organizerEligible(seatFact)) return "not-eligible";
+    const offered = openOffer(lobby.hosting?.[ORGANIZER_SLOT], now);
+    if (!offered?.planned || offered.seat !== seat) return "not-eligible";
+    if (!this.logHandoffComplete(lobby.hosting![ORGANIZER_SLOT]!.gen, claimant.id, seat)) return "out-of-order";
     const oldTable = lobby.organizerTable;
     const brought = claimant.role === "host" ? claimant.table : undefined;
     const oldSeat = lobby.hosting?.[ORGANIZER_SLOT]?.hostSeat;
@@ -1959,7 +1978,27 @@ export class GameRoomLogic {
   private async resolveCollect(lobby: LobbyRow, slot: string, table: Table): Promise<boolean> {
     // The claims stay held until something commits or the offer closes: a failed save is retried by the alarm and ranks
     // the same claims again.
-    const claims = (this.collected.get(slot) ?? []).filter((c) => this.participants.has(c.participant));
+    // Judged again now, not as stored: the claimant must still hold that exact seat and the seat must still be eligible
+    // (a seat released or marked left during the window, or a watcher, drops out), as `hostClaim` required when it was made.
+    const claims = (this.collected.get(slot) ?? []).filter((c) => {
+      const claimant = this.participants.get(c.participant);
+      if (!claimant || claimant.role === "host" || claimant.watchOnly) return false;
+      if (!this.sockets.has(c.participant)) return false;
+      if (lobby.seats.find((s) => s.id === c.seat)?.holder !== c.participant) return false;
+      if (!this.claimSeatsOf(lobby, c.participant, slot).includes(c.seat)) return false;
+      if (!this.sameBuild(claimant.build, lobby.settings)) return false;
+      // The stamp against the log and epoch the room holds now.
+      return (
+        table.gid !== undefined &&
+        judgeStamp({ gid: table.gid, epoch: table.epoch, count: c.count, sum: c.sum }, c.proof, {
+          gid: table.gid,
+          epoch: table.epoch,
+          unverified: table.unverified,
+          count: table.commands.length,
+          checksums: table.checksums,
+        })
+      );
+    });
     const checkpoint = lastCheckpointOf(table.checksums, table.commands.length);
     const ranked: RankedClaim[] = rankClaims(
       claims.map((c) => ({ seat: c.seat, count: c.count, sum: c.sum, ...(c.proof ? { proof: c.proof } : {}) })),
@@ -5628,6 +5667,11 @@ export class GameRoomLogic {
     }
     const holder = this.lobby?.seats.find((s) => s.id === offer.seat)?.holder;
     if (!holder || !this.sockets.has(holder)) return this.refuse(socket, "no-such-participant");
+    // The tally belongs to one recipient: a seat that changed hands starts the count over for the new holder.
+    if (this.logHandoffTo?.participant !== holder || this.logHandoffTo.seat !== offer.seat) {
+      this.logHandoff.clear();
+      this.logHandoffTo = { participant: holder, seat: offer.seat };
+    }
     if (!this.logHandoff.note(message.gen, message.part, message.parts, message.snap))
       return this.refuse(socket, "bad-message");
     this.sendTo(holder, message);

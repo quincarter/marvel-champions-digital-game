@@ -398,6 +398,22 @@ describe("collect mode: a room that woke with an unverified tail", () => {
     expect(t.bea.last("host-changed")).toMatchObject({ gen: 1, hostSeat: "s2" });
   });
 
+  it("a claimant who releases their seat during the window is dropped; the next valid claim wins", async () => {
+    const t = await table({ count: 3 });
+    await t.send(t.h, { ch: "room", kind: "lobby-set", settings: { handover: false } });
+    await t.dropHost();
+    t.wake(t.ann, t.bea);
+    await t.at(GRACE);
+    const epoch = (await t.header())!.e;
+    // Ann holds the longest proven log, Bea the room's own. Ann then leaves her seat but stays connected.
+    await t.claim(t.ann, { stamp: { gid: GID, epoch, count: 13, sum: "s10" }, proof: { at: 3, sum: "s3" } });
+    await t.claim(t.bea, { stamp: { gid: GID, epoch, count: 3, sum: "s0" } });
+    await t.send(t.ann, { ch: "room", kind: "seat-release", seat: "s2" });
+    await t.at(3_000);
+    expect(t.ann.of("host-token")).toEqual([]);
+    expect(t.bea.of("host-token")).toHaveLength(1);
+  });
+
   it("an unproven claim is dropped; equal logs fall to the successor order", async () => {
     const t = await table({ count: 3, order: ["s3", "s2"] });
     await t.dropHost();
