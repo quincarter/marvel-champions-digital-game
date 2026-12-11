@@ -3380,6 +3380,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.exported": "Exportado.",
   "saveData.exportFailed": "No se pudo exportar: {detail}",
   "saveData.importFailed": "No se pudo importar: {detail}",
+  "saveData.importSyncBusy":
+    "no se pudo pausar la sincronización para importar, así que no se ha reemplazado nada; inténtalo de nuevo",
   "saveData.replace.title": "¿Reemplazar todo lo de este dispositivo?",
   "saveData.replace.fileHas": "Este archivo tiene {what}.",
   "saveData.replace.overwritten":

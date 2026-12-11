@@ -72,7 +72,7 @@ describe("modsInputOf (issue #1424)", () => {
     outcomes: new Map(),
     running: false,
     progress: null,
-    stored: new Set(),
+    index: null,
   };
 
   test("lists the catalog's mods, then the ones it lacks, and offers Reinstall", () => {
