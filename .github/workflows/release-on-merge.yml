@@ -621,6 +621,8 @@ jobs:
     uses: ./.github/workflows/room-server-image.yml
     with:
       tag: ${{ needs.check-and-cut-release.outputs.tag }}
+    # For its Docker Hub job, which reads DOCKERHUB_TOKEN from the `store` environment.
+    secrets: inherit
 
   # The pull requests bumping the SDK pin of the Mod Store registry and of the pack template to the version just
   # published to npm (mods-registry-sdk-pr.yml), or the open ones moved to it. Only once npm has it: not for a draft
