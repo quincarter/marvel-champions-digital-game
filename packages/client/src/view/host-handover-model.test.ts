@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import { NO_ROOM, type HostSlotView, type RoomSeat, type RoomState } from "../live/room-state.js";
+import {
+  canArrangeHosts,
+  hostBannerView,
+  hostCandidates,
+  hostChangedText,
+  mayClaim,
+  pruneOrder,
+  takingOverNotice,
+  toggleCoHost,
+  triedLine,
+  whyWords,
+} from "./host-handover-model.js";
+
+const seat = (id: string, over: Partial<RoomSeat> = {}): RoomSeat =>
+  ({
+    id,
+    label: "",
+    holder: `p-${id}`,
+    holderName: `Name ${id}`,
+    holderConnected: true,
+    mine: false,
+    ...over,
+  }) as RoomSeat;
+
+const slot = (over: Partial<HostSlotView> = {}): HostSlotView => ({ state: "present", gen: 1, tried: [], ...over });
+
+function room(over: Partial<RoomState> = {}): RoomState {
+  return {
+    ...NO_ROOM,
+    role: "guest",
+    connection: "connected",
+    succession: true,
+    seats: [
+      seat("s1", { mine: true }),
+      seat("s2"),
+      seat("s3", { holderConnected: false }),
+      seat("s4", { holder: null }),
+    ],
+    participants: [{ id: "p-s2", name: "Ana", role: "watcher", me: false, buildMatches: true }],
+    ...over,
+  } as RoomState;
+}
+
+describe("co-host and hand-over candidates", () => {
+  it("lists other seated players who are connected, never my seat, an absent one or an empty one", () => {
+    expect(hostCandidates(room())).toEqual([{ seat: "s2", name: "Name s2" }]);
+  });
+
+  it("arranges hosts only for a connected host of a room with succession", () => {
+    expect(canArrangeHosts(room({ role: "host" }))).toBe(true);
+    expect(canArrangeHosts(room())).toBe(false);
+    expect(canArrangeHosts(room({ role: "host", succession: false }))).toBe(false);
+  });
+
+  it("toggles seats in and out of the order and stops at three", () => {
+    expect(toggleCoHost([], "a")).toEqual(["a"]);
+    expect(toggleCoHost(["a", "b"], "a")).toEqual(["b"]);
+    expect(toggleCoHost(["a", "b", "c"], "d")).toEqual(["a", "b", "c"]);
+  });
+
+  it("drops seats that are no longer candidates", () => {
+    expect(pruneOrder(["s2", "gone"], [{ seat: "s2", name: "x" }])).toEqual(["s2"]);
+  });
+});
+
+describe("the reasons a successor was skipped", () => {
+  it("puts known codes in words and an unknown one in a plain line", () => {
+    expect(whyWords("mods")).toBe("is missing a pack");
+    expect(whyWords("mods-mismatch")).toBe("is missing a pack");
+    expect(whyWords("zzz")).toBe("could not take over");
+  });
+
+  it("names the seat's holder, and the departed host's no-show names no one", () => {
+    expect(triedLine(room(), { seat: "s2", why: "timeout" })).toBe("Name s2: did not answer in time");
+    expect(triedLine(room(), { seat: "s2", why: "no-show" })).toBe("the host did not come back");
+  });
+});
+
+describe("the hand-over line", () => {
+  it("is absent without succession or while the host is present", () => {
+    expect(hostBannerView(room({ succession: false }), null, 0)).toBeNull();
+    expect(hostBannerView(room({ hostSlots: { t1: slot() } }), null, 0)).toBeNull();
+  });
+
+  it("says Handing over for everyone, the host too", () => {
+    const view = hostBannerView(room({ role: "host", hostSlots: { t1: slot({ state: "handing-over" }) } }), null, 0);
+    expect(view?.kind).toBe("handing-over");
+    expect(view?.heading).toBe("Handing over hosting…");
+  });
+
+  it("says the host left with the claim time, the tried reasons and whether this device may claim", () => {
+    const hostSlots = { t1: slot({ state: "vacant", claimsFrom: 5000, tried: [{ seat: "s2", why: "build" }] }) };
+    const view = hostBannerView(room({ hostSlots }), null, 1000)!;
+    expect(view).toMatchObject({ kind: "vacant", heading: "The host left.", claimsFrom: 5000, mayClaim: true });
+    expect(view.reasons).toEqual(["Name s2: plays another version of the game"]);
+  });
+
+  it("holds the claim back while an earlier successor is still to be offered, unless this seat was offered", () => {
+    const hostSlots = { t1: slot({ state: "vacant", claimsFrom: 0, successorsPending: true }) };
+    expect(mayClaim(room({ hostSlots }))).toBe(false);
+    const offer = { slot: "t1", gen: 1, count: 1, epoch: 0, gid: "g", collect: false, until: 9 };
+    expect(mayClaim(room({ hostSlots, hostOffer: offer }))).toBe(true);
+  });
+
+  it("does not let a watcher without a seat claim", () => {
+    const hostSlots = { t1: slot({ state: "vacant", claimsFrom: 0 }) };
+    expect(mayClaim(room({ hostSlots, seats: [seat("s2")] }))).toBe(false);
+  });
+
+  it("shows an offer aimed at this device first, with the slot and generation Decline names", () => {
+    const offer = { slot: "t1", gen: 3, count: 1, epoch: 0, gid: "g", collect: false, until: 9 };
+    const view = hostBannerView(room({ hostOffer: offer, hostSlots: { t1: slot({ state: "offered" }) } }), null, 0)!;
+    expect(view.kind).toBe("offer");
+    expect(view.heading).toBe("Take over hosting?");
+    expect(view.offer).toEqual({ slot: "t1", gen: 3 });
+    expect(takingOverNotice(room({ hostOffer: offer }))).toBe("Taking over…");
+    expect(takingOverNotice(room())).toBeNull();
+  });
+
+  it("shows the change note until it expires", () => {
+    const note = { text: "Ana is hosting now.", until: 100 };
+    expect(hostBannerView(room({ hostSlots: { t1: slot() } }), note, 50)?.heading).toBe("Ana is hosting now.");
+    expect(hostBannerView(room({ hostSlots: { t1: slot() } }), note, 100)).toBeNull();
+  });
+
+  it("words the change for me or for another host by participant name", () => {
+    expect(hostChangedText(room(), { host: "x", mine: true })).toBe("You're hosting now.");
+    expect(hostChangedText(room(), { host: "p-s2", hostSeat: "s2", mine: false })).toBe("Ana is hosting now.");
+    expect(hostChangedText(room(), { host: "gone", hostSeat: "s2", mine: false })).toBe("Name s2 is hosting now.");
+  });
+});

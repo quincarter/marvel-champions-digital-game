@@ -15,6 +15,7 @@ import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { onArtChange, onLanguageChange } from "../../language-change.js";
 import {
   onChatPopout,
+  onRoomHostEvent,
   onRoomState,
   reportHostActivity,
   resyncTablePlan,
@@ -30,6 +31,7 @@ import { appSession } from "../../session.js";
 import type { RoomLobbyStore } from "../../shared/stores/room-lobby.store.js";
 import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import { hasKeptSettings, readHostSettings } from "../../view/host-settings-memory.js";
+import { HOST_CHANGED_MS, hostChangedText } from "../../view/host-handover-model.js";
 import { activityDots } from "../../view/room-host-activity.js";
 import {
   closedUnderPlayer,
@@ -239,6 +241,15 @@ export class LobbyScreen {
     if (!st.preview) {
       undo.push(onCampaignCopyTooLarge(() => this.#redraw()));
       undo.push(onRoomState((state) => this.onState(state)));
+      // The host changed hands (#884): a few seconds of "[Name] is hosting now".
+      undo.push(
+        onRoomHostEvent((event) => {
+          if (event.kind !== "room-host-changed") return;
+          st.hostChanged = { text: hostChangedText(st.room, event), until: Date.now() + HOST_CHANGED_MS };
+          this.#redraw();
+          this.#later(HOST_CHANGED_MS, () => this.#redraw());
+        }),
+      );
       undo.push(
         onChatPopout((open) => {
           if (open === st.popped) return;

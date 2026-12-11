@@ -8,6 +8,7 @@ import type { LobbyPanelId } from "../../components/room-lobby/room-lobby.types.
 import type { KeepReport } from "../../live/campaign-copy-keeper.js";
 import type { DeckRefusalCode, TeamId } from "../../live/room-state.js";
 import { roomState, type RoomState } from "../../platform/room.js";
+import type { HostChangedNote } from "../../view/host-handover-model.js";
 import { ChatTranscript } from "../../view/room-chat-lines.js";
 import type { EpicStartRetry } from "../../view/epic-start-retry.js";
 import type { StartResultView } from "../../view/room-lobby-model.js";
@@ -73,6 +74,10 @@ export class LobbyState {
   notKept: KeepReport | null = null;
   /** Continue online could not bind its run: the lobby says why until a run is bound. */
   bindFailed: BindFailure | null = null;
+  /** The co-hosts the host picked, in order (seat ids): what `orderHosts` last sent, kept for the picker. */
+  coHosts: readonly string[] = [];
+  /** "[Name] is hosting now", for a few seconds after the room said the host changed. */
+  hostChanged: HostChangedNote | null = null;
   /** The host's activity line while it animates: its words without the dots, and the dots now. */
   activity: { readonly words: string; dots: string } | null = null;
 
@@ -97,6 +102,8 @@ export class LobbyState {
     this.chatToEnd = 0;
     this.covered = 0;
     this.activity = null;
+    this.coHosts = [];
+    this.hostChanged = null;
     this.keep = null;
     this.notKept = null;
     this.bindFailed = null;

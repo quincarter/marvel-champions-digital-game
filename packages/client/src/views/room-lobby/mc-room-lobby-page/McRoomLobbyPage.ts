@@ -3,6 +3,7 @@ import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValu
 import "../../../components/room-lobby/mc-lobby-footer/mc-lobby-footer.js";
 import "../../../components/room-lobby/mc-lobby-frame/mc-lobby-frame.js";
 import "../../../components/room-lobby/mc-lobby-header/mc-lobby-header.js";
+import "../../../components/room-lobby/mc-lobby-host-banner/mc-lobby-host-banner.js";
 import "../../../components/room-lobby/mc-lobby-tabs/mc-lobby-tabs.js";
 import type { McLobbyChat } from "../../../components/room-lobby/mc-lobby-chat/McLobbyChat.js";
 import type { McLobbyCompetitive } from "../../../components/room-lobby/mc-lobby-competitive/McLobbyCompetitive.js";
@@ -99,7 +100,10 @@ export class McRoomLobbyPage extends LitElement {
     const seatsTitle = m.seats.kind === "seats" ? "" : (m.seats.title ?? "");
     return html`
       <div class="backdrop"></div>
-      <mc-lobby-header class="header" ?compact=${m.phone} .model=${m.header}></mc-lobby-header>
+      <div class="header">
+        <mc-lobby-header ?compact=${m.phone} .model=${m.header}></mc-lobby-header>
+        ${m.hostBanner ? html`<mc-lobby-host-banner class="host" .model=${m.hostBanner}></mc-lobby-host-banner>` : nothing}
+      </div>
       ${m.tabs ? html`<mc-lobby-tabs class="tabs" .model=${m.tabs}></mc-lobby-tabs>` : nothing}
       ${
         showSeats

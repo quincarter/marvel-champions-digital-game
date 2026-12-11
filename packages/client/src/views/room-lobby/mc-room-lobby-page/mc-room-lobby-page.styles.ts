@@ -40,6 +40,9 @@ export const McRoomLobbyPageStyles = [
     .header {
       grid-area: header;
     }
+    .host {
+      margin: 0 16px 8px;
+    }
     .tabs {
       grid-area: tabs;
       margin: 0 16px;
