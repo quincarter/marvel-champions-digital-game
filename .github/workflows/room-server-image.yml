@@ -141,6 +141,25 @@ jobs:
           cache-from: type=gha,scope=room-server
           cache-to: type=gha,scope=room-server,mode=max
 
+      # GitHub creates a package private, and only its owner can make it public (once, in the package's settings):
+      # until then every player's `docker compose up` is refused. Asks the registry as a stranger would.
+      - name: Check that anyone can pull it
+        if: env.PUSH == 'true'
+        shell: bash
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          repo="${IMAGE#ghcr.io/}"
+          token="$(curl -sS "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r '.token // empty' || true)"
+          code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json' "https://ghcr.io/v2/${repo}/manifests/${VERSION}" || true)"
+          if [ "$code" = "200" ]; then echo "${IMAGE}:${VERSION} is public"; exit 0; fi
+          settings="https://github.com/users/${GITHUB_REPOSITORY_OWNER}/packages/container/mc-room-server/settings"
+          message="Players can't pull ${IMAGE}:${VERSION} (HTTP ${code}). If the package is private, make it public: ${settings} > Danger Zone > Change visibility."
+          echo "::warning title=The room server image is not public::${message}"
+          echo "${message}" >> "$GITHUB_STEP_SUMMARY"
+
   # Points `latest` at the image of the release GitHub marks Latest, not at this run's: any run that pushed converges
   # on the same answer, so the newest one to finish is always right, and a cancelled pending one loses nothing. If that
   # release's image is not pushed yet, its own run does this when it is.
