@@ -51,6 +51,9 @@ import {
   answerRequest,
   dismissAsk,
   giveBackSeat,
+  onRejoinGame,
+  claimHost,
+  declineHost,
   onRoomState,
   releasePod,
   roomState,
@@ -59,11 +62,15 @@ import {
   observeTablePhase,
 } from "../platform/room.js";
 import type { RoomState } from "../platform/room.js";
-import { activeSeat } from "../platform/seat-play.js";
+import { activeSeat, enterSeatGame, leaveSeatGame, playRoomGame } from "../platform/seat-play.js";
+import { followAsGuest, mustFollowAsGuest, resumeAsHost } from "./host-takeover.js";
+import { watchReplay } from "./replay-entry.js";
+import { resumeLocalSave } from "./resume-save.js";
 import { localPlayersOf } from "../live/competitive-start.js";
 import { seatContext } from "../view/seat-context.js";
 import { actingOf, inRoomGame, whoseTurnOf, type TurnLine } from "../view/whose-turn.js";
-import { promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "../view/room-prompts.js";
+import { hostPromptPress, promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "../view/room-prompts.js";
+import { hostPromptEntry, onHostPromptEntry } from "../view/room-host-prompt.js";
 import { heldElsewhere } from "../view/seat-gate.js";
 import { handVisibleTo, perilHidesHandsOf } from "../view/hand-privacy.js";
 import { markChatRead, resetChatRead, unreadChatCount } from "../view/room-chat-unread.js";
@@ -835,8 +842,21 @@ export class BoardScene extends Phaser.Scene {
     this.#waiting.clear();
     if (!this.#replay) resetChatRead();
     let roomShown = this.#roomKey();
+    const redrawRoom = (): void => {
+      const key = this.#roomKey();
+      if (key === roomShown) return;
+      roomShown = key;
+      if (!this.#model || !this.sys.isActive()) return;
+      const state = appSession().store.state;
+      // A seat taken over or given back changes whose hand is face up (#887).
+      this.#model = this.#modelOf(state) ?? this.#model;
+      this.#applyGate(state);
+      this.#syncChoiceOverlay(state);
+      this.#draw();
+    };
     const roomOff = onRoomState((room) => {
       this.#room = room;
+      // (The host notice's own changes come through `hostOff` below.)
       const flipped = room.epic?.pod?.shared.villainFlipped ?? null;
       if (justFlipped(this.#flipSeen, flipped === true)) {
         this.#flipUntil = this.time.now + 12_000;
@@ -849,17 +869,10 @@ export class BoardScene extends Phaser.Scene {
         const seat = room.seats.find((s) => s.id === id);
         if (!seat || (!seat.away && seat.holder !== null)) this.#waiting.delete(id);
       }
-      const key = this.#roomKey();
-      if (key === roomShown) return;
-      roomShown = key;
-      if (!this.#model) return;
-      const state = appSession().store.state;
-      // A seat taken over or given back changes whose hand is face up (#887).
-      this.#model = this.#modelOf(state) ?? this.#model;
-      this.#applyGate(state);
-      this.#syncChoiceOverlay(state);
-      this.#draw();
+      redrawRoom();
     });
+    // The host notice (#884) changes on its own clock (the claim countdown): the board draws again when its words do.
+    const hostOff = onHostPromptEntry(redrawRoom);
     // The Epic clock counts down in minutes: look again every 20 seconds.
     // Only an Epic room has a clock: a game anywhere else is not drawn again for it.
     const clockTimer = this.time.addEvent({
@@ -871,6 +884,7 @@ export class BoardScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       roomOff();
+      hostOff();
       clockTimer.remove();
     });
     const config = store.state.config;
@@ -919,6 +933,26 @@ export class BoardScene extends Phaser.Scene {
       if (this.#model && !this.#replay) this.#draw();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, liveOff);
+    // A host the room demotes (#884): the game this board runs is a fork now, so it follows the room from its own seat.
+    if (inRoomGame(this.#room) && this.#room.role === "host" && !this.#replay && !activeSeat()) {
+      let followed = false;
+      const followOff = onRoomState((room) => {
+        if (followed || !mustFollowAsGuest(room, true)) return;
+        followed = true;
+        void this.#followAsGuest();
+      });
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, followOff);
+    }
+    // A guest the room makes its host (#884): the swap saved the claimed game and named it, so this board lets go of the
+    // guest's view and opens on that save, as a reloading host's does (`host-takeover.ts`).
+    if (
+      inRoomGame(this.#room) &&
+      this.#room.role === "guest" &&
+      (activeSeat() !== null || this.#replay?.live != null)
+    ) {
+      const takeoverOff = onRejoinGame((gameId) => void this.#takeOverAsHost(gameId));
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, takeoverOff);
+    }
     // A watcher's pill (#876): drawn again only when its words change (the host leaving, the feed failing, the end).
     if (this.#replay) {
       let pillShown = livePillKey(livePillOf(this.#replay.live));
@@ -2409,7 +2443,10 @@ export class BoardScene extends Phaser.Scene {
                 detail: roomView.prompt.detail,
                 actions: roomView.prompt.actions.map((action, index) => ({
                   label: t(action.labelKey),
-                  primary: index === roomView.prompt!.actions.length - 1 || action.id === "take-over",
+                  primary:
+                    index === roomView.prompt!.actions.length - 1 ||
+                    action.id === "take-over" ||
+                    action.id === "host-claim",
                   onPress: () => this.#pressPrompt(index),
                 })),
                 onRect: (index: number, rect: Rect) => this.#frame.focusRects.set(`prompt:${index}`, rect),
@@ -3475,7 +3512,7 @@ export class BoardScene extends Phaser.Scene {
     const room = this.#room;
     if (!inRoomGame(room)) return { turn: null, prompt: null, chatOn: false };
     const acting = actingOf(appSession().store.state.game);
-    const prompts = this.#replay ? [] : roomPromptsOf(room, acting, this.#waiting);
+    const prompts = this.#replay ? [] : roomPromptsOf(room, acting, this.#waiting, hostPromptEntry());
     return {
       turn: whoseTurnOf(room, acting),
       prompt: promptViewOf(prompts, room),
@@ -3544,7 +3581,7 @@ export class BoardScene extends Phaser.Scene {
     const view = this.#roomView();
     const turn = view.turn ? `${view.turn.key}|${JSON.stringify(view.turn.params ?? {})}` : "";
     const prompt = view.prompt
-      ? `${view.prompt.titleKey}|${JSON.stringify(view.prompt.params)}|${view.prompt.detail}|${view.prompt.more}|${view.prompt.actions.map((a) => a.id).join(",")}`
+      ? `${view.prompt.prompt.kind === "host" ? view.prompt.prompt.host.kind : ""}|${view.prompt.titleKey}|${JSON.stringify(view.prompt.params)}|${view.prompt.detail}|${view.prompt.more}|${view.prompt.actions.map((a) => a.id).join(",")}`
       : "";
     const strip =
       this.#podStrip()
@@ -3590,6 +3627,55 @@ export class BoardScene extends Phaser.Scene {
     }
     this.scene.restart();
     return true;
+  }
+
+  /** The room demoted this device while the board ran its own host game: open the room's game as a seat (or a watch). */
+  async #followAsGuest(): Promise<void> {
+    await followAsGuest({
+      alive: () => this.sys.isActive() && !this.sys.isSleeping(),
+      hold: () => this.holdForLeave(),
+      openRoomGame: async () => {
+        const result = await playRoomGame();
+        if (!result.ok) return null;
+        if (result.kind === "seat") {
+          try {
+            await enterSeatGame(result.host, undefined, undefined, { isCurrent: () => this.sys.isActive() });
+          } catch {
+            return null;
+          }
+          return "seat";
+        }
+        try {
+          await watchReplay(this, result.host, SCENES.title);
+        } catch {
+          return null;
+        }
+        return "watch";
+      },
+      restart: () => this.scene.restart(),
+      toTitle: () => goToScreen(this, SCENES.title, {}),
+    });
+  }
+
+  /** The room made this device its host while the board showed the guest's view: resume the claimed game as the host. */
+  async #takeOverAsHost(gameId: string): Promise<void> {
+    await resumeAsHost(gameId, {
+      alive: () => this.sys.isActive() && !this.sys.isSleeping(),
+      hold: () => this.holdForLeave(),
+      leaveGuestView: () => {
+        if (activeSeat()) leaveSeatGame();
+        else if (this.#replay) {
+          this.#replay = null;
+          leaveReplay();
+        }
+      },
+      resume: resumeLocalSave,
+      open: (screen) => {
+        if (screen === null) goToScreen(this, SCENES.title, {});
+        else if (screen === SCENES.board) this.scene.restart();
+        else goToScreen(this, screen, {});
+      },
+    });
   }
 
   /** A guest's seat is being put away (#881): the table takes no more input, so nothing reaches the device's own store. */
@@ -3657,6 +3743,14 @@ export class BoardScene extends Phaser.Scene {
       case "decline":
         if (prompt.kind === "request") void answerRequest(prompt.id, action.id === "accept");
         return;
+      case "host-claim":
+      case "host-decline": {
+        const press = hostPromptPress(prompt, action.id);
+        if (!press) return;
+        if (press.op === "claim") claimHost(press.slot, press.gen);
+        else declineHost(press.slot, press.gen, "declined");
+        return;
+      }
       case "dismiss":
         dismissAsk();
         return;

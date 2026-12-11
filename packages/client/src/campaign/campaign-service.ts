@@ -44,6 +44,7 @@ import {
   type PromoteOutcome,
   type PutOutcome,
   type ReplaceCopyOutcome,
+  type ReplaceRunOutcome,
   type StoreCopyOutcome,
   type CampaignRecord,
   type CampaignStorage,
@@ -170,6 +171,11 @@ export interface CampaignServiceOptions {
 /** What `CampaignService.replaceCopy` came to: the storage's verdict, or a refusal of the incoming record before it was asked. */
 export type ReplaceCopyResult =
   | ReplaceCopyOutcome
+  | { readonly status: "refused"; readonly reason: "invalid" | "too-big" };
+
+/** What `CampaignService.replaceRun` came to: the storage's verdict, or a refusal of the incoming record before it was asked. */
+export type ReplaceRunResult =
+  | ReplaceRunOutcome
   | { readonly status: "refused"; readonly reason: "invalid" | "too-big" };
 
 export interface CampaignGames {
@@ -971,9 +977,34 @@ export class CampaignService {
     return this.storage.replaceCopy(runId, expected, hydrated, mark);
   }
 
+  /**
+   * "Take the room's version" (docs/host-migration.md 2.14), after the screen's explicit confirm: replaces this device's own run
+   * with the room's newer one in one storage transaction, only while the run's stamp still equals `expected` and `mark.stamp` is
+   * ahead of it. The incoming record gets the same checks as `replaceCopy` before anything is asked of the storage.
+   */
+  async replaceRun(
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ): Promise<ReplaceRunResult> {
+    if (String(record.id) !== runId || mark.runId !== runId) return { status: "refused", reason: "invalid" };
+    const [{ MAX_LOG_BYTES }, { campaignRecordCanHost }] = await Promise.all([
+      import("@mc/sync-worker/room-protocol"),
+      import("../view/campaign-list-model.js"),
+    ]);
+    if (new TextEncoder().encode(JSON.stringify(record)).length > MAX_LOG_BYTES) {
+      return { status: "refused", reason: "too-big" };
+    }
+    const { hydrateCampaignRecord } = await import("../live/campaign-room.js");
+    const hydrated = hydrateCampaignRecord(record, this.#installedPacks());
+    if (!campaignRecordCanHost(hydrated)) return { status: "refused", reason: "invalid" };
+    return this.storage.replaceRun(runId, expected, hydrated, mark);
+  }
+
   /** Promotes a stored copy to a run this device writes (when a room is bound to it); see `CampaignStorage.promoteCopy`. */
-  promoteCopy(id: string, branch?: string): Promise<PromoteOutcome> {
-    return this.storage.promoteCopy(id, branch);
+  promoteCopy(id: string, branch?: string, expected?: CampaignStamp): Promise<PromoteOutcome> {
+    return this.storage.promoteCopy(id, branch, expected);
   }
 
   /** Removes an online copy to free one of the 20; a run is never removed. */

@@ -15,6 +15,7 @@ import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { onArtChange, onLanguageChange } from "../../language-change.js";
 import {
   onChatPopout,
+  onRoomHostEvent,
   onRoomState,
   reportHostActivity,
   resyncTablePlan,
@@ -30,6 +31,7 @@ import { appSession } from "../../session.js";
 import type { RoomLobbyStore } from "../../shared/stores/room-lobby.store.js";
 import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import { hasKeptSettings, readHostSettings } from "../../view/host-settings-memory.js";
+import { HOST_CHANGED_MS, hostChangedText, hostSlotOf, roomCoHostOrder } from "../../view/host-handover-model.js";
 import { activityDots } from "../../view/room-host-activity.js";
 import {
   closedUnderPlayer,
@@ -99,6 +101,8 @@ export class LobbyScreen {
   #meanings = new Map<string, string>();
   /** The room closed under the player: nothing draws any more. */
   #dead = false;
+  /** The `claimsFrom` a redraw is already scheduled for (a vacant host slot's countdown end), so one timer serves it. */
+  #claimWatch: number | null = null;
   model: LobbyPageModel | null = null;
   openModes = false;
 
@@ -163,11 +167,25 @@ export class LobbyScreen {
     if (this.alive()) this.#d.store.changed();
   }
 
+  /**
+   * A vacant host slot opens claims at `claimsFrom` (this device's clock): "Host this game", the focus stops and the detail
+   * line all change then, with no room message, so a redraw is scheduled for it (the visit's timer: its end cancels it).
+   */
+  #watchClaims(state: RoomState): void {
+    const slot = hostSlotOf(state);
+    const at = slot?.state === "vacant" ? (slot.claimsFrom ?? null) : null;
+    if (at === null || at === this.#claimWatch) return;
+    this.#claimWatch = at;
+    const wait = at - Date.now();
+    if (wait > 0) this.#later(wait + 20, () => this.#redraw());
+  }
+
   /** Sets the visit up from what opened it. False: there is no room to show, and the player is on their way to Title. */
   begin(data: RoomLobbyData | undefined): boolean {
     const { st } = this.#d.store;
     const preview = __MC_TEST_HOOKS__ && data?.preview !== undefined;
     st.reset(preview, preview ? data!.preview! : roomState());
+    this.#claimWatch = null;
     this.openModes = __MC_TEST_HOOKS__ && data?.openModes === true;
     this.#listScroll.clear();
     if (preview && data!.startResult === "decks") {
@@ -239,6 +257,15 @@ export class LobbyScreen {
     if (!st.preview) {
       undo.push(onCampaignCopyTooLarge(() => this.#redraw()));
       undo.push(onRoomState((state) => this.onState(state)));
+      // The host changed hands (#884): a few seconds of "[Name] is hosting now".
+      undo.push(
+        onRoomHostEvent((event) => {
+          if (event.kind !== "room-host-changed") return;
+          st.hostChanged = { text: hostChangedText(st.room, event), until: Date.now() + HOST_CHANGED_MS };
+          this.#redraw();
+          this.#later(HOST_CHANGED_MS, () => this.#redraw());
+        }),
+      );
       undo.push(
         onChatPopout((open) => {
           if (open === st.popped) return;
@@ -280,7 +307,16 @@ export class LobbyScreen {
   onState(state: RoomState): void {
     const { st } = this.#d.store;
     if (!this.alive()) return;
+    // The co-host order just sent is only the wait for the room's answer: its answer (a new order) or a refusal ends it.
+    if (
+      st.coHostsSent &&
+      (roomCoHostOrder(state).join() !== roomCoHostOrder(st.room).join() ||
+        (state.refusal && state.refusal.seq !== st.refusalSeen))
+    ) {
+      st.coHostsSent = null;
+    }
     st.room = state;
+    this.#watchClaims(state);
     // A run is bound now: the earlier failure to bind one is no longer worth saying.
     if (state.settings?.campaign) st.bindFailed = null;
     if (state.role === "none") return;

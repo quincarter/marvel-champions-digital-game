@@ -262,6 +262,9 @@ needs a paid Workers plan to survive another Reddit day.
   // pack a "Box set" in the store, whose one Install fetches every missing pack it needs or includes, needed ones first.
   // Any pack's Install also fetches the packs its requires.packs lists. The catalog copies it to versions[v].includes.
   "includes": { "packs": ["fan-thing", "fan-human-torch"] },
+  // Where the pack is posted or talked about: up to 6 { label (1-60 characters), url (https only), lang ("en" or "es", optional) },
+  // shown as buttons on the pack's Mod Store page (each shows the site it goes to beside its label; the desktop app opens only discord.com/channels and /invite, discord.gg, drive.google.com, 1drv.ms, onedrive.live.com and gideonsgaming.com, and for any other site shows the address to copy; the web build opens any https site).
+  "links": [{ "label": "Discord thread", "url": "https://discord.com/channels/1/2/3", "lang": "en" }],
   "tags": ["Symbiote", "Aggression"], // the creator's own store search tags: at most 8, each 1-24 characters, unique ignoring case
   "wave": "cycle5", // the release wave (a Cycle.id) whose shelf the pack's heroes and scenarios sit beside when custom content is mixed in
   "unlock": "wins", // "open" (default) | "points" | "wins": how heroes and scenarios unlock when "Custom content starts unlocked" is off

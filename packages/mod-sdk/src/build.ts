@@ -51,6 +51,7 @@ export type PackAuthorManifest = Pick<
   | "wave"
   | "unlock"
   | "includes"
+  | "links"
 > & { readonly requires: { readonly app: string; readonly packs?: readonly string[] } };
 
 /** A pack's source tree, loaded. */
@@ -255,6 +256,7 @@ export function assemblePack(source: PackSource): PackInput {
     ...(author.wave !== undefined ? { wave: author.wave } : {}),
     ...(author.unlock !== undefined ? { unlock: author.unlock } : {}),
     ...(author.includes !== undefined ? { includes: author.includes } : {}),
+    ...(author.links ? { links: author.links } : {}),
     files: listed,
     totalBytes: listed.reduce((sum, file) => sum + file.bytes, 0),
     license: author.license,

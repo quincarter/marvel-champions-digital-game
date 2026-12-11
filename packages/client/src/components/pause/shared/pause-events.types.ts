@@ -10,6 +10,8 @@ export type PauseMenuId =
   | "close"
   | "resume"
   | "full-game-log"
+  /** The host's Room section (co-hosts, Hand over hosting) opens or closes (#884). */
+  | "room"
   | "rules-reference"
   | "settings"
   | "stats"
@@ -40,6 +42,8 @@ export type PauseEventDetail =
   | { readonly type: "guide-level"; readonly value: string }
   /** A Guide row's switch or door (phone). */
   | { readonly type: "guide"; readonly id: string }
+  /** The Room section (#884): `cohost:<seat>`, `handover:<seat>`, `handover-yes` or `handover-cancel`. */
+  | { readonly type: "room-host"; readonly id: string }
   /** A search result that opens its page, by the search entry's id. */
   | { readonly type: "result"; readonly id: string }
   /** A search result that is a Settings row: its switch, or one of its choices (`value`). */

@@ -10,6 +10,7 @@ import {
   resetPublishHighWater,
   PUBLISH_REFILL_MS,
   STOPPED_RETRIES,
+  staleResultOf,
   startBetweenHost,
   type BetweenHostDeps,
   type BetweenOutgoing,
@@ -1147,5 +1148,26 @@ describe("the host answering for an away seat", () => {
       ok: true,
     });
     expect(r.service.setSeatDeck).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a request that reaches a host with no driver (the room changed hands)", () => {
+  test("is answered stale, to the one who asked, with its ref and the host's revision", () => {
+    expect(staleResultOf({ runId: "run1", ref: 4, seat: "h2" }, "guest-2", 9)).toMatchObject({
+      kind: "campaign-result",
+      to: "guest-2",
+      runId: "run1",
+      rev: 9,
+      ref: 4,
+      seat: "h2",
+      refused: "stale",
+    });
+  });
+
+  test("a request with no named sender or no usable ref has nobody to answer", () => {
+    expect(staleResultOf({ runId: "run1", ref: 4, seat: "h2" }, undefined, 9)).toBeNull();
+    expect(staleResultOf({ runId: "run1", ref: 4, seat: "h2" }, "", 9)).toBeNull();
+    expect(staleResultOf({ runId: "run1", ref: -1, seat: "h2" }, "g", 9)).toBeNull();
+    expect(staleResultOf({ runId: "run1", ref: 1.5, seat: "h2" }, "g", 9)).toBeNull();
   });
 });

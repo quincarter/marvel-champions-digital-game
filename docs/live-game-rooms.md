@@ -133,7 +133,7 @@ A `rewind` that cuts an ended table reopens it. `TableInfo` carries `hasHeader` 
 
 ## 6. Not in this first step
 
-Chat, seats and proposals, multiple tables, host migration, version-pinned viewers (the web build always being the newest), Turnstile on room
+Chat, seats and proposals, multiple tables, host migration (built later: `docs/host-migration.md`), version-pinned viewers (the web build always being the newest), Turnstile on room
 creation (shared follow-up with transfer and sync), and a lobby screen.
 
 ## 7. Rooms and playing together: Quin's requirements (2026-11-19)

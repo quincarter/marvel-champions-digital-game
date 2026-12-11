@@ -10,6 +10,7 @@ import { inRoomGame } from "../../view/whose-turn.js";
 import { connectionWords, myPingText, participantRows, wordsText } from "../../view/room-lobby-model.js";
 import { pingShort } from "../../view/connection-ping.js";
 import type { RoomState } from "../../live/room-state.js";
+import type { PauseRoomInput } from "../../components/pause/pause.types.js";
 
 /** This device plays a room's game from a seat (a guest): Pause leaves instead of saving, and Concede leaves the seat. */
 export const seatGame = (): boolean => activeSeat() !== null;
@@ -74,3 +75,12 @@ export function roomConnectionOf(room: RoomState = roomState()): { readonly line
 
 /** The connection lines as a string, so Pause redraws when a ping or a person changes. */
 export const roomConnectionKey = (): string => JSON.stringify(roomConnectionOf());
+
+/** The stops the section draws, in order (the focus route's). */
+export function pauseRoomStops(input: PauseRoomInput): readonly string[] {
+  return [
+    ...input.coHosts.rows.map((row) => row.stop),
+    ...input.handOver.rows.map((row) => row.stop),
+    ...(input.handOver.confirm ? [input.handOver.confirm.yes.stop, input.handOver.confirm.cancel.stop] : []),
+  ];
+}

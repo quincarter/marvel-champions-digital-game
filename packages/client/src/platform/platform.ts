@@ -85,18 +85,29 @@ let externalBrowser: Promise<{ readonly plugin: ExternalBrowserPlugin }> | null 
  * to the browser instead, and the plain hand-off is the fallback.
  */
 export function openExternal(url: string): void {
+  void openExternalChecked(url);
+}
+
+/**
+ * `openExternal` that says whether the shell took the address, for a caller that shows the player something when it did
+ * not: on the desktop app the opener refuses an address outside `capabilities/default.json`'s list, which `openExternal`
+ * swallows. Resolves true where the shell gives no answer (a browser tab, Android's and iOS's hand-off).
+ */
+export async function openExternalChecked(url: string): Promise<boolean> {
   const viaWindow = (): void => void globalThis.open?.(url, "_blank", "noopener,noreferrer");
   switch (externalOpenerFor(detectPlatform(), globalThis.navigator?.userAgent ?? "")) {
     case "tauri-opener":
-      void import("@tauri-apps/plugin-opener").then(({ openUrl }) => openUrl(url)).catch(() => {});
-      return;
+      return import("@tauri-apps/plugin-opener")
+        .then(({ openUrl }) => openUrl(url).then(() => true))
+        .catch(() => false);
     case "android-browser":
       externalBrowser ??= import("@capacitor/core").then(({ registerPlugin }) => ({
         plugin: registerPlugin<ExternalBrowserPlugin>("ExternalBrowser"),
       }));
       void externalBrowser.then(({ plugin }) => plugin.open({ url })).catch(viaWindow);
-      return;
+      return true;
     case "window":
       viaWindow();
+      return true;
   }
 }

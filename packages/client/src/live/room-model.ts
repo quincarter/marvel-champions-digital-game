@@ -4,7 +4,7 @@
  * `state()` to the main thread whenever a call says something changed.
  */
 import type { Participant, RoomBuild, ServerMessage, TableInfo } from "@mc/sync-worker/room-protocol";
-import { FIRST_TABLE, pingQuality } from "@mc/sync-worker/room-protocol";
+import { FIRST_TABLE, HOST_COLLECT_MS, HOST_OFFER_MS, isHostOrder, pingQuality } from "@mc/sync-worker/room-protocol";
 import { compareVersions, isBetaVersion } from "../engine/app-version.js";
 import {
   MAX_CHAT_KEPT,
@@ -13,6 +13,8 @@ import {
   type RoomAsk,
   type BuildGap,
   type RoomChatLine,
+  type HostOfferView,
+  type HostSlotView,
   type RoomHostActivity,
   type RoomVillainCursor,
   type TablePlan,
@@ -174,6 +176,10 @@ export class RoomModel {
   /** The host's own game is streaming (set by the session): `started` before the room's `table` message says so. */
   #hostStarted = false;
   #welcomed = false;
+  /** The room advertised `succession` in its welcome; without it every `host-*` message is ignored (#884). */
+  #succession = false;
+  readonly #hostSlots = new Map<string, HostSlotView>();
+  #hostOffer: HostOfferView | null = null;
   /** Seats asked for and not yet answered: the room keeps requests in memory only, so they are sent again after a wake. */
   readonly #wanted = new Set<string>();
   /** Host: requests from seat holders awaiting its answer (memory only, as the room's own are). */
@@ -291,6 +297,29 @@ export class RoomModel {
     const found = this.#requests.find((r) => r.id === id);
     if (found) this.#requests = this.#requests.filter((r) => r !== found);
     return found;
+  }
+
+  /** The room can hand its host role over (`succession` capability). */
+  get succession(): boolean {
+    return this.#succession;
+  }
+
+  /** The slot's last `host-state` (generation, state), or null before the room has said. */
+  hostSlot(slot: string): HostSlotView | null {
+    return this.#hostSlots.get(slot) ?? null;
+  }
+
+  /** The open offer aimed at this device, if any (and not yet lapsed on this device's clock). */
+  get hostOffer(): HostOfferView | null {
+    const offer = this.#hostOffer;
+    return offer && offer.until > this.#now() ? offer : null;
+  }
+
+  /** This device answered or gave up the offer for `slot` (a decline): it is no longer open here. */
+  clearHostOffer(slot: string): boolean {
+    if (this.#hostOffer?.slot !== slot) return false;
+    this.#hostOffer = null;
+    return true;
   }
 
   /** A `welcome` for a watcher that attaches late (the guest's feed): who is here and what the table holds. */
@@ -491,6 +520,10 @@ export class RoomModel {
         this.#myPing = null;
         this.#me = { id: message.you.id, name: message.you.name ?? this.#name };
         this.#participants = message.participants;
+        // Hosting state belongs to the connection: the room says it again after `welcome` (`host-state`).
+        this.#succession = message.caps.includes("succession");
+        this.#hostSlots.clear();
+        this.#hostOffer = null;
         this.#tableInfos.clear();
         for (const info of message.tables) this.#tableInfos.set(info.id, info);
         this.#table = this.#tableInfos.get(this.#view) ?? null;
@@ -520,6 +553,62 @@ export class RoomModel {
         // The host turned the request down: stop asking (a reconnect would send it again).
         this.#wanted.delete(message.seat);
         return false;
+      case "host-state": {
+        if (!this.#succession) return false;
+        const kept = this.#hostSlots.get(message.slot);
+        // A generation older than the one held is a late message about a slot that has moved on.
+        if (kept && message.gen < kept.gen) return false;
+        this.#hostSlots.set(message.slot, {
+          state: message.state,
+          gen: message.gen,
+          ...(message.hostSeat === undefined ? {} : { hostSeat: message.hostSeat }),
+          tried: message.tried ?? [],
+          order: isHostOrder(message.order) ? [...message.order] : [],
+          ...(message.offerUntil === undefined ? {} : { offerUntil: message.offerUntil }),
+          ...(message.claimsIn === undefined ? {} : { claimsFrom: this.#now() + message.claimsIn }),
+          ...(message.successorsPending === undefined ? {} : { successorsPending: message.successorsPending }),
+          ...(message.nextSeat === undefined ? {} : { nextSeat: message.nextSeat }),
+        });
+        const offer = this.#hostOffer;
+        if (
+          offer?.slot === message.slot &&
+          (message.gen > offer.gen || message.state === "present" || message.state === "vacant")
+        ) {
+          this.#hostOffer = null;
+        }
+        return true;
+      }
+      case "host-offer":
+        if (!this.#succession) return false;
+        // A late offer for a generation the slot has moved past, or older than the one held, is dropped.
+        const heldSlot = this.#hostSlots.get(message.slot);
+        if (heldSlot && message.gen < heldSlot.gen) return false;
+        if (this.#hostOffer?.slot === message.slot && message.gen < this.#hostOffer.gen) return false;
+        this.#hostOffer = {
+          slot: message.slot,
+          gen: message.gen,
+          count: message.count,
+          epoch: message.epoch,
+          gid: message.gid,
+          collect: message.collect === true,
+          ...(message.room ? { room: { count: message.room.count, checkpoint: message.room.checkpoint } } : {}),
+          until: this.#now() + (message.collect === true ? HOST_COLLECT_MS : HOST_OFFER_MS),
+        };
+        return true;
+      case "host-changed": {
+        if (!this.#succession) return false;
+        const kept = this.#hostSlots.get(message.slot);
+        if (kept && message.gen < kept.gen) return false;
+        this.#hostSlots.set(message.slot, {
+          state: "present",
+          gen: message.gen,
+          ...(message.hostSeat === undefined ? {} : { hostSeat: message.hostSeat }),
+          tried: [],
+          order: [],
+        });
+        if (this.#hostOffer?.slot === message.slot) this.#hostOffer = null;
+        return true;
+      }
       case "host-activity":
         this.#hostActivity =
           message.step === "idle"
@@ -742,6 +831,9 @@ export class RoomModel {
       gameOver: this.#table?.ended ?? false,
       mode: lobby?.settings.mode ?? "standard",
       competitive: competitiveStateOf(lobby, seats),
+      succession: this.#succession,
+      hostSlots: Object.fromEntries(this.#hostSlots),
+      hostOffer: this.hostOffer,
       epic: epicStateOf({
         lobby,
         participants: this.#participants,

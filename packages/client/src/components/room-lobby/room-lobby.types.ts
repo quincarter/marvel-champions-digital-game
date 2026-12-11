@@ -515,6 +515,29 @@ export interface LobbyChatPillModel {
   readonly bringBack: LobbyButtonModel;
 }
 
+// ---- Host hand-over (#884) ---------------------------------------------------------------------------------------------
+
+/**
+ * The line every device reads while the host changes (`mc-lobby-host-banner`): the host left (a countdown to when claims open,
+ * then Host this game), a planned hand-over in flight, the offer aimed at this device (it claims on its own once the game is
+ * ready, so the prompt informs and lets the player Decline), or the notice after a change.
+ */
+export interface LobbyHostBannerModel {
+  readonly kind: "vacant" | "finding" | "handing-over" | "offer" | "changed";
+  readonly heading: string;
+  readonly detail: string | null;
+  /** Who was tried and why they could not, already in words ("Ana: is missing a pack"). */
+  readonly reasons: readonly string[];
+  /** Vacant: when claims open, on this device's clock (`Date.now()` ms); null otherwise. */
+  readonly claimsFrom: number | null;
+  /** The countdown's words with `{seconds}` in them. */
+  readonly countdown: string;
+  /** Host this game: shown once `claimsFrom` has passed, and only when this device may claim. */
+  readonly claim: LobbyButtonModel | null;
+  /** The offer's Decline. */
+  readonly decline: LobbyButtonModel | null;
+}
+
 // ---- The page --------------------------------------------------------------------------------------------------------
 
 export interface LobbyPageModel {
@@ -525,6 +548,8 @@ export interface LobbyPageModel {
   /** The panel the tabs show (the stacked layout's "seats" is already "settings"). */
   readonly active: LobbyPanelId;
   readonly header: LobbyHeaderModel;
+  /** The host hand-over line, under the header; null when the room is not changing hands (or has no `succession`). */
+  readonly hostBanner?: LobbyHostBannerModel | null;
   readonly tabs: LobbyTabsModel | null;
   readonly seats: LobbySeatsPanelModel;
   readonly settings: LobbySettingsModel;

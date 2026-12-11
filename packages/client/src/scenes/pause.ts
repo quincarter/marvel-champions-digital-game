@@ -33,7 +33,7 @@ import { rulesGlossaryOf } from "../view/rules-reference.js";
 import { guideRowInfoOf, cardSizeRowInfoOf, settingsRowInfoOf } from "../view/settings-rows.js";
 import { guidePrefs, onGuidePrefsChange } from "../guide/guide-store.js";
 import { appSession } from "../session.js";
-import { onRoomState } from "../platform/room.js";
+import { onRoomState, roomState } from "../platform/room.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { OverlayMotion } from "../ui/transitions.js";
@@ -121,9 +121,12 @@ export class PauseOverlay extends Phaser.Scene {
       linkShown = shown;
       if (this.sys.isActive()) this.#draw();
     });
-    let handKey = showHandKey() + roomConnectionKey();
+    const hostKey = (): string => this.#actions.roomHost?.pauseRoomKey(roomState(), this.#actions, Date.now()) ?? "";
+    this.#loadRoomHost();
+    let handKey = showHandKey() + roomConnectionKey() + hostKey();
     const roomOff = onRoomState(() => {
-      const key = showHandKey() + roomConnectionKey();
+      this.#loadRoomHost();
+      const key = showHandKey() + roomConnectionKey() + hostKey();
       if (key === handKey) return;
       handKey = key;
       if (this.sys.isActive()) this.#draw();
@@ -237,6 +240,18 @@ export class PauseOverlay extends Phaser.Scene {
     this.#shield = addPressShield(this, { x: 0, y: 0, width, height });
   }
 
+  /**
+   * Host hand-over code (the Room section and its presses) loads only for a room that offers `succession`, so single
+   * player and offline never fetch it (#884, docs/host-migration.md section 0). The section stays hidden until it is in.
+   */
+  #loadRoomHost(): void {
+    if (this.#actions.roomHost || !roomState().succession) return;
+    void import("./pause/pause-room-host.js").then((module) => {
+      this.#actions.roomHost = module;
+      if (this.sys.isActive()) this.#draw();
+    });
+  }
+
   /** True while a page opened from here (or the Board's own warning) is over this sheet and owns the input. */
   #covered(): boolean {
     return COVERING_SCENES.some((key) => this.scene.isActive(key));
@@ -254,6 +269,12 @@ export class PauseOverlay extends Phaser.Scene {
     actions.guideRows = guideRowInfoOf(guidePrefs());
     this.#glyphs.reset();
     const room = roomConnectionOf();
+    const roomHost = actions.roomHost?.pauseRoomHostOf(roomState(), actions, Date.now()) ?? null;
+    // The host stopped being the host (a hand-over finished): the section and its pending confirm go with it.
+    if (!roomHost) {
+      actions.roomOpen = false;
+      actions.handOverTo = null;
+    }
     return {
       mode,
       hasGame: withGame,
@@ -274,6 +295,8 @@ export class PauseOverlay extends Phaser.Scene {
       guidedRunActive: actions.guidedRunActive(),
       watchLinkLabel: pauseWatchLinkOf(liveStatus()) !== null ? watchLinkLabelOf(actions.linkCopied, false) : null,
       showHandLabel: showHandLabelOf(true),
+      roomHost,
+      roomOpen: actions.roomOpen,
       quickRows: quickRowsOf(actions.quick),
       query: this.#search?.query ?? "",
       searching: this.#search?.searching ?? false,

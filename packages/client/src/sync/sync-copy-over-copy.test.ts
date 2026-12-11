@@ -827,3 +827,45 @@ describe("the run guard leaves ordinary runs on the plain sync path", () => {
     expect(await nameOf(phone)).toBe("pc v3");
   });
 });
+
+describe("a run replaced by the room's version (replaceRun)", () => {
+  const roomStampOf = (mine: CampaignStamp, by = 2): CampaignStamp => {
+    const rev = mine.rev + by;
+    const added = Array.from({ length: by }, (_, i) => ({ rev: rev - i, id: `room${rev - i}` }));
+    return { ...mine, rev, writeId: `room${rev}`, recent: [...added, ...(mine.recent ?? [])] };
+  };
+
+  test("it syncs up as the run's newest version, is not restored by the old cloud run and is never a copy upload", async () => {
+    const server = new FakeServer();
+    const pc = device(server);
+    const phone = device(server);
+    const created = await pc.storage.create(record("r1", "old run"));
+    await pc.sync();
+    await phone.sync();
+    expect((await phone.storage.load("r1"))?.name).toBe("old run");
+    const room = roomStampOf(stampOfRecord(created));
+    const outcome = await pc.storage.replaceRun("r1", stampOfRecord(created), record("r1", "room's"), mark(room));
+    expect(outcome.status).toBe("replaced");
+    // The replaced row is an own run: it is in the snapshot and it is what is pushed.
+    expect(await keysOf(pc)).toContain(campaignKey());
+    expect(await pc.sync()).toMatchObject({ pushed: 1 });
+    for (let i = 0; i < 3; i++) {
+      await phone.sync();
+      await pc.sync();
+    }
+    expect((await pc.storage.load("r1"))?.name).toBe("room's");
+    expect((await phone.storage.load("r1"))?.name).toBe("room's");
+    expect((await phone.storage.load("r1"))?.online?.role).toBe("run");
+    expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
+  });
+
+  test("a refused replacement pushes nothing", async () => {
+    const server = new FakeServer();
+    const pc = device(server);
+    const created = await pc.storage.create(record("r1", "old run"));
+    await pc.sync();
+    const mine = stampOfRecord(created);
+    expect((await pc.storage.replaceRun("r1", mine, record("r1", "x"), mark(mine))).status).toBe("kept");
+    expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
+  });
+});
