@@ -44,7 +44,7 @@ const flush = async (): Promise<void> => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
 };
 
-async function open(role: "host" | "watcher", caps: string[]) {
+async function open(role: "host" | "watcher", caps: string[], onMirror?: () => void) {
   FakeSocket.all = [];
   const states: RoomState[] = [];
   const host = vi.fn();
@@ -55,6 +55,7 @@ async function open(role: "host" | "watcher", caps: string[]) {
     seatStore: new MemorySeatTokenStore(),
     onState: (s) => states.push(s),
     onHost: host,
+    ...(onMirror ? { onMirror } : {}),
     socket: { WebSocket: FakeSocket, setTimer: () => ({}), clearTimer: () => undefined, random: () => 0.5 },
   });
   if (role === "host") session.resumeHost("room00000001", "h".repeat(32), "ABC234");
@@ -131,6 +132,39 @@ describe("host hand-over messages of the room session (#884)", () => {
     expect(t.session.takeoverView().epoch).toBe(3);
     t.socket.receive(log(4, 4));
     expect(t.session.takeoverView().epoch).toBe(4);
+  });
+
+  it("a rewind to the held count takes the new epoch and wakes a waiting offer; a reconnect forgets the epochs", async () => {
+    const onMirror = vi.fn();
+    const t = await open("watcher", ["succession"], onMirror);
+    const log = (n: number, epoch: number) =>
+      ({
+        v: 1,
+        ch: "game",
+        kind: "log",
+        table: "t1",
+        header: {},
+        commands: Array.from({ length: n }, () => ({ type: "endTurn" })),
+        checksums: {},
+        epoch,
+      }) as unknown as ServerMessage;
+    t.socket.receive(log(5, 1));
+    t.socket.receive({ v: 1, ch: "room", kind: "host-offer", slot: "t1", gen: 4, count: 5, epoch: 2, gid: "g" });
+    expect(t.session.takeoverView().epoch).toBe(1);
+    onMirror.mockClear();
+    t.socket.receive({ v: 1, ch: "game", kind: "rewind", table: "t1", to: 5, epoch: 2 } as unknown as ServerMessage);
+    expect(t.session.takeoverView().epoch).toBe(2);
+    expect(onMirror).toHaveBeenCalledTimes(1);
+    // A batch that starts past the held end is a gap: the session reconnects and the epoch is not carried over.
+    t.socket.receive({
+      v: 1,
+      ch: "game",
+      kind: "commands",
+      table: "t1",
+      from: 9,
+      commands: [{ type: "endTurn" }],
+    } as unknown as ServerMessage);
+    expect(t.session.takeoverView().epoch).toBeUndefined();
   });
 
   it("a guest may not order or hand off", async () => {

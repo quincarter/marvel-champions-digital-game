@@ -340,6 +340,28 @@ describe("guest to host", () => {
     }
   });
 
+  it("waits on an offer for an epoch its mirror has not applied, then claims once the rewind or log arrives", async () => {
+    const t = setup();
+    const socket = await guest(t);
+    // The room is at epoch 4 with the same count; this mirror still holds epoch 3's log.
+    socket.receive({ ...offerMessage(), epoch: 4 });
+    expect(t.assess).not.toHaveBeenCalled();
+    expect(socket.sent.filter((m) => m.kind === "host-claim" || m.kind === "host-decline")).toEqual([]);
+    // The cut it missed arrives (a rewind to the held count): the offer is judged then, at the mirror's epoch.
+    socket.receive({ v: 1, ch: "game", kind: "rewind", table: "t1", to: 2, epoch: 4 });
+    expect(t.assess.mock.calls[0]![1]).toMatchObject({ gid: "gid1", epoch: 4 });
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+  });
+
+  it("a replacement log is the other way a waiting offer is satisfied", async () => {
+    const t = setup();
+    const socket = await guest(t);
+    socket.receive({ ...offerMessage(), epoch: 5 });
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toEqual([]);
+    socket.receive({ ...logOf(2), epoch: 5 });
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+  });
+
   it("a vacant claim after an earlier hand-over names the epoch a rewind frame carried", async () => {
     const t = setup();
     const socket = await guest(t);
