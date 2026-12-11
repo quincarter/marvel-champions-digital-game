@@ -4,7 +4,7 @@ The game's online rooms (hosting, joining by code, watching, Live now) run on th
 run the same server yourself: on a home server, a NAS, a Raspberry Pi or a small cloud machine. It is the official
 room code (`packages/room-server`), packaged as a Docker image for every game release from v1.7.0 on:
 `ghcr.io/quincarter/mc-room-server` on GitHub's container registry, and the same image on Docker Hub as
-`quincarter/mc-room-server`. Use either; the files below use GitHub's. The docs site has this guide too, in English and
+`lquincarter/mc-room-server`. Use either; the files below use GitHub's. The docs site has this guide too, in English and
 Spanish: [Run your own room server](https://docs.champions-digital-game.com/online/self-hosting/).
 
 One server runs many rooms at the same time, each with its own code, players, watchers and chat.
