@@ -31,7 +31,7 @@ import type { ModStoreSceneData } from "../mod-store.js";
 import { openReportIssue } from "../report-button.js";
 import { applyModSetting } from "../extras/mod-setting.js";
 import { hoverKeyOf } from "./detail.js";
-import { gearOf } from "./settings-sheet.js";
+import { gearOf, settingsSheetOf } from "./settings-sheet.js";
 import { buildModStorePage, type ModStorePageBuild } from "./page-model.js";
 import { preloadPortraits } from "./notice-portraits.js";
 import type { StorePictures } from "./pictures.js";
@@ -131,6 +131,8 @@ export class ModStoreFlow {
   /** The page's model from the store's state; the pack page drawn is kept for the hover and Inspect. */
   build(size: { readonly width: number; readonly height: number }, glyphs: ControlGlyphs): ModStorePageBuild {
     const st = this.#st;
+    // The sheet cannot outlive its pack: another page, a removed pack or one with no settings closes it.
+    if (st.settings && (st.ctl.packId !== st.settings || !settingsSheetOf(st.settings))) st.settings = null;
     const build = buildModStorePage({
       size,
       ctl: st.ctl,

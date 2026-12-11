@@ -36,7 +36,6 @@ export class McPackGear extends ModStorePress implements McPackGearProps {
     this.pack = "";
     this.label = "";
     this.stop = "gear";
-    this.setAttribute("data-key", "gear");
   }
 
   protected override pressed(): ModStoreEventDetail | null {
@@ -44,7 +43,9 @@ export class McPackGear extends ModStorePress implements McPackGearProps {
   }
 
   protected override willUpdate(): void {
+    this.setAttribute("data-key", "gear");
     if (this.label) this.setAttribute("aria-label", this.label);
+    else this.removeAttribute("aria-label");
   }
 
   override render() {

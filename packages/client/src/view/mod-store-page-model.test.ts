@@ -290,6 +290,14 @@ describe("modStoreFocusOrder", () => {
     ]);
   });
 
+  it("offers the settings sheet's Close, then its mod rows, and nothing else", () => {
+    expect(modStoreFocusOrder([...keys, "mod:a", "settings-close", "mod:b"], "settings")).toEqual([
+      "mod:a",
+      "settings-close",
+      "mod:b",
+    ]);
+  });
+
   it("offers Got it, then Report, over the heads-up, and nothing under it", () => {
     expect(modStoreFocusOrder([...keys, "report", "close"], "notice")).toEqual(["close", "report"]);
   });

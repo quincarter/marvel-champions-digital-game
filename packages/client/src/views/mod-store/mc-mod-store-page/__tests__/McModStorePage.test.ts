@@ -152,6 +152,24 @@ describe("mc-mod-store-page", () => {
     page.remove();
   });
 
+  it("draws the settings sheet from the model's settings, and its scroller leads the page's scrollers", async () => {
+    const page = await mountPage(
+      model({
+        settings: { heading: "Pack", kicker: "Mod settings", closeLabel: "Close", rows: [] },
+      }),
+    );
+    const sheet = page.shadowRoot!.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>(
+      "mc-mod-settings-sheet",
+    );
+    expect(sheet).not.toBeNull();
+    await sheet!.updateComplete;
+    expect(page.scrollers[0]).toBe(sheet!.shadowRoot!.querySelector(".scroller"));
+    page.remove();
+    const none = await mountPage(model());
+    expect(none.shadowRoot!.querySelector("mc-mod-settings-sheet")).toBeNull();
+    none.remove();
+  });
+
   it("draws nothing without a model", async () => {
     const page = document.createElement("mc-mod-store-page");
     document.body.append(page);

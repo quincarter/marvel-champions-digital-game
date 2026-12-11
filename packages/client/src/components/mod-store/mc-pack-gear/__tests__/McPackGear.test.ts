@@ -13,6 +13,15 @@ describe("mc-pack-gear", () => {
     el.remove();
   });
 
+  it("drops its label from assistive tech when the label goes", async () => {
+    const el = await mount<McPackGear>("mc-pack-gear", { pack: "p1", label: "Mod settings" });
+    el.label = "";
+    await el.updateComplete;
+    expect(el.hasAttribute("aria-label")).toBe(false);
+    expect(el.getAttribute("data-key")).toBe("gear");
+    el.remove();
+  });
+
   it("is the gear stop, and Enter or a tap asks for that pack's settings", async () => {
     const el = await mount<McPackGear>("mc-pack-gear", { pack: "p1", label: "Mod settings" });
     expect(el.getAttribute("data-stop")).toBe("gear");

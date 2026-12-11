@@ -24,6 +24,19 @@ describe("mc-pack-actions", () => {
     el.remove();
   });
 
+  it("draws the gear only when one is given, and relays its press as mod-settings", async () => {
+    const el = await mount<McPackActions>("mc-pack-actions", { actions: [] });
+    expect(el.shadowRoot!.querySelector("mc-pack-gear")).toBeNull();
+    el.gear = { pack: "p1", label: "Mod settings" };
+    await el.updateComplete;
+    const gear = el.shadowRoot!.querySelector<HTMLElement>("mc-pack-gear")!;
+    expect(gear).not.toBeNull();
+    const heard = hear(el);
+    gear.click();
+    expect(heard).toEqual([{ type: "mod-settings", pack: "p1" }]);
+    el.remove();
+  });
+
   it("keeps an unavailable button in place, dimmed, with its reason, and a press does nothing", async () => {
     const el = await mount<McPackActions>("mc-pack-actions", {
       actions: [{ id: "install", label: "Install", kind: "primary", enabled: false, reason: "Needs a newer app" }],
