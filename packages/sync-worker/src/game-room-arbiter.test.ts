@@ -389,7 +389,9 @@ describe("host-claim: the arbiter and the commit", () => {
     await t.room.alarm(t.clock.now);
     // Its own checkpoint (10) is the room's: s10 agrees, the tail past it is the claimant's.
     expect(t.ann.of("host-token")).toHaveLength(1);
-    expect(t.bea.last("rewind")).toMatchObject({ to: 10 });
+    // The carrier names the claimed count (14), not the room's 10: followers keep their longer copies until the winner
+    // has published its log.
+    expect(t.bea.last("rewind")).toMatchObject({ to: 14 });
   });
 
   it("refuses a claimant whose log the room has cut back (Scenario A: undone commands re-uploaded) or another epoch (B)", async () => {

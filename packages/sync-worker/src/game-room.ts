@@ -1492,7 +1492,17 @@ export class GameRoomLogic {
       if (planned && !thawedAlready && !this.handingOver(slot)) this.thawed(slot);
       return failed;
     }
-    return this.announceHandOver(claimantId, seat, slot, table, lobby, token, done!.old, done!.epicStored);
+    return this.announceHandOver(
+      claimantId,
+      seat,
+      slot,
+      table,
+      lobby,
+      token,
+      done!.old,
+      done!.epicStored,
+      claim.stamp.count,
+    );
   }
 
   /** What follows a committed hand-over: the token, the old host's last word, and everyone told. */
@@ -1505,6 +1515,7 @@ export class GameRoomLogic {
     token: string,
     old: Participant | undefined,
     epicStored: boolean,
+    claimedCount: number,
   ): Promise<undefined> {
     const stored = epicStored;
     if (old) await this.writeTail(table).catch(() => undefined); // the departing host's last word is stored, as when it leaves
@@ -1522,10 +1533,21 @@ export class GameRoomLogic {
     for (const [from, to] of [...this.successors]) if (here.has(to) || here.has(from)) this.successors.delete(from);
     this.clearCursor(table.id);
     // The epoch carrier (section 2.2): a cut to the current count that every follower already handles. The old host is
-    // left out: it swaps to a guest session and receives the log afresh.
+    // left out: it swaps to a guest session and receives the log afresh. A collect-mode winner can hold more than the
+    // room recovered (`judgeStamp` lets a longer proven log through on an unverified tail): the carrier is cut to the
+    // claimed count then, so a follower's longer copy survives until the winner has installed and published its log. If
+    // that import fails, the followers still hold what the room lost and a later takeover can recover it. A follower
+    // holding fewer commands than the carrier ignores the cut (its epoch follows the winner's first publish).
     this.sendGame(
       table.id,
-      { v: 1, ch: "game", kind: "rewind", table: table.id, to: table.commands.length, epoch: table.epoch },
+      {
+        v: 1,
+        ch: "game",
+        kind: "rewind",
+        table: table.id,
+        to: Math.max(table.commands.length, claimedCount),
+        epoch: table.epoch,
+      },
       old?.id,
     );
     this.broadcastTable(table);

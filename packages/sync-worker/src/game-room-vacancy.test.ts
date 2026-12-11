@@ -398,6 +398,37 @@ describe("collect mode: a room that woke with an unverified tail", () => {
     expect(t.bea.last("host-changed")).toMatchObject({ gen: 1, hostSeat: "s2" });
   });
 
+  it("a winner holding more than the room recovered does not cut the followers' longer copies; a later takeover can still recover the longer log", async () => {
+    const t = await table({ count: 3 });
+    await t.dropHost();
+    t.wake(t.ann, t.bea);
+    await t.at(GRACE);
+    const epoch = (await t.header())!.e;
+    // Ann holds 13 commands to the room's 3 and wins; Bea holds the same 13 (she followed them live).
+    await t.claim(t.ann, { stamp: { gid: GID, epoch, count: 13, sum: "s10" }, proof: { at: 3, sum: "s3" } });
+    await t.claim(t.bea, { stamp: { gid: GID, epoch, count: 3, sum: "s0" } });
+    await t.at(3_000);
+    expect(t.ann.of("host-token")).toHaveLength(1);
+    // The carrier names the claimed count, so a follower's tail beyond the room's 3 commands is not cut at the commit.
+    expect(t.bea.last("rewind")).toMatchObject({ table: "t1", to: 13, epoch: epoch + 1 });
+    expect(t.room.logLength("t1")).toBe(3);
+    // Ann's import fails: she never connects as host. Once the reattach window runs out the slot is vacant again, and a
+    // follower with the longer log can claim it against the new epoch.
+    await t.at(HOST_REATTACH + 1);
+    await t.at(GRACE);
+    await t.at(3_000);
+    const next = (await t.header())!.e;
+    expect(next).toBe(epoch + 1);
+    await t.claim(t.bea, {
+      gen: 1,
+      stamp: { gid: GID, epoch: next, count: 13, sum: "s10" },
+      proof: { at: 3, sum: "s3" },
+    });
+    await t.at(3_000);
+    expect(t.bea.of("host-token")).toHaveLength(1);
+    expect(t.bea.last("host-changed")).toMatchObject({ hostSeat: "s3" });
+  });
+
   it("a claimant who releases their seat during the window is dropped; the next valid claim wins", async () => {
     const t = await table({ count: 3 });
     await t.send(t.h, { ch: "room", kind: "lobby-set", settings: { handover: false } });
