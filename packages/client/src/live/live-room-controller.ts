@@ -221,6 +221,18 @@ export class LiveRoomController {
   #seenConnection: { readonly session: RoomSession; readonly connection: string } | null = null;
   /** Keys whose campaign preflight is still running, so a state publish during the await does not start a second one. */
   readonly #preflighting = new Set<string>();
+  /**
+   * A campaign preflight that passed, for the attempt key it ran for (one offer or one vacancy claim; a new key drops the
+   * old entry). Started when an offer arrives, in parallel with the mirror's catch-up, so the claim itself does not wait for
+   * main's lazy import and storage reads: a collect-mode offer lasts only HOST_COLLECT_MS (3 s). Valid while the room's
+   * campaign copy (run and rev) is the one it judged against; this device's own run cannot change inside one offer. Failures
+   * and refusals are never cached, so a vacancy claim asked again after the player fixed their run is judged afresh.
+   */
+  readonly #preflightCache = new Map<
+    string,
+    { readonly judged: string; readonly check: Promise<HandoverCheck | null> }
+  >();
+  readonly #preflightWarmed = new Set<string>();
   /** The newest command count this device's hosted game reached (`command` messages); 0 outside one. */
   #hostedCount = 0;
   /**
@@ -706,6 +718,8 @@ export class LiveRoomController {
     this.#tableWait = null;
     this.#answered.clear();
     this.#preflighting.clear();
+    this.#preflightCache.clear();
+    this.#preflightWarmed.clear();
     this.#vacancySerial++;
     const session = this.#session;
     if (!session) return;
@@ -787,8 +801,15 @@ export class LiveRoomController {
     }
     // A device that hosts a slot already (an Epic table host is a guest session the room promoted) is never a successor.
     if (session.hosting) return;
+    // An offered claim is keyed by the offer message (`o`), a vacancy claim by the connection (`v`, `#claimVacant`): the two never
+    // block each other, and the server judges both (a claim for a slot that is no longer open or at another generation is refused).
     const key = `${offer.slot}:${offer.gen}:o${this.#offerIdOf(offer)}`;
     if (this.#answered.has(key)) return;
+    // The campaign check starts with the offer, not with the claim: it runs while the mirror catches up.
+    if (!this.#preflightWarmed.has(key)) {
+      this.#preflightWarmed.add(key);
+      this.#preflightOf(session, key)?.catch(() => {});
+    }
     this.#attempt(
       session,
       offer.slot,
@@ -828,6 +849,25 @@ export class LiveRoomController {
     );
   }
 
+  /** The campaign preflight for the attempt `key`: the cached passing one, or a new one; null without the dep. */
+  #preflightOf(session: RoomSession, key: string): Promise<HandoverCheck | null> | null {
+    const preflight = this.#deps.room?.takeover?.campaignPreflight;
+    if (!preflight) return null;
+    const state = session.state();
+    const judged = `${state.settings?.campaign?.runId ?? ""}:${state.campaignCopy?.runId ?? ""}:${state.campaignCopy?.rev ?? ""}`;
+    const hit = this.#preflightCache.get(key);
+    if (hit?.judged === judged) return hit.check;
+    const check = preflight(state);
+    const entry = { judged, check };
+    this.#preflightCache.clear();
+    this.#preflightCache.set(key, entry);
+    const forget = (): void => {
+      if (this.#preflightCache.get(key) === entry) this.#preflightCache.delete(key);
+    };
+    check.then((result) => (result === null || result.ok ? undefined : forget()), forget);
+    return check;
+  }
+
   /**
    * Judges and, when the mirror is whole, claims. `current` says whether the offer (or vacancy) being answered is still the
    * open one: the campaign preflight is asynchronous, and a newer offer or a reconnect must not be answered by an older look.
@@ -860,15 +900,15 @@ export class LiveRoomController {
       }
       return;
     }
-    const preflight = this.#deps.room?.takeover?.campaignPreflight;
-    if (!preflight) {
+    const checking = this.#preflightOf(session, key);
+    if (!checking) {
       this.#sendClaim(session, slot, gen, key, result);
       return;
     }
     // A room bound to a campaign run is judged against this device's own run before anything is claimed (2.14); the check
     // reads and writes nothing, so a refusal leaves the old host in place. Whatever happened meanwhile is looked at again.
     this.#preflighting.add(key);
-    void preflight(session.state()).then(
+    void checking.then(
       (check) => {
         this.#preflighting.delete(key);
         if (this.#session !== session || !current()) return;

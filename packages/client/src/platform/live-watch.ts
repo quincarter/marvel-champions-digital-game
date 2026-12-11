@@ -15,6 +15,7 @@ import { WEB_VERSION_URL } from "../view/language-button.js";
 import { NO_LIVE_STATUS, type LiveStatus } from "../live/live-publisher.js";
 import type { RoomGameSalvage } from "../live/room-game-mirror.js";
 import type { LiveRoomHostOut, LiveRoomIn, LiveRoomOut } from "../live/live-room-protocol.js";
+import { answerCampaignPreflight } from "../live/campaign-preflight-answer.js";
 import { currentRoomDevice } from "./room-device.js";
 import { NO_ROOM, type RoomState, type SeatDeckEntry } from "../live/room-state.js";
 import { CLIENT_VERSION } from "../version.js";
@@ -222,11 +223,11 @@ function spawn(): boolean {
     }
     if (event.data.kind === "room-campaign-preflight") {
       // Host hand-over (#884): the campaign module loads only now, for a campaign room's claim; the answer is null for any other.
-      const { id, state } = event.data;
+      const request = event.data;
       void import("./campaign-room.js")
-        .then(({ campaignHostPreflightRecorded }) => campaignHostPreflightRecorded(state))
-        // A check that failed to run sends no answer: the worker's claim times out into a refusal, never into a claim.
-        .then((check) => next.postMessage({ kind: "room-campaign-preflight-result", id, check } satisfies LiveRoomIn))
+        .then(({ campaignHostPreflightRecorded }) =>
+          answerCampaignPreflight(request, campaignHostPreflightRecorded, (message) => next.postMessage(message)),
+        )
         .catch(() => {});
       return;
     }

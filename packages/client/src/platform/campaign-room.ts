@@ -14,6 +14,7 @@ import { campaignCardsById } from "../content/campaign-pool.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { t } from "../i18n/translate.js";
 import { watchAdmissionWith, type AdmissionView } from "../live/campaign-admission.js";
+import { recordPreflight } from "../live/campaign-preflight-answer.js";
 import { gidOfGame } from "../live/live-publisher.js";
 import { createCopyResync } from "../live/campaign-resync.js";
 import { createCopySender } from "../live/campaign-copy-sender.js";
@@ -342,8 +343,7 @@ export async function campaignHostPreflight(state: RoomState = roomState()): Pro
  */
 export async function campaignHostPreflightRecorded(state: RoomState): Promise<HandoverCheck | null> {
   const check = await campaignHostPreflight(state);
-  const runId = state.settings?.campaign?.runId;
-  if (runId && check && !check.ok) setHandover({ status: "refused", runId, reason: check.reason });
+  recordPreflight(check, state.settings?.campaign?.runId, handover, setHandover);
   return check;
 }
 

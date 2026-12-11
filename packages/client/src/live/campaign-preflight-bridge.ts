@@ -7,7 +7,13 @@
 import type { HandoverCheck } from "./campaign-handover.js";
 import type { RoomState } from "./room-state.js";
 
-export const CAMPAIGN_PREFLIGHT_TIMEOUT_MS = 5000;
+/**
+ * Below the room's collect window (`HOST_COLLECT_MS`, 3 s): a collect-mode offer that waits longer than that for the check
+ * has lapsed anyway. The controller starts the check when the offer arrives, so main's lazy import and storage reads overlap
+ * the mirror's catch-up. A first-ever check on a slow device can still outlast the window, and that offer then lapses
+ * (the next one finds the module loaded and the answer fast).
+ */
+export const CAMPAIGN_PREFLIGHT_TIMEOUT_MS = 2500;
 
 interface Timers {
   readonly setTimer: (run: () => void, ms: number) => unknown;

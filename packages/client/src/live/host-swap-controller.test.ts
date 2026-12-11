@@ -479,6 +479,75 @@ describe("the campaign preflight before a claim (#884, docs/host-migration.md 2.
     }
   });
 
+  it("a check that fails or times out declines a planned offer once with campaign-check, and a vacancy claim not at all", async () => {
+    const t = setup({ campaignPreflight: () => Promise.reject(new Error("timed out")) });
+    const socket = await guest(t);
+    socket.receive(offerMessage());
+    await flush();
+    socket.receive({ ...lobby });
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([
+      expect.objectContaining({ slot: "t1", gen: 4, why: "campaign-check" }),
+    ]);
+    expect(socket.sent.some((m) => m.kind === "host-claim")).toBe(false);
+
+    const v = setup({ campaignPreflight: () => Promise.reject(new Error("timed out")) });
+    const vsocket = await guest(v);
+    v.controller.onRoomCommand({ kind: "room-host-claim", slot: "t1", gen: 7 });
+    await flush();
+    expect(vsocket.sent.some((m) => m.kind === "host-claim" || m.kind === "host-decline")).toBe(false);
+  });
+
+  it("state publishes while a check runs do not start another", async () => {
+    const waiting: ((check: HandoverCheck | null) => void)[] = [];
+    const preflight = vi.fn(() => new Promise<HandoverCheck | null>((resolve) => waiting.push(resolve)));
+    const t = setup({ campaignPreflight: preflight });
+    const socket = await guest(t);
+    socket.receive(offerMessage());
+    socket.receive({ ...lobby });
+    socket.receive({ ...lobby });
+    expect(preflight).toHaveBeenCalledTimes(1);
+    waiting[0]!(null);
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+    expect(preflight).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts with the offer while the mirror is behind, and the claim then reuses that answer", async () => {
+    let ready = false;
+    const preflight = vi.fn(async (): Promise<HandoverCheck | null> => null);
+    const t = setup({ assess: () => (ready ? READY : { kind: "wait", why: "behind" }), campaignPreflight: preflight });
+    const socket = await guest(t);
+    socket.receive(offerMessage());
+    await flush();
+    expect(preflight).toHaveBeenCalledTimes(1);
+    expect(socket.sent.some((m) => m.kind === "host-claim")).toBe(false);
+    ready = true;
+    socket.receive({ v: 1, ch: "game", kind: "commands", table: "t1", from: 2, commands: [{ type: "test", n: 9 }] });
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+    expect(preflight).toHaveBeenCalledTimes(1);
+  });
+
+  it("a passing check with a mirror that went behind meanwhile claims nothing yet, and claims on the next mirror change", async () => {
+    let calls = 0;
+    const t = setup({
+      // Ready for the first look, behind for the two after the check (its own and the retry's), then ready again.
+      assess: () => {
+        const n = calls++;
+        return n === 1 || n === 2 ? { kind: "wait", why: "behind" } : READY;
+      },
+      campaignPreflight: async () => null,
+    });
+    const socket = await guest(t);
+    socket.receive(offerMessage());
+    await flush();
+    expect(socket.sent.some((m) => m.kind === "host-claim")).toBe(false);
+    socket.receive({ v: 1, ch: "game", kind: "commands", table: "t1", from: 2, commands: [{ type: "test", n: 9 }] });
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+  });
+
   it("an offer replaced while the check ran is not claimed by the older look", async () => {
     const waiting: ((check: HandoverCheck | null) => void)[] = [];
     const t = setup({ campaignPreflight: () => new Promise((resolve) => waiting.push(resolve)) });
