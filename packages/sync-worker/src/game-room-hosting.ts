@@ -1,0 +1,179 @@
+/**
+ * Host succession, the pure part (#884, docs/host-migration.md sections 2.3, 2.5 and 2.6). The slot reducer, eligibility
+ * and ranking live here so `game-room.ts` only wires them to storage and sockets. Nothing in this file reads a clock,
+ * storage or a socket: every function takes plain data and returns plain data.
+ */
+
+import { FIRST_TABLE, ORGANIZER_SLOT, type HostSlotState } from "./room-protocol.js";
+
+/** One hosted slot's row in the lobby (`LobbyRow.hosting[slot]`). */
+export interface HostSlot {
+  /** Bumped by every committed host change. */
+  gen: number;
+  /** The current host token's hash; absent means the original (meta or table) hash applies. */
+  tokenHash?: string;
+  /** The seat the current host holds (display and the co-host default). */
+  hostSeat?: string;
+  /** Successors, seat ids. */
+  order?: string[];
+  /** Ms; set when the host socket dropped on a live game, cleared when a host connects. */
+  vacantAt?: number;
+  /** The one open offer, if any. */
+  offer?: { seat: string; until: number; collect?: true };
+  /** Seats that refused or declined this vacancy. */
+  tried?: { seat: string; why: string }[];
+}
+
+export type Hosting = Record<string, HostSlot>;
+
+/** The slot the room's own host token opens: the organizer of an Epic room, otherwise the one table. */
+export const rootSlotOf = (epic: boolean): string => (epic ? ORGANIZER_SLOT : FIRST_TABLE);
+
+/**
+ * Whether a presented token hash opens a slot. Once a slot has a token of its own only that one opens it: the original
+ * is revoked by the hash change (section 2.4 point 6).
+ */
+export function tokenOpensSlot(
+  row: HostSlot | undefined,
+  originalHash: string | undefined,
+  presented: string,
+): boolean {
+  if (row?.tokenHash !== undefined) return presented === row.tokenHash;
+  return originalHash !== undefined && presented === originalHash;
+}
+
+/** A copy of the hosting map, for the lobby snapshot a failed save restores. */
+export const cloneHosting = (hosting: Hosting | undefined): Hosting | undefined =>
+  hosting === undefined ? undefined : structuredClone(hosting);
+
+/**
+ * The slot's row after the host sets its successor order. An empty order clears it. The row keeps everything else
+ * (gen, token, vacancy). `hostSeat` is the seat the host holds now: `undefined` clears a stale one (a host with no seat
+ * lists none). Returns the same map when nothing changes, so the caller can skip the save. The order's length and
+ * distinctness are checked at the protocol edge (`isSuccessorOrder`).
+ */
+export function withOrder(
+  hosting: Hosting | undefined,
+  slot: string,
+  order: readonly string[],
+  hostSeat: string | undefined,
+): Hosting | undefined {
+  const row = hosting?.[slot];
+  const same = (row?.order ?? []).join("\n") === order.join("\n");
+  if (same && row?.hostSeat === hostSeat) return hosting;
+  if (order.length === 0 && hostSeat === undefined && row === undefined) return hosting;
+  const next: HostSlot = { gen: row?.gen ?? 0, ...row };
+  if (order.length > 0) next.order = [...order];
+  else delete next.order;
+  if (hostSeat !== undefined) next.hostSeat = hostSeat;
+  else delete next.hostSeat;
+  return { ...hosting, [slot]: next };
+}
+
+/** What `host-state` says about a slot, derived from its row. No row: the host is present at generation 0. */
+export function hostStateView(
+  slot: string,
+  row: HostSlot | undefined,
+): {
+  slot: string;
+  gen: number;
+  state: HostSlotState;
+  hostSeat?: string;
+  tried?: { seat: string; why: string }[];
+  offerUntil?: number;
+} {
+  const state: HostSlotState = row?.offer ? "offered" : row?.vacantAt !== undefined ? "vacant" : "present";
+  return {
+    slot,
+    gen: row?.gen ?? 0,
+    state,
+    ...(row?.hostSeat !== undefined ? { hostSeat: row.hostSeat } : {}),
+    ...(row?.tried && row.tried.length > 0 ? { tried: row.tried.map((t) => ({ ...t })) } : {}),
+    ...(row?.offer ? { offerUntil: row.offer.until } : {}),
+  };
+}
+
+/** What eligibility needs to know about a seat; the room fills it from the lobby and the roster. */
+export interface SeatFacts {
+  id: string;
+  /** The table the seat plays at. */
+  table: string;
+  /** Its holder has a live socket. */
+  connected: boolean;
+  /** Its holder is an anonymous watcher, or the seat is left. */
+  watchOnly?: boolean;
+  left?: boolean;
+}
+
+/** Whether a seat could host a slot now: held and connected, not a watcher, not left, at that table (any, for the organizer). */
+export function isEligible(seat: SeatFacts, slot: string): boolean {
+  return (
+    seat.connected && seat.watchOnly !== true && seat.left !== true && (slot === ORGANIZER_SLOT || seat.table === slot)
+  );
+}
+
+/**
+ * The seats to offer, in order (section 2.6 point 1): the slot's `order`, skipping seats not eligible (an absent co-host
+ * is not waited for), seats already in `tried` and the departing host's own seat.
+ */
+export function successorsOf(row: HostSlot | undefined, slot: string, seats: readonly SeatFacts[]): string[] {
+  const tried = new Set((row?.tried ?? []).map((t) => t.seat));
+  const out: string[] = [];
+  for (const id of row?.order ?? []) {
+    if (id === row?.hostSeat || tried.has(id) || out.includes(id)) continue;
+    const seat = seats.find((s) => s.id === id);
+    if (seat && isEligible(seat, slot)) out.push(id);
+  }
+  return out;
+}
+
+/** Every eligible seat not yet tried, the seats that may `host-claim` once the order is exhausted (point 3). */
+export function claimableSeats(row: HostSlot | undefined, slot: string, seats: readonly SeatFacts[]): string[] {
+  const tried = new Set((row?.tried ?? []).map((t) => t.seat));
+  return seats.filter((s) => s.id !== row?.hostSeat && !tried.has(s.id) && isEligible(s, slot)).map((s) => s.id);
+}
+
+/** A claim in collect mode: the seat and the log stamp it claimed with. */
+export interface RankedClaim {
+  seat: string;
+  count: number;
+  sum: string;
+}
+
+/**
+ * A checksum is taken every this many commands. Repeated from `packages/client/src/live/log-stamp.ts`
+ * (`LOG_CHECKSUM_EVERY`, `checkpointOf`, `compareLogStamps`): the room does not import client code (docs/host-migration.md
+ * 2.15), so this is the same rule on integers and strings, and the two must change together.
+ */
+export const LOG_CHECKSUM_EVERY = 10;
+
+/** The last checkpoint count at or below `count`. */
+export const checkpointOf = (count: number, every: number = LOG_CHECKSUM_EVERY): number =>
+  Math.floor(count / every) * every;
+
+/**
+ * Ranks collect-mode claims (section 2.6 point 5): highest `count` first among the claims the room can prove, then the
+ * slot's order, then seat id.
+ *
+ * A stamp's `sum` is the claimant's checksum at its own last checkpoint, `checkpointOf(count)`, so the room can prove a
+ * claim exactly where it holds a checksum for that checkpoint (`sumAt(checkpoint)`, undefined when it has none). Like
+ * `compareLogStamps`, that proves the whole prefix up to the checkpoint and (same checkpoint as the room's last) accepts a
+ * longer log, so a claim longer than the room's own log ranks by its full count when its checkpoint is one the room
+ * holds. A claim whose checkpoint the room has no checksum for, or whose sum disagrees, is dropped: the room never trusts
+ * a tail it cannot prove (section 2.8 point 5).
+ */
+export function rankClaims(
+  claims: readonly RankedClaim[],
+  order: readonly string[],
+  sumAt: (checkpoint: number) => string | undefined,
+): RankedClaim[] {
+  const place = (seat: string): number => {
+    const i = order.indexOf(seat);
+    return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+  };
+  return claims
+    .filter((c) => sumAt(checkpointOf(c.count)) === c.sum)
+    .sort(
+      (a, b) => b.count - a.count || place(a.seat) - place(b.seat) || (a.seat < b.seat ? -1 : a.seat > b.seat ? 1 : 0),
+    );
+}

@@ -26,6 +26,15 @@
  */
 
 import type { KeyValueStorage } from "./env.js";
+import {
+  cloneHosting,
+  hostStateView,
+  rootSlotOf,
+  tokenOpensSlot,
+  withOrder,
+  type Hosting,
+  type SeatFacts,
+} from "./game-room-hosting.js";
 import { REPLAY_ID_ALPHABET } from "./replay-protocol.js";
 import {
   CHAT_BACKLOG_LINES,
@@ -53,6 +62,7 @@ import {
   DECK_REFILL_SECONDS,
   FIRST_TABLE,
   LOG_PART_BYTES,
+  ORGANIZER_SLOT,
   MAX_CHAT_LENGTH,
   MAX_LOBBY_SEATS,
   MAX_LOBBY_TABLES,
@@ -112,6 +122,12 @@ export interface GameRoomLimits {
   readonly maxParticipants: number;
   readonly maxMessageBytes: number;
   readonly maxLogBytes: number;
+  /**
+   * Host succession (#884, docs/host-migration.md section 2.1): the room keeps a hosting row per slot, takes `host-order`
+   * and advertises the `succession` capability. Only the Cloudflare Durable Object wrapper sets it; the room server and
+   * LAN rooms leave it off and behave as before.
+   */
+  readonly hostMigration?: boolean;
 }
 
 export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
@@ -307,6 +323,8 @@ interface LobbyRow {
   organizerTable?: string;
   /** Bumped by every stored change (settings, a seat's holder or deck); a row stored before it reads as 0. */
   rev?: number;
+  /** Host succession (#884): per slot, the generation, token hash, successor order and vacancy. Absent until used. */
+  hosting?: Hosting;
 }
 
 interface StoredEnd {
@@ -861,6 +879,64 @@ export class GameRoomLogic {
     return p.role === "host" && (p.organizer === true || !this.epic());
   }
 
+  /** The slot the room's own host token opens (the organizer of an Epic room, else the one table). */
+  private rootSlot(): string {
+    return rootSlotOf(this.epic());
+  }
+
+  /** Whether `who` is the live host of a slot: the organizer for `@organizer`, the table's host for a table. */
+  private hostsSlot(who: Participant, slot: string): boolean {
+    if (who.role !== "host") return false;
+    return slot === ORGANIZER_SLOT ? who.organizer === true : who.table === slot;
+  }
+
+  /** What eligibility and succession need to know about each seat (#884). */
+  private seatFacts(lobby: LobbyRow): SeatFacts[] {
+    return lobby.seats.map((seat) => {
+      const holder = seat.holder ? this.participants.get(seat.holder) : undefined;
+      return {
+        id: seat.id,
+        table: this.seatTable(seat),
+        connected: holder !== undefined && this.sockets.has(holder.id),
+        ...(holder?.watchOnly ? { watchOnly: true } : {}),
+        ...(seat.left ? { left: true } : {}),
+      };
+    });
+  }
+
+  /**
+   * A `host-order` (host only): the refusal, `null` for no change, or the lobby's new hosting map. Pure over the lobby
+   * and the roster; the caller saves it.
+   */
+  private hostOrder(
+    who: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "host-order" }>,
+  ): Refusal | { hosting: Hosting } | null {
+    const { slot, order } = message;
+    if (slot === ORGANIZER_SLOT ? !this.epic() : !this.tables.has(slot)) return "no-such-table";
+    if (!this.hostsSlot(who, slot)) return "not-allowed";
+    // A host often holds several seats; every one it holds is its own, so none may be a successor.
+    const held = lobby.seats.filter(
+      (seat) => seat.holder === who.id && (slot === ORGANIZER_SLOT || this.seatTable(seat) === slot),
+    );
+    for (const id of order) {
+      const seat = lobby.seats.find((candidate) => candidate.id === id);
+      if (!seat || (slot !== ORGANIZER_SLOT && this.seatTable(seat) !== slot)) return "no-such-seat";
+      if (held.some((h) => h.id === seat.id)) return "not-eligible";
+    }
+    const next = withOrder(lobby.hosting, slot, order, held[0]?.id);
+    return next === lobby.hosting ? null : { hosting: next! };
+  }
+
+  /** Sends a socket the `host-state` of every slot that has a row (a woken room's state survives in the lobby). */
+  private sendHostStates(socket: RoomSocket, lobby: LobbyRow): void {
+    if (!this.limits.hostMigration) return;
+    for (const [slot, row] of Object.entries(lobby.hosting ?? {})) {
+      this.sendSocket(socket, { v: 1, ch: "room", kind: "host-state", ...hostStateView(slot, row) });
+    }
+  }
+
   private organizerOf(): Participant | undefined {
     for (const p of this.participants.values()) if (this.isOrganizer(p)) return p;
     return undefined;
@@ -904,6 +980,7 @@ export class GameRoomLogic {
         ...(lobby.organizerTable === undefined ? {} : { organizerTable: lobby.organizerTable }),
         ...(lobby.competitive === undefined ? {} : { competitive: lobby.competitive }),
         ...(lobby.rev === undefined ? {} : { rev: lobby.rev }),
+        ...(lobby.hosting === undefined ? {} : { hosting: cloneHosting(lobby.hosting)! }),
       }),
       requests: new Map(this.requests),
       sealed: this.sealed,
@@ -951,7 +1028,7 @@ export class GameRoomLogic {
       // only change after a successful save, so there is nothing to undo there).
       // Competitive: the teams, readiness and reveal state, and the sealed scenarios in memory, go back with them.
       this.sealed = before.sealed;
-      for (const key of ["tables", "pods", "organizerTable", "competitive"] as const) {
+      for (const key of ["tables", "pods", "organizerTable", "competitive", "hosting"] as const) {
         if (before.row[key] === undefined) delete lobby[key];
         else (lobby as unknown as Record<string, unknown>)[key] = before.row[key];
       }
@@ -1611,9 +1688,11 @@ export class GameRoomLogic {
     }
     if (message.ch === "chat") return this.say(socket, who, message.text, message.cid);
     if (message.ch === "pod") return this.pod(socket, who, message);
-    // Succession (#884) is not handled yet (P4 and P5 replace this guard): refuse, and broadcast nothing.
+    // Succession (#884): the four host-* messages are lobby messages (rate limited, one lobby turn). Without the room's
+    // `hostMigration` flag they are refused as before; claim, decline and handoff are refused until P5.
     if (
       message.ch === "room" &&
+      !this.limits.hostMigration &&
       (message.kind === "host-order" ||
         message.kind === "host-handoff" ||
         message.kind === "host-claim" ||
@@ -1710,6 +1789,8 @@ export class GameRoomLogic {
       ...(ask.ref === undefined ? {} : { ref: ask.ref }),
       ...(ask.gid === undefined ? {} : { gid: ask.gid }),
     });
+    // A planned hand-over's freeze is a normal state, not noise (#884): its refusals never close a socket.
+    if (reason === "handing-over") return;
     if (!HARD_REFUSALS.has(reason)) {
       const now = this.clock();
       const seen = this.softRefusals.get(socket);
@@ -1773,7 +1854,8 @@ export class GameRoomLogic {
     if (socket.getParticipant()) return this.refuse(socket, "bad-message");
     const meta = await this.loadMeta();
     if (!meta) return socket.close(1011, "no such room");
-    const isRoomToken = message.token !== undefined && (await sha256Hex(message.token)) === meta.hostTokenHash;
+    const presentedHash = message.token === undefined ? undefined : await sha256Hex(message.token);
+    let isRoomToken = presentedHash !== undefined && presentedHash === meta.hostTokenHash;
     // A lobby room needs a name from everyone; any other room ignores `hello.name`, as watching always did.
     const lobbyRoom = meta.code !== undefined;
     const given = lobbyRoom ? clip(cleanText(message.name ?? "").replace(/\s+/g, " "), MAX_NAME_LENGTH).trim() : "";
@@ -1798,6 +1880,12 @@ export class GameRoomLogic {
     const device = cleanDevice(message.device);
     const seatHashes = lobbyRoom ? await Promise.all((message.seatTokens ?? []).map(sha256Hex)) : [];
     const lobby = await this.loadLobby();
+    // Host succession (#884): once the root slot has a token of its own (a hand-over minted it), only that one opens it
+    // and the original is revoked. Without `hostMigration` the lobby never has one, and nothing here applies.
+    const hostingRow = this.limits.hostMigration && lobby ? lobby.hosting?.[this.rootSlot()] : undefined;
+    if (hostingRow?.tokenHash !== undefined && presentedHash !== undefined) {
+      isRoomToken = tokenOpensSlot(hostingRow, meta.hostTokenHash, presentedHash);
+    }
     // An Epic table's host token (only a lobby in Epic mode has any): the sender hosts that table, and only that one.
     let tokenTable: string | undefined;
     let tableHashes: string[] = [];
@@ -1811,38 +1899,60 @@ export class GameRoomLogic {
     await this.flushAdjusted();
 
     // A valid host token (the room's, or a table's) is always let in, whatever the room holds, and takes the old host
-    // socket's place.
-    if (isRoomToken) await this.replaceHost(this.organizerOf());
-    else if (tokenTable !== undefined) await this.replaceHost(this.hostOf(tokenTable));
-    else if (this.participants.size >= this.limits.maxParticipants && !(await this.holdsSeatToken(lobby, seatHashes))) {
+    // socket's place. The participant is built and inserted in the same step as the replacement, so nothing can slip
+    // between them.
+    const epic = this.epic();
+    let follow: string[] | undefined;
+    let you!: Participant;
+    let full = false;
+    const admit = async (): Promise<void> => {
+      if (isRoomToken) await this.replaceHost(this.organizerOf());
+      else if (tokenTable !== undefined) await this.replaceHost(this.hostOf(tokenTable));
+      else if (
+        this.participants.size >= this.limits.maxParticipants &&
+        !(await this.holdsSeatToken(lobby, seatHashes))
+      ) {
+        full = true;
+        return;
+      }
+      // A replacement header the room could not store yet is retried before the welcome says what each table holds.
+      for (const t of this.tables.values()) await this.repairHeader(t).catch(() => undefined);
+      const hosted = isRoomToken ? (epic ? lobby?.organizerTable : FIRST_TABLE) : tokenTable;
+      if (Array.isArray(message.follow)) {
+        if (message.follow.every((t) => this.tables.has(t))) follow = [...new Set(message.follow)];
+        else this.refuse(socket, "no-such-table");
+      }
+      you = {
+        id: randomId(),
+        role: isRoomToken || tokenTable !== undefined ? "host" : "watcher",
+        ...(hosted !== undefined ? { table: hosted } : {}),
+        ...(isRoomToken && epic ? { organizer: true as const } : {}),
+        ...(lobbyRoom ? { name, ...(message.build ? { build: message.build } : {}) } : {}),
+        ...(device ? { device } : {}),
+        ...(follow ? { follow } : {}),
+        ...(anonymousWatcher ? { watchOnly: true as const } : {}),
+      };
+      socket.setParticipant(you);
+      this.sockets.set(you.id, socket);
+      this.participants.set(you.id, you);
+    };
+    if (isRoomToken && this.limits.hostMigration && lobbyRoom) {
+      // Host succession (#884): the hash was judged before the awaits above, and a hand-over may have committed since
+      // (even the first one, when there was no row to see). It is judged again inside a lobby turn, together with the
+      // replacement and the insertion, so a revoked token is never welcomed as host and never closes the new host's
+      // socket; it is let in as a plain participant (and meets the `full` check) instead.
+      await this.lobbyLock(async () => {
+        isRoomToken = tokenOpensSlot(this.lobby?.hosting?.[this.rootSlot()], meta.hostTokenHash, presentedHash!);
+        await admit();
+      });
+    } else {
+      await admit();
+    }
+    if (full) {
       this.refuse(socket, "full");
       socket.close(1013, "full");
       return;
     }
-
-    // A replacement header the room could not store yet is retried before the welcome says what each table holds.
-    for (const t of this.tables.values()) await this.repairHeader(t).catch(() => undefined);
-
-    const epic = this.epic();
-    const hosted = isRoomToken ? (epic ? lobby?.organizerTable : FIRST_TABLE) : tokenTable;
-    let follow: string[] | undefined;
-    if (Array.isArray(message.follow)) {
-      if (message.follow.every((t) => this.tables.has(t))) follow = [...new Set(message.follow)];
-      else this.refuse(socket, "no-such-table");
-    }
-    const you: Participant = {
-      id: randomId(),
-      role: isRoomToken || tokenTable !== undefined ? "host" : "watcher",
-      ...(hosted !== undefined ? { table: hosted } : {}),
-      ...(isRoomToken && epic ? { organizer: true as const } : {}),
-      ...(lobbyRoom ? { name, ...(message.build ? { build: message.build } : {}) } : {}),
-      ...(device ? { device } : {}),
-      ...(follow ? { follow } : {}),
-      ...(anonymousWatcher ? { watchOnly: true as const } : {}),
-    };
-    socket.setParticipant(you);
-    this.sockets.set(you.id, socket);
-    this.participants.set(you.id, you);
     if (tokenTable !== undefined) {
       // The table was found before the lobby turn: a queued lobby-set may since have replaced the tables or rotated this
       // table's token, so the table and its hash are looked up again inside the turn. A token that no longer opens it,
@@ -1877,12 +1987,13 @@ export class GameRoomLogic {
       ch: "room",
       kind: "welcome",
       you,
-      caps: lobbyRoom ? LOBBY_ROOM_CAPS : ROOM_CAPS,
+      caps: lobbyRoom ? (this.limits.hostMigration ? [...LOBBY_ROOM_CAPS, "succession"] : LOBBY_ROOM_CAPS) : ROOM_CAPS,
       participants: this.rosterList(),
       tables: [...this.tables.values()].map((t) => this.info(t)),
     });
     this.broadcastRoster();
     if (lobbyRoom) await this.joinLobby(socket, you, seatHashes);
+    if (lobbyRoom && this.lobby) this.sendHostStates(socket, this.lobby);
     this.scheduleListing();
     if (lobbyRoom && this.podState !== undefined) {
       this.sendSocket(socket, { v: 1, ch: "pod", kind: "state", state: this.podState });
@@ -3660,6 +3771,33 @@ export class GameRoomLogic {
     let applyRoom: (() => void) | undefined;
 
     switch (message.kind) {
+      case "host-order": {
+        // The role is read again inside the turn: `who` was captured before the lock.
+        const current = this.participants.get(who.id);
+        if (!current) return;
+        const ordered = this.hostOrder(current, lobby, message);
+        if (typeof ordered === "string") return this.refuse(socket, ordered);
+        if (ordered === null) return;
+        lobby.hosting = ordered.hosting;
+        // The order changes nothing a start judged, so the revision stays (like a seat fact).
+        if (!(await this.saveLobby(before, false))) {
+          this.refuse(socket, "not-saved");
+          return;
+        }
+        this.broadcast({
+          v: 1,
+          ch: "room",
+          kind: "host-state",
+          ...hostStateView(message.slot, lobby.hosting?.[message.slot]),
+        });
+        return;
+      }
+      case "host-handoff":
+      case "host-claim":
+      case "host-decline":
+        // P5 builds the arbiter; until then they are refused softly (after the rate limit above), so a client that sends
+        // one is not counted as a noisy socket and closed.
+        return this.refuse(socket, "not-eligible");
       case "lobby-set": {
         if (!isHost) return this.refuse(socket, "not-allowed");
         if (message.ifRev !== undefined && (lobby.rev ?? 0) !== message.ifRev) {
