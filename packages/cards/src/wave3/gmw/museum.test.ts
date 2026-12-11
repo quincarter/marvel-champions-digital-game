@@ -331,11 +331,13 @@ describe("Biogram Image (16074)", () => {
     const biogram = instancesOf(staged, "16074")[0]!;
     const reveals = events.filter((e) => e.type === "encounterCardRevealed" && e.instanceId === biogram);
     expect(reveals.map((e) => (e as { playerId: string }).playerId)).toEqual([P2]);
-    const lastAttackAt = events.map((e) => e.type).lastIndexOf("attackResolved");
-    expect(events.findIndex((e) => e.type === "encounterCardRevealed" && e.instanceId === biogram)).toBeGreaterThan(
-      events.findIndex((e) => e.type === "attackResolved"),
-    );
-    expect(lastAttackAt).toBeGreaterThanOrEqual(0);
+    // The reveal comes after P2's own activation attack resolved (the boost's attack), not after P1's.
+    const revealedAt = events.findIndex((e) => e.type === "encounterCardRevealed" && e.instanceId === biogram);
+    const p2Activated = events.findIndex((e) => e.type === "enemyActivated" && e.playerId === P2);
+    expect(p2Activated).toBeGreaterThanOrEqual(0);
+    const p2AttackResolved = events.findIndex((e, i) => i > p2Activated && e.type === "attackResolved");
+    expect(p2AttackResolved).toBeGreaterThan(p2Activated);
+    expect(revealedAt).toBeGreaterThan(p2AttackResolved);
   });
 });
 
@@ -518,6 +520,11 @@ function stayAwhileHero(opts: {
   readonly tough?: boolean;
   readonly defendFirst?: "ally" | "decline";
   readonly defendSecond: "ally" | "hero" | "decline";
+  /** Whose ally defends (default P1's own): RRG 1.8 p. 16, any player may exhaust an ally they control to defend. */
+  readonly allyOf?: typeof P1 | typeof P2;
+  /** Cards stacked after Stay Awhile: the boost card for its attack (90005 grants overkill). */
+  readonly boost?: string;
+  readonly modular?: readonly string[];
 }) {
   let state = startWave3Game(
     wave3Scenario("infiltrate-the-museum", {
@@ -526,18 +533,20 @@ function stayAwhileHero(opts: {
         ...(opts.players === 2 ? [{ starterDeckId: "rocket-raccoon-aggression" }] : []),
       ],
       seed: 2026,
+      ...(opts.modular ? { modularSetIds: opts.modular } : {}),
     }),
   );
   state = {
     ...state,
     players: state.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" as const } })),
   };
-  const p1 = playerOf(state, P1);
-  const ally = [...p1.hand, ...p1.deck].find((i) => cardOf(state, i)?.type === "ally")!;
+  const owner = opts.allyOf ?? P1;
+  const seat = playerOf(state, owner);
+  const ally = [...seat.hand, ...seat.deck].find((i) => cardOf(state, i)?.type === "ally")!;
   state = {
     ...state,
     players: state.players.map((p) =>
-      p.playerId === P1
+      p.playerId === owner
         ? {
             ...p,
             hand: p.hand.filter((i) => i !== ally),
@@ -549,24 +558,42 @@ function stayAwhileHero(opts: {
   };
   state = patchInstance(state, ally, {
     faceup: true,
-    controllerId: P1,
+    controllerId: owner,
     damage: opts.wounded ? maxHitPoints(state, ally, WAVE3_DEPS)! - 1 : 0,
   });
   if (opts.tough)
     state = patchInstance(state, identityOf(state, P1), { statuses: { stunned: 0, confused: 0, tough: 1 } });
-  const staged = stackEncounterDeck(state, "01186", "16078");
+  const staged = stackEncounterDeck(
+    state,
+    ...state.players.map(() => "01186"), // one boost card per activation attack
+    "16078",
+    ...(opts.boost ? [opts.boost] : []),
+  );
   const before = collection(staged);
   let seen = 0;
   const pick = (s: GameState): readonly string[] => {
     const prompt = s.pendingChoice?.prompt;
     if (prompt?.kind !== "declareDefender") return firstLegal(s);
+    // Only attacks against P1 are scripted: the first is the villain's own activation, the second is Stay Awhile's.
+    if (s.pendingChoice!.playerId !== P1) return ["decline"];
     const which = seen++ === 0 ? (opts.defendFirst ?? "decline") : opts.defendSecond;
     const id = which === "ally" ? ally : which === "hero" ? identityOf(s, P1) : null;
     return [id !== null && s.pendingChoice!.options.some((o) => o.optionId === id) ? (id as string) : "decline"];
   };
-  const { state: after } = driveEventsPicking(WAVE3_DEPS, staged, pick, endTurn(P1));
+  const turns = state.players.map((p) => endTurn(p.playerId));
+  const { state: after, events } = driveEventsPicking(WAVE3_DEPS, staged, pick, ...turns);
   const added = collection(after).filter((id) => !before.includes(id));
-  return { after, ally, added, identity: identityOf(after, P1) };
+  // The villain phase ran: one activation attack per player, then Stay Awhile's own attack.
+  expect(events.filter((e) => e.type === "attackResolved").length).toBeGreaterThanOrEqual(state.players.length + 1);
+  return {
+    after,
+    ally,
+    added,
+    events,
+    identity: identityOf(after, P1),
+    identityBefore: identityOf(staged, P1),
+    staged,
+  };
 }
 
 describe('Stay Awhile hero half: only damage your identity takes counts (16078; RRG 1.8 "You, Your", p. 49)', () => {
@@ -596,9 +623,24 @@ describe('Stay Awhile hero half: only damage your identity takes counts (16078; 
     expect(r.added).toHaveLength(1);
   });
 
-  it("another player's damage is not yours: with 2 players, P2 taking nothing adds a card only for P1's own hit", () => {
-    const r = stayAwhileHero({ players: 2, defendFirst: "ally", defendSecond: "ally" });
-    expect(r.added.filter((id) => id !== r.ally)).toHaveLength(0);
+  it("another player's ally defends P1's attack and takes the damage: no card (RRG 1.8 p. 16, any player may defend with an ally)", () => {
+    const r = stayAwhileHero({ players: 2, allyOf: P2, defendFirst: "decline", defendSecond: "ally" });
+    // P2's ally really defended P1's attack (and was defeated by it; Collector I may redirect the ally itself).
+    expect(r.events.some((e) => e.type === "defenderDeclared" && e.defenderInstanceId === r.ally)).toBe(true);
+    expect(r.added.filter((id) => id !== r.ally)).toEqual([]);
+  });
+
+  it("overkill from a defending ally spills onto your identity: that damage is from the attack, so the top card goes in (RRG 1.8 'Overkill', p. 31)", () => {
+    const r = stayAwhileHero({
+      wounded: true,
+      defendFirst: "decline",
+      defendSecond: "ally",
+      modular: ["kree_fanatic"],
+      boost: "90005",
+    });
+    const spilled = r.events.filter((e) => e.type === "overkillSpilled" && e.fromInstanceId === r.ally);
+    expect(spilled.length).toBeGreaterThan(0);
+    expect(r.added.filter((id) => id !== r.ally)).toHaveLength(1);
   });
 });
 
