@@ -49,18 +49,8 @@ import {
   PLAYED_SCHEMES_RESULT,
   POD_MOMENT,
 } from "@mc/engine";
-import { flatten, ifThen, type EffectArg } from "./effects.js";
-import {
-  amount,
-  eachPlayer,
-  isAlterEgo,
-  isHero,
-  statOf,
-  varOf,
-  yourIdentity,
-  type Amount,
-  type AttackKeyword,
-} from "./values.js";
+import { flatten, type EffectArg } from "./effects.js";
+import { amount, eachPlayer, isHero, statOf, varOf, yourIdentity, type Amount, type AttackKeyword } from "./values.js";
 
 /**
  * Abilities — the sentence structure of the DSL. `heroInterrupt(when.x, …)`
@@ -452,12 +442,16 @@ export const tagged = (tag: string, ...args: Args): AbilityDefinition => {
 
 export const whenRevealed = (...effects: readonly EffectArg[]): AbilityDefinition =>
   build({ kind: "whenRevealed" }, {}, effects);
-/** "When Revealed (Hero):" — resolves only if the revealing player is in hero form. */
+/**
+ * "When Revealed (Hero):" — triggers only if the revealing player is in hero form when the card is revealed. The form is
+ * read once, as the card's When Revealed abilities are gathered (engine `AbilityTriggerSpec whenRevealed.form`), so a
+ * "(Alter-Ego)" ability that changes to hero form does not make a "(Hero)" one trigger too (Swinging Assault, #1434).
+ */
 export const whenRevealedHero = (...effects: readonly EffectArg[]): AbilityDefinition =>
-  whenRevealed(ifThen(isHero(), effects));
-/** "When Revealed (Alter-Ego):" */
+  build({ kind: "whenRevealed", form: "hero" }, {}, effects);
+/** "When Revealed (Alter-Ego):" — see `whenRevealedHero`. */
 export const whenRevealedAlterEgo = (...effects: readonly EffectArg[]): AbilityDefinition =>
-  whenRevealed(ifThen(isAlterEgo(), effects));
+  build({ kind: "whenRevealed", form: "alterEgo" }, {}, effects);
 export const whenDefeated = (...effects: readonly EffectArg[]): AbilityDefinition =>
   build({ kind: "whenDefeated" }, {}, effects);
 /**
