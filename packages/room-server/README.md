@@ -70,3 +70,8 @@ GitHub makes a new package private, whatever the repository is, so the first ima
 Change visibility > Public. Until then nobody else can pull it, and the workflow's run says so in a warning. To publish
 a first image without waiting for a release, run `gh workflow run room-server-image.yml -f push=true`: it builds main
 and pushes it as `<version>-dev`, leaving `latest` alone.
+
+The same workflow then copies the image to Docker Hub as `<DOCKERHUB_USERNAME>/mc-room-server`, with the same tags and
+digest. It needs, in the repository's `store` environment, the variable `DOCKERHUB_USERNAME` and the secret
+`DOCKERHUB_TOKEN` (a Docker Hub personal access token with Read & Write). Without them that job skips with a notice and
+GHCR is unaffected.
