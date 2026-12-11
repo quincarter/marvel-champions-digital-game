@@ -215,7 +215,7 @@ export class PlayerStatsFlow {
       case "open-game":
         return this.#openGame(detail.gameId);
       case "card":
-        return this.inspectCard(detail.cardId);
+        return this.inspectCard(detail.cardId, detail.face);
     }
   }
 
@@ -335,9 +335,9 @@ export class PlayerStatsFlow {
   }
 
   /** A card the stats name, opened in Inspect (A or Y on its picture or its row): the pad's way to read it large. */
-  inspectCard(cardId: string): void {
+  inspectCard(cardId: string, face?: unknown): void {
     if (!currentCardsById().has(cardId)) return;
-    this.#deps.host.launch(SCENES.inspect, { card: { cardId, face: { kind: "front" } } });
+    this.inspectHeld(cardId, face);
   }
 
   /** A hold or right-click on a card picture: its Inspect sheet. */

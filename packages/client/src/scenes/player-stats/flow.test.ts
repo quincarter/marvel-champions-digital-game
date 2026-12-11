@@ -279,6 +279,10 @@ describe("PlayerStatsFlow: leaving and launching", () => {
     expect(s.launch).not.toHaveBeenCalled();
     s.flow.heard({ type: "card", cardId: "01001a" });
     expect(s.launch).toHaveBeenCalledWith(SCENES.inspect, { card: { cardId: "01001a", face: { kind: "front" } } });
+    s.flow.heard({ type: "card", cardId: "01001a", face: { kind: "alterEgo" } });
+    expect(s.launch).toHaveBeenLastCalledWith(SCENES.inspect, {
+      card: { cardId: "01001a", face: { kind: "alterEgo" } },
+    });
     s.flow.inspectHeld("01001a", { kind: "back" });
     expect(s.launch).toHaveBeenLastCalledWith(SCENES.inspect, { card: { cardId: "01001a", face: { kind: "back" } } });
   });

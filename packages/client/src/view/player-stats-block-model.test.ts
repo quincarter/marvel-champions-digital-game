@@ -114,3 +114,32 @@ describe("blockOf: a strip's Show more histogram", () => {
     expect(ratios(run(["1 of 2", "1 of 4", "never"]))).toEqual([1, 0.5, 0]);
   });
 });
+
+describe("blockOf: a strip naming both faces of one identity (#1424)", () => {
+  test("each face is a stop of its own, with its own picture and name, in the strip and in its popup", () => {
+    const cards = [
+      { cardId: "01001a", value: "6", detail: "" },
+      { cardId: "01001a", face: { kind: "alterEgo" as const }, value: "3", detail: "" },
+    ];
+    const asked: unknown[] = [];
+    const block = blockOf(
+      { kind: "cards", id: "s", cards, more: { title: "T", cards, cut: false } },
+      {
+        ...deps,
+        cardPicture: (id, face) => (asked.push([id, face?.kind]), null),
+        cardName: (_id, face) => (face ? "Peter Parker" : "Spider-Man"),
+      },
+      "s",
+    );
+    if (block.kind !== "cards") throw new Error("not a strip");
+    expect(block.cards.map((card) => [card.key, card.cardId, card.face])).toEqual([
+      ["card:s:01001a", "01001a", undefined],
+      ["card:s:01001a#alterEgo", "01001a", { kind: "alterEgo" }],
+    ]);
+    expect(block.more!.entries.map((entry) => [entry.key, entry.label])).toEqual([
+      ["more:s:01001a", "Spider-Man"],
+      ["more:s:01001a#alterEgo", "Peter Parker"],
+    ]);
+    expect(asked).toContainEqual(["01001a", "alterEgo"]);
+  });
+});
