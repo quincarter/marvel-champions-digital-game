@@ -130,6 +130,11 @@ export interface RoomSessionDeps {
    */
   readonly onDemoted?: () => void;
   /**
+   * Host hand-over (#884): the room refused something this guest sent, with the reason. A refusal names no slot or
+   * generation, so the controller reads it against the one claim it has open (`not-saved` is retryable).
+   */
+  readonly onRefused?: (reason: string) => void;
+  /**
    * Host hand-over (#884): a game message changed the mirror of the table this device follows while a `hostOffer` is open
    * for it, so a candidate that had to wait (`assessTakeover` `wait`) looks again.
    */
@@ -1475,6 +1480,8 @@ export class RoomSession {
       void this.#answerFacts(message.req);
       return;
     }
+    if (message.ch === "room" && message.kind === "refused" && this.role === "guest")
+      this.#deps.onRefused?.(message.reason);
     if (message.ch === "room" && message.kind === "refused" && SEAT_REFUSED_TO_CLOSE.has(message.reason)) {
       this.#model.onMessage(message);
       this.#over(message.reason === "full" ? "full" : "no-name");

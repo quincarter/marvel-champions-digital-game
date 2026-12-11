@@ -123,6 +123,9 @@ const HOST_ROOM_OVER: ReadonlySet<string> = new Set([
   "closed-host",
 ]);
 
+/** Refusals of a host claim that a later try can beat: the room could not save, or its lobby moved first. */
+const RETRYABLE_CLAIM_REFUSALS: ReadonlySet<string> = new Set(["not-saved", "lobby-changed"]);
+
 /** Rooms one game may use up (the first, and one replacement for a gone room or a refused token). */
 const MAX_ROOMS_PER_GAME = 2;
 
@@ -603,7 +606,11 @@ export class LiveRoomController {
       },
       // Host hand-over (#884): a room without `succession` never raises any of these.
       onHost: (event) => this.#onHost(session, event),
-      onDemoted: () => this.#demote(session),
+      onDemoted: () => {
+        this.#postDemoted(session);
+        this.#demote(session);
+      },
+      onRefused: (reason) => this.#onRefused(session, reason),
       onMirror: () => this.#answerOffer(session),
       ...(room.onCampaign
         ? {
@@ -738,6 +745,33 @@ export class LiveRoomController {
       this.#answered.delete(key);
       this.#claim = null;
     }
+  }
+
+  /**
+   * The room refused something while a claim is open. Refusals that a later try can beat (the room could not save, the
+   * lobby moved) drop the claim and its key, so the next state publish or an explicit claim tries again within the offer.
+   * `claimed` and `stale-log` (and the rest) stay answered: the slot moved on, or this mirror can never be right.
+   */
+  #onRefused(session: RoomSession, reason: string): void {
+    const claim = this.#claim;
+    if (!claim || claim.session !== session || this.#session !== session) return;
+    if (!RETRYABLE_CLAIM_REFUSALS.has(reason)) return;
+    this.#answered.delete(`${claim.slot}:${claim.gen}`);
+    this.#claim = null;
+  }
+
+  /** A welcome demoted this host (no `host-changed` came): tells the screen the table has another host, token-free. */
+  #postDemoted(session: RoomSession): void {
+    if (this.#session !== session || session.role !== "host") return;
+    const slot = session.state().hostSlots[FIRST_TABLE];
+    this.#deps.room?.onHostEvent?.({
+      kind: "room-host-changed",
+      slot: FIRST_TABLE,
+      gen: slot?.gen ?? 0,
+      host: "",
+      ...(slot?.hostSeat === undefined ? {} : { hostSeat: slot.hostSeat }),
+      mine: false,
+    });
   }
 
   #onHost(session: RoomSession, event: LiveRoomHostOut): void {

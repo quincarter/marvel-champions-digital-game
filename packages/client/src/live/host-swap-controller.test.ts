@@ -292,6 +292,42 @@ describe("guest to host", () => {
     expect(t.store.records.size).toBe(0);
   });
 
+  it("claims again within the offer after a not-saved refusal, and the retry mints the host", async () => {
+    const t = setup();
+    const socket = await guest(t);
+    socket.receive(offerMessage());
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+    socket.receive({ v: 1, ch: "room", kind: "refused", reason: "not-saved" });
+    // The next state publish looks at the still-open offer again.
+    socket.receive({ ...lobby });
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(2);
+    socket.receive({ v: 1, ch: "room", kind: "host-token", slot: "t1", gen: 5, token: "T".repeat(32) });
+    await flush();
+    expect(t.importGame).toHaveBeenCalledTimes(1);
+    expect(t.store.records.get("newgame1")).toMatchObject({ hostToken: "T".repeat(32) });
+    expect(FakeSocket.all.at(-1)!.url).toContain("/room/room00000002/ws");
+  });
+
+  it("does not claim again after a claimed or stale-log refusal", async () => {
+    for (const reason of ["claimed", "stale-log"]) {
+      const t = setup();
+      const socket = await guest(t);
+      socket.receive(offerMessage());
+      socket.receive({ v: 1, ch: "room", kind: "refused", reason });
+      socket.receive({ ...lobby });
+      expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+    }
+  });
+
+  it("a vacant claim after an earlier hand-over names the epoch a rewind frame carried", async () => {
+    const t = setup();
+    const socket = await guest(t);
+    socket.receive({ v: 1, ch: "game", kind: "rewind", table: "t1", to: 2, epoch: 6 });
+    t.controller.onRoomCommand({ kind: "room-host-claim", slot: "t1", gen: 7 });
+    expect(t.assess.mock.calls[0]![1]).toMatchObject({ gid: "gid1", epoch: 6 });
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+  });
+
   it("declines every offer when this worker has no way to host", async () => {
     const t = setup({ withTakeover: false });
     const socket = await guest(t);
@@ -353,6 +389,62 @@ describe("host to guest", () => {
     expect(FakeSocket.all.at(-1)).not.toBe(socket);
     expect(t.last()).not.toMatchObject({ connection: "ended", problem: "gone" });
     expect(t.last()).toMatchObject({ role: "guest" });
+  });
+
+  it("a welcome demotion tells the screen who hosts now, and a reload that resumes the old token is demoted the same way", async () => {
+    const t = setup();
+    const at = 4_000;
+    t.store.records.set("g1", {
+      gameKey: "g1",
+      roomId: "room00000001",
+      hostToken: "h".repeat(32),
+      createdAt: at,
+      lastActiveAt: at,
+      code: "ABC234",
+      name: "Me",
+      gid: "gid1",
+    });
+    t.store.records.set(lobbyRecordKey("ABC234"), {
+      gameKey: lobbyRecordKey("ABC234"),
+      roomId: "room00000001",
+      hostToken: "h".repeat(32),
+      createdAt: at,
+      lastActiveAt: at,
+      code: "ABC234",
+      name: "Me",
+      liveGameKey: "g1",
+    });
+    t.controller.onRoomCommand({ kind: "room-rejoin", code: "ABC234", name: "Me" });
+    await flush();
+    const socket = FakeSocket.all[0]!;
+    expect(t.last()).toMatchObject({ role: "host" });
+    // The saved game loads and attaches to the resumed room, as after a reload.
+    t.controller.onGameMessage({
+      kind: "game",
+      gameKey: "g1",
+      room: "room00000001",
+      game: { header: {}, commands: [], checksums: {} } as never,
+    });
+    await flush();
+    // The room no longer honours the token: another device was committed meanwhile.
+    socket.welcome("watcher");
+    await flush();
+    expect(socket.hello).toMatchObject({ token: "h".repeat(32) });
+    expect(t.hostEvents).toContainEqual(
+      expect.objectContaining({ kind: "room-host-changed", slot: "t1", mine: false }),
+    );
+    expect(JSON.stringify(t.hostEvents)).not.toContain("hhhh");
+    expect(t.store.records.get(lobbyRecordKey("ABC234"))).toBeUndefined();
+    expect(t.store.records.get("g1")).toBeUndefined();
+    expect(t.last()).toMatchObject({ role: "guest" });
+    const sentBefore = socket.sent.length;
+    t.controller.onGameMessage({ kind: "command", gameKey: "g1", command: { type: "test" } as never, count: 1 });
+    await flush();
+    expect(socket.sent.length).toBe(sentBefore);
+    const next = FakeSocket.all.at(-1)!;
+    expect(next).not.toBe(socket);
+    next.welcome("watcher");
+    expect(next.hello.token).toBeUndefined();
   });
 
   it("a host that did not change hands is left alone, and a host-changed for itself does not demote it", async () => {
