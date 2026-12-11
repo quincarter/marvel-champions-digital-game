@@ -8,7 +8,7 @@ import type { Timers } from "./sync-scheduler.js";
 import type { JoinPreview } from "./join-preview.js";
 import { MemoryReplaceStaging } from "./sync-replace-staging.js";
 import type { SyncOp } from "@mc/sync-worker/sync-protocol";
-import { recordKeyOf } from "./sync-records.js";
+import { recordKeyOf, sealRecord } from "./sync-records.js";
 import {
   SyncLockRefused,
   SyncService,
@@ -389,6 +389,24 @@ describe("join when both sides hold saves (issue #1159)", () => {
   const unreadableIn = (server: FakeServer) => {
     server.cursor++;
     server.records.set("unreadable", { version: server.cursor, deleted: false, data: "AAAA" });
+    return spaceOf(server);
+  };
+
+  /**
+   * Adds a deck a newer build wrote, under a database version this build lacks (it parks it unapplied), and answers
+   * the space as it then is.
+   */
+  const newerIn = async (server: FakeServer) => {
+    const creds = await deriveCredentials(CODE);
+    const { recordKey, data } = await sealRecord(
+      creds,
+      "db:mc-decks:decks:from-newer",
+      { id: "from-newer", name: "From a newer build" },
+      90,
+      { writer: { app: "999.0.0", content: "pool-999.0.0" }, db: 999 },
+    );
+    server.cursor++;
+    server.records.set(recordKey, { version: server.cursor, deleted: false, data });
     return spaceOf(server);
   };
 
@@ -805,6 +823,32 @@ describe("join when both sides hold saves (issue #1159)", () => {
       await settle();
       expect([...own.records.keys()].length).toBe(own.liveCount());
       expect(own.liveCount()).toBe(4);
+      expect(tombstones(own)).toBe(0);
+      expect(tombstones(target)).toBe(0);
+    });
+
+    test("a space holding a newer build's record is not committed: saves, old link and space stay (Codex P1)", async () => {
+      const { b, target, own } = await linkedElsewhere();
+      b.local.setDeck("c", "Deck C", 7);
+      await b.service.syncNow();
+      const before = new Map(b.local.values);
+      const stateBefore = new Map(b.state.map);
+      const ownBefore = spaceOf(own);
+      // The space holds Deck A, which this build applies, and a deck from a newer build, which it parks unapplied.
+      const destBefore = await newerIn(target);
+      expect(await b.service.join(CODE, asking("replace"))).toEqual({
+        ok: false,
+        failure: { kind: "replace-needs-update" },
+      });
+      expect(spaceOf(target)).toEqual(destBefore);
+      expect(b.local.values).toEqual(before);
+      expect(b.local.values.has("db:mc-decks:decks:a")).toBe(false);
+      expect(b.service.recoveryCode()).toBe(OTHER);
+      expect(loadSyncCode(b.storage)).toBe(OTHER);
+      expect(b.staging.value).toBeNull();
+      await settle();
+      expect(b.state.map).toEqual(stateBefore);
+      expect(spaceOf(own)).toEqual(ownBefore);
       expect(tombstones(own)).toBe(0);
       expect(tombstones(target)).toBe(0);
     });

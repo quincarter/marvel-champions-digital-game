@@ -135,6 +135,13 @@ export interface SyncCounts {
    * first sync failed when any were (`SyncService`): the space's saves did not all arrive. Absent when none.
    */
   readonly unreadable?: number;
+  /**
+   * Records of the space left unapplied because another device's newer build wrote them (a newer database version or
+   * a store this build lacks), parked by this run or still waiting from an earlier one. A join's "replace" counts its
+   * first sync failed when any are (`SyncService`): this build cannot use them, so they cannot stand in for this
+   * device's saves. Absent when none.
+   */
+  readonly heldNewer?: number;
   /** Games left for the next sync (the open one, or a conflict on it). */
   readonly waiting: number;
   /**
@@ -301,10 +308,12 @@ class Run {
 
   #result(failure?: SyncRunFailure): SyncRunResult {
     // A parked record still waiting on a newer build keeps the note up between runs.
-    const newer = this.#newer > 0 || [...this.#parked.values()].some((p) => p.newer);
+    const heldNewer = [...this.#parked.values()].filter((p) => p.newer).length;
+    const newer = this.#newer > 0 || heldNewer > 0;
     const counts = {
       ...this.#counts,
       ...(this.#unreadable > 0 ? { unreadable: this.#unreadable } : {}),
+      ...(heldNewer > 0 ? { heldNewer } : {}),
       ...(newer ? { newerElsewhere: true } : {}),
     };
     return failure ? { ok: false, failure, ...counts } : { ok: true, ...counts };

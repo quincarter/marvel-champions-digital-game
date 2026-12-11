@@ -215,6 +215,12 @@ export type SyncServiceFailure =
    * and this device's saves kept, rather than trading them for an incomplete copy.
    */
   | { readonly kind: "replace-incomplete" }
+  /**
+   * A replace's first sync found records of the space that another device's newer build wrote (a newer database
+   * version, a store this build lacks): this build cannot use them, so the replace was undone and this device's saves
+   * kept. Updating the game, then joining again, brings them in.
+   */
+  | { readonly kind: "replace-needs-update" }
   | { readonly kind: "error"; readonly message: string };
 
 /**
@@ -258,7 +264,8 @@ export type SyncServiceFailure =
  *     #1403). What the replace kept (the open game, its campaign runs and seats' decks) goes up with the next
  *     ordinary run after the commit. That sync must find the space the question showed: it creates none, and a space
  *     gone or recreated since (seen by a page of changes or the lookup) fails it (`not-found`), as does a record of
- *     the space it could not read (`replace-incomplete`).
+ *     the space it could not read (`replace-incomplete`) or that a newer build wrote and this one cannot use
+ *     (`replace-needs-update`).
  * If step 4 or 5 fails (for a replace, also a first sync that fails: offline, the service down, a rate limit), the
  * records step 4 deleted are written back from the snapshot, each only where its key is gone or still holds exactly
  * what the first sync wrote there (as recorded): a value the player changed meanwhile (another tab) is newer than the
@@ -608,8 +615,9 @@ export class SyncService {
    * lost and the player can choose again (Codex review, PR #1403).
    *
    * The first sync must bring in the space the question showed (`space`): it may not create a space nor pass a
-   * recreated one (`#replaceSpace`), and one that could not read some of the space's records (`unreadable`) failed.
-   * Either way the replace is undone and this device's saves come back, rather than an empty or incomplete space
+   * recreated one (`#replaceSpace`), and one that could not read some of the space's records (`unreadable`) or left
+   * some unapplied because a newer build wrote them (`heldNewer`: a newer database version, a store this build lacks)
+   * failed: a replace commits only when every record of the space was applied. Either way the replace is undone and this device's saves come back, rather than an empty or incomplete space
    * standing in for them (Codex review, PR #1403).
    */
   async #replace(
@@ -665,7 +673,9 @@ export class SyncService {
     } finally {
       this.#lockHeldByReplace = false;
     }
-    if (first?.ok && !(first.unreadable && first.unreadable > 0)) {
+    const unreadable = first?.ok === true && (first.unreadable ?? 0) > 0;
+    const heldNewer = first?.ok === true && (first.heldNewer ?? 0) > 0;
+    if (first?.ok && !unreadable && !heldNewer) {
       // Committed only now, after the checks: the engine wrote the new space's sync state before them, so a start
       // after a crash here must find the marker, not that state, to keep the replace (Codex review, PR #1403).
       if (!(await this.#commitStaging(operation))) return fail({ records, pulled: { before, writes } }, STORAGE);
@@ -676,7 +686,10 @@ export class SyncService {
     }
     const failure: SyncServiceFailure =
       first?.ok === true
-        ? { kind: "replace-incomplete" }
+        ? // Records this build can't use, because a newer one wrote them: updating fixes it, trying later doesn't.
+          heldNewer
+          ? { kind: "replace-needs-update" }
+          : { kind: "replace-incomplete" }
         : first === null || first.failure.kind === "retry-later"
           ? { kind: "unavailable" }
           : first.failure;

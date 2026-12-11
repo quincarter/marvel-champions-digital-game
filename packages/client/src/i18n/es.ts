@@ -3340,6 +3340,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "sync.savesChanged": "Tus partidas guardadas cambiaron mientras elegías. No se reemplazó nada. Inténtalo de nuevo.",
   "sync.replaceIncomplete":
     "No se pudieron leer algunas partidas sincronizadas, así que este dispositivo conservó las suyas. Inténtalo más tarde.",
+  "sync.replaceNeedsUpdate":
+    "Otro dispositivo guardó con una versión más nueva del juego, así que este dispositivo conservó las suyas. Actualiza este y vuelve a intentarlo.",
   "sync.link.damaged": "No se pudo leer el enlace ({detail}). Crea uno nuevo en el otro dispositivo.",
   "sync.copied": "Código copiado.",
   "sync.copyFailed": "No se pudo copiar al portapapeles. Lee el código en la pantalla.",

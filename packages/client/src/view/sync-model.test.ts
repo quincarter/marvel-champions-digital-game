@@ -110,6 +110,14 @@ describe("failures", () => {
       text: "The sync link changed while you were choosing. Try again.",
     });
   });
+
+  test("a replace undone for a newer build's saves asks for an update, not a later try (PR #1403)", () => {
+    expect(syncFailureStatusOf({ kind: "replace-needs-update" })).toEqual({
+      tone: "error",
+      text: "Another device saved with a newer version of the game, so this device kept its own. Update this one, then try again.",
+    });
+    expect(syncFailureStatusOf({ kind: "replace-incomplete" }).text).toContain("Try again later.");
+  });
 });
 
 describe("the conflict prompt", () => {

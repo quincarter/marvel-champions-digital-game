@@ -210,6 +210,9 @@ export function syncFailureStatusOf(failure: SyncServiceFailure): SaveDataStatus
     case "replace-incomplete":
       // A replace's first sync could not read some of the space's records: it was undone, this device's saves kept.
       return error(t("sync.replaceIncomplete"));
+    case "replace-needs-update":
+      // A replace's first sync found records a newer build wrote: it was undone, and the player is told to update.
+      return error(t("sync.replaceNeedsUpdate"));
     case "error":
       // The detail is for the log, never for the player.
       console.warn("device sync:", failure.message);

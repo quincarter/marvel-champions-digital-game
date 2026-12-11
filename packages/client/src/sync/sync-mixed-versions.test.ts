@@ -119,14 +119,15 @@ describe("a record from a newer database version", () => {
     const { server, a, newerVersion } = await newerDeckOnServer();
     a.local.setDeck("d1", "A edit", 40);
     const first = ok(await a.sync());
-    expect(first).toMatchObject({ newerElsewhere: true, pushed: 0, applied: 0, waiting: 1 });
+    expect(first).toMatchObject({ newerElsewhere: true, heldNewer: 1, pushed: 0, applied: 0, waiting: 1 });
     expect(a.local.values.get(deckKey("d1"))).toMatchObject({ name: "A edit" });
     expect(await server.versionOf(creds, deckKey("d1"))).toBe(newerVersion);
 
     // It stays that way on every later run, and the note stays up.
     clock += 100;
     const again = ok(await a.sync());
-    expect(again).toMatchObject({ newerElsewhere: true, pushed: 0, pulled: 0 });
+    // Still held, though this run pulled nothing: a replace counts it as a record of the space not applied.
+    expect(again).toMatchObject({ newerElsewhere: true, heldNewer: 1, pushed: 0, pulled: 0 });
     expect(await server.versionOf(creds, deckKey("d1"))).toBe(newerVersion);
   });
 
@@ -148,6 +149,7 @@ describe("a record from a newer database version", () => {
     const result = ok(await updated.sync());
     expect(result.pulled).toBeGreaterThan(0);
     expect(result.newerElsewhere).toBeUndefined();
+    expect(result.heldNewer).toBeUndefined();
     // Both sides changed it: the later stamp (the newer build's 50 over this device's 40) wins.
     expect(a.local.values.get(deckKey("d1"))).toMatchObject({ name: "From newer" });
   });
