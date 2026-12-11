@@ -444,30 +444,80 @@ describe("host-claim: the arbiter and the commit", () => {
     expect(t.bea.of("commands").filter((m) => m.from === 3)).toEqual([]);
   });
 
-  it("refuses the host's proposal results during the freeze, and asks it to resend when a planned offer is declined", async () => {
+  it("lets a refusal through the freeze, holds an acceptance, and delivers it in order when a planned offer is declined", async () => {
     const t = await table();
     await t.send(t.bea, { ch: "game", kind: "propose", table: "t1", command: { type: "pass" }, base: 3, pid: 1 });
     await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
     await t.send(t.h, { ch: "game", kind: "proposal-accepted", table: "t1", to: t.bea.id, base: 3, pid: 1 });
+    await t.send(t.h, { ch: "game", kind: "proposal-accepted", table: "t1", to: t.bea.id, base: 3, pid: 2 });
     await t.send(t.h, {
       ch: "game",
       kind: "proposal-refused",
       table: "t1",
       to: t.bea.id,
       base: 3,
-      pid: 1,
+      pid: 3,
       reason: "stale",
     });
-    expect(t.h.refusals).toEqual(["handing-over", "handing-over"]);
+    expect(t.h.refusals).toEqual([]);
+    // The refusal went through at once; the acceptances wait for the offer's end.
+    expect(t.bea.of("proposal-refused")).toHaveLength(1);
     expect(t.bea.of("proposal-accepted")).toEqual([]);
     const asked = t.h.of("resend").length;
     await t.send(t.ann, { ch: "room", kind: "host-decline", slot: "t1", gen: 0 });
+    expect(t.bea.of("proposal-accepted").map((m) => m.pid)).toEqual([1, 2]);
     expect(t.h.of("resend")).toHaveLength(asked + 1);
     expect(t.h.last("resend")).toMatchObject({ from: 3 });
     // A refused claim of the planned offer ends it too, and the host is asked again.
     await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    await t.send(t.h, { ch: "game", kind: "proposal-accepted", table: "t1", to: t.bea.id, base: 3, pid: 4 });
+    expect(t.bea.of("proposal-accepted")).toHaveLength(2);
     await t.claim(t.ann, { mods: [] });
     expect(t.h.of("resend")).toHaveLength(asked + 2);
+    expect(t.bea.of("proposal-accepted").map((m) => m.pid)).toEqual([1, 2, 4]);
+  });
+
+  it("drops the held acceptances when the hand-over commits: the seat hears only the epoch carrier", async () => {
+    const t = await table();
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    await t.send(t.h, { ch: "game", kind: "proposal-accepted", table: "t1", to: t.bea.id, base: 3, pid: 1 });
+    await t.claim(t.ann);
+    expect(t.ann.of("host-token")).toHaveLength(1);
+    expect(t.bea.of("proposal-accepted")).toEqual([]);
+    expect(t.bea.last("rewind")).toMatchObject({ to: 3 });
+    // A later decline-style thaw has nothing left to deliver.
+    const held = (t.room as unknown as { heldAcceptances: Map<string, unknown[]> }).heldAcceptances;
+    expect(held.has("t1")).toBe(false);
+  });
+
+  it("refuses a rewind parked on a storage delete when a hand-over commits meanwhile: the log stays at the claimed count", async () => {
+    const t = await table();
+    await t.send(t.h, { ch: "room", kind: "host-order", slot: "t1", order: ["s2"] });
+    // Park the rewind on its tail delete.
+    const del = t.storage.delete.bind(t.storage) as (...a: unknown[]) => Promise<unknown>;
+    let resume!: () => void;
+    let reach!: () => void;
+    const reached = new Promise<void>((r) => (reach = r));
+    let armed = true;
+    (t.storage as { delete: unknown }).delete = (...args: unknown[]) => {
+      const keys = Array.isArray(args[0]) ? (args[0] as string[]) : [args[0] as string];
+      if (armed && keys.some((k) => k.endsWith("tail"))) {
+        armed = false;
+        reach();
+        return new Promise((resolve) => (resume = () => resolve(del(...args))));
+      }
+      return del(...args);
+    };
+    const rewind = t.send(t.h, { ch: "game", kind: "rewind", table: "t1", to: 1 });
+    await reached;
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    await t.claim(t.ann);
+    expect(t.ann.of("host-token")).toHaveLength(1);
+    resume();
+    await rewind;
+    expect(t.h.refusals).toContain("not-allowed");
+    expect(t.room.logLength()).toBe(3);
+    expect(t.bea.of("rewind").filter((m) => m.to === 1)).toEqual([]);
   });
 
   for (const key of ["lobby", "t1:header"]) {

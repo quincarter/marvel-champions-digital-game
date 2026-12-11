@@ -629,6 +629,12 @@ export class GameRoomLogic {
    */
   private readonly committing = new Set<string>();
   /**
+   * `proposal-accepted` results the host sent into a planned hand-over's freeze, per table, in order. If the offer ends
+   * unclaimed they are delivered (`thawed`); if the hand-over commits they are dropped (the seats' pending proposals fail
+   * through the epoch carrier). A `proposal-refused` changes nothing and is not held. Memory only.
+   */
+  private readonly heldAcceptances = new Map<string, Extract<ClientMessage, { kind: "proposal-accepted" }>[]>();
+  /**
    * Set when sockets were restored after a hibernation: the pending requests above were lost while the sockets stayed
    * open, so the first message handled sends everyone a fresh lobby and the clients ask again (they do on every lobby).
    */
@@ -961,7 +967,8 @@ export class GameRoomLogic {
    * first checks and its append: the host may have been demoted or the table frozen meanwhile.
    */
   private hostMayAppend(who: Participant, table: Table): Refusal | undefined {
-    if (this.hostOf(table.id)?.id !== who.id) return "not-allowed";
+    // Flag off: only the freeze test (inert without the flag), so behaviour matches the code before host migration.
+    if (this.limits.hostMigration === true && this.hostOf(table.id)?.id !== who.id) return "not-allowed";
     return this.frozen(table.id) ? "handing-over" : undefined;
   }
 
@@ -1092,6 +1099,10 @@ export class GameRoomLogic {
   private thawed(slot: string): void {
     const table = this.tableOf(slot);
     if (!table) return;
+    // Acceptances held through the freeze reach their seats first, in the order the host sent them.
+    const held = this.heldAcceptances.get(table.id);
+    this.heldAcceptances.delete(table.id);
+    for (const message of held ?? []) this.relayAnswer(table, message);
     this.resendAsked.delete(table.id);
     this.askResend(table.id, table.commands.length);
   }
@@ -1175,6 +1186,7 @@ export class GameRoomLogic {
     this.broadcast({ v: 1, ch: "room", kind: "host-changed", slot, gen, host: claimant.id, hostSeat: seat });
     // Receipts and presentation state of the old generation: proposal results held for seats, id successors, the cursor.
     this.dropResults(table, 0);
+    this.heldAcceptances.delete(table.id);
     this.successors.clear();
     this.clearCursor(table.id);
     // The epoch carrier (section 2.2): a cut to the current count that every follower already handles. The old host is
@@ -2665,9 +2677,18 @@ export class GameRoomLogic {
         }
         const cut = message.to < table.commands.length;
         const keep = Math.floor(message.to / ROOM_CHUNK_COMMANDS);
+        // A hand-over may commit during any await below (the storage deletes): the log must not move once it has. A refusal
+        // after a delete leaves the log whole in memory; the next batch rewrites the tail, and persistChunks the chunks.
+        const demoted = () => this.hostMayAppend(host, table);
+        let gone = demoted();
+        if (gone) return this.refuse(socket, gone);
         if (cut) await this.dropTail(table);
+        gone = demoted();
+        if (gone) return this.refuse(socket, gone);
         if (keep < table.persisted) {
           await this.dropChunks(table, keep);
+          gone = demoted();
+          if (gone) return this.refuse(socket, gone);
         }
         table.commands.length = message.to;
         // A held result for a command in the cut range (an acceptance a away seat never saw) must not come back and
@@ -4621,14 +4642,30 @@ export class GameRoomLogic {
     if (who.role !== "host" || who.table !== message.table || !table) return this.refuse(socket, "not-allowed");
     // The freeze that holds the log still holds the host's proposal results too: a hand-over fails every pending proposal
     // once, and a result sent into the freeze would be for a log the successor may not have.
-    if (message.kind !== "request-answer" && this.frozen(table.id)) return this.refuse(socket, "handing-over");
+    // A refusal changes nothing, so it goes through. An acceptance is held and delivered if the offer ends unclaimed.
+    if (message.kind === "proposal-accepted" && this.frozen(table.id)) {
+      // Only a planned offer's freeze is held through; a commit in flight drops them anyway.
+      const held = this.heldAcceptances.get(table.id) ?? [];
+      held.push(message);
+      this.heldAcceptances.set(table.id, held);
+      return;
+    }
+    const refused = this.relayAnswer(table, message);
+    if (refused) this.refuse(socket, refused);
+  }
+
+  /** Delivers a host's proposal result or request answer to the participant it names; the refusal when it cannot. */
+  private relayAnswer(
+    table: Table,
+    message: Extract<ClientMessage, { kind: "proposal-refused" | "proposal-accepted" | "request-answer" }>,
+  ): Refusal | undefined {
     let to = message.to;
     for (let hops = 0; hops < 8 && !this.participants.has(to) && this.successors.has(to); hops++) {
       to = this.successors.get(to)!;
     }
     const seat = this.lobby?.seats.find((s) => s.holder === to);
     const result = message.kind !== "request-answer";
-    if (!this.participants.has(to) && !(result && seat)) return this.refuse(socket, "no-such-participant");
+    if (!this.participants.has(to) && !(result && seat)) return "no-such-participant";
     let out: ServerMessage;
     if (message.kind === "proposal-refused") {
       out = {
@@ -4667,6 +4704,7 @@ export class GameRoomLogic {
       this.resultLedger.set(seat.id, ledger);
     }
     this.sendTo(to, out);
+    return undefined;
   }
 
   // ----------------------------------------------------------------------------------------------------------
