@@ -10,7 +10,7 @@
  * Each scenario asserts three different things, which the harness keeps apart: what was SENT (`up.sent`, per pipe),
  * what was durably SAVED (`storage.map`, `savedLog()`), and what a watcher APPLIED (`Watcher.applied`).
  */
-import { GameRoomLogic, sha256Hex, type RoomSocket } from "@mc/sync-worker/game-room";
+import { DEFAULT_GAME_ROOM_LIMITS, GameRoomLogic, sha256Hex, type RoomSocket } from "@mc/sync-worker/game-room";
 import type {
   ClientMessage,
   HostLogStamp,
@@ -23,6 +23,7 @@ import type {
 import type { Command } from "@mc/engine";
 import type { SessionConfig, StateWithoutPool } from "../../engine/host.js";
 import { LivePublisher, type LiveGame, type RoomTableState } from "../live-publisher.js";
+import { checkpointOf } from "../log-stamp.js";
 import { WatchFeed } from "../watch-feed.js";
 
 export const HOST_TOKEN = "H".repeat(32);
@@ -430,6 +431,11 @@ export class HostSide extends Endpoint {
       this.demoted = true;
       return;
     }
+    if (message.ch === "room" && message.kind === "welcome" && message.you.role !== "host") {
+      // A welcome that no longer says host is a demotion (2.10): no reconcile, no resend, nothing published.
+      this.demoted = true;
+      return;
+    }
     if (message.ch === "room" && message.kind === "welcome") {
       const t = message.tables.find((x) => x.id === "t1");
       const state: RoomTableState | undefined = t
@@ -587,7 +593,8 @@ export class SeatSide extends Watcher {
   /** Where this side's mirror of the log stands. Every command carries a checksum `s<count>` in the harness's games. */
   stamp(): HostLogStamp {
     const count = this.applied.commands.length;
-    return { gid: this.gid, epoch: this.epoch, count, sum: `s${count}` };
+    // The checksum at the last checkpoint (the harness's games checksum every command: `s<count>`).
+    return { gid: this.gid, epoch: this.epoch, count, sum: `s${checkpointOf(count)}` };
   }
   /**
    * Sends a `host-claim`: "I will host". The room refuses it for now (`not-allowed`); the harness models the message so
@@ -631,6 +638,8 @@ export class FaultBus {
   readonly roomId = "room-1";
   /** A lobby room (created with a code): names, a build, seats, a `lobby` row. Off: a plain room. */
   lobby = false;
+  /** The room's `hostMigration` limit: on by default for lobby buses (set before `restartRoom` to change it). */
+  hostMigration: boolean | undefined;
   room!: GameRoomLogic;
   readonly clock = { now: 1_000 };
   /** What the room threw while handling a frame (a storage write that failed). */
@@ -638,16 +647,21 @@ export class FaultBus {
   private readonly endpoints = new Set<Endpoint>();
 
   /** `{ lobby: true }` makes a lobby room: sides send a name and the build, seats and the `lobby` row exist. */
-  static async create(options: { lobby?: boolean } = {}): Promise<FaultBus> {
+  static async create(options: { lobby?: boolean; hostMigration?: boolean } = {}): Promise<FaultBus> {
     const bus = new FaultBus();
     bus.lobby = options.lobby === true;
+    bus.hostMigration = options.hostMigration ?? bus.lobby;
     await bus.restartRoom(true);
     return bus;
   }
 
   /** The room object is rebuilt over the same storage: memory gone, sockets still attached (hibernation). */
   async restartRoom(first = false): Promise<void> {
-    this.room = new GameRoomLogic(this.storage, undefined, () => this.clock.now);
+    this.room = new GameRoomLogic(
+      this.storage,
+      { ...DEFAULT_GAME_ROOM_LIMITS, hostMigration: this.hostMigration ?? this.lobby },
+      () => this.clock.now,
+    );
     if (first)
       await this.room.create(
         await sha256Hex(HOST_TOKEN),
@@ -677,7 +691,7 @@ export class FaultBus {
    * `close()`. Returns the sides dropped. They can `connect()` again, which is the old host reconnecting.
    */
   async dropHost(): Promise<HostSide[]> {
-    const dropped = this.hosts.filter((h) => h.connected);
+    const dropped = this.hosts.filter((h) => h.connected && !h.demoted);
     for (const h of dropped) await h.disconnect();
     return dropped;
   }

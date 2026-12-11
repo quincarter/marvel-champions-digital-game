@@ -38,7 +38,7 @@ describe("a lobby room through FaultBus", () => {
     for (const c of cmds(0, 4)) host.command(c);
     await bus.settle();
     expect(seat.applied.commands).toEqual(cmds(0, 4));
-    expect(seat.stamp()).toMatchObject({ count: 4, sum: "s4" });
+    expect(seat.stamp()).toMatchObject({ count: 4, sum: "s0" });
 
     await seat.disconnect();
     seat.connect();
@@ -60,7 +60,7 @@ describe("a lobby room through FaultBus", () => {
     seat.claim();
     await bus.settle();
     const claim = seat.up.sent.find((m) => m.ch === "room" && m.kind === "host-claim");
-    expect(claim).toMatchObject({ slot: "t1", gen: 0, stamp: { count: 3, sum: "s3", gid: "g1" } });
+    expect(claim).toMatchObject({ slot: "t1", gen: 0, stamp: { count: 3, sum: "s0", gid: "g1" } });
     expect(seat.lastReceived("refused")).toMatchObject({ reason: "not-allowed" });
 
     bus.advance(1_000);
@@ -75,7 +75,7 @@ describe("a lobby room through FaultBus", () => {
     bus.storage.failPut((k) => k === "lobby");
     host.setSeats(["s1", "s2", "s3"]);
     await bus.settle();
-    expect(bus.roomErrors.length + host.received("refused").length).toBeGreaterThan(0);
+    expect(host.received("refused").some((m) => (m as { reason?: string }).reason === "not-saved")).toBe(true);
     expect(bus.savedLobby<{ seats: unknown[] }>()!.seats).toHaveLength(2);
     host.setSeats(["s1", "s2", "s3"]);
     await bus.settle();
