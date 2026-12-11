@@ -30,8 +30,8 @@ export type ModStoreEventDetail =
   | { readonly type: "toggle-select"; readonly id: string }
   /** Try again, after the store could not be reached. */
   | { readonly type: "retry" }
-  /** A pack tile: its page opens. */
-  | { readonly type: "open-pack"; readonly id: string }
+  /** A pack tile or a linked pack's tile: its page opens. `from` is a link tile's focus key (`link:<group>:<id>`), for Back. */
+  | { readonly type: "open-pack"; readonly id: string; readonly from?: string }
   /** A link out of the store, on the browse view's footer row: `discord` (the fan-content server) or `drive` (the shared fan packs folder). */
   | { readonly type: "link"; readonly id: "discord" | "drive" }
   /** One of a pack's own links (`pack.json` `links`) on its page: the scene opens the https address outside the game. */
