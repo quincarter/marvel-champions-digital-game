@@ -11,6 +11,7 @@ import { LiveRoomController } from "../live/live-room-controller.js";
 import { ChatPopoutRelay } from "../live/chat-popout-protocol.js";
 import { IdbGameStorage } from "../engine/idb-game-storage.js";
 import { TakeoverPacks, importTakeoverGame } from "../live/room-takeover-deps.js";
+import { CampaignPreflightBridge } from "../live/campaign-preflight-bridge.js";
 import { lastFinishedResult } from "../engine/previous-game-facts.js";
 import type {
   LiveControlMessage,
@@ -30,6 +31,10 @@ const worker = self as unknown as WorkerGlobal;
 let controller: LiveRoomController | null = null;
 /** The packs main sent for a takeover (only while the room has `succession`); empty until then. */
 const takeoverPacks = new TakeoverPacks();
+/** The campaign preflight a claim runs first is main's to do (it holds the campaign store and the packs). */
+const campaignPreflight = new CampaignPreflightBridge(({ id, state }) =>
+  worker.postMessage({ kind: "room-campaign-preflight", id, state } satisfies LiveRoomOut),
+);
 
 /** The chat's pop-out window talks to this worker over a BroadcastChannel; main only hears whether one is open. */
 const popout = new ChatPopoutRelay({
@@ -94,6 +99,7 @@ worker.addEventListener("message", (event) => {
               takeover: {
                 save: () => takeoverPacks.save(),
                 importGame: (save) => importTakeoverGame(new IdbGameStorage(indexedDB), save),
+                campaignPreflight: (state) => campaignPreflight.request(state),
               },
               onSealed: (sealed, rev) => worker.postMessage({ kind: "sealed", ...sealed, rev } satisfies LiveRoomOut),
             },
@@ -109,6 +115,8 @@ worker.addEventListener("message", (event) => {
     controller?.setSyncUrl(message.syncUrl);
   } else if (message.kind === "room-packs") {
     takeoverPacks.set(message.packs);
+  } else if (message.kind === "room-campaign-preflight-result") {
+    campaignPreflight.answer(message.id, message.check);
   } else if (message.kind === "chat-popout-recall") {
     popout.recall();
   } else if (message.kind === "chat-popout-arm") {

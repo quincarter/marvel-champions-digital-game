@@ -220,6 +220,16 @@ function spawn(): boolean {
       decksListener?.(event.data.id, event.data.decks);
       return;
     }
+    if (event.data.kind === "room-campaign-preflight") {
+      // Host hand-over (#884): the campaign module loads only now, for a campaign room's claim; the answer is null for any other.
+      const { id, state } = event.data;
+      void import("./campaign-room.js")
+        .then(({ campaignHostPreflightRecorded }) => campaignHostPreflightRecorded(state))
+        // A check that failed to run sends no answer: the worker's claim times out into a refusal, never into a claim.
+        .then((check) => next.postMessage({ kind: "room-campaign-preflight-result", id, check } satisfies LiveRoomIn))
+        .catch(() => {});
+      return;
+    }
     if (event.data.kind === "room-campaign") {
       for (const listener of [...campaignListeners]) listener(event.data.message);
       return;

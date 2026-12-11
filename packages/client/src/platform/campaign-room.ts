@@ -342,6 +342,18 @@ export async function campaignHostPreflight(state: RoomState = roomState()): Pro
   );
 }
 
+/**
+ * What the live-room worker's claim asks main (`room-campaign-preflight`): the read-only preflight, and a refusal is recorded as
+ * the hand-over's own so the campaign screens show why this device did not take the room over. A failing check (a store that
+ * cannot be read) is no answer: the worker's claim then does not go out.
+ */
+export async function campaignHostPreflightRecorded(state: RoomState): Promise<HandoverCheck | null> {
+  const check = await campaignHostPreflight(state);
+  const runId = state.settings?.campaign?.runId;
+  if (runId && check && !check.ok) setHandover({ status: "refused", runId, reason: check.reason });
+  return check;
+}
+
 async function handOver(state: RoomState, last: boolean): Promise<HandoverRefusal | null> {
   const runId = state.settings?.campaign?.runId;
   if (!runId) return null;

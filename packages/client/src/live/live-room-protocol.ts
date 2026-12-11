@@ -3,6 +3,7 @@
  * socket and the publisher (`live-publisher.ts`); the main thread posts events and reads status, and the engine worker
  * streams the game over a port, as it does for Discord presence.
  */
+import type { HandoverCheck } from "./campaign-handover.js";
 import type { Command, GameOutcome, PodInboundEvent, PodOutbound, SharedPodState } from "@mc/engine";
 import type {
   CampaignBetweenStep,
@@ -248,7 +249,9 @@ export type LiveRoomIn =
   /** This tab is opening a pop-out window with `token`: its relay listens on that token's channel only. */
   | { readonly kind: "chat-popout-arm"; readonly token: string }
   /** Host hand-over (#884): the installed packs a takeover of this room may need; sent only while the room has `succession`. */
-  | { readonly kind: "room-packs"; readonly packs: readonly PackRuntime[] };
+  | { readonly kind: "room-packs"; readonly packs: readonly PackRuntime[] }
+  /** Host hand-over (#884): main's answer to a `room-campaign-preflight`: the check, or null (not a campaign room). */
+  | { readonly kind: "room-campaign-preflight-result"; readonly id: number; readonly check: HandoverCheck | null };
 
 /** The live-room worker to main (and, as `LiveStatusMessage`, to the presence worker). */
 export type LiveRoomOut =
@@ -296,7 +299,9 @@ export type LiveRoomOut =
   /** The chat's pop-out window opened or went away (closed, brought back, or its heartbeat stopped). */
   | { readonly kind: "chat-popout"; readonly open: boolean }
   /** A line was sent from the chat's pop-out window: main keys it by the player phase it was sent in (Q50). */
-  | { readonly kind: "chat-sent"; readonly cid: string };
+  | { readonly kind: "chat-sent"; readonly cid: string }
+  /** Host hand-over (#884): the worker asks main to run the read-only campaign preflight before it claims (2.14). */
+  | { readonly kind: "room-campaign-preflight"; readonly id: number; readonly state: RoomState };
 
 /**
  * Host hand-over events (#884). The room session raises them to the controller (`RoomSessionDeps.onHost`), which acts
