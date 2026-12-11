@@ -1038,6 +1038,22 @@ export class SyncService {
     }
   }
 
+  /**
+   * `whileSyncPaused` for a save-data import, which replaces everything sync reads and forgets its state: a run's open
+   * questions are about data that is going, so they are answered "later" first rather than holding the import. After a good
+   * import `work` never settles (the page reloads), so no run starts, here or in another tab, before that. With sync off and
+   * the tabs' lock refused (a browser without Web Locks, where no run can start either) it only runs `work`.
+   */
+  async whileSaveDataReplaced<T>(work: () => Promise<T>): Promise<T> {
+    this.#answerQuestionsLater();
+    try {
+      return await this.whileSyncPaused(work);
+    } catch (error) {
+      if (error instanceof SyncLockRefused && !this.isOn()) return work();
+      throw error;
+    }
+  }
+
   /** Deletes the cloud copy for every device, then unlinks this one. On failure nothing changes. */
   deleteCloudData(): Promise<ServiceResult> {
     this.#answerQuestionsLater();

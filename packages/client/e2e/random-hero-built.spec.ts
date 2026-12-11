@@ -7,6 +7,8 @@ import { hook, openApp } from "./wave6-helpers-b.js";
  * Take your seats: with "Random hero draws from" set to Built (#1424), Random seats only a deck from the Decks screen's
  * Your decks list (built and imported), never a precon or a community deck. Two built decks are saved, as the deck
  * builder would store them, and the setting is stored as Settings would write it; every press must land on one of them.
+ * They are for heroes no seat starts with (seats 1 and 2 open with the first two starters): Random never seats the hero a
+ * seat already has, nor one another seat has.
  */
 
 const BUILT_IDS = ["e2e-built-a", "e2e-built-b"] as const;
@@ -16,7 +18,7 @@ const activeSeat = async (page: Page): Promise<number> =>
   (await hook<number>(page, "__mcSeatsDebug", "activeSeat")) ?? 0;
 
 async function seedBuiltDecks(page: Page): Promise<void> {
-  const decks = CORE_STARTER_DECKS.slice(0, 2).map((starter, index) => ({
+  const decks = CORE_STARTER_DECKS.slice(2, 4).map((starter, index) => ({
     id: BUILT_IDS[index]!,
     name: `E2E built ${index + 1}`,
     identityCardId: starter.identityCardId,
@@ -56,19 +58,15 @@ test("Random with 'Built' seats only decks from the Your decks list", async ({ p
   await waitFor(async () => ((await seats(page)).length === 2 ? true : null), "two seats drawn", 30_000);
   await settle(page);
 
-  let landed = 0;
   for (let press = 0; press < 4; press++) {
     const active = await activeSeat(page);
     const was = (await seats(page))[active];
     await pressHookStop(page, "__mcSeatsDebug", "hero-random");
     await settle(page);
     const now = (await seats(page))[active];
-    // The press may find no other built hero (the seat already has one); anything it does seat is a built deck.
-    if (now !== was) {
-      expect(BUILT_IDS as readonly (string | undefined)[]).toContain(now);
-      landed++;
-    }
+    // Two built heroes and one seat: there is always the other one to move to, and only those two.
+    expect(BUILT_IDS as readonly (string | undefined)[]).toContain(now);
+    expect(now).not.toBe(was);
   }
-  expect(landed).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

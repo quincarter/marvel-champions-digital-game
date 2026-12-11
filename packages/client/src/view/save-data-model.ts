@@ -2,6 +2,7 @@
  * Settings ▸ Save data: the pure decisions behind `scenes/save-data.ts` — which step is showing, the status line
  * after each outcome, and the wording of the replace confirm. The scene draws these and does the I/O.
  */
+import type { PackIndex } from "@mc/content";
 import type { SaveDataModRow, SaveDataModsInput } from "../components/save-data/save-data.types.js";
 import type { ReinstallItem, ReinstallOutcome } from "../save-data/mod-reinstall.js";
 import { describeSaveFileSummary, saveFileSummaryOf, type SaveFile } from "../save-data/save-file.js";
@@ -18,8 +19,8 @@ export const importRowTitle = (): string => t("saveData.importRowTitle");
 export const importRowDetail = (): string => t("saveData.importRowDetail");
 
 /**
- * After an import whose file lists mods this device lacks (issue #1424 §2): the data is already in, and the page waits
- * on Reinstall (Try again after a run with failures) or Done before it reloads. `outcomes` holds how each run left each
+ * After an import whose file lists mods this device lacks (issue #1424 §2), in the app the import reloaded: Reinstall
+ * (Try again after a run with failures) or Done. `outcomes` holds how each run left each
  * pack; `progress` counts the plan packs of the run going (`mod-reinstall.ts`).
  */
 export interface ModsStep {
@@ -34,8 +35,8 @@ export interface ModsStep {
   readonly outcomes: ReadonlyMap<string, ReinstallOutcome>;
   readonly running: boolean;
   readonly progress: { readonly done: number; readonly total: number } | null;
-  /** Plan packs a run stored already: a Try again does not fetch them again. */
-  readonly stored: ReadonlySet<string>;
+  /** The catalog the list was sorted by, which a run plans from; null when it could not be read. */
+  readonly index: PackIndex | null;
 }
 
 /** The catalog's mods a run would install now: never tried, or failed last time. */
