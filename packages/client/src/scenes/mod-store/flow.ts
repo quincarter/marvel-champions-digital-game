@@ -202,8 +202,9 @@ export class ModStoreFlow {
         // The normalised address is what opens. A refusal (the desktop opener's allow-list) shows the address on the page.
         if (isPackLinkUrl(detail.url)) {
           const href = packLinkHref(detail.url) ?? detail.url;
+          const visit = ctl.pageVisit;
           void openExternalChecked(href).then((opened) => {
-            if (!opened) ctl.refuseLink(href);
+            if (!opened) ctl.refuseLink(href, visit);
           });
         }
         return;
