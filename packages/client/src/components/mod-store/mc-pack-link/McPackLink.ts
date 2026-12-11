@@ -11,7 +11,7 @@ import type { McPackLinkProps, PackLinkModel } from "./mc-pack-link.types.js";
  * name. A tap, or the focus route's Enter, opens that pack's own page, as a tile of the grid does.
  *
  * @element mc-pack-link
- * @fires mc-mod-store - `{ type: "open-pack", id }`.
+ * @fires mc-mod-store - `{ type: "open-pack", id, from }` (`from` is its stop, `link:<group>:<id>`).
  */
 export class McPackLink extends ModStorePress implements McPackLinkProps {
   static override styles = [ThemeStyles, McPackLinkStyles];
@@ -29,12 +29,12 @@ export class McPackLink extends ModStorePress implements McPackLinkProps {
   }
 
   protected override pressed(): ModStoreEventDetail | null {
-    return this.link ? { type: "open-pack", id: this.link.id } : null;
+    return this.link ? { type: "open-pack", id: this.link.id, from: this.stop } : null;
   }
 
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has("link") && this.link) {
-      this.stop = `link:${this.link.id}`;
+      this.stop = `link:${this.link.group}:${this.link.id}`;
       this.setAttribute("data-key", this.stop);
     }
   }

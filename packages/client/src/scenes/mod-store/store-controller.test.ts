@@ -87,7 +87,7 @@ describe("ModStoreController.back", () => {
     ctl.openPack("b");
     ctl.back();
     expect(ctl.packId).toBe("a");
-    expect(focusKey).toHaveBeenLastCalledWith("link:b");
+    expect(focusKey).toHaveBeenLastCalledWith(["link:requires:b", "link:includes:b"]);
     ctl.back();
     expect(ctl.packId).toBeNull();
     expect(focusKey).toHaveBeenLastCalledWith("tile:a");
@@ -100,10 +100,10 @@ describe("ModStoreController.back", () => {
     ctl.openPack("c");
     ctl.back();
     expect(ctl.packId).toBe("b");
-    expect(focusKey).toHaveBeenLastCalledWith("link:c");
+    expect(focusKey).toHaveBeenLastCalledWith(["link:requires:c", "link:includes:c"]);
     ctl.back();
     expect(ctl.packId).toBe("a");
-    expect(focusKey).toHaveBeenLastCalledWith("link:b");
+    expect(focusKey).toHaveBeenLastCalledWith(["link:requires:b", "link:includes:b"]);
     ctl.back();
     expect(ctl.packId).toBeNull();
     expect(focusKey).toHaveBeenLastCalledWith("tile:a");
@@ -135,6 +135,32 @@ describe("ModStoreController.back", () => {
     ctl.openPack("c");
     ctl.back();
     expect(ctl.packId).toBeNull();
+  });
+
+  it("Back focuses the exact link pressed on each page, falling back to the same pack's other group", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("b", "link:includes:b");
+    ctl.openPack("c", "link:requires:c");
+    ctl.back();
+    expect(ctl.packId).toBe("b");
+    expect(focusKey).toHaveBeenLastCalledWith(["link:requires:c", "link:includes:c"]);
+    ctl.back();
+    expect(ctl.packId).toBe("a");
+    expect(focusKey).toHaveBeenLastCalledWith(["link:includes:b", "link:requires:b"]);
+    ctl.back();
+    expect(focusKey).toHaveBeenLastCalledWith("tile:a");
+  });
+
+  it("the same pack linked from both groups returns to the group pressed", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("b", "link:includes:b");
+    ctl.back();
+    expect(focusKey).toHaveBeenLastCalledWith(["link:includes:b", "link:requires:b"]);
+    ctl.openPack("b", "link:requires:b");
+    ctl.back();
+    expect(focusKey).toHaveBeenLastCalledWith(["link:requires:b", "link:includes:b"]);
   });
 
   it("a pack opened from the grid goes back to the grid with the focus on its tile", () => {

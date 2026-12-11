@@ -35,6 +35,7 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
   retry: {},
   "open-pack": {
     id: ["string"],
+    from: ["string", "undefined"],
   },
   link: {
     id: oneOfAt<ModStoreEventDetail, "link", "id">()(["discord", "drive"]),

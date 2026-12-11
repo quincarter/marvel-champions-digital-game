@@ -40,7 +40,8 @@ import type { StorePictures } from "./pictures.js";
 /** The page's focus, as the flow moves it. */
 export interface ModStoreFocus {
   readonly focused: () => string | null;
-  readonly focusKey: (key: string) => void;
+  /** Whether the stop took the focus (false when the page has no such stop); a void answer counts as taken. */
+  readonly focusKey: (key: string) => boolean | void;
 }
 
 /** What the flow asks of the page element itself. */
@@ -190,7 +191,7 @@ export class ModStoreFlow {
       case "retry":
         return ctl.retry();
       case "open-pack":
-        return ctl.openPack(detail.id);
+        return ctl.openPack(detail.id, detail.from);
       case "link": {
         // A link is only on the page while it has an address; a press with none opens nothing.
         const url = detail.id === "discord" ? FAN_CONTENT_DISCORD_URL : FAN_PACKS_DRIVE_URL;
@@ -391,9 +392,11 @@ export class ModStoreFlow {
   }
 
   /** The focus moves to `key` once the draw that shows it has settled, and not at all if the page went first. */
-  #focusAfterDraw(key: string): void {
+  #focusAfterDraw(keys: string | readonly string[]): void {
     void this.#deps.afterDraw().then((drawn) => {
-      if (drawn) this.#deps.focus.focusKey(key);
+      if (!drawn) return;
+      // The first key that is a stop on the page takes it.
+      for (const key of typeof keys === "string" ? [keys] : keys) if (this.#deps.focus.focusKey(key) !== false) return;
     });
   }
 }

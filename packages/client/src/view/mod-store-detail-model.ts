@@ -86,13 +86,22 @@ export function packLinksOf(input: {
   readonly tileOf: (id: string) => ModStoreTile | undefined;
   readonly thumbOf: (tile: ModStoreTile) => PackThumb;
 }): PackLinksModel | null {
-  const one = (id: string) => {
+  const one = (id: string, group: "requires" | "includes") => {
     const tile = input.tileOf(id);
     if (!tile)
-      return { id, name: id, src: null, fit: "contain" as const, letter: id.charAt(0).toUpperCase(), openable: false };
+      return {
+        id,
+        group,
+        name: id,
+        src: null,
+        fit: "contain" as const,
+        letter: id.charAt(0).toUpperCase(),
+        openable: false,
+      };
     const thumb = input.thumbOf(tile);
     return {
       id,
+      group,
       name: tile.name,
       src: thumb.src,
       fit: thumb.fit,
@@ -102,8 +111,8 @@ export function packLinksOf(input: {
     };
   };
   const groups = [
-    { label: t("modStore.links.requires"), links: input.requires.map(one) },
-    { label: t("modStore.links.includes"), links: input.includes.map(one) },
+    { label: t("modStore.links.requires"), links: input.requires.map((id) => one(id, "requires")) },
+    { label: t("modStore.links.includes"), links: input.includes.map((id) => one(id, "includes")) },
   ].filter((group) => group.links.length > 0);
   return groups.length > 0 ? { groups } : null;
 }

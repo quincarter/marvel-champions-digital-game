@@ -2,21 +2,25 @@
 import { describe, expect, it } from "vitest";
 import "@mc/ui";
 import "../mc-pack-links.js";
-import { mount } from "../../shared/__tests__/test-mount.js";
+import { hear, mount } from "../../shared/__tests__/test-mount.js";
+import { focusStopsOf } from "../../../../dom/element-stops.js";
 import type { McPackLinks } from "../McPackLinks.js";
 
+const GROUP_a = "requires" as const;
+const GROUP_gone = "requires" as const;
+const GROUP_b = "includes" as const;
 const links = {
   groups: [
     {
       label: "Requires",
       links: [
-        { id: "a", name: "Pack A", src: null, fit: "contain", letter: "P", openable: true },
-        { id: "gone", name: "gone", src: null, fit: "contain", letter: "G", openable: false },
+        { id: "a", group: GROUP_a, name: "Pack A", src: null, fit: "contain", letter: "P", openable: true },
+        { id: "gone", group: GROUP_gone, name: "gone", src: null, fit: "contain", letter: "G", openable: false },
       ],
     },
     {
       label: "Includes",
-      links: [{ id: "b", name: "Pack B", src: "blob:b", fit: "contain", letter: "P", openable: true }],
+      links: [{ id: "b", group: GROUP_b, name: "Pack B", src: "blob:b", fit: "contain", letter: "P", openable: true }],
     },
   ],
 };
@@ -34,6 +38,54 @@ describe("mc-pack-links", () => {
   it("draws nothing without a group", async () => {
     const el = await mount<McPackLinks>("mc-pack-links", { links: { groups: [] } });
     expect(el.shadowRoot!.querySelector(".group")).toBeNull();
+    el.remove();
+  });
+
+  it("a pack in both groups has two stops, both reached through the focus-stop route, each opening with its own key", async () => {
+    const both = {
+      groups: [
+        {
+          label: "Requires",
+          links: [
+            {
+              id: "a",
+              group: "requires" as const,
+              name: "A",
+              src: null,
+              fit: "contain" as const,
+              letter: "A",
+              openable: true,
+            },
+          ],
+        },
+        {
+          label: "Includes",
+          links: [
+            {
+              id: "a",
+              group: "includes" as const,
+              name: "A",
+              src: null,
+              fit: "contain" as const,
+              letter: "A",
+              openable: true,
+            },
+          ],
+        },
+      ],
+    };
+    const el = await mount<McPackLinks>("mc-pack-links", { links: both });
+    const heard = hear(el);
+    const stops = focusStopsOf(el.shadowRoot!, () => ({ x: 0, y: 0, width: 10, height: 10 }), {
+      onDuplicate: () => undefined,
+    });
+    expect([...stops.keys()].sort()).toEqual(["link:includes:a", "link:requires:a"]);
+    stops.get("link:includes:a")!.element!.click();
+    stops.get("link:requires:a")!.element!.click();
+    expect(heard).toEqual([
+      { type: "open-pack", id: "a", from: "link:includes:a" },
+      { type: "open-pack", id: "a", from: "link:requires:a" },
+    ]);
     el.remove();
   });
 });

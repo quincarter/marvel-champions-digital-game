@@ -21,7 +21,7 @@ const SAMPLES = fileURLToPath(new URL("../../../content-packs", import.meta.url)
 const BOX = "sample-scenario";
 const HERO = "sample-hero";
 const SETTING = "hard-mode";
-const LINK = (id: string): string => `#mc-ui [data-scene="ModStore"] mc-pack-link[data-key="link:${id}"]`;
+const LINK = (id: string): string => `#mc-ui [data-scene="ModStore"] mc-pack-link[data-key="link:includes:${id}"]`;
 const WEB_LINK = `#mc-ui [data-scene="ModStore"] mc-pack-web-links mc-button`;
 const DISCORD = "https://discord.com/channels/1/2/3";
 const SHEET = `#mc-ui [data-scene="ModStore"] mc-mod-settings-sheet`;

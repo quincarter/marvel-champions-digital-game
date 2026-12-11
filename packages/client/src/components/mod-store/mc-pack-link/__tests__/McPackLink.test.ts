@@ -5,7 +5,14 @@ import "../mc-pack-link.js";
 import { hear, mount } from "../../shared/__tests__/test-mount.js";
 import type { McPackLink } from "../McPackLink.js";
 
-const link = { id: "ff-hero-a", name: "Hero A", src: "blob:a", fit: "contain" as const, letter: "H" };
+const link = {
+  id: "ff-hero-a",
+  group: "requires" as const,
+  name: "Hero A",
+  src: "blob:a",
+  fit: "contain" as const,
+  letter: "H",
+};
 
 describe("mc-pack-link", () => {
   it("says the pack's name", async () => {
@@ -14,12 +21,18 @@ describe("mc-pack-link", () => {
     el.remove();
   });
 
-  it("is a stop named link:<id>, and Enter or a tap opens the pack's page", async () => {
+  it("is a stop named link:<group>:<id>, and Enter or a tap opens the pack's page saying which stop was pressed", async () => {
     const el = await mount<McPackLink>("mc-pack-link", { link });
-    expect(el.getAttribute("data-stop")).toBe("link:ff-hero-a");
+    expect(el.getAttribute("data-stop")).toBe("link:requires:ff-hero-a");
     const heard = hear(el);
     el.click();
-    expect(heard).toEqual([{ type: "open-pack", id: "ff-hero-a" }]);
+    expect(heard).toEqual([{ type: "open-pack", id: "ff-hero-a", from: "link:requires:ff-hero-a" }]);
+    el.remove();
+  });
+
+  it("an included pack has its own stop", async () => {
+    const el = await mount<McPackLink>("mc-pack-link", { link: { ...link, group: "includes" } });
+    expect(el.getAttribute("data-stop")).toBe("link:includes:ff-hero-a");
     el.remove();
   });
 });
