@@ -4,14 +4,19 @@
  * out does nothing. It reads the controller on every draw (no controller: the page draws "unavailable"), never keeps account
  * data of its own, and leaves through the visit's `ScreenHost`, so a press after the player left goes nowhere.
  */
+import type { AccountProfileTarget } from "../../components/account/mc-account-profile-links/mc-account-profile-links.types.js";
 import type { AccountEventDetail } from "../../components/account/shared/account-events.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ScreenHost } from "../../services/screen-host.js";
-import { accountController, accountStatus, type AccountStore } from "../../shared/stores/account.store.js";
+import { accountBusy, accountController, accountStatus, type AccountStore } from "../../shared/stores/account.store.js";
 import { isNativeShell } from "../../platform/platform.js";
 import type { AccountController } from "../../shared/stores/account.store.types.js";
 import type { AccountPageModel } from "../../views/account/mc-account-page/mc-account-page.types.js";
 import { SCENES } from "../keys.js";
+import type { PastGamesSceneData } from "../past-games.js";
+import type { PlayerStatsData } from "../player-stats-state.js";
+import type { SaveDataSceneData } from "../save-data.js";
+import type { SyncDataSceneData } from "../sync-data.js";
 import { buildAccountPage } from "./page-model.js";
 
 export interface AccountFlowDeps {
@@ -59,7 +64,8 @@ export class AccountFlow {
     }
     return buildAccountPage({
       status,
-      state: st,
+      // Busy follows the account operation (the service's, which outlives this visit) or this visit's own load.
+      state: { ...st, busy: this.#busy() },
       size,
       backGlyph: glyphs.glyph("back", ["cancel"], "ink", 44),
       providers: !isNativeShell(),
@@ -137,6 +143,9 @@ export class AccountFlow {
         return changed();
       case "delete-finish":
         return controller ? void this.#run(() => controller.deleteAccount()) : undefined;
+      case "profile-link":
+        // Never while an account action runs: a link mid sign-in or deletion would leave it half done.
+        return this.#busy() ? undefined : this.#openProfile(detail.target);
       case "confirm": {
         const deleting = st.confirmDelete;
         st.confirmSignOut = false;
@@ -148,7 +157,7 @@ export class AccountFlow {
         return void this.#run(() => controller.signOut(true));
       }
     }
-    if (!controller || st.busy) return;
+    if (!controller || this.#busy()) return;
     this.#heardWithController(detail, controller);
   }
 
@@ -184,6 +193,35 @@ export class AccountFlow {
       case "sign-out-others":
         return void this.#run(() => controller.signOutOthers());
     }
+  }
+
+  /**
+   * The profile hub's links. Cloud sync and Save data open as overlays over this page (their Back closes them and the
+   * page is as it was); Your stats and Past games take Back to this page, which takes Back to where Account was
+   * opened; the Trophy Room has no way to name a return, so its Back goes to the Title. Never gated on an account.
+   */
+  #openProfile(target: AccountProfileTarget): void {
+    const { host, from, backData } = this.#deps;
+    // What the next screen's Back hands to this page, so this page's own Back still returns to where it was opened.
+    const here = { ...(from ? { from } : {}), ...(backData ? { backData } : {}) };
+    switch (target) {
+      case "cloud-sync":
+        if (!host.isActive(SCENES.syncData)) host.launch(SCENES.syncData, {} satisfies SyncDataSceneData);
+        return;
+      case "save-data":
+        if (!host.isActive(SCENES.saveData)) host.launch(SCENES.saveData, {} satisfies SaveDataSceneData);
+        return;
+      case "stats":
+        return host.leave(SCENES.playerStats, { from: SCENES.account, backData: here } satisfies PlayerStatsData);
+      case "past-games":
+        return host.leave(SCENES.pastGames, { from: SCENES.account, backData: here } satisfies PastGamesSceneData);
+      case "trophies":
+        return host.leave(SCENES.trophyRoom, {});
+    }
+  }
+
+  #busy(): boolean {
+    return this.#st.busy || accountBusy();
   }
 
   #devices() {

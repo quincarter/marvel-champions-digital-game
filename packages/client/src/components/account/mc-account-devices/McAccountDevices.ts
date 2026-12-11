@@ -11,7 +11,8 @@ import { McAccountDevicesStyles } from "./mc-account-devices.styles.js";
  * out of this device". Presentational: the name being typed lives in the page's state and comes back in `model`. Stops:
  * `device:<id>:rename`, `device:<id>:sign-out`, `device:<id>:name`, `device:<id>:save`, `device:<id>:cancel`,
  * `sign-out-others`, `sign-out-this`, `delete-account` (a destructive button
- * below the rest).
+ * below the rest). Children go in the default slot, between the sign-out buttons and the danger zone (the Account page
+ * puts "Your profile" there).
  *
  * Needs `@mc/ui` defined (`mc-button`, `mc-text-field`).
  *
@@ -110,6 +111,7 @@ export class McAccountDevices extends LitElement {
         ${this.#button("sign-out-others", m.signOutOthers.label, { type: "sign-out-others" }, m.signOutOthers.disabled)}
         ${this.#button("sign-out-this", m.signOutThis, { type: "sign-out-this" })}
       </div>
+      <slot></slot>
       <div class="danger-zone">
         ${this.#button("delete-account", m.deleteAccount, { type: "delete-account" }, false, "secondary", "danger")}
       </div>`;

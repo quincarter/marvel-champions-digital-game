@@ -244,4 +244,35 @@ describe("mc-account-page", () => {
       { type: "confirm", answer: "cancel" },
     ]);
   });
+
+  it("shows Your profile with its five links in every state, accounts offered or not", async () => {
+    for (const kind of ["unavailable", "offline", "signed-out"] as const) {
+      const { el } = await mount({ kind });
+      expect(text(el)).toMatch(/Your profile/);
+      for (const target of ["cloud-sync", "save-data", "stats", "trophies", "past-games"])
+        expect(deep(el.shadowRoot!, `profile:${target}`), `${kind} ${target}`).not.toBeNull();
+    }
+    const { el } = await mount({ kind: "unavailable" });
+    expect(deep(el.shadowRoot!, "sign-in-google")).toBeNull();
+    expect(text(el)).toMatch(/aren't offered/);
+  });
+
+  it("relays a profile link press as profile-link with its target", async () => {
+    const { el, seen } = await mount({ kind: "signed-out" });
+    press(el, "profile:stats");
+    press(el, "profile:past-games");
+    expect(seen).toEqual([
+      { type: "profile-link", target: "stats" },
+      { type: "profile-link", target: "past-games" },
+    ]);
+  });
+
+  it("puts Your profile above Delete my account when signed in", async () => {
+    const { el } = await mount({ kind: "signed-in", accountId: "x", devices: [] });
+    const devices = el.shadowRoot!.querySelector("mc-account-devices")!;
+    expect(devices.querySelector("mc-account-profile-links")).not.toBeNull();
+    const slot = devices.shadowRoot!.querySelector("slot")!;
+    const danger = devices.shadowRoot!.querySelector(".danger-zone")!;
+    expect(slot.compareDocumentPosition(danger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

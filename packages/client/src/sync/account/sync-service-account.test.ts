@@ -209,6 +209,22 @@ describe("SyncService account link", () => {
     expect(storage.map.size).toBe(0);
   });
 
+  test("linking a newer sign-in over an account link keeps the session just stored; only unlinking clears it", async () => {
+    const { service, storage } = make();
+    await service.start();
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(TOKEN));
+    await service.linkAccount(creds());
+    // The account service stores a sign-in's session before it links it: ending the old link must not clear it (the
+    // Title's profile button read "signed out" once the stored session was gone, though the page showed signed in).
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(OTHER_TOKEN));
+    await service.linkAccount({ ...creds(), token: OTHER_TOKEN });
+    expect(service.hasAccountLink()).toBe(true);
+    expect(loadAccountSession(storage)?.token).toBe(OTHER_TOKEN);
+    await service.unlinkAccount(OTHER_TOKEN);
+    expect(service.isOn()).toBe(false);
+    expect(loadAccountSession(storage)).toBeNull();
+  });
+
   test("a session no longer stored (a newer sign-in's, or cleared) is not linked", async () => {
     const { service, storage } = make({ code: true });
     await service.start();

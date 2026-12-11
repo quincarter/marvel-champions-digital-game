@@ -40,5 +40,14 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
   recovery: {
     replace: ["boolean"],
   },
+  "profile-link": {
+    target: oneOfAt<AccountEventDetail, "profile-link", "target">()([
+      "stats",
+      "trophies",
+      "cloud-sync",
+      "save-data",
+      "past-games",
+    ]),
+  },
   "recovery-show": {},
 });

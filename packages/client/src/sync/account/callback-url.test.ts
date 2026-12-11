@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  accountReturnUrl,
   isClerkCallbackSearch,
   isClerkCallbackUrl,
   withCallbackMarker,
@@ -22,6 +23,14 @@ describe("callback-url", () => {
     expect(marked).toBe("https://game.test/account?lang=es&mc-account=return");
     expect(withoutCallbackMarker(marked + "&__clerk_status=verified&__clerk_db_jwt=j")).toBe(
       "https://game.test/account?lang=es",
+    );
+  });
+
+  it("sends a provider back to the Account page, from any screen", () => {
+    expect(accountReturnUrl("https://game.test/")).toBe("https://game.test/account");
+    expect(accountReturnUrl("https://game.test/decks?lang=es#x")).toBe("https://game.test/account?lang=es#x");
+    expect(withCallbackMarker(accountReturnUrl("https://game.test/?lang=es"))).toBe(
+      "https://game.test/account?lang=es&mc-account=return",
     );
   });
 
