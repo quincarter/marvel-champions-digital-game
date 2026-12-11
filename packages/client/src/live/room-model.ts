@@ -564,6 +564,8 @@ export class RoomModel {
           ...(message.hostSeat === undefined ? {} : { hostSeat: message.hostSeat }),
           tried: message.tried ?? [],
           ...(message.offerUntil === undefined ? {} : { offerUntil: message.offerUntil }),
+          ...(message.claimsIn === undefined ? {} : { claimsFrom: this.#now() + message.claimsIn }),
+          ...(message.successorsPending === undefined ? {} : { successorsPending: message.successorsPending }),
         });
         const offer = this.#hostOffer;
         if (

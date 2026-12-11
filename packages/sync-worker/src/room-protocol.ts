@@ -1617,7 +1617,10 @@ export type ServerMessage =
   /**
    * Succession. To everyone, derived from the lobby row (also sent after `welcome`): who hosts a slot and whether it is
    * changing hands. `tried` lists seats that refused or declined this vacancy and why. `offerUntil` is the open offer's
-   * deadline (ms). The Competitive team of a hosting seat is not carried yet (depends on owner question 2).
+   * deadline (ms). `claimsIn` (a vacant slot only) is the ms left until
+   * claims open, when the grace ends: a duration, not a time, so the receiver adds it to its own clock and the two clocks
+   * need not agree; 0 when they are open. `successorsPending` says an eligible successor in the order is still to be
+   * offered the slot, so an ordinary seat may not take over yet. The Competitive team of a hosting seat is not carried yet (depends on owner question 2).
    */
   | {
       readonly v: 1;
@@ -1629,6 +1632,8 @@ export type ServerMessage =
       readonly hostSeat?: string;
       readonly tried?: readonly { readonly seat: string; readonly why: string }[];
       readonly offerUntil?: number;
+      readonly claimsIn?: number;
+      readonly successorsPending?: boolean;
     }
   /**
    * Succession. Privately to the new host, after the lobby row is saved and never broadcast (only its SHA-256 is stored):

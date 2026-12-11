@@ -1011,7 +1011,22 @@ export class GameRoomLogic {
 
   /** Tells everyone what a slot's row says now. */
   private broadcastHostState(lobby: LobbyRow, slot: string): void {
-    this.broadcast({ v: 1, ch: "room", kind: "host-state", ...hostStateView(slot, lobby.hosting?.[slot]) });
+    this.broadcast(this.hostStateMessage(lobby, slot));
+  }
+
+  /** The `host-state` of a slot: its row, with what only the room knows (the clock, a connected host, successors left). */
+  private hostStateMessage(lobby: LobbyRow, slot: string): ServerMessage {
+    const row = lobby.hosting?.[slot];
+    return {
+      v: 1,
+      ch: "room",
+      kind: "host-state",
+      ...hostStateView(slot, row, {
+        now: this.clock(),
+        hostConnected: this.hostOf(slot) !== undefined,
+        successorsPending: successorsOf(row, slot, this.seatFacts(lobby)).length > 0,
+      }),
+    };
   }
 
   /**
@@ -1274,7 +1289,7 @@ export class GameRoomLogic {
     if (!this.limits.hostMigration) return;
     const now = this.clock();
     for (const [slot, row] of Object.entries(lobby.hosting ?? {})) {
-      this.sendSocket(socket, { v: 1, ch: "room", kind: "host-state", ...hostStateView(slot, row) });
+      this.sendSocket(socket, this.hostStateMessage(lobby, slot));
       const offer = openOffer(row, now);
       const table = this.tableOf(slot);
       if (!offer || !you || !table?.hasHeader || table.ended) continue;
@@ -1315,7 +1330,13 @@ export class GameRoomLogic {
     const table = this.tableOf(FIRST_TABLE);
     if (!table?.hasHeader || table.ended) return undefined;
     const now = this.clock();
-    const due = hostingDueAt(this.lobby?.hosting?.[FIRST_TABLE], now);
+    let row = this.lobby?.hosting?.[FIRST_TABLE];
+    // A connected host overrides a stale `vacantAt` (it is not cleared when the host returns): no grace to wait out.
+    if (row?.vacantAt !== undefined && this.hostOf(FIRST_TABLE)) {
+      const { vacantAt: _stale, ...rest } = row;
+      row = rest;
+    }
+    const due = hostingDueAt(row, now);
     // A deadline already past that could not be acted on is retried in a second, not in a loop.
     return due === undefined ? undefined : due <= now ? now + 1000 : due;
   }
@@ -1323,15 +1344,24 @@ export class GameRoomLogic {
   /** Sets the room's alarm to `at`, or sooner when hosting needs it (the idle and end alarms keep working). */
   private async setRoomAlarm(at: number): Promise<void> {
     const due = this.hostingDue();
-    await this.storage.setAlarm(due === undefined ? at : Math.min(at, due));
+    const set = due === undefined ? at : Math.min(at, due);
+    await this.storage.setAlarm(set);
+    this.alarmAt = set;
   }
+
+  /** The alarm time this object last set (memory only): a lobby save that does not pull the deadline in skips the read. */
+  private alarmAt: number | undefined;
 
   /** Pulls the alarm in to the next hosting deadline when it is sooner than the one set; never pushes it out. */
   private async armHosting(): Promise<void> {
     const due = this.hostingDue();
     if (due === undefined) return;
+    if (this.alarmAt !== undefined && this.alarmAt <= due) return;
     const set = await this.storage.getAlarm();
-    if (set === null || set > due) await this.storage.setAlarm(due);
+    if (set === null || set > due) {
+      await this.storage.setAlarm(due);
+      this.alarmAt = due;
+    } else this.alarmAt = set;
   }
 
   /** The host's socket closed on a live game: the slot is vacant from now, and the alarm waits out the grace. */
@@ -1341,7 +1371,7 @@ export class GameRoomLogic {
       const lobby = await this.loadLobby();
       const table = this.tableOf(slot);
       if (!lobby || !table?.hasHeader || table.ended || this.hostOf(slot)) return;
-      if (lobby.hosting?.[slot]?.vacantAt !== undefined) return;
+      // A `vacantAt` already there is stale (the host came back and it was left): the new drop overwrites it.
       const before = this.lobbyBefore(lobby);
       lobby.hosting = withVacant(lobby.hosting, slot, this.clock());
       if (await this.saveLobby(before, false)) this.broadcastHostState(lobby, slot);
@@ -1351,7 +1381,11 @@ export class GameRoomLogic {
   /** A host connected on the slot's token (the old one back inside the grace, or the new one after a hand-over). */
   private async hostArrived(lobby: LobbyRow, slot: string): Promise<void> {
     const next = withHostPresent(lobby.hosting, slot);
-    if (next === lobby.hosting) return;
+    if (next === lobby.hosting) {
+      // Only a stale `vacantAt` is left in the row (no write): everyone is still told the host is present.
+      if (lobby.hosting?.[slot]?.vacantAt !== undefined) this.broadcastHostState(lobby, slot);
+      return;
+    }
     const before = this.lobbyBefore(lobby);
     lobby.hosting = next!;
     this.collected.delete(slot);
@@ -1366,7 +1400,7 @@ export class GameRoomLogic {
    * start: one seat at a time down the successor order, or every eligible seat in collect mode when the room's tail is
    * unverified. With nobody left to offer, nothing changes: the take-over stays open to any eligible seat.
    */
-  private async advanceVacancy(lobby: LobbyRow, slot: string): Promise<void> {
+  private async advanceVacancy(lobby: LobbyRow, slot: string, quiet?: string): Promise<void> {
     if (!this.limits.hostMigration || this.epic() || slot !== FIRST_TABLE) return;
     const table = this.tableOf(slot);
     if (!table) return;
@@ -1429,7 +1463,7 @@ export class GameRoomLogic {
       const message = this.offerMessage(slot, lobby.hosting![slot]!, table);
       for (const id of collect ? candidates : [first]) {
         const holder = lobby.seats.find((seat) => seat.id === id)?.holder;
-        if (holder) this.sendTo(holder, message);
+        if (holder && holder !== quiet) this.sendTo(holder, message);
       }
       return;
     }
@@ -1441,8 +1475,9 @@ export class GameRoomLogic {
    * as it was); false when nobody won and the offer is closed, so the take-over is open.
    */
   private async resolveCollect(lobby: LobbyRow, slot: string, table: Table): Promise<boolean> {
+    // The claims stay held until something commits or the offer closes: a failed save is retried by the alarm and ranks
+    // the same claims again.
     const claims = (this.collected.get(slot) ?? []).filter((c) => this.participants.has(c.participant));
-    this.collected.delete(slot);
     const checkpoint = lastCheckpointOf(table.checksums, table.commands.length);
     const ranked: RankedClaim[] = rankClaims(
       claims.map((c) => ({ seat: c.seat, count: c.count, sum: c.sum, ...(c.proof ? { proof: c.proof } : {}) })),
@@ -1462,9 +1497,12 @@ export class GameRoomLogic {
         this.lobbyBefore(lobby),
       );
       if (!refused) return true;
+      // Not saved: stop here (the storage is failing), keep the claims, and let the retry rank them again.
       this.sendTo(claim.participant, { v: 1, ch: "room", kind: "refused", reason: refused });
+      return true;
     }
     // Nobody won: the offer closes, everyone offered is marked, and the take-over is open to any eligible seat.
+    this.collected.delete(slot);
     const before = this.lobbyBefore(lobby);
     const row = lobby.hosting?.[slot];
     let next = withoutOffer(lobby.hosting, slot);
@@ -2546,6 +2584,13 @@ export class GameRoomLogic {
     });
     this.broadcastRoster();
     if (lobbyRoom) await this.joinLobby(socket, you, seatHashes);
+    // A co-host who comes back after the grace is offered the slot now, not at someone's claim. The offer saved here
+    // reaches it through `sendHostStates` below, so it is not sent twice.
+    if (lobbyRoom && this.limits.hostMigration && !isRoomToken && this.lobby?.hosting?.[FIRST_TABLE]) {
+      await this.lobbyLock(async () => {
+        if (this.lobby) await this.advanceVacancy(this.lobby, FIRST_TABLE, you.id);
+      }).catch(() => undefined);
+    }
     if (lobbyRoom && this.lobby) this.sendHostStates(socket, this.lobby, you);
     this.scheduleListing();
     if (lobbyRoom && this.podState !== undefined) {
@@ -4352,12 +4397,7 @@ export class GameRoomLogic {
           this.refuse(socket, "not-saved");
           return;
         }
-        this.broadcast({
-          v: 1,
-          ch: "room",
-          kind: "host-state",
-          ...hostStateView(message.slot, lobby.hosting?.[message.slot]),
-        });
+        this.broadcastHostState(lobby, message.slot);
         return;
       }
       case "host-handoff":
@@ -5138,6 +5178,7 @@ export class GameRoomLogic {
    * memory), or 5 minutes after every table ended. When the time has not come the alarm moves out, one row.
    */
   async alarm(now: number): Promise<"closed" | "rescheduled" | "gone"> {
+    this.alarmAt = undefined; // the alarm that set it has fired
     await this.flushLifecycle().catch(() => undefined);
     const meta = await this.loadMeta();
     if (!meta) return "gone";
@@ -5171,11 +5212,17 @@ export class GameRoomLogic {
     return "rescheduled";
   }
 
+  /** The room expiry last sent to the code directory (memory only; a wake sends it once more). */
+  private codeSentUntil: number | undefined;
+
   /** Moves the lobby code's expiry to the room's own, so the two match. A failed call leaves the old expiry. */
   private async refreshCode(meta: RoomMeta, expiresAt: number): Promise<void> {
     if (!meta.code || !meta.roomId) return;
+    // An early wake for hosting (grace, offers) leaves the expiry as it was: it is sent again only when it moved.
+    if (this.codeSentUntil === expiresAt) return;
     try {
       await this.codeHooks?.refresh(meta.code, meta.roomId, expiresAt + ROOM_CODE_MARGIN_MS);
+      this.codeSentUntil = expiresAt;
     } catch {
       // The directory entry expires on its own alarm.
     }

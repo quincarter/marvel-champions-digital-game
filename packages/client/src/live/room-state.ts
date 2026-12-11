@@ -417,6 +417,13 @@ export interface HostSlotView {
   readonly tried: readonly { readonly seat: string; readonly why: string }[];
   /** The open offer's deadline, in the room's clock (ms), while one is open. */
   readonly offerUntil?: number;
+  /**
+   * This device's clock (ms) when claims open on a vacant slot (the receive time plus the room's `claimsIn`, so skew
+   * between the clocks does not matter); absent when the slot is not vacant.
+   */
+  readonly claimsFrom?: number;
+  /** An eligible successor in the order is still to be offered the slot, so an ordinary seat may not claim it yet. */
+  readonly successorsPending?: boolean;
 }
 
 /**

@@ -82,6 +82,12 @@ export function withOrder(
 export function hostStateView(
   slot: string,
   row: HostSlot | undefined,
+  /**
+   * What only the room knows: its clock, whether a host socket is connected (a stale `vacantAt` is not written away when
+   * the host returns, so a connected host overrides it) and whether an eligible successor in the order is still to be
+   * offered the slot.
+   */
+  live?: { now: number; hostConnected: boolean; successorsPending: boolean },
 ): {
   slot: string;
   gen: number;
@@ -89,12 +95,15 @@ export function hostStateView(
   hostSeat?: string;
   tried?: { seat: string; why: string }[];
   offerUntil?: number;
+  claimsIn?: number;
+  successorsPending?: boolean;
 } {
+  const vacant = row?.vacantAt !== undefined && live?.hostConnected !== true;
   const state: HostSlotState = row?.offer
     ? row.offer.planned
       ? "handing-over"
       : "offered"
-    : row?.vacantAt !== undefined
+    : vacant
       ? "vacant"
       : "present";
   return {
@@ -104,6 +113,10 @@ export function hostStateView(
     ...(row?.hostSeat !== undefined ? { hostSeat: row.hostSeat } : {}),
     ...(row?.tried && row.tried.length > 0 ? { tried: row.tried.map((t) => ({ ...t })) } : {}),
     ...(row?.offer ? { offerUntil: row.offer.until } : {}),
+    // When claims open, as ms from now (a duration, so a device's clock skew does not matter), for a vacancy.
+    ...(live && vacant && row?.vacantAt !== undefined
+      ? { claimsIn: Math.max(0, row.vacantAt + HOST_GRACE_MS - live.now), successorsPending: live.successorsPending }
+      : {}),
   };
 }
 
@@ -334,7 +347,20 @@ export function withHandOver(
 ): Hosting {
   const row = hosting?.[slot];
   const { vacantAt: _vacant, offer: _offer, tried: _tried, ...rest } = row ?? { gen: 0 };
-  return { ...hosting, [slot]: { ...rest, gen: (row?.gen ?? 0) + 1, tokenHash, hostSeat, reattachUntil } };
+  // A seat that never showed up stays marked for the rest of this vacancy (until a host connects), or two seats could
+  // take the slot and no-show in turn for ever.
+  const noShows = (row?.tried ?? []).filter((t) => t.why === "no-show");
+  return {
+    ...hosting,
+    [slot]: {
+      ...rest,
+      gen: (row?.gen ?? 0) + 1,
+      tokenHash,
+      hostSeat,
+      reattachUntil,
+      ...(noShows.length > 0 ? { tried: noShows } : {}),
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -375,11 +401,10 @@ export function withTried(hosting: Hosting | undefined, slot: string, entry: { s
 export function withHostPresent(hosting: Hosting | undefined, slot: string): Hosting | undefined {
   const row = hosting?.[slot];
   if (!row) return hosting;
+  // A stale `vacantAt` alone is left: a connected host overrides it (`claimBasis`, `advanceVacancy`), the next drop
+  // overwrites it, and clearing it would cost a write for every flap of the host's connection.
   const stale =
-    row.vacantAt !== undefined ||
-    row.reattachUntil !== undefined ||
-    row.tried !== undefined ||
-    (row.offer !== undefined && !row.offer.planned);
+    row.reattachUntil !== undefined || row.tried !== undefined || (row.offer !== undefined && !row.offer.planned);
   if (!stale) return hosting;
   const { vacantAt: _v, reattachUntil: _r, tried: _t, ...rest } = row;
   const next: HostSlot = { ...rest };

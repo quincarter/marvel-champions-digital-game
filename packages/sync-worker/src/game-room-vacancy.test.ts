@@ -1,7 +1,7 @@
 /** Host succession, vacancy, grace, offers and collect mode (#884, docs/host-migration.md P7). */
 import { describe, expect, it } from "vitest";
-import { GameRoomLogic, sha256Hex, type RoomSocket } from "./game-room.js";
-import type { Participant, RoomBuild, ServerMessage } from "./room-protocol.js";
+import { GameRoomLogic, sha256Hex, type RoomCodeHooks, type RoomSocket } from "./game-room.js";
+import { ROOM_IDLE_MS, type Participant, type RoomBuild, type ServerMessage } from "./room-protocol.js";
 import { MemoryStorage } from "./test-support.js";
 
 const TOKEN = "T".repeat(32);
@@ -47,6 +47,7 @@ const sums = (from: number, to: number): Record<string, string> =>
 
 const GRACE = 60_000;
 const OFFER = 20_000;
+const HOST_REATTACH = 30_000;
 const LIMITS = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024 };
 
 /** A started lobby game: the host (s1), Ann (s2) and Bea (s3) seated, `count` commands held, Ann the co-host. */
@@ -54,11 +55,12 @@ async function table({
   hostMigration = true,
   count = 3,
   order = ["s2"],
-}: { hostMigration?: boolean; count?: number; order?: string[] } = {}) {
+  codeHooks,
+}: { hostMigration?: boolean; count?: number; order?: string[]; codeHooks?: RoomCodeHooks } = {}) {
   const storage = new MemoryStorage();
   const clock = { now: 1_000 };
   const limits = { ...LIMITS, hostMigration };
-  let room = new GameRoomLogic(storage, limits, () => clock.now);
+  let room = new GameRoomLogic(storage, limits, () => clock.now, codeHooks);
   await room.create(await sha256Hex(TOKEN), clock.now, { code: "K7M2PQ", roomId: "AAAAAAAAAAAA" });
   const send = (s: RoomSocket, m: unknown) => room.message(s, JSON.stringify({ v: 1, ...(m as object) }));
   const join = async (name: string, extra: { token?: string; seatTokens?: string[] } = {}) => {
@@ -130,7 +132,7 @@ async function table({
   };
   /** The room object is rebuilt over the same storage (a wake): memory gone, the given sockets still attached. */
   const wake = (...sockets: FakeSocket[]) => {
-    room = new GameRoomLogic(storage, limits, () => clock.now);
+    room = new GameRoomLogic(storage, limits, () => clock.now, codeHooks);
     for (const s of sockets) room.restore(s);
   };
   return {
@@ -159,7 +161,12 @@ describe("vacancy and the grace", () => {
     const t = await table();
     await t.dropHost();
     expect((await t.row())!.vacantAt).toBe(1_000);
-    expect(t.bea.last("host-state")).toMatchObject({ slot: "t1", state: "vacant" });
+    expect(t.bea.last("host-state")).toMatchObject({
+      slot: "t1",
+      state: "vacant",
+      claimsIn: GRACE,
+      successorsPending: true,
+    });
     expect(await t.storage.getAlarm()).toBe(1_000 + GRACE);
     await t.claim(t.ann);
     expect(t.ann.refusals).toEqual(["host-present"]);
@@ -182,8 +189,9 @@ describe("vacancy and the grace", () => {
     await t.at(GRACE - 1);
     const back = await t.join("Hosty", { token: TOKEN });
     expect(back.last("welcome")!.you.role).toBe("host");
-    expect((await t.row())!.vacantAt).toBeUndefined();
-    expect(t.bea.last("host-state")).toMatchObject({ state: "present" });
+    // A stale vacantAt is left (a connected host overrides it, and clearing it would cost a write per flap).
+    expect(back.last("host-state")).toMatchObject({ state: "present" });
+    expect(back.last("host-state")).not.toHaveProperty("claimsIn");
     await t.at(10);
     expect(t.ann.of("host-offer")).toEqual([]);
     expect(await t.row()).not.toHaveProperty("offer");
@@ -400,5 +408,137 @@ describe("collect mode: a room that woke with an unverified tail", () => {
     expect(t.ann.last("host-state")).toMatchObject({ state: "vacant" });
     await t.claim(t.bea, { stamp: { gid: GID, epoch: (await t.header())!.e, count: 3, sum: "s0" } });
     expect(t.bea.of("host-token")).toHaveLength(1);
+  });
+});
+
+/** Counts the puts that carry the lobby row. */
+const countLobbyPuts = (storage: MemoryStorage): { readonly n: number } => {
+  const counter = { n: 0 };
+  const put = storage.put.bind(storage) as (...a: unknown[]) => Promise<void>;
+  (storage as unknown as { put: unknown }).put = (...a: unknown[]) => {
+    const [k] = a;
+    if (k === "lobby" || (typeof k === "object" && k !== null && "lobby" in k)) counter.n += 1;
+    return put(...a);
+  };
+  return counter;
+};
+
+describe("hosting wakes and flaps cost little (review of P7)", () => {
+  const hooks = () => {
+    const calls: number[] = [];
+    const codeHooks: RoomCodeHooks = {
+      refresh: async (_code, _id, at) => {
+        calls.push(at);
+      },
+      release: async () => undefined,
+    };
+    return { calls, codeHooks };
+  };
+
+  it("an early hosting alarm does not refresh the room-code directory again", async () => {
+    const { calls, codeHooks } = hooks();
+    const t = await table({ order: ["s2", "s3"], codeHooks });
+    await t.dropHost();
+    await t.at(GRACE);
+    expect(calls).toHaveLength(1);
+    await t.at(OFFER);
+    await t.at(OFFER);
+    expect(await t.row()).not.toHaveProperty("offer");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("two seats that no-show in turn do not take the slot for ever: both stay marked and the take-over opens", async () => {
+    const t = await table({ order: ["s2", "s3"] });
+    await t.dropHost();
+    await t.at(GRACE);
+    await t.claim(t.ann);
+    await t.at(HOST_REATTACH);
+    expect((await t.row())!.tried).toEqual([{ seat: "s2", why: "no-show" }]);
+    await t.at(GRACE);
+    expect(t.bea.of("host-offer")).toHaveLength(1);
+    await t.claim(t.bea, { gen: 1 });
+    await t.at(HOST_REATTACH);
+    expect((await t.row())!.tried).toEqual([
+      { seat: "s2", why: "no-show" },
+      { seat: "s3", why: "no-show" },
+    ]);
+    await t.at(GRACE);
+    expect(t.ann.of("host-offer")).toHaveLength(1);
+    expect(t.bea.of("host-offer")).toHaveLength(1);
+    expect(await t.row()).not.toHaveProperty("offer");
+    // The take-over is open to any seat that is there.
+    await t.claim(t.ann, { gen: 2 });
+    expect(t.ann.of("host-token")).toHaveLength(2);
+  });
+
+  it("one drop and return inside the grace costs at most one lobby write, and the leftover alarm writes nothing", async () => {
+    const t = await table();
+    const puts = countLobbyPuts(t.storage);
+    await t.dropHost();
+    await t.at(10_000);
+    const back = await t.join("Hosty", { token: TOKEN });
+    expect(back.last("welcome")!.you.role).toBe("host");
+    expect(puts.n).toBeLessThanOrEqual(1);
+    // The alarm set for the first drop's grace fires after the host is back.
+    const rows = t.storage.rowsWritten;
+    const lobbyPuts = puts.n;
+    await t.at(GRACE);
+    expect(t.storage.rowsWritten).toBe(rows);
+    expect(puts.n).toBe(lobbyPuts);
+    expect(await t.row()).not.toHaveProperty("offer");
+  });
+
+  it("a second drop overwrites the stale vacancy time and waits a new grace", async () => {
+    const t = await table();
+    await t.dropHost();
+    await t.at(10_000);
+    const back = await t.join("Hosty", { token: TOKEN });
+    await t.at(1_000);
+    await t.room.close(back);
+    expect((await t.row())!.vacantAt).toBe(t.clock.now);
+    await t.at(GRACE - 1);
+    expect(t.ann.of("host-offer")).toEqual([]);
+    await t.at(1);
+    expect(t.ann.of("host-offer")).toHaveLength(1);
+  });
+
+  it("a collect round whose save fails keeps the claims, and the retry ranks the same ones", async () => {
+    const t = await table({ count: 3 });
+    await t.dropHost();
+    t.wake(t.ann, t.bea);
+    await t.at(GRACE);
+    const epoch = (await t.header())!.e;
+    await t.claim(t.ann, { stamp: { gid: GID, epoch, count: 3, sum: "s0" } });
+    const put = t.storage.put.bind(t.storage) as (...a: unknown[]) => Promise<void>;
+    let failing = true;
+    (t.storage as unknown as { put: unknown }).put = (...a: unknown[]) =>
+      failing ? Promise.reject(new Error("storage down")) : put(...a);
+    await t.at(3_000);
+    expect(t.ann.of("host-token")).toEqual([]);
+    expect(await t.row()).toHaveProperty("offer");
+    failing = false;
+    await t.at(1_000);
+    expect(t.ann.of("host-token")).toHaveLength(1);
+    expect((await t.row())!.gen).toBe(1);
+  });
+
+  it("a co-host back after the grace is offered the slot on its hello, once, without anyone's claim", async () => {
+    const t = await table();
+    const seatToken = t.ann.of("seat-token").at(-1)!.token;
+    await t.room.close(t.ann);
+    await t.dropHost();
+    await t.at(GRACE);
+    expect(await t.row()).not.toHaveProperty("offer");
+    const back = await t.join("Ann", { seatTokens: [seatToken] });
+    expect(back.of("host-offer")).toEqual([expect.objectContaining({ slot: "t1", gen: 0 })]);
+    expect(back.last("host-state")).toMatchObject({ state: "offered" });
+  });
+
+  it("the idle close still fires while a vacancy's offer is open", async () => {
+    const t = await table();
+    await t.dropHost();
+    await t.at(GRACE);
+    expect(await t.row()).toHaveProperty("offer");
+    expect(await t.at(ROOM_IDLE_MS)).toBe("closed");
   });
 });

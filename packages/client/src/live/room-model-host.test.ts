@@ -69,6 +69,16 @@ describe("host hand-over view of the room (#884)", () => {
     expect(m.state().hostSlots.t1?.state).toBe("offered");
   });
 
+  it("turns the room's claimsIn into this device's clock and keeps successorsPending", () => {
+    clock = 5000;
+    const m = model(["succession"]);
+    m.onMessage(hostState(0, "vacant", { claimsIn: 40_000, successorsPending: true }));
+    expect(m.state().hostSlots.t1).toMatchObject({ state: "vacant", claimsFrom: 45_000, successorsPending: true });
+    clock = 9000;
+    m.onMessage(hostState(0, "present"));
+    expect(m.state().hostSlots.t1).not.toHaveProperty("claimsFrom");
+  });
+
   it("an offer is aimed at this device, lapses with its window and ends when the slot moves on", () => {
     clock = 1000;
     const m = model(["succession"]);
