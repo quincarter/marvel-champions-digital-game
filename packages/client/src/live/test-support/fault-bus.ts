@@ -600,13 +600,22 @@ export class SeatSide extends Watcher {
    * Sends a `host-claim`: "I will host". The room refuses it for now (`not-allowed`); the harness models the message so
    * the P5 and P7 scenarios can drive it. Everything is overridable to send a stale or bogus claim.
    */
-  claim(options: { slot?: string; gen?: number; stamp?: HostLogStamp; mods?: LobbyMod[] } = {}): void {
+  claim(
+    options: {
+      slot?: string;
+      gen?: number;
+      stamp?: HostLogStamp;
+      proof?: { at: number; sum: string };
+      mods?: LobbyMod[];
+    } = {},
+  ): void {
     this.send({
       ch: "room",
       kind: "host-claim",
       slot: options.slot ?? SLOT,
       gen: options.gen ?? this.lastReceived("host-state")?.gen ?? 0,
       stamp: options.stamp ?? this.stamp(),
+      ...(options.proof ? { proof: options.proof } : {}),
       mods: options.mods ?? this.mods,
     });
   }

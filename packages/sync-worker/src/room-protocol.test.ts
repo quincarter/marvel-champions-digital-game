@@ -232,6 +232,10 @@ describe("host succession: parsing", () => {
     expect(parse({ ...claim, stamp: { ...stamp, sum: 5 } })).toBeNull();
     expect(parse({ ...claim, stamp: { gid: "g1", epoch: 0, count: 0 } })).toBeNull();
     expect(parse({ ...claim, stamp: null })).toBeNull();
+    expect(parse({ ...claim, proof: { at: 10, sum: "s10" } })).not.toBeNull();
+    expect(parse({ ...claim, proof: { at: -1, sum: "s10" } })).toBeNull();
+    expect(parse({ ...claim, proof: { at: 10, sum: "" } })).toBeNull();
+    expect(parse({ ...claim, proof: { at: 10 } })).toBeNull();
     expect(parse({ ...claim, mods: [{ id: "m" }] })).toBeNull();
     expect(parse({ ...claim, mods: undefined })).toBeNull();
   });

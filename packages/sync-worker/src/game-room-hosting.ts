@@ -138,6 +138,8 @@ export interface RankedClaim {
   seat: string;
   count: number;
   sum: string;
+  /** The claimant's checksum at an earlier checkpoint `at` (the room's last), when its own checkpoint is past it. */
+  proof?: { at: number; sum: string };
 }
 
 /**
@@ -156,23 +158,33 @@ export const checkpointOf = (count: number, every: number = LOG_CHECKSUM_EVERY):
  * slot's order, then seat id.
  *
  * A stamp's `sum` is the claimant's checksum at its own last checkpoint, `checkpointOf(count)`, so the room can prove a
- * claim exactly where it holds a checksum for that checkpoint (`sumAt(checkpoint)`, undefined when it has none). Like
- * `compareLogStamps`, that proves the whole prefix up to the checkpoint and (same checkpoint as the room's last) accepts a
- * longer log, so a claim longer than the room's own log ranks by its full count when its checkpoint is one the room
- * holds. A claim whose checkpoint the room has no checksum for, or whose sum disagrees, is dropped: the room never trusts
- * a tail it cannot prove (section 2.8 point 5).
+ * claim exactly where it holds a checksum for that checkpoint (`sumAt(checkpoint)`, undefined when it has none). A claim
+ * longer than the room's log has its own checkpoint past the room's, so it carries a `proof`: its checksum at the room's
+ * last checkpoint (`roomCheckpoint`, from the `host-offer`). That proves the whole prefix up to the room's checkpoint, and
+ * the claim then ranks by its full count (`count >= proof.at`). Its tail past the room's checkpoint is trusted only as that
+ * claimant's log; the arbiter takes the room's log from the winner afterwards (section 2.8). A claim neither proven by its
+ * stamp nor by a proof at the room's checkpoint is dropped: the room never trusts a prefix it cannot check.
  */
 export function rankClaims(
   claims: readonly RankedClaim[],
   order: readonly string[],
   sumAt: (checkpoint: number) => string | undefined,
+  roomCheckpoint?: number,
 ): RankedClaim[] {
   const place = (seat: string): number => {
     const i = order.indexOf(seat);
     return i < 0 ? Number.MAX_SAFE_INTEGER : i;
   };
+  const proven = (c: RankedClaim): boolean => {
+    const own = sumAt(checkpointOf(c.count));
+    if (own !== undefined && own === c.sum) return true;
+    const p = c.proof;
+    if (!p || roomCheckpoint === undefined || p.at !== roomCheckpoint || c.count < p.at) return false;
+    const held = sumAt(p.at);
+    return held !== undefined && held === p.sum;
+  };
   return claims
-    .filter((c) => sumAt(checkpointOf(c.count)) === c.sum)
+    .filter(proven)
     .sort(
       (a, b) => b.count - a.count || place(a.seat) - place(b.seat) || (a.seat < b.seat ? -1 : a.seat > b.seat ? 1 : 0),
     );

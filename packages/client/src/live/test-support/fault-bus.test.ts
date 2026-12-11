@@ -61,7 +61,7 @@ describe("a lobby room through FaultBus", () => {
     await bus.settle();
     const claim = seat.up.sent.find((m) => m.ch === "room" && m.kind === "host-claim");
     expect(claim).toMatchObject({ slot: "t1", gen: 0, stamp: { count: 3, sum: "s0", gid: "g1" } });
-    expect(seat.lastReceived("refused")).toMatchObject({ reason: "not-allowed" });
+    expect(seat.lastReceived("refused")).toMatchObject({ reason: "not-eligible" });
 
     bus.advance(1_000);
     host.connect();

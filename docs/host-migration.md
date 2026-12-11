@@ -73,7 +73,7 @@ Client to room:
 - `host-order { slot, order: string[] }` host only. Seat ids, at most `MAX_SUCCESSORS` (3). A co-host is an order of one.
   Stored in the lobby row, rate limited as a lobby message.
 - `host-handoff { slot, to: seatId }` host only. Starts a planned hand-over to that seat.
-- `host-claim { slot, gen, stamp: LogStamp, mods: LobbyMod[] }` a seat holder says "I will host". Answers an offer, or is a
+- `host-claim { slot, gen, stamp: LogStamp, proof?: { at, sum }, mods: LobbyMod[] }` a seat holder says "I will host". Answers an offer, or is a
   self-started take-over when the slot is vacant. `LogStamp = { gid, epoch, count, sum }` (`sum` the checksum at the last
   checkpoint count at or below `count`, `CHECKSUM_EVERY` = 10, `replay-file.ts:25`; below the first checkpoint it is
   `checksums[0]`, never empty, so a short log is provable against a long one). `mods` is what this device has installed
@@ -82,8 +82,10 @@ Client to room:
 
 Room to client:
 
-- `host-offer { slot, gen, count, epoch, gid, collect?: true }` privately to one candidate (or, in `collect` mode, to every
-  eligible one). It tells the candidate what to catch up to. Valid for `HOST_OFFER_MS`.
+- `host-offer { slot, gen, count, epoch, gid, collect?: true, room?: { count, checkpoint } }` privately to one candidate (or,
+  in `collect` mode, to every eligible one). It tells the candidate what to catch up to. Valid for `HOST_OFFER_MS`. In
+  `collect` mode `room` is the room's verified point: its command count and the last checkpoint it holds a checksum for,
+  so a claimant longer than the room can prove that checkpoint (`host-claim.proof`).
 - `host-state { slot, gen, state: "present" | "handing-over" | "vacant" | "offered" | "claimed", hostSeat?, tried?: {seat, why}[], offerUntil? }`
   to everyone, so every device can show "Host left, Ana is taking over" or "Nobody is hosting: Take over". Derived from the
   lobby row, also sent after `welcome` (it survives a wake).
@@ -183,7 +185,11 @@ The room decides; clients only request. Every transition runs in one `lobbyLock`
 5. **Newest log first, only when it matters.** If the room's own tail is unverified (`table.unverified`: it woke, and the
    departed host never confirmed it), the room cannot know it holds the full log. The offer goes to every eligible seat in
    `collect` mode and the arbiter waits `HOST_COLLECT_MS` (3 s) for claims, then ranks by `LogStamp.count` (highest first,
-   among stamps whose `sum` agrees with the room's checkpoint), then by order. Otherwise order alone decides, because every
+   among the claims the room can prove), then by order. A claim is proven when the room holds the checksum for its own
+   checkpoint and it agrees, or when its `proof` (its checksum at `at`) is at the room's last checkpoint (`host-offer.room.checkpoint`),
+   agrees with the room's checksum there, and `count >= at`; a longer log than the room's has its own checkpoint past the
+   room's, so it needs the proof. A proven claim ranks by its full count, and its tail past the room's checkpoint is trusted
+   only as that claimant's log (the arbiter takes the room's log from the winner, 2.8 point 5). An unproven claim is dropped. Otherwise order alone decides, because every
    seat's log is a prefix of the room's. This is the shared check in 2.15.
 
 ### 2.7 Build and pack checks
@@ -217,7 +223,8 @@ What the successor needs is the log and the room's identity of it; both already 
    nothing to send (no command lost or replayed); the checkpoint proof is the same one a reloaded host uses.
 5. **A longer log than the room's.** If the successor holds more commands than the room (the room woke and lost its tail
    while the host was away), `claim.stamp.count` is above the room's count. The arbiter accepts it when the stamp's `sum`
-   at the room's checkpoint matches (the room's log is a verified prefix), and the publisher's reconcile re-uploads the
+   (or, when the claim's own checkpoint is past the room's, its `proof` at the room's last checkpoint) matches the room's checksum
+   there (the room's log is a verified prefix), and the publisher's reconcile re-uploads the
    missing tail from the room's count (`onWelcome`, `#lowWater`). The room's `rewindWatchers` rule then cuts any watcher that
    held more.
 6. **Epoch.** The commit bumps the table's epoch exactly once (2.4). A hand-over that cuts nothing still bumps it: the

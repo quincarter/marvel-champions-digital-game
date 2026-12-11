@@ -159,6 +159,40 @@ describe("rankClaims past the room's own log", () => {
   });
 });
 
+describe("rankClaims with a proof at the room's checkpoint", () => {
+  // The room holds 18 commands: its last checkpoint is 10.
+  const sums: Record<number, string> = { 0: "z", 10: "a" };
+  const sumAt = (n: number) => sums[n];
+  it("ranks a longer log whose own checkpoint the room lacks by its full count when it proves the room's", () => {
+    const ranked = rankClaims(
+      [
+        { seat: "b", count: 18, sum: "a" },
+        { seat: "a", count: 25, sum: "x20", proof: { at: 10, sum: "a" } },
+      ],
+      ["b", "a"],
+      sumAt,
+      10,
+    );
+    expect(ranked.map((c) => c.seat)).toEqual(["a", "b"]);
+  });
+
+  it("drops a wrong proof, a proof at another checkpoint, and a claim without one", () => {
+    const ranked = rankClaims(
+      [
+        { seat: "b", count: 18, sum: "a" },
+        { seat: "w", count: 25, sum: "x20", proof: { at: 10, sum: "WRONG" } },
+        { seat: "o", count: 25, sum: "x20", proof: { at: 0, sum: "z" } },
+        { seat: "n", count: 25, sum: "x20" },
+        { seat: "s", count: 9, sum: "x0", proof: { at: 10, sum: "a" } },
+      ],
+      [],
+      sumAt,
+      10,
+    );
+    expect(ranked.map((c) => c.seat)).toEqual(["b"]);
+  });
+});
+
 describe("rootSlotOf", () => {
   it("is the organizer slot for Epic and the one table otherwise", () => {
     expect(rootSlotOf(true)).toBe("@organizer");

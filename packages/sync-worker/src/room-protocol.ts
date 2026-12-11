@@ -491,6 +491,28 @@ export function isHostLogStamp(v: unknown): v is HostLogStamp {
   );
 }
 
+/**
+ * A claimant's checksum at one earlier checkpoint (`at`), sent with a `host-claim` whose own checkpoint is past the room's:
+ * it lets the room prove the claim's prefix at the room's last checkpoint (docs/host-migration.md 2.6 point 5).
+ */
+export interface HostLogProof {
+  readonly at: number;
+  readonly sum: string;
+}
+
+/** A `HostLogProof`'s shape: a non-negative integer and a short non-empty string. */
+export function isHostLogProof(v: unknown): v is HostLogProof {
+  return (
+    isRecord(v) &&
+    typeof v.at === "number" &&
+    Number.isInteger(v.at) &&
+    v.at >= 0 &&
+    typeof v.sum === "string" &&
+    v.sum.length > 0 &&
+    v.sum.length <= 64
+  );
+}
+
 /** A successor order: at most `MAX_SUCCESSORS` distinct seat ids. */
 export function isHostOrder(v: unknown): v is string[] {
   return Array.isArray(v) && v.length <= MAX_SUCCESSORS && v.every(isSeatId) && new Set(v).size === v.length;
@@ -1314,6 +1336,8 @@ export type ClientMessage =
       readonly slot: string;
       readonly gen: number;
       readonly stamp: HostLogStamp;
+      /** Collect mode: the claimant's checksum at the room's checkpoint (`host-offer.room.checkpoint`), when its own is past it. */
+      readonly proof?: HostLogProof;
       readonly mods: readonly LobbyMod[];
     }
   /** Succession. The offered seat will not host (no pack, wrong build, the user said no). `why` is a short code (`HOST_WHY_PATTERN`). */
@@ -1584,6 +1608,11 @@ export type ServerMessage =
       readonly epoch: number;
       readonly gid: string;
       readonly collect?: true;
+      /**
+       * Collect mode: the room's verified point, its command `count` and the `checkpoint` it holds a checksum for (the last
+       * at or below `count`), so a claimant longer than the room can send a `proof` at that checkpoint.
+       */
+      readonly room?: { readonly count: number; readonly checkpoint: number };
     }
   /**
    * Succession. To everyone, derived from the lobby row (also sent after `welcome`): who hosts a slot and whether it is
@@ -2154,7 +2183,13 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "room:host-handoff":
       return ok(isHostSlot(m.slot) && isSeatId(m.to));
     case "room:host-claim":
-      return ok(isHostSlot(m.slot) && isCount(m.gen) && isHostLogStamp(m.stamp) && isMods(m.mods));
+      return ok(
+        isHostSlot(m.slot) &&
+          isCount(m.gen) &&
+          isHostLogStamp(m.stamp) &&
+          (m.proof === undefined || isHostLogProof(m.proof)) &&
+          isMods(m.mods),
+      );
     case "room:host-decline":
       return ok(
         isHostSlot(m.slot) &&

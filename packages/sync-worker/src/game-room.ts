@@ -1901,7 +1901,6 @@ export class GameRoomLogic {
     // A valid host token (the room's, or a table's) is always let in, whatever the room holds, and takes the old host
     // socket's place. The participant is built and inserted in the same step as the replacement, so nothing can slip
     // between them.
-    const epic = this.epic();
     let follow: string[] | undefined;
     let you!: Participant;
     let full = false;
@@ -1917,6 +1916,8 @@ export class GameRoomLogic {
       }
       // A replacement header the room could not store yet is retried before the welcome says what each table holds.
       for (const t of this.tables.values()) await this.repairHeader(t).catch(() => undefined);
+      // Read after the awaits above (a lobby-set may have switched the mode during them), as the hello always did.
+      const epic = this.epic();
       const hosted = isRoomToken ? (epic ? lobby?.organizerTable : FIRST_TABLE) : tokenTable;
       if (Array.isArray(message.follow)) {
         if (message.follow.every((t) => this.tables.has(t))) follow = [...new Set(message.follow)];
