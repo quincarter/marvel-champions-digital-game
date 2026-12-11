@@ -194,7 +194,8 @@ describe("the successor's run during a scenario", () => {
       ok: true,
       source: "own",
     });
-    expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: null })).toMatchObject({ ok: true, source: "own" });
+    // No room copy known yet: the claim waits for it, whatever the own run is.
+    expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: null })).toEqual({ ok: false, reason: "no-copy" });
   });
 
   test("the chosen stamp is checked again at the commit: a run that moved on meanwhile is `changed`", async () => {
@@ -235,7 +236,9 @@ describe("the successor's run during a scenario", () => {
       expect(await promoteSuccessorRun(deps, { runId: ID, roomCopy })).toEqual({ ok: false, reason: "unreadable" });
       expect(await checkSuccessorRun(deps, { runId: ID, roomCopy })).toEqual({ ok: false, reason: "unreadable" });
     }
-    expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: null })).toMatchObject({ ok: true });
+    expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: null })).toEqual({ ok: false, reason: "no-copy" });
+    // The post-claim promotion still hosts an owned run with no copy known (an ordinary host or reload).
+    expect(await promoteSuccessorRun(deps, { runId: ID, roomCopy: null })).toMatchObject({ ok: true });
   });
 
   test("preflight: a stored copy kept against the cloud's run, or a full store, is refused before the claim", async () => {

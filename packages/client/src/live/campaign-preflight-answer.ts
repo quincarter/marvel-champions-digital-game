@@ -17,8 +17,9 @@ export function recordPreflight(
   setHandover: (next: CampaignHandover) => void,
 ): void {
   if (!runId) return;
+  // `no-copy` is only a wait for the room's copy, not something to show.
   if (check && !check.ok) {
-    setHandover({ status: "refused", runId, reason: check.reason });
+    if (check.reason !== "no-copy") setHandover({ status: "refused", runId, reason: check.reason });
     return;
   }
   if (current.status === "refused" && current.runId === runId) setHandover({ status: "idle" });

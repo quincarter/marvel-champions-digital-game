@@ -570,6 +570,37 @@ describe("the campaign preflight before a claim (#884, docs/host-migration.md 2.
     expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
   });
 
+  it("no-copy waits: nothing is claimed or declined, and the claim goes out once a copy arrives and passes", async () => {
+    const preflight = vi.fn(async (state: RoomState): Promise<HandoverCheck | null> =>
+      state.campaignCopy ? null : { ok: false, reason: "no-copy" },
+    );
+    const t = setup({ campaignPreflight: preflight });
+    const socket = await guest(t);
+    socket.receive(offerMessage());
+    await flush();
+    expect(socket.sent.some((m) => m.kind === "host-claim" || m.kind === "host-decline")).toBe(false);
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "run1", rev: 1, record: "{}" });
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+    expect(socket.sent.some((m) => m.kind === "host-decline")).toBe(false);
+  });
+
+  it("no-copy then a copy that shows the own run behind: declined with the campaign's reason, never claimed", async () => {
+    const preflight = vi.fn(async (state: RoomState): Promise<HandoverCheck | null> =>
+      state.campaignCopy ? { ok: false, reason: "own-run-behind" } : { ok: false, reason: "no-copy" },
+    );
+    const t = setup({ campaignPreflight: preflight });
+    const socket = await guest(t);
+    socket.receive(offerMessage());
+    await flush();
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "run1", rev: 5, record: "{}" });
+    await flush();
+    expect(socket.sent.some((m) => m.kind === "host-claim")).toBe(false);
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([
+      expect.objectContaining({ why: "campaign-own-run-behind" }),
+    ]);
+  });
+
   it("a refusal is not cached: a vacancy claim asked again, and the next offer, call the check again", async () => {
     const preflight = vi.fn(async (): Promise<HandoverCheck | null> => ({ ok: false, reason: "diverged" }));
     const t = setup({ campaignPreflight: preflight });

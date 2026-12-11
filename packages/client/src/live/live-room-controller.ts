@@ -864,7 +864,11 @@ export class LiveRoomController {
     const forget = (): void => {
       if (this.#preflightCache.get(key) === entry) this.#preflightCache.delete(key);
     };
-    check.then((result) => (result === null || result.ok ? undefined : forget()), forget);
+    // A `no-copy` answer stays cached for the copy it judged (none): a state publish does not ask again until a copy arrives.
+    check.then(
+      (result) => (result === null || result.ok || result.reason === "no-copy" ? undefined : forget()),
+      forget,
+    );
     return check;
   }
 
@@ -912,6 +916,9 @@ export class LiveRoomController {
       (check) => {
         this.#preflighting.delete(key);
         if (this.#session !== session || !current()) return;
+        // The room's copy has not arrived: nothing is claimed, declined, answered or remembered. The copy's arrival is a state
+        // change that asks again (the cached answer was for no copy); a planned offer that lapses meanwhile simply lapses.
+        if (check && !check.ok && check.reason === "no-copy") return;
         if (check && !check.ok) {
           // A planned offer is declined with the campaign's reason; a vacancy is left for the player to resolve and ask again.
           if (offered) {

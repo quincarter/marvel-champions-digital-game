@@ -159,7 +159,11 @@ async function planSuccessorRun(
 /** What `checkSuccessorRun` found: hostable (with the stamp it judged) or the refusal. */
 export type HandoverCheck =
   | { readonly ok: true; readonly source: "own" | "room"; readonly stamp: CampaignStamp }
-  | { readonly ok: false; readonly reason: HandoverRefusal };
+  /**
+   * `no-copy`: the room's copy is not known yet, so the device's own run cannot be judged against it. Not a refusal to show: the
+   * claim waits for the copy and asks again.
+   */
+  | { readonly ok: false; readonly reason: HandoverRefusal | "no-copy" };
 
 /**
  * Read-only preflight, safe to call BEFORE the room's old host is revoked (docs/host-migration.md 2.14): whether this device can
@@ -174,6 +178,10 @@ export async function checkSuccessorRun(
   },
   input: HandoverInput,
 ): Promise<HandoverCheck> {
+  // The preflight is only asked for a room bound to a campaign run, where the room's line is what a successor is judged against:
+  // with no copy known, a stale or diverged own run would pass on its own. (The post-claim promotion keeps judging an ordinary
+  // host or reload by its own run.)
+  if (!input.roomCopy) return { ok: false, reason: "no-copy" };
   const plan = await planSuccessorRun(deps, input);
   if (!plan.ok) return plan;
   // The promotion's own prerequisites, so the claim is not made for a run that then cannot be promoted. They are checked again

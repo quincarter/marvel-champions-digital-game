@@ -411,7 +411,8 @@ const handoverTrigger = createHandoverTrigger<RoomState & { readonly runId: stri
   checkOwnRun: async (state) => {
     const runId = state.settings?.campaign?.runId;
     const check = await campaignHostPreflight(state);
-    if (!runId || !check || check.ok) return null;
+    // No copy known yet is no verdict: the trigger asks again when one arrives (its `roomCopyKey` changes).
+    if (!runId || !check || check.ok || check.reason === "no-copy") return null;
     setHandover({ status: "refused", runId, reason: check.reason });
     return check.reason;
   },
