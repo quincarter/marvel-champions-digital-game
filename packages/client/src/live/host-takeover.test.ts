@@ -124,6 +124,23 @@ describe("host takeover from the mirror", () => {
     expect(out.save.commands).toHaveLength(12);
   });
 
+  test("a stale mirror of the same length and checkpoint but another epoch or gid does not claim the offer's epoch", async () => {
+    // The room rewound and replaced the tail within a checkpoint interval: the old mirror still holds 12 commands and the
+    // checkpoint at 10, which the new epoch's log shares, but its tail is not the room's.
+    const { mirror } = await synthetic(12);
+    const offer = { gid: GID, epoch: 2, count: 12 };
+    const stale = { gid: GID, epoch: 1 };
+    expect(assessTakeover(mirror, offer, ctx({ held: stale }))).toEqual({ kind: "wait", why: "catching-up" });
+    expect(assessTakeover(mirror, offer, ctx({ held: { gid: "gid-0", epoch: 2 } }))).toEqual({
+      kind: "wait",
+      why: "catching-up",
+    });
+    expect(assessTakeover(mirror, offer, ctx({ held: { gid: GID, epoch: 0 } })).kind).toBe("wait");
+    // Once the matching log is applied the same mirror claims, and the stamp is the mirror's own identity.
+    const out = assessTakeover(mirror, offer, ctx({ held: { gid: GID, epoch: 2 } }));
+    expect(out.kind === "ready" && out.stamp).toMatchObject({ gid: GID, epoch: 2, count: 12 });
+  });
+
   test("a log longer than the room's carries the proof at the room's checkpoint", async () => {
     const { mirror } = await synthetic(12);
     const out = assessTakeover(mirror, { gid: GID, epoch: 1, count: 4, room: { count: 4, checkpoint: 0 } }, ctx());

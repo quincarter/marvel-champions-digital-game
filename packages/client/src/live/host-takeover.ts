@@ -30,6 +30,13 @@ export interface TakeoverContext {
   /** The lobby's play mode, Undo and Cheats settings (and a Competitive room's teams and this device's seats): the live header does not carry them, so the successor restores them. */
   readonly roomFields: RoomHostFields;
   readonly save: RoomGameSaveDeps;
+  /**
+   * The identity of the log the mirror actually applied (the `gid` of the table it follows and the epoch of the last
+   * `log` or `rewind` it took). When given, an offer for another gid or epoch is not claimable from this mirror yet:
+   * the mirror may hold the same count and checkpoint as the offered log with a different tail (a delayed rewind or
+   * replacement log), so the claim waits until the matching log has been applied.
+   */
+  readonly held?: { readonly gid: string | undefined; readonly epoch: number };
 }
 
 /** Why a candidate must wait (it may still become ready) or decline (it cannot host this game). */
@@ -72,18 +79,29 @@ export function stampOfMirror(
   return { stamp: { gid, epoch, count, sum }, checksums: log.checksums };
 }
 
+/**
+ * Whether the applied mirror is of the offered game and epoch. The epoch is the mirror's own (the last `log` or `rewind`
+ * it applied; 0 from a room that sends none). The gid is the room's word for the table (the log carries none): when
+ * the room's table state has not named one yet it cannot contradict the offer, so only a different gid refuses.
+ */
+export function holdsOffered(held: { gid: string | undefined; epoch: number }, offer: TakeoverOffer): boolean {
+  return (held.gid === undefined || held.gid === offer.gid) && held.epoch === offer.epoch;
+}
+
 /** Whether, and how, this device can claim the offer's slot from its mirror. */
 export function assessTakeover(mirror: GameMirror, offer: TakeoverOffer, ctx: TakeoverContext): Takeover {
   if (!mirror.has) return { kind: "wait", why: "no-game" };
   const [log, end] = mirror.snapshot();
   // A multi-part `log` still arriving: the room is streaming the rest, so the claim waits for it (2.8 point 2).
   if (log?.ch === "game" && log.kind === "log" && log.total !== undefined) return { kind: "wait", why: "catching-up" };
+  if (ctx.held && !holdsOffered(ctx.held, offer)) return { kind: "wait", why: "catching-up" };
   if (mirror.count < offer.count) return { kind: "wait", why: "behind" };
   if (end) return { kind: "decline", why: "ended" };
   if (!sameBuild(ctx.build, ctx.roomBuild)) return { kind: "decline", why: "build" };
   const mods = installedMods(ctx.lobbyMods, ctx.save);
   if (mods.length < ctx.lobbyMods.length) return { kind: "decline", why: "mods" };
-  const held = stampOfMirror(mirror, offer.gid, offer.epoch);
+  // The stamp names the mirror's own identity: it equals the offer's here (checked above), never copied blind from it.
+  const held = stampOfMirror(mirror, offer.gid, ctx.held?.epoch ?? offer.epoch);
   const salvage = mirror.salvage();
   if (!held || !salvage) return { kind: "decline", why: "unverified" };
   // The packs the game names are checked by rebuilding it (`missingPacks`), the same refusal as a missing lobby mod.

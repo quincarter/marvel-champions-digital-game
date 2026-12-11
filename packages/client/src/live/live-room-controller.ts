@@ -36,7 +36,7 @@ import {
   type LiveRoomLogCountOut,
   type LiveRoomIn,
 } from "./live-room-protocol.js";
-import { assessTakeover, type Takeover, type TakeoverOffer } from "./host-takeover.js";
+import { assessTakeover, holdsOffered, type Takeover, type TakeoverOffer } from "./host-takeover.js";
 import type { RoomGameSaveDeps } from "./room-continue.js";
 import { roomHostFieldsOf } from "./room-host-fields.js";
 import type { EpicLogStore } from "./epic-coordinator.js";
@@ -710,8 +710,14 @@ export class LiveRoomController {
     // The one table of a standard or Competitive room, or one table of an Epic room (the mirror this device holds is the
     // table it plays at). The organizer's slot is another piece's (P14).
     if (!this.#hostableSlot(session, slot)) return null;
+    // The mirror must be of the offered game and epoch (`takeoverView` is what the session actually applied): a delayed
+    // rewind or replacement log leaves an older mirror that can match the offer's count and checkpoint with another
+    // tail. That is "not ready yet", not a decline: the session re-looks when the matching log is applied.
+    const held = { gid: view.gid, epoch: view.epoch ?? 0 };
+    if (!holdsOffered(held, offer)) return { kind: "wait", why: "catching-up" };
     const assess = takeover.assess ?? assessTakeover;
     return assess(view.mirror, offer, {
+      held,
       build: this.#deps.room?.build,
       roomBuild: settings
         ? {

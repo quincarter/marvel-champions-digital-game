@@ -107,6 +107,32 @@ describe("host hand-over messages of the room session (#884)", () => {
     expect(t.host).not.toHaveBeenCalled();
   });
 
+  it("a guest's mirror epoch is that of the log it applied: a rewind it could not take leaves it behind", async () => {
+    const t = await open("watcher", ["succession"]);
+    const cmds = (n: number) => Array.from({ length: n }, () => ({ type: "endTurn" }));
+    const log = (n: number, epoch: number) =>
+      ({
+        v: 1,
+        ch: "game",
+        kind: "log",
+        table: "t1",
+        header: {},
+        commands: cmds(n),
+        checksums: { "0": "a" },
+        epoch,
+      }) as unknown as ServerMessage;
+    t.socket.receive(log(5, 1));
+    expect(t.session.takeoverView().epoch).toBe(1);
+    // A rewind to a count past what this mirror holds (a delayed or lost log) is not applied: the epoch stays.
+    t.socket.receive({ v: 1, ch: "game", kind: "rewind", table: "t1", to: 9, epoch: 2 } as unknown as ServerMessage);
+    expect(t.session.takeoverView().epoch).toBe(1);
+    // A rewind that cuts the held log is applied and takes the room's epoch; a replacement log does too.
+    t.socket.receive({ v: 1, ch: "game", kind: "rewind", table: "t1", to: 3, epoch: 3 } as unknown as ServerMessage);
+    expect(t.session.takeoverView().epoch).toBe(3);
+    t.socket.receive(log(4, 4));
+    expect(t.session.takeoverView().epoch).toBe(4);
+  });
+
   it("a guest may not order or hand off", async () => {
     const t = await open("watcher", ["succession"]);
     t.session.hostOrder("t1", ["s2"]);

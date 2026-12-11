@@ -1895,9 +1895,16 @@ export class RoomSession {
     }
     if (message.ch === "game" && "table" in message) {
       const result = this.#mirrorOf(message.table).apply(message);
-      if ((message.kind === "log" || message.kind === "rewind") && message.epoch !== undefined)
-        this.#epochs.set(message.table, message.epoch);
-      if (result === "applied" && message.table === this.#model.view && this.#model.hostOffer) this.#deps.onMirror?.();
+      // The mirror's epoch is the epoch of the log it actually applied. A `rewind` the mirror could not take (it holds
+      // fewer commands than the cut) leaves its epoch behind, so a claim from it is not mistaken for the room's current
+      // log. A rewind to exactly the held count cuts nothing and is accepted.
+      const mirror = this.#mirrorOf(message.table);
+      const sameCut = message.kind === "rewind" && mirror.has && message.to === mirror.count;
+      const epoch = message.kind === "log" || message.kind === "rewind" ? message.epoch : undefined;
+      const tookEpoch = epoch !== undefined && (result === "applied" || sameCut);
+      if (tookEpoch) this.#epochs.set(message.table, epoch);
+      if ((result === "applied" || tookEpoch) && message.table === this.#model.view && this.#model.hostOffer)
+        this.#deps.onMirror?.();
       if (result === "gap") {
         // Not a log this side can follow: the room sends a fresh one on the next connection.
         this.#reconnect();
@@ -1920,6 +1927,8 @@ export class RoomSession {
     this.#socket?.close();
     this.#socket = null;
     for (const mirror of this.#mirrors.values()) mirror.clear(true);
+    // The fresh `log` the room sends on the new connection names the epoch again.
+    this.#epochs.clear();
     this.#model.dropped();
     this.#publish();
     this.#feed?.postMessage({ kind: "connection", connected: false });
