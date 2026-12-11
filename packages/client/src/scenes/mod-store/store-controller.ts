@@ -126,6 +126,8 @@ export class ModStoreController {
   trail: string[] = [];
   /** A pack link the desktop app would not open (a host outside its allow-list): its address is shown on the page to copy. */
   refusedLink: string | null = null;
+  /** Counts the pages shown, so an answer that comes late for one page is never drawn on another. */
+  pageVisit = 0;
   index: PackIndex | null = null;
   offline = false;
   status: "loading" | "ready" | "failed" = "loading";
@@ -184,6 +186,7 @@ export class ModStoreController {
     this.packId = start.packId ?? null;
     this.trail = [];
     this.refusedLink = null;
+    this.pageVisit += 1;
     // Only a stale failure goes.
     if (this.install?.error) this.install = null;
     // How the last Update all ended is news for the visit it ran in; a run still going carries on.
@@ -333,6 +336,7 @@ export class ModStoreController {
       const opened = this.packId;
       const hadFocus = this.#hooks.hasFocus();
       this.refusedLink = null;
+      this.pageVisit += 1;
       const from = this.trail.pop() ?? null;
       this.packId = from;
       this.confirmingRemove = false;
@@ -401,6 +405,7 @@ export class ModStoreController {
     // A link to the pack already open does nothing.
     if (this.packId === id) return;
     this.refusedLink = null;
+    this.pageVisit += 1;
     // A pack opened from another's page (a link) remembers that page on the trail; a tile of the grid starts afresh.
     this.trail = this.packId === null ? [] : [...this.trail, this.packId];
     this.packId = id;
@@ -410,7 +415,9 @@ export class ModStoreController {
   }
 
   /** A pack link the shell refused to open: the page says so and shows the address. */
-  refuseLink(url: string): void {
+  refuseLink(url: string, visit: number): void {
+    // The player has left the page the link was on (Back, another pack, a fresh visit).
+    if (visit !== this.pageVisit) return;
     this.refusedLink = url;
     this.#hooks.draw();
   }
