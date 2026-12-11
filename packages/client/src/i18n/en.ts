@@ -1557,7 +1557,7 @@ export const en = {
   "room.host.handingOver": "Handing over…",
   // Moving a seat between a player's own devices (#886, `view/seat-move-model.ts`).
   "seatMove.online.title": "You have a seat in room {code}",
-  "seatMove.online.detail": "Carry on from this device. Your other device switches to watching.",
+  "seatMove.online.detail": "Carry on from this device. If you were playing on another one, it switches to watching.",
   "seatMove.continue": "Continue here",
   "seatMove.takeBack": "Take it back",
   "seatMove.claiming": "Moving your seat here…",
@@ -1568,6 +1568,7 @@ export const en = {
   "seatMove.movedNoDevice": "Your seat is on your other device now.",
   "seatMove.movedDetail": "This device is watching. Nothing in the game was lost.",
   "seatMove.movedByCode": "This device is watching. To play here again, get a code on your other device.",
+  "seatMove.movedHost": "This device still hosts the game, so keep it open.",
   "seatMove.watch": "Just watch",
   "seatMove.heading": "Your seat",
   "seatMove.open": "Move to another device",

@@ -34,6 +34,7 @@ import {
   roomChatShown,
   seatGame,
   seatMoveLabelOf,
+  seatMoveSheetOf,
   showHandLabelOf,
 } from "./pause-room.js";
 import { activateGuideRow, applySetting, toggleTableRow, type SettingsActionHost } from "./pause-settings-actions.js";
@@ -303,10 +304,10 @@ export class PauseActions {
     this.#scenes.launch(SCENES.manualAdjust, { from: SCENES.pause } satisfies ManualAdjustData);
   }
 
-  /** "Move to another device": the claim code sheet over this one; it closes itself when the seat leaves (#886). */
+  /** "Move to another device" or "Continue here": the sheet over this one; it closes itself once the seat moves (#886). */
   #openSeatMove(): void {
-    if (seatMoveLabelOf() === null) return;
-    this.#launchOver(SCENES.seatMove, { sheet: "code" } satisfies SeatMoveSheetData);
+    const sheet = seatMoveSheetOf();
+    if (sheet !== null) this.#launchOver(SCENES.seatMove, { sheet } satisfies SeatMoveSheetData);
   }
 
   #openChat(): void {

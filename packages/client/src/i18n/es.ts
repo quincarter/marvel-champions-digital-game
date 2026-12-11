@@ -1583,7 +1583,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.host.handingOver": "Cediendo…",
   // Moving a seat between a player's own devices (#886, `view/seat-move-model.ts`).
   "seatMove.online.title": "Tienes un asiento en la sala {code}",
-  "seatMove.online.detail": "Sigue desde este dispositivo. Tu otro dispositivo pasará a mirar.",
+  "seatMove.online.detail": "Sigue desde este dispositivo. Si estabas jugando en otro, pasará a mirar.",
   "seatMove.continue": "Continuar aquí",
   "seatMove.takeBack": "Recuperarlo",
   "seatMove.claiming": "Trayendo tu asiento aquí…",
@@ -1595,6 +1595,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seatMove.movedDetail": "Este dispositivo solo mira. No se ha perdido nada de la partida.",
   "seatMove.movedByCode":
     "Este dispositivo solo mira. Para volver a jugar aquí, pide un código en tu otro dispositivo.",
+  "seatMove.movedHost": "Este dispositivo sigue siendo el anfitrión de la partida, así que mantenlo abierto.",
   "seatMove.watch": "Solo mirar",
   "seatMove.heading": "Tu asiento",
   "seatMove.open": "Pasar a otro dispositivo",

@@ -964,8 +964,10 @@ export class BoardScene extends Phaser.Scene {
       const notice = (room: RoomState): void => {
         const key = seatMoveNoticeKey(room);
         if (key === seatNoticeShown || boardMustFollowSeat(room, activeSeat() ? "seat" : "watch")) return;
+        // The player has just closed a refusal: what stands behind it is in Pause, not in a second sheet.
+        const closedProblem = seatNoticeShown?.includes(":problem:") === true && !key?.includes(":problem:");
         seatNoticeShown = key;
-        if (key !== null && !this.scene.isActive(SCENES.seatMove))
+        if (key !== null && !closedProblem && !this.scene.isActive(SCENES.seatMove))
           this.scene.launch(SCENES.seatMove, { sheet: "notice" } satisfies SeatMoveSheetData);
       };
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, onRoomState(notice));

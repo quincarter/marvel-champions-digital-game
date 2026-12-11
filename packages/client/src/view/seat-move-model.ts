@@ -40,6 +40,10 @@ export function seatMoveProblemText(problem: SeatMoveProblem): string {
 export const canMoveSeat = (room: MoveRoom): boolean =>
   room.role !== "none" && room.seatMove.available && room.mySeats.length > 0;
 
+/** The player's seat is on another of their devices and this one could take it: "Continue here" is offered. */
+export const canContinueSeat = (room: MoveRoom): boolean =>
+  room.role !== "none" && room.mySeats.length === 0 && room.seatMove.elsewhere !== null;
+
 export interface SeatMoveNotice {
   readonly kind: "moving" | "problem" | "moved" | "elsewhere";
   readonly heading: string;
@@ -68,7 +72,10 @@ export function seatMoveNotice(room: MoveRoom): SeatMoveNotice | null {
     return {
       kind: "moved",
       heading: device ? t("seatMove.moved", { device }) : t("seatMove.movedNoDevice"),
-      detail: t(elsewhere ? "seatMove.movedDetail" : "seatMove.movedByCode"),
+      // A host's own hero can move while the game stays hosted here (#884's Hand over moves that).
+      detail: t(
+        room.role === "host" ? "seatMove.movedHost" : elsewhere ? "seatMove.movedDetail" : "seatMove.movedByCode",
+      ),
       claim: elsewhere ? t("seatMove.takeBack") : null,
     };
   }
@@ -108,7 +115,10 @@ export function boardMustFollowSeat(
   if (room.role !== "guest" || !room.started || room.gameOver) return false;
   return view === "watch"
     ? heroesOfSeats(room).length > 0
-    : room.mySeats.length === 0 && room.seatMove.moved !== null && room.seats.length > 0;
+    : room.mySeats.length === 0 &&
+        room.seats.length > 0 &&
+        // (`elsewhere` alone: this device was off the air when its seat moved, and never got the word itself.)
+        (room.seatMove.moved !== null || room.seatMove.elsewhere !== null);
 }
 
 /** What `SCENES.seatMove` is launched with. */

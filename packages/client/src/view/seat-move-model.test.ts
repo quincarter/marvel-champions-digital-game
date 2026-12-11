@@ -77,6 +77,9 @@ describe("which view of the game the board shows", () => {
     const gone = room({ moved: { seats: ["s1"] } }, { ...playing, seats: [{ ...mine, mine: false }] });
     expect(boardMustFollowSeat(gone, "seat")).toBe(true);
     expect(boardMustFollowSeat(gone, "watch")).toBe(false);
+    // Off the air when it moved: only the player's other device is known.
+    const away = room({ elsewhere: { seats: ["s1"] } }, { ...playing, seats: [{ ...mine, mine: false }] });
+    expect(boardMustFollowSeat(away, "seat")).toBe(true);
   });
 
   it("leaves a seat alone that the host took over or that is only reconnecting, and a host's own board", () => {

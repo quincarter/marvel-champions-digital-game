@@ -18,6 +18,8 @@ import type { RoomState, SeatMoveProblem, SeatMoveState } from "./room-state.js"
 const FIRST_RID = 1_000_000;
 /** The room answers in well under a second; past this the player is told, and can try again. */
 export const SEAT_ANSWER_MS = 15_000;
+/** A claim has this long from the press, the way into the room and any reconnect included. */
+export const SEAT_CLAIM_MS = 30_000;
 
 /** What a claim goes by: the code the other device shows, or the sync identity both share. */
 export type SeatClaimBy = { readonly code: string } | "continue";
@@ -59,6 +61,8 @@ export class SeatMover {
   #had: readonly string[] = [];
   /** The claim's token came: the lobby that shows the seat here is next, on this connection or the one after. */
   #landed = false;
+  /** The next lobby is the first of this connection: it says whether a token from the last one still held. */
+  #fresh = false;
   #arrived: readonly string[] = [];
   /** The player asked for a code and has none yet: a dropped socket asks again. */
   #codeWanted = false;
@@ -98,6 +102,10 @@ export class SeatMover {
     this.#endClaimWait();
     this.#landed = false;
     this.#problem = null;
+    this.#claimTimer = this.#d.setTimer(() => {
+      this.#claimTimer = null;
+      this.#fail({ what: "claim", reason: "no-answer" });
+    }, SEAT_CLAIM_MS);
     this.#advance(room);
     this.#d.publish();
   }
@@ -135,6 +143,12 @@ export class SeatMover {
     this.#d.publish();
   }
 
+  #endClaim(): void {
+    this.#wanted = null;
+    this.#landed = false;
+    this.#endClaimWait();
+  }
+
   #endClaimWait(): void {
     this.#claimRid = null;
     if (this.#claimTimer !== null) this.#d.clearTimer(this.#claimTimer);
@@ -156,7 +170,8 @@ export class SeatMover {
         if (!this.#keyed) this.#elsewhere = null;
         this.#refs = [];
         this.#told = false;
-        this.#endClaimWait();
+        this.#claimRid = null;
+        this.#fresh = true;
         this.#codeRid = null;
         break;
       case "seat-code": {
@@ -188,10 +203,15 @@ export class SeatMover {
         const came = room.mySeats.filter((seat) => !this.#had.includes(seat));
         if (this.#wanted && came.length > 0 && (this.#landed || this.#claimRid !== null)) {
           this.#arrived = [...this.#arrived, ...came];
-          this.#wanted = null;
+          this.#endClaim();
+        } else if (this.#fresh) {
+          // The token came and the seat has moved on since: ask again, as for any claim the drop cut off.
           this.#landed = false;
-          this.#endClaimWait();
         }
+        this.#fresh = false;
+        // This device's own token brought the seat back, and the room tells a holder of no other: nothing to continue.
+        if (this.#wanted?.by === "continue" && this.#claimRid === null && room.mySeats.length > 0 && !this.#refs.length)
+          this.#endClaim();
         if (room.mySeats.length > 0) {
           this.#moved = null;
           this.#askCode();
@@ -232,9 +252,7 @@ export class SeatMover {
   }
 
   #fail(problem: Omit<SeatMoveProblem, "seq">): void {
-    this.#wanted = null;
-    this.#landed = false;
-    this.#endClaimWait();
+    this.#endClaim();
     this.#problem = { ...problem, seq: ++this.#problemSeq };
     this.#d.publish();
   }
@@ -257,7 +275,7 @@ export class SeatMover {
       }
       if (this.#refs.length === 0) {
         // Its own token had the seat all along: there is nothing to move.
-        if (room.mySeats.length > 0) this.#wanted = null;
+        if (room.mySeats.length > 0) this.#endClaim();
         else this.#fail({ what: "claim", reason: "none" });
         return;
       }
@@ -267,10 +285,6 @@ export class SeatMover {
     if (!this.#d.say({ v: ROOM_PROTOCOL_VERSION, ch: "room", kind: "seat-claim", ...proof, rid })) return;
     this.#claimRid = rid;
     this.#had = room.mySeats;
-    this.#claimTimer = this.#d.setTimer(() => {
-      this.#claimTimer = null;
-      this.#fail({ what: "claim", reason: "no-answer" });
-    }, SEAT_ANSWER_MS);
   }
 
   #armCodeTimer(ms: number): void {

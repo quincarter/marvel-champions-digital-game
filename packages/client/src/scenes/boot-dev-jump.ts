@@ -563,7 +563,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const code = (until: number) => ({
       code: "XK7Q2M",
       until,
-      link: `https://marvel.champions-digital-game.com/#join=${base.code ?? "ABC234"}&claim=XK7Q2M`,
+      link: `https://marvel.champions-digital-game.com/#join=${base.code ?? "ABC234"}-XK7Q2M`,
     });
     previewRoomState({
       ...base,

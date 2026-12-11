@@ -61,6 +61,9 @@ const MY_TURN = /^Your turn/;
 const AVAS_TURN = /^Ava's turn \(Captain Marvel\)/;
 const sheet = (page: Page) => page.locator("mc-seat-move-dialog");
 
+const endTurnShown = async (page: Page): Promise<boolean> =>
+  (await visibleTexts(page)).some((t) => t.scene === "Board" && /^end turn/i.test(t.text.trim()));
+
 /** The host (Mara, s1) has ended its turn; Ava (s2) is in the middle of hers on her first device. */
 async function avasTurn(browser: Browser, baseURL: string, synced: boolean) {
   const host = await device(browser, baseURL, "Mara");
@@ -115,6 +118,8 @@ test("a claim code moves the seat mid-turn, and another one moves it back", asyn
     await clickStop(phone.page, "close", "SeatMoveOverlay");
     await waitForLine(phone.page, AVAS_TURN, "the old device watching its own turn");
     await waitForLine(host.page, AVAS_TURN, "the host still seeing Ava's turn");
+    expect(await endTurnShown(pc.page), "the new device can end the turn").toBe(true);
+    expect(await endTurnShown(phone.page), "the old device cannot").toBe(false);
 
     // And back, still in the same turn: the old device opens a code from the new one.
     const back = await seatCode(pc.page);
@@ -126,10 +131,13 @@ test("a claim code moves the seat mid-turn, and another one moves it back", asyn
 
     // The turn ends once, from the device that has the seat, and the round goes on.
     const before = room.room()!.logLength();
+    const proposals = () => room.sent.filter((m) => m.kind === "proposal").length;
+    const asked = proposals();
     await clickText(phone.page, "End turn", { sceneKey: "Board" });
     await settle(phone.page);
     await clickText(host.page, "Decline", { sceneKey: "ChoiceOverlay", timeoutMs: 45000 });
     expect(room.room()!.logLength()).toBeGreaterThan(before);
+    expect(proposals() - asked, "one move, from one device").toBe(1);
   } finally {
     for (const player of [pc, phone, host]) await player.context.close();
   }
@@ -148,7 +156,9 @@ test("a second device on the same sync identity continues the seat, and the firs
     await openJoinLink(pc.page, code);
     await waitForScene(pc.page, "Board", 60000);
     await expect(sheet(pc.page)).toContainText("Continue here", { timeout: 30000 });
+    await pc.page.waitForTimeout(1500);
     await waitForLine(phone.page, MY_TURN, "nothing moved without a press");
+    expect(await endTurnShown(phone.page)).toBe(true);
     await clickStop(pc.page, "claim", "SeatMoveOverlay");
     await waitForLine(pc.page, MY_TURN, "the turn on the new device");
 
@@ -157,6 +167,39 @@ test("a second device on the same sync identity continues the seat, and the firs
     await waitForLine(phone.page, MY_TURN, "the turn back on the first device");
     await waitForLine(pc.page, AVAS_TURN, "the second device watching again");
     await waitForLine(host.page, AVAS_TURN, "the host undisturbed");
+  } finally {
+    for (const player of [pc, phone, host]) await player.context.close();
+  }
+});
+
+test("Play online offers the seat: on the device that has it, and on the player's other one", async ({
+  browser,
+  baseURL,
+  room,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "three desktop contexts");
+  test.setTimeout(300_000);
+  const { host, phone, code } = await avasTurn(browser, baseURL!, true);
+  const pc = await device(browser, baseURL!, "Ava", true);
+  try {
+    // The device that holds the seat named the room itself. Back through Play online, it is in its own seat again.
+    const beacon = await phone.page.evaluate(() => localStorage.getItem("mc-online-seat"));
+    expect(JSON.parse(beacon!)).toMatchObject({ code });
+    await phone.page.goto("/?screen=online");
+    await expect(phone.page.locator("mc-online-seat")).toContainText(code);
+    await clickStop(phone.page, "continue", undefined, 30000);
+    await waitForScene(phone.page, "Board", 60000);
+    await waitForLine(phone.page, MY_TURN, "its own seat, back");
+    expect(room.sent.filter((m) => m.kind === "seat-claim")).toHaveLength(0);
+
+    // The other device has the value as sync would bring it.
+    await pc.page.addInitScript((value) => localStorage.setItem("mc-online-seat", value), beacon!);
+    await pc.page.goto("/?screen=online");
+    await clickStop(pc.page, "continue", undefined, 30000);
+    await waitForScene(pc.page, "Board", 60000);
+    await waitForLine(pc.page, MY_TURN, "the turn on the other device");
+    await waitForLine(phone.page, AVAS_TURN, "the first device watching");
+    expect(room.sent.filter((m) => m.kind === "seat-claim")).toHaveLength(1);
   } finally {
     for (const player of [pc, phone, host]) await player.context.close();
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NO_ROOM, NO_SEAT_MOVE, type RoomState } from "../../../live/room-state.js";
 import { quickEntriesOf, type QuickHost } from "../pause-quick-rows.js";
-import { seatMoveLabelOf } from "../pause-room.js";
+import { seatMoveLabelOf, seatMoveSheetOf } from "../pause-room.js";
 
 const room = (over: Partial<RoomState>): RoomState => ({ ...NO_ROOM, ...over }) as RoomState;
 const movable = { ...NO_SEAT_MOVE, available: true };
@@ -16,6 +16,12 @@ describe("Pause's Move to another device", () => {
     expect(seatMoveLabelOf(room({}))).toBeNull();
     expect(seatMoveLabelOf(room({ role: "guest", mySeats: [], seatMove: movable }))).toBeNull();
     expect(seatMoveLabelOf(room({ role: "guest", mySeats: ["s1"] }))).toBeNull();
+  });
+
+  it("is Continue here where the player's seat is on another device", () => {
+    const away = room({ role: "guest", seatMove: { ...movable, elsewhere: { seats: ["s1"] } } });
+    expect(seatMoveSheetOf(away)).toBe("notice");
+    expect(seatMoveLabelOf(away)).toBe("Continue here");
   });
 
   it("is a Reference row on the phone that opens the sheet, and only when offered", () => {

@@ -85,7 +85,7 @@ function codePage(input: SeatMovePageInput): SeatMovePage {
     kind: "page",
     sheet: "code",
     needsCode: !live && !gone && !codeProblem,
-    dismissOnLeave: false,
+    dismissOnLeave: codeProblem !== null,
     model: {
       title: t("seatMove.code.title"),
       headline: null,

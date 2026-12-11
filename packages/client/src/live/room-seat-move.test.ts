@@ -4,7 +4,7 @@ import { MemorySeatTokenStore } from "./room-seat-store.js";
 import type { RoomState } from "./room-state.js";
 import type { RoomSocketDeps, WebSocketLike } from "./room-socket.js";
 import { seatKeyFor } from "./seat-key.js";
-import { SEAT_ANSWER_MS } from "./seat-mover.js";
+import { SEAT_ANSWER_MS, SEAT_CLAIM_MS } from "./seat-mover.js";
 
 /** Moving a seat between a player's devices (#886), from the device's side: the room is this fake socket. */
 class FakeSocket implements WebSocketLike {
@@ -187,7 +187,7 @@ describe("Continue here", () => {
     first.lobby("phone");
     first.say({ kind: "seat-elsewhere", seats: REFS });
     first.drop();
-    for (const timer of t.timers.filter((x) => x.live && x.ms !== SEAT_ANSWER_MS)) timer.run();
+    for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
     await settle();
     const second = FakeSocket.all.at(-1)!;
     expect(second).not.toBe(first);
@@ -260,8 +260,32 @@ describe("a claim that does not go to plan", () => {
     const { t, socket } = await claimed();
     t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });
     expect(socket.of("seat-claim")).toHaveLength(1);
-    t.fire(SEAT_ANSWER_MS);
+    t.fire(SEAT_CLAIM_MS);
     expect(t.last()).toMatchObject({ claiming: false, problem: { what: "claim", reason: "no-answer" } });
+  });
+
+  it("is over at once where this device's own token brings the seat back: the room tells a holder of no other", async () => {
+    const t = setup();
+    const socket = await t.join({ continueSeat: true });
+    socket.welcome();
+    socket.lobby("me");
+    expect(socket.of("seat-claim")).toHaveLength(0);
+    expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: [] });
+  });
+
+  it("is asked again when its token came and the seat had moved on by the next connection", async () => {
+    const { t, socket } = await claimed();
+    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
+    socket.drop();
+    for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const second = FakeSocket.all.at(-1)!;
+    second.welcome();
+    second.lobby("phone");
+    second.say({ kind: "seat-elsewhere", seats: [{ seat: "s1", gen: 5 }] });
+    expect(second.of("seat-claim")).toHaveLength(1);
+    t.fire(SEAT_CLAIM_MS);
+    expect(t.last().claiming).toBe(false);
   });
 
   it("names the seats that came by it, so they count as the player's own", async () => {
@@ -280,11 +304,10 @@ describe("a claim that does not go to plan", () => {
     const { t, socket } = await claimed();
     socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
     socket.drop();
-    for (const timer of t.timers.filter((x) => x.live && x.ms !== SEAT_ANSWER_MS)) timer.run();
+    for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
     await settle();
     const second = FakeSocket.all.at(-1)!;
     second.welcome();
-    second.say({ kind: "seat-elsewhere", seats: [] });
     second.lobby("me");
     expect(second.of("seat-claim")).toHaveLength(0);
     expect(t.last()).toMatchObject({ claiming: false, arrived: ["s1"], problem: null });
@@ -319,7 +342,7 @@ describe("a claim that does not go to plan", () => {
     first.lobby("phone");
     first.say({ kind: "seat-elsewhere", seats: REFS });
     first.drop();
-    for (const timer of t.timers.filter((x) => x.live && x.ms !== SEAT_ANSWER_MS)) timer.run();
+    for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
     await settle();
     const second = FakeSocket.all.at(-1)!;
     second.welcome();
@@ -338,7 +361,7 @@ describe("a claim code", () => {
     first.lobby("me");
     t.controller.onRoomCommand({ kind: "room-seat-code" });
     first.drop();
-    for (const timer of t.timers.filter((x) => x.live && x.ms !== SEAT_ANSWER_MS)) timer.run();
+    for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
     await settle();
     const second = FakeSocket.all.at(-1)!;
     second.welcome();

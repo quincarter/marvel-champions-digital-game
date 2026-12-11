@@ -2607,7 +2607,8 @@ export class GameRoomLogic {
   /**
    * Tells each device that holds no seat which seats the same player holds on another one (`seat-elsewhere`, #886), when
    * that changed. Runs after the lobby is sent, so a reconnect's own seats are already back in its hands. A device with
-   * a seat key is always told once, an empty list included, so it never waits for an answer that will not come.
+   * a seat key and no seat is always told once, an empty list included, so it never waits for an answer that will not
+   * come; one that holds a seat is told only to take back what it was told before.
    */
   private tellElsewhere(lobby: LobbyRow): void {
     for (const p of this.participants.values()) {
