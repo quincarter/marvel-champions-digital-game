@@ -3382,6 +3382,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.importFailed": "No se pudo importar: {detail}",
   "saveData.importSyncBusy":
     "no se pudo pausar la sincronización para importar, así que no se ha reemplazado nada; inténtalo de nuevo",
+  "saveData.importOtherTabs":
+    "el juego sigue abierto en otra pestaña o ventana. Cierra las demás pestañas abiertas del juego e inténtalo de nuevo. No se ha reemplazado nada",
+  "saveData.restoringElsewhere":
+    "Se están restaurando los datos guardados en otra pestaña. El juego empezará aquí cuando termine. Si esa pestaña se ha bloqueado, ciérrala.",
+  "saveData.restoringElsewhere.start": "Empezar de todos modos",
   "saveData.importSyncWaiting":
     "la sincronización sigue ocupada, quizá a la espera de una respuesta en otra pestaña abierta del juego. Respóndela allí o cierra esa pestaña e inténtalo de nuevo. No se ha reemplazado nada",
   "saveData.replace.title": "¿Reemplazar todo lo de este dispositivo?",

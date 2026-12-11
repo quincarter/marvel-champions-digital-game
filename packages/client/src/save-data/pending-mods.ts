@@ -3,8 +3,8 @@
  * `replace-save-data.ts` writes the list, the reloaded app goes to Title, which opens Save data, which shows the
  * missing-mods step and only then clears the list, so a reload before that loses nothing and one after it repeats nothing.
  *
- * Kept in `sessionStorage`, which outlives a reload and is this tab's alone: the app's other tabs reload after an import too
- * (`other-tabs.ts`) and must not make the same offer. It is never exported or synced, nor is its `mcrestore.*` name an
+ * Kept in `sessionStorage`, which outlives a reload and is this tab's alone: the app's other tabs reload for an import too
+ * (`session-gate.ts`) and must not make the same offer. It is never exported or synced, nor is its `mcrestore.*` name an
  * `mc-*` one. Boot and Title read it on every start, so this module loads nothing.
  */
 export const PENDING_MODS_KEY = "mcrestore.missing-mods";

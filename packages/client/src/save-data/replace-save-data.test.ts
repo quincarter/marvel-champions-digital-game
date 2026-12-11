@@ -18,7 +18,7 @@ import {
 } from "../sync/sync-service.js";
 import { IdbSyncStateStore } from "../sync/sync-state.js";
 import { hasPendingMods, leavePendingMods, PENDING_MODS_KEY, pendingMods, clearPendingMods } from "./pending-mods.js";
-import { replaceSaveData, type ReplaceSaveDataDeps } from "./replace-save-data.js";
+import { replaceSaveData } from "./replace-save-data.js";
 import { exportSaveData, importSaveData, type KeyValueStorage } from "./save-data.js";
 import type { SaveFile } from "./save-file.js";
 import { savedPackOf } from "./saved-packs.js";
@@ -139,24 +139,18 @@ async function fileWith(deckId: string): Promise<SaveFile> {
   return { ...(await exportSaveData({ indexedDB, localStorage: storage, platform: "web" })), packs: [missing] };
 }
 
-const alone: ReplaceSaveDataDeps["otherTabs"] = {
-  begin: () => true,
-  failed: () => undefined,
-  announce: () => undefined,
-};
-
 const replaceOn = (
   d: Awaited<ReturnType<typeof linkedDevice>>,
   file: SaveFile,
   reload: () => void,
   importData: typeof importSaveData = importSaveData,
-  otherTabs: ReplaceSaveDataDeps["otherTabs"] = alone,
 ) =>
   replaceSaveData(file, {
     whileSyncPaused: (work) => d.service.whileSaveDataReplaced(work),
     seal: () => sealSaveDataStorage(d.storage),
     importData: (data, storage) => importData(data, { indexedDB: d.indexedDB, localStorage: storage, platform: "web" }),
-    otherTabs,
+    // The other sessions are `session-gate.test.ts`'s.
+    whileAlone: (work) => work(),
     leaveMods: (packs) => leavePendingMods(packs, d.session),
     reload,
   });
@@ -360,33 +354,6 @@ describe("replaceSaveData (PR #1447 review)", () => {
     await settle();
     expect(failed).toBe(false);
     expect(reloads).toBe(1);
-  });
-
-  test("the other tabs are told once the data is in, before the reload; a failed import tells them nothing", async () => {
-    const said: string[] = [];
-    const tabs: ReplaceSaveDataDeps["otherTabs"] = {
-      begin: () => said.push("begin") > 0,
-      failed: () => void said.push("failed"),
-      announce: () => void said.push("announce"),
-    };
-    const d = await linkedDevice(new FakeServer());
-    const failing = (): Promise<never> => Promise.reject(new Error("quota"));
-    await expect(replaceOn(d, await fileWith("x"), () => undefined, failing, tabs)).rejects.toThrow("quota");
-    expect(said).toEqual(["begin", "failed"]);
-    said.length = 0;
-    void replaceOn(d, await fileWith("x"), () => said.push("reload"), importSaveData, tabs);
-    await settle();
-    expect(said).toEqual(["begin", "announce", "reload"]);
-  });
-
-  test("a page already reloading for another tab's import writes nothing", async () => {
-    const d = await linkedDevice(new FakeServer());
-    await d.decks.put(deck("theirs"));
-    let reloads = 0;
-    void replaceOn(d, await fileWith("x"), () => reloads++, importSaveData, { ...alone, begin: () => false });
-    await settle();
-    expect(reloads).toBe(0);
-    expect((await d.decks.list()).map((one) => one.id as string)).toEqual(["theirs"]);
   });
 
   test("a reload that throws gives the session's writes back", async () => {

@@ -3322,6 +3322,11 @@ export const en = {
   "saveData.exportFailed": "Couldn't export: {detail}",
   "saveData.importFailed": "Couldn't import: {detail}",
   "saveData.importSyncBusy": "device sync could not be paused for the import, so nothing was replaced; try again",
+  "saveData.importOtherTabs":
+    "the game is still open in another tab or window. Close the other open tabs of the game, then try again. Nothing was replaced",
+  "saveData.restoringElsewhere":
+    "Save data is being restored in another tab. The game starts here when that is done. If that tab is stuck, close it.",
+  "saveData.restoringElsewhere.start": "Start anyway",
   "saveData.importSyncWaiting":
     "device sync is still busy, maybe waiting for an answer in another open tab of the game. Answer it there or close that tab, then try again. Nothing was replaced",
   "saveData.replace.title": "Replace everything on this device?",

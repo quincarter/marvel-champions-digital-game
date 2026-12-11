@@ -42,9 +42,9 @@ import { addPressShield } from "../ui/press-shield.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { deliverSaveFile, pickSaveFile } from "../save-data/file-transfer.js";
 import { browserSaveDataDeps, exportSaveData, importSaveData } from "../save-data/save-data.js";
-import { otherTabs } from "../save-data/other-tabs.js";
 import { clearPendingMods, pendingMods } from "../save-data/pending-mods.js";
 import { replaceSaveData } from "../save-data/replace-save-data.js";
+import { OtherSessionsOpen, sessionGate } from "../save-data/session-gate.js";
 import { sealSaveDataStorage } from "../save-data/storage-seal.js";
 import type { SaveFile } from "../save-data/save-file.js";
 import { receiveSaveFile, sendSaveFile } from "../save-data/transfer-client.js";
@@ -400,13 +400,14 @@ export class SaveDataOverlay extends Phaser.Scene {
     try {
       // Reloads once the file is in and never comes back here; the mods it lists are offered after that (`create`).
       await replaceSaveData(file, {
+        whileAlone: (work) => sessionGate.whileAlone(work),
         whileSyncPaused: whileSaveDataReplaced,
         seal: () => sealSaveDataStorage(),
         importData: (data, storage) => importSaveData(data, { ...browserSaveDataDeps(), localStorage: storage }),
-        otherTabs,
         reload: () => location.reload(),
       });
-    } catch (error) {
+    } catch (failure) {
+      const error = failure instanceof OtherSessionsOpen ? new Error(t("saveData.importOtherTabs")) : failure;
       if (this.sys.isActive()) this.#set({ kind: "menu" }, importFailedStatusOf(error));
     }
   }

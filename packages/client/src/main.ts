@@ -104,6 +104,12 @@ import {
 import { applyScreenSettings, readRefreshInfo } from "./platform/screen-settings.js";
 import { PowerSavingNoticeScene } from "./scenes/power-saving-notice.js";
 import { AchievementToastScene } from "./scenes/achievement-toast.js";
+import { bootRestoreWait } from "./save-data/restore-wait.js";
+import { sessionGate } from "./save-data/session-gate.js";
+
+// Before any store, setting or worker is opened: save data is never replaced under a running session, so this one counts
+// itself in, and waits here while another tab is importing (`save-data/session-gate.ts`). At once otherwise.
+await sessionGate.start(bootRestoreWait());
 
 // The one `Settings` instance for the whole app (`appSession().settings`), not a
 // second copy: `scenes/settings.ts` mutates that same object, and every text
