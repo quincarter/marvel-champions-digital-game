@@ -30,6 +30,9 @@ const model = (over: Partial<TrophyRoomPageModel> = {}): TrophyRoomPageModel => 
     descending: false,
     ascendingLabel: "Ascending ▲",
     descendingLabel: "Descending ▼",
+    hideEarnedLabel: "Hide earned",
+    hideEarned: false,
+    search: { text: "", placeholder: "Search achievements", clearLabel: "Clear search" },
   },
   list: {
     rows: [{ kind: "section", id: "wins", title: "Battles won", count: "0 of 1", expanded: false }],

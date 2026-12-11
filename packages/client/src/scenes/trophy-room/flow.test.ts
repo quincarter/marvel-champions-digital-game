@@ -7,7 +7,7 @@ import { TrophyRoomFlow } from "./flow.js";
 // The page model reads the saved progress and draws through the UI kit; nothing here draws.
 vi.mock("./trophy-room-page-model.js", () => ({ allExpanded: () => false, buildTrophyRoomPage: vi.fn() }));
 vi.mock("../../platform/trophy-room-view.js", () => ({
-  trophyRoomView: () => ({ sort: "category", descending: false, expanded: new Set() }),
+  trophyRoomView: () => ({ sort: "category", descending: false, expanded: new Set(), hideEarned: false }),
   rememberTrophyRoomView: vi.fn(),
 }));
 
@@ -122,5 +122,17 @@ describe("TrophyRoomFlow", () => {
     s.flow.focusChanged("row:a");
     s.flow.focusChanged("stats");
     expect(s.st.lastRow).toBe("row:a");
+  });
+
+  it("Hide earned flips the kept view; a new search text resets the scroll and draws once, the same text not at all", () => {
+    const s = setup();
+    s.flow.heard({ type: "hide-earned" });
+    expect(s.st.view.hideEarned).toBe(true);
+    s.changed.mockClear();
+    s.flow.heard({ type: "search", text: "rhino" });
+    expect(s.st.query).toBe("rhino");
+    expect(s.changed).toHaveBeenCalledTimes(1);
+    s.flow.heard({ type: "search", text: "rhino" });
+    expect(s.changed).toHaveBeenCalledTimes(1);
   });
 });

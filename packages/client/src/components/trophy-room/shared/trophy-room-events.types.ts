@@ -20,6 +20,10 @@ export type TrophyRoomEventDetail =
   | { readonly type: "sort"; readonly sort: TrophySort }
   /** The ascending or descending chip. */
   | { readonly type: "direction"; readonly descending: boolean }
+  /** The "Hide earned" chip: earned achievements leave the list, or come back. */
+  | { readonly type: "hide-earned" }
+  /** The search field took this text (blank: the families again). */
+  | { readonly type: "search"; readonly text: string }
   /** A family's heading: it folds or opens. */
   | { readonly type: "family"; readonly id: AchievementFamily }
   /** An achievement's card: its sheet opens. */

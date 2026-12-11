@@ -4,6 +4,7 @@
  * module only words and orders it. State is always a word as well as a look (EARNED / LOCKED / SOON), never color alone.
  */
 import { artLanguageNow } from "../art/art-source.js";
+import { queryScoreOf } from "./deck-search.js";
 import { t, type MessageKey } from "../i18n/translate.js";
 import { achievementTextIn } from "../progression/achievements-es.js";
 import {
@@ -28,6 +29,8 @@ export interface TrophyHeader {
   /** "12 of 140 achievements". */
   readonly earnedLabel: string;
 }
+
+export type AchievementTrophyRow = Extract<TrophyRow, { readonly kind: "achievement" }>;
 
 export type TrophyRow =
   | {
@@ -122,10 +125,17 @@ export interface TrophyView {
   readonly sort: TrophySort;
   readonly descending: boolean;
   readonly expanded: ReadonlySet<AchievementFamily>;
+  /** Earned achievements are left out of the list (#1424); off by default. */
+  readonly hideEarned: boolean;
 }
 
 /** Every family starts folded (#479), in the book's order. */
-export const DEFAULT_TROPHY_VIEW: TrophyView = { sort: "category", descending: false, expanded: new Set() };
+export const DEFAULT_TROPHY_VIEW: TrophyView = {
+  sort: "category",
+  descending: false,
+  expanded: new Set(),
+  hideEarned: false,
+};
 
 /** The book's order with every family open: the whole list, as `trophyRowsOf` gives it when asked for no view. */
 export const ALL_OPEN_TROPHY_VIEW: TrophyView = {
@@ -158,6 +168,37 @@ function ordered<T>(items: readonly T[], key: (item: T) => number | string, inde
     if (by !== 0) return desc ? -by : by;
     return index(a) - index(b);
   });
+}
+
+/** One achievement's row: its words, state, reward and progress. */
+function achievementRowOf(status: AchievementStatus): AchievementTrophyRow {
+  const state: TrophyState = !status.def.tracked ? "untracked" : status.earned ? "earned" : "locked";
+  const progress = status.progress
+    ? {
+        current: status.progress.current,
+        target: status.progress.target,
+        fraction: status.progress.target > 0 ? Math.min(1, status.progress.current / status.progress.target) : 0,
+      }
+    : null;
+  const words = achievementTextIn(status.def, artLanguageNow());
+  return {
+    kind: "achievement",
+    id: status.def.id,
+    name: words.name,
+    detail: state === "untracked" ? `${words.description} ${trackedLater()}.` : words.description,
+    state,
+    stateLabel: t(
+      state === "earned"
+        ? "trophies.state.earned"
+        : state === "locked"
+          ? "trophies.state.locked"
+          : "trophies.state.soon",
+    ),
+    reward: rewardOf(status),
+    progress,
+    progressLabel: progress ? `${progress.current} / ${progress.target}` : "",
+    ...(status.def.pack ? { packName: status.def.pack.name } : {}),
+  };
 }
 
 /**
@@ -213,7 +254,8 @@ export function trophyRowsOf(
       expanded,
     });
     if (!expanded) continue;
-    const sorted = ordered(f.members, statusKey, (s) => order.get(s.def.id)!, view.descending);
+    const listed = view.hideEarned ? f.members.filter((s) => !s.earned) : f.members;
+    const sorted = ordered(listed, statusKey, (s) => order.get(s.def.id)!, view.descending);
     // Inside Mods, the game's own achievements come first and each pack's follow under its own heading.
     const packIds = [...new Set(sorted.flatMap((s) => (s.def.pack ? [s.def.pack.id] : [])))];
     const grouped = [
@@ -231,36 +273,36 @@ export function trophyRowsOf(
     ];
     for (const { status, heading } of grouped) {
       if (heading) rows.push(heading);
-      const state: TrophyState = !status.def.tracked ? "untracked" : status.earned ? "earned" : "locked";
-      const progress = status.progress
-        ? {
-            current: status.progress.current,
-            target: status.progress.target,
-            fraction: status.progress.target > 0 ? Math.min(1, status.progress.current / status.progress.target) : 0,
-          }
-        : null;
-      const words = achievementTextIn(status.def, artLanguageNow());
-      rows.push({
-        kind: "achievement",
-        id: status.def.id,
-        name: words.name,
-        detail: state === "untracked" ? `${words.description} ${trackedLater()}.` : words.description,
-        state,
-        stateLabel: t(
-          state === "earned"
-            ? "trophies.state.earned"
-            : state === "locked"
-              ? "trophies.state.locked"
-              : "trophies.state.soon",
-        ),
-        reward: rewardOf(status),
-        progress,
-        progressLabel: progress ? `${progress.current} / ${progress.target}` : "",
-        ...(status.def.pack ? { packName: status.def.pack.name } : {}),
-      });
+      rows.push(achievementRowOf(status));
     }
   }
   return rows;
+}
+
+/**
+ * The achievements a search finds, best match first, across every family (the families' headings do not apply: a
+ * match is listed by itself, its state and reward on the card). It reads what the card shows (the name and the
+ * description in the app's language, the pack and the family), fuzzy and accent-free (`view/deck-search.ts`); every word
+ * of the query must match. Ties keep the book's order. `hideEarned` drops the earned ones. A blank query lists nothing:
+ * the caller shows the families then.
+ */
+export function trophySearchRowsOf(
+  statuses: readonly AchievementStatus[],
+  query: string,
+  hideEarned = false,
+): readonly AchievementTrophyRow[] {
+  if (query.trim() === "") return [];
+  const hits: { row: AchievementTrophyRow; score: number; index: number }[] = [];
+  statuses.forEach((status, index) => {
+    if (hideEarned && status.earned) return;
+    const row = achievementRowOf(status);
+    const score = queryScoreOf(query, {
+      primary: [row.name],
+      secondary: [row.detail, row.packName, familyLabelOf(status.def.family)],
+    });
+    if (score !== null) hits.push({ row, score, index });
+  });
+  return hits.sort((a, b) => b.score - a.score || a.index - b.index).map((hit) => hit.row);
 }
 
 /** Row heights: a family heading is slim; an achievement takes a line more on a phone, where its text wraps. */

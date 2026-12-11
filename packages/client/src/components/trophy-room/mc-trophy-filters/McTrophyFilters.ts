@@ -1,3 +1,4 @@
+import { type McSearchBar, type McSearchDetail } from "@mc/ui";
 import { html, nothing, type PropertyDeclarations } from "lit";
 import "../../filter-chips/mc-filter-chips/mc-filter-chips.js";
 import type { FilterPickDetail } from "../../filter-chips/mc-filter-chips/mc-filter-chips.types.js";
@@ -14,7 +15,8 @@ import type { McTrophyFiltersProps, TrophyFiltersModel } from "./mc-trophy-filte
  * The bar under the rank header: the Filters button (the sort in force on it; Y on a pad) beside Expand all / Collapse all
  * (R3), and, while the filters are open, the four sorts (Category, Complete %, Points, A-Z) and the two directions as
  * chips. The chosen chip is filled and its word says so. Stops: `filters-toggle`, `expand-all`, `sort:<id>`,
- * `dir:asc`, `dir:desc`.
+ * `dir:asc`, `dir:desc`, `hide:earned` (the Hide earned toggle chip). A search field (`search`) sits above the bar: its text is
+ * the screen's, kept in the store, and the list shows the matches by relevance while it is set.
  *
  * The chip rows are the shared `mc-filter-chips` group (keyed by id, one `mc-filter-pick` each); what a pick means is decided here.
  *
@@ -22,7 +24,8 @@ import type { McTrophyFiltersProps, TrophyFiltersModel } from "./mc-trophy-filte
  *
  * @element mc-trophy-filters
  * @prop model - The bar (`TrophyFiltersModel`).
- * @fires mc-trophy-room - `{ type: "filters-toggle" | "expand-all" | "sort" | "direction" }`.
+ * @fires mc-trophy-room - `{ type: "filters-toggle" | "expand-all" | "sort" | "direction" | "hide-earned" | "search" }`.
+ * @fires mc-search-focus - Bubbles from the search field: whether the caret is in it.
  */
 export class McTrophyFilters extends TrophyRoomElement implements McTrophyFiltersProps {
   static override styles = [McTrophyFiltersStyles];
@@ -35,6 +38,11 @@ export class McTrophyFilters extends TrophyRoomElement implements McTrophyFilter
     super();
     this.model = null;
     new FeatureRelay<TrophyRoomEventDetail>(this, TROPHY_ROOM_FEATURE);
+  }
+
+  /** The search field, for the route's caret rules. */
+  get field(): HTMLElement | null {
+    return this.renderRoot.querySelector<McSearchBar>("mc-search-bar")?.field ?? null;
   }
 
   #button(
@@ -72,10 +80,27 @@ export class McTrophyFilters extends TrophyRoomElement implements McTrophyFilter
     if (id === "asc" || id === "desc") this.emit({ type: "direction", descending: id === "desc" });
   };
 
+  #hidden = (event: CustomEvent<FilterPickDetail>): void => {
+    event.stopPropagation();
+    this.emit({ type: "hide-earned" });
+  };
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<div class="bar">
+    return html`<mc-search-bar
+        value=${m.search.text}
+        placeholder=${m.search.placeholder}
+        focus-placeholder=${m.search.focusPlaceholder ?? ""}
+        clear-label=${m.search.clearLabel}
+        escape-clears
+        search-stop="search"
+        @mc-search=${(event: CustomEvent<McSearchDetail>) => {
+          event.stopPropagation();
+          this.emit({ type: "search", text: event.detail.value });
+        }}
+      ></mc-search-bar>
+      <div class="bar">
         ${this.#button("filters-toggle", "toggle", m.toggleLabel, m.toggleGlyph, { type: "filters-toggle" })}
         ${this.#button("expand-all", "expand", m.expandLabel, m.expandGlyph, { type: "expand-all" })}
       </div>
@@ -97,6 +122,12 @@ export class McTrophyFilters extends TrophyRoomElement implements McTrophyFilter
                 .selected=${m.descending ? "desc" : "asc"}
                 stop-prefix="dir:"
                 @mc-filter-pick=${this.#directed}
+              ></mc-filter-chips>
+              <mc-filter-chips
+                class="chips"
+                .chips=${[{ id: "earned", label: m.hideEarnedLabel, selected: m.hideEarned }]}
+                stop-prefix="hide:"
+                @mc-filter-pick=${this.#hidden}
               ></mc-filter-chips>`
           : nothing
       }`;

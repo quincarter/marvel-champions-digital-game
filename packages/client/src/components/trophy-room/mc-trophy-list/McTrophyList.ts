@@ -1,5 +1,5 @@
 import { ThemeStyles } from "@mc/ui";
-import { html, LitElement, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ScrollMemory } from "../../../dom/scroll-memory.js";
 import { ScrollRegionController } from "../../../dom/scroll-region.controller.js";
@@ -20,7 +20,7 @@ import "../mc-trophy-tile/mc-trophy-tile.js";
  * `{ type: "achievement", id }`. Headings and cards are focus stops (`sec:<id>`, `row:<id>`); the focus route scrolls the
  * one it lands on into view. Its place is kept by the shared `ScrollRegionController` in the `memory` it is given.
  *
- * Needs `@mc/ui` defined (`mc-section-heading`, `mc-progress-bar`).
+ * Needs `@mc/ui` defined (`mc-section-heading`, `mc-progress-bar`, `mc-empty-state`).
  *
  * @element mc-trophy-list
  * @prop model - The rows (`TrophyListModel`).
@@ -62,8 +62,9 @@ export class McTrophyList extends LitElement implements McTrophyListProps {
   }
 
   override render() {
-    const { rows, groupLabels } = this.model;
+    const { rows, groupLabels, emptyNote } = this.model;
     return html`<div class="scroller" tabindex="-1" data-key="list">
+      ${rows.length === 0 && emptyNote ? html`<mc-empty-state align="center" size="14" .message=${emptyNote}></mc-empty-state>` : nothing}
       ${repeat(
         rows,
         (row) => trophyKeyOf(row),

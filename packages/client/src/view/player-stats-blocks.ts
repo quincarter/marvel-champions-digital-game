@@ -140,7 +140,10 @@ export function dashboardBlocksOf(
   return blocks;
 }
 
-/** A heading and a strip of pictures per group; a group left empty has neither. */
+/**
+ * A heading and a strip of pictures per group. A group left empty has neither, unless it says what it is waiting for
+ * (`empty`, #1424): then its heading and that note.
+ */
 function groupBlocksOf(
   groups: HeroCardsView["groups"],
   shown: (cards: HeroCardsView["groups"][number]["cards"]) => readonly DashCard[],
@@ -148,7 +151,12 @@ function groupBlocksOf(
   const blocks: DashBlock[] = [];
   for (const group of groups) {
     const cards = shown(group.cards);
-    if (cards.length === 0) continue;
+    if (cards.length === 0) {
+      if (group.empty === undefined) continue;
+      blocks.push({ kind: "heading", id: `${group.id}:head`, title: group.title });
+      blocks.push({ kind: "note", id: `${group.id}:empty`, text: group.empty });
+      continue;
+    }
     blocks.push({ kind: "heading", id: `${group.id}:head`, title: group.title });
     blocks.push(stripOf(`${group.id}:strip:0`, group.title, cards, group.limit));
   }

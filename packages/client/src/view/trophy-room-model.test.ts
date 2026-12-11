@@ -16,6 +16,7 @@ import {
   trophyHeaderOf,
   trophyRowHeightsOf,
   trophyRowsOf,
+  trophySearchRowsOf,
   trophySortLabel,
   type TrophyRow,
   type TrophyView,
@@ -104,7 +105,7 @@ describe("trophyRowsOf", () => {
     });
 
     it("by points orders achievements by what they are worth, ties in the book's order", () => {
-      const rows = trophyRowsOf(statuses, { sort: "points", descending: true, expanded: all });
+      const rows = trophyRowsOf(statuses, { sort: "points", descending: true, expanded: all, hideEarned: false });
       const worth = new Map(ACHIEVEMENTS.map((a) => [a.id, a.points]));
       let last = Infinity;
       for (const row of rows) {
@@ -248,5 +249,41 @@ describe("formatting and sizing", () => {
 
   it("gives a phone taller achievement rows than a desktop", () => {
     expect(trophyRowHeightsOf(true).achievement).toBeGreaterThan(trophyRowHeightsOf(false).achievement);
+  });
+});
+
+describe("trophySearchRowsOf", () => {
+  const statuses = achievementStatuses(history);
+
+  it("lists nothing for a blank query", () => {
+    expect(trophySearchRowsOf(statuses, "   ")).toEqual([]);
+  });
+
+  it("finds an achievement by a word of its name or description, accents and case aside, best match first", () => {
+    const target = ACHIEVEMENTS.find((a) => a.family === "villains") ?? ACHIEVEMENTS[0]!;
+    const word = target.name.split(/\s+/).find((w) => w.length > 4) ?? target.name;
+    const rows = trophySearchRowsOf(statuses, word.toUpperCase());
+    expect(rows.map((r) => r.id)).toContain(target.id);
+    expect(rows.every((r) => r.kind === "achievement")).toBe(true);
+    expect(trophySearchRowsOf(statuses, "zzzqqq nothing")).toEqual([]);
+  });
+
+  it("drops the earned ones when asked", () => {
+    const all = trophySearchRowsOf(statuses, "win");
+    const kept = trophySearchRowsOf(statuses, "win", true);
+    expect(all.some((r) => r.state === "earned")).toBe(true);
+    expect(kept.length).toBeLessThan(all.length);
+    expect(kept.every((r) => r.state !== "earned")).toBe(true);
+  });
+});
+
+describe("hide earned", () => {
+  it("leaves the earned achievements out of an open family, its count still whole", () => {
+    const statuses = achievementStatuses(history);
+    const hidden = trophyRowsOf(statuses, { ...ALL_OPEN, hideEarned: true });
+    expect(hidden.some((r) => r.kind === "achievement" && r.state === "earned")).toBe(false);
+    const shown = trophyRowsOf(statuses, ALL_OPEN);
+    expect(hidden.filter((r) => r.kind === "section")).toEqual(shown.filter((r) => r.kind === "section"));
+    expect(hidden.length).toBeLessThan(shown.length);
   });
 });

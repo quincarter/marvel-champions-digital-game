@@ -15,11 +15,22 @@ describe("trophyRoomView", () => {
 
   it("keeps the sort and the families the player opened", () => {
     const store = memory();
-    rememberTrophyRoomView({ sort: "points", descending: true, expanded: new Set(["wins", "feats"]) }, store);
+    rememberTrophyRoomView(
+      { sort: "points", descending: true, expanded: new Set(["wins", "feats"]), hideEarned: true },
+      store,
+    );
     const view = trophyRoomView(store);
     expect(view.sort).toBe("points");
     expect(view.descending).toBe(true);
     expect([...view.expanded].sort()).toEqual(["feats", "wins"]);
+    expect(view.hideEarned).toBe(true);
+  });
+
+  it("shows earned achievements unless the player hid them", () => {
+    expect(DEFAULT_TROPHY_VIEW.hideEarned).toBe(false);
+    const store = memory();
+    store.setItem(TROPHY_ROOM_VIEW_KEY, JSON.stringify({ sort: "points" }));
+    expect(trophyRoomView(store).hideEarned).toBe(false);
   });
 
   it("drops what it does not know, and reads nonsense as the default", () => {

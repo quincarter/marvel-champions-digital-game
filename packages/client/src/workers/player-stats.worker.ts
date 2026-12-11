@@ -17,9 +17,11 @@ interface WorkerGlobal {
 const worker = self as unknown as WorkerGlobal;
 
 worker.onmessage = (event: MessageEvent<StatsRequest>) => {
-  const { saves, kind, filter, designers } = event.data;
+  const { saves, kind, filter, designers, lang } = event.data;
   const names = statsNamesForSaves(saves, undefined, designers);
   worker.postMessage(
-    kind === "insights" ? { insights: deckInsightsOf(saves, names) } : { stats: playerStatsOf(saves, names, filter) },
+    kind === "insights"
+      ? { insights: deckInsightsOf(saves, names) }
+      : { stats: playerStatsOf(saves, names, filter, lang) },
   );
 };

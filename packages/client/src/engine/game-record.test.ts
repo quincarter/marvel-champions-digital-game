@@ -914,3 +914,129 @@ describe("game record: a card's failed resource use after a successful one (#129
     expect(seat.resources).toEqual({ physical: 0, mental: 0, energy: 0, wild: 1 });
   });
 });
+
+describe("game record: damage and thwart by card, and what plays saved (#1424)", () => {
+  async function table() {
+    const game = await recordedGame(RHINO_SOLO);
+    const state = game.state();
+    const player = state.players[0]!;
+    const owned = (type: string) =>
+      Object.values(state.instances).find(
+        (instance) => instance.ownerId === player.playerId && state.cardPool[instance.cardId]?.type === type,
+      )!;
+    const minion = Object.values(state.instances).find(
+      (instance) => state.cardPool[instance.cardId]?.type === "minion" && instance.ownerId === null,
+    )!;
+    const scheme = Object.values(state.instances).find(
+      (instance) => state.cardPool[instance.cardId]?.type === "main_scheme",
+    )!;
+    return {
+      state,
+      me: player.playerId,
+      hero: player.identity.instanceId,
+      heroCardId: state.instances[player.identity.instanceId]!.cardId as string,
+      villain: activeVillain(state).instanceId,
+      event: owned("event"),
+      ally: owned("ally"),
+      minion,
+      scheme,
+    };
+  }
+  const hit = (target: string, amount: number, source: string | null): GameEvent => ({
+    type: "damageDealt",
+    targetInstanceId: target as never,
+    amount,
+    sourceInstanceId: source as never,
+  });
+
+  test("damage to enemies is booked under the card that dealt it, whatever its type", async () => {
+    const t = await table();
+    const seat = recordEvents(
+      emptyRecord(),
+      [
+        hit(t.villain, 3, t.hero),
+        hit(t.villain, 4, t.event.instanceId),
+        hit(t.minion.instanceId, 2, t.ally.instanceId),
+        // Damage to a player character is no damage dealt to an enemy.
+        hit(t.hero, 5, t.villain),
+      ],
+      t.state,
+    ).seats[0]!;
+    expect(seat.damageBy).toEqual({ [t.heroCardId]: 3, [t.event.cardId]: 4, [t.ally.cardId]: 2 });
+    expect(seat.damage).toBe(9);
+  });
+
+  test("an Overkill excess comes back off the card whose hit spilled it, as off the seat's damage", async () => {
+    const t = await table();
+    const seat = recordEvents(
+      emptyRecord(),
+      [
+        hit(t.minion.instanceId, 5, t.event.instanceId),
+        { type: "overkillSpilled", fromInstanceId: t.minion.instanceId, toInstanceId: t.villain, amount: 2 },
+        hit(t.villain, 2, t.event.instanceId),
+      ],
+      t.state,
+    ).seats[0]!;
+    expect(seat.damageBy).toEqual({ [t.event.cardId]: 5 });
+    expect(seat.damage).toBe(5);
+  });
+
+  test("threat removed is booked under the card that removed it", async () => {
+    const t = await table();
+    const removed = (amount: number, source: string | null): GameEvent => ({
+      type: "threatRemoved",
+      schemeInstanceId: t.scheme.instanceId,
+      amount,
+      sourceInstanceId: source as never,
+    });
+    const seat = recordEvents(
+      emptyRecord(),
+      [removed(2, t.event.instanceId), removed(1, t.hero), removed(3, null)],
+      t.state,
+    ).seats[0]!;
+    expect(seat.thwartBy).toEqual({ [t.event.cardId]: 2, [t.heroCardId]: 1 });
+  });
+
+  describe("what plays saved on their printed costs", () => {
+    const played = (
+      t: Awaited<ReturnType<typeof table>>,
+      costReduced?: number,
+      instanceId: InstanceId = t.ally.instanceId,
+    ): GameEvent => ({
+      type: "cardPlayed",
+      playerId: t.me,
+      instanceId,
+      cardId: t.ally.cardId,
+      resourcesPaid: 0,
+      paid: { physical: 0, mental: 0, energy: 0, wild: 0 },
+      ...(costReduced !== undefined ? { costReduced } : {}),
+    });
+    const printed = (t: Awaited<ReturnType<typeof table>>): number =>
+      (t.state.cardPool[t.ally.cardId] as { cost: number }).cost;
+
+    test("a reduced play saves the difference; one at its whole printed cost is a free play", async () => {
+      const t = await table();
+      const cost = printed(t);
+      expect(cost).toBeGreaterThan(1);
+      const seat = recordEvents(emptyRecord(), [played(t, 1), played(t, cost), played(t)], t.state).seats[0]!;
+      expect(seat.costSaved).toEqual({ [t.ally.cardId]: 1 + cost });
+      expect(seat.playedFree).toEqual({ [t.ally.cardId]: 1 });
+    });
+
+    test("a play abandoned for an unpaid cost takes its saving back off, in a later command", async () => {
+      const t = await table();
+      const cost = printed(t);
+      const kept = recordEvents(emptyRecord(), [played(t, 1)], t.state);
+      const attempted = recordEvents(kept, [played(t, cost, t.event.instanceId)], t.state);
+      // The abandoned play is the second instance's; the first play's saving stays.
+      const after = recordEvents(
+        attempted,
+        [{ type: "playCostNotPaid", instanceId: t.event.instanceId, playerId: t.me }],
+        t.state,
+      );
+      expect(after.seats[0]!.costSaved).toEqual({ [t.ally.cardId]: 1 });
+      expect(after.seats[0]!.playedFree ?? {}).toEqual({});
+      expect(after.playSavings).toEqual({ [t.ally.instanceId]: { cardId: t.ally.cardId, saved: 1, free: false } });
+    });
+  });
+});

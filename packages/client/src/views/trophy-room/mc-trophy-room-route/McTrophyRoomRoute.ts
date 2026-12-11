@@ -136,6 +136,11 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
       store,
       focus: { focused: () => this.#focus.focused, focusKey: (key) => void this.#focus.focus(key) },
       afterDraw: () => draws.next(() => visit.alive),
+      resetScroll: () => {
+        scrollMemory.reset("list");
+        const scroller = this.#page()?.listScroller;
+        if (scroller) scroller.scrollTop = 0;
+      },
     });
     this.#glyphs = new ControlGlyphs(
       {
