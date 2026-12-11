@@ -38,7 +38,7 @@ describe("mc-pack-detail", () => {
         groups: [
           {
             label: "Requires",
-            links: [{ id: "a", name: "A", src: null, fit: "contain", letter: "A", openable: true }],
+            links: [{ id: "a", group: "requires", name: "A", src: null, fit: "contain", letter: "A", openable: true }],
           },
         ],
       },
