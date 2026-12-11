@@ -1611,6 +1611,16 @@ export class GameRoomLogic {
     }
     if (message.ch === "chat") return this.say(socket, who, message.text, message.cid);
     if (message.ch === "pod") return this.pod(socket, who, message);
+    // Succession (#884) is not handled yet (P4 and P5 replace this guard): refuse, and broadcast nothing.
+    if (
+      message.ch === "room" &&
+      (message.kind === "host-order" ||
+        message.kind === "host-handoff" ||
+        message.kind === "host-claim" ||
+        message.kind === "host-decline")
+    ) {
+      return this.refuse(socket, "not-allowed");
+    }
     if (message.ch === "room" && message.kind === "host-activity") return this.hostActivity(socket, who, message);
     if (message.ch === "room" && message.kind === "villain-cursor") return this.villainCursor(socket, who, message);
     if (message.ch === "room" && message.kind === "table-plan") return this.tablePlan(socket, who, message);

@@ -112,6 +112,13 @@ const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
   "not-saved": "room.refusal.notSaved",
   // Online campaigns: generic wording until the campaign lobby is worded.
   campaign: "room.refusal.generic",
+  // Host migration (#884): generic wording until its screens are worded.
+  "host-present": "room.refusal.generic",
+  claimed: "room.refusal.generic",
+  "not-eligible": "room.refusal.generic",
+  "stale-log": "room.refusal.generic",
+  "mods-mismatch": "room.refusal.generic",
+  "handing-over": "room.refusal.generic",
 };
 
 /** What to say about the room's last refusal, in plain language. */

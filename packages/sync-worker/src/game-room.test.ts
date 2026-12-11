@@ -114,6 +114,33 @@ describe("creating and joining", () => {
     expect(h.last("refused")!.reason).toBe("bad-message");
   });
 
+  it("refuses host-claim and the other succession messages for now, and broadcasts nothing", async () => {
+    const { send, host, hello } = await setup();
+    const h = await host();
+    const w = await hello();
+    const before = [h.sent.length, w.sent.length];
+    const claim = {
+      ch: "room",
+      kind: "host-claim",
+      slot: "organizer",
+      gen: 0,
+      stamp: { gid: "g", epoch: 1, count: 3, sum: "c0" },
+      mods: [],
+    };
+    await send(w, claim);
+    await send(w, { ch: "room", kind: "host-decline", slot: "organizer", gen: 0, why: "no-pack" });
+    await send(h, { ch: "room", kind: "host-order", slot: "organizer", order: ["s1"] });
+    await send(h, { ch: "room", kind: "host-handoff", slot: "organizer", to: "s1" });
+    expect(w.sent.slice(before[1]).map((m) => (m as { reason?: string }).reason)).toEqual([
+      "not-allowed",
+      "not-allowed",
+    ]);
+    expect(h.sent.slice(before[0]).map((m) => (m as { reason?: string }).reason)).toEqual([
+      "not-allowed",
+      "not-allowed",
+    ]);
+  });
+
   it("refuses text it cannot read", async () => {
     const { room } = await setup();
     const s = new FakeSocket();

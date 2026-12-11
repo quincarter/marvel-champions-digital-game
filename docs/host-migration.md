@@ -75,7 +75,8 @@ Client to room:
 - `host-handoff { slot, to: seatId }` host only. Starts a planned hand-over to that seat.
 - `host-claim { slot, gen, stamp: LogStamp, mods: LobbyMod[] }` a seat holder says "I will host". Answers an offer, or is a
   self-started take-over when the slot is vacant. `LogStamp = { gid, epoch, count, sum }` (`sum` the checksum at the last
-  checkpoint count at or below `count`, `CHECKSUM_EVERY` = 10, `replay-file.ts:25`). `mods` is what this device has installed
+  checkpoint count at or below `count`, `CHECKSUM_EVERY` = 10, `replay-file.ts:25`; below the first checkpoint it is
+  `checksums[0]`, never empty, so a short log is provable against a long one). `mods` is what this device has installed
   of the lobby's mods (id and version).
 - `host-decline { slot, gen, why? }` the offered seat will not (no pack, wrong build, user said no).
 
@@ -287,8 +288,9 @@ the same log (`state.pendingChoice`, `actingPlayer`, `acting-player.ts`). Cases:
   it stayed as a guest) as `guest`. `mergeRoomGames` already merges host and guest rows of one `gameKey` and unions
   `mySeats` (`progression/room-seats.ts:43-76`). A new optional `RoomPlayRecord.handedOver: { from, atCount }` on the
   successor's row records the hand-over for display and so a device that hosted part of a game is never counted twice.
-- `hostedRows` (Game Night Host, `room-seats.ts:142`) counts only the finishing host (question 4). The old host's unfinished
-  row counts for nothing; its `handedOver` save is excluded from "continue" and from stats.
+- `hostedRows` (Game Night Host, `room-seats.ts:142`) counts every device that hosted at least a quarter of the log (question 4, answer B: the finisher and any earlier
+  host whose stretch reached `count / 4` commands; `handedOver.atCount` gives each stretch). The old host's unfinished
+  row still has no game result of its own; its `handedOver` save is excluded from "continue" and from stats.
 - Adjusted (#909) is sticky and carried by the header and the room's latch, so a hand-over cannot launder it. The successor
   inherits `adjusted` from the mirror. A hand-over in a Cheats room stays a Cheats room.
 
@@ -406,33 +408,33 @@ the logic in `game-room-hosting.ts` to keep the 4,500-line room file's diff smal
   restores via `replayCoordinator` and tables re-sync; Competitive eligibility per the answer, `sides` unchanged.
 - **P16:** e2e with two real browsers: host hands off, co-host takes over on a drop; run once on the rig at the end.
 
-## 4. Open questions for the owner
+## 4. Owner's answers
 
-Everything the issue already settles (one arbiter, first committed write wins, same gid, same build and mods, no
+Answered by the owner: 1C, 2A, 3A, 4B, 5A (the choices below, with the chosen option marked). Everything the issue already settles (one arbiter, first committed write wins, same gid, same build and mods, no
 auto-answered choices, local saves as the fallback) is built as written. These are the real choices left.
 
 1. **How long before a vanished host is replaced?** A dropped socket is often a reload or a tunnel, and the old host is demoted
    once someone is committed.
-   - A. 15 seconds. *(Recommended: covers a reload, still feels automatic.)*
+   - A. 15 seconds.
    - B. Immediately on the socket closing (no pause, but every blip can flip the host).
-   - C. 60 seconds (safer against blips, the table waits visibly).
+   - C. 60 seconds (safer against blips, the table waits visibly). **Chosen: `HOST_GRACE_MS` = 60 000.**
 2. **Who may host a Competitive room after the host leaves?** The host's device judges both teams.
    - A. A teammate of the departing host; if the host held no seat (a referee) or no teammate is willing, any seated
-     player, with a banner naming the host's team to both teams. *(Recommended.)*
+     player, with a banner naming the host's team to both teams. **Chosen.**
    - B. Any seated player, banner to both teams.
    - C. One accept from each team before it commits.
 3. **Epic organizer.** Its pod coordinator log lives only on its device.
    - A. Planned hand-off only: the log moves with the hand-off; an unplanned organizer loss pauses the pod until they
-     return, as today. *(Recommended for v1.)*
+     return, as today. **Chosen.**
    - B. Also mirror the log to a named co-organizer so a drop hands over automatically (a new continuous relay, more
      traffic, a follow-up piece).
    - C. Change the pod link to keep full outbox history so tables can rebuild the coordinator (an engine change).
 4. **Who earns "Game Night Host" for a game that changed hands?**
-   - A. Only the device that hosted when it finished. *(Recommended: one credit per game, simplest to explain.)*
-   - B. Every device that hosted at least a quarter of the log.
+   - A. Only the device that hosted when it finished.
+   - B. Every device that hosted at least a quarter of the log. **Chosen.**
    - C. The original host as well as the finisher.
 5. **After a campaign room changes hands, the original host's own run is behind the new host's line. What is it offered?**
    - A. On its next visit to the room or its campaign list, "Take the room's version" with an explicit confirm, which
-     replaces its run with the newer line. *(Recommended: nothing is overwritten unasked.)*
+     replaces its run with the newer line. **Chosen.**
    - B. Never: it stays a stale fork and the player resumes from a copy.
    - C. Automatically, as soon as it rejoins as a guest.
