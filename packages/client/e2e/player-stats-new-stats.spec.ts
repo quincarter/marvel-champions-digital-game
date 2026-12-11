@@ -19,12 +19,28 @@ const stopsOf = (page: Page): Promise<Stop[]> =>
       (window as unknown as { __mcFocusRoutes?: Record<string, () => Stop[]> }).__mcFocusRoutes?.PlayerStats?.() ?? [],
   );
 
+/**
+ * The words are on the page, scrolled into view first: the lists run past the fold, and `findText` reads only what a
+ * player could see without scrolling. A redraw (a picture arriving) can replace the line meanwhile, so it is tried again.
+ */
+async function expectShown(page: Page, words: string): Promise<void> {
+  const line = page.locator('#mc-outlet [data-scene="PlayerStats"]').getByText(words, { exact: true }).first();
+  await waitFor(
+    async () => {
+      await line.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => undefined);
+      return (await findText(page, words, "PlayerStats")).length > 0 ? true : null;
+    },
+    `"${words}" on the page`,
+    20_000,
+  );
+}
+
 const keys = async (page: Page): Promise<string[]> => (await stopsOf(page)).map((s) => s.key);
 
 /**
  * Three Spider-Man wins over Rhino. With `numbers`, each seat carries the version 8 counts: Swinging Web Kick (01005)
- * dealt damage, For Justice! (01060) removed threat, the hero and Black Cat (01002) hit too, and Black Cat was played
- * for free once. Without, the games are older ones that carry none of them.
+ * dealt damage, For Justice! (01060) removed threat, the hero, Peter Parker and Black Cat (01002) hit too, and Black Cat was
+ * played for free once. Without, the games are older ones that carry none of them.
  */
 async function seedGames(page: Page, numbers: boolean): Promise<void> {
   await page.evaluate(async (numbers) => {
@@ -65,14 +81,15 @@ async function seedGames(page: Page, numbers: boolean): Promise<void> {
                 plays: { "01002": 1, "01005": 1, "01060": 1 },
                 activations: {},
                 entered: {},
-                damage: 13,
+                damage: 14,
                 thwart: 5,
                 defeated: false,
                 drawn: 12,
                 drawnCards: { "01005": 2, "01060": 1, "01002": 1 },
                 ...(numbers
                   ? {
-                      damageBy: { "01005": 4, "01001a": 6, "01002": 3 },
+                      // The hero face is the card id; its alter ego is a key of its own (`engine/identity-face-key.ts`).
+                      damageBy: { "01005": 4, "01001a": 6, "01001a#alterEgo": 1, "01002": 3 },
                       thwartBy: { "01060": 3, "01001a": 2 },
                       costSaved: { "01002": 2 },
                       playedFree: { "01002": 1 },
@@ -111,6 +128,7 @@ test("the Cards tab lists event damage and thwart, other damage, draws and savin
     "card:all:event-damage:strip:0:01005",
     "card:all:event-thwart:strip:0:01060",
     "card:all:other-damage:strip:0:01001a",
+    "card:all:other-damage:strip:0:01001a#alterEgo",
     "card:all:other-damage:strip:0:01002",
     "card:all:drawn:strip:0:01005",
     "card:all:saved:strip:0:01002",
@@ -121,23 +139,22 @@ test("the Cards tab lists event damage and thwart, other damage, draws and savin
     "Events: most damage",
     "Events: most threat removed",
     "Damage from everything but events",
+    // The hero's damage and its alter ego's, each with its own words.
+    "Hero: attacks and abilities",
+    "Alter-ego abilities",
     "Drawn most",
     "Cheapest plays: resources saved",
+    // Black Cat: 2 saved over three games, played for free once in each.
+    "Played 3× · 3× for free",
   ]) {
-    expect(await findText(page, words, "PlayerStats"), words).not.toHaveLength(0);
+    await expectShown(page, words);
   }
-  // Black Cat: 2 saved over three games, played for free once in each.
-  expect(await findText(page, "Played 3× · 3× for free", "PlayerStats")).not.toHaveLength(0);
 
   await page.goto("/?screen=stats&tab=records&unlock=all");
-  await waitFor(
-    async () => ((await findText(page, "Damage by source", "PlayerStats")).length > 0 ? true : null),
-    "the damage by source row",
-    30_000,
-  );
-  expect(
-    await findText(page, "Hero 18 · Allies 9 · Events 12 · Supports and upgrades 0 · Other 0", "PlayerStats"),
-  ).not.toHaveLength(0);
+  await waitFor(async () => ((await activeScenes(page)).includes("PlayerStats") ? true : null), "PlayerStats", 30_000);
+  await expectShown(page, "Damage by source");
+  // Both faces of the identity count as the hero: 18 and 3.
+  await expectShown(page, "Hero 21 · Allies 9 · Events 12 · Supports and upgrades 0 · Other 0");
   expect(errors).toEqual([]);
 });
 
@@ -146,18 +163,13 @@ test("older games without the numbers: each new list keeps its heading and says 
 }, info) => {
   test.setTimeout(120_000);
   await openCards(page, false, info.project.name === "phone");
-  await waitFor(
-    async () =>
-      (await findText(page, "No event has dealt damage to an enemy yet.", "PlayerStats")).length > 0 ? true : null,
-    "the event damage list's empty note",
-    30_000,
-  );
   for (const words of [
+    "No event has dealt damage to an enemy yet.",
     "No event has removed threat yet.",
     "No damage from heroes, allies, supports or upgrades yet.",
     "No card has been played for less than its printed cost yet.",
   ]) {
-    expect(await findText(page, words, "PlayerStats"), words).not.toHaveLength(0);
+    await expectShown(page, words);
   }
   // The draws were kept before version 8: that list has its cards.
   expect((await keys(page)).some((k) => k.startsWith("card:all:drawn:strip:0:"))).toBe(true);

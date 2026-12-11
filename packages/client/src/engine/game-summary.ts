@@ -156,7 +156,10 @@ export interface SeatSummary {
   /** The saved deck the seat played (`CorePlayer.deckId`) and its name then; absent for a precon or before version 6. */
   readonly deckId?: string;
   readonly deckName?: string;
-  /** `damage` and `thwart` by the card that dealt or removed it (`SeatRecord.damageBy`). Absent before version 8. */
+  /**
+   * `damage` and `thwart` by the card that dealt or removed it, an identity by its face (`SeatRecord.damageBy`,
+   * `cardFaceOfKey`). Absent before version 8.
+   */
   readonly damageBy?: Readonly<Record<string, number>>;
   readonly thwartBy?: Readonly<Record<string, number>>;
   /** Resources saved on printed costs, and plays that cost nothing, by card id (`SeatRecord.costSaved`). Absent before version 8. */
@@ -214,8 +217,9 @@ export interface GameSummary {
   /** Damage to the heroes and their allies by encounter cards, by card id (`GameRecord.hurtBy`). Absent before version 2. */
   readonly hurtBy?: Readonly<Record<string, number>>;
   /**
-   * At a win, the card id of the card that dealt the villain its last damage (the source `finalBlowBy` names the seat
-   * of); null when the engine named none or for any other result. Absent before version 2.
+   * At a win, the card id of the card that dealt the villain its last damage (an event or upgrade whose "(attack)" it
+   * was, before the hero attacking with it; `finalBlowBy` names the seat); null when the engine named none or for any
+   * other result. Absent before version 2.
    */
   readonly finalBlowCardId?: string | null;
   /** A competitive game's own result (`CompetitiveSummary`); absent for every cooperative game. */

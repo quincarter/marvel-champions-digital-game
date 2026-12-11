@@ -994,6 +994,20 @@ describe("the Cards tab's version 8 lists (#1424)", () => {
     ]);
   });
 
+  test("a hero and its alter ego that both dealt damage are two cards, and one part of Records' split", () => {
+    const save = v8({ damageBy: { spidey: 5, "spidey#alterEgo": 5, "cap#hero1": 2 } });
+    expect(groupsOf([save]).get("all:other-damage")!.cards).toEqual([
+      { cardId: "spidey", value: "5", detail: "Hero: attacks and abilities" },
+      { cardId: "spidey", face: { kind: "alterEgo" }, value: "5", detail: "Alter-ego abilities" },
+      { cardId: "cap", face: { kind: "heroForm", index: 1 }, value: "2", detail: "Hero: attacks and abilities" },
+    ]);
+    expect(groupsOf([save]).get("all:event-damage")!.cards).toEqual([]);
+    const records = section(playerStatsOf([save], NAMES).sections, "records");
+    expect(row(records, "fun:damage-source")).toMatchObject({
+      detail: "Hero 12 · Allies 0 · Events 0 · Supports and upgrades 0 · Other 0",
+    });
+  });
+
   test("the cards drawn most, and the resources saved on printed costs with the free plays", () => {
     const groups = groupsOf([v8(), v8()]);
     expect(groups.get("all:drawn")!.cards.map((c) => [c.cardId, c.value, c.detail])).toEqual([

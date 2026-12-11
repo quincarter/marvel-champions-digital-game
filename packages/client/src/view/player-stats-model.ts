@@ -20,6 +20,7 @@ import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
 import { dedupeRoomGames, deckKeyOfPlayer, isMySeatIndex, isRoomCheatSave, villainNameOf } from "./deck-insights.js";
 import { byDesigner, matchupsOf, winTierOf, type MatchupAxes, type Matchups, type WinTier } from "./matchup-grid.js";
 import type { CardLanguage } from "../art/card-language.js";
+import { cardFaceOfKey, type OtherIdentityFace } from "../engine/identity-face-key.js";
 import { t, type MessageKey, type Params } from "../i18n/translate.js";
 
 export interface StatsNames {
@@ -177,6 +178,8 @@ export interface HeroCardsView {
     readonly empty?: string;
     readonly cards: readonly {
       readonly cardId: string;
+      /** The face the number is for, when it is not the card's own (an identity's alter ego, or an additional hero form). */
+      readonly face?: OtherIdentityFace;
       readonly value: string;
       readonly detail: string;
       /** A hero's own card (its aspect is `hero:<id>`): the "Hide hero cards" toggle leaves these out. */
@@ -1397,11 +1400,20 @@ function allCardsOf(games: readonly GameFacts[], names: StatsNames, lang: CardLa
 type CardGroup = HeroCardsView["groups"][number];
 type Seated = { readonly won: boolean; readonly seat: SeatSummary };
 
-/** What a card of `type` is, as a source of damage (#1424): its picture's caption on "Damage from everything but events". */
-function damageKindOf(type: string | undefined): "hero" | "alterEgo" | "ally" | "support" | "upgrade" | "other" {
+/**
+ * What the card face behind a `damageBy` key is, as a source of damage (#1424): its picture's caption on "Damage from
+ * everything but events". Both sides of an identity are one `hero_identity` card, so its alter ego is told by the face.
+ */
+function damageKindOf(
+  key: string,
+  names: StatsNames,
+): "hero" | "alterEgo" | "ally" | "support" | "upgrade" | "event" | "other" {
+  const { cardId, face } = cardFaceOfKey(key);
+  if (face) return face.kind === "alterEgo" ? "alterEgo" : "hero";
+  const type = names.cardType(cardId);
   if (type === "hero_identity" || type === "hero") return "hero";
   if (type === "alter_ego_identity" || type === "alter_ego") return "alterEgo";
-  if (type === "ally" || type === "support" || type === "upgrade") return type;
+  if (type === "ally" || type === "support" || type === "upgrade" || type === "event") return type;
   return "other";
 }
 
@@ -1410,7 +1422,7 @@ function damageKindOf(type: string | undefined): "hero" | "alterEgo" | "ally" | 
  *
  * - events by the damage they dealt to the villain and minions, and by the threat they removed;
  * - every other card by the damage it dealt (the hero's basic attacks and abilities under its hero face, the alter ego's
- *   under that face, allies, supports, upgrades, anything else the seat controlled), counted as the seat's damage is;
+ *   under that face, each as a card of its own; allies, supports, upgrades, anything else the seat controlled), counted as the seat's damage is;
  * - the cards drawn most (the opening hand included);
  * - the resources saved on printed costs: each play's printed cost less what its cost took, so a free play saves all of
  *   it. A cost increase never counts below zero.
@@ -1424,7 +1436,8 @@ function cardNumbersOf(
   lang: CardLanguage,
 ): CardGroup[] {
   const words = (key: MessageKey, params?: Params): string => t(key, params, lang);
-  const nameOf = (id: string): string => names.cardName(id) ?? id;
+  const cardOfKey = (key: string): string => cardFaceOfKey(key).cardId;
+  const nameOf = (key: string): string => names.cardName(cardOfKey(key)) ?? key;
   const sum = (pick: (seat: SeatSummary) => Readonly<Record<string, number>> | undefined): Map<string, number> => {
     const totals = new Map<string, number>();
     for (const { seat } of used)
@@ -1434,8 +1447,9 @@ function cardNumbersOf(
   const ranked = (totals: ReadonlyMap<string, number>, keep: (id: string) => boolean): [string, number][] =>
     [...totals.entries()]
       .filter(([id, n]) => n > 0 && keep(id))
-      .sort(([a, x], [b, y]) => y - x || nameOf(a).localeCompare(nameOf(b)))
-      .filter(withinPool(names, ([id]) => id));
+      // One identity's faces share a name: the hero face (the plain id) goes first.
+      .sort(([a, x], [b, y]) => y - x || nameOf(a).localeCompare(nameOf(b)) || a.localeCompare(b))
+      .filter(withinPool(names, ([id]) => cardOfKey(id)));
   const isEvent = (id: string): boolean => names.cardType(id) === "event";
   const playsOf = (id: string): number => plays.get(id) ?? 0;
   const group = (id: string, title: MessageKey, empty: MessageKey, cards: CardGroup["cards"]): CardGroup => ({
@@ -1475,11 +1489,14 @@ function cardNumbersOf(
       "all:other-damage",
       "stats.cards.otherDamage",
       "stats.cards.otherDamageNone",
-      ranked(damage, (id) => !isEvent(id)).map(([cardId, n]) => ({
-        cardId,
-        value: String(n),
-        detail: words(`stats.cards.kind.${damageKindOf(names.cardType(cardId))}`),
-      })),
+      ranked(damage, (key) => damageKindOf(key, names) !== "event").map(([key, n]) => {
+        const kind = damageKindOf(key, names);
+        return {
+          ...cardFaceOfKey(key),
+          value: String(n),
+          detail: words(`stats.cards.kind.${kind === "event" ? "other" : kind}`),
+        };
+      }),
     ),
     group(
       "all:drawn",
@@ -1520,16 +1537,8 @@ function damageBySourceRowOf(seats: readonly SeatSummary[], names: StatsNames, l
   const parts = { hero: 0, ally: 0, event: 0, gear: 0, other: 0 };
   for (const seat of counted)
     for (const [card, n] of Object.entries(seat.damageBy ?? {})) {
-      const type = names.cardType(card);
-      const kind = damageKindOf(type);
-      const part =
-        type === "event"
-          ? "event"
-          : kind === "hero" || kind === "alterEgo"
-            ? "hero"
-            : kind === "support" || kind === "upgrade"
-              ? "gear"
-              : kind;
+      const kind = damageKindOf(card, names);
+      const part = kind === "alterEgo" ? "hero" : kind === "support" || kind === "upgrade" ? "gear" : kind;
       parts[part] += n;
     }
   const label = t("stats.damageBySource", undefined, lang);

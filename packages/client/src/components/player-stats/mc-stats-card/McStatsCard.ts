@@ -12,7 +12,7 @@ import type { McStatsCardProps, StatsCardModel } from "./mc-stats-card.types.js"
  *
  * @element mc-stats-card
  * @prop card - The card (`StatsCardModel`).
- * @fires mc-pressed - A hold or Inspect: `{ type: "card", cardId }`.
+ * @fires mc-pressed - A hold or Inspect: `{ type: "card", cardId, face? }`.
  */
 export class McStatsCard extends McPress implements McStatsCardProps {
   static override styles = McStatsCardStyles;
@@ -31,7 +31,8 @@ export class McStatsCard extends McPress implements McStatsCardProps {
   protected override willUpdate(changed: PropertyValues): void {
     if (!changed.has("card")) return;
     this.stop = this.card?.key ?? "";
-    this.holdAction = this.card ? { type: "card", cardId: this.card.cardId } : null;
+    const card = this.card;
+    this.holdAction = card ? { type: "card", cardId: card.cardId, ...(card.face ? { face: card.face } : {}) } : null;
   }
 
   /** The route's Enter: a card's one action is Inspect. */
@@ -42,7 +43,11 @@ export class McStatsCard extends McPress implements McStatsCardProps {
   override render() {
     const card = this.card;
     if (!card) return nothing;
-    return html`<mc-picture-tile card-id=${card.cardId} .picture=${card.picture ?? { src: null }}></mc-picture-tile>
+    return html`<mc-picture-tile
+        card-id=${card.cardId}
+        .cardFace=${card.face}
+        .picture=${card.picture ?? { src: null }}
+      ></mc-picture-tile>
       <div class="value">${card.value}</div>
       <div class="detail">${card.detail}</div>`;
   }

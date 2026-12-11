@@ -17,6 +17,7 @@ import {
 import { LocalEngineHost } from "./local-host.js";
 import type { SessionConfig } from "./host.js";
 import { emptyRecord, recordEvents, type GameRecord } from "./game-record.js";
+import { summarizeGame } from "./game-summary.js";
 
 const RHINO_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -915,10 +916,23 @@ describe("game record: a card's failed resource use after a successful one (#129
   });
 });
 
+/** `state` with its first player's identity showing another face, as a state after a form change has it. */
+const inForm = (
+  state: GameState,
+  to: { readonly form: "hero" | "alterEgo"; readonly heroFormIndex: number | null },
+): GameState => ({
+  ...state,
+  players: state.players.map((player, seat) =>
+    seat === 0 ? { ...player, identity: { ...player.identity, ...to } } : player,
+  ),
+});
+
 describe("game record: damage and thwart by card, and what plays saved (#1424)", () => {
   async function table() {
     const game = await recordedGame(RHINO_SOLO);
-    const state = game.state();
+    const started = game.state();
+    // In hero form; the game starts in alter-ego form.
+    const state = inForm(started, { form: "hero", heroFormIndex: 0 });
     const player = state.players[0]!;
     const owned = (type: string) =>
       Object.values(state.instances).find(
@@ -997,6 +1011,193 @@ describe("game record: damage and thwart by card, and what plays saved (#1424)",
     expect(seat.thwartBy).toEqual({ [t.event.cardId]: 2, [t.heroCardId]: 1 });
   });
 
+  test("a card it came through that no state knows falls back to the source, for damage and for threat", async () => {
+    const t = await table();
+    const viaInstanceId = "gone" as InstanceId;
+    const record = recordEvents(
+      emptyRecord(),
+      [
+        { ...hit(t.villain, 3, t.hero), viaInstanceId } as GameEvent,
+        {
+          type: "threatRemoved",
+          schemeInstanceId: t.scheme.instanceId,
+          amount: 2,
+          sourceInstanceId: t.hero,
+          viaInstanceId,
+        },
+      ],
+      t.state,
+    );
+    expect(record.seats[0]!.damageBy).toEqual({ [t.heroCardId]: 3 });
+    expect(record.seats[0]!.thwartBy).toEqual({ [t.heroCardId]: 2 });
+    expect(record.lastVillainDamage?.sourceCardId).toBe(t.heroCardId);
+  });
+
+  test("the villain's last damage names the event whose attack it was, and the hero attacking as its source", async () => {
+    const t = await table();
+    const record = recordEvents(
+      emptyRecord(),
+      [{ ...hit(t.villain, 8, t.hero), viaInstanceId: t.event.instanceId } as GameEvent],
+      t.state,
+    );
+    expect(record.lastVillainDamage).toMatchObject({ sourceInstanceId: t.hero, sourceCardId: t.event.cardId });
+    const won: GameState = { ...t.state, outcome: { result: "win", reason: "villainDefeated" } };
+    const summary = summarizeGame(won, record)!;
+    expect(summary.finalBlowCardId).toBe(t.event.cardId);
+    expect(summary.finalBlowBy).toBe(t.heroCardId);
+  });
+
+  describe("an identity's damage is kept by the face that dealt it", () => {
+    const HERO = { form: "hero", heroFormIndex: 0 } as const;
+    const ALTER_EGO = { form: "alterEgo", heroFormIndex: null } as const;
+    const change = (t: Awaited<ReturnType<typeof table>>, to: "hero" | "alterEgo"): GameEvent => ({
+      type: "formChanged",
+      playerId: t.me,
+      to,
+    });
+
+    test("an alter-ego ability's damage, a form change, then the hero's attack: two entries", async () => {
+      const t = await table();
+      const ability = recordEvents(emptyRecord(), [hit(t.villain, 1, t.hero)], inForm(t.state, ALTER_EGO));
+      const flipped = recordEvents(ability, [change(t, "hero")], inForm(t.state, HERO));
+      const attacked = recordEvents(flipped, [hit(t.villain, 2, t.hero)], inForm(t.state, HERO));
+      const both = { [`${t.heroCardId}#alterEgo`]: 1, [t.heroCardId]: 2 };
+      expect(attacked.seats[0]!.damageBy).toEqual(both);
+      expect(attacked.seats[0]!.damage).toBe(3);
+      // The final blow names a card, not a face.
+      expect(attacked.lastVillainDamage?.sourceCardId).toBe(t.heroCardId);
+
+      // The same events in one command, whose state has only the last form: the same entries.
+      const once = recordEvents(
+        emptyRecord(),
+        [hit(t.villain, 1, t.hero), change(t, "hero"), hit(t.villain, 2, t.hero)],
+        inForm(t.state, HERO),
+      );
+      expect(once.seats[0]!.damageBy).toEqual(both);
+    });
+
+    test("there and back within one command: each hit is under the face up at it, threat too", async () => {
+      const t = await table();
+      const thwarted: GameEvent = {
+        type: "threatRemoved",
+        schemeInstanceId: t.scheme.instanceId,
+        amount: 4,
+        sourceInstanceId: t.hero,
+      };
+      const seat = recordEvents(
+        emptyRecord(),
+        [hit(t.villain, 3, t.hero), change(t, "alterEgo"), hit(t.villain, 1, t.hero), thwarted, change(t, "hero")],
+        inForm(t.state, HERO),
+      ).seats[0]!;
+      expect(seat.damageBy).toEqual({ [t.heroCardId]: 3, [`${t.heroCardId}#alterEgo`]: 1 });
+      expect(seat.thwartBy).toEqual({ [`${t.heroCardId}#alterEgo`]: 4 });
+    });
+
+    test("an Overkill excess comes off the face that hit, though the form changed before it spilled", async () => {
+      const t = await table();
+      const struck = recordEvents(emptyRecord(), [hit(t.minion.instanceId, 5, t.hero)], inForm(t.state, ALTER_EGO));
+      const seat = recordEvents(
+        struck,
+        [
+          change(t, "hero"),
+          { type: "overkillSpilled", fromInstanceId: t.minion.instanceId, toInstanceId: t.villain, amount: 2 },
+        ],
+        inForm(t.state, HERO),
+      ).seats[0]!;
+      expect(seat.damageBy).toEqual({ [`${t.heroCardId}#alterEgo`]: 3 });
+    });
+
+    test("a foldable identity's hero forms are told apart by the faces its change names", async () => {
+      const t = await table();
+      const toForm = (from: number | null, index: number | null): GameEvent => ({
+        type: "formChanged",
+        playerId: t.me,
+        to: index === null ? "alterEgo" : "hero",
+        fromHeroFormIndex: from,
+        heroFormIndex: index,
+      });
+      const seat = recordEvents(
+        emptyRecord(),
+        [
+          hit(t.villain, 1, t.hero),
+          toForm(1, 0),
+          hit(t.villain, 2, t.hero),
+          toForm(0, null),
+          hit(t.villain, 4, t.hero),
+          toForm(null, 1),
+          hit(t.villain, 8, t.hero),
+          toForm(1, 0),
+        ],
+        inForm(t.state, HERO),
+      ).seats[0]!;
+      expect(seat.damageBy).toEqual({
+        [`${t.heroCardId}#hero1`]: 9,
+        [t.heroCardId]: 2,
+        [`${t.heroCardId}#alterEgo`]: 4,
+      });
+    });
+
+    test("a progressing identity swapped mid-command keeps its damage under the version that dealt it", async () => {
+      const t = await table();
+      const seat = recordEvents(
+        emptyRecord(),
+        [
+          hit(t.villain, 1, t.hero),
+          {
+            type: "identitySwapped",
+            playerId: t.me,
+            instanceId: t.hero,
+            fromCardId: "first-version" as never,
+            toCardId: t.heroCardId as never,
+          },
+          hit(t.villain, 2, t.hero),
+        ],
+        t.state,
+      ).seats[0]!;
+      expect(seat.damageBy).toEqual({ "first-version": 1, [t.heroCardId]: 2 });
+    });
+
+    test("the engine's own form changes: a game folded command by command equals one folded at once, as a replay may", async () => {
+      const driver = import.meta.glob("../../../cards/src/testing/qa-bench.ts");
+      /* eslint-disable @typescript-eslint/no-explicit-any */
+      const qa: any = await Object.values(driver)[0]!();
+      let state: GameState = qa.rhino(1, "ant-leadership");
+      /* eslint-enable @typescript-eslint/no-explicit-any */
+      const { playerId, identity } = state.players[0]!;
+      const villain = state.activeVillainId as InstanceId;
+      const cardId = identity.cardId as string;
+      const commands: { events: GameEvent[]; state: GameState }[] = [{ events: [], state }];
+      const changeTo = (to: unknown): void => {
+        // Each change is a new round's, as far as the once-per-round limit goes.
+        const rested = {
+          ...state,
+          players: state.players.map((p) => ({ ...p, identity: { ...p.identity, changedFormThisRound: false } })),
+        };
+        const done = qa.drive(rested, { type: "changeForm", playerId, to }, {});
+        expect(done.accepted).toBe(true);
+        expect(done.events.some((e: GameEvent) => e.type === "formChanged")).toBe(true);
+        state = done.state;
+        // A hit by the identity after the change, in the same command.
+        commands.push({ events: [...done.events, hit(villain, 1, identity.instanceId)], state });
+      };
+      changeTo({ heroForm: 1 });
+      changeTo("alterEgo");
+      changeTo({ heroForm: 0 });
+      const live = commands.reduce((record, step) => recordEvents(record, step.events, step.state), emptyRecord());
+      const atOnce = recordEvents(
+        emptyRecord(),
+        commands.flatMap((step) => step.events),
+        state,
+      );
+      const mine = (record: GameRecord) =>
+        Object.fromEntries(
+          Object.entries(record.seats[0]!.damageBy ?? {}).filter(([key]) => key.split("#")[0] === cardId),
+        );
+      expect(mine(live)).toEqual({ [`${cardId}#hero1`]: 1, [`${cardId}#alterEgo`]: 1, [cardId]: 1 });
+      expect(mine(atOnce)).toEqual(mine(live));
+    });
+  });
+
   describe("played on real cards: an (attack) or (thwart) card is credited, not the identity using it", () => {
     const BENCH = import.meta.glob("../../../cards/src/testing/qa-bench.ts");
     /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -1018,6 +1219,9 @@ describe("game record: damage and thwart by card, and what plays saved (#1424)",
       expect(dealt[0].viaInstanceId).toBe(given.id);
       const seat = recordEvents(emptyRecord(), done.events, done.state, qa.DEPS).seats[0]!;
       expect(seat.damageBy).toEqual({ "01005": 8 });
+      expect(recordEvents(emptyRecord(), done.events, done.state, qa.DEPS).lastVillainDamage?.sourceCardId).toBe(
+        "01005",
+      );
     });
 
     test("For Justice! (01060) books the threat its thwart removes under 01060", async () => {
