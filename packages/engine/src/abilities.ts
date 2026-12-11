@@ -599,7 +599,18 @@ export type AbilityTriggerSpec =
       /** Not while an earlier use of it by the same card is still resolving: see the interrupt trigger's own. */
       readonly notWhileResolving?: boolean;
     }
-  | { readonly kind: "whenRevealed" }
+  | {
+      readonly kind: "whenRevealed";
+      /**
+       * "When Revealed (Hero):" / "When Revealed (Alter-Ego):": it triggers only if the revealing player is in this form
+       * when the card is revealed. Read once, when the card's When Revealed abilities are gathered, not as each one
+       * resolves: RRG 1.8 "Ability" (p. 4) lets a form-qualified ability be used only "if the player triggering the
+       * ability is in the specified form", and every When Revealed ability on a card triggers at one timing point, the
+       * reveal ("When Revealed Abilities", p. 48). So Swinging Assault's Alter-Ego ability changing to hero form does
+       * not make its Hero ability trigger too (#1434).
+       */
+      readonly form?: Form;
+    }
   | { readonly kind: "whenDefeated" }
   /**
    * RRG 1.8 "When Completed Abilities" (p. 48): "equivalent to … 'Forced Interrupt: When this scheme is completed…'".

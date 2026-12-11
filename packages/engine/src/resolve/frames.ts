@@ -3,7 +3,9 @@
 import type { AbilityId, AbilityReference, CardId } from "@mc/content";
 import { type Ctx, nextFrameId, pushFrames, updateFrame } from "../ctx.js";
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
-import { cardOf, getInstance, villainOf, villainStageOf } from "../query.js";
+import { cardOf, getInstance, getPlayer, villainOf, villainStageOf } from "../query.js";
+import type { GameState } from "../state.js";
+import type { AbilityDefinition } from "../abilities.js";
 import {
   abilityIsOneAttack,
   activeAbilityRefs,
@@ -592,7 +594,13 @@ export function gameAbilityFrames(
    */
   actingPlayerId: PlayerId | null = null,
 ): readonly StackFrame[] {
-  return gameAbilityIds(ctx, instanceId, kinds, refsOverride).map((abilityId) =>
+  return gameAbilityIds(
+    ctx,
+    instanceId,
+    kinds,
+    refsOverride,
+    controllerOf(ctx.state, instanceId) ?? actingPlayerId,
+  ).map((abilityId) =>
     abilityFrame(
       ctx,
       {
@@ -618,6 +626,12 @@ export function gameAbilityIds(
   instanceId: InstanceId,
   kinds: readonly GameAbilityKind[],
   refsOverride?: readonly AbilityReference[],
+  /**
+   * The player whose form a "When Revealed (Hero)" / "(Alter-Ego)" ability reads (`whenRevealedFormAllows`): the
+   * revealing player, or the card's controller. Gathered here, before any of them resolves, so an earlier one changing
+   * that player's form does not change which of the others trigger (#1434).
+   */
+  actingPlayerId: PlayerId | null = null,
 ): readonly AbilityId[] {
   const card = cardOf(ctx.state, instanceId);
   if (!card) return [];
@@ -635,9 +649,26 @@ export function gameAbilityIds(
     if (!definition) continue;
     const kind = definition.attachInstruction ? "attachInstruction" : definition.trigger.kind;
     if (!kinds.includes(kind as GameAbilityKind)) continue;
+    if (!whenRevealedFormAllows(ctx.state, definition, actingPlayerId)) continue;
     ids.push(ref.id);
   }
   return ids;
+}
+
+/**
+ * False for a "When Revealed (Hero)" / "When Revealed (Alter-Ego)" ability whose player is in the other form: it does
+ * not trigger (RRG 1.8 "Ability", p. 4), nor when no player is known to read, as the `form` predicate it replaces.
+ * True for every other ability.
+ */
+export function whenRevealedFormAllows(
+  state: GameState,
+  definition: AbilityDefinition,
+  playerId: PlayerId | null,
+): boolean {
+  const trigger = definition.trigger;
+  if (trigger.kind !== "whenRevealed" || trigger.form === undefined) return true;
+  const player = playerId === null ? undefined : getPlayer(state, playerId);
+  return player?.identity.form === trigger.form;
 }
 
 export function pushGameAbilities(

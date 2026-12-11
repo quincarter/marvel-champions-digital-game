@@ -232,6 +232,20 @@ describe("Swinging Assault (27168)", () => {
     expect(assaultFlips(events, villain)).toBe(1);
   });
 
+  it("27168: revealed in alter-ego, only the Alter-Ego ability triggers, so the villain attacks once (#1434)", () => {
+    // RRG 1.8 "Ability" (p. 4): a "(Hero)" ability triggers only if the revealing player is in hero form, read at the
+    // reveal. The Alter-Ego ability's change to hero form must not make the Hero ability trigger as well.
+    const state = venomGame();
+    const villain = activeVillain(state).instanceId;
+    const stacked = stackEncounterDeck(state, "01186", "27168");
+    const { events } = driveEvents(WAVE5_DEPS, stacked, endTurn(P1));
+    const revealed = events.findIndex((e) => e.type === "encounterCardRevealed" && e.cardId === "27168");
+    const nextReveal = events.findIndex((e, i) => i > revealed && e.type === "encounterCardRevealed");
+    const during = events.slice(revealed, nextReveal === -1 ? undefined : nextReveal);
+    expect(during.filter((e) => e.type === "attackResolved" && e.enemyInstanceId === villain)).toHaveLength(1);
+    expect(during.some((e) => e.type === "abilityResolved" && e.abilityId === "27168.when-revealed-hero")).toBe(false);
+  });
+
   it("27168.when-revealed-hero: the villain attacks you, with 1 additional boost card for that activation", () => {
     const state = venomGame();
     const identity = identityOf(state);
