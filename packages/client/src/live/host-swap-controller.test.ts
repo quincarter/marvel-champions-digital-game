@@ -548,6 +548,46 @@ describe("the campaign preflight before a claim (#884, docs/host-migration.md 2.
     expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
   });
 
+  it("a pass judged against one room copy is not reused once a newer copy arrives: the check runs again before the claim", async () => {
+    let ready = false;
+    const waiting: ((check: HandoverCheck | null) => void)[] = [];
+    const preflight = vi.fn(() => new Promise<HandoverCheck | null>((resolve) => waiting.push(resolve)));
+    const t = setup({ assess: () => (ready ? READY : { kind: "wait", why: "behind" }), campaignPreflight: preflight });
+    const socket = await guest(t);
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "run1", rev: 1, record: "{}" });
+    socket.receive(offerMessage());
+    expect(preflight).toHaveBeenCalledTimes(1);
+    waiting[0]!(null);
+    await flush();
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "run1", rev: 2, record: "{}" });
+    ready = true;
+    socket.receive({ v: 1, ch: "game", kind: "commands", table: "t1", from: 2, commands: [{ type: "test", n: 9 }] });
+    await flush();
+    expect(preflight).toHaveBeenCalledTimes(2);
+    expect(socket.sent.some((m) => m.kind === "host-claim")).toBe(false);
+    waiting[1]!(null);
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+  });
+
+  it("a refusal is not cached: a vacancy claim asked again, and the next offer, call the check again", async () => {
+    const preflight = vi.fn(async (): Promise<HandoverCheck | null> => ({ ok: false, reason: "diverged" }));
+    const t = setup({ campaignPreflight: preflight });
+    const socket = await guest(t);
+    t.controller.onRoomCommand({ kind: "room-host-claim", slot: "t1", gen: 7 });
+    await flush();
+    t.controller.onRoomCommand({ kind: "room-host-claim", slot: "t1", gen: 7 });
+    await flush();
+    expect(preflight).toHaveBeenCalledTimes(2);
+    socket.receive(offerMessage(4));
+    await flush();
+    socket.receive(offerMessage(4));
+    await flush();
+    expect(preflight).toHaveBeenCalledTimes(4);
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toHaveLength(2);
+    expect(socket.sent.some((m) => m.kind === "host-claim")).toBe(false);
+  });
+
   it("an offer replaced while the check ran is not claimed by the older look", async () => {
     const waiting: ((check: HandoverCheck | null) => void)[] = [];
     const t = setup({ campaignPreflight: () => new Promise((resolve) => waiting.push(resolve)) });

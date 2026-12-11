@@ -8,7 +8,7 @@ import type { RoomState } from "./room-state.js";
 
 /**
  * Records a preflight's outcome as the hand-over status the campaign screens show: a refusal says why this device did not take
- * the room over, and a later pass (or a room that is not a campaign room) clears that same run's refusal.
+ * the room over, and a later pass clears that same run's refusal. A room not bound to a run (`runId` undefined) records nothing.
  */
 export function recordPreflight(
   check: HandoverCheck | null,
