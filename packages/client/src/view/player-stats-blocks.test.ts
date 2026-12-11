@@ -207,10 +207,35 @@ describe("a card list with an empty state (#1424)", () => {
       { kind: "heading", id: "all:drawn:head", title: "Drawn most" },
       expect.objectContaining({ kind: "cards", id: "all:drawn:strip:0" }),
     ]);
-    // Hiding the hero's own cards empties the list: its note shows instead.
-    expect(dashboardBlocksOf(stats, "all-cards", 0, true).slice(2)).toEqual([
+    // Hiding the hero's own cards leaves nothing to show: it says so, not that no card was drawn.
+    // A list that really is empty keeps its own note.
+    expect(dashboardBlocksOf(stats, "all-cards", 0, true)).toEqual([
+      { kind: "heading", id: "all:saved:head", title: "Cheapest plays" },
+      { kind: "note", id: "all:saved:empty", text: "Nothing saved yet." },
       { kind: "heading", id: "all:drawn:head", title: "Drawn most" },
-      { kind: "note", id: "all:drawn:empty", text: "No cards drawn yet." },
+      { kind: "note", id: "all:drawn:hidden", text: "Only hero cards here, and they are hidden." },
+    ]);
+  });
+
+  test("a list from only some of the games says so under its heading, with cards or without", () => {
+    const list = { limit: 8, empty: "None yet.", coverage: "From 1 of 2 games." };
+    const stats: PlayerStats = {
+      ...STATS,
+      allCards: {
+        ...STATS.allCards!,
+        groups: [
+          { ...list, id: "all:drawn", title: "Drawn most", cards: [{ cardId: "webs", value: "2×", detail: "" }] },
+          { ...list, id: "all:saved", title: "Cheapest plays", cards: [] },
+        ],
+      },
+    };
+    expect(dashboardBlocksOf(stats, "all-cards", 0).map((block) => block.id)).toEqual([
+      "all:drawn:head",
+      "all:drawn:coverage",
+      "all:drawn:strip:0",
+      "all:saved:head",
+      "all:saved:coverage",
+      "all:saved:empty",
     ]);
   });
 });

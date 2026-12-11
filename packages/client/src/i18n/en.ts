@@ -290,10 +290,10 @@ export const en = {
   "stats.more.summary": "{title}: {n} cards",
   // The Cards tab's lists from the version 8 summary numbers (#1424): what each card dealt, removed, drew and saved.
   "stats.cards.eventDamage": "Events: most damage",
-  "stats.cards.eventDamageDetail": "Damage to enemies · played {plays}×",
+  "stats.cards.eventDamageDetail": "Played {plays}×",
   "stats.cards.eventDamageNone": "No event has dealt damage to an enemy yet.",
   "stats.cards.eventThwart": "Events: most threat removed",
-  "stats.cards.eventThwartDetail": "Threat removed · played {plays}×",
+  "stats.cards.eventThwartDetail": "Played {plays}×",
   "stats.cards.eventThwartNone": "No event has removed threat yet.",
   "stats.cards.otherDamage": "Damage from everything but events",
   "stats.cards.otherDamageNone": "No damage from heroes, allies, supports or upgrades yet.",
@@ -310,12 +310,18 @@ export const en = {
   "stats.cards.savedDetail": "Played {plays}× · {free}× for free",
   "stats.cards.savedDetailPaid": "Played {plays}×",
   "stats.cards.savedNone": "No card has been played for less than its printed cost yet.",
+  // A list with cards, all of them left out by "Hide hero cards".
+  "stats.cards.onlyHeroCards": "Only hero cards here, and they are hidden.",
+  // Numbers only newer games recorded: the list says which games it is from, or that none of them has it.
+  "stats.recordedIn": "From {games} of {of} games. The others are older and don't have these numbers.",
+  "stats.notRecorded": "This was not recorded for these games.",
   "stats.fun.damageDealt": "Damage dealt",
   "stats.fun.threatRemoved": "Threat removed",
   "stats.fun.everyHeroEveryGame": "Every hero, every game",
   "stats.damageBySource": "Damage by source",
   "stats.damageBySource.detail":
     "Hero {hero} · Allies {ally} · Events {event} · Supports and upgrades {gear} · Other {other}",
+  "stats.damageBySource.total": "{total} damage in {games} of {of} games",
   "stats.damageBySource.none": "No damage to enemies counted yet.",
   "stats.damageBySource.hero": "Your hero",
   "stats.damageBySource.ally": "Allies",

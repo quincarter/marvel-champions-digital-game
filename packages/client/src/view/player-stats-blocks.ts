@@ -14,6 +14,7 @@ import type {
   StatsSection,
 } from "./player-stats-model.js";
 import type { OtherIdentityFace } from "../engine/identity-face-key.js";
+import { t } from "../i18n/translate.js";
 import { STATS_POOL } from "./player-stats-model.js";
 import { heroAt, type StatsTab } from "./player-stats-tabs.js";
 
@@ -145,7 +146,8 @@ export function dashboardBlocksOf(
 
 /**
  * A heading and a strip of pictures per group. A group left empty has neither, unless it says what it is waiting for
- * (`empty`, #1424): then its heading and that note.
+ * (`empty`, #1424): then its heading and that note. A list from only some of the games says so under its heading.
+ * One whose cards are all hidden ("Hide hero cards") says that instead: its numbers are not a zero.
  */
 function groupBlocksOf(
   groups: HeroCardsView["groups"],
@@ -154,14 +156,13 @@ function groupBlocksOf(
   const blocks: DashBlock[] = [];
   for (const group of groups) {
     const cards = shown(group.cards);
-    if (cards.length === 0) {
-      if (group.empty === undefined) continue;
-      blocks.push({ kind: "heading", id: `${group.id}:head`, title: group.title });
-      blocks.push({ kind: "note", id: `${group.id}:empty`, text: group.empty });
-      continue;
-    }
+    if (cards.length === 0 && group.empty === undefined) continue;
     blocks.push({ kind: "heading", id: `${group.id}:head`, title: group.title });
-    blocks.push(stripOf(`${group.id}:strip:0`, group.title, cards, group.limit));
+    if (group.coverage) blocks.push({ kind: "note", id: `${group.id}:coverage`, text: group.coverage });
+    if (cards.length > 0) blocks.push(stripOf(`${group.id}:strip:0`, group.title, cards, group.limit));
+    else if (group.cards.length > 0)
+      blocks.push({ kind: "note", id: `${group.id}:hidden`, text: t("stats.cards.onlyHeroCards") });
+    else blocks.push({ kind: "note", id: `${group.id}:empty`, text: group.empty! });
   }
   return blocks;
 }

@@ -158,19 +158,22 @@ test("the Cards tab lists event damage and thwart, other damage, draws and savin
   expect(errors).toEqual([]);
 });
 
-test("older games without the numbers: each new list keeps its heading and says it has none yet", async ({
+test("older games without the numbers: each new list keeps its heading and says they were not recorded", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
   await openCards(page, false, info.project.name === "phone");
   for (const words of [
-    "No event has dealt damage to an enemy yet.",
-    "No event has removed threat yet.",
-    "No damage from heroes, allies, supports or upgrades yet.",
-    "No card has been played for less than its printed cost yet.",
+    "Events: most damage",
+    "Events: most threat removed",
+    "Damage from everything but events",
+    "Cheapest plays: resources saved",
+    "This was not recorded for these games.",
   ]) {
     await expectShown(page, words);
   }
+  // Not a zero: the games have damage, only not by card.
+  await expect(page.getByText("No event has dealt damage to an enemy yet.")).toHaveCount(0);
   // The draws were kept before version 8: that list has its cards.
   expect((await keys(page)).some((k) => k.startsWith("card:all:drawn:strip:0:"))).toBe(true);
   expect((await keys(page)).some((k) => k.startsWith("card:all:event-damage:"))).toBe(false);
