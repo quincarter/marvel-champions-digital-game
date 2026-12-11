@@ -1,0 +1,86 @@
+/**
+ * Replace, in the page the player pressed it in: nothing here is replaced. It asks whether every other open session of the
+ * game can get out of the way (a refusal costs nobody anything: nothing is reloaded yet), puts the file away for the page
+ * that follows and reloads into it (`staged-restore.ts` says why). It neither pauses sync nor takes sync's lock: this page's
+ * sync ends with the page, and so does every other tab's before the new page writes, a question one of them has open
+ * included. A sync run cut off there is one the next start repeats, like one cut off by closing the tab.
+ */
+import type { SaveFile } from "./save-file.js";
+import type { StagedMark } from "./staged-restore.js";
+
+/** Why a restore did not happen, in words the Save data page has (`view/save-data-model.ts`). */
+export type RestoreRefusal =
+  /** Another tab or window is open and does not answer, or did not go. Nothing was replaced. */
+  | "other-tabs"
+  /** The file could not be kept for the reload. Nothing was replaced. */
+  | "not-kept"
+  /** The page has not reloaded. Nothing was replaced. */
+  | "no-reload"
+  /** The file waited longer than `STAGED_MS`. Nothing was replaced. */
+  | "expired"
+  /** It began and did not end, and the player gave it up. What is here is in part the old data. */
+  | "interrupted";
+
+export class RestoreRefused extends Error {
+  constructor(readonly reason: RestoreRefusal) {
+    super(`The save data was not restored: ${reason}`);
+  }
+}
+
+export interface RestoreRequestDeps {
+  /** Throws `OtherSessionsOpen` (`SessionGate.askOthers`). */
+  readonly askOthers: () => Promise<{ readonly loose: boolean }>;
+  readonly stage: (id: string, file: SaveFile) => Promise<void>;
+  readonly mark: (mark: StagedMark) => boolean;
+  readonly unmark: () => void;
+  readonly drop: (id: string) => Promise<void>;
+  /** Calls back as the page goes, until the returned function is called. */
+  readonly onLeaving: (leaving: () => void) => () => void;
+  /** Waits (not for long) for the game's queued writes: after a refusal in the new page they are still wanted. */
+  readonly flush: () => Promise<void>;
+  readonly reload: () => void;
+  readonly reloadMs?: number;
+  readonly lateMs?: number;
+}
+
+/** A page still here this long after its reload may not be going: the player is told. */
+const RELOAD_MS = 5000;
+/** A reload that comes later still is not for the import. */
+const LATE_MS = 60_000;
+
+/** Gives up the last request, whose reload may still come. */
+let giveUpLast: () => void = () => undefined;
+
+/** Stages `file` and reloads. Only ever settles by rejecting: this page is staying, with nothing replaced. */
+export async function requestRestore(file: SaveFile, deps: RestoreRequestDeps): Promise<never> {
+  giveUpLast();
+  const { loose } = await deps.askOthers();
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  try {
+    await deps.stage(id, file);
+  } catch {
+    throw new RestoreRefused("not-kept");
+  }
+  await deps.flush();
+  const mark = { id, loose };
+  if (!deps.mark(mark)) {
+    void deps.drop(id).catch(() => undefined);
+    throw new RestoreRefused("not-kept");
+  }
+  try {
+    deps.reload();
+    await new Promise((resolve) => setTimeout(resolve, deps.reloadMs ?? RELOAD_MS));
+  } catch {
+    // Said below.
+  }
+  // The player has the game back, so no mark; but if the page goes after all, it goes for the import, as they were told.
+  deps.unmark();
+  const stay = deps.onLeaving(() => deps.mark(mark));
+  giveUpLast = () => {
+    clearTimeout(late);
+    stay();
+    void deps.drop(id).catch(() => undefined);
+  };
+  const late = setTimeout(giveUpLast, deps.lateMs ?? LATE_MS);
+  throw new RestoreRefused("no-reload");
+}

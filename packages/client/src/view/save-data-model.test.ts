@@ -8,6 +8,7 @@ import {
   modsInputOf,
   NO_STATUS,
   replaceConfirmOf,
+  restoreFailedStatusOf,
   type ModsStep,
 } from "./save-data-model.js";
 
@@ -39,6 +40,7 @@ describe("save data status", () => {
   test("import failures and bad files are errors", () => {
     expect(importFailedStatusOf(new Error("quota"))).toEqual({ tone: "error", text: "Couldn't import: quota" });
     expect(badFileStatusOf("That isn't a save file.")).toEqual({ tone: "error", text: "That isn't a save file." });
+    expect(restoreFailedStatusOf("other-tabs").text).toMatch(/^Couldn't import: the game is still open/);
   });
 });
 

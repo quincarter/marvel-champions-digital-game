@@ -80,7 +80,7 @@ vi.mock("../../../../replay/replay-files.js", () => ({
   },
   replayErrorKey: () => "replay.problem",
 }));
-vi.mock("../../../../save-data/pending-mods.js", () => ({ hasPendingMods: () => h.pendingMods }));
+vi.mock("../../../../save-data/pending-mods.js", () => ({ hasImportNews: () => h.pendingMods }));
 vi.mock("../../../../save-data/receive-link.js", () => ({ takeReceiveLink: () => null, takeSyncLink: () => null }));
 vi.mock("../../../../scenes/global-ask-launch.js", () => ({ maybeAskGlobalStats: () => undefined }));
 // What the real one does: load the replay screen, then leave for it, unless the screen went while it loaded.
