@@ -181,3 +181,36 @@ describe("Hide hero cards", () => {
     expect(more(8)).toBeNull();
   });
 });
+
+describe("a card list with an empty state (#1424)", () => {
+  test("keeps its heading and says what it is waiting for; a list without one is still left out", () => {
+    const stats: PlayerStats = {
+      ...STATS,
+      allCards: {
+        ...STATS.allCards!,
+        groups: [
+          { id: "all:played", title: "Most played", limit: 8, cards: [] },
+          { id: "all:saved", title: "Cheapest plays", limit: 8, cards: [], empty: "Nothing saved yet." },
+          {
+            id: "all:drawn",
+            title: "Drawn most",
+            limit: 8,
+            cards: [{ cardId: "webs", value: "2×", detail: "", signature: true }],
+            empty: "No cards drawn yet.",
+          },
+        ],
+      },
+    };
+    expect(dashboardBlocksOf(stats, "all-cards", 0)).toEqual([
+      { kind: "heading", id: "all:saved:head", title: "Cheapest plays" },
+      { kind: "note", id: "all:saved:empty", text: "Nothing saved yet." },
+      { kind: "heading", id: "all:drawn:head", title: "Drawn most" },
+      expect.objectContaining({ kind: "cards", id: "all:drawn:strip:0" }),
+    ]);
+    // Hiding the hero's own cards empties the list: its note shows instead.
+    expect(dashboardBlocksOf(stats, "all-cards", 0, true).slice(2)).toEqual([
+      { kind: "heading", id: "all:drawn:head", title: "Drawn most" },
+      { kind: "note", id: "all:drawn:empty", text: "No cards drawn yet." },
+    ]);
+  });
+});

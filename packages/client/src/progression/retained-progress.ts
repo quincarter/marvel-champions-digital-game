@@ -60,6 +60,10 @@ const DROPPED_SEAT_FIELDS = [
   "allyBlocks",
   "allyDiedBlocking",
   "deckName",
+  "damageBy",
+  "thwartBy",
+  "costSaved",
+  "playedFree",
 ] as const;
 /** The summary's own counters only the stats read. */
 const DROPPED_SUMMARY_FIELDS = [

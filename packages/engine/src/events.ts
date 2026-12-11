@@ -344,6 +344,12 @@ export type GameEvent =
        */
       readonly paidCount?: number;
       readonly paidAs?: ResourcePool;
+      /**
+       * Present only when the play's resource cost came in under the card's printed cost (#1424, the stats' "cheapest
+       * plays"): the printed cost less the resources the cost took (`paid.count`, overpaid ones left out), so a card
+       * played for free carries its whole printed cost. Informational only: nothing in the engine reads it back.
+       */
+      readonly costReduced?: number;
     }
   /**
    * The wilds of the payment for `instanceId` were declared (docs/phase7-wave8.md §3.62, §4.1 Q33 = B): `declared` is

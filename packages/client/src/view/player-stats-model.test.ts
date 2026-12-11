@@ -956,3 +956,93 @@ describe("the card pool (#1135)", () => {
     expect(topOfSection({ id: "cards:x", title: "", count: "", rows }).rows).toHaveLength(6);
   });
 });
+
+describe("the Cards tab's version 8 lists (#1424)", () => {
+  const v8 = (overrides: Partial<SeatSummary> = {}, extra: Partial<SaveMeta> = {}): SaveMeta =>
+    meta({
+      summary: summary({
+        version: 8,
+        seats: [
+          seat({
+            plays: { tac: 2, aunt: 1 },
+            drawnCards: { tac: 3, aunt: 1, webs: 2 },
+            damageBy: { tac: 7, spidey: 5, aunt: 3, webs: 1 },
+            thwartBy: { tac: 2, spidey: 4 },
+            costSaved: { aunt: 3, tac: 1 },
+            playedFree: { aunt: 1 },
+            ...overrides,
+          }),
+        ],
+      }),
+      ...extra,
+    });
+  const groupsOf = (saves: readonly SaveMeta[], lang: "en" | "es" = "en") =>
+    new Map(playerStatsOf(saves, NAMES, {}, lang).allCards!.groups.map((g) => [g.id, g]));
+
+  test("events by damage and by threat removed; every other card by its damage, with what kind of source it is", () => {
+    const groups = groupsOf([v8(), v8()]);
+    expect(groups.get("all:event-damage")!.cards).toEqual([
+      { cardId: "tac", value: "14", detail: "Damage to enemies · played 4×" },
+    ]);
+    expect(groups.get("all:event-thwart")!.cards).toEqual([
+      { cardId: "tac", value: "4", detail: "Threat removed · played 4×" },
+    ]);
+    expect(groups.get("all:other-damage")!.cards.map((c) => [c.cardId, c.value, c.detail])).toEqual([
+      ["spidey", "10", "Hero: attacks and abilities"],
+      ["aunt", "6", "Ally: attacks and abilities"],
+      ["webs", "2", "Upgrade"],
+    ]);
+  });
+
+  test("the cards drawn most, and the resources saved on printed costs with the free plays", () => {
+    const groups = groupsOf([v8(), v8()]);
+    expect(groups.get("all:drawn")!.cards.map((c) => [c.cardId, c.value, c.detail])).toEqual([
+      ["tac", "6×", "Played 4×"],
+      ["webs", "4×", "Played 0×"],
+      ["aunt", "2×", "Played 2×"],
+    ]);
+    // Aunt May is Spider-Man's own card: marked, so "Hide hero cards" can leave her out.
+    expect(groups.get("all:saved")!.cards).toEqual([
+      { cardId: "aunt", value: "6", detail: "Played 2× · 2× for free", signature: true },
+      { cardId: "tac", value: "2", detail: "Played 4×" },
+    ]);
+  });
+
+  test("an older game without the numbers adds nothing, and each list then says so in its own words", () => {
+    const groups = groupsOf([meta({ summary: summary() })]);
+    for (const [id, empty] of [
+      ["all:event-damage", "No event has dealt damage to an enemy yet."],
+      ["all:event-thwart", "No event has removed threat yet."],
+      ["all:other-damage", "No damage from heroes, allies, supports or upgrades yet."],
+      ["all:drawn", "No cards drawn yet."],
+      ["all:saved", "No card has been played for less than its printed cost yet."],
+    ] as const) {
+      expect(groups.get(id)!.cards, id).toEqual([]);
+      expect(groups.get(id)!.empty, id).toBe(empty);
+    }
+  });
+
+  test("an adjusted game counts in none of them", () => {
+    const groups = groupsOf([v8(), v8({}, { adjusted: true })]);
+    expect(groups.get("all:event-damage")!.cards[0]!.value).toBe("7");
+  });
+
+  test("in Spanish", () => {
+    const groups = groupsOf([v8()], "es");
+    expect(groups.get("all:event-damage")!.title).toBe("Eventos: más daño");
+    expect(groups.get("all:saved")!.cards[0]!.detail).toBe("Jugada 1× · 1× gratis");
+    expect(groups.get("all:other-damage")!.cards[0]!.detail).toBe("Héroe: ataques y habilidades");
+  });
+
+  test("Records' damage by source splits every hero's damage by the kind of card that dealt it", () => {
+    const records = section(playerStatsOf([v8(), v8({ damageBy: { bot: 20 } })], NAMES).sections, "records");
+    expect(row(records, "fun:damage-source")).toMatchObject({
+      label: "Damage by source",
+      value: "Supports and upgrades",
+      detail: "Hero 5 · Allies 3 · Events 7 · Supports and upgrades 21 · Other 0",
+    });
+    // No seat with the numbers yet: no row.
+    const older = section(playerStatsOf([meta({ summary: summary() })], NAMES).sections, "records");
+    expect(row(older, "fun:damage-source")).toBeUndefined();
+  });
+});

@@ -212,7 +212,7 @@ describe("summary version 2", () => {
       seats: [seat({ resources: stale, paidWith: {}, discardedToPay: 0, drawn: 9 })],
       hurtBy: { "01094": 4 },
     };
-    expect(SUMMARY_VERSION).toBe(7);
+    expect(SUMMARY_VERSION).toBe(8);
     expect(needsBackfill(meta(v2), WRITER)).toBe(true);
     expect(needsBackfill(meta({ ...v2, version: 3 }), WRITER)).toBe(true);
     const replayed: GameSummary = {
@@ -243,6 +243,34 @@ describe("summary version 2", () => {
     expect(filled.heroesDefeated).toBe(0);
     // ...and a field it lacks comes from the replay.
     expect(filled.encounterRevealed).toEqual({ "01107": 2 });
+  });
+
+  test("a version 7 summary is replayed again for the version 8 numbers, and keeps its own (#1424)", () => {
+    const v7: GameSummary = { ...v1, version: 7 };
+    expect(needsBackfill(meta(v7), WRITER)).toBe(true);
+    const replayed: GameSummary = {
+      ...v1,
+      version: SUMMARY_VERSION,
+      seats: [
+        seat({
+          damage: 9,
+          damageBy: { "01001a": 5, "01007": 4 },
+          thwartBy: { "01010": 2 },
+          costSaved: { "01010": 1 },
+          playedFree: {},
+        }),
+      ],
+    };
+    const filled = filledSummary(v7, replayed);
+    expect(filled.version).toBe(SUMMARY_VERSION);
+    expect(filled.seats![0]).toMatchObject({
+      // The live game's own count stands...
+      damage: 4,
+      // ...and the new numbers come from the replay.
+      damageBy: { "01001a": 5, "01007": 4 },
+      thwartBy: { "01010": 2 },
+      costSaved: { "01010": 1 },
+    });
   });
 });
 

@@ -16,6 +16,16 @@ export interface TrophyFiltersModel {
   readonly descending: boolean;
   readonly ascendingLabel: string;
   readonly descendingLabel: string;
+  /** The "Hide earned" chip's words and whether it is on. */
+  readonly hideEarnedLabel: string;
+  readonly hideEarned: boolean;
+  /** The search field (#1408): the text the screen has taken, and its words. */
+  readonly search: {
+    readonly text: string;
+    readonly placeholder: string;
+    readonly clearLabel: string;
+    readonly focusPlaceholder?: string;
+  };
 }
 
 export interface McTrophyFiltersProps {

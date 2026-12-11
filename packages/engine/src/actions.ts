@@ -7173,6 +7173,13 @@ export function commitPlay(
   // is played faceup and is itself again: its owner may look at it, and a played card is revealed as it is played.
   if (mustInstance(ctx.state, cardInstanceId).facedownAs !== null)
     updateInstance(ctx, cardInstanceId, (i) => ({ ...i, facedownAs: null, faceup: true }));
+  // What the play saved on the printed cost (#1424): reductions, a cost set to 0, a free play. Overpaid resources are no
+  // part of the cost (RRG 1.8 "Cost", p. 13), so `paid.count` is read, not the payment's total.
+  const costReduced = Math.max(
+    0,
+    printedCostOf(ctx.state, mustCardOf(ctx.state, cardInstanceId), cardInstanceId) -
+      (priced.vars["paid.count"] ?? poolTotal(priced.pool)),
+  );
   emit(ctx, {
     type: "cardPlayed",
     playerId,
@@ -7188,6 +7195,7 @@ export function commitPlay(
     ...(asIfInHand?.discardsSource ? { via: asIfInHand.sourceInstanceId } : {}),
     ...(priced.types ? { paidCount: priced.types.paidCount } : {}),
     ...(priced.types?.declared ? { paidAs: priced.types.declared.paidAs } : {}),
+    ...(costReduced > 0 ? { costReduced } : {}),
   });
   // The wilds as declared on the command, or left as they are because no declaration could change a reading
   // (docs/phase7-wave8.md §3.62). A payment with no wild declares nothing; one the player is asked about is logged

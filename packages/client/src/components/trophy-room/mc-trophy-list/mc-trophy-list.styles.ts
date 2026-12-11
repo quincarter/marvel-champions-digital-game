@@ -12,6 +12,10 @@ export const McTrophyListStyles = css`
     height: 100%;
     padding-right: 14px;
   }
+  mc-empty-state {
+    display: block;
+    margin: 24px 8px 0;
+  }
   .scroller > * {
     flex: none;
   }

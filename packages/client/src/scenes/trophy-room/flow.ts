@@ -29,6 +29,8 @@ export interface TrophyRoomFlowDeps {
   readonly store: TrophyRoomStore;
   readonly focus: TrophyFocus;
   readonly afterDraw: AfterDraw;
+  /** The list reads from its top on the next draw (a new search). */
+  readonly resetScroll?: () => void;
 }
 
 export class TrophyRoomFlow {
@@ -53,6 +55,7 @@ export class TrophyRoomFlow {
     const build = buildTrophyRoomPage({
       size,
       view: st.view,
+      query: st.query,
       filtersOpen: st.filtersOpen,
       openId: st.open,
       glyphs,
@@ -76,6 +79,10 @@ export class TrophyRoomFlow {
         return this.#setView({ ...this.#st.view, sort: detail.sort satisfies TrophySort });
       case "direction":
         return this.#setView({ ...this.#st.view, descending: detail.descending });
+      case "hide-earned":
+        return this.#setView({ ...this.#st.view, hideEarned: !this.#st.view.hideEarned });
+      case "search":
+        return this.search(detail.text);
       case "family":
         return this.#toggleFamily(detail.id);
       case "achievement":
@@ -84,6 +91,15 @@ export class TrophyRoomFlow {
       case "close":
         return this.closeSheet();
     }
+  }
+
+  /** The search field took new text: the list shows its matches, from the top. */
+  search(text: string): void {
+    const st = this.#st;
+    if (text === st.query) return;
+    st.query = text;
+    this.#deps.resetScroll?.();
+    this.#deps.store.changed();
   }
 
   back(): void {

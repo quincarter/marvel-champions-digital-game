@@ -4,14 +4,18 @@
  * `WASH_FOOT` at the foot, as the scene drew them on the canvas (`scenes/player-stats-backdrop.ts`). The picture is picked
  * once per visit (`pickStatsArt`) and decoded off the main thread (`decoding="async"`); until it has loaded only the ground
  * shows, and `drawn` is null.
+ *
+ * The ground and the wash are the paper fill token (`--mc-fill-paper`), so dark mode turns them charcoal as it turns
+ * every panel's paper: the words drawn straight on the backdrop (the Aspects donut's legend, the Cards tab's headings)
+ * are ink text, which dark mode turns cream, and a light ground left under them hid them (#1424).
  */
 import { html, nothing, type TemplateResult } from "lit";
 import type { TitleArt } from "../../../art/title-art.js";
 import { ART_FOCUS_Y, WASH_FOOT, WASH_TOP } from "../../../scenes/player-stats-art.js";
-import { surface } from "../../../tokens.js";
 
-const rgb = (hex: number): string => `${(hex >> 16) & 255}, ${(hex >> 8) & 255}, ${hex & 255}`;
-const PAPER = rgb(surface.paper.hex);
+const GROUND = "var(--mc-fill-paper)";
+/** The ground at `alpha` (0 to 1) over the picture. */
+const washOf = (alpha: number): string => `color-mix(in srgb, ${GROUND} ${Math.round(alpha * 100)}%, transparent)`;
 
 const LAYER = "position:absolute;inset:0;pointer-events:none";
 
@@ -52,12 +56,12 @@ export class StatsBackdropDom {
 
   render(): TemplateResult {
     const shown = this.#drawn !== null;
-    return html`<div class="mc-stats-backdrop" style="${LAYER};background:rgb(${PAPER})">
+    return html`<div class="mc-stats-backdrop" style="${LAYER};background:${GROUND}">
       ${shown ? this.#image : nothing}
       ${
         shown
           ? html`<div
-              style="${LAYER};background:linear-gradient(to bottom, rgba(${PAPER}, ${WASH_TOP}), rgba(${PAPER}, ${WASH_FOOT}))"
+              style="${LAYER};background:linear-gradient(to bottom, ${washOf(WASH_TOP)}, ${washOf(WASH_FOOT)})"
             ></div>`
           : nothing
       }
