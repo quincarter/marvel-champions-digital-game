@@ -4586,6 +4586,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.fail.storage":
     "Este navegador no puede guardar el inicio de sesión (su almacenamiento está bloqueado), así que no se inició sesión.",
   "account.fail.key": "Este dispositivo no pudo usar la clave de tu cuenta, así que no se inició sesión.",
+  "account.fail.syncBusy":
+    "La sincronización está ocupada en otra pestaña, así que no se conservó el inicio de sesión. Inténtalo de nuevo.",
+  "account.fail.noTabLocks":
+    "Este navegador no puede mantener segura la sincronización entre pestañas; actualízalo para usar una cuenta.",
+  "account.fail.syncChanged": "La sincronización cambió en otra pestaña. Inténtalo de nuevo.",
   "sync.accountLinked":
     "Sincronizado con tu cuenta. Cierra sesión desde la página Cuenta, o desvincula este dispositivo aquí.",
   "sync.unlinkAccountBody":

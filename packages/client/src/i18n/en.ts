@@ -4501,6 +4501,9 @@ export const en = {
   "account.fail.incomplete": "Sign-in did not finish. Try again.",
   "account.fail.storage": "This browser can't keep the sign-in (its storage is blocked), so nothing was signed in.",
   "account.fail.key": "This device could not use your account's key, so nothing was signed in.",
+  "account.fail.syncBusy": "Device sync is busy in another tab, so the sign-in wasn't kept. Try again.",
+  "account.fail.noTabLocks": "This browser can't keep sync safe across tabs; update it to use an account.",
+  "account.fail.syncChanged": "Sync changed in another tab. Try again.",
   "sync.accountLinked": "Synced with your account. Sign out of it from the Account page, or unlink this device here.",
   "sync.unlinkAccountBody":
     "This device signs out of your account and stops syncing. Its saves stay on it, and your cloud copy stays for your other devices. Sign in again from the Account page to sync it again.",

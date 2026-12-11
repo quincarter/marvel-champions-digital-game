@@ -46,6 +46,9 @@ const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = 
   "sign-in-incomplete": "account.fail.incomplete",
   "storage-blocked": "account.fail.storage",
   "key-damaged": "account.fail.key",
+  "sync-busy": "account.fail.syncBusy",
+  "no-tab-locks": "account.fail.noTabLocks",
+  "sync-changed": "account.fail.syncChanged",
 };
 
 /** A moment for the card language: "Dec 10, 2026, 9:41 AM". */

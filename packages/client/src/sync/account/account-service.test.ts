@@ -9,12 +9,14 @@ import {
 import { ACCOUNT_SESSION_STORAGE_KEY, loadAccountSession, storedAccountCredentials } from "./account-session.js";
 import type { ClerkPort } from "./clerk-port.js";
 import type { AccountLinkResult } from "../sync-service.js";
+import { SYNC_CODE_STORAGE_KEY } from "../sync-credentials.js";
 
 const ACCOUNT_ID = "a".repeat(32);
 const DEVICE_ID = "b".repeat(16);
 const TOKEN = `mca.${ACCOUNT_ID}.${DEVICE_ID}.${"s".repeat(43)}`;
 const DATA_KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
 const SPACE_ID = "c".repeat(32);
+const RECOVERY_CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23";
 
 const wireDevice = (id: string) => ({
   id,
@@ -71,8 +73,8 @@ function harness(
     routes?: (url: string, init: RequestInit) => Response | undefined;
   } = {},
 ): Harness {
-  const storage = memoryStorage(
-    options.stored
+  const storage = memoryStorage({
+    ...(options.stored
       ? {
           [ACCOUNT_SESSION_STORAGE_KEY]: JSON.stringify({
             token: TOKEN,
@@ -81,8 +83,10 @@ function harness(
             dataKey: DATA_KEY,
           }),
         }
-      : {},
-  );
+      : {}),
+    // A recovery-code link is a stored code, which the sign-in asks about (`#complete` reads storage).
+    ...(options.recovery ? { [SYNC_CODE_STORAGE_KEY]: RECOVERY_CODE } : {}),
+  });
   const signOut = vi.fn(async () => undefined);
   const getToken = vi.fn(async () => "clerk-jwt");
   const port: ClerkPort = {
@@ -317,8 +321,24 @@ describe("account service", () => {
     await h.service.emailStart("me@example.com");
     await h.service.emailVerify("123456");
     await h.service.resolveRecoveryLink(true);
-    expect(JSON.parse(during ?? "{}").pendingReplace).toBe(true);
-    expect(JSON.parse(h.storage.getItem(ACCOUNT_SESSION_STORAGE_KEY) ?? "{}").pendingReplace).toBeUndefined();
+    expect(JSON.parse(during ?? "{}")).toMatchObject({ pendingReplace: true, replacesCode: RECOVERY_CODE });
+    const settled = JSON.parse(h.storage.getItem(ACCOUNT_SESSION_STORAGE_KEY) ?? "{}");
+    expect(settled.pendingReplace).toBeUndefined();
+    expect(settled.replacesCode).toBeUndefined();
+  });
+
+  it("asks about the stored recovery code even when this tab's sync has not caught up with it", async () => {
+    const h = harness();
+    // Another tab joined a code: storage has it, this tab's sync does not know yet.
+    h.storage.setItem(SYNC_CODE_STORAGE_KEY, RECOVERY_CODE);
+    await h.service.open();
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    expect(h.service.status().kind).toBe("recovery-link");
+    expect(h.service.recoveryCode()).toBe(RECOVERY_CODE);
+    expect(h.sync.linkAccount).not.toHaveBeenCalled();
+    await h.service.resolveRecoveryLink(true);
+    expect(h.sync.linkAccount).toHaveBeenCalledWith(expect.objectContaining({ token: TOKEN }), RECOVERY_CODE);
   });
 
   it("keeping the recovery code ends the sign-in and leaves sync alone", async () => {
@@ -795,15 +815,36 @@ describe("account service", () => {
         expect.objectContaining({ token: TOKEN }),
         "ABCDEFGHJKMNPQRSTUVWXYZ23",
       );
-      expect(h.service.status().kind).toBe("error");
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "sync-busy" });
       // No code beside an unmarked session: nothing at the next start reads as a finished switch.
       expect(loadAccountSession(h.storage)).toBeNull();
       expect(revoked(h)).toEqual([`Bearer ${TOKEN}`]);
     });
 
-    it("another link stored meanwhile: it stands, and this sign-in ends quietly", async () => {
+    it("a browser with no Web Locks says so, and keeps nothing", async () => {
+      const h = harness({ recovery: true });
+      h.sync.linkAccount.mockResolvedValueOnce("no-locks");
+      await signInReplacing(h);
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "no-tab-locks" });
+      expect(loadAccountSession(h.storage)).toBeNull();
+      expect(revoked(h)).toEqual([`Bearer ${TOKEN}`]);
+    });
+
+    it("another tab's link change with no session of its own: the page says sync changed", async () => {
       const h = harness();
-      const newer = JSON.stringify({ token: "newer", accountId: ACCOUNT_ID, spaceId: SPACE_ID, dataKey: DATA_KEY });
+      h.sync.linkAccount.mockResolvedValueOnce("superseded");
+      await h.service.open();
+      await h.service.emailStart("me@example.com");
+      await h.service.emailVerify("123456");
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "sync-changed" });
+      expect(loadAccountSession(h.storage)).toBeNull();
+      expect(revoked(h)).toEqual([`Bearer ${TOKEN}`]);
+    });
+
+    it("another tab's sign-in stored meanwhile: it stands, and the page shows it as signed in", async () => {
+      const h = harness();
+      const token = `mca.${ACCOUNT_ID}.${"e".repeat(16)}.${"t".repeat(43)}`;
+      const newer = JSON.stringify({ token, accountId: ACCOUNT_ID, spaceId: SPACE_ID, dataKey: DATA_KEY });
       h.sync.linkAccount.mockImplementationOnce(async () => {
         h.storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, newer);
         return "superseded";
@@ -812,7 +853,7 @@ describe("account service", () => {
       await h.service.emailStart("me@example.com");
       await h.service.emailVerify("123456");
       expect(h.sync.linkAccount).toHaveBeenCalledWith(expect.objectContaining({ token: TOKEN }), null);
-      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(h.service.status()).toMatchObject({ kind: "signed-in", accountId: ACCOUNT_ID });
       expect(h.storage.getItem(ACCOUNT_SESSION_STORAGE_KEY)).toBe(newer);
       expect(revoked(h)).toEqual([`Bearer ${TOKEN}`]);
       expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
