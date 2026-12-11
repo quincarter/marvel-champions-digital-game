@@ -8,6 +8,16 @@ import type { ClientMessage } from "@mc/sync-worker/room-protocol";
 import { FaultBus, HOST_TOKEN, cmds, liveGame, type HostSide, type SeatSide } from "./test-support/fault-bus.js";
 
 const GID = "g1";
+const GRACE = 60_000;
+const OFFER = 20_000;
+const COLLECT = 3_000;
+/** The clock moves `ms` and the room's alarm fires, as the Durable Object runtime would (the grace, an offer's end). */
+async function after(bus: FaultBus, ms: number): Promise<void> {
+  bus.advance(ms);
+  await bus.alarm();
+  await bus.settle();
+}
+const pastGrace = (bus: FaultBus) => after(bus, GRACE);
 const isCommands = (m: ClientMessage) => m.ch === "game" && m.kind === "commands";
 const fromsOf = (side: HostSide) => side.up.sent.filter(isCommands).map((m) => (m as { from: number }).from);
 
@@ -80,6 +90,7 @@ describe("the host drops with a co-host set", () => {
     expect(await bus.dropHost()).toEqual([host]);
     await bus.settle();
 
+    await pastGrace(bus);
     ann.claim();
     await bus.settle();
     expect(ann.received("refused")).toEqual([]);
@@ -118,6 +129,9 @@ describe("two claims at once", () => {
     await bus.settle();
     await bus.dropHost();
     await bus.settle();
+    // The co-host's offer is made at the grace and lapses; then the take-over is open to every seat, first claim wins.
+    await pastGrace(bus);
+    await after(bus, OFFER);
     const gen = ann.lastReceived("host-state")?.gen ?? 0;
 
     ann.claim({ gen });
@@ -142,10 +156,188 @@ describe("two claims at once", () => {
 });
 
 describe("a hand-over while a multi-part catch-up is in flight", () => {
-  // The candidate waiting out a multi-part `log` before it claims, and the offer deadline extended once, is the offer
-  // flow of P7 (vacancy, grace, offers) with the client's readiness check of P6: nothing in P5 sends an offer to a
-  // vacancy or extends one, so there is no behavior to assert here yet.
-  it.todo("the candidate waits for the catch-up to finish, then claims once (needs P7)");
+  it("the candidate waits for the catch-up to finish, then claims once, inside the offer", async () => {
+    const { bus, host, ann, bea } = await table();
+    for (const c of cmds(0, 4)) host.command(c);
+    await bus.settle();
+    // The rest of the log is still on its way to Ann (a multi-part catch-up: her link is slow) when the host dies.
+    ann.down.held = true;
+    for (const c of cmds(4, 10)) host.command(c);
+    await bus.settle();
+    expect(bea.applied.commands).toEqual(cmds(0, 10));
+    expect(ann.applied.commands).toEqual(cmds(0, 4));
+    await bus.dropHost();
+    await bus.settle();
+    bus.advance(GRACE);
+    await bus.alarm();
+    // The offer reaches Ann ahead of the catch-up still queued behind it.
+    const queued = ann.down.queue;
+    const offer = queued.find((m) => m.kind === "host-offer")!;
+    ann.down.queue = [offer];
+    ann.down.held = false;
+    await ann.pump();
+    ann.down.queue = queued.filter((m) => m !== offer);
+    ann.down.held = true;
+    expect(ann.lastReceived("host-offer")).toMatchObject({ count: 10 });
+
+    // Behind the offer's count, she does not claim: her log would be refused, and a refusal would end the offer.
+    expect(ann.applied.commands.length).toBeLessThan(ann.lastReceived("host-offer")!.count);
+    await bus.settle();
+    expect(ann.up.sent.filter((m) => m.kind === "host-claim")).toEqual([]);
+    expect(slotRow(bus)).toMatchObject({ gen: 0, offer: { seat: "s1" } });
+
+    // The catch-up completes, still inside the offer's 20 s: now she claims, once, and it commits.
+    bus.advance(OFFER / 2);
+    ann.down.held = false;
+    await bus.settle();
+    expect(ann.applied.commands).toEqual(cmds(0, 10));
+    ann.claim();
+    await bus.settle();
+    expect(ann.received("refused")).toEqual([]);
+    expect(ann.received("host-token")).toHaveLength(1);
+    expect(ann.up.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+    expect(slotRow(bus)).toMatchObject({ gen: 1, hostSeat: "s1" });
+  });
+});
+
+describe("a vacancy with the host gone", () => {
+  it("the co-host is offered after 60 s, not before, and takes over from the same log", async () => {
+    const { bus, host, ann, bea, watcher } = await table();
+    for (const c of cmds(0, 6)) host.command(c);
+    await bus.settle();
+    await bus.dropHost();
+    await bus.settle();
+    await after(bus, GRACE - 1);
+    expect(ann.received("host-offer")).toEqual([]);
+    ann.claim();
+    await bus.settle();
+    expect(ann.received("refused").map((m) => m.reason)).toEqual(["host-present"]);
+
+    await after(bus, 1);
+    expect(ann.received("host-offer")).toEqual([expect.objectContaining({ slot: "t1", gen: 0, count: 6 })]);
+    expect(bea.received("host-offer")).toEqual([]);
+    expect(bea.lastReceived("host-state")).toMatchObject({ state: "offered" });
+    ann.claim();
+    await bus.settle();
+    expect(ann.received("host-token")).toHaveLength(1);
+    const next = await swapToHost(ann, bus);
+    for (const c of cmds(6, 9)) next.command(c);
+    await bus.settle();
+    expect(fromsOf(next)).toEqual([6, 7, 8]);
+    for (const side of [bea, watcher]) expect(side.applied.commands).toEqual(cmds(0, 9));
+    expect(bea.lastReceived("host-state")).toMatchObject({ gen: 1, state: "present" });
+  });
+
+  it("with no co-host the take-over opens after the grace and the first claim wins", async () => {
+    const { bus, host, ann, bea } = await table();
+    host.setOrder([]);
+    for (const c of cmds(0, 5)) host.command(c);
+    await bus.settle();
+    await bus.dropHost();
+    await bus.settle();
+    await pastGrace(bus);
+    expect(ann.received("host-offer")).toEqual([]);
+    expect(bea.lastReceived("host-state")).toMatchObject({ state: "vacant" });
+    // Ann's message reaches the room first (her pipe is pumped first): the first committed claim wins.
+    ann.claim();
+    bea.claim();
+    await bus.settle();
+    expect(ann.received("host-token")).toHaveLength(1);
+    expect(bea.received("host-token")).toEqual([]);
+    expect(bea.received("refused").map((m) => m.reason)).toEqual(["claimed"]);
+    expect(slotRow(bus)).toMatchObject({ gen: 1, hostSeat: "s1" });
+  });
+
+  it("everyone declining leaves the slot vacant: no host, the log kept, nothing more happens", async () => {
+    const { bus, host, ann, bea, watcher } = await table();
+    host.setOrder(["s1", "s2"]);
+    for (const c of cmds(0, 5)) host.command(c);
+    await bus.settle();
+    await bus.dropHost();
+    await bus.settle();
+    await pastGrace(bus);
+    ann.decline("no-pack");
+    await bus.settle();
+    expect(bea.received("host-offer")).toHaveLength(1);
+    bea.decline("wrong-build");
+    await bus.settle();
+    const row = bus.savedLobby<{ hosting: { t1: { gen: number; tried: unknown[]; offer?: unknown } } }>()!.hosting.t1;
+    expect(row).toMatchObject({
+      gen: 0,
+      tried: [
+        { seat: "s1", why: "no-pack" },
+        { seat: "s2", why: "wrong-build" },
+      ],
+    });
+    expect(row.offer).toBeUndefined();
+    expect(watcher.lastReceived("host-state")).toMatchObject({ state: "vacant" });
+    await after(bus, OFFER * 3);
+    expect(slotRow(bus)!.gen).toBe(0);
+    expect([ann, bea, watcher].flatMap((s) => s.received("host-token"))).toEqual([]);
+    expect(bus.roomLog()).toBe(5);
+    // The seats stay where they were; the game is still theirs to keep as a local save.
+    for (const side of [ann, bea, watcher]) expect(side.applied.commands).toEqual(cmds(0, 5));
+  });
+
+  it("the old host returning within the grace simply resumes: no offer, no change of host", async () => {
+    const { bus, host, ann, bea } = await table();
+    for (const c of cmds(0, 5)) host.command(c);
+    await bus.settle();
+    await bus.dropHost();
+    await bus.settle();
+    await after(bus, GRACE - 1_000);
+    host.connect();
+    await bus.settle();
+    expect(host.lastReceived("welcome")!.you.role).toBe("host");
+    expect(bea.lastReceived("host-state")).toMatchObject({ gen: 0, state: "present" });
+    await after(bus, 2_000);
+    expect(ann.received("host-offer")).toEqual([]);
+    host.command(cmds(5, 6)[0]!);
+    await bus.settle();
+    expect(bus.roomLog()).toBe(6);
+    expect(slotRow(bus)).toMatchObject({ gen: 0 });
+    ann.claim();
+    await bus.settle();
+    expect(ann.received("refused").map((m) => m.reason)).toEqual(["host-present"]);
+  });
+});
+
+describe("a room that woke with an unverified tail: collect mode", () => {
+  it("every seat is offered in collect mode and the longest proven log wins over the successor order", async () => {
+    const { bus, host, ann, bea } = await table();
+    // The order favours Bea (s2), but Bea's mirror is behind: the longest proven log must win, not the order.
+    host.setOrder(["s2"]);
+    for (const c of cmds(0, 4)) host.command(c);
+    await bus.settle();
+    bea.down.held = true;
+    for (const c of cmds(4, 10)) host.command(c);
+    await bus.settle();
+    await bus.dropHost();
+    await bus.settle();
+    // The room is evicted and wakes: its tail is not confirmed in this lifetime.
+    await bus.restartRoom();
+    bus.advance(GRACE);
+    await bus.alarm();
+    await bus.settle();
+    const offer = ann.lastReceived("host-offer")!;
+    expect(offer).toMatchObject({ collect: true, count: 10 });
+    expect(offer.room).toMatchObject({ count: 10 });
+    expect(bea.down.queue.some((m) => m.kind === "host-offer")).toBe(true);
+
+    bea.claim();
+    ann.claim();
+    await bus.settle();
+    // Claims are gathered, not committed, until the collect window ends.
+    expect(ann.received("host-token")).toEqual([]);
+    expect(bea.received("host-token")).toEqual([]);
+    await after(bus, COLLECT);
+    bea.down.held = false;
+    await bus.settle();
+    expect(ann.received("host-token")).toHaveLength(1);
+    expect(bea.received("host-token")).toEqual([]);
+    expect(slotRow(bus)).toMatchObject({ gen: 1, hostSeat: "s1" });
+    expect(bea.lastReceived("host-changed")).toMatchObject({ gen: 1, host: ann.id });
+  });
 });
 
 describe("a failed lobby save during the hand-over", () => {
@@ -155,9 +347,11 @@ describe("a failed lobby save during the hand-over", () => {
       for (const c of cmds(0, 5)) host.command(c);
       await bus.settle();
       const epoch = storedEpoch(bus);
-      const rowBefore = JSON.stringify(bus.savedLobby());
       await bus.dropHost();
       await bus.settle();
+      // The grace ends and the co-host is offered the slot; the failing put is the commit's, not the offer's.
+      await pastGrace(bus);
+      const rowBefore = JSON.stringify(bus.savedLobby());
 
       bus.storage.failPut((k) => k === key);
       ann.claim();
@@ -180,6 +374,7 @@ describe("a failed lobby save during the hand-over", () => {
       // Memory went back too: a retry against the same generation commits once.
       await bus.dropHost();
       await bus.settle();
+      await pastGrace(bus);
       ann.claim({ gen: 0 });
       await bus.settle();
       expect(ann.received("host-token")).toHaveLength(1);
@@ -231,8 +426,8 @@ describe("a claimant on another epoch", () => {
     await bus.settle();
     await bus.dropHost();
     await bus.settle();
+    await pastGrace(bus);
     const epoch = storedEpoch(bus);
-    const rowBefore = JSON.stringify(bus.savedLobby());
 
     ann.epoch = epoch - 1;
     ann.claim();
@@ -240,7 +435,9 @@ describe("a claimant on another epoch", () => {
     expect(ann.received("refused").map((m) => m.reason)).toEqual(["stale-log"]);
     expect(ann.received("host-token")).toEqual([]);
     expect(bea.received("host-changed")).toEqual([]);
-    expect(JSON.stringify(bus.savedLobby())).toBe(rowBefore);
+    // The slot as it was: no hand-over (its offer ended and its seat is marked), and the epoch is unchanged.
+    expect(slotRow(bus)).toMatchObject({ gen: 0 });
+    expect(slotRow(bus)).not.toHaveProperty("tokenHash");
     expect(storedEpoch(bus)).toBe(epoch);
 
     ann.epoch = undefined;
@@ -263,6 +460,7 @@ describe("proposals across a hand-over", () => {
     expect(host.received("proposal")).toHaveLength(1);
     await bus.dropHost();
     await bus.settle();
+    await pastGrace(bus);
     ann.claim();
     await bus.settle();
     const next = await swapToHost(ann, bus);
@@ -289,6 +487,7 @@ describe("the old host reconnecting afterwards", () => {
     await bus.settle();
     await bus.dropHost();
     await bus.settle();
+    await pastGrace(bus);
     ann.claim();
     await bus.settle();
     const next = await swapToHost(ann, bus);

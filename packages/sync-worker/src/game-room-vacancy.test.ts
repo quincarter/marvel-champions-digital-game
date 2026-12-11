@@ -1,0 +1,404 @@
+/** Host succession, vacancy, grace, offers and collect mode (#884, docs/host-migration.md P7). */
+import { describe, expect, it } from "vitest";
+import { GameRoomLogic, sha256Hex, type RoomSocket } from "./game-room.js";
+import type { Participant, RoomBuild, ServerMessage } from "./room-protocol.js";
+import { MemoryStorage } from "./test-support.js";
+
+const TOKEN = "T".repeat(32);
+const BUILD: RoomBuild = { appVersion: "1.2.3", contentVersion: "c9" };
+const GID = "g1";
+
+class FakeSocket implements RoomSocket {
+  readonly sent: ServerMessage[] = [];
+  closed: { code: number | undefined; reason: string | undefined } | null = null;
+  attachment: Participant | null = null;
+  send(text: string) {
+    this.sent.push(JSON.parse(text) as ServerMessage);
+  }
+  close(code?: number, reason?: string) {
+    this.closed = { code, reason };
+  }
+  getParticipant() {
+    return this.attachment;
+  }
+  setParticipant(p: Participant) {
+    this.attachment = p;
+  }
+  clearParticipant() {
+    this.attachment = null;
+  }
+  of<K extends string>(kind: K) {
+    return this.sent.filter((m) => m.kind === kind) as Extract<ServerMessage, { kind: K }>[];
+  }
+  last<K extends string>(kind: K) {
+    return this.of(kind).at(-1);
+  }
+  get id() {
+    return this.attachment!.id;
+  }
+  get refusals() {
+    return this.of("refused").map((m) => m.reason);
+  }
+}
+
+/** Every `commands` frame carries a checksum at each count, as the client's harness does. */
+const sums = (from: number, to: number): Record<string, string> =>
+  Object.fromEntries(Array.from({ length: to - from }, (_, i) => [String(from + i + 1), `s${from + i + 1}`]));
+
+const GRACE = 60_000;
+const OFFER = 20_000;
+const LIMITS = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024 };
+
+/** A started lobby game: the host (s1), Ann (s2) and Bea (s3) seated, `count` commands held, Ann the co-host. */
+async function table({
+  hostMigration = true,
+  count = 3,
+  order = ["s2"],
+}: { hostMigration?: boolean; count?: number; order?: string[] } = {}) {
+  const storage = new MemoryStorage();
+  const clock = { now: 1_000 };
+  const limits = { ...LIMITS, hostMigration };
+  let room = new GameRoomLogic(storage, limits, () => clock.now);
+  await room.create(await sha256Hex(TOKEN), clock.now, { code: "K7M2PQ", roomId: "AAAAAAAAAAAA" });
+  const send = (s: RoomSocket, m: unknown) => room.message(s, JSON.stringify({ v: 1, ...(m as object) }));
+  const join = async (name: string, extra: { token?: string; seatTokens?: string[] } = {}) => {
+    const s = new FakeSocket();
+    await send(s, {
+      ch: "room",
+      kind: "hello",
+      caps: ["watch", "chat", "seats", "succession"],
+      name,
+      build: BUILD,
+      ...(extra.token ? { token: extra.token } : {}),
+      ...(extra.seatTokens ? { seatTokens: extra.seatTokens } : {}),
+    });
+    return s;
+  };
+  const h = await join("Hosty", { token: TOKEN });
+  await send(h, {
+    ch: "room",
+    kind: "lobby-set",
+    settings: { askToSit: true, mods: [] },
+    seats: ["s1", "s2", "s3"].map((id) => ({ id, label: `Hero ${id}` })),
+  });
+  await send(h, { ch: "room", kind: "seat-assign", seat: "s1", participant: h.id });
+  const ann = await join("Ann");
+  const bea = await join("Bea");
+  await send(h, { ch: "room", kind: "seat-assign", seat: "s2", participant: ann.id });
+  await send(h, { ch: "room", kind: "seat-assign", seat: "s3", participant: bea.id });
+  await send(h, { ch: "room", kind: "host-order", slot: "t1", order });
+  await send(h, { ch: "game", kind: "start", table: "t1", header: { h: 1 }, gid: GID });
+  if (count > 0) {
+    await send(h, {
+      ch: "game",
+      kind: "commands",
+      table: "t1",
+      from: 0,
+      commands: Array.from({ length: count }, (_, i) => ({ n: i })),
+      checksums: { "0": "s0", ...sums(0, count) },
+    });
+  }
+  const header = () => storage.get<{ e: number }>("t1:header");
+  const claim = async (s: FakeSocket, over: Record<string, unknown> = {}) =>
+    send(s, {
+      ch: "room",
+      kind: "host-claim",
+      slot: "t1",
+      gen: 0,
+      stamp: { gid: GID, epoch: (await header())!.e, count, sum: "s0" },
+      mods: [],
+      ...over,
+    });
+  const lobbyRow = () =>
+    storage.get<{
+      hosting?: Record<
+        string,
+        {
+          gen: number;
+          vacantAt?: number;
+          offer?: { seat: string; until: number; collect?: boolean };
+          tried?: { seat: string; why: string }[];
+          reattachUntil?: number;
+        }
+      >;
+    }>("lobby");
+  const row = async () => (await lobbyRow())?.hosting?.t1;
+  const dropHost = async () => room.close(h);
+  const at = async (ms: number) => {
+    clock.now += ms;
+    return room.alarm(clock.now);
+  };
+  /** The room object is rebuilt over the same storage (a wake): memory gone, the given sockets still attached. */
+  const wake = (...sockets: FakeSocket[]) => {
+    room = new GameRoomLogic(storage, limits, () => clock.now);
+    for (const s of sockets) room.restore(s);
+  };
+  return {
+    storage,
+    clock,
+    send,
+    join,
+    h,
+    ann,
+    bea,
+    claim,
+    row,
+    header,
+    dropHost,
+    at,
+    wake,
+    get room() {
+      return room;
+    },
+    count,
+  };
+}
+
+describe("vacancy and the grace", () => {
+  it("marks the slot vacant when a live game's host leaves, arms the alarm for the end of the grace, and refuses a claim inside it", async () => {
+    const t = await table();
+    await t.dropHost();
+    expect((await t.row())!.vacantAt).toBe(1_000);
+    expect(t.bea.last("host-state")).toMatchObject({ slot: "t1", state: "vacant" });
+    expect(await t.storage.getAlarm()).toBe(1_000 + GRACE);
+    await t.claim(t.ann);
+    expect(t.ann.refusals).toEqual(["host-present"]);
+    expect(t.ann.of("host-token")).toEqual([]);
+  });
+
+  it("with hostMigration off nothing is marked, offered or armed differently", async () => {
+    const t = await table({ hostMigration: false });
+    const alarm = await t.storage.getAlarm();
+    await t.dropHost();
+    expect(await t.row()).toBeUndefined();
+    expect(await t.storage.getAlarm()).toBe(alarm);
+    expect(await t.at(GRACE)).toBe("rescheduled");
+    expect(t.ann.of("host-offer")).toEqual([]);
+  });
+
+  it("the old host returning inside the grace resumes: the vacancy clears and no offer is ever made", async () => {
+    const t = await table();
+    await t.dropHost();
+    await t.at(GRACE - 1);
+    const back = await t.join("Hosty", { token: TOKEN });
+    expect(back.last("welcome")!.you.role).toBe("host");
+    expect((await t.row())!.vacantAt).toBeUndefined();
+    expect(t.bea.last("host-state")).toMatchObject({ state: "present" });
+    await t.at(10);
+    expect(t.ann.of("host-offer")).toEqual([]);
+    expect(await t.row()).not.toHaveProperty("offer");
+  });
+
+  it("the old host returning after an offer opened cancels it: the co-host's late claim is host-present", async () => {
+    const t = await table();
+    await t.dropHost();
+    await t.at(GRACE);
+    expect(t.ann.of("host-offer")).toHaveLength(1);
+    await t.join("Hosty", { token: TOKEN });
+    expect(await t.row()).not.toHaveProperty("offer");
+    await t.claim(t.ann);
+    expect(t.ann.refusals).toEqual(["host-present"]);
+  });
+});
+
+describe("offers down the successor order", () => {
+  it("offers the co-host at the end of the grace, and the co-host's claim commits", async () => {
+    const t = await table();
+    await t.dropHost();
+    await t.at(GRACE);
+    expect(t.ann.of("host-offer")).toEqual([expect.objectContaining({ slot: "t1", gen: 0, count: 3, gid: GID })]);
+    expect(t.bea.of("host-offer")).toEqual([]);
+    expect(t.bea.last("host-state")).toMatchObject({ state: "offered", offerUntil: 1_000 + GRACE + OFFER });
+    await t.claim(t.ann);
+    expect(t.ann.of("host-token")).toHaveLength(1);
+    expect(t.bea.last("host-changed")).toMatchObject({ gen: 1, hostSeat: "s2" });
+    // Another seat cannot take it now: the slot is held by a host about to connect.
+    await t.claim(t.bea, { gen: 1 });
+    expect(t.bea.refusals).toEqual(["claimed"]);
+  });
+
+  it("an offer that runs out is recorded in tried and the next successor gets one; then the take-over is open", async () => {
+    const t = await table({ order: ["s2", "s3"] });
+    await t.dropHost();
+    await t.at(GRACE);
+    expect(t.bea.of("host-offer")).toEqual([]);
+    await t.at(OFFER);
+    expect((await t.row())!.tried).toEqual([{ seat: "s2", why: "timeout" }]);
+    expect(t.bea.of("host-offer")).toHaveLength(1);
+    await t.at(OFFER);
+    expect((await t.row())!.tried!.map((x) => x.seat)).toEqual(["s2", "s3"]);
+    expect(await t.row()).not.toHaveProperty("offer");
+    expect(t.bea.last("host-state")).toMatchObject({ state: "vacant" });
+    // Ann, who let her offer lapse, may still take over: the first claim wins.
+    await t.claim(t.ann);
+    expect(t.ann.of("host-token")).toHaveLength(1);
+  });
+
+  it("everyone declining leaves the slot vacant, and the alarm has nothing more to do", async () => {
+    const t = await table({ order: ["s2", "s3"] });
+    await t.dropHost();
+    await t.at(GRACE);
+    await t.send(t.ann, { ch: "room", kind: "host-decline", slot: "t1", gen: 0, why: "no-pack" });
+    expect(t.bea.of("host-offer")).toHaveLength(1);
+    await t.send(t.bea, { ch: "room", kind: "host-decline", slot: "t1", gen: 0, why: "wrong-build" });
+    const row = await t.row();
+    expect(row!.tried).toEqual([
+      { seat: "s2", why: "no-pack" },
+      { seat: "s3", why: "wrong-build" },
+    ]);
+    expect(row).not.toHaveProperty("offer");
+    expect(t.ann.last("host-state")).toMatchObject({ state: "vacant", tried: row!.tried });
+    expect(await t.at(OFFER)).toBe("rescheduled");
+    expect(t.ann.of("host-offer")).toHaveLength(1);
+    expect((await t.row())!.gen).toBe(0);
+  });
+
+  it("a co-host who is not connected is skipped at once: no offer, the take-over is open and the first claim wins", async () => {
+    const t = await table();
+    await t.room.close(t.ann);
+    await t.dropHost();
+    await t.at(GRACE);
+    expect(await t.row()).not.toHaveProperty("offer");
+    expect(t.bea.last("host-state")).toMatchObject({ state: "vacant" });
+    await t.claim(t.bea);
+    expect(t.bea.of("host-token")).toHaveLength(1);
+  });
+
+  it("without a co-host an ordinary seat may take over after the grace, not before", async () => {
+    const t = await table({ order: [] });
+    await t.dropHost();
+    await t.claim(t.bea);
+    expect(t.bea.refusals).toEqual(["host-present"]);
+    await t.at(GRACE);
+    await t.claim(t.bea);
+    expect(t.bea.of("host-token")).toHaveLength(1);
+  });
+
+  it("a claim past an offer's deadline moves the order on before it is judged, even if the alarm lagged", async () => {
+    const t = await table({ order: ["s2", "s3"] });
+    await t.dropHost();
+    await t.at(GRACE);
+    t.clock.now += OFFER; // the alarm has not fired
+    await t.claim(t.ann);
+    expect(t.ann.refusals).toEqual(["not-eligible"]);
+    expect(t.bea.of("host-offer")).toHaveLength(1);
+    await t.claim(t.bea);
+    expect(t.bea.of("host-token")).toHaveLength(1);
+  });
+
+  it("an offer lost with a dropped socket is sent again after the candidate's welcome", async () => {
+    const t = await table();
+    const seatToken = t.ann.of("seat-token").at(-1)!.token;
+    await t.dropHost();
+    await t.at(GRACE);
+    expect(t.ann.of("host-offer")).toHaveLength(1);
+    await t.room.close(t.ann);
+    t.clock.now += 5_000;
+    const back = await t.join("Ann", { seatTokens: [seatToken] });
+    expect(back.of("host-offer")).toEqual([expect.objectContaining({ slot: "t1", gen: 0, count: 3 })]);
+    await t.claim(back);
+    expect(back.of("host-token")).toHaveLength(1);
+    // Someone the offer is not addressed to hears none.
+    const watcher = await t.join("Walt");
+    expect(watcher.of("host-offer")).toEqual([]);
+  });
+});
+
+describe("the hand-over's reattach window and a planned offer's end", () => {
+  it("a new host that never says hello leaves the slot vacant again, its seat marked, with a new grace", async () => {
+    const t = await table();
+    await t.dropHost();
+    await t.at(GRACE);
+    await t.claim(t.ann);
+    const reattach = (await t.row())!.reattachUntil!;
+    expect(await t.storage.getAlarm()).toBeLessThanOrEqual(reattach);
+    await t.at(30_000);
+    const row = await t.row();
+    expect(row).toMatchObject({ gen: 1, tried: [{ seat: "s2", why: "no-show" }] });
+    expect(row!.vacantAt).toBe(t.clock.now);
+    expect(row).not.toHaveProperty("reattachUntil");
+    expect(t.bea.last("host-state")).toMatchObject({ state: "vacant" });
+    await t.at(GRACE);
+    await t.claim(t.bea, { gen: 1 });
+    expect(t.bea.of("host-token")).toHaveLength(1);
+  });
+
+  it("the new host's hello clears the reattach window, so the alarm leaves it alone", async () => {
+    const t = await table();
+    await t.dropHost();
+    await t.at(GRACE);
+    await t.claim(t.ann);
+    const token = t.ann.of("host-token")[0]!.token;
+    const seatToken = t.ann.of("seat-token").at(-1)!.token;
+    await t.join("Ann", { token, seatTokens: [seatToken] });
+    expect(await t.row()).not.toHaveProperty("reattachUntil");
+    await t.at(60_000);
+    expect(await t.row()).toMatchObject({ gen: 1 });
+    expect(await t.row()).not.toHaveProperty("vacantAt");
+  });
+
+  it("a planned offer that runs out ends: host-state is present again and the host is asked to resend", async () => {
+    const t = await table();
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    expect(t.bea.last("host-state")).toMatchObject({ state: "handing-over" });
+    expect(await t.storage.getAlarm()).toBeLessThanOrEqual(1_000 + OFFER);
+    const before = t.h.sent.length;
+    await t.at(OFFER);
+    expect(t.bea.last("host-state")).toMatchObject({ state: "present" });
+    expect(await t.row()).not.toHaveProperty("offer");
+    expect(t.h.sent.slice(before).map((m) => m.kind)).toContain("resend");
+  });
+});
+
+describe("collect mode: a room that woke with an unverified tail", () => {
+  it("gathers claims for the collect window, then the longest proven log wins", async () => {
+    const t = await table({ count: 3 });
+    await t.dropHost();
+    t.wake(t.ann, t.bea);
+    await t.at(GRACE);
+    const offers = [t.ann, t.bea].map((s) => s.of("host-offer").at(-1));
+    for (const o of offers) expect(o).toMatchObject({ collect: true, count: 3, room: { count: 3, checkpoint: 3 } });
+    expect(t.bea.last("host-state")).toMatchObject({ state: "offered" });
+
+    // Bea holds exactly the room's log; Ann holds a longer one and proves the room's checkpoint.
+    await t.claim(t.bea, { stamp: { gid: GID, epoch: (await t.header())!.e, count: 3, sum: "s0" } });
+    await t.claim(t.ann, {
+      stamp: { gid: GID, epoch: (await t.header())!.e, count: 13, sum: "s10" },
+      proof: { at: 3, sum: "s3" },
+    });
+    // Nothing commits inside the window.
+    expect(t.ann.of("host-token")).toEqual([]);
+    expect(t.bea.of("host-token")).toEqual([]);
+    await t.at(3_000);
+    expect(t.ann.of("host-token")).toHaveLength(1);
+    expect(t.bea.of("host-token")).toEqual([]);
+    expect(t.bea.last("host-changed")).toMatchObject({ gen: 1, hostSeat: "s2" });
+  });
+
+  it("an unproven claim is dropped; equal logs fall to the successor order", async () => {
+    const t = await table({ count: 3, order: ["s3", "s2"] });
+    await t.dropHost();
+    t.wake(t.ann, t.bea);
+    await t.at(GRACE);
+    const epoch = (await t.header())!.e;
+    await t.claim(t.ann, { stamp: { gid: GID, epoch, count: 3, sum: "s0" } });
+    await t.claim(t.bea, { stamp: { gid: GID, epoch, count: 3, sum: "s0" } });
+    await t.at(3_000);
+    expect(t.bea.of("host-token")).toHaveLength(1);
+    expect(t.ann.of("host-token")).toEqual([]);
+  });
+
+  it("no claim in the window closes the offer, marks the offered seats and opens the take-over", async () => {
+    const t = await table({ count: 3 });
+    await t.dropHost();
+    t.wake(t.ann, t.bea);
+    await t.at(GRACE);
+    await t.at(3_000);
+    const row = await t.row();
+    expect(row).not.toHaveProperty("offer");
+    expect(row!.tried!.map((x) => x.why)).toEqual(["no-claim", "no-claim"]);
+    expect(t.ann.last("host-state")).toMatchObject({ state: "vacant" });
+    await t.claim(t.bea, { stamp: { gid: GID, epoch: (await t.header())!.e, count: 3, sum: "s0" } });
+    expect(t.bea.of("host-token")).toHaveLength(1);
+  });
+});

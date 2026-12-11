@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  claimBasis,
   claimableSeats,
+  hostingDueAt,
+  lastCheckpointOf,
+  withHostPresent,
+  withTried,
+  withVacant,
   hostStateView,
   isEligible,
   rankClaims,
@@ -197,5 +203,48 @@ describe("rootSlotOf", () => {
   it("is the organizer slot for Epic and the one table otherwise", () => {
     expect(rootSlotOf(true)).toBe("@organizer");
     expect(rootSlotOf(false)).toBe("t1");
+  });
+});
+
+describe("vacancy (P7)", () => {
+  it("claimBasis waits out the grace, then the successor order, then opens the take-over", () => {
+    const row: HostSlot = { gen: 0, vacantAt: 1_000 };
+    expect(claimBasis(row, false, ["s2"], 60_999)).toEqual({ ok: false, reason: "host-present" });
+    expect(claimBasis(row, false, ["s2"], 61_000, true)).toEqual({ ok: false, reason: "not-eligible" });
+    expect(claimBasis(row, false, ["s2"], 61_000)).toEqual({ ok: true, seat: "s2" });
+    // Never marked vacant (a room that woke with no host): claimable as before.
+    expect(claimBasis({ gen: 0 }, false, ["s2"], 5)).toEqual({ ok: true, seat: "s2" });
+  });
+
+  it("hostingDueAt is the earliest of the offer, the reattach window and the end of the grace", () => {
+    expect(hostingDueAt(undefined, 0)).toBeUndefined();
+    expect(hostingDueAt({ gen: 0, vacantAt: 1_000 }, 2_000)).toBe(61_000);
+    expect(hostingDueAt({ gen: 0, vacantAt: 1_000 }, 61_000)).toBeUndefined();
+    expect(hostingDueAt({ gen: 0, vacantAt: 1_000, offer: { seat: "s2", until: 80_000 } }, 61_000)).toBe(80_000);
+    expect(
+      hostingDueAt({ gen: 1, reattachUntil: 30_000, offer: { seat: "s2", until: 20_000, planned: true } }, 0),
+    ).toBe(20_000);
+  });
+
+  it("withHostPresent clears the vacancy but keeps a planned offer; withVacant and withTried keep the rest", () => {
+    const present = withHostPresent(
+      { t1: { gen: 2, vacantAt: 5, reattachUntil: 9, tried: [{ seat: "s2", why: "x" }], order: ["s2"] } },
+      "t1",
+    );
+    expect(present!.t1).toEqual({ gen: 2, order: ["s2"] });
+    const planned = { t1: { gen: 0, offer: { seat: "s2", until: 9, planned: true as const } } };
+    expect(withHostPresent(planned, "t1")).toBe(planned);
+    expect(withVacant({ t1: { gen: 1, reattachUntil: 3, order: ["s2"] } }, "t1", 7).t1).toEqual({
+      gen: 1,
+      order: ["s2"],
+      vacantAt: 7,
+    });
+    const once = withTried({ t1: { gen: 0 } }, "t1", { seat: "s2", why: "a" });
+    expect(withTried(once, "t1", { seat: "s2", why: "b" }).t1!.tried).toEqual([{ seat: "s2", why: "a" }]);
+  });
+
+  it("lastCheckpointOf is the last checksum key at or below the count", () => {
+    expect(lastCheckpointOf({ "0": "a", "10": "b", "20": "c" }, 15)).toBe(10);
+    expect(lastCheckpointOf({ "0": "a" }, 3)).toBe(0);
   });
 });

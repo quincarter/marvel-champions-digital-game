@@ -4,7 +4,7 @@
  * storage or a socket: every function takes plain data and returns plain data.
  */
 
-import { FIRST_TABLE, ORGANIZER_SLOT, type HostSlotState, type LobbyMod } from "./room-protocol.js";
+import { FIRST_TABLE, HOST_GRACE_MS, ORGANIZER_SLOT, type HostSlotState, type LobbyMod } from "./room-protocol.js";
 
 /** One hosted slot's row in the lobby (`LobbyRow.hosting[slot]`). */
 export interface HostSlot {
@@ -217,15 +217,17 @@ export const isHandingOver = (row: HostSlot | undefined, now: number): boolean =
 
 /**
  * Who may claim now, and as which of their seats. `claimSeats` are the claimant's own eligible seats at the slot. A claim
- * is accepted on an open offer for one of them (a collect-mode offer, P7, takes any), or when the slot has no connected
- * host. Hook for P7: a vacancy also waits out `HOST_GRACE_MS` (`vacantAt`) and honours the successor order before an
- * ordinary seat holder may take over; until then a slot with no connected host is claimable.
+ * is accepted on an open offer for one of them (a collect-mode offer takes any), or when the slot has no connected host.
+ * A vacancy (`vacantAt`) first waits out `HOST_GRACE_MS` (the old host may come back), then honours the successor order:
+ * while `successorsLeft` (an eligible, untried seat in `order`) an ordinary seat holder may not take over; once the order
+ * is exhausted any eligible seat may. A slot with no connected host and no `vacantAt` (never marked) is claimable.
  */
 export function claimBasis(
   row: HostSlot | undefined,
   hostConnected: boolean,
   claimSeats: readonly string[],
   now: number,
+  successorsLeft = false,
 ): { ok: true; seat: string } | { ok: false; reason: "host-present" | "not-eligible" | "claimed" } {
   const first = claimSeats[0];
   if (first === undefined) return { ok: false, reason: "not-eligible" };
@@ -237,8 +239,15 @@ export function claimBasis(
   if (hostConnected) return { ok: false, reason: "host-present" };
   // A hand-over just committed: its host has not connected yet and has the reattach window to do so.
   if (row?.reattachUntil !== undefined && row.reattachUntil > now) return { ok: false, reason: "claimed" };
+  if (row?.vacantAt !== undefined) {
+    if (now < row.vacantAt + HOST_GRACE_MS) return { ok: false, reason: "host-present" };
+    if (successorsLeft) return { ok: false, reason: "not-eligible" };
+  }
   return { ok: true, seat: first };
 }
+
+/** The `offer.seat` of a collect-mode offer: it is made to every eligible seat, so it names none. */
+export const COLLECT_SEAT = "*";
 
 /** Every mod the lobby lists is installed, at the listed version. The room cannot read packs: it compares id and version. */
 export const modsCovered = (required: readonly LobbyMod[], have: readonly LobbyMod[]): boolean =>
@@ -326,4 +335,71 @@ export function withHandOver(
   const row = hosting?.[slot];
   const { vacantAt: _vacant, offer: _offer, tried: _tried, ...rest } = row ?? { gen: 0 };
   return { ...hosting, [slot]: { ...rest, gen: (row?.gen ?? 0) + 1, tokenHash, hostSeat, reattachUntil } };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Vacancy (P7, sections 2.5 and 2.6): when the room's alarm next has something to do for a slot.
+
+/**
+ * The next time the slot needs the room's alarm, or undefined when nothing is pending: an open offer's deadline, the
+ * reattach window, or the end of the grace of a vacancy that has not started offering. A grace already over with no offer
+ * (nobody to offer to) needs no alarm: the take-over is open.
+ */
+export function hostingDueAt(row: HostSlot | undefined, now: number): number | undefined {
+  if (!row) return undefined;
+  const dues: number[] = [];
+  if (row.offer) dues.push(row.offer.until);
+  if (row.reattachUntil !== undefined) dues.push(row.reattachUntil);
+  if (row.vacantAt !== undefined && !row.offer && row.vacantAt + HOST_GRACE_MS > now) {
+    dues.push(row.vacantAt + HOST_GRACE_MS);
+  }
+  return dues.length === 0 ? undefined : Math.min(...dues);
+}
+
+/** A vacancy's offer: for one seat, or (`collect`) for every eligible one, ranked when it ends. */
+export const vacancyOffer = (
+  seat: string,
+  now: number,
+  ms: number,
+  collect = false,
+): NonNullable<HostSlot["offer"]> => ({ seat, until: now + ms, ...(collect ? { collect: true as const } : {}) });
+
+/** The map with `entry` added to the slot's `tried` (once per seat). */
+export function withTried(hosting: Hosting | undefined, slot: string, entry: { seat: string; why: string }): Hosting {
+  const row = hosting?.[slot] ?? { gen: 0 };
+  if ((row.tried ?? []).some((t) => t.seat === entry.seat)) return { ...hosting, [slot]: row };
+  return { ...hosting, [slot]: { ...row, tried: [...(row.tried ?? []), entry] } };
+}
+
+/** The slot's row once its host is connected again: vacancy, reattach window, vacancy offer and `tried` are cleared. */
+export function withHostPresent(hosting: Hosting | undefined, slot: string): Hosting | undefined {
+  const row = hosting?.[slot];
+  if (!row) return hosting;
+  const stale =
+    row.vacantAt !== undefined ||
+    row.reattachUntil !== undefined ||
+    row.tried !== undefined ||
+    (row.offer !== undefined && !row.offer.planned);
+  if (!stale) return hosting;
+  const { vacantAt: _v, reattachUntil: _r, tried: _t, ...rest } = row;
+  const next: HostSlot = { ...rest };
+  if (next.offer && !next.offer.planned) delete next.offer;
+  return { ...hosting, [slot]: next };
+}
+
+/** The slot's row marked vacant at `now` (the host dropped, or a new host never arrived). Keeps everything else. */
+export function withVacant(hosting: Hosting | undefined, slot: string, now: number): Hosting {
+  const row = hosting?.[slot] ?? { gen: 0 };
+  const { reattachUntil: _r, ...rest } = row;
+  return { ...hosting, [slot]: { ...rest, vacantAt: now } };
+}
+
+/** The last checkpoint the room holds a checksum for at or below `count` (`host-offer.room.checkpoint`). */
+export function lastCheckpointOf(checksums: Readonly<Record<string, string>>, count: number): number {
+  let last = 0;
+  for (const key of Object.keys(checksums)) {
+    const at = Number(key);
+    if (at <= count && at > last) last = at;
+  }
+  return last;
 }

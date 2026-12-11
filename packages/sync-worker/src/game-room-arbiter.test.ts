@@ -143,7 +143,29 @@ async function table({ hostMigration = true, count = 3 }: { hostMigration?: bool
     puts.push(typeof args[0] === "string" ? [args[0]] : Object.keys(args[0] as object));
     return put(...args);
   };
-  return { room, storage, clock, send, join, h, ann, bea, claim, lobbyRow, header, failPut, gatePut, puts, count };
+  /** The grace after a host drop (HOST_GRACE_MS), then the alarm: the successor offers start. */
+  const pastGrace = async () => {
+    clock.now += 60_000;
+    await room.alarm(clock.now);
+  };
+  return {
+    room,
+    storage,
+    clock,
+    pastGrace,
+    send,
+    join,
+    h,
+    ann,
+    bea,
+    claim,
+    lobbyRow,
+    header,
+    failPut,
+    gatePut,
+    puts,
+    count,
+  };
 }
 
 describe("the arbiter's pure checks", () => {
@@ -230,6 +252,7 @@ describe("host-claim: the arbiter and the commit", () => {
     await t.send(t.h, { ch: "game", kind: "proposal-accepted", table: "t1", to: t.bea.id, base: 3, pid: 1 });
     const epoch = (await t.header())!.e;
     await t.room.close(t.h);
+    await t.pastGrace();
     t.puts.length = 0;
 
     await t.claim(t.ann);
@@ -296,6 +319,7 @@ describe("host-claim: the arbiter and the commit", () => {
   it("refuses the second of two simultaneous claims: one token, one host-changed, gen up by one", async () => {
     const t = await table();
     await t.room.close(t.h);
+    await t.pastGrace();
     await Promise.all([t.claim(t.ann), t.claim(t.bea)]);
     const winners = [t.ann, t.bea].filter((s) => s.of("host-token").length > 0);
     const losers = [t.ann, t.bea].filter((s) => s.of("host-token").length === 0);
@@ -325,6 +349,7 @@ describe("host-claim: the arbiter and the commit", () => {
   it("refuses a watcher, the host itself, a missing table and a stale or foreign log", async () => {
     const t = await table();
     await t.room.close(t.h);
+    await t.pastGrace();
     const w = await t.join("Cy");
     await t.claim(w);
     expect(w.refusals).toEqual(["not-eligible"]);
@@ -337,7 +362,7 @@ describe("host-claim: the arbiter and the commit", () => {
     await t.claim(t.ann, { mods: [] });
     expect(t.ann.refusals.at(-1)).toBe("mods-mismatch");
     expect(t.ann.of("host-token")).toEqual([]);
-    expect((await t.lobbyRow())!.hosting).toBeUndefined();
+    expect((await t.lobbyRow())!.hosting!.t1).toMatchObject({ gen: 0 }); // only the vacancy, no hand-over
   });
 
   it("refuses a claimant on another build", async () => {
@@ -345,6 +370,7 @@ describe("host-claim: the arbiter and the commit", () => {
     // The host rebuilt on another version while the table played: the lobby says so, and Ann is still on the old one.
     (t.room as unknown as { lobby: { settings: { appVersion: string } } }).lobby.settings.appVersion = "2.0.0";
     await t.room.close(t.h);
+    await t.pastGrace();
     const cy = t.ann;
     await t.claim(cy);
     expect(cy.refusals).toEqual(["build-mismatch"]);
@@ -354,9 +380,13 @@ describe("host-claim: the arbiter and the commit", () => {
   it("accepts a longer log that proves the room's checkpoint (the room woke and lost its tail)", async () => {
     const t = await table({ count: 10 });
     await t.room.close(t.h);
+    await t.pastGrace();
     // A woken room has not confirmed its tail in this lifetime (P7 sets this flag on wake).
     (t.room as unknown as { tables: Map<string, { unverified: boolean }> }).tables.get("t1")!.unverified = true;
     await t.claim(t.ann, { stamp: { gid: GID, epoch: (await t.header())!.e, count: 14, sum: "s10" } });
+    // The room is unverified, so the offer is in collect mode: the claim is ranked when the window ends.
+    t.clock.now += 3_000;
+    await t.room.alarm(t.clock.now);
     // Its own checkpoint (10) is the room's: s10 agrees, the tail past it is the claimant's.
     expect(t.ann.of("host-token")).toHaveLength(1);
     expect(t.bea.last("rewind")).toMatchObject({ to: 10 });
@@ -368,6 +398,7 @@ describe("host-claim: the arbiter and the commit", () => {
     const epoch = (await t.header())!.e;
     expect(epoch).toBeGreaterThan(0);
     await t.room.close(t.h);
+    await t.pastGrace();
     // A: the claimant still has the five commands the host undid, at the room's own epoch: the room's tail is verified.
     await t.claim(t.ann, { stamp: { gid: GID, epoch, count: 5, sum: "s0" } });
     // B: the same length as the room's, from the epoch before the cut.
@@ -383,6 +414,7 @@ describe("host-claim: the arbiter and the commit", () => {
     const t = await table();
     await t.send(t.h, { ch: "room", kind: "host-order", slot: "t1", order: ["s2"] });
     await t.room.close(t.h);
+    await t.pastGrace();
     const epoch = (await t.header())!.e;
     const gate = t.gatePut("t1:header");
     const claim = t.claim(t.ann);
@@ -525,6 +557,7 @@ describe("host-claim: the arbiter and the commit", () => {
       const t = await table();
       await t.send(t.h, { ch: "room", kind: "host-order", slot: "t1", order: ["s2"] });
       await t.room.close(t.h);
+      await t.pastGrace();
       const epoch = (await t.header())!.e;
       const rowBefore = JSON.stringify(await t.lobbyRow());
       t.failPut(key);
@@ -538,6 +571,7 @@ describe("host-claim: the arbiter and the commit", () => {
       const back = await t.join("Hosty", { token: TOKEN });
       expect(back.last("welcome")!.you.role).toBe("host");
       await t.room.close(back);
+      await t.pastGrace();
       await t.claim(t.ann);
       expect(t.ann.of("host-token")).toHaveLength(1);
       expect((await t.header())!.e).toBe(epoch + 1);
@@ -655,6 +689,7 @@ describe("without hostMigration", () => {
   it("refuses every host-* message and changes nothing", async () => {
     const t = await table({ hostMigration: false });
     await t.room.close(t.h);
+    await t.pastGrace();
     await t.claim(t.ann);
     await t.send(t.ann, { ch: "room", kind: "host-decline", slot: "t1", gen: 0 });
     await t.send(t.ann, { ch: "room", kind: "host-handoff", slot: "t1", to: "s3" });

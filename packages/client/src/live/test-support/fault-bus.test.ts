@@ -57,6 +57,7 @@ describe("a lobby room through FaultBus", () => {
     expect(await bus.dropHost()).toEqual([host]);
     expect(host.connected).toBe(false);
 
+    bus.advance(60_000); // the grace: inside it a claim is refused host-present
     seat.claim();
     await bus.settle();
     const claim = seat.up.sent.find((m) => m.ch === "room" && m.kind === "host-claim");
