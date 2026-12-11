@@ -323,6 +323,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "stats.cards.savedDetail": "Jugada {plays}× · {free}× gratis",
   "stats.cards.savedDetailPaid": "Jugada {plays}×",
   "stats.cards.savedNone": "Todavía no se ha jugado ninguna carta por menos de su coste impreso.",
+  "stats.fun.damageDealt": "Daño infligido",
+  "stats.fun.threatRemoved": "Amenaza retirada",
+  "stats.fun.everyHeroEveryGame": "Todos los héroes, todas las partidas",
   "stats.damageBySource": "Daño por fuente",
   "stats.damageBySource.detail":
     "Héroe {hero} · Aliados {ally} · Eventos {event} · Apoyos y mejoras {gear} · Otras {other}",

@@ -310,6 +310,9 @@ export const en = {
   "stats.cards.savedDetail": "Played {plays}× · {free}× for free",
   "stats.cards.savedDetailPaid": "Played {plays}×",
   "stats.cards.savedNone": "No card has been played for less than its printed cost yet.",
+  "stats.fun.damageDealt": "Damage dealt",
+  "stats.fun.threatRemoved": "Threat removed",
+  "stats.fun.everyHeroEveryGame": "Every hero, every game",
   "stats.damageBySource": "Damage by source",
   "stats.damageBySource.detail":
     "Hero {hero} · Allies {ally} · Events {event} · Supports and upgrades {gear} · Other {other}",

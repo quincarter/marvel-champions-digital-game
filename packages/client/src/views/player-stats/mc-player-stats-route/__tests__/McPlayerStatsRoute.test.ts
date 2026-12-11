@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   chips: [] as (() => void)[],
   /** The store's `changed()` calls. */
   changes: 0,
+  /** The language-change listeners the route registered. */
+  languages: [] as (() => void)[],
 }));
 
 vi.mock("phaser", () => ({ default: { Scene: class {}, Scenes: { Events: {} } } }));
@@ -56,7 +58,12 @@ vi.mock("../../../../sync/sync-chip-watch.js", () => ({
   },
 }));
 vi.mock("../../../../sync/sync-events.js", () => ({ onSyncApplied: () => () => undefined }));
-vi.mock("../../../../language-change.js", () => ({ onLanguageChange: () => () => undefined }));
+vi.mock("../../../../language-change.js", () => ({
+  onLanguageChange: (listener: () => void) => {
+    h.languages.push(listener);
+    return () => void h.languages.splice(h.languages.indexOf(listener), 1);
+  },
+}));
 vi.mock("../../../../dom/control-glyphs.js", () => ({
   ControlGlyphs: class {
     snapshot = null;
@@ -109,6 +116,7 @@ afterEach(() => {
   h.chips.length = 0;
   h.allocated = 0;
   h.changes = 0;
+  h.languages.length = 0;
 });
 
 const { McPlayerStatsRoute } = await import("../McPlayerStatsRoute.js");
@@ -130,6 +138,25 @@ describe("McPlayerStatsRoute", () => {
     expect(route.dataset.scene).toBe("PlayerStats");
     expect(route.hasAttribute("data-hover-large")).toBe(true);
     expect(h.flows[0]!.load).toHaveBeenCalledWith(true);
+  });
+
+  it("reads the saves again on a language change: the worker words its lists in the language it was asked in", async () => {
+    const route = new McPlayerStatsRoute();
+    document.body.append(route);
+    h.waiting.shift()!({ scene, data: {} });
+    await flush();
+    const flow = h.flows[0]!;
+    expect(flow.load).toHaveBeenCalledTimes(1);
+    const changesBefore = h.changes;
+    expect(h.languages).toHaveLength(1);
+    h.languages[0]!();
+    expect(flow.load).toHaveBeenCalledTimes(2);
+    expect(flow.load).toHaveBeenLastCalledWith();
+    // The page redraws its own words at once, before the read answers.
+    expect(h.changes).toBeGreaterThan(changesBefore);
+    route.remove();
+    await flush();
+    expect(h.languages, "the listener goes with the visit").toHaveLength(0);
   });
 
   it("allocates nothing when the page goes in the same tick as its hand-off", async () => {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickText, settle, waitFor } from "./helpers.js";
+import { clickText, findText, settle, waitFor } from "./helpers.js";
 import { clickStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 
@@ -63,6 +63,21 @@ test("Hide earned is a chip in the filters, kept on the next visit", async ({ pa
 
   await page.reload();
   await waitForScene(page, "TrophyRoom", 30_000);
-  await clickText(page, "Hide earned", { sceneKey: "TrophyRoom" });
-  expect(await page.evaluate(() => localStorage.getItem("mc-trophy-room-view"))).toContain('"hideEarned":false');
+  await waitFor(async () => ((await keys(page)).includes("filters-toggle") ? true : null), "the bar again", 30_000);
+  // The filters come back folded, the choice still on: the Filters button says so, and the chip is chosen.
+  expect(await page.evaluate(() => localStorage.getItem("mc-trophy-room-view"))).toContain('"hideEarned":true');
+  expect(await keys(page), "the filters are folded again").not.toContain("hide:earned");
+  expect(await findText(page, "· Hide earned", "TrophyRoom"), "the Filters button names the choice").not.toEqual([]);
+  await clickStop(page, "filters-toggle", "TrophyRoom");
+  await waitFor(async () => ((await keys(page)).includes("hide:earned") ? true : null), "the chip shows again", 10_000);
+  await expect(page.locator('[data-stop="hide:earned"]')).toHaveAttribute("selected", "");
+
+  await clickStop(page, "hide:earned", "TrophyRoom");
+  await waitFor(
+    async () =>
+      (await page.evaluate(() => localStorage.getItem("mc-trophy-room-view")))?.includes('"hideEarned":false'),
+    "the choice is turned off",
+    10_000,
+  );
+  await expect(page.locator('[data-stop="hide:earned"]')).not.toHaveAttribute("selected", "");
 });
