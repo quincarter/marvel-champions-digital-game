@@ -313,7 +313,10 @@ export interface CharacterPanel {
    * so it guards no one). The tile says them as "guard off", dimmed; empty for every other card.
    */
   readonly inactiveKeywords: readonly string[];
-  /** Retaliate X the card has right now, printed or gained, as the engine totals it (`keywordTotal`); absent or 0 with none. */
+  /**
+   * Retaliate X the card has right now, printed or gained, as the engine totals it (`keywordTotal`); absent or 0 with
+   * none.
+   */
   readonly retaliate?: number;
   /**
    * An ally's consequential damage under its ATK and under its THW as the engine will deal it now, standing modifiers
@@ -1555,7 +1558,9 @@ export function characterPanel(state: GameState, id: InstanceId, deps: EngineDep
   };
 }
 
-/** Retaliate now (`keywordTotal`, the number the engine retaliates with) and an ally's consequential damage per stat. */
+/**
+ * Retaliate now (`keywordTotal`, the number the engine retaliates with) and an ally's consequential damage per stat.
+ */
 function combatFactsOf(
   state: GameState,
   id: InstanceId,

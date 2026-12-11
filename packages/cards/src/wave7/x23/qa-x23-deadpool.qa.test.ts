@@ -1058,8 +1058,19 @@ describe("X-23: Living Weapon and Honey Badger readying her", () => {
     let s = withoutTough(game([X23]));
     s = patchInstance(s, identityOf(s), { exhausted: true });
     const claws = everywhere(s, CLAWS)[0]!;
-    const r = driveEventsPicking(WAVE7_DEPS, s, accepting(LIVING_WEAPON), use(P1, claws, CLAWS_ACTION), endTurn(P1));
-    const resolved = r.events.filter((e) => e.type === "abilityResolved" && e.abilityId === (LIVING_WEAPON as never));
+    const first = driveEventsPicking(WAVE7_DEPS, s, accepting(LIVING_WEAPON), use(P1, claws, CLAWS_ACTION));
+    // Exhausted again before the villain phase (she is offered Living Weapon only while exhausted, #1016).
+    // The player phase's ready step has readied her by the villain's attack, so she is exhausted as it is declared.
+    const pick = accepting(LIVING_WEAPON);
+    const ended = applyCommand(first.state, endTurn(P1), WAVE7_DEPS);
+    if (!ended.ok) throw new Error(ended.error.message);
+    const atAttack = settle(ended.state, pick, (st) => st.pendingChoice?.prompt.kind === "declareDefender", WAVE7_DEPS);
+    const tired = patchInstance(atAttack, identityOf(atAttack), { exhausted: true });
+    const noDefense: Picker = (st) => (st.pendingChoice?.prompt.kind === "declareDefender" ? ["decline"] : pick(st));
+    const second = driveEventsPicking(WAVE7_DEPS, tired, noDefense);
+    const resolved = [...first.events, ...ended.events, ...second.events].filter(
+      (e) => e.type === "abilityResolved" && e.abilityId === (LIVING_WEAPON as never),
+    );
     expect(resolved).toHaveLength(2);
   });
 

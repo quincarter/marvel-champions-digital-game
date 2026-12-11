@@ -6,8 +6,17 @@
  * while it is off, so the player can tell the bonus from a bonus that is simply not there. Read-only: it evaluates
  * the same `while` predicates the stat and keyword scans do, and changes nothing.
  */
-import { evaluate, constantAbilityRefs, constantYouOf, reachOf, type EffectContext } from "./select.js";
-import type { EngineDeps } from "./abilities.js";
+import {
+  evaluate,
+  cardsInPlay,
+  constantAbilityRefs,
+  constantYouOf,
+  matchesQuery,
+  reachOf,
+  type EffectContext,
+} from "./select.js";
+import { DEFAULT_DEPS, type EngineDeps } from "./abilities.js";
+import type { TargetQuery } from "./spec.js";
 import type { InstanceId } from "./ids.js";
 import type { GameState } from "./state.js";
 
@@ -15,9 +24,10 @@ import type { GameState } from "./state.js";
 const GATED_FIELDS = new Set(["kind", "modifiers", "keywordGrants", "traitGrants"]);
 
 /**
- * True when `id` has constant abilities, every one of them is gated by a `while` condition, and every condition is
- * false now. A card with any always-on effect (an ungated modifier, a rule, a cost change) is never dormant, and
- * neither is a card with no conditional constant at all.
+ * True when `id` has constant abilities and every effect of them is switched off now: its `while` condition is false,
+ * or its target reaches no card (Ronin's "your hero" in alter-ego form, where the identity is not a hero). A card with
+ * any effect that is on (an ungated one that reaches a card, a rule, a cost change) is never dormant, and neither is a
+ * card with no such constant at all.
  */
 export function constantAbilitiesDormant(state: GameState, id: InstanceId, deps: EngineDeps): boolean {
   let gated = 0;
@@ -36,12 +46,37 @@ export function constantAbilitiesDormant(state: GameState, id: InstanceId, deps:
       deps,
       ...reachOf(definition),
     };
-    const gates = [...(trigger.modifiers ?? []), ...(trigger.keywordGrants ?? []), ...(trigger.traitGrants ?? [])];
-    for (const gate of gates) {
-      if (!gate.while) return false;
-      if (evaluate(state, gate.while, context)) return false;
+    // A trait grant is read with printed characteristics only, as `traitsOf` reads it (`traitGrantContext`).
+    const traitContext: EffectContext = { ...context, deps: DEFAULT_DEPS };
+    const gates = [
+      ...(trigger.modifiers ?? []).map((gate) => ({ gate, context })),
+      ...(trigger.keywordGrants ?? []).map((gate) => ({ gate, context })),
+      ...(trigger.traitGrants ?? []).map((gate) => ({ gate, context: traitContext })),
+    ];
+    for (const { gate, context: read } of gates) {
+      const live = gate.while ? evaluate(state, gate.while, read) : true;
+      // The same reads the stat and keyword scans make: a card the grant's `target` matches, in `read`'s context.
+      if (live && reaches(state, gate.target, read)) return false;
       gated += 1;
     }
   }
   return gated > 0;
+}
+
+/** Whether `target` matches any card now (a character in play, or a player's identity), as the stat scans ask it. */
+function reaches(state: GameState, target: TargetQuery, context: EffectContext): boolean {
+  // A trait grant's trait filters read printed traits elsewhere; leaving them out here only widens what it reaches.
+  const {
+    trait: _trait,
+    withoutTrait: _without,
+    anyTrait: _any,
+    ...query
+  } = target as TargetQuery & {
+    trait?: unknown;
+    withoutTrait?: unknown;
+    anyTrait?: unknown;
+  };
+  const candidates = new Set<InstanceId>([...cardsInPlay(state), ...state.players.map((p) => p.identity.instanceId)]);
+  for (const id of candidates) if (matchesQuery(state, id, query as TargetQuery, context)) return true;
+  return false;
 }

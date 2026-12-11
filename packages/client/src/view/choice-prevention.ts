@@ -11,7 +11,10 @@ import { t } from "../i18n/translate.js";
 import { attackedEnemyNotesOf } from "./combat-reminders.js";
 import { preventionAmountOf } from "./interrupt-prevention.js";
 
-/** `warn`: not a prevention but a note the player should read first (the enemy a "when you attack" pick is about, #1424). */
+/**
+ * `warn`: not a prevention but a note the player should read first (the enemy a "when you attack" pick is about,
+ * #1424).
+ */
 export type PreventionLevel = "all" | "some" | "none" | "warn";
 
 export interface OptionPrevention {

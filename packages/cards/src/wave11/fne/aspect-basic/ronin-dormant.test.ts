@@ -1,6 +1,7 @@
 import { PLAYABLE_CARDS } from "@mc/content";
 import { consequentialAmountOf, constantAbilitiesDormant, createGame, type GameState } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
+import { constant, exists, gets, not, query, YOUR_HERO } from "../../../dsl/index.js";
 import { coreScenario } from "../../../core/setup.js";
 import { buildCrossHeroDeck } from "../../../testing/cross-hero.js";
 import { P1, firstLegal, identityOf, patchInstance, playerOf, settle } from "../../../testing/harness.js";
@@ -11,9 +12,10 @@ import { WAVE11_DEPS as DEPS } from "../../index.js";
 vi.setConfig({ testTimeout: 120_000 });
 
 /**
- * The board dims a conditional constant while its `while` is false (#1424): Ronin (`fne` 60053, "While you do not control
- * any allies, your hero gets +1 DEF and gains retaliate 1") is on alone and off beside an ally. Generic: it reads the
- * ability's own `while`, not the card id. Also the ally's consequential damage the board shows (Patriot, `cw` 56041).
+ * The board dims a conditional constant while its `while` is false (#1424): Ronin (`fne` 60053, "While you do not
+ * control any allies, your hero gets +1 DEF and gains retaliate 1") is on alone and off beside an ally. Generic: it
+ * reads the ability's own `while`, not the card id. Also the ally's consequential damage the board shows (Patriot, `cw`
+ * 56041).
  */
 const RONIN = "60053";
 const ALLY = "56041";
@@ -50,5 +52,31 @@ describe("conditional constants the board dims", () => {
     expect(constantAbilitiesDormant(allied.state, identityOf(allied.state, P1), DEPS)).toBe(false);
     expect(consequentialAmountOf(allied.state, DEPS, allied.id, "attack")).not.toBeNull();
     expect(consequentialAmountOf(allied.state, DEPS, identityOf(allied.state, P1), "attack")).toBeNull();
+  });
+
+  it("Ronin is dormant in alter-ego form, where YOUR_HERO reaches no card, whether or not you control an ally", () => {
+    const alone = stagedInPlay(coreGame(RONIN), RONIN, { attach: true });
+    expect(constantAbilitiesDormant(alone.state, alone.id, DEPS)).toBe(false);
+    const alterEgo = withForm(alone.state, "alterEgo", P1);
+    expect(constantAbilitiesDormant(alterEgo, alone.id, DEPS)).toBe(true);
+  });
+
+  it("a card with one gated and one ungated effect is dormant only when neither is on", () => {
+    const alone = stagedInPlay(coreGame(RONIN), RONIN, { attach: true });
+    const noAllies = not(exists(query("ally", { controller: "you" })));
+    const mixed = {
+      ...DEPS,
+      abilities: {
+        ...DEPS.abilities,
+        "60053.ronin-constant": constant(gets("def", 1, YOUR_HERO, { while: noAllies }), gets("atk", 1, YOUR_HERO)),
+      },
+    };
+    // Alone: both are on. With an ally the gated one is off, but the ungated +1 ATK is still on.
+    expect(constantAbilitiesDormant(alone.state, alone.id, mixed)).toBe(false);
+    const spare = playerOf(alone.state, P1).deck[0]!;
+    const allied = stagedInPlay(patchInstance(alone.state, spare, { cardId: ALLY as never }), ALLY);
+    expect(constantAbilitiesDormant(allied.state, alone.id, mixed)).toBe(false);
+    // In alter-ego form neither reaches a card.
+    expect(constantAbilitiesDormant(withForm(allied.state, "alterEgo", P1), alone.id, mixed)).toBe(true);
   });
 });
