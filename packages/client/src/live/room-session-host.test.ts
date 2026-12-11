@@ -124,4 +124,35 @@ describe("host hand-over messages of the room session (#884)", () => {
     ]);
     expect(JSON.stringify(t.states)).not.toContain('"T"');
   });
+
+  it("drops a stale host-changed and a host-token for an older generation", async () => {
+    const t = await open("watcher", ["succession"]);
+    t.socket.receive({ v: 1, ch: "room", kind: "host-changed", slot: "t1", gen: 3, host: "me", hostSeat: "s1" });
+    t.host.mockClear();
+    t.socket.receive({ v: 1, ch: "room", kind: "host-changed", slot: "t1", gen: 2, host: "me", hostSeat: "s1" });
+    t.socket.receive({ v: 1, ch: "room", kind: "host-token", slot: "t1", gen: 2, token: "OLD" });
+    expect(t.host).not.toHaveBeenCalled();
+  });
+
+  it("republishes when the open host offer lapses", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = await open("watcher", ["succession"]);
+      t.socket.receive({
+        v: 1,
+        ch: "room",
+        kind: "host-offer",
+        slot: "t1",
+        gen: 1,
+        count: 1,
+        epoch: 0,
+        gid: "g1",
+      });
+      expect(t.states.at(-1)?.hostOffer).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(t.states.at(-1)?.hostOffer).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -576,6 +576,10 @@ export class RoomModel {
       }
       case "host-offer":
         if (!this.#succession) return false;
+        // A late offer for a generation the slot has moved past, or older than the one held, is dropped.
+        const heldSlot = this.#hostSlots.get(message.slot);
+        if (heldSlot && message.gen < heldSlot.gen) return false;
+        if (this.#hostOffer?.slot === message.slot && message.gen < this.#hostOffer.gen) return false;
         this.#hostOffer = {
           slot: message.slot,
           gen: message.gen,

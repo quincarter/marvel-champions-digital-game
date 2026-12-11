@@ -112,4 +112,15 @@ describe("host hand-over view of the room (#884)", () => {
     } as unknown as ServerMessage);
     expect(m.state().hostSlots).toEqual({});
   });
+
+  it("ignores a host-offer older than the slot's generation or the held offer", () => {
+    const m = model(["watch", "succession"]);
+    m.onMessage(hostState(3, "offered"));
+    expect(m.onMessage(offer(2))).toBe(false);
+    expect(m.state().hostOffer).toBeNull();
+    expect(m.onMessage(offer(3, { count: 5 }))).toBe(true);
+    expect(m.onMessage(offer(3, { count: 6 }))).toBe(true);
+    m.onMessage(hostState(3, "offered"));
+    expect(m.state().hostOffer?.count).toBe(6);
+  });
 });

@@ -384,6 +384,7 @@ export class RoomSession {
     for (const mirror of this.#mirrors.values()) mirror.clear();
     this.#answerDecks(null);
     this.#model.ended(this.#model.state().problem ?? "closed-ended");
+    this.#armOfferTimer();
   }
 
   // -- the game ---------------------------------------------------------------------------------------------------
@@ -1205,8 +1206,30 @@ export class RoomSession {
       : undefined;
   }
 
+  #offerTimer: ReturnType<typeof setTimeout> | null = null;
+  #offerTimerUntil: number | null = null;
+
   #publish(): void {
     this.#deps.onState(this.#model.state());
+    this.#armOfferTimer();
+  }
+
+  /** Republishes when the open host offer lapses, so the published `hostOffer` clears on its own (#884). */
+  #armOfferTimer(): void {
+    const offer = this.#closed ? null : this.#model.hostOffer;
+    if (offer?.until === this.#offerTimerUntil) return;
+    if (this.#offerTimer !== null) clearTimeout(this.#offerTimer);
+    this.#offerTimer = null;
+    this.#offerTimerUntil = offer?.until ?? null;
+    if (!offer) return;
+    this.#offerTimer = setTimeout(
+      () => {
+        this.#offerTimer = null;
+        this.#offerTimerUntil = null;
+        this.#publish();
+      },
+      Math.max(0, offer.until - (this.#deps.now ?? Date.now)()) + 1,
+    );
   }
 
   #fail(problem: RoomProblem): void {
@@ -1386,7 +1409,9 @@ export class RoomSession {
     }
     if (message.ch === "room" && message.kind === "host-token") {
       // Private to this device and never kept here: it goes to the controller once, which keeps it with the claimed game.
-      if (this.#model.succession)
+      // A token for a generation older than the held slot's is stale: the slot has moved on.
+      const held = this.#model.hostSlot(message.slot);
+      if (this.#model.succession && !(held && message.gen < held.gen))
         this.#deps.onHost?.({ kind: "room-host-token", slot: message.slot, gen: message.gen, token: message.token });
       return;
     }
@@ -1443,7 +1468,7 @@ export class RoomSession {
       }
     }
     const changed = this.#model.onMessage(message);
-    if (message.ch === "room" && message.kind === "host-changed" && this.#model.succession) {
+    if (message.ch === "room" && message.kind === "host-changed" && changed) {
       this.#deps.onHost?.({
         kind: "room-host-changed",
         slot: message.slot,
