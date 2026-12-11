@@ -283,7 +283,9 @@ export const UNDO_EVENT_VERDICTS: Readonly<Record<GameEvent["type"], readonly [V
   schemeResolved: [STOPS, "the villain phase"],
   searchFoundNothing: [STOPS, "a search looked through a deck"],
   separateDeckReset: [STOPS, "a deck reset shuffles"],
-  separatedCardFlipped: [STOPS, "turns a hidden face up"],
+  // Both sides of SP//dr's two identity cards are face up for everyone, so flipping them with a form change reveals
+  // nothing (#1441: an SP//dr change of form could not be undone).
+  separatedCardFlipped: [ALLOWED, "a form change, both sides face up"],
   setAsideModularSetShuffledIn: [STOPS, "a shuffle spends the RNG"],
   setupOptionApplied: [STOPS, "setup"],
   sharedEventEmitted: [STOPS, "another group's table"],
