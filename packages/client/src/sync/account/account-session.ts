@@ -31,6 +31,12 @@ export interface StoredAccountSession {
    * (`reconcileAccountTransition`), so the code and the account are never both live.
    */
   readonly pendingReplace?: true;
+  /**
+   * With `pendingReplace`: the recovery code (ungrouped) the player agreed to replace. A start finishes the switch only
+   * while that code (or none) is still the stored one: a different code stored since (another tab's join) was never
+   * agreed to, so the session is dropped instead (Codex review, PR #1423).
+   */
+  readonly replacesCode?: string;
 }
 
 const SPACE_ID = /^[0-9a-f]{32}$/;
@@ -65,10 +71,13 @@ export function parseStoredSession(value: unknown): StoredAccountSession | null 
   const parsed = parseSessionToken(token);
   if (!parsed || parsed.accountId !== accountId || !SPACE_ID.test(spaceId)) return null;
   if (standardToBytes(dataKey)?.length !== 32) return null;
-  const pending = (value as Record<string, unknown>).pendingReplace === true;
-  return pending
-    ? { token, accountId, spaceId, dataKey, pendingReplace: true }
-    : { token, accountId, spaceId, dataKey };
+  const record = value as Record<string, unknown>;
+  if (record.pendingReplace !== true) return { token, accountId, spaceId, dataKey };
+  // A marker with no code (or a damaged one) names no agreed code: `reconcileAccountTransition` drops its session.
+  const replacesCode = record.replacesCode;
+  return typeof replacesCode === "string"
+    ? { token, accountId, spaceId, dataKey, pendingReplace: true, replacesCode }
+    : { token, accountId, spaceId, dataKey, pendingReplace: true };
 }
 
 export function loadAccountSession(storage: CodeStorage): StoredAccountSession | null {
@@ -133,14 +142,23 @@ export async function storedAccountCredentials(storage: CodeStorage): Promise<Sy
 /**
  * Finishes a code-to-account switch a crash cut short. The account was chosen (the player confirmed the replace and the
  * Worker had made the session before it was stored with `pendingReplace`), so the recovery-code link is dropped and the
- * marker cleared. Run by the sync service and the account service at construction, before either reads the code;
- * idempotent, local storage only. A session with no marker is left alone: a code beside it is then the player's own
- * later choice, not a half-done switch.
+ * marker cleared, but only while the stored code is still the one the player agreed to replace (`replacesCode`) or
+ * there is none. A different code stored since (another tab joined or set up while this sign-in was pending, then this
+ * tab closed before linking) was never agreed to: it stays, and the marked session is dropped instead, its token
+ * answered for the caller to revoke (best effort). Run by the sync service under the tabs' lock (at `start()` and in
+ * `linkAccount`), before it reads the code; idempotent, local storage only. A session with no marker is left alone: a
+ * code beside it is then the player's own later choice, not a half-done switch.
  */
-export function reconcileAccountTransition(storage: CodeStorage): void {
+export function reconcileAccountTransition(storage: CodeStorage): { readonly dropped: string } | null {
   const session = loadAccountSession(storage);
-  if (!session?.pendingReplace) return;
-  if (loadSyncCode(storage) !== null) clearSyncCode(storage);
-  const { pendingReplace: _pending, ...settled } = session;
+  if (!session?.pendingReplace) return null;
+  const code = loadSyncCode(storage);
+  if (code !== null && code !== session.replacesCode) {
+    clearAccountSession(storage);
+    return { dropped: session.token };
+  }
+  if (code !== null) clearSyncCode(storage);
+  const { pendingReplace: _pending, replacesCode: _code, ...settled } = session;
   saveAccountSession(storage, settled);
+  return null;
 }

@@ -29,14 +29,17 @@ class MapStorage {
 
 const TOKEN = `mca.${"a".repeat(32)}.${"b".repeat(16)}.${"s".repeat(43)}`;
 
-/** A stored session as the account service leaves it (`account-session.ts`), for `token` and `spaceId`. */
-const sessionJson = (token = TOKEN, spaceId = "c".repeat(32), pending = false) =>
+/**
+ * A stored session as the account service leaves it (`account-session.ts`), for `token` and `spaceId`; `pending` marks
+ * it as replacing `replacesCode` (the code the player agreed to replace).
+ */
+const sessionJson = (token = TOKEN, spaceId = "c".repeat(32), pending = false, replacesCode = CODE) =>
   JSON.stringify({
     token,
     accountId: "a".repeat(32),
     spaceId,
     dataKey: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
-    ...(pending ? { pendingReplace: true } : {}),
+    ...(pending ? { pendingReplace: true, replacesCode } : {}),
   });
 
 const creds = (): SyncCredentials => ({
@@ -408,6 +411,22 @@ describe("SyncService account link", () => {
     expect(revoked()).toEqual([`Bearer ${TOKEN}`]);
   });
 
+  test("a browser with no Web Locks links no account, and says why", async () => {
+    const storage = new MapStorage();
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson());
+    const service = new SyncService({
+      derive: async (code) => ({ ...creds(), recoveryCode: code }),
+      storage,
+      local: new FakeLocal(),
+      state: new FakeState(),
+      engineApi: new FakeServer().api,
+      onSaveDataChanged: () => () => {},
+      locks: null,
+    });
+    expect(await service.linkAccount(creds(), null)).toBe("no-locks");
+    expect(service.hasAccountLink()).toBe(false);
+  });
+
   test("a replaced code that can't be stored again is kept and shown, never dropped", async () => {
     const { service, storage } = make({ code: true });
     await service.start();
@@ -423,6 +442,14 @@ describe("SyncService account link", () => {
     expect(loadSyncCode(storage)).toBeNull();
     expect(service.unrestoredRecoveryCode()).toBe(CODE);
     expect(service.status.get()).toMatchObject({ state: "error", unrestoredCode: CODE });
+    // A later status (a run, going offline) keeps it on show.
+    service.status.set({ state: "off", lastSyncedAt: null });
+    expect(service.status.get().unrestoredCode).toBe(CODE);
+    // Until a setup links a code the player has in hand.
+    storage.setItem = setItem;
+    expect((await service.setUp()).ok).toBe(true);
+    expect(service.unrestoredRecoveryCode()).toBeNull();
+    expect(service.status.get().unrestoredCode).toBeUndefined();
   });
 
   describe("a crash during a code-to-account switch", () => {
@@ -462,6 +489,48 @@ describe("SyncService account link", () => {
       await service.start();
       expect(service.hasAccountLink()).toBe(true);
       expect(JSON.parse(storage.getItem(ACCOUNT_SESSION_STORAGE_KEY) ?? "{}").pendingReplace).toBeUndefined();
+    });
+
+    test("a switch whose agreed code was replaced since keeps the newer code and drops the session", async () => {
+      // Tab A stored its session marked for CODE; tab B joined WIRE_CODE meanwhile; A closed before linking.
+      const storage = new MapStorage();
+      saveSyncCode(storage, WIRE_CODE);
+      storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(TOKEN, "c".repeat(32), true, CODE));
+      const revoked: string[] = [];
+      const service = new SyncService({
+        api: {
+          createSpace: async () => ({ ok: false as const, failure: { kind: "unavailable" as const } }),
+          spaceInfo: async () => ({ ok: false as const, failure: { kind: "unavailable" as const } }),
+          deleteSpace: async () => ({ ok: true as const }),
+        },
+        derive: async (code) => ({ ...creds(), recoveryCode: code }),
+        storage,
+        local: new FakeLocal(),
+        state: new FakeState(),
+        engineApi: new FakeServer().api,
+        onSaveDataChanged: () => () => {},
+        accountCredentials: async () => creds(),
+        signOutAccount: async (token) => {
+          revoked.push(token);
+        },
+      });
+      await service.start();
+      expect(loadSyncCode(storage)).toBe(WIRE_CODE);
+      expect(service.recoveryCode()).toBe(WIRE_CODE);
+      expect(service.hasAccountLink()).toBe(false);
+      expect(storage.getItem(ACCOUNT_SESSION_STORAGE_KEY)).toBeNull();
+      expect(revoked).toEqual([TOKEN]);
+    });
+
+    test("a marked session naming no code is not finished over a stored code", async () => {
+      const storage = new MapStorage();
+      saveSyncCode(storage, CODE);
+      const { replacesCode: _code, ...unnamed } = JSON.parse(session(true)) as Record<string, unknown>;
+      storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, JSON.stringify(unnamed));
+      const service = build(storage);
+      await service.start();
+      expect(loadSyncCode(storage)).toBe(CODE);
+      expect(storage.getItem(ACCOUNT_SESSION_STORAGE_KEY)).toBeNull();
     });
 
     test("an unmarked session beside a code is not touched", async () => {

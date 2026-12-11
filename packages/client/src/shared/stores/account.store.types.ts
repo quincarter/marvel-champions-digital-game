@@ -47,7 +47,13 @@ export type AccountErrorCode =
   /** Sign-in answered 409 `deleting`: the account's deletion is still finishing. */
   | "sign-in-deleting"
   /** "Delete my account" needs the network. */
-  | "delete-offline";
+  | "delete-offline"
+  /** Device sync's lock was held by another tab, so the sign-in was not kept; trying again can work. */
+  | "sync-busy"
+  /** This browser has no Web Locks, so device sync can't keep tabs apart and no account can be linked. */
+  | "no-tab-locks"
+  /** Another tab changed the sync link (a join, an unlink) while this sign-in finished, so it was not kept. */
+  | "sync-changed";
 
 export type AccountStatus =
   /** Accounts aren't offered: not configured in this build, or the service says they're off. Recovery codes still work. */

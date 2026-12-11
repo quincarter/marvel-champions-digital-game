@@ -34,7 +34,14 @@ import {
   cardBackOf,
   sameGameArea,
 } from "../query.js";
-import { activeAbilityRefs, cardsInPlay, enemyTeamDecider, traitGrantReach, type EffectContext } from "../select.js";
+import {
+  activeAbilityRefs,
+  cardsInPlay,
+  controllerOf,
+  enemyTeamDecider,
+  traitGrantReach,
+  type EffectContext,
+} from "../select.js";
 import type { RevealKeyword, RevealSource, StackFrame } from "../stack.js";
 import type { ZoneId } from "../state.js";
 import type { TriggerEvent } from "../trigger-events.js";
@@ -734,7 +741,8 @@ function whenRevealedOrder(
 ): readonly string[] | null {
   // One step per ability id: a pass resolves every slot carrying that id at its step (a card given the same ability
   // twice resolves it twice there), so an id offered twice would resolve its slots twice over.
-  const printed = [...new Set(gameAbilityIds(ctx, frame.instanceId, ["whenRevealed"]))];
+  const revealer = controllerOf(ctx.state, frame.instanceId) ?? frame.playerId;
+  const printed = [...new Set(gameAbilityIds(ctx, frame.instanceId, ["whenRevealed"], undefined, revealer))];
   const incite = keywordTotal(ctx.state, frame.instanceId, "incite", ctx.deps);
   const incites = incite > 0 && inciteSchemes.some((scheme) => scheme !== undefined);
   const surges =

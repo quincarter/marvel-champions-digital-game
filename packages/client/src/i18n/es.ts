@@ -4605,6 +4605,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "La eliminación de tu cuenta empezó pero no terminó. Termina de eliminarla para borrar el resto. Las partidas guardadas en este dispositivo se quedan en él.",
   "account.deleting.finish": "Terminar de eliminar",
   "account.fail.deleteOffline": "Eliminar tu cuenta necesita conexión. No se cambió nada.",
+  "account.fail.syncBusy":
+    "La sincronización está ocupada en otra pestaña, así que no se conservó el inicio de sesión. Inténtalo de nuevo.",
+  "account.fail.noTabLocks":
+    "Este navegador no puede mantener segura la sincronización entre pestañas; actualízalo para usar una cuenta.",
+  "account.fail.syncChanged": "La sincronización cambió en otra pestaña. Inténtalo de nuevo.",
   "sync.accountLinked":
     "Sincronizado con tu cuenta. Cierra sesión desde la página Cuenta, o desvincula este dispositivo aquí.",
   "sync.unlinkAccountBody":

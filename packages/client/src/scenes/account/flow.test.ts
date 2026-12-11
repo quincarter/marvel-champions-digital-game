@@ -240,6 +240,9 @@ describe("AccountFlow", () => {
       ["sign-in-incomplete", /did not finish/],
       ["storage-blocked", /storage is blocked/],
       ["key-damaged", /could not use your account's key/],
+      ["sync-busy", /busy in another tab/],
+      ["no-tab-locks", /can't keep sync safe across tabs; update it/],
+      ["sync-changed", /^Sync changed in another tab\. Try again\.$/],
     ] as const) {
       const notice = setup({ kind: "error", message: "raw english", code }).flow.build(size, glyphs).notice;
       expect(notice?.text, code).toMatch(words);

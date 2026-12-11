@@ -4518,6 +4518,9 @@ export const en = {
     "Deleting your account started but did not finish. Finish deleting it to remove the rest. The saves on this device stay on it.",
   "account.deleting.finish": "Finish deleting",
   "account.fail.deleteOffline": "Deleting your account needs a connection. Nothing was changed.",
+  "account.fail.syncBusy": "Device sync is busy in another tab, so the sign-in wasn't kept. Try again.",
+  "account.fail.noTabLocks": "This browser can't keep sync safe across tabs; update it to use an account.",
+  "account.fail.syncChanged": "Sync changed in another tab. Try again.",
   "sync.accountLinked": "Synced with your account. Sign out of it from the Account page, or unlink this device here.",
   "sync.unlinkAccountBody":
     "This device signs out of your account and stops syncing. Its saves stay on it, and your cloud copy stays for your other devices. Sign in again from the Account page to sync it again.",
